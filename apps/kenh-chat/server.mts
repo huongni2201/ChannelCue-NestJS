@@ -1,5 +1,5 @@
 // ChannelCue · Kênh Chat — chatbot cho Zalo cá nhân, Zalo OA, Fanpage, Telegram.
-// Chạy trên VPS của khách: node server.mjs. Trang quản trị ở cổng CONG (mặc định 8790).
+// Chạy trên VPS của khách: npm start. Trang quản trị ở cổng CONG (mặc định 8790).
 import { execFile, spawn } from "node:child_process";
 import crypto from "node:crypto";
 import dns from "node:dns/promises";
@@ -8,7 +8,6 @@ import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import zlib from "node:zlib";
-import { fileURLToPath } from "node:url";
 import { KhoTaiLieu, moKho } from "./kho-tai-lieu.mjs";
 import { HopThu } from "./hop-thu.mjs";
 import { Erp, timThuMucDrive } from "./erp.mjs";
@@ -21,7 +20,7 @@ import { lichDangBai } from "./dang-bai.mjs";
 import { trinhDuyet, LOAI_TD } from "./trinh-duyet.mjs";
 import { Fanpage, Telegram, Web, ZaloCaNhan, ZaloOA } from "./kenh.mjs";
 
-const GOC = path.dirname(fileURLToPath(import.meta.url));
+const GOC = path.resolve(import.meta.dirname, "..");
 const DATA = process.env.KENH_DATA || path.join(GOC, "data");
 const CONG = Number(process.env.CONG || 8790);
 // Qua đường HTTPS công khai (cloudflared) chỉ cho webhook đi vào; trang quản trị
@@ -439,7 +438,7 @@ const server = http.createServer(async (req, res) => {
       if (p === "/web/widget.js") {
         const w = CH.web || MAC_DINH.web;
         res.writeHead(200, { ...cors, "Content-Type": "application/javascript; charset=utf-8", "Cache-Control": "max-age=300" });
-        return res.end(`window.__KC=${JSON.stringify({ ten: w.ten, mau: w.mau, chao: w.chao }).replace(/</g, "\\u003c")};\n` + fs.readFileSync(path.join(GOC, "web-widget.js"), "utf8"));
+        return res.end(`window.__KC=${JSON.stringify({ ten: w.ten, mau: w.mau, chao: w.chao }).replace(/</g, "\\u003c")};\n` + fs.readFileSync(path.join(import.meta.dirname, "client", "web-widget.js"), "utf8"));
       }
       const tra = (ma, j) => { res.writeHead(ma, { ...cors, "Content-Type": "application/json" }); res.end(JSON.stringify(j)); };
       const hopLe = (m) => /^[a-z0-9]{16,40}$/.test(String(m || ""));
@@ -512,6 +511,11 @@ const server = http.createServer(async (req, res) => {
       }
       return fs.createReadStream(tep).pipe(res);
     }
+    if (req.method === "GET" && p === "/quan-tri.js") {
+      const script = fs.readFileSync(path.join(import.meta.dirname, "client", "quan-tri.js"));
+      res.writeHead(200, { "Content-Type": "text/javascript; charset=utf-8", "Cache-Control": "no-cache" });
+      return res.end(script);
+    }
     // Một cửa: có bảng quản lý thì trang gốc mở bảng; giao diện chat cũ vẫn ở /quan-tri.
   if (p === "/" && process.env.KENH_BANG_DIR) { res.writeHead(302, { Location: "/bang/" }); return res.end(); }
   if (p === "/" || p === "/index.html" || p === "/quan-tri") {
@@ -575,7 +579,7 @@ const server = http.createServer(async (req, res) => {
       json(res, 200, { ok: true });
       // Mac (launchd) và VPS (systemd) tự bật lại khi tiến trình thoát; Windows chạy qua .vbs nên tự bật bản mới.
       setTimeout(() => {
-        if (process.platform === "win32") spawn(process.execPath, [path.join(GOC, "server.mjs")], { cwd: GOC, detached: true, stdio: "ignore", env: process.env }).unref();
+        if (process.platform === "win32") spawn(process.execPath, [import.meta.filename], { cwd: GOC, detached: true, stdio: "ignore", env: process.env }).unref();
         process.exit(0);
       }, 800);
       return;

@@ -1,17 +1,16 @@
 // Cầu nối chạy trên máy khách: trang Nghiên cứu (revidapi.com hoặc local) gọi vào đây để dựng video bằng bộ dựng trên máy.
-// Chạy: node may-chu.mjs  → http://127.0.0.1:8791 . Chỉ nghe 127.0.0.1, khoá API đi theo từng yêu cầu, không ghi ra đĩa.
+// Chạy: npm start  → http://127.0.0.1:8791 . Chỉ nghe 127.0.0.1, khoá API đi theo từng yêu cầu, không ghi ra đĩa.
 import https from 'node:https';
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
 import { randomBytes } from 'node:crypto';
 import os from 'node:os';
 import { nghienCuu, timVideo, baoCao, NEN } from './tu-dong.mjs';
 
 const CONG = Number(process.env.CONG || 8791);
-const THU = path.dirname(fileURLToPath(import.meta.url));
+const THU = path.resolve(import.meta.dirname, '..');
 const RA = path.join(THU, 'ket-qua');
 fs.mkdirSync(RA, { recursive: true });
 const SP = path.join(THU, 'san-pham');   // thư mục sản phẩm trang web tải lên, mỗi bộ một mã 32 hex
@@ -31,7 +30,7 @@ function chayTiep() {
   const { id, thamSo, khoa } = hang.shift();
   const v = viec.get(id); v.trangThai = 'dang-chay';
   const tep = path.join(RA, `${id}.mp4`);
-  const a = ['dung.mjs', '--url', thamSo.url, '--che-do', thamSo.cheDo, '--nen', thamSo.nen === 'tiktok' ? 'tiktok' : 'khac', '--ra', tep];
+  const a = [path.join(import.meta.dirname, 'dung.mjs'), '--url', thamSo.url, '--che-do', thamSo.cheDo, '--nen', thamSo.nen === 'tiktok' ? 'tiktok' : 'khac', '--ra', tep];
   for (const [k, t] of [['nganh', 'nganh'], ['noi-dau', 'noiDau'], ['thu-muc', 'thuMuc'], ['giong', 'giong'], ['kieu', 'kieu'], ['goc-noi-dung', 'gocNoiDung'], ['canh-doi-song', 'canhDoiSong'], ['xung-ho', 'xungHo'], ['van-phong', 'vanPhong'], ['giong-2', 'giong2'], ['che-sub', 'cheSub'], ['vung-mo', 'vungMo'], ['tep-goc', 'tepGoc'], ['lt', 'lt']]) if (thamSo[t] != null && thamSo[t] !== '') a.push(`--${k}`, String(thamSo[t]));
   if (thamSo.ai) a.push('--ai', '1');
   const mo = thamSo.model || modelTrang; if (mo) a.push('--model-viet', mo);   // bước chỉ có chữ đi model khách chọn; bước xem khung hình cần model đọc ảnh
@@ -68,7 +67,7 @@ async function chayLich(l, k) {
   if (lichDangChay) return;
   lichDangChay = true;
   const khoa = khoaLich(l);
-  const lan = { luc: new Date().toISOString(), nhatKy: [], trangThai: 'nghien-cuu' };
+  const lan: { luc: string; nhatKy: string[]; trangThai: string; viec?: string[] } = { luc: new Date().toISOString(), nhatKy: [], trangThai: 'nghien-cuu' };
   const ghi = (d) => { lan.nhatKy.push(d.replace(/sk_[A-Za-z0-9]+/g, 'sk_***')); };
   const luu = () => { const m = docLich() || l; m.lanChay = [lan, ...(m.lanChay || []).filter((x) => x !== lan && x.luc !== lan.luc)].slice(0, 20); if (k) m.daChay = [...(m.daChay || []).slice(-60), k]; ghiLich(m); };
   luu();
@@ -130,13 +129,15 @@ export const server = http.createServer(async (req, res) => { try {
   }
   if (req.method === 'GET' && /^\/(trang\.js|trang\.css|web\.js|web\.css)$/.test(u.pathname)) {
     res.writeHead(200, { 'Content-Type': u.pathname.endsWith('.js') ? 'text/javascript; charset=utf-8' : 'text/css; charset=utf-8', 'Cache-Control': 'no-store' });
-    return fs.createReadStream(path.join(THU, 'trang', u.pathname.slice(1))).pipe(res);
+    const dir = u.pathname.endsWith('.js') && u.pathname !== '/web.js'
+      ? path.join(import.meta.dirname, 'client') : path.join(THU, 'trang');
+    return fs.createReadStream(path.join(dir, u.pathname.slice(1))).pipe(res);
   }
   // Trang AI Research (bản web chạy local) gọi /v1 qua đây; khoá máy khách chỉ gắn cho trang của chính cầu nối.
   if (u.pathname.startsWith('/v1/') && tuTrang) {
     const khoa = String(req.headers['x-api-key'] || ''); if (!khoa) return tl(res, 401, { error: { message: 'Thiếu khoá: chạy lại lệnh cài' } }, cors);
     const than = req.method === 'POST' ? Buffer.concat(await (async () => { const a = []; for await (const c of req) a.push(c); return a; })()) : undefined;
-    if (than && u.pathname === '/v1/chat/completions') { try { const m = JSON.parse(than).model; if (m) { modelTrang = m; console.log('[v1] model', m); } } catch {} }
+    if (than && u.pathname === '/v1/chat/completions') { try { const m = JSON.parse(than.toString()).model; if (m) { modelTrang = m; console.log('[v1] model', m); } } catch {} }
     // fetch của Node tự cắt sau 300 giây chờ header → bài nghiên cứu dài báo "Lỗi 500". Dùng https với hạn 20 phút.
     return await new Promise((xong) => {
       const ra = https.request('https://revidapi.com' + u.pathname + u.search, { method: req.method, headers: { 'x-api-key': khoa, 'Content-Type': 'application/json', ...(than ? { 'Content-Length': than.length } : {}) }, timeout: 1200000 }, (r) => {
@@ -228,7 +229,7 @@ export const server = http.createServer(async (req, res) => { try {
     if (t.gocNoiDung != null && (typeof t.gocNoiDung !== 'string' || t.gocNoiDung.startsWith('-') || t.gocNoiDung.length > 2000)) return tl(res, 400, { loi: 'Góc nội dung không hợp lệ' }, cors);
     if (t.vungMo != null) { try { const k = JSON.parse(String(t.vungMo)); if (!Array.isArray(k) || k.length > 8 || !k.every((o) => ['x', 'y', 'w', 'h'].every((c) => typeof o[c] === 'number' && o[c] >= 0 && o[c] <= 1))) throw 0; } catch { return tl(res, 400, { loi: 'Khung che không hợp lệ' }, cors); } }
     if (t.tepGoc != null) { if (!/^[0-9a-f]{16}\.mp4$/.test(String(t.tepGoc))) return tl(res, 400, { loi: 'Tệp gốc không hợp lệ' }, cors); t.tepGoc = path.join(THU, 'xem', String(t.tepGoc)); }
-    if (t.lt != null) { try { const o = JSON.parse(String(t.lt)); const SO = { tocDo: [0.7, 1.5], amLuongGiongGoc: [0, 1], amLuongNhac: [0, 1], viTriPhuDe: [5, 95], coChu: [10, 60], phong: [1, 2], tocDoVideo: [0.8, 1.3] }; const g = {}; for (const [k, [a, b]] of Object.entries(SO)) if (o[k] != null) { const v = Number(o[k]); if (!(v >= a && v <= b)) throw 0; g[k] = v; } for (const k of ['chenPhuDe', 'latNgang', 'xoaMetadata']) if (o[k] != null) g[k] = !!o[k]; if (o.kieuPhuDe) { if (!/^[a-z_]{1,30}$/.test(o.kieuPhuDe)) throw 0; g.kieuPhuDe = o.kieuPhuDe; } if (o.ngonNgu) { if (!/^[a-z]{2}$/.test(o.ngonNgu)) throw 0; g.ngonNgu = o.ngonNgu; } t.lt = JSON.stringify(g); } catch { return tl(res, 400, { loi: 'Tuỳ chỉnh lồng tiếng không hợp lệ' }, cors); } }
+    if (t.lt != null) { try { const o = JSON.parse(String(t.lt)); const SO = { tocDo: [0.7, 1.5], amLuongGiongGoc: [0, 1], amLuongNhac: [0, 1], viTriPhuDe: [5, 95], coChu: [10, 60], phong: [1, 2], tocDoVideo: [0.8, 1.3] }; const g: Record<string, string | number | boolean> = {}; for (const [k, [a, b]] of Object.entries(SO)) if (o[k] != null) { const v = Number(o[k]); if (!(v >= a && v <= b)) throw 0; g[k] = v; } for (const k of ['chenPhuDe', 'latNgang', 'xoaMetadata']) if (o[k] != null) g[k] = !!o[k]; if (o.kieuPhuDe) { if (!/^[a-z_]{1,30}$/.test(o.kieuPhuDe)) throw 0; g.kieuPhuDe = o.kieuPhuDe; } if (o.ngonNgu) { if (!/^[a-z]{2}$/.test(o.ngonNgu)) throw 0; g.ngonNgu = o.ngonNgu; } t.lt = JSON.stringify(g); } catch { return tl(res, 400, { loi: 'Tuỳ chỉnh lồng tiếng không hợp lệ' }, cors); } }
     if (t.cheSub != null && !['0', '1'].includes(String(t.cheSub))) return tl(res, 400, { loi: 'Che sub không hợp lệ' }, cors);
     for (const k of ['giong', 'giong2']) if (t[k] != null && t[k] !== '' && !/^\d{1,6}$/.test(String(t[k]))) return tl(res, 400, { loi: 'Giọng không hợp lệ' }, cors);
     for (const k of ['nganh', 'noiDau', 'giong', 'thuMuc', 'xungHo', 'vanPhong']) if (t[k] != null && (typeof t[k] !== 'string' || t[k].startsWith('-') || t[k].length > 500)) return tl(res, 400, { loi: `Giá trị ${k} không hợp lệ` }, cors);

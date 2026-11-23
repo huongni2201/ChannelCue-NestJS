@@ -62,10 +62,20 @@ if [ -n "$NGUON" ]; then
   tar xzf "$TAM/kc.tgz" -C "$TAM"
 else
   mkdir "$TAM/kenh-chat"
-  cp "$SOURCE_DIR"/*.mjs "$SOURCE_DIR"/*.html "$SOURCE_DIR"/web-widget.js "$SOURCE_DIR"/package*.json "$SOURCE_DIR"/dat-ten-mien.sh "$TAM/kenh-chat/"
+  cp "$SOURCE_DIR"/*.mts "$SOURCE_DIR"/*.ts "$SOURCE_DIR"/*.html "$SOURCE_DIR"/tsconfig*.json "$SOURCE_DIR"/package*.json "$SOURCE_DIR"/dat-ten-mien.sh "$TAM/kenh-chat/"
 fi
-[ -f "$TAM/kenh-chat/postgres.mjs" ] || { echo "Cần bộ mã ChannelCue dùng PostgreSQL."; exit 1; }
-cp -f "$TAM"/kenh-chat/*.mjs "$TAM"/kenh-chat/*.html "$TAM"/kenh-chat/*.js "$TAM"/kenh-chat/package*.json "$TAM/kenh-chat/dat-ten-mien.sh" "$THU_MUC/"
+PKG="$TAM/kenh-chat"
+if [ -f "$PKG/postgres.mts" ]; then
+  (cd "$PKG" && PATH="$NODE_DIR/bin:$PATH" npm ci --silent && PATH="$NODE_DIR/bin:$PATH" npm run build)
+  mkdir -p "$THU_MUC/dist"
+  cp -R "$PKG/dist/." "$THU_MUC/dist/"
+  CHAY="dist/server.mjs"
+else
+  [ -f "$PKG/postgres.mjs" ] || { echo "Cần bộ mã ChannelCue dùng PostgreSQL."; exit 1; }
+  cp -f "$PKG"/*.mjs "$PKG"/web-widget.js "$THU_MUC/"
+  CHAY="server.mjs"
+fi
+cp -f "$PKG"/*.html "$PKG"/package*.json "$PKG"/dat-ten-mien.sh "$THU_MUC/"
 rm -rf "$TAM"
 chmod 700 "$THU_MUC/data"
 (cd "$THU_MUC" && PATH="$NODE_DIR/bin:$PATH" "$NODE_DIR/bin/npm" install --omit=dev --silent >/dev/null)
@@ -112,7 +122,7 @@ Environment=REVIDAPI_KEY=$KHOA
 Environment=CLOUDFLARED=$(command -v cloudflared)
 Environment=CHO_QUAN_TRI_HTTPS=1
 ${MK:+Environment=MAT_KHAU=$MK}
-ExecStart=$NODE --env-file-if-exists=.env server.mjs
+ExecStart=$NODE --env-file-if-exists=.env $CHAY
 Restart=always
 RestartSec=5
 

@@ -6,7 +6,7 @@ export function id(prefix = "id") {
   return `${prefix}_${crypto.randomBytes(8).toString("hex")}`;
 }
 
-export function safeJson(text, fallback = null) {
+export function safeJson(text: string, fallback: unknown = null): unknown {
   try {
     return JSON.parse(text);
   } catch {
@@ -14,27 +14,27 @@ export function safeJson(text, fallback = null) {
   }
 }
 
-export function truncate(s, n = 200_000) {
+export function truncate<T>(s: T, n = 200_000): T | string {
   if (typeof s !== "string") return s;
   return s.length > n ? `${s.slice(0, n)}\n…[truncated ${s.length - n} chars]` : s;
 }
 
 /** Parse "a=1; b=2" or [{name,value}] or {a:"1"} into a plain cookie map. */
-export function parseCookies(input) {
+export function parseCookies(input: unknown): Record<string, string> {
   if (!input) return {};
   if (Array.isArray(input)) {
-    const out = {};
+    const out: Record<string, string> = {};
     for (const c of input) {
       if (c && typeof c.name === "string" && c.name) out[c.name] = String(c.value ?? "");
     }
     return out;
   }
   if (typeof input === "object") {
-    const out = {};
+    const out: Record<string, string> = {};
     for (const [k, v] of Object.entries(input)) out[k] = String(v ?? "");
     return out;
   }
-  const out = {};
+  const out: Record<string, string> = {};
   for (const part of String(input).split(";")) {
     const eq = part.indexOf("=");
     if (eq > 0) out[part.slice(0, eq).trim()] = part.slice(eq + 1).trim();
@@ -42,7 +42,7 @@ export function parseCookies(input) {
   return out;
 }
 
-export function cookieHeader(cookies = {}) {
+export function cookieHeader(cookies: Record<string, string> = {}) {
   return Object.entries(cookies)
     .filter(([k]) => k)
     .map(([k, v]) => `${k}=${v}`)
@@ -50,9 +50,9 @@ export function cookieHeader(cookies = {}) {
 }
 
 /** Merge Set-Cookie response headers into a cookie map. */
-export function mergeSetCookie(cookies, setCookieHeaders = []) {
+export function mergeSetCookie(cookies: Record<string, string>, setCookieHeaders: string | string[] = []) {
   const next = { ...cookies };
-  for (const line of [].concat(setCookieHeaders || [])) {
+  for (const line of ([] as string[]).concat(setCookieHeaders || [])) {
     const first = String(line).split(";")[0];
     const eq = first.indexOf("=");
     if (eq <= 0) continue;
@@ -65,7 +65,7 @@ export function mergeSetCookie(cookies, setCookieHeaders = []) {
   return next;
 }
 
-const FILTERS = {
+const FILTERS: Record<string, (value: unknown) => string | undefined> = {
   url: (v) => encodeURIComponent(String(v)),
   raw: (v) => String(v),
   json: (v) => JSON.stringify(v),
@@ -79,27 +79,27 @@ const FILTERS = {
  * Unknown vars throw with a clear message so ops fail loudly rather than silently
  * posting empty content.
  */
-export function renderTemplate(template, vars = {}, { strict = true } = {}) {
+export function renderTemplate<T>(template: T, vars: Record<string, unknown> = {}, { strict = true } = {}): string | T {
   if (template == null) return template;
-  return String(template).replace(/\{\{([^}]+)\}\}/g, (_, expr) => {
+  return String(template).replace(/\{\{([^}]+)\}\}/g, (_, expr: string) => {
     const [keyRaw, filterRaw] = expr.split("|").map((s) => s.trim());
     const key = keyRaw;
-    let value = key.split(".").reduce((acc, k) => (acc == null ? undefined : acc[k]), vars);
+    const value = key.split(".").reduce<unknown>((acc, k) => (acc == null ? undefined : (acc as Record<string, unknown>)[k]), vars);
     if (value === undefined || value === null) {
       if (strict) throw new Error(`missing variable: ${key}`);
       return "";
     }
     const filter = filterRaw && FILTERS[filterRaw];
-    return filter ? filter(value) : String(value);
+    return filter ? String(filter(value)) : String(value);
   });
 }
 
-export function maskSecret(value, keep = 4) {
+export function maskSecret(value: unknown, keep = 4) {
   const s = String(value ?? "");
   if (s.length <= keep * 2) return "***";
   return `${s.slice(0, keep)}…${s.slice(-keep)}`;
 }
 
-export function delay(ms) {
+export function delay(ms: number): Promise<void> {
   return new Promise((r) => setTimeout(r, ms));
 }

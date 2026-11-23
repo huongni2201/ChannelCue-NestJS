@@ -46,10 +46,20 @@ if [ -n "$NGUON" ]; then
   tar xzf "$TAM/kc.tgz" -C "$TAM"
 else
   mkdir "$TAM/kenh-chat"
-  cp "$SOURCE_DIR"/*.mjs "$SOURCE_DIR"/*.html "$SOURCE_DIR"/web-widget.js "$SOURCE_DIR"/package*.json "$SOURCE_DIR"/dat-ten-mien.sh "$TAM/kenh-chat/"
+  cp "$SOURCE_DIR"/*.mts "$SOURCE_DIR"/*.ts "$SOURCE_DIR"/*.html "$SOURCE_DIR"/tsconfig*.json "$SOURCE_DIR"/package*.json "$SOURCE_DIR"/dat-ten-mien.sh "$TAM/kenh-chat/"
 fi
-[ -f "$TAM/kenh-chat/postgres.mjs" ] || { echo "Cần bộ mã ChannelCue dùng PostgreSQL."; exit 1; }
-cp -f "$TAM"/kenh-chat/*.mjs "$TAM"/kenh-chat/*.html "$TAM"/kenh-chat/*.js "$TAM"/kenh-chat/package*.json "$THU_MUC/"
+PKG="$TAM/kenh-chat"
+if [ -f "$PKG/postgres.mts" ]; then
+  (cd "$PKG" && PATH="$GOC/node/bin:$PATH" npm ci --silent && PATH="$GOC/node/bin:$PATH" npm run build)
+  mkdir -p "$THU_MUC/dist"
+  cp -R "$PKG/dist/." "$THU_MUC/dist/"
+  CHAY="dist/server.mjs"
+else
+  [ -f "$PKG/postgres.mjs" ] || { echo "Cần bộ mã ChannelCue dùng PostgreSQL."; exit 1; }
+  cp -f "$PKG"/*.mjs "$PKG"/web-widget.js "$THU_MUC/"
+  CHAY="server.mjs"
+fi
+cp -f "$PKG"/*.html "$PKG"/package*.json "$PKG"/dat-ten-mien.sh "$THU_MUC/"
 rm -rf "$TAM"
 (cd "$THU_MUC" && PATH="$GOC/node/bin:$PATH" "$GOC/node/bin/npm" install --omit=dev --silent >/dev/null)
 
@@ -66,7 +76,7 @@ cat > "$PLIST" <<EOF
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
   <key>Label</key><string>$NHAN</string>
-  <key>ProgramArguments</key><array><string>$NODE</string><string>--env-file-if-exists=.env</string><string>$THU_MUC/server.mjs</string></array>
+  <key>ProgramArguments</key><array><string>$NODE</string><string>--env-file-if-exists=.env</string><string>$THU_MUC/$CHAY</string></array>
   <key>WorkingDirectory</key><string>$THU_MUC</string>
   <key>EnvironmentVariables</key><dict>
     <key>CONG</key><string>$CONG</string>

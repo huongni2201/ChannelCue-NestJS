@@ -1,16 +1,33 @@
+interface WidgetConfig {
+  ten?: string;
+  mau?: string;
+  chao?: string;
+}
+
+interface Window {
+  __KC?: WidgetConfig;
+  __kcDaGan?: number;
+}
+
+interface WidgetMessage {
+  id: number;
+  chu?: string;
+  anh?: string[];
+}
+
 // Khung chat RevidAPI Kênh Chat — gắn vào website bằng một thẻ <script>. Máy chủ chèn
 // window.__KC (tên, màu, câu chào) ở đầu tệp này khi phục vụ /web/widget.js.
 (function () {
   if (window.__kcDaGan) return; window.__kcDaGan = 1;
-  var C = window.__KC || {}, the = document.currentScript;
+  var C = window.__KC || {}, the = document.currentScript as HTMLScriptElement | null;
   var GOC = the ? new URL(the.src).origin : "";
-  var MAU = /^#[0-9a-f]{3,8}$/i.test(C.mau || "") ? C.mau : "#2f9e44";
-  var ma; try { ma = localStorage.getItem("kc_ma"); } catch (e) {}
+  var MAU = C.mau && /^#[0-9a-f]{3,8}$/i.test(C.mau) ? C.mau : "#2f9e44";
+  var ma: string | null = null; try { ma = localStorage.getItem("kc_ma"); } catch (e) {}
   if (!/^[a-z0-9]{16,40}$/.test(ma || "")) {
     ma = Array.from(crypto.getRandomValues(new Uint8Array(12)), function (b) { return b.toString(16).padStart(2, "0"); }).join("");
     try { localStorage.setItem("kc_ma", ma); } catch (e) {}
   }
-  var sau = 0, mo = false, hen = null, daChat = false;
+  var sau = 0, mo = false, hen: number | undefined, daChat = false;
   try { daChat = !!localStorage.getItem("kc_da"); } catch (e) {}
 
   var goc = document.createElement("div"); goc.id = "kc-goc";
@@ -35,23 +52,23 @@
     '<button class="nut" aria-label="Mở khung chat"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M4 4h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-5 4v-4H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"/></svg></button>' +
     '<div class="khung" role="dialog" aria-label="Chat" hidden><div class="dau"><span></span><button class="dong" aria-label="Đóng">×</button></div>' +
     '<div class="ds" aria-live="polite"></div><form><textarea rows="1" placeholder="Nhập tin nhắn…" aria-label="Tin nhắn" maxlength="1000"></textarea><button>Gửi</button></form></div>';
-  var $ = function (s) { return bong.querySelector(s); };
+  var $ = function <T extends HTMLElement>(s: string) { return bong.querySelector<T>(s)!; };
   $(".dau span").textContent = C.ten || "Tư vấn";
-  var ds = $(".ds"), o = $("textarea"), go = null;
+  var ds = $(".ds"), o = $<HTMLTextAreaElement>("textarea"), go: HTMLDivElement | null = null;
 
-  function them(vai, chu, anh) {
+  function them(vai: "ban" | "shop", chu?: string, anh?: string[]) {
     var d = document.createElement("div"); d.className = "tin " + vai;
     if (chu) d.textContent = chu;
     (anh || []).forEach(function (a) { if (/^(https:|data:image\/)/.test(a)) { var i = document.createElement("img"); i.src = a; i.alt = ""; d.appendChild(i); } });
     ds.insertBefore(d, go && go.parentNode ? go : null); ds.scrollTop = ds.scrollHeight;
   }
-  function dangGo(co) {
+  function dangGo(co: boolean) {
     if (co && !go) { go = document.createElement("div"); go.className = "go"; go.textContent = "Đang trả lời…"; ds.appendChild(go); ds.scrollTop = ds.scrollHeight; }
     if (!co && go) { go.remove(); go = null; }
   }
   function hoi() {
     clearTimeout(hen);
-    fetch(GOC + "/web/tin?ma=" + ma + "&sau=" + sau).then(function (r) { return r.json(); }).then(function (j) {
+    fetch(GOC + "/web/tin?ma=" + ma + "&sau=" + sau).then(function (r) { return r.json(); }).then(function (j: { tin?: WidgetMessage[] }) {
       (j.tin || []).forEach(function (t) { sau = Math.max(sau, t.id); dangGo(false); them("shop", t.chu, t.anh); });
     }).catch(function () {}).finally(function () { if (mo || daChat) hen = setTimeout(hoi, mo ? (go ? 1500 : 4000) : 20000); });
   }
@@ -60,7 +77,7 @@
     if (mo) { if (!ds.children.length && C.chao) them("shop", C.chao); o.focus(); hoi(); }
   }
   $(".nut").onclick = batTat; $(".dong").onclick = batTat;
-  o.addEventListener("keydown", function (e) { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); $("form").requestSubmit(); } });
+  o.addEventListener("keydown", function (e) { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); $<HTMLFormElement>("form").requestSubmit(); } });
   $("form").onsubmit = function (e) {
     e.preventDefault();
     var chu = o.value.trim(); if (!chu) return;

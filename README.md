@@ -25,6 +25,7 @@ Nếu dùng Docker Compose, chạy `docker compose up -d --wait postgres`. Nếu
 npm ci
 npm ci --prefix apps/kenh-chat
 npm ci --prefix apps/dung-video
+npm run build
 npm start
 ```
 
@@ -39,7 +40,7 @@ Mở http://127.0.0.1:8788. Backend dùng NestJS và Express, với parser riên
 
 ### Chuyển Kênh Chat từ SQLite sang PostgreSQL
 
-1. Dừng bản Kênh Chat cũ và sao lưu toàn bộ thư mục dữ liệu, gồm cả các tệp WAL/SHM nếu có. Giải nén gói cập nhật đè vào thư mục mã nguồn ChannelCue. Dùng Node.js 26.x và chạy hai lệnh `npm ci` và `npm ci --prefix apps/kenh-chat` tại thư mục gốc.
+1. Dừng bản Kênh Chat cũ và sao lưu toàn bộ thư mục dữ liệu, gồm cả các tệp WAL/SHM nếu có. Giải nén gói cập nhật đè vào thư mục mã nguồn ChannelCue. Dùng Node.js 26.x và cài các thư viện theo Bước 2 và chạy `npm run build` tại thư mục gốc.
 2. Trong `.env`, đặt `DATABASE_URL` như phần cài đặt và đặt `KENH_DATA` thành đường dẫn tuyệt đối tới thư mục đang chứa `kho.db`. Ví dụ trên Windows có thể dùng `C:/ChannelCue/apps/kenh-chat/data`. Database phải cho tài khoản ứng dụng tạo schema `kenh_chat`, hoặc quản trị viên tạo schema này trước và cấp quyền sở hữu cho tài khoản ứng dụng.
 3. Chạy `npm run migrate:chat` để nhập và xem số lượng bản ghi trước khi khởi động các kênh. Lệnh này yêu cầu có `kho.db` khi nhập lần đầu. Khi cài mới với thư mục dữ liệu trống, dùng thẳng `npm start`. Mở Kênh Chat cũng tự thực hiện bước nhập khi tìm thấy kho cũ. Một lần nhập thành công được ghi nhận trong cùng giao dịch. Chạy lại không chép trùng.
 4. Chạy `npm start` rồi mở `/kenh-chat/`. Kiểm tra một hội thoại, tìm tài liệu bằng tiếng Việt không dấu và mở dữ liệu ERP. Quy tắc dọn tin cũ sau 90 ngày vẫn chạy khi mở hộp thư. Chỉ chạy một backend Kênh Chat cho mỗi database để các bộ nhận tin và lịch đăng có một tiến trình phụ trách.
@@ -61,20 +62,20 @@ Xem mục **Tải extension Chrome** bên dưới. Sau đó mở Facebook, bấm
 
 ```
 ChannelCue/
-├── server.js              # NestJS HTTP server (Node.js 26)
+├── server.ts              # NestJS HTTP server (Node.js 26)
 ├── src/
-│   ├── app.js             # router API + phục vụ UI
-│   ├── store.js           # trạng thái Social trong PostgreSQL
-│   ├── accounts.js        # quản lý nhiều tài khoản / nền tảng
-│   ├── ops.js             # đọc & merge manifest ops/*.json
-│   ├── executor.js        # dựng request, chạy, cập nhật cookie jar
-│   ├── proxy.js           # proxy HTTP/HTTPS (CONNECT) tự viết, 0 dependency
-│   ├── runner.js          # chạy 1 op và lưu lịch sử vào cc_runs
-│   └── jobs.js            # hàng đợi, chạy hàng loạt, hẹn giờ
+│   ├── app.ts             # router API + phục vụ UI
+│   ├── store.ts           # trạng thái Social trong PostgreSQL
+│   ├── accounts.ts        # quản lý nhiều tài khoản / nền tảng
+│   ├── ops.ts             # đọc & merge manifest ops/*.json
+│   ├── executor.ts        # dựng request, chạy, cập nhật cookie jar
+│   ├── proxy.ts           # proxy HTTP/HTTPS (CONNECT) tự viết, 0 dependency
+│   ├── runner.ts          # chạy 1 op và lưu lịch sử vào cc_runs
+│   └── jobs.ts            # hàng đợi, chạy hàng loạt, hẹn giờ
 ├── ops/                   # manifest tính năng từng nền tảng (facebook.json, tiktok.json, zalo.json)
-├── public/                # giao diện web (không build, không framework)
-├── extension/             # extension Chrome MV3 "RevidAPI Social"
-├── scripts/package-extension.mjs
+├── public/                # HTML, CSS và TypeScript của dashboard
+├── apps/                  # Kênh Chat và Dựng video
+├── tsconfig.json          # build NestJS sang dist/
 └── data/                  # media, hồ sơ Chrome và dữ liệu nhập từ bản cũ
 ```
 
@@ -84,6 +85,7 @@ Yêu cầu Node.js 26.x, dependency npm và PostgreSQL.
 
 ```bash
 cd ChannelCue
+npm run build
 npm start
 # → http://127.0.0.1:8788
 ```
@@ -129,13 +131,7 @@ Tab **Hàng đợi** → **Tạo job**: chọn op, nhiều tài khoản, và `pa
 
 ## 3. Extension Chrome
 
-```bash
-npm run pack:extension
-# → dist/revidapi-social-extension/  (Load unpacked)
-# → dist/revidapi-social-extension.zip
-```
-
-Cài: `chrome://extensions` → bật **Developer mode** → **Load unpacked** → chọn `dist/revidapi-social-extension`.
+Tải gói phát hành upstream ở mục **Tải extension Chrome** và giải nén để nạp vào Chrome.
 
 Tính năng extension:
 
@@ -232,7 +228,9 @@ Mỗi tài khoản có trường `proxy` dạng `http://user:pass@host:port` (h�
 npm test
 ```
 
-Test tĩnh (không gọi mạng): mọi manifest `ops/*.json` parse đúng schema, op có đủ `id/label/method/url/params`, placeholder URL hợp lệ, bảng `serviceMap` của Zalo phủ hết các op `{svc:...}`, và các hàm `renderTemplate`/cookie xử lý đúng.
+`npm test` kiểm tra kiểu, build cả ba phần và chạy các ca kiểm tra cục bộ. Kiểm tra kiểu bao phủ các mô-đun tiện ích, phần truy cập PostgreSQL của Social, widget chat và backend Dựng video. Router Social, các module Kênh Chat còn lại và giao diện cũ được biên dịch với `noCheck` trong lần chuyển đổi này. Remotion tiếp tục dùng các tệp TypeScript hiện có.
+
+Khi sửa mã, chạy `npm run build` để tạo lại các tệp chạy. Lệnh `npm run dev` theo dõi đầu ra đã build. Các URL JavaScript trong HTML vẫn trỏ tới tệp đã biên dịch. Repo dùng gói JavaScript đóng sẵn của giao diện nghiên cứu Dựng video.
 
 ## 9. Hạn chế đã biết
 

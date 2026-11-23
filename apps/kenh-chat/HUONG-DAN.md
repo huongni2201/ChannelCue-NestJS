@@ -4,7 +4,7 @@
 
 Để chạy cùng dashboard hoặc nhập dữ liệu từ `kho.db`, xem mục **Chuyển Kênh Chat từ SQLite sang PostgreSQL** trong [README ChannelCue](../../README.md). Lịch sử hội thoại, hỏi đáp, tài liệu và dữ liệu ERP được lưu trong schema `kenh_chat`. Tệp cấu hình và phiên kênh vẫn ở thư mục `KENH_DATA`.
 
-Để chạy độc lập, mở thư mục `apps/kenh-chat`, tạo `.env` với `DATABASE_URL` và `KENH_DATA` trỏ đúng thư mục dữ liệu. Chạy `npm ci` rồi `npm start` bằng Node.js 26.x. Trang quản trị mặc định tại `http://localhost:8790`. Đối với cài đặt dùng dịch vụ hệ thống, sử dụng gói mã ChannelCue đã cập nhật và đặt `.env` trong thư mục làm việc của dịch vụ.
+Để chạy độc lập, mở thư mục `apps/kenh-chat`, tạo `.env` với `DATABASE_URL` và `KENH_DATA` trỏ đúng thư mục dữ liệu. Chạy `npm ci`, `npm run build` rồi `npm start` bằng Node.js 26.x. Trang quản trị mặc định tại `http://localhost:8790`. Đối với cài đặt dùng dịch vụ hệ thống, sử dụng gói mã ChannelCue đã cập nhật và đặt `.env` trong thư mục làm việc của dịch vụ.
 
 ## Dùng tên miền riêng (không qua Cloudflare)
 
@@ -188,7 +188,7 @@ Hai trường hợp cần làm lại: (1) đang dùng đường hầm `trycloudf
 ## Chấm điểm bot tìm tài liệu (miễn phí)
 
 ```bash
-cd ~/.revidapi/kenh-chat && node cham-diem.mjs
+cd ~/.revidapi/kenh-chat && node dist/cham-diem.mjs
 ```
 
 Lần đầu tự tạo `data/cau-mau.txt` từ các câu nhân viên đã trả lời. Mỗi dòng: `câu khách hỏi | chữ phải có`.

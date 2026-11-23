@@ -5,26 +5,12 @@
   "type": "module",
   "description": "ChannelCue - local social automation dashboard",
   "scripts": {
-    "dev": "node --env-file-if-exists=.env --watch server.js",
-    "pack:extension": "node scripts/package-extension.mjs",
-    "start": "node --env-file-if-exists=.env server.js",
-    "test": "node scripts/test-parse.mjs && node scripts/test-spin.mjs && node scripts/test-outreach.mjs && node scripts/test-safety.mjs && node scripts/test-guard-cover.mjs && node scripts/test-orchestrator.mjs && node scripts/test-models.mjs && node scripts/test-manifest.mjs && node scripts/test-extension.mjs && node scripts/test-ui.mjs && node scripts/test-marketing.mjs && node scripts/test-agent-tools.mjs && node scripts/test-tiktok.mjs && node scripts/test-tasks.mjs && node scripts/test-cham-soc.mjs && node scripts/test-join-group.mjs && node scripts/test-messenger.mjs",
-    "test:agent-tools": "node scripts/test-agent-tools.mjs",
-    "test:all": "node scripts/test-parse.mjs && node scripts/test-spin.mjs && node scripts/test-outreach.mjs && node scripts/test-safety.mjs && node scripts/test-guard-cover.mjs && node scripts/test-orchestrator.mjs && node scripts/test-models.mjs && node scripts/test-manifest.mjs && node scripts/test-extension.mjs && node scripts/test-ui.mjs && node scripts/test-marketing.mjs && node scripts/test-agent-tools.mjs && node scripts/test-tiktok.mjs && node scripts/test-tasks.mjs && node scripts/test-cham-soc.mjs && node scripts/test-join-group.mjs && node scripts/test-messenger.mjs",
-    "test:chrome": "node scripts/test-extension.mjs",
-    "test:guard-cover": "node scripts/test-guard-cover.mjs",
-    "test:manifest": "node scripts/test-manifest.mjs",
-    "test:marketing": "node scripts/test-marketing.mjs",
-    "test:models": "node scripts/test-models.mjs",
-    "test:orchestrator": "node scripts/test-orchestrator.mjs",
-    "test:outreach": "node scripts/test-outreach.mjs",
-    "test:parse": "node scripts/test-parse.mjs",
-    "test:safety": "node scripts/test-safety.mjs",
-    "test:spin": "node scripts/test-spin.mjs",
-    "test:tasks": "node scripts/test-tasks.mjs && node scripts/test-cham-soc.mjs && node scripts/test-join-group.mjs && node scripts/test-messenger.mjs",
-    "test:tiktok": "node scripts/test-tiktok.mjs",
-    "test:ui": "node scripts/test-ui.mjs",
-    "migrate:chat": "node --env-file-if-exists=.env apps/kenh-chat/migrate.mjs"
+    "build": "tsc -p tsconfig.json && tsc -p tsconfig.browser.json && npm --prefix apps/kenh-chat run build && npm --prefix apps/dung-video run build",
+    "typecheck": "tsc -p tsconfig.check.json && tsc -p apps/kenh-chat/tsconfig.widget.json --noEmit && tsc -p apps/dung-video/tsconfig.server.json --noEmit",
+    "dev": "npm run build && node --env-file-if-exists=.env --enable-source-maps --watch-path=dist --watch-path=apps/kenh-chat/dist --watch-path=apps/dung-video/dist dist/server.js",
+    "start": "node --env-file-if-exists=.env --enable-source-maps dist/server.js",
+    "test": "npm run typecheck && npm run build && node --test test/*.test.mts",
+    "migrate:chat": "node --env-file-if-exists=.env --enable-source-maps apps/kenh-chat/dist/migrate.mjs"
   },
   "engines": {
     "node": ">=26 <27"
@@ -42,5 +28,11 @@
     "zca-js": "^2.2.0"
   },
   "license": "PolyForm-Noncommercial-1.0.0",
-  "repository": "https://github.com/Revidapi-com/revidapi-social"
+  "repository": "https://github.com/Revidapi-com/revidapi-social",
+  "devDependencies": {
+    "@types/express": "^5.0.6",
+    "@types/node": "^26.6.6",
+    "@types/pg": "^8.23.1",
+    "typescript": "~5.9.3"
+  }
 }

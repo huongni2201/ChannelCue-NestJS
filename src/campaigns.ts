@@ -1,7 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
-import { getDb, saveDb, log } from "./store.js";
+import { ROOT, getDb, saveDb, log } from "./store.js";
 import { id, nowIso } from "./util.js";
 import * as tasks from "./tasks.js";
 import { readGroupFeed, engagePost, spin, jitter } from "./browser.js";
@@ -28,7 +27,7 @@ export function campaignHow(c) {
 const words = (t) => new Set(norm(t).split(/\W+/).filter((w) => w.length > 2));
 function overlap(a, b) { const A = words(a), B = words(b); if (!A.size || !B.size) return 0; let n = 0; for (const w of A) if (B.has(w)) n++; return n / Math.min(A.size, B.size); }
 
-export const DEFAULT_AI_PROMPT = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "comment-prompt.txt"), "utf8").trim();
+export const DEFAULT_AI_PROMPT = fs.readFileSync(path.join(ROOT, "src", "comment-prompt.txt"), "utf8").trim();
 
 /**
  * Keyword comment campaigns: every `intervalMin`, read the newest posts of each

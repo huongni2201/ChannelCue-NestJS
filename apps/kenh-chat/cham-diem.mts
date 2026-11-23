@@ -1,15 +1,14 @@
 // Chấm điểm tìm tài liệu — chạy lại mỗi khi sửa tài liệu hoặc nâng cấp bot:
-//   node cham-diem.mjs
+//   node dist/cham-diem.mjs
 // Đọc data/cau-mau.txt, mỗi dòng: câu khách hay hỏi | chữ phải có trong đoạn tìm được
 //   ví dụ:  ship ra Hà Nội mất mấy ngày | 2-3 ngày
 // Chưa có tệp thì tự tạo từ các câu nhân viên đã trả lời tay (bảng học). Không tốn credit:
 // chỉ chấm bước tìm trên máy, không gọi AI.
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { KhoTaiLieu, moKho, boDau } from "./kho-tai-lieu.mjs";
 
-const GOC = path.dirname(fileURLToPath(import.meta.url));
+const GOC = path.resolve(import.meta.dirname, "..");
 const DATA = process.env.KENH_DATA || path.join(GOC, "data");
 const TEP = path.join(DATA, "cau-mau.txt");
 const db = await moKho(DATA);
