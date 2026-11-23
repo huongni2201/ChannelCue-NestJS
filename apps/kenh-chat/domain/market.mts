@@ -82,7 +82,7 @@ Chỉ dùng dữ liệu có ở đây, không bịa. Không tạo congViec trong
 
 /** Nhịp nghiên cứu: gom dữ liệu → việc cho AI Marketing. Báo cáo đã được chủ duyệt → việc cho AI Điều hành chia phòng. */
 export async function runMarketResearch({ erp, khoa, bao, phut }) {
-  const cv = await erp.docHet(VH, "congViec"), luc = Date.now(), doi = [];
+  const cv = await erp.readAll(VH, "congViec"), luc = Date.now(), doi = [];
   for (const v of cv) if (v.thiTruong && v.tt === "xong" && !v.daChia) {
     doi.push({ ...v, daChia: luc });
     doi.push({ id: `tt-chia-${luc.toString(36)}`, duAnId: "", ten: "Chia việc theo báo cáo thị trường chủ đã duyệt", nguoiId: "ai-dieu-hanh", tt: "can-lam", uuTien: "cao", tao: luc, aiNganSach: 10,
@@ -93,14 +93,14 @@ export async function runMarketResearch({ erp, khoa, bao, phut }) {
   if (luc - cuoi >= phut * 60e3 && khoa) {
     const { chu, luot } = await gatherMarketData(khoa);
     const tu = new Date(luc - 30 * 864e5).toISOString().slice(0, 10), ban = {};
-    for (const d of await erp.docHet("revidapi-erp", "donHang")) if (d.trangThai === "xong" && d.ngay >= tu) for (const x of d.dong) { const o = ban[x.spId] = ban[x.spId] || { sl: 0, tien: 0 }; o.sl += x.sl; o.tien += x.sl * x.gia; }
-    const cuaTiem = "## Số bán của tiệm 30 ngày (mã | tên | giá bán | đã bán | doanh thu)\n" + (await erp.docHet("revidapi-erp", "sanPham")).filter((s) => s.giaBan)
+    for (const d of await erp.readAll("revidapi-erp", "donHang")) if (d.trangThai === "xong" && d.ngay >= tu) for (const x of d.dong) { const o = ban[x.spId] = ban[x.spId] || { sl: 0, tien: 0 }; o.sl += x.sl; o.tien += x.sl * x.gia; }
+    const cuaTiem = "## Số bán của tiệm 30 ngày (mã | tên | giá bán | đã bán | doanh thu)\n" + (await erp.readAll("revidapi-erp", "sanPham")).filter((s) => s.giaBan)
       .map((s) => `${s.ma} | ${s.ten} | ${s.giaBan} | ${ban[s.id]?.sl || 0} | ${ban[s.id]?.tien || 0}`).join("\n");
     const id = `tt-${luc.toString(36)}`, gio = new Date(luc).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" });
-    await erp.ghiNhieu([{ db: VH, kho: "taiLieu", id: `tl-${id}`, v: { id: `tl-${id}`, thuMuc: "Thị trường", ten: `Dữ liệu mạng xã hội ${gio}`, noiDung: chu, sua: luc } }], "thi-truong");
+    await erp.writeMany([{ db: VH, kho: "taiLieu", id: `tl-${id}`, v: { id: `tl-${id}`, thuMuc: "Thị trường", ten: `Dữ liệu mạng xã hội ${gio}`, noiDung: chu, sua: luc } }], "thi-truong");
     doi.push({ id, duAnId: "", ten: `${MARKET_REPORT_TITLE} ${gio}`, nguoiId: "ai-marketing", tt: "can-lam", uuTien: "cao", tao: luc, aiNganSach: 4, thiTruong: true, luotThiTruong: luot,
       han: new Date(luc + 864e5).toISOString().slice(0, 10), moTa: `${YEU_CAU}\n\n---\n${cuaTiem}\n\n${chu}` });
     bao?.("thi-truong", `Đã gom dữ liệu thị trường: ${luot} lượt API`);
   }
-  if (doi.length) await erp.ghiNhieu(doi.map((v) => ({ db: VH, kho: "congViec", id: v.id, v })), "thi-truong");
+  if (doi.length) await erp.writeMany(doi.map((v) => ({ db: VH, kho: "congViec", id: v.id, v })), "thi-truong");
 }

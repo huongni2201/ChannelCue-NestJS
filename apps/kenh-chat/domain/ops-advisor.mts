@@ -27,39 +27,39 @@ const MUC_TIEU = [
 ];
 
 export class OpsAdvisor {
-  constructor({ erp, bao }) {
-    Object.assign(this, { erp, bao });
+  constructor({ erp, reportError }) {
+    Object.assign(this, { erp, reportError });
     this.batDau = Date.now();
     this.gio = Number(process.env.TU_VAN_HANH_GIO) || 2;
     this.tran = Number(process.env.TU_VAN_HANH_TRAN) || 150;
     this.lan = {};
   }
 
-  async dungAi() { return (await this.erp.docHet(VH, "congViec")).reduce((s, v) => s + (v.aiDung || 0), 0); }
+  async aiUsage() { return (await this.erp.readAll(VH, "congViec")).reduce((s, v) => s + (v.aiDung || 0), 0); }
 
-  async khoiTao() {
-    await seedDemoData(this.erp, this.bao);
-    if ((await this.erp.docHet(NS, "nhanVien")).some((n) => n.id === "nv-chu")) return;
-    await this.erp.ghiNhieu(NGUOI.map(([id, ma, ten, chucVu, phongBan]) => ({ db: NS, kho: "nhanVien", id, v: {
+  async init() {
+    await seedDemoData(this.erp, this.reportError);
+    if ((await this.erp.readAll(NS, "nhanVien")).some((n) => n.id === "nv-chu")) return;
+    await this.erp.writeMany(NGUOI.map(([id, ma, ten, chucVu, phongBan]) => ({ db: NS, kho: "nhanVien", id, v: {
       id, ma, ten, sdt: "", chucVu, phongBan, ngayVao: ngay(Date.now()), kieuLuong: "thang", luong: 0, phuCap: 0, baoHiem: 0, nghi: false, ghiChu: "Công ty mẫu tự chạy", tao: Date.now() } })), "tu-van-hanh");
-    this.bao?.("tu-van-hanh", "Đã dựng công ty mẫu: Tiệm bánh Mây");
+    this.reportError?.("tu-van-hanh", "Đã dựng công ty mẫu: Tiệm bánh Mây");
   }
 
   /** Một nhịp: hết hạn/hết trần thì dừng; duyệt việc an toàn; giao việc trôi nổi; thiếu việc thì giao mục tiêu mới cho AI Điều hành. */
-  async nhip() {
-    const daChay = (Date.now() - this.batDau) / 3600e3, dung = await this.dungAi();
+  async tick() {
+    const daChay = (Date.now() - this.batDau) / 3600e3, dung = await this.aiUsage();
     if (daChay > this.gio || dung >= this.tran) {
-      if (!this.dung) { this.dung = true; this.bao?.("tu-van-hanh", `Dừng: chạy ${daChay.toFixed(2)} giờ, ${dung} lượt AI (trần ${this.gio} giờ / ${this.tran} lượt)`); }
+      if (!this.dung) { this.dung = true; this.reportError?.("tu-van-hanh", `Dừng: chạy ${daChay.toFixed(2)} giờ, ${dung} lượt AI (trần ${this.gio} giờ / ${this.tran} lượt)`); }
       return;
     }
     await simulateSales(this.erp);
     // Báo cáo thị trường không bao giờ tự duyệt: chủ đọc rồi mới chia việc.
     if (!this.dangTim) {
       let khoa = ""; try { khoa = JSON.parse(fs.readFileSync(path.join(process.env.KENH_DATA || "", "cau-hinh.json"))).khoa; } catch {}
-      this.dangTim = runMarketResearch({ erp: this.erp, khoa, bao: this.bao, phut: Number(process.env.THI_TRUONG_PHUT) || 60 })
-        .catch((e) => this.bao?.("thi-truong", e.message)).finally(() => { this.dangTim = null; });
+      this.dangTim = runMarketResearch({ erp: this.erp, khoa, bao: this.reportError, phut: Number(process.env.THI_TRUONG_PHUT) || 60 })
+        .catch((e) => this.reportError?.("thi-truong", e.message)).finally(() => { this.dangTim = null; });
     }
-    const cv = await this.erp.docHet(VH, "congViec"), doi = [], luc = Date.now();
+    const cv = await this.erp.readAll(VH, "congViec"), doi = [], luc = Date.now();
     const laAi = (id) => AI_STAFF.some((a) => a.id === id);
     for (const v of cv) {
       if (v.tt === "cho-duyet" && laAi(v.nguoiId)) {
@@ -77,12 +77,12 @@ export class OpsAdvisor {
       doi.push({ id, duAnId: "", ten: chon.split(":")[0].slice(0, 80), moTa: chon + "\n(Mục tiêu tự sinh: marketing và tìm khách là ưu tiên)", nguoiId,
         han: ngay(luc + 864e5), uuTien: "cao", tt: "can-lam", tao: luc, aiNganSach: 15 });
     }
-    if (doi.length) await this.erp.ghiNhieu(doi.map((v) => ({ db: VH, kho: "congViec", id: v.id, v })), "tu-van-hanh");
+    if (doi.length) await this.erp.writeMany(doi.map((v) => ({ db: VH, kho: "congViec", id: v.id, v })), "tu-van-hanh");
   }
 
-  async chay() {
-    await this.khoiTao();
-    await this.nhip();
-    return setInterval(async () => { try { await this.nhip(); } catch (e) { this.bao?.("tu-van-hanh", e.message); } }, 60e3);
+  async run() {
+    await this.init();
+    await this.tick();
+    return setInterval(async () => { try { await this.tick(); } catch (e) { this.reportError?.("tu-van-hanh", e.message); } }, 60e3);
   }
 }

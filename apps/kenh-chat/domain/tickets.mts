@@ -5,7 +5,7 @@ const TOI_DA = 200;            // giữ tối đa 200 vé mới nhất
 
 export function openTickets(db) {
   return {
-    async moi(khoa, hoi, ten) {
+    async create(khoa, hoi, ten) {
       const now = Date.now();
       await db.exec("DELETE FROM ve WHERE luc < $1", [now - GIU_MS]);
       const mo = await db.get("SELECT so FROM ve WHERE khoa = $1 AND NOT xong AND luc > $2 ORDER BY so DESC LIMIT 1", [khoa, now - GOP_MS]);
@@ -17,12 +17,12 @@ export function openTickets(db) {
       await db.exec("DELETE FROM ve WHERE so <= (SELECT so FROM ve ORDER BY so DESC OFFSET $1 LIMIT 1)", [TOI_DA]);
       return { so: String(v.so) };
     },
-    async lay(so) {
+    async get(so) {
       if (!/^\d+$/.test(String(so))) return null;
       const v = await db.get("SELECT so, khoa, hoi, ten, luc, xong FROM ve WHERE so = $1", [so]);
       return v ? { ...v, so: String(v.so) } : null;
     },
-    async dong(so) {
+    async close(so) {
       await db.exec("UPDATE ve SET xong = true WHERE so = $1", [so]);
     },
   };

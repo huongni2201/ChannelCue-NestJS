@@ -14,7 +14,7 @@ export class Inbox {
     this.db = db;
   }
 
-  async don() {
+  async pruneOld() {
     const moc = Date.now() - GIU_NGAY * 86400e3;
     await this.db.exec("DELETE FROM tin WHERE luc < $1", [moc]);
     // Cuộc đã gắn thẻ giữ lại (không còn tin) để danh sách khách cho remarketing không mất nhóm.
@@ -22,7 +22,7 @@ export class Inbox {
   }
 
   /** vai: khach | bot | nhan_vien | loi (ghi chú cho chủ: tin không gửi tới khách được). Trả khoá cuộc. */
-  ghi(kenh, ma, { vai, chu, ten, loai, token, nguon }) {
+  recordMessage(kenh, ma, { vai, chu, ten, loai, token, nguon }) {
     return this.db.transaction(async () => {
       const khoa = `${kenh}:${ma}`;
       await this.db.exec("SELECT pg_advisory_xact_lock(hashtextextended($1,1))", [khoa]);
@@ -40,33 +40,33 @@ export class Inbox {
           xong = CASE WHEN $10 = 'khach' THEN 0 ELSE cuoc.xong END,
           tin_cuoi = excluded.tin_cuoi, luc = excluded.luc`, [khoa, kenh, String(ma), ten ?? null, loai ?? null, vai === "khach" ? 1 : 0, String(chu).slice(0, 120), bay, vai, vai]);
       // Tự gắn thẻ: tin khách chứa từ khoá của thẻ nào thì thêm thẻ đó (không bao giờ tự gỡ).
-      if (vai === "khach" && kenh !== "thu" && this.theTuDong) {
-        const them = this.theTuDong(String(chu));
+      if (vai === "khach" && kenh !== "thu" && this.autoTags) {
+        const them = this.autoTags(String(chu));
         if (them.length) {
-          const cu = docThe((await this.cuoc(khoa))?.the);
+          const cu = docThe((await this.getConversation(khoa))?.the);
           if (them.some((id) => !cu.includes(id))) await this.setTags(khoa, [...new Set([...cu, ...them])]);
         }
       }
       // Chia tự động: khách nhắn vào cuộc chưa ai phụ trách → giao cho nhân viên đang ít cuộc nhất.
-      if (vai === "khach" && kenh !== "thu" && this.chonNguoi && !(await this.cuoc(khoa))?.giao) {
-        const id = this.chonNguoi(await this.loadStaff());
-        if (id) await this.giao(khoa, id);
+      if (vai === "khach" && kenh !== "thu" && this.pickAssignee && !(await this.getConversation(khoa))?.giao) {
+        const id = this.pickAssignee(await this.loadStaff());
+        if (id) await this.assign(khoa, id);
       }
       await this.db.exec("INSERT INTO tin (khoa, vai, chu, luc, token, nguon) VALUES ($1, $2, $3, $4, $5, $6)", [khoa, vai, String(chu), bay, token ?? null, nguon ?? null]);
-      await this.sauGhi?.(kenh, ma, { vai, chu: String(chu), ten: ten ?? (await this.cuoc(khoa))?.ten });
+      await this.afterRecord?.(kenh, ma, { vai, chu: String(chu), ten: ten ?? (await this.getConversation(khoa))?.ten });
       return khoa;
     });
   }
 
   /** n tin gần nhất (cũ → mới) để làm ngữ cảnh cho AI. */
-  async ganNhat(khoa, n) {
+  async recentMessages(khoa, n) {
     return (await this.db.all("SELECT vai, chu FROM tin WHERE khoa = $1 AND vai NOT IN ('loi', 'ghi_chu') ORDER BY id DESC LIMIT $2", [khoa, n])).reverse();
   }
 
-  async cuoc(khoa) { return await this.db.get("SELECT * FROM cuoc WHERE khoa = $1", [khoa]); }
+  async getConversation(khoa) { return await this.db.get("SELECT * FROM cuoc WHERE khoa = $1", [khoa]); }
 
   // `nv` = id nhân viên đang xem: chỉ thấy cuộc của mình và cuộc chưa giao ai. Chủ truyền null.
-  async danhSach(tim = "", gioiHan = 100, nv = null) {
+  async listConversations(tim = "", gioiHan = 100, nv = null) {
     const q = `%${tim}%`;
     return (await this.db.all(`SELECT khoa, kenh, ma, ten, loai, chua_doc, tin_cuoi, luc, tiep_quan_den, giao, the, xong,
           (SELECT vai FROM tin WHERE tin.khoa = cuoc.khoa AND vai NOT IN ('loi', 'ghi_chu') ORDER BY id DESC LIMIT 1) AS vai_cuoi
@@ -75,7 +75,7 @@ export class Inbox {
       .map((c) => ({ ...c, the: docThe(c.the), tiepQuan: c.tiep_quan_den > Date.now() }));
   }
 
-  async tin(khoa, gioiHan = 200) {
+  async listMessages(khoa, gioiHan = 200) {
     await this.db.exec("UPDATE cuoc SET chua_doc = 0 WHERE khoa = $1", [khoa]);
     return (await this.db.all("SELECT id, vai, chu, luc, token, nguon FROM tin WHERE khoa = $1 ORDER BY id DESC LIMIT $2", [khoa, gioiHan])).reverse();
   }
@@ -157,7 +157,7 @@ export class Inbox {
 
   // Thống kê `ngay` ngày qua: theo người gửi tay (nguon) — số tin, số cuộc, thời gian trả lời trung bình
   // (từ tin khách đầu tiên chưa ai trả lời tới tin nhân viên kế tiếp); theo thẻ — số cuộc.
-  async thongKe(ngay = 7) {
+  async getStats(ngay = 7) {
     const moc = Date.now() - ngay * 86400e3, nguoi = {}, cho = {};
     for (const t of await this.db.all("SELECT khoa, vai, luc, nguon FROM tin WHERE luc > $1 AND vai IN ('khach', 'nhan_vien') AND khoa NOT LIKE 'thu:%' ORDER BY id", [moc])) {
       if (t.vai === "khach") { cho[t.khoa] ??= t.luc; continue; }
@@ -174,7 +174,7 @@ export class Inbox {
     };
   }
 
-  async giao(khoa, nv) { await this.db.exec("UPDATE cuoc SET giao = $1 WHERE khoa = $2", [nv || null, khoa]); }
+  async assign(khoa, nv) { await this.db.exec("UPDATE cuoc SET giao = $1 WHERE khoa = $2", [nv || null, khoa]); }
 
   // Số cuộc mỗi nhân viên phụ trách có tin trong 24 giờ qua — để chia đều.
   async loadStaff() {

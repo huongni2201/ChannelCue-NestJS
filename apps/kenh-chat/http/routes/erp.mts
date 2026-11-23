@@ -14,41 +14,41 @@ export function registerErpRoutes(router: Router, svc: AppServices) {
     const q = permissionsOf(toi);
     if (p === "/api/erp/toi") return ctx.json(200, { vai: toi.vai, ten: toi.ten || "Chủ", boPhan: toi.boPhan || "", tenBoPhan: q?.ten || "Chủ" });
     if (p === "/api/erp/doi") {
-      const r = await erp.doiTu(url.searchParams.get("tu"));
+      const r = await erp.changesSince(url.searchParams.get("tu"));
       if (q) r.doi = r.doi.filter((d) => canRead(q, d.db, d.kho)).map((d) => ({ ...d, v: redactForView(q, d.v) }));
       return ctx.json(200, r);
     }
     if (p === "/api/erp/dem") {
-      const dem = Object.fromEntries(Object.entries(await erp.dem()).filter(([k]) => { const [db, kho] = k.split("/"); return canRead(q, db, kho); }));
-      return ctx.json(200, q ? { seq: await erp.seq(), dem, drive: "", driveGoiY: [] } : { seq: await erp.seq(), dem, drive: config.get().driveThuMuc || "", driveGoiY: findDriveFolder() });
+      const dem = Object.fromEntries(Object.entries(await erp.countRecords()).filter(([k]) => { const [db, kho] = k.split("/"); return canRead(q, db, kho); }));
+      return ctx.json(200, q ? { seq: await erp.currentSeq(), dem, drive: "", driveGoiY: [] } : { seq: await erp.currentSeq(), dem, drive: config.get().driveThuMuc || "", driveGoiY: findDriveFolder() });
     }
     if (p === "/api/erp/ghi" && req.method === "POST") {
       const { doi, may } = JSON.parse((await ctx.readBody(64e6)).toString() || "{}");
       if (!Array.isArray(doi)) return ctx.json(400, { loi: "Thiếu doi." });
-      const { duoc, bo } = await filterWrites(q, doi, async (db, kho, id) => await erp.doc(db, kho, id));
+      const { duoc, bo } = await filterWrites(q, doi, async (db, kho, id) => await erp.readOne(db, kho, id));
       // Dòng đơn mới do người không thấy giá vốn tạo: điền giá vốn theo hàng hoá để lãi không sai.
       if (q?.an.includes("giaVon")) for (const d of duoc) if (d.kho === "donHang" && Array.isArray(d.v?.dong))
-        for (const x of d.v.dong) if (!("giaVon" in x)) x.giaVon = (await erp.doc("revidapi-erp", "sanPham", x.spId))?.giaVon || 0;
+        for (const x of d.v.dong) if (!("giaVon" in x)) x.giaVon = (await erp.readOne("revidapi-erp", "sanPham", x.spId))?.giaVon || 0;
       if (bo) reportError("erp", `${toi.ten} (${q.ten}) gửi ${bo} bản ghi ngoài quyền — đã bỏ`);
-      return ctx.json(200, { seq: duoc.length ? await erp.ghiNhieu(duoc, "bang:" + String(may || "").slice(0, 40)) : await erp.seq(), bo });
+      return ctx.json(200, { seq: duoc.length ? await erp.writeMany(duoc, "bang:" + String(may || "").slice(0, 40)) : await erp.currentSeq(), bo });
     }
     if (q) return ctx.json(403, { loi: "Chỉ chủ mới nhập Sheet, đọc Drive hay xuất dữ liệu." });
     if (p === "/api/erp/csv") {
-      const csv = await erp.xuatCsv(url.searchParams.get("db"), url.searchParams.get("kho"));
+      const csv = await erp.exportCsv(url.searchParams.get("db"), url.searchParams.get("kho"));
       res.writeHead(200, { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="${url.searchParams.get("kho")}.csv"` });
       return res.end(csv);
     }
     if (p === "/api/erp/sheet" && req.method === "POST") {
       const { link, loai } = JSON.parse((await ctx.readBody(8192)).toString() || "{}");
       try {
-        const so = await erp.nhapSheet(link, loai);
+        const so = await erp.importSheet(link, loai);
         patchConfig({ sheets: [...(config.get().sheets || []).filter((x) => !(x.link === link && x.loai === loai)), { link, loai }] });
-        return ctx.json(200, { so, seq: await erp.seq() });
+        return ctx.json(200, { so, seq: await erp.currentSeq() });
       } catch (e) { return ctx.json(400, { loi: e.message }); }
     }
     // Trang Nạp dữ liệu: bảng hàng hoá / khách hàng đọc từ Excel trên trình duyệt gửi lên dạng CSV.
     if (p === "/api/erp/nhap-csv" && req.method === "POST") {
-      try { const { csv, loai } = JSON.parse((await ctx.readBody(2e7)).toString() || "{}"); return ctx.json(200, { so: await erp.nhapCsv(String(csv || ""), loai), seq: await erp.seq() }); }
+      try { const { csv, loai } = JSON.parse((await ctx.readBody(2e7)).toString() || "{}"); return ctx.json(200, { so: await erp.importCsv(String(csv || ""), loai), seq: await erp.currentSeq() }); }
       catch (e) { return ctx.json(400, { loi: e.message }); }
     }
     if (p === "/api/erp/sheet-script") {
@@ -58,7 +58,7 @@ export function registerErpRoutes(router: Router, svc: AppServices) {
     }
     if (p === "/api/erp/drive" && req.method === "POST") {
       const { thuMuc } = JSON.parse((await ctx.readBody(8192)).toString() || "{}");
-      try { const so = await erp.quetThuMuc(thuMuc); patchConfig({ driveThuMuc: thuMuc }); return ctx.json(200, { so, seq: await erp.seq() }); } catch (e) { return ctx.json(400, { loi: e.message }); }
+      try { const so = await erp.scanFolder(thuMuc); patchConfig({ driveThuMuc: thuMuc }); return ctx.json(200, { so, seq: await erp.currentSeq() }); } catch (e) { return ctx.json(400, { loi: e.message }); }
     }
     return ctx.json(404, { loi: "Không có." });
   };

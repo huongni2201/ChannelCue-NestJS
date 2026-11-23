@@ -22,7 +22,7 @@ export function registerWebWidgetRoutes(router: Router, svc: AppServices) {
     if (p === "/web/tin" && req.method === "GET") {
       const ma = url.searchParams.get("ma");
       if (!hopLe(ma)) return tra(400, { loi: "sai mã" });
-      return tra(200, { tin: webChat.layTin(ma, Number(url.searchParams.get("sau")) || 0).map(({ id, chu, anh }) => ({ id, chu, anh })) });
+      return tra(200, { tin: webChat.pollMessages(ma, Number(url.searchParams.get("sau")) || 0).map(({ id, chu, anh }) => ({ id, chu, anh })) });
     }
     if (p === "/web/tin" && req.method === "POST") {
       const ip = ctx.realIp, n = (WEB_RATE.get(ip) || 0) + 1;

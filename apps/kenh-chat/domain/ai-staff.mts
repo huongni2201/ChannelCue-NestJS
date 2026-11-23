@@ -97,107 +97,107 @@ Tài liệu (taiLieu): "thuMuc" chọn đúng MỘT trong: Báo cáo, Kho, Bán 
 Chỉ tạo mục trong taoMoi khi việc được giao yêu cầu. Đề nghị chi tiền phải có số tiền tính từ số liệu.`;
 
 export class AiStaff {
-  constructor({ erp, layCauHinh, ghiNhatKy, bao }) {
-    Object.assign(this, { erp, layCauHinh, ghiNhatKy, bao });
+  constructor({ erp, getConfig, logEvent, reportError }) {
+    Object.assign(this, { erp, getConfig, logEvent, reportError });
     this.dang = new Set();
   }
 
   /** Thêm các nhân viên AI vào danh sách Nhân sự (một lần) để chủ chọn được ở ô "Người làm". */
-  async damBao() {
-    const ids = new Set((await this.erp.docHet(NS, "nhanVien")).map(n => n.id));
+  async ensureStaffRecords() {
+    const ids = new Set((await this.erp.readAll(NS, "nhanVien")).map(n => n.id));
     const thieu = AI_STAFF.filter(a => !ids.has(a.id));
     if (!thieu.length) return;
-    await this.erp.ghiNhieu(thieu.map((a) => ({ db: NS, kho: "nhanVien", id: a.id, v: {
+    await this.erp.writeMany(thieu.map((a) => ({ db: NS, kho: "nhanVien", id: a.id, v: {
       id: a.id, ma: a.ma, ten: a.ten, sdt: "", chucVu: a.chucVu, phongBan: "Nhân viên AI", ngayVao: ngay(Date.now()),
       kieuLuong: "thang", luong: 0, phuCap: 0, baoHiem: 0, nghi: false, ghiChu: "Chạy bằng API RevidAPI của chủ", tao: Date.now() } })), "ai");
   }
 
-  async vong() {
-    for (const v of await this.erp.docHet(VH, "congViec")) {
+  async runRound() {
+    for (const v of await this.erp.readAll(VH, "congViec")) {
       const ai = AI_STAFF.find((a) => a.id === v.nguoiId);
       if (!ai || this.dang.has(v.id)) continue;
-      if (v.tt === "can-lam") this.lam(ai, v).catch(() => {});
+      if (v.tt === "can-lam") this.runTask(ai, v).catch(() => {});
       // Treo: "Đang làm" mà không có tiến trình nào giữ (máy chủ khởi động lại, lỗi giữa chừng). Việc đang chạy thật có hạn 180 giây ở goi().
       else if (v.tt === "dang-lam") {
         const lan = (v.treo || 0) + 1, ghi = { ...v, treo: lan };
         if (lan > 1) Object.assign(ghi, { tt: "can-lam", nguoiId: "", moTa: `${v.moTa || ""}\n\n⚠ ${ai.ten} treo ${lan} lần — đã bỏ người làm, chờ chủ giao lại.` });
         else Object.assign(ghi, { tt: "can-lam" });
-        await this.erp.ghiNhieu([{ db: VH, kho: "congViec", id: v.id, v: ghi }], "ai:giam-sat");
-        if (lan > 1) this.bao?.("ai", `Việc "${v.ten}" treo ${lan} lần, chờ chủ giao lại`);
+        await this.erp.writeMany([{ db: VH, kho: "congViec", id: v.id, v: ghi }], "ai:giam-sat");
+        if (lan > 1) this.reportError?.("ai", `Việc "${v.ten}" treo ${lan} lần, chờ chủ giao lại`);
       }
     }
   }
 
   /** Trừ một lượt vào ngân sách của mục tiêu gốc; false nếu đã hết. */
-  async tieu(viec) {
+  async spendBudget(viec) {
     return this.erp.db.transaction(async () => {
       const id = viec.goc || viec.id;
       await this.erp.db.exec("SELECT pg_advisory_xact_lock(hashtextextended($1,3))", [id]);
-      const goc = await this.erp.doc(VH, "congViec", id);
+      const goc = await this.erp.readOne(VH, "congViec", id);
       if (!goc) return false;   // việc gốc đã bị xoá: dừng chuỗi, không chạy không trần ngân sách
       const dung = goc.aiDung || 0;
       if (dung >= (goc.aiNganSach || NGAN_SACH)) return false;
-      await this.erp.ghiNhieu([{ db: VH, kho: "congViec", id, v: { ...goc, aiDung: dung + 1 } }], "ai:giam-sat");
+      await this.erp.writeMany([{ db: VH, kho: "congViec", id, v: { ...goc, aiDung: dung + 1 } }], "ai:giam-sat");
       return true;
     });
   }
 
-  async lam(ai, viec) {
+  async runTask(ai, viec) {
     this.dang.add(viec.id);
     const q = quyenAi(ai), nguon = "ai:" + ai.id;
-    const ghiViec = async (sua) => { const v = { ...await this.erp.doc(VH, "congViec", viec.id), ...sua }; await this.erp.ghiNhieu([{ db: VH, kho: "congViec", id: viec.id, v }], nguon); return v; };
+    const ghiViec = async (sua) => { const v = { ...await this.erp.readOne(VH, "congViec", viec.id), ...sua }; await this.erp.writeMany([{ db: VH, kho: "congViec", id: viec.id, v }], nguon); return v; };
     const luc = new Date().toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" });
     try {
-      if (!await this.tieu(viec)) {
-        await ghiViec({ tt: "can-lam", nguoiId: "", moTa: `${viec.moTa || ""}\n\n⚠ Mục tiêu đã dùng hết ngân sách ${(await this.erp.doc(VH, "congViec", viec.goc || viec.id))?.aiNganSach || NGAN_SACH} lượt AI — dừng chuỗi, chờ chủ giao hoặc nâng ngân sách.` });
-        this.bao?.("ai", `Hết ngân sách AI cho "${viec.ten}"`);
+      if (!await this.spendBudget(viec)) {
+        await ghiViec({ tt: "can-lam", nguoiId: "", moTa: `${viec.moTa || ""}\n\n⚠ Mục tiêu đã dùng hết ngân sách ${(await this.erp.readOne(VH, "congViec", viec.goc || viec.id))?.aiNganSach || NGAN_SACH} lượt AI — dừng chuỗi, chờ chủ giao hoặc nâng ngân sách.` });
+        this.reportError?.("ai", `Hết ngân sách AI cho "${viec.ten}"`);
         return;
       }
       await ghiViec({ tt: "dang-lam", batDau: Date.now() });
-      const doc = async (db, kho) => (canRead(q, db, kho) ? (await this.erp.docHet(db, kho)).map((x) => redactForView(q, x)) : []);
+      const doc = async (db, kho) => (canRead(q, db, kho) ? (await this.erp.readAll(db, kho)).map((x) => redactForView(q, x)) : []);
       const homNay = ngay(Date.now());
       const duocTao = ["congViec", "donDuyet", "taiLieu"].filter((k) => q.ghi.includes("vanhanh/" + k));
       const nguCanh = `Hôm nay ${homNay}. Bạn là ${ai.ten}, bộ phận ${q.ten}. Bộ phận bạn CHỈ được tạo: ${duocTao.join(", ")}.`
         + ` Việc cần loại khác thì nói rõ trong baoCao là bạn không có quyền, đừng nói đã làm.\n\n` + (await NGU_CANH[ai.boPhan]?.(doc, homNay) || "");
-      const kq = await this.goi(nguCanh, `Việc được giao: ${viec.ten}\n${viec.moTa || ""}`, false, ai);
+      const kq = await this.callAi(nguCanh, `Việc được giao: ${viec.ten}\n${viec.moTa || ""}`, false, ai);
       // Mọi thứ AI tạo đi qua đúng bộ lọc quyền của bộ phận đó.
-      const nguoi = new Set((await this.erp.docHet(NS, "nhanVien")).filter((n) => !n.nghi && !n.id.startsWith("ai-")).map((n) => n.id));
+      const nguoi = new Set((await this.erp.readAll(NS, "nhanVien")).filter((n) => !n.nghi && !n.id.startsWith("ai-")).map((n) => n.id));
       // Tổ tiên trong chuỗi: dùng để chặn vòng (A nhờ B, B nhờ lại A cùng một việc).
-      const toTien = []; for (let x = viec; x; x = x.tuViec && await this.erp.doc(VH, "congViec", x.tuViec)) { toTien.push(x); if (toTien.length > 500) break; }
-      const taiLieu = await this.erp.docHet(VH, "taiLieu");
+      const toTien = []; for (let x = viec; x; x = x.tuViec && await this.erp.readOne(VH, "congViec", x.tuViec)) { toTien.push(x); if (toTien.length > 500) break; }
+      const taiLieu = await this.erp.readAll(VH, "taiLieu");
       const doi = (Array.isArray(kq.taoMoi) ? kq.taoMoi : []).map((m, i) => banGhi(m, ai, viec, i, nguoi, toTien, taiLieu)).filter(Boolean);
-      const { duoc, bo } = await filterWrites(q, doi, async (db, kho, id) => await this.erp.doc(db, kho, id));
-      if (duoc.length) await this.erp.ghiNhieu(duoc, nguon);
-      const duyet = await this.duyet(ai, viec, kq, nguCanh);
+      const { duoc, bo } = await filterWrites(q, doi, async (db, kho, id) => await this.erp.readOne(db, kho, id));
+      if (duoc.length) await this.erp.writeMany(duoc, nguon);
+      const duyet = await this.review(ai, viec, kq, nguCanh);
       if (duyet && !duyet.dat && (viec.lamLai || 0) < LAM_LAI) {
         await ghiViec({ tt: "can-lam", lamLai: (viec.lamLai || 0) + 1, moTa: `${viec.moTa || ""}\n\n— AI Điều hành trả về làm lại · ${luc}\n${duyet.lyDo}` });
-        this.bao?.("ai", `AI Điều hành trả "${viec.ten}" về ${ai.ten} làm lại`);
+        this.reportError?.("ai", `AI Điều hành trả "${viec.ten}" về ${ai.ten} làm lại`);
         return;
       }
-      const nhanVien = await this.erp.docHet(NS, "nhanVien");
+      const nhanVien = await this.erp.readAll(NS, "nhanVien");
       const tenAi = (id) => AI_STAFF.find((a) => a.id === id)?.ten || (id && nhanVien.find(n => n.id === id)?.ten);
       const tao = duoc.map((d) => `${{ congViec: "việc", donDuyet: "đơn duyệt", taiLieu: "tài liệu" }[d.kho]} "${d.v.ten || d.v.lyDo}"` + (tenAi(d.v.nguoiId) ? ` → ${tenAi(d.v.nguoiId)}` : ""));
       await ghiViec({ tt: "cho-duyet", moTa: `${viec.moTa ? viec.moTa + "\n\n" : ""}— ${ai.ten} · ${luc}\n${String(kq.baoCao || "").trim()}`
         + (tao.length ? `\n\nĐã tạo: ${tao.join("; ")}` : "") + (duyet ? `\n\n${duyet.dat ? "✓ AI Điều hành đã duyệt" : "⚠ AI Điều hành chưa đạt sau khi làm lại"}: ${duyet.lyDo}` : "") + (bo ? `\n⚠ ${bo} mục ngoài quyền bộ phận ${q.ten} đã bị chặn, KHÔNG được lưu.` : "") });
-      this.bao?.("ai", `${ai.ten} xong "${viec.ten}"`);
+      this.reportError?.("ai", `${ai.ten} xong "${viec.ten}"`);
     } catch (e) {
       await ghiViec({ tt: "cho-duyet", moTa: `${viec.moTa ? viec.moTa + "\n\n" : ""}— ${ai.ten} · ${luc}\nKhông làm được: ${e.message}` });
-      this.ghiNhatKy?.({ kenh: "ai", vao: viec.ten, loi: e.message });
-    } finally { this.dang.delete(viec.id); setImmediate(() => this.vong().catch(e => this.bao?.("ai", e.message))); }
+      this.logEvent?.({ kenh: "ai", vao: viec.ten, loi: e.message });
+    } finally { this.dang.delete(viec.id); setImmediate(() => this.runRound().catch(e => this.reportError?.("ai", e.message))); }
   }
 
   /** AI Điều hành kiểm kết quả của phòng khác dựa trên đúng dữ liệu phòng đó đã thấy. Không duyệt việc của chính nó. */
-  async duyet(ai, viec, kq, nguCanh) {
-    if (ai.id === "ai-dieu-hanh" || !await this.tieu(viec)) return null;
+  async review(ai, viec, kq, nguCanh) {
+    if (ai.id === "ai-dieu-hanh" || !await this.spendBudget(viec)) return null;
     try {
-      const j = await this.goi(nguCanh, `Bạn là AI Điều hành, đang DUYỆT kết quả của ${ai.ten} cho việc "${viec.ten}".\n${viec.moTa || ""}\n\nKết quả nộp:\n${JSON.stringify(kq)}\n\n`
+      const j = await this.callAi(nguCanh, `Bạn là AI Điều hành, đang DUYỆT kết quả của ${ai.ten} cho việc "${viec.ten}".\n${viec.moTa || ""}\n\nKết quả nộp:\n${JSON.stringify(kq)}\n\n`
         + `Đối chiếu từng con số với dữ liệu ở trên. Trả JSON {"dat": true/false, "lyDo": "một-hai câu: đúng ở đâu hoặc sai số nào, đúng phải là bao nhiêu"}. Chỉ đánh false khi sai số liệu, bịa, hoặc không làm đúng việc được giao; đừng bắt bẻ văn phong. Không cần taoMoi.`, true);
       return { dat: j.dat !== false, lyDo: String(j.lyDo || "").trim() };
     } catch { return null; }
   }
 
-  async goi(nguCanh, viec, khongHuongDan, ai) {
-    const ch = this.layCauHinh(), rieng = ai ? await this.erp.doc(NS, "nhanVien", ai.id) || {} : {};   // model + nhiệm vụ riêng chủ đặt ở Văn phòng 3D
+  async callAi(nguCanh, viec, khongHuongDan, ai) {
+    const ch = this.getConfig(), rieng = ai ? await this.erp.readOne(NS, "nhanVien", ai.id) || {} : {};   // model + nhiệm vụ riêng chủ đặt ở Văn phòng 3D
     const heThong = khongHuongDan ? "Bạn là người duyệt kết quả, chỉ trả JSON." : HUONG_DAN + (rieng.aiNhiemVu ? `\n\nNHIỆM VỤ RIÊNG chủ giao cho ${rieng.ten || ai.ten}:\n${rieng.aiNhiemVu}` : "");
     if (!ch.khoa) throw new Error("Chưa nhập khoá API RevidAPI trong Kênh Chat.");
     let loi;

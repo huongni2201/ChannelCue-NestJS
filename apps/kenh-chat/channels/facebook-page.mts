@@ -14,7 +14,7 @@ export class FacebookPage implements WebhookChannel {
 
   get status() { return (this.getConfig().facebook?.trang || []).length ? "đang chạy" : "chưa nối"; }
 
-  xacMinh(q) {
+  verifyWebhook(q) {
     const fb = this.getConfig().facebook || {};
     return q.get("hub.mode") === "subscribe" && q.get("hub.verify_token") === fb.maXacMinh ? q.get("hub.challenge") : null;
   }
@@ -30,7 +30,7 @@ export class FacebookPage implements WebhookChannel {
 
   // Kiểm token đúng Trang và đăng ký Trang vào webhook của app (subscribed_apps). Thiếu bước
   // đăng ký này Facebook không gửi tin nào về dù Callback URL đã xác minh — lỗi hay gặp nhất.
-  async kiemTrang(t) {
+  async findPage(t) {
     const G = "https://graph.facebook.com/v21.0/";
     try {
       const me = await (await fetch(`${G}me?fields=id,name&access_token=${encodeURIComponent(t.token)}`)).json();
@@ -42,7 +42,7 @@ export class FacebookPage implements WebhookChannel {
     } catch (e) { return `Trang ${t.ten || t.id}: không gọi được Facebook — ${e.message}`; }
   }
 
-  async tenKhach(trang, psid) {
+  async fetchCustomerName(trang, psid) {
     if (this.ten.has(psid)) return this.ten.get(psid);
     try {
       const r = await fetch(`https://graph.facebook.com/v21.0/${psid}?fields=name&access_token=${encodeURIComponent(trang.token)}`);
@@ -99,12 +99,12 @@ export class FacebookPage implements WebhookChannel {
           continue;
         }
         const ma = `${e.id}:${m.sender.id}`;
-        const ten = await this.tenKhach(trang, m.sender.id);
+        const ten = await this.fetchCustomerName(trang, m.sender.id);
         const anh = [];
         for (const a of dk.filter((x) => x.type === "image" && x.payload?.url && !x.payload?.sticker_id).slice(0, 2)) {
           const d = await imageDataUri(a.payload.url, { giuLink: true }); if (d) anh.push(d);
         }
-        const ra = await this.replyEngine.traLoi("fb", ma, chu, { maTin: "fb:" + m.message.mid, tenCuoc: ten ? `${ten} · ${trang.ten || "Fanpage"}` : null, anh });
+        const ra = await this.replyEngine.reply("fb", ma, chu, { maTin: "fb:" + m.message.mid, tenCuoc: ten ? `${ten} · ${trang.ten || "Fanpage"}` : null, anh });
         if (!ra) continue;
         await this.send(ma, ra).catch((x) => reportSendFailure(this.inbox, this.reportError, "fb", ma, `${trang.ten || e.id} — ${x.message}`));
       }

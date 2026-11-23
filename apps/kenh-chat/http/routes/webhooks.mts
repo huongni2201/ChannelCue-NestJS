@@ -11,7 +11,7 @@ res.writeHead(200, { "Content-Type": "text/plain" }); return res.end(domainSetup
   router.add("*", "/webhook/facebook", "public", async (ctx) => {
     const { req, res, url } = ctx;
     if (req.method === "GET") {
-      const c = facebookPage.xacMinh(url.searchParams);
+      const c = facebookPage.verifyWebhook(url.searchParams);
       res.writeHead(c ? 200 : 403); return res.end(c || "sai mã xác minh");
     }
     const than = await ctx.readBody();
@@ -26,7 +26,7 @@ res.writeHead(200, { "Content-Type": "text/plain" }); return res.end(domainSetup
     const gui = String(req.headers["x-wc-webhook-signature"] || "");
     if (!/^\{/.test(than.toString().trim())) { res.writeHead(200); return res.end("ok"); }   // Woo "ping" lúc tạo webhook (form, không ký JSON)
     if (gui.length !== ky.length || !crypto.timingSafeEqual(Buffer.from(gui), Buffer.from(ky))) { res.writeHead(403); return res.end("sai chu ky"); }
-    try { const d = await erp.nhanDonWoo(JSON.parse(than.toString())); res.writeHead(200); return res.end(d ? "ok " + d.so : "bo qua"); }
+    try { const d = await erp.receiveWooOrder(JSON.parse(than.toString())); res.writeHead(200); return res.end(d ? "ok " + d.so : "bo qua"); }
     catch (e) { reportError("woocommerce", e.message); res.writeHead(400); return res.end("loi"); }
   });
   router.add("POST", "/webhook/google-sheet", "public", async (ctx) => {
@@ -35,7 +35,7 @@ res.writeHead(200, { "Content-Type": "text/plain" }); return res.end(domainSetup
       const a = Buffer.from(String(ma || "")), b = Buffer.from(config.get().sheetBiMat);
       if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return ctx.json(403, { loi: "sai mã" });
       if (!/^[A-Za-z0-9_-]{20,}#\d+$/.test(String(khoa || ""))) return ctx.json(400, { loi: "thiếu khoá Sheet" });
-      return ctx.json(200, { so: await erp.nhapCsv(String(csv || ""), loai, khoa) });
+      return ctx.json(200, { so: await erp.importCsv(String(csv || ""), loai, khoa) });
     } catch (e) { reportError("google-sheet", e.message); return ctx.json(400, { loi: e.message }); }
   });
   router.add("*", "/webhook/zalo-oa", "public", async (ctx) => {

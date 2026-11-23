@@ -124,11 +124,11 @@ export function registerSettingsRoutes(router: Router, svc: AppServices) {
     const doiOA = ["appId", "secretKey", "refreshToken"].some((k) => (config.get().zaloOA[k] || "") !== (oaCu[k] || ""));
     if (config.get().zaloOA.refreshToken && (doiOA || !config.get().zaloOA.accessToken)) {
       if (doiOA) patchConfig({ zaloOA: { ...config.get().zaloOA, accessToken: "" } });
-      await zaloOA.lamMoi().catch((e) => { zaloOA.loiToken = "Không gọi được Zalo: " + e.message; });
+      await zaloOA.refreshToken().catch((e) => { zaloOA.loiToken = "Không gọi được Zalo: " + e.message; });
       if (zaloOA.loiToken) return ctx.json(200, { canhBao: "Zalo OA: " + zaloOA.loiToken });
     }
     const fbMoi = config.get().facebook.trang.filter((t) => t.token);
-    const loiFB = (await Promise.all(fbMoi.map((t) => facebookPage.kiemTrang(t)))).filter(Boolean);
+    const loiFB = (await Promise.all(fbMoi.map((t) => facebookPage.findPage(t)))).filter(Boolean);
     if (loiFB.length) return ctx.json(200, { canhBao: "Fanpage: " + loiFB.join(" · ") });
     return ctx.json(200, {});
   });

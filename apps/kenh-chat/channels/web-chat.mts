@@ -18,14 +18,14 @@ export class WebChat implements Channel {
     this.hop.set(ma, ds.slice(-50));
   }
 
-  layTin(ma, sau) {
+  pollMessages(ma, sau) {
     const han = Date.now() - 2 * 3600e3;
     for (const [k, ds] of this.hop) if (!ds.length || ds[ds.length - 1].luc < han) this.hop.delete(k);
     return (this.hop.get(ma) || []).filter((t) => t.id > sau);
   }
 
   async receive(ma, chu, ten) {
-    const ra = await this.replyEngine.traLoi("web", ma, chu, {
+    const ra = await this.replyEngine.reply("web", ma, chu, {
       maTin: `web:${ma}:${Date.now()}`, tenCuoc: ten || `Khách web ${ma.slice(0, 4)}`, loai: "rieng" });
     if (ra) await this.send(ma, ra);
   }

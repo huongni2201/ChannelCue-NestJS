@@ -16,17 +16,17 @@ kenh: { zalo: zaloPersonal.status, zalo2: zaloAccounts.zalo2.status, zalo3: zalo
       kenh: { zalo: zaloPersonal.status, zalo2: zaloAccounts.zalo2.status, zalo3: zaloAccounts.zalo3.status, zaloOA: zaloOA.status, facebook: facebookPage.status, telegram: telegram.status },
       kenhDang: listPostChannels(),
       loiOA: zaloOA.loi || "", loiGoi: replyEngine.loiGoi || "",
-      qr: zaloPersonal.qr, qrTk: Object.fromEntries(ZALO_ACCOUNT_IDS.map((k) => [k, zaloAccounts[k].qr])), taiLieu: await knowledgeBase.danhSach(), chuaDoc: await inbox.totalUnread(),
+      qr: zaloPersonal.qr, qrTk: Object.fromEntries(ZALO_ACCOUNT_IDS.map((k) => [k, zaloAccounts[k].qr])), taiLieu: await knowledgeBase.list(), chuaDoc: await inbox.totalUnread(),
       webhook: { goc: tunnel.origin, loi: tunnel.error || "", facebook: "/webhook/facebook", zaloOA: "/webhook/zalo-oa", woocommerce: "/webhook/woocommerce" },
       tenMien: { dangChay: domainSetup.job.dangChay, ten: config.get().tenMien || "", tuDat: domainSetup.canAutoInstall(), cong: PORT },
       toi, diaChiNhanVien: staffUrls(),
     });
   });
   router.add("*", "/api/nhat-ky", "owner-only", async (ctx) => {
-return ctx.json(200, await journal.gan(100));
+return ctx.json(200, await journal.recent(100));
   });
   router.add("*", "/api/thong-ke", "owner-only", async (ctx) => {
     const { url } = ctx;
-return ctx.json(200, await inbox.thongKe(Math.min(90, Math.max(1, Number(url.searchParams.get("ngay")) || 7))));
+return ctx.json(200, await inbox.getStats(Math.min(90, Math.max(1, Number(url.searchParams.get("ngay")) || 7))));
   });
 }

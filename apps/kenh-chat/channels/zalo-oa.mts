@@ -29,7 +29,7 @@ export class ZaloOA implements WebhookChannel {
     this.sentTracker = new SentTracker();
     this.ten = new Map();   // user_id -> tên khách
     this.biChan = null;     // { loi, luc } khi Zalo chặn gửi cả OA (vd -224 chưa mua gói)
-    setInterval(() => this.lamMoi().catch(() => {}), 20 * 3600e3).unref();
+    setInterval(() => this.refreshToken().catch(() => {}), 20 * 3600e3).unref();
   }
 
   // Zalo ký webhook: X-ZEvent-Signature = "mac=" + sha256(appId + thân gốc + timestamp + OA Secret Key).
@@ -45,15 +45,15 @@ export class ZaloOA implements WebhookChannel {
 
   get status() {
     const oa = this.getConfig().zaloOA || {};
-    if (oa.accessToken) return this.dangBiChan() ? "lỗi: Zalo chặn gửi" : "đang chạy";
+    if (oa.accessToken) return this.isBlocked() ? "lỗi: Zalo chặn gửi" : "đang chạy";
     return this.loiToken ? "lỗi token" : "chưa nối";
   }
 
   // Bị chặn cả OA thì 6 giờ thử gửi lại một lần (chủ có thể vừa mua gói).
-  dangBiChan() { return this.biChan && Date.now() - this.biChan.luc < 6 * 3600e3; }
-  get loi() { return this.loiToken || (this.dangBiChan() ? this.biChan.loi : ""); }
+  isBlocked() { return this.biChan && Date.now() - this.biChan.luc < 6 * 3600e3; }
+  get loi() { return this.loiToken || (this.isBlocked() ? this.biChan.loi : ""); }
 
-  async tenKhach(ma) {
+  async fetchCustomerName(ma) {
     if (this.ten.has(ma)) return this.ten.get(ma);
     let ten = null;
     try {
@@ -66,7 +66,7 @@ export class ZaloOA implements WebhookChannel {
     return ten;
   }
 
-  async lamMoi() {
+  async refreshToken() {
     const oa = this.getConfig().zaloOA || {};
     if (!oa.appId || !oa.secretKey || !oa.refreshToken) {
       if (oa.refreshToken) this.loiToken = "Thiếu " + (!oa.appId ? "App ID" : "Secret key") + " — điền ở Kết nối kênh → Zalo OA.";
@@ -103,11 +103,11 @@ export class ZaloOA implements WebhookChannel {
       headers: { access_token: this.getConfig().zaloOA?.accessToken || oa.accessToken, "Content-Type": "application/json" },
       body: JSON.stringify({ recipient: { user_id: ma }, message }),
     }).then((r) => r.json()).catch(() => ({ error: -1, message: "mất mạng" }));
-    if (!this.getConfig().zaloOA?.accessToken) await this.lamMoi();
+    if (!this.getConfig().zaloOA?.accessToken) await this.refreshToken();
     if (!this.getConfig().zaloOA?.accessToken) throw new Error(this.loiToken || "Chưa có access token — dán Refresh token ở Kết nối kênh → Zalo OA.");
     let j = await goi();
     if (j.error === -216 || j.error === -124) {   // token hết hạn
-      await this.lamMoi();
+      await this.refreshToken();
       if (this.loiToken) throw new Error(this.loiToken);
       j = await goi();
     }
@@ -134,13 +134,13 @@ export class ZaloOA implements WebhookChannel {
     } else if (body?.event_name !== "user_send_text") return;
     if (!chuVao && !anh.length) return;
     const ma = body.sender?.id;
-    const tenCuoc = await this.tenKhach(ma);
-    if (this.dangBiChan()) {
+    const tenCuoc = await this.fetchCustomerName(ma);
+    if (this.isBlocked()) {
       // Gửi không được thì gọi AI chỉ tốn tiền — vẫn lưu tin để nhân viên trả lời tay.
-      await this.inbox.ghi("zalo-oa", ma, { vai: "khach", chu: (anh.length ? "[ảnh] " : "") + chuVao, ten: tenCuoc });
+      await this.inbox.recordMessage("zalo-oa", ma, { vai: "khach", chu: (anh.length ? "[ảnh] " : "") + chuVao, ten: tenCuoc });
       return;
     }
-    const ra = await this.replyEngine.traLoi("zalo-oa", ma, chuVao, { maTin: "oa:" + body.message?.msg_id, tenCuoc, anh });
+    const ra = await this.replyEngine.reply("zalo-oa", ma, chuVao, { maTin: "oa:" + body.message?.msg_id, tenCuoc, anh });
     if (ra) await this.send(ma, ra).catch((e) => reportSendFailure(this.inbox, this.reportError, "zalo-oa", ma, e.message));
   }
 }

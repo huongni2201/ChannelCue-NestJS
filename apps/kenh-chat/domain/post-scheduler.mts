@@ -7,7 +7,7 @@ const GIONG = { facebook: "Fanpage: 60-120 chữ, thân thiện, câu đầu gâ
   fbcn: "Facebook cá nhân: 40-100 chữ, giọng người thật kể chuyện, không văn quảng cáo, tối đa 2 hashtag.", tiktok: "TikTok: chú thích dưới 150 chữ, câu đầu móc tò mò, 3-5 hashtag xu hướng.",
   youtube: "YouTube: dòng đầu là tiêu đề dưới 90 ký tự có từ khoá, sau đó mô tả 80-150 chữ, 3 hashtag cuối." };
 
-export function schedulePosts({ erp, layCauHinh, ghiCauHinh, bao, dsKenh, td }) {
+export function schedulePosts({ erp, getConfig, patchConfig, reportError, dsKenh, td }) {
   let dang = false, lanGiaHan = 0, lanLap = 0, dangLap = false;
   const ngu = (ms) => new Promise((r) => setTimeout(r, ms));
   async function goi(url, form) {
@@ -36,15 +36,15 @@ export function schedulePosts({ erp, layCauHinh, ghiCauHinh, bao, dsKenh, td }) 
   async function giaHanThreads() {
     if (Date.now() - lanGiaHan < 6 * 3600e3) return;
     lanGiaHan = Date.now();
-    const db = layCauHinh().dangBai || {}, ds = db.threads || [];
+    const db = getConfig().dangBai || {}, ds = db.threads || [];
     let doi = false;
     const moi = await Promise.all(ds.map(async (k) => {
       if ((k.het || 0) - Date.now() > 20 * 864e5) return k;
       const d = await fetch(`https://graph.threads.net/refresh_access_token?grant_type=th_refresh_token&access_token=${encodeURIComponent(k.token)}`, { signal: AbortSignal.timeout(20e3) }).then((x) => x.json()).catch((e) => ({ error: { message: e.message } }));
-      if (!d.access_token) { bao?.("dang-bai", `Gia hạn token Threads ${k.ten} lỗi: ${d.error?.message || "?"}`); return k; }
+      if (!d.access_token) { reportError?.("dang-bai", `Gia hạn token Threads ${k.ten} lỗi: ${d.error?.message || "?"}`); return k; }
       doi = true; return { ...k, token: d.access_token, het: Date.now() + (d.expires_in || 5184000) * 1e3 };
     }));
-    if (doi) ghiCauHinh?.({ dangBai: { ...db, threads: moi } });
+    if (doi) patchConfig?.({ dangBai: { ...db, threads: moi } });
   }
   async function dangLen(trang, b) {
     const form = new URLSearchParams({ access_token: trang.token });
@@ -77,7 +77,7 @@ export function schedulePosts({ erp, layCauHinh, ghiCauHinh, bao, dsKenh, td }) 
     } catch (e) { return { loi: e.message }; }
   }
   function timKenh(ma) {
-    const c = layCauHinh(), [loai, id] = ma.split(/:(.*)/s);
+    const c = getConfig(), [loai, id] = ma.split(/:(.*)/s);
     if (loai === "fb") { const t = (c.facebook?.trang || []).find((x) => x.id === id); return t && { ten: t.ten || id, dang: (b) => dangLen(t, b) }; }
     if (loai === "tg") { const t = (c.dangBai?.telegram || []).find((x) => x.id === id); return t && { ten: t.ten, dang: (b) => dangTelegram(t, b) }; }
     if (loai === "ig") { const t = (c.facebook?.trang || []).find((x) => x.ig === id); return t && { ten: "Instagram " + (t.igTen || id), dang: (b) => dangInstagram(t, b) }; }
@@ -89,9 +89,9 @@ export function schedulePosts({ erp, layCauHinh, ghiCauHinh, bao, dsKenh, td }) 
     if (dang) return;
     dang = true;
     try {
-      await giaHanThreads().catch((e) => bao?.("dang-bai", e.message));
-      const ds = layCauHinh().facebook?.trang || [];
-      const toi = (await erp.docHet(VH, "taiLieu")).filter((t) => t.thuMuc === THU_MUC).flatMap((t) => {
+      await giaHanThreads().catch((e) => reportError?.("dang-bai", e.message));
+      const ds = getConfig().facebook?.trang || [];
+      const toi = (await erp.readAll(VH, "taiLieu")).filter((t) => t.thuMuc === THU_MUC).flatMap((t) => {
         try { const b = JSON.parse(t.noiDung); return b.tt === "duyet" && b.luc <= Date.now() ? [{ t, b }] : []; } catch { return []; }
       });
       if (!toi.length) return;
@@ -107,20 +107,20 @@ export function schedulePosts({ erp, layCauHinh, ghiCauHinh, bao, dsKenh, td }) 
         }
         const loi = Object.entries(ketQua).filter(([, v]) => v.loi).map(([k, v]) => `${timKenh(k)?.ten || k}: ${v.loi}`).join("; ");
         const kq = { ...b, ketQua, tt: loi ? "loi" : "da-dang", loi, fbId: Object.values(ketQua).find((v) => v.id)?.id || "" };
-        await erp.ghiNhieu([{ db: VH, kho: "taiLieu", id: t.id, v: { ...t, noiDung: JSON.stringify(kq), sua: Date.now() } }], "dang-bai");
-        bao?.("dang-bai", `${loi ? "Lỗi đăng" : "Đã đăng"} "${t.ten}" lên ${chon.length} kênh${loi ? ": " + loi : ""}`);
+        await erp.writeMany([{ db: VH, kho: "taiLieu", id: t.id, v: { ...t, noiDung: JSON.stringify(kq), sua: Date.now() } }], "dang-bai");
+        reportError?.("dang-bai", `${loi ? "Lỗi đăng" : "Đã đăng"} "${t.ten}" lên ${chon.length} kênh${loi ? ": " + loi : ""}`);
       }
     } finally { dang = false; }
   }
   // AI tự lên lịch (bật ở trang Lịch đăng bài, giống bot tự trả lời): ngày nào trong N ngày tới còn thiếu bài thì AI viết bù,
   // nguồn là hàng hoá + tài liệu Thị trường mới nhất + chủ đề chủ đặt; tránh lặp ý các bài gần đây. Không tự duyệt thì giao việc "Duyệt bài" cho chủ.
   async function lapLich(ep = false) {
-    const ch = layCauHinh(), cf = ch.lichTuDong || {};
+    const ch = getConfig(), cf = ch.lichTuDong || {};
     if ((!cf.bat && !ep) || dangLap || (!ep && Date.now() - lanLap < 6 * 3600e3)) return 0;
     if (!ch.khoa) throw new Error("Chưa nhập khoá API RevidAPI trong Kênh Chat.");
     dangLap = true; lanLap = Date.now();
     try {
-      const tl = await erp.docHet(VH, "taiLieu"), bai = tl.filter((t) => t.thuMuc === THU_MUC).flatMap((t) => { try { return [JSON.parse(t.noiDung)]; } catch { return []; } });
+      const tl = await erp.readAll(VH, "taiLieu"), bai = tl.filter((t) => t.thuMuc === THU_MUC).flatMap((t) => { try { return [JSON.parse(t.noiDung)]; } catch { return []; } });
       const soNgay = Math.min(30, Math.max(1, +cf.soNgay || 7)), moiNgay = Math.min(3, Math.max(1, +cf.moiNgay || 1));
       const [hh, mm] = String(cf.gio || "19:00").split(":").map(Number), homNay = new Date(); homNay.setHours(0, 0, 0, 0);
       const trong = [];
@@ -131,7 +131,7 @@ export function schedulePosts({ erp, layCauHinh, ghiCauHinh, bao, dsKenh, td }) 
       if (!trong.length) return 0;
       const kenh = (dsKenh?.() || []).filter((k) => !cf.kenh?.length || cf.kenh.includes(k.ma));
       if (!kenh.length) throw new Error("Chưa có kênh đăng nào để AI lên lịch.");
-      const sp = (await erp.docHet("revidapi-erp", "sanPham")).filter((x) => x.giaBan).slice(0, 30).map((x) => `${x.ten} – ${x.giaBan}đ`).join("\n");
+      const sp = (await erp.readAll("revidapi-erp", "sanPham")).filter((x) => x.giaBan).slice(0, 30).map((x) => `${x.ten} – ${x.giaBan}đ`).join("\n");
       const tt = tl.filter((t) => t.thuMuc === "Thị trường").sort((a, b) => b.sua - a.sua)[0];
       const cu = bai.sort((a, b) => b.luc - a.luc).slice(0, 12).map((b) => "- " + String(b.yTuong || b.noiDung).split("\n")[0].slice(0, 80)).join("\n");
       const r = await fetch(ch.coSo + "/v1/chat/completions", { method: "POST", signal: AbortSignal.timeout(300e3),
@@ -157,15 +157,15 @@ Mỗi bài viết riêng một bản cho từng kênh theo giọng của kênh �
         doi.push({ db: VH, kho: "congViec", id, v: { id, ten: `Duyệt ${doi.length} bài AI lên lịch (${d(trong[0])}–${d(trong[doi.length - 1])})`, moTa: "Mở Lịch đăng bài, xem lại nội dung và ảnh, bấm Duyệt. Bài chưa duyệt sẽ không đăng.",
           nguoiId: "", uuTien: "vua", han: new Date(trong[0] - 864e5 / 2).toISOString().slice(0, 10), tt: "can-lam", tao } });
       }
-      if (doi.length) await erp.ghiNhieu(doi, "lich-tu-dong");
+      if (doi.length) await erp.writeMany(doi, "lich-tu-dong");
       const so = doi.filter((x) => x.kho === "taiLieu").length;
-      bao?.("dang-bai", `AI lên lịch ${so} bài${cf.tuDuyet ? " (tự duyệt)" : ", chờ chủ duyệt"}`);
+      reportError?.("dang-bai", `AI lên lịch ${so} bài${cf.tuDuyet ? " (tự duyệt)" : ", chờ chủ duyệt"}`);
       return so;
     } finally { dangLap = false; }
   }
-  nhip().catch(e => bao?.("dang-bai", e.message));
-  setInterval(() => lapLich().catch((e) => bao?.("dang-bai", "AI lên lịch lỗi: " + e.message)), 3600e3).unref();
+  nhip().catch(e => reportError?.("dang-bai", e.message));
+  setInterval(() => lapLich().catch((e) => reportError?.("dang-bai", "AI lên lịch lỗi: " + e.message)), 3600e3).unref();
   setTimeout(() => lapLich().catch(() => {}), 30e3).unref();
   schedulePosts.lapNgay = () => lapLich(true);
-  return setInterval(() => nhip().catch((e) => bao?.("dang-bai", e.message)), 60e3).unref();
+  return setInterval(() => nhip().catch((e) => reportError?.("dang-bai", e.message)), 60e3).unref();
 }

@@ -45,17 +45,17 @@ export class KnowledgeBase {
     for (const ten of fs.readdirSync(dir)) {
       if (!/\.(txt|md|csv)$/i.test(ten)) continue;
       if (!await this.db.get("SELECT 1 FROM tai_lieu WHERE ten=$1", [ten]))
-        await this.luu(ten, fs.readFileSync(path.join(dir, ten), "utf8"));
+        await this.save(ten, fs.readFileSync(path.join(dir, ten), "utf8"));
     }
   }
 
-  async danhSach() {
+  async list() {
     const rows = await this.db.all(`SELECT t.ten, length(t.chu) AS "kyTu",
       (SELECT count(*) FROM doan d WHERE d.ten=t.ten) AS doan FROM tai_lieu t ORDER BY t.luc DESC`);
     return rows.map(r => ({ ...r, kb: Math.ceil(r.kyTu / 1024) }));
   }
 
-  async luu(ten, chu) {
+  async save(ten, chu) {
     const an = path.basename(String(ten || "tai-lieu")).replace(/[^\p{L}\p{N}._-]+/gu, "-").slice(0, 80);
     const day = /\.(txt|md|csv)$/i.test(an) ? an : an + ".txt";
     await this.db.transaction(async () => {
@@ -68,9 +68,9 @@ export class KnowledgeBase {
     return day;
   }
 
-  async xoa(ten) { await this.db.exec("DELETE FROM tai_lieu WHERE ten=$1", [ten]); }
+  async remove(ten) { await this.db.exec("DELETE FROM tai_lieu WHERE ten=$1", [ten]); }
 
-  async tim(cauHoi, them = []) {
+  async search(cauHoi, them = []) {
     const tu = [...new Set([...tokenize(cauHoi), ...them.flatMap(tokenize)])].slice(0, 40);
     if (!tu.length) return [];
     const hang = await this.db.all(`SELECT chu, ten FROM doan, to_tsquery('simple',$1) AS q

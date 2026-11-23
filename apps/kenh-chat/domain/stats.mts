@@ -25,7 +25,7 @@ const TEN = ["Lan", "Hương", "Minh", "Tú", "Ngọc", "Hải", "Thảo", "Dũn
 const SI = [["Cà phê Góc Phố", 4], ["Văn phòng Sao Mai", 3], ["Trường mầm non Hoa Sen", 2]]; // khách sỉ, trả cuối tháng
 
 export async function seedDemoData(erp, bao) {
-  if ((await erp.docHet(ERP, "sanPham")).length) return false;
+  if ((await erp.readAll(ERP, "sanPham")).length) return false;
   const r = rng(20261024), luc = Date.now(), hom = Date.parse(ngay(luc)), ghi = [];
   const put = (db, kho, v) => ghi.push({ db, kho, id: v.id, v });
   const sp = SP.map(([ma, ten, nhom, giaVon, giaBan, tb, tonMin], i) => ({ id: `sp-${ma}`, ma, ten, dvt: nhom === "Nguyên liệu" ? "thùng" : "cái", nhom, giaVon, giaBan, ton: 0, tonMin, tao: luc, sua: luc, _tb: tb }));
@@ -79,7 +79,7 @@ export async function seedDemoData(erp, bao) {
   pk(ngay(hom - 864e5), "xuat-huy", sp[11], -Math.max(0, sp[11].ton - 1), sp[11].giaVon, "Xuất dùng sản xuất");
   for (const s of sp) { delete s._tb; put(ERP, "sanPham", s); }
   for (const k of kh) put(CRM, "lienHe", k);
-  for (let i = 0; i < ghi.length; i += 500) await erp.ghiNhieu(ghi.slice(i, i + 500), "so-lieu");
+  for (let i = 0; i < ghi.length; i += 500) await erp.writeMany(ghi.slice(i, i + 500), "so-lieu");
   bao?.("so-lieu", `Đã gieo số liệu 60 ngày: ${ghi.length} bản ghi`);
   return true;
 }
@@ -90,9 +90,9 @@ const HOI = ["Bánh kem 20cm còn không shop, mai lấy được không?", "Shi
 /** Một phút trong ngày làm việc: có khách mua tại quầy, thỉnh thoảng có đơn Facebook chờ duyệt và khách nhắn hỏi. */
 export async function simulateSales(erp) {
   const r = Math.random, luc = Date.now(), d = ngay(luc), ghi = [];
-  const sp = await erp.docHet(ERP, "sanPham"), kh = (await erp.docHet(CRM, "lienHe")).filter((k) => !k.id.startsWith("kh-si"));
+  const sp = await erp.readAll(ERP, "sanPham"), kh = (await erp.readAll(CRM, "lienHe")).filter((k) => !k.id.startsWith("kh-si"));
   if (!sp.length) return;
-  const so = (await erp.docHet(ERP, "donHang")).length + 1, pick = (a) => a[Math.floor(r() * a.length)];
+  const so = (await erp.readAll(ERP, "donHang")).length + 1, pick = (a) => a[Math.floor(r() * a.length)];
   const k1 = pick(kh), s = pick(sp.filter((x) => x.giaBan && x.ton > 0));
   if (s && r() < 0.7) {
     const sl = Math.min(s.ton, 1 + Math.floor(r() * 2)), dong = [{ spId: s.id, ten: s.ten, sl, gia: s.giaBan, giaVon: s.giaVon }], cho = r() < 0.25;
@@ -107,5 +107,5 @@ export async function simulateSales(erp) {
     }
   }
   if (r() < 0.15) { const id = `ht-${luc.toString(36)}`; ghi.push({ db: VH, kho: "hoiThoai", id, v: { id, kenh: "facebook", ten: k1.ten, tin: [{ tu: "khach", chu: pick(HOI), luc }], tt: "moi", tao: luc, sua: luc } }); }
-  if (ghi.length) await erp.ghiNhieu(ghi, "ban-hang");
+  if (ghi.length) await erp.writeMany(ghi, "ban-hang");
 }

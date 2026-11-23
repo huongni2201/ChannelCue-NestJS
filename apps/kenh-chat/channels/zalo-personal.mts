@@ -113,16 +113,16 @@ export class ZaloPersonal implements Channel {
         }
         const ch = this.getConfig().zalo || {};
         if (nhom && !ch.traLoiNhom) {
-          await this.inbox.ghi(this.id, msg.threadId, { vai: "khach", chu: `${msg.data.dName}: ${chu}`, loai });
+          await this.inbox.recordMessage(this.id, msg.threadId, { vai: "khach", chu: `${msg.data.dName}: ${chu}`, loai });
           return;
         }
         // Trong nhóm chỉ trả lời khi được gọi tên, tránh "spam" cả nhóm và tốn tiền.
         const goiTen = !nhom || !ch.tenGoi || chu.toLowerCase().includes(ch.tenGoi.toLowerCase());
         if (!goiTen) {
-          await this.inbox.ghi(this.id, msg.threadId, { vai: "khach", chu: `${msg.data.dName}: ${chu}`, loai });
+          await this.inbox.recordMessage(this.id, msg.threadId, { vai: "khach", chu: `${msg.data.dName}: ${chu}`, loai });
           return;
         }
-        const ra = await this.replyEngine.traLoi(this.id, msg.threadId, chu, {
+        const ra = await this.replyEngine.reply(this.id, msg.threadId, chu, {
           maTin: this.id + ":" + msg.data.msgId, tenNguoi: nhom ? msg.data.dName : null,
           tenCuoc: nhom ? null : msg.data.dName, loai, maNguoi: nhom ? msg.data.uidFrom : null, anh });
         if (ra) {

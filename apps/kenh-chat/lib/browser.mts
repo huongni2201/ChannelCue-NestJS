@@ -15,7 +15,7 @@ export const BROWSER_KINDS = {
 const laVideo = (u, kieu = "") => /^video\//.test(kieu) || /\.(mp4|mov|webm|m4v)(\?|$)/i.test(u);
 const ngu = (ms) => new Promise((r) => setTimeout(r, ms));
 
-export function createBrowserPool({ thuMuc, bao, khiDoi }) {
+export function createBrowserPool({ thuMuc, reportError, khiDoi }) {
   const mo = new Map();   // id -> context đang mở (cửa sổ đăng nhập hoặc lượt đăng)
   const hoSo = (id) => { const d = path.join(thuMuc, id.replace(/[^\w-]/g, "")); fs.mkdirSync(d, { recursive: true, mode: 0o700 }); return d; };
   async function moCtx(id) {
@@ -118,7 +118,7 @@ export function createBrowserPool({ thuMuc, bao, khiDoi }) {
       await DANG[k.loai](p, b.noiDung, tep);
       return { id: "td-" + Date.now().toString(36) };
     } catch (e) {
-      bao?.("dang-bai", `${BROWSER_KINDS[k.loai]?.ten}: ${e.message.split("\n")[0]}`);
+      reportError?.("dang-bai", `${BROWSER_KINDS[k.loai]?.ten}: ${e.message.split("\n")[0]}`);
       return { loi: e.message.split("\n")[0].slice(0, 200) };
     } finally {
       if (tep) fs.rm(tep.f, () => {});

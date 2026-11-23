@@ -28,7 +28,7 @@ let dat = 0, tong = 0;
 for (const dong of fs.readFileSync(TEP, "utf8").split("\n")) {
   if (!dong.trim() || dong.startsWith("#")) continue;
   const [hoi, can = ""] = dong.split("|").map((x) => x.trim());
-  const doan = await kho.tim(hoi);
+  const doan = await kho.search(hoi);
   const ok = can ? doan.some((d) => chuan(d.chu).includes(chuan(can))) : doan.length > 0;
   tong++; if (ok) dat++;
   console.log(`${ok ? "✓" : "✗"} ${hoi}${ok ? "" : `  → ${doan.length ? "tìm ra đoạn khác: " + doan[0].chu.slice(0, 60) : "không tìm ra đoạn nào"}`}`);

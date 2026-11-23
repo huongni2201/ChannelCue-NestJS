@@ -51,7 +51,7 @@ export async function bootstrap() {
 
   // Nhật ký nằm trong bảng nhat_ky; trước khi mở DB chỉ in ra console. Nhật ký hỏng không được làm hỏng bot.
   let journal = null;
-  const logEvent = (o) => { journal?.ghi(o).catch(() => {}); };
+  const logEvent = (o) => { journal?.write(o).catch(() => {}); };
   const reportError = (kenh, loi) => { console.error(`[${kenh}] ${loi}`); logEvent({ kenh, loi }); };
 
   const db = await openKnowledgeBase(DATA);
@@ -59,27 +59,27 @@ export async function bootstrap() {
   const knowledgeBase = new KnowledgeBase(db);
   await knowledgeBase.importLegacyFolder(path.join(DATA, "tai-lieu"));
   const inbox = new Inbox(db);
-  await inbox.don();
-  setInterval(() => inbox.don().catch(e => reportError("hop-thu", e.message)), 86400e3).unref();
-  const replyEngine = new ReplyEngine({ getConfig, patchConfig, knowledgeBase, inbox, logEvent, ve: openTickets(db) });
+  await inbox.pruneOld();
+  setInterval(() => inbox.pruneOld().catch(e => reportError("hop-thu", e.message)), 86400e3).unref();
+  const replyEngine = new ReplyEngine({ getConfig, patchConfig, knowledgeBase, inbox, logEvent, tickets: openTickets(db) });
   // Dữ liệu công ty chung với bảng quản lý: bot đọc Kho/Tài liệu, tin khách đổ về Hộp chat + CRM.
-  const erp = new Erp(db, { knowledgeBase, ghiNhatKy: (loai, chu) => logEvent({ kenh: "erp", vao: chu, loi: loai === "loi" ? chu : undefined }) });
+  const erp = new Erp(db, { knowledgeBase, log: (loai, chu) => logEvent({ kenh: "erp", vao: chu, loi: loai === "loi" ? chu : undefined }) });
   replyEngine.erp = erp;
-  inbox.sauGhi = async (kenh, ma, o) => await erp.ghiTin(kenh, ma, o);
+  inbox.afterRecord = async (kenh, ma, o) => await erp.recordChatMessage(kenh, ma, o);
   // Thư mục Google Drive trên máy: quét 5 phút một lần, tệp mới/sửa vào Tài liệu nội bộ.
   // Google Sheet đã nhập: kéo lại cùng vòng 5 phút, sửa trên Sheet thì app tự theo.
   setInterval(async () => {
-    if (config.get().driveThuMuc) try { await erp.quetThuMuc(config.get().driveThuMuc); } catch { /* ổ Drive chưa mở */ }
-    for (const sh of config.get().sheets || []) erp.nhapSheet(sh.link, sh.loai).then(() => { sh.loi = ""; }, (e) => { sh.loi = e.message; });
+    if (config.get().driveThuMuc) try { await erp.scanFolder(config.get().driveThuMuc); } catch { /* ổ Drive chưa mở */ }
+    for (const sh of config.get().sheets || []) erp.importSheet(sh.link, sh.loai).then(() => { sh.loi = ""; }, (e) => { sh.loi = e.message; });
   }, 5 * 60e3).unref();
   // Nhân viên AI nhận việc được giao ở trang Công việc, quét 15 giây một lần.
-  const aiStaff = new AiStaff({ erp, getConfig, logEvent, bao: (...a) => reportError(...a) });
-  await aiStaff.damBao();
+  const aiStaff = new AiStaff({ erp, getConfig, logEvent, reportError });
+  await aiStaff.ensureStaffRecords();
   // Có việc mới/đổi người làm là AI nhận ngay, không chờ vòng quét; vòng 15 giây chỉ để nhặt việc còn sót sau khi khởi động lại.
-  { const ghi = erp.ghiNhieu.bind(erp); erp.ghiNhieu = async (doi, nguon) => { const kq = await ghi(doi, nguon); if (doi.some((d) => d.kho === "congViec")) setImmediate(() => aiStaff.vong().catch(e => reportError("ai", e.message))); return kq; }; }
-  await aiStaff.vong();
-  setInterval(() => aiStaff.vong().catch(e => reportError("ai", e.message)), 15e3).unref();
-  if (process.env.TU_VAN_HANH === "1") await new OpsAdvisor({ erp, bao: (...a) => reportError(...a) }).chay();
+  { const ghi = erp.writeMany.bind(erp); erp.writeMany = async (doi, nguon) => { const kq = await ghi(doi, nguon); if (doi.some((d) => d.kho === "congViec")) setImmediate(() => aiStaff.runRound().catch(e => reportError("ai", e.message))); return kq; }; }
+  await aiStaff.runRound();
+  setInterval(() => aiStaff.runRound().catch(e => reportError("ai", e.message)), 15e3).unref();
+  if (process.env.TU_VAN_HANH === "1") await new OpsAdvisor({ erp, reportError }).run();
   // Bảng quản lý chạy ở cổng khác trên máy này → cho phép gọi /api có kèm phiên.
   const DASHBOARD_ORIGINS = new Set((process.env.KENH_BANG || "http://localhost:3011,http://127.0.0.1:3011,http://localhost:5173").split(",").map((s) => s.trim()));
   // Bảng do chính máy này phát ở /bang/ cũng là nguồn tin cậy.
@@ -120,12 +120,12 @@ export async function bootstrap() {
   const WEB_RATE = new Map();   // ip → số tin trong phút này
   // Chia cuộc mới cho nhân viên ít việc nhất (24 giờ qua). Tắt chia tự động thì cuộc nằm ở "Chưa giao".
   // Từ khoá so không dấu, không phân biệt hoa thường: "si" khớp "sỉ", "SỈ".
-  inbox.theTuDong = (chu) => {
+  inbox.autoTags = (chu) => {
     const c = " " + foldText(chu).replace(/[^a-z0-9]+/g, " ") + " ";
     return (config.get().the || []).filter((t) => (t.tu || "").split(",").map((x) => foldText(x).replace(/[^a-z0-9]+/g, " ").trim()).filter(Boolean)
       .some((x) => c.includes(" " + x + " "))).map((t) => t.id);
   };
-  inbox.chonNguoi = (tai) => {
+  inbox.pickAssignee = (tai) => {
     const ds = config.get().chiaTuDong ? (config.get().nhanVien || []) : [];
     return ds.length ? ds.reduce((a, b) => ((tai[b.id] || 0) < (tai[a.id] || 0) ? b : a)).id : null;
   };

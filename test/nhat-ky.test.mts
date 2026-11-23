@@ -14,21 +14,21 @@ const voiNhatKy = (fn: (nk: ReturnType<typeof openJournal>, db: Awaited<ReturnTy
   });
 
 test('ghi rồi gan trả mới nhất trước', voiNhatKy(async (nk) => {
-  await nk.ghi({ kenh: 'zalo', loi: 'một' });
-  await nk.ghi({ kenh: 'zalo', loi: 'hai' });
-  const rows = await nk.gan();
+  await nk.write({ kenh: 'zalo', loi: 'một' });
+  await nk.write({ kenh: 'zalo', loi: 'hai' });
+  const rows = await nk.recent();
   assert.deepEqual(rows.map((r: { loi: string }) => r.loi), ['hai', 'một']);
   assert.ok(rows[0].luc);
 }));
 
 test('vào và ra bị cắt 300 ký tự', voiNhatKy(async (nk) => {
-  await nk.ghi({ kenh: 'web', vao: 'a'.repeat(500), ra: 'b'.repeat(500) });
-  const [r] = await nk.gan(1);
+  await nk.write({ kenh: 'web', vao: 'a'.repeat(500), ra: 'b'.repeat(500) });
+  const [r] = await nk.recent(1);
   assert.equal(r.vao.length, 300);
   assert.equal(r.ra.length, 300);
 }));
 
 test('ghi đồng thời 2100 dòng thì còn đúng 2000', voiNhatKy(async (nk, db) => {
-  for (let i = 0; i < 2100; i += 50) await Promise.all(Array.from({ length: 50 }, (_, j) => nk.ghi({ kenh: 'x', loi: String(i + j) })));
+  for (let i = 0; i < 2100; i += 50) await Promise.all(Array.from({ length: 50 }, (_, j) => nk.write({ kenh: 'x', loi: String(i + j) })));
   assert.equal((await db.get('SELECT count(*)::int AS n FROM nhat_ky')).n, 2000);
 }));

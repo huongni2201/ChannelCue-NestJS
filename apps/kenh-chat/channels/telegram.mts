@@ -57,7 +57,7 @@ export class Telegram implements Channel {
           const ch = this.getConfig().telegram || {};
           const duocGoi = !nhom || (ch.traLoiNhom && (chuTin.includes("@") || (ch.tenGoi && chuTin.toLowerCase().includes(ch.tenGoi.toLowerCase()))));
           if (!duocGoi) {
-            await this.inbox.ghi("telegram", m.chat.id, { vai: "khach", chu: `${ten}: ${m.photo ? "[ảnh] " : ""}${chuTin}`, ten: m.chat.title, loai: "nhom" });
+            await this.inbox.recordMessage("telegram", m.chat.id, { vai: "khach", chu: `${ten}: ${m.photo ? "[ảnh] " : ""}${chuTin}`, ten: m.chat.title, loai: "nhom" });
             continue;
           }
           const anh = [];
@@ -68,7 +68,7 @@ export class Telegram implements Channel {
             const d = f.ok && await imageDataUri(`https://api.telegram.org/file/bot${token}/${f.result.file_path}`);
             if (d) anh.push(d);
           }
-          const ra = await this.replyEngine.traLoi("telegram", m.chat.id, chuTin, {
+          const ra = await this.replyEngine.reply("telegram", m.chat.id, chuTin, {
             maTin: `tg:${m.chat.id}:${m.message_id}`, tenNguoi: nhom ? ten : null,
             tenCuoc: nhom ? m.chat.title : ten, loai: nhom ? "nhom" : "rieng", maNguoi: nhom ? m.from?.id : null, anh });
           if (ra) await this._guiCa(token, m.chat.id, ra, nhom ? m.message_id : undefined)

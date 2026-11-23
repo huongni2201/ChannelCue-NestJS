@@ -16,23 +16,23 @@ const homNay = () => new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10
 const tien = (n) => Number(n || 0).toLocaleString("vi-VN") + "đ";
 
 export class Erp {
-  constructor(db, { kho, ghiNhatKy } = {}) {
-    this.db = db; this.kho = kho; this.ghiNhatKy = ghiNhatKy || (() => {});
+  constructor(db, { knowledgeBase, log } = {}) {
+    this.db = db; this.knowledgeBase = knowledgeBase; this.log = log || (() => {});
   }
 
-  async seq() { return (await this.db.get("SELECT n FROM erp_dem WHERE k = 'seq'"))?.n || 0; }
+  async currentSeq() { return (await this.db.get("SELECT n FROM erp_dem WHERE k = 'seq'"))?.n || 0; }
 
-  async docHet(db, kho) {
+  async readAll(db, kho) {
     return (await this.db.all("SELECT v FROM erp WHERE db = $1 AND kho = $2 AND v IS NOT NULL", [db, kho])).map((r) => JSON.parse(r.v));
   }
-  async doc(db, kho, id) {
+  async readOne(db, kho, id) {
     const r = await this.db.get("SELECT v FROM erp WHERE db = $1 AND kho = $2 AND id = $3", [db, kho, id]);
     return r?.v ? JSON.parse(r.v) : null;
   }
 
   /** Ghi nhiều thay đổi trong MỘT transaction. doi: [{db, kho, id, v}] — v = null là xoá. */
-  async ghiNhieu(doi, nguon = "bang") {
-    if (!doi.length) return await this.seq();
+  async writeMany(doi, nguon = "bang") {
+    if (!doi.length) return await this.currentSeq();
     return this.db.transaction(async () => {
       // Readers use seq as a cursor. Reserve a contiguous range under a row lock
       // so concurrent batches commit in cursor order, including tombstones.
@@ -49,55 +49,55 @@ export class Erp {
         SELECT db,kho,id,v,seq,$2 FROM json_to_recordset($1) AS r(db text,kho text,id text,v text,seq bigint)
         ON CONFLICT(db,kho,id) DO UPDATE SET v=excluded.v, seq=excluded.seq, nguon=excluded.nguon`,
         [JSON.stringify([...records.values()]),nguon]);
-      for (const d of doi) if (d.db === "revidapi-vanhanh" && d.kho === "taiLieu") await this.dongBoTaiLieu(d);
+      for (const d of doi) if (d.db === "revidapi-vanhanh" && d.kho === "taiLieu") await this.syncDocument(d);
       return n;
     });
   }
 
-  async dongBoTaiLieu(d) {
-    if (!this.kho) return;
+  async syncDocument(d) {
+    if (!this.knowledgeBase) return;
     const ten = (x) => "noi-bo-" + String(x.id).slice(0, 40) + ".md";
-    if (d.v) await this.kho.luu(ten(d.v), `# ${d.v.ten}\n(${d.v.thuMuc})\n\n${d.v.noiDung || ""}`);
-    else await this.kho.xoa(ten({ id: d.id }));
+    if (d.v) await this.knowledgeBase.save(ten(d.v), `# ${d.v.ten}\n(${d.v.thuMuc})\n\n${d.v.noiDung || ""}`);
+    else await this.knowledgeBase.remove(ten({ id: d.id }));
   }
 
   /** Các thay đổi sau `tu` (để bảng quản lý kéo về). Trả tối đa 5.000 dòng mỗi lần. */
-  async doiTu(tu, gioiHan = 5000) {
-    const watermark = await this.seq();
+  async changesSince(tu, gioiHan = 5000) {
+    const watermark = await this.currentSeq();
     const hang = await this.db.all("SELECT db, kho, id, v, seq, nguon FROM erp WHERE seq > $1 AND seq <= $3 ORDER BY seq LIMIT $2", [Number(tu) || 0, gioiHan, watermark]);
     return { seq: hang.length ? hang.at(-1).seq : watermark, het: hang.length < gioiHan,
       doi: hang.map((h) => ({ db: h.db, kho: h.kho, id: h.id, v: h.v ? JSON.parse(h.v) : null, nguon: h.nguon })) };
   }
 
-  async dem() {
+  async countRecords() {
     return Object.fromEntries((await this.db.all("SELECT db || '/' || kho AS k, count(*) AS n FROM erp WHERE v IS NOT NULL GROUP BY db, kho")).map((r) => [r.k, r.n]));
   }
 
   // ---------- Bot đọc hàng thật ----------
-  async hang() {
-    return (await this.docHet("revidapi-erp", "sanPham")).map((s) => ({ ...s, _tu: new Set(tokenize(`${s.ten} ${s.ma} ${s.nhom}`)) }));
+  async listProducts() {
+    return (await this.readAll("revidapi-erp", "sanPham")).map((s) => ({ ...s, _tu: new Set(tokenize(`${s.ten} ${s.ma} ${s.nhom}`)) }));
   }
 
   /** Dòng giá/tồn của các mã khớp câu khách hỏi — đưa vào ngữ cảnh như một đoạn tài liệu. */
-  async timHang(cau, toiDa = 6) {
+  async findProducts(cau, toiDa = 6) {
     const tu = tokenize(cau);
     if (!tu.length) return null;
-    const diem = (await this.hang()).map((s) => ({ s, d: tu.filter((t) => s._tu.has(t)).length + (tu.includes(stripDiacritics(String(s.ma).toLowerCase())) ? 3 : 0) }))
+    const diem = (await this.listProducts()).map((s) => ({ s, d: tu.filter((t) => s._tu.has(t)).length + (tu.includes(stripDiacritics(String(s.ma).toLowerCase())) ? 3 : 0) }))
       .filter((x) => x.d >= Math.min(2, tu.length) || x.d >= 3).sort((a, b) => b.d - a.d).slice(0, toiDa);
     if (!diem.length) return null;
     const dong = diem.map(({ s }) => `- ${s.ten} (mã ${s.ma}): giá ${tien(s.giaBan)}/${s.dvt || "cái"}, ${s.ton > 0 ? `còn ${s.ton}` : "HẾT HÀNG"}`);
     return { nguon: "Kho hàng", chu: `Giá bán và tồn kho hiện tại (cập nhật ${new Date().toLocaleString("vi-VN")}):\n` + dong.join("\n"), _sp: diem.map((x) => x.s) };
   }
 
-  async phienBan() { return (await this.db.get("SELECT max(seq) AS m FROM erp WHERE kho = 'sanPham'"))?.m || 0; }
+  async catalogVersion() { return (await this.db.get("SELECT max(seq) AS m FROM erp WHERE kho = 'sanPham'"))?.m || 0; }
 
   // ---------- Tin khách → Hộp chat + CRM ----------
   /** Gọi sau mỗi tin hộp thư ghi (khách, bot, nhân viên). */
-  async ghiTin(kenh, ma, { vai, chu, ten }) {
+  async recordChatMessage(kenh, ma, { vai, chu, ten }) {
     if (kenh === "thu" || !["khach", "bot", "nhan_vien"].includes(vai)) return;
     try {
       const khoa = `${kenh}:${ma}`, id = "kc-" + khoa.replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 80);
-      const cu = await this.doc("revidapi-vanhanh", "hoiThoai", id);
+      const cu = await this.readOne("revidapi-vanhanh", "hoiThoai", id);
       // Kênh web không có tên tài khoản: lấy từ câu "mình là Anh Tuấn", "tên em là Lan".
       const tenCau = vai === "khach" && /(?:[Mm]ình|[Ee]m|[Tt]ôi|[Tt]ui|[Tt]ên)\s+(?:tên\s+)?là\s+((?:[Aa]nh|[Cc]hị|[Ee]m|[Cc]ô|[Cc]hú|[Bb]ác)?\s*\p{Lu}\p{Ll}*(?:\s+\p{Lu}\p{Ll}*){0,3})/u.exec(chu)?.[1].trim();
       const tam = (x) => !x || /^Khách /.test(x);
@@ -106,7 +106,7 @@ export class Erp {
       let lienHeId = cu?.lienHeId || "";
       const sdt = vai === "khach" && /(?<![\d\w])(?:\+?84|0)[35789](?:[\s.-]?\d){8}(?![\d\w])/.exec(chu)?.[0].replace(/[\s.-]/g, "");
       if (!lienHeId && vai === "khach") {
-        const ds = await this.docHet("revidapi-crm", "lienHe");
+        const ds = await this.readAll("revidapi-crm", "lienHe");
         const lh = (sdt && ds.find((l) => l.sdt === sdt)) || ds.find((l) => stripDiacritics(l.ten).toLowerCase() === stripDiacritics(tenKhach).toLowerCase());
         if (lh) lienHeId = lh.id;
         else {
@@ -114,48 +114,48 @@ export class Erp {
           doi.push({ db: "revidapi-crm", kho: "lienHe", id: lienHeId, v: { id: lienHeId, ten: tenKhach, email: "", sdt: sdt || "", congTy: "", nhan: [TEN_KENH[kenh] || kenh, "Khách mới từ chat"], ghiChu: "Tự tạo từ Kênh Chat", tao: t, sua: t } });
         }
       } else if (sdt && lienHeId) {
-        const lh = await this.doc("revidapi-crm", "lienHe", lienHeId);
+        const lh = await this.readOne("revidapi-crm", "lienHe", lienHeId);
         if (lh && !lh.sdt) doi.push({ db: "revidapi-crm", kho: "lienHe", id: lh.id, v: { ...lh, sdt, sua: Date.now() } });
       }
       if (tenCau && lienHeId && tam(cu?.ten)) {
-        const lh = await this.doc("revidapi-crm", "lienHe", lienHeId);
+        const lh = await this.readOne("revidapi-crm", "lienHe", lienHeId);
         if (lh && tam(lh.ten)) doi.push({ db: "revidapi-crm", kho: "lienHe", id: lh.id, v: { ...lh, ten: tenKhach, sua: Date.now() } });
       }
       const tin = [...(cu?.tin || []), { tu: vai === "khach" ? "khach" : "shop", chu: String(chu), luc: Date.now() }].slice(-200);
       const tt = vai === "khach" ? (cu?.tt === "dang" ? "dang" : "moi") : "dang";
       doi.push({ db: "revidapi-vanhanh", kho: "hoiThoai", id, v: { id, kenh: TEN_KENH[kenh] || "web", ten: tenKhach, lienHeId, nguoiId: cu?.nguoiId || "", tt, tin, sua: Date.now() } });
-      await this.ghiNhieu(doi, "kenh-chat");
-      if (vai === "khach") await this.batChot(khoa, id, lienHeId, tenKhach, chu, sdt);
-    } catch (e) { this.ghiNhatKy("loi", "Ghi tin vào Hộp chat: " + e.message); throw e; }
+      await this.writeMany(doi, "kenh-chat");
+      if (vai === "khach") await this.createPendingOrder(khoa, id, lienHeId, tenKhach, chu, sdt);
+    } catch (e) { this.log("loi", "Ghi tin vào Hộp chat: " + e.message); throw e; }
   }
 
   /** Khách chốt (có SĐT/“chốt/đặt/lấy” + tên hàng) → đơn CHỜ DUYỆT. Không trừ kho, không ghi thu. */
-  async batChot(khoa, htId, lienHeId, ten, chu, sdt) {
+  async createPendingOrder(khoa, htId, lienHeId, ten, chu, sdt) {
     if (!/(?<!\p{L})(chốt|chot|đặt|dat hang|lấy|lay|ship cho|gửi cho|mua)(?!\p{L})/iu.test(chu)) return;
     const nho = (await this.db.all("SELECT chu FROM tin WHERE khoa = $1 AND vai = 'khach' ORDER BY id DESC LIMIT 6", [khoa])).map((x) => x.chu).join(" ");
-    const tim = await this.timHang(nho + " " + chu, 3);
+    const tim = await this.findProducts(nho + " " + chu, 3);
     if (!tim) return;
     const sl = Number((/(\d{1,3})\s*(?:cái|chiếc|bộ|cai|chiec|bo|sp)/i.exec(chu) || /(?:chốt|chot|lấy|lay|đặt|dat|mua|sl|x)\s*(\d{1,3})(?!\d)/i.exec(chu))?.[1] || 1);
     const sp = tim._sp[0];
-    const da = (await this.docHet("revidapi-erp", "donHang")).find((d) => d.trangThai === "cho" && d.ghiChu?.includes(htId));
+    const da = (await this.readAll("revidapi-erp", "donHang")).find((d) => d.trangThai === "cho" && d.ghiChu?.includes(htId));
     if (da) return;
-    const lh = await this.doc("revidapi-crm", "lienHe", lienHeId);
+    const lh = await this.readOne("revidapi-crm", "lienHe", lienHeId);
     const so = "CHO-" + Date.now().toString().slice(-6);
     const id = taoId();
     const don = { id, so, ngay: homNay(), lienHeId, tenKhach: ten, sdt: sdt || lh?.sdt || "", dong: [{ spId: sp.id, ten: sp.ten, sl, gia: sp.giaBan, giaVon: sp.giaVon }],
       giam: 0, phiShip: 0, thanhToan: "cong-no", daThu: 0, trangThai: "cho", ghiChu: `Bot tạo từ chat (${htId}). Khách: "${String(chu).slice(0, 120)}"`, tao: Date.now() };
-    await this.ghiNhieu([{ db: "revidapi-erp", kho: "donHang", id, v: don }], "kenh-chat");
-    this.ghiNhatKy("don", `Đơn chờ duyệt ${so}: ${ten} — ${sl} × ${sp.ten}`);
+    await this.writeMany([{ db: "revidapi-erp", kho: "donHang", id, v: don }], "kenh-chat");
+    this.log("don", `Đơn chờ duyệt ${so}: ${ten} — ${sl} × ${sp.ten}`);
   }
 
   // ---------- Đơn website (WooCommerce webhook) ----------
   /** Đơn Woo → đơn CHỜ DUYỆT (id cố định theo mã Woo nên Woo gửi lại/cập nhật không sinh đơn trùng). Chưa trừ kho. */
-  async nhanDonWoo(o) {
+  async receiveWooOrder(o) {
     if (!o || !o.id || !Array.isArray(o.line_items)) return null;
-    const id = "woo-" + o.id, cu = await this.doc("revidapi-erp", "donHang", id);
+    const id = "woo-" + o.id, cu = await this.readOne("revidapi-erp", "donHang", id);
     const huy = /cancelled|refunded|failed|trash/.test(o.status || "");
     if (cu && cu.trangThai === "xong" && !huy) return cu;   // đã duyệt trong app thì giữ nguyên
-    const sp = await this.docHet("revidapi-erp", "sanPham");
+    const sp = await this.readAll("revidapi-erp", "sanPham");
     const b = o.billing || {}, sh = o.shipping || {};
     const ten = [b.first_name, b.last_name].filter(Boolean).join(" ").trim() || [sh.first_name, sh.last_name].filter(Boolean).join(" ").trim() || "Khách website";
     const dong = o.line_items.map((l) => {
@@ -170,14 +170,14 @@ export class Erp {
       thanhToan: o.payment_method === "cod" ? "cong-no" : "chuyen-khoan", daThu: daTra ? Number(o.total) || 0 : 0,
       trangThai: huy ? "huy" : "cho", ghiChu: `Website #${o.number || o.id} (${o.payment_method_title || o.payment_method || ""}, ${o.status || ""})${diaChi ? " — " + diaChi : ""}${o.customer_note ? " — Khách ghi: " + o.customer_note : ""}`,
       tao: cu?.tao || Date.now() };
-    await this.ghiNhieu([{ db: "revidapi-erp", kho: "donHang", id, v: don }], "woocommerce");
-    this.ghiNhatKy("don", `Đơn website ${don.so}: ${ten} — ${dong.length} món${huy ? " (huỷ)" : ""}`);
+    await this.writeMany([{ db: "revidapi-erp", kho: "donHang", id, v: don }], "woocommerce");
+    this.log("don", `Đơn website ${don.so}: ${ten} — ${dong.length} món${huy ? " (huỷ)" : ""}`);
     return don;
   }
 
   // ---------- Google Sheet (link công khai) ----------
   /** Kéo CSV từ Google Sheet đã chia sẻ "Bất kỳ ai có đường liên kết" → bảng sản phẩm hoặc khách hàng. */
-  async nhapSheet(link, loai) {
+  async importSheet(link, loai) {
     const m = /\/spreadsheets\/d\/([A-Za-z0-9_-]{20,})/.exec(link || "");
     const gid = /[#&?]gid=(\d+)/.exec(link || "")?.[1] || "0";
     const csvUrl = m ? `https://docs.google.com/spreadsheets/d/${m[1]}/export?format=csv&gid=${gid}` : String(link);
@@ -186,11 +186,11 @@ export class Erp {
         if (!r.ok) throw new Error(`Google trả HTTP ${r.status} — sheet đã chia sẻ “Bất kỳ ai có đường liên kết” chưa?`);
         const t = await r.text(); if (/^\s*</.test(t)) throw new Error("Sheet chưa mở công khai (Google trả trang đăng nhập)."); return t;
       });
-    return await this.nhapCsv(chu, loai, (m ? m[1] : csvUrl) + "#" + gid);
+    return await this.importCsv(chu, loai, (m ? m[1] : csvUrl) + "#" + gid);
   }
 
   /** `the`: khoá của Sheet nguồn. Có thì dòng nào trước đây từ Sheet đó mà nay không còn trên Sheet sẽ bị xoá theo. */
-  async nhapCsv(chu, loai, the = "") {
+  async importCsv(chu, loai, the = "") {
     // Bảng thật hay bỏ trống dòng/cột đầu, tiêu đề không ở dòng 1, ô nhóm gộp: tự dò dòng tiêu đề và điền xuống.
     const hang0 = docCsv(chu).filter((r) => r.some((x) => x.trim()));
     if (hang0.length < 2) throw new Error("Sheet trống.");
@@ -209,7 +209,7 @@ export class Erp {
     for (const r of hang.slice(1)) for (const j of cotChu.slice(0, 1)) { if ((r[j] || "").trim()) truoc[j] = r[j]; else if (r.some((x, k) => k > j && x.trim())) r[j] = truoc[j] || ""; }
     const t = Date.now(), doi = [];
     if (loai === "sanPham") {
-      const ds = await this.docHet("revidapi-erp", "sanPham");
+      const ds = await this.readAll("revidapi-erp", "sanPham");
       const c = { ma: cot("ma", "masp", "sku", "mahang"), ten: cot("ten", "tensp", "tensanpham", "tenhang"), gia: cot("giaban", "gia", "price", "ban", "giabanle"), von: cot("giavon", "von", "cost", "nhap", "gianhap"),
         ton: cot("ton", "tonkho", "soluong", "sl"), dvt: cot("dvt", "donvi", "donvitinh"), nhom: cot("nhom", "danhmuc", "loai") };
       // không có cột Tên: ghép các cột chữ nằm trước cột giá (VD "Kling" + "Standard 826 cre"); cột chữ đầu tiên làm nhóm
@@ -231,7 +231,7 @@ export class Erp {
         if (!cu) ds.push(v);   // dòng sau cùng mã trong lần nhập này cập nhật bản vừa tạo, không đẻ mã trùng
       }
     } else if (loai === "lienHe") {
-      const ds = await this.docHet("revidapi-crm", "lienHe");
+      const ds = await this.readAll("revidapi-crm", "lienHe");
       const c = { ten: cot("ten", "hoten", "tenkhach", "khachhang"), sdt: cot("sdt", "dienthoai", "sodienthoai", "phone"), email: cot("email", "mail"), ct: cot("congty", "company", "donvi") };
       if (c.ten < 0) throw new Error("Sheet cần cột “Tên”.");
       for (const r of hang.slice(1)) {
@@ -248,16 +248,16 @@ export class Erp {
     if (the && doi.length) {
       const [db, kho] = loai === "sanPham" ? ["revidapi-erp", "sanPham"] : ["revidapi-crm", "lienHe"];
       const con = new Set(doi.map((d) => d.id));
-      for (const x of await this.docHet(db, kho)) if (x?.nguonSheet === the && !con.has(x.id)) { doi.push({ db, kho, id: x.id, v: null }); xoa++; }
+      for (const x of await this.readAll(db, kho)) if (x?.nguonSheet === the && !con.has(x.id)) { doi.push({ db, kho, id: x.id, v: null }); xoa++; }
     }
-    if (xoa) this.ghiNhatKy("sheet", `Google Sheet: xoá ${xoa} dòng không còn trên Sheet`);
-    for (let i = 0; i < doi.length; i += 2000) await this.ghiNhieu(doi.slice(i, i + 2000), "google-sheet");
+    if (xoa) this.log("sheet", `Google Sheet: xoá ${xoa} dòng không còn trên Sheet`);
+    for (let i = 0; i < doi.length; i += 2000) await this.writeMany(doi.slice(i, i + 2000), "google-sheet");
     return doi.length - xoa;
   }
 
   /** CSV của một bảng để dán vào Google Sheet / Excel. */
-  async xuatCsv(db, kho) {
-    const ds = await this.docHet(db, kho);
+  async exportCsv(db, kho) {
+    const ds = await this.readAll(db, kho);
     if (!ds.length) return "";
     const cot = [...new Set(ds.flatMap((x) => Object.keys(x)))].filter((k) => k !== "tin");
     const o = (v) => { const s = v == null ? "" : typeof v === "object" ? JSON.stringify(v) : String(v); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
@@ -266,9 +266,9 @@ export class Erp {
 
   // ---------- Google Drive (thư mục đồng bộ trên máy) ----------
   /** Đọc mọi .txt/.md/.csv trong thư mục Drive → Tài liệu nội bộ (bot + bảng quản lý cùng thấy). */
-  async quetThuMuc(thuMuc) {
+  async scanFolder(thuMuc) {
     if (!thuMuc || !fs.existsSync(thuMuc)) throw new Error("Không thấy thư mục: " + thuMuc);
-    const ds = await this.docHet("revidapi-vanhanh", "taiLieu");
+    const ds = await this.readAll("revidapi-vanhanh", "taiLieu");
     const doi = [];
     const di = (d, sau = 0) => {
       for (const ten of fs.readdirSync(d)) {
@@ -283,7 +283,7 @@ export class Erp {
       }
     };
     di(thuMuc);
-    if (doi.length) await this.ghiNhieu(doi, "google-drive");
+    if (doi.length) await this.writeMany(doi, "google-drive");
     return doi.length;
   }
 }
