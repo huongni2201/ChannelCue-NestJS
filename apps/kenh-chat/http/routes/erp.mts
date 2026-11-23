@@ -5,7 +5,7 @@ import type { Router } from "../router.mjs";
 import type { AppServices } from "../../bootstrap.mjs";
 
 export function registerErpRoutes(router: Router, svc: AppServices) {
-  const { config, ghiCauHinh, bao, erp, duongHam } = svc;
+  const { config, ghiCauHinh, bao, erp, tunnel } = svc;
   const erpHandler = async (ctx) => {
     const { req, res, url } = ctx;
     const p = ctx.path;
@@ -53,8 +53,8 @@ export function registerErpRoutes(router: Router, svc: AppServices) {
     }
     if (p === "/api/erp/sheet-script") {
       const loai = url.searchParams.get("loai") === "lienHe" ? "lienHe" : "sanPham";
-      if (!duongHam.goc) return ctx.json(400, { loi: "Chưa có địa chỉ HTTPS công khai — chờ vài giây sau khi Kênh Chat khởi động rồi bấm lại." });
-      return ctx.json(200, { tamThoi: !config.get().tenMien, script: scriptSheet(duongHam.goc + "/webhook/google-sheet", config.get().sheetBiMat, loai) });
+      if (!tunnel.origin) return ctx.json(400, { loi: "Chưa có địa chỉ HTTPS công khai — chờ vài giây sau khi Kênh Chat khởi động rồi bấm lại." });
+      return ctx.json(200, { tamThoi: !config.get().tenMien, script: scriptSheet(tunnel.origin + "/webhook/google-sheet", config.get().sheetBiMat, loai) });
     }
     if (p === "/api/erp/drive" && req.method === "POST") {
       const { thuMuc } = JSON.parse((await ctx.readBody(8192)).toString() || "{}");

@@ -3,7 +3,7 @@ import type { Router } from "../router.mjs";
 import type { AppServices } from "../../bootstrap.mjs";
 
 export function registerStatusRoutes(router: Router, svc: AppServices) {
-  const { CONG, config, nhatKy, kho, hopThu, boNao, ZALO_TK, ZALO, zalo, zaloOA, fanpage, telegram, diaChiNhanVien, dsKenhDang, duongHam, viecTenMien, tuDatDuoc } = svc;
+  const { CONG, config, nhatKy, kho, hopThu, boNao, ZALO_TK, ZALO, zalo, zaloOA, fanpage, telegram, diaChiNhanVien, dsKenhDang, tunnel, domainSetup } = svc;
   router.add("*", "/api/trang-thai", "any-session", async (ctx) => {
     const toi = ctx.session!;
     const nvId = toi.vai === "nv" ? toi.id : null;
@@ -17,8 +17,8 @@ kenh: { zalo: zalo.status, zalo2: ZALO.zalo2.status, zalo3: ZALO.zalo3.status, z
       kenhDang: dsKenhDang(),
       loiOA: zaloOA.loi || "", loiGoi: boNao.loiGoi || "",
       qr: zalo.qr, qrTk: Object.fromEntries(ZALO_TK.map((k) => [k, ZALO[k].qr])), taiLieu: await kho.danhSach(), chuaDoc: await hopThu.totalUnread(),
-      webhook: { goc: duongHam.goc, loi: duongHam.loi || "", facebook: "/webhook/facebook", zaloOA: "/webhook/zalo-oa", woocommerce: "/webhook/woocommerce" },
-      tenMien: { dangChay: viecTenMien.dangChay, ten: config.get().tenMien || "", tuDat: tuDatDuoc(), cong: CONG },
+      webhook: { goc: tunnel.origin, loi: tunnel.error || "", facebook: "/webhook/facebook", zaloOA: "/webhook/zalo-oa", woocommerce: "/webhook/woocommerce" },
+      tenMien: { dangChay: domainSetup.job.dangChay, ten: config.get().tenMien || "", tuDat: domainSetup.canAutoInstall(), cong: CONG },
       toi, diaChiNhanVien: diaChiNhanVien(),
     });
   });

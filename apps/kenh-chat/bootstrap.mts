@@ -1,6 +1,3 @@
-import { execFile, spawn } from "node:child_process";
-import crypto from "node:crypto";
-import dns from "node:dns/promises";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -25,6 +22,8 @@ import { FacebookPage } from "./channels/facebook-page.mjs";
 import { Telegram } from "./channels/telegram.mjs";
 import { WebChat } from "./channels/web-chat.mjs";
 import { SessionStore, LoginThrottle } from "./http/auth.mjs";
+import { createTunnelState, startQuickTunnel } from "./tunnel/cloudflared.mjs";
+import { CustomDomainSetup } from "./tunnel/custom-domain.mjs";
 
 // Dựng và nối mọi service của Kênh Chat; thứ tự khởi tạo giữ y như bản server.mts cũ.
 export async function bootstrap() {
@@ -187,126 +186,14 @@ export async function bootstrap() {
   }
 
 
-  // ---------------- Đường HTTPS cho webhook (Fanpage, Zalo OA) ----------------
-  // Facebook/Zalo chỉ gửi webhook tới địa chỉ HTTPS công khai. Có tên miền riêng thì dùng nó;
-  // không thì tự mở đường hầm Cloudflare miễn phí nếu máy có cloudflared (bộ cài tải sẵn).
-  // Không có cả hai thì Telegram và Zalo cá nhân vẫn chạy — hai kênh đó không cần webhook.
-  const duongHam = { goc: config.get().tenMien ? "https://" + config.get().tenMien : "" };
-  function moDuongHam() {
-    if (config.get().tenMien || duongHam.p || process.env.KHONG_DUONG_HAM === "1") return;
-    const cfg = path.join(DATA, "cloudflared.yml");
-    fs.writeFileSync(cfg, "no-autoupdate: true\n");   // tách khỏi ~/.cloudflared/config.yml của tunnel khác
-    const cf = process.env.CLOUDFLARED || [path.join(GOC, "..", "bin", "cloudflared"), path.join(GOC, "bin", "cloudflared")].find((f) => fs.existsSync(f)) || "cloudflared";
-    const p = spawn(cf,
-      ["tunnel", "--config", cfg, "--protocol", "http2", "--url", `http://127.0.0.1:${CONG}`],
-      { stdio: ["ignore", "ignore", "pipe"] });
-    p.stderr.on("data", (b) => {
-      const m = /https:\/\/[a-z0-9-]+\.trycloudflare\.com/.exec(b.toString());
-      if (m && m[0] !== duongHam.goc && duongHam.p === p) { duongHam.goc = m[0]; duongHam.loi = ""; console.log("Địa chỉ webhook HTTPS: " + m[0]); }
-    });
-    const xong = () => {
-      if (duongHam.p !== p) return;   // đã tắt có chủ ý (chuyển sang tên miền)
-      duongHam.p = null; duongHam.goc = "";
-      setTimeout(moDuongHam, 15000);
-    };
-    p.on("error", (e) => { duongHam.loi = e.code === "ENOENT" ? "Máy chưa có cloudflared — chạy lại bộ cài, hoặc dùng tên miền riêng" : e.message; xong(); });   // chưa cài cloudflared
-    p.on("exit", xong);
-    duongHam.p = p;
-  }
-  function tatDuongHam() {
-    const p = duongHam.p;
-    duongHam.p = null;
-    p?.kill();
-  }
-  process.on("exit", () => duongHam.p?.kill());
+  // Đường HTTPS cho webhook: tên miền riêng (CustomDomainSetup) hoặc đường hầm Cloudflare miễn phí (tunnel/).
+  const tunnel = createTunnelState(config.get().tenMien);
+  process.on("exit", () => tunnel.proc?.kill());
   if (!process.env.REVID_GOP) for (const s of ["SIGINT", "SIGTERM"]) process.on(s, () => process.exit(0));
-  moDuongHam();
+  startQuickTunnel({ state: tunnel, config, dataDir: DATA, appDir: GOC, port: CONG });
+  const domainSetup = new CustomDomainSetup({ config, state: tunnel, appDir: GOC, dataDir: DATA, port: CONG, currentHost: HOST, wantedHost: hostCan });
 
-  // ---------------- Tên miền riêng (ô "Dùng tên miền riêng" trên trang quản trị) ----------------
-  const MA_TEN_MIEN = crypto.randomBytes(16).toString("hex");
-  const viecTenMien = { dangChay: false, ten: "", ok: null, bao: "", nhatKy: "" };
-  const DAT_TEN_MIEN = path.join(GOC, "dat-ten-mien.sh");
-  // Tự cài HTTPS (Caddy / nginx + certbot) chỉ khi là VPS Linux chạy bằng root, như bộ cài VPS.
-  const tuDatDuoc = () => process.platform === "linux" && process.getuid?.() === 0 && fs.existsSync(DAT_TEN_MIEN);
-
-  function chuanTenMien(s) {
-    const t = String(s ?? "").trim().toLowerCase().replace(/^https?:\/\//, "").replace(/[/:].*$/, "");
-    if (!t) return "";
-    return /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/.test(t) && t.length <= 253 ? t : null;
-  }
-  async function toiDuoc(ten) {
-    try {
-      const r = await fetch(`https://${ten}/.well-known/kenh-chat`, { signal: AbortSignal.timeout(8000), redirect: "manual" });
-      return r.ok && (await r.text()).trim() === MA_TEN_MIEN;
-    } catch { return false; }
-  }
-  function chayLenh(lenh, thamSo, hanMs) {
-    return new Promise((ok) => {
-      execFile(lenh, thamSo, { timeout: hanMs, maxBuffer: 1e6, env: { ...process.env, DEBIAN_FRONTEND: "noninteractive" } },
-        (loi, ra, rl) => ok({ ma: loi ? (loi.code ?? 1) : 0, ra: String(ra) + String(rl) }));
-    });
-  }
-  async function ipMay() {
-    try { return (await (await fetch("https://ifconfig.me/ip", { signal: AbortSignal.timeout(6000) })).text()).trim(); } catch { return ""; }
-  }
-  function huongDanTay(ten) {
-    return `Thêm vào web server đang chạy trên máy này một site cho ${ten}, chuyển tiếp về http://127.0.0.1:${CONG}\n` +
-      `và gửi kèm header X-Real-IP. Ví dụ nginx:\n` +
-      `  server {\n    server_name ${ten};\n    location / {\n      proxy_pass http://127.0.0.1:${CONG};\n` +
-      `      proxy_set_header Host $host;\n      proxy_set_header X-Real-IP $remote_addr;\n    }\n  }\n` +
-      `Bật HTTPS cho site đó (certbot --nginx -d ${ten}) rồi bấm "Kiểm tra & dùng" lại.\n` +
-      `Máy tính ở nhà/văn phòng (không có IP công khai): dùng Cloudflare Tunnel có tên của bạn trỏ ${ten} → http://localhost:${CONG}.`;
-  }
-  function apDungTenMien(ten) {
-    ghiCauHinh({ tenMien: ten });
-    if (ten) { duongHam.goc = "https://" + ten; tatDuongHam(); }
-    else { duongHam.goc = ""; moDuongHam(); }
-    // Có/bỏ tên miền thì đổi chỗ nghe (127.0.0.1 ↔ 0.0.0.0): dưới systemd thoát để nó chạy lại
-    // với chỗ nghe mới. Trả lời trang quản trị xong mới thoát.
-    if (!process.env.HOST && hostCan() !== HOST && process.env.INVOCATION_ID) setTimeout(() => process.exit(0), 3000);
-  }
-
-  async function datTenMien(ten) {
-    Object.assign(viecTenMien, { dangChay: true, ten, ok: null, bao: "", nhatKy: "" });
-    const ghi = (s) => { viecTenMien.nhatKy += s.endsWith("\n") ? s : s + "\n"; };
-    const xong = (ok, bao) => { Object.assign(viecTenMien, { dangChay: false, ok, bao }); if (!ok) console.error("[ten-mien] " + bao.split("\n")[0]); };
-    try {
-      if (!ten) {
-        apDungTenMien("");
-        return xong(true, "Đã bỏ tên miền — quay lại đường hầm Cloudflare, địa chỉ webhook mới hiện sau vài giây.");
-      }
-      ghi(`• Kiểm https://${ten}…`);
-      let toi = await toiDuoc(ten);
-      if (!toi && tuDatDuoc()) {
-        const [ip, dsIp] = await Promise.all([ipMay(), dns.resolve4(ten).catch(() => [])]);
-        if (!dsIp.length || (ip && !dsIp.includes(ip))) {
-          return xong(false, `${ten} đang trỏ về: ${dsIp.join(", ") || "(chưa có bản ghi)"}${ip ? ` — máy này là ${ip}` : ""}.\n` +
-            `Vào nơi quản lý tên miền, thêm bản ghi A: ${ten.split(".")[0]} → ${ip || "IP của VPS"} (dùng Cloudflare thì tắt đám mây cam),\n` +
-            `chờ vài phút rồi bấm "Kiểm tra & dùng" lại.`);
-        }
-        ghi("• Tên miền trỏ đúng máy này. Đặt HTTPS (Caddy hoặc nginx + certbot)…");
-        const r = await chayLenh("bash", [DAT_TEN_MIEN, ten, String(CONG)], 4 * 60e3);
-        ghi(r.ra);
-        const proxy = /PROXY=(\w+)\s*$/.exec(r.ra)?.[1] || "tay";
-        if (r.ma !== 0 || proxy === "tay") {
-          return xong(false, `Chưa tự đặt được HTTPS cho ${ten} (xem nhật ký bên dưới).\n\n` + huongDanTay(ten));
-        }
-        ghi("• Chờ chứng chỉ HTTPS…");
-        for (let i = 0; i < 20 && !(toi = await toiDuoc(ten)); i++) await new Promise((ok) => setTimeout(ok, 3000));
-        if (!toi) {
-          return xong(false, `Đã đặt ${proxy} cho ${ten} nhưng https://${ten} chưa trả lời. Kiểm tường lửa của nhà cung cấp VPS\n` +
-            `đã mở cổng 80 và 443 chưa, rồi bấm "Kiểm tra & dùng" lại (xem log: journalctl -u ${proxy} -n 50).`);
-        }
-      }
-      if (!toi) return xong(false, `https://${ten}/.well-known/kenh-chat chưa tới được bot này.\n\n` + huongDanTay(ten));
-      apDungTenMien(ten);
-      xong(true, `Đã dùng https://${ten}. Dán lại địa chỉ webhook mới vào Zalo OA / Facebook (xác thực domain lại với tên miền này).`);
-    } catch (e) {
-      xong(false, String(e?.message || e));
-    }
-  }
-
-  return { GOC, DATA, CONG, QUAN_TRI_HTTPS, config, layCauHinh, ghiCauHinh, HOST, nhatKy, ghiNhatKy, bao, db, kho, hopThu, boNao, erp, nvAi, NGUON_BANG, BAN_QUYEN, kiemBanQuyen, ZALO_TK, channels, channelDeps, ZALO, zalo, zaloOA, guiGanDay, fanpage, telegram, web, TD, NHIP_WEB, diaChiNhanVien, dsKenhDang, metaXacThucZalo, tepXacThucZalo, docTepGiaoDien, duongHam, moDuongHam, tatDuongHam, MA_TEN_MIEN, viecTenMien, DAT_TEN_MIEN, tuDatDuoc, chuanTenMien, toiDuoc, chayLenh, ipMay, huongDanTay, apDungTenMien, datTenMien, sessions, throttle, DIST, FILE_CH, hostCan };
+  return { GOC, DATA, CONG, QUAN_TRI_HTTPS, config, layCauHinh, ghiCauHinh, HOST, nhatKy, ghiNhatKy, bao, db, kho, hopThu, boNao, erp, nvAi, NGUON_BANG, BAN_QUYEN, kiemBanQuyen, ZALO_TK, channels, channelDeps, ZALO, zalo, zaloOA, guiGanDay, fanpage, telegram, web, TD, NHIP_WEB, diaChiNhanVien, dsKenhDang, metaXacThucZalo, tepXacThucZalo, docTepGiaoDien, sessions, throttle, DIST, FILE_CH, hostCan, tunnel, domainSetup };
 }
 
 export type AppServices = Awaited<ReturnType<typeof bootstrap>>;

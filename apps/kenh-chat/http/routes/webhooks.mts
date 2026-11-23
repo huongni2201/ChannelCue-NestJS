@@ -3,10 +3,10 @@ import type { Router } from "../router.mjs";
 import type { AppServices } from "../../bootstrap.mjs";
 
 export function registerWebhooksRoutes(router: Router, svc: AppServices) {
-  const { config, bao, erp, zaloOA, fanpage, MA_TEN_MIEN } = svc;
+  const { config, bao, erp, zaloOA, fanpage, domainSetup } = svc;
   router.add("*", "/.well-known/kenh-chat", "public", async (ctx) => {
     const { res } = ctx;
-res.writeHead(200, { "Content-Type": "text/plain" }); return res.end(MA_TEN_MIEN);
+res.writeHead(200, { "Content-Type": "text/plain" }); return res.end(domainSetup.verificationCode);
   });
   router.add("*", "/webhook/facebook", "public", async (ctx) => {
     const { req, res, url } = ctx;
