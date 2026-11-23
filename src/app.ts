@@ -95,8 +95,10 @@ async function readJson(req, limit = 64 * 1024 * 1024) {
 
 /* ------------------------------- API routes ------------------------------ */
 
-export function dashboardHealth() {
-  return { ok: true, name: "ChannelCue", at: nowIso(), pid: process.pid, tasks: boot.status() };
+export async function dashboardHealth() {
+  const apps = await gop.trangThai();
+  const ok = Object.values(apps).every((app) => app.ok);
+  return { ok, name: "ChannelCue", at: nowIso(), pid: process.pid, tasks: boot.status(), apps };
 }
 
 export async function dashboardState() {

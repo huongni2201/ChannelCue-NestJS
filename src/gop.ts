@@ -1,12 +1,22 @@
 // Gộp Kênh Chat và Dựng video vào cùng cổng của ChannelCue: /kenh-chat/... và /dung-video/...
 // Hai app giữ nguyên mã, chỉ không tự mở cổng (REVID_GOP=1); Social chuyển request vào server của chúng.
 import fs from "node:fs";
+import { Server } from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { ROOT } from "./store.js";
 
-const APPS = path.join(ROOT, "apps");
+type TenApp = "kenh-chat" | "dung-video";
+type AppCon = {
+  tep: string[];
+  server?: Server;
+  dangNap?: Promise<Server | undefined>;
+};
+const APPS: Record<TenApp, AppCon> = {
+  "kenh-chat": { tep: ["dist/server.mjs", "quan-tri.html", "dist/client/quan-tri.js", "dist/client/web-widget.js"] },
+  "dung-video": { tep: ["dist/may-chu.mjs", "dist/dung.mjs", "dist/client/trang.js", "trang/web.html", "trang/web.js", "trang/web.css", "trang/trang.css"] },
+};
 process.env.REVID_GOP = "1";
 // Đường hầm webhook của Kênh Chat phải trỏ vào cổng chung.
 process.env.CONG = String(process.env.PORT || 8788);
@@ -15,14 +25,44 @@ const cu = path.join(os.homedir(), ".revidapi", "kenh-chat", "data");
 if (!process.env.KENH_DATA && fs.existsSync(cu)) process.env.KENH_DATA = cu;
 if (!process.env.KENH_BANG_DIR) { const b = path.join(os.homedir(), ".revidapi", "ung-dung-ban-hang"); if (fs.existsSync(b)) process.env.KENH_BANG_DIR = b; }
 
-const APP = {};
-async function nap(ten, tep) {
-  if (APP[ten] !== undefined) return APP[ten];
-  try { APP[ten] = (await import(pathToFileURL(path.join(APPS, ten, "dist", tep)).href)).server; }
-  catch (e) { console.error(`[gop] không nạp được ${ten}:`, e.message); APP[ten] = null; }
-  return APP[ten];
+async function coTep(tep: string) {
+  try {
+    if (!(await fs.promises.stat(tep)).isFile()) return false;
+    await fs.promises.access(tep, fs.constants.R_OK);
+    return true;
+  } catch {
+    return false;
+  }
 }
-export const napHet = () => Promise.all([nap("kenh-chat", "server.mjs"), nap("dung-video", "may-chu.mjs")]);
+
+async function nap(ten: TenApp) {
+  const app = APPS[ten];
+  if (app.server) return app.server;
+  app.dangNap ??= (async () => {
+    const tep = path.join(ROOT, "apps", ten, app.tep[0]);
+    // Kiểm tra trước khi import để có thể nạp lại ngay khi bổ sung file build.
+    if (!(await coTep(tep))) return;
+    const { server } = await import(pathToFileURL(tep).href);
+    if (!(server instanceof Server)) throw new Error("Thiếu HTTP server.");
+    app.server = server;
+    return server;
+  })().catch((e) => {
+    console.error(`[gop] không nạp được ${ten}:`, e.message);
+    return undefined;
+  }).finally(() => { app.dangNap = undefined; });
+  return app.dangNap;
+}
+
+export const napHet = () => Promise.all([nap("kenh-chat"), nap("dung-video")]);
+
+export async function trangThai() {
+  void napHet();
+  const ketQua = await Promise.all(Object.entries(APPS).map(async ([ten, app]) => {
+    const tep = await Promise.all(app.tep.map((p) => coTep(path.join(ROOT, "apps", ten, p))));
+    return [ten, { ok: !!app.server && tep.every(Boolean) }] as const;
+  }));
+  return Object.fromEntries(ketQua);
+}
 
 // Trang HTML của app con gọi đường tuyệt đối (/api/...): gắn tiền tố cho fetch/XHR/EventSource và href/src.
 const shimJs = (P) => `(()=>{const P=${JSON.stringify(P)},x=u=>{if(u instanceof URL)u=u.href;if(typeof u!=="string")return u;u=u.replace(/^http:\\/\\/(127\\.0\\.0\\.1|localhost):(8790|8791)/,"");return u[0]==="/"&&u[1]!=="/"&&!u.startsWith(P+"/")?P+u:u},f=fetch;window.fetch=(u,o)=>f(x(u),o);const O=XMLHttpRequest.prototype.open;XMLHttpRequest.prototype.open=function(m,u,...a){return O.call(this,m,x(u),...a)};const E=window.EventSource;if(E)window.EventSource=function(u,o){return new E(x(u),o)};})()`;
@@ -52,29 +92,27 @@ function boc(res, P) {
 /** Trả true nếu request thuộc app con và đã được chuyển đi. */
 export async function chuyen(req, res) {
   const u = req.url;
-  let ten, P = "", rest = u;
+  let ten: TenApp, P = "", rest = u;
   const m = u.match(/^\/(kenh-chat|dung-video)(\/.*|$)/);
-  if (m) { ten = m[1]; P = "/" + ten; rest = m[2] || "/"; }
+  if (m) { ten = m[1] as TenApp; P = "/" + ten; rest = m[2] || "/"; }
   // Đường công khai của Kênh Chat (webhook, xác minh tên miền, bảng bán hàng) giữ nguyên địa chỉ.
   else if (/^\/(webhook\/|\.well-known\/kenh-chat|bang\/|bang$|web-widget\.js|zalo_verifier)/.test(u)) ten = "kenh-chat";
   else return false;
-  const srv = await nap(ten, ten === "kenh-chat" ? "server.mjs" : "may-chu.mjs");
-  if (!srv) return thongBaoThieu(res, ten);
+  const srv = await nap(ten);
+  if (!srv) return thongBaoThieu(req, res, ten);
   if (P && rest === "/__gop.js") { res.writeHead(200, { "Content-Type": "text/javascript; charset=utf-8", "Cache-Control": "no-store" }); res.end(shimJs(P)); return true; }
   if (P) { if (rest === "/" && !u.endsWith("/") && req.method === "GET") { res.writeHead(302, { Location: P + "/" }); res.end(); return true; } req.url = rest; boc(res, P); }
   srv.emit("request", req, res);
   return true;
 }
 
-/**
- * App con chưa được cài (thư mục `apps/` không tồn tại).
- *
- * Trước đây nhánh này trả 503 kèm một dòng chữ, nên iframe trong tab hiện trang
- * trắng và người dùng tưởng app hỏng. Nay trả 200 + trang giải thích tiếng Việt,
- * chỉ rõ phần nào đã có sẵn trong app này và bấm đi đâu để dùng.
- */
-function thongBaoThieu(res, ten) {
+function thongBaoThieu(req, res, ten: TenApp) {
   const nhan = ten === "kenh-chat" ? "Kênh Chat đa nền tảng" : "Dựng video";
+  if (req.method !== "GET" || !req.headers.accept?.includes("text/html")) {
+    res.writeHead(503, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
+    res.end(JSON.stringify({ loi: `${nhan} chưa sẵn sàng.` }));
+    return true;
+  }
   const thayThe =
     ten === "kenh-chat"
       ? [
@@ -88,7 +126,7 @@ function thongBaoThieu(res, ten) {
         ];
   const html = `<!doctype html><html lang="vi"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>ChannelCue · ${nhan} chưa cài</title>
+<title>ChannelCue · ${nhan} chưa sẵn sàng</title>
 <style>
   :root{color-scheme:light dark}
   body{margin:0;font:15px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
@@ -106,15 +144,12 @@ function thongBaoThieu(res, ten) {
   a:hover{text-decoration:underline}
   .d{display:block;color:#9aa3b2;font-size:13px;font-weight:400;margin-top:2px}
 </style></head><body><div class="box">
-  <h1>${nhan} chưa được cài trong bản này</h1>
-  <p class="lead">Đây là một ứng dụng riêng, không nằm trong gói ChannelCue hiện tại.</p>
-  <div class="note">Máy chủ tìm thấy đường dẫn <code>apps/${ten}</code> nhưng thư mục đó không có.
-  Để dùng phần này, chép ứng dụng vào <code>apps/${ten}</code> rồi tải lại trang.
-  Trong lúc đó, các phần tương đương dưới đây đã chạy được ngay:</div>
+  <h1>${nhan} chưa sẵn sàng</h1>
+  <p class="lead">Kiểm tra kết quả build của <code>apps/${ten}</code> và nhật ký máy chủ, sau đó tải lại trang.</p>
   <h2>Dùng thay thế</h2>
   <ul>${thayThe.map(([t, d, href]) => `<li><a href="${href}">${t}<span class="d">${d}</span></a></li>`).join("")}</ul>
 </div></body></html>`;
-  res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
+  res.writeHead(503, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
   res.end(html);
   return true;
 }

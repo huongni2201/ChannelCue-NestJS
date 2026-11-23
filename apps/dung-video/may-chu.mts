@@ -111,6 +111,19 @@ const lichCongKhai = (l) => { if (!l) return null; const { khoa, daDung, ...c } 
 
 const tl = (res, ma, j, cors) => { res.writeHead(ma, { 'Content-Type': 'application/json; charset=utf-8', ...cors }); res.end(JSON.stringify(j)); };
 
+async function guiTepGiaoDien(res: http.ServerResponse, tep: string, headers: http.OutgoingHttpHeaders) {
+  try {
+    const noiDung = await fs.promises.readFile(tep);
+    res.writeHead(200, headers);
+    res.end(noiDung);
+  } catch (e) {
+    if (res.destroyed) return;
+    if (res.headersSent) { res.destroy(); return; }
+    const ma = ['ENOENT', 'ENOTDIR'].includes((e as NodeJS.ErrnoException).code ?? '') ? 404 : 500;
+    tl(res, ma, { loi: ma === 404 ? 'Thiếu tệp giao diện.' : 'Không đọc được tệp giao diện.' }, { 'Cache-Control': 'no-store' });
+  }
+}
+
 export const server = http.createServer(async (req, res) => { try {
   // Chống DNS rebinding: tên miền lạ trỏ về 127.0.0.1 vẫn mang Host lạ.
   if (!/^(127\.0\.0\.1|localhost)(:\d+)?$/.test(req.headers.host || '')) return tl(res, 403, { loi: 'Host không được phép' }, {});
@@ -123,15 +136,16 @@ export const server = http.createServer(async (req, res) => { try {
   const tuTrang = goc ? goc === `http://127.0.0.1:${CONG}` || goc === `http://localhost:${CONG}` : req.headers['sec-fetch-site'] === 'same-origin';
   if (!req.headers['x-api-key'] && tuTrang) { const k = khoaMay(); if (k) req.headers['x-api-key'] = k; }
   if (req.method === 'GET' && (u.pathname === '/' || u.pathname === '/index.html')) {
-    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Frame-Options': 'SAMEORIGIN', 'Referrer-Policy': 'no-referrer',
+    return await guiTepGiaoDien(res, path.join(THU, 'trang', 'web.html'), { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Frame-Options': 'SAMEORIGIN', 'Referrer-Policy': 'no-referrer',
       'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://fonts.googleapis.com; font-src https://cdn.jsdelivr.net https://fonts.gstatic.com; img-src 'self' https: data: blob:; media-src 'self' https: blob:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'" });
-    return fs.createReadStream(path.join(THU, 'trang', 'web.html')).pipe(res);
   }
   if (req.method === 'GET' && /^\/(trang\.js|trang\.css|web\.js|web\.css)$/.test(u.pathname)) {
-    res.writeHead(200, { 'Content-Type': u.pathname.endsWith('.js') ? 'text/javascript; charset=utf-8' : 'text/css; charset=utf-8', 'Cache-Control': 'no-store' });
     const dir = u.pathname.endsWith('.js') && u.pathname !== '/web.js'
       ? path.join(import.meta.dirname, 'client') : path.join(THU, 'trang');
-    return fs.createReadStream(path.join(dir, u.pathname.slice(1))).pipe(res);
+    return await guiTepGiaoDien(res, path.join(dir, u.pathname.slice(1)), {
+      'Content-Type': u.pathname.endsWith('.js') ? 'text/javascript; charset=utf-8' : 'text/css; charset=utf-8',
+      'Cache-Control': 'no-store',
+    });
   }
   // Trang AI Research (bản web chạy local) gọi /v1 qua đây; khoá máy khách chỉ gắn cho trang của chính cầu nối.
   if (u.pathname.startsWith('/v1/') && tuTrang) {
