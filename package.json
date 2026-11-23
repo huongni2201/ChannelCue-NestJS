@@ -1,0 +1,46 @@
+{
+  "name": "channelcue",
+  "version": "1.4.0",
+  "private": true,
+  "type": "module",
+  "description": "ChannelCue - local social automation dashboard",
+  "scripts": {
+    "dev": "node --env-file-if-exists=.env --watch server.js",
+    "pack:extension": "node scripts/package-extension.mjs",
+    "start": "node --env-file-if-exists=.env server.js",
+    "test": "node scripts/test-parse.mjs && node scripts/test-spin.mjs && node scripts/test-outreach.mjs && node scripts/test-safety.mjs && node scripts/test-guard-cover.mjs && node scripts/test-orchestrator.mjs && node scripts/test-models.mjs && node scripts/test-manifest.mjs && node scripts/test-extension.mjs && node scripts/test-ui.mjs && node scripts/test-marketing.mjs && node scripts/test-agent-tools.mjs && node scripts/test-tiktok.mjs && node scripts/test-tasks.mjs && node scripts/test-cham-soc.mjs && node scripts/test-join-group.mjs && node scripts/test-messenger.mjs",
+    "test:agent-tools": "node scripts/test-agent-tools.mjs",
+    "test:all": "node scripts/test-parse.mjs && node scripts/test-spin.mjs && node scripts/test-outreach.mjs && node scripts/test-safety.mjs && node scripts/test-guard-cover.mjs && node scripts/test-orchestrator.mjs && node scripts/test-models.mjs && node scripts/test-manifest.mjs && node scripts/test-extension.mjs && node scripts/test-ui.mjs && node scripts/test-marketing.mjs && node scripts/test-agent-tools.mjs && node scripts/test-tiktok.mjs && node scripts/test-tasks.mjs && node scripts/test-cham-soc.mjs && node scripts/test-join-group.mjs && node scripts/test-messenger.mjs",
+    "test:chrome": "node scripts/test-extension.mjs",
+    "test:guard-cover": "node scripts/test-guard-cover.mjs",
+    "test:manifest": "node scripts/test-manifest.mjs",
+    "test:marketing": "node scripts/test-marketing.mjs",
+    "test:models": "node scripts/test-models.mjs",
+    "test:orchestrator": "node scripts/test-orchestrator.mjs",
+    "test:outreach": "node scripts/test-outreach.mjs",
+    "test:parse": "node scripts/test-parse.mjs",
+    "test:safety": "node scripts/test-safety.mjs",
+    "test:spin": "node scripts/test-spin.mjs",
+    "test:tasks": "node scripts/test-tasks.mjs && node scripts/test-cham-soc.mjs && node scripts/test-join-group.mjs && node scripts/test-messenger.mjs",
+    "test:tiktok": "node scripts/test-tiktok.mjs",
+    "test:ui": "node scripts/test-ui.mjs",
+    "migrate:chat": "node --env-file-if-exists=.env apps/kenh-chat/migrate.mjs"
+  },
+  "engines": {
+    "node": ">=26 <27"
+  },
+  "dependencies": {
+    "@nestjs/common": "12.6.0",
+    "@nestjs/core": "12.6.0",
+    "@nestjs/platform-express": "12.6.0",
+    "ffmpeg-static": "^5.2.0",
+    "ffprobe-static": "^3.1.0",
+    "pg": "8.23.1",
+    "playwright-core": "^1.56.1",
+    "reflect-metadata": "0.2.2",
+    "rxjs": "7.8.2",
+    "zca-js": "^2.2.0"
+  },
+  "license": "PolyForm-Noncommercial-1.0.0",
+  "repository": "https://github.com/Revidapi-com/revidapi-social"
+}

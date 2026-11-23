@@ -1,0 +1,236 @@
+/**
+ * Chế độ chăm sóc — MỘT công tắc cho cả app, thay cho 4 cờ rời rạc
+ * (agent.requireApproval, chatbot.autoSuggest, outreach.autoSend, và việc
+ * trợ lý AI tự gửi bình luận/tin nhắn).
+ *
+ *  - "tay"     Người chăm sóc: AI không soạn sẵn, không gửi gì. Mọi hành động
+ *              gửi đi mà trợ lý AI muốn làm đều vào hàng chờ duyệt.
+ *  - "duyet"   AI soạn, người duyệt (mặc định): AI soạn câu trả lời, bài, tin
+ *              chăm khách; không gì ra ngoài khi chưa bấm Duyệt.
+ *  - "tu-dong" AI chăm sóc: AI tự gửi trong giới hạn an toàn (guard theo ngày).
+ *
+ * Hàng chờ duyệt thống nhất gom 4 nguồn: hành động của trợ lý AI, bài chờ
+ * duyệt, tin chăm khách đang là nháp, câu trả lời AI đã soạn trong hộp thư.
+ */
+import { getDb, saveDb, log } from "./store.js";
+import { id, nowIso } from "./util.js";
+
+export const MODES = ["tay", "duyet", "tu-dong"];
+export const MODE_LABEL = { tay: "Người chăm sóc", duyet: "AI soạn, tôi duyệt", "tu-dong": "AI tự chăm sóc" };
+
+/** Các tool của trợ lý AI có gửi thứ gì đó ra ngoài cho người thật. */
+export function isSendAction(tool, args = {}) {
+  if (["engage", "reply_message", "send_outreach", "join_groups"].includes(tool)) return true;
+  if (tool === "control_rotation") return ["start", "retry", "reset"].includes(String(args.action || ""));
+  return false;
+}
+
+function db() {
+  const d = getDb();
+  d.settings ||= {};
+  d.approvals ||= [];
+  return d;
+}
+
+export function getCareMode() {
+  const m = db().settings.careMode;
+  return MODES.includes(m) ? m : "duyet";
+}
+
+export function setCareMode(mode) {
+  if (!MODES.includes(mode)) throw new Error(`chế độ không hợp lệ: ${mode} (chọn tay | duyet | tu-dong)`);
+  const d = db();
+  d.settings.careMode = mode;
+  d.settings.agent ||= {};
+  d.settings.agent.requireApproval = mode !== "tu-dong";
+  d.brain ||= {};
+  d.brain.chatbot ||= { autoSuggest: false, persona: "" };
+  d.brain.chatbot.autoSuggest = mode !== "tay";
+  if (d.outreach?.settings) d.outreach.settings.autoSend = mode === "tu-dong";
+  saveDb();
+  log("info", `Chế độ chăm sóc: ${MODE_LABEL[mode]}`);
+  return careState();
+}
+
+export function careState() {
+  const mode = getCareMode();
+  return { mode, label: MODE_LABEL[mode], modes: MODES.map((m) => ({ id: m, label: MODE_LABEL[m] })), pending: listPending().length };
+}
+
+/* ------------------------------ hàng chờ duyệt ----------------------------- */
+
+const TOOL_LABEL = {
+  engage: "Thả cảm xúc / bình luận",
+  reply_message: "Trả lời khách",
+  send_outreach: "Gửi tin chăm khách",
+  control_rotation: "Chạy đăng nhóm xoay vòng",
+  join_groups: "Xin vào nhóm",
+  campaign_comment: "Bình luận chiến dịch",
+};
+
+function summarize(tool, a = {}) {
+  if (tool === "engage") return `${(a.urls || []).length} bài × ${(a.accountIds || []).length} tài khoản${a.comments?.length ? ` — "${String(a.comments[0]).slice(0, 80)}"` : ""}`;
+  if (tool === "reply_message") return String(a.text || "").slice(0, 160);
+  if (tool === "send_outreach") return `${(a.ids || []).length} tin`;
+  if (tool === "control_rotation") return `${a.action} ${a.id}`;
+  if (tool === "campaign_comment") return String(a.text || "").slice(0, 240);
+  if (tool === "join_groups") return (a.groups || []).map((g) => g.name || g.id).slice(0, 5).join(", ");
+  return "";
+}
+
+/** Trợ lý AI muốn gửi nhưng chế độ chưa cho tự gửi → ghi vào hàng chờ. */
+export function enqueueAgentAction(tool, args = {}, run = {}) {
+  const d = db();
+  const item = { id: id("dy"), tool, args, runId: run.id || null, goal: String(run.goal || "").slice(0, 200), at: nowIso(), status: "pending" };
+  d.approvals.unshift(item);
+  d.approvals = d.approvals.slice(0, 500);
+  saveDb();
+  return { queued: true, approvalId: item.id, note: `chế độ "${MODE_LABEL[getCareMode()]}": đã đưa vào hàng chờ duyệt, chưa gửi gì` };
+}
+
+/** Gom mọi thứ đang chờ người duyệt, mới nhất trước. */
+export function listPending() {
+  const d = db();
+  const out = [];
+  for (const a of d.approvals) {
+    if (a.status !== "pending") continue;
+    out.push({ id: `ag:${a.id}`, kind: "agent", title: TOOL_LABEL[a.tool] || a.tool, text: summarize(a.tool, a.args), note: a.tool === "campaign_comment" ? `${a.goal || "Chiến dịch"} · ${a.args.group || ""} · bài: ${String(a.args.snippet || "").slice(0, 100)}` : a.goal ? `Trợ lý AI · ${a.goal}` : "Trợ lý AI", url: a.args?.url || "", at: a.at });
+  }
+  for (const p of d.posts || []) {
+    if (p.status !== "review") continue;
+    out.push({ id: `po:${p.id}`, kind: "post", title: "Bài chờ duyệt", text: String(p.content || "").slice(0, 240), note: p.scheduledAt ? `Hẹn đăng ${p.scheduledAt}` : "Đăng ngay khi duyệt", at: p.updatedAt || p.createdAt });
+  }
+  for (const it of d.outreach?.items || []) {
+    if (it.status !== "draft") continue;
+    out.push({ id: `ck:${it.id}`, kind: "outreach", title: `Tin chăm khách · ${it.author || "khách"}`, text: String(it.text || "").slice(0, 240), note: it.groupName || "", at: it.draftedAt });
+  }
+  for (const it of d.inbox || []) {
+    if (it.status !== "new" || !it.suggestion) continue;
+    out.push({ id: `ib:${it.id}`, kind: "inbox", title: `${it.kind === "comment" ? "Trả lời bình luận" : "Trả lời tin nhắn"} · ${it.author || "khách"}`, text: it.suggestion, note: `Khách: ${String(it.text || "").slice(0, 120)}`, at: it.createdAt });
+  }
+  return out.sort((x, y) => String(y.at || "").localeCompare(String(x.at || "")));
+}
+
+function split(key) {
+  const m = /^(ag|po|ck|ib):(.+)$/.exec(String(key || ""));
+  if (!m) throw new Error("mã duyệt không hợp lệ");
+  return [m[1], m[2]];
+}
+
+/** Duyệt = làm thật. `text` cho phép sửa nội dung trước khi gửi. */
+export async function approvePending(key, { text } = {}) {
+  const [k, rid] = split(key);
+  const d = db();
+  if (k === "ag") {
+    const a = d.approvals.find((x) => x.id === rid && x.status === "pending");
+    if (!a) throw new Error("mục này đã được xử lý hoặc không còn");
+    if (text && (a.tool === "reply_message" || a.tool === "campaign_comment")) a.args.text = String(text);
+    a.status = "running"; saveDb();
+    try {
+      if (a.tool === "campaign_comment") {
+        const { checkQuota, useQuota } = await import("./agent.js");
+        checkQuota("comments", 1);
+        a.result = await (await import("./campaigns.js")).postCampaignComment(a.args);
+        useQuota("comments", 1);
+      } else {
+        const { __runTool } = await import("./agent.js");
+        a.result = await __runTool(a.tool, a.args, { id: `duyet_${a.id}`, credits: 0 });
+      }
+      a.status = "done";
+    } catch (err) {
+      a.status = "failed"; a.error = err.message;
+      saveDb();
+      throw err;
+    }
+    a.doneAt = nowIso(); saveDb();
+    return { ok: true, result: a.result };
+  }
+  if (k === "po") {
+    const { updatePost } = await import("./posts.js");
+    const post = (d.posts || []).find((x) => x.id === rid);
+    if (!post || post.status !== "review") throw new Error("bài này không còn ở trạng thái chờ duyệt");
+    const late = !post.scheduledAt || Date.parse(post.scheduledAt) < Date.now();
+    const patch = { status: "scheduled", scheduledAt: late ? new Date(Date.now() + 60_000).toISOString() : post.scheduledAt };
+    if (text) patch.content = String(text);
+    return { ok: true, post: updatePost(rid, patch) };
+  }
+  if (k === "ck") {
+    const outreach = await import("./outreach.js");
+    const it = d.outreach?.items?.find((x) => x.id === rid);
+    if (!it) throw new Error("không tìm thấy tin chăm khách");
+    if (text) it.text = String(text);
+    outreach.approve([rid]);
+    const r = await outreach.queueSend(rid, {});
+    return { ok: true, status: r.item?.status || "approved" };
+  }
+  const inbox = await import("./inbox.js");
+  const it = d.inbox.find((x) => x.id === rid);
+  if (!it) throw new Error("không tìm thấy tin");
+  const { checkQuota, useQuota } = await import("./agent.js");
+  checkQuota("comments", 1);
+  const r = await inbox.sendReply(rid, text || it.suggestion);
+  useQuota("comments", 1);
+  return { ok: true, status: r.status };
+}
+
+export async function rejectPending(key) {
+  const [k, rid] = split(key);
+  const d = db();
+  if (k === "ag") {
+    const a = d.approvals.find((x) => x.id === rid);
+    if (!a) throw new Error("không tìm thấy mục");
+    a.status = "rejected"; a.doneAt = nowIso();
+  } else if (k === "po") {
+    const p = (d.posts || []).find((x) => x.id === rid);
+    if (!p) throw new Error("không tìm thấy bài viết");
+    p.status = "draft"; p.updatedAt = nowIso();
+  } else if (k === "ck") {
+    (await import("./outreach.js")).skip([rid]);
+  } else {
+    const it = d.inbox.find((x) => x.id === rid);
+    if (!it) throw new Error("không tìm thấy tin");
+    it.suggestion = ""; it.status = "read";
+  }
+  saveDb();
+  return { ok: true };
+}
+
+/* --------------------------- tự chăm sóc (tu-dong) -------------------------- */
+
+let busy = false;
+/**
+ * Chỉ chạy khi chế độ "tu-dong": tự gửi câu trả lời AI đã soạn và tin chăm
+ * khách nháp. Mỗi vòng tối đa 3 việc, mọi lượt đi qua guard theo ngày của
+ * trợ lý — hết hạn mức thì dừng, không cố.
+ */
+export async function autoTick() {
+  if (busy || getCareMode() !== "tu-dong") return { skipped: true };
+  busy = true;
+  const done = [];
+  try {
+    const items = listPending().filter((x) => x.kind === "inbox" || x.kind === "outreach" || (x.kind === "agent" && x.title === TOOL_LABEL.campaign_comment)).slice(0, 3);
+    for (const x of items) {
+      try {
+        await approvePending(x.id);
+        done.push({ id: x.id, ok: true });
+      } catch (err) {
+        done.push({ id: x.id, ok: false, error: err.message });
+        if (/vượt giới hạn|vượt trần|công tắc khẩn/.test(err.message)) break;
+        // Không gửi được thì gỡ khỏi vòng tự động để không lặp vô hạn.
+        if (x.kind === "inbox") {
+          const it = db().inbox.find((y) => `ib:${y.id}` === x.id);
+          if (it) { it.status = "read"; it.autoError = err.message.slice(0, 200); saveDb(); }
+        }
+      }
+    }
+    if (done.length) log("info", `Tự chăm sóc: đã xử lý ${done.filter((x) => x.ok).length}/${done.length} việc`);
+  } finally {
+    busy = false;
+  }
+  return { done };
+}
+
+export async function startCare() {
+  const tasks = await import("./tasks.js");
+  tasks.registerTicker("cham-soc", 120_000, () => autoTick().catch(() => {}));
+}

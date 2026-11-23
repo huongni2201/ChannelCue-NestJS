@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ChannelCue · Dựng video</title>
+<link rel="stylesheet" href="/trang.css">
+</head>
+<body>
+<header>
+  <div><b>ChannelCue · Dựng video</b><p id="may">Đang kiểm cầu nối…</p></div>
+</header>
+<main>
+  <section class="khung">
+    <h2>1. Nghiên cứu thị trường</h2>
+    <form id="tim">
+      <div class="hang2">
+        <label>Bạn kinh doanh gì?<input id="tu" placeholder="VD: máy lọc nước gia đình" maxlength="200" required></label>
+        <label>Khu vực<input id="khuVuc" placeholder="Toàn quốc" maxlength="200"></label>
+        <label>Đối thủ đã biết (không bắt buộc, cách nhau bằng dấu phẩy)<input id="doiThu" placeholder="VD: Karofi, Kangaroo" maxlength="300"></label>
+        <label>Thương hiệu của bạn<input id="thuongHieu" placeholder="Để AI không xếp bạn vào đối thủ" maxlength="200"></label>
+      </div>
+      <span class="nhan">Tìm theo hướng</span>
+      <div class="huong" role="radiogroup" id="huong">
+        <button type="button" role="radio" aria-checked="true" data-v="top"><b>Theo top</b><span>Video nhiều xem nhất ngành trong 90 ngày</span></button>
+        <button type="button" role="radio" aria-checked="false" data-v="trend"><b>Theo trend</b><span>Video đăng 7 ngày qua đang lên nhanh nhất (xem/giờ)</span></button>
+        <button type="button" role="radio" aria-checked="false" data-v="tai-lieu"><b>Từ tài liệu</b><span>AI đọc tài liệu doanh nghiệp để ra từ khoá</span></button>
+      </div>
+      <label id="oTaiLieu" hidden>Dán tài liệu doanh nghiệp (giới thiệu, sản phẩm, bảng giá…)<textarea id="taiLieu" rows="4" maxlength="6000"></textarea></label>
+      <details class="nangCao"><summary>Nâng cao</summary>
+        <div class="hang">
+          <label>Khung ngày <select id="khung"><option value="7">7 ngày</option><option value="30">30 ngày</option><option value="90" selected>90 ngày</option><option value="365">1 năm</option></select></label>
+          <label>Độ dài <select id="doDai"><option value="all">Mọi độ dài</option><option value="ngan">Dưới 1 phút</option><option value="vua">1–3 phút</option><option value="dai">Trên 3 phút</option></select></label>
+        </div>
+        <span class="nhan">Nền tảng được tìm</span>
+        <div class="nen" id="nen">
+          <label><input type="checkbox" value="tiktok" checked>TikTok</label>
+          <label><input type="checkbox" value="youtube" checked>YouTube</label>
+          <label><input type="checkbox" value="instagram">Instagram Reels</label>
+          <label><input type="checkbox" value="douyin">Douyin (Trung Quốc)</label>
+          <label><input type="checkbox" value="kuaishou">Kuaishou (Trung Quốc)</label>
+        </div>
+      </details>
+      <div class="nut">
+        <button id="nutTim" type="submit">Lập báo cáo</button>
+        <button id="nutTuLam" type="button">AI tự làm: nghiên cứu bình luận, dựng luôn</button>
+      </div>
+    </form>
+    <p id="baoTim" class="phu"></p>
+    <article id="baoCao" class="baoCao" hidden>
+      <div class="dauBc"><h3>Báo cáo thị trường</h3><button type="button" class="phu2" id="nutChepBc">Chép báo cáo</button></div>
+      <div id="noiDungBc"></div>
+    </article>
+    <ol id="ds"></ol>
+  </section>
+  <section class="khung">
+    <h2>2. Dựng</h2>
+    <label for="url">Link video gốc (chọn ở trên hoặc dán TikTok, Douyin, Reels, Shorts)</label>
+    <input id="url" placeholder="https://www.tiktok.com/@…/video/…">
+    <div class="hang">
+      <label>Cách làm <select id="cheDo"><option value="tu-dong" selected>Tự chọn: nước ngoài thì dịch, tiếng Việt thì làm lại</option><option value="dich">Dịch &amp; lồng tiếng Việt</option><option value="viet-lai">Làm mới: viết lời Việt mới (video Việt hoặc nước ngoài)</option><option value="tao-moi">Tạo mới cho sản phẩm</option></select></label>
+      <label>Giọng 1 <select id="giong"><option value="">Mặc định (9019)</option></select></label>
+      <label>Giọng 2 (video 2 người) <select id="giong2"><option value="">Không — một giọng</option></select></label>
+      <label>Ngành / sản phẩm <input id="nganh" maxlength="200" placeholder="vd. tiệm bánh kem"></label>
+    </div>
+    <details class="nangCao" id="oLongTieng" open>
+      <summary>Tuỳ chỉnh lồng tiếng (giống trang Lồng tiếng)</summary>
+      <div class="hang">
+        <label>Ngôn ngữ gốc <select id="ltNgonNgu"><option value="">Tự nhận</option><option value="zh">Trung</option><option value="en">Anh</option><option value="ko">Hàn</option><option value="ja">Nhật</option><option value="th">Thái</option></select></label>
+        <label>Tốc độ giọng <input id="ltTocDo" type="number" min="0.7" max="1.5" step="0.05" value="1"></label>
+        <label>Giọng gốc (%) <input id="ltGiongGoc" type="number" min="0" max="100" value="0"></label>
+        <label>Nhạc nền (%) <input id="ltNhac" type="number" min="0" max="100" value="35"></label>
+        <label>Kiểu phụ đề <select id="ltKieu"><option value="mac_dinh">Mặc định</option><option value="karaoke_vang">Karaoke vàng</option><option value="highlight_xanh">Highlight xanh</option><option value="toi_gian">Tối giản</option><option value="sach_dep">Sạch đẹp</option><option value="de_doc">Dễ đọc</option><option value="rap_phim">Rạp phim</option><option value="tiktok">TikTok</option><option value="tiktok_trang">TikTok trắng</option><option value="reels_vang">Reels vàng</option><option value="dam_hien_dai">Đậm hiện đại</option><option value="vang_noi_bat">Vàng nổi bật</option><option value="trending_trang">Trending trắng</option></select></label>
+        <label>Vị trí phụ đề (%) <input id="ltViTri" type="number" min="5" max="95" value="75"></label>
+        <label>Cỡ chữ <input id="ltCoChu" type="number" min="10" max="60" value="18"></label>
+        <label>Phóng to (chống trùng) <input id="ltPhong" type="number" min="1" max="2" step="0.05" value="1"></label>
+        <label>Tốc độ video <input id="ltTocDoVideo" type="number" min="0.8" max="1.3" step="0.05" value="1"></label>
+      </div>
+      <label><input type="checkbox" id="ltPhuDe" checked> Chèn phụ đề tiếng Việt</label>
+      <label><input type="checkbox" id="ltLat"> Lật ngang</label>
+      <label><input type="checkbox" id="ltMeta" checked> Xoá metadata</label>
+    </details>
+    <div class="veKhung">
+      <p class="phu">Che phụ đề cũ: bấm "Mở video", tua tới chỗ có chữ rồi kéo chuột vẽ khung lên chữ. Vẽ được nhiều khung. Không vẽ thì AI tự tìm chữ để che.</p>
+      <button id="nutXem" type="button">Mở video để vẽ khung</button>
+      <button id="nutXoaKhung" type="button" hidden>Xoá hết khung</button>
+      <label><input type="checkbox" id="cheSub" checked> Không vẽ thì để AI tự che</label>
+      <div id="manXem" hidden><video id="xemGoc" controls playsinline muted></video><div id="lopVe"></div></div>
+      <p id="baoKhung" class="phu"></p>
+    </div>
+    <button id="nutDung" type="button">Dựng video</button>
+    <p id="baoDung" class="phu"></p>
+    <pre id="nhatKy" hidden></pre>
+  </section>
+  <section class="khung">
+    <h2>3. Video đã dựng</h2>
+    <p class="phu" id="thuMuc"></p>
+    <div id="ketQua" class="luoi"></div>
+  </section>
+</main>
+<script src="/trang.js"></script>
+</body>
+</html>
