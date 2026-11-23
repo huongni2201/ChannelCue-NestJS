@@ -29,7 +29,6 @@ test('cookie parsing and template rendering work after compilation', () => {
 test('the Social page and embedded apps have all browser scripts after build', () => {
   const pages = [
     ['public/index.html', 'dist/client'],
-    ['apps/kenh-chat/quan-tri.html', 'apps/kenh-chat/dist/client'],
     ['apps/dung-video/trang/index.html', 'apps/dung-video/dist/client'],
     ['apps/dung-video/trang/web.html', 'apps/dung-video/trang'],
   ];

@@ -4,34 +4,34 @@ import path from "node:path";
 import { stripDiacritics } from "../lib/text.mjs";
 import { openDatabase, insertChunks } from "../postgres.mjs";
 
-const DAI_DOAN = 700;
-const CHONG_LAP = 120;
+const PASSAGE_LENGTH = 700;
+const CHUNK_OVERLAP = 120;
 export const MAX_PASSAGES = 3;
 export const MAX_CHARS = 2400;
 
-const TU_BO = new Set(("la cua va co cho voi nhung cac mot nay do thi ma de duoc khong "
+const STOPWORDS = new Set(("la cua va co cho voi nhung cac mot nay do thi ma de duoc khong "
   + "toi ban anh chi em minh oi a nhe nha the nao gi sao ko k vay ha shop ad admin").split(" "));
 
 export function tokenize(s) {
-  return stripDiacritics(String(s || "").toLowerCase()).split(/[^a-z0-9]+/).filter((t) => t.length > 1 && !TU_BO.has(t));
+  return stripDiacritics(String(s || "").toLowerCase()).split(/[^a-z0-9]+/).filter((t) => t.length > 1 && !STOPWORDS.has(t));
 }
 
-function catDoan(text) {
+function splitIntoPassages(text) {
   const sach = text.replace(/\r/g, "").replace(/[ \t]{3,}/g, "  ").replace(/\n{3,}/g, "\n\n").trim();
   const ra = [];
-  for (let i = 0; i < sach.length; i += DAI_DOAN - CHONG_LAP) {
-    let doan = sach.slice(i, i + DAI_DOAN);
+  for (let i = 0; i < sach.length; i += PASSAGE_LENGTH - CHUNK_OVERLAP) {
+    let doan = sach.slice(i, i + PASSAGE_LENGTH);
     // Cắt ở cuối câu gần nhất để đoạn không đứt giữa chữ.
     const last = Math.max(doan.lastIndexOf(". "), doan.lastIndexOf("\n"));
-    if (i + DAI_DOAN < sach.length && last > DAI_DOAN * 0.6) doan = doan.slice(0, last + 1);
+    if (i + PASSAGE_LENGTH < sach.length && last > PASSAGE_LENGTH * 0.6) doan = doan.slice(0, last + 1);
     if (doan.trim()) ra.push(doan.trim());
-    if (i + DAI_DOAN >= sach.length) break;
+    if (i + PASSAGE_LENGTH >= sach.length) break;
   }
   return ra;
 }
 
-export function openKnowledgeBase(thuMucData) {
-  fs.mkdirSync(thuMucData, { recursive: true });
+export function openKnowledgeBase(dataDir) {
+  fs.mkdirSync(dataDir, { recursive: true });
   return openDatabase();
 }
 
@@ -62,7 +62,7 @@ export class KnowledgeBase {
       await this.db.exec(`INSERT INTO tai_lieu(ten,chu,luc) VALUES($1,$2,$3)
         ON CONFLICT(ten) DO UPDATE SET chu=excluded.chu,luc=excluded.luc`, [day,String(text),Date.now()]);
       await this.db.exec("DELETE FROM doan WHERE ten=$1", [day]);
-      const chunks = catDoan(String(text || "")).map(text => ({ ten: day, chu: text, normalized: indexText(text) }));
+      const chunks = splitIntoPassages(String(text || "")).map(text => ({ ten: day, chu: text, normalized: indexText(text) }));
       for (let i = 0; i < chunks.length; i += 500) await insertChunks(this.db, chunks.slice(i, i + 500));
     });
     return day;

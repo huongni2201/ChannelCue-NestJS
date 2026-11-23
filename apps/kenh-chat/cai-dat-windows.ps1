@@ -84,7 +84,7 @@ try {
   $env:Path = $PathCu
 }
 if ($TypeScript) {
-  foreach ($Tep in "dist/server.mjs", "dist/client/quan-tri.js", "dist/client/web-widget.js") {
+  foreach ($Tep in "dist/server.mjs", "dist/client/web-widget.js") {
     if (-not (Test-Path (Join-Path $SourceDir $Tep) -PathType Leaf)) { throw "Thiếu tệp build $Tep." }
   }
 }

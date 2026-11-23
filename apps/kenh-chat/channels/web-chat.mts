@@ -6,22 +6,22 @@ export class WebChat implements Channel {
 
   constructor({ replyEngine, inbox, reportError }) {
     Object.assign(this, { replyEngine, inbox, reportError });
-    this.hop = new Map();   // ma khách → [{ id, chu, anh, luc }]
-    this.so = Date.now();
+    this.mailboxes = new Map();   // ma khách → [{ id, chu, anh, luc }]
+    this.lastMessageId = Date.now();
     this.status = "sẵn sàng";
   }
 
   async send(contactId, fullText) {
     const { chu: text, anh: images } = extractImages(fullText);
-    const list = this.hop.get(contactId) || [];
-    list.push({ id: ++this.so, chu: text, anh: images, luc: Date.now() });
-    this.hop.set(contactId, list.slice(-50));
+    const list = this.mailboxes.get(contactId) || [];
+    list.push({ id: ++this.lastMessageId, chu: text, anh: images, luc: Date.now() });
+    this.mailboxes.set(contactId, list.slice(-50));
   }
 
   pollMessages(contactId, after) {
     const han = Date.now() - 2 * 3600e3;
-    for (const [k, list] of this.hop) if (!list.length || list[list.length - 1].luc < han) this.hop.delete(k);
-    return (this.hop.get(contactId) || []).filter((t) => t.id > after);
+    for (const [k, list] of this.mailboxes) if (!list.length || list[list.length - 1].luc < han) this.mailboxes.delete(k);
+    return (this.mailboxes.get(contactId) || []).filter((t) => t.id > after);
   }
 
   async receive(contactId, text, name) {

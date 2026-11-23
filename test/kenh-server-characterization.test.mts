@@ -101,12 +101,12 @@ test('Kênh Chat server giữ hành vi route, đăng nhập, quyền và webhook
     // Qua tunnel/proxy không lộ trang quản trị
     const viaTunnel = await fetch(base + '/', { headers: { 'x-forwarded-for': '1.2.3.4' } });
     assert.ok([200, 404].includes(viaTunnel.status));
-    assert.ok(!(await viaTunnel.text()).includes('quan-tri.js'));
+    assert.ok(!(await viaTunnel.text()).includes('id="root"'));
 
     // Trang quản trị và widget
     const home = await fetch(base + '/');
     assert.equal(home.status, 200);
-    assert.ok((await home.text()).includes('quan-tri.js'));
+    assert.ok((await home.text()).includes('id="root"'));
     const widget = await fetch(base + '/web/widget.js');
     assert.equal(widget.status, 200);
     assert.match(await widget.text(), /^window\.__KC=/);

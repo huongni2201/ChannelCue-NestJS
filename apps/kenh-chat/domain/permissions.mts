@@ -4,26 +4,26 @@
  * trường bị ẩn (giá vốn) bị xoá trước khi gửi và được giữ nguyên bản cũ khi họ ghi lại.
  * Bảng y hệt nằm ở dashboard/src/lib/quyen.ts để ẩn menu — sửa thì sửa cả hai.
  */
-const CHUNG_DOC = ["vanhanh/taiLieu", "vanhanh/congViec", "vanhanh/lichHop", "vanhanh/duAn", "vanhanh/donDuyet"];
-const CHUNG_GHI = ["vanhanh/congViec", "vanhanh/donDuyet"];
+const COMMON_READ = ["vanhanh/taiLieu", "vanhanh/congViec", "vanhanh/lichHop", "vanhanh/duAn", "vanhanh/donDuyet"];
+const COMMON_WRITE = ["vanhanh/congViec", "vanhanh/donDuyet"];
 
 export const DEPARTMENTS = {
   banHang: { ten: "Bán hàng", an: ["giaVon"],
-    doc: ["erp/sanPham", "erp/donHang", "crm/*", "vanhanh/hoiThoai", ...CHUNG_DOC],
+    doc: ["erp/sanPham", "erp/donHang", "crm/*", "vanhanh/hoiThoai", ...COMMON_READ],
     // Duyệt đơn chat phải trừ tồn: được sửa đúng cột ton của hàng hoá, không sửa giá.
-    ghi: ["erp/donHang", "erp/phieuKho", "erp/sanPham:ton,sua", "crm/*", "vanhanh/hoiThoai", ...CHUNG_GHI] },
+    ghi: ["erp/donHang", "erp/phieuKho", "erp/sanPham:ton,sua", "crm/*", "vanhanh/hoiThoai", ...COMMON_WRITE] },
   kho: { ten: "Kho", an: [],
-    doc: ["erp/sanPham", "erp/phieuKho", "erp/donHang", ...CHUNG_DOC],
-    ghi: ["erp/sanPham", "erp/phieuKho", "erp/donHang", ...CHUNG_GHI] },
+    doc: ["erp/sanPham", "erp/phieuKho", "erp/donHang", ...COMMON_READ],
+    ghi: ["erp/sanPham", "erp/phieuKho", "erp/donHang", ...COMMON_WRITE] },
   keToan: { ten: "Kế toán", an: [],
-    doc: ["erp/*", "crm/lienHe", "nhansu/*", ...CHUNG_DOC],
-    ghi: ["erp/thuChi", "erp/donHang", "nhansu/bangLuong", ...CHUNG_GHI] },
+    doc: ["erp/*", "crm/lienHe", "nhansu/*", ...COMMON_READ],
+    ghi: ["erp/thuChi", "erp/donHang", "nhansu/bangLuong", ...COMMON_WRITE] },
   marketing: { ten: "Marketing", an: ["giaVon"],
-    doc: ["erp/sanPham", "crm/*", "vanhanh/hoiThoai", ...CHUNG_DOC],
-    ghi: ["crm/*", "vanhanh/taiLieu", ...CHUNG_GHI] },
+    doc: ["erp/sanPham", "crm/*", "vanhanh/hoiThoai", ...COMMON_READ],
+    ghi: ["crm/*", "vanhanh/taiLieu", ...COMMON_WRITE] },
   nhanSu: { ten: "Nhân sự", an: [],
-    doc: ["nhansu/*", ...CHUNG_DOC],
-    ghi: ["nhansu/*", "vanhanh/lichHop", "vanhanh/duAn", ...CHUNG_GHI] },
+    doc: ["nhansu/*", ...COMMON_READ],
+    ghi: ["nhansu/*", "vanhanh/lichHop", "vanhanh/duAn", ...COMMON_WRITE] },
 };
 
 const ngan = (db) => String(db).replace(/^revidapi-/, "");
@@ -33,7 +33,7 @@ const matches = (list, db, kho) => {
 };
 
 /** null = toàn quyền (chủ). */
-export const permissionsOf = (toi) => (toi?.vai === "nv" ? DEPARTMENTS[toi.boPhan] || { ten: "Chưa phân bộ phận", an: [], doc: CHUNG_DOC, ghi: CHUNG_GHI } : null);
+export const permissionsOf = (toi) => (toi?.vai === "nv" ? DEPARTMENTS[toi.boPhan] || { ten: "Chưa phân bộ phận", an: [], doc: COMMON_READ, ghi: COMMON_WRITE } : null);
 export const canRead = (q, db, kho) => !q || !!matches(q.doc, db, kho);
 
 function xoaTruong(v, an) {
@@ -54,10 +54,10 @@ export async function filterWrites(q, doi, doc) {
   if (!q) return { duoc: doi, bo: 0 };
   const duoc = []; let bo = 0;
   for (const d of doi) {
-    const luat = matches(q.ghi, d.db, d.kho);
-    if (!luat) { bo++; continue; }
+    const rule = matches(q.ghi, d.db, d.kho);
+    if (!rule) { bo++; continue; }
     const cu = await doc(d.db, d.kho, d.id);
-    const cot = luat.split(":")[1]?.split(",");
+    const cot = rule.split(":")[1]?.split(",");
     if (cot) {   // chỉ được sửa vài cột của bản đã có: không tạo mới, không xoá
       if (!cu || d.v == null) { bo++; continue; }
       const v = { ...cu }; for (const c of cot) if (c in d.v) v[c] = d.v[c];

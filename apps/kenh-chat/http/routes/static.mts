@@ -43,21 +43,14 @@ if (!process.env.KENH_BANG_DIR) { res.writeHead(404); return res.end(); }
     const goc2 = path.resolve(process.env.KENH_BANG_DIR);
     const file = path.resolve(goc2, "." + decodeURIComponent(p.slice(5) || "/index.html").replace(/\/$/, "/index.html"));
     if (!file.startsWith(goc2 + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) { res.writeHead(404); return res.end(); }
-    const LOAI = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".json": "application/json", ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".webp": "image/webp", ".ico": "image/x-icon", ".woff2": "font/woff2", ".wasm": "application/wasm", ".mp3": "audio/mpeg" };
-    res.writeHead(200, { "Content-Type": LOAI[path.extname(file).toLowerCase()] || "application/octet-stream", "Cache-Control": file.includes(path.sep + "assets" + path.sep) ? "public, max-age=31536000, immutable" : "no-cache" });
+    const MIME_TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".json": "application/json", ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".webp": "image/webp", ".ico": "image/x-icon", ".woff2": "font/woff2", ".wasm": "application/wasm", ".mp3": "audio/mpeg" };
+    res.writeHead(200, { "Content-Type": MIME_TYPES[path.extname(file).toLowerCase()] || "application/octet-stream", "Cache-Control": file.includes(path.sep + "assets" + path.sep) ? "public, max-age=31536000, immutable" : "no-cache" });
     // Mở trên chính máy này: gắn sẵn API key của Kênh Chat để khách không phải dán lại. Qua đường hầm thì không.
     if (file.endsWith("index.html") && !quaHam && process.env.REVIDAPI_KEY) {
       const k = JSON.stringify(process.env.REVIDAPI_KEY).replace(/</g, "\\u003c");
       return res.end(fs.readFileSync(file, "utf8").replace("<head>", `<head><script>try{localStorage.getItem("revidapi-key")||localStorage.setItem("revidapi-key",${k})}catch(e){}</script>`));
     }
     return fs.createReadStream(file).pipe(res);
-  });
-  router.add("GET", "/quan-tri.js", "public", async (ctx) => {
-    const { res } = ctx;
-    const script = await readUiFile(path.join(DIST_DIR, "client", "quan-tri.js"), res);
-    if (script === null) return;
-    res.writeHead(200, { "Content-Type": "text/javascript; charset=utf-8", "Cache-Control": "no-cache" });
-    return res.end(script);
   });
   router.add("*", /^\/(index\.html|quan-tri)?$/, "public", async (ctx) => {
     const { res } = ctx;

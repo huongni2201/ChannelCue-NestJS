@@ -10,7 +10,7 @@ test('Zalo cá nhân mất kết nối thì sau 30 giây tự gọi start() đ�
     reportError: (_kenh: string, message: string) => errors.push(message),
   });
   const handlers: Record<string, () => void> = {};
-  await channel._gan({ listener: { on: (event: string, fn: () => void) => { handlers[event] = fn; }, start: () => {} } });
+  await channel._attachListeners({ listener: { on: (event: string, fn: () => void) => { handlers[event] = fn; }, start: () => {} } });
 
   mock.timers.enable({ apis: ['setTimeout'] });
   try {

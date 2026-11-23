@@ -10,17 +10,17 @@ export class Telegram implements Channel {
   constructor({ replyEngine, inbox, getConfig, reportError }) {
     Object.assign(this, { replyEngine, inbox, getConfig, reportError });
     this.offset = 0;
-    this.dangChay = false;
+    this.running = false;
     this.status = "chưa nối";
   }
 
   async send(contactId, text) {
     const token = this.getConfig().telegram?.token;
     if (!token) throw new Error("Telegram chưa kết nối.");
-    await this._guiCa(token, contactId, text);
+    await this._sendAll(token, contactId, text);
   }
 
-  async _guiCa(token, contactId, fullText, reply) {
+  async _sendAll(token, contactId, fullText, reply) {
     const { chu: text, anh: images } = extractImages(fullText);
     const goi = async (command, body) => {
       const r = await fetch(`https://api.telegram.org/bot${token}/${command}`, {
@@ -34,9 +34,9 @@ export class Telegram implements Channel {
   }
 
   async start() {
-    if (this.dangChay) return;
-    this.dangChay = true;
-    while (this.dangChay) {
+    if (this.running) return;
+    this.running = true;
+    while (this.running) {
       const token = this.getConfig().telegram?.token;
       if (!token) { this.status = "chưa nối"; await sleep(5000); continue; }
       try {
@@ -52,11 +52,11 @@ export class Telegram implements Channel {
           // Ảnh: m.photo (nhiều cỡ, lấy cỡ vừa ≤ 1280px) + chú thích ở m.caption.
           const messageText = m.text || m.caption || "";
           if (!messageText && !m.photo?.length) continue;
-          const nhom = m.chat.type !== "private";
+          const isGroup = m.chat.type !== "private";
           const name = [m.from?.first_name, m.from?.last_name].filter(Boolean).join(" ");
           const ch = this.getConfig().telegram || {};
-          const duocGoi = !nhom || (ch.traLoiNhom && (messageText.includes("@") || (ch.tenGoi && messageText.toLowerCase().includes(ch.tenGoi.toLowerCase()))));
-          if (!duocGoi) {
+          const isMentioned = !isGroup || (ch.traLoiNhom && (messageText.includes("@") || (ch.tenGoi && messageText.toLowerCase().includes(ch.tenGoi.toLowerCase()))));
+          if (!isMentioned) {
             await this.inbox.recordMessage("telegram", m.chat.id, { vai: "khach", chu: `${name}: ${m.photo ? "[ảnh] " : ""}${messageText}`, ten: m.chat.title, loai: "nhom" });
             continue;
           }
@@ -69,9 +69,9 @@ export class Telegram implements Channel {
             if (d) images.push(d);
           }
           const ra = await this.replyEngine.reply("telegram", m.chat.id, messageText, {
-            maTin: `tg:${m.chat.id}:${m.message_id}`, tenNguoi: nhom ? name : null,
-            tenCuoc: nhom ? m.chat.title : name, loai: nhom ? "nhom" : "rieng", maNguoi: nhom ? m.from?.id : null, anh: images });
-          if (ra) await this._guiCa(token, m.chat.id, ra, nhom ? m.message_id : undefined)
+            maTin: `tg:${m.chat.id}:${m.message_id}`, tenNguoi: isGroup ? name : null,
+            tenCuoc: isGroup ? m.chat.title : name, loai: isGroup ? "nhom" : "rieng", maNguoi: isGroup ? m.from?.id : null, anh: images });
+          if (ra) await this._sendAll(token, m.chat.id, ra, isGroup ? m.message_id : undefined)
             .catch((x) => reportSendFailure(this.inbox, this.reportError, "telegram", m.chat.id, x.message));
         }
       } catch {

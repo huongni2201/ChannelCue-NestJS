@@ -90,12 +90,12 @@ export class ZaloOA implements WebhookChannel {
 
   async send(contactId, fullText) {
     const { chu: text, anh: images } = extractImages(fullText);
-    if (text) await this._gui(contactId, { text: text.slice(0, 2000) }, text);
+    if (text) await this._sendRaw(contactId, { text: text.slice(0, 2000) }, text);
     // Ảnh: tin dạng template media, Zalo tự tải từ link công khai.
-    for (const url of images) await this._gui(contactId, { attachment: { type: "template", payload: { template_type: "media", elements: [{ media_type: "image", url }] } } });
+    for (const url of images) await this._sendRaw(contactId, { attachment: { type: "template", payload: { template_type: "media", elements: [{ media_type: "image", url }] } } });
   }
 
-  async _gui(contactId, message, text) {
+  async _sendRaw(contactId, message, text) {
     const oa = this.getConfig().zaloOA || {};
     if (text) this.sentTracker.add(contactId, text);
     const goi = () => fetch("https://openapi.zalo.me/v3.0/oa/message/cs", {

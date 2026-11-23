@@ -43,8 +43,8 @@ export function registerStaffRoutes(router: Router, svc: AppServices) {
   });
   router.add("*", "/api/khach-hang", "owner-only", async (ctx) => {
     const { res, url } = ctx;
-    const query = foldText(url.searchParams.get("tim") || "").trim(), loc = String(url.searchParams.get("the") || ""), coSdt = url.searchParams.get("sdt") === "1";
-    const list = (await inbox.customers()).filter((k) => (!loc || k.the.includes(loc)) && (!coSdt || k.nho["SĐT"])
+    const query = foldText(url.searchParams.get("tim") || "").trim(), filter = String(url.searchParams.get("the") || ""), hasPhone = url.searchParams.get("sdt") === "1";
+    const list = (await inbox.customers()).filter((k) => (!filter || k.the.includes(filter)) && (!hasPhone || k.nho["SĐT"])
       && (!query || foldText([k.ten, k.ma, ...Object.values(k.nho)].join(" ")).includes(query)));
     if (url.searchParams.get("csv") !== "1") return ctx.json(200, { tong: list.length, ds: list.slice(0, 500) });
     const o = (v) => { let s = String(v ?? ""); if (/^[=+\-@]/.test(s)) s = "'" + s; return /[",\n\r;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };

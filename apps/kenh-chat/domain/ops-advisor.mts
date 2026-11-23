@@ -8,7 +8,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 const NS = "revidapi-nhansu", VH = "revidapi-vanhanh";
-const RUI_RO = /tiền|chi phí|chi tiêu|thanh toán|chuyển khoản|lương|thưởng|phạt|hợp đồng|gửi khách|nhắn khách|gọi khách|giá bán|giảm giá|khuyến mãi|xoá|xóa|sa thải|tuyển|đặt hàng nhà cung cấp|mua /i;
+const RISKS = /tiền|chi phí|chi tiêu|thanh toán|chuyển khoản|lương|thưởng|phạt|hợp đồng|gửi khách|nhắn khách|gọi khách|giá bán|giảm giá|khuyến mãi|xoá|xóa|sa thải|tuyển|đặt hàng nhà cung cấp|mua /i;
 const day = (t) => new Date(t).toISOString().slice(0, 10);
 
 // Công ty mẫu: tiệm bánh nhỏ, 4 người thật + 6 AI (AI do nhan-vien-ai.mjs tự thêm).
@@ -19,7 +19,7 @@ const NGUOI = [
   ["nv-giao", "NV04", "Đỗ Quang Huy", "Giao hàng", "Bán hàng"],
 ];
 // Phòng nào xong việc thì nghỉ; chỉ Marketing và Bán hàng (tìm khách) được giao mục tiêu mới liên tục.
-const MUC_TIEU = [
+const GOALS = [
   ["ai-marketing", "Lên lịch nội dung Facebook/TikTok 7 ngày: ưu tiên bánh ít ngọt, mẫu đẹp, giá ghi rõ; dựa trên số bán 30 ngày và báo cáo thị trường mới nhất."],
   ["ai-ban-hang", "Lập danh sách khách tiềm năng từ báo cáo thị trường mới nhất (bình luận hỏi giá/địa chỉ/ship), soạn câu trả lời mẫu cho từng người. Người thật gửi sau khi chủ duyệt."],
   ["ai-marketing", "So giá và mẫu bánh của tiệm với đối thủ trong tài liệu thư mục Thị trường; đề xuất 3 combo/mẫu mới kèm giá vốn và giá đề xuất."],
@@ -40,8 +40,8 @@ export class OpsAdvisor {
   async init() {
     await seedDemoData(this.erp, this.reportError);
     if ((await this.erp.readAll(NS, "nhanVien")).some((n) => n.id === "nv-chu")) return;
-    await this.erp.writeMany(NGUOI.map(([id, ma, name, chucVu, phongBan]) => ({ db: NS, kho: "nhanVien", id, v: {
-      id, ma, ten: name, sdt: "", chucVu, phongBan, ngayVao: day(Date.now()), kieuLuong: "thang", luong: 0, phuCap: 0, baoHiem: 0, nghi: false, ghiChu: "Công ty mẫu tự chạy", tao: Date.now() } })), "tu-van-hanh");
+    await this.erp.writeMany(NGUOI.map(([id, ma, name, jobTitle, department]) => ({ db: NS, kho: "nhanVien", id, v: {
+      id, ma, ten: name, sdt: "", chucVu: jobTitle, phongBan: department, ngayVao: day(Date.now()), kieuLuong: "thang", luong: 0, phuCap: 0, baoHiem: 0, nghi: false, ghiChu: "Công ty mẫu tự chạy", tao: Date.now() } })), "tu-van-hanh");
     this.reportError?.("tu-van-hanh", "Đã dựng công ty mẫu: Tiệm bánh Mây");
   }
 
@@ -64,15 +64,15 @@ export class OpsAdvisor {
     for (const v of cv) {
       if (v.tt === "cho-duyet" && laAi(v.nguoiId)) {
         // Xét tên việc, không xét bài báo cáo (báo cáo nào cũng nhắc tiền); việc đã sinh đơn đề nghị chi luôn chờ chủ.
-        if (v.thiTruong || RUI_RO.test(v.ten) || /đơn duyệt|Không làm được|chưa đạt/.test(v.moTa || "")) continue;
+        if (v.thiTruong || RISKS.test(v.ten) || /đơn duyệt|Không làm được|chưa đạt/.test(v.moTa || "")) continue;
         doi.push({ ...v, tt: "xong", xong: timestamp, moTa: `${v.moTa || ""}\n\n✓ Tự duyệt (rủi ro thấp) · ${new Date(timestamp).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })}` });
-      } else if (v.tt === "can-lam" && !v.nguoiId && !RUI_RO.test(v.ten) && !/hết ngân sách/.test(v.moTa || "")) {
+      } else if (v.tt === "can-lam" && !v.nguoiId && !RISKS.test(v.ten) && !/hết ngân sách/.test(v.moTa || "")) {
         doi.push({ ...v, nguoiId: "ai-dieu-hanh", moTa: `${v.moTa || ""}\n(Tự giao cho AI Điều hành chia lại)` });
       }
     }
-    for (const [nguoiId, name] of MUC_TIEU) {
+    for (const [nguoiId, name] of GOALS) {
       if (cv.some((v) => v.nguoiId === nguoiId && (v.tt === "can-lam" || v.tt === "dang-lam")) || doi.some((v) => v.nguoiId === nguoiId && v.tt === "can-lam")) continue;
-      const mt = MUC_TIEU.filter((m) => m[0] === nguoiId), attempt = (this.lan[nguoiId] = (this.lan[nguoiId] || 0) + 1);
+      const mt = GOALS.filter((m) => m[0] === nguoiId), attempt = (this.lan[nguoiId] = (this.lan[nguoiId] || 0) + 1);
       const chon = mt[(attempt - 1) % mt.length][1], id = `tvh-${nguoiId}-${timestamp.toString(36)}`;
       doi.push({ id, duAnId: "", ten: chon.split(":")[0].slice(0, 80), moTa: chon + "\n(Mục tiêu tự sinh: marketing và tìm khách là ưu tiên)", nguoiId,
         han: day(timestamp + 864e5), uuTien: "cao", tt: "can-lam", tao: timestamp, aiNganSach: 15 });

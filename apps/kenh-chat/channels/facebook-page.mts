@@ -9,7 +9,7 @@ export class FacebookPage implements WebhookChannel {
 
   constructor({ replyEngine, inbox, getConfig, reportError }) {
     Object.assign(this, { replyEngine, inbox, getConfig, reportError });
-    this.ten = new Map();   // psid -> tên khách (đỡ gọi Graph nhiều lần)
+    this.customerNames = new Map();   // psid -> tên khách (đỡ gọi Graph nhiều lần)
   }
 
   get status() { return (this.getConfig().facebook?.trang || []).length ? "đang chạy" : "chưa nối"; }
@@ -43,22 +43,22 @@ export class FacebookPage implements WebhookChannel {
   }
 
   async fetchCustomerName(page, psid) {
-    if (this.ten.has(psid)) return this.ten.get(psid);
+    if (this.customerNames.has(psid)) return this.customerNames.get(psid);
     try {
       const r = await fetch(`https://graph.facebook.com/v21.0/${psid}?fields=name&access_token=${encodeURIComponent(page.token)}`);
       const j = await r.json();
-      if (j.name) { this.ten.set(psid, j.name); return j.name; }
+      if (j.name) { this.customerNames.set(psid, j.name); return j.name; }
     } catch { /* không có quyền đọc tên thì để trống */ }
     return null;
   }
 
   async send(contactId, fullText) {
     const { chu: text, anh: images } = extractImages(fullText);
-    if (text) await this._gui(contactId, { text: text.slice(0, 2000) });
-    for (const url of images) await this._gui(contactId, { attachment: { type: "image", payload: { url, is_reusable: false } } });
+    if (text) await this._sendRaw(contactId, { text: text.slice(0, 2000) });
+    for (const url of images) await this._sendRaw(contactId, { attachment: { type: "image", payload: { url, is_reusable: false } } });
   }
 
-  async _gui(contactId, message) {
+  async _sendRaw(contactId, message) {
     const [pageId, psid] = String(contactId).split(":");
     const page = this.trang(pageId);
     if (!page) throw new Error("Không còn Trang " + pageId + " trong cấu hình.");
@@ -91,8 +91,8 @@ export class FacebookPage implements WebhookChannel {
         const dk = m.message?.attachments || [];
         const text = [m.message?.text, ...dk.filter((a) => a.type === "fallback").map((a) => a.payload?.url)]
           .filter(Boolean).join(" ");
-        const coAnh = dk.some((a) => a.type === "image" && a.payload?.url && !a.payload?.sticker_id);
-        if (!text && !coAnh) continue;
+        const hasImages = dk.some((a) => a.type === "image" && a.payload?.url && !a.payload?.sticker_id);
+        if (!text && !hasImages) continue;
         if (m.message.is_echo) {
           // Tin Trang gửi đi. Không có app_id = nhân viên trả lời trong Meta Business Suite.
           if (!m.message.app_id) await staffReplied(this.inbox, "fb", `${e.id}:${m.recipient.id}`, text || "[ảnh]");

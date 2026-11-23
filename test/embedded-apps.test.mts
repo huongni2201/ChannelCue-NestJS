@@ -19,7 +19,7 @@ test('embedded apps recover when missing build files are restored', { timeout: 1
     `${video}/dist/may-chu.mjs`, `${video}/dist/dung.mjs`, `${video}/dist/tu-dong.mjs`,
     `${video}/dist/client/trang.js`,
     `${video}/trang/web.html`, `${video}/trang/web.js`, `${video}/trang/web.css`, `${video}/trang/trang.css`,
-    `${chat}/quan-tri.html`, `${chat}/dist/client/quan-tri.js`, `${chat}/dist/client/web-widget.js`,
+    `${chat}/quan-tri.html`, `${chat}/dist/client/web-widget.js`,
   ];
   for (const file of files) {
     await mkdir(path.dirname(path.join(dir, file)), { recursive: true });
@@ -49,7 +49,7 @@ test('embedded apps recover when missing build files are restored', { timeout: 1
   const [port] = await once(child, 'message', { signal: AbortSignal.timeout(5000) });
   const get = (url: string) => fetch(`http://127.0.0.1:${port}${url}`, { signal: AbortSignal.timeout(2000) });
 
-  const unavailable = await get('/kenh-chat/quan-tri.js');
+  const unavailable = await get('/kenh-chat/quan-tri');
   assert.equal(unavailable.status, 503);
   assert.match(unavailable.headers.get('content-type') ?? '', /application\/json/);
   assert.equal((await (await get('/status')).json())['kenh-chat'].ok, false);
@@ -61,7 +61,7 @@ test('embedded apps recover when missing build files are restored', { timeout: 1
       res.end('/* chat */');
     });
   `);
-  const chatResponses = await Promise.all([get('/kenh-chat/quan-tri.js'), get('/kenh-chat/quan-tri.js')]);
+  const chatResponses = await Promise.all([get('/kenh-chat/quan-tri'), get('/kenh-chat/quan-tri')]);
   for (const response of chatResponses) {
     assert.equal(response.status, 200);
     assert.equal(await response.text(), '/* chat */');

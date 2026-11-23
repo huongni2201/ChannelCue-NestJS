@@ -9,9 +9,9 @@ import crypto from "node:crypto";
 import { tokenize } from "./knowledge-base.mjs";
 import { stripDiacritics } from "../lib/text.mjs";
 
-const DB_HOP_LE = new Set(["revidapi-erp", "revidapi-crm", "revidapi-nhansu", "revidapi-vanhanh"]);
-const TEN_KENH = { zalo: "zalo", zalo2: "zalo", zalo3: "zalo", "zalo-oa": "zalo", fb: "facebook", telegram: "telegram", web: "web" };
-const taoId = () => Date.now().toString(36) + crypto.randomBytes(4).toString("hex");
+const VALID_DBS = new Set(["revidapi-erp", "revidapi-crm", "revidapi-nhansu", "revidapi-vanhanh"]);
+const CHANNEL_LABELS = { zalo: "zalo", zalo2: "zalo", zalo3: "zalo", "zalo-oa": "zalo", fb: "facebook", telegram: "telegram", web: "web" };
+const makeId = () => Date.now().toString(36) + crypto.randomBytes(4).toString("hex");
 const today = () => new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
 const tien = (n) => Number(n || 0).toLocaleString("vi-VN") + "đ";
 
@@ -41,7 +41,7 @@ export class Erp {
       let seq = n - changes.length;
       const records = new Map();
       for (const d of changes) {
-        if (!DB_HOP_LE.has(d.db) || !/^[A-Za-z]{2,20}$/.test(d.kho) || !d.id) throw new Error("bản ghi sai: " + d.db + "/" + d.kho);
+        if (!VALID_DBS.has(d.db) || !/^[A-Za-z]{2,20}$/.test(d.kho) || !d.id) throw new Error("bản ghi sai: " + d.db + "/" + d.kho);
         const id = String(d.id);
         records.set(JSON.stringify([d.db,d.kho,id]), { db: d.db, kho: d.kho, id, v: d.v == null ? null : JSON.stringify(d.v), seq: ++seq });
       }
@@ -110,8 +110,8 @@ export class Erp {
         const lh = (phone && list.find((l) => l.sdt === phone)) || list.find((l) => stripDiacritics(l.ten).toLowerCase() === stripDiacritics(customerName).toLowerCase());
         if (lh) lienHeId = lh.id;
         else {
-          const t = Date.now(); lienHeId = taoId();
-          changes.push({ db: "revidapi-crm", kho: "lienHe", id: lienHeId, v: { id: lienHeId, ten: customerName, email: "", sdt: phone || "", congTy: "", nhan: [TEN_KENH[channel] || channel, "Khách mới từ chat"], ghiChu: "Tự tạo từ Kênh Chat", tao: t, sua: t } });
+          const t = Date.now(); lienHeId = makeId();
+          changes.push({ db: "revidapi-crm", kho: "lienHe", id: lienHeId, v: { id: lienHeId, ten: customerName, email: "", sdt: phone || "", congTy: "", nhan: [CHANNEL_LABELS[channel] || channel, "Khách mới từ chat"], ghiChu: "Tự tạo từ Kênh Chat", tao: t, sua: t } });
         }
       } else if (phone && lienHeId) {
         const lh = await this.readOne("revidapi-crm", "lienHe", lienHeId);
@@ -123,7 +123,7 @@ export class Erp {
       }
       const message = [...(cu?.tin || []), { tu: vai === "khach" ? "khach" : "shop", chu: String(text), luc: Date.now() }].slice(-200);
       const tt = vai === "khach" ? (cu?.tt === "dang" ? "dang" : "moi") : "dang";
-      changes.push({ db: "revidapi-vanhanh", kho: "hoiThoai", id, v: { id, kenh: TEN_KENH[channel] || "web", ten: customerName, lienHeId, nguoiId: cu?.nguoiId || "", tt, tin: message, sua: Date.now() } });
+      changes.push({ db: "revidapi-vanhanh", kho: "hoiThoai", id, v: { id, kenh: CHANNEL_LABELS[channel] || "web", ten: customerName, lienHeId, nguoiId: cu?.nguoiId || "", tt, tin: message, sua: Date.now() } });
       await this.writeMany(changes, "kenh-chat");
       if (vai === "khach") await this.createPendingOrder(key, id, lienHeId, customerName, text, phone);
     } catch (e) { this.log("loi", "Ghi tin vào Hộp chat: " + e.message); throw e; }
@@ -141,7 +141,7 @@ export class Erp {
     if (da) return;
     const lh = await this.readOne("revidapi-crm", "lienHe", lienHeId);
     const count = "CHO-" + Date.now().toString().slice(-6);
-    const id = taoId();
+    const id = makeId();
     const don = { id, so: count, ngay: today(), lienHeId, tenKhach: name, sdt: phone || lh?.sdt || "", dong: [{ spId: sp.id, ten: sp.ten, sl, gia: sp.giaBan, giaVon: sp.giaVon }],
       giam: 0, phiShip: 0, thanhToan: "cong-no", daThu: 0, trangThai: "cho", ghiChu: `Bot tạo từ chat (${htId}). Khách: "${String(text).slice(0, 120)}"`, tao: Date.now() };
     await this.writeMany([{ db: "revidapi-erp", kho: "donHang", id, v: don }], "kenh-chat");
@@ -192,7 +192,7 @@ export class Erp {
   /** `the`: khoá của Sheet nguồn. Có thì dòng nào trước đây từ Sheet đó mà nay không còn trên Sheet sẽ bị xoá theo. */
   async importCsv(text, kind, sourceKey = "") {
     // Bảng thật hay bỏ trống dòng/cột đầu, tiêu đề không ở dòng 1, ô nhóm gộp: tự dò dòng tiêu đề và điền xuống.
-    const hang0 = docCsv(text).filter((r) => r.some((x) => x.trim()));
+    const hang0 = readCsv(text).filter((r) => r.some((x) => x.trim()));
     if (hang0.length < 2) throw new Error("Sheet trống.");
     const chuan = (h) => stripDiacritics(String(h).toLowerCase()).replace(/[^a-z0-9]/g, "");
     const BIET = ["ma", "masp", "sku", "mahang", "ten", "tensp", "tensanpham", "tenhang", "giaban", "gia", "price", "ban", "giavon", "von", "cost", "nhap", "gianhap",
@@ -202,11 +202,11 @@ export class Erp {
     const head = hang0[iDau].map(chuan);
     const hang = [hang0[iDau], ...hang0.slice(iDau + 1)];
     const cot = (...name) => head.findIndex((h) => name.includes(h));
-    const laSo = (x) => /^[\d.,\s-]+$/.test(String(x).trim());
+    const isNumber = (x) => /^[\d.,\s-]+$/.test(String(x).trim());
     // cột chữ (đa số ô không phải số) — dùng khi bảng không có cột "Tên"
-    const cotChu = head.map((_, j) => j).filter((j) => { const o = hang.slice(1).map((r) => (r[j] || "").trim()).filter(Boolean); return o.length && o.filter((x) => !laSo(x)).length > o.length / 2; });
+    const textColumn = head.map((_, j) => j).filter((j) => { const o = hang.slice(1).map((r) => (r[j] || "").trim()).filter(Boolean); return o.length && o.filter((x) => !isNumber(x)).length > o.length / 2; });
     const previous = {};
-    for (const r of hang.slice(1)) for (const j of cotChu.slice(0, 1)) { if ((r[j] || "").trim()) previous[j] = r[j]; else if (r.some((x, k) => k > j && x.trim())) r[j] = previous[j] || ""; }
+    for (const r of hang.slice(1)) for (const j of textColumn.slice(0, 1)) { if ((r[j] || "").trim()) previous[j] = r[j]; else if (r.some((x, k) => k > j && x.trim())) r[j] = previous[j] || ""; }
     const t = Date.now(), changes = [];
     if (kind === "sanPham") {
       const list = await this.readAll("revidapi-erp", "sanPham");
@@ -214,18 +214,18 @@ export class Erp {
         ton: cot("ton", "tonkho", "soluong", "sl"), dvt: cot("dvt", "donvi", "donvitinh"), nhom: cot("nhom", "danhmuc", "loai") };
       // không có cột Tên: ghép các cột chữ nằm trước cột giá (VD "Kling" + "Standard 826 cre"); cột chữ đầu tiên làm nhóm
       const gioi = Math.min(...[c.gia, c.von].filter((x) => x >= 0), head.length);
-      const ghep = c.ten < 0 ? cotChu.filter((j) => j < gioi && j !== c.ma) : [];
-      if (c.ten < 0 && c.ma < 0 && !ghep.length) throw new Error("Không tìm thấy cột tên hàng. Dòng tiêu đề cần có “Tên” hoặc “Mã”.");
-      if (c.nhom < 0 && ghep.length > 1) c.nhom = ghep[0];
+      const joinColumns = c.ten < 0 ? textColumn.filter((j) => j < gioi && j !== c.ma) : [];
+      if (c.ten < 0 && c.ma < 0 && !joinColumns.length) throw new Error("Không tìm thấy cột tên hàng. Dòng tiêu đề cần có “Tên” hoặc “Mã”.");
+      if (c.nhom < 0 && joinColumns.length > 1) c.nhom = joinColumns[0];
       for (const r of hang.slice(1)) {
-        const code = (r[c.ma] || "").trim(), name = (c.ten >= 0 ? r[c.ten] || "" : ghep.map((j) => (r[j] || "").trim()).filter(Boolean).reduce((a, x) => a && stripDiacritics(x.toLowerCase()).replace(/\W/g, "").startsWith(stripDiacritics(a.toLowerCase()).replace(/\W/g, "")) ? x : (a ? a + " " : "") + x, "")).trim();
-        if (c.ten < 0 && ghep.length > 1 && !(r[ghep[ghep.length - 1]] || "").trim()) continue;   // dòng chỉ có tên nhóm / dòng tổng
+        const code = (r[c.ma] || "").trim(), name = (c.ten >= 0 ? r[c.ten] || "" : joinColumns.map((j) => (r[j] || "").trim()).filter(Boolean).reduce((a, x) => a && stripDiacritics(x.toLowerCase()).replace(/\W/g, "").startsWith(stripDiacritics(a.toLowerCase()).replace(/\W/g, "")) ? x : (a ? a + " " : "") + x, "")).trim();
+        if (c.ten < 0 && joinColumns.length > 1 && !(r[joinColumns[joinColumns.length - 1]] || "").trim()) continue;   // dòng chỉ có tên nhóm / dòng tổng
         if (c.ten < 0 && ![c.gia, c.von].some((i) => i >= 0 && (r[i] || "").trim())) continue;
         if (changes.some((d) => d.v.ten === name)) continue;
         if (!code && !name) continue;
         const cu = list.find((s) => (code && s.ma === code) || (!code && s.ten === name));
         const count = (i, mac) => (i >= 0 && r[i]?.trim() ? Math.round(Number(r[i].replace(/\s/g, "").replace(/\.(?=\d{3}(\D|$))/g, "").replace(",", ".").replace(/[^\d.-]/g, ""))) || 0 : mac);
-        const v = { id: cu?.id || taoId(), ma: code || cu?.ma || "SP" + (list.length + changes.length + 1), ten: name || cu?.ten, dvt: (c.dvt >= 0 && r[c.dvt]) || cu?.dvt || "cái",
+        const v = { id: cu?.id || makeId(), ma: code || cu?.ma || "SP" + (list.length + changes.length + 1), ten: name || cu?.ten, dvt: (c.dvt >= 0 && r[c.dvt]) || cu?.dvt || "cái",
           nhom: (c.nhom >= 0 && r[c.nhom]) || cu?.nhom || "Chung", giaVon: count(c.von, cu?.giaVon || 0), giaBan: count(c.gia, cu?.giaBan || 0), ton: count(c.ton, cu?.ton || 0), tonMin: cu?.tonMin ?? 5, tao: cu?.tao || t, sua: t, ...(sourceKey ? { nguonSheet: sourceKey } : cu?.nguonSheet ? { nguonSheet: cu.nguonSheet } : {}) };
         changes.push({ db: "revidapi-erp", kho: "sanPham", id: v.id, v });
         if (!cu) list.push(v);   // dòng sau cùng mã trong lần nhập này cập nhật bản vừa tạo, không đẻ mã trùng
@@ -238,7 +238,7 @@ export class Erp {
         const name = (r[c.ten] || "").trim(); if (!name) continue;
         const phone = (r[c.sdt] || "").replace(/\D/g, "");
         const cu = list.find((l) => (phone && l.sdt === phone) || l.ten === name);
-        const v = { id: cu?.id || taoId(), ten: name, sdt: phone || cu?.sdt || "", email: (r[c.email] || cu?.email || "").trim(), congTy: (r[c.ct] || cu?.congTy || "").trim(),
+        const v = { id: cu?.id || makeId(), ten: name, sdt: phone || cu?.sdt || "", email: (r[c.email] || cu?.email || "").trim(), congTy: (r[c.ct] || cu?.congTy || "").trim(),
           nhan: cu?.nhan || ["Từ Google Sheet"], ghiChu: cu?.ghiChu || "", tao: cu?.tao || t, sua: t, ...(sourceKey ? { nguonSheet: sourceKey } : cu?.nguonSheet ? { nguonSheet: cu.nguonSheet } : {}) };
         changes.push({ db: "revidapi-crm", kho: "lienHe", id: v.id, v });
         if (!cu) list.push(v);
@@ -296,7 +296,7 @@ export function findDriveFolder() {
   return "";
 }
 
-function docCsv(s) {
+function readCsv(s) {
   const ra = []; let dong = [], o = "", trong = false;
   s = s.replace(/^\uFEFF/, "");
   for (let i = 0; i < s.length; i++) {

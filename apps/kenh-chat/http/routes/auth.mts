@@ -23,16 +23,16 @@ export function registerAuthRoutes(router: Router, svc: AppServices) {
     if (throttle.tooMany(ip)) return ctx.json(429, { loi: "Sai quá nhiều lần, chờ 15 phút." });
     const { matKhau } = JSON.parse((await ctx.readBody(4096)).toString() || "{}");
     const a = Buffer.from(String(matKhau || "")), b = Buffer.from(config.get().matKhau);
-    const laChu = a.length === b.length && crypto.timingSafeEqual(a, b);
-    const nv = laChu ? null : (config.get().nhanVien || []).find((x) => verifyPassword(matKhau, x.mk));
-    if (!laChu && !nv) {
+    const isOwner = a.length === b.length && crypto.timingSafeEqual(a, b);
+    const nv = isOwner ? null : (config.get().nhanVien || []).find((x) => verifyPassword(matKhau, x.mk));
+    if (!isOwner && !nv) {
       throttle.fail(ip);
       return ctx.json(401, { loi: "Sai mật khẩu." });
     }
-    const ma = sessions.create(laChu ? { vai: "chu" } : { vai: "nv", id: nv.id });
+    const ma = sessions.create(isOwner ? { vai: "chu" } : { vai: "nv", id: nv.id });
     res.writeHead(200, { "Set-Cookie": `phien=${ma}; HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000`, "Content-Type": "application/json" });
     // Bảng quản lý (khác cổng) không đọc được cookie HttpOnly → nhận mã phiên để gửi qua X-Phien.
-    return res.end(goc && DASHBOARD_ORIGINS.has(goc) ? JSON.stringify({ phien: ma, vai: laChu ? "chu" : "nv", ten: laChu ? "Chủ" : nv.ten, boPhan: laChu ? "" : nv.boPhan || "" }) : "{}");
+    return res.end(goc && DASHBOARD_ORIGINS.has(goc) ? JSON.stringify({ phien: ma, vai: isOwner ? "chu" : "nv", ten: isOwner ? "Chủ" : nv.ten, boPhan: isOwner ? "" : nv.boPhan || "" }) : "{}");
   });
 
   router.add("POST", "/api/dang-xuat", "any-session", (ctx) => {

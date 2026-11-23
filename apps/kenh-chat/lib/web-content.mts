@@ -7,9 +7,9 @@
 import dns from "node:dns/promises";
 import net from "node:net";
 
-const LINK = /https?:\/\/[^\s<>"')\]]+/gi;
-const DUOI_ANH = /\.(?:jpe?g|png|webp|gif)(?:\?[^\s]*)?$/i;
-const ANH_TOI_DA = 1_500_000;
+const LINK_PATTERN = /https?:\/\/[^\s<>"')\]]+/gi;
+const IMAGE_EXTENSIONS = /\.(?:jpe?g|png|webp|gif)(?:\?[^\s]*)?$/i;
+const MAX_IMAGES = 1_500_000;
 
 // Không cho khách dùng bot để gọi vào mạng nội bộ của máy/VPS (127.0.0.1, 192.168.x, 10.x…).
 export function isInternalIp(ip) {
@@ -78,7 +78,7 @@ export async function readLink(url) {
 
 /** Thêm nội dung các link (tối đa 2) vào tin của khách. Link là ảnh thì trả về để AI nhìn. */
 export async function expandLinks(text) {
-  const list = [...new Set(String(text || "").match(LINK) || [])].slice(0, 2);
+  const list = [...new Set(String(text || "").match(LINK_PATTERN) || [])].slice(0, 2);
   const extra = []; const images = [];
   for (const d of await Promise.all(list.map(readLink))) {
     if (!d) continue;
@@ -94,10 +94,10 @@ export async function expandLinks(text) {
  * Tải ảnh thành data URI cho AI. Quá lớn: trả link gốc nếu `giuLink` (CDN công khai của
  * Zalo/Fanpage), còn không thì null. Link có bí mật (Telegram) thì đừng bật `giuLink`.
  */
-export async function imageDataUri(url, { headers, giuLink = false } = {}) {
+export async function imageDataUri(url, { headers, giuLink: keepLinks = false } = {}) {
   try {
-    const r = await fetchLimited(url, { tran: ANH_TOI_DA, hanMs: 15000, headers });
-    if (r.cat) return giuLink && /^https:/.test(url) ? url : null;
+    const r = await fetchLimited(url, { tran: MAX_IMAGES, hanMs: 15000, headers });
+    if (r.cat) return keepLinks && /^https:/.test(url) ? url : null;
     let kind = r.loai.split(";")[0].trim();
     if (!/^image\/(png|jpe?g|webp|gif)$/.test(kind)) {
       const b = r.buf;   // CDN Zalo/FB hay trả application/octet-stream — nhận theo chữ ký tệp
@@ -112,7 +112,7 @@ export async function imageDataUri(url, { headers, giuLink = false } = {}) {
 /** Tách link ảnh trong câu trả lời của bot: { chu (bỏ các dòng chỉ là link ảnh), anh: [url] }. */
 export function extractImages(text) {
   const images = [];
-  for (const u of String(text || "").match(LINK) || []) if (DUOI_ANH.test(u) && !images.includes(u)) images.push(u);
+  for (const u of String(text || "").match(LINK_PATTERN) || []) if (IMAGE_EXTENSIONS.test(u) && !images.includes(u)) images.push(u);
   if (!images.length) return { chu: text, anh: images };
   // Bỏ link ảnh khỏi chữ; dòng chỉ còn "Ảnh:" / "-" sau khi bỏ thì bỏ cả dòng.
   const gon = String(text).split("\n").flatMap((d) => {

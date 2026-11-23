@@ -109,14 +109,14 @@ export async function bootstrap() {
   const facebookPage = channels.register(new FacebookPage(channelDeps));
   const telegram = channels.register(new Telegram(channelDeps));
   const webChat = channels.register(new WebChat(channelDeps));
-  replyEngine.guiQua = async (channel, ma, text, kind) => channels.require(channel).send(ma, text, kind);
-  scheduleOwnerReport({ erp, getConfig, guiQua: replyEngine.guiQua, reportError, daNhacKho: openReminded(db) });
+  replyEngine.sendVia = async (channel, contactId, text, kind) => channels.require(channel).send(contactId, text, kind);
+  scheduleOwnerReport({ erp, getConfig, sendVia: replyEngine.sendVia, reportError, remindedStore: openReminded(db) });
   // Kênh đăng qua trình duyệt (FB cá nhân, TikTok, YouTube): ghi trạng thái đăng nhập vào cấu hình khi cookie đổi.
   const browserPool = createBrowserPool({ thuMuc: path.join(DATA, "trinh-duyet"), reportError, khiDoi: (id, dn) => {
     const d = getConfig().dangBai || {};
     patchConfig({ dangBai: { ...d, trinhDuyet: (d.trinhDuyet || []).map((t) => t.id === id ? { ...t, dn } : t) } });
   } });
-  schedulePosts({ erp, getConfig, patchConfig, reportError, dsKenh: () => listPostChannels(), td: browserPool });
+  schedulePosts({ erp, getConfig, patchConfig, reportError, listChannels: () => listPostChannels(), browserPool });
   const WEB_RATE = new Map();   // ip → số tin trong phút này
   // Chia cuộc mới cho nhân viên ít việc nhất (24 giờ qua). Tắt chia tự động thì cuộc nằm ở "Chưa giao".
   // Từ khoá so không dấu, không phân biệt hoa thường: "si" khớp "sỉ", "SỈ".

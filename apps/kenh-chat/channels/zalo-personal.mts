@@ -16,7 +16,7 @@ export class ZaloPersonal implements Channel {
     this.botGuiLuc = new Map();   // threadId -> lúc bot vừa gửi (để nhận ra ảnh do chính bot gửi)
   }
 
-  async _zalo() {
+  async _client() {
     const m = await import("zca-js");
     return { Zalo: m.Zalo, ThreadType: m.ThreadType, Su: m.LoginQRCallbackEventType };
   }
@@ -25,9 +25,9 @@ export class ZaloPersonal implements Channel {
   async start() {
     if (!fs.existsSync(this.fileDangNhap)) return;
     try {
-      const { Zalo } = await this._zalo();
+      const { Zalo } = await this._client();
       const cred = JSON.parse(fs.readFileSync(this.fileDangNhap, "utf8"));
-      this._gan(await new Zalo({ selfListen: true }).login(cred));
+      this._attachListeners(await new Zalo({ selfListen: true }).login(cred));
     } catch (e) {
       this.status = "mất phiên — quét QR lại";
       this.reportError(this.id, "Không mở lại được phiên: " + (e?.message || e));
@@ -35,7 +35,7 @@ export class ZaloPersonal implements Channel {
   }
 
   async scanQr() {
-    const { Zalo, Su } = await this._zalo();
+    const { Zalo, Su } = await this._client();
     this.qr = null;
     this.status = "đang chờ quét QR";
     // selfListen: nghe cả tin chính tài khoản này gửi → biết nhân viên trả lời trên điện thoại.
@@ -52,19 +52,19 @@ export class ZaloPersonal implements Channel {
       } else if (ev.type === Su.GotLoginInfo) {
         fs.writeFileSync(this.fileDangNhap, JSON.stringify(ev.data), { mode: 0o600 });
       }
-    }).then((api) => this._gan(api)).catch((e) => {
+    }).then((api) => this._attachListeners(api)).catch((e) => {
       this.status = "lỗi đăng nhập: " + (e?.message || e); this.qr = null;
     });
   }
 
   async send(contactId, text, kind) {
     if (!this.api) throw new Error("Zalo chưa kết nối.");
-    const { ThreadType } = await this._zalo();
-    await this._guiCa(contactId, text, kind === "nhom" ? ThreadType.Group : ThreadType.User);
+    const { ThreadType } = await this._client();
+    await this._sendAll(contactId, text, kind === "nhom" ? ThreadType.Group : ThreadType.User);
   }
 
   // Gửi chữ, rồi từng ảnh mà câu trả lời có link (.jpg/.png…) — Zalo nhận ảnh dạng tệp đính kèm.
-  async _guiCa(contactId, text, type, quote) {
+  async _sendAll(contactId, text, type, quote) {
     const { chu: compactText, anh: images } = extractImages(text);
     if (compactText) { this.sentTracker.add(contactId, compactText); await this.api.sendMessage({ msg: compactText, quote }, contactId, type); }
     for (const u of images) {
@@ -74,8 +74,8 @@ export class ZaloPersonal implements Channel {
     }
   }
 
-  async _gan(api) {
-    const { ThreadType } = await this._zalo();
+  async _attachListeners(api) {
+    const { ThreadType } = await this._client();
     this.api = api;
     this.qr = null;
     this.status = "đang chạy";
@@ -94,15 +94,15 @@ export class ZaloPersonal implements Channel {
         let text = "", images = [];
         if (typeof c === "string") text = c;
         else if (c && typeof c === "object" && (c.href || c.thumb)) {
-          const kieuTin = String(msg.data.msgType || "");
-          if (/photo|image/i.test(kieuTin)) {
+          const messageType = String(msg.data.msgType || "");
+          if (/photo|image/i.test(messageType)) {
             text = [c.title, c.description].find((x) => x && typeof x === "string" && !/^https?:/.test(x)) || "";
             if (!msg.isSelf) { const d = await imageDataUri(c.href || c.thumb, { giuLink: true }); if (d) images = [d]; }
           } else if (c.href) text = [c.title, c.href].filter((x) => x && typeof x === "string").join(" ");
         }
         if (!text && !images.length && !(msg.isSelf && c && typeof c === "object")) return;
-        const nhom = msg.type === ThreadType.Group;
-        const kind = nhom ? "nhom" : "rieng";
+        const isGroup = msg.type === ThreadType.Group;
+        const kind = isGroup ? "nhom" : "rieng";
         if (msg.isSelf) {
           // Tin "của mình" mà không phải do chương trình gửi → nhân viên trả lời trên điện thoại.
           // Ảnh/tệp nhân viên gửi từ điện thoại cũng là nhân viên đang trả lời (ảnh bot gửi đi
@@ -112,22 +112,22 @@ export class ZaloPersonal implements Channel {
           return;
         }
         const ch = this.getConfig().zalo || {};
-        if (nhom && !ch.traLoiNhom) {
+        if (isGroup && !ch.traLoiNhom) {
           await this.inbox.recordMessage(this.id, msg.threadId, { vai: "khach", chu: `${msg.data.dName}: ${text}`, loai: kind });
           return;
         }
         // Trong nhóm chỉ trả lời khi được gọi tên, tránh "spam" cả nhóm và tốn tiền.
-        const goiTen = !nhom || !ch.tenGoi || text.toLowerCase().includes(ch.tenGoi.toLowerCase());
+        const goiTen = !isGroup || !ch.tenGoi || text.toLowerCase().includes(ch.tenGoi.toLowerCase());
         if (!goiTen) {
           await this.inbox.recordMessage(this.id, msg.threadId, { vai: "khach", chu: `${msg.data.dName}: ${text}`, loai: kind });
           return;
         }
         const ra = await this.replyEngine.reply(this.id, msg.threadId, text, {
-          maTin: this.id + ":" + msg.data.msgId, tenNguoi: nhom ? msg.data.dName : null,
-          tenCuoc: nhom ? null : msg.data.dName, loai: kind, maNguoi: nhom ? msg.data.uidFrom : null, anh: images });
+          maTin: this.id + ":" + msg.data.msgId, tenNguoi: isGroup ? msg.data.dName : null,
+          tenCuoc: isGroup ? null : msg.data.dName, loai: kind, maNguoi: isGroup ? msg.data.uidFrom : null, anh: images });
         if (ra) {
           this.botGuiLuc.set(msg.threadId, Date.now());
-          await this._guiCa(msg.threadId, ra, msg.type, nhom ? msg.data : undefined)
+          await this._sendAll(msg.threadId, ra, msg.type, isGroup ? msg.data : undefined)
             .catch((e) => reportSendFailure(this.inbox, this.reportError, this.id, msg.threadId, "Zalo: " + (e?.message || e)));
         }
       } catch (e) { this.reportError(this.id, "Lỗi xử lý tin: " + (e?.message || e)); }

@@ -5,9 +5,9 @@
 // thoại (Zalo, Messenger) cũng được nhận ra và tính là tiếp quản.
 
 export const TAKEOVER_MINUTES = 120;
-const GIU_NGAY = 90;
+const RETENTION_DAYS = 90;
 
-const docThe = (s) => { try { return JSON.parse(s || "[]"); } catch { return []; } };
+const parseTags = (s) => { try { return JSON.parse(s || "[]"); } catch { return []; } };
 
 export class Inbox {
   constructor(db) {
@@ -15,10 +15,10 @@ export class Inbox {
   }
 
   async pruneOld() {
-    const moc = Date.now() - GIU_NGAY * 86400e3;
-    await this.db.exec("DELETE FROM tin WHERE luc < $1", [moc]);
+    const cutoff = Date.now() - RETENTION_DAYS * 86400e3;
+    await this.db.exec("DELETE FROM tin WHERE luc < $1", [cutoff]);
     // Cuộc đã gắn thẻ giữ lại (không còn tin) để danh sách khách cho remarketing không mất nhóm.
-    await this.db.exec("DELETE FROM cuoc WHERE luc < $1 AND the = '[]'", [moc]);
+    await this.db.exec("DELETE FROM cuoc WHERE luc < $1 AND the = '[]'", [cutoff]);
   }
 
   /** vai: khach | bot | nhan_vien | loi (ghi chú cho chủ: tin không gửi tới khách được). Trả khoá cuộc. */
@@ -26,24 +26,24 @@ export class Inbox {
     return this.db.transaction(async () => {
       const key = `${channel}:${contactId}`;
       await this.db.exec("SELECT pg_advisory_xact_lock(hashtextextended($1,1))", [key]);
-      const bay = Date.now();
+      const now = Date.now();
       if (vai === "nhan_vien" && String(text).trim().length >= 15) {
         // Nhân viên trả lời tay câu khách vừa hỏi (≤ 30 phút) → cặp hỏi–đáp chờ chủ duyệt cho bot học.
         // Thường bot đã trả lời trước (sai/thiếu) rồi nhân viên mới vào → lấy tin khách gần nhất trong 4 tin cuối.
         const question = (await this.db.all("SELECT vai, chu, luc FROM tin WHERE khoa = $1 ORDER BY id DESC LIMIT 4", [key])).find((x) => x.vai === "khach");
-        if (question && bay - question.luc < 30 * 60e3) await this.saveLesson(question.chu.replace(/^[^:\n]{1,40}: /, ""), text, "cho", key);
+        if (question && now - question.luc < 30 * 60e3) await this.saveLesson(question.chu.replace(/^[^:\n]{1,40}: /, ""), text, "cho", key);
       }
       await this.db.exec(`INSERT INTO cuoc (khoa, kenh, ma, ten, loai, chua_doc, tin_cuoi, luc)
           VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
         ON CONFLICT(khoa) DO UPDATE SET ten = coalesce(excluded.ten, cuoc.ten), loai = coalesce(excluded.loai, cuoc.loai),
           chua_doc = CASE WHEN $9 = 'khach' THEN cuoc.chua_doc + 1 ELSE cuoc.chua_doc END,
           xong = CASE WHEN $10 = 'khach' THEN 0 ELSE cuoc.xong END,
-          tin_cuoi = excluded.tin_cuoi, luc = excluded.luc`, [key, channel, String(contactId), name ?? null, kind ?? null, vai === "khach" ? 1 : 0, String(text).slice(0, 120), bay, vai, vai]);
+          tin_cuoi = excluded.tin_cuoi, luc = excluded.luc`, [key, channel, String(contactId), name ?? null, kind ?? null, vai === "khach" ? 1 : 0, String(text).slice(0, 120), now, vai, vai]);
       // Tự gắn thẻ: tin khách chứa từ khoá của thẻ nào thì thêm thẻ đó (không bao giờ tự gỡ).
       if (vai === "khach" && channel !== "thu" && this.autoTags) {
         const extra = this.autoTags(String(text));
         if (extra.length) {
-          const cu = docThe((await this.getConversation(key))?.the);
+          const cu = parseTags((await this.getConversation(key))?.the);
           if (extra.some((id) => !cu.includes(id))) await this.setTags(key, [...new Set([...cu, ...extra])]);
         }
       }
@@ -52,7 +52,7 @@ export class Inbox {
         const id = this.pickAssignee(await this.loadStaff());
         if (id) await this.assign(key, id);
       }
-      await this.db.exec("INSERT INTO tin (khoa, vai, chu, luc, token, nguon) VALUES ($1, $2, $3, $4, $5, $6)", [key, vai, String(text), bay, token ?? null, source ?? null]);
+      await this.db.exec("INSERT INTO tin (khoa, vai, chu, luc, token, nguon) VALUES ($1, $2, $3, $4, $5, $6)", [key, vai, String(text), now, token ?? null, source ?? null]);
       await this.afterRecord?.(channel, contactId, { vai, chu: String(text), ten: name ?? (await this.getConversation(key))?.ten });
       return key;
     });
@@ -72,7 +72,7 @@ export class Inbox {
           (SELECT vai FROM tin WHERE tin.khoa = cuoc.khoa AND vai NOT IN ('loi', 'ghi_chu') ORDER BY id DESC LIMIT 1) AS vai_cuoi
         FROM cuoc WHERE kenh != 'thu' AND ($1 = '' OR ten ILIKE $2 OR tin_cuoi ILIKE $3 OR ma ILIKE $4)
           AND ($5::text IS NULL OR giao IS NULL OR giao = $6) ORDER BY luc DESC LIMIT $7`, [query, q, q, q, staffId, staffId, limit]))
-      .map((c) => ({ ...c, the: docThe(c.the), tiepQuan: c.tiep_quan_den > Date.now() }));
+      .map((c) => ({ ...c, the: parseTags(c.the), tiepQuan: c.tiep_quan_den > Date.now() }));
   }
 
   async listMessages(key, limit = 200) {
@@ -146,31 +146,31 @@ export class Inbox {
       let memory = {}; try { memory = JSON.parse(r.ghi_nho || "{}"); } catch {}
       const i = r.khoa.indexOf(":");
       return { khoa: r.khoa, kenh: r.khoa.slice(0, i), ma: r.khoa.slice(i + 1), ten: memory["Tên"] || r.ten || "", nho: memory,
-        the: docThe(r.the), giao: r.giao, luc: r.luc, coChat: r.loai != null };
+        the: parseTags(r.the), giao: r.giao, luc: r.luc, coChat: r.loai != null };
     });
   }
   async setDone(key, xong) { await this.db.exec("UPDATE cuoc SET xong = $1 WHERE khoa = $2", [xong ? 1 : 0, key]); }
   async removeTag(id) {
     for (const c of await this.db.all("SELECT khoa, the FROM cuoc WHERE the LIKE $1", [`%"${id}"%`]))
-      await this.setTags(c.khoa, docThe(c.the).filter((x) => x !== id));
+      await this.setTags(c.khoa, parseTags(c.the).filter((x) => x !== id));
   }
 
   // Thống kê `ngay` ngày qua: theo người gửi tay (nguon) — số tin, số cuộc, thời gian trả lời trung bình
   // (từ tin khách đầu tiên chưa ai trả lời tới tin nhân viên kế tiếp); theo thẻ — số cuộc.
   async getStats(day = 7) {
-    const moc = Date.now() - day * 86400e3, person = {}, cho = {};
-    for (const t of await this.db.all("SELECT khoa, vai, luc, nguon FROM tin WHERE luc > $1 AND vai IN ('khach', 'nhan_vien') AND khoa NOT LIKE 'thu:%' ORDER BY id", [moc])) {
-      if (t.vai === "khach") { cho[t.khoa] ??= t.luc; continue; }
+    const cutoff = Date.now() - day * 86400e3, person = {}, pending = {};
+    for (const t of await this.db.all("SELECT khoa, vai, luc, nguon FROM tin WHERE luc > $1 AND vai IN ('khach', 'nhan_vien') AND khoa NOT LIKE 'thu:%' ORDER BY id", [cutoff])) {
+      if (t.vai === "khach") { pending[t.khoa] ??= t.luc; continue; }
       const n = (person[t.nguon || "Chủ shop"] ??= { tin: 0, cuoc: new Set(), tong: 0, lan: 0 });
       n.tin++; n.cuoc.add(t.khoa);
-      if (cho[t.khoa]) { n.tong += t.luc - cho[t.khoa]; n.lan++; delete cho[t.khoa]; }
+      if (pending[t.khoa]) { n.tong += t.luc - pending[t.khoa]; n.lan++; delete pending[t.khoa]; }
     }
     const the = {};
-    for (const c of await this.db.all("SELECT the FROM cuoc WHERE luc > $1 AND kenh != 'thu'", [moc])) for (const id of docThe(c.the)) the[id] = (the[id] || 0) + 1;
-    const theoNv = Object.fromEntries((await this.db.all("SELECT giao, count(*) AS n, sum(xong) AS xong FROM cuoc WHERE luc > $1 AND giao IS NOT NULL GROUP BY giao", [moc])).map((r) => [r.giao, { cuoc: r.n, xong: r.xong }]));
+    for (const c of await this.db.all("SELECT the FROM cuoc WHERE luc > $1 AND kenh != 'thu'", [cutoff])) for (const id of parseTags(c.the)) the[id] = (the[id] || 0) + 1;
+    const byStaff = Object.fromEntries((await this.db.all("SELECT giao, count(*) AS n, sum(xong) AS xong FROM cuoc WHERE luc > $1 AND giao IS NOT NULL GROUP BY giao", [cutoff])).map((r) => [r.giao, { cuoc: r.n, xong: r.xong }]));
     return {
       nguoi: Object.entries(person).map(([name, n]) => ({ ten: name, tin: n.tin, cuoc: n.cuoc.size, traLoiTb: n.lan ? Math.round(n.tong / n.lan / 1000) : null })),
-      the, theoNv, chuaTraLoi: Object.keys(cho).length,
+      the, theoNv: byStaff, chuaTraLoi: Object.keys(pending).length,
     };
   }
 

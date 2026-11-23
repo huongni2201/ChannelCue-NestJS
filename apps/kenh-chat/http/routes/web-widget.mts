@@ -18,10 +18,10 @@ export function registerWebWidgetRoutes(router: Router, svc: AppServices) {
       return res.end(`window.__KC=${JSON.stringify({ ten: w.ten, mau: w.mau, chao: w.chao }).replace(/</g, "\\u003c")};\n` + script);
     }
     const answer = (contactId, j) => { res.writeHead(contactId, { ...cors, "Content-Type": "application/json" }); res.end(JSON.stringify(j)); };
-    const hopLe = (m) => /^[a-z0-9]{16,40}$/.test(String(m || ""));
+    const isValid = (m) => /^[a-z0-9]{16,40}$/.test(String(m || ""));
     if (p === "/web/tin" && req.method === "GET") {
       const contactId = url.searchParams.get("ma");
-      if (!hopLe(contactId)) return answer(400, { loi: "sai mã" });
+      if (!isValid(contactId)) return answer(400, { loi: "sai mã" });
       return answer(200, { tin: webChat.pollMessages(contactId, Number(url.searchParams.get("sau")) || 0).map(({ id, chu: text, anh: images }) => ({ id, chu: text, anh: images })) });
     }
     if (p === "/web/tin" && req.method === "POST") {
@@ -31,7 +31,7 @@ export function registerWebWidgetRoutes(router: Router, svc: AppServices) {
       WEB_RATE.set(ip, n);
       const m = JSON.parse((await ctx.readBody(8192)).toString() || "{}");
       const text = String(m.chu || "").trim().slice(0, 1000);
-      if (!hopLe(m.ma) || !text) return answer(400, { loi: "Tin trống." });
+      if (!isValid(m.ma) || !text) return answer(400, { loi: "Tin trống." });
       answer(200, { ok: true });
       return webChat.receive(m.ma, text).catch((e) => reportError("web", e.message));
     }
