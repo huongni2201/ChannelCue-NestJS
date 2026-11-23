@@ -1,6 +1,6 @@
 import zlib from 'node:zlib';
 // Dựng lại một video research thành video bán hàng mới.
-// node dung.mjs --url <link bài> --nen tiktok --nganh "máy lọc nước nóng lạnh" --noi-dau "nước tanh, phải đun, vác bình" [--anh a.jpg,b.jpg] [--ra ../ra.mp4]
+// node dist/dung.mjs --url <link bài> --nen tiktok --nganh "máy lọc nước nóng lạnh" --noi-dau "nước tanh, phải đun, vác bình" [--anh a.jpg,b.jpg] [--ra ../ra.mp4]
 //
 // 1. tải video gốc + nhận dạng lời   2. cắt khung 2s/lần, AI phân loại từng khung
 // 3. AI viết lời mới, cảnh "goc" chỉ được chọn trong đoạn đã xác nhận là SẢN PHẨM
@@ -51,7 +51,7 @@ const log = (...x) => console.log(`[${new Date().toISOString().slice(11, 19)}]`,
 fs.mkdirSync('public/tu-lieu', { recursive: true });
 fs.mkdirSync('tam/khung', { recursive: true });
 
-const goi = async (duong, than) => {
+const goi = async (duong: string, than?: object) => {
   const r = await fetch(GOC + duong, { method: than ? 'POST' : 'GET', headers: H, body: than && JSON.stringify(than) });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(`${duong} ${r.status}: ${j?.error?.message || JSON.stringify(j).slice(0, 200)}`);
@@ -94,6 +94,7 @@ async function hoiAI(he, noiDung, model = MODEL_MAT) {
 }
 
 // ---------- 1. tải + lời thoại ----------
+let mediaUrl: string | undefined;
 if (arg['tep-goc'] && fs.existsSync(arg['tep-goc'])) { log('Dùng video gốc đã tải lúc vẽ khung'); fs.copyFileSync(arg['tep-goc'], 'public/goc.mp4'); }
 else {
 log('Tải video gốc');
@@ -106,7 +107,8 @@ const tai = await goi(/douyin\.com|iesdouyin/.test(arg.url) ? "/v1/douyin/downlo
   if (!link) throw e;
   return { video_url: link };
 });
-await taiVe(tai.video_url, 'public/goc.mp4');
+mediaUrl = tai.video_url;
+await taiVe(mediaUrl, 'public/goc.mp4');
 }
 const dai = ffprobeGiay('public/goc.mp4');
 let khongLoi = false;   // đã nghe trên máy, chắc chắn chỉ có nhạc → khỏi gọi nhận dạng lời tốn credit
@@ -146,8 +148,8 @@ if (CHE_DO === 'dich' || CHE_DO === 'tu-dong') dich: {
 log(`Video gốc ${dai.toFixed(1)}s — nhận dạng lời`);
 const nhoLoi = `tam/loi-${Buffer.from(arg.url).toString('base64url').slice(-40)}.txt`;
 let loiGoc = fs.existsSync(nhoLoi) ? fs.readFileSync(nhoLoi, 'utf8') : '';
-if (!loiGoc && !khongLoi) try {
-  const j = await goi('/v1/media/transcribe', { media_url: tai.video_url, include_segments: true, language: arg.lang || 'vi' });
+if (!loiGoc && !khongLoi && mediaUrl) try {
+  const j = await goi('/v1/media/transcribe', { media_url: mediaUrl, include_segments: true, language: arg.lang || 'vi' });
   for (let k = 0; k < 120 && !loiGoc; k++) {
     await new Promise((x) => setTimeout(x, 5000));
     const s = await goi('/v1/jobs/status', { job_id: j.job_id });

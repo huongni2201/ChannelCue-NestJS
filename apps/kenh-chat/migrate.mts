@@ -2,11 +2,10 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { moKho } from "./kho-tai-lieu.mjs";
 
 const old = path.join(os.homedir(), ".revidapi", "kenh-chat", "data");
-const local = fileURLToPath(new URL("./data/", import.meta.url));
+const local = path.resolve(import.meta.dirname, "../data");
 const dir = process.env.KENH_DATA || (fs.existsSync(old) ? old : local);
 if (!fs.existsSync(path.join(dir, "kho.db"))) {
   throw new Error("Không tìm thấy kho.db trong " + dir + ". Kiểm tra KENH_DATA trước khi nhập.");

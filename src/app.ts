@@ -30,6 +30,7 @@ import * as mk from "./marketing.js";
 import * as boot from "./boot.js";
 
 const PUBLIC_DIR = path.join(ROOT, "public");
+const CLIENT_DIR = path.join(ROOT, "dist", "client");
 const MIME = {
   ".html": "text/html; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
@@ -902,7 +903,7 @@ function serveStatic(req, res, pathname) {
   // Bản extension đóng gói sẵn để tải ngay từ dashboard.
   if (pathname === "/revidapi-social-extension.zip" || pathname === "/extension.zip") {
     const zip = path.join(ROOT, "dist", "revidapi-social-extension.zip");
-    if (!fs.existsSync(zip)) return send(res, 404, "chưa đóng gói. Chạy: npm run pack:extension");
+    if (!fs.existsSync(zip)) return send(res, 404, "Chưa có gói extension. Xem mục Tải extension Chrome trong README.");
     res.writeHead(200, {
       "content-type": "application/zip",
       "content-disposition": 'attachment; filename="revidapi-social-extension.zip"',
@@ -913,10 +914,12 @@ function serveStatic(req, res, pathname) {
   }
   let rel = decodeURIComponent(pathname);
   if (rel === "/" || rel === "") rel = "/index.html";
-  const full = path.join(PUBLIC_DIR, path.normalize(rel).replace(/^(\.\.[/\\])+/, ""));
-  if (!full.startsWith(PUBLIC_DIR)) return send(res, 403, "forbidden");
+  const ext = path.extname(rel).toLowerCase();
+  if (ext === ".ts") return send(res, 404, "not found");
+  const dir = ext === ".js" || ext === ".map" ? CLIENT_DIR : PUBLIC_DIR;
+  const full = path.join(dir, path.normalize(rel).replace(/^(\.\.[/\\])+/, ""));
+  if (!full.startsWith(dir + path.sep)) return send(res, 403, "forbidden");
   if (!fs.existsSync(full) || fs.statSync(full).isDirectory()) return send(res, 404, "not found");
-  const ext = path.extname(full).toLowerCase();
   res.writeHead(200, { "content-type": MIME[ext] || "application/octet-stream", "cache-control": "no-cache" });
   fs.createReadStream(full).pipe(res);
 }

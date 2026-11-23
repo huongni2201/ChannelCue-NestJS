@@ -5,17 +5,26 @@ const API = 'https://revidapi.com';
 const NGAY = 8.64e7;
 
 // 19/11/2026: không dùng fetch — Node tự ngắt sau 300 giây chờ header, báo cáo AI dài bị cắt.
-async function goi(khoa, duong, than) {
+interface ApiResponse {
+  error?: { message?: string };
+  // Search and comment payloads have provider-specific shapes.
+  data?: any;
+  choices?: { message?: { content?: string } }[];
+}
+
+type Log = (message: string) => void;
+
+async function goi(khoa: string, duong: string, than: object): Promise<ApiResponse> {
   const han = duong === '/v1/chat/completions' ? 1200000 : 120000;
   const buf = Buffer.from(JSON.stringify(than));
-  const { status, text } = await new Promise((ok, loi) => {
+  const { status, text } = await new Promise<{ status: number; text: string }>((ok, loi) => {
     const ra = https.request(API + duong, { method: 'POST', headers: { 'x-api-key': khoa, 'Content-Type': 'application/json', 'Content-Length': buf.length }, timeout: han }, (r) => {
-      const a = []; r.on('data', (c) => a.push(c)); r.on('end', () => ok({ status: r.statusCode, text: Buffer.concat(a).toString() })); r.on('error', loi);
+      const a = []; r.on('data', (c) => a.push(c)); r.on('end', () => ok({ status: r.statusCode || 0, text: Buffer.concat(a).toString() })); r.on('error', loi);
     });
     ra.on('timeout', () => ra.destroy(new Error(`${duong} quá ${han / 60000} phút`)));
     ra.on('error', loi); ra.end(buf);
   });
-  let j = {}; try { j = JSON.parse(text); } catch {}
+  let j: ApiResponse = {}; try { j = JSON.parse(text); } catch {}
   if (status < 200 || status >= 300) throw new Error(j?.error?.message || `${duong} lỗi ${status}`);
   return j;
 }
@@ -143,7 +152,7 @@ async function keHoach(lich, khoa, ghi) {
 }
 
 /** Tìm theo kế hoạch AI trên các nền đã chọn; mỗi kết quả phải khớp từ khoá của chính lượt tìm, rồi xếp theo độ khớp với ngành. */
-export async function timVideo(lich, khoa, ghi = () => {}) {
+export async function timVideo(lich, khoa, ghi: Log = () => {}) {
   const kh = await keHoach(lich, khoa, ghi);
   const truyVan = kh.map((t) => `${t.tu} (${t.nen.map((n) => NEN[n].split(' ')[0]).join(', ')})`);
   ghi(`Kế hoạch tìm: ${truyVan.join('; ')}`);
@@ -201,7 +210,7 @@ export async function nghienCuu(lich, khoa, daDung, ghi) {
       { role: 'user', content: `Doanh nghiệp/ngành: ${lich.nganh || lich.tuKhoa}\n${lich.moTa ? `Sản phẩm: ${lich.moTa.slice(0, 1500)}\n` : ''}Video mẫu (${b.xem} xem): ${b.tieuDe}\nBình luận:\n${binhLuan.slice(0, 40).join('\n') || '(không có)'}` },
     ],
   });
-  let y = {};
+  let y: { noiDau?: string; goc?: string } = {};
   try { y = JSON.parse(/\{[\s\S]*\}/.exec(d?.choices?.[0]?.message?.content || '')?.[0] || '{}'); } catch { /* dùng mặc định bên dưới */ }
   const noiDau = String(y.noiDau || '').slice(0, 480);
   ghi(`Nỗi đau: ${noiDau.replace(/\n/g, ' · ') || '(AI không rút được, dựng theo video mẫu)'}`);
@@ -231,7 +240,7 @@ const HE_BAO_CAO = 'Bạn là trưởng phòng nghiên cứu thị trường, vi
   + '## Đề xuất hành động (đánh số theo ưu tiên, mỗi đề xuất ghi việc cụ thể làm trong 7 ngày), ## Rủi ro cần theo dõi.' + LUAT_TRICH;
 
 /** Báo cáo như trang Nghiên cứu: bình luận 2 video top (TikTok/YouTube) + bảng nguồn đánh số → AI viết markdown. Số [n] trùng thứ tự ds. */
-export async function baoCao(lich, khoa, ds, ghi = () => {}) {
+export async function baoCao(lich, khoa, ds, ghi: Log = () => {}) {
   const binhLuan = [];
   for (const b of ds.filter((x) => x.nen === 'tiktok' || x.nen === 'youtube').slice(0, 4)) {
     if (binhLuan.length >= 20) break;

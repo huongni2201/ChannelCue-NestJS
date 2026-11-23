@@ -2,9 +2,10 @@
   "name": "channelcue-video",
   "version": "1.0.0",
   "description": "ChannelCue video editing and rendering",
-  "main": "index.js",
+  "main": "dist/may-chu.mjs",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "build": "tsc -p tsconfig.server.json && tsc -p tsconfig.browser.json",
+    "start": "node --env-file-if-exists=.env --enable-source-maps dist/may-chu.mjs"
   },
   "keywords": [],
   "author": "",
@@ -20,5 +21,8 @@
   },
   "engines": {
     "node": ">=26 <27"
+  },
+  "devDependencies": {
+    "typescript": "~5.9.3"
   }
 }

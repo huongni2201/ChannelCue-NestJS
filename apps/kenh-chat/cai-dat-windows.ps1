@@ -45,7 +45,7 @@ if (-not (Test-Path $Cf)) {
 Write-Host "• Tải Kênh Chat…"
 # Dừng bản đang chạy trước khi chép đè.
 Get-CimInstance Win32_Process -Filter "Name='node.exe'" -ErrorAction SilentlyContinue |
-  Where-Object { $_.CommandLine -like "*kenh-chat*server.mjs*" } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
+  Where-Object { $_.ExecutablePath -eq $Node -and $_.CommandLine -match 'server\.mjs(?:["\s]|$)' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
 $TamKc = Join-Path $env:TEMP "kenh-chat-tai"
 if (Test-Path $TamKc) { Remove-Item $TamKc -Recurse -Force }
 New-Item -ItemType Directory -Force -Path $TamKc | Out-Null
@@ -58,19 +58,40 @@ if ($Nguon) {
 } else {
   $SourceDir = Join-Path $TamKc "kenh-chat"
   New-Item -ItemType Directory -Force -Path $SourceDir | Out-Null
-  foreach ($Mask in "*.mjs", "*.html", "*.js", "package*.json") {
+  foreach ($Mask in "*.mts", "*.ts", "*.html", "tsconfig*.json", "package*.json") {
     Copy-Item (Join-Path $PSScriptRoot $Mask) $SourceDir -Force
   }
 }
-if (-not (Test-Path (Join-Path $SourceDir "postgres.mjs"))) { throw "Cần bộ mã ChannelCue dùng PostgreSQL." }
-foreach ($Mask in "*.mjs", "*.html", "*.js", "package*.json") {
+$Npm = Join-Path $NodeDir "npm.cmd"
+$env:Path = "$NodeDir;$env:Path"
+if (Test-Path (Join-Path $SourceDir "postgres.mts")) {
+  Push-Location $SourceDir
+  try {
+    & $Npm ci --silent
+    if ($LASTEXITCODE) { throw "Không thể cài thư viện để build Kênh Chat." }
+    & $Npm run build
+    if ($LASTEXITCODE) { throw "Build Kênh Chat thất bại." }
+  } finally { Pop-Location }
+  $Dist = Join-Path $ThuMuc "dist"
+  New-Item -ItemType Directory -Force -Path $Dist | Out-Null
+  Copy-Item (Join-Path $SourceDir "dist/*") $Dist -Recurse -Force
+  $Chay = "dist/server.mjs"
+} else {
+  if (-not (Test-Path (Join-Path $SourceDir "postgres.mjs"))) { throw "Cần bộ mã ChannelCue dùng PostgreSQL." }
+  foreach ($Mask in "*.mjs", "web-widget.js") {
+    Copy-Item (Join-Path $SourceDir $Mask) $ThuMuc -Force
+  }
+  $Chay = "server.mjs"
+}
+foreach ($Mask in "*.html", "package*.json") {
   Copy-Item (Join-Path $SourceDir $Mask) $ThuMuc -Force
 }
 Remove-Item $TamKc -Recurse -Force
 Push-Location $ThuMuc
-$env:Path = "$NodeDir;$env:Path"
-& (Join-Path $NodeDir "npm.cmd") install --omit=dev --silent | Out-Null
-Pop-Location
+try {
+  & $Npm install --omit=dev --silent | Out-Null
+  if ($LASTEXITCODE) { throw "Không thể cài thư viện Kênh Chat." }
+} finally { Pop-Location }
 
 $Moi = -not (Test-Path (Join-Path $Data "cau-hinh.json"))
 $Mk = ""
@@ -87,7 +108,7 @@ set REVIDAPI_KEY=$Khoa
 $(if ($Mk) { "set MAT_KHAU=$Mk" })
 cd /d "$ThuMuc"
 :lap
-"$Node" --env-file-if-exists=.env server.mjs >> "$Data\chay.log" 2>&1
+"$Node" --env-file-if-exists=.env "$ThuMuc/$Chay" >> "$Data\chay.log" 2>&1
 timeout /t 5 /nobreak >nul
 goto lap
 "@ | Set-Content -Path $Cmd -Encoding ASCII

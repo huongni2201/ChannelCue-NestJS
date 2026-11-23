@@ -1,17 +1,31 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createInterface } from 'node:readline';
-import pg from 'pg';
+import pg, { type Pool, type PoolClient } from 'pg';
 
 // The existing schedulers mutate a shared in-memory model. One session owns it.
-let writer;
-let pool;
-let committed = new Map();
-function snapshot(db) {
-  const rows = new Map();
+let writer: PoolClient;
+let pool: Pool;
+type State = Record<string, unknown>;
+
+interface StateRow {
+  section: string;
+  slot: number;
+  payload: unknown;
+}
+
+interface RunFilters {
+  limit?: number;
+  accountId?: string;
+  ok?: boolean;
+}
+
+let committed = new Map<string, string>();
+function snapshot(db: State) {
+  const rows = new Map<string, string>();
   for (const [section, value] of Object.entries(db)) {
     if (value === undefined) continue;
-    function add(slot, payload) {
+    function add(slot: number, payload: unknown) {
       rows.set(JSON.stringify([section, slot]), JSON.stringify(payload));
     }
     if (Array.isArray(value)) {
@@ -24,8 +38,8 @@ function snapshot(db) {
   return rows;
 }
 
-async function writeChanges(rows) {
-  let batch = [];
+async function writeChanges(rows: Map<string, string>) {
+  let batch: { section: string; slot: number; encoded: string }[] = [];
   let bytes = 0;
   async function upsertBatch() {
     await writer.query(`
@@ -49,7 +63,7 @@ async function writeChanges(rows) {
   }
 }
 
-export async function persist(db) {
+export async function persist(db: State) {
   const next = snapshot(db);
   await writer.query('BEGIN');
   try {
@@ -62,7 +76,7 @@ export async function persist(db) {
   }
 }
 
-export async function openStore(dir, initial) {
+export async function openStore(dir: string, initial: State) {
   if (!process.env.DATABASE_URL) throw new Error('Thiếu DATABASE_URL cho PostgreSQL.');
   pool = new pg.Pool({ connectionString: process.env.DATABASE_URL, max: 5 });
   writer = await pool.connect();
@@ -76,12 +90,16 @@ export async function openStore(dir, initial) {
       CREATE TABLE IF NOT EXISTS cc_runs(seq bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, payload jsonb NOT NULL);
       CREATE INDEX IF NOT EXISTS cc_runs_account ON cc_runs((payload->>'accountId'),seq DESC)
     `);
-    const { rows } = await writer.query('SELECT section,slot,payload FROM cc_state ORDER BY section,slot');
-    let state = Object.create(null);
+    const { rows } = await writer.query<StateRow>('SELECT section,slot,payload FROM cc_state ORDER BY section,slot');
+    let state: State = Object.create(null);
     if (rows.length) {
       for (const { section, slot, payload } of rows) {
-        if (slot === -1) state[section] = payload.array ? [] : payload.value;
-        else state[section][slot] = payload;
+        if (slot === -1) {
+          const header = payload as { array?: boolean; value?: unknown };
+          state[section] = header.array ? [] : header.value;
+        } else {
+          (state[section] as unknown[])[slot] = payload;
+        }
       }
     } else {
       const legacy = path.join(dir, 'db.json');
@@ -110,13 +128,13 @@ export async function closeStore() {
   if (pool) await pool.end();
 }
 
-export async function appendRun(record) {
+export async function appendRun(record: object) {
   await pool.query('INSERT INTO cc_runs(payload) VALUES($1)', [JSON.stringify(record)]);
 }
 
-export async function tailRuns({ limit = 50, accountId, ok } = {}) {
+export async function tailRuns({ limit = 50, accountId, ok }: RunFilters = {}) {
   const count = Number.isFinite(limit) ? Math.max(0, Math.trunc(limit)) : 50;
-  const params = [count];
+  const params: (number | string)[] = [count];
   const clauses = [];
   if (accountId) { params.push(accountId); clauses.push("payload->>'accountId' = $2"); }
   if (ok !== undefined) { params.push(String(ok)); clauses.push("payload->>'ok' = $" + params.length); }

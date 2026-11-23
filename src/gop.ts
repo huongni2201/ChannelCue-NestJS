@@ -3,9 +3,10 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { pathToFileURL } from "node:url";
+import { ROOT } from "./store.js";
 
-const APPS = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "apps");
+const APPS = path.join(ROOT, "apps");
 process.env.REVID_GOP = "1";
 // Đường hầm webhook của Kênh Chat phải trỏ vào cổng chung.
 process.env.CONG = String(process.env.PORT || 8788);
@@ -17,7 +18,7 @@ if (!process.env.KENH_BANG_DIR) { const b = path.join(os.homedir(), ".revidapi",
 const APP = {};
 async function nap(ten, tep) {
   if (APP[ten] !== undefined) return APP[ten];
-  try { APP[ten] = (await import(path.join(APPS, ten, tep))).server; }
+  try { APP[ten] = (await import(pathToFileURL(path.join(APPS, ten, "dist", tep)).href)).server; }
   catch (e) { console.error(`[gop] không nạp được ${ten}:`, e.message); APP[ten] = null; }
   return APP[ten];
 }

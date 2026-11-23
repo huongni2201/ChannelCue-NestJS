@@ -1,16 +1,14 @@
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { openStore, persist } from "./postgres.js";
 import { nowIso, id } from "./util.js";
 
-const HERE = path.dirname(fileURLToPath(import.meta.url));
-export const ROOT = path.resolve(HERE, "..");
+export const ROOT = path.resolve(import.meta.dirname, "../..");
 // Cho phép test chạy trên thư mục dữ liệu tạm (REVID_DATA_DIR) để không bao giờ
 // ghi vào data/db.json thật. Không đặt biến này thì hành vi y như cũ.
 export const DATA_DIR = process.env.REVID_DATA_DIR
   ? path.resolve(process.env.REVID_DATA_DIR)
   : path.join(ROOT, "data");
-import { openStore, persist } from "./postgres.js";
 
 const EMPTY = () => ({
   version: 1,

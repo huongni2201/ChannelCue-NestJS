@@ -18,6 +18,20 @@
  *  - Có thể truyền `rng` để test tất định (100% tái lập).
  */
 
+type Token =
+  | { t: "lit"; v: string }
+  | { t: "var"; name: string; fallback: string | null }
+  | { t: "choice"; raw: string }
+  | { t: "block"; kind: string; name: string; body: Token[] };
+
+type Context = Record<string, unknown>;
+type Random = () => number;
+
+interface RenderOptions {
+  rng?: Random;
+  maxLength?: number;
+}
+
 const MAX_DEPTH = 8;
 
 /** Bộ sinh số ngẫu nhiên tất định — dùng cho test. */
@@ -34,7 +48,7 @@ export function seededRng(seed = 1) {
   };
 }
 
-const pick = (arr, rng) => arr[Math.floor(rng() * arr.length) % arr.length];
+const pick = <T>(arr: T[], rng: Random) => arr[Math.floor(rng() * arr.length) % arr.length];
 
 /* ------------------------------- tokenize -------------------------------- */
 
@@ -42,8 +56,8 @@ const pick = (arr, rng) => arr[Math.floor(rng() * arr.length) % arr.length];
  * Tách chuỗi thành token: literal | choice | var | block.
  * Trả về mảng token phẳng; block được gom bằng ngăn xếp.
  */
-function tokenize(src) {
-  const root = [];
+function tokenize(src: string): Token[] {
+  const root: Token[] = [];
   const stack = [{ body: root }];
   let buf = "";
 
@@ -93,7 +107,7 @@ function tokenize(src) {
       const m = /^\{#(if|ifnot)\s+([A-Za-z_$][\w$]*)\}/.exec(src.slice(i));
       if (m) {
         flush();
-        const node = { t: "block", kind: m[1], name: m[2], body: [] };
+        const node: Extract<Token, { t: "block" }> = { t: "block", kind: m[1], name: m[2], body: [] };
         cur().push(node);
         stack.push(node);
         i += m[0].length - 1;
@@ -142,7 +156,7 @@ function tokenize(src) {
 }
 
 /** Tách phần thân của choice thành các phương án ở mức ngoài cùng. */
-function splitChoices(raw) {
+function splitChoices(raw: string) {
   const out = [];
   let depth = 0;
   let buf = "";
@@ -168,13 +182,13 @@ function splitChoices(raw) {
 
 /* -------------------------------- render --------------------------------- */
 
-function valueOf(ctx, name) {
+function valueOf(ctx: Context, name: string) {
   const v = ctx?.[name];
   if (v === undefined || v === null) return "";
   return String(v).trim();
 }
 
-function renderNodes(nodes, ctx, rng, depth) {
+function renderNodes(nodes: Token[], ctx: Context, rng: Random, depth: number) {
   if (depth > MAX_DEPTH) return "";
   let out = "";
   for (const n of nodes) {
@@ -196,7 +210,7 @@ function renderNodes(nodes, ctx, rng, depth) {
   return out;
 }
 
-function renderSource(src, ctx, rng, depth) {
+function renderSource(src: string, ctx: Context, rng: Random, depth: number) {
   return renderNodes(tokenize(src), ctx, rng, depth);
 }
 
@@ -207,7 +221,7 @@ function renderSource(src, ctx, rng, depth) {
  * @param {object} [opts]    { rng, maxLength, fallback }
  * @returns {string}
  */
-export function render(template, ctx = {}, opts = {}) {
+export function render(template: unknown, ctx: Context = {}, opts: RenderOptions = {}) {
   const rng = typeof opts.rng === "function" ? opts.rng : Math.random;
   let out = renderSource(String(template ?? ""), ctx, rng, 0);
   out = tidy(out);
@@ -221,7 +235,7 @@ export function render(template, ctx = {}, opts = {}) {
  * Render N phương án KHÁC NHAU (dùng khi gửi nhiều lead, tránh trùng câu).
  * Nếu template không đủ biến thể để tạo đủ N câu khác nhau, trả về ít hơn.
  */
-export function renderVariants(template, ctx = {}, n = 5, opts = {}) {
+export function renderVariants(template: unknown, ctx: Context = {}, n = 5, opts: RenderOptions = {}) {
   const rng = typeof opts.rng === "function" ? opts.rng : Math.random;
   const seen = new Set();
   const out = [];
@@ -237,7 +251,7 @@ export function renderVariants(template, ctx = {}, n = 5, opts = {}) {
 }
 
 /** Chuẩn hoá khoảng trắng: gộp space, bỏ space thừa trước dấu câu. */
-export function tidy(s) {
+export function tidy(s: unknown) {
   return String(s ?? "")
     .replace(/[ \t\u00a0]+/g, " ")
     .replace(/ *\n */g, "\n")
@@ -248,7 +262,7 @@ export function tidy(s) {
 }
 
 /** Cắt theo ranh giới từ, không vượt max ký tự. */
-export function cutWords(s, max) {
+export function cutWords(s: unknown, max: number) {
   const t = String(s ?? "");
   if (t.length <= max) return t;
   const cut = t.slice(0, max + 1);
@@ -266,8 +280,8 @@ export function cutWords(s, max) {
  * Khối {#if}/{#ifnot} phụ thuộc context lúc chạy nên chỉ ước lượng theo thân
  * khối — đây là cận trên, không phải con số chính xác.
  */
-export function variantCount(template) {
-  const countSeq = (nodes) =>
+export function variantCount(template: unknown) {
+  const countSeq = (nodes: Token[]): number =>
     nodes.reduce((acc, n) => {
       if (n.t === "choice") {
         const opts = splitChoices(n.raw);
