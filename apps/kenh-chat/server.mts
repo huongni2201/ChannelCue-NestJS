@@ -376,6 +376,17 @@ function ipThat(req) {
   return String(h || ip).trim();
 }
 
+async function docTepGiaoDien(tep, res, cors = {}) {
+  try {
+    return await fs.promises.readFile(tep, "utf8");
+  } catch (e) {
+    if (!["ENOENT", "ENOTDIR"].includes(e.code)) throw e;
+    res.writeHead(503, { ...cors, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
+    res.end(JSON.stringify({ loi: "Thiếu tệp giao diện Kênh Chat." }));
+    return null;
+  }
+}
+
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, "http://x");
   // Request đi qua đường hầm Cloudflare luôn có header cf-connecting-ip; qua Caddy/nginx của
@@ -437,8 +448,10 @@ const server = http.createServer(async (req, res) => {
       if (req.method === "OPTIONS") { res.writeHead(204, cors); return res.end(); }
       if (p === "/web/widget.js") {
         const w = CH.web || MAC_DINH.web;
+        const script = await docTepGiaoDien(path.join(import.meta.dirname, "client", "web-widget.js"), res, cors);
+        if (script === null) return;
         res.writeHead(200, { ...cors, "Content-Type": "application/javascript; charset=utf-8", "Cache-Control": "max-age=300" });
-        return res.end(`window.__KC=${JSON.stringify({ ten: w.ten, mau: w.mau, chao: w.chao }).replace(/</g, "\\u003c")};\n` + fs.readFileSync(path.join(import.meta.dirname, "client", "web-widget.js"), "utf8"));
+        return res.end(`window.__KC=${JSON.stringify({ ten: w.ten, mau: w.mau, chao: w.chao }).replace(/</g, "\\u003c")};\n` + script);
       }
       const tra = (ma, j) => { res.writeHead(ma, { ...cors, "Content-Type": "application/json" }); res.end(JSON.stringify(j)); };
       const hopLe = (m) => /^[a-z0-9]{16,40}$/.test(String(m || ""));
@@ -512,16 +525,18 @@ const server = http.createServer(async (req, res) => {
       return fs.createReadStream(tep).pipe(res);
     }
     if (req.method === "GET" && p === "/quan-tri.js") {
-      const script = fs.readFileSync(path.join(import.meta.dirname, "client", "quan-tri.js"));
+      const script = await docTepGiaoDien(path.join(import.meta.dirname, "client", "quan-tri.js"), res);
+      if (script === null) return;
       res.writeHead(200, { "Content-Type": "text/javascript; charset=utf-8", "Cache-Control": "no-cache" });
       return res.end(script);
     }
     // Một cửa: có bảng quản lý thì trang gốc mở bảng; giao diện chat cũ vẫn ở /quan-tri.
   if (p === "/" && process.env.KENH_BANG_DIR) { res.writeHead(302, { Location: "/bang/" }); return res.end(); }
   if (p === "/" || p === "/index.html" || p === "/quan-tri") {
+      const trang = await docTepGiaoDien(path.join(GOC, "quan-tri.html"), res);
+      if (trang === null) return;
       res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
       const meta = metaXacThucZalo();
-      const trang = fs.readFileSync(path.join(GOC, "quan-tri.html"), "utf8");
       return res.end(meta ? trang.replace(/<head>/i, "<head>" + meta) : trang);
     }
     // Bảng quản lý mở trên CHÍNH máy chạy Kênh Chat: tự nối quyền chủ, không hỏi mật khẩu.

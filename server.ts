@@ -6,6 +6,7 @@ import type { NextFunction, Request, Response } from 'express';
 import { initializeStore, flushDb } from './src/store.js';
 import { closeStore, tailRuns } from './src/postgres.js';
 import { boot, shutdown } from './src/boot.js';
+import { napHet } from './src/gop.js';
 import { handleRequest, cors, denyForwardedRequest, dashboardHealth, dashboardState } from './src/app.js';
 
 // Use the raw request stream for media, signed webhooks and the embedded apps.
@@ -21,8 +22,10 @@ class DashboardController {
 class StatusController {
   @Get('health')
   @Header('Cache-Control', 'no-store')
-  health() {
-    return dashboardHealth();
+  async health(@Res({ passthrough: true }) response: Response) {
+    const health = await dashboardHealth();
+    if (!health.ok) response.status(503);
+    return health;
   }
 
   @Get('state')
@@ -71,6 +74,7 @@ try {
   });
   await app.listen(Number(process.env.PORT || 8788), '127.0.0.1');
   boot();
+  void napHet();
   process.once('SIGTERM', close);
   process.once('SIGINT', close);
 } catch (err) {
