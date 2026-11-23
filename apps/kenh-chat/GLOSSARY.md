@@ -59,3 +59,25 @@ và sửa giao diện cùng lúc, nên chưa làm. Bảng này giúp đọc code
 | `kenh.mts` | `channels/*.mts` (`Channel`, `ChannelRegistry`) |
 | `noi-dung.mts` | `lib/web-content.mts` |
 | `cham-diem.mts` | `score-search.mts` (lệnh: `node dist/score-search.mjs`) |
+
+## Method và khóa dịch vụ đã đổi tên (lượt 2)
+
+| Cũ | Mới |
+|---|---|
+| `hopThu.ghi/ganNhat/cuoc/tin/giao/thongKe/danhSach/don` | `inbox.recordMessage/recentMessages/getConversation/listMessages/assign/getStats/listConversations/pruneOld` |
+| hook `sauGhi`, `theTuDong`, `chonNguoi` của Inbox | `afterRecord`, `autoTags`, `pickAssignee` |
+| `erp.docHet/doc/ghiNhieu/doiTu/dem/hang/timHang/ghiTin/batChot/nhapSheet/nhapCsv/xuatCsv/quetThuMuc` | `readAll/readOne/writeMany/changesSince/countRecords/listProducts/findProducts/recordChatMessage/createPendingOrder/importSheet/importCsv/exportCsv/scanFolder` |
+| `boNao.traLoi/hoiChu/tinCuaChu/baoViec/ghiBot/guiQua` | `replyEngine.reply/askOwner/handleOwnerMessage/notifyTask/recordBotMessage/sendVia` |
+| `kho.danhSach/luu/tim/xoa` | `knowledgeBase.list/save/search/remove` |
+| `ve.moi/lay/dong` | `tickets.create/get/close` |
+| `nvAi.damBao/vong` | `aiStaff.ensureStaffRecords/runRound` |
+| bag `layCauHinh/ghiCauHinh/ghiNhatKy/bao` | `getConfig/patchConfig/logEvent/reportError` |
+| bag `hopThu/boNao/kho/nvAi/nhatKy/CONG/GOC` | `inbox/replyEngine/knowledgeBase/aiStaff/journal/PORT/APP_DIR` |
+
+## Quy ước còn lại
+
+- Tên biến cục bộ trong thân hàm đã dịch theo nghĩa; ba loại giữ nguyên: khóa dữ liệu (xem các bảng trên),
+  chuỗi hiển thị, và tên 1–2 chữ cái (`d`, `k`, `x`, `ds2`…).
+- Vài tên chuyên ngành trong `domain/stats.mts` (dữ liệu mẫu), `domain/market.mts` (nghiên cứu thị trường) và
+  `domain/erp.mts` (cột CSV) chưa dịch vì mỗi tên gắn với một cột/khóa dữ liệu tiếng Việt cụ thể.
+- Cấu trúc `{ khoaDuLieu: tenBienMoi }` trong tham số destructure là cố ý: giữ khóa JSON, đổi tên biến.
