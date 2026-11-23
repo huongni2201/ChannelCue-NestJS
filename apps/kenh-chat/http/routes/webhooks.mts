@@ -2,7 +2,7 @@ import crypto from "node:crypto";
 import type { Router } from "../router.mjs";
 import type { AppServices } from "../../bootstrap.mjs";
 
-export function registerWebhooksRoutes(router: Router, svc: AppServices) {
+export function registerWebhooksRoutes(router: Router, svc: Pick<AppServices, "config" | "reportError" | "erp" | "zaloOA" | "facebookPage" | "domainSetup">) {
   const { config, reportError, erp, zaloOA, facebookPage, domainSetup } = svc;
   router.add("*", "/.well-known/kenh-chat", "public", async (ctx) => {
     const { res } = ctx;

@@ -3,7 +3,7 @@ import { DEFAULT_CONFIG } from "../../config.mjs";
 import type { Router } from "../router.mjs";
 import type { AppServices } from "../../bootstrap.mjs";
 
-export function registerWebWidgetRoutes(router: Router, svc: AppServices) {
+export function registerWebWidgetRoutes(router: Router, svc: Pick<AppServices, "config" | "reportError" | "webChat" | "WEB_RATE" | "readUiFile" | "DIST_DIR">) {
   const { config, reportError, webChat, WEB_RATE, readUiFile, DIST_DIR } = svc;
   router.add("*", "/web/*", "public", async (ctx) => {
     const { req, res, url } = ctx;

@@ -2,7 +2,7 @@ import { publicConfig } from "../../config.mjs";
 import type { Router } from "../router.mjs";
 import type { AppServices } from "../../bootstrap.mjs";
 
-export function registerStatusRoutes(router: Router, svc: AppServices) {
+export function registerStatusRoutes(router: Router, svc: Pick<AppServices, "PORT" | "config" | "journal" | "knowledgeBase" | "inbox" | "replyEngine" | "ZALO_ACCOUNT_IDS" | "zaloAccounts" | "zaloPersonal" | "zaloOA" | "facebookPage" | "telegram" | "staffUrls" | "listPostChannels" | "tunnel" | "domainSetup">) {
   const { PORT, config, journal, knowledgeBase, inbox, replyEngine, ZALO_ACCOUNT_IDS, zaloAccounts, zaloPersonal, zaloOA, facebookPage, telegram, staffUrls, listPostChannels, tunnel, domainSetup } = svc;
   router.add("*", "/api/trang-thai", "any-session", async (ctx) => {
     const session = ctx.session!;

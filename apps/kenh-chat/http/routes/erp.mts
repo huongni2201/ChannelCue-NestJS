@@ -4,7 +4,7 @@ import { scriptSheet } from "../../lib/sheet-script.mjs";
 import type { Router } from "../router.mjs";
 import type { AppServices } from "../../bootstrap.mjs";
 
-export function registerErpRoutes(router: Router, svc: AppServices) {
+export function registerErpRoutes(router: Router, svc: Pick<AppServices, "config" | "patchConfig" | "reportError" | "erp" | "tunnel">) {
   const { config, patchConfig, reportError, erp, tunnel } = svc;
   const erpHandler = async (ctx) => {
     const { req, res, url } = ctx;

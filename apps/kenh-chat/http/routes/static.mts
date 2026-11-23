@@ -4,7 +4,7 @@ import path from "node:path";
 import type { Router } from "../router.mjs";
 import type { AppServices } from "../../bootstrap.mjs";
 
-export function registerStaticRoutes(router: Router, svc: AppServices) {
+export function registerStaticRoutes(router: Router, svc: Pick<AppServices, "APP_DIR" | "LICENSE_STATE" | "checkLicense" | "zaloVerifyMeta" | "readUiFile" | "DIST_DIR">) {
   const { APP_DIR, LICENSE_STATE, checkLicense, zaloVerifyMeta, readUiFile, DIST_DIR } = svc;
   router.add("POST", "/bang-trang", "public", async (ctx) => {
     const { req, res } = ctx;

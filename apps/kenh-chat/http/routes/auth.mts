@@ -3,7 +3,7 @@ import type { Router } from "../router.mjs";
 import type { AppServices } from "../../bootstrap.mjs";
 import { verifyPassword } from "../../lib/password.mjs";
 
-export function registerAuthRoutes(router: Router, svc: AppServices) {
+export function registerAuthRoutes(router: Router, svc: Pick<AppServices, "config" | "sessions" | "throttle" | "DASHBOARD_ORIGINS">) {
   const { config, sessions, throttle, DASHBOARD_ORIGINS } = svc;
 
   // Bảng quản lý mở trên CHÍNH máy chạy Kênh Chat: tự nối quyền chủ, không hỏi mật khẩu.

@@ -2,7 +2,7 @@ import { normalizeDomain } from "../../tunnel/custom-domain.mjs";
 import type { Router } from "../router.mjs";
 import type { AppServices } from "../../bootstrap.mjs";
 
-export function registerDomainRoutes(router: Router, svc: AppServices) {
+export function registerDomainRoutes(router: Router, svc: Pick<AppServices, "domainSetup">) {
   const { domainSetup } = svc;
   router.add("POST", "/api/ten-mien", "owner-only", async (ctx) => {
     const { tenMien } = JSON.parse((await ctx.readBody(4096)).toString() || "{}");

@@ -46,9 +46,6 @@ export async function bootstrap() {
   const wantedHost = () => process.env.HOST || (config.get().tenMien ? "127.0.0.1" : "0.0.0.0");
   const HOST = wantedHost();
 
-
-
-
   // Nhật ký nằm trong bảng nhat_ky; trước khi mở DB chỉ in ra console. Nhật ký hỏng không được làm hỏng bot.
   let journal = null;
   const logEvent = (o) => { journal?.write(o).catch(() => {}); };

@@ -5,7 +5,7 @@ import { keepIfMasked } from "../../config.mjs";
 import type { Router } from "../router.mjs";
 import type { AppServices } from "../../bootstrap.mjs";
 
-export function registerSettingsRoutes(router: Router, svc: AppServices) {
+export function registerSettingsRoutes(router: Router, svc: Pick<AppServices, "config" | "patchConfig" | "inbox" | "zaloOA" | "facebookPage" | "browserPool" | "listPostChannels">) {
   const { config, patchConfig, inbox, zaloOA, facebookPage, browserPool, listPostChannels } = svc;
   router.add("POST", "/api/kenh-dang", "owner-only", async (ctx) => {
     const m = JSON.parse((await ctx.readBody(2e4)).toString() || "{}");

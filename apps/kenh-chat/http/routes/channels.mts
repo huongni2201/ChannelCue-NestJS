@@ -1,7 +1,7 @@
 import type { Router } from "../router.mjs";
 import type { AppServices } from "../../bootstrap.mjs";
 
-export function registerChannelsRoutes(router: Router, svc: AppServices) {
+export function registerChannelsRoutes(router: Router, svc: Pick<AppServices, "zaloAccounts" | "zaloPersonal">) {
   const { zaloAccounts, zaloPersonal } = svc;
   router.add("POST", "/api/zalo/qr", "owner-only", async (ctx) => {
     const { url } = ctx;

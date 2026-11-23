@@ -5,7 +5,7 @@ import { DEPARTMENTS } from "../../domain/permissions.mjs";
 import type { Router } from "../router.mjs";
 import type { AppServices } from "../../bootstrap.mjs";
 
-export function registerStaffRoutes(router: Router, svc: AppServices) {
+export function registerStaffRoutes(router: Router, svc: Pick<AppServices, "config" | "patchConfig" | "inbox" | "sessions">) {
   const { config, patchConfig, inbox, sessions } = svc;
   router.add("POST", "/api/nhan-vien", "owner-only", async (ctx) => {
     const m = JSON.parse((await ctx.readBody(4096)).toString() || "{}");

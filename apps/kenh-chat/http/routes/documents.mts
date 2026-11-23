@@ -2,7 +2,7 @@ import { extractPdfText, extractDocxText, extractXlsxText } from "../../lib/docu
 import type { Router } from "../router.mjs";
 import type { AppServices } from "../../bootstrap.mjs";
 
-export function registerDocumentsRoutes(router: Router, svc: AppServices) {
+export function registerDocumentsRoutes(router: Router, svc: Pick<AppServices, "config" | "knowledgeBase" | "inbox" | "replyEngine">) {
   const { config, knowledgeBase, inbox, replyEngine } = svc;
   router.add("POST", "/api/tai-lieu/pdf", "owner-only", async (ctx) => {
     const { url } = ctx;

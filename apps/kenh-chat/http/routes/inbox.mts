@@ -1,7 +1,7 @@
 import type { Router } from "../router.mjs";
 import type { AppServices } from "../../bootstrap.mjs";
 
-export function registerInboxRoutes(router: Router, svc: AppServices) {
+export function registerInboxRoutes(router: Router, svc: Pick<AppServices, "config" | "knowledgeBase" | "inbox" | "channels" | "recentSends">) {
   const { config, knowledgeBase, inbox, channels, recentSends } = svc;
   router.add("*", "/api/hop-thu", "any-session", async (ctx) => {
     const { url } = ctx;
