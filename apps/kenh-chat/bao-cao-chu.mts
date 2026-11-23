@@ -28,13 +28,22 @@ export async function taoBaoCao(erp, buoi, luc = Date.now()) {
 }
 
 // Mỗi phút xem giờ máy; tới giờ thì gửi, mỗi buổi chỉ một lần một ngày. Giờ đổi bằng BAO_SANG / BAO_TOI ("07:30", "21:00", "tat").
-export function lichBaoCao({ erp, layCauHinh, guiQua, bao, fileNhac }) {
+export function lichBaoCao({ erp, layCauHinh, guiQua, bao, daNhacKho }) {
   const gio = { sang: process.env.BAO_SANG || "07:30", toi: process.env.BAO_TOI || "21:00" };
   const daGui = new Set();
-  let daNhac = new Set(), daNhacNv = new Set();
-  try { const j = JSON.parse(fs.readFileSync(fileNhac, "utf8")); daNhac = new Set(j.chu); daNhacNv = new Set(j.nv); } catch {}
-  const luuNhac = () => { try { fs.writeFileSync(fileNhac, JSON.stringify({ chu: [...daNhac].slice(-2000), nv: [...daNhacNv].slice(-2000) })); } catch {} };
+  // Bộ nhớ đệm các việc đã nhắc: nạp từ DB ở lượt đầu, ghi thêm khóa mới sau mỗi lượt.
+  const daNhac = new Set(), daNhacNv = new Set(), daLuu = { chu: new Set(), nv: new Set() };
+  let daNap = false;
+  const luuNhac = async () => {
+    for (const [loai, tap] of [["chu", daNhac], ["nv", daNhacNv]]) {
+      for (const k of tap) if (!daLuu[loai].has(k)) { await daNhacKho.them(loai, k); daLuu[loai].add(k); }
+    }
+  };
   const xem = async () => {
+    if (!daNap) {
+      for (const [loai, tap] of [["chu", daNhac], ["nv", daNhacNv]]) for (const k of await daNhacKho.tatCa(loai)) { tap.add(k); daLuu[loai].add(k); }
+      daNap = true;
+    }
     const d = new Date(), bay = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
     for (const buoi of ["sang", "toi"]) {
       const khoa = buoi + ngay();
@@ -55,7 +64,7 @@ export function lichBaoCao({ erp, layCauHinh, guiQua, bao, fileNhac }) {
       const tin = await nhacTruocHan(erp, Date.now(), daNhacNv, nvId);
       if (tin) try { await guiQua(k.kenh, k.ma, tin + "\n\nXong gõ: #xong <mã>"); } catch (e) { bao("bao-cao", "Không gửi được nhắc cho nhân viên: " + e.message); }
     }
-    luuNhac();
+    await luuNhac();
   };
   setInterval(() => xem().catch(e => bao("bao-cao", e.message)), 20e3).unref();
 }

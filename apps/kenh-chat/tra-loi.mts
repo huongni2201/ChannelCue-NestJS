@@ -17,10 +17,9 @@ const CHU_TIN_VAO_TOI_DA = 1500;   // phần dùng để tìm tài liệu
 const CHU_GUI_AI_TOI_DA = 3800;    // tin + nội dung link đã đọc
 
 export class BoNao {
-  constructor({ layCauHinh, ghiCauHinh, kho, hopThu, ghiNhatKy, fileVe }) {
-    Object.assign(this, { layCauHinh, ghiCauHinh, kho, hopThu, ghiNhatKy, fileVe });
+  constructor({ layCauHinh, ghiCauHinh, kho, hopThu, ghiNhatKy, ve }) {
+    Object.assign(this, { layCauHinh, ghiCauHinh, kho, hopThu, ghiNhatKy, ve });
     this.guiQua = null;          // (kenh, ma, chu, loai) => Promise — server.mjs gắn, để gửi tin cho chủ/khách
-    try { this.ve = JSON.parse(fs.readFileSync(fileVe, "utf8")); } catch { this.ve = { so: 1000, ds: {} }; }
     this.daThay = new Map();     // chống xử lý trùng một tin (webhook gửi lại)
     this.lanCuoi = new Map();    // chống spam: một cuộc tối đa 1 lượt / 3 giây
     this.anhGanDay = new Map();
@@ -198,25 +197,13 @@ export class BoNao {
     }
   }
 
-  luuVe() {
-    const moc = Date.now() - 3 * 86400e3;   // vé quá 3 ngày thì bỏ, giữ tối đa 200 vé
-    const ds = Object.entries(this.ve.ds).filter(([, v]) => v.luc > moc).slice(-200);
-    this.ve.ds = Object.fromEntries(ds);
-    if (!this.fileVe) return;
-    try { fs.writeFileSync(this.fileVe + ".tmp", JSON.stringify(this.ve), { mode: 0o600 }); fs.renameSync(this.fileVe + ".tmp", this.fileVe); }
-    catch (e) { this.ghiNhatKy({ kenh: "chu", loi: "Không lưu được vé: " + e.message }); }
-  }
-
   // Bot không trả lời được → gửi câu hỏi cho chủ qua Zalo/Telegram cá nhân, kèm số vé #NNNN.
   // Trả true khi đã báo được chủ.
   async hoiChu(khoa, hoi, ten, loai) {
     const ch = this.layCauHinh(), bc = ch.baoChu;
     if (!ch.chuyenChu || !bc?.kenh || !this.guiQua || loai === "nhom") return false;
     // Khách hỏi dồn nhiều câu: một vé đang mở cho cuộc này trong 10 phút thì gộp vào, không báo chủ liên tục.
-    const mo = Object.entries(this.ve.ds).find(([, v]) => v.khoa === khoa && !v.xong && Date.now() - v.luc < 600e3);
-    const so = mo ? mo[0] : String(++this.ve.so);
-    this.ve.ds[so] = mo ? { ...mo[1], hoi: mo[1].hoi + "\n" + hoi } : { khoa, hoi, ten: ten || "", luc: Date.now() };
-    this.luuVe();
+    const { so } = await this.ve.moi(khoa, hoi, ten);
     const [kenh] = khoa.split(":");
     const tenKenh = { zalo: "Zalo", zalo2: "Zalo 2", zalo3: "Zalo 3", "zalo-oa": "Zalo OA", fb: "Fanpage", telegram: "Telegram", web: "Web" }[kenh] || kenh;
     try {
@@ -251,7 +238,7 @@ export class BoNao {
     if (!laChu) return /^#/.test(chu.trim()) ? "Gõ #ds xem việc của mình, #xong <mã> khi xong." : undefined;
     const m = /^#\s?(\d{3,6})\s+([\s\S]+)$/.exec(chu.trim());
     if (!m) return /^#/.test(chu.trim()) ? "Gõ đúng dạng: #số nội dung (ví dụ: #1001 Dạ bên em có ship COD ạ)" : null;
-    const v = this.ve.ds[m[1]];
+    const v = await this.ve.lay(m[1]);
     if (!v) return `Không thấy vé #${m[1]} (vé chỉ giữ 3 ngày).`;
     const traLoi = m[2].trim();
     const [kenhKhach, ...maKhach] = v.khoa.split(":");
@@ -260,7 +247,7 @@ export class BoNao {
       await this.hopThu.ghi(kenhKhach, maKhach.join(":"), { vai: "nhan_vien", chu: traLoi, nguon: "Chủ shop" });
       // Hộp thư tự ghép hỏi–đáp cho bot học khi trả lời trong 30 phút; quá thì ghép theo vé.
       if (Date.now() - v.luc >= 30 * 60e3) await this.hopThu.ghiHoc(v.hoi, traLoi, "cho", v.khoa);
-      v.xong = true; this.luuVe();
+      await this.ve.dong(m[1]);
       return `Đã gửi cho ${v.ten || "khách"} (#${m[1]}). Câu này đã vào mục chờ duyệt để bot học.`;
     }).catch((e) => `Chưa gửi được cho khách #${m[1]}: ${e.message}`);
   }

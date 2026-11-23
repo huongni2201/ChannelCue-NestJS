@@ -2,9 +2,9 @@
 
 ## Chạy bản ChannelCue dùng PostgreSQL
 
-Để chạy cùng dashboard hoặc nhập dữ liệu từ `kho.db`, xem mục **Chuyển Kênh Chat từ SQLite sang PostgreSQL** trong [README ChannelCue](../../README.md). Lịch sử hội thoại, hỏi đáp, tài liệu và dữ liệu ERP được lưu trong schema `kenh_chat`. Tệp cấu hình và phiên kênh vẫn ở thư mục `KENH_DATA`.
+Kênh Chat chạy cùng dashboard ChannelCue (`npm start` ở thư mục gốc); các bảng được tạo tự động bằng migration.
 
-Để chạy độc lập, mở thư mục `apps/kenh-chat`, tạo `.env` với `DATABASE_URL` và `KENH_DATA` trỏ đúng thư mục dữ liệu. Chạy `npm ci`, `npm run build` rồi `npm start` bằng Node.js 26.x. Trang quản trị mặc định tại `http://localhost:8790`. Đối với cài đặt dùng dịch vụ hệ thống, sử dụng gói mã ChannelCue đã cập nhật và đặt `.env` trong thư mục làm việc của dịch vụ.
+Để chạy độc lập, trước hết chạy một lần `npm start` ở thư mục gốc (để áp dụng migration tạo bảng), rồi mở thư mục `apps/kenh-chat`, tạo `.env` với `DATABASE_URL` và `KENH_DATA` trỏ đúng thư mục dữ liệu. Chạy `npm ci`, `npm run build` rồi `npm start` bằng Node.js 26.x. Trang quản trị mặc định tại `http://localhost:8790`. Đối với cài đặt dùng dịch vụ hệ thống, sử dụng gói mã ChannelCue đã cập nhật và đặt `.env` trong thư mục làm việc của dịch vụ.
 
 ## Dùng tên miền riêng (không qua Cloudflare)
 

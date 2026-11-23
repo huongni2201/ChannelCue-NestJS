@@ -40,7 +40,7 @@ if [ -n "$TEN_MIEN" ]; then
   fi
 fi
 
-# Node.js 26 RIÊNG cho Kênh Chat (hỗ trợ nhập kho.db cũ). Không nâng Node của hệ thống — VPS
+# Node.js 26 RIÊNG cho Kênh Chat. Không nâng Node của hệ thống — VPS
 # khách có thể đang chạy ứng dụng khác cần đúng bản Node cũ.
 NODE_DIR=/opt/kenh-chat-node
 NODE="$NODE_DIR/bin/node"

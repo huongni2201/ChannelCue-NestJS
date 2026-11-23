@@ -29,7 +29,7 @@ npm run build
 npm start
 ```
 
-Mở http://127.0.0.1:8788. Backend dùng NestJS và Express, với parser riêng để phục vụ file, webhook và các ứng dụng nhúng. Các API cũ giữ nguyên URL. Trạng thái Social và lịch sử thực thi được lưu trong PostgreSQL. Kênh Chat lưu hộp thư, tài liệu và ERP trong schema PostgreSQL `kenh_chat` và Dựng video quản lý tệp trên máy.
+Mở http://127.0.0.1:8788. Backend dùng NestJS và Express, với parser riêng để phục vụ file, webhook và các ứng dụng nhúng. Các API cũ giữ nguyên URL. Trạng thái Social và lịch sử thực thi được lưu trong PostgreSQL. Kênh Chat lưu hộp thư, tài liệu, ERP, nhật ký và vé trong cùng PostgreSQL (các file SQL ở `migrations/` tự chạy khi khởi động). Cấu hình có bí mật, phiên Zalo và phiên quản trị vẫn là file trong `KENH_DATA` và Dựng video quản lý tệp trên máy.
 
 ### Chuyển dữ liệu Social từ bản cũ
 
@@ -37,14 +37,6 @@ Mở http://127.0.0.1:8788. Backend dùng NestJS và Express, với parser riên
 2. Đặt `data/db.json` và `data/runs.jsonl` ở vị trí cũ hoặc đặt `REVID_DATA_DIR` tới thư mục chứa chúng. Lần đầu kết nối database trống, app tạo bảng và nhập dữ liệu trong một transaction. Nếu có dòng lỗi, transaction sẽ rollback. Các lần sau app đọc từ PostgreSQL. Media và profile Chrome cần được sao chép cùng các thư mục gốc.
 3. Kiểm tra `/api/health`, `/api/state`, `/api/runs`, đối chiếu tài khoản và giờ hẹn. `/api/health` trả HTTP 503 nếu Kênh Chat hoặc Dựng video chưa sẵn sàng. Trường `apps` hiển thị trạng thái của từng phần. Dùng một tiến trình dashboard cho mỗi database. Khóa PostgreSQL bảo vệ các scheduler hiện vẫn dùng trạng thái trong bộ nhớ.
 4. Sao lưu PostgreSQL bằng `pg_dump` và kiểm tra bản phục hồi. Các tệp JSON ban đầu chỉ phản ánh thời điểm chuyển đổi. Khi quay lại bản cũ, cần đối soát bài đã đăng kể từ lúc chuyển để tránh lặp.
-
-### Chuyển Kênh Chat từ SQLite sang PostgreSQL
-
-1. Dừng bản Kênh Chat cũ và sao lưu toàn bộ thư mục dữ liệu, gồm cả các tệp WAL/SHM nếu có. Giải nén gói cập nhật đè vào thư mục mã nguồn ChannelCue. Dùng Node.js 26.x và cài các thư viện theo Bước 2 và chạy `npm run build` tại thư mục gốc.
-2. Trong `.env`, đặt `DATABASE_URL` như phần cài đặt và đặt `KENH_DATA` thành đường dẫn tuyệt đối tới thư mục đang chứa `kho.db`. Ví dụ trên Windows có thể dùng `C:/ChannelCue/apps/kenh-chat/data`. Database phải cho tài khoản ứng dụng tạo schema `kenh_chat`, hoặc quản trị viên tạo schema này trước và cấp quyền sở hữu cho tài khoản ứng dụng.
-3. Chạy `npm run migrate:chat` để nhập và xem số lượng bản ghi trước khi khởi động các kênh. Lệnh này yêu cầu có `kho.db` khi nhập lần đầu. Khi cài mới với thư mục dữ liệu trống, dùng thẳng `npm start`. Mở Kênh Chat cũng tự thực hiện bước nhập khi tìm thấy kho cũ. Một lần nhập thành công được ghi nhận trong cùng giao dịch. Chạy lại không chép trùng.
-4. Chạy `npm start` rồi mở `/kenh-chat/`. Kiểm tra một hội thoại, tìm tài liệu bằng tiếng Việt không dấu và mở dữ liệu ERP. Quy tắc dọn tin cũ sau 90 ngày vẫn chạy khi mở hộp thư. Chỉ chạy một backend Kênh Chat cho mỗi database để các bộ nhận tin và lịch đăng có một tiến trình phụ trách.
-5. Sao lưu PostgreSQL cùng thư mục `KENH_DATA` chứa cấu hình, tệp phiên và hồ sơ trình duyệt. Bản `kho.db` cũ chỉ phản ánh dữ liệu trước khi chuyển. Nếu cần quay lại, dừng bản mới và đối soát tin nhắn, thay đổi ERP, bài đã đăng kể từ thời điểm chuyển.
 
 ### Hàng đợi nằm trong PostgreSQL
 

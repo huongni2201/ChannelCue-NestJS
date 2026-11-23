@@ -20,7 +20,7 @@ New-Item -ItemType Directory -Force -Path $Data, (Join-Path $Goc "bin") | Out-Nu
 $TamKc = Join-Path $Goc ("kenh-chat-" + [IO.Path]::GetRandomFileName())
 New-Item -ItemType Directory -Path $TamKc | Out-Null
 
-# Node.js 26 riêng (hỗ trợ nhập kho.db cũ) — không đụng Node khách đang dùng.
+# Node.js 26 riêng — không đụng Node khách đang dùng.
 $NodeDir = Join-Path $Goc "node"
 $Node = Join-Path $NodeDir "node.exe"
 $NodeCaiDat = $NodeDir

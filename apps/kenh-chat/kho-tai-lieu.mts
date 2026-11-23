@@ -36,7 +36,7 @@ function catDoan(chu) {
 
 export function moKho(thuMucData) {
   fs.mkdirSync(thuMucData, { recursive: true });
-  return openDatabase(thuMucData, indexText);
+  return openDatabase();
 }
 
 function indexText(chu) { return tachTu(chu).join(" "); }

@@ -138,3 +138,14 @@ khóa tài khoản. Đây là lựa chọn của tôi, chưa được chủ dự
 - Việc còn dang dở trong cục JSON cũ (`db.tasks.items`) không được chuyển sang `cc_tasks`.
 - Khóa tài khoản và việc `running` hết hạn sau 15 phút, chưa có heartbeat.
 - Drain chạy tuần tự, nên một bài đăng dài (nhiều nhóm, có nghỉ 20-45 giây giữa các nơi) chặn các việc khác trong hàng đợi.
+
+## Ghi chú thực hiện đợt 2 (2026-11-24)
+
+- Quyết định của chủ dự án: bí mật (cấu hình có mật khẩu/token/khóa API, phiên Zalo, phiên quản trị) giữ ở file
+  chmod 0600 trong `KENH_DATA`; đường nhập dữ liệu cũ bị xóa hẳn; tự cập nhật từ upstream bị gỡ.
+- Migration `002-kenh-chat.sql` chuyển bảng từ schema `kenh_chat` sang schema hiện hành (giữ nguyên hàng) và thêm
+  `nhat_ky`, `ve`, `da_nhac`. `apps/kenh-chat` vẫn tự mở pool riêng (build riêng, có `pg` riêng) nhưng cùng database
+  và cùng schema; chưa dùng chung object pool với `src/db.ts`.
+- `nhat-ky.jsonl`, `ve-chu.json`, `da-nhac.json` cũ không được nhập; máy cũ mất lịch sử nhật ký, vé chưa đóng và
+  danh sách việc đã nhắc (nhắc hạn có thể gửi lại một lần).
+- Giữ nguyên khóa dữ liệu `revidapi-*` (bảng `erp`) và địa chỉ dịch vụ AI `coSo`; kịch bản cài đặt `*.sh`/`*.ps1` chưa dọn.

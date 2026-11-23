@@ -34,7 +34,7 @@ async function tai(url, { tran, hanMs = 8000, headers = {} } = {}) {
     if (!(await anToan(dich))) throw new Error("địa chỉ không hợp lệ");
     const r = await fetch(dich, {
       redirect: "manual", signal: AbortSignal.timeout(hanMs),
-      headers: { "User-Agent": "Mozilla/5.0 (KenhChat; +https://revidapi.com)", "Accept-Language": "vi,en;q=0.8", ...headers },
+      headers: { "User-Agent": "Mozilla/5.0 (ChannelCue)", "Accept-Language": "vi,en;q=0.8", ...headers },
     });
     if (r.status >= 300 && r.status < 400 && r.headers.get("location")) { dich = new URL(r.headers.get("location"), dich).href; continue; }
     if (!r.ok) throw new Error("HTTP " + r.status);

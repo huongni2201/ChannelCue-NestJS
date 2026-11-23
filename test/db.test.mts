@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
@@ -14,15 +14,15 @@ test('initDb không có URL thì báo lỗi rõ', async () => {
 
 test('runMigrations áp dụng 001 đúng một lần', withTestDb(async () => {
   const first = await runMigrations();
-  assert.deepEqual(first, ['001-hang-doi.sql']);
+  assert.deepEqual(first, readdirSync(path.resolve(import.meta.dirname, '../migrations')).filter((f) => f.endsWith('.sql')).sort());
   assert.deepEqual(await runMigrations(), []);
   const { rows } = await query('SELECT version FROM schema_migrations');
-  assert.equal(rows.length, 1);
+  assert.equal(rows.length, readdirSync(path.resolve(import.meta.dirname, '../migrations')).filter((f) => f.endsWith('.sql')).length);
 }, { migrate: false }));
 
 test('hai runMigrations song song không lỗi và không áp dụng lặp', withTestDb(async () => {
   const [a, b] = await Promise.all([runMigrations(), runMigrations()]);
-  assert.equal(a.length + b.length, 1);
+  assert.equal(a.length + b.length, readdirSync(path.resolve(import.meta.dirname, '../migrations')).filter((f) => f.endsWith('.sql')).length);
 }, { migrate: false }));
 
 test('tx hoàn tác khi lỗi', withTestDb(async () => {

@@ -50,14 +50,6 @@ async function taiTrangThai(dienForm) {
   const c = TT.cauHinh, goc = TT.webhook.goc || (TT.webhook.loi ? "(" + TT.webhook.loi + ")" : "(đang mở đường HTTPS — đợi vài giây)");
   $("oaLoi").textContent = TT.loiOA || ""; $("oaLoi").hidden = !TT.loiOA;
   $("loiGoi").textContent = TT.loiGoi ? "⚠ " + TT.loiGoi : ""; $("loiGoi").hidden = !TT.loiGoi;
-  $("banMoi").hidden = !TT.banMoi && !TT.loiCapNhat;
-  if (TT.banMoi || TT.loiCapNhat) $("banMoi").innerHTML = TT.loiCapNhat ? "⚠ Cập nhật lỗi: " + esc(TT.loiCapNhat)
-    : `Có bản mới ${esc(TT.banMoi)} (đang dùng ${esc(TT.ban)}): bot đọc ảnh, đọc link, gửi ảnh sản phẩm. <button id="nutCapNhat">Cập nhật</button>`;
-  if ($("nutCapNhat")) $("nutCapNhat").onclick = async (e) => {
-    e.target.disabled = true; e.target.textContent = "Đang cập nhật…";
-    try { await goi("/api/cap-nhat", {}); } catch { /* lỗi hiện ở dòng trên sau khi tải lại */ }
-    setTimeout(() => location.reload(), 6000);
-  };
   chip($("ttZalo"), TT.kenh[$("zaloTk").value] || TT.kenh.zalo); chip($("ttOA"), TT.kenh.zaloOA); chip($("ttFB"), TT.kenh.facebook); chip($("ttTG"), TT.kenh.telegram);
   $("dongKenh").innerHTML = [["Zalo", TT.kenh.zalo], ["Zalo OA", TT.kenh.zaloOA], ["Fanpage", TT.kenh.facebook], ["Telegram", TT.kenh.telegram]]
     .map(([k, v]) => `<span class="chip ${v === "đang chạy" ? "ok" : ""}" title="${esc(v)}">${k}</span>`).join("");

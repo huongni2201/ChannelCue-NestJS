@@ -10,6 +10,9 @@ import path from "node:path";
 import zlib from "node:zlib";
 import { KhoTaiLieu, moKho } from "./kho-tai-lieu.mjs";
 import { HopThu } from "./hop-thu.mjs";
+import { moNhatKy } from "./nhat-ky.mjs";
+import { moVe } from "./ve.mjs";
+import { moDaNhac } from "./da-nhac.mjs";
 import { Erp, timThuMucDrive } from "./erp.mjs";
 import { BO_PHAN, quyenCua, duocDoc, choXem, locGhi } from "./quyen.mjs";
 import { BoNao } from "./tra-loi.mjs";
@@ -29,45 +32,7 @@ const QUAN_TRI_HTTPS = process.env.CHO_QUAN_TRI_HTTPS === "1";
 fs.mkdirSync(DATA, { recursive: true, mode: 0o700 });
 
 const FILE_CH = path.join(DATA, "cau-hinh.json");
-const FILE_NK = path.join(DATA, "nhat-ky.jsonl");
 
-// Cập nhật: so phiên bản ở package.json với revidapi.com/tai-app/kenh-chat-ban.txt (6 giờ/lần).
-// Bấm "Cập nhật" thì tải gói mới, chép đè mã (không đụng data/), rồi khởi động lại.
-const { name: TEN_GOI, version: BAN } = JSON.parse(fs.readFileSync(path.join(GOC, "package.json"), "utf8"));
-// Gói RevidAPI có thể chép đè mã và thương hiệu của bản fork.
-const capNhatTuRevidAPI = TEN_GOI === "revidapi-kenh-chat";
-const capNhat = { moi: "", luc: 0, dangChay: false, loi: "" };
-const soBan = (v) => String(v).split(".").map(Number).reduce((a, x) => a * 1000 + (x || 0), 0);
-async function xemBanMoi() {
-  if (!capNhatTuRevidAPI || Date.now() - capNhat.luc < 6 * 3600e3) return;
-  capNhat.luc = Date.now();
-  try {
-    const v = (await fetch("https://revidapi.com/tai-app/kenh-chat-ban.txt", { signal: AbortSignal.timeout(8000) }).then((r) => r.ok ? r.text() : "")).trim();
-    capNhat.moi = /^\d+\.\d+\.\d+$/.test(v) && soBan(v) > soBan(BAN) ? v : "";
-  } catch { /* mất mạng: thử lại lần sau */ }
-}
-async function lamCapNhat() {
-  const tam = path.join(DATA, "_cap-nhat");
-  fs.rmSync(tam, { recursive: true, force: true }); fs.mkdirSync(tam);
-  const r = await fetch("https://revidapi.com/tai-app/kenh-chat.tgz", { signal: AbortSignal.timeout(120000) });
-  if (!r.ok) throw new Error("Không tải được gói mới (HTTP " + r.status + ")");
-  fs.writeFileSync(path.join(tam, "goi.tgz"), Buffer.from(await r.arrayBuffer()));
-  await new Promise((ok, hong) => execFile("tar", ["-xzf", "goi.tgz"], { cwd: tam }, (e) => e ? hong(new Error("Giải nén lỗi: " + e.message)) : ok()));
-  const moi = path.join(tam, "kenh-chat");
-  const pkgCu = fs.readFileSync(path.join(GOC, "package.json"), "utf8");
-  for (const ten of fs.readdirSync(moi)) {
-    if (!/\.(mjs|html|md|sh|ps1|json)$/.test(ten)) continue;
-    fs.copyFileSync(path.join(moi, ten), path.join(GOC, ten));
-  }
-  // Thêm thư viện mới thì cài lại; không đổi thì bỏ qua cho nhanh.
-  const pkgMoi = fs.readFileSync(path.join(GOC, "package.json"), "utf8");
-  if (JSON.parse(pkgMoi).dependencies && JSON.stringify(JSON.parse(pkgMoi).dependencies) !== JSON.stringify(JSON.parse(pkgCu).dependencies)) {
-    const npm = path.join(path.dirname(process.execPath), process.platform === "win32" ? "npm.cmd" : "npm");
-    await new Promise((ok, hong) => execFile(fs.existsSync(npm) ? npm : "npm", ["install", "--omit=dev", "--no-audit", "--no-fund"],
-      { cwd: GOC, shell: process.platform === "win32" }, (e) => e ? hong(new Error("Cài thư viện lỗi: " + e.message)) : ok()));
-  }
-  fs.rmSync(tam, { recursive: true, force: true });
-}
 
 const MAC_DINH = {
   bat: true,
@@ -130,27 +95,19 @@ function ghiCauHinh(them) {
 }
 const layCauHinh = () => CH;
 
-function ghiNhatKy(o) {
-  const dong = JSON.stringify({ luc: new Date().toISOString(), ...o, vao: String(o.vao || "").slice(0, 300),
-                                ra: o.ra ? String(o.ra).slice(0, 300) : undefined }) + "\n";
-  fs.appendFileSync(FILE_NK, dong, { mode: 0o600 });
-  // Giữ file gọn: quá 2 MB thì chỉ giữ nửa sau.
-  try {
-    if (fs.statSync(FILE_NK).size > 2e6) {
-      const t = fs.readFileSync(FILE_NK, "utf8");
-      fs.writeFileSync(FILE_NK, t.slice(t.indexOf("\n", t.length / 2) + 1));
-    }
-  } catch { /* nhật ký hỏng không được làm hỏng bot */ }
-}
+// Nhật ký nằm trong bảng nhat_ky; trước khi mở DB chỉ in ra console. Nhật ký hỏng không được làm hỏng bot.
+let nhatKy = null;
+const ghiNhatKy = (o) => { nhatKy?.ghi(o).catch(() => {}); };
 const bao = (kenh, loi) => { console.error(`[${kenh}] ${loi}`); ghiNhatKy({ kenh, loi }); };
 
 const db = await moKho(DATA);
+nhatKy = moNhatKy(db);
 const kho = new KhoTaiLieu(db);
 await kho.nhapThuMucCu(path.join(DATA, "tai-lieu"));
 const hopThu = new HopThu(db);
 await hopThu.don();
 setInterval(() => hopThu.don().catch(e => bao("hop-thu", e.message)), 86400e3).unref();
-const boNao = new BoNao({ layCauHinh, ghiCauHinh, kho, hopThu, ghiNhatKy, fileVe: path.join(DATA, "ve-chu.json") });
+const boNao = new BoNao({ layCauHinh, ghiCauHinh, kho, hopThu, ghiNhatKy, ve: moVe(db) });
 // Dữ liệu công ty chung với bảng quản lý: bot đọc Kho/Tài liệu, tin khách đổ về Hộp chat + CRM.
 const erp = new Erp(db, { kho, ghiNhatKy: (loai, chu) => ghiNhatKy({ kenh: "erp", vao: chu, loi: loai === "loi" ? chu : undefined }) });
 boNao.erp = erp;
@@ -201,7 +158,7 @@ boNao.guiQua = (kenh, ma, chu, loai) => {
   if (!KENH[kenh]) return Promise.reject(new Error("kênh " + kenh + " không gửi được"));
   return KENH[kenh].gui(ma, chu, loai);
 };
-lichBaoCao({ erp, layCauHinh, guiQua: boNao.guiQua, bao, fileNhac: path.join(DATA, "da-nhac.json") });
+lichBaoCao({ erp, layCauHinh, guiQua: boNao.guiQua, bao, daNhacKho: moDaNhac(db) });
 // Kênh đăng qua trình duyệt (FB cá nhân, TikTok, YouTube): ghi trạng thái đăng nhập vào cấu hình khi cookie đổi.
 const TD = trinhDuyet({ thuMuc: path.join(DATA, "trinh-duyet"), bao, khiDoi: (id, dn) => {
   const d = layCauHinh().dangBai || {};
@@ -586,19 +543,6 @@ const server = http.createServer(async (req, res) => {
     // Nhân viên chỉ mở được cuộc của mình hoặc cuộc chưa giao ai.
     const duocXem = (c) => !!c && (!nvId || !c.giao || c.giao === nvId);
 
-    if (p === "/api/cap-nhat" && req.method === "POST") {
-      if (!capNhatTuRevidAPI) return json(res, 409, { loi: "ChannelCue chưa có gói cập nhật riêng cho Kênh Chat." });
-      if (capNhat.dangChay) return json(res, 409, { loi: "Đang cập nhật." });
-      capNhat.dangChay = true; capNhat.loi = "";
-      try { await lamCapNhat(); } catch (e) { capNhat.dangChay = false; capNhat.loi = e.message; return json(res, 500, { loi: e.message }); }
-      json(res, 200, { ok: true });
-      // Mac (launchd) và VPS (systemd) tự bật lại khi tiến trình thoát; Windows chạy qua .vbs nên tự bật bản mới.
-      setTimeout(() => {
-        if (process.platform === "win32") spawn(process.execPath, [import.meta.filename], { cwd: GOC, detached: true, stdio: "ignore", env: process.env }).unref();
-        process.exit(0);
-      }, 800);
-      return;
-    }
     if (p.startsWith("/api/erp/")) {
       // Nhân viên: chỉ kéo/ghi trong quyền bộ phận (quyen.mjs). Nhập Sheet, Drive, xuất CSV chỉ chủ.
       const q = quyenCua(toi);
@@ -653,7 +597,6 @@ const server = http.createServer(async (req, res) => {
       return json(res, 404, { loi: "Không có." });
     }
     if (p === "/api/trang-thai") {
-      xemBanMoi();
       return json(res, 200, {
         cauHinh: cauHinhCongKhai(),
         kenh: { zalo: zalo.trangThai, zalo2: ZALO.zalo2.trangThai, zalo3: ZALO.zalo3.trangThai, zaloOA: zaloOA.trangThai, facebook: fanpage.trangThai, telegram: telegram.trangThai },
@@ -662,7 +605,6 @@ const server = http.createServer(async (req, res) => {
         qr: zalo.qr, qrTk: Object.fromEntries(ZALO_TK.map((k) => [k, ZALO[k].qr])), taiLieu: await kho.danhSach(), chuaDoc: await hopThu.tongChuaDoc(),
         webhook: { goc: duongHam.goc, loi: duongHam.loi || "", facebook: "/webhook/facebook", zaloOA: "/webhook/zalo-oa", woocommerce: "/webhook/woocommerce" },
         tenMien: { dangChay: viecTenMien.dangChay, ten: CH.tenMien || "", tuDat: tuDatDuoc(), cong: CONG },
-        ban: BAN, banMoi: capNhat.moi, loiCapNhat: capNhat.loi,
         toi, diaChiNhanVien: diaChiNhanVien(),
       });
     }
@@ -1018,10 +960,7 @@ const server = http.createServer(async (req, res) => {
       return res.end(csv);
     }
     if (p === "/api/thong-ke") return json(res, 200, await hopThu.thongKe(Math.min(90, Math.max(1, Number(url.searchParams.get("ngay")) || 7))));
-    if (p === "/api/nhat-ky") {
-      const t = fs.existsSync(FILE_NK) ? fs.readFileSync(FILE_NK, "utf8").trim().split("\n").slice(-100).reverse() : [];
-      return json(res, 200, t.filter(Boolean).map((d) => JSON.parse(d)));
-    }
+    if (p === "/api/nhat-ky") return json(res, 200, await nhatKy.gan(100));
     json(res, 404, { loi: "Không có đường dẫn này." });
   } catch (e) {
     json(res, 500, { loi: String(e?.message || e) });
