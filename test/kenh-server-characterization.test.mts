@@ -72,7 +72,7 @@ test('Kênh Chat server giữ hành vi route, đăng nhập, quyền và webhook
     const owner = await login(base, OWNER_PASSWORD);
     assert.equal(owner.status, 200);
     assert.match(owner.cookie, /^phien=/);
-    assert.equal((await fetch(base + '/api/trang-thai', { headers: { cookie: owner.cookie } })).status, 200);
+    { const r = await fetch(base + '/api/trang-thai', { headers: { cookie: owner.cookie } }); assert.equal(r.status, 200, await r.clone().text()); }
     const unknown = await fetch(base + '/api/khong-co', { headers: { cookie: owner.cookie } });
     assert.equal(unknown.status, 404);
     assert.deepEqual(await unknown.json(), { loi: 'Không có đường dẫn này.' });

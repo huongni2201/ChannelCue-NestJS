@@ -23,6 +23,7 @@ import { scheduleOwnerReport } from "./domain/owner-report.mjs";
 import { OpsAdvisor } from "./domain/ops-advisor.mjs";
 import { schedulePosts } from "./domain/post-scheduler.mjs";
 import { createBrowserPool, BROWSER_KINDS } from "./lib/browser.mjs";
+import { ConfigStore, DEFAULT_CONFIG, publicConfig, keepIfMasked } from "./config.mjs";
 import { ChannelRegistry } from "./channels/registry.mjs";
 import { ZaloPersonal } from "./channels/zalo-personal.mjs";
 import { ZaloOA } from "./channels/zalo-oa.mjs";
@@ -39,68 +40,17 @@ const QUAN_TRI_HTTPS = process.env.CHO_QUAN_TRI_HTTPS === "1";
 fs.mkdirSync(DATA, { recursive: true, mode: 0o700 });
 
 const FILE_CH = path.join(DATA, "cau-hinh.json");
-
-
-const MAC_DINH = {
-  bat: true,
-  coSo: "https://revidapi.com",
-  khoa: "",
-  model: "deepseek-v4-flash",
-  modelDuPhong: "kimi-k3",   // nguồn chính trễ quá hanGiay thì thử model này
-  hanGiay: 12,
-  toiDaRa: 800,   // model có suy nghĩ ăn ~300 token trước khi ra chữ
-  vaiTro: "Bạn là nhân viên tư vấn của cửa hàng. Xưng 'em', gọi khách là 'anh/chị'.",
-  gio: "",
-  ngoaiGio: "",
-  khiLoi: "",
-  hoiNhanh: [],
-  // Thẻ khách [{id, ten, mau}] và câu trả lời mẫu [{tat, chu}] — nhân viên dùng chung, chủ shop sửa.
-  the: [
-    { id: "t1", ten: "Khách mới", mau: "#1c7ed6" }, { id: "t2", ten: "Đang tư vấn", mau: "#f08c00" },
-    { id: "t3", ten: "Đã chốt đơn", mau: "#2f9e44" }, { id: "t4", ten: "Khách sỉ", mau: "#7048e8", tu: "giá sỉ, lấy sỉ, mua sỉ, mua buôn, bán buôn, giá buôn, đại lý, số lượng lớn" },
-    { id: "t5", ten: "Khiếu nại", mau: "#e03131", tu: "khiếu nại, hoàn tiền, trả hàng, hàng lỗi, bị hỏng, lừa đảo" },
-  ],
-  mau: [
-    { tat: "chao", chu: "Dạ em chào anh/chị, em có thể hỗ trợ gì cho mình ạ?" },
-    { tat: "sdt", chu: "Anh/chị cho em xin số điện thoại và địa chỉ nhận hàng để em lên đơn ạ." },
-    { tat: "camon", chu: "Dạ em cảm ơn anh/chị đã ủng hộ shop ạ!" },
-  ],
-  // Câu bot không trả lời được → hỏi chủ qua Zalo/Telegram cá nhân (baoChu), chủ gõ "#số nội dung" để trả khách.
-  chuyenChu: false,
-  cauCho: "",
-  botImKhiGiao: false,
-  boQua: [],
-  zalo: { traLoiNhom: false, tenGoi: "" },
-  zaloOA: {},
-  facebook: { maXacMinh: crypto.randomBytes(12).toString("hex"), trang: [] },
-  telegram: { token: "", traLoiNhom: false, tenGoi: "" },
-  web: { ten: "Tư vấn", mau: "#2f9e44", chao: "Dạ em chào anh/chị, em có thể giúp gì ạ?" },
-  matKhau: "",
-};
-
-let CH = { ...MAC_DINH, ...(fs.existsSync(FILE_CH) ? JSON.parse(fs.readFileSync(FILE_CH, "utf8")) : {}) };
-if (process.env.REVIDAPI_KEY && !CH.khoa) CH.khoa = process.env.REVIDAPI_KEY;
-if (process.env.MAT_KHAU) CH.matKhau = process.env.MAT_KHAU;
-if (!CH.matKhau) CH.matKhau = crypto.randomBytes(9).toString("base64url");
-if (!CH.woocommerce?.biMat) CH.woocommerce = { biMat: crypto.randomBytes(18).toString("base64url") };
-if (!CH.sheetBiMat) CH.sheetBiMat = crypto.randomBytes(18).toString("base64url");
-if (!CH.maChu) CH.maChu = "CHU-" + crypto.randomBytes(4).toString("hex").toUpperCase().slice(0, 6);
-// Bản cũ đặt tên miền bằng WEBHOOK_GOC trong service — chuyển vào cấu hình để trang quản trị sửa được.
-if (CH.tenMien === undefined) CH.tenMien = /^https:\/\/([^/]+)/.exec(process.env.WEBHOOK_GOC || "")?.[1] || "";
-ghiCauHinh({});
+const config = new ConfigStore(FILE_CH, process.env);
+const layCauHinh = () => config.get();
+const ghiCauHinh = (them) => config.patch(them);
 // Máy tính cá nhân: chỉ nghe 127.0.0.1 — trang quản trị không ai ngoài máy này mở được.
 // VPS dùng tên miền riêng: cũng chỉ 127.0.0.1, từ ngoài vào phải qua HTTPS của tên miền.
 // VPS dùng đường hầm: 0.0.0.0 để chủ VPS mở từ xa (có mật khẩu).
-const hostCan = () => process.env.HOST || (CH.tenMien ? "127.0.0.1" : "0.0.0.0");
+const hostCan = () => process.env.HOST || (config.get().tenMien ? "127.0.0.1" : "0.0.0.0");
 const HOST = hostCan();
 
-function ghiCauHinh(them) {
-  CH = { ...CH, ...them };
-  const tam = FILE_CH + ".tmp";
-  fs.writeFileSync(tam, JSON.stringify(CH, null, 2), { mode: 0o600 });
-  fs.renameSync(tam, FILE_CH);
-}
-const layCauHinh = () => CH;
+
+
 
 // Nhật ký nằm trong bảng nhat_ky; trước khi mở DB chỉ in ra console. Nhật ký hỏng không được làm hỏng bot.
 let nhatKy = null;
@@ -122,8 +72,8 @@ hopThu.sauGhi = async (kenh, ma, o) => await erp.ghiTin(kenh, ma, o);
 // Thư mục Google Drive trên máy: quét 5 phút một lần, tệp mới/sửa vào Tài liệu nội bộ.
 // Google Sheet đã nhập: kéo lại cùng vòng 5 phút, sửa trên Sheet thì app tự theo.
 setInterval(async () => {
-  if (CH.driveThuMuc) try { await erp.quetThuMuc(CH.driveThuMuc); } catch { /* ổ Drive chưa mở */ }
-  for (const sh of CH.sheets || []) erp.nhapSheet(sh.link, sh.loai).then(() => { sh.loi = ""; }, (e) => { sh.loi = e.message; });
+  if (config.get().driveThuMuc) try { await erp.quetThuMuc(config.get().driveThuMuc); } catch { /* ổ Drive chưa mở */ }
+  for (const sh of config.get().sheets || []) erp.nhapSheet(sh.link, sh.loai).then(() => { sh.loi = ""; }, (e) => { sh.loi = e.message; });
 }, 5 * 60e3).unref();
 // Nhân viên AI nhận việc được giao ở trang Công việc, quét 15 giây một lần.
 const nvAi = new AiStaff({ erp, layCauHinh, ghiNhatKy, bao: (...a) => bao(...a) });
@@ -140,10 +90,10 @@ const NGUON_BANG = new Set((process.env.KENH_BANG || "http://localhost:3011,http
 // chỉ khoá khi cổng trả 401/403 hai lượt liền, mạng lỗi thì vẫn cho dùng tiếp.
 const BAN_QUYEN = { hong: 0, luc: 0 };
 async function kiemBanQuyen() {
-  if (!CH.khoa) return;
+  if (!config.get().khoa) return;
   BAN_QUYEN.luc = Date.now();
   try {
-    const r = await fetch("https://revidapi.com/v1/account", { headers: { Authorization: "Bearer " + CH.khoa }, signal: AbortSignal.timeout(15e3) });
+    const r = await fetch("https://revidapi.com/v1/account", { headers: { Authorization: "Bearer " + config.get().khoa }, signal: AbortSignal.timeout(15e3) });
     BAN_QUYEN.hong = r.status === 401 || r.status === 403 ? BAN_QUYEN.hong + 1 : r.ok ? 0 : BAN_QUYEN.hong;
   } catch { /* mất mạng: giữ nguyên */ }
 }
@@ -175,11 +125,11 @@ const NHIP_WEB = new Map();   // ip → số tin trong phút này
 // Từ khoá so không dấu, không phân biệt hoa thường: "si" khớp "sỉ", "SỈ".
 hopThu.theTuDong = (chu) => {
   const c = " " + foldText(chu).replace(/[^a-z0-9]+/g, " ") + " ";
-  return (CH.the || []).filter((t) => (t.tu || "").split(",").map((x) => foldText(x).replace(/[^a-z0-9]+/g, " ").trim()).filter(Boolean)
+  return (config.get().the || []).filter((t) => (t.tu || "").split(",").map((x) => foldText(x).replace(/[^a-z0-9]+/g, " ").trim()).filter(Boolean)
     .some((x) => c.includes(" " + x + " "))).map((t) => t.id);
 };
 hopThu.chonNguoi = (tai) => {
-  const ds = CH.chiaTuDong ? (CH.nhanVien || []) : [];
+  const ds = config.get().chiaTuDong ? (config.get().nhanVien || []) : [];
   return ds.length ? ds.reduce((a, b) => ((tai[b.id] || 0) < (tai[a.id] || 0) ? b : a)).id : null;
 };
 channels.startAll();
@@ -210,14 +160,14 @@ function daDangNhap(req) {
   const ph = m && PHIEN.get(m[1]);
   if (!ph) return null;
   if (ph.vai === "chu") return ph;
-  const nv = (CH.nhanVien || []).find((x) => x.id === ph.id);
+  const nv = (config.get().nhanVien || []).find((x) => x.id === ph.id);
   if (!nv) { PHIEN.delete(m[1]); return null; }
   return { vai: "nv", id: nv.id, ten: nv.ten, boPhan: nv.boPhan || "" };
 }
 // Địa chỉ nhân viên mở được trang Hộp thư: mạng nội bộ (khi bot nghe 0.0.0.0) và tên miền riêng.
 function diaChiNhanVien() {
   const ds = [];
-  if (CH.tenMien && QUAN_TRI_HTTPS) ds.push(`https://${CH.tenMien}`);
+  if (config.get().tenMien && QUAN_TRI_HTTPS) ds.push(`https://${config.get().tenMien}`);
   if (HOST === "0.0.0.0") for (const ip of Object.values(os.networkInterfaces()).flat())
     if (ip && ip.family === "IPv4" && !ip.internal) ds.push(`http://${ip.address}:${CONG}`);
   return ds;
@@ -235,33 +185,19 @@ function dsKenhDang() {
     ...(c.dangBai?.trinhDuyet || []).map((t) => ({ ma: "td:" + t.id, ten: t.ten, loai: t.loai, dn: !!t.dn })),
   ].map((k) => ({ ...k, prompt: pr[k.ma] || "" }));
 }
-function che(s) { return s ? "••••" + String(s).slice(-4) : ""; }
-function cauHinhCongKhai() {
-  return {
-    ...CH, matKhau: undefined, khoa: che(CH.khoa), nhanVien: (CH.nhanVien || []).map(({ id, ten, boPhan }) => ({ id, ten, boPhan })),
-    zaloOA: { ...CH.zaloOA, secretKey: che(CH.zaloOA?.secretKey), oaSecretKey: che(CH.zaloOA?.oaSecretKey), accessToken: che(CH.zaloOA?.accessToken), refreshToken: che(CH.zaloOA?.refreshToken) },
-    facebook: { ...CH.facebook, appSecret: che(CH.facebook?.appSecret), trang: (CH.facebook?.trang || []).map((t) => ({ ...t, token: che(t.token) })) },
-    telegram: { ...CH.telegram, token: che(CH.telegram?.token) },
-    dangBai: undefined,   // token kênh đăng chỉ đi qua /api/kenh-dang (đã bỏ bí mật)
-    web: { ...MAC_DINH.web, ...CH.web },
-  };
-}
-// Ô nào khách để nguyên "••••xxxx" thì giữ giá trị cũ.
-const giu = (moi, cu) => (typeof moi === "string" && moi.startsWith("••••") ? cu : moi);
-
 // Xác thực domain của Zalo: Zalo không nhận webhook ở domain chưa xác thực. Khách dán
 // thẻ meta (hoặc chỉ mã) / tệp HTML Zalo đưa; ta trả lại đúng chỗ Zalo sẽ đọc.
 function metaXacThucZalo() {
-  const s = String(CH.zaloOA?.xacThucNoiDung || "").trim();
+  const s = String(config.get().zaloOA?.xacThucNoiDung || "").trim();
   if (/^[A-Za-z0-9_-]{8,200}$/.test(s)) return `<meta name="zalo-platform-site-verification" content="${s}" />`;
   const m = /<meta\s+[^<>]*zalo-platform-site-verification[^<>]*>/i.exec(s);
   const ma = m && /content\s*=\s*["']([A-Za-z0-9_-]{8,200})["']/i.exec(m[0]);
   return ma ? `<meta name="zalo-platform-site-verification" content="${ma[1]}" />` : "";
 }
 function tepXacThucZalo(p) {
-  const ten = String(CH.zaloOA?.xacThucTen || "").trim().replace(/^\/+/, "");
+  const ten = String(config.get().zaloOA?.xacThucTen || "").trim().replace(/^\/+/, "");
   if (!ten || !/^[A-Za-z0-9_.-]{1,100}\.html?$/.test(ten) || p !== "/" + ten) return null;
-  const s = String(CH.zaloOA?.xacThucNoiDung || "").trim();
+  const s = String(config.get().zaloOA?.xacThucNoiDung || "").trim();
   return s.includes("<") ? s : `<!doctype html><html><head>${metaXacThucZalo()}</head><body></body></html>`;
 }
 
@@ -318,7 +254,7 @@ const server = http.createServer(async (req, res) => {
     // Secret = mã ở trang quản trị. Woo ký HMAC-SHA256 base64 vào X-WC-Webhook-Signature.
     if (p === "/webhook/woocommerce" && req.method === "POST") {
       const than = await docThan(req);
-      const ky = crypto.createHmac("sha256", CH.woocommerce.biMat).update(than).digest("base64");
+      const ky = crypto.createHmac("sha256", config.get().woocommerce.biMat).update(than).digest("base64");
       const gui = String(req.headers["x-wc-webhook-signature"] || "");
       if (!/^\{/.test(than.toString().trim())) { res.writeHead(200); return res.end("ok"); }   // Woo "ping" lúc tạo webhook (form, không ký JSON)
       if (gui.length !== ky.length || !crypto.timingSafeEqual(Buffer.from(gui), Buffer.from(ky))) { res.writeHead(403); return res.end("sai chu ky"); }
@@ -329,7 +265,7 @@ const server = http.createServer(async (req, res) => {
     if (p === "/webhook/google-sheet" && req.method === "POST") {
       try {
         const { ma, loai, khoa, csv } = JSON.parse((await docThan(req, 2e7)).toString() || "{}");
-        const a = Buffer.from(String(ma || "")), b = Buffer.from(CH.sheetBiMat);
+        const a = Buffer.from(String(ma || "")), b = Buffer.from(config.get().sheetBiMat);
         if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return json(res, 403, { loi: "sai mã" });
         if (!/^[A-Za-z0-9_-]{20,}#\d+$/.test(String(khoa || ""))) return json(res, 400, { loi: "thiếu khoá Sheet" });
         return json(res, 200, { so: await erp.nhapCsv(String(csv || ""), loai, khoa) });
@@ -346,7 +282,7 @@ const server = http.createServer(async (req, res) => {
       const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "Content-Type" };
       if (req.method === "OPTIONS") { res.writeHead(204, cors); return res.end(); }
       if (p === "/web/widget.js") {
-        const w = CH.web || MAC_DINH.web;
+        const w = config.get().web || DEFAULT_CONFIG.web;
         const script = await docTepGiaoDien(path.join(import.meta.dirname, "client", "web-widget.js"), res, cors);
         if (script === null) return;
         res.writeHead(200, { ...cors, "Content-Type": "application/javascript; charset=utf-8", "Cache-Control": "max-age=300" });
@@ -438,7 +374,7 @@ const server = http.createServer(async (req, res) => {
       const meta = metaXacThucZalo();
       return res.end(meta ? trang.replace(/<head>/i, "<head>" + meta) : trang);
     }
-    // Bảng quản lý mở trên CHÍNH máy chạy Kênh Chat: tự nối quyền chủ, không hỏi mật khẩu.
+    // Bảng quản lý mở trên config.get()ÍNH máy chạy Kênh Chat: tự nối quyền chủ, không hỏi mật khẩu.
     // Chỉ nhận khi socket là máy này, không qua đường hầm/proxy và trang gọi nằm trong KENH_BANG —
     // trang web lạ trên máy này không có Origin hợp lệ, máy khác trong mạng phải đăng nhập.
     if (p === "/api/tu-noi" && req.method === "POST") {
@@ -452,9 +388,9 @@ const server = http.createServer(async (req, res) => {
       const ip = ipThat(req);
       if ((SAI.get(ip) || 0) >= 10) return json(res, 429, { loi: "Sai quá nhiều lần, chờ 15 phút." });
       const { matKhau } = JSON.parse((await docThan(req, 4096)).toString() || "{}");
-      const a = Buffer.from(String(matKhau || "")), b = Buffer.from(CH.matKhau);
+      const a = Buffer.from(String(matKhau || "")), b = Buffer.from(config.get().matKhau);
       const laChu = a.length === b.length && crypto.timingSafeEqual(a, b);
-      const nv = laChu ? null : (CH.nhanVien || []).find((x) => verifyPassword(matKhau, x.mk));
+      const nv = laChu ? null : (config.get().nhanVien || []).find((x) => verifyPassword(matKhau, x.mk));
       if (!laChu && !nv) {
         SAI.set(ip, (SAI.get(ip) || 0) + 1);
         setTimeout(() => SAI.delete(ip), 15 * 60e3).unref();
@@ -479,7 +415,7 @@ const server = http.createServer(async (req, res) => {
     const nvId = toi.vai === "nv" ? toi.id : null;
     if (nvId && !(p === "/api/trang-thai" || p.startsWith("/api/hop-thu") || /^\/api\/erp\/(doi|ghi|dem|toi)$/.test(p))) return json(res, 403, { loi: "Tài khoản nhân viên chỉ dùng Hộp thư." });
     if (nvId && p === "/api/trang-thai") {
-      return json(res, 200, { toi, chuaDoc: await hopThu.totalUnread(nvId), nhanVien: (CH.nhanVien || []).map(({ id, ten }) => ({ id, ten })), the: CH.the, mau: CH.mau,
+      return json(res, 200, { toi, chuaDoc: await hopThu.totalUnread(nvId), nhanVien: (config.get().nhanVien || []).map(({ id, ten }) => ({ id, ten })), the: config.get().the, mau: config.get().mau,
         kenh: { zalo: zalo.status, zalo2: ZALO.zalo2.status, zalo3: ZALO.zalo3.status, zaloOA: zaloOA.status, facebook: fanpage.status, telegram: telegram.status } });
     }
     // Nhân viên chỉ mở được cuộc của mình hoặc cuộc chưa giao ai.
@@ -496,7 +432,7 @@ const server = http.createServer(async (req, res) => {
       }
       if (p === "/api/erp/dem") {
         const dem = Object.fromEntries(Object.entries(await erp.dem()).filter(([k]) => { const [db, kho] = k.split("/"); return canRead(q, db, kho); }));
-        return json(res, 200, q ? { seq: await erp.seq(), dem, drive: "", driveGoiY: [] } : { seq: await erp.seq(), dem, drive: CH.driveThuMuc || "", driveGoiY: findDriveFolder() });
+        return json(res, 200, q ? { seq: await erp.seq(), dem, drive: "", driveGoiY: [] } : { seq: await erp.seq(), dem, drive: config.get().driveThuMuc || "", driveGoiY: findDriveFolder() });
       }
       if (p === "/api/erp/ghi" && req.method === "POST") {
         const { doi, may } = JSON.parse((await docThan(req, 64e6)).toString() || "{}");
@@ -518,7 +454,7 @@ const server = http.createServer(async (req, res) => {
         const { link, loai } = JSON.parse((await docThan(req, 8192)).toString() || "{}");
         try {
           const so = await erp.nhapSheet(link, loai);
-          ghiCauHinh({ sheets: [...(CH.sheets || []).filter((x) => !(x.link === link && x.loai === loai)), { link, loai }] });
+          ghiCauHinh({ sheets: [...(config.get().sheets || []).filter((x) => !(x.link === link && x.loai === loai)), { link, loai }] });
           return json(res, 200, { so, seq: await erp.seq() });
         } catch (e) { return json(res, 400, { loi: e.message }); }
       }
@@ -530,7 +466,7 @@ const server = http.createServer(async (req, res) => {
       if (p === "/api/erp/sheet-script") {
         const loai = url.searchParams.get("loai") === "lienHe" ? "lienHe" : "sanPham";
         if (!duongHam.goc) return json(res, 400, { loi: "Chưa có địa chỉ HTTPS công khai — chờ vài giây sau khi Kênh Chat khởi động rồi bấm lại." });
-        return json(res, 200, { tamThoi: !CH.tenMien, script: scriptSheet(duongHam.goc + "/webhook/google-sheet", CH.sheetBiMat, loai) });
+        return json(res, 200, { tamThoi: !config.get().tenMien, script: scriptSheet(duongHam.goc + "/webhook/google-sheet", config.get().sheetBiMat, loai) });
       }
       if (p === "/api/erp/drive" && req.method === "POST") {
         const { thuMuc } = JSON.parse((await docThan(req, 8192)).toString() || "{}");
@@ -540,13 +476,13 @@ const server = http.createServer(async (req, res) => {
     }
     if (p === "/api/trang-thai") {
       return json(res, 200, {
-        cauHinh: cauHinhCongKhai(),
+        cauHinh: publicConfig(config.get()),
         kenh: { zalo: zalo.status, zalo2: ZALO.zalo2.status, zalo3: ZALO.zalo3.status, zaloOA: zaloOA.status, facebook: fanpage.status, telegram: telegram.status },
         kenhDang: dsKenhDang(),
         loiOA: zaloOA.loi || "", loiGoi: boNao.loiGoi || "",
         qr: zalo.qr, qrTk: Object.fromEntries(ZALO_TK.map((k) => [k, ZALO[k].qr])), taiLieu: await kho.danhSach(), chuaDoc: await hopThu.totalUnread(),
         webhook: { goc: duongHam.goc, loi: duongHam.loi || "", facebook: "/webhook/facebook", zaloOA: "/webhook/zalo-oa", woocommerce: "/webhook/woocommerce" },
-        tenMien: { dangChay: viecTenMien.dangChay, ten: CH.tenMien || "", tuDat: tuDatDuoc(), cong: CONG },
+        tenMien: { dangChay: viecTenMien.dangChay, ten: config.get().tenMien || "", tuDat: tuDatDuoc(), cong: CONG },
         toi, diaChiNhanVien: diaChiNhanVien(),
       });
     }
@@ -554,7 +490,7 @@ const server = http.createServer(async (req, res) => {
     if (p === "/api/kenh-dang" && req.method === "POST") {
       const m = JSON.parse((await docThan(req, 2e4)).toString() || "{}");
       const s = (v, n = 300) => String(v || "").trim().slice(0, n);
-      const db = { prompt: CH.dangBai?.prompt || {}, telegram: [...(CH.dangBai?.telegram || [])], wordpress: [...(CH.dangBai?.wordpress || [])], threads: [...(CH.dangBai?.threads || [])], trinhDuyet: [...(CH.dangBai?.trinhDuyet || [])] };
+      const db = { prompt: config.get().dangBai?.prompt || {}, telegram: [...(config.get().dangBai?.telegram || [])], wordpress: [...(config.get().dangBai?.wordpress || [])], threads: [...(config.get().dangBai?.threads || [])], trinhDuyet: [...(config.get().dangBai?.trinhDuyet || [])] };
       const lay = (u) => fetch(u, { signal: AbortSignal.timeout(20e3) }).then((x) => x.json()).catch((e) => ({ error: { message: e.message } }));
       if (m.lichTuDong) {   // chế độ AI tự lên lịch: bật/tắt, số ngày, bài/ngày, giờ, kênh, tự duyệt
         const l = m.lichTuDong;
@@ -563,13 +499,13 @@ const server = http.createServer(async (req, res) => {
         try { return json(res, 200, { kenhDang: dsKenhDang(), so: await schedulePosts.lapNgay() }); } catch (e) { return json(res, 400, { loi: e.message }); }
       }
       if (m.prompt !== undefined && m.ma) {   // system prompt AI riêng cho kênh — không phải bí mật nên trả ra được
-        ghiCauHinh({ dangBai: { ...db, prompt: { ...(CH.dangBai?.prompt || {}), [String(m.ma)]: String(m.prompt).slice(0, 4000) } } });
+        ghiCauHinh({ dangBai: { ...db, prompt: { ...(config.get().dangBai?.prompt || {}), [String(m.ma)]: String(m.prompt).slice(0, 4000) } } });
         return json(res, 200, { kenhDang: dsKenhDang() });
       }
       if (m.xoa) {
         const [loai, id] = String(m.xoa).split(/:(.*)/s);
-        if (loai === "fb") ghiCauHinh({ facebook: { ...CH.facebook, trang: CH.facebook.trang.filter((t) => t.id !== id) } });
-        else if (loai === "ig") ghiCauHinh({ facebook: { ...CH.facebook, trang: CH.facebook.trang.map((t) => t.ig === id ? { ...t, ig: undefined, igTen: undefined } : t) } });
+        if (loai === "fb") ghiCauHinh({ facebook: { ...config.get().facebook, trang: config.get().facebook.trang.filter((t) => t.id !== id) } });
+        else if (loai === "ig") ghiCauHinh({ facebook: { ...config.get().facebook, trang: config.get().facebook.trang.map((t) => t.ig === id ? { ...t, ig: undefined, igTen: undefined } : t) } });
         else ghiCauHinh({ dangBai: { ...db, telegram: db.telegram.filter((t) => t.id !== id), wordpress: db.wordpress.filter((t) => t.id !== id), threads: db.threads.filter((t) => t.id !== id), trinhDuyet: db.trinhDuyet.filter((t) => t.id !== id) } });
         return json(res, 200, { kenhDang: dsKenhDang() });
       }
@@ -594,8 +530,8 @@ const server = http.createServer(async (req, res) => {
         const ac = await lay(`${G}me/accounts?fields=id,name,access_token,instagram_business_account{id,username}&limit=100&access_token=${encodeURIComponent(dai.access_token)}`);
         if (ac.error) return json(res, 400, { loi: "Facebook từ chối: " + ac.error.message });
         if (!ac.data?.length) return json(res, 400, { loi: "Tài khoản này không quản lý Trang nào, hoặc token thiếu quyền pages_show_list / pages_manage_posts." });
-        const cu = CH.facebook?.trang || [], moi = ac.data.map((p) => ({ ...cu.find((x) => x.id === p.id), id: p.id, ten: p.name, token: p.access_token, ig: p.instagram_business_account?.id, igTen: p.instagram_business_account?.username }));
-        ghiCauHinh({ facebook: { ...CH.facebook, appId, appSecret: giu(sec, CH.facebook?.appSecret), trang: [...cu.filter((x) => !moi.some((y) => y.id === x.id)), ...moi] } });
+        const cu = config.get().facebook?.trang || [], moi = ac.data.map((p) => ({ ...cu.find((x) => x.id === p.id), id: p.id, ten: p.name, token: p.access_token, ig: p.instagram_business_account?.id, igTen: p.instagram_business_account?.username }));
+        ghiCauHinh({ facebook: { ...config.get().facebook, appId, appSecret: keepIfMasked(sec, config.get().facebook?.appSecret), trang: [...cu.filter((x) => !moi.some((y) => y.id === x.id)), ...moi] } });
       } else if (m.loai === "threads") {
         const sec = s(m.appSecret, 100), ut = s(m.token, 800);
         if (!ut) return json(res, 400, { loi: "Cần Threads Access Token." });
@@ -618,9 +554,9 @@ const server = http.createServer(async (req, res) => {
         if (me.error) return json(res, 400, { loi: "Facebook từ chối token: " + me.error.message });
         if (String(me.id) !== t.id) return json(res, 400, { loi: `Token này của "${me.name}" (ID ${me.id}), không phải Trang ${t.id}. Cần Page Access Token.` });
         t.ten ||= me.name;
-        ghiCauHinh({ facebook: { ...CH.facebook, trang: [...CH.facebook.trang.filter((x) => x.id !== t.id), t] } });
+        ghiCauHinh({ facebook: { ...config.get().facebook, trang: [...config.get().facebook.trang.filter((x) => x.id !== t.id), t] } });
       } else if (m.loai === "telegram") {
-        const token = s(m.token, 100) || CH.telegram?.token || "", chat = s(m.chat, 100);
+        const token = s(m.token, 100) || config.get().telegram?.token || "", chat = s(m.chat, 100);
         if (!token || !chat) return json(res, 400, { loi: "Cần Bot token và @kênh hoặc chat_id." });
         const r = await fetch(`https://api.telegram.org/bot${token}/getChat?chat_id=${encodeURIComponent(chat)}`, { signal: AbortSignal.timeout(15e3) }).then((x) => x.json()).catch((e) => ({ description: e.message }));
         if (!r.ok) return json(res, 400, { loi: "Telegram từ chối: " + (r.description || "không rõ") + ". Bot phải là admin của kênh." });
@@ -649,38 +585,38 @@ const server = http.createServer(async (req, res) => {
     if (p === "/api/ten-mien") return json(res, 200, { ...viecTenMien, nhatKy: viecTenMien.nhatKy.slice(-4000) });
     if (p === "/api/cau-hinh" && req.method === "POST") {
       const m = JSON.parse((await docThan(req, 2e5)).toString() || "{}");
-      const oaCu = { ...CH.zaloOA };
+      const oaCu = { ...config.get().zaloOA };
       ghiCauHinh({
-        bat: !!m.bat, model: String(m.model || CH.model), modelDuPhong: String(m.modelDuPhong ?? CH.modelDuPhong ?? ""), hanGiay: Math.min(90, Math.max(8, Number(m.hanGiay) || 12)), toiDaRa: Math.min(2000, Math.max(300, Number(m.toiDaRa) || 800)),
+        bat: !!m.bat, model: String(m.model || config.get().model), modelDuPhong: String(m.modelDuPhong ?? config.get().modelDuPhong ?? ""), hanGiay: Math.min(90, Math.max(8, Number(m.hanGiay) || 12)), toiDaRa: Math.min(2000, Math.max(300, Number(m.toiDaRa) || 800)),
         vaiTro: String(m.vaiTro || "").slice(0, 3000), gio: String(m.gio || ""), ngoaiGio: String(m.ngoaiGio || "").slice(0, 500),
-        khiLoi: String(m.khiLoi || "").slice(0, 500), khoa: giu(m.khoa, CH.khoa) || CH.khoa,
-        chuyenChu: !!m.chuyenChu, cauCho: String(m.cauCho ?? CH.cauCho ?? "").slice(0, 500),
+        khiLoi: String(m.khiLoi || "").slice(0, 500), khoa: keepIfMasked(m.khoa, config.get().khoa) || config.get().khoa,
+        chuyenChu: !!m.chuyenChu, cauCho: String(m.cauCho ?? config.get().cauCho ?? "").slice(0, 500),
         ...(m.boNoiChu ? { baoChu: null } : {}),
         hoiNhanh: (m.hoiNhanh || []).slice(0, 100).map((h) => ({ khi: String(h.khi || ""), tra: String(h.tra || "").slice(0, 2000) })),
         boQua: (m.boQua || []).map(String).slice(0, 500),
         zalo: { traLoiNhom: !!m.zalo?.traLoiNhom, tenGoi: String(m.zalo?.tenGoi || "") },
-        telegram: { traLoiNhom: !!m.telegram?.traLoiNhom, tenGoi: String(m.telegram?.tenGoi || ""), token: giu(m.telegram?.token, CH.telegram.token) || "" },
-        web: { ten: String(m.web?.ten ?? CH.web?.ten ?? "").slice(0, 60), mau: /^#[0-9a-f]{6}$/i.test(m.web?.mau || "") ? m.web.mau : (CH.web?.mau || "#2f9e44"), chao: String(m.web?.chao ?? CH.web?.chao ?? "").slice(0, 300) },
-        zaloOA: { ...CH.zaloOA, appId: String(m.zaloOA?.appId || ""), secretKey: giu(m.zaloOA?.secretKey, CH.zaloOA.secretKey) || "",
-                  oaSecretKey: giu(m.zaloOA?.oaSecretKey, CH.zaloOA.oaSecretKey) || "",
-                  refreshToken: giu(m.zaloOA?.refreshToken, CH.zaloOA.refreshToken) || "",
-                  accessToken: giu(m.zaloOA?.accessToken, CH.zaloOA.accessToken) || "",
-                  xacThucTen: String(m.zaloOA?.xacThucTen ?? CH.zaloOA.xacThucTen ?? "").trim().slice(0, 100),
-                  xacThucNoiDung: String(m.zaloOA?.xacThucNoiDung ?? CH.zaloOA.xacThucNoiDung ?? "").trim().slice(0, 4000) },
+        telegram: { traLoiNhom: !!m.telegram?.traLoiNhom, tenGoi: String(m.telegram?.tenGoi || ""), token: keepIfMasked(m.telegram?.token, config.get().telegram.token) || "" },
+        web: { ten: String(m.web?.ten ?? config.get().web?.ten ?? "").slice(0, 60), mau: /^#[0-9a-f]{6}$/i.test(m.web?.mau || "") ? m.web.mau : (config.get().web?.mau || "#2f9e44"), chao: String(m.web?.chao ?? config.get().web?.chao ?? "").slice(0, 300) },
+        zaloOA: { ...config.get().zaloOA, appId: String(m.zaloOA?.appId || ""), secretKey: keepIfMasked(m.zaloOA?.secretKey, config.get().zaloOA.secretKey) || "",
+                  oaSecretKey: keepIfMasked(m.zaloOA?.oaSecretKey, config.get().zaloOA.oaSecretKey) || "",
+                  refreshToken: keepIfMasked(m.zaloOA?.refreshToken, config.get().zaloOA.refreshToken) || "",
+                  accessToken: keepIfMasked(m.zaloOA?.accessToken, config.get().zaloOA.accessToken) || "",
+                  xacThucTen: String(m.zaloOA?.xacThucTen ?? config.get().zaloOA.xacThucTen ?? "").trim().slice(0, 100),
+                  xacThucNoiDung: String(m.zaloOA?.xacThucNoiDung ?? config.get().zaloOA.xacThucNoiDung ?? "").trim().slice(0, 4000) },
         // Giữ appId và Instagram đã nối ở Lịch đăng bài — form quản trị không biết các trường đó.
-        facebook: { maXacMinh: CH.facebook.maXacMinh, appId: CH.facebook.appId, appSecret: giu(m.facebook?.appSecret, CH.facebook.appSecret) || "",
-                    trang: (m.facebook?.trang || []).map((t) => { const cu = CH.facebook.trang.find((c) => c.id === String(t.id || "").trim()) || {};
-                      return { ...cu, id: String(t.id || "").trim(), ten: String(t.ten || ""), token: giu(t.token, cu.token) || "" }; }).filter((t) => t.id) },
+        facebook: { maXacMinh: config.get().facebook.maXacMinh, appId: config.get().facebook.appId, appSecret: keepIfMasked(m.facebook?.appSecret, config.get().facebook.appSecret) || "",
+                    trang: (m.facebook?.trang || []).map((t) => { const cu = config.get().facebook.trang.find((c) => c.id === String(t.id || "").trim()) || {};
+                      return { ...cu, id: String(t.id || "").trim(), ten: String(t.ten || ""), token: keepIfMasked(t.token, cu.token) || "" }; }).filter((t) => t.id) },
       });
       // Đổi App ID / Secret key / Refresh token thì lấy token mới ngay, báo lỗi lên panel luôn
       // (trước đây giữ access token cũ, lỗi chỉ lộ ra khi khách nhắn mà bot im).
-      const doiOA = ["appId", "secretKey", "refreshToken"].some((k) => (CH.zaloOA[k] || "") !== (oaCu[k] || ""));
-      if (CH.zaloOA.refreshToken && (doiOA || !CH.zaloOA.accessToken)) {
-        if (doiOA) ghiCauHinh({ zaloOA: { ...CH.zaloOA, accessToken: "" } });
+      const doiOA = ["appId", "secretKey", "refreshToken"].some((k) => (config.get().zaloOA[k] || "") !== (oaCu[k] || ""));
+      if (config.get().zaloOA.refreshToken && (doiOA || !config.get().zaloOA.accessToken)) {
+        if (doiOA) ghiCauHinh({ zaloOA: { ...config.get().zaloOA, accessToken: "" } });
         await zaloOA.lamMoi().catch((e) => { zaloOA.loiToken = "Không gọi được Zalo: " + e.message; });
         if (zaloOA.loiToken) return json(res, 200, { canhBao: "Zalo OA: " + zaloOA.loiToken });
       }
-      const fbMoi = CH.facebook.trang.filter((t) => t.token);
+      const fbMoi = config.get().facebook.trang.filter((t) => t.token);
       const loiFB = (await Promise.all(fbMoi.map((t) => fanpage.kiemTrang(t)))).filter(Boolean);
       if (loiFB.length) return json(res, 200, { canhBao: "Fanpage: " + loiFB.join(" · ") });
       return json(res, 200, {});
@@ -720,8 +656,8 @@ const server = http.createServer(async (req, res) => {
       let chu = String(m.chu || "");
       // Lấy nội dung trang web qua RevidAPI (bóc sẵn chữ, không cần AI đọc trang).
       if (m.url) {
-        const r = await fetch(CH.coSo + "/v1/website/crawl", { method: "POST",
-          headers: { Authorization: "Bearer " + CH.khoa, "Content-Type": "application/json" },
+        const r = await fetch(config.get().coSo + "/v1/website/crawl", { method: "POST",
+          headers: { Authorization: "Bearer " + config.get().khoa, "Content-Type": "application/json" },
           body: JSON.stringify({ url: m.url, mode: "article" }) });   // web chỉ trả links, không có chữ
         const j = await r.json().catch(() => ({}));
         chu = j.markdown || j.content || j.text || j?.data?.markdown || j?.data?.content || "";
@@ -813,7 +749,7 @@ const server = http.createServer(async (req, res) => {
       if (!duocXem(c)) return json(res, 403, { loi: "Cuộc này đã giao cho nhân viên khác." });
       if (p.endsWith("/the")) {
         const ids = [...new Set((m.the || []).map(String))];
-        if (ids.some((id) => !CH.the.some((t) => t.id === id))) return json(res, 400, { loi: "Thẻ đã bị xoá — tải lại trang." });
+        if (ids.some((id) => !config.get().the.some((t) => t.id === id))) return json(res, 400, { loi: "Thẻ đã bị xoá — tải lại trang." });
         await hopThu.setTags(c.khoa, ids);
       }
       else if (p.endsWith("/xong")) await hopThu.setDone(c.khoa, !!m.xong);
@@ -830,7 +766,7 @@ const server = http.createServer(async (req, res) => {
       const c = await hopThu.cuoc(String(khoa || ""));
       if (!c) return json(res, 404, { loi: "Không có cuộc chat này." });
       const dich = nv ? String(nv) : null;
-      if (dich && !(CH.nhanVien || []).some((x) => x.id === dich)) return json(res, 400, { loi: "Không có nhân viên này." });
+      if (dich && !(config.get().nhanVien || []).some((x) => x.id === dich)) return json(res, 400, { loi: "Không có nhân viên này." });
       if (nvId) {
         const nhan = dich === nvId && !c.giao, tra = !dich && c.giao === nvId;
         if (!nhan && !tra) return json(res, 403, { loi: "Chỉ chủ shop mới chuyển cuộc giữa các nhân viên." });
@@ -840,7 +776,7 @@ const server = http.createServer(async (req, res) => {
     }
     if (p === "/api/nhan-vien" && req.method === "POST") {
       const m = JSON.parse((await docThan(req, 4096)).toString() || "{}");
-      const ds = [...(CH.nhanVien || [])];
+      const ds = [...(config.get().nhanVien || [])];
       const mkMoi = () => crypto.randomBytes(7).toString("base64url");
       if (m.viec === "them") {
         const ten = String(m.ten || "").trim().slice(0, 40);
@@ -880,7 +816,7 @@ const server = http.createServer(async (req, res) => {
         tu: String(t.tu || "").split(",").map((x) => x.trim()).filter(Boolean).slice(0, 20).join(", ").slice(0, 300) })).filter((t) => t.ten);
       const mau = (m.mau || []).slice(0, 100).map((x) => ({ tat: String(x.tat || "").trim().replace(/\s+/g, "-").slice(0, 20), chu: String(x.chu || "").trim().slice(0, 2000) }))
         .filter((x) => x.tat && x.chu);
-      for (const cu of CH.the) if (!the.some((t) => t.id === cu.id)) await hopThu.removeTag(cu.id);   // thẻ bị xoá → gỡ khỏi các cuộc
+      for (const cu of config.get().the) if (!the.some((t) => t.id === cu.id)) await hopThu.removeTag(cu.id);   // thẻ bị xoá → gỡ khỏi các cuộc
       ghiCauHinh({ the, mau });
       return json(res, 200, { the, mau });
     }
@@ -891,11 +827,11 @@ const server = http.createServer(async (req, res) => {
         && (!tim || foldText([k.ten, k.ma, ...Object.values(k.nho)].join(" ")).includes(tim)));
       if (url.searchParams.get("csv") !== "1") return json(res, 200, { tong: ds.length, ds: ds.slice(0, 500) });
       const o = (v) => { let s = String(v ?? ""); if (/^[=+\-@]/.test(s)) s = "'" + s; return /[",\n\r;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
-      const tenThe = (id) => CH.the.find((t) => t.id === id)?.ten;
+      const tenThe = (id) => config.get().the.find((t) => t.id === id)?.ten;
       const CHINH = ["Tên", "SĐT", "Email", "Địa chỉ"];
       const dong = ds.map((k) => [k.ten, k.nho["SĐT"], k.nho["Email"], k.nho["Địa chỉ"],
         Object.entries(k.nho).filter(([x]) => !CHINH.includes(x)).map(([x, v]) => `${x}: ${v}`).join("; "),
-        k.kenh, k.ma, k.the.map(tenThe).filter(Boolean).join("; "), (CH.nhanVien || []).find((x) => x.id === k.giao)?.ten || "",
+        k.kenh, k.ma, k.the.map(tenThe).filter(Boolean).join("; "), (config.get().nhanVien || []).find((x) => x.id === k.giao)?.ten || "",
         new Date(k.luc).toLocaleString("vi-VN")].map(o).join(","));
       const csv = "\ufeff" + ["Tên,SĐT,Email,Địa chỉ,Thông tin khác,Kênh,Mã trên kênh,Thẻ,Phụ trách,Nhắn lần cuối", ...dong].join("\r\n");
       res.writeHead(200, { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="khach-hang-${new Date().toISOString().slice(0, 10)}.csv"` });
@@ -913,9 +849,9 @@ const server = http.createServer(async (req, res) => {
 // Facebook/Zalo chỉ gửi webhook tới địa chỉ HTTPS công khai. Có tên miền riêng thì dùng nó;
 // không thì tự mở đường hầm Cloudflare miễn phí nếu máy có cloudflared (bộ cài tải sẵn).
 // Không có cả hai thì Telegram và Zalo cá nhân vẫn chạy — hai kênh đó không cần webhook.
-const duongHam = { goc: CH.tenMien ? "https://" + CH.tenMien : "" };
+const duongHam = { goc: config.get().tenMien ? "https://" + config.get().tenMien : "" };
 function moDuongHam() {
-  if (CH.tenMien || duongHam.p || process.env.KHONG_DUONG_HAM === "1") return;
+  if (config.get().tenMien || duongHam.p || process.env.KHONG_DUONG_HAM === "1") return;
   const cfg = path.join(DATA, "cloudflared.yml");
   fs.writeFileSync(cfg, "no-autoupdate: true\n");   // tách khỏi ~/.cloudflared/config.yml của tunnel khác
   const cf = process.env.CLOUDFLARED || [path.join(GOC, "..", "bin", "cloudflared"), path.join(GOC, "bin", "cloudflared")].find((f) => fs.existsSync(f)) || "cloudflared";
