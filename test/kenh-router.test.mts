@@ -98,3 +98,17 @@ test('SessionStore: cookie và X-Phien, nhân viên bị xoá thì phiên hết 
     assert.equal(store.resolve({ headers: { cookie: `phien=${owner}` } } as never, lookup), null);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('SessionStore.destroyByStaff đăng xuất mọi phiên của nhân viên đó', () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'kenh-sess-'));
+  try {
+    const store = new SessionStore(path.join(dir, '.phien.json'));
+    const a1 = store.create({ vai: 'nv', id: 'a' });
+    const a2 = store.create({ vai: 'nv', id: 'a' });
+    const b = store.create({ vai: 'nv', id: 'b' });
+    const lookup = (id: string) => ({ id, ten: id });
+    store.destroyByStaff('a');
+    for (const token of [a1, a2]) assert.equal(store.resolve({ headers: { cookie: `phien=${token}` } } as never, lookup), null);
+    assert.equal(store.resolve({ headers: { cookie: `phien=${b}` } } as never, lookup)?.id, 'b');
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});

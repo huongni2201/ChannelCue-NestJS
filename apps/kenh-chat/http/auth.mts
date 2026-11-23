@@ -34,6 +34,13 @@ export class SessionStore {
     if (this.sessions.delete(token)) this.save();
   }
 
+  /** Đăng xuất mọi máy của một nhân viên (đổi mật khẩu). */
+  destroyByStaff(staffId: string): void {
+    let changed = false;
+    for (const [token, session] of this.sessions) if (session.id === staffId) { this.sessions.delete(token); changed = true; }
+    if (changed) this.save();
+  }
+
   /** Người đang đăng nhập; nhân viên đã bị xoá thì phiên hết hiệu lực. */
   resolve(req: Pick<http.IncomingMessage, "headers">, staffLookup: StaffLookup): Session | null {
     const m = /(?:^|;\s*)phien=([a-zA-Z0-9_-]+)/.exec(req.headers.cookie || "") || /^([a-zA-Z0-9_-]{20,})$/.exec(String(req.headers["x-phien"] || ""));
@@ -72,4 +79,9 @@ export function realIp(req: RequestLike): string {
 // tên miền riêng thì có x-forwarded-for. Cả hai đều là truy cập từ Internet, không phải máy này.
 export function viaTunnel(req: Pick<http.IncomingMessage, "headers">): boolean {
   return !!(req.headers["cf-connecting-ip"] || req.headers["x-real-ip"] || req.headers["x-forwarded-for"]);
+}
+
+/** Nhân viên chỉ dùng Hộp thư: không xem cấu hình, khoá API, tài liệu, nhật ký. */
+export function staffMayAccess(path: string): boolean {
+  return path === "/api/trang-thai" || path.startsWith("/api/hop-thu") || /^\/api\/erp\/(doi|ghi|dem|toi)$/.test(path);
 }

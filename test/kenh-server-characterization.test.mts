@@ -128,3 +128,28 @@ test('sai mật khẩu 10 lần thì lần 11 trả 429', withTestDb(async (sche
     await close();
   }
 }));
+
+test('chủ đọc được các route GET chính và đăng xuất xoá phiên', withTestDb(async (schema) => {
+  const { base, close } = await startKenhServer(schema);
+  try {
+    const { cookie } = await login(base, OWNER_PASSWORD);
+    const get = (p: string) => fetch(base + p, { headers: { cookie } });
+    for (const p of ['/api/hop-thu', '/api/khach-hang', '/api/hoc', '/api/nhat-ky', '/api/ten-mien', '/api/erp/toi', '/api/erp/dem', '/api/erp/doi']) {
+      assert.equal((await get(p)).status, 200, p);
+    }
+    assert.deepEqual(Object.keys(await (await get('/api/trang-thai')).json()).sort().slice(0, 3), ['cauHinh', 'chuaDoc', 'diaChiNhanVien']);
+    const stats = await get('/api/thong-ke?ngay=7');
+    assert.equal(stats.status, 200);
+    assert.deepEqual(await (await get('/api/ten-mien')).json().then((j) => j.dangChay), false);
+    assert.equal((await get('/api/erp/csv-khong-co')).status, 404);
+    // Bí mật bị che trong cấu hình gửi ra giao diện
+    const status = await (await get('/api/trang-thai')).json();
+    assert.equal(status.cauHinh.matKhau, undefined);
+    // Đăng xuất
+    const out = await fetch(base + '/api/dang-xuat', { method: 'POST', headers: { cookie } });
+    assert.equal(out.status, 200);
+    assert.equal((await get('/api/trang-thai')).status, 401);
+  } finally {
+    await close();
+  }
+}));
