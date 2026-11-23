@@ -23,7 +23,12 @@ import { scheduleOwnerReport } from "./domain/owner-report.mjs";
 import { OpsAdvisor } from "./domain/ops-advisor.mjs";
 import { schedulePosts } from "./domain/post-scheduler.mjs";
 import { createBrowserPool, BROWSER_KINDS } from "./lib/browser.mjs";
-import { Fanpage, Telegram, Web, ZaloCaNhan, ZaloOA } from "./kenh.mjs";
+import { ChannelRegistry } from "./channels/registry.mjs";
+import { ZaloPersonal } from "./channels/zalo-personal.mjs";
+import { ZaloOA } from "./channels/zalo-oa.mjs";
+import { FacebookPage } from "./channels/facebook-page.mjs";
+import { Telegram } from "./channels/telegram.mjs";
+import { WebChat } from "./channels/web-chat.mjs";
 
 const GOC = path.resolve(import.meta.dirname, "..");
 const DATA = process.env.KENH_DATA || path.join(GOC, "data");
@@ -148,18 +153,16 @@ if (process.env.KENH_BANG_DIR) for (const h of ["127.0.0.1", "localhost"]) NGUON
 // Nhiều Zalo cá nhân chung một hộp thư: zalo (tài khoản 1, giữ tên tệp cũ), zalo2, zalo3.
 // Ô chưa quét QR không có tệp phiên nên không chạy gì.
 const ZALO_TK = ["zalo", "zalo2", "zalo3"];
-const ZALO = Object.fromEntries(ZALO_TK.map((k) => [k, new ZaloCaNhan({ kenh: k, fileDangNhap: path.join(DATA, k + "-phien.json"), boNao, hopThu, layCauHinh, bao })]));
+const channels = new ChannelRegistry();
+const channelDeps = { replyEngine: boNao, inbox: hopThu, getConfig: layCauHinh, patchConfig: ghiCauHinh, reportError: bao };
+const ZALO = Object.fromEntries(ZALO_TK.map((k) => [k, channels.register(new ZaloPersonal({ ...channelDeps, id: k, fileDangNhap: path.join(DATA, k + "-phien.json") }))]));
 const zalo = ZALO.zalo;
-const zaloOA = new ZaloOA({ boNao, hopThu, layCauHinh, ghiCauHinh, bao });
+const zaloOA = channels.register(new ZaloOA(channelDeps));
 const guiGanDay = new Map();   // "khoa\nchu" → lúc gửi tay, chặn gửi trùng
-const fanpage = new Fanpage({ boNao, hopThu, layCauHinh, bao });
-const telegram = new Telegram({ boNao, hopThu, layCauHinh, bao });
-const web = new Web({ boNao, hopThu, bao });
-const KENH = { ...ZALO, "zalo-oa": zaloOA, fb: fanpage, telegram, web };
-boNao.guiQua = (kenh, ma, chu, loai) => {
-  if (!KENH[kenh]) return Promise.reject(new Error("kênh " + kenh + " không gửi được"));
-  return KENH[kenh].gui(ma, chu, loai);
-};
+const fanpage = channels.register(new FacebookPage(channelDeps));
+const telegram = channels.register(new Telegram(channelDeps));
+const web = channels.register(new WebChat(channelDeps));
+boNao.guiQua = async (kenh, ma, chu, loai) => channels.require(kenh).send(ma, chu, loai);
 scheduleOwnerReport({ erp, layCauHinh, guiQua: boNao.guiQua, bao, daNhacKho: openReminded(db) });
 // Kênh đăng qua trình duyệt (FB cá nhân, TikTok, YouTube): ghi trạng thái đăng nhập vào cấu hình khi cookie đổi.
 const TD = createBrowserPool({ thuMuc: path.join(DATA, "trinh-duyet"), bao, khiDoi: (id, dn) => {
@@ -179,8 +182,7 @@ hopThu.chonNguoi = (tai) => {
   const ds = CH.chiaTuDong ? (CH.nhanVien || []) : [];
   return ds.length ? ds.reduce((a, b) => ((tai[b.id] || 0) < (tai[a.id] || 0) ? b : a)).id : null;
 };
-for (const z of Object.values(ZALO)) z.moLai();
-telegram.chay();
+channels.startAll();
 
 // ---------------- HTTP ----------------
 // mã phiên -> { vai: "chu" | "nv", id }. Ghi ra đĩa để khởi động lại không đá bảng quản lý ra ngoài.
@@ -308,9 +310,9 @@ const server = http.createServer(async (req, res) => {
         res.writeHead(c ? 200 : 403); return res.end(c || "sai mã xác minh");
       }
       const than = await docThan(req);
-      if (!fanpage.chuKyDung(than, req.headers["x-hub-signature-256"])) { res.writeHead(403); return res.end(); }
+      if (!fanpage.verifySignature(than, req.headers["x-hub-signature-256"])) { res.writeHead(403); return res.end(); }
       res.writeHead(200); res.end("ok");   // trả 200 ngay, Facebook không chờ AI
-      return fanpage.nhan(JSON.parse(than.toString() || "{}")).catch((e) => bao("fb", e.message));
+      return fanpage.handleWebhook(JSON.parse(than.toString() || "{}")).catch((e) => bao("fb", e.message));
     }
     // Đơn website: WooCommerce → Cài đặt → Nâng cao → Webhooks, chủ đề "Order created"/"Order updated",
     // Secret = mã ở trang quản trị. Woo ký HMAC-SHA256 base64 vào X-WC-Webhook-Signature.
@@ -335,9 +337,9 @@ const server = http.createServer(async (req, res) => {
     }
     if (p === "/webhook/zalo-oa") {
       const than = await docThan(req);
-      if (!zaloOA.chuKyDung(than, req.headers["x-zevent-signature"])) { res.writeHead(403); return res.end(); }
+      if (!zaloOA.verifySignature(than, req.headers["x-zevent-signature"])) { res.writeHead(403); return res.end(); }
       res.writeHead(200); res.end("ok");
-      return zaloOA.nhan(JSON.parse(than.toString() || "{}")).catch((e) => bao("zalo-oa", e.message));
+      return zaloOA.handleWebhook(JSON.parse(than.toString() || "{}")).catch((e) => bao("zalo-oa", e.message));
     }
     // Khung chat website: công khai, mọi tên miền nhúng được (CORS *).
     if (p.startsWith("/web/")) {
@@ -366,7 +368,7 @@ const server = http.createServer(async (req, res) => {
         const chu = String(m.chu || "").trim().slice(0, 1000);
         if (!hopLe(m.ma) || !chu) return tra(400, { loi: "Tin trống." });
         tra(200, { ok: true });
-        return web.nhan(m.ma, chu).catch((e) => bao("web", e.message));
+        return web.receive(m.ma, chu).catch((e) => bao("web", e.message));
       }
       return tra(404, {});
     }
@@ -478,7 +480,7 @@ const server = http.createServer(async (req, res) => {
     if (nvId && !(p === "/api/trang-thai" || p.startsWith("/api/hop-thu") || /^\/api\/erp\/(doi|ghi|dem|toi)$/.test(p))) return json(res, 403, { loi: "Tài khoản nhân viên chỉ dùng Hộp thư." });
     if (nvId && p === "/api/trang-thai") {
       return json(res, 200, { toi, chuaDoc: await hopThu.totalUnread(nvId), nhanVien: (CH.nhanVien || []).map(({ id, ten }) => ({ id, ten })), the: CH.the, mau: CH.mau,
-        kenh: { zalo: zalo.trangThai, zalo2: ZALO.zalo2.trangThai, zalo3: ZALO.zalo3.trangThai, zaloOA: zaloOA.trangThai, facebook: fanpage.trangThai, telegram: telegram.trangThai } });
+        kenh: { zalo: zalo.status, zalo2: ZALO.zalo2.status, zalo3: ZALO.zalo3.status, zaloOA: zaloOA.status, facebook: fanpage.status, telegram: telegram.status } });
     }
     // Nhân viên chỉ mở được cuộc của mình hoặc cuộc chưa giao ai.
     const duocXem = (c) => !!c && (!nvId || !c.giao || c.giao === nvId);
@@ -539,7 +541,7 @@ const server = http.createServer(async (req, res) => {
     if (p === "/api/trang-thai") {
       return json(res, 200, {
         cauHinh: cauHinhCongKhai(),
-        kenh: { zalo: zalo.trangThai, zalo2: ZALO.zalo2.trangThai, zalo3: ZALO.zalo3.trangThai, zaloOA: zaloOA.trangThai, facebook: fanpage.trangThai, telegram: telegram.trangThai },
+        kenh: { zalo: zalo.status, zalo2: ZALO.zalo2.status, zalo3: ZALO.zalo3.status, zaloOA: zaloOA.status, facebook: fanpage.status, telegram: telegram.status },
         kenhDang: dsKenhDang(),
         loiOA: zaloOA.loi || "", loiGoi: boNao.loiGoi || "",
         qr: zalo.qr, qrTk: Object.fromEntries(ZALO_TK.map((k) => [k, ZALO[k].qr])), taiLieu: await kho.danhSach(), chuaDoc: await hopThu.totalUnread(),
@@ -683,8 +685,8 @@ const server = http.createServer(async (req, res) => {
       if (loiFB.length) return json(res, 200, { canhBao: "Fanpage: " + loiFB.join(" · ") });
       return json(res, 200, {});
     }
-    if (p === "/api/zalo/qr" && req.method === "POST") { await (ZALO[url.searchParams.get("tk")] || zalo).quetQR(); return json(res, 200, {}); }
-    if (p === "/api/zalo/ngat" && req.method === "POST") { (ZALO[url.searchParams.get("tk")] || zalo).ngat(); return json(res, 200, {}); }
+    if (p === "/api/zalo/qr" && req.method === "POST") { await (ZALO[url.searchParams.get("tk")] || zalo).scanQr(); return json(res, 200, {}); }
+    if (p === "/api/zalo/ngat" && req.method === "POST") { (ZALO[url.searchParams.get("tk")] || zalo).stop(); return json(res, 200, {}); }
     // PDF: gửi thẳng tệp nhị phân, bóc chữ NGAY TRÊN MÁY bằng pdf.js (chạy được cả
     // Windows/macOS/Linux, không cần cài thêm gì). AI không bao giờ đọc nguyên PDF.
     if (p === "/api/tai-lieu/pdf" && req.method === "POST") {
@@ -755,7 +757,7 @@ const server = http.createServer(async (req, res) => {
       const noiDung = String(chu || "").trim();
       if (!c || !noiDung) return json(res, 400, { loi: "Thiếu cuộc chat hoặc nội dung." });
       if (!duocXem(c)) return json(res, 403, { loi: "Cuộc này đã giao cho nhân viên khác." });
-      const kenh = KENH[c.kenh];
+      const kenh = channels.get(c.kenh);
       if (!kenh) return json(res, 400, { loi: "Kênh này không gửi tay được." });
       // Cùng cuộc + cùng chữ trong 8 giây (hoặc đang gửi dở) là bấm/Enter lặp → bỏ, không gửi khách hai lần.
       const dauVet = c.khoa + "\n" + noiDung, truoc = guiGanDay.get(dauVet);
@@ -763,7 +765,7 @@ const server = http.createServer(async (req, res) => {
       guiGanDay.set(dauVet, Date.now());
       for (const [k, t] of guiGanDay) if (Date.now() - t > 60000) guiGanDay.delete(k);
       try {
-        await kenh.gui(c.ma, noiDung, c.loai);
+        await kenh.send(c.ma, noiDung, c.loai);
       } catch (e) {
         guiGanDay.delete(dauVet);
         return json(res, 400, { loi: "Chưa gửi được: " + e.message });
