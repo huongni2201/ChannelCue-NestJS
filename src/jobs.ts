@@ -6,7 +6,7 @@ import { listAccounts, getAccount } from "./accounts.js";
 import { runOp } from "./runner.js";
 
 let schedulerTimer = null;
-const running = new Set();
+// Trạng thái "đang chạy" nằm ở job.status (lưu trong DB), không giữ trong RAM.
 
 export function listJobs() {
   return getDb().jobs;
@@ -70,10 +70,9 @@ export function deleteJob(jobId) {
 export async function runJob(jobId, { source = "manual" } = {}) {
   const job = getJob(jobId);
   if (!job) throw new Error("không tìm thấy job");
-  if (running.has(jobId)) return { skipped: true, reason: "job đang chạy" };
+  if (job.status === "running") return { skipped: true, reason: "job đang chạy" };
 
   const d = getDb();
-  running.add(jobId);
   job.status = "running";
   job.lastRunAt = nowIso();
   const summary = { jobId, at: job.lastRunAt, total: 0, ok: 0, fail: 0, results: [] };
@@ -102,7 +101,6 @@ export async function runJob(jobId, { source = "manual" } = {}) {
     summary.error = err.message;
     log("error", `Job "${job.name}" lỗi: ${err.message}`, { jobId });
   } finally {
-    running.delete(jobId);
     job.status = "idle";
     job.lastResult = { at: summary.at, total: summary.total, ok: summary.ok, fail: summary.fail };
     if (job.schedule?.type === "interval" && job.schedule.everySec >= 30) {
@@ -126,10 +124,11 @@ export function startScheduler() {
       if (job.schedule?.type !== "interval") continue;
       const everyMs = Math.max(30, Number(job.schedule.everySec || 0)) * 1000;
       const due = !job.nextRunAt || new Date(job.nextRunAt).getTime() <= now;
-      if (!due || running.has(job.id)) continue;
+      if (!due || job.status === "running") continue;
       job.nextRunAt = new Date(now + everyMs).toISOString();
       saveDb();
-      runJob(job.id, { source: "scheduler" }).catch((err) => log("error", `Scheduler ${job.name}: ${err.message}`));
+      await tasks.enqueue({ kind: "job.run", what: `Chạy job ${job.name}`, createdBy: "schedule", refOf: job.id, dedupeKey: `job:${job.id}`, payload: { source: "scheduler" } })
+        .catch((err) => log("error", `Scheduler ${job.name}: ${err.message}`));
     }
   });
 }
@@ -140,7 +139,7 @@ export function stopScheduler() {
 }
 
 export function isJobRunning(jobId) {
-  return running.has(jobId);
+  return getJob(jobId)?.status === "running";
 }
 
 /* --------------------- Nối job vào hàng đợi thống nhất --------------------- */
@@ -161,7 +160,7 @@ export function isJobRunning(jobId) {
  * @param {string} [t.notBefore]
  * @param {string|null} [t.refOf]
  */
-export function enqueueOp(t = {}) {
+export async function enqueueOp(t = {}) {
   const d = getDb();
   const op = getOp(t.platform, t.opId, { customOps: d.customOps });
   if (!op) throw new Error(`không có op "${t.opId}" cho ${t.platform}`);
@@ -203,3 +202,9 @@ tasks.registerHandler("op", async (task) => {
 export function accountsForPlatform(platform) {
   return listAccounts({ platform });
 }
+// Job tới hạn do ticker xếp vào hàng đợi bền; handler chạy nó.
+tasks.registerHandler("job.run", async (task) => {
+  const s = await runJob(task.refOf, { source: task.payload?.source || "scheduler" });
+  if (s.skipped) return { ok: true, result: { skipped: true, reason: s.reason } };
+  return { ok: !s.error, error: s.error || null, result: { total: s.total, ok: s.ok, fail: s.fail } };
+});

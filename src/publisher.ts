@@ -118,23 +118,58 @@ async function drain() {
   }
 }
 
-const queued = new Set();
-export function queuePost(postId, opts) {
-  if (queued.has(postId)) return { queued: true };
-  queued.add(postId);
-  enqueue(() => publishPost(postId, opts).finally(() => queued.delete(postId)));
+/**
+ * Hàng đợi tuần tự cho trình duyệt (RAM): chỉ để đảm bảo một việc trình duyệt tại một thời điểm.
+ * Closure không lưu xuống DB được; ý định đăng bài thì nằm trong cc_tasks (loại post.publish).
+ */
+export const enqueueTask = enqueue;
+
+/** Xếp bài vào hàng đợi bền. Bài đã có việc đang sống thì không tạo thêm. */
+export async function queuePost(postId, opts = {}) {
+  await tasks.enqueue({
+    kind: "post.publish",
+    what: `Đăng bài ${postId}`,
+    createdBy: "schedule",
+    refOf: postId,
+    dedupeKey: `post:${postId}`,
+    payload: { onlyFailed: !!opts?.onlyFailed },
+  });
   return { queued: true };
 }
-export const enqueueTask = enqueue;
-export const queueState = () => ({ busy, waiting: queue.length });
 
-export function tick() {
+tasks.registerHandler("post.publish", (task) =>
+  new Promise((resolve, reject) => {
+    enqueue(() =>
+      publishPost(task.refOf, { onlyFailed: !!task.payload?.onlyFailed }).then(
+        (post) => resolve({ ok: true, result: { status: post.status } }),
+        (err) => {
+          if (/không tìm thấy/.test(err.message)) err.retryable = false;
+          reject(err);
+        },
+      ),
+    );
+  }),
+);
+
+export async function queueState() {
+  const rows = await tasks.listTasks({ kind: "post.publish", status: ["queued", "blocked", "running"], limit: 500 });
+  return {
+    busy: busy || rows.some((t) => t.status === "running"),
+    waiting: queue.length + rows.filter((t) => t.status !== "running").length,
+  };
+}
+
+export async function tick(posts = getDb().posts || []) {
   const now = Date.now();
-  for (const p of getDb().posts || []) {
+  for (const p of posts) {
     if (p.status !== "scheduled" || !p.scheduledAt) continue;
     if (Date.parse(p.scheduledAt) > now) continue;
     if (p.retryAfter && Date.parse(p.retryAfter) > now) continue; // đang chờ hạn mức hồi
-    queuePost(p.id, { onlyFailed: !!p.retryOnly });
+    try {
+      await queuePost(p.id, { onlyFailed: !!p.retryOnly });
+    } catch (err) {
+      log("error", `Xếp bài ${p.id} vào hàng đợi lỗi: ${err.message}`);
+    }
   }
 }
 

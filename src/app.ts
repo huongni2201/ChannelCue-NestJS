@@ -98,7 +98,7 @@ async function readJson(req, limit = 64 * 1024 * 1024) {
 export async function dashboardHealth() {
   const apps = await gop.trangThai();
   const ok = Object.values(apps).every((app) => app.ok);
-  return { ok, name: "ChannelCue", at: nowIso(), pid: process.pid, tasks: boot.status(), apps };
+  return { ok, name: "ChannelCue", at: nowIso(), pid: process.pid, tasks: await boot.status(), queue: await tasks.queueCounts(), apps };
 }
 
 export async function dashboardState() {
@@ -378,7 +378,7 @@ route("GET", /^\/api\/tasks$/, async (_req, _p, url) => {
   const st = q.get("status");
   return {
     ok: true,
-    tasks: tasks.listTasks({
+    tasks: await tasks.listTasks({
       status: st ? st.split(",").map((x) => x.trim()).filter(Boolean) : undefined,
       createdBy: q.get("createdBy") || undefined,
       kind: q.get("kind") || undefined,
@@ -386,7 +386,7 @@ route("GET", /^\/api\/tasks$/, async (_req, _p, url) => {
       live: q.get("live") === "1",
       limit: Math.min(500, Math.max(1, Number(q.get("limit")) || 100)),
     }),
-    locks: tasks.accountLockSnapshot(),
+    locks: await tasks.accountLockSnapshot(),
     at: new Date().toISOString(),
   };
 });
@@ -394,7 +394,7 @@ route("GET", /^\/api\/tasks$/, async (_req, _p, url) => {
 // Đặt trước /api/tasks/:id để không bị route tham số nuốt mất.
 route("GET", /^\/api\/tasks\/stats$/, async () => ({
   ok: true,
-  ...tasks.stats(),
+  ...(await tasks.stats()),
   loop: tasks.tickerStats().loop,
   tickers: tasks.tickerStats().rows,
   handlers: tasks.handlerNames(),
@@ -403,7 +403,7 @@ route("GET", /^\/api\/tasks\/stats$/, async () => ({
 route("POST", /^\/api\/tasks$/, async (req) => {
   const body = await readJson(req);
   if (!body?.what || !body?.kind) return { status: 400, body: { error: "cần kind và what" } };
-  const t = tasks.enqueue({
+  const t = await tasks.enqueue({
     kind: body.kind,
     what: body.what,
     createdBy: body.createdBy,
@@ -422,7 +422,7 @@ route("POST", /^\/api\/tasks$/, async (req) => {
 // đi có khoá kênh và có thử lại, dùng được cả cho người và cho AI.
 route("POST", /^\/api\/tasks\/op$/, async (req) => {
   const b = await readJson(req);
-  const t = enqueueOp({
+  const t = await enqueueOp({
     accountId: b?.accountId,
     platform: b?.platform,
     opId: b?.opId,
@@ -437,14 +437,14 @@ route("POST", /^\/api\/tasks\/op$/, async (req) => {
 });
 
 route("GET", /^\/api\/tasks\/([A-Za-z0-9_-]+)$/, async (_req, [taskId]) => {
-  const t = tasks.getTask(taskId);
+  const t = await tasks.getTask(taskId);
   if (!t) return { status: 404, body: { error: "không tìm thấy việc" } };
   return { ok: true, task: t };
 });
 
 route("POST", /^\/api\/tasks\/([A-Za-z0-9_-]+)\/cancel$/, async (req, [taskId]) => {
   const body = await readJson(req).catch(() => ({}));
-  const r = tasks.cancelTask(taskId, { reason: body?.reason || "người dùng huỷ" });
+  const r = await tasks.cancelTask(taskId, { reason: body?.reason || "người dùng huỷ" });
   if (!r.ok) return { status: 409, body: r };
   return { ok: true, task: r.task };
 });

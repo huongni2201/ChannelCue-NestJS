@@ -5,6 +5,8 @@ import { ExpressAdapter, type NestExpressApplication } from '@nestjs/platform-ex
 import type { NextFunction, Request, Response } from 'express';
 import { initializeStore, flushDb } from './src/store.js';
 import { closeStore, tailRuns } from './src/postgres.js';
+import { initDb, closeDb } from './src/db.js';
+import { runMigrations } from './src/migrate.js';
 import { boot, shutdown } from './src/boot.js';
 import { napHet } from './src/gop.js';
 import { handleRequest, cors, denyForwardedRequest, dashboardHealth, dashboardState } from './src/app.js';
@@ -56,6 +58,7 @@ async function close() {
     if (app) await app.close();
     await flushDb();
     await closeStore();
+    await closeDb();
     process.exit(0);
   } catch (err) {
     console.error(err instanceof Error ? err.message : err);
@@ -65,6 +68,8 @@ async function close() {
 
 try {
   if (process.versions.node.split('.')[0] !== '26') throw new Error('ChannelCue yêu cầu Node.js 26.x');
+  await initDb();
+  await runMigrations();
   await initializeStore();
   app = await NestFactory.create<NestExpressApplication>(AppModule, new ExpressAdapter(), { bodyParser: false });
   app.use((req: Request, res: Response, next: NextFunction) => {
@@ -73,7 +78,7 @@ try {
     next();
   });
   await app.listen(Number(process.env.PORT || 8788), '127.0.0.1');
-  boot();
+  await boot();
   void napHet();
   process.once('SIGTERM', close);
   process.once('SIGINT', close);

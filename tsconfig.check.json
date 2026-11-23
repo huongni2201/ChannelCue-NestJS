@@ -8,6 +8,10 @@
   "include": [
     "src/util.ts",
     "src/spin.ts",
-    "src/postgres.ts"
+    "src/postgres.ts",
+    "src/db.ts",
+    "src/migrate.ts",
+    "src/account-locks.ts",
+    "src/task-queue.ts"
   ]
 }

@@ -32,14 +32,14 @@ const state = {
 };
 
 /** Các khoá trạng thái sẽ được đưa vào /api/health để nhìn thấy scheduler còn sống. */
-function snapshotParts() {
+async function snapshotParts() {
   const db = getDb();
   const posts = db.posts || [];
   return {
     publisher: {
       pending: posts.filter((p) => p.status === "scheduled").length,
       publishing: posts.filter((p) => p.status === "publishing").length,
-      queue: queueState(),
+      queue: await queueState(),
     },
     campaigns: { active: (db.campaigns || []).filter((c) => c.status === "active").length },
     inbox: { items: (db.inbox || []).length },
@@ -47,8 +47,8 @@ function snapshotParts() {
     jobs: { interval: (db.jobs || []).filter((j) => j.schedule?.type === "interval").length },
     engagements: { live: (db.engagements || []).filter((j) => ["queued", "running"].includes(j.status)).length },
     // Sức khoẻ vòng lặp nền + hàng đợi: nếu loop chết thì mọi thứ ở trên đứng im.
-    tasks: (() => {
-      const st = tasks.stats();
+    tasks: await (async () => {
+      const st = await tasks.stats();
       const tk = tasks.tickerStats();
       return {
         loopRunning: tk.loop.running,
@@ -81,6 +81,11 @@ function recover() {
       p.lastError = p.lastError || "máy chủ khởi động lại giữa lúc đăng";
       restored++;
     }
+  }
+
+  // Job đang chạy dở khi tiến trình chết: runJob từ chối job có status "running", nên phải mở lại.
+  for (const j of db.jobs || []) {
+    if (j.status === "running") { j.status = "idle"; restored++; }
   }
 
   // Lượt chạy AI đang chạy dở → đánh dấu dừng, không để treo mãi ở "running".
@@ -116,11 +121,14 @@ function recover() {
  * Bật toàn bộ tác vụ nền. Gọi đúng một lần từ server.js, sau getDb().
  * @param {{quiet?: boolean}} opts
  */
-export function boot({ quiet = false } = {}) {
-  if (state.booted) return { ok: true, already: true, ...status() };
+export async function boot({ quiet = false } = {}) {
+  if (state.booted) return { ok: true, already: true, ...(await status()) };
 
   const startedAt = new Date().toISOString();
   const rec = recover();
+  // Việc đang chạy dở khi tiến trình chết quay về hàng đợi trước khi vòng lặp nền bật.
+  const requeued = await tasks.recoverStale({ all: true });
+  if (requeued) log("info", `Đã đưa ${requeued} việc đang chạy dở về hàng đợi`);
 
   // 1) Đăng bài theo lịch — cần chạy sớm nhất vì đây là cam kết với người dùng.
   const parts = {};
@@ -168,7 +176,7 @@ export function boot({ quiet = false } = {}) {
     );
   }
 
-  return { ok: failed.length === 0, recovered: rec.restored, released: rec.released, parts, ...status() };
+  return { ok: failed.length === 0, recovered: rec.restored, released: rec.released, parts, ...(await status()) };
 }
 
 /** Tắt êm: dừng vòng lặp, ghi sạch đĩa. Dùng trong SIGTERM/SIGINT. */
@@ -180,12 +188,12 @@ export function shutdown() {
 }
 
 /** Ảnh chụp trạng thái để nhét vào GET /api/health. */
-export function status() {
+export async function status() {
   return {
     booted: state.booted,
     startedAt: state.startedAt,
     uptimeSec: state.startedAt ? Math.round((Date.now() - Date.parse(state.startedAt)) / 1000) : 0,
     parts: state.parts,
-    ...snapshotParts(),
+    ...(await snapshotParts()),
   };
 }

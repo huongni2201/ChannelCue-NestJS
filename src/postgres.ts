@@ -1,7 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createInterface } from 'node:readline';
-import pg, { type Pool, type PoolClient } from 'pg';
+import type { Pool, PoolClient } from 'pg';
+import { getPool } from './db.js';
 
 // The existing schedulers mutate a shared in-memory model. One session owns it.
 let writer: PoolClient;
@@ -77,8 +78,7 @@ export async function persist(db: State) {
 }
 
 export async function openStore(dir: string, initial: State) {
-  if (!process.env.DATABASE_URL) throw new Error('Thiếu DATABASE_URL cho PostgreSQL.');
-  pool = new pg.Pool({ connectionString: process.env.DATABASE_URL, max: 5 });
+  pool = getPool();
   writer = await pool.connect();
   writer.on('error', () => { console.error('Mất kết nối PostgreSQL giữ khóa scheduler.'); process.exit(1); });
   const lock = await writer.query('SELECT pg_try_advisory_lock(13478, 8788) AS acquired');
@@ -125,7 +125,6 @@ export async function openStore(dir: string, initial: State) {
 
 export async function closeStore() {
   if (writer) writer.release(true);
-  if (pool) await pool.end();
 }
 
 export async function appendRun(record: object) {

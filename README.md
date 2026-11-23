@@ -46,6 +46,12 @@ Mở http://127.0.0.1:8788. Backend dùng NestJS và Express, với parser riên
 4. Chạy `npm start` rồi mở `/kenh-chat/`. Kiểm tra một hội thoại, tìm tài liệu bằng tiếng Việt không dấu và mở dữ liệu ERP. Quy tắc dọn tin cũ sau 90 ngày vẫn chạy khi mở hộp thư. Chỉ chạy một backend Kênh Chat cho mỗi database để các bộ nhận tin và lịch đăng có một tiến trình phụ trách.
 5. Sao lưu PostgreSQL cùng thư mục `KENH_DATA` chứa cấu hình, tệp phiên và hồ sơ trình duyệt. Bản `kho.db` cũ chỉ phản ánh dữ liệu trước khi chuyển. Nếu cần quay lại, dừng bản mới và đối soát tin nhắn, thay đổi ERP, bài đã đăng kể từ thời điểm chuyển.
 
+### Hàng đợi nằm trong PostgreSQL
+
+Việc nền (`post.publish`, `job.run`, `op`) và khóa tài khoản nằm trong bảng `cc_tasks` và `cc_account_locks`, nên tắt app giữa chừng không mất việc: khi khởi động lại, việc đang chạy dở được đưa về hàng đợi. Các file SQL trong `migrations/` tự chạy lúc khởi động. `/api/health` có trường `queue` (queued, running, blocked, dead).
+
+Test cần một PostgreSQL thật: chạy `docker compose up -d --wait postgres`, rồi đặt `TEST_DATABASE_URL` trong `.env` bằng đúng giá trị `DATABASE_URL`. Mỗi test tự tạo schema tạm riêng và xóa sau khi xong; thiếu biến này thì các test DB bị bỏ qua.
+
 ### Bước 3. Cài extension Chrome
 
 Xem mục **Tải extension Chrome** bên dưới. Sau đó mở Facebook, bấm icon RevidAPI Social để gửi cookie sang dashboard.
