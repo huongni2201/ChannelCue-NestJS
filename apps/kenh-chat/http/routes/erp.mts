@@ -10,7 +10,7 @@ export function registerErpRoutes(router: Router, svc: AppServices) {
     const { req, res, url } = ctx;
     const p = ctx.path;
     const toi = ctx.session!;
-    // Nhân viên: chỉ kéo/ghi trong quyền bộ phận (quyen.mjs). Nhập Sheet, Drive, xuất CSV chỉ chủ.
+    // Nhân viên: chỉ kéo/ghi trong quyền bộ phận (domain/permissions.mts). Nhập Sheet, Drive, xuất CSV chỉ chủ.
     const q = permissionsOf(toi);
     if (p === "/api/erp/toi") return ctx.json(200, { vai: toi.vai, ten: toi.ten || "Chủ", boPhan: toi.boPhan || "", tenBoPhan: q?.ten || "Chủ" });
     if (p === "/api/erp/doi") {

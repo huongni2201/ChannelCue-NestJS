@@ -57,6 +57,10 @@ if ($Nguon) {
   foreach ($Mask in "*.mts", "*.ts", "*.html", "tsconfig*.json", "package*.json") {
     Copy-Item (Join-Path $PSScriptRoot $Mask) $SourceDir -Force
   }
+  # Mã nguồn chia thư mục con: chép đủ, thiếu một thư mục là bản build lỗi.
+  foreach ($Thu in "channels", "domain", "http", "lib", "tunnel") {
+    Copy-Item (Join-Path $PSScriptRoot $Thu) (Join-Path $SourceDir $Thu) -Recurse -Force
+  }
 }
 $Npm = Join-Path $NodeCaiDat "npm.cmd"
 $PathCu = $env:Path
