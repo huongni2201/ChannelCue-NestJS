@@ -4,7 +4,7 @@
 // tự im cho cuộc đó. Token của kênh nằm trong cau-hinh.json trên máy khách, không gửi AI.
 import crypto from "node:crypto";
 import fs from "node:fs";
-import { anhDataUri, tachAnh, taiAnh } from "./noi-dung.mjs";
+import { imageDataUri, extractImages, downloadImage } from "./lib/web-content.mjs";
 
 // Tin do chính chương trình gửi đi (bot hoặc hộp thư) — để phân biệt với tin nhân viên
 // gõ trên điện thoại, vì Zalo/Messenger đều báo lại cả hai là "tin của mình".
@@ -18,7 +18,7 @@ class DaGui {
 
 async function nhanVienTraLoi(hopThu, kenh, ma, chu) {
   const khoa = await hopThu.ghi(kenh, ma, { vai: "nhan_vien", chu });
-  await hopThu.tiepQuan(khoa);
+  await hopThu.takeOver(khoa);
 }
 
 // Bot đã soạn xong nhưng nền tảng từ chối: ghi vào hộp thư để chủ thấy khách CHƯA nhận được,
@@ -102,10 +102,10 @@ export class ZaloCaNhan {
 
   // Gửi chữ, rồi từng ảnh mà câu trả lời có link (.jpg/.png…) — Zalo nhận ảnh dạng tệp đính kèm.
   async _guiCa(ma, chu, kieu, quote) {
-    const { chu: chuGon, anh } = tachAnh(chu);
+    const { chu: chuGon, anh } = extractImages(chu);
     if (chuGon) { this.daGui.them(ma, chuGon); await this.api.sendMessage({ msg: chuGon, quote }, ma, kieu); }
     for (const u of anh) {
-      const a = await taiAnh(u);
+      const a = await downloadImage(u);
       if (!a) { this.bao(this.kenh, "Không tải được ảnh để gửi: " + u); continue; }
       await this.api.sendMessage({ msg: "", attachments: [{ data: a.buf, filename: a.ten, metadata: { totalSize: a.buf.length } }] }, ma, kieu);
     }
@@ -134,7 +134,7 @@ export class ZaloCaNhan {
           const kieuTin = String(msg.data.msgType || "");
           if (/photo|image/i.test(kieuTin)) {
             chu = [c.title, c.description].find((x) => x && typeof x === "string" && !/^https?:/.test(x)) || "";
-            if (!msg.isSelf) { const d = await anhDataUri(c.href || c.thumb, { giuLink: true }); if (d) anh = [d]; }
+            if (!msg.isSelf) { const d = await imageDataUri(c.href || c.thumb, { giuLink: true }); if (d) anh = [d]; }
           } else if (c.href) chu = [c.title, c.href].filter((x) => x && typeof x === "string").join(" ");
         }
         if (!chu && !anh.length && !(msg.isSelf && c && typeof c === "object")) return;
@@ -254,7 +254,7 @@ export class ZaloOA {
   }
 
   async gui(ma, chuDu) {
-    const { chu, anh } = tachAnh(chuDu);
+    const { chu, anh } = extractImages(chuDu);
     if (chu) await this._gui(ma, { text: chu.slice(0, 2000) }, chu);
     // Ảnh: tin dạng template media, Zalo tự tải từ link công khai.
     for (const url of anh) await this._gui(ma, { attachment: { type: "template", payload: { template_type: "media", elements: [{ media_type: "image", url }] } } });
@@ -293,7 +293,7 @@ export class ZaloOA {
     let anh = [], chuVao = chu || "";
     const dk = body?.message?.attachments || [];
     if (body?.event_name === "user_send_image") {
-      for (const a of dk.slice(0, 2)) { const d = a?.payload?.url && await anhDataUri(a.payload.url, { giuLink: true }); if (d) anh.push(d); }
+      for (const a of dk.slice(0, 2)) { const d = a?.payload?.url && await imageDataUri(a.payload.url, { giuLink: true }); if (d) anh.push(d); }
     } else if (body?.event_name === "user_send_link") {
       chuVao = [chuVao, ...dk.map((a) => a?.payload?.url)].filter(Boolean).join(" ");
     } else if (body?.event_name !== "user_send_text") return;
@@ -358,7 +358,7 @@ export class Fanpage {
   }
 
   async gui(ma, chuDu) {
-    const { chu, anh } = tachAnh(chuDu);
+    const { chu, anh } = extractImages(chuDu);
     if (chu) await this._gui(ma, { text: chu.slice(0, 2000) });
     for (const url of anh) await this._gui(ma, { attachment: { type: "image", payload: { url, is_reusable: false } } });
   }
@@ -407,7 +407,7 @@ export class Fanpage {
         const ten = await this.tenKhach(trang, m.sender.id);
         const anh = [];
         for (const a of dk.filter((x) => x.type === "image" && x.payload?.url && !x.payload?.sticker_id).slice(0, 2)) {
-          const d = await anhDataUri(a.payload.url, { giuLink: true }); if (d) anh.push(d);
+          const d = await imageDataUri(a.payload.url, { giuLink: true }); if (d) anh.push(d);
         }
         const ra = await this.boNao.traLoi("fb", ma, chu, { maTin: "fb:" + m.message.mid, tenCuoc: ten ? `${ten} · ${trang.ten || "Fanpage"}` : null, anh });
         if (!ra) continue;
@@ -433,7 +433,7 @@ export class Telegram {
   }
 
   async _guiCa(token, ma, chuDu, reply) {
-    const { chu, anh } = tachAnh(chuDu);
+    const { chu, anh } = extractImages(chuDu);
     const goi = async (lenh, than) => {
       const r = await fetch(`https://api.telegram.org/bot${token}/${lenh}`, {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ chat_id: ma, reply_to_message_id: reply, ...than }),
@@ -477,7 +477,7 @@ export class Telegram {
             const co = [...m.photo].reverse().find((p) => Math.max(p.width, p.height) <= 1280) || m.photo[0];
             const f = await fetch(`https://api.telegram.org/bot${token}/getFile?file_id=${co.file_id}`).then((r) => r.json()).catch(() => ({}));
             // Link tệp Telegram chứa token bot → luôn tải về đây, không bao giờ gửi link đi.
-            const d = f.ok && await anhDataUri(`https://api.telegram.org/file/bot${token}/${f.result.file_path}`);
+            const d = f.ok && await imageDataUri(`https://api.telegram.org/file/bot${token}/${f.result.file_path}`);
             if (d) anh.push(d);
           }
           const ra = await this.boNao.traLoi("telegram", m.chat.id, chuTin, {
@@ -505,7 +505,7 @@ export class Web {
   }
 
   async gui(ma, chuDu) {
-    const { chu, anh } = tachAnh(chuDu);
+    const { chu, anh } = extractImages(chuDu);
     const ds = this.hop.get(ma) || [];
     ds.push({ id: ++this.so, chu, anh, luc: Date.now() });
     this.hop.set(ma, ds.slice(-50));

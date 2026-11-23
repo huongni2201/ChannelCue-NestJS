@@ -1,15 +1,15 @@
 // Hộp thư chung: mọi cuộc chat của Zalo, Zalo OA, Fanpage, Telegram ở một chỗ (PostgreSQL).
 //
-// "Tiếp quản": nhân viên trả lời tay thì bot im cho cuộc đó trong TIEP_QUAN_PHUT phút
+// "Tiếp quản": nhân viên trả lời tay thì bot im cho cuộc đó trong TAKEOVER_MINUTES phút
 // (mặc định 120), tự trả lại cho bot khi hết hạn. Nhân viên trả lời ngay trên điện
 // thoại (Zalo, Messenger) cũng được nhận ra và tính là tiếp quản.
 
-export const TIEP_QUAN_PHUT = 120;
+export const TAKEOVER_MINUTES = 120;
 const GIU_NGAY = 90;
 
 const docThe = (s) => { try { return JSON.parse(s || "[]"); } catch { return []; } };
 
-export class HopThu {
+export class Inbox {
   constructor(db) {
     this.db = db;
   }
@@ -31,7 +31,7 @@ export class HopThu {
         // Nhân viên trả lời tay câu khách vừa hỏi (≤ 30 phút) → cặp hỏi–đáp chờ chủ duyệt cho bot học.
         // Thường bot đã trả lời trước (sai/thiếu) rồi nhân viên mới vào → lấy tin khách gần nhất trong 4 tin cuối.
         const hoi = (await this.db.all("SELECT vai, chu, luc FROM tin WHERE khoa = $1 ORDER BY id DESC LIMIT 4", [khoa])).find((x) => x.vai === "khach");
-        if (hoi && bay - hoi.luc < 30 * 60e3) await this.ghiHoc(hoi.chu.replace(/^[^:\n]{1,40}: /, ""), chu, "cho", khoa);
+        if (hoi && bay - hoi.luc < 30 * 60e3) await this.saveLesson(hoi.chu.replace(/^[^:\n]{1,40}: /, ""), chu, "cho", khoa);
       }
       await this.db.exec(`INSERT INTO cuoc (khoa, kenh, ma, ten, loai, chua_doc, tin_cuoi, luc)
           VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
@@ -44,12 +44,12 @@ export class HopThu {
         const them = this.theTuDong(String(chu));
         if (them.length) {
           const cu = docThe((await this.cuoc(khoa))?.the);
-          if (them.some((id) => !cu.includes(id))) await this.datThe(khoa, [...new Set([...cu, ...them])]);
+          if (them.some((id) => !cu.includes(id))) await this.setTags(khoa, [...new Set([...cu, ...them])]);
         }
       }
       // Chia tự động: khách nhắn vào cuộc chưa ai phụ trách → giao cho nhân viên đang ít cuộc nhất.
       if (vai === "khach" && kenh !== "thu" && this.chonNguoi && !(await this.cuoc(khoa))?.giao) {
-        const id = this.chonNguoi(await this.taiNhanVien());
+        const id = this.chonNguoi(await this.loadStaff());
         if (id) await this.giao(khoa, id);
       }
       await this.db.exec("INSERT INTO tin (khoa, vai, chu, luc, token, nguon) VALUES ($1, $2, $3, $4, $5, $6)", [khoa, vai, String(chu), bay, token ?? null, nguon ?? null]);
@@ -80,27 +80,27 @@ export class HopThu {
     return (await this.db.all("SELECT id, vai, chu, luc, token, nguon FROM tin WHERE khoa = $1 ORDER BY id DESC LIMIT $2", [khoa, gioiHan])).reverse();
   }
 
-  async dangTiepQuan(khoa) {
+  async isTakenOver(khoa) {
     const c = await this.db.get("SELECT tiep_quan_den FROM cuoc WHERE khoa = $1", [khoa]);
     return !!c && c.tiep_quan_den > Date.now();
   }
 
-  async tiepQuan(khoa, phut = TIEP_QUAN_PHUT) {
+  async takeOver(khoa, phut = TAKEOVER_MINUTES) {
     await this.db.exec("UPDATE cuoc SET tiep_quan_den = $1 WHERE khoa = $2", [Date.now() + phut * 60e3, khoa]);
   }
 
   // `nguoi` = "kênh:mã người". Chat 1-1 thì trùng khoá cuộc. Bản cũ lưu ở cuoc.ghi_nho → đọc dự phòng.
-  async docNho(nguoi) {
+  async readMemory(nguoi) {
     try {
       const r = await this.db.get("SELECT ghi_nho FROM nho_khach WHERE nguoi = $1", [nguoi])
         ?? await this.db.get("SELECT ghi_nho FROM cuoc WHERE khoa = $1", [nguoi]);
       return JSON.parse(r?.ghi_nho || "{}");
     } catch { return {}; }
   }
-  ghiNho(nguoi, them) {
+  saveMemory(nguoi, them) {
     return this.db.transaction(async () => {
       await this.db.exec("SELECT pg_advisory_xact_lock(hashtextextended($1,2))", [nguoi]);
-      const moi = { ...await this.docNho(nguoi) };
+      const moi = { ...await this.readMemory(nguoi) };
       for (const [k, v] of Object.entries(them || {})) {
         const s = String(v ?? "").trim().slice(0, 300);
         if (s) moi[String(k).slice(0, 40)] = s; else delete moi[k];
@@ -112,7 +112,7 @@ export class HopThu {
   }
 
   // ---- Bot tự học: trang = 'cho' (chờ chủ duyệt) | 'duyet' (đưa vào tài liệu) | 'thieu' (tài liệu chưa có)
-  async ghiHoc(hoi, tra, trang, khoa) {
+  async saveLesson(hoi, tra, trang, khoa) {
     hoi = String(hoi || "").trim().slice(0, 600); tra = String(tra || "").trim().slice(0, 2000);
     if (hoi.length < 4) return;
     await this.db.transaction(async () => {
@@ -122,20 +122,20 @@ export class HopThu {
       else await this.db.exec("INSERT INTO hoc (hoi, tra, trang, khoa, luc) VALUES ($1, $2, $3, $4, $5)", [hoi, tra, trang, khoa ?? null, Date.now()]);
     });
   }
-  async dsHoc(trang) { return await this.db.all("SELECT id, hoi, tra, trang, khoa, luc FROM hoc WHERE trang = $1 ORDER BY luc DESC LIMIT 300", [trang]); }
-  async suaHoc(id, { hoi, tra, trang }) {
+  async listLessons(trang) { return await this.db.all("SELECT id, hoi, tra, trang, khoa, luc FROM hoc WHERE trang = $1 ORDER BY luc DESC LIMIT 300", [trang]); }
+  async editLesson(id, { hoi, tra, trang }) {
     if (trang === "xoa") return await this.db.exec("DELETE FROM hoc WHERE id = $1", [id]);
     await this.db.exec("UPDATE hoc SET hoi = coalesce($1, hoi), tra = coalesce($2, tra), trang = coalesce($3, trang), luc = $4 WHERE id = $5", [hoi ?? null, tra ?? null, trang ?? null, Date.now(), id]);
   }
 
   // Ghi chú nội bộ: chỉ người trong shop thấy, không gửi khách, không vào ngữ cảnh AI, không đổi tin cuối.
-  async ghiChu(khoa, chu, nguon) {
+  async addNote(khoa, chu, nguon) {
     await this.db.exec("INSERT INTO tin (khoa, vai, chu, luc, nguon) VALUES ($1, 'ghi_chu', $2, $3, $4)", [khoa, String(chu).slice(0, 2000), Date.now(), nguon ?? null]);
   }
-  async datThe(khoa, the) { await this.db.exec("UPDATE cuoc SET the = $1 WHERE khoa = $2", [JSON.stringify(the), khoa]); }
+  async setTags(khoa, the) { await this.db.exec("UPDATE cuoc SET the = $1 WHERE khoa = $2", [JSON.stringify(the), khoa]); }
   // Danh sách khách (trang Khách hàng, xuất CSV): mỗi người một dòng — người có ghi nhớ (kể cả thành viên
   // nhóm Zalo) + cuộc 1-1 chưa có ghi nhớ. Không tính cuộc nhóm, không tính khung Thử bot.
-  async khachHang() {
+  async customers() {
     return (await this.db.all(`
       SELECT n.nguoi AS khoa, n.ghi_nho, greatest(n.luc, coalesce(c.luc, 0)) AS luc, c.ten, c.the, c.giao, c.loai FROM nho_khach n LEFT JOIN cuoc c ON c.khoa = n.nguoi
         WHERE n.nguoi NOT LIKE 'thu:%'
@@ -149,10 +149,10 @@ export class HopThu {
         the: docThe(r.the), giao: r.giao, luc: r.luc, coChat: r.loai != null };
     });
   }
-  async datXong(khoa, xong) { await this.db.exec("UPDATE cuoc SET xong = $1 WHERE khoa = $2", [xong ? 1 : 0, khoa]); }
-  async boThe(id) {
+  async setDone(khoa, xong) { await this.db.exec("UPDATE cuoc SET xong = $1 WHERE khoa = $2", [xong ? 1 : 0, khoa]); }
+  async removeTag(id) {
     for (const c of await this.db.all("SELECT khoa, the FROM cuoc WHERE the LIKE $1", [`%"${id}"%`]))
-      await this.datThe(c.khoa, docThe(c.the).filter((x) => x !== id));
+      await this.setTags(c.khoa, docThe(c.the).filter((x) => x !== id));
   }
 
   // Thống kê `ngay` ngày qua: theo người gửi tay (nguon) — số tin, số cuộc, thời gian trả lời trung bình
@@ -177,13 +177,13 @@ export class HopThu {
   async giao(khoa, nv) { await this.db.exec("UPDATE cuoc SET giao = $1 WHERE khoa = $2", [nv || null, khoa]); }
 
   // Số cuộc mỗi nhân viên phụ trách có tin trong 24 giờ qua — để chia đều.
-  async taiNhanVien() {
+  async loadStaff() {
     return Object.fromEntries((await this.db.all("SELECT giao, count(*) AS n FROM cuoc WHERE giao IS NOT NULL AND luc > $1 GROUP BY giao", [Date.now() - 86400e3])).map((r) => [r.giao, r.n]));
   }
 
-  async traBot(khoa) { await this.db.exec("UPDATE cuoc SET tiep_quan_den = 0 WHERE khoa = $1", [khoa]); }
+  async returnToBot(khoa) { await this.db.exec("UPDATE cuoc SET tiep_quan_den = 0 WHERE khoa = $1", [khoa]); }
 
-  async tongChuaDoc(nv = null) {
+  async totalUnread(nv = null) {
     return (await this.db.get("SELECT coalesce(sum(chua_doc), 0) AS n FROM cuoc WHERE kenh != 'thu' AND ($1::text IS NULL OR giao IS NULL OR giao = $2)", [nv, nv])).n;
   }
 }

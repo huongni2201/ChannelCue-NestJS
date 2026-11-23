@@ -7,7 +7,7 @@
 const CHUNG_DOC = ["vanhanh/taiLieu", "vanhanh/congViec", "vanhanh/lichHop", "vanhanh/duAn", "vanhanh/donDuyet"];
 const CHUNG_GHI = ["vanhanh/congViec", "vanhanh/donDuyet"];
 
-export const BO_PHAN = {
+export const DEPARTMENTS = {
   banHang: { ten: "Bán hàng", an: ["giaVon"],
     doc: ["erp/sanPham", "erp/donHang", "crm/*", "vanhanh/hoiThoai", ...CHUNG_DOC],
     // Duyệt đơn chat phải trừ tồn: được sửa đúng cột ton của hàng hoá, không sửa giá.
@@ -33,8 +33,8 @@ const khop = (ds, db, kho) => {
 };
 
 /** null = toàn quyền (chủ). */
-export const quyenCua = (toi) => (toi?.vai === "nv" ? BO_PHAN[toi.boPhan] || { ten: "Chưa phân bộ phận", an: [], doc: CHUNG_DOC, ghi: CHUNG_GHI } : null);
-export const duocDoc = (q, db, kho) => !q || !!khop(q.doc, db, kho);
+export const permissionsOf = (toi) => (toi?.vai === "nv" ? DEPARTMENTS[toi.boPhan] || { ten: "Chưa phân bộ phận", an: [], doc: CHUNG_DOC, ghi: CHUNG_GHI } : null);
+export const canRead = (q, db, kho) => !q || !!khop(q.doc, db, kho);
 
 function xoaTruong(v, an) {
   if (Array.isArray(v)) return v.map((x) => xoaTruong(x, an));
@@ -44,13 +44,13 @@ function xoaTruong(v, an) {
   return o;
 }
 /** Bản ghi gửi cho người này xem. */
-export const choXem = (q, v) => (!q || !q.an.length || v == null ? v : xoaTruong(v, q.an));
+export const redactForView = (q, v) => (!q || !q.an.length || v == null ? v : xoaTruong(v, q.an));
 
 /**
  * Lọc một lô thay đổi nhân viên gửi lên. Trả { duoc, bo } — `bo` là số bản ghi ngoài quyền bị bỏ.
  * doc(db, kho, id) đọc bản đang có để giữ lại trường bị ẩn / cột không được sửa.
  */
-export async function locGhi(q, doi, doc) {
+export async function filterWrites(q, doi, doc) {
   if (!q) return { duoc: doi, bo: 0 };
   const duoc = []; let bo = 0;
   for (const d of doi) {

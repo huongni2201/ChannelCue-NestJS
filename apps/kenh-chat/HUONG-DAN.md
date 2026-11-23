@@ -188,7 +188,7 @@ Hai trường hợp cần làm lại: (1) đang dùng đường hầm `trycloudf
 ## Chấm điểm bot tìm tài liệu (miễn phí)
 
 ```bash
-cd ~/.revidapi/kenh-chat && node dist/cham-diem.mjs
+cd ~/.revidapi/kenh-chat && node dist/score-search.mjs
 ```
 
 Lần đầu tự tạo `data/cau-mau.txt` từ các câu nhân viên đã trả lời. Mỗi dòng: `câu khách hỏi | chữ phải có`.

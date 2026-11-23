@@ -7,7 +7,7 @@ import path from "node:path";
 import { chromium } from "playwright-core";
 
 const co = (ten, mien) => (ds) => ds.some((c) => c.name === ten && c.domain.includes(mien));
-export const LOAI_TD = {
+export const BROWSER_KINDS = {
   fbcn: { ten: "Facebook cá nhân", vao: "https://www.facebook.com/", url: "https://www.facebook.com", daVao: co("c_user", "facebook") },
   tiktok: { ten: "TikTok", vao: "https://www.tiktok.com/login", url: "https://www.tiktok.com", daVao: co("sessionid", "tiktok") },
   youtube: { ten: "YouTube", vao: "https://studio.youtube.com/", url: "https://www.youtube.com", daVao: co("SAPISID", "youtube") },
@@ -15,7 +15,7 @@ export const LOAI_TD = {
 const laVideo = (u, kieu = "") => /^video\//.test(kieu) || /\.(mp4|mov|webm|m4v)(\?|$)/i.test(u);
 const ngu = (ms) => new Promise((r) => setTimeout(r, ms));
 
-export function trinhDuyet({ thuMuc, bao, khiDoi }) {
+export function createBrowserPool({ thuMuc, bao, khiDoi }) {
   const mo = new Map();   // id -> context đang mở (cửa sổ đăng nhập hoặc lượt đăng)
   const hoSo = (id) => { const d = path.join(thuMuc, id.replace(/[^\w-]/g, "")); fs.mkdirSync(d, { recursive: true, mode: 0o700 }); return d; };
   async function moCtx(id) {
@@ -24,12 +24,12 @@ export function trinhDuyet({ thuMuc, bao, khiDoi }) {
     mo.set(id, ctx); ctx.on("close", () => mo.delete(id));
     return ctx;
   }
-  const daVao = async (ctx, loai) => LOAI_TD[loai].daVao(await ctx.cookies(LOAI_TD[loai].url));
+  const daVao = async (ctx, loai) => BROWSER_KINDS[loai].daVao(await ctx.cookies(BROWSER_KINDS[loai].url));
 
   /** Mở cửa sổ cho chủ đăng nhập; theo dõi cookie, đăng nhập xong thì báo khiDoi(id, true). */
   async function dangNhap(id, loai) {
     const ctx = await moCtx(id), p = ctx.pages()[0] || await ctx.newPage();
-    await p.goto(LOAI_TD[loai].vao, { waitUntil: "domcontentloaded" }).catch(() => {});
+    await p.goto(BROWSER_KINDS[loai].vao, { waitUntil: "domcontentloaded" }).catch(() => {});
     await p.bringToFront().catch(() => {});
     (async () => {
       let truoc = null;
@@ -118,7 +118,7 @@ export function trinhDuyet({ thuMuc, bao, khiDoi }) {
       await DANG[k.loai](p, b.noiDung, tep);
       return { id: "td-" + Date.now().toString(36) };
     } catch (e) {
-      bao?.("dang-bai", `${LOAI_TD[k.loai]?.ten}: ${e.message.split("\n")[0]}`);
+      bao?.("dang-bai", `${BROWSER_KINDS[k.loai]?.ten}: ${e.message.split("\n")[0]}`);
       return { loi: e.message.split("\n")[0].slice(0, 200) };
     } finally {
       if (tep) fs.rm(tep.f, () => {});

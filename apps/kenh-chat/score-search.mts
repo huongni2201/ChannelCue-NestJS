@@ -1,18 +1,19 @@
 // Chấm điểm tìm tài liệu — chạy lại mỗi khi sửa tài liệu hoặc nâng cấp bot:
-//   node dist/cham-diem.mjs
+//   node dist/score-search.mjs
 // Đọc data/cau-mau.txt, mỗi dòng: câu khách hay hỏi | chữ phải có trong đoạn tìm được
 //   ví dụ:  ship ra Hà Nội mất mấy ngày | 2-3 ngày
 // Chưa có tệp thì tự tạo từ các câu nhân viên đã trả lời tay (bảng học). Không tốn credit:
 // chỉ chấm bước tìm trên máy, không gọi AI.
 import fs from "node:fs";
 import path from "node:path";
-import { KhoTaiLieu, moKho, boDau } from "./kho-tai-lieu.mjs";
+import { KnowledgeBase, openKnowledgeBase } from "./domain/knowledge-base.mjs";
+import { stripDiacritics } from "./lib/text.mjs";
 
 const GOC = path.resolve(import.meta.dirname, "..");
 const DATA = process.env.KENH_DATA || path.join(GOC, "data");
 const TEP = path.join(DATA, "cau-mau.txt");
-const db = await moKho(DATA);
-const kho = new KhoTaiLieu(db);
+const db = await openKnowledgeBase(DATA);
+const kho = new KnowledgeBase(db);
 
 if (!fs.existsSync(TEP)) {
   const hoc = await db.all("SELECT hoi, tra FROM hoc WHERE tra != '' ORDER BY luc DESC LIMIT 30");
@@ -22,7 +23,7 @@ if (!fs.existsSync(TEP)) {
   if (!hoc.length) process.exit(0);
 }
 
-const chuan = (s) => boDau(String(s).toLowerCase()).replace(/\s+/g, " ");
+const chuan = (s) => stripDiacritics(String(s).toLowerCase()).replace(/\s+/g, " ");
 let dat = 0, tong = 0;
 for (const dong of fs.readFileSync(TEP, "utf8").split("\n")) {
   if (!dong.trim() || dong.startsWith("#")) continue;

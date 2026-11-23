@@ -3,7 +3,7 @@ const GOP_MS = 600e3;          // vé đang mở của cùng cuộc trong 10 ph�
 const GIU_MS = 3 * 86400e3;    // vé quá 3 ngày thì bỏ
 const TOI_DA = 200;            // giữ tối đa 200 vé mới nhất
 
-export function moVe(db) {
+export function openTickets(db) {
   return {
     async moi(khoa, hoi, ten) {
       const now = Date.now();

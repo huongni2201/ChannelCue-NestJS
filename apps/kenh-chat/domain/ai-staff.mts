@@ -1,12 +1,12 @@
 /**
  * Nhân viên AI: mỗi bộ phận có một "người" trong Nhân sự (id ai-<bộ phận>). Chủ giao việc cho họ ở trang Công việc
  * như giao cho người thật; máy chủ nhận việc "Cần làm", gọi API RevidAPI của chủ với ĐÚNG dữ liệu bộ phận đó được đọc,
- * rồi ghi kết quả qua cùng bộ lọc quyền của nhân viên thường (locGhi). Việc xong chuyển sang "Chờ duyệt" để chủ xem.
+ * rồi ghi kết quả qua cùng bộ lọc quyền của nhân viên thường (filterWrites). Việc xong chuyển sang "Chờ duyệt" để chủ xem.
  */
-import { BO_PHAN, duocDoc, choXem, locGhi } from "./quyen.mjs";
+import { DEPARTMENTS, canRead, redactForView, filterWrites } from "./permissions.mjs";
 
 const NS = "revidapi-nhansu", VH = "revidapi-vanhanh", ERP = "revidapi-erp";
-export const NHAN_VIEN_AI = [
+export const AI_STAFF = [
   { id: "ai-kho", ma: "AI-KHO", ten: "AI Kho", boPhan: "kho", chucVu: "Thủ kho (AI)" },
   { id: "ai-ban-hang", ma: "AI-BH", ten: "AI Bán hàng", boPhan: "banHang", chucVu: "Nhân viên bán hàng (AI)" },
   { id: "ai-ke-toan", ma: "AI-KT", ten: "AI Kế toán", boPhan: "keToan", chucVu: "Kế toán (AI)" },
@@ -16,7 +16,7 @@ export const NHAN_VIEN_AI = [
   { id: "ai-dieu-hanh", ma: "AI-DH", ten: "AI Điều hành", boPhan: "dieuHanh", chucVu: "Trợ lý điều hành (AI)",
     quyen: { ten: "Điều hành", an: [], doc: ["erp/*", "crm/*", "nhansu/*", "vanhanh/*"], ghi: ["vanhanh/congViec", "vanhanh/taiLieu"] } },
 ];
-const quyenAi = (ai) => ai.quyen || BO_PHAN[ai.boPhan];
+const quyenAi = (ai) => ai.quyen || DEPARTMENTS[ai.boPhan];
 const ngay = (t) => new Date(t).toISOString().slice(0, 10);
 // Giám sát: không giới hạn số bậc, nhưng mỗi mục tiêu gốc có ngân sách lượt gọi AI (kể cả lượt duyệt); hết thì cả chuỗi dừng, phần còn lại thành đề xuất chờ chủ giao.
 const NGAN_SACH = Number(process.env.AI_NGAN_SACH) || 40;
@@ -68,7 +68,7 @@ const NGU_CANH = {
   async dieuHanh(doc, homNay, ...k) {
     // Mỗi phòng cắt bớt cho vừa ngữ cảnh; dòng "Tổng" đứng đầu nên không mất, và ghi rõ đã cắt để AI không lấy phần thấy được làm tổng.
     const nv = (await doc(NS, "nhanVien")).filter((n) => !n.nghi && !n.id.startsWith("ai-")).map((n) => `${n.id} | ${n.ten} | ${n.phongBan} | ${n.chucVu || ""}`).join("\n");
-    return (await Promise.all(["kho", "banHang", "keToan", "marketing", "nhanSu"].map(async (b) => `### ${BO_PHAN[b].ten}\n` + await NGU_CANH[b](doc, homNay, ...k)))).join("\n\n")
+    return (await Promise.all(["kho", "banHang", "keToan", "marketing", "nhanSu"].map(async (b) => `### ${DEPARTMENTS[b].ten}\n` + await NGU_CANH[b](doc, homNay, ...k)))).join("\n\n")
       + `\n\n### Nhân viên người (id | tên | phòng | chức vụ)\n${nv}`;
   },
   async nhanSu(doc, homNay) {
@@ -96,7 +96,7 @@ Nếu chủ yêu cầu giao cho nhân viên (người) thì "giaoCho" là id nh�
 Tài liệu (taiLieu): "thuMuc" chọn đúng MỘT trong: Báo cáo, Kho, Bán hàng, Kế toán, Khách hàng, Nhân sự, Thị trường, Quy trình. "ten" tiếng Việt có dấu, ngắn, không lặp ngày nếu không cần. "noiDung" viết markdown: tiêu đề ## từng phần, số liệu dạng bảng | cột |, gạch đầu dòng, xuống dòng bằng \n — không dồn thành một đoạn. Cùng tên với tài liệu cũ thì bản mới thay bản cũ.
 Chỉ tạo mục trong taoMoi khi việc được giao yêu cầu. Đề nghị chi tiền phải có số tiền tính từ số liệu.`;
 
-export class NhanVienAi {
+export class AiStaff {
   constructor({ erp, layCauHinh, ghiNhatKy, bao }) {
     Object.assign(this, { erp, layCauHinh, ghiNhatKy, bao });
     this.dang = new Set();
@@ -105,7 +105,7 @@ export class NhanVienAi {
   /** Thêm các nhân viên AI vào danh sách Nhân sự (một lần) để chủ chọn được ở ô "Người làm". */
   async damBao() {
     const ids = new Set((await this.erp.docHet(NS, "nhanVien")).map(n => n.id));
-    const thieu = NHAN_VIEN_AI.filter(a => !ids.has(a.id));
+    const thieu = AI_STAFF.filter(a => !ids.has(a.id));
     if (!thieu.length) return;
     await this.erp.ghiNhieu(thieu.map((a) => ({ db: NS, kho: "nhanVien", id: a.id, v: {
       id: a.id, ma: a.ma, ten: a.ten, sdt: "", chucVu: a.chucVu, phongBan: "Nhân viên AI", ngayVao: ngay(Date.now()),
@@ -114,7 +114,7 @@ export class NhanVienAi {
 
   async vong() {
     for (const v of await this.erp.docHet(VH, "congViec")) {
-      const ai = NHAN_VIEN_AI.find((a) => a.id === v.nguoiId);
+      const ai = AI_STAFF.find((a) => a.id === v.nguoiId);
       if (!ai || this.dang.has(v.id)) continue;
       if (v.tt === "can-lam") this.lam(ai, v).catch(() => {});
       // Treo: "Đang làm" mà không có tiến trình nào giữ (máy chủ khởi động lại, lỗi giữa chừng). Việc đang chạy thật có hạn 180 giây ở goi().
@@ -154,7 +154,7 @@ export class NhanVienAi {
         return;
       }
       await ghiViec({ tt: "dang-lam", batDau: Date.now() });
-      const doc = async (db, kho) => (duocDoc(q, db, kho) ? (await this.erp.docHet(db, kho)).map((x) => choXem(q, x)) : []);
+      const doc = async (db, kho) => (canRead(q, db, kho) ? (await this.erp.docHet(db, kho)).map((x) => redactForView(q, x)) : []);
       const homNay = ngay(Date.now());
       const duocTao = ["congViec", "donDuyet", "taiLieu"].filter((k) => q.ghi.includes("vanhanh/" + k));
       const nguCanh = `Hôm nay ${homNay}. Bạn là ${ai.ten}, bộ phận ${q.ten}. Bộ phận bạn CHỈ được tạo: ${duocTao.join(", ")}.`
@@ -166,7 +166,7 @@ export class NhanVienAi {
       const toTien = []; for (let x = viec; x; x = x.tuViec && await this.erp.doc(VH, "congViec", x.tuViec)) { toTien.push(x); if (toTien.length > 500) break; }
       const taiLieu = await this.erp.docHet(VH, "taiLieu");
       const doi = (Array.isArray(kq.taoMoi) ? kq.taoMoi : []).map((m, i) => banGhi(m, ai, viec, i, nguoi, toTien, taiLieu)).filter(Boolean);
-      const { duoc, bo } = await locGhi(q, doi, async (db, kho, id) => await this.erp.doc(db, kho, id));
+      const { duoc, bo } = await filterWrites(q, doi, async (db, kho, id) => await this.erp.doc(db, kho, id));
       if (duoc.length) await this.erp.ghiNhieu(duoc, nguon);
       const duyet = await this.duyet(ai, viec, kq, nguCanh);
       if (duyet && !duyet.dat && (viec.lamLai || 0) < LAM_LAI) {
@@ -175,7 +175,7 @@ export class NhanVienAi {
         return;
       }
       const nhanVien = await this.erp.docHet(NS, "nhanVien");
-      const tenAi = (id) => NHAN_VIEN_AI.find((a) => a.id === id)?.ten || (id && nhanVien.find(n => n.id === id)?.ten);
+      const tenAi = (id) => AI_STAFF.find((a) => a.id === id)?.ten || (id && nhanVien.find(n => n.id === id)?.ten);
       const tao = duoc.map((d) => `${{ congViec: "việc", donDuyet: "đơn duyệt", taiLieu: "tài liệu" }[d.kho]} "${d.v.ten || d.v.lyDo}"` + (tenAi(d.v.nguoiId) ? ` → ${tenAi(d.v.nguoiId)}` : ""));
       await ghiViec({ tt: "cho-duyet", moTa: `${viec.moTa ? viec.moTa + "\n\n" : ""}— ${ai.ten} · ${luc}\n${String(kq.baoCao || "").trim()}`
         + (tao.length ? `\n\nĐã tạo: ${tao.join("; ")}` : "") + (duyet ? `\n\n${duyet.dat ? "✓ AI Điều hành đã duyệt" : "⚠ AI Điều hành chưa đạt sau khi làm lại"}: ${duyet.lyDo}` : "") + (bo ? `\n⚠ ${bo} mục ngoài quyền bộ phận ${q.ten} đã bị chặn, KHÔNG được lưu.` : "") });
@@ -229,7 +229,7 @@ const thuMucTl = (x) => { const k = khoa(x); return THU_MUC_TL.find((t) => k ===
 function banGhi(m, ai, viec, i, nguoi = new Set(), toTien = [], taiLieu = []) {
   const id = `ai-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}-${i}`, tao = Date.now(), s = (x) => String(x ?? "");
   if (m?.kho === "congViec") {
-    const chuoi = (viec.chuoi || 0) + 1, nhan = NHAN_VIEN_AI.find((a) => a.id === m.giaoCho && a.id !== ai.id && a.id !== "ai-dieu-hanh");
+    const chuoi = (viec.chuoi || 0) + 1, nhan = AI_STAFF.find((a) => a.id === m.giaoCho && a.id !== ai.id && a.id !== "ai-dieu-hanh");
     const vong = nhan && toTien.some((x) => x.nguoiId === nhan.id && giong(x.ten, m.ten) >= 0.5);
     const tuDong = !!nhan && !vong, choNguoi = nguoi.has(m.giaoCho);
     return { db: VH, kho: "congViec", id, v: { id, duAnId: viec.duAnId, ten: s(m.ten), chuoi, tuViec: viec.id,

@@ -3,13 +3,13 @@ import { test } from 'node:test';
 import { withTestDb, voiSchema } from './helpers/db.mts';
 
 const { openDatabase } = await import('../apps/kenh-chat/dist/postgres.mjs');
-const { moNhatKy } = await import('../apps/kenh-chat/dist/nhat-ky.mjs');
+const { openJournal } = await import('../apps/kenh-chat/dist/domain/journal.mjs');
 
-const voiNhatKy = (fn: (nk: ReturnType<typeof moNhatKy>, db: Awaited<ReturnType<typeof openDatabase>>) => Promise<void>) =>
+const voiNhatKy = (fn: (nk: ReturnType<typeof openJournal>, db: Awaited<ReturnType<typeof openDatabase>>) => Promise<void>) =>
   withTestDb(async (schema) => {
     await voiSchema(schema, async () => {
       const db = await openDatabase();
-      try { await fn(moNhatKy(db), db); } finally { await db.close(); }
+      try { await fn(openJournal(db), db); } finally { await db.close(); }
     });
   });
 

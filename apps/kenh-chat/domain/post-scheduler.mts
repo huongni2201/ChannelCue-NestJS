@@ -7,7 +7,7 @@ const GIONG = { facebook: "Fanpage: 60-120 chữ, thân thiện, câu đầu gâ
   fbcn: "Facebook cá nhân: 40-100 chữ, giọng người thật kể chuyện, không văn quảng cáo, tối đa 2 hashtag.", tiktok: "TikTok: chú thích dưới 150 chữ, câu đầu móc tò mò, 3-5 hashtag xu hướng.",
   youtube: "YouTube: dòng đầu là tiêu đề dưới 90 ký tự có từ khoá, sau đó mô tả 80-150 chữ, 3 hashtag cuối." };
 
-export function lichDangBai({ erp, layCauHinh, ghiCauHinh, bao, dsKenh, td }) {
+export function schedulePosts({ erp, layCauHinh, ghiCauHinh, bao, dsKenh, td }) {
   let dang = false, lanGiaHan = 0, lanLap = 0, dangLap = false;
   const ngu = (ms) => new Promise((r) => setTimeout(r, ms));
   async function goi(url, form) {
@@ -166,6 +166,6 @@ Mỗi bài viết riêng một bản cho từng kênh theo giọng của kênh �
   nhip().catch(e => bao?.("dang-bai", e.message));
   setInterval(() => lapLich().catch((e) => bao?.("dang-bai", "AI lên lịch lỗi: " + e.message)), 3600e3).unref();
   setTimeout(() => lapLich().catch(() => {}), 30e3).unref();
-  lichDangBai.lapNgay = () => lapLich(true);
+  schedulePosts.lapNgay = () => lapLich(true);
   return setInterval(() => nhip().catch((e) => bao?.("dang-bai", e.message)), 60e3).unref();
 }

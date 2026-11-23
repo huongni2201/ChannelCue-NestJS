@@ -6,7 +6,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
-import { boDau, tachTu } from "./kho-tai-lieu.mjs";
+import { tokenize } from "./knowledge-base.mjs";
+import { stripDiacritics } from "../lib/text.mjs";
 
 const DB_HOP_LE = new Set(["revidapi-erp", "revidapi-crm", "revidapi-nhansu", "revidapi-vanhanh"]);
 const TEN_KENH = { zalo: "zalo", zalo2: "zalo", zalo3: "zalo", "zalo-oa": "zalo", fb: "facebook", telegram: "telegram", web: "web" };
@@ -74,14 +75,14 @@ export class Erp {
 
   // ---------- Bot đọc hàng thật ----------
   async hang() {
-    return (await this.docHet("revidapi-erp", "sanPham")).map((s) => ({ ...s, _tu: new Set(tachTu(`${s.ten} ${s.ma} ${s.nhom}`)) }));
+    return (await this.docHet("revidapi-erp", "sanPham")).map((s) => ({ ...s, _tu: new Set(tokenize(`${s.ten} ${s.ma} ${s.nhom}`)) }));
   }
 
   /** Dòng giá/tồn của các mã khớp câu khách hỏi — đưa vào ngữ cảnh như một đoạn tài liệu. */
   async timHang(cau, toiDa = 6) {
-    const tu = tachTu(cau);
+    const tu = tokenize(cau);
     if (!tu.length) return null;
-    const diem = (await this.hang()).map((s) => ({ s, d: tu.filter((t) => s._tu.has(t)).length + (tu.includes(boDau(String(s.ma).toLowerCase())) ? 3 : 0) }))
+    const diem = (await this.hang()).map((s) => ({ s, d: tu.filter((t) => s._tu.has(t)).length + (tu.includes(stripDiacritics(String(s.ma).toLowerCase())) ? 3 : 0) }))
       .filter((x) => x.d >= Math.min(2, tu.length) || x.d >= 3).sort((a, b) => b.d - a.d).slice(0, toiDa);
     if (!diem.length) return null;
     const dong = diem.map(({ s }) => `- ${s.ten} (mã ${s.ma}): giá ${tien(s.giaBan)}/${s.dvt || "cái"}, ${s.ton > 0 ? `còn ${s.ton}` : "HẾT HÀNG"}`);
@@ -106,7 +107,7 @@ export class Erp {
       const sdt = vai === "khach" && /(?<![\d\w])(?:\+?84|0)[35789](?:[\s.-]?\d){8}(?![\d\w])/.exec(chu)?.[0].replace(/[\s.-]/g, "");
       if (!lienHeId && vai === "khach") {
         const ds = await this.docHet("revidapi-crm", "lienHe");
-        const lh = (sdt && ds.find((l) => l.sdt === sdt)) || ds.find((l) => boDau(l.ten).toLowerCase() === boDau(tenKhach).toLowerCase());
+        const lh = (sdt && ds.find((l) => l.sdt === sdt)) || ds.find((l) => stripDiacritics(l.ten).toLowerCase() === stripDiacritics(tenKhach).toLowerCase());
         if (lh) lienHeId = lh.id;
         else {
           const t = Date.now(); lienHeId = taoId();
@@ -193,7 +194,7 @@ export class Erp {
     // Bảng thật hay bỏ trống dòng/cột đầu, tiêu đề không ở dòng 1, ô nhóm gộp: tự dò dòng tiêu đề và điền xuống.
     const hang0 = docCsv(chu).filter((r) => r.some((x) => x.trim()));
     if (hang0.length < 2) throw new Error("Sheet trống.");
-    const chuan = (h) => boDau(String(h).toLowerCase()).replace(/[^a-z0-9]/g, "");
+    const chuan = (h) => stripDiacritics(String(h).toLowerCase()).replace(/[^a-z0-9]/g, "");
     const BIET = ["ma", "masp", "sku", "mahang", "ten", "tensp", "tensanpham", "tenhang", "giaban", "gia", "price", "ban", "giavon", "von", "cost", "nhap", "gianhap",
       "ton", "tonkho", "soluong", "sl", "dvt", "donvi", "nhom", "danhmuc", "loai", "hoten", "tenkhach", "khachhang", "sdt", "dienthoai", "sodienthoai", "phone", "email", "congty"];
     let iDau = 0, diem = -1;
@@ -217,7 +218,7 @@ export class Erp {
       if (c.ten < 0 && c.ma < 0 && !ghep.length) throw new Error("Không tìm thấy cột tên hàng. Dòng tiêu đề cần có “Tên” hoặc “Mã”.");
       if (c.nhom < 0 && ghep.length > 1) c.nhom = ghep[0];
       for (const r of hang.slice(1)) {
-        const ma = (r[c.ma] || "").trim(), ten = (c.ten >= 0 ? r[c.ten] || "" : ghep.map((j) => (r[j] || "").trim()).filter(Boolean).reduce((a, x) => a && boDau(x.toLowerCase()).replace(/\W/g, "").startsWith(boDau(a.toLowerCase()).replace(/\W/g, "")) ? x : (a ? a + " " : "") + x, "")).trim();
+        const ma = (r[c.ma] || "").trim(), ten = (c.ten >= 0 ? r[c.ten] || "" : ghep.map((j) => (r[j] || "").trim()).filter(Boolean).reduce((a, x) => a && stripDiacritics(x.toLowerCase()).replace(/\W/g, "").startsWith(stripDiacritics(a.toLowerCase()).replace(/\W/g, "")) ? x : (a ? a + " " : "") + x, "")).trim();
         if (c.ten < 0 && ghep.length > 1 && !(r[ghep[ghep.length - 1]] || "").trim()) continue;   // dòng chỉ có tên nhóm / dòng tổng
         if (c.ten < 0 && ![c.gia, c.von].some((i) => i >= 0 && (r[i] || "").trim())) continue;
         if (doi.some((d) => d.v.ten === ten)) continue;
@@ -288,7 +289,7 @@ export class Erp {
 }
 
 /** Thư mục Google Drive cho máy tính (Drive for desktop) trên macOS/Windows. */
-export function timThuMucDrive() {
+export function findDriveFolder() {
   const goc = path.join(process.env.HOME || process.env.USERPROFILE || "", "Library", "CloudStorage");
   try { for (const t of fs.readdirSync(goc)) if (t.startsWith("GoogleDrive-")) return path.join(goc, t, "My Drive"); } catch { /* không có */ }
   for (const o of ["G:\\My Drive", "G:\\Drive của tôi"]) if (fs.existsSync(o)) return o;

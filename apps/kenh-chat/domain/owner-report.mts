@@ -1,10 +1,11 @@
 import fs from "node:fs";
+import { foldText } from "../lib/text.mjs";
 // Báo cáo sáng / tối gửi chủ qua kênh đã nối (baoChu). Ghép từ dữ liệu sẵn có, không gọi AI nên không tốn credit.
 const NS = "revidapi-nhansu", VH = "revidapi-vanhanh";
 const ngay = (t = Date.now()) => new Date(t - new Date(t).getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 const vn = (d) => d.split("-").reverse().slice(0, 2).join("/");
 
-export async function taoBaoCao(erp, buoi, luc = Date.now()) {
+export async function buildReport(erp, buoi, luc = Date.now()) {
   const hn = ngay(luc), mai = ngay(luc + 864e5), dauNgay = new Date(hn + "T00:00:00").getTime();
   const nv = new Map((await erp.docHet(NS, "nhanVien")).map((n) => [n.id, n.ten]));
   const ten = (id) => nv.get(id) || "chưa giao";
@@ -28,7 +29,7 @@ export async function taoBaoCao(erp, buoi, luc = Date.now()) {
 }
 
 // Mỗi phút xem giờ máy; tới giờ thì gửi, mỗi buổi chỉ một lần một ngày. Giờ đổi bằng BAO_SANG / BAO_TOI ("07:30", "21:00", "tat").
-export function lichBaoCao({ erp, layCauHinh, guiQua, bao, daNhacKho }) {
+export function scheduleOwnerReport({ erp, layCauHinh, guiQua, bao, daNhacKho }) {
   const gio = { sang: process.env.BAO_SANG || "07:30", toi: process.env.BAO_TOI || "21:00" };
   const daGui = new Set();
   // Bộ nhớ đệm các việc đã nhắc: nạp từ DB ở lượt đầu, ghi thêm khóa mới sau mỗi lượt.
@@ -51,17 +52,17 @@ export function lichBaoCao({ erp, layCauHinh, guiQua, bao, daNhacKho }) {
       const bc = layCauHinh().baoChu;
       if (!bc?.kenh) continue;
       daGui.add(khoa);
-      try { await guiQua(bc.kenh, bc.ma, await taoBaoCao(erp, buoi)); } catch (e) { bao("bao-cao", "Không gửi được báo cáo " + buoi + ": " + e.message); }
+      try { await guiQua(bc.kenh, bc.ma, await buildReport(erp, buoi)); } catch (e) { bao("bao-cao", "Không gửi được báo cáo " + buoi + ": " + e.message); }
     }
     // Nhắc hạn: từ giờ NHAC_HAN (mặc định 09:00) trở đi, việc nào hạn ngày mai mà chưa nhắc thì gom gửi.
     const bc = layCauHinh().baoChu, gioNhac = process.env.NHAC_HAN || "09:00";
     if (bc?.kenh && gioNhac !== "tat" && bay >= gioNhac) {
-      const tin = await nhacTruocHan(erp, Date.now(), daNhac);
+      const tin = await remindDueSoon(erp, Date.now(), daNhac);
       if (tin) try { await guiQua(bc.kenh, bc.ma, tin); } catch (e) { bao("bao-cao", "Không gửi được nhắc hạn: " + e.message); }
     }
     // Nhân viên đã nối kênh (#toi <mã NV>) nhận nhắc riêng việc của mình.
     if (gioNhac !== "tat" && bay >= gioNhac) for (const [nvId, k] of Object.entries(layCauHinh().nvKenh || {})) {
-      const tin = await nhacTruocHan(erp, Date.now(), daNhacNv, nvId);
+      const tin = await remindDueSoon(erp, Date.now(), daNhacNv, nvId);
       if (tin) try { await guiQua(k.kenh, k.ma, tin + "\n\nXong gõ: #xong <mã>"); } catch (e) { bao("bao-cao", "Không gửi được nhắc cho nhân viên: " + e.message); }
     }
     await luuNhac();
@@ -70,12 +71,11 @@ export function lichBaoCao({ erp, layCauHinh, guiQua, bao, daNhacKho }) {
 }
 
 // Chủ giao việc ngay trong chat: "#viec Tên việc @Lan 30/10", "#xong 3f2a", "#ds". Trả câu trả lời, hoặc null nếu không phải lệnh.
-const boDau = (s) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/gi, "d").toLowerCase();
 const ma4 = (id) => String(id).slice(-4);
-export async function lenhViec(erp, chu, luc = Date.now(), chi = null) {
+export async function parseTaskCommand(erp, chu, luc = Date.now(), chi = null) {
   const t = chu.trim(), m = /^#(viec|việc|xong|ds)\b\s*([\s\S]*)$/i.exec(t);
   if (!m) return null;
-  const lenh = boDau(m[1]), con = m[2].trim();
+  const lenh = foldText(m[1]), con = m[2].trim();
   const nvs = await erp.docHet(NS, "nhanVien"), ten = (id) => nvs.find((n) => n.id === id)?.ten || "chưa giao";
   const mo = (await erp.docHet(VH, "congViec")).filter((v) => v.tt !== "xong" && (!chi || v.nguoiId === chi));
   if (chi && lenh === "viec") return "Chỉ chủ mới giao việc qua chat. Anh/chị dùng #ds và #xong <mã>.";
@@ -105,7 +105,7 @@ export async function lenhViec(erp, chu, luc = Date.now(), chi = null) {
   if (a) {
     const tu = a[1].split(" ");
     for (const thu of tu.map((_, i) => tu.slice(0, tu.length - i).join(" "))) {
-      const k = boDau(thu), khop = nvs.filter((n) => boDau(n.ten) === k || boDau(n.ten).split(" ").pop() === k || boDau(n.ten).endsWith(" " + k) || boDau(n.ten.replace(/^AI\s+/, "")) === k);
+      const k = foldText(thu), khop = nvs.filter((n) => foldText(n.ten) === k || foldText(n.ten).split(" ").pop() === k || foldText(n.ten).endsWith(" " + k) || foldText(n.ten.replace(/^AI\s+/, "")) === k);
       if (khop.length === 1) { nguoi = khop[0]; ten_ = ten_.replace("@" + thu, "").replace(/\s+/g, " ").trim(); break; }
       if (khop.length > 1) return `Có ${khop.length} người tên "${thu}": ${khop.map((n) => n.ten).join(", ")}. Gõ rõ hơn, ví dụ @${khop[0].ten}.`;
     }
@@ -118,7 +118,7 @@ export async function lenhViec(erp, chu, luc = Date.now(), chi = null) {
 }
 
 // Nhắc việc còn ~24 giờ tới hạn (hạn = cuối ngày ghi trong "han"). Mỗi việc nhắc một lần; gom chung một tin.
-export async function nhacTruocHan(erp, luc = Date.now(), daNhac = new Set(), chi = null) {
+export async function remindDueSoon(erp, luc = Date.now(), daNhac = new Set(), chi = null) {
   const mai = ngay(luc + 864e5);
   const nvs = new Map((await erp.docHet(NS, "nhanVien")).map((n) => [n.id, n.ten]));
   const can = (await erp.docHet(VH, "congViec")).filter((v) => v.tt !== "xong" && v.han === mai && !daNhac.has(v.id + v.han) && (!chi || v.nguoiId === chi));

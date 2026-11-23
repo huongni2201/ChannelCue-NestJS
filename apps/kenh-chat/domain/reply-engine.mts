@@ -6,17 +6,17 @@
 // - Tìm không ra đoạn nào thì mới nhờ model viết thêm từ khoá đồng nghĩa (~60 token)
 //   rồi tìm lại: "ship ra Hà Nội" vẫn tìm thấy "giao hàng các tỉnh".
 // - Trả lời giới hạn max_tokens; chỉ dẫn hệ thống ngắn và cố định để cổng cache được.
-import { lenhViec } from "./bao-cao-chu.mjs";
+import { parseTaskCommand } from "./owner-report.mjs";
 import fs from "node:fs";
-import { boDau } from "./kho-tai-lieu.mjs";
-import { moRongLink, anhDataUri } from "./noi-dung.mjs";
+import { stripDiacritics } from "../lib/text.mjs";
+import { expandLinks, imageDataUri } from "../lib/web-content.mjs";
 
 const LICH_SU_TOI_DA = 6;
 const CHU_MOI_TIN = 500;
 const CHU_TIN_VAO_TOI_DA = 1500;   // phần dùng để tìm tài liệu
 const CHU_GUI_AI_TOI_DA = 3800;    // tin + nội dung link đã đọc
 
-export class BoNao {
+export class ReplyEngine {
   constructor({ layCauHinh, ghiCauHinh, kho, hopThu, ghiNhatKy, ve }) {
     Object.assign(this, { layCauHinh, ghiCauHinh, kho, hopThu, ghiNhatKy, ve });
     this.guiQua = null;          // (kenh, ma, chu, loai) => Promise — server.mjs gắn, để gửi tin cho chủ/khách
@@ -48,7 +48,7 @@ export class BoNao {
     const j = await r.json().catch(() => ({}));
     if (!r.ok) { const e = new Error(j?.error?.message || `HTTP ${r.status}`); e.ma = r.status; throw e; }
     return {
-      chu: boSuyNghi(j?.choices?.[0]?.message?.content),
+      chu: stripThinking(j?.choices?.[0]?.message?.content),
       token: Number(j?.usage?.prompt_tokens || 0) + Number(j?.usage?.completion_tokens || 0),
     };
   }
@@ -87,7 +87,7 @@ export class BoNao {
     const khoa = await this.hopThu.ghi(kenh, ma, { vai: "khach", chu: (tenNguoi ? `${tenNguoi}: ` : "") + ghiLai, ten: tenCuoc, loai });
 
     if (!ch.bat) return null;
-    if (await this.hopThu.dangTiepQuan(khoa)) return null;           // nhân viên đang trả lời tay
+    if (await this.hopThu.isTakenOver(khoa)) return null;           // nhân viên đang trả lời tay
     if (ch.botImKhiGiao && (await this.hopThu.cuoc(khoa))?.giao) return null;   // cuộc đã có người phụ trách
     if ((ch.boQua || []).includes(khoa)) return null;
     if (!dangTrongGio(ch.gio)) return await this.ghiBot(khoa, ch.ngoaiGio);
@@ -110,21 +110,21 @@ export class BoNao {
     if (nhanh) return await this.ghiBot(khoa, nhanh, { token: 0, nguon: "hỏi nhanh" });
 
     // Link trong tin: đọc trang ngay trên máy này rồi ghép vào tin gửi AI (trước đây AI chỉ thấy chữ URL).
-    const lk = await moRongLink(chu).catch(() => ({ chu, anh: [] }));
-    for (const u of lk.anh) if (anh.length < 2) { const d = await anhDataUri(u, { giuLink: true }); if (d) anh.push(d); }
+    const lk = await expandLinks(chu).catch(() => ({ chu, anh: [] }));
+    for (const u of lk.anh) if (anh.length < 2) { const d = await imageDataUri(u, { giuLink: true }); if (d) anh.push(d); }
     const tinVao = chu.replace(/https?:\/\/\S+/g, " ").trim().slice(0, CHU_TIN_VAO_TOI_DA) || chu.slice(0, CHU_TIN_VAO_TOI_DA);
     // Câu cụt ("cái này còn ko", "size M thì sao") không đủ từ để tìm: ghép tin khách vừa nhắn trước đó.
     const truoc = (await this.hopThu.ganNhat(khoa, 4)).slice(0, -1).reverse().find((t) => t.vai === "khach")?.chu || "";
-    const tinTim = laCauCut(tinVao) && truoc ? `${truoc.replace(/https?:\/\/\S+|\[\d ảnh\]/g, " ").slice(0, 300)} ${tinVao}` : tinVao;
+    const tinTim = isTruncatedAnswer(tinVao) && truoc ? `${truoc.replace(/https?:\/\/\S+|\[\d ảnh\]/g, " ").slice(0, 300)} ${tinVao}` : tinVao;
     // Câu hỏi chung, không ảnh/link, không phụ thuộc câu trước → dùng lại câu trả lời cũ, 0 token.
-    const khoaDem = !anh.length && !lk.anh.length && lk.chu === chu && !laCauCut(tinVao) ? boDau(tinVao.toLowerCase()).replace(/[^a-z0-9]+/g, " ").trim() + "|" + (await this.kho.danhSach()).map((d) => d.ten + d.kyTu).join(",") + "|" + (await this.erp?.phienBan() || 0) : null;
+    const khoaDem = !anh.length && !lk.anh.length && lk.chu === chu && !isTruncatedAnswer(tinVao) ? stripDiacritics(tinVao.toLowerCase()).replace(/[^a-z0-9]+/g, " ").trim() + "|" + (await this.kho.danhSach()).map((d) => d.ten + d.kyTu).join(",") + "|" + (await this.erp?.phienBan() || 0) : null;
     const daDem = khoaDem && this.boDem.get(khoaDem);
     if (daDem && Date.now() - daDem.luc < 6 * 3600e3) return await this.ghiBot(khoa, daDem.chu, { token: 0, nguon: "nhớ đệm" });
     const { doan, token: tokenTim } = tinTim ? await this.timTaiLieu(ch, tinTim, kenh) : { doan: [], token: 0 };
     const coKho = (await this.kho.danhSach()).length > 0 || ((await this.erp?.hang())?.length || 0) > 0;
     const laCauHoi = /\?|(?<!\p{L})(?:không|ko|k|chưa|gì|nào|sao|bao nhiêu|bao lâu|mấy|đâu|có .+ ko)(?!\p{L})/iu.test(tinVao);
     if (coKho && !doan.length && laCauHoi) {
-      await this.hopThu.ghiHoc(tinVao, "", "thieu", khoa);   // chủ bổ sung → bot học
+      await this.hopThu.saveLesson(tinVao, "", "thieu", khoa);   // chủ bổ sung → bot học
       // Tài liệu không có gì: đừng để AI đoán. Hỏi chủ, báo khách chờ.
       if (await this.hoiChu(khoa, tinVao, tenCuoc || tenNguoi, loai)) return await this.ghiBot(khoa, ch.cauCho || CAU_CHO);
     }
@@ -145,10 +145,10 @@ export class BoNao {
       const giongDiaChi = /\d|(?<!\p{L})(?:đường|phố|phường|xã|quận|huyện|tp|thành phố|tỉnh|thôn|ấp|ngõ|hẻm|kiệt)(?!\p{L})/iu.test(s);
       if (s.length >= 6 && !laHoi && giongDiaChi) bat["Địa chỉ"] = s;
     }
-    const cu = await this.hopThu.docNho(nguoi);
+    const cu = await this.hopThu.readMemory(nguoi);
     const tenHienThi = loai === "nhom" ? tenNguoi : tenCuoc;
     if (!bat["Tên"] && !cu["Tên"] && tenHienThi) bat["Tên"] = String(tenHienThi).replace(/ · .*$/, "");
-    const nho = Object.keys(bat).length ? await this.hopThu.ghiNho(nguoi, bat) : cu;
+    const nho = Object.keys(bat).length ? await this.hopThu.saveMemory(nguoi, bat) : cu;
     // Lịch sử từ hộp thư, bỏ tin vừa ghi.
     const ls = (await this.hopThu.ganNhat(khoa, LICH_SU_TOI_DA + 1)).slice(0, -1).map((t) => ({
       role: t.vai === "khach" ? "user" : "assistant", content: t.chu.slice(0, CHU_MOI_TIN),
@@ -177,12 +177,12 @@ export class BoNao {
           const [k, ...v] = cap.split("="); const kk = k?.trim(), vv = v.join("=").trim();
           if (kk && vv && kk.length <= 30 && !/^(?:không|chưa|n\/a|null|-)$/i.test(vv)) them[kk] = vv;
         }
-        if (Object.keys(them).length) await this.hopThu.ghiNho(nguoi, them);
+        if (Object.keys(them).length) await this.hopThu.saveMemory(nguoi, them);
       }
       this.loiGoi = "";
       if (!r.chu) return null;
       if (coKho && doan.length && /chưa có thông tin|không có thông tin|chưa rõ|để em (?:kiểm tra|báo)/iu.test(r.chu))
-      { await this.hopThu.ghiHoc(tinVao, "", "thieu", khoa);   // tìm thấy đoạn nhưng không đúng ý → vẫn là chỗ tài liệu thiếu
+      { await this.hopThu.saveLesson(tinVao, "", "thieu", khoa);   // tìm thấy đoạn nhưng không đúng ý → vẫn là chỗ tài liệu thiếu
         await this.hoiChu(khoa, tinVao, tenCuoc || tenNguoi, loai); }
       // Chỉ đệm câu không nhắc tên/thông tin riêng của khách.
       if (khoaDem && doan.length && !Object.values(nho || {}).some((v) => v && r.chu.includes(String(v)))) {
@@ -233,7 +233,7 @@ export class BoNao {
     }
     const nvId = !laChu && Object.entries(ch.nvKenh || {}).find(([, k]) => k.kenh === kenh && k.ma === String(ma))?.[0];
     if (!laChu && !nvId) return undefined;
-    const kq = this.erp ? await lenhViec(this.erp, chu, Date.now(), nvId || null) : null;
+    const kq = this.erp ? await parseTaskCommand(this.erp, chu, Date.now(), nvId || null) : null;
     if (kq) return await this.baoViec(kq, nvId, ch);
     if (!laChu) return /^#/.test(chu.trim()) ? "Gõ #ds xem việc của mình, #xong <mã> khi xong." : undefined;
     const m = /^#\s?(\d{3,6})\s+([\s\S]+)$/.exec(chu.trim());
@@ -246,7 +246,7 @@ export class BoNao {
     return this.guiQua(kenhKhach, maKhach.join(":"), traLoi, c?.loai).then(async () => {
       await this.hopThu.ghi(kenhKhach, maKhach.join(":"), { vai: "nhan_vien", chu: traLoi, nguon: "Chủ shop" });
       // Hộp thư tự ghép hỏi–đáp cho bot học khi trả lời trong 30 phút; quá thì ghép theo vé.
-      if (Date.now() - v.luc >= 30 * 60e3) await this.hopThu.ghiHoc(v.hoi, traLoi, "cho", v.khoa);
+      if (Date.now() - v.luc >= 30 * 60e3) await this.hopThu.saveLesson(v.hoi, traLoi, "cho", v.khoa);
       await this.ve.dong(m[1]);
       return `Đã gửi cho ${v.ten || "khách"} (#${m[1]}). Câu này đã vào mục chờ duyệt để bot học.`;
     }).catch((e) => `Chưa gửi được cho khách #${m[1]}: ${e.message}`);
@@ -272,9 +272,9 @@ export class BoNao {
 const CAU_CHO = "Dạ câu này em xin phép kiểm tra lại rồi báo anh/chị ngay ạ.";
 
 function timHoiNhanh(ds, chu) {
-  const c = boDau(chu.toLowerCase()).replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
+  const c = stripDiacritics(chu.toLowerCase()).replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
   for (const h of ds || []) {
-    const tu = String(h.khi || "").split("|").map((x) => boDau(x.toLowerCase()).trim()).filter(Boolean);
+    const tu = String(h.khi || "").split("|").map((x) => stripDiacritics(x.toLowerCase()).trim()).filter(Boolean);
     if (tu.some((t) => c === t || c.includes(t))) return h.tra;
   }
   return null;
@@ -291,14 +291,14 @@ function dangTrongGio(gio) {
 }
 
 // Câu ngắn hoặc chỉ trỏ ("cái này", "mẫu đó", "còn ko") — nghĩa nằm ở tin trước.
-export function laCauCut(c) {
+export function isTruncatedAnswer(c) {
   const t = String(c || "").trim();
   return t.length < 18 || /(?<!\p{L})(?:cái (?:này|đó|kia)|mẫu (?:này|đó|kia)|nó|loại (?:này|đó)|sp này)(?!\p{L})/iu.test(t);
 }
 
 // Một số model ghi lời tự nghĩ vào câu trả lời ("Người dùng hỏi phí ship - tôi sẽ trả lời ngắn gọn",
 // "I'll keep it brief"). Bỏ các đoạn đầu kiểu đó, không bao giờ gửi cho khách.
-export function boSuyNghi(chu) {
+export function stripThinking(chu) {
   let s = String(chu || "").replace(/<think>[\s\S]*?(?:<\/think>|$)/g, "").trim();
   const NGHI = /^(?:(?:người dùng|khách(?: hàng)?|user|the user)\s+(?:hỏi|muốn|đang|vừa|is|wants|asked|asks)|(?:tôi|mình|em) (?:sẽ|cần|nên) (?:trả lời|viết|giữ|kiểm tra)|i(?:'ll| will| should| need to| must)\b|let me\b|okay[,.]|ok[,.] |so the user\b|i'm going to\b)/iu;
   for (let i = 0; i < 3; i++) {

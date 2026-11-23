@@ -24,7 +24,7 @@ const HO = ["Nguyễn", "Trần", "Lê", "Phạm", "Hoàng", "Vũ", "Đặng", "
 const TEN = ["Lan", "Hương", "Minh", "Tú", "Ngọc", "Hải", "Thảo", "Dũng", "Linh", "Trang", "Quân", "Vy", "Nam", "Mai", "Khoa"];
 const SI = [["Cà phê Góc Phố", 4], ["Văn phòng Sao Mai", 3], ["Trường mầm non Hoa Sen", 2]]; // khách sỉ, trả cuối tháng
 
-export async function gieoSoLieu(erp, bao) {
+export async function seedDemoData(erp, bao) {
   if ((await erp.docHet(ERP, "sanPham")).length) return false;
   const r = rng(20261024), luc = Date.now(), hom = Date.parse(ngay(luc)), ghi = [];
   const put = (db, kho, v) => ghi.push({ db, kho, id: v.id, v });
@@ -88,7 +88,7 @@ const HOI = ["Bánh kem 20cm còn không shop, mai lấy được không?", "Shi
   "Đặt 30 croissant cho công ty sáng thứ 6 được không?", "Hôm qua mua su kem bị chảy kem, shop xem lại giúp", "Shop mở cửa đến mấy giờ?", "Tiramisu ly giá bao nhiêu?"];
 
 /** Một phút trong ngày làm việc: có khách mua tại quầy, thỉnh thoảng có đơn Facebook chờ duyệt và khách nhắn hỏi. */
-export async function nhipBanHang(erp) {
+export async function simulateSales(erp) {
   const r = Math.random, luc = Date.now(), d = ngay(luc), ghi = [];
   const sp = await erp.docHet(ERP, "sanPham"), kh = (await erp.docHet(CRM, "lienHe")).filter((k) => !k.id.startsWith("kh-si"));
   if (!sp.length) return;

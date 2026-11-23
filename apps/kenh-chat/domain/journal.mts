@@ -1,7 +1,7 @@
 // Nhật ký lỗi/sự kiện của bot, lưu trong bảng nhat_ky và chỉ giữ 2000 dòng mới nhất.
 const GIU = 2000;
 
-export function moNhatKy(db) {
+export function openJournal(db) {
   return {
     async ghi(o) {
       const dong = { luc: new Date().toISOString(), ...o, vao: String(o.vao || "").slice(0, 300), ra: o.ra ? String(o.ra).slice(0, 300) : undefined };

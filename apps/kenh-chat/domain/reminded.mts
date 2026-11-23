@@ -1,7 +1,7 @@
 // Việc đã nhắc hạn (để mỗi việc chỉ nhắc một lần, kể cả sau khi khởi động lại). loai: "chu" | "nv".
 const GIU = 2000;
 
-export function moDaNhac(db) {
+export function openReminded(db) {
   return {
     async tatCa(loai) {
       return (await db.all("SELECT khoa FROM da_nhac WHERE loai = $1", [loai])).map((r) => r.khoa);

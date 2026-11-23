@@ -1,23 +1,19 @@
 // Kho tài liệu và tìm kiếm toàn văn tiếng Việt với PostgreSQL.
 import fs from "node:fs";
 import path from "node:path";
-import { openDatabase, insertChunks } from "./postgres.mjs";
+import { stripDiacritics } from "../lib/text.mjs";
+import { openDatabase, insertChunks } from "../postgres.mjs";
 
 const DAI_DOAN = 700;
 const CHONG_LAP = 120;
-export const DOAN_TOI_DA = 3;
-export const CHU_TOI_DA = 2400;
-
-// Bỏ dấu để "giá" khớp "gia" — khách nhắn không dấu rất nhiều.
-export function boDau(s) {
-  return s.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/g, "d").replace(/Đ/g, "D");
-}
+export const MAX_PASSAGES = 3;
+export const MAX_CHARS = 2400;
 
 const TU_BO = new Set(("la cua va co cho voi nhung cac mot nay do thi ma de duoc khong "
   + "toi ban anh chi em minh oi a nhe nha the nao gi sao ko k vay ha shop ad admin").split(" "));
 
-export function tachTu(s) {
-  return boDau(String(s || "").toLowerCase()).split(/[^a-z0-9]+/).filter((t) => t.length > 1 && !TU_BO.has(t));
+export function tokenize(s) {
+  return stripDiacritics(String(s || "").toLowerCase()).split(/[^a-z0-9]+/).filter((t) => t.length > 1 && !TU_BO.has(t));
 }
 
 function catDoan(chu) {
@@ -34,17 +30,17 @@ function catDoan(chu) {
   return ra;
 }
 
-export function moKho(thuMucData) {
+export function openKnowledgeBase(thuMucData) {
   fs.mkdirSync(thuMucData, { recursive: true });
   return openDatabase();
 }
 
-function indexText(chu) { return tachTu(chu).join(" "); }
+function indexText(chu) { return tokenize(chu).join(" "); }
 
-export class KhoTaiLieu {
+export class KnowledgeBase {
   constructor(db) { this.db = db; }
 
-  async nhapThuMucCu(dir) {
+  async importLegacyFolder(dir) {
     if (!fs.existsSync(dir)) return;
     for (const ten of fs.readdirSync(dir)) {
       if (!/\.(txt|md|csv)$/i.test(ten)) continue;
@@ -75,17 +71,17 @@ export class KhoTaiLieu {
   async xoa(ten) { await this.db.exec("DELETE FROM tai_lieu WHERE ten=$1", [ten]); }
 
   async tim(cauHoi, them = []) {
-    const tu = [...new Set([...tachTu(cauHoi), ...them.flatMap(tachTu)])].slice(0, 40);
+    const tu = [...new Set([...tokenize(cauHoi), ...them.flatMap(tokenize)])].slice(0, 40);
     if (!tu.length) return [];
     const hang = await this.db.all(`SELECT chu, ten FROM doan, to_tsquery('simple',$1) AS q
-      WHERE chi_muc @@ q ORDER BY ts_rank(chi_muc,q) DESC, id LIMIT $2`, [tu.join(" | "), DOAN_TOI_DA * 3]);
+      WHERE chi_muc @@ q ORDER BY ts_rank(chi_muc,q) DESC, id LIMIT $2`, [tu.join(" | "), MAX_PASSAGES * 3]);
     const tot = hang.filter((h) => {
-      const co = new Set(tachTu(h.chu));
+      const co = new Set(tokenize(h.chu));
       const khop = tu.filter((x) => co.has(x));
       return khop.length >= Math.min(2, tu.length) || khop.some((x) => x.length >= 5);
-    }).slice(0, DOAN_TOI_DA);
+    }).slice(0, MAX_PASSAGES);
     const ra = [];
-    let con = CHU_TOI_DA;
+    let con = MAX_CHARS;
     for (const h of tot) {
       if (con <= 100) break;
       ra.push({ nguon: h.ten, chu: h.chu.slice(0, con) });

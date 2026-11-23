@@ -1,9 +1,9 @@
 // Công ty tự chạy: chủ vắng mặt, vẫn có việc mới, có người nhận, có người duyệt.
 // Bật bằng TU_VAN_HANH=1. Trần: TU_VAN_HANH_GIO (giờ chạy) và TU_VAN_HANH_TRAN (tổng lượt gọi AI).
 // Chỉ tự duyệt việc rủi ro thấp; việc dính tiền/khách/hợp đồng/lương vẫn chờ chủ.
-import { NHAN_VIEN_AI } from "./nhan-vien-ai.mjs";
-import { gieoSoLieu, nhipBanHang } from "./so-lieu.mjs";
-import { nhipThiTruong } from "./thi-truong.mjs";
+import { AI_STAFF } from "./ai-staff.mjs";
+import { seedDemoData, simulateSales } from "./stats.mjs";
+import { runMarketResearch } from "./market.mjs";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -26,7 +26,7 @@ const MUC_TIEU = [
   ["ai-ban-hang", "Rà khách cũ 60 ngày: ai lâu không mua, ai mua sinh nhật năm ngoái; soạn kịch bản chăm sóc lại. Chỉ là bản nháp chờ chủ."],
 ];
 
-export class TuVanHanh {
+export class OpsAdvisor {
   constructor({ erp, bao }) {
     Object.assign(this, { erp, bao });
     this.batDau = Date.now();
@@ -38,7 +38,7 @@ export class TuVanHanh {
   async dungAi() { return (await this.erp.docHet(VH, "congViec")).reduce((s, v) => s + (v.aiDung || 0), 0); }
 
   async khoiTao() {
-    await gieoSoLieu(this.erp, this.bao);
+    await seedDemoData(this.erp, this.bao);
     if ((await this.erp.docHet(NS, "nhanVien")).some((n) => n.id === "nv-chu")) return;
     await this.erp.ghiNhieu(NGUOI.map(([id, ma, ten, chucVu, phongBan]) => ({ db: NS, kho: "nhanVien", id, v: {
       id, ma, ten, sdt: "", chucVu, phongBan, ngayVao: ngay(Date.now()), kieuLuong: "thang", luong: 0, phuCap: 0, baoHiem: 0, nghi: false, ghiChu: "Công ty mẫu tự chạy", tao: Date.now() } })), "tu-van-hanh");
@@ -52,15 +52,15 @@ export class TuVanHanh {
       if (!this.dung) { this.dung = true; this.bao?.("tu-van-hanh", `Dừng: chạy ${daChay.toFixed(2)} giờ, ${dung} lượt AI (trần ${this.gio} giờ / ${this.tran} lượt)`); }
       return;
     }
-    await nhipBanHang(this.erp);
+    await simulateSales(this.erp);
     // Báo cáo thị trường không bao giờ tự duyệt: chủ đọc rồi mới chia việc.
     if (!this.dangTim) {
       let khoa = ""; try { khoa = JSON.parse(fs.readFileSync(path.join(process.env.KENH_DATA || "", "cau-hinh.json"))).khoa; } catch {}
-      this.dangTim = nhipThiTruong({ erp: this.erp, khoa, bao: this.bao, phut: Number(process.env.THI_TRUONG_PHUT) || 60 })
+      this.dangTim = runMarketResearch({ erp: this.erp, khoa, bao: this.bao, phut: Number(process.env.THI_TRUONG_PHUT) || 60 })
         .catch((e) => this.bao?.("thi-truong", e.message)).finally(() => { this.dangTim = null; });
     }
     const cv = await this.erp.docHet(VH, "congViec"), doi = [], luc = Date.now();
-    const laAi = (id) => NHAN_VIEN_AI.some((a) => a.id === id);
+    const laAi = (id) => AI_STAFF.some((a) => a.id === id);
     for (const v of cv) {
       if (v.tt === "cho-duyet" && laAi(v.nguoiId)) {
         // Xét tên việc, không xét bài báo cáo (báo cáo nào cũng nhắc tiền); việc đã sinh đơn đề nghị chi luôn chờ chủ.
