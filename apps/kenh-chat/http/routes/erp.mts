@@ -5,7 +5,7 @@ import type { Router } from "../router.mjs";
 import type { AppServices } from "../../bootstrap.mjs";
 
 export function registerErpRoutes(router: Router, svc: AppServices) {
-  const { config, ghiCauHinh, bao, erp, tunnel } = svc;
+  const { config, patchConfig, reportError, erp, tunnel } = svc;
   const erpHandler = async (ctx) => {
     const { req, res, url } = ctx;
     const p = ctx.path;
@@ -29,7 +29,7 @@ export function registerErpRoutes(router: Router, svc: AppServices) {
       // Dòng đơn mới do người không thấy giá vốn tạo: điền giá vốn theo hàng hoá để lãi không sai.
       if (q?.an.includes("giaVon")) for (const d of duoc) if (d.kho === "donHang" && Array.isArray(d.v?.dong))
         for (const x of d.v.dong) if (!("giaVon" in x)) x.giaVon = (await erp.doc("revidapi-erp", "sanPham", x.spId))?.giaVon || 0;
-      if (bo) bao("erp", `${toi.ten} (${q.ten}) gửi ${bo} bản ghi ngoài quyền — đã bỏ`);
+      if (bo) reportError("erp", `${toi.ten} (${q.ten}) gửi ${bo} bản ghi ngoài quyền — đã bỏ`);
       return ctx.json(200, { seq: duoc.length ? await erp.ghiNhieu(duoc, "bang:" + String(may || "").slice(0, 40)) : await erp.seq(), bo });
     }
     if (q) return ctx.json(403, { loi: "Chỉ chủ mới nhập Sheet, đọc Drive hay xuất dữ liệu." });
@@ -42,7 +42,7 @@ export function registerErpRoutes(router: Router, svc: AppServices) {
       const { link, loai } = JSON.parse((await ctx.readBody(8192)).toString() || "{}");
       try {
         const so = await erp.nhapSheet(link, loai);
-        ghiCauHinh({ sheets: [...(config.get().sheets || []).filter((x) => !(x.link === link && x.loai === loai)), { link, loai }] });
+        patchConfig({ sheets: [...(config.get().sheets || []).filter((x) => !(x.link === link && x.loai === loai)), { link, loai }] });
         return ctx.json(200, { so, seq: await erp.seq() });
       } catch (e) { return ctx.json(400, { loi: e.message }); }
     }
@@ -58,7 +58,7 @@ export function registerErpRoutes(router: Router, svc: AppServices) {
     }
     if (p === "/api/erp/drive" && req.method === "POST") {
       const { thuMuc } = JSON.parse((await ctx.readBody(8192)).toString() || "{}");
-      try { const so = await erp.quetThuMuc(thuMuc); ghiCauHinh({ driveThuMuc: thuMuc }); return ctx.json(200, { so, seq: await erp.seq() }); } catch (e) { return ctx.json(400, { loi: e.message }); }
+      try { const so = await erp.quetThuMuc(thuMuc); patchConfig({ driveThuMuc: thuMuc }); return ctx.json(200, { so, seq: await erp.seq() }); } catch (e) { return ctx.json(400, { loi: e.message }); }
     }
     return ctx.json(404, { loi: "Không có." });
   };

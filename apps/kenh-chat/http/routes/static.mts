@@ -5,7 +5,7 @@ import type { Router } from "../router.mjs";
 import type { AppServices } from "../../bootstrap.mjs";
 
 export function registerStaticRoutes(router: Router, svc: AppServices) {
-  const { GOC, BAN_QUYEN, kiemBanQuyen, metaXacThucZalo, docTepGiaoDien, DIST } = svc;
+  const { APP_DIR, LICENSE_STATE, checkLicense, zaloVerifyMeta, readUiFile, DIST_DIR } = svc;
   router.add("POST", "/bang-trang", "public", async (ctx) => {
     const { req, res } = ctx;
     const nguon = String(req.headers.origin || "");
@@ -34,9 +34,9 @@ export function registerStaticRoutes(router: Router, svc: AppServices) {
     const quaHam = ctx.viaTunnel;
 if (!process.env.KENH_BANG_DIR) { res.writeHead(404); return res.end(); }
     if (p === "/bang") { res.writeHead(302, { Location: "/bang/" }); return res.end(); }
-    if (BAN_QUYEN.hong >= 2) {
+    if (LICENSE_STATE.hong >= 2) {
       // Khách vừa đổi key ở /quan-tri thì lần mở sau kiểm lại ngay (tối đa 1 lần/phút).
-      if (Date.now() - BAN_QUYEN.luc > 60e3) kiemBanQuyen();
+      if (Date.now() - LICENSE_STATE.luc > 60e3) checkLicense();
       res.writeHead(403, { "Content-Type": "text/html; charset=utf-8" });
       return res.end('<!doctype html><meta charset="utf-8"><title>Cần API key</title><body style="font:16px system-ui;max-width:560px;margin:60px auto;padding:0 16px"><h2>API key không còn dùng được</h2><p>Phần mềm cần API key RevidAPI còn hiệu lực. Lấy key ở <b>revidapi.com/dashboard</b>, rồi dán vào trang <a href="/quan-tri">Quản trị Kênh Chat</a> và tải lại trang này.</p></body>');
     }
@@ -54,7 +54,7 @@ if (!process.env.KENH_BANG_DIR) { res.writeHead(404); return res.end(); }
   });
   router.add("GET", "/quan-tri.js", "public", async (ctx) => {
     const { res } = ctx;
-    const script = await docTepGiaoDien(path.join(DIST, "client", "quan-tri.js"), res);
+    const script = await readUiFile(path.join(DIST_DIR, "client", "quan-tri.js"), res);
     if (script === null) return;
     res.writeHead(200, { "Content-Type": "text/javascript; charset=utf-8", "Cache-Control": "no-cache" });
     return res.end(script);
@@ -63,10 +63,10 @@ if (!process.env.KENH_BANG_DIR) { res.writeHead(404); return res.end(); }
     const { res } = ctx;
     const p = ctx.path;
 if (p === "/" && process.env.KENH_BANG_DIR) { res.writeHead(302, { Location: "/bang/" }); return res.end(); }
-    const trang = await docTepGiaoDien(path.join(GOC, "quan-tri.html"), res);
+    const trang = await readUiFile(path.join(APP_DIR, "quan-tri.html"), res);
     if (trang === null) return;
     res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
-    const meta = metaXacThucZalo();
+    const meta = zaloVerifyMeta();
     return res.end(meta ? trang.replace(/<head>/i, "<head>" + meta) : trang);
   });
 }

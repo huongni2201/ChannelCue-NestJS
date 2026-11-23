@@ -6,7 +6,7 @@ import type { Router } from "../router.mjs";
 import type { AppServices } from "../../bootstrap.mjs";
 
 export function registerSettingsRoutes(router: Router, svc: AppServices) {
-  const { config, ghiCauHinh, hopThu, zaloOA, fanpage, TD, dsKenhDang } = svc;
+  const { config, patchConfig, inbox, zaloOA, facebookPage, browserPool, listPostChannels } = svc;
   router.add("POST", "/api/kenh-dang", "owner-only", async (ctx) => {
     const m = JSON.parse((await ctx.readBody(2e4)).toString() || "{}");
     const s = (v, n = 300) => String(v || "").trim().slice(0, n);
@@ -14,32 +14,32 @@ export function registerSettingsRoutes(router: Router, svc: AppServices) {
     const lay = (u) => fetch(u, { signal: AbortSignal.timeout(20e3) }).then((x) => x.json()).catch((e) => ({ error: { message: e.message } }));
     if (m.lichTuDong) {   // chế độ AI tự lên lịch: bật/tắt, số ngày, bài/ngày, giờ, kênh, tự duyệt
       const l = m.lichTuDong;
-      ghiCauHinh({ lichTuDong: { bat: !!l.bat, tuDuyet: !!l.tuDuyet, soNgay: +l.soNgay || 7, moiNgay: +l.moiNgay || 1, gio: s(l.gio, 5) || "19:00", chuDe: s(l.chuDe, 500), model: s(l.model, 100), kenh: Array.isArray(l.kenh) ? l.kenh.map(String) : [] } });
-      if (!l.chayNgay) return ctx.json(200, { kenhDang: dsKenhDang() });
-      try { return ctx.json(200, { kenhDang: dsKenhDang(), so: await schedulePosts.lapNgay() }); } catch (e) { return ctx.json(400, { loi: e.message }); }
+      patchConfig({ lichTuDong: { bat: !!l.bat, tuDuyet: !!l.tuDuyet, soNgay: +l.soNgay || 7, moiNgay: +l.moiNgay || 1, gio: s(l.gio, 5) || "19:00", chuDe: s(l.chuDe, 500), model: s(l.model, 100), kenh: Array.isArray(l.kenh) ? l.kenh.map(String) : [] } });
+      if (!l.chayNgay) return ctx.json(200, { kenhDang: listPostChannels() });
+      try { return ctx.json(200, { kenhDang: listPostChannels(), so: await schedulePosts.lapNgay() }); } catch (e) { return ctx.json(400, { loi: e.message }); }
     }
     if (m.prompt !== undefined && m.ma) {   // system prompt AI riêng cho kênh — không phải bí mật nên trả ra được
-      ghiCauHinh({ dangBai: { ...db, prompt: { ...(config.get().dangBai?.prompt || {}), [String(m.ma)]: String(m.prompt).slice(0, 4000) } } });
-      return ctx.json(200, { kenhDang: dsKenhDang() });
+      patchConfig({ dangBai: { ...db, prompt: { ...(config.get().dangBai?.prompt || {}), [String(m.ma)]: String(m.prompt).slice(0, 4000) } } });
+      return ctx.json(200, { kenhDang: listPostChannels() });
     }
     if (m.xoa) {
       const [loai, id] = String(m.xoa).split(/:(.*)/s);
-      if (loai === "fb") ghiCauHinh({ facebook: { ...config.get().facebook, trang: config.get().facebook.trang.filter((t) => t.id !== id) } });
-      else if (loai === "ig") ghiCauHinh({ facebook: { ...config.get().facebook, trang: config.get().facebook.trang.map((t) => t.ig === id ? { ...t, ig: undefined, igTen: undefined } : t) } });
-      else ghiCauHinh({ dangBai: { ...db, telegram: db.telegram.filter((t) => t.id !== id), wordpress: db.wordpress.filter((t) => t.id !== id), threads: db.threads.filter((t) => t.id !== id), trinhDuyet: db.trinhDuyet.filter((t) => t.id !== id) } });
-      return ctx.json(200, { kenhDang: dsKenhDang() });
+      if (loai === "fb") patchConfig({ facebook: { ...config.get().facebook, trang: config.get().facebook.trang.filter((t) => t.id !== id) } });
+      else if (loai === "ig") patchConfig({ facebook: { ...config.get().facebook, trang: config.get().facebook.trang.map((t) => t.ig === id ? { ...t, ig: undefined, igTen: undefined } : t) } });
+      else patchConfig({ dangBai: { ...db, telegram: db.telegram.filter((t) => t.id !== id), wordpress: db.wordpress.filter((t) => t.id !== id), threads: db.threads.filter((t) => t.id !== id), trinhDuyet: db.trinhDuyet.filter((t) => t.id !== id) } });
+      return ctx.json(200, { kenhDang: listPostChannels() });
     }
     if (m.dangNhap) {   // mở lại cửa sổ đăng nhập cho kênh trình duyệt
       const t = db.trinhDuyet.find((x) => "td:" + x.id === m.dangNhap);
       if (!t) return ctx.json(404, { loi: "Không thấy kênh." });
-      try { await TD.dangNhap(t.id, t.loai); } catch (e) { return ctx.json(400, { loi: "Không mở được Chrome: " + e.message.split("\n")[0] }); }
-      return ctx.json(200, { kenhDang: dsKenhDang() });
+      try { await browserPool.dangNhap(t.id, t.loai); } catch (e) { return ctx.json(400, { loi: "Không mở được Chrome: " + e.message.split("\n")[0] }); }
+      return ctx.json(200, { kenhDang: listPostChannels() });
     }
     if (BROWSER_KINDS[m.loai]) {
       const t = { id: m.loai + "-" + Date.now().toString(36), loai: m.loai, ten: s(m.ten, 80) || BROWSER_KINDS[m.loai].ten, dn: false };
-      try { await TD.dangNhap(t.id, t.loai); } catch (e) { return ctx.json(400, { loi: "Không mở được Chrome: " + e.message.split("\n")[0] }); }
-      ghiCauHinh({ dangBai: { ...db, trinhDuyet: [...db.trinhDuyet, t] } });
-      return ctx.json(200, { kenhDang: dsKenhDang() });
+      try { await browserPool.dangNhap(t.id, t.loai); } catch (e) { return ctx.json(400, { loi: "Không mở được Chrome: " + e.message.split("\n")[0] }); }
+      patchConfig({ dangBai: { ...db, trinhDuyet: [...db.trinhDuyet, t] } });
+      return ctx.json(200, { kenhDang: listPostChannels() });
     }
     if (m.loai === "facebook" && m.appSecret) {
       // App ID + App Secret + token người dùng ngắn hạn -> token dài hạn -> token Trang không hết hạn (kèm Instagram nối với Trang).
@@ -51,7 +51,7 @@ export function registerSettingsRoutes(router: Router, svc: AppServices) {
       if (ac.error) return ctx.json(400, { loi: "Facebook từ chối: " + ac.error.message });
       if (!ac.data?.length) return ctx.json(400, { loi: "Tài khoản này không quản lý Trang nào, hoặc token thiếu quyền pages_show_list / pages_manage_posts." });
       const cu = config.get().facebook?.trang || [], moi = ac.data.map((p) => ({ ...cu.find((x) => x.id === p.id), id: p.id, ten: p.name, token: p.access_token, ig: p.instagram_business_account?.id, igTen: p.instagram_business_account?.username }));
-      ghiCauHinh({ facebook: { ...config.get().facebook, appId, appSecret: keepIfMasked(sec, config.get().facebook?.appSecret), trang: [...cu.filter((x) => !moi.some((y) => y.id === x.id)), ...moi] } });
+      patchConfig({ facebook: { ...config.get().facebook, appId, appSecret: keepIfMasked(sec, config.get().facebook?.appSecret), trang: [...cu.filter((x) => !moi.some((y) => y.id === x.id)), ...moi] } });
     } else if (m.loai === "threads") {
       const sec = s(m.appSecret, 100), ut = s(m.token, 800);
       if (!ut) return ctx.json(400, { loi: "Cần Threads Access Token." });
@@ -65,7 +65,7 @@ export function registerSettingsRoutes(router: Router, svc: AppServices) {
       if (!me.id) return ctx.json(400, { loi: "Threads từ chối token: " + (me.error?.message || "không rõ") });
       if (tk === ut && !sec) het = Date.now() + 50 * 864e5;   // khách dán sẵn token dài hạn
       db.threads = [...db.threads.filter((x) => x.id !== me.id), { id: me.id, ten: me.username, token: tk, het }];
-      ghiCauHinh({ dangBai: db });
+      patchConfig({ dangBai: db });
     } else if (m.loai === "facebook") {
       const t = { id: s(m.id, 40), ten: s(m.ten, 80), token: s(m.token, 600) };
       if (!/^\d{5,}$/.test(t.id) || !t.token) return ctx.json(400, { loi: "Cần ID Trang (dãy số) và Page Access Token." });
@@ -74,14 +74,14 @@ export function registerSettingsRoutes(router: Router, svc: AppServices) {
       if (me.error) return ctx.json(400, { loi: "Facebook từ chối token: " + me.error.message });
       if (String(me.id) !== t.id) return ctx.json(400, { loi: `Token này của "${me.name}" (ID ${me.id}), không phải Trang ${t.id}. Cần Page Access Token.` });
       t.ten ||= me.name;
-      ghiCauHinh({ facebook: { ...config.get().facebook, trang: [...config.get().facebook.trang.filter((x) => x.id !== t.id), t] } });
+      patchConfig({ facebook: { ...config.get().facebook, trang: [...config.get().facebook.trang.filter((x) => x.id !== t.id), t] } });
     } else if (m.loai === "telegram") {
       const token = s(m.token, 100) || config.get().telegram?.token || "", chat = s(m.chat, 100);
       if (!token || !chat) return ctx.json(400, { loi: "Cần Bot token và @kênh hoặc chat_id." });
       const r = await fetch(`https://api.telegram.org/bot${token}/getChat?chat_id=${encodeURIComponent(chat)}`, { signal: AbortSignal.timeout(15e3) }).then((x) => x.json()).catch((e) => ({ description: e.message }));
       if (!r.ok) return ctx.json(400, { loi: "Telegram từ chối: " + (r.description || "không rõ") + ". Bot phải là admin của kênh." });
       db.telegram = [...db.telegram.filter((x) => x.chat !== chat), { id: String(r.result.id), ten: s(m.ten, 80) || r.result.title || chat, token, chat }];
-      ghiCauHinh({ dangBai: db });
+      patchConfig({ dangBai: db });
     } else if (m.loai === "wordpress") {
       const url = s(m.url, 200).replace(/\/+$/, ""), user = s(m.user, 80), mk = s(m.mk, 100);
       if (!/^https?:\/\//.test(url) || !user || !mk) return ctx.json(400, { loi: "Cần địa chỉ web, tên đăng nhập và Application Password." });
@@ -90,14 +90,14 @@ export function registerSettingsRoutes(router: Router, svc: AppServices) {
       if (!r.ok) return ctx.json(400, { loi: "WordPress từ chối: " + (r.j.message || "sai tài khoản") });
       const id = new URL(url).host;
       db.wordpress = [...db.wordpress.filter((x) => x.id !== id), { id, ten: s(m.ten, 80) || id, url, user, mk: mk.replace(/\s+/g, "") }];
-      ghiCauHinh({ dangBai: db });
+      patchConfig({ dangBai: db });
     } else return ctx.json(400, { loi: "Loại kênh không hỗ trợ." });
-    return ctx.json(200, { kenhDang: dsKenhDang() });
+    return ctx.json(200, { kenhDang: listPostChannels() });
   });
   router.add("POST", "/api/cau-hinh", "owner-only", async (ctx) => {
     const m = JSON.parse((await ctx.readBody(2e5)).toString() || "{}");
     const oaCu = { ...config.get().zaloOA };
-    ghiCauHinh({
+    patchConfig({
       bat: !!m.bat, model: String(m.model || config.get().model), modelDuPhong: String(m.modelDuPhong ?? config.get().modelDuPhong ?? ""), hanGiay: Math.min(90, Math.max(8, Number(m.hanGiay) || 12)), toiDaRa: Math.min(2000, Math.max(300, Number(m.toiDaRa) || 800)),
       vaiTro: String(m.vaiTro || "").slice(0, 3000), gio: String(m.gio || ""), ngoaiGio: String(m.ngoaiGio || "").slice(0, 500),
       khiLoi: String(m.khiLoi || "").slice(0, 500), khoa: keepIfMasked(m.khoa, config.get().khoa) || config.get().khoa,
@@ -123,12 +123,12 @@ export function registerSettingsRoutes(router: Router, svc: AppServices) {
     // (trước đây giữ access token cũ, lỗi chỉ lộ ra khi khách nhắn mà bot im).
     const doiOA = ["appId", "secretKey", "refreshToken"].some((k) => (config.get().zaloOA[k] || "") !== (oaCu[k] || ""));
     if (config.get().zaloOA.refreshToken && (doiOA || !config.get().zaloOA.accessToken)) {
-      if (doiOA) ghiCauHinh({ zaloOA: { ...config.get().zaloOA, accessToken: "" } });
+      if (doiOA) patchConfig({ zaloOA: { ...config.get().zaloOA, accessToken: "" } });
       await zaloOA.lamMoi().catch((e) => { zaloOA.loiToken = "Không gọi được Zalo: " + e.message; });
       if (zaloOA.loiToken) return ctx.json(200, { canhBao: "Zalo OA: " + zaloOA.loiToken });
     }
     const fbMoi = config.get().facebook.trang.filter((t) => t.token);
-    const loiFB = (await Promise.all(fbMoi.map((t) => fanpage.kiemTrang(t)))).filter(Boolean);
+    const loiFB = (await Promise.all(fbMoi.map((t) => facebookPage.kiemTrang(t)))).filter(Boolean);
     if (loiFB.length) return ctx.json(200, { canhBao: "Fanpage: " + loiFB.join(" · ") });
     return ctx.json(200, {});
   });
@@ -140,8 +140,8 @@ export function registerSettingsRoutes(router: Router, svc: AppServices) {
       tu: String(t.tu || "").split(",").map((x) => x.trim()).filter(Boolean).slice(0, 20).join(", ").slice(0, 300) })).filter((t) => t.ten);
     const mau = (m.mau || []).slice(0, 100).map((x) => ({ tat: String(x.tat || "").trim().replace(/\s+/g, "-").slice(0, 20), chu: String(x.chu || "").trim().slice(0, 2000) }))
       .filter((x) => x.tat && x.chu);
-    for (const cu of config.get().the) if (!the.some((t) => t.id === cu.id)) await hopThu.removeTag(cu.id);   // thẻ bị xoá → gỡ khỏi các cuộc
-    ghiCauHinh({ the, mau });
+    for (const cu of config.get().the) if (!the.some((t) => t.id === cu.id)) await inbox.removeTag(cu.id);   // thẻ bị xoá → gỡ khỏi các cuộc
+    patchConfig({ the, mau });
     return ctx.json(200, { the, mau });
   });
 }

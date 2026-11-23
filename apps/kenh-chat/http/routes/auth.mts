@@ -4,7 +4,7 @@ import type { AppServices } from "../../bootstrap.mjs";
 import { verifyPassword } from "../../lib/password.mjs";
 
 export function registerAuthRoutes(router: Router, svc: AppServices) {
-  const { config, sessions, throttle, NGUON_BANG } = svc;
+  const { config, sessions, throttle, DASHBOARD_ORIGINS } = svc;
 
   // Bảng quản lý mở trên CHÍNH máy chạy Kênh Chat: tự nối quyền chủ, không hỏi mật khẩu.
   // Chỉ nhận khi socket là máy này, không qua đường hầm/proxy và trang gọi nằm trong KENH_BANG —
@@ -12,7 +12,7 @@ export function registerAuthRoutes(router: Router, svc: AppServices) {
   router.add("POST", "/api/tu-noi", "public", (ctx) => {
     const goc = ctx.req.headers.origin;
     const ip = ctx.req.socket.remoteAddress || "";
-    if (ctx.viaTunnel || !/^(::1|127\.|::ffff:127\.)/.test(ip) || !goc || !NGUON_BANG.has(goc)) return ctx.json(403, { loi: "Chỉ tự nối khi mở trên chính máy chạy Kênh Chat." });
+    if (ctx.viaTunnel || !/^(::1|127\.|::ffff:127\.)/.test(ip) || !goc || !DASHBOARD_ORIGINS.has(goc)) return ctx.json(403, { loi: "Chỉ tự nối khi mở trên chính máy chạy Kênh Chat." });
     return ctx.json(200, { phien: sessions.create({ vai: "chu" }), vai: "chu", ten: "Chủ" });
   });
 
@@ -32,7 +32,7 @@ export function registerAuthRoutes(router: Router, svc: AppServices) {
     const ma = sessions.create(laChu ? { vai: "chu" } : { vai: "nv", id: nv.id });
     res.writeHead(200, { "Set-Cookie": `phien=${ma}; HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000`, "Content-Type": "application/json" });
     // Bảng quản lý (khác cổng) không đọc được cookie HttpOnly → nhận mã phiên để gửi qua X-Phien.
-    return res.end(goc && NGUON_BANG.has(goc) ? JSON.stringify({ phien: ma, vai: laChu ? "chu" : "nv", ten: laChu ? "Chủ" : nv.ten, boPhan: laChu ? "" : nv.boPhan || "" }) : "{}");
+    return res.end(goc && DASHBOARD_ORIGINS.has(goc) ? JSON.stringify({ phien: ma, vai: laChu ? "chu" : "nv", ten: laChu ? "Chủ" : nv.ten, boPhan: laChu ? "" : nv.boPhan || "" }) : "{}");
   });
 
   router.add("POST", "/api/dang-xuat", "any-session", (ctx) => {

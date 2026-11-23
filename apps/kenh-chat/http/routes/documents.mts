@@ -3,7 +3,7 @@ import type { Router } from "../router.mjs";
 import type { AppServices } from "../../bootstrap.mjs";
 
 export function registerDocumentsRoutes(router: Router, svc: AppServices) {
-  const { config, kho, hopThu, boNao } = svc;
+  const { config, knowledgeBase, inbox, replyEngine } = svc;
   router.add("POST", "/api/tai-lieu/pdf", "owner-only", async (ctx) => {
     const { url } = ctx;
     let chu;
@@ -15,7 +15,7 @@ export function registerDocumentsRoutes(router: Router, svc: AppServices) {
     if (chu.replace(/\s/g, "").length < 50) {
       return ctx.json(400, { loi: "PDF này là ảnh chụp (không có lớp chữ). Hãy dùng bản PDF xuất từ Word/Excel." });
     }
-    const ten = await kho.luu(String(url.searchParams.get("ten") || "tai-lieu").replace(/\.pdf$/i, ""), chu);
+    const ten = await knowledgeBase.luu(String(url.searchParams.get("ten") || "tai-lieu").replace(/\.pdf$/i, ""), chu);
     return ctx.json(200, { ten, kyTu: chu.length });
   });
   router.add("POST", "/api/tai-lieu/office", "owner-only", async (ctx) => {
@@ -29,7 +29,7 @@ export function registerDocumentsRoutes(router: Router, svc: AppServices) {
       return ctx.json(400, { loi: "Không đọc được tệp. Chỉ nhận .docx/.xlsx — tệp .doc/.xls đời cũ hãy mở bằng Word/Excel rồi Lưu thành .docx/.xlsx." });
     }
     if (chu.replace(/\s/g, "").length < 10) return ctx.json(400, { loi: "Tệp không có chữ để đọc." });
-    const ten = await kho.luu(tenGoc.replace(/\.(docx|xlsx)$/i, ""), chu);
+    const ten = await knowledgeBase.luu(tenGoc.replace(/\.(docx|xlsx)$/i, ""), chu);
     return ctx.json(200, { ten, kyTu: chu.length });
   });
   router.add("POST", "/api/tai-lieu", "owner-only", async (ctx) => {
@@ -45,18 +45,18 @@ export function registerDocumentsRoutes(router: Router, svc: AppServices) {
       if (!chu) return ctx.json(400, { loi: j?.error?.message || "Không đọc được trang này." });
     }
     if (!chu.trim()) return ctx.json(400, { loi: "Tài liệu trống." });
-    return ctx.json(200, { ten: await kho.luu(m.ten || (m.url ? new URL(m.url).hostname : "tai-lieu"), chu) });
+    return ctx.json(200, { ten: await knowledgeBase.luu(m.ten || (m.url ? new URL(m.url).hostname : "tai-lieu"), chu) });
   });
   router.add("POST", "/api/tai-lieu/xoa", "owner-only", async (ctx) => {
-    await kho.xoa(JSON.parse((await ctx.readBody(4096)).toString()).ten); return ctx.json(200, {});
+    await knowledgeBase.xoa(JSON.parse((await ctx.readBody(4096)).toString()).ten); return ctx.json(200, {});
   });
   router.add("POST", "/api/thu", "owner-only", async (ctx) => {
     const { chu } = JSON.parse((await ctx.readBody(2e4)).toString() || "{}");
     const ma = "quan-tri-" + Date.now();   // mỗi lần thử là một cuộc mới, không lẫn lịch sử
-    const ra = await boNao.traLoi("thu", ma, chu, { tenCuoc: "Thử bot" });
-    const cuoi = await hopThu.db.get("SELECT vai, nguon FROM tin WHERE khoa = $1 ORDER BY id DESC LIMIT 1", ["thu:" + ma]);
-    await hopThu.db.exec("DELETE FROM tin WHERE khoa = $1", ["thu:" + ma]);
-    await hopThu.db.exec("DELETE FROM cuoc WHERE khoa = $1", ["thu:" + ma]);
+    const ra = await replyEngine.traLoi("thu", ma, chu, { tenCuoc: "Thử bot" });
+    const cuoi = await inbox.db.get("SELECT vai, nguon FROM tin WHERE khoa = $1 ORDER BY id DESC LIMIT 1", ["thu:" + ma]);
+    await inbox.db.exec("DELETE FROM tin WHERE khoa = $1", ["thu:" + ma]);
+    await inbox.db.exec("DELETE FROM cuoc WHERE khoa = $1", ["thu:" + ma]);
     return ctx.json(200, { ra, doan: cuoi?.vai === "bot" ? String(cuoi.nguon || "").split(", ").filter(Boolean) : [] });
   });
 }

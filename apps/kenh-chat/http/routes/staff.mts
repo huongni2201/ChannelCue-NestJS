@@ -6,7 +6,7 @@ import type { Router } from "../router.mjs";
 import type { AppServices } from "../../bootstrap.mjs";
 
 export function registerStaffRoutes(router: Router, svc: AppServices) {
-  const { config, ghiCauHinh, hopThu, sessions } = svc;
+  const { config, patchConfig, inbox, sessions } = svc;
   router.add("POST", "/api/nhan-vien", "owner-only", async (ctx) => {
     const m = JSON.parse((await ctx.readBody(4096)).toString() || "{}");
     const ds = [...(config.get().nhanVien || [])];
@@ -17,26 +17,26 @@ export function registerStaffRoutes(router: Router, svc: AppServices) {
       if (ds.length >= 30) return ctx.json(400, { loi: "Tối đa 30 nhân viên." });
       const mk = mkMoi(), id = "nv" + crypto.randomBytes(4).toString("hex");
       const boPhan = DEPARTMENTS[m.boPhan] ? m.boPhan : "";
-      ghiCauHinh({ nhanVien: [...ds, { id, ten, boPhan, mk: hashPassword(mk) }] });
+      patchConfig({ nhanVien: [...ds, { id, ten, boPhan, mk: hashPassword(mk) }] });
       return ctx.json(200, { id, ten, boPhan, matKhau: mk });
     }
     const i = ds.findIndex((x) => x.id === m.id);
-    if (m.viec === "chia") { ghiCauHinh({ chiaTuDong: !!m.bat }); return ctx.json(200, {}); }
-    if (m.viec === "bot-im") { ghiCauHinh({ botImKhiGiao: !!m.bat }); return ctx.json(200, {}); }
+    if (m.viec === "chia") { patchConfig({ chiaTuDong: !!m.bat }); return ctx.json(200, {}); }
+    if (m.viec === "bot-im") { patchConfig({ botImKhiGiao: !!m.bat }); return ctx.json(200, {}); }
     if (i < 0) return ctx.json(404, { loi: "Không có nhân viên này." });
     if (m.viec === "bo-phan") {
       if (m.boPhan && !DEPARTMENTS[m.boPhan]) return ctx.json(400, { loi: "Bộ phận không hợp lệ." });
-      ds[i] = { ...ds[i], boPhan: m.boPhan || "" }; ghiCauHinh({ nhanVien: ds });
+      ds[i] = { ...ds[i], boPhan: m.boPhan || "" }; patchConfig({ nhanVien: ds });
       return ctx.json(200, {});
     }
     if (m.viec === "doi-mk") {
-      const mk = mkMoi(); ds[i] = { ...ds[i], mk: hashPassword(mk) }; ghiCauHinh({ nhanVien: ds });
+      const mk = mkMoi(); ds[i] = { ...ds[i], mk: hashPassword(mk) }; patchConfig({ nhanVien: ds });
       sessions.destroyByStaff(m.id);   // đăng xuất máy cũ
       return ctx.json(200, { matKhau: mk });
     }
     if (m.viec === "xoa") {
-      ds.splice(i, 1); ghiCauHinh({ nhanVien: ds });
-      await hopThu.db.exec("UPDATE cuoc SET giao = NULL WHERE giao = $1", [m.id]);   // cuộc của người đó về "Chưa giao"
+      ds.splice(i, 1); patchConfig({ nhanVien: ds });
+      await inbox.db.exec("UPDATE cuoc SET giao = NULL WHERE giao = $1", [m.id]);   // cuộc của người đó về "Chưa giao"
       return ctx.json(200, {});
     }
     return ctx.json(400, { loi: "Việc không hợp lệ." });
@@ -44,7 +44,7 @@ export function registerStaffRoutes(router: Router, svc: AppServices) {
   router.add("*", "/api/khach-hang", "owner-only", async (ctx) => {
     const { res, url } = ctx;
     const tim = foldText(url.searchParams.get("tim") || "").trim(), loc = String(url.searchParams.get("the") || ""), coSdt = url.searchParams.get("sdt") === "1";
-    const ds = (await hopThu.customers()).filter((k) => (!loc || k.the.includes(loc)) && (!coSdt || k.nho["SĐT"])
+    const ds = (await inbox.customers()).filter((k) => (!loc || k.the.includes(loc)) && (!coSdt || k.nho["SĐT"])
       && (!tim || foldText([k.ten, k.ma, ...Object.values(k.nho)].join(" ")).includes(tim)));
     if (url.searchParams.get("csv") !== "1") return ctx.json(200, { tong: ds.length, ds: ds.slice(0, 500) });
     const o = (v) => { let s = String(v ?? ""); if (/^[=+\-@]/.test(s)) s = "'" + s; return /[",\n\r;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };

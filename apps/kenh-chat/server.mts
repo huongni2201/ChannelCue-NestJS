@@ -19,7 +19,7 @@ import { registerInboxRoutes } from "./http/routes/inbox.mjs";
 import { registerStaffRoutes } from "./http/routes/staff.mjs";
 
 const svc = await bootstrap();
-const { config, sessions, CONG, HOST, FILE_CH, NGUON_BANG, QUAN_TRI_HTTPS, tepXacThucZalo, metaXacThucZalo } = svc;
+const { config, sessions, PORT, HOST, CONFIG_FILE, DASHBOARD_ORIGINS, ADMIN_OVER_HTTPS, zaloVerifyFile, zaloVerifyMeta } = svc;
 
 // Webhook và widget công khai: chạy trước mọi kiểm tra truy cập.
 const publicRouter = new Router();
@@ -45,7 +45,7 @@ const server = http.createServer(async (req, res) => {
   const ctx = new RequestContext(req, res);
   const p = ctx.path;
   const goc = req.headers.origin;
-  if (goc && NGUON_BANG.has(goc) && p.startsWith("/api/")) {
+  if (goc && DASHBOARD_ORIGINS.has(goc) && p.startsWith("/api/")) {
     res.setHeader("Access-Control-Allow-Origin", goc);
     res.setHeader("Access-Control-Allow-Headers", "Content-Type, X-Phien");
     res.setHeader("Vary", "Origin");
@@ -53,12 +53,12 @@ const server = http.createServer(async (req, res) => {
   }
   try {
     if (await publicRouter.dispatch(ctx)) return;
-    const zaloFile = tepXacThucZalo(p);
+    const zaloFile = zaloVerifyFile(p);
     if (zaloFile) { res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }); return res.end(zaloFile); }
 
-    if (ctx.viaTunnel && !QUAN_TRI_HTTPS) {
+    if (ctx.viaTunnel && !ADMIN_OVER_HTTPS) {
       // Trang chủ qua đường hầm chỉ chứa thẻ meta xác thực của Zalo, không lộ trang quản trị.
-      const meta = p === "/" ? metaXacThucZalo() : "";
+      const meta = p === "/" ? zaloVerifyMeta() : "";
       if (meta) { res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }); return res.end(`<!doctype html><html><head>${meta}</head><body></body></html>`); }
       res.writeHead(404); return res.end();
     }
@@ -75,7 +75,7 @@ const server = http.createServer(async (req, res) => {
 });
 
 export { server };
-if (!process.env.REVID_GOP) server.listen(CONG, HOST, () => {
-  console.log(`ChannelCue · Kênh Chat chạy ở cổng ${CONG}`);
-  if (!process.env.MAT_KHAU) console.log(`Mật khẩu trang quản trị nằm trong ${FILE_CH} (trường matKhau).`);
+if (!process.env.REVID_GOP) server.listen(PORT, HOST, () => {
+  console.log(`ChannelCue · Kênh Chat chạy ở cổng ${PORT}`);
+  if (!process.env.MAT_KHAU) console.log(`Mật khẩu trang quản trị nằm trong ${CONFIG_FILE} (trường matKhau).`);
 });
