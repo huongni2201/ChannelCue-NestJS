@@ -134,7 +134,7 @@ export class ZaloPersonal implements Channel {
     });
     api.listener.on("closed", () => {
       this.status = "mất kết nối (có thể do mở Zalo Web) — đang nối lại";
-      setTimeout(() => this.moLai(), 30000);
+      setTimeout(() => this.start(), 30000);
     });
     api.listener.on("error", (e) => this.reportError(this.id, "Listener lỗi: " + (e?.message || e)));
     api.listener.start();
