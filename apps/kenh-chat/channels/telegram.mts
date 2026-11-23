@@ -14,23 +14,23 @@ export class Telegram implements Channel {
     this.status = "chưa nối";
   }
 
-  async send(ma, chu) {
+  async send(contactId, text) {
     const token = this.getConfig().telegram?.token;
     if (!token) throw new Error("Telegram chưa kết nối.");
-    await this._guiCa(token, ma, chu);
+    await this._guiCa(token, contactId, text);
   }
 
-  async _guiCa(token, ma, chuDu, reply) {
-    const { chu, anh } = extractImages(chuDu);
-    const goi = async (lenh, than) => {
-      const r = await fetch(`https://api.telegram.org/bot${token}/${lenh}`, {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ chat_id: ma, reply_to_message_id: reply, ...than }),
+  async _guiCa(token, contactId, fullText, reply) {
+    const { chu: text, anh: images } = extractImages(fullText);
+    const goi = async (command, body) => {
+      const r = await fetch(`https://api.telegram.org/bot${token}/${command}`, {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ chat_id: contactId, reply_to_message_id: reply, ...body }),
       });
       const j = await r.json().catch(() => ({}));
       if (!j.ok) throw new Error("Telegram: " + (j.description || r.status));
     };
-    if (chu) await goi("sendMessage", { text: chu });
-    for (const photo of anh) await goi("sendPhoto", { photo });
+    if (text) await goi("sendMessage", { text: text });
+    for (const photo of images) await goi("sendPhoto", { photo });
   }
 
   async start() {
@@ -50,27 +50,27 @@ export class Telegram implements Channel {
           const m = u.message;
           if (!m || m.from?.is_bot) continue;
           // Ảnh: m.photo (nhiều cỡ, lấy cỡ vừa ≤ 1280px) + chú thích ở m.caption.
-          const chuTin = m.text || m.caption || "";
-          if (!chuTin && !m.photo?.length) continue;
+          const messageText = m.text || m.caption || "";
+          if (!messageText && !m.photo?.length) continue;
           const nhom = m.chat.type !== "private";
-          const ten = [m.from?.first_name, m.from?.last_name].filter(Boolean).join(" ");
+          const name = [m.from?.first_name, m.from?.last_name].filter(Boolean).join(" ");
           const ch = this.getConfig().telegram || {};
-          const duocGoi = !nhom || (ch.traLoiNhom && (chuTin.includes("@") || (ch.tenGoi && chuTin.toLowerCase().includes(ch.tenGoi.toLowerCase()))));
+          const duocGoi = !nhom || (ch.traLoiNhom && (messageText.includes("@") || (ch.tenGoi && messageText.toLowerCase().includes(ch.tenGoi.toLowerCase()))));
           if (!duocGoi) {
-            await this.inbox.recordMessage("telegram", m.chat.id, { vai: "khach", chu: `${ten}: ${m.photo ? "[ảnh] " : ""}${chuTin}`, ten: m.chat.title, loai: "nhom" });
+            await this.inbox.recordMessage("telegram", m.chat.id, { vai: "khach", chu: `${name}: ${m.photo ? "[ảnh] " : ""}${messageText}`, ten: m.chat.title, loai: "nhom" });
             continue;
           }
-          const anh = [];
+          const images = [];
           if (m.photo?.length) {
             const co = [...m.photo].reverse().find((p) => Math.max(p.width, p.height) <= 1280) || m.photo[0];
             const f = await fetch(`https://api.telegram.org/bot${token}/getFile?file_id=${co.file_id}`).then((r) => r.json()).catch(() => ({}));
             // Link tệp Telegram chứa token bot → luôn tải về đây, không bao giờ gửi link đi.
             const d = f.ok && await imageDataUri(`https://api.telegram.org/file/bot${token}/${f.result.file_path}`);
-            if (d) anh.push(d);
+            if (d) images.push(d);
           }
-          const ra = await this.replyEngine.reply("telegram", m.chat.id, chuTin, {
-            maTin: `tg:${m.chat.id}:${m.message_id}`, tenNguoi: nhom ? ten : null,
-            tenCuoc: nhom ? m.chat.title : ten, loai: nhom ? "nhom" : "rieng", maNguoi: nhom ? m.from?.id : null, anh });
+          const ra = await this.replyEngine.reply("telegram", m.chat.id, messageText, {
+            maTin: `tg:${m.chat.id}:${m.message_id}`, tenNguoi: nhom ? name : null,
+            tenCuoc: nhom ? m.chat.title : name, loai: nhom ? "nhom" : "rieng", maNguoi: nhom ? m.from?.id : null, anh: images });
           if (ra) await this._guiCa(token, m.chat.id, ra, nhom ? m.message_id : undefined)
             .catch((x) => reportSendFailure(this.inbox, this.reportError, "telegram", m.chat.id, x.message));
         }

@@ -42,7 +42,7 @@ export const DEFAULT_CONFIG = {
 function maskSecret(s) { return s ? "••••" + String(s).slice(-4) : ""; }
 export function publicConfig(CH) {
   return {
-    ...CH, matKhau: undefined, khoa: maskSecret(CH.khoa), nhanVien: (CH.nhanVien || []).map(({ id, ten, boPhan }) => ({ id, ten, boPhan })),
+    ...CH, matKhau: undefined, khoa: maskSecret(CH.khoa), nhanVien: (CH.nhanVien || []).map(({ id, ten: name, boPhan }) => ({ id, ten: name, boPhan })),
     zaloOA: { ...CH.zaloOA, secretKey: maskSecret(CH.zaloOA?.secretKey), oaSecretKey: maskSecret(CH.zaloOA?.oaSecretKey), accessToken: maskSecret(CH.zaloOA?.accessToken), refreshToken: maskSecret(CH.zaloOA?.refreshToken) },
     facebook: { ...CH.facebook, appSecret: maskSecret(CH.facebook?.appSecret), trang: (CH.facebook?.trang || []).map((t) => ({ ...t, token: maskSecret(t.token) })) },
     telegram: { ...CH.telegram, token: maskSecret(CH.telegram?.token) },

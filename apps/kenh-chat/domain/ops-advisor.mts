@@ -9,7 +9,7 @@ import path from "node:path";
 
 const NS = "revidapi-nhansu", VH = "revidapi-vanhanh";
 const RUI_RO = /tiền|chi phí|chi tiêu|thanh toán|chuyển khoản|lương|thưởng|phạt|hợp đồng|gửi khách|nhắn khách|gọi khách|giá bán|giảm giá|khuyến mãi|xoá|xóa|sa thải|tuyển|đặt hàng nhà cung cấp|mua /i;
-const ngay = (t) => new Date(t).toISOString().slice(0, 10);
+const day = (t) => new Date(t).toISOString().slice(0, 10);
 
 // Công ty mẫu: tiệm bánh nhỏ, 4 người thật + 6 AI (AI do nhan-vien-ai.mjs tự thêm).
 const NGUOI = [
@@ -40,8 +40,8 @@ export class OpsAdvisor {
   async init() {
     await seedDemoData(this.erp, this.reportError);
     if ((await this.erp.readAll(NS, "nhanVien")).some((n) => n.id === "nv-chu")) return;
-    await this.erp.writeMany(NGUOI.map(([id, ma, ten, chucVu, phongBan]) => ({ db: NS, kho: "nhanVien", id, v: {
-      id, ma, ten, sdt: "", chucVu, phongBan, ngayVao: ngay(Date.now()), kieuLuong: "thang", luong: 0, phuCap: 0, baoHiem: 0, nghi: false, ghiChu: "Công ty mẫu tự chạy", tao: Date.now() } })), "tu-van-hanh");
+    await this.erp.writeMany(NGUOI.map(([id, ma, name, chucVu, phongBan]) => ({ db: NS, kho: "nhanVien", id, v: {
+      id, ma, ten: name, sdt: "", chucVu, phongBan, ngayVao: day(Date.now()), kieuLuong: "thang", luong: 0, phuCap: 0, baoHiem: 0, nghi: false, ghiChu: "Công ty mẫu tự chạy", tao: Date.now() } })), "tu-van-hanh");
     this.reportError?.("tu-van-hanh", "Đã dựng công ty mẫu: Tiệm bánh Mây");
   }
 
@@ -55,27 +55,27 @@ export class OpsAdvisor {
     await simulateSales(this.erp);
     // Báo cáo thị trường không bao giờ tự duyệt: chủ đọc rồi mới chia việc.
     if (!this.dangTim) {
-      let khoa = ""; try { khoa = JSON.parse(fs.readFileSync(path.join(process.env.KENH_DATA || "", "cau-hinh.json"))).khoa; } catch {}
-      this.dangTim = runMarketResearch({ erp: this.erp, khoa, bao: this.reportError, phut: Number(process.env.THI_TRUONG_PHUT) || 60 })
+      let key = ""; try { key = JSON.parse(fs.readFileSync(path.join(process.env.KENH_DATA || "", "cau-hinh.json"))).khoa; } catch {}
+      this.dangTim = runMarketResearch({ erp: this.erp, khoa: key, bao: this.reportError, phut: Number(process.env.THI_TRUONG_PHUT) || 60 })
         .catch((e) => this.reportError?.("thi-truong", e.message)).finally(() => { this.dangTim = null; });
     }
-    const cv = await this.erp.readAll(VH, "congViec"), doi = [], luc = Date.now();
+    const cv = await this.erp.readAll(VH, "congViec"), doi = [], timestamp = Date.now();
     const laAi = (id) => AI_STAFF.some((a) => a.id === id);
     for (const v of cv) {
       if (v.tt === "cho-duyet" && laAi(v.nguoiId)) {
         // Xét tên việc, không xét bài báo cáo (báo cáo nào cũng nhắc tiền); việc đã sinh đơn đề nghị chi luôn chờ chủ.
         if (v.thiTruong || RUI_RO.test(v.ten) || /đơn duyệt|Không làm được|chưa đạt/.test(v.moTa || "")) continue;
-        doi.push({ ...v, tt: "xong", xong: luc, moTa: `${v.moTa || ""}\n\n✓ Tự duyệt (rủi ro thấp) · ${new Date(luc).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })}` });
+        doi.push({ ...v, tt: "xong", xong: timestamp, moTa: `${v.moTa || ""}\n\n✓ Tự duyệt (rủi ro thấp) · ${new Date(timestamp).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })}` });
       } else if (v.tt === "can-lam" && !v.nguoiId && !RUI_RO.test(v.ten) && !/hết ngân sách/.test(v.moTa || "")) {
         doi.push({ ...v, nguoiId: "ai-dieu-hanh", moTa: `${v.moTa || ""}\n(Tự giao cho AI Điều hành chia lại)` });
       }
     }
-    for (const [nguoiId, ten] of MUC_TIEU) {
+    for (const [nguoiId, name] of MUC_TIEU) {
       if (cv.some((v) => v.nguoiId === nguoiId && (v.tt === "can-lam" || v.tt === "dang-lam")) || doi.some((v) => v.nguoiId === nguoiId && v.tt === "can-lam")) continue;
-      const mt = MUC_TIEU.filter((m) => m[0] === nguoiId), lan = (this.lan[nguoiId] = (this.lan[nguoiId] || 0) + 1);
-      const chon = mt[(lan - 1) % mt.length][1], id = `tvh-${nguoiId}-${luc.toString(36)}`;
+      const mt = MUC_TIEU.filter((m) => m[0] === nguoiId), attempt = (this.lan[nguoiId] = (this.lan[nguoiId] || 0) + 1);
+      const chon = mt[(attempt - 1) % mt.length][1], id = `tvh-${nguoiId}-${timestamp.toString(36)}`;
       doi.push({ id, duAnId: "", ten: chon.split(":")[0].slice(0, 80), moTa: chon + "\n(Mục tiêu tự sinh: marketing và tìm khách là ưu tiên)", nguoiId,
-        han: ngay(luc + 864e5), uuTien: "cao", tt: "can-lam", tao: luc, aiNganSach: 15 });
+        han: day(timestamp + 864e5), uuTien: "cao", tt: "can-lam", tao: timestamp, aiNganSach: 15 });
     }
     if (doi.length) await this.erp.writeMany(doi.map((v) => ({ db: VH, kho: "congViec", id: v.id, v })), "tu-van-hanh");
   }

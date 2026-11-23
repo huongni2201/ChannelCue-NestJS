@@ -36,9 +36,9 @@ export function schedulePosts({ erp, getConfig, patchConfig, reportError, dsKenh
   async function giaHanThreads() {
     if (Date.now() - lanGiaHan < 6 * 3600e3) return;
     lanGiaHan = Date.now();
-    const db = getConfig().dangBai || {}, ds = db.threads || [];
+    const db = getConfig().dangBai || {}, list = db.threads || [];
     let doi = false;
-    const moi = await Promise.all(ds.map(async (k) => {
+    const moi = await Promise.all(list.map(async (k) => {
       if ((k.het || 0) - Date.now() > 20 * 864e5) return k;
       const d = await fetch(`https://graph.threads.net/refresh_access_token?grant_type=th_refresh_token&access_token=${encodeURIComponent(k.token)}`, { signal: AbortSignal.timeout(20e3) }).then((x) => x.json()).catch((e) => ({ error: { message: e.message } }));
       if (!d.access_token) { reportError?.("dang-bai", `Gia hạn token Threads ${k.ten} lỗi: ${d.error?.message || "?"}`); return k; }
@@ -46,58 +46,58 @@ export function schedulePosts({ erp, getConfig, patchConfig, reportError, dsKenh
     }));
     if (doi) patchConfig?.({ dangBai: { ...db, threads: moi } });
   }
-  async function dangLen(trang, b) {
-    const form = new URLSearchParams({ access_token: trang.token });
+  async function dangLen(page, b) {
+    const form = new URLSearchParams({ access_token: page.token });
     if (b.anh) { form.set("url", b.anh); form.set("caption", b.noiDung); } else form.set("message", b.noiDung);
     try {
-      const r = await fetch(FB + trang.id + (b.anh ? "/photos" : "/feed"), { method: "POST", body: form, signal: AbortSignal.timeout(60e3) });
+      const r = await fetch(FB + page.id + (b.anh ? "/photos" : "/feed"), { method: "POST", body: form, signal: AbortSignal.timeout(60e3) });
       const d = await r.json().catch(() => ({}));
       return d.id ? { id: d.post_id || d.id } : { loi: d.error?.message || "HTTP " + r.status };
     } catch (e) { return { loi: e.message }; }
   }
   async function dangTelegram(k, b) {
-    const chu = b.noiDung.slice(0, b.anh ? 1024 : 4096);
+    const text = b.noiDung.slice(0, b.anh ? 1024 : 4096);
     try {
       const r = await fetch(`https://api.telegram.org/bot${k.token}/${b.anh ? "sendPhoto" : "sendMessage"}`, { method: "POST", headers: { "content-type": "application/json" },
-        body: JSON.stringify(b.anh ? { chat_id: k.chat, photo: b.anh, caption: chu } : { chat_id: k.chat, text: chu }), signal: AbortSignal.timeout(60e3) });
+        body: JSON.stringify(b.anh ? { chat_id: k.chat, photo: b.anh, caption: text } : { chat_id: k.chat, text: text }), signal: AbortSignal.timeout(60e3) });
       const d = await r.json().catch(() => ({}));
       return d.ok ? { id: String(d.result.message_id) } : { loi: d.description || "HTTP " + r.status };
     } catch (e) { return { loi: e.message }; }
   }
   async function dangWordpress(k, b) {
-    const [dau, ...than] = b.noiDung.trim().split("\n");
+    const [head, ...body] = b.noiDung.trim().split("\n");
     const esc = (x) => x.replace(/&/g, "&amp;").replace(/</g, "&lt;");
-    const html = (b.anh ? `<p><img src="${esc(b.anh)}" alt="" /></p>` : "") + than.join("\n").split(/\n{2,}/).filter((x) => x.trim()).map((x) => `<p>${esc(x).replace(/\n/g, "<br/>")}</p>`).join("");
+    const html = (b.anh ? `<p><img src="${esc(b.anh)}" alt="" /></p>` : "") + body.join("\n").split(/\n{2,}/).filter((x) => x.trim()).map((x) => `<p>${esc(x).replace(/\n/g, "<br/>")}</p>`).join("");
     try {
       const r = await fetch(k.url + "/wp-json/wp/v2/posts", { method: "POST", signal: AbortSignal.timeout(60e3),
         headers: { "content-type": "application/json", Authorization: "Basic " + Buffer.from(k.user + ":" + k.mk).toString("base64") },
-        body: JSON.stringify({ title: dau.slice(0, 200), content: html || esc(dau), status: "publish" }) });
+        body: JSON.stringify({ title: head.slice(0, 200), content: html || esc(head), status: "publish" }) });
       const d = await r.json().catch(() => ({}));
       return d.id ? { id: String(d.id), link: d.link } : { loi: d.message || "HTTP " + r.status };
     } catch (e) { return { loi: e.message }; }
   }
   function timKenh(ma) {
-    const c = getConfig(), [loai, id] = ma.split(/:(.*)/s);
-    if (loai === "fb") { const t = (c.facebook?.trang || []).find((x) => x.id === id); return t && { ten: t.ten || id, dang: (b) => dangLen(t, b) }; }
-    if (loai === "tg") { const t = (c.dangBai?.telegram || []).find((x) => x.id === id); return t && { ten: t.ten, dang: (b) => dangTelegram(t, b) }; }
-    if (loai === "ig") { const t = (c.facebook?.trang || []).find((x) => x.ig === id); return t && { ten: "Instagram " + (t.igTen || id), dang: (b) => dangInstagram(t, b) }; }
-    if (loai === "th") { const t = (c.dangBai?.threads || []).find((x) => x.id === id); return t && { ten: "Threads " + t.ten, dang: (b) => dangThreads(t, b) }; }
-    if (loai === "td") { const t = (c.dangBai?.trinhDuyet || []).find((x) => x.id === id); return t && td && { ten: t.ten, dang: (b) => td.dang(t, b) }; }
-    if (loai === "wp") { const t = (c.dangBai?.wordpress || []).find((x) => x.id === id); return t && { ten: t.ten, dang: (b) => dangWordpress(t, b) }; }
+    const c = getConfig(), [kind, id] = ma.split(/:(.*)/s);
+    if (kind === "fb") { const t = (c.facebook?.trang || []).find((x) => x.id === id); return t && { ten: t.ten || id, dang: (b) => dangLen(t, b) }; }
+    if (kind === "tg") { const t = (c.dangBai?.telegram || []).find((x) => x.id === id); return t && { ten: t.ten, dang: (b) => dangTelegram(t, b) }; }
+    if (kind === "ig") { const t = (c.facebook?.trang || []).find((x) => x.ig === id); return t && { ten: "Instagram " + (t.igTen || id), dang: (b) => dangInstagram(t, b) }; }
+    if (kind === "th") { const t = (c.dangBai?.threads || []).find((x) => x.id === id); return t && { ten: "Threads " + t.ten, dang: (b) => dangThreads(t, b) }; }
+    if (kind === "td") { const t = (c.dangBai?.trinhDuyet || []).find((x) => x.id === id); return t && td && { ten: t.ten, dang: (b) => td.dang(t, b) }; }
+    if (kind === "wp") { const t = (c.dangBai?.wordpress || []).find((x) => x.id === id); return t && { ten: t.ten, dang: (b) => dangWordpress(t, b) }; }
   }
   async function nhip() {
     if (dang) return;
     dang = true;
     try {
       await giaHanThreads().catch((e) => reportError?.("dang-bai", e.message));
-      const ds = getConfig().facebook?.trang || [];
+      const list = getConfig().facebook?.trang || [];
       const toi = (await erp.readAll(VH, "taiLieu")).filter((t) => t.thuMuc === THU_MUC).flatMap((t) => {
         try { const b = JSON.parse(t.noiDung); return b.tt === "duyet" && b.luc <= Date.now() ? [{ t, b }] : []; } catch { return []; }
       });
       if (!toi.length) return;
       for (const { t, b } of toi) {
         // Kênh khách tick trong bảng; bài cũ chưa chọn kênh thì đăng Trang đầu tiên.
-        const chon = b.kenh?.length ? b.kenh : ds[0] ? ["fb:" + ds[0].id] : [];
+        const chon = b.kenh?.length ? b.kenh : list[0] ? ["fb:" + list[0].id] : [];
         if (!chon.length) continue;   // chưa chọn kênh nào: giữ nguyên chờ, không báo lỗi
         const ketQua = { ...(b.ketQua || {}) };
         for (const ma of chon) {
@@ -105,51 +105,51 @@ export function schedulePosts({ erp, getConfig, patchConfig, reportError, dsKenh
           const k = timKenh(ma);
           ketQua[ma] = k ? await k.dang({ ...b, noiDung: b.banRieng?.[ma]?.trim() || b.noiDung }) : { loi: "Kênh chưa nối hoặc đã gỡ" };
         }
-        const loi = Object.entries(ketQua).filter(([, v]) => v.loi).map(([k, v]) => `${timKenh(k)?.ten || k}: ${v.loi}`).join("; ");
-        const kq = { ...b, ketQua, tt: loi ? "loi" : "da-dang", loi, fbId: Object.values(ketQua).find((v) => v.id)?.id || "" };
-        await erp.writeMany([{ db: VH, kho: "taiLieu", id: t.id, v: { ...t, noiDung: JSON.stringify(kq), sua: Date.now() } }], "dang-bai");
-        reportError?.("dang-bai", `${loi ? "Lỗi đăng" : "Đã đăng"} "${t.ten}" lên ${chon.length} kênh${loi ? ": " + loi : ""}`);
+        const error = Object.entries(ketQua).filter(([, v]) => v.loi).map(([k, v]) => `${timKenh(k)?.ten || k}: ${v.loi}`).join("; ");
+        const result = { ...b, ketQua, tt: error ? "loi" : "da-dang", loi: error, fbId: Object.values(ketQua).find((v) => v.id)?.id || "" };
+        await erp.writeMany([{ db: VH, kho: "taiLieu", id: t.id, v: { ...t, noiDung: JSON.stringify(result), sua: Date.now() } }], "dang-bai");
+        reportError?.("dang-bai", `${error ? "Lỗi đăng" : "Đã đăng"} "${t.ten}" lên ${chon.length} kênh${error ? ": " + error : ""}`);
       }
     } finally { dang = false; }
   }
   // AI tự lên lịch (bật ở trang Lịch đăng bài, giống bot tự trả lời): ngày nào trong N ngày tới còn thiếu bài thì AI viết bù,
   // nguồn là hàng hoá + tài liệu Thị trường mới nhất + chủ đề chủ đặt; tránh lặp ý các bài gần đây. Không tự duyệt thì giao việc "Duyệt bài" cho chủ.
   async function lapLich(ep = false) {
-    const ch = getConfig(), cf = ch.lichTuDong || {};
+    const config = getConfig(), cf = config.lichTuDong || {};
     if ((!cf.bat && !ep) || dangLap || (!ep && Date.now() - lanLap < 6 * 3600e3)) return 0;
-    if (!ch.khoa) throw new Error("Chưa nhập khoá API RevidAPI trong Kênh Chat.");
+    if (!config.khoa) throw new Error("Chưa nhập khoá API RevidAPI trong Kênh Chat.");
     dangLap = true; lanLap = Date.now();
     try {
       const tl = await erp.readAll(VH, "taiLieu"), bai = tl.filter((t) => t.thuMuc === THU_MUC).flatMap((t) => { try { return [JSON.parse(t.noiDung)]; } catch { return []; } });
-      const soNgay = Math.min(30, Math.max(1, +cf.soNgay || 7)), moiNgay = Math.min(3, Math.max(1, +cf.moiNgay || 1));
-      const [hh, mm] = String(cf.gio || "19:00").split(":").map(Number), homNay = new Date(); homNay.setHours(0, 0, 0, 0);
+      const soNgay = Math.min(30, Math.max(1, +cf.soNgay || 7)), everyDay = Math.min(3, Math.max(1, +cf.moiNgay || 1));
+      const [hh, mm] = String(cf.gio || "19:00").split(":").map(Number), today = new Date(); today.setHours(0, 0, 0, 0);
       const trong = [];
       for (let i = 1; i <= soNgay; i++) {
-        const d = new Date(homNay.getTime() + i * 864e5), co = bai.filter((b) => new Date(b.luc).toDateString() === d.toDateString()).length;
-        for (let j = co; j < moiNgay; j++) trong.push(new Date(d.getFullYear(), d.getMonth(), d.getDate(), hh || 19, mm || 0).getTime() + j * 3 * 3600e3);
+        const d = new Date(today.getTime() + i * 864e5), co = bai.filter((b) => new Date(b.luc).toDateString() === d.toDateString()).length;
+        for (let j = co; j < everyDay; j++) trong.push(new Date(d.getFullYear(), d.getMonth(), d.getDate(), hh || 19, mm || 0).getTime() + j * 3 * 3600e3);
       }
       if (!trong.length) return 0;
-      const kenh = (dsKenh?.() || []).filter((k) => !cf.kenh?.length || cf.kenh.includes(k.ma));
-      if (!kenh.length) throw new Error("Chưa có kênh đăng nào để AI lên lịch.");
+      const channel = (dsKenh?.() || []).filter((k) => !cf.kenh?.length || cf.kenh.includes(k.ma));
+      if (!channel.length) throw new Error("Chưa có kênh đăng nào để AI lên lịch.");
       const sp = (await erp.readAll("revidapi-erp", "sanPham")).filter((x) => x.giaBan).slice(0, 30).map((x) => `${x.ten} – ${x.giaBan}đ`).join("\n");
       const tt = tl.filter((t) => t.thuMuc === "Thị trường").sort((a, b) => b.sua - a.sua)[0];
       const cu = bai.sort((a, b) => b.luc - a.luc).slice(0, 12).map((b) => "- " + String(b.yTuong || b.noiDung).split("\n")[0].slice(0, 80)).join("\n");
-      const r = await fetch(ch.coSo + "/v1/chat/completions", { method: "POST", signal: AbortSignal.timeout(300e3),
-        headers: { "content-type": "application/json", authorization: "Bearer " + ch.khoa },
-        body: JSON.stringify({ model: cf.model || ch.model, response_format: { type: "json_object" }, messages: [
+      const r = await fetch(config.coSo + "/v1/chat/completions", { method: "POST", signal: AbortSignal.timeout(300e3),
+        headers: { "content-type": "application/json", authorization: "Bearer " + config.khoa },
+        body: JSON.stringify({ model: cf.model || config.model, response_format: { type: "json_object" }, messages: [
           { role: "system", content: `Bạn là người lên lịch nội dung cho cửa hàng nhỏ. Viết ${trong.length} bài khác chủ đề nhau (sản phẩm, mẹo, câu chuyện cửa hàng, cảm ơn khách, dịp lễ trong tuần). Chỉ dùng sản phẩm và giá có trong danh sách, không bịa ưu đãi.
 Mỗi bài viết riêng một bản cho từng kênh theo giọng của kênh đó. Trả DUY NHẤT JSON {"bai":[{"yTuong":"...","moTaAnh":"một câu tiếng Anh mô tả ảnh, không chữ trong ảnh","ban":{"<mã kênh>":"bài viết"}}]}` },
-          { role: "user", content: `Kênh:\n${kenh.map((k) => `${k.ma} (${k.loai}): ${k.prompt || GIONG[k.loai] || ""}`).join("\n")}\n\nChủ đề chủ đặt: ${cf.chuDe || "tuỳ bạn"}\n\nSản phẩm:\n${sp || "(chưa có)"}\n\n${tt ? "Thị trường gần nhất:\n" + tt.noiDung.slice(0, 1500) + "\n\n" : ""}Bài gần đây (đừng lặp ý):\n${cu || "(chưa có)"}` }] }) });
+          { role: "user", content: `Kênh:\n${channel.map((k) => `${k.ma} (${k.loai}): ${k.prompt || GIONG[k.loai] || ""}`).join("\n")}\n\nChủ đề chủ đặt: ${cf.chuDe || "tuỳ bạn"}\n\nSản phẩm:\n${sp || "(chưa có)"}\n\n${tt ? "Thị trường gần nhất:\n" + tt.noiDung.slice(0, 1500) + "\n\n" : ""}Bài gần đây (đừng lặp ý):\n${cu || "(chưa có)"}` }] }) });
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(j.error?.message || j.detail || "HTTP " + r.status);
-      const chu = j.choices?.[0]?.message?.content || "", ds = JSON.parse(chu.slice(chu.indexOf("{"), chu.lastIndexOf("}") + 1)).bai || [];
+      const text = j.choices?.[0]?.message?.content || "", list = JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1)).bai || [];
       const doi = [], tao = Date.now();
-      ds.slice(0, trong.length).forEach((x, i) => {
-        const ban = Object.fromEntries(Object.entries(x.ban || {}).filter(([ma, v]) => kenh.some((k) => k.ma === ma) && String(v).trim()).map(([ma, v]) => [ma, String(v).trim()]));
+      list.slice(0, trong.length).forEach((x, i) => {
+        const ban = Object.fromEntries(Object.entries(x.ban || {}).filter(([ma, v]) => channel.some((k) => k.ma === ma) && String(v).trim()).map(([ma, v]) => [ma, String(v).trim()]));
         const ma = Object.keys(ban); if (!ma.length) return;
-        const noiDung = ban[ma[0]], id = `ai-bai-${tao.toString(36)}-${i}`;
-        doi.push({ db: VH, kho: "taiLieu", id, v: { id, thuMuc: THU_MUC, ten: noiDung.split("\n")[0].slice(0, 60), sua: tao, noiDung: JSON.stringify({
-          luc: trong[i], yTuong: String(x.yTuong || ""), noiDung, banRieng: Object.fromEntries(ma.slice(1).map((m) => [m, ban[m]])), moTaAnh: String(x.moTaAnh || ""),
+        const content = ban[ma[0]], id = `ai-bai-${tao.toString(36)}-${i}`;
+        doi.push({ db: VH, kho: "taiLieu", id, v: { id, thuMuc: THU_MUC, ten: content.split("\n")[0].slice(0, 60), sua: tao, noiDung: JSON.stringify({
+          luc: trong[i], yTuong: String(x.yTuong || ""), noiDung: content, banRieng: Object.fromEntries(ma.slice(1).map((m) => [m, ban[m]])), moTaAnh: String(x.moTaAnh || ""),
           kenh: ma, tt: cf.tuDuyet ? "duyet" : "nhap", ai: true, tao }) } });
       });
       if (doi.length && !cf.tuDuyet) {
@@ -158,9 +158,9 @@ Mỗi bài viết riêng một bản cho từng kênh theo giọng của kênh �
           nguoiId: "", uuTien: "vua", han: new Date(trong[0] - 864e5 / 2).toISOString().slice(0, 10), tt: "can-lam", tao } });
       }
       if (doi.length) await erp.writeMany(doi, "lich-tu-dong");
-      const so = doi.filter((x) => x.kho === "taiLieu").length;
-      reportError?.("dang-bai", `AI lên lịch ${so} bài${cf.tuDuyet ? " (tự duyệt)" : ", chờ chủ duyệt"}`);
-      return so;
+      const count = doi.filter((x) => x.kho === "taiLieu").length;
+      reportError?.("dang-bai", `AI lên lịch ${count} bài${cf.tuDuyet ? " (tự duyệt)" : ", chờ chủ duyệt"}`);
+      return count;
     } finally { dangLap = false; }
   }
   nhip().catch(e => reportError?.("dang-bai", e.message));

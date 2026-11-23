@@ -19,8 +19,8 @@ export function registerErpRoutes(router: Router, svc: AppServices) {
       return ctx.json(200, r);
     }
     if (p === "/api/erp/dem") {
-      const dem = Object.fromEntries(Object.entries(await erp.countRecords()).filter(([k]) => { const [db, kho] = k.split("/"); return canRead(q, db, kho); }));
-      return ctx.json(200, q ? { seq: await erp.currentSeq(), dem, drive: "", driveGoiY: [] } : { seq: await erp.currentSeq(), dem, drive: config.get().driveThuMuc || "", driveGoiY: findDriveFolder() });
+      const count = Object.fromEntries(Object.entries(await erp.countRecords()).filter(([k]) => { const [db, kho] = k.split("/"); return canRead(q, db, kho); }));
+      return ctx.json(200, q ? { seq: await erp.currentSeq(), dem: count, drive: "", driveGoiY: [] } : { seq: await erp.currentSeq(), dem: count, drive: config.get().driveThuMuc || "", driveGoiY: findDriveFolder() });
     }
     if (p === "/api/erp/ghi" && req.method === "POST") {
       const { doi, may } = JSON.parse((await ctx.readBody(64e6)).toString() || "{}");
@@ -39,26 +39,26 @@ export function registerErpRoutes(router: Router, svc: AppServices) {
       return res.end(csv);
     }
     if (p === "/api/erp/sheet" && req.method === "POST") {
-      const { link, loai } = JSON.parse((await ctx.readBody(8192)).toString() || "{}");
+      const { link, loai: kind } = JSON.parse((await ctx.readBody(8192)).toString() || "{}");
       try {
-        const so = await erp.importSheet(link, loai);
-        patchConfig({ sheets: [...(config.get().sheets || []).filter((x) => !(x.link === link && x.loai === loai)), { link, loai }] });
-        return ctx.json(200, { so, seq: await erp.currentSeq() });
+        const count = await erp.importSheet(link, kind);
+        patchConfig({ sheets: [...(config.get().sheets || []).filter((x) => !(x.link === link && x.loai === kind)), { link, loai: kind }] });
+        return ctx.json(200, { so: count, seq: await erp.currentSeq() });
       } catch (e) { return ctx.json(400, { loi: e.message }); }
     }
     // Trang Nạp dữ liệu: bảng hàng hoá / khách hàng đọc từ Excel trên trình duyệt gửi lên dạng CSV.
     if (p === "/api/erp/nhap-csv" && req.method === "POST") {
-      try { const { csv, loai } = JSON.parse((await ctx.readBody(2e7)).toString() || "{}"); return ctx.json(200, { so: await erp.importCsv(String(csv || ""), loai), seq: await erp.currentSeq() }); }
+      try { const { csv, loai: kind } = JSON.parse((await ctx.readBody(2e7)).toString() || "{}"); return ctx.json(200, { so: await erp.importCsv(String(csv || ""), kind), seq: await erp.currentSeq() }); }
       catch (e) { return ctx.json(400, { loi: e.message }); }
     }
     if (p === "/api/erp/sheet-script") {
-      const loai = url.searchParams.get("loai") === "lienHe" ? "lienHe" : "sanPham";
+      const kind = url.searchParams.get("loai") === "lienHe" ? "lienHe" : "sanPham";
       if (!tunnel.origin) return ctx.json(400, { loi: "Chưa có địa chỉ HTTPS công khai — chờ vài giây sau khi Kênh Chat khởi động rồi bấm lại." });
-      return ctx.json(200, { tamThoi: !config.get().tenMien, script: scriptSheet(tunnel.origin + "/webhook/google-sheet", config.get().sheetBiMat, loai) });
+      return ctx.json(200, { tamThoi: !config.get().tenMien, script: scriptSheet(tunnel.origin + "/webhook/google-sheet", config.get().sheetBiMat, kind) });
     }
     if (p === "/api/erp/drive" && req.method === "POST") {
-      const { thuMuc } = JSON.parse((await ctx.readBody(8192)).toString() || "{}");
-      try { const so = await erp.scanFolder(thuMuc); patchConfig({ driveThuMuc: thuMuc }); return ctx.json(200, { so, seq: await erp.currentSeq() }); } catch (e) { return ctx.json(400, { loi: e.message }); }
+      const { thuMuc: folder } = JSON.parse((await ctx.readBody(8192)).toString() || "{}");
+      try { const count = await erp.scanFolder(folder); patchConfig({ driveThuMuc: folder }); return ctx.json(200, { so: count, seq: await erp.currentSeq() }); } catch (e) { return ctx.json(400, { loi: e.message }); }
     }
     return ctx.json(404, { loi: "Không có." });
   };

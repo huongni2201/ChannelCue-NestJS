@@ -14,35 +14,35 @@ res.writeHead(200, { "Content-Type": "text/plain" }); return res.end(domainSetup
       const c = facebookPage.verifyWebhook(url.searchParams);
       res.writeHead(c ? 200 : 403); return res.end(c || "sai mã xác minh");
     }
-    const than = await ctx.readBody();
-    if (!facebookPage.verifySignature(than, req.headers["x-hub-signature-256"])) { res.writeHead(403); return res.end(); }
+    const body = await ctx.readBody();
+    if (!facebookPage.verifySignature(body, req.headers["x-hub-signature-256"])) { res.writeHead(403); return res.end(); }
     res.writeHead(200); res.end("ok");   // trả 200 ngay, Facebook không chờ AI
-    return facebookPage.handleWebhook(JSON.parse(than.toString() || "{}")).catch((e) => reportError("fb", e.message));
+    return facebookPage.handleWebhook(JSON.parse(body.toString() || "{}")).catch((e) => reportError("fb", e.message));
   });
   router.add("POST", "/webhook/woocommerce", "public", async (ctx) => {
     const { req, res } = ctx;
-    const than = await ctx.readBody();
-    const ky = crypto.createHmac("sha256", config.get().woocommerce.biMat).update(than).digest("base64");
-    const gui = String(req.headers["x-wc-webhook-signature"] || "");
-    if (!/^\{/.test(than.toString().trim())) { res.writeHead(200); return res.end("ok"); }   // Woo "ping" lúc tạo webhook (form, không ký JSON)
-    if (gui.length !== ky.length || !crypto.timingSafeEqual(Buffer.from(gui), Buffer.from(ky))) { res.writeHead(403); return res.end("sai chu ky"); }
-    try { const d = await erp.receiveWooOrder(JSON.parse(than.toString())); res.writeHead(200); return res.end(d ? "ok " + d.so : "bo qua"); }
+    const body = await ctx.readBody();
+    const ky = crypto.createHmac("sha256", config.get().woocommerce.biMat).update(body).digest("base64");
+    const send = String(req.headers["x-wc-webhook-signature"] || "");
+    if (!/^\{/.test(body.toString().trim())) { res.writeHead(200); return res.end("ok"); }   // Woo "ping" lúc tạo webhook (form, không ký JSON)
+    if (send.length !== ky.length || !crypto.timingSafeEqual(Buffer.from(send), Buffer.from(ky))) { res.writeHead(403); return res.end("sai chu ky"); }
+    try { const d = await erp.receiveWooOrder(JSON.parse(body.toString())); res.writeHead(200); return res.end(d ? "ok " + d.so : "bo qua"); }
     catch (e) { reportError("woocommerce", e.message); res.writeHead(400); return res.end("loi"); }
   });
   router.add("POST", "/webhook/google-sheet", "public", async (ctx) => {
     try {
-      const { ma, loai, khoa, csv } = JSON.parse((await ctx.readBody(2e7)).toString() || "{}");
+      const { ma, loai: kind, khoa: key, csv } = JSON.parse((await ctx.readBody(2e7)).toString() || "{}");
       const a = Buffer.from(String(ma || "")), b = Buffer.from(config.get().sheetBiMat);
       if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return ctx.json(403, { loi: "sai mã" });
-      if (!/^[A-Za-z0-9_-]{20,}#\d+$/.test(String(khoa || ""))) return ctx.json(400, { loi: "thiếu khoá Sheet" });
-      return ctx.json(200, { so: await erp.importCsv(String(csv || ""), loai, khoa) });
+      if (!/^[A-Za-z0-9_-]{20,}#\d+$/.test(String(key || ""))) return ctx.json(400, { loi: "thiếu khoá Sheet" });
+      return ctx.json(200, { so: await erp.importCsv(String(csv || ""), kind, key) });
     } catch (e) { reportError("google-sheet", e.message); return ctx.json(400, { loi: e.message }); }
   });
   router.add("*", "/webhook/zalo-oa", "public", async (ctx) => {
     const { req, res } = ctx;
-    const than = await ctx.readBody();
-    if (!zaloOA.verifySignature(than, req.headers["x-zevent-signature"])) { res.writeHead(403); return res.end(); }
+    const body = await ctx.readBody();
+    if (!zaloOA.verifySignature(body, req.headers["x-zevent-signature"])) { res.writeHead(403); return res.end(); }
     res.writeHead(200); res.end("ok");
-    return zaloOA.handleWebhook(JSON.parse(than.toString() || "{}")).catch((e) => reportError("zalo-oa", e.message));
+    return zaloOA.handleWebhook(JSON.parse(body.toString() || "{}")).catch((e) => reportError("zalo-oa", e.message));
   });
 }

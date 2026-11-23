@@ -23,9 +23,9 @@ export function registerSettingsRoutes(router: Router, svc: AppServices) {
       return ctx.json(200, { kenhDang: listPostChannels() });
     }
     if (m.xoa) {
-      const [loai, id] = String(m.xoa).split(/:(.*)/s);
-      if (loai === "fb") patchConfig({ facebook: { ...config.get().facebook, trang: config.get().facebook.trang.filter((t) => t.id !== id) } });
-      else if (loai === "ig") patchConfig({ facebook: { ...config.get().facebook, trang: config.get().facebook.trang.map((t) => t.ig === id ? { ...t, ig: undefined, igTen: undefined } : t) } });
+      const [kind, id] = String(m.xoa).split(/:(.*)/s);
+      if (kind === "fb") patchConfig({ facebook: { ...config.get().facebook, trang: config.get().facebook.trang.filter((t) => t.id !== id) } });
+      else if (kind === "ig") patchConfig({ facebook: { ...config.get().facebook, trang: config.get().facebook.trang.map((t) => t.ig === id ? { ...t, ig: undefined, igTen: undefined } : t) } });
       else patchConfig({ dangBai: { ...db, telegram: db.telegram.filter((t) => t.id !== id), wordpress: db.wordpress.filter((t) => t.id !== id), threads: db.threads.filter((t) => t.id !== id), trinhDuyet: db.trinhDuyet.filter((t) => t.id !== id) } });
       return ctx.json(200, { kenhDang: listPostChannels() });
     }

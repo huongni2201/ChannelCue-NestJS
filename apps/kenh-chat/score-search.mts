@@ -24,15 +24,15 @@ if (!fs.existsSync(TEP)) {
 }
 
 const chuan = (s) => stripDiacritics(String(s).toLowerCase()).replace(/\s+/g, " ");
-let dat = 0, tong = 0;
+let dat = 0, total = 0;
 for (const dong of fs.readFileSync(TEP, "utf8").split("\n")) {
   if (!dong.trim() || dong.startsWith("#")) continue;
-  const [hoi, can = ""] = dong.split("|").map((x) => x.trim());
-  const doan = await kho.search(hoi);
+  const [question, can = ""] = dong.split("|").map((x) => x.trim());
+  const doan = await kho.search(question);
   const ok = can ? doan.some((d) => chuan(d.chu).includes(chuan(can))) : doan.length > 0;
-  tong++; if (ok) dat++;
-  console.log(`${ok ? "✓" : "✗"} ${hoi}${ok ? "" : `  → ${doan.length ? "tìm ra đoạn khác: " + doan[0].chu.slice(0, 60) : "không tìm ra đoạn nào"}`}`);
+  total++; if (ok) dat++;
+  console.log(`${ok ? "✓" : "✗"} ${question}${ok ? "" : `  → ${doan.length ? "tìm ra đoạn khác: " + doan[0].chu.slice(0, 60) : "không tìm ra đoạn nào"}`}`);
 }
-console.log(`\nĐúng ${dat}/${tong}${tong ? ` (${Math.round(dat / tong * 100)}%)` : ""}. Câu ✗: thêm vào tài liệu đúng cách khách hay gọi, hoặc thêm câu "hỏi nhanh".`);
+console.log(`\nĐúng ${dat}/${total}${total ? ` (${Math.round(dat / total * 100)}%)` : ""}. Câu ✗: thêm vào tài liệu đúng cách khách hay gọi, hoặc thêm câu "hỏi nhanh".`);
 
 await db.close();

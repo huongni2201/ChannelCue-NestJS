@@ -27,14 +27,14 @@ export const DEPARTMENTS = {
 };
 
 const ngan = (db) => String(db).replace(/^revidapi-/, "");
-const khop = (ds, db, kho) => {
+const matches = (list, db, kho) => {
   const k = ngan(db) + "/" + kho;
-  return ds.find((x) => { const [duong] = x.split(":"); return duong === k || duong === ngan(db) + "/*"; });
+  return list.find((x) => { const [path] = x.split(":"); return path === k || path === ngan(db) + "/*"; });
 };
 
 /** null = toàn quyền (chủ). */
 export const permissionsOf = (toi) => (toi?.vai === "nv" ? DEPARTMENTS[toi.boPhan] || { ten: "Chưa phân bộ phận", an: [], doc: CHUNG_DOC, ghi: CHUNG_GHI } : null);
-export const canRead = (q, db, kho) => !q || !!khop(q.doc, db, kho);
+export const canRead = (q, db, kho) => !q || !!matches(q.doc, db, kho);
 
 function xoaTruong(v, an) {
   if (Array.isArray(v)) return v.map((x) => xoaTruong(x, an));
@@ -54,7 +54,7 @@ export async function filterWrites(q, doi, doc) {
   if (!q) return { duoc: doi, bo: 0 };
   const duoc = []; let bo = 0;
   for (const d of doi) {
-    const luat = khop(q.ghi, d.db, d.kho);
+    const luat = matches(q.ghi, d.db, d.kho);
     if (!luat) { bo++; continue; }
     const cu = await doc(d.db, d.kho, d.id);
     const cot = luat.split(":")[1]?.split(",");

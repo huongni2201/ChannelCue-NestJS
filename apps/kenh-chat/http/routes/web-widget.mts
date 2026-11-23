@@ -17,24 +17,24 @@ export function registerWebWidgetRoutes(router: Router, svc: AppServices) {
       res.writeHead(200, { ...cors, "Content-Type": "application/javascript; charset=utf-8", "Cache-Control": "max-age=300" });
       return res.end(`window.__KC=${JSON.stringify({ ten: w.ten, mau: w.mau, chao: w.chao }).replace(/</g, "\\u003c")};\n` + script);
     }
-    const tra = (ma, j) => { res.writeHead(ma, { ...cors, "Content-Type": "application/json" }); res.end(JSON.stringify(j)); };
+    const answer = (contactId, j) => { res.writeHead(contactId, { ...cors, "Content-Type": "application/json" }); res.end(JSON.stringify(j)); };
     const hopLe = (m) => /^[a-z0-9]{16,40}$/.test(String(m || ""));
     if (p === "/web/tin" && req.method === "GET") {
-      const ma = url.searchParams.get("ma");
-      if (!hopLe(ma)) return tra(400, { loi: "sai mã" });
-      return tra(200, { tin: webChat.pollMessages(ma, Number(url.searchParams.get("sau")) || 0).map(({ id, chu, anh }) => ({ id, chu, anh })) });
+      const contactId = url.searchParams.get("ma");
+      if (!hopLe(contactId)) return answer(400, { loi: "sai mã" });
+      return answer(200, { tin: webChat.pollMessages(contactId, Number(url.searchParams.get("sau")) || 0).map(({ id, chu: text, anh: images }) => ({ id, chu: text, anh: images })) });
     }
     if (p === "/web/tin" && req.method === "POST") {
       const ip = ctx.realIp, n = (WEB_RATE.get(ip) || 0) + 1;
-      if (n > 15) return tra(429, { loi: "Anh/chị nhắn nhanh quá, chờ một chút rồi gửi lại nhé." });
+      if (n > 15) return answer(429, { loi: "Anh/chị nhắn nhanh quá, chờ một chút rồi gửi lại nhé." });
       if (n === 1) setTimeout(() => WEB_RATE.delete(ip), 60e3).unref();
       WEB_RATE.set(ip, n);
       const m = JSON.parse((await ctx.readBody(8192)).toString() || "{}");
-      const chu = String(m.chu || "").trim().slice(0, 1000);
-      if (!hopLe(m.ma) || !chu) return tra(400, { loi: "Tin trống." });
-      tra(200, { ok: true });
-      return webChat.receive(m.ma, chu).catch((e) => reportError("web", e.message));
+      const text = String(m.chu || "").trim().slice(0, 1000);
+      if (!hopLe(m.ma) || !text) return answer(400, { loi: "Tin trống." });
+      answer(200, { ok: true });
+      return webChat.receive(m.ma, text).catch((e) => reportError("web", e.message));
     }
-    return tra(404, {});
+    return answer(404, {});
   });
 }

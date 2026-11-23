@@ -34,13 +34,13 @@ export class ZaloOA implements WebhookChannel {
 
   // Zalo ký webhook: X-ZEvent-Signature = "mac=" + sha256(appId + thân gốc + timestamp + OA Secret Key).
   // Khoá này ở trang Webhook của ứng dụng, khác "Khóa bí mật của ứng dụng".
-  verifySignature(than, chuKy) {
+  verifySignature(body, signature) {
     const oa = this.getConfig().zaloOA || {};
     if (!oa.oaSecretKey) return true;   // chưa nhập thì không kiểm được — trang quản trị có cảnh báo
     let ts = "";
-    try { ts = String(JSON.parse(than.toString() || "{}").timestamp ?? ""); } catch { return false; }
-    const dung = "mac=" + crypto.createHash("sha256").update(String(oa.appId || "") + than.toString() + ts + oa.oaSecretKey).digest("hex");
-    return !!chuKy && chuKy.length === dung.length && crypto.timingSafeEqual(Buffer.from(chuKy), Buffer.from(dung));
+    try { ts = String(JSON.parse(body.toString() || "{}").timestamp ?? ""); } catch { return false; }
+    const dung = "mac=" + crypto.createHash("sha256").update(String(oa.appId || "") + body.toString() + ts + oa.oaSecretKey).digest("hex");
+    return !!signature && signature.length === dung.length && crypto.timingSafeEqual(Buffer.from(signature), Buffer.from(dung));
   }
 
   get status() {
@@ -53,17 +53,17 @@ export class ZaloOA implements WebhookChannel {
   isBlocked() { return this.biChan && Date.now() - this.biChan.luc < 6 * 3600e3; }
   get loi() { return this.loiToken || (this.isBlocked() ? this.biChan.loi : ""); }
 
-  async fetchCustomerName(ma) {
-    if (this.ten.has(ma)) return this.ten.get(ma);
-    let ten = null;
+  async fetchCustomerName(contactId) {
+    if (this.ten.has(contactId)) return this.ten.get(contactId);
+    let name = null;
     try {
-      const r = await fetch("https://openapi.zalo.me/v3.0/oa/user/detail?data=" + encodeURIComponent(JSON.stringify({ user_id: ma })), {
+      const r = await fetch("https://openapi.zalo.me/v3.0/oa/user/detail?data=" + encodeURIComponent(JSON.stringify({ user_id: contactId })), {
         headers: { access_token: this.getConfig().zaloOA?.accessToken || "" }, signal: AbortSignal.timeout(8000) });
       const j = await r.json();
-      ten = j?.data?.display_name || null;
+      name = j?.data?.display_name || null;
     } catch { /* không có tên thì panel hiện mã */ }
-    this.ten.set(ma, ten);
-    return ten;
+    this.ten.set(contactId, name);
+    return name;
   }
 
   async refreshToken() {
@@ -88,20 +88,20 @@ export class ZaloOA implements WebhookChannel {
     this.patchConfig({ zaloOA: { ...oa, accessToken: j.access_token, refreshToken: j.refresh_token || oa.refreshToken, lamMoiLuc: Date.now() } });
   }
 
-  async send(ma, chuDu) {
-    const { chu, anh } = extractImages(chuDu);
-    if (chu) await this._gui(ma, { text: chu.slice(0, 2000) }, chu);
+  async send(contactId, fullText) {
+    const { chu: text, anh: images } = extractImages(fullText);
+    if (text) await this._gui(contactId, { text: text.slice(0, 2000) }, text);
     // Ảnh: tin dạng template media, Zalo tự tải từ link công khai.
-    for (const url of anh) await this._gui(ma, { attachment: { type: "template", payload: { template_type: "media", elements: [{ media_type: "image", url }] } } });
+    for (const url of images) await this._gui(contactId, { attachment: { type: "template", payload: { template_type: "media", elements: [{ media_type: "image", url }] } } });
   }
 
-  async _gui(ma, message, chu) {
+  async _gui(contactId, message, text) {
     const oa = this.getConfig().zaloOA || {};
-    if (chu) this.sentTracker.add(ma, chu);
+    if (text) this.sentTracker.add(contactId, text);
     const goi = () => fetch("https://openapi.zalo.me/v3.0/oa/message/cs", {
       method: "POST",
       headers: { access_token: this.getConfig().zaloOA?.accessToken || oa.accessToken, "Content-Type": "application/json" },
-      body: JSON.stringify({ recipient: { user_id: ma }, message }),
+      body: JSON.stringify({ recipient: { user_id: contactId }, message }),
     }).then((r) => r.json()).catch(() => ({ error: -1, message: "mất mạng" }));
     if (!this.getConfig().zaloOA?.accessToken) await this.refreshToken();
     if (!this.getConfig().zaloOA?.accessToken) throw new Error(this.loiToken || "Chưa có access token — dán Refresh token ở Kết nối kênh → Zalo OA.");
@@ -117,30 +117,30 @@ export class ZaloOA implements WebhookChannel {
   }
 
   async handleWebhook(body) {
-    const chu = body?.message?.text;
+    const text = body?.message?.text;
     if (body?.event_name === "oa_send_text") {
       // OA gửi đi: do chương trình, hoặc nhân viên trả lời trong trang quản lý OA.
-      const ma = body.recipient?.id;
-      if (ma && chu && !this.sentTracker.consumeIfOwn(ma, chu)) await staffReplied(this.inbox, "zalo-oa", ma, chu);
+      const contactId = body.recipient?.id;
+      if (contactId && text && !this.sentTracker.consumeIfOwn(contactId, text)) await staffReplied(this.inbox, "zalo-oa", contactId, text);
       return;
     }
     // Ảnh và link khách gửi tới OA là sự kiện riêng — trước đây chỉ nhận user_send_text.
-    let anh = [], chuVao = chu || "";
+    let images = [], incomingText = text || "";
     const dk = body?.message?.attachments || [];
     if (body?.event_name === "user_send_image") {
-      for (const a of dk.slice(0, 2)) { const d = a?.payload?.url && await imageDataUri(a.payload.url, { giuLink: true }); if (d) anh.push(d); }
+      for (const a of dk.slice(0, 2)) { const d = a?.payload?.url && await imageDataUri(a.payload.url, { giuLink: true }); if (d) images.push(d); }
     } else if (body?.event_name === "user_send_link") {
-      chuVao = [chuVao, ...dk.map((a) => a?.payload?.url)].filter(Boolean).join(" ");
+      incomingText = [incomingText, ...dk.map((a) => a?.payload?.url)].filter(Boolean).join(" ");
     } else if (body?.event_name !== "user_send_text") return;
-    if (!chuVao && !anh.length) return;
-    const ma = body.sender?.id;
-    const tenCuoc = await this.fetchCustomerName(ma);
+    if (!incomingText && !images.length) return;
+    const contactId = body.sender?.id;
+    const conversationName = await this.fetchCustomerName(contactId);
     if (this.isBlocked()) {
       // Gửi không được thì gọi AI chỉ tốn tiền — vẫn lưu tin để nhân viên trả lời tay.
-      await this.inbox.recordMessage("zalo-oa", ma, { vai: "khach", chu: (anh.length ? "[ảnh] " : "") + chuVao, ten: tenCuoc });
+      await this.inbox.recordMessage("zalo-oa", contactId, { vai: "khach", chu: (images.length ? "[ảnh] " : "") + incomingText, ten: conversationName });
       return;
     }
-    const ra = await this.replyEngine.reply("zalo-oa", ma, chuVao, { maTin: "oa:" + body.message?.msg_id, tenCuoc, anh });
-    if (ra) await this.send(ma, ra).catch((e) => reportSendFailure(this.inbox, this.reportError, "zalo-oa", ma, e.message));
+    const ra = await this.replyEngine.reply("zalo-oa", contactId, incomingText, { maTin: "oa:" + body.message?.msg_id, tenCuoc: conversationName, anh: images });
+    if (ra) await this.send(contactId, ra).catch((e) => reportSendFailure(this.inbox, this.reportError, "zalo-oa", contactId, e.message));
   }
 }

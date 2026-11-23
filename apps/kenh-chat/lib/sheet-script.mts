@@ -1,6 +1,6 @@
 // Mã Apps Script khách dán vào Sheet riêng tư (Tiện ích mở rộng → Apps Script), chạy hàm caiDat một lần.
-export function scriptSheet(dich, ma, loai) {
-  return `const DICH = ${JSON.stringify(dich)}, MA = ${JSON.stringify(ma)}, LOAI = ${JSON.stringify(loai)};
+export function scriptSheet(dich, ma, kind) {
+  return `const DICH = ${JSON.stringify(dich)}, MA = ${JSON.stringify(ma)}, LOAI = ${JSON.stringify(kind)};
 const TAB = ""; // để trống = tab đầu tiên; muốn tab khác thì ghi đúng tên tab
 
 function guiRevid() {

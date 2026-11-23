@@ -57,20 +57,20 @@ export class ZaloPersonal implements Channel {
     });
   }
 
-  async send(ma, chu, loai) {
+  async send(contactId, text, kind) {
     if (!this.api) throw new Error("Zalo chưa kết nối.");
     const { ThreadType } = await this._zalo();
-    await this._guiCa(ma, chu, loai === "nhom" ? ThreadType.Group : ThreadType.User);
+    await this._guiCa(contactId, text, kind === "nhom" ? ThreadType.Group : ThreadType.User);
   }
 
   // Gửi chữ, rồi từng ảnh mà câu trả lời có link (.jpg/.png…) — Zalo nhận ảnh dạng tệp đính kèm.
-  async _guiCa(ma, chu, kieu, quote) {
-    const { chu: chuGon, anh } = extractImages(chu);
-    if (chuGon) { this.sentTracker.add(ma, chuGon); await this.api.sendMessage({ msg: chuGon, quote }, ma, kieu); }
-    for (const u of anh) {
+  async _guiCa(contactId, text, type, quote) {
+    const { chu: compactText, anh: images } = extractImages(text);
+    if (compactText) { this.sentTracker.add(contactId, compactText); await this.api.sendMessage({ msg: compactText, quote }, contactId, type); }
+    for (const u of images) {
       const a = await downloadImage(u);
       if (!a) { this.reportError(this.id, "Không tải được ảnh để gửi: " + u); continue; }
-      await this.api.sendMessage({ msg: "", attachments: [{ data: a.buf, filename: a.ten, metadata: { totalSize: a.buf.length } }] }, ma, kieu);
+      await this.api.sendMessage({ msg: "", attachments: [{ data: a.buf, filename: a.ten, metadata: { totalSize: a.buf.length } }] }, contactId, type);
     }
   }
 
@@ -91,40 +91,40 @@ export class ZaloPersonal implements Channel {
         // Chữ thường là string; ảnh (chat.photo) và link (chat.recommended) là object — trước đây
         // bị bỏ qua im lặng nên khách gửi ảnh/link không bao giờ được trả lời.
         const c = msg.data?.content;
-        let chu = "", anh = [];
-        if (typeof c === "string") chu = c;
+        let text = "", images = [];
+        if (typeof c === "string") text = c;
         else if (c && typeof c === "object" && (c.href || c.thumb)) {
           const kieuTin = String(msg.data.msgType || "");
           if (/photo|image/i.test(kieuTin)) {
-            chu = [c.title, c.description].find((x) => x && typeof x === "string" && !/^https?:/.test(x)) || "";
-            if (!msg.isSelf) { const d = await imageDataUri(c.href || c.thumb, { giuLink: true }); if (d) anh = [d]; }
-          } else if (c.href) chu = [c.title, c.href].filter((x) => x && typeof x === "string").join(" ");
+            text = [c.title, c.description].find((x) => x && typeof x === "string" && !/^https?:/.test(x)) || "";
+            if (!msg.isSelf) { const d = await imageDataUri(c.href || c.thumb, { giuLink: true }); if (d) images = [d]; }
+          } else if (c.href) text = [c.title, c.href].filter((x) => x && typeof x === "string").join(" ");
         }
-        if (!chu && !anh.length && !(msg.isSelf && c && typeof c === "object")) return;
+        if (!text && !images.length && !(msg.isSelf && c && typeof c === "object")) return;
         const nhom = msg.type === ThreadType.Group;
-        const loai = nhom ? "nhom" : "rieng";
+        const kind = nhom ? "nhom" : "rieng";
         if (msg.isSelf) {
           // Tin "của mình" mà không phải do chương trình gửi → nhân viên trả lời trên điện thoại.
           // Ảnh/tệp nhân viên gửi từ điện thoại cũng là nhân viên đang trả lời (ảnh bot gửi đi
           // không có chữ — bỏ qua tin không chữ đến trong 20 giây sau lượt bot).
-          if (typeof c === "string") { if (!this.sentTracker.consumeIfOwn(msg.threadId, chu)) await staffReplied(this.inbox, this.id, msg.threadId, chu); }
-          else if (Date.now() - (this.botGuiLuc.get(msg.threadId) || 0) > 20000) await staffReplied(this.inbox, this.id, msg.threadId, chu || "[ảnh/tệp]");
+          if (typeof c === "string") { if (!this.sentTracker.consumeIfOwn(msg.threadId, text)) await staffReplied(this.inbox, this.id, msg.threadId, text); }
+          else if (Date.now() - (this.botGuiLuc.get(msg.threadId) || 0) > 20000) await staffReplied(this.inbox, this.id, msg.threadId, text || "[ảnh/tệp]");
           return;
         }
         const ch = this.getConfig().zalo || {};
         if (nhom && !ch.traLoiNhom) {
-          await this.inbox.recordMessage(this.id, msg.threadId, { vai: "khach", chu: `${msg.data.dName}: ${chu}`, loai });
+          await this.inbox.recordMessage(this.id, msg.threadId, { vai: "khach", chu: `${msg.data.dName}: ${text}`, loai: kind });
           return;
         }
         // Trong nhóm chỉ trả lời khi được gọi tên, tránh "spam" cả nhóm và tốn tiền.
-        const goiTen = !nhom || !ch.tenGoi || chu.toLowerCase().includes(ch.tenGoi.toLowerCase());
+        const goiTen = !nhom || !ch.tenGoi || text.toLowerCase().includes(ch.tenGoi.toLowerCase());
         if (!goiTen) {
-          await this.inbox.recordMessage(this.id, msg.threadId, { vai: "khach", chu: `${msg.data.dName}: ${chu}`, loai });
+          await this.inbox.recordMessage(this.id, msg.threadId, { vai: "khach", chu: `${msg.data.dName}: ${text}`, loai: kind });
           return;
         }
-        const ra = await this.replyEngine.reply(this.id, msg.threadId, chu, {
+        const ra = await this.replyEngine.reply(this.id, msg.threadId, text, {
           maTin: this.id + ":" + msg.data.msgId, tenNguoi: nhom ? msg.data.dName : null,
-          tenCuoc: nhom ? null : msg.data.dName, loai, maNguoi: nhom ? msg.data.uidFrom : null, anh });
+          tenCuoc: nhom ? null : msg.data.dName, loai: kind, maNguoi: nhom ? msg.data.uidFrom : null, anh: images });
         if (ra) {
           this.botGuiLuc.set(msg.threadId, Date.now());
           await this._guiCa(msg.threadId, ra, msg.type, nhom ? msg.data : undefined)

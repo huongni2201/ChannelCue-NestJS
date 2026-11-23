@@ -5,10 +5,10 @@ import type { AppServices } from "../../bootstrap.mjs";
 export function registerStatusRoutes(router: Router, svc: AppServices) {
   const { PORT, config, journal, knowledgeBase, inbox, replyEngine, ZALO_ACCOUNT_IDS, zaloAccounts, zaloPersonal, zaloOA, facebookPage, telegram, staffUrls, listPostChannels, tunnel, domainSetup } = svc;
   router.add("*", "/api/trang-thai", "any-session", async (ctx) => {
-    const toi = ctx.session!;
-    const nvId = toi.vai === "nv" ? toi.id : null;
-if (nvId) {
-return ctx.json(200, { toi, chuaDoc: await inbox.totalUnread(nvId), nhanVien: (config.get().nhanVien || []).map(({ id, ten }) => ({ id, ten })), the: config.get().the, mau: config.get().mau,
+    const session = ctx.session!;
+    const staffId = session.vai === "nv" ? session.id : null;
+if (staffId) {
+return ctx.json(200, { toi: session, chuaDoc: await inbox.totalUnread(staffId), nhanVien: (config.get().nhanVien || []).map(({ id, ten: name }) => ({ id, ten: name })), the: config.get().the, mau: config.get().mau,
 kenh: { zalo: zaloPersonal.status, zalo2: zaloAccounts.zalo2.status, zalo3: zaloAccounts.zalo3.status, zaloOA: zaloOA.status, facebook: facebookPage.status, telegram: telegram.status } });
 }
     return ctx.json(200, {
@@ -19,7 +19,7 @@ kenh: { zalo: zaloPersonal.status, zalo2: zaloAccounts.zalo2.status, zalo3: zalo
       qr: zaloPersonal.qr, qrTk: Object.fromEntries(ZALO_ACCOUNT_IDS.map((k) => [k, zaloAccounts[k].qr])), taiLieu: await knowledgeBase.list(), chuaDoc: await inbox.totalUnread(),
       webhook: { goc: tunnel.origin, loi: tunnel.error || "", facebook: "/webhook/facebook", zaloOA: "/webhook/zalo-oa", woocommerce: "/webhook/woocommerce" },
       tenMien: { dangChay: domainSetup.job.dangChay, ten: config.get().tenMien || "", tuDat: domainSetup.canAutoInstall(), cong: PORT },
-      toi, diaChiNhanVien: staffUrls(),
+      toi: session, diaChiNhanVien: staffUrls(),
     });
   });
   router.add("*", "/api/nhat-ky", "owner-only", async (ctx) => {
