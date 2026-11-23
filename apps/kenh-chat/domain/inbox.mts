@@ -112,20 +112,20 @@ export class Inbox {
   }
 
   // ---- Bot tự học: trang = 'cho' (chờ chủ duyệt) | 'duyet' (đưa vào tài liệu) | 'thieu' (tài liệu chưa có)
-  async saveLesson(question, answer, page, key) {
+  async saveLesson(question, answer, status, key) {
     question = String(question || "").trim().slice(0, 600); answer = String(answer || "").trim().slice(0, 2000);
     if (question.length < 4) return;
     await this.db.transaction(async () => {
-      await this.db.exec("SELECT pg_advisory_xact_lock(hashtextextended($1,4))", [JSON.stringify([question,page])]);
-      const cu = await this.db.get("SELECT id FROM hoc WHERE hoi = $1 AND trang = $2", [question, page]);
+      await this.db.exec("SELECT pg_advisory_xact_lock(hashtextextended($1,4))", [JSON.stringify([question,status])]);
+      const cu = await this.db.get("SELECT id FROM hoc WHERE hoi = $1 AND trang = $2", [question, status]);
       if (cu) await this.db.exec("UPDATE hoc SET tra = $1, luc = $2, khoa = $3 WHERE id = $4", [answer, Date.now(), key ?? null, cu.id]);
-      else await this.db.exec("INSERT INTO hoc (hoi, tra, trang, khoa, luc) VALUES ($1, $2, $3, $4, $5)", [question, answer, page, key ?? null, Date.now()]);
+      else await this.db.exec("INSERT INTO hoc (hoi, tra, trang, khoa, luc) VALUES ($1, $2, $3, $4, $5)", [question, answer, status, key ?? null, Date.now()]);
     });
   }
-  async listLessons(page) { return await this.db.all("SELECT id, hoi, tra, trang, khoa, luc FROM hoc WHERE trang = $1 ORDER BY luc DESC LIMIT 300", [page]); }
-  async editLesson(id, { hoi: question, tra: answer, trang: page }) {
-    if (page === "xoa") return await this.db.exec("DELETE FROM hoc WHERE id = $1", [id]);
-    await this.db.exec("UPDATE hoc SET hoi = coalesce($1, hoi), tra = coalesce($2, tra), trang = coalesce($3, trang), luc = $4 WHERE id = $5", [question ?? null, answer ?? null, page ?? null, Date.now(), id]);
+  async listLessons(status) { return await this.db.all("SELECT id, hoi, tra, trang, khoa, luc FROM hoc WHERE trang = $1 ORDER BY luc DESC LIMIT 300", [status]); }
+  async editLesson(id, { hoi: question, tra: answer, trang: status }) {
+    if (status === "xoa") return await this.db.exec("DELETE FROM hoc WHERE id = $1", [id]);
+    await this.db.exec("UPDATE hoc SET hoi = coalesce($1, hoi), tra = coalesce($2, tra), trang = coalesce($3, trang), luc = $4 WHERE id = $5", [question ?? null, answer ?? null, status ?? null, Date.now(), id]);
   }
 
   // Ghi chú nội bộ: chỉ người trong shop thấy, không gửi khách, không vào ngữ cảnh AI, không đổi tin cuối.

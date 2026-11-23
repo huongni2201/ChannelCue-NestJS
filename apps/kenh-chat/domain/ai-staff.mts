@@ -119,11 +119,11 @@ export class AiStaff {
       if (v.tt === "can-lam") this.runTask(ai, v).catch(() => {});
       // Treo: "Đang làm" mà không có tiến trình nào giữ (máy chủ khởi động lại, lỗi giữa chừng). Việc đang chạy thật có hạn 180 giây ở goi().
       else if (v.tt === "dang-lam") {
-        const attempt = (v.treo || 0) + 1, ghi = { ...v, treo: attempt };
-        if (attempt > 1) Object.assign(ghi, { tt: "can-lam", nguoiId: "", moTa: `${v.moTa || ""}\n\n⚠ ${ai.ten} treo ${attempt} lần — đã bỏ người làm, chờ chủ giao lại.` });
+        const stallCount = (v.treo || 0) + 1, ghi = { ...v, treo: stallCount };
+        if (stallCount > 1) Object.assign(ghi, { tt: "can-lam", nguoiId: "", moTa: `${v.moTa || ""}\n\n⚠ ${ai.ten} treo ${stallCount} lần — đã bỏ người làm, chờ chủ giao lại.` });
         else Object.assign(ghi, { tt: "can-lam" });
         await this.erp.writeMany([{ db: VH, kho: "congViec", id: v.id, v: ghi }], "ai:giam-sat");
-        if (attempt > 1) this.reportError?.("ai", `Việc "${v.ten}" treo ${attempt} lần, chờ chủ giao lại`);
+        if (stallCount > 1) this.reportError?.("ai", `Việc "${v.ten}" treo ${stallCount} lần, chờ chủ giao lại`);
       }
     }
   }

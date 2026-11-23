@@ -111,11 +111,11 @@ export function registerInboxRoutes(router: Router, svc: Pick<AppServices, "conf
     return ctx.json(200, { cho: await inbox.listLessons("cho"), thieu: await inbox.listLessons("thieu"), duyet: await inbox.listLessons("duyet") });
   });
   router.add("POST", "/api/hoc/sua", "owner-only", async (ctx) => {
-    const { id, hoi: question, tra: answer, trang: page } = JSON.parse((await ctx.readBody(2e4)).toString() || "{}");
-    if (!["cho", "duyet", "thieu", "xoa", undefined].includes(page)) return ctx.json(400, { loi: "Trạng thái sai." });
-    if (page === "duyet" && !String(answer ?? (await inbox.db.get("SELECT tra FROM hoc WHERE id = $1", [id]))?.tra ?? "").trim())
+    const { id, hoi: question, tra: answer, trang: status } = JSON.parse((await ctx.readBody(2e4)).toString() || "{}");
+    if (!["cho", "duyet", "thieu", "xoa", undefined].includes(status)) return ctx.json(400, { loi: "Trạng thái sai." });
+    if (status === "duyet" && !String(answer ?? (await inbox.db.get("SELECT tra FROM hoc WHERE id = $1", [id]))?.tra ?? "").trim())
       return ctx.json(400, { loi: "Cần câu trả lời trước khi duyệt." });
-    await inbox.editLesson(Number(id), { hoi: question, tra: answer, trang: page });
+    await inbox.editLesson(Number(id), { hoi: question, tra: answer, trang: status });
     const list = await inbox.listLessons("duyet");
     if (list.length) await knowledgeBase.save("hoi-dap-da-hoc.txt", list.map((h) => `Hỏi: ${h.hoi}\nĐáp: ${h.tra}`).join("\n\n"));
     else await knowledgeBase.remove("hoi-dap-da-hoc.txt");

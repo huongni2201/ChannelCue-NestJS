@@ -23,9 +23,9 @@ res.writeHead(200, { "Content-Type": "text/plain" }); return res.end(domainSetup
     const { req, res } = ctx;
     const body = await ctx.readBody();
     const ky = crypto.createHmac("sha256", config.get().woocommerce.biMat).update(body).digest("base64");
-    const send = String(req.headers["x-wc-webhook-signature"] || "");
+    const received = String(req.headers["x-wc-webhook-signature"] || "");
     if (!/^\{/.test(body.toString().trim())) { res.writeHead(200); return res.end("ok"); }   // Woo "ping" lúc tạo webhook (form, không ký JSON)
-    if (send.length !== ky.length || !crypto.timingSafeEqual(Buffer.from(send), Buffer.from(ky))) { res.writeHead(403); return res.end("sai chu ky"); }
+    if (received.length !== ky.length || !crypto.timingSafeEqual(Buffer.from(received), Buffer.from(ky))) { res.writeHead(403); return res.end("sai chu ky"); }
     try { const d = await erp.receiveWooOrder(JSON.parse(body.toString())); res.writeHead(200); return res.end(d ? "ok " + d.so : "bo qua"); }
     catch (e) { reportError("woocommerce", e.message); res.writeHead(400); return res.end("loi"); }
   });

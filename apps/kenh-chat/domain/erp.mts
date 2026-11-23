@@ -133,10 +133,10 @@ export class Erp {
   async createPendingOrder(key, htId, lienHeId, name, text, phone) {
     if (!/(?<!\p{L})(chốt|chot|đặt|dat hang|lấy|lay|ship cho|gửi cho|mua)(?!\p{L})/iu.test(text)) return;
     const memo = (await this.db.all("SELECT chu FROM tin WHERE khoa = $1 AND vai = 'khach' ORDER BY id DESC LIMIT 6", [key])).map((x) => x.chu).join(" ");
-    const query = await this.findProducts(memo + " " + text, 3);
-    if (!query) return;
+    const found = await this.findProducts(memo + " " + text, 3);
+    if (!found) return;
     const sl = Number((/(\d{1,3})\s*(?:cái|chiếc|bộ|cai|chiec|bo|sp)/i.exec(text) || /(?:chốt|chot|lấy|lay|đặt|dat|mua|sl|x)\s*(\d{1,3})(?!\d)/i.exec(text))?.[1] || 1);
-    const sp = query._sp[0];
+    const sp = found._sp[0];
     const da = (await this.readAll("revidapi-erp", "donHang")).find((d) => d.trangThai === "cho" && d.ghiChu?.includes(htId));
     if (da) return;
     const lh = await this.readOne("revidapi-crm", "lienHe", lienHeId);

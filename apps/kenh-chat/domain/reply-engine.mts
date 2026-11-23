@@ -131,11 +131,11 @@ export class ReplyEngine {
     // Bộ nhớ theo NGƯỜI: Fanpage psid / Zalo uid / Telegram id. Nhóm: người gửi; 1-1: chính cuộc chat.
     const person = senderId ? `${channel}:${senderId}` : key;
     // Bộ nhớ khách: tự ghi SĐT, email, tên tự xưng khi khách nhắn; nhân viên sửa thêm trong hộp thư.
-    const enabled = {};
-    const phone = /(?:\+?84|0)(?:[\s.-]?\d){9}\b/.exec(text); if (phone) enabled["SĐT"] = phone[0].replace(/[\s.-]/g, "");
-    const mail = /[\w.+-]+@[\w-]+\.[\w.]+/.exec(text); if (mail) enabled["Email"] = mail[0];
+    const captured = {};
+    const phone = /(?:\+?84|0)(?:[\s.-]?\d){9}\b/.exec(text); if (phone) captured["SĐT"] = phone[0].replace(/[\s.-]/g, "");
+    const mail = /[\w.+-]+@[\w-]+\.[\w.]+/.exec(text); if (mail) captured["Email"] = mail[0];
     const name = /(?:tên (?:em|anh|chị|mình|tôi) là|(?:em|anh|chị|mình|tôi) tên(?: là)?)\s+([\p{L} ]{2,30}?)(?=[,.!?\n]|$)/iu.exec(text);
-    if (name) enabled["Tên"] = name[1].trim();
+    if (name) captured["Tên"] = name[1].trim();
     const dc = /(?:địa chỉ(?: (?:em|anh|chị|mình|của \S+))?(?: là)?|giao (?:về|tới|đến|cho \S+ ở)|ship (?:về|tới|đến)|nhà (?:em|anh|chị|mình) ở)[:\s]+([^\n]{6,160})/i.exec(text);
     if (dc) {
       const s = dc[1].replace(/[\s,.!]*(?:nhé|nha|nhá|ạ|nhe|đó|nhen|với|giúp (?:em|mình)|luôn)?[\s.!?]*$/iu, "").trim();
@@ -143,12 +143,12 @@ export class ReplyEngine {
       // ("giao về đâu em nhớ không") — nếu không sẽ ghi đè địa chỉ đúng đã lưu.
       const laHoi = /\?|(?<!\p{L})(?:đâu|gì|nào|không|ko|chưa|nhớ)(?!\p{L})/iu.test(s);
       const giongDiaChi = /\d|(?<!\p{L})(?:đường|phố|phường|xã|quận|huyện|tp|thành phố|tỉnh|thôn|ấp|ngõ|hẻm|kiệt)(?!\p{L})/iu.test(s);
-      if (s.length >= 6 && !laHoi && giongDiaChi) enabled["Địa chỉ"] = s;
+      if (s.length >= 6 && !laHoi && giongDiaChi) captured["Địa chỉ"] = s;
     }
     const cu = await this.inbox.readMemory(person);
     const displayName = kind === "nhom" ? senderName : conversationName;
-    if (!enabled["Tên"] && !cu["Tên"] && displayName) enabled["Tên"] = String(displayName).replace(/ · .*$/, "");
-    const memory = Object.keys(enabled).length ? await this.inbox.saveMemory(person, enabled) : cu;
+    if (!captured["Tên"] && !cu["Tên"] && displayName) captured["Tên"] = String(displayName).replace(/ · .*$/, "");
+    const memory = Object.keys(captured).length ? await this.inbox.saveMemory(person, captured) : cu;
     // Lịch sử từ hộp thư, bỏ tin vừa ghi.
     const ls = (await this.inbox.recentMessages(key, MAX_HISTORY + 1)).slice(0, -1).map((t) => ({
       role: t.vai === "khach" ? "user" : "assistant", content: t.chu.slice(0, MAX_CHARS_PER_MESSAGE),

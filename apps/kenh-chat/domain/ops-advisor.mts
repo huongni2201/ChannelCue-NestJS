@@ -72,8 +72,8 @@ export class OpsAdvisor {
     }
     for (const [nguoiId, name] of GOALS) {
       if (cv.some((v) => v.nguoiId === nguoiId && (v.tt === "can-lam" || v.tt === "dang-lam")) || doi.some((v) => v.nguoiId === nguoiId && v.tt === "can-lam")) continue;
-      const mt = GOALS.filter((m) => m[0] === nguoiId), attempt = (this.lan[nguoiId] = (this.lan[nguoiId] || 0) + 1);
-      const chon = mt[(attempt - 1) % mt.length][1], id = `tvh-${nguoiId}-${timestamp.toString(36)}`;
+      const mt = GOALS.filter((m) => m[0] === nguoiId), round = (this.lan[nguoiId] = (this.lan[nguoiId] || 0) + 1);
+      const chon = mt[(round - 1) % mt.length][1], id = `tvh-${nguoiId}-${timestamp.toString(36)}`;
       doi.push({ id, duAnId: "", ten: chon.split(":")[0].slice(0, 80), moTa: chon + "\n(Mục tiêu tự sinh: marketing và tìm khách là ưu tiên)", nguoiId,
         han: day(timestamp + 864e5), uuTien: "cao", tt: "can-lam", tao: timestamp, aiNganSach: 15 });
     }
