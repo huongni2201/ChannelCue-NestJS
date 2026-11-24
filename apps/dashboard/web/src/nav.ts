@@ -16,6 +16,7 @@ export const HUBS: Hub[] = [
     t("mk-radar", "Radar bình luận"),
     t("campaigns", "Bình luận & tương tác", [["campaigns", "Tự bình luận theo lịch"], ["engage", "Thả tim / bình luận một lượt"]]),
   ] },
+  { id: "analytics", icon: "▤", name: "Phân tích", tabs: [t("an-tiktok", "TikTok")] },
   { id: "inbox", icon: "✉", name: "Hộp thư", tabs: [t("inbox:message", "Tin nhắn"), t("inbox:comment", "Bình luận"), t("chat-hub", "Zalo · Telegram"), t("customer-care", "Chăm khách"), t("jv-rm", "Nhắn lại khách cũ"), t("jv-chatbot", "Chatbot")] },
   { id: "ai", icon: "✦", name: "Trợ lý AI", tabs: [t("agent", "Trợ lý AI"), t("lab-biz", "Hồ sơ thương hiệu"), t("jv-brain", "Bộ não")] },
   { id: "setup", icon: "⚙", name: "Thiết lập", tabs: [t("accounts", "Tài khoản"), t("settings", "Cài đặt & API key"), t("jv-hooks", "Webhook"), t("ops", "Tính năng")] },
@@ -59,4 +60,5 @@ export const TITLES: Record<string, string> = {
   "jv-hooks": "Tích hợp (webhook)",
   orchestrator: "Bảng điều phối — mọi việc đang chạy",
   leads: "Săn khách",
+  "an-tiktok": "Phân tích TikTok",
 };
