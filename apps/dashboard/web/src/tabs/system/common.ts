@@ -5,7 +5,7 @@ export const STATUS_TEXT: Record<string, string> = { ok: "Đang hoạt động",
 export const STATUS_PILL: Record<string, [text: string, className: string]> = {
   ok: ["OK", "bg-primary-soft text-success"], bad: ["Lỗi", "bg-destructive-soft text-destructive"], unknown: ["Chưa check", "bg-muted text-muted-foreground"], blocked: ["Bị chặn", "bg-warning-soft text-warning"],
 };
-const SHORT_PLATFORM: Record<string, string> = { facebook: "Facebook", tiktok: "TikTok", zalo: "Zalo" };
+const SHORT_PLATFORM: Record<string, string> = { facebook: "Facebook", tiktok: "TikTok", zalo: "Zalo", chatgpt: "ChatGPT", gemini: "Gemini", muse: "Muse" };
 export const shortPlatform = (p: string, labels: { platform: string; label: string }[] = []) => SHORT_PLATFORM[p] || labels.find((x) => x.platform === p)?.label || p;
 export const maskProxy = (proxy?: string) => (proxy ? proxy.replace(/\/\/.*@/, "//***@") : "");
 export const isoDateTime = (iso?: string) => (iso ? iso.slice(0, 19).replace("T", " ") : "");

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useApp } from "@/app-context";
+import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -8,7 +9,8 @@ import { addChannelOpen } from "@/lib/add-channel";
 import { api } from "@/lib/api";
 import { accountDialog } from "../system/common";
 
-const PLATFORMS: [string, string, string][] = [["facebook", "Facebook", "https://www.facebook.com/"], ["tiktok", "TikTok", "https://www.tiktok.com/login"], ["zalo", "Zalo", "https://chat.zalo.me/"]];
+const PLATFORMS: [string, string, string][] = [["facebook", "Facebook", "https://www.facebook.com/"], ["tiktok", "TikTok", "https://www.tiktok.com/login"], ["zalo", "Zalo", "https://chat.zalo.me/"], ["chatgpt", "ChatGPT (AI)", "https://chatgpt.com/"], ["gemini", "Gemini (AI)", "https://gemini.google.com/"], ["muse", "Muse (AI)", "https://www.meta.ai/"]];
+const AI_PLATFORMS = ["chatgpt", "gemini", "muse"]; // đợt 1: chỉ đăng nhập trực tiếp / dán cookie, chưa đồng bộ qua extension
 const EXT_WAIT_MS = 180_000, EXT_POLL_MS = 4000, DIRECT_WAIT_MS = 11 * 60_000, DIRECT_POLL_MS = 2000;
 
 export function AddChannelHost() {
@@ -68,6 +70,7 @@ function AddChannel({ onClose }: { onClose: () => void }) {
   };
 
   const method = "grid content-start gap-2 rounded-xl border p-3.5";
+  const isAi = AI_PLATFORMS.includes(platform);
   return (
     <div>
       <div className="mb-3 flex items-center"><h2 className="m-0 text-base font-semibold">Thêm kênh</h2><Button size="sm" variant="ghost" className="ml-auto" aria-label="Đóng" onClick={onClose}>✕</Button></div>
@@ -78,15 +81,16 @@ function AddChannel({ onClose }: { onClose: () => void }) {
           </label>
         ))}
       </div>
-      <div className="grid gap-3 md:grid-cols-2">
-        <section className={method}>
+      {isAi && <Alert>Tài khoản AI dùng cho bước “viết lại bài đăng nhóm”. Cần tự đăng nhập, mật khẩu không được lưu. Điều khiển web AI bằng tự động hoá thường trái điều khoản, tài khoản có thể bị khoá.{platform === "gemini" && " Gemini dùng đăng nhập Google: đồng bộ cookie .google.com là đồng bộ cả tài khoản Google — nên dùng “Đăng nhập trực tiếp” (profile riêng)."}</Alert>}
+      <div className={isAi ? "grid gap-3" : "grid gap-3 md:grid-cols-2"}>
+        {!isAi && <section className={method}>
           <h3 className="m-0 text-[13.5px] font-semibold">Dùng extension RevidAPI</h3>
           <p className="m-0 text-muted-foreground">Đăng nhập trong Chrome của bạn như bình thường. Extension thấy phiên đăng nhập và tự gửi về đây.</p>
           <ol className="m-0 ml-4 list-decimal text-muted-foreground"><li>Cài và bật extension RevidAPI</li><li>Mở trang đăng nhập bên dưới, đăng nhập tài khoản</li><li>Quay lại đây, kênh mới sẽ tự xuất hiện</li></ol>
           <div><Button variant="default" size="sm" onClick={startExtension}>Mở trang đăng nhập</Button></div>
           {extWait === "waiting" && <div className="text-muted-foreground">Đang chờ extension gửi phiên…</div>}
           {extWait === "timeout" && <div className="text-muted-foreground">Chưa nhận được phiên. Kiểm tra extension đã bật và đã đăng nhập xong.</div>}
-        </section>
+        </section>}
         <section className={method}>
           <h3 className="m-0 text-[13.5px] font-semibold">Đăng nhập trực tiếp</h3>
           <p className="m-0 text-muted-foreground">Mở một cửa sổ trình duyệt riêng cho kênh này (hồ sơ riêng, proxy riêng). Bạn tự đăng nhập; khi xong, cookie được lưu lại. Mật khẩu không được lưu.</p>
