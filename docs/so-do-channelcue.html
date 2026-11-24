@@ -86,7 +86,7 @@
   <main>
     <section id="tong-quan">
       <h2>Tổng quan hệ thống</h2>
-      <p>Máy chủ NestJS và Express lắng nghe trên <code>127.0.0.1:8788</code> theo mặc định. <code>src/gop.ts</code> nạp hai ứng dụng con và chuyển yêu cầu cho chúng trong cùng tiến trình.</p>
+      <p>Máy chủ NestJS và Express lắng nghe trên <code>127.0.0.1:8788</code> theo mặc định. <code>src/embedded-apps.ts</code> nạp hai ứng dụng con và chuyển yêu cầu cho chúng trong cùng tiến trình.</p>
       <ul class="legend" aria-label="Chú giải màu">
         <li class="core">Máy chủ và Social</li>
         <li class="chat">Kênh Chat</li>
@@ -105,10 +105,10 @@
       <p>Planner lưu bài nháp hoặc lịch đăng. Vòng lặp nền nhận bài đến hạn cùng các job và thao tác đã được đưa vào PostgreSQL.</p>
       <figure id="social-map" tabindex="0" aria-label="Sơ đồ hàng đợi Social"></figure>
       <ul class="notes">
-        <li><code>src/posts.ts</code> giữ nội dung, thời điểm, đích đăng và kết quả. <code>src/publisher.ts</code> đưa bài đến hạn vào hàng đợi và dùng Playwright cho luồng đăng Facebook.</li>
-        <li><code>src/task-queue.ts</code> lấy việc theo ưu tiên và thời điểm. Khóa tài khoản giúp tránh xử lý đồng thời trên cùng kênh. Lỗi có thể được thử lại với thời gian chờ, sau đó chuyển sang <code>dead</code> khi hết lượt.</li>
-        <li><code>src/runner.ts</code> kiểm tra tham số theo manifest trong <code>ops/</code> và các thao tác tùy chỉnh. Nó chạy qua HTTP hoặc trình duyệt theo chế độ và ghi lịch sử vào <code>cc_runs</code>.</li>
-        <li><code>src/bridge.ts</code> quản lý yêu cầu riêng cho extension. <code>src/agent.ts</code> chạy trợ lý AI qua RevidAPI, có cấu hình hạn mức và phê duyệt. Hai luồng này có trạng thái riêng trong Social.</li>
+        <li><code>src/social/posts.ts</code> giữ nội dung, thời điểm, đích đăng và kết quả. <code>src/social/publisher.ts</code> đưa bài đến hạn vào hàng đợi và dùng Playwright cho luồng đăng Facebook.</li>
+        <li><code>src/queue/task-queue.ts</code> lấy việc theo ưu tiên và thời điểm. Khóa tài khoản giúp tránh xử lý đồng thời trên cùng kênh. Lỗi có thể được thử lại với thời gian chờ, sau đó chuyển sang <code>dead</code> khi hết lượt.</li>
+        <li><code>src/queue/runner.ts</code> kiểm tra tham số theo manifest trong <code>ops/</code> và các thao tác tùy chỉnh. Nó chạy qua HTTP hoặc trình duyệt theo chế độ và ghi lịch sử vào <code>cc_runs</code>.</li>
+        <li><code>src/platforms/bridge.ts</code> quản lý yêu cầu riêng cho extension. <code>src/ai/agent.ts</code> chạy trợ lý AI qua RevidAPI, có cấu hình hạn mức và phê duyệt. Hai luồng này có trạng thái riêng trong Social.</li>
       </ul>
     </section>
     <section id="kenh-chat">
@@ -124,10 +124,10 @@
     </section>
     <section id="dung-video">
       <h2>Dựng video</h2>
-      <p>Giao diện và lịch tự động đều đi qua <code>apps/dung-video/may-chu.mts</code>. Máy chủ quản lý việc dựng và khởi chạy tiến trình Node riêng cho mỗi lượt dựng được lấy ra xử lý.</p>
+      <p>Giao diện và lịch tự động đều đi qua <code>apps/dung-video/server.mts</code>. Máy chủ quản lý việc dựng và khởi chạy tiến trình Node riêng cho mỗi lượt dựng được lấy ra xử lý.</p>
       <figure id="video-map" tabindex="0" aria-label="Sơ đồ dựng video"></figure>
       <ul class="notes">
-        <li><code>tu-dong.mts</code> lập truy vấn, tìm và xếp hạng video nguồn cho lịch tự động. <code>dung.mts</code> chuẩn bị media và gọi các công cụ dựng.</li>
+        <li><code>trend-research.mts</code> lập truy vấn, tìm và xếp hạng video nguồn cho lịch tự động. <code>make-video.mts</code> chuẩn bị media và gọi các công cụ dựng.</li>
         <li><code>src/Reup.tsx</code> định nghĩa composition Remotion. FFmpeg và FFprobe hỗ trợ xử lý và kiểm tra media.</li>
         <li>Lịch, nhật ký lượt chạy và tệp video của ứng dụng này được quản lý trên đĩa.</li>
       </ul>
@@ -139,12 +139,12 @@
         <table>
           <thead><tr><th scope="col">Phần</th><th scope="col">Nơi lưu</th><th scope="col">Mã nguồn</th></tr></thead>
           <tbody>
-            <tr><td>Trạng thái Social và lịch sử thực thi</td><td>PostgreSQL <code>cc_state</code>, <code>cc_runs</code>. Trạng thái làm việc trong RAM được ghi xuống PostgreSQL.</td><td><code>src/store.ts</code>, <code>src/postgres.ts</code></td></tr>
-            <tr><td>Tác vụ nền và khóa tài khoản</td><td>PostgreSQL <code>cc_tasks</code>, <code>cc_account_locks</code></td><td><code>src/task-queue.ts</code>, <code>src/account-locks.ts</code>, <code>migrations/001-hang-doi.sql</code></td></tr>
+            <tr><td>Trạng thái Social và lịch sử thực thi</td><td>PostgreSQL <code>cc_state</code>, <code>cc_runs</code>. Trạng thái làm việc trong RAM được ghi xuống PostgreSQL.</td><td><code>src/core/store.ts</code>, <code>src/core/postgres.ts</code></td></tr>
+            <tr><td>Tác vụ nền và khóa tài khoản</td><td>PostgreSQL <code>cc_tasks</code>, <code>cc_account_locks</code></td><td><code>src/queue/task-queue.ts</code>, <code>src/queue/account-locks.ts</code>, <code>migrations/001-hang-doi.sql</code></td></tr>
             <tr><td>Hộp thư, tri thức và nghiệp vụ Kênh Chat</td><td>Cùng database PostgreSQL, qua pool riêng. Các bảng gồm <code>conversations</code>, <code>messages</code>, <code>documents</code>, <code>document_chunks</code>, <code>customer_memory</code>, <code>learned_answers</code>, <code>erp</code>, <code>tickets</code> và <code>journal</code>.</td><td><code>apps/kenh-chat/postgres.mts</code>, <code>migrations/002-kenh-chat.sql</code>, <code>migrations/003-english-names.sql</code></td></tr>
-            <tr><td>Profile trình duyệt và media Social</td><td>Thư mục <code>data/</code> hoặc <code>REVID_DATA_DIR</code></td><td><code>src/profiles.ts</code>, <code>src/store.ts</code></td></tr>
+            <tr><td>Profile trình duyệt và media Social</td><td>Thư mục <code>data/</code> hoặc <code>REVID_DATA_DIR</code></td><td><code>src/accounts/profiles.ts</code>, <code>src/core/store.ts</code></td></tr>
             <tr><td>Cấu hình và phiên Kênh Chat</td><td>Tệp cục bộ trong thư mục dữ liệu Kênh Chat, có thể đặt bằng <code>KENH_DATA</code></td><td><code>apps/kenh-chat/bootstrap.mts</code>, <code>apps/kenh-chat/config.mts</code></td></tr>
-            <tr><td>Lịch và đầu ra Dựng video</td><td>Tệp cục bộ do app Dựng video quản lý</td><td><code>apps/dung-video/may-chu.mts</code>, <code>apps/dung-video/dung.mts</code></td></tr>
+            <tr><td>Lịch và đầu ra Dựng video</td><td>Tệp cục bộ do app Dựng video quản lý</td><td><code>apps/dung-video/server.mts</code>, <code>apps/dung-video/make-video.mts</code></td></tr>
           </tbody>
         </table>
       </div>
@@ -159,7 +159,7 @@
           ["Chrome extension", "Đồng bộ phiên và bridge", "external", 20, 114],
           ["Webhook và Web Chat", "Đường công khai Kênh Chat", "external", 20, 203],
           ["NestJS và Express", "server.ts → src/app.ts", "core", 290, 114],
-          ["Bộ định tuyến app con", "src/gop.ts", "core", 290, 244],
+          ["Bộ định tuyến app con", "src/embedded-apps.ts", "core", 290, 244],
           ["Social", "/ và /api/*", "core", 560, 25],
           ["Kênh Chat", "/kenh-chat/*", "chat", 560, 159],
           ["Dựng video", "/dung-video/*", "video", 560, 293],
@@ -180,13 +180,13 @@
         id: "social-map", height: 348,
         nodes: [
           ["Planner", "public/planner.ts", "core", 20, 24],
-          ["Job và thao tác", "src/jobs.ts", "core", 20, 251],
-          ["Bài viết và lịch đăng", "src/posts.ts", "core", 290, 24],
+          ["Job và thao tác", "src/queue/jobs.ts", "core", 20, 251],
+          ["Bài viết và lịch đăng", "src/social/posts.ts", "core", 290, 24],
           ["Hàng đợi PostgreSQL", "cc_tasks · cc_account_locks", "data", 290, 137],
-          ["Worker", "src/tasks.ts · task-queue.ts", "core", 560, 137],
-          ["Publisher", "post.publish · src/publisher.ts", "core", 830, 24],
-          ["Facebook", "Playwright · src/browser.ts", "external", 830, 137],
-          ["Runner", "job.run hoặc op · src/runner.ts", "core", 560, 251],
+          ["Worker", "src/queue/tasks.ts · task-queue.ts", "core", 560, 137],
+          ["Publisher", "post.publish · src/social/publisher.ts", "core", 830, 24],
+          ["Facebook", "Playwright · src/social/browser.ts", "external", 830, 137],
+          ["Runner", "job.run hoặc op · src/queue/runner.ts", "core", 560, 251],
           ["Mạng xã hội", "HTTP hoặc phiên trình duyệt", "external", 830, 251],
         ],
         edges: [
@@ -219,9 +219,9 @@
         id: "video-map", height: 285,
         nodes: [
           ["Trang Dựng video", "trang/ · nhập nguồn và cấu hình", "video", 20, 24],
-          ["Nghiên cứu tự động", "tu-dong.mts · tìm video nguồn", "video", 20, 164],
-          ["Máy chủ Dựng video", "may-chu.mts · quản lý lượt dựng", "video", 290, 24],
-          ["Tiến trình dựng", "dung.mts", "video", 560, 24],
+          ["Nghiên cứu tự động", "trend-research.mts · tìm video nguồn", "video", 20, 164],
+          ["Máy chủ Dựng video", "server.mts · quản lý lượt dựng", "video", 290, 24],
+          ["Tiến trình dựng", "make-video.mts", "video", 560, 24],
           ["Dựng hình và xử lý media", "Remotion · FFmpeg · FFprobe", "video", 830, 24],
           ["RevidAPI và nguồn video", "Nghiên cứu, tìm kiếm và AI", "external", 290, 164],
           ["Tệp cục bộ", "Lịch, từ khóa, media và video", "data", 830, 164],

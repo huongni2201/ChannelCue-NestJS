@@ -3,9 +3,9 @@ import { mkdtempSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { initDb, query, tx } from '../dist/src/db.js';
-import { runMigrations } from '../dist/src/migrate.js';
-import { openStore, closeStore } from '../dist/src/postgres.js';
+import { initDb, query, tx } from '../dist/src/core/db.js';
+import { runMigrations } from '../dist/src/core/migrate.js';
+import { openStore, closeStore } from '../dist/src/core/postgres.js';
 import { withTestDb } from './helpers/db.mts';
 
 test('initDb không có URL thì báo lỗi rõ', async () => {

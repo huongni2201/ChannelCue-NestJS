@@ -1,7 +1,8 @@
+import { http } from "../lib/http.mjs";
 // Nghiên cứu thị trường: gom dữ liệu thật từ mạng xã hội qua API RevidAPI (5 credit/lượt), rút gọn thành chữ,
 // giao AI Marketing phân tích. Báo cáo luôn chờ chủ duyệt; duyệt xong thì AI Điều hành chia việc cho các phòng.
 // Không tự đăng bình luận: AI chỉ soạn câu trả lời mẫu, người thật đăng sau khi chủ duyệt.
-const VH = "revidapi-vanhanh";
+const OPS_DB = "revidapi-vanhanh";
 export const MARKET_REPORT_TITLE = "Nghiên cứu thị trường";
 
 const SEARCH_KEYWORDS = (process.env.THI_TRUONG_TU_KHOA || "bánh kem sinh nhật hà nội|bánh kem ít ngọt|tiệm bánh mới mở hà nội").split("|");
@@ -12,9 +13,9 @@ const BUYING_INTENT = /giá|bao nhiêu|bn\b|địa chỉ|ở đâu|chỗ nào|sh
 const commentLine = (t, thich) => `- ${BUYING_INTENT.test(t) ? "[HỎI MUA] " : ""}[${thich ?? 0} thích] ${(t || "").replace(/\s+/g, " ").slice(0, 140)}`;
 
 async function callApi(key, path, body) {
-  const r = await fetch("https://revidapi.com" + path, { method: "POST", headers: { authorization: "Bearer " + key, "content-type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(60e3) });
-  if (!r.ok) throw new Error(`${path} HTTP ${r.status}`);
-  const j = await r.json();
+  const r = await http.post("https://revidapi.com" + path, body, { headers: { authorization: "Bearer " + key }, timeout: 60e3 });
+  if (r.status >= 400) throw new Error(`${path} HTTP ${r.status}`);
+  const j = r.data;
   return j.data || j;
 }
 
@@ -42,9 +43,9 @@ export async function gatherMarketData(key) {
   for (const u of COMPETITORS) {
     try {
       const k = await g("/v1/tiktok/channel", { username: u });
-      const bai = (k.items || []).slice(0, 2);
-      sections.push(`## Kênh đối thủ @${u} (${k.count ?? bai.length} bài gần đây)\n` + (k.items || []).slice(0, 6).map((b) => `- ${(b.title || "").replace(/\s+/g, " ").slice(0, 110)}`).join("\n"));
-      for (const b of bai) {
+      const posts = (k.items || []).slice(0, 2);
+      sections.push(`## Kênh đối thủ @${u} (${k.count ?? posts.length} bài gần đây)\n` + (k.items || []).slice(0, 6).map((b) => `- ${(b.title || "").replace(/\s+/g, " ").slice(0, 110)}`).join("\n"));
+      for (const b of posts) {
         const id = (b.url || "").match(/\/(?:video|photo)\/(\d+)/)?.[1]; if (!id) continue;
         const d = await g("/v1/tiktok/comments", { aweme_id: id });
         sections.push(`## Bình luận bài @${u}: ${(b.title || "").slice(0, 60)}\n` + (d.comments || []).slice(0, 15).map((c) => commentLine(c.text, c.digg_count)).join("\n"));
@@ -82,7 +83,7 @@ Chỉ dùng dữ liệu có ở đây, không bịa. Không tạo congViec trong
 
 /** Nhịp nghiên cứu: gom dữ liệu → việc cho AI Marketing. Báo cáo đã được chủ duyệt → việc cho AI Điều hành chia phòng. */
 export async function runMarketResearch({ erp, apiKey: key, report, intervalMinutes: minutes }) {
-  const tasks = await erp.readAll(VH, "congViec"), timestamp = Date.now(), updates = [];
+  const tasks = await erp.readAll(OPS_DB, "congViec"), timestamp = Date.now(), updates = [];
   for (const v of tasks) if (v.thiTruong && v.tt === "xong" && !v.daChia) {
     updates.push({ ...v, daChia: timestamp });
     updates.push({ id: `tt-chia-${timestamp.toString(36)}`, duAnId: "", ten: "Chia việc theo báo cáo thị trường chủ đã duyệt", nguoiId: "ai-dieu-hanh", tt: "can-lam", uuTien: "cao", tao: timestamp, aiNganSach: 10,
@@ -97,10 +98,10 @@ export async function runMarketResearch({ erp, apiKey: key, report, intervalMinu
     const shopSales = "## Số bán của tiệm 30 ngày (mã | tên | giá bán | đã bán | doanh thu)\n" + (await erp.readAll("revidapi-erp", "sanPham")).filter((s) => s.giaBan)
       .map((s) => `${s.ma} | ${s.ten} | ${s.giaBan} | ${sold[s.id]?.sl || 0} | ${sold[s.id]?.tien || 0}`).join("\n");
     const id = `tt-${timestamp.toString(36)}`, hour = new Date(timestamp).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" });
-    await erp.writeMany([{ db: VH, kho: "taiLieu", id: `tl-${id}`, v: { id: `tl-${id}`, thuMuc: "Thị trường", ten: `Dữ liệu mạng xã hội ${hour}`, noiDung: text, sua: timestamp } }], "thi-truong");
+    await erp.writeMany([{ db: OPS_DB, kho: "taiLieu", id: `tl-${id}`, v: { id: `tl-${id}`, thuMuc: "Thị trường", ten: `Dữ liệu mạng xã hội ${hour}`, noiDung: text, sua: timestamp } }], "thi-truong");
     updates.push({ id, duAnId: "", ten: `${MARKET_REPORT_TITLE} ${hour}`, nguoiId: "ai-marketing", tt: "can-lam", uuTien: "cao", tao: timestamp, aiNganSach: 4, thiTruong: true, luotThiTruong: calls,
       han: new Date(timestamp + 864e5).toISOString().slice(0, 10), moTa: `${ANALYSIS_BRIEF}\n\n---\n${shopSales}\n\n${text}` });
     report?.("thi-truong", `Đã gom dữ liệu thị trường: ${calls} lượt API`);
   }
-  if (updates.length) await erp.writeMany(updates.map((v) => ({ db: VH, kho: "congViec", id: v.id, v })), "thi-truong");
+  if (updates.length) await erp.writeMany(updates.map((v) => ({ db: OPS_DB, kho: "congViec", id: v.id, v })), "thi-truong");
 }

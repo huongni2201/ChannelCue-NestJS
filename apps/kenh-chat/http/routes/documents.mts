@@ -1,3 +1,4 @@
+import { http, jsonBody } from "../../lib/http.mjs";
 import { extractPdfText, extractDocxText, extractXlsxText } from "../../lib/documents.mjs";
 import type { Router } from "../router.mjs";
 import type { AppServices } from "../../bootstrap.mjs";
@@ -37,10 +38,9 @@ export function registerDocumentsRoutes(router: Router, svc: Pick<AppServices, "
     let text = String(m.text || "");
     // Lấy nội dung trang web qua RevidAPI (bóc sẵn chữ, không cần AI đọc trang).
     if (m.url) {
-      const r = await fetch(config.get().apiBaseUrl + "/v1/website/crawl", { method: "POST",
-        headers: { Authorization: "Bearer " + config.get().apiKey, "Content-Type": "application/json" },
-        body: JSON.stringify({ url: m.url, mode: "article" }) });   // web chỉ trả links, không có chữ
-      const j = await r.json().catch(() => ({}));
+      const r = await http.post(config.get().apiBaseUrl + "/v1/website/crawl", { url: m.url, mode: "article" },   // web chỉ trả links, không có chữ
+        { headers: { Authorization: "Bearer " + config.get().apiKey } });
+      const j = jsonBody(r);
       text = j.markdown || j.content || j.text || j?.data?.markdown || j?.data?.content || "";
       if (!text) return ctx.json(400, { loi: j?.error?.message || "Không đọc được trang này." });
     }

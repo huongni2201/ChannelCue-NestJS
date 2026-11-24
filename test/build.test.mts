@@ -3,10 +3,10 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { Script } from 'node:vm';
 import { test } from 'node:test';
-import { parseCookies, renderTemplate } from '../dist/src/util.js';
-import { render, seededRng, variantCount } from '../dist/src/spin.js';
-import { listPlatforms } from '../dist/src/ops.js';
-import { ROOT, DATA_DIR } from '../dist/src/store.js';
+import { parseCookies, renderTemplate } from '../dist/src/core/util.js';
+import { render, seededRng, variantCount } from '../dist/src/core/spin.js';
+import { listPlatforms } from '../dist/src/platforms/ops.js';
+import { ROOT, DATA_DIR } from '../dist/src/core/store.js';
 
 test('compiled modules still use the repository root for manifests and data', () => {
   assert.equal(ROOT, path.resolve(import.meta.dirname, '..'));

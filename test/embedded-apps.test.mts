@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { fork } from 'node:child_process';
 import { once } from 'node:events';
-import { copyFile, mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, rename, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
@@ -15,8 +15,8 @@ test('embedded apps recover when missing build files are restored', { timeout: 1
   const chatServer = path.join(dir, chat, 'dist/server.mjs');
   const videoScript = path.join(dir, video, 'dist/client/trang.js');
   const files = [
-    'dist/src/gop.js',
-    `${video}/dist/may-chu.mjs`, `${video}/dist/dung.mjs`, `${video}/dist/tu-dong.mjs`,
+    'dist/src/embedded-apps.js',
+    `${video}/dist/server.mjs`, `${video}/dist/http.mjs`, `${video}/dist/make-video.mjs`, `${video}/dist/trend-research.mjs`,
     `${video}/dist/client/trang.js`,
     `${video}/trang/web.html`, `${video}/trang/web.js`, `${video}/trang/web.css`, `${video}/trang/trang.css`,
     `${chat}/quan-tri.html`, `${chat}/dist/client/web-widget.js`,
@@ -26,11 +26,13 @@ test('embedded apps recover when missing build files are restored', { timeout: 1
     await copyFile(path.join(root, file), path.join(dir, file));
   }
   await writeFile(path.join(dir, 'package.json'), '{"type":"module"}');
-  await writeFile(path.join(dir, 'dist/src/store.js'), `export const ROOT = ${JSON.stringify(dir)};`);
+  await symlink(path.join(root, 'node_modules'), path.join(dir, 'node_modules'), 'junction');   // dung-video imports axios
+  await mkdir(path.join(dir, 'dist/src/core'), { recursive: true });
+  await writeFile(path.join(dir, 'dist/src/core/store.js'), `export const ROOT = ${JSON.stringify(dir)};`);
   const runner = path.join(dir, 'server.mjs');
   await writeFile(runner, `
     import { createServer } from 'node:http';
-    import { forward, status } from './dist/src/gop.js';
+    import { forward, status } from './dist/src/embedded-apps.js';
     const server = createServer(async (req, res) => {
       if (req.url === '/status') return res.end(JSON.stringify(await status()));
       await forward(req, res);

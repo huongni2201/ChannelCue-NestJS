@@ -1,19 +1,19 @@
 import fs from "node:fs";
 import { foldText } from "../lib/text.mjs";
 // Báo cáo sáng / tối gửi chủ qua kênh đã nối (ownerChannel). Ghép từ dữ liệu sẵn có, không gọi AI nên không tốn credit.
-const NS = "revidapi-nhansu", VH = "revidapi-vanhanh";
+const HR_DB = "revidapi-nhansu", OPS_DB = "revidapi-vanhanh";
 const day = (t = Date.now()) => new Date(t - new Date(t).getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 const formatDayMonth = (d) => d.split("-").reverse().slice(0, 2).join("/");
 
 export async function buildReport(erp, period, timestamp = Date.now()) {
   const today = day(timestamp), tomorrow = day(timestamp + 864e5), startOfDay = new Date(today + "T00:00:00").getTime();
-  const staffNames = new Map((await erp.readAll(NS, "nhanVien")).map((n) => [n.id, n.ten]));
+  const staffNames = new Map((await erp.readAll(HR_DB, "nhanVien")).map((n) => [n.id, n.ten]));
   const name = (id) => staffNames.get(id) || "chưa giao";
-  const tasks = await erp.readAll(VH, "congViec"), openTasks = tasks.filter((v) => v.tt !== "xong");
+  const tasks = await erp.readAll(OPS_DB, "congViec"), openTasks = tasks.filter((v) => v.tt !== "xong");
   const overdue = openTasks.filter((v) => v.han && v.han < today), dueToday = openTasks.filter((v) => v.han === today), dueTomorrow = openTasks.filter((v) => v.han === tomorrow);
   const awaitingApproval = tasks.filter((v) => v.tt === "cho-duyet"), unassigned = openTasks.filter((v) => !v.nguoiId && v.tuViec);
-  const pendingOrders = (await erp.readAll(VH, "donDuyet")).filter((d) => d.tt === "cho");
-  const meetings = (await erp.readAll(VH, "lichHop")).filter((h) => h.ngay === (period === "sang" ? today : tomorrow)).sort((a, b) => (a.gio || "").localeCompare(b.gio || ""));
+  const pendingOrders = (await erp.readAll(OPS_DB, "donDuyet")).filter((d) => d.tt === "cho");
+  const meetings = (await erp.readAll(OPS_DB, "lichHop")).filter((h) => h.ngay === (period === "sang" ? today : tomorrow)).sort((a, b) => (a.gio || "").localeCompare(b.gio || ""));
   const doneToday = tasks.filter((v) => v.tt === "xong" && (v.xong || 0) >= startOfDay);
   const list = (a, n = 5) => a.slice(0, n).map((v) => `• ${v.ten} — ${name(v.nguoiId)}${v.han ? " (hạn " + formatDayMonth(v.han) + ")" : ""}`).join("\n") + (a.length > n ? `\n• …và ${a.length - n} việc nữa` : "");
   const parts = [period === "sang" ? `☀️ Báo cáo sáng ${formatDayMonth(today)}` : `🌙 Tổng kết ngày ${formatDayMonth(today)}`];
@@ -76,8 +76,8 @@ export async function parseTaskCommand(erp, text, timestamp = Date.now(), onlySt
   const t = text.trim(), m = /^#(viec|việc|xong|ds)\b\s*([\s\S]*)$/i.exec(t);
   if (!m) return null;
   const command = foldText(m[1]), rest = m[2].trim();
-  const staffList = await erp.readAll(NS, "nhanVien"), name = (id) => staffList.find((n) => n.id === id)?.ten || "chưa giao";
-  const openTasks = (await erp.readAll(VH, "congViec")).filter((v) => v.tt !== "xong" && (!onlyStaffId || v.nguoiId === onlyStaffId));
+  const staffList = await erp.readAll(HR_DB, "nhanVien"), name = (id) => staffList.find((n) => n.id === id)?.ten || "chưa giao";
+  const openTasks = (await erp.readAll(OPS_DB, "congViec")).filter((v) => v.tt !== "xong" && (!onlyStaffId || v.nguoiId === onlyStaffId));
   if (onlyStaffId && command === "viec") return "Chỉ chủ mới giao việc qua chat. Anh/chị dùng #ds và #xong <mã>.";
   if (command === "ds") {
     if (!openTasks.length) return "Không có việc nào đang mở.";
@@ -89,7 +89,7 @@ export async function parseTaskCommand(erp, text, timestamp = Date.now(), onlySt
     const query = openTasks.filter((v) => rest && shortId(v.id) === rest.toLowerCase().replace(/[^a-z0-9-]/g, "").slice(-4));
     if (query.length !== 1) return query.length ? `Mã ${rest} trùng ${query.length} việc, gõ #ds để xem lại.` : `Không thấy việc đang mở mã "${rest}". Gõ #ds để xem mã.`;
     const v = query[0];
-    await erp.writeMany([{ db: VH, kho: "congViec", id: v.id, v: { ...v, tt: "xong", xong: timestamp } }], "kenh-chat");
+    await erp.writeMany([{ db: OPS_DB, kho: "congViec", id: v.id, v: { ...v, tt: "xong", xong: timestamp } }], "kenh-chat");
     return { tra: `Đã đánh dấu xong: ${v.ten}.`, viec: v };
   }
   // #viec
@@ -113,15 +113,15 @@ export async function parseTaskCommand(erp, text, timestamp = Date.now(), onlySt
   }
   if (!taskName) return "Gõ đúng dạng: #viec Tên việc @tên người 30/10 (người và hạn có thể bỏ).";
   const id = "chat-cv-" + timestamp.toString(36) + Math.random().toString(36).slice(2, 5);
-  await erp.writeMany([{ db: VH, kho: "congViec", id, v: { id, duAnId: "", ten: taskName, moTa: "Chủ giao qua chat", nguoiId: person?.id || "", han: dueDate, uuTien: "vua", tt: "can-lam", tao: timestamp } }], "kenh-chat");
+  await erp.writeMany([{ db: OPS_DB, kho: "congViec", id, v: { id, duAnId: "", ten: taskName, moTa: "Chủ giao qua chat", nguoiId: person?.id || "", han: dueDate, uuTien: "vua", tt: "can-lam", tao: timestamp } }], "kenh-chat");
   return { viec: { id, ten: taskName, han: dueDate, nguoiId: person?.id || "" }, tra: `Đã tạo việc [${shortId(id)}]: ${taskName}` + (person ? ` — giao ${person.ten}` : " — chưa giao ai") + (dueDate ? `, hạn ${formatDayMonth(dueDate)}` : "") + "." };
 }
 
 // Nhắc việc còn ~24 giờ tới hạn (hạn = cuối ngày ghi trong "han"). Mỗi việc nhắc một lần; gom chung một tin.
 export async function remindDueSoon(erp, timestamp = Date.now(), remindedOwner = new Set(), onlyStaffId = null) {
   const tomorrow = day(timestamp + 864e5);
-  const staffList = new Map((await erp.readAll(NS, "nhanVien")).map((n) => [n.id, n.ten]));
-  const needsAttention = (await erp.readAll(VH, "congViec")).filter((v) => v.tt !== "xong" && v.han === tomorrow && !remindedOwner.has(v.id + v.han) && (!onlyStaffId || v.nguoiId === onlyStaffId));
+  const staffList = new Map((await erp.readAll(HR_DB, "nhanVien")).map((n) => [n.id, n.ten]));
+  const needsAttention = (await erp.readAll(OPS_DB, "congViec")).filter((v) => v.tt !== "xong" && v.han === tomorrow && !remindedOwner.has(v.id + v.han) && (!onlyStaffId || v.nguoiId === onlyStaffId));
   if (!needsAttention.length) return null;
   needsAttention.forEach((v) => remindedOwner.add(v.id + v.han));
   return `⏰ ${needsAttention.length} việc tới hạn ngày mai (${formatDayMonth(tomorrow)}):\n` + needsAttention.slice(0, 10).map((v) => `• [${shortId(v.id)}] ${v.ten} — ${staffList.get(v.nguoiId) || "chưa giao"}`).join("\n")

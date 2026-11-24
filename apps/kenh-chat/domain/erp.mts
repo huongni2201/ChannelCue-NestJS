@@ -1,3 +1,4 @@
+import { http } from "../lib/http.mjs";
 // Dữ liệu công ty dùng chung (Kho, Đơn hàng, CRM, Nhân sự, Vận hành) — cùng schema PostgreSQL với hộp thư.
 //
 // Bảng quản lý (dashboard) vẫn giữ IndexedDB làm bản trên máy, rồi đồng bộ hai chiều qua
@@ -13,7 +14,7 @@ const VALID_DBS = new Set(["revidapi-erp", "revidapi-crm", "revidapi-nhansu", "r
 const CHANNEL_LABELS = { zalo: "zalo", zalo2: "zalo", zalo3: "zalo", "zalo-oa": "zalo", fb: "facebook", telegram: "telegram", web: "web" };
 const makeId = () => Date.now().toString(36) + crypto.randomBytes(4).toString("hex");
 const today = () => new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
-const tien = (n) => Number(n || 0).toLocaleString("vi-VN") + "đ";
+const formatMoney = (n) => Number(n || 0).toLocaleString("vi-VN") + "đ";
 
 export class Erp {
   constructor(db, { knowledgeBase, log } = {}) {
@@ -85,7 +86,7 @@ export class Erp {
     const scored = (await this.listProducts()).map((s) => ({ s, d: queryTokens.filter((t) => s._tu.has(t)).length + (queryTokens.includes(stripDiacritics(String(s.ma).toLowerCase())) ? 3 : 0) }))
       .filter((x) => x.d >= Math.min(2, queryTokens.length) || x.d >= 3).sort((a, b) => b.d - a.d).slice(0, max);
     if (!scored.length) return null;
-    const lines = scored.map(({ s }) => `- ${s.ten} (mã ${s.ma}): giá ${tien(s.giaBan)}/${s.dvt || "cái"}, ${s.ton > 0 ? `còn ${s.ton}` : "HẾT HÀNG"}`);
+    const lines = scored.map(({ s }) => `- ${s.ten} (mã ${s.ma}): giá ${formatMoney(s.giaBan)}/${s.dvt || "cái"}, ${s.ton > 0 ? `còn ${s.ton}` : "HẾT HÀNG"}`);
     return { source: "Kho hàng", text: `Giá bán và tồn kho hiện tại (cập nhật ${new Date().toLocaleString("vi-VN")}):\n` + lines.join("\n"), _sp: scored.map((x) => x.s) };
   }
 
@@ -182,9 +183,9 @@ export class Erp {
     const gid = /[#&?]gid=(\d+)/.exec(link || "")?.[1] || "0";
     const csvUrl = m ? `https://docs.google.com/spreadsheets/d/${m[1]}/export?format=csv&gid=${gid}` : String(link);
     if (!/^https:\/\//.test(csvUrl)) throw new Error("Cần link Google Sheet.");   // không nhận file: — body từ web không được đọc tệp trên máy
-    const text = await fetch(csvUrl, { redirect: "follow", signal: AbortSignal.timeout(20000) }).then(async (r) => {
-        if (!r.ok) throw new Error(`Google trả HTTP ${r.status} — sheet đã chia sẻ “Bất kỳ ai có đường liên kết” chưa?`);
-        const t = await r.text(); if (/^\s*</.test(t)) throw new Error("Sheet chưa mở công khai (Google trả trang đăng nhập)."); return t;
+    const text = await http.get(csvUrl, { timeout: 20000, responseType: "text" }).then((r) => {
+        if (r.status >= 400) throw new Error(`Google trả HTTP ${r.status} — sheet đã chia sẻ “Bất kỳ ai có đường liên kết” chưa?`);
+        const t: string = r.data; if (/^\s*</.test(t)) throw new Error("Sheet chưa mở công khai (Google trả trang đăng nhập)."); return t;
       });
     return await this.importCsv(text, kind, (m ? m[1] : csvUrl) + "#" + gid);
   }

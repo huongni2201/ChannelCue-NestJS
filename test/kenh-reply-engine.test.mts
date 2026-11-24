@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 // Lưới an toàn cho các luồng nghiệp vụ không đi qua HTTP: ReplyEngine, báo cáo/lệnh việc của chủ.
+const { http } = await import('../apps/kenh-chat/dist/lib/http.mjs');
 const { ReplyEngine } = await import('../apps/kenh-chat/dist/domain/reply-engine.mjs');
 const { buildReport, parseTaskCommand, remindDueSoon } = await import('../apps/kenh-chat/dist/domain/owner-report.mjs');
 
@@ -36,12 +37,12 @@ test('reply: câu khớp "hỏi nhanh" trả ngay, không gọi AI, ghi tin khá
   assert.deepEqual(messages.map((m) => m.role), ['khach', 'bot']);
 });
 
-test('reply: gọi AI qua fetch, trả nội dung và ghi tin bot', async () => {
-  const realFetch = globalThis.fetch;
+test('reply: gọi AI qua HTTP, trả nội dung và ghi tin bot', async () => {
+  const realPost = http.post;
   const calls: { url: string; body: Record<string, unknown> }[] = [];
-  globalThis.fetch = (async (url: string, init: { body: string }) => {
-    calls.push({ url, body: JSON.parse(init.body) });
-    return { ok: true, status: 200, json: async () => ({ choices: [{ message: { content: 'Dạ shop có ạ' } }], usage: { prompt_tokens: 3, completion_tokens: 2 } }) };
+  http.post = (async (url: string, body: Record<string, unknown>) => {
+    calls.push({ url, body });
+    return { status: 200, data: { choices: [{ message: { content: 'Dạ shop có ạ' } }], usage: { prompt_tokens: 3, completion_tokens: 2 } } };
   }) as never;
   try {
     const { engine, messages } = makeEngine();
@@ -50,7 +51,7 @@ test('reply: gọi AI qua fetch, trả nội dung và ghi tin bot', async () => 
     assert.equal(calls[0].url, 'http://api.test/v1/kenh-chat/tra-loi');
     assert.equal(calls[0].body.kenh, 'telegram');
     assert.deepEqual(messages.map((m) => m.role), ['khach', 'bot']);
-  } finally { globalThis.fetch = realFetch; }
+  } finally { http.post = realPost; }
 });
 
 test('reply: tin trùng messageId bị bỏ; bot tắt thì không trả lời', async () => {
@@ -75,16 +76,15 @@ test('reply: tài liệu không có đoạn khớp thì ghi bài học "thieu" v
 
 function mockFetch(handler: (body: Record<string, unknown>) => { status?: number; content?: string } | Error) {
   const calls: Record<string, unknown>[] = [];
-  const realFetch = globalThis.fetch;
-  globalThis.fetch = (async (_url: string, init: { body: string }) => {
-    const body = JSON.parse(init.body);
+  const realPost = http.post;
+  http.post = (async (_url: string, body: Record<string, unknown>) => {
     calls.push(body);
     const out = handler(body);
     if (out instanceof Error) throw out;
     const status = out.status ?? 200;
-    return { ok: status < 400, status, json: async () => (status < 400 ? { choices: [{ message: { content: out.content } }], usage: { prompt_tokens: 3, completion_tokens: 2 } } : { error: { message: 'lỗi ' + status } }) };
+    return { status, data: (status < 400 ? { choices: [{ message: { content: out.content } }], usage: { prompt_tokens: 3, completion_tokens: 2 } } : { error: { message: 'lỗi ' + status } }) };
   }) as never;
-  return { calls, restore: () => { globalThis.fetch = realFetch; } };
+  return { calls, restore: () => { http.post = realPost; } };
 }
 
 test('reply: ngoài giờ làm việc trả câu ngoài giờ, không gọi AI', async () => {

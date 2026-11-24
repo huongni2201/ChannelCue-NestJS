@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { query } from '../dist/src/db.js';
-import { listTasks, drain, getTask, registerHandler } from '../dist/src/task-queue.js';
-import { queuePost, queueState, tick } from '../dist/src/publisher.js';
+import { query } from '../dist/src/core/db.js';
+import { listTasks, drain, getTask, registerHandler } from '../dist/src/queue/task-queue.js';
+import { queuePost, queueState, tick } from '../dist/src/social/publisher.js';
 import { withTestDb } from './helpers/db.mts';
 
 const livePosts = () => listTasks({ kind: 'post.publish', live: true });

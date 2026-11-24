@@ -6,12 +6,12 @@
     "strict": true
   },
   "include": [
-    "src/util.ts",
-    "src/spin.ts",
-    "src/postgres.ts",
-    "src/db.ts",
-    "src/migrate.ts",
-    "src/account-locks.ts",
-    "src/task-queue.ts"
+    "src/core/util.ts",
+    "src/core/spin.ts",
+    "src/core/postgres.ts",
+    "src/core/db.ts",
+    "src/core/migrate.ts",
+    "src/queue/account-locks.ts",
+    "src/queue/task-queue.ts"
   ]
 }

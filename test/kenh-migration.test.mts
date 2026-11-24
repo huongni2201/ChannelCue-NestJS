@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
-import { query, tx } from '../dist/src/db.js';
-import { runMigrations } from '../dist/src/migrate.js';
+import { query, tx } from '../dist/src/core/db.js';
+import { runMigrations } from '../dist/src/core/migrate.js';
 import { withTestDb } from './helpers/db.mts';
 
 const sql = (name: string) => readFileSync(path.resolve(import.meta.dirname, '../migrations', name), 'utf8');

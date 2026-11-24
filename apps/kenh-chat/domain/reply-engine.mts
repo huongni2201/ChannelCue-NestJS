@@ -1,3 +1,4 @@
+import { http, jsonBody } from "../lib/http.mjs";
 // Bộ não chung cho mọi kênh: nhận (kênh, cuộc, chữ) → trả lời bằng RevidAPI.
 //
 // Giữ token thấp, vì mỗi tin nhắn của khách hàng là một lượt tính tiền:
@@ -49,14 +50,12 @@ export class ReplyEngine {
   // Mọi lượt AI đi qua /v1/kenh-chat/* của RevidAPI: cách dựng prompt, chống bịa, mở rộng
   // từ khoá nằm trên máy chủ RevidAPI. Máy này chỉ gửi tin nhắn + vài đoạn tài liệu đã tìm sẵn.
   async callApi(config, path, body, timeoutMs) {
-    const r = await fetch(config.apiBaseUrl.replace(/\/$/, "") + "/v1/kenh-chat/" + path, {
-      method: "POST",
-      headers: { Authorization: "Bearer " + config.apiKey, "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-      signal: AbortSignal.timeout(timeoutMs),
+    const r = await http.post(config.apiBaseUrl.replace(/\/$/, "") + "/v1/kenh-chat/" + path, body, {
+      headers: { Authorization: "Bearer " + config.apiKey },
+      timeout: timeoutMs,
     });
-    const j = await r.json().catch(() => ({}));
-    if (!r.ok) { const e = new Error(j?.error?.message || `HTTP ${r.status}`); e.status = r.status; throw e; }
+    const j = jsonBody(r);
+    if (r.status >= 400) { const e = new Error(j?.error?.message || `HTTP ${r.status}`); e.status = r.status; throw e; }
     return {
       text: stripThinking(j?.choices?.[0]?.message?.content),
       tokens: Number(j?.usage?.prompt_tokens || 0) + Number(j?.usage?.completion_tokens || 0),

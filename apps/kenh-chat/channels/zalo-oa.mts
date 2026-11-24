@@ -3,6 +3,7 @@ import { imageDataUri, extractImages } from "../lib/web-content.mjs";
 import { SentTracker } from "./sent-tracker.mjs";
 import { staffReplied, reportSendFailure } from "./shared.mjs";
 import type { WebhookChannel } from "./channel.mjs";
+import { http, jsonBody } from "../lib/http.mjs";
 
 // Lỗi Zalo OA hay gặp, dịch ra việc chủ cần làm.
 const OA_ERRORS = {
@@ -57,10 +58,10 @@ export class ZaloOA implements WebhookChannel {
     if (this.customerNames.has(contactId)) return this.customerNames.get(contactId);
     let name = null;
     try {
-      const r = await fetch("https://openapi.zalo.me/v3.0/oa/user/detail?data=" + encodeURIComponent(JSON.stringify({ user_id: contactId })), {
-        headers: { access_token: this.getConfig().zaloOA?.accessToken || "" }, signal: AbortSignal.timeout(8000) });
-      const j = await r.json();
-      name = j?.data?.display_name || null;
+      const r = await http.get("https://openapi.zalo.me/v3.0/oa/user/detail", {
+        params: { data: JSON.stringify({ user_id: contactId }) },
+        headers: { access_token: this.getConfig().zaloOA?.accessToken || "" }, timeout: 8000 });
+      name = r.data?.data?.display_name || null;
     } catch { /* không có tên thì panel hiện mã */ }
     this.customerNames.set(contactId, name);
     return name;
@@ -72,12 +73,10 @@ export class ZaloOA implements WebhookChannel {
       if (oa.refreshToken) this.tokenError = "Thiếu " + (!oa.appId ? "App ID" : "Secret key") + " — điền ở Kết nối kênh → Zalo OA.";
       return;
     }
-    const r = await fetch("https://oauth.zaloapp.com/v4/oa/access_token", {
-      method: "POST", signal: AbortSignal.timeout(15000),
-      headers: { secret_key: oa.secretKey, "Content-Type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({ app_id: oa.appId, grant_type: "refresh_token", refresh_token: oa.refreshToken }),
-    });
-    const j = await r.json().catch(() => ({}));
+    const r = await http.post("https://oauth.zaloapp.com/v4/oa/access_token",
+      new URLSearchParams({ app_id: oa.appId, grant_type: "refresh_token", refresh_token: oa.refreshToken }),
+      { timeout: 15000, headers: { secret_key: oa.secretKey } });
+    const j = jsonBody(r);
     if (!j.access_token) {
       const rawError = String(j.error_description || j.error_name || "HTTP " + r.status);
       this.tokenError = OA_TOKEN_ERRORS[rawError] || "Zalo từ chối làm mới token: " + rawError;
@@ -98,11 +97,10 @@ export class ZaloOA implements WebhookChannel {
   async _sendRaw(contactId, message, text) {
     const oa = this.getConfig().zaloOA || {};
     if (text) this.sentTracker.add(contactId, text);
-    const post = () => fetch("https://openapi.zalo.me/v3.0/oa/message/cs", {
-      method: "POST",
-      headers: { access_token: this.getConfig().zaloOA?.accessToken || oa.accessToken, "Content-Type": "application/json" },
-      body: JSON.stringify({ recipient: { user_id: contactId }, message }),
-    }).then((r) => r.json()).catch(() => ({ error: -1, message: "mất mạng" }));
+    const post = () => http.post("https://openapi.zalo.me/v3.0/oa/message/cs",
+      { recipient: { user_id: contactId }, message },
+      { headers: { access_token: this.getConfig().zaloOA?.accessToken || oa.accessToken } },
+    ).then((r) => (r.data && typeof r.data === "object" ? r.data : { error: -1, message: "phản hồi lạ" }), () => ({ error: -1, message: "mất mạng" }));
     if (!this.getConfig().zaloOA?.accessToken) await this.refreshToken();
     if (!this.getConfig().zaloOA?.accessToken) throw new Error(this.tokenError || "Chưa có access token — dán Refresh token ở Kết nối kênh → Zalo OA.");
     let j = await post();

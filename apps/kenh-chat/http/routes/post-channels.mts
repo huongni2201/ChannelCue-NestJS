@@ -1,3 +1,4 @@
+import { http, jsonBody } from "../../lib/http.mjs";
 import { schedulePosts } from "../../domain/post-scheduler.mjs";
 import { BROWSER_KINDS } from "../../lib/browser.mjs";
 import { keepIfMasked } from "../../config.mjs";
@@ -6,7 +7,7 @@ import type { AppServices } from "../../bootstrap.mjs";
 
 const GRAPH = "https://graph.facebook.com/v21.0/";
 const clip = (value, max = 300) => String(value || "").trim().slice(0, max);
-const fetchJson = (url) => fetch(url, { signal: AbortSignal.timeout(20e3) }).then((x) => x.json()).catch((e) => ({ error: { message: e.message } }));
+const fetchJson = (url) => http.get(url, { timeout: 20e3 }).then(jsonBody, (e) => ({ error: { message: e.message } }));
 
 /** Kênh đăng bài: Facebook, Threads, Telegram, WordPress và các kênh đăng qua trình duyệt. Dữ liệu nằm ở `dangBai` / `facebook` trong cấu hình. */
 export function registerPostChannelRoutes(router: Router, svc: Pick<AppServices, "config" | "patchConfig" | "browserPool" | "listPostChannels">) {
@@ -49,7 +50,7 @@ export function registerPostChannelRoutes(router: Router, svc: Pick<AppServices,
     const page = { id: clip(m.id, 40), name: clip(m.ten, 80), token: clip(m.token, 600) };
     if (!/^\d{5,}$/.test(page.id) || !page.token) return "Cần ID Trang (dãy số) và Page Access Token.";
     // Chỉ kiểm token đúng Trang; đăng bài không cần quyền nhắn tin như findPage đòi.
-    const me = await fetch(`${GRAPH}me?fields=id,name&access_token=${encodeURIComponent(page.token)}`, { signal: AbortSignal.timeout(15e3) }).then((x) => x.json()).catch((e) => ({ error: e }));
+    const me = await http.get(GRAPH + "me", { params: { fields: "id,name", access_token: page.token }, timeout: 15e3 }).then(jsonBody, (e) => ({ error: e }));
     if (me.error) return "Facebook từ chối token: " + me.error.message;
     if (String(me.id) !== page.id) return `Token này của "${me.name}" (ID ${me.id}), không phải Trang ${page.id}. Cần Page Access Token.`;
     page.name ||= me.name;
@@ -60,7 +61,7 @@ export function registerPostChannelRoutes(router: Router, svc: Pick<AppServices,
   async function connectTelegram(m, posting) {
     const token = clip(m.token, 100) || config.get().telegram?.token || "", chat = clip(m.chat, 100);
     if (!token || !chat) return "Cần Bot token và @kênh hoặc chat_id.";
-    const r = await fetch(`https://api.telegram.org/bot${token}/getChat?chat_id=${encodeURIComponent(chat)}`, { signal: AbortSignal.timeout(15e3) }).then((x) => x.json()).catch((e) => ({ description: e.message }));
+    const r = await http.get(`https://api.telegram.org/bot${token}/getChat`, { params: { chat_id: chat }, timeout: 15e3 }).then(jsonBody, (e) => ({ description: e.message }));
     if (!r.ok) return "Telegram từ chối: " + (r.description || "không rõ") + ". Bot phải là admin của kênh.";
     posting.telegram = [...posting.telegram.filter((x) => x.chat !== chat), { id: String(r.result.id), ten: clip(m.ten, 80) || r.result.title || chat, token, chat }];
     patchConfig({ dangBai: posting });
@@ -70,8 +71,8 @@ export function registerPostChannelRoutes(router: Router, svc: Pick<AppServices,
   async function connectWordpress(m, posting) {
     const url = clip(m.url, 200).replace(/\/+$/, ""), user = clip(m.user, 80), appPassword = clip(m.mk, 100);
     if (!/^https?:\/\//.test(url) || !user || !appPassword) return "Cần địa chỉ web, tên đăng nhập và Application Password.";
-    const r = await fetch(url + "/wp-json/wp/v2/users/me?context=edit", { headers: { Authorization: "Basic " + Buffer.from(user + ":" + appPassword.replace(/\s+/g, "")).toString("base64") }, signal: AbortSignal.timeout(20e3) })
-      .then(async (x) => ({ ok: x.ok, j: await x.json().catch(() => ({})) })).catch((e) => ({ j: { message: e.message } }));
+    const r = await http.get(url + "/wp-json/wp/v2/users/me", { params: { context: "edit" }, headers: { Authorization: "Basic " + Buffer.from(user + ":" + appPassword.replace(/\s+/g, "")).toString("base64") }, timeout: 20e3 })
+      .then((x) => ({ ok: x.status < 400, j: jsonBody(x) }), (e) => ({ ok: false, j: { message: e.message } }));
     if (!r.ok) return "WordPress từ chối: " + (r.j.message || "sai tài khoản");
     const id = new URL(url).host;
     posting.wordpress = [...posting.wordpress.filter((x) => x.id !== id), { id, ten: clip(m.ten, 80) || id, url, user, mk: appPassword.replace(/\s+/g, "") }];

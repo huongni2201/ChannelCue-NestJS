@@ -1,3 +1,4 @@
+import { http, jsonBody } from "../lib/http.mjs";
 import crypto from "node:crypto";
 import { imageDataUri, extractImages } from "../lib/web-content.mjs";
 import { staffReplied, reportSendFailure } from "./shared.mjs";
@@ -33,10 +34,10 @@ export class FacebookPage implements WebhookChannel {
   async findPage(t) {
     const G = "https://graph.facebook.com/v21.0/";
     try {
-      const me = await (await fetch(`${G}me?fields=id,name&access_token=${encodeURIComponent(t.token)}`)).json();
+      const me = jsonBody(await http.get(G + "me", { params: { fields: "id,name", access_token: t.token } }));
       if (me.error) return `Trang ${t.ten || t.id}: token không dùng được — ${me.error.message}`;
       if (String(me.id) !== String(t.id)) return `Trang ${t.ten || t.id}: token này là của "${me.name}" (ID ${me.id}), không phải Page ID đã nhập. Cần Page Access Token, không phải User token.`;
-      const subscription = await (await fetch(`${G}${t.id}/subscribed_apps?subscribed_fields=messages,messaging_postbacks,message_echoes&access_token=${encodeURIComponent(t.token)}`, { method: "POST" })).json();
+      const subscription = jsonBody(await http.post(`${G}${t.id}/subscribed_apps`, null, { params: { subscribed_fields: "messages,messaging_postbacks,message_echoes", access_token: t.token } }));
       if (!subscription.success) return `Trang ${me.name}: chưa đăng ký nhận tin được — ${subscription.error?.message || "không rõ"}. Token cần quyền pages_messaging và pages_manage_metadata.`;
       return null;
     } catch (e) { return `Trang ${t.ten || t.id}: không gọi được Facebook — ${e.message}`; }
@@ -45,8 +46,7 @@ export class FacebookPage implements WebhookChannel {
   async fetchCustomerName(page, psid) {
     if (this.customerNames.has(psid)) return this.customerNames.get(psid);
     try {
-      const r = await fetch(`https://graph.facebook.com/v21.0/${psid}?fields=name&access_token=${encodeURIComponent(page.token)}`);
-      const j = await r.json();
+      const j = jsonBody(await http.get(`https://graph.facebook.com/v21.0/${psid}`, { params: { fields: "name", access_token: page.token } }));
       if (j.name) { this.customerNames.set(psid, j.name); return j.name; }
     } catch { /* không có quyền đọc tên thì để trống */ }
     return null;
@@ -62,10 +62,9 @@ export class FacebookPage implements WebhookChannel {
     const [pageId, psid] = String(contactId).split(":");
     const page = this.findConfiguredPage(pageId);
     if (!page) throw new Error("Không còn Trang " + pageId + " trong cấu hình.");
-    const post = (extra) => fetch(`https://graph.facebook.com/v21.0/me/messages?access_token=${encodeURIComponent(page.token)}`, {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ recipient: { id: psid }, message, ...extra }),
-    }).then(async (r) => ({ ok: r.ok, j: await r.json().catch(() => ({})) }));
+    const post = (extra) => http.post("https://graph.facebook.com/v21.0/me/messages",
+      { recipient: { id: psid }, message, ...extra }, { params: { access_token: page.token } },
+    ).then((r) => ({ ok: r.status < 400, j: jsonBody(r) }));
     // Trong 24 giờ kể từ tin cuối của khách: gửi thường. Quá 24 giờ Meta chỉ cho gửi kèm thẻ
     // HUMAN_AGENT (7 ngày) — thẻ này cần app được duyệt quyền, nên chỉ dùng khi thường bị từ chối.
     let r = await post({ messaging_type: "RESPONSE" });

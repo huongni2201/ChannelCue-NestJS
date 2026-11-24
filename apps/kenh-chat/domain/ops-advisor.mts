@@ -7,11 +7,11 @@ import { runMarketResearch } from "./market.mjs";
 import fs from "node:fs";
 import path from "node:path";
 
-const NS = "revidapi-nhansu", VH = "revidapi-vanhanh";
+const HR_DB = "revidapi-nhansu", OPS_DB = "revidapi-vanhanh";
 const RISKS = /tiền|chi phí|chi tiêu|thanh toán|chuyển khoản|lương|thưởng|phạt|hợp đồng|gửi khách|nhắn khách|gọi khách|giá bán|giảm giá|khuyến mãi|xoá|xóa|sa thải|tuyển|đặt hàng nhà cung cấp|mua /i;
 const day = (t) => new Date(t).toISOString().slice(0, 10);
 
-// Công ty mẫu: tiệm bánh nhỏ, 4 người thật + 6 AI (AI do nhan-vien-ai.mjs tự thêm).
+// Công ty mẫu: tiệm bánh nhỏ, 4 người thật + 6 AI (AI do ai-staff.mts tự thêm).
 const SAMPLE_PEOPLE = [
   ["nv-chu", "NV01", "Trần Minh Châu", "Chủ tiệm", "Ban giám đốc"],
   ["nv-tho", "NV02", "Lê Thu Hà", "Thợ bánh chính", "Sản xuất"],
@@ -35,12 +35,12 @@ export class OpsAdvisor {
     this.goalRounds = {};
   }
 
-  async aiUsage() { return (await this.erp.readAll(VH, "congViec")).reduce((s, v) => s + (v.aiDung || 0), 0); }
+  async aiUsage() { return (await this.erp.readAll(OPS_DB, "congViec")).reduce((s, v) => s + (v.aiDung || 0), 0); }
 
   async init() {
     await seedDemoData(this.erp, this.reportError);
-    if ((await this.erp.readAll(NS, "nhanVien")).some((n) => n.id === "nv-chu")) return;
-    await this.erp.writeMany(SAMPLE_PEOPLE.map(([id, ma, name, jobTitle, department]) => ({ db: NS, kho: "nhanVien", id, v: {
+    if ((await this.erp.readAll(HR_DB, "nhanVien")).some((n) => n.id === "nv-chu")) return;
+    await this.erp.writeMany(SAMPLE_PEOPLE.map(([id, ma, name, jobTitle, department]) => ({ db: HR_DB, kho: "nhanVien", id, v: {
       id, ma, ten: name, sdt: "", chucVu: jobTitle, phongBan: department, ngayVao: day(Date.now()), kieuLuong: "thang", luong: 0, phuCap: 0, baoHiem: 0, nghi: false, ghiChu: "Công ty mẫu tự chạy", tao: Date.now() } })), "tu-van-hanh");
     this.reportError?.("tu-van-hanh", "Đã dựng công ty mẫu: Tiệm bánh Mây");
   }
@@ -59,7 +59,7 @@ export class OpsAdvisor {
       this.researching = runMarketResearch({ erp: this.erp, apiKey: key, report: this.reportError, intervalMinutes: Number(process.env.THI_TRUONG_PHUT) || 60 })
         .catch((e) => this.reportError?.("thi-truong", e.message)).finally(() => { this.researching = null; });
     }
-    const tasks = await this.erp.readAll(VH, "congViec"), updates = [], timestamp = Date.now();
+    const tasks = await this.erp.readAll(OPS_DB, "congViec"), updates = [], timestamp = Date.now();
     const isAi = (id) => AI_STAFF.some((a) => a.id === id);
     for (const v of tasks) {
       if (v.tt === "cho-duyet" && isAi(v.nguoiId)) {
@@ -77,7 +77,7 @@ export class OpsAdvisor {
       updates.push({ id, duAnId: "", ten: goal.split(":")[0].slice(0, 80), moTa: goal + "\n(Mục tiêu tự sinh: marketing và tìm khách là ưu tiên)", nguoiId,
         han: day(timestamp + 864e5), uuTien: "cao", tt: "can-lam", tao: timestamp, aiNganSach: 15 });
     }
-    if (updates.length) await this.erp.writeMany(updates.map((v) => ({ db: VH, kho: "congViec", id: v.id, v })), "tu-van-hanh");
+    if (updates.length) await this.erp.writeMany(updates.map((v) => ({ db: OPS_DB, kho: "congViec", id: v.id, v })), "tu-van-hanh");
   }
 
   async run() {

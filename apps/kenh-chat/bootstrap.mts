@@ -1,3 +1,4 @@
+import { http } from "./lib/http.mjs";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -87,8 +88,8 @@ export async function bootstrap() {
     if (!config.get().apiKey) return;
     LICENSE_STATE.luc = Date.now();
     try {
-      const r = await fetch("https://revidapi.com/v1/account", { headers: { Authorization: "Bearer " + config.get().apiKey }, signal: AbortSignal.timeout(15e3) });
-      LICENSE_STATE.hong = r.status === 401 || r.status === 403 ? LICENSE_STATE.hong + 1 : r.ok ? 0 : LICENSE_STATE.hong;
+      const r = await http.get("https://revidapi.com/v1/account", { headers: { Authorization: "Bearer " + config.get().apiKey }, timeout: 15e3 });
+      LICENSE_STATE.hong = r.status === 401 || r.status === 403 ? LICENSE_STATE.hong + 1 : r.status < 400 ? 0 : LICENSE_STATE.hong;
     } catch { /* mất mạng: giữ nguyên */ }
   }
   setTimeout(checkLicense, 10e3).unref();

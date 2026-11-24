@@ -2,10 +2,10 @@
   "name": "channelcue-video",
   "version": "1.0.0",
   "description": "ChannelCue video editing and rendering",
-  "main": "dist/may-chu.mjs",
+  "main": "dist/server.mjs",
   "scripts": {
     "build": "tsc -p tsconfig.server.json && tsc -p tsconfig.browser.json",
-    "start": "node --env-file-if-exists=.env --enable-source-maps dist/may-chu.mjs"
+    "start": "node --env-file-if-exists=.env --enable-source-maps dist/server.mjs"
   },
   "keywords": [],
   "author": "",
@@ -15,6 +15,7 @@
     "@remotion/cli": "^4.0.300",
     "@remotion/google-fonts": "^4.0.300",
     "@remotion/transitions": "^4.0.300",
+    "axios": "1.21.1",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "remotion": "^4.0.300"

@@ -1,3 +1,4 @@
+import { http } from "./http.mjs";
 // Ảnh và link trong tin nhắn — chạy trên máy khách, không qua máy chủ RevidAPI.
 // - Link khách gửi: tải trang ngay ở đây, lấy tiêu đề, mô tả, giá (nếu có) và ~800 chữ đầu,
 //   ghép vào tin để AI trả lời được ("cái này còn không shop" + link Shopee).
@@ -32,21 +33,20 @@ async function fetchLimited(url, { maxBytes, timeoutMs = 8000, headers = {} } = 
   let target = url;
   for (let i = 0; i < 4; i++) {   // tự theo chuyển hướng để kiểm từng chặng
     if (!(await isSafeUrl(target))) throw new Error("địa chỉ không hợp lệ");
-    const r = await fetch(target, {
-      redirect: "manual", signal: AbortSignal.timeout(timeoutMs),
+    const r = await http.get(target, {
+      maxRedirects: 0, timeout: timeoutMs, responseType: "stream",
       headers: { "User-Agent": "Mozilla/5.0 (ChannelCue)", "Accept-Language": "vi,en;q=0.8", ...headers },
     });
-    if (r.status >= 300 && r.status < 400 && r.headers.get("location")) { target = new URL(r.headers.get("location"), target).href; continue; }
-    if (!r.ok) throw new Error("HTTP " + r.status);
-    const reader = r.body.getReader();
+    const stream = r.data;
+    const contentType = String(r.headers["content-type"] || "");
+    if (r.status >= 300 && r.status < 400 && r.headers.location) { stream.destroy(); target = new URL(String(r.headers.location), target).href; continue; }
+    if (r.status >= 400) { stream.destroy(); throw new Error("HTTP " + r.status); }
     const parts = []; let size = 0;
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      parts.push(value); size += value.length;
-      if (size > maxBytes) { await reader.cancel().catch(() => {}); return { buf: Buffer.concat(parts), contentType: r.headers.get("content-type") || "", truncated: true, url: target }; }
+    for await (const chunk of stream) {
+      parts.push(chunk); size += chunk.length;
+      if (size > maxBytes) { stream.destroy(); return { buf: Buffer.concat(parts), contentType, truncated: true, url: target }; }
     }
-    return { buf: Buffer.concat(parts), contentType: r.headers.get("content-type") || "", truncated: false, url: target };
+    return { buf: Buffer.concat(parts), contentType, truncated: false, url: target };
   }
   throw new Error("chuyển hướng quá nhiều");
 }

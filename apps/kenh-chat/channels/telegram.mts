@@ -1,3 +1,4 @@
+import { http, jsonBody } from "../lib/http.mjs";
 import { imageDataUri, extractImages } from "../lib/web-content.mjs";
 import { reportSendFailure } from "./shared.mjs";
 import { sleep } from "./shared.mjs";
@@ -23,10 +24,8 @@ export class Telegram implements Channel {
   async _sendAll(token, contactId, fullText, reply) {
     const { text, images } = extractImages(fullText);
     const callTelegram = async (command, body) => {
-      const r = await fetch(`https://api.telegram.org/bot${token}/${command}`, {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ chat_id: contactId, reply_to_message_id: reply, ...body }),
-      });
-      const j = await r.json().catch(() => ({}));
+      const r = await http.post(`https://api.telegram.org/bot${token}/${command}`, { chat_id: contactId, reply_to_message_id: reply, ...body });
+      const j = jsonBody(r);
       if (!j.ok) throw new Error("Telegram: " + (j.description || r.status));
     };
     if (text) await callTelegram("sendMessage", { text });
@@ -40,9 +39,7 @@ export class Telegram implements Channel {
       const token = this.getConfig().telegram?.token;
       if (!token) { this.status = "chưa nối"; await sleep(5000); continue; }
       try {
-        const r = await fetch(`https://api.telegram.org/bot${token}/getUpdates?timeout=50&offset=${this.offset}`,
-                              { signal: AbortSignal.timeout(60000) });
-        const j = await r.json();
+        const j = (await http.get(`https://api.telegram.org/bot${token}/getUpdates`, { params: { timeout: 50, offset: this.offset }, timeout: 60000 })).data;
         if (!j.ok) { this.status = "token sai"; await sleep(15000); continue; }
         this.status = "đang chạy";
         for (const u of j.result) {
@@ -63,7 +60,7 @@ export class Telegram implements Channel {
           const images = [];
           if (m.photo?.length) {
             const photoSize = [...m.photo].reverse().find((p) => Math.max(p.width, p.height) <= 1280) || m.photo[0];
-            const f = await fetch(`https://api.telegram.org/bot${token}/getFile?file_id=${photoSize.file_id}`).then((r) => r.json()).catch(() => ({}));
+            const f = await http.get(`https://api.telegram.org/bot${token}/getFile`, { params: { file_id: photoSize.file_id } }).then(jsonBody, () => ({}));
             // Link tệp Telegram chứa token bot → luôn tải về đây, không bao giờ gửi link đi.
             const dataUri = f.ok && await imageDataUri(`https://api.telegram.org/file/bot${token}/${f.result.file_path}`);
             if (dataUri) images.push(dataUri);

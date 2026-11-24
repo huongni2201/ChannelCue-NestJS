@@ -1,3 +1,4 @@
+import { http } from "./http.mjs";
 // Đăng bài qua trình duyệt thật cho kênh không có API mở cho shop nhỏ: Facebook cá nhân, TikTok, YouTube.
 // Mỗi kênh một hồ sơ Chrome riêng ở data/trinh-duyet/<id>: chủ đăng nhập một lần trong cửa sổ mở ra, cookie giữ lại cho các lần đăng sau.
 // Máy không lưu mật khẩu — chỉ giữ phiên đăng nhập như Chrome thường.
@@ -42,12 +43,12 @@ export function createBrowserPool({ folder, reportError, onLoginChange }) {
   }
 
   async function downloadMedia(url) {
-    const r = await fetch(url, { signal: AbortSignal.timeout(120e3) });
-    if (!r.ok) throw new Error("Không tải được ảnh/video: HTTP " + r.status);
-    const type = r.headers.get("content-type") || "", video = isVideo(url, type);
+    const r = await http.get(url, { timeout: 120e3, responseType: "arraybuffer" });
+    if (r.status >= 400) throw new Error("Không tải được ảnh/video: HTTP " + r.status);
+    const type = String(r.headers["content-type"] || ""), video = isVideo(url, type);
     const extension = video ? (type.includes("quicktime") ? ".mov" : type.includes("webm") ? ".webm" : ".mp4") : type.includes("png") ? ".png" : type.includes("webp") ? ".webp" : ".jpg";
     const f = path.join(os.tmpdir(), "revid-dang-" + Date.now() + extension);
-    fs.writeFileSync(f, Buffer.from(await r.arrayBuffer()));
+    fs.writeFileSync(f, Buffer.from(r.data));
     return { f, video };   // f: đường dẫn tệp tạm
   }
   // Chờ nút bật lên (video còn đang tải/xử lý) rồi bấm.

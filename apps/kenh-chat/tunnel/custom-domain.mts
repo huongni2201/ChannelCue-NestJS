@@ -1,3 +1,4 @@
+import { http } from "../lib/http.mjs";
 import { execFile, type ExecFileException } from "node:child_process";
 import crypto from "node:crypto";
 import dns from "node:dns/promises";
@@ -21,7 +22,7 @@ function runCommand(cmd: string, args: string[], timeoutMs: number): Promise<{ c
 }
 
 async function publicIp(): Promise<string> {
-  try { return (await (await fetch("https://ifconfig.me/ip", { signal: AbortSignal.timeout(6000) })).text()).trim(); } catch { return ""; }
+  try { return String((await http.get("https://ifconfig.me/ip", { timeout: 6000, responseType: "text" })).data).trim(); } catch { return ""; }
 }
 
 function manualInstructions(domain: string, port: number): string {
@@ -60,8 +61,8 @@ export class CustomDomainSetup {
 
   private async reachable(domain: string): Promise<boolean> {
     try {
-      const r = await fetch(`https://${domain}/.well-known/kenh-chat`, { signal: AbortSignal.timeout(8000), redirect: "manual" });
-      return r.ok && (await r.text()).trim() === this.verificationCode;
+      const r = await http.get(`https://${domain}/.well-known/kenh-chat`, { timeout: 8000, maxRedirects: 0, responseType: "text" });
+      return r.status < 300 && String(r.data).trim() === this.verificationCode;
     } catch { return false; }
   }
 
