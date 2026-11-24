@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import { foldText } from "../lib/text.mjs";
-// Báo cáo sáng / tối gửi chủ qua kênh đã nối (baoChu). Ghép từ dữ liệu sẵn có, không gọi AI nên không tốn credit.
+// Báo cáo sáng / tối gửi chủ qua kênh đã nối (ownerChannel). Ghép từ dữ liệu sẵn có, không gọi AI nên không tốn credit.
 const NS = "revidapi-nhansu", VH = "revidapi-vanhanh";
 const day = (t = Date.now()) => new Date(t - new Date(t).getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 const formatDayMonth = (d) => d.split("-").reverse().slice(0, 2).join("/");
@@ -49,21 +49,21 @@ export function scheduleOwnerReport({ erp, getConfig, sendVia, reportError, remi
     for (const period of ["sang", "toi"]) {
       const key = period + day();
       if (hour[period] !== nowTime || sentKeys.has(key)) continue;
-      const bc = getConfig().baoChu;
-      if (!bc?.kenh) continue;
+      const ownerChannel = getConfig().ownerChannel;
+      if (!ownerChannel?.channel) continue;
       sentKeys.add(key);
-      try { await sendVia(bc.kenh, bc.ma, await buildReport(erp, period)); } catch (e) { reportError("bao-cao", "Không gửi được báo cáo " + period + ": " + e.message); }
+      try { await sendVia(ownerChannel.channel, ownerChannel.contactId, await buildReport(erp, period)); } catch (e) { reportError("bao-cao", "Không gửi được báo cáo " + period + ": " + e.message); }
     }
     // Nhắc hạn: từ giờ NHAC_HAN (mặc định 09:00) trở đi, việc nào hạn ngày mai mà chưa nhắc thì gom gửi.
-    const bc = getConfig().baoChu, reminderHour = process.env.NHAC_HAN || "09:00";
-    if (bc?.kenh && reminderHour !== "tat" && nowTime >= reminderHour) {
+    const ownerChannel = getConfig().ownerChannel, reminderHour = process.env.NHAC_HAN || "09:00";
+    if (ownerChannel?.channel && reminderHour !== "tat" && nowTime >= reminderHour) {
       const message = await remindDueSoon(erp, Date.now(), remindedOwner);
-      if (message) try { await sendVia(bc.kenh, bc.ma, message); } catch (e) { reportError("bao-cao", "Không gửi được nhắc hạn: " + e.message); }
+      if (message) try { await sendVia(ownerChannel.channel, ownerChannel.contactId, message); } catch (e) { reportError("bao-cao", "Không gửi được nhắc hạn: " + e.message); }
     }
     // Nhân viên đã nối kênh (#toi <mã NV>) nhận nhắc riêng việc của mình.
-    if (reminderHour !== "tat" && nowTime >= reminderHour) for (const [staffId, k] of Object.entries(getConfig().nvKenh || {})) {
+    if (reminderHour !== "tat" && nowTime >= reminderHour) for (const [staffId, k] of Object.entries(getConfig().staffChannels || {})) {
       const message = await remindDueSoon(erp, Date.now(), remindedStaff, staffId);
-      if (message) try { await sendVia(k.kenh, k.ma, message + "\n\nXong gõ: #xong <mã>"); } catch (e) { reportError("bao-cao", "Không gửi được nhắc cho nhân viên: " + e.message); }
+      if (message) try { await sendVia(k.channel, k.contactId, message + "\n\nXong gõ: #xong <mã>"); } catch (e) { reportError("bao-cao", "Không gửi được nhắc cho nhân viên: " + e.message); }
     }
     await persistReminders();
   };

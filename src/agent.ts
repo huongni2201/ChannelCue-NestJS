@@ -15,7 +15,7 @@ import * as outreach from "./outreach.js";
 import * as marketing from "./marketing.js";
 import * as accountsApi from "./accounts.js";
 import { runOp } from "./runner.js";
-import * as chamSoc from "./cham-soc.js";
+import * as care from "./cham-soc.js";
 import * as tiktok from "./tiktok.js";
 
 /**
@@ -595,8 +595,8 @@ async function runLoop(run) {
     const cur = run.steps[run.steps.length - 1];
     try {
       // Chế độ chăm sóc: chỉ "AI tự chăm sóc" mới được gửi thật; còn lại vào hàng chờ duyệt.
-      const out = chamSoc.isSendAction(act.tool, act.args || {}) && chamSoc.getCareMode() !== "tu-dong"
-        ? chamSoc.enqueueAgentAction(act.tool, act.args || {}, run)
+      const out = care.isSendAction(act.tool, act.args || {}) && care.getCareMode() !== "tu-dong"
+        ? care.enqueueAgentAction(act.tool, act.args || {}, run)
         : await tool.run(act.args || {}, run);
       Object.assign(cur, { status: out?.queued ? "queued" : "ok", result: out });
       messages.push({ role: "user", content: `Kết quả ${act.tool}: ${short(out)}` });

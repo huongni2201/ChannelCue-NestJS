@@ -8,7 +8,7 @@ import { closeStore, tailRuns } from './src/postgres.js';
 import { initDb, closeDb } from './src/db.js';
 import { runMigrations } from './src/migrate.js';
 import { boot, shutdown } from './src/boot.js';
-import { napHet } from './src/gop.js';
+import { loadAll } from './src/gop.js';
 import { handleRequest, cors, denyForwardedRequest, dashboardHealth, dashboardState } from './src/app.js';
 
 // Use the raw request stream for media, signed webhooks and the embedded apps.
@@ -79,7 +79,7 @@ try {
   });
   await app.listen(Number(process.env.PORT || 8788), '127.0.0.1');
   await boot();
-  void napHet();
+  void loadAll();
   process.once('SIGTERM', close);
   process.once('SIGINT', close);
 } catch (err) {

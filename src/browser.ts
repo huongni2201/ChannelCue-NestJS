@@ -249,6 +249,69 @@ export async function switchToPage(account, pageId, { headless = true } = {}) {
   } finally { await s.close?.().catch(() => {}); }
 }
 
+// Chờ (tối đa ~25 giây) trang tải xong và bấm vào ô mở khung soạn bài.
+// Facebook đôi khi kẹt ở màn logo trắng → tải lại trang một lần rồi tìm tiếp.
+async function openComposer(page, where) {
+  let opened = false;
+  for (let tries = 0; tries < 50 && !opened; tries++) {
+    if (tries === 25) { await page.reload({ waitUntil: "domcontentloaded" }).catch(() => {}); await jitter(2500, 4000); await dismissPopups(page); }
+    for (const name of COMPOSER_OPENERS) {
+      const el = page.getByRole("button", { name }).first();
+      if (await el.isVisible().catch(() => false)) { await el.click(); opened = true; break; }
+      const span = page.getByText(name).first();
+      if (await span.isVisible().catch(() => false)) { await span.click(); opened = true; break; }
+    }
+    if (!opened) { await sleep(1000); await assertLoggedIn(page); }
+  }
+  if (!opened) throw new Error(where.type === "group" ? "không thấy ô viết bài trong nhóm (có thể chưa được duyệt vào nhóm hoặc nhóm tắt đăng bài)" : "không thấy ô viết bài");
+}
+
+// Chữ trên nền màu: mở bảng "phông nền" rồi chọn nền số N (1–8) — chỉ khi không kèm ảnh.
+async function applyBackground(dialog, background) {
+  let applied = false;
+  await jitter(600, 1200);
+  const show = dialog.getByRole("button", { name: /tùy chọn phông nền|background options/i }).first();
+  if (await show.isVisible().catch(() => false)) {
+    if (!/^(Ẩn|Hide)/i.test((await show.getAttribute("aria-label")) || "")) await show.click();
+    await jitter(700, 1300);
+    const swatch = dialog.getByRole("button", { name: new RegExp(`(phông nền|background) ${Number(background)}$`, "i") }).first();
+    if (await swatch.isVisible().catch(() => false)) { await swatch.click(); applied = true; await jitter(500, 1000); }
+  }
+  if (!applied) throw new Error("không thấy bảng nền màu trong hộp soạn bài (nhóm này có thể tắt nền màu) — đổi loại bài sang Trạng thái rồi đăng lại");
+}
+
+async function attachMedia(dialog, media) {
+  const files = await writeMediaFiles(media);
+  let input = dialog.locator('input[type="file"]').first();
+  if (!(await input.count())) {
+    const photoBtn = dialog.getByRole("button", { name: /Ảnh\/video|Photo\/video/i }).first();
+    if (await photoBtn.isVisible().catch(() => false)) await photoBtn.click();
+    input = dialog.locator('input[type="file"]').first();
+  }
+  await input.setInputFiles(files);
+  await jitter(3000, 5000 + media.length * 1500);
+}
+
+// Bấm Đăng (qua màn "Cài đặt bài viết" nếu có) rồi chờ hộp soạn bài đóng.
+async function submitComposer(s, page, postBtn) {
+  await postBtn.click();
+  // Profile/Page composer: "Tiếp/Next" opens a "Post settings" screen with the real Post button.
+  const anyDialog = page.getByRole("dialog");
+  const finalBtn = anyDialog.getByRole("button", { name: /^(Đăng|Post)$/i }).last();
+  if (await finalBtn.waitFor({ timeout: 6000 }).then(() => true, () => false)) {
+    await jitter(600, 1200);
+    await finalBtn.click().catch(() => {});
+  }
+  // Done when no composer/settings dialog is left (uploads can take a while).
+  const composerOpen = () => page.getByRole("dialog").filter({ hasText: /Tạo bài viết|Create post|Cài đặt bài viết|Post settings/i }).first().isVisible().catch(() => false);
+  const until = Date.now() + 90_000;
+  while (Date.now() < until && (await composerOpen())) await sleep(1500);
+  if (await composerOpen()) {
+    const shot = await s.shot("post-stuck");
+    throw Object.assign(new Error("bấm Đăng nhưng hộp soạn bài không đóng"), { shot });
+  }
+}
+
 export async function createPost(account, where, { text = "", media = [], link = "", background = 0, dryRun = false, headless = true } = {}) {
   const s = await openSession(account, { actAs: where.type === "page" ? where.targetId : "", headless });
   const { page } = s;
@@ -258,21 +321,7 @@ export async function createPost(account, where, { text = "", media = [], link =
     await assertLoggedIn(page);
     await jitter(2500, 4000);
     await dismissPopups(page);
-
-    // Wait (up to ~25s) for the page to finish loading and show a composer opener.
-    // Facebook đôi khi kẹt ở màn logo trắng → tải lại trang một lần rồi tìm tiếp.
-    let opened = false;
-    for (let tries = 0; tries < 50 && !opened; tries++) {
-      if (tries === 25) { await page.reload({ waitUntil: "domcontentloaded" }).catch(() => {}); await jitter(2500, 4000); await dismissPopups(page); }
-      for (const name of COMPOSER_OPENERS) {
-        const el = page.getByRole("button", { name }).first();
-        if (await el.isVisible().catch(() => false)) { await el.click(); opened = true; break; }
-        const span = page.getByText(name).first();
-        if (await span.isVisible().catch(() => false)) { await span.click(); opened = true; break; }
-      }
-      if (!opened) { await sleep(1000); await assertLoggedIn(page); }
-    }
-    if (!opened) throw new Error(where.type === "group" ? "không thấy ô viết bài trong nhóm (có thể chưa được duyệt vào nhóm hoặc nhóm tắt đăng bài)" : "không thấy ô viết bài");
+    await openComposer(page, where);
 
     const dialog = page.getByRole("dialog").filter({ has: page.locator('[contenteditable="true"]') }).last();
     await dialog.waitFor();
@@ -282,33 +331,9 @@ export async function createPost(account, where, { text = "", media = [], link =
     const body = link ? `${text}${text ? "\n" : ""}${link}` : text;
     if (body) await typeHuman(page, body);
 
-    // Chữ trên nền màu: mở bảng "phông nền" rồi chọn nền số N (1–8) — chỉ khi không kèm ảnh.
-    let bgApplied = false;
-    if (background && !media.length) {
-      await jitter(600, 1200);
-      const show = dialog.getByRole("button", { name: /tùy chọn phông nền|background options/i }).first();
-      if (await show.isVisible().catch(() => false)) {
-        if (!/^(Ẩn|Hide)/i.test((await show.getAttribute("aria-label")) || "")) await show.click();
-        await jitter(700, 1300);
-        const swatch = dialog.getByRole("button", { name: new RegExp(`(phông nền|background) ${Number(background)}$`, "i") }).first();
-        if (await swatch.isVisible().catch(() => false)) { await swatch.click(); bgApplied = true; await jitter(500, 1000); }
-      }
-      if (!bgApplied) throw new Error("không thấy bảng nền màu trong hộp soạn bài (nhóm này có thể tắt nền màu) — đổi loại bài sang Trạng thái rồi đăng lại");
-    }
-
-    if (media.length) {
-      const files = await writeMediaFiles(media);
-      let input = dialog.locator('input[type="file"]').first();
-      if (!(await input.count())) {
-        const photoBtn = dialog.getByRole("button", { name: /Ảnh\/video|Photo\/video/i }).first();
-        if (await photoBtn.isVisible().catch(() => false)) await photoBtn.click();
-        input = dialog.locator('input[type="file"]').first();
-      }
-      await input.setInputFiles(files);
-      await jitter(3000, 5000 + media.length * 1500);
-    } else if (link) {
-      await jitter(2500, 4000); // let the link card load
-    }
+    if (background && !media.length) await applyBackground(dialog, background);
+    if (media.length) await attachMedia(dialog, media);
+    else if (link) await jitter(2500, 4000); // let the link card load
 
     const postBtn = dialog.getByRole("button", { name: /^(Đăng|Post|Tiếp|Next)$/i }).last();
     await postBtn.waitFor();
@@ -316,22 +341,7 @@ export async function createPost(account, where, { text = "", media = [], link =
       const shot = await s.shot("dryrun-post");
       return { ok: true, dryRun: true, shot };
     }
-    await postBtn.click();
-    // Profile/Page composer: "Tiếp/Next" opens a "Post settings" screen with the real Post button.
-    const anyDialog = page.getByRole("dialog");
-    const finalBtn = anyDialog.getByRole("button", { name: /^(Đăng|Post)$/i }).last();
-    if (await finalBtn.waitFor({ timeout: 6000 }).then(() => true, () => false)) {
-      await jitter(600, 1200);
-      await finalBtn.click().catch(() => {});
-    }
-    // Done when no composer/settings dialog is left (uploads can take a while).
-    const composerOpen = () => page.getByRole("dialog").filter({ hasText: /Tạo bài viết|Create post|Cài đặt bài viết|Post settings/i }).first().isVisible().catch(() => false);
-    const until = Date.now() + 90_000;
-    while (Date.now() < until && (await composerOpen())) await sleep(1500);
-    if (await composerOpen()) {
-      const shot = await s.shot("post-stuck");
-      throw Object.assign(new Error("bấm Đăng nhưng hộp soạn bài không đóng"), { shot });
-    }
+    await submitComposer(s, page, postBtn);
     await jitter(1500, 2500);
     const pending = await page.getByText(/đang chờ phê duyệt|pending approval|đang chờ quản trị viên/i).first().isVisible().catch(() => false);
     return { ok: true, pending, url };

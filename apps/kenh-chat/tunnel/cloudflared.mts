@@ -16,7 +16,7 @@ export function createTunnelState(domain: string): TunnelState {
 
 export function startQuickTunnel(opts: QuickTunnelOptions): void {
   const { state, config, dataDir, appDir, port } = opts;
-  if (config.get().tenMien || state.proc || process.env.KHONG_DUONG_HAM === "1") return;
+  if (config.get().customDomain || state.proc || process.env.KHONG_DUONG_HAM === "1") return;
   const cfg = path.join(dataDir, "cloudflared.yml");
   fs.writeFileSync(cfg, "no-autoupdate: true\n");   // tách khỏi ~/.cloudflared/config.yml của tunnel khác
   const cf = process.env.CLOUDFLARED || [path.join(appDir, "..", "bin", "cloudflared"), path.join(appDir, "bin", "cloudflared")].find((f) => fs.existsSync(f)) || "cloudflared";

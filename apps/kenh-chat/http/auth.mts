@@ -4,7 +4,7 @@ import type http from "node:http";
 
 /** { vai: "chu" } hoặc { vai: "nv", id, ten, boPhan } — hình dạng cũ, giao diện và `permissionsOf` đang dùng. */
 export interface Session { vai: "chu" | "nv"; id?: string; ten?: string; boPhan?: string }
-export type StaffLookup = (id: string) => { id: string; ten: string; boPhan?: string } | undefined;
+export type StaffLookup = (id: string) => { id: string; name: string; department?: string } | undefined;
 
 const LOCAL_SOCKET = /^(::1|127\.|::ffff:127\.)/;
 type RequestLike = Pick<http.IncomingMessage, "headers" | "socket">;
@@ -49,7 +49,7 @@ export class SessionStore {
     if (session.vai === "chu") return session;
     const staff = staffLookup(session.id!);
     if (!staff) { this.destroy(m[1]); return null; }
-    return { vai: "nv", id: staff.id, ten: staff.ten, boPhan: staff.boPhan || "" };
+    return { vai: "nv", id: staff.id, ten: staff.name, boPhan: staff.department || "" };
   }
 }
 
@@ -83,5 +83,5 @@ export function viaTunnel(req: Pick<http.IncomingMessage, "headers">): boolean {
 
 /** Nhân viên chỉ dùng Hộp thư: không xem cấu hình, khoá API, tài liệu, nhật ký. */
 export function staffMayAccess(path: string): boolean {
-  return path === "/api/trang-thai" || path.startsWith("/api/hop-thu") || /^\/api\/erp\/(doi|ghi|dem|toi)$/.test(path);
+  return path === "/api/status" || path.startsWith("/api/inbox") || /^\/api\/erp\/(doi|ghi|dem|toi)$/.test(path);
 }

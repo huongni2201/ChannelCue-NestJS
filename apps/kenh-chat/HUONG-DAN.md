@@ -178,7 +178,7 @@ Muốn một khách cụ thể không bị bot trả lời (người quen, đang
 - Token Zalo/Facebook/Telegram và API key chỉ nằm trên VPS của bạn (`/opt/kenh-chat/data`, quyền 600),
   không gửi cho AI và không gửi về RevidAPI.
 - Trang quản trị khoá bằng mật khẩu, sai 10 lần bị chặn 15 phút.
-- Quên mật khẩu: `sudo grep matKhau /opt/kenh-chat/data/cau-hinh.json`.
+- Quên mật khẩu: `sudo grep password /opt/kenh-chat/data/cau-hinh.json`.
 
 ## Tắt máy, mở lại có phải làm gì không?
 

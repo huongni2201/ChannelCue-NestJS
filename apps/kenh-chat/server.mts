@@ -12,6 +12,7 @@ import { registerAuthRoutes } from "./http/routes/auth.mjs";
 import { registerStatusRoutes } from "./http/routes/status.mjs";
 import { registerErpRoutes } from "./http/routes/erp.mjs";
 import { registerSettingsRoutes } from "./http/routes/settings.mjs";
+import { registerPostChannelRoutes } from "./http/routes/post-channels.mjs";
 import { registerDomainRoutes } from "./http/routes/domain.mjs";
 import { registerChannelsRoutes } from "./http/routes/channels.mjs";
 import { registerDocumentsRoutes } from "./http/routes/documents.mjs";
@@ -32,6 +33,7 @@ registerStaticRoutes(appRouter, svc);
 registerAuthRoutes(appRouter, svc);
 registerStatusRoutes(appRouter, svc);
 registerErpRoutes(appRouter, svc);
+registerPostChannelRoutes(appRouter, svc);
 registerSettingsRoutes(appRouter, svc);
 registerDomainRoutes(appRouter, svc);
 registerChannelsRoutes(appRouter, svc);
@@ -39,14 +41,14 @@ registerDocumentsRoutes(appRouter, svc);
 registerInboxRoutes(appRouter, svc);
 registerStaffRoutes(appRouter, svc);
 
-const staffLookup = (id) => (config.get().nhanVien || []).find((x) => x.id === id);
+const staffLookup = (id) => (config.get().staff || []).find((x) => x.id === id);
 
 const server = http.createServer(async (req, res) => {
   const ctx = new RequestContext(req, res);
   const p = ctx.path;
-  const goc = req.headers.origin;
-  if (goc && DASHBOARD_ORIGINS.has(goc) && p.startsWith("/api/")) {
-    res.setHeader("Access-Control-Allow-Origin", goc);
+  const origin = req.headers.origin;
+  if (origin && DASHBOARD_ORIGINS.has(origin) && p.startsWith("/api/")) {
+    res.setHeader("Access-Control-Allow-Origin", origin);
     res.setHeader("Access-Control-Allow-Headers", "Content-Type, X-Phien");
     res.setHeader("Vary", "Origin");
     if (req.method === "OPTIONS") { res.writeHead(204); return res.end(); }
@@ -77,5 +79,5 @@ const server = http.createServer(async (req, res) => {
 export { server };
 if (!process.env.REVID_GOP) server.listen(PORT, HOST, () => {
   console.log(`ChannelCue · Kênh Chat chạy ở cổng ${PORT}`);
-  if (!process.env.MAT_KHAU) console.log(`Mật khẩu trang quản trị nằm trong ${CONFIG_FILE} (trường matKhau).`);
+  if (!process.env.MAT_KHAU) console.log(`Mật khẩu trang quản trị nằm trong ${CONFIG_FILE} (trường password).`);
 });

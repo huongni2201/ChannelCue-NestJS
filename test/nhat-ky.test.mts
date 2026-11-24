@@ -30,5 +30,5 @@ test('vào và ra bị cắt 300 ký tự', voiNhatKy(async (nk) => {
 
 test('ghi đồng thời 2100 dòng thì còn đúng 2000', voiNhatKy(async (nk, db) => {
   for (let i = 0; i < 2100; i += 50) await Promise.all(Array.from({ length: 50 }, (_, j) => nk.write({ kenh: 'x', loi: String(i + j) })));
-  assert.equal((await db.get('SELECT count(*)::int AS n FROM nhat_ky')).n, 2000);
+  assert.equal((await db.get('SELECT count(*)::int AS n FROM journal')).n, 2000);
 }));

@@ -13,7 +13,7 @@ test('normalizeDomain chuẩn hoá và từ chối tên sai', () => {
 
 function makeSetup(initialDomain: string) {
   const patches: Record<string, unknown>[] = [];
-  const config = { get: () => ({ tenMien: initialDomain }), patch: (p: Record<string, unknown>) => { patches.push(p); } };
+  const config = { get: () => ({ customDomain: initialDomain }), patch: (p: Record<string, unknown>) => { patches.push(p); } };
   const state = { origin: initialDomain ? 'https://' + initialDomain : '' };
   const setup = new CustomDomainSetup({ config, state, appDir: '/nonexistent', dataDir: '/nonexistent', port: 8790, currentHost: '0.0.0.0', wantedHost: () => '0.0.0.0' });
   return { setup, patches, state };
@@ -22,18 +22,18 @@ function makeSetup(initialDomain: string) {
 test('run("") bỏ tên miền: ghi cấu hình, xoá origin, job báo xong', async () => {
   const { setup, patches, state } = makeSetup('a.com');
   await setup.run('');
-  assert.deepEqual(patches, [{ tenMien: '' }]);
+  assert.deepEqual(patches, [{ customDomain: '' }]);
   assert.equal(state.origin, '');
-  assert.equal(setup.job.dangChay, false);
+  assert.equal(setup.job.running, false);
   assert.equal(setup.job.ok, true);
-  assert.match(setup.job.bao, /Đã bỏ tên miền/);
+  assert.match(setup.job.message, /Đã bỏ tên miền/);
 });
 
 test('run(tên miền chưa trỏ tới bot) báo lỗi kèm hướng dẫn, không đổi cấu hình', async () => {
   const { setup, patches } = makeSetup('');
   await setup.run('khong-ton-tai.invalid');
   assert.equal(setup.job.ok, false);
-  assert.match(setup.job.bao, /chưa tới được bot này/);
+  assert.match(setup.job.message, /chưa tới được bot này/);
   assert.deepEqual(patches, []);
   assert.ok(setup.verificationCode.length >= 16);
 });

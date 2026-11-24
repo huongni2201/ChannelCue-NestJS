@@ -1,38 +1,44 @@
-import type { CauHinh, TrangFb, TrangThai } from "./types";
+import type { BotConfig, FacebookPage } from "./types";
 
-// Bản nháp của form Kết nối + Cách trả lời: các ô nhập giữ dạng chuỗi/boolean, `toConfig` đổi về đúng dạng /api/cau-hinh.
+// Form state for "Connections" + "Reply settings". Inputs hold strings/booleans; `draftToConfigPayload` converts back to what /api/cau-hinh expects.
 export interface Draft {
-  bat: boolean; khoa: string; model: string; vaiTro: string; toiDaRa: string; modelDuPhong: string; hanGiay: string;
-  gio: string; ngoaiGio: string; khiLoi: string; chuyenChu: boolean; cauCho: string; hoiNhanh: string;
-  zaloNhom: boolean; zaloTen: string;
-  oaApp: string; oaSecret: string; oaWhSecret: string; oaRefresh: string; oaXtNoiDung: string; oaXtTen: string;
-  fbSecret: string; trang: TrangFb[];
-  tgToken: string; tgNhom: boolean; tgTen: string;
-  webTen: string; webMau: string; webChao: string;
+  enabled: boolean; apiKey: string; model: string; persona: string; maxOutputTokens: string; fallbackModel: string; timeoutSeconds: string;
+  activeHours: string; afterHoursReply: string; onErrorReply: string; askOwnerWhenUnsure: boolean; waitingReply: string; quickReplies: string;
+  zaloReplyInGroups: boolean; zaloMentionName: string;
+  oaAppId: string; oaAppSecret: string; oaWebhookSecret: string; oaRefreshToken: string; oaVerifyContent: string; oaVerifyFileName: string;
+  fbAppSecret: string; fbPages: FacebookPage[];
+  tgToken: string; tgReplyInGroups: boolean; tgMentionName: string;
+  widgetName: string; widgetColor: string; widgetGreeting: string;
 }
-export type DraftStr = { [K in keyof Draft]: Draft[K] extends string ? K : never }[keyof Draft];
-export type DraftBool = { [K in keyof Draft]: Draft[K] extends boolean ? K : never }[keyof Draft];
+export type DraftTextKey = { [K in keyof Draft]: Draft[K] extends string ? K : never }[keyof Draft];
+export type DraftFlagKey = { [K in keyof Draft]: Draft[K] extends boolean ? K : never }[keyof Draft];
 
-export const fromConfig = (c: CauHinh): Draft => ({
-  bat: c.bat, khoa: c.khoa, model: c.model, vaiTro: c.vaiTro, toiDaRa: String(c.toiDaRa), modelDuPhong: c.modelDuPhong || "", hanGiay: String(c.hanGiay || 12),
-  gio: c.gio, ngoaiGio: c.ngoaiGio, khiLoi: c.khiLoi, chuyenChu: !!c.chuyenChu, cauCho: c.cauCho || "",
-  hoiNhanh: (c.hoiNhanh || []).map((h) => `${h.khi} => ${h.tra}`).join("\n"),
-  zaloNhom: c.zalo.traLoiNhom, zaloTen: c.zalo.tenGoi,
-  oaApp: c.zaloOA.appId || "", oaSecret: c.zaloOA.secretKey || "", oaWhSecret: c.zaloOA.oaSecretKey || "", oaRefresh: c.zaloOA.refreshToken || "",
-  oaXtNoiDung: c.zaloOA.xacThucNoiDung || "", oaXtTen: c.zaloOA.xacThucTen || "",
-  fbSecret: c.facebook.appSecret || "", trang: (c.facebook.trang || []).map((t) => ({ ...t })),
-  tgToken: c.telegram.token, tgNhom: c.telegram.traLoiNhom, tgTen: c.telegram.tenGoi,
-  webTen: c.web?.ten || "", webMau: c.web?.mau || "#2f9e44", webChao: c.web?.chao || "",
+const QUICK_REPLY_SEPARATOR = "=>";
+
+export const configToDraft = (config: BotConfig): Draft => ({
+  enabled: config.enabled, apiKey: config.apiKey, model: config.model, persona: config.persona,
+  maxOutputTokens: String(config.maxOutputTokens), fallbackModel: config.fallbackModel || "", timeoutSeconds: String(config.timeoutSeconds || 12),
+  activeHours: config.activeHours, afterHoursReply: config.afterHoursReply, onErrorReply: config.onErrorReply, askOwnerWhenUnsure: !!config.askOwnerWhenUnsure, waitingReply: config.waitingReply || "",
+  quickReplies: (config.quickReplies || []).map((q) => `${q.when} ${QUICK_REPLY_SEPARATOR} ${q.reply}`).join("\n"),
+  zaloReplyInGroups: config.zalo.replyInGroups, zaloMentionName: config.zalo.mentionName,
+  oaAppId: config.zaloOA.appId || "", oaAppSecret: config.zaloOA.secretKey || "", oaWebhookSecret: config.zaloOA.oaSecretKey || "", oaRefreshToken: config.zaloOA.refreshToken || "",
+  oaVerifyContent: config.zaloOA.verifyContent || "", oaVerifyFileName: config.zaloOA.verifyFileName || "",
+  fbAppSecret: config.facebook.appSecret || "", fbPages: (config.facebook.pages || []).map((page) => ({ ...page })),
+  tgToken: config.telegram.token, tgReplyInGroups: config.telegram.replyInGroups, tgMentionName: config.telegram.mentionName,
+  widgetName: config.web?.name || "", widgetColor: config.web?.color || "#2f9e44", widgetGreeting: config.web?.greeting || "",
 });
 
-export const toConfig = (d: Draft, tt: TrangThai | null) => ({
-  bat: d.bat, khoa: d.khoa, model: d.model, vaiTro: d.vaiTro, toiDaRa: +d.toiDaRa, modelDuPhong: d.modelDuPhong, hanGiay: +d.hanGiay,
-  gio: d.gio, ngoaiGio: d.ngoaiGio, khiLoi: d.khiLoi, chuyenChu: d.chuyenChu, cauCho: d.cauCho,
-  hoiNhanh: d.hoiNhanh.split("\n").map((l) => l.split("=>")).filter((x) => x.length === 2).map(([k, v]) => ({ khi: k.trim(), tra: v.trim() })),
-  boQua: tt?.cauHinh?.boQua || [],
-  zalo: { traLoiNhom: d.zaloNhom, tenGoi: d.zaloTen },
-  zaloOA: { appId: d.oaApp, secretKey: d.oaSecret, oaSecretKey: d.oaWhSecret, refreshToken: d.oaRefresh, xacThucNoiDung: d.oaXtNoiDung, xacThucTen: d.oaXtTen },
-  facebook: { appSecret: d.fbSecret, trang: d.trang },
-  telegram: { token: d.tgToken, traLoiNhom: d.tgNhom, tenGoi: d.tgTen },
-  web: { ten: d.webTen, mau: d.webMau, chao: d.webChao },
+export const draftToConfigPayload = (draft: Draft, current: { ignoreList?: unknown[] } | undefined) => ({
+  enabled: draft.enabled, apiKey: draft.apiKey, model: draft.model, persona: draft.persona, maxOutputTokens: +draft.maxOutputTokens,
+  fallbackModel: draft.fallbackModel, timeoutSeconds: +draft.timeoutSeconds,
+  activeHours: draft.activeHours, afterHoursReply: draft.afterHoursReply, onErrorReply: draft.onErrorReply, askOwnerWhenUnsure: draft.askOwnerWhenUnsure, waitingReply: draft.waitingReply,
+  quickReplies: draft.quickReplies.split("\n").map((line) => line.split(QUICK_REPLY_SEPARATOR)).filter((parts) => parts.length === 2)
+    .map(([when, reply]) => ({ when: when.trim(), reply: reply.trim() })),
+  ignoreList: current?.ignoreList || [],
+  zalo: { replyInGroups: draft.zaloReplyInGroups, mentionName: draft.zaloMentionName },
+  zaloOA: { appId: draft.oaAppId, secretKey: draft.oaAppSecret, oaSecretKey: draft.oaWebhookSecret, refreshToken: draft.oaRefreshToken, verifyContent: draft.oaVerifyContent, verifyFileName: draft.oaVerifyFileName },
+  facebook: { appSecret: draft.fbAppSecret, pages: draft.fbPages },
+  telegram: { token: draft.tgToken, replyInGroups: draft.tgReplyInGroups, mentionName: draft.tgMentionName },
+  web: { name: draft.widgetName, color: draft.widgetColor, greeting: draft.widgetGreeting },
 });
+export type ConfigPayload = ReturnType<typeof draftToConfigPayload>;

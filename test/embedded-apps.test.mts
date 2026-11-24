@@ -30,10 +30,10 @@ test('embedded apps recover when missing build files are restored', { timeout: 1
   const runner = path.join(dir, 'server.mjs');
   await writeFile(runner, `
     import { createServer } from 'node:http';
-    import { chuyen, trangThai } from './dist/src/gop.js';
+    import { forward, status } from './dist/src/gop.js';
     const server = createServer(async (req, res) => {
-      if (req.url === '/status') return res.end(JSON.stringify(await trangThai()));
-      await chuyen(req, res);
+      if (req.url === '/status') return res.end(JSON.stringify(await status()));
+      await forward(req, res);
     });
     server.listen(0, '127.0.0.1', () => process.send(server.address().port));
   `);

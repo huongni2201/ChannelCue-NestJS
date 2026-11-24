@@ -7,54 +7,54 @@ import type { AppServices } from "../../bootstrap.mjs";
 
 export function registerStaffRoutes(router: Router, svc: Pick<AppServices, "config" | "patchConfig" | "inbox" | "sessions">) {
   const { config, patchConfig, inbox, sessions } = svc;
-  router.add("POST", "/api/nhan-vien", "owner-only", async (ctx) => {
+  router.add("POST", "/api/staff", "owner-only", async (ctx) => {
     const m = JSON.parse((await ctx.readBody(4096)).toString() || "{}");
-    const list = [...(config.get().nhanVien || [])];
-    const mkMoi = () => crypto.randomBytes(7).toString("base64url");
-    if (m.viec === "them") {
-      const name = String(m.ten || "").trim().slice(0, 40);
+    const staffList = [...(config.get().staff || [])];
+    const newPassword = () => crypto.randomBytes(7).toString("base64url");
+    if (m.action === "add") {
+      const name = String(m.name || "").trim().slice(0, 40);
       if (!name) return ctx.json(400, { loi: "Nhập tên nhân viên." });
-      if (list.length >= 30) return ctx.json(400, { loi: "Tối đa 30 nhân viên." });
-      const mk = mkMoi(), id = "nv" + crypto.randomBytes(4).toString("hex");
-      const boPhan = DEPARTMENTS[m.boPhan] ? m.boPhan : "";
-      patchConfig({ nhanVien: [...list, { id, ten: name, boPhan, mk: hashPassword(mk) }] });
-      return ctx.json(200, { id, ten: name, boPhan, matKhau: mk });
+      if (staffList.length >= 30) return ctx.json(400, { loi: "Tối đa 30 nhân viên." });
+      const password = newPassword(), id = "nv" + crypto.randomBytes(4).toString("hex");
+      const department = DEPARTMENTS[m.department] ? m.department : "";
+      patchConfig({ staff: [...staffList, { id, name, department, passwordHash: hashPassword(password) }] });
+      return ctx.json(200, { id, name, department, password });
     }
-    const i = list.findIndex((x) => x.id === m.id);
-    if (m.viec === "chia") { patchConfig({ chiaTuDong: !!m.bat }); return ctx.json(200, {}); }
-    if (m.viec === "bot-im") { patchConfig({ botImKhiGiao: !!m.bat }); return ctx.json(200, {}); }
-    if (i < 0) return ctx.json(404, { loi: "Không có nhân viên này." });
-    if (m.viec === "bo-phan") {
-      if (m.boPhan && !DEPARTMENTS[m.boPhan]) return ctx.json(400, { loi: "Bộ phận không hợp lệ." });
-      list[i] = { ...list[i], boPhan: m.boPhan || "" }; patchConfig({ nhanVien: list });
+    const index = staffList.findIndex((x) => x.id === m.id);
+    if (m.action === "auto-assign") { patchConfig({ autoAssign: !!m.enabled }); return ctx.json(200, {}); }
+    if (m.action === "bot-silent") { patchConfig({ botSilentWhenAssigned: !!m.enabled }); return ctx.json(200, {}); }
+    if (index < 0) return ctx.json(404, { loi: "Không có nhân viên này." });
+    if (m.action === "department") {
+      if (m.department && !DEPARTMENTS[m.department]) return ctx.json(400, { loi: "Bộ phận không hợp lệ." });
+      staffList[index] = { ...staffList[index], department: m.department || "" }; patchConfig({ staff: staffList });
       return ctx.json(200, {});
     }
-    if (m.viec === "doi-mk") {
-      const mk = mkMoi(); list[i] = { ...list[i], mk: hashPassword(mk) }; patchConfig({ nhanVien: list });
+    if (m.action === "reset-password") {
+      const password = newPassword(); staffList[index] = { ...staffList[index], passwordHash: hashPassword(password) }; patchConfig({ staff: staffList });
       sessions.destroyByStaff(m.id);   // đăng xuất máy cũ
-      return ctx.json(200, { matKhau: mk });
+      return ctx.json(200, { password });
     }
-    if (m.viec === "xoa") {
-      list.splice(i, 1); patchConfig({ nhanVien: list });
-      await inbox.db.exec("UPDATE cuoc SET giao = NULL WHERE giao = $1", [m.id]);   // cuộc của người đó về "Chưa giao"
+    if (m.action === "remove") {
+      staffList.splice(index, 1); patchConfig({ staff: staffList });
+      await inbox.db.exec("UPDATE conversations SET assignee = NULL WHERE assignee = $1", [m.id]);   // cuộc của người đó về "Chưa giao"
       return ctx.json(200, {});
     }
     return ctx.json(400, { loi: "Việc không hợp lệ." });
   });
-  router.add("*", "/api/khach-hang", "owner-only", async (ctx) => {
+  router.add("*", "/api/customers", "owner-only", async (ctx) => {
     const { res, url } = ctx;
-    const query = foldText(url.searchParams.get("tim") || "").trim(), filter = String(url.searchParams.get("the") || ""), hasPhone = url.searchParams.get("sdt") === "1";
-    const list = (await inbox.customers()).filter((k) => (!filter || k.the.includes(filter)) && (!hasPhone || k.nho["SĐT"])
-      && (!query || foldText([k.ten, k.ma, ...Object.values(k.nho)].join(" ")).includes(query)));
-    if (url.searchParams.get("csv") !== "1") return ctx.json(200, { tong: list.length, ds: list.slice(0, 500) });
-    const o = (v) => { let s = String(v ?? ""); if (/^[=+\-@]/.test(s)) s = "'" + s; return /[",\n\r;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
-    const tagName = (id) => config.get().the.find((t) => t.id === id)?.ten;
-    const CHINH = ["Tên", "SĐT", "Email", "Địa chỉ"];
-    const dong = list.map((k) => [k.ten, k.nho["SĐT"], k.nho["Email"], k.nho["Địa chỉ"],
-      Object.entries(k.nho).filter(([x]) => !CHINH.includes(x)).map(([x, v]) => `${x}: ${v}`).join("; "),
-      k.kenh, k.ma, k.the.map(tagName).filter(Boolean).join("; "), (config.get().nhanVien || []).find((x) => x.id === k.giao)?.ten || "",
-      new Date(k.luc).toLocaleString("vi-VN")].map(o).join(","));
-    const csv = "\ufeff" + ["Tên,SĐT,Email,Địa chỉ,Thông tin khác,Kênh,Mã trên kênh,Thẻ,Phụ trách,Nhắn lần cuối", ...dong].join("\r\n");
+    const query = foldText(url.searchParams.get("search") || "").trim(), filter = String(url.searchParams.get("tag") || ""), hasPhone = url.searchParams.get("withPhone") === "1";
+    const customers = (await inbox.customers()).filter((k) => (!filter || k.tags.includes(filter)) && (!hasPhone || k.memory["SĐT"])
+      && (!query || foldText([k.name, k.contactId, ...Object.values(k.memory)].join(" ")).includes(query)));
+    if (url.searchParams.get("csv") !== "1") return ctx.json(200, { total: customers.length, customers: customers.slice(0, 500) });
+    const csvCell = (v) => { let s = String(v ?? ""); if (/^[=+\-@]/.test(s)) s = "'" + s; return /[",\n\r;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+    const tagName = (id) => config.get().tags.find((t) => t.id === id)?.name;
+    const MAIN_FIELDS = ["Tên", "SĐT", "Email", "Địa chỉ"];
+    const rows = customers.map((k) => [k.name, k.memory["SĐT"], k.memory["Email"], k.memory["Địa chỉ"],
+      Object.entries(k.memory).filter(([x]) => !MAIN_FIELDS.includes(x)).map(([x, v]) => `${x}: ${v}`).join("; "),
+      k.channel, k.contactId, k.tags.map(tagName).filter(Boolean).join("; "), (config.get().staff || []).find((x) => x.id === k.assignee)?.name || "",
+      new Date(k.updatedAt).toLocaleString("vi-VN")].map(csvCell).join(","));
+    const csv = "\ufeff" + ["Tên,SĐT,Email,Địa chỉ,Thông tin khác,Kênh,Mã trên kênh,Thẻ,Phụ trách,Nhắn lần cuối", ...rows].join("\r\n");
     res.writeHead(200, { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="khach-hang-${new Date().toISOString().slice(0, 10)}.csv"` });
     return res.end(csv);
   });

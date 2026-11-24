@@ -6,13 +6,13 @@ export function registerWebhooksRoutes(router: Router, svc: Pick<AppServices, "c
   const { config, reportError, erp, zaloOA, facebookPage, domainSetup } = svc;
   router.add("*", "/.well-known/kenh-chat", "public", async (ctx) => {
     const { res } = ctx;
-res.writeHead(200, { "Content-Type": "text/plain" }); return res.end(domainSetup.verificationCode);
+    res.writeHead(200, { "Content-Type": "text/plain" }); return res.end(domainSetup.verificationCode);
   });
   router.add("*", "/webhook/facebook", "public", async (ctx) => {
     const { req, res, url } = ctx;
     if (req.method === "GET") {
-      const c = facebookPage.verifyWebhook(url.searchParams);
-      res.writeHead(c ? 200 : 403); return res.end(c || "sai mã xác minh");
+      const challenge = facebookPage.verifyWebhook(url.searchParams);
+      res.writeHead(challenge ? 200 : 403); return res.end(challenge || "sai mã xác minh");
     }
     const body = await ctx.readBody();
     if (!facebookPage.verifySignature(body, req.headers["x-hub-signature-256"])) { res.writeHead(403); return res.end(); }
@@ -22,18 +22,18 @@ res.writeHead(200, { "Content-Type": "text/plain" }); return res.end(domainSetup
   router.add("POST", "/webhook/woocommerce", "public", async (ctx) => {
     const { req, res } = ctx;
     const body = await ctx.readBody();
-    const ky = crypto.createHmac("sha256", config.get().woocommerce.biMat).update(body).digest("base64");
+    const expected = crypto.createHmac("sha256", config.get().woocommerce.secret).update(body).digest("base64");
     const received = String(req.headers["x-wc-webhook-signature"] || "");
     if (!/^\{/.test(body.toString().trim())) { res.writeHead(200); return res.end("ok"); }   // Woo "ping" lúc tạo webhook (form, không ký JSON)
-    if (received.length !== ky.length || !crypto.timingSafeEqual(Buffer.from(received), Buffer.from(ky))) { res.writeHead(403); return res.end("sai chu ky"); }
-    try { const d = await erp.receiveWooOrder(JSON.parse(body.toString())); res.writeHead(200); return res.end(d ? "ok " + d.so : "bo qua"); }
+    if (received.length !== expected.length || !crypto.timingSafeEqual(Buffer.from(received), Buffer.from(expected))) { res.writeHead(403); return res.end("sai chu ky"); }
+    try { const order = await erp.receiveWooOrder(JSON.parse(body.toString())); res.writeHead(200); return res.end(order ? "ok " + order.so : "bo qua"); }
     catch (e) { reportError("woocommerce", e.message); res.writeHead(400); return res.end("loi"); }
   });
   router.add("POST", "/webhook/google-sheet", "public", async (ctx) => {
     try {
-      const { ma, loai: kind, khoa: key, csv } = JSON.parse((await ctx.readBody(2e7)).toString() || "{}");
-      const a = Buffer.from(String(ma || "")), b = Buffer.from(config.get().sheetBiMat);
-      if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return ctx.json(403, { loi: "sai mã" });
+      const { ma: secret, loai: kind, khoa: key, csv } = JSON.parse((await ctx.readBody(2e7)).toString() || "{}");
+      const given = Buffer.from(String(secret || "")), expected = Buffer.from(config.get().sheetSecret);
+      if (given.length !== expected.length || !crypto.timingSafeEqual(given, expected)) return ctx.json(403, { loi: "sai mã" });
       if (!/^[A-Za-z0-9_-]{20,}#\d+$/.test(String(key || ""))) return ctx.json(400, { loi: "thiếu khoá Sheet" });
       return ctx.json(200, { so: await erp.importCsv(String(csv || ""), kind, key) });
     } catch (e) { reportError("google-sheet", e.message); return ctx.json(400, { loi: e.message }); }

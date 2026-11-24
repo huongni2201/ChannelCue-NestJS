@@ -43,7 +43,7 @@ export async function bootstrap() {
   // Máy tính cá nhân: chỉ nghe 127.0.0.1 — trang quản trị không ai ngoài máy này mở được.
   // VPS dùng tên miền riêng: cũng chỉ 127.0.0.1, từ ngoài vào phải qua HTTPS của tên miền.
   // VPS dùng đường hầm: 0.0.0.0 để chủ VPS mở từ xa (có mật khẩu).
-  const wantedHost = () => process.env.HOST || (config.get().tenMien ? "127.0.0.1" : "0.0.0.0");
+  const wantedHost = () => process.env.HOST || (config.get().customDomain ? "127.0.0.1" : "0.0.0.0");
   const HOST = wantedHost();
 
   // Nhật ký nằm trong bảng nhat_ky; trước khi mở DB chỉ in ra console. Nhật ký hỏng không được làm hỏng bot.
@@ -62,18 +62,18 @@ export async function bootstrap() {
   // Dữ liệu công ty chung với bảng quản lý: bot đọc Kho/Tài liệu, tin khách đổ về Hộp chat + CRM.
   const erp = new Erp(db, { knowledgeBase, log: (kind, text) => logEvent({ kenh: "erp", vao: text, loi: kind === "loi" ? text : undefined }) });
   replyEngine.erp = erp;
-  inbox.afterRecord = async (channel, ma, o) => await erp.recordChatMessage(channel, ma, o);
+  inbox.afterRecord = async (channel, contactId, o) => await erp.recordChatMessage(channel, contactId, o);
   // Thư mục Google Drive trên máy: quét 5 phút một lần, tệp mới/sửa vào Tài liệu nội bộ.
   // Google Sheet đã nhập: kéo lại cùng vòng 5 phút, sửa trên Sheet thì app tự theo.
   setInterval(async () => {
-    if (config.get().driveThuMuc) try { await erp.scanFolder(config.get().driveThuMuc); } catch { /* ổ Drive chưa mở */ }
+    if (config.get().driveFolder) try { await erp.scanFolder(config.get().driveFolder); } catch { /* ổ Drive chưa mở */ }
     for (const sh of config.get().sheets || []) erp.importSheet(sh.link, sh.loai).then(() => { sh.loi = ""; }, (e) => { sh.loi = e.message; });
   }, 5 * 60e3).unref();
   // Nhân viên AI nhận việc được giao ở trang Công việc, quét 15 giây một lần.
   const aiStaff = new AiStaff({ erp, getConfig, logEvent, reportError });
   await aiStaff.ensureStaffRecords();
   // Có việc mới/đổi người làm là AI nhận ngay, không chờ vòng quét; vòng 15 giây chỉ để nhặt việc còn sót sau khi khởi động lại.
-  { const ghi = erp.writeMany.bind(erp); erp.writeMany = async (doi, source) => { const result = await ghi(doi, source); if (doi.some((d) => d.kho === "congViec")) setImmediate(() => aiStaff.runRound().catch(e => reportError("ai", e.message))); return result; }; }
+  { const writeMany = erp.writeMany.bind(erp); erp.writeMany = async (changes, source) => { const result = await writeMany(changes, source); if (changes.some((d) => d.kho === "congViec")) setImmediate(() => aiStaff.runRound().catch(e => reportError("ai", e.message))); return result; }; }
   await aiStaff.runRound();
   setInterval(() => aiStaff.runRound().catch(e => reportError("ai", e.message)), 15e3).unref();
   if (process.env.TU_VAN_HANH === "1") await new OpsAdvisor({ erp, reportError }).run();
@@ -84,10 +84,10 @@ export async function bootstrap() {
   // chỉ khoá khi cổng trả 401/403 hai lượt liền, mạng lỗi thì vẫn cho dùng tiếp.
   const LICENSE_STATE = { hong: 0, luc: 0 };
   async function checkLicense() {
-    if (!config.get().khoa) return;
+    if (!config.get().apiKey) return;
     LICENSE_STATE.luc = Date.now();
     try {
-      const r = await fetch("https://revidapi.com/v1/account", { headers: { Authorization: "Bearer " + config.get().khoa }, signal: AbortSignal.timeout(15e3) });
+      const r = await fetch("https://revidapi.com/v1/account", { headers: { Authorization: "Bearer " + config.get().apiKey }, signal: AbortSignal.timeout(15e3) });
       LICENSE_STATE.hong = r.status === 401 || r.status === 403 ? LICENSE_STATE.hong + 1 : r.ok ? 0 : LICENSE_STATE.hong;
     } catch { /* mất mạng: giữ nguyên */ }
   }
@@ -99,7 +99,7 @@ export async function bootstrap() {
   const ZALO_ACCOUNT_IDS = ["zalo", "zalo2", "zalo3"];
   const channels = new ChannelRegistry();
   const channelDeps = { replyEngine: replyEngine, inbox: inbox, getConfig: getConfig, patchConfig: patchConfig, reportError: reportError };
-  const zaloAccounts = Object.fromEntries(ZALO_ACCOUNT_IDS.map((k) => [k, channels.register(new ZaloPersonal({ ...channelDeps, id: k, fileDangNhap: path.join(DATA, k + "-phien.json") }))]));
+  const zaloAccounts = Object.fromEntries(ZALO_ACCOUNT_IDS.map((k) => [k, channels.register(new ZaloPersonal({ ...channelDeps, id: k, sessionFile: path.join(DATA, k + "-phien.json") }))]));
   const zaloPersonal = zaloAccounts.zalo;
   const zaloOA = channels.register(new ZaloOA(channelDeps));
   const recentSends = new Map();   // "khoa\nchu" → lúc gửi tay, chặn gửi trùng
@@ -109,7 +109,7 @@ export async function bootstrap() {
   replyEngine.sendVia = async (channel, contactId, text, kind) => channels.require(channel).send(contactId, text, kind);
   scheduleOwnerReport({ erp, getConfig, sendVia: replyEngine.sendVia, reportError, remindedStore: openReminded(db) });
   // Kênh đăng qua trình duyệt (FB cá nhân, TikTok, YouTube): ghi trạng thái đăng nhập vào cấu hình khi cookie đổi.
-  const browserPool = createBrowserPool({ thuMuc: path.join(DATA, "trinh-duyet"), reportError, khiDoi: (id, dn) => {
+  const browserPool = createBrowserPool({ folder: path.join(DATA, "trinh-duyet"), reportError, onLoginChange: (id, dn) => {
     const d = getConfig().dangBai || {};
     patchConfig({ dangBai: { ...d, trinhDuyet: (d.trinhDuyet || []).map((t) => t.id === id ? { ...t, dn } : t) } });
   } });
@@ -119,11 +119,11 @@ export async function bootstrap() {
   // Từ khoá so không dấu, không phân biệt hoa thường: "si" khớp "sỉ", "SỈ".
   inbox.autoTags = (text) => {
     const c = " " + foldText(text).replace(/[^a-z0-9]+/g, " ") + " ";
-    return (config.get().the || []).filter((t) => (t.tu || "").split(",").map((x) => foldText(x).replace(/[^a-z0-9]+/g, " ").trim()).filter(Boolean)
+    return (config.get().tags || []).filter((t) => (t.keywords || "").split(",").map((x) => foldText(x).replace(/[^a-z0-9]+/g, " ").trim()).filter(Boolean)
       .some((x) => c.includes(" " + x + " "))).map((t) => t.id);
   };
   inbox.pickAssignee = (tai) => {
-    const list = config.get().chiaTuDong ? (config.get().nhanVien || []) : [];
+    const list = config.get().autoAssign ? (config.get().staff || []) : [];
     return list.length ? list.reduce((a, b) => ((tai[b.id] || 0) < (tai[a.id] || 0) ? b : a)).id : null;
   };
   channels.startAll();
@@ -137,7 +137,7 @@ export async function bootstrap() {
   // Địa chỉ nhân viên mở được trang Hộp thư: mạng nội bộ (khi bot nghe 0.0.0.0) và tên miền riêng.
   function staffUrls() {
     const list = [];
-    if (config.get().tenMien && ADMIN_OVER_HTTPS) list.push(`https://${config.get().tenMien}`);
+    if (config.get().customDomain && ADMIN_OVER_HTTPS) list.push(`https://${config.get().customDomain}`);
     if (HOST === "0.0.0.0") for (const ip of Object.values(os.networkInterfaces()).flat())
       if (ip && ip.family === "IPv4" && !ip.internal) list.push(`http://${ip.address}:${PORT}`);
     return list;
@@ -147,8 +147,8 @@ export async function bootstrap() {
   function listPostChannels() {
     const c = getConfig(), pr = c.dangBai?.prompt || {};
     return [
-      ...(c.facebook?.trang || []).map((t) => ({ ma: "fb:" + t.id, ten: t.ten || "Fanpage " + t.id, loai: "facebook" })),
-      ...(c.facebook?.trang || []).filter((t) => t.ig).map((t) => ({ ma: "ig:" + t.ig, ten: "@" + (t.igTen || t.ig), loai: "instagram" })),
+      ...(c.facebook?.pages || []).map((t) => ({ ma: "fb:" + t.id, ten: t.name || "Fanpage " + t.id, loai: "facebook" })),
+      ...(c.facebook?.pages || []).filter((t) => t.ig).map((t) => ({ ma: "ig:" + t.ig, ten: "@" + (t.igTen || t.ig), loai: "instagram" })),
       ...(c.dangBai?.threads || []).map((t) => ({ ma: "th:" + t.id, ten: "@" + t.ten, loai: "threads", het: t.het })),
       ...(c.dangBai?.telegram || []).map((t) => ({ ma: "tg:" + t.id, ten: t.ten, loai: "telegram" })),
       ...(c.dangBai?.wordpress || []).map((t) => ({ ma: "wp:" + t.id, ten: t.ten, loai: "wordpress" })),
@@ -158,16 +158,16 @@ export async function bootstrap() {
   // Xác thực domain của Zalo: Zalo không nhận webhook ở domain chưa xác thực. Khách dán
   // thẻ meta (hoặc chỉ mã) / tệp HTML Zalo đưa; ta trả lại đúng chỗ Zalo sẽ đọc.
   function zaloVerifyMeta() {
-    const s = String(config.get().zaloOA?.xacThucNoiDung || "").trim();
+    const s = String(config.get().zaloOA?.verifyContent || "").trim();
     if (/^[A-Za-z0-9_-]{8,200}$/.test(s)) return `<meta name="zalo-platform-site-verification" content="${s}" />`;
     const m = /<meta\s+[^<>]*zalo-platform-site-verification[^<>]*>/i.exec(s);
     const ma = m && /content\s*=\s*["']([A-Za-z0-9_-]{8,200})["']/i.exec(m[0]);
     return ma ? `<meta name="zalo-platform-site-verification" content="${ma[1]}" />` : "";
   }
   function zaloVerifyFile(p) {
-    const name = String(config.get().zaloOA?.xacThucTen || "").trim().replace(/^\/+/, "");
+    const name = String(config.get().zaloOA?.verifyFileName || "").trim().replace(/^\/+/, "");
     if (!name || !/^[A-Za-z0-9_.-]{1,100}\.html?$/.test(name) || p !== "/" + name) return null;
-    const s = String(config.get().zaloOA?.xacThucNoiDung || "").trim();
+    const s = String(config.get().zaloOA?.verifyContent || "").trim();
     return s.includes("<") ? s : `<!doctype html><html><head>${zaloVerifyMeta()}</head><body></body></html>`;
   }
 
@@ -184,7 +184,7 @@ export async function bootstrap() {
 
 
   // Đường HTTPS cho webhook: tên miền riêng (CustomDomainSetup) hoặc đường hầm Cloudflare miễn phí (tunnel/).
-  const tunnel = createTunnelState(config.get().tenMien);
+  const tunnel = createTunnelState(config.get().customDomain);
   process.on("exit", () => tunnel.proc?.kill());
   if (!process.env.REVID_GOP) for (const s of ["SIGINT", "SIGTERM"]) process.on(s, () => process.exit(0));
   startQuickTunnel({ state: tunnel, config, dataDir: DATA, appDir: APP_DIR, port: PORT });

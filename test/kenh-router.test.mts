@@ -88,7 +88,7 @@ test('SessionStore: cookie và X-Phien, nhân viên bị xoá thì phiên hết 
     const store = new SessionStore(file);
     const owner = store.create({ vai: 'chu' });
     const staff = store.create({ vai: 'nv', id: 'n1' });
-    const lookup = (id: string) => (id === 'n1' ? { id: 'n1', ten: 'A', boPhan: 'ban-hang' } : undefined);
+    const lookup = (id: string) => (id === 'n1' ? { id: 'n1', name: 'A', department: 'ban-hang' } : undefined);
     assert.deepEqual(store.resolve({ headers: { cookie: `phien=${owner}` } } as never, lookup), { vai: 'chu' });
     assert.deepEqual(store.resolve({ headers: { 'x-phien': staff } } as never, lookup), { vai: 'nv', id: 'n1', ten: 'A', boPhan: 'ban-hang' });
     assert.equal(store.resolve({ headers: {} } as never, lookup), null);

@@ -3,8 +3,8 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import pg from "pg";
 
 export function insertChunks(db, chunks) {
-  return db.exec(`INSERT INTO doan(ten, chu, chi_muc)
-    SELECT ten,chu,to_tsvector('simple',normalized) FROM json_to_recordset($1) AS r(ten text,chu text,normalized text)`,
+  return db.exec(`INSERT INTO document_chunks(document_name, content, search_vector)
+    SELECT document_name,content,to_tsvector('simple',normalized) FROM json_to_recordset($1) AS r(document_name text,content text,normalized text)`,
     [JSON.stringify(chunks)]);
 }
 
@@ -42,7 +42,7 @@ export async function openDatabase() {
     }
   };
   try {
-    if (!(await db.get("SELECT to_regclass('cuoc') AS r")).r) {
+    if (!(await db.get("SELECT to_regclass('conversations') AS r")).r) {
       throw new Error("Chưa chạy migration. Khởi động bằng npm start ở thư mục gốc ChannelCue.");
     }
     return db;

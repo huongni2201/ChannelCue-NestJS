@@ -1,4 +1,4 @@
-import { execFile } from "node:child_process";
+import { execFile, type ExecFileException } from "node:child_process";
 import crypto from "node:crypto";
 import dns from "node:dns/promises";
 import fs from "node:fs";
@@ -16,7 +16,7 @@ export function normalizeDomain(input: unknown): string | null {
 function runCommand(cmd: string, args: string[], timeoutMs: number): Promise<{ code: number; output: string }> {
   return new Promise((ok) => {
     execFile(cmd, args, { timeout: timeoutMs, maxBuffer: 1e6, env: { ...process.env, DEBIAN_FRONTEND: "noninteractive" } },
-      (err: any, out, errOut) => ok({ code: err ? (err.code ?? 1) : 0, output: String(out) + String(errOut) }));
+      (err: ExecFileException | null, out, errOut) => ok({ code: err ? ((err.code as number | undefined) ?? 1) : 0, output: String(out) + String(errOut) }));
   });
 }
 
@@ -44,11 +44,11 @@ export interface CustomDomainDeps {
   wantedHost: () => string;
 }
 
-/** Ô "Dùng tên miền riêng" trên trang quản trị. Các khóa của `job` được giao diện đọc nên giữ tiếng Việt. */
+/** Ô "Dùng tên miền riêng" trên trang quản trị. `job` được trả thẳng cho giao diện. */
 export class CustomDomainSetup {
   /** Trang quản trị gọi https://<tên miền>/.well-known/kenh-chat; đúng mã này thì tên miền đã trỏ tới chính bot này. */
   readonly verificationCode = crypto.randomBytes(16).toString("hex");
-  readonly job: { dangChay: boolean; ten: string; ok: boolean | null; bao: string; nhatKy: string } = { dangChay: false, ten: "", ok: null, bao: "", nhatKy: "" };
+  readonly job: { running: boolean; domain: string; ok: boolean | null; message: string; log: string } = { running: false, domain: "", ok: null, message: "", log: "" };
   private readonly installScript: string;
 
   constructor(private readonly deps: CustomDomainDeps) {
@@ -67,7 +67,7 @@ export class CustomDomainSetup {
 
   private apply(domain: string): void {
     const { config, state, dataDir, appDir, port, currentHost, wantedHost } = this.deps;
-    config.patch({ tenMien: domain });
+    config.patch({ customDomain: domain });
     if (domain) { state.origin = "https://" + domain; stopQuickTunnel(state); }
     else { state.origin = ""; startQuickTunnel({ state, config: config as ConfigStore, dataDir, appDir, port }); }
     // Có/bỏ tên miền thì đổi chỗ nghe (127.0.0.1 ↔ 0.0.0.0): dưới systemd thoát để nó chạy lại
@@ -77,9 +77,9 @@ export class CustomDomainSetup {
 
   async run(domain: string): Promise<void> {
     const { port } = this.deps;
-    Object.assign(this.job, { dangChay: true, ten: domain, ok: null, bao: "", nhatKy: "" });
-    const log = (s: string) => { this.job.nhatKy += s.endsWith("\n") ? s : s + "\n"; };
-    const finish = (ok: boolean, message: string) => { Object.assign(this.job, { dangChay: false, ok, bao: message }); if (!ok) console.error("[ten-mien] " + message.split("\n")[0]); };
+    Object.assign(this.job, { running: true, domain: domain, ok: null, message: "", log: "" });
+    const log = (s: string) => { this.job.log += s.endsWith("\n") ? s : s + "\n"; };
+    const finish = (ok: boolean, message: string) => { Object.assign(this.job, { running: false, ok, message: message }); if (!ok) console.error("[ten-mien] " + message.split("\n")[0]); };
     try {
       if (!domain) {
         this.apply("");
@@ -111,8 +111,8 @@ export class CustomDomainSetup {
       if (!ok) return finish(false, `https://${domain}/.well-known/kenh-chat chưa tới được bot này.\n\n` + manualInstructions(domain, port));
       this.apply(domain);
       finish(true, `Đã dùng https://${domain}. Dán lại địa chỉ webhook mới vào Zalo OA / Facebook (xác thực domain lại với tên miền này).`);
-    } catch (e: any) {
-      finish(false, String(e?.message || e));
+    } catch (e) {
+      finish(false, String((e as Error)?.message || e));
     }
   }
 }

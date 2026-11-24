@@ -1,46 +1,57 @@
-export interface TheKhach { id: string; ten: string; mau: string; tu?: string }
-export interface CauMau { tat: string; chu: string }
-export interface NhanVien { id: string; ten: string }
-export interface Toi { vai: "chu" | "nv"; ten?: string; id?: string }
-export interface TrangFb { id: string; ten: string; token: string }
+// Shapes of the JSON the Kênh Chat server sends and receives.
+// Type names are English; FIELD NAMES still mirror the backend JSON (Vietnamese) — see apps/kenh-chat/GLOSSARY.md.
 
-export interface CauHinh {
-  bat: boolean; khoa: string; model: string; vaiTro: string; toiDaRa: number; modelDuPhong?: string; hanGiay?: number;
-  gio: string; ngoaiGio: string; khiLoi: string; chuyenChu?: boolean; cauCho?: string; maChu: string;
-  baoChu?: { kenh?: string; ten?: string };
-  hoiNhanh?: { khi: string; tra: string }[]; boQua?: unknown[];
-  chiaTuDong?: boolean; botImKhiGiao?: boolean;
-  zalo: { traLoiNhom: boolean; tenGoi: string };
-  zaloOA: { appId?: string; secretKey?: string; oaSecretKey?: string; refreshToken?: string; xacThucNoiDung?: string; xacThucTen?: string };
-  facebook: { appSecret?: string; maXacMinh: string; trang?: TrangFb[] };
-  telegram: { token: string; traLoiNhom: boolean; tenGoi: string };
-  web?: { ten?: string; mau?: string; chao?: string };
-  woocommerce?: { biMat?: string };
+export interface CustomerTag { id: string; name: string; color: string; keywords?: string /* auto-tag keywords */ }
+export interface CannedReply { shortcut: string; text: string }
+export interface Staff { id: string; name: string }
+/** Who is logged in. `vai` is the session shape shared with the company dashboard: "chu" = shop owner, "nv" = staff member. */
+export interface Viewer { vai: "chu" | "nv"; ten?: string; id?: string }
+export interface FacebookPage { id: string; name: string; token: string }
+
+export interface BotConfig {
+  enabled: boolean; apiKey: string; model: string; persona: string; maxOutputTokens: number;
+  fallbackModel?: string; timeoutSeconds?: number; activeHours: string; afterHoursReply: string; onErrorReply: string;
+  askOwnerWhenUnsure?: boolean; waitingReply?: string; ownerCode: string /* owner pairing code */;
+  ownerChannel?: { channel?: string; name?: string };
+  quickReplies?: { when: string; reply: string }[]; ignoreList?: unknown[];
+  autoAssign?: boolean; botSilentWhenAssigned?: boolean;
+  zalo: { replyInGroups: boolean; mentionName: string };
+  zaloOA: { appId?: string; secretKey?: string; oaSecretKey?: string; refreshToken?: string; verifyContent?: string; verifyFileName?: string };
+  facebook: { appSecret?: string; verifyToken: string; pages?: FacebookPage[] };
+  telegram: { token: string; replyInGroups: boolean; mentionName: string };
+  web?: { name?: string; color?: string; greeting?: string };
+  woocommerce?: { secret?: string };
 }
 
-export interface TenMien { ten?: string; tuDat?: boolean; cong?: number; dangChay?: boolean }
+export interface CustomDomain { name?: string; canAutoInstall?: boolean; port?: number; running?: boolean }
+export interface DomainCheck { ok?: boolean; domain?: string; message?: string; log?: string; running?: boolean }
 
-export interface TrangThai {
-  nhanVien?: NhanVien[]; the?: TheKhach[]; mau?: CauMau[]; toi?: Toi; chuaDoc: number;
-  cauHinh: CauHinh & { nhanVien?: NhanVien[]; the?: TheKhach[]; mau?: CauMau[] };
-  webhook: { goc?: string; loi?: string; zaloOA: string; facebook: string; woocommerce: string };
-  loiOA?: string; loiGoi?: string;
-  kenh: Record<string, string>;
-  qr?: string; qrTk?: Record<string, string>;
-  taiLieu: { ten: string; doan: number; kyTu: number }[];
-  diaChiNhanVien?: string[];
-  tenMien?: TenMien;
+export interface AppStatus {
+  staff?: Staff[]; tags?: CustomerTag[]; templates?: CannedReply[]; viewer?: Viewer; unreadTotal: number;
+  config: BotConfig & { staff?: Staff[]; tags?: CustomerTag[]; templates?: CannedReply[] };
+  webhook: { origin?: string; error?: string; zaloOA: string; facebook: string; woocommerce: string };
+  oaError?: string; apiError?: string;
+  channels: Record<string, string> /* channel key -> status text */;
+  qr?: string; qrByAccount?: Record<string, string>;
+  documents: { name: string; chunks: number; chars: number }[];
+  staffUrls?: string[];
+  customDomain?: CustomDomain;
 }
 
-export interface Cuoc {
-  khoa: string; kenh: string; ma: string; ten?: string; loai?: string | null; chua_doc: number; tin_cuoi: string; luc: number;
-  tiep_quan_den: number; giao?: string | null; the: string[] | string; xong?: number | boolean; vai_cuoi?: string; tiepQuan?: boolean;
+export interface Conversation {
+  key: string /* "channel:id" */; channel: string; contact_id: string; name?: string; kind?: string | null; unread_count: number; last_message: string; updated_at: number;
+  human_takeover_until: number /* bot silent until (ms) */; assignee?: string | null /* staff id */; tags: string[] | string /* tag ids; JSON string when read raw from the DB */;
+  resolved?: number | boolean; last_role?: string /* role of the last message */; humanActive?: boolean /* a person took over */;
 }
-export interface Tin { vai: "khach" | "bot" | "nhan_vien" | "loi" | "ghi_chu"; chu: string; luc: number; nguon?: string }
-export interface HocMuc { id: string; hoi: string; tra: string }
-export interface KhachDong { khoa: string; kenh: string; ten?: string; nho: Record<string, string>; the: string[]; luc: number; coChat: boolean }
-export interface ThongKe {
-  nguoi: { ten: string; tin: number; cuoc: number; traLoiTb: number | null }[];
-  theoNv: Record<string, { xong: number; cuoc: number }>;
-  the: Record<string, number>; chuaTraLoi: number;
+export interface Message { id?: number; role: "khach" | "bot" | "nhan_vien" | "loi" | "ghi_chu"; text: string; sent_at: number; tokens?: number | null; source?: string | null }
+export interface ConversationDetail { conversation?: Conversation; messages: Message[]; memory?: Record<string, string> }
+export interface LearnedEntry { id: string; question: string; answer: string }
+export interface LearningQueues { cho: LearnedEntry[]; thieu: LearnedEntry[]; duyet: LearnedEntry[] }
+export interface CustomerRow { key: string; channel: string; name?: string; memory: Record<string, string>; tags: string[]; updatedAt: number; hasConversation: boolean }
+export interface CustomerList { total: number; customers: CustomerRow[] }
+export interface StaffStats {
+  people: { name: string; messages: number; conversations: number; avgReplySeconds: number | null }[];
+  byStaff: Record<string, { conversations: number; resolved: number }>;
+  tagCounts: Record<string, number>; unanswered: number;
 }
+export interface StaffCredential { name: string; password: string }

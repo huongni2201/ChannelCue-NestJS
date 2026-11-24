@@ -5,10 +5,10 @@ export function registerChannelsRoutes(router: Router, svc: Pick<AppServices, "z
   const { zaloAccounts, zaloPersonal } = svc;
   router.add("POST", "/api/zalo/qr", "owner-only", async (ctx) => {
     const { url } = ctx;
-await (zaloAccounts[url.searchParams.get("tk")] || zaloPersonal).scanQr(); return ctx.json(200, {});
+    await (zaloAccounts[url.searchParams.get("account")] || zaloPersonal).scanQr(); return ctx.json(200, {});
   });
-  router.add("POST", "/api/zalo/ngat", "owner-only", async (ctx) => {
+  router.add("POST", "/api/zalo/disconnect", "owner-only", async (ctx) => {
     const { url } = ctx;
-(zaloAccounts[url.searchParams.get("tk")] || zaloPersonal).stop(); return ctx.json(200, {});
+    (zaloAccounts[url.searchParams.get("account")] || zaloPersonal).stop(); return ctx.json(200, {});
   });
 }

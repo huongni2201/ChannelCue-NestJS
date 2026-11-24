@@ -88,7 +88,7 @@ async function readJson(req, limit = 64 * 1024 * 1024) {
 /* ------------------------------- API routes ------------------------------ */
 
 export async function dashboardHealth() {
-  const apps = await gop.trangThai();
+  const apps = await gop.status();
   const ok = Object.values(apps).every((app) => app.ok);
   return { ok, name: "ChannelCue", at: nowIso(), pid: process.pid, tasks: await boot.status(), queue: await tasks.queueCounts(), apps };
 }
@@ -911,17 +911,64 @@ function serveStatic(req, res, pathname) {
 }
 
 export function denyForwardedRequest(req, res) {
-  const quaHam = !!(req.headers["cf-connecting-ip"] || req.headers["x-real-ip"] || req.headers["x-forwarded-for"]);
-  if (quaHam && !/^\/(kenh-chat\/|webhook\/|\.well-known\/kenh-chat|bang\/|bang$|web-widget\.js|zalo_verifier)/.test(req.url)) {
+  const viaTunnel = !!(req.headers["cf-connecting-ip"] || req.headers["x-real-ip"] || req.headers["x-forwarded-for"]);
+  if (viaTunnel && !/^\/(kenh-chat\/|webhook\/|\.well-known\/kenh-chat|bang\/|bang$|web-widget\.js|zalo_verifier)/.test(req.url)) {
     res.writeHead(403, { "Content-Type": "text/plain; charset=utf-8" }); res.end("Chỉ mở trên máy này."); return true;
   }
   return false;
 }
 
+function sendFile(res, file, contentType) {
+  res.writeHead(200, { "content-type": contentType });
+  return fs.createReadStream(file).pipe(res);
+}
+
+// File sinh ra lúc chạy: ảnh chụp màn hình, file lab, media. Trả true nếu pathname thuộc nhóm này.
+function serveGeneratedFile(res, pathname) {
+  const shot = pathname.match(/^\/shots\/([\w.-]+\.png)$/);
+  if (shot) {
+    const full = path.join(ROOT, "data", "shots", shot[1]);
+    if (!fs.existsSync(full)) send(res, 404, "not found"); else sendFile(res, full, "image/png");
+    return true;
+  }
+  const labFile = pathname.match(/^\/lab\/(lv_[\w-]+)\/(.+)$/);
+  if (labFile) {
+    const f = lab.labFile(labFile[1], labFile[2]);
+    if (!f) send(res, 404, "not found"); else sendFile(res, f.full, f.type);
+    return true;
+  }
+  const media = pathname.match(/^\/media\/([\w.-]+\.(png|jpg|jpeg|webp|mp4))$/);
+  if (media) {
+    const full = path.join(MEDIA_DIR, media[1]);
+    if (!fs.existsSync(full)) send(res, 404, "not found");
+    else sendFile(res, full, media[2] === "mp4" ? "video/mp4" : `image/${media[2] === "jpg" ? "jpeg" : media[2]}`);
+    return true;
+  }
+  return false;
+}
+
+// Chạy handler của route, rồi gửi kết quả: { status, body, headers } hoặc giá trị bất kỳ (200).
+function runRoute(route, match, req, res, pathname, url) {
+  Promise.resolve()
+    .then(() => route.handler(req, match.slice(1), url))
+    .then(async (result) => {
+      if (req.method !== "GET") await flushDb();
+      if (result && typeof result === "object" && "status" in result && "body" in result) {
+        send(res, result.status, result.body, result.headers || {});
+      } else {
+        send(res, 200, result ?? { ok: true });
+      }
+    })
+    .catch((err) => {
+      log("error", `${req.method} ${pathname}: ${err.message}`);
+      send(res, err.status || 400, { error: err.message });
+    });
+}
+
 export function handleRequest(req, res) {
   // Đường hầm Cloudflare của Kênh Chat trỏ vào cổng này: từ Internet chỉ cho webhook/bảng công khai của Kênh Chat.
   if (/^\/(kenh-chat|dung-video|webhook\/|\.well-known\/kenh-chat|bang\/|bang$|web-widget\.js|zalo_verifier)/.test(req.url)) {
-    gop.chuyen(req, res).catch((e) => { if (!res.headersSent) res.writeHead(500); res.end(String(e.message)); });
+    gop.forward(req, res).catch((e) => { if (!res.headersSent) res.writeHead(500); res.end(String(e.message)); });
     return;
   }
   const url = new URL(req.url, "http://127.0.0.1");
@@ -932,46 +979,12 @@ export function handleRequest(req, res) {
   }
 
   const pathname = url.pathname;
-  const shot = pathname.match(/^\/shots\/([\w.-]+\.png)$/);
-  if (shot) {
-    const full = path.join(ROOT, "data", "shots", shot[1]);
-    if (!fs.existsSync(full)) return send(res, 404, "not found");
-    res.writeHead(200, { "content-type": "image/png" });
-    return fs.createReadStream(full).pipe(res);
-  }
-  const labf = pathname.match(/^\/lab\/(lv_[\w-]+)\/(.+)$/);
-  if (labf) {
-    const f = lab.labFile(labf[1], labf[2]);
-    if (!f) return send(res, 404, "not found");
-    res.writeHead(200, { "content-type": f.type });
-    return fs.createReadStream(f.full).pipe(res);
-  }
-  const media = pathname.match(/^\/media\/([\w.-]+\.(png|jpg|jpeg|webp|mp4))$/);
-  if (media) {
-    const full = path.join(MEDIA_DIR, media[1]);
-    if (!fs.existsSync(full)) return send(res, 404, "not found");
-    res.writeHead(200, { "content-type": media[2] === "mp4" ? "video/mp4" : `image/${media[2] === "jpg" ? "jpeg" : media[2]}` });
-    return fs.createReadStream(full).pipe(res);
-  }
+  if (serveGeneratedFile(res, pathname)) return;
   for (const r of routes) {
     if (r.method !== req.method) continue;
-    const m = pathname.match(r.pattern);
-    if (!m) continue;
-    Promise.resolve()
-      .then(() => r.handler(req, m.slice(1), url))
-      .then(async (result) => {
-        if (req.method !== "GET") await flushDb();
-        if (result && typeof result === "object" && "status" in result && "body" in result) {
-          send(res, result.status, result.body, result.headers || {});
-        } else {
-          send(res, 200, result ?? { ok: true });
-        }
-      })
-      .catch((err) => {
-        log("error", `${req.method} ${pathname}: ${err.message}`);
-        send(res, err.status || 400, { error: err.message });
-      });
-    return;
+    const match = pathname.match(r.pattern);
+    if (!match) continue;
+    return runRoute(r, match, req, res, pathname, url);
   }
 
   if (pathname.startsWith("/api/")) return send(res, 404, { error: `no route: ${req.method} ${pathname}` });

@@ -7,7 +7,7 @@ import { runMigrations } from '../dist/src/migrate.js';
 import { withTestDb } from './helpers/db.mts';
 
 const sql = (name: string) => readFileSync(path.resolve(import.meta.dirname, '../migrations', name), 'utf8');
-const TABLES = ['tai_lieu', 'doan', 'cuoc', 'tin', 'nho_khach', 'hoc', 'erp', 'erp_dem', 'nhat_ky', 've', 'da_nhac'];
+const TABLES = ['documents', 'document_chunks', 'conversations', 'messages', 'customer_memory', 'learned_answers', 'erp', 'erp_dem', 'journal', 'tickets', 'reminded'];
 
 test('máy mới: tạo đủ 11 bảng và chạy lại không lỗi', withTestDb(async () => {
   for (const t of TABLES) assert.ok((await query('SELECT to_regclass($1) AS r', [t])).rows[0].r, `thiếu bảng ${t}`);
@@ -35,3 +35,21 @@ test('chuyển dữ liệu từ schema kenh_chat cũ sang schema hiện hành', 
   });
   if (!ran) t.skip('schema kenh_chat đã tồn tại trong DB test, không đụng vào');
 }, { migrate: false }));
+
+test('migration 003 đổi tên bảng và cột nhưng giữ nguyên dữ liệu hàng', withTestDb(async () => {
+  // Máy cũ đã có dữ liệu ở bảng tên tiếng Việt: đưa DB về trạng thái sau 002, thêm hàng, rồi chạy 003.
+  await query('DROP TABLE IF EXISTS reminded, journal, tickets, learned_answers, customer_memory, messages, conversations, document_chunks, documents CASCADE');
+  await query('DROP SEQUENCE IF EXISTS ticket_no_seq');
+  await query('DELETE FROM schema_migrations WHERE version = 3');
+  await tx(async (c) => { await c.query(sql('002-kenh-chat.sql')); });
+  await query("INSERT INTO cuoc(khoa, kenh, ma, ten, luc, giao) VALUES ('zalo:1', 'zalo', '1', 'An', 5, 'nv1')");
+  await query("INSERT INTO tin(khoa, vai, chu, luc) VALUES ('zalo:1', 'khach', 'chào', 6)");
+  await query("INSERT INTO ve(so, khoa, hoi, luc) VALUES (nextval('ve_so_seq'), 'zalo:1', 'hỏi', 7)");
+  assert.deepEqual(await runMigrations(), ['003-english-names.sql']);
+  const conv = (await query('SELECT key, channel, name, assignee, updated_at FROM conversations')).rows;
+  assert.deepEqual(conv, [{ key: 'zalo:1', channel: 'zalo', name: 'An', assignee: 'nv1', updated_at: '5' }]);
+  assert.deepEqual((await query('SELECT conversation_key, role, text FROM messages')).rows, [{ conversation_key: 'zalo:1', role: 'khach', text: 'chào' }]);
+  assert.deepEqual((await query('SELECT ticket_no, resolved FROM tickets')).rows, [{ ticket_no: '1001', resolved: false }]);
+  assert.equal((await query("SELECT nextval('ticket_no_seq') AS n")).rows[0].n, '1002');
+  for (const old of ['cuoc', 'tin', 'tai_lieu', 'doan', 'hoc', 've', 'nho_khach', 'nhat_ky', 'da_nhac']) assert.equal((await query('SELECT to_regclass($1) AS r', [old])).rows[0].r, null, `bảng cũ ${old} còn tồn tại`);
+}));
