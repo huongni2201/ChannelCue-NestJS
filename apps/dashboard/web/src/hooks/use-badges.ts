@@ -1,12 +1,9 @@
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { useApp } from "@/app-context";
+import { REFRESH_EVENT } from "@/lib/badge-events";
 
 const POLL_MS = 30_000;
-const REFRESH_EVENT = "cc:refresh-badges";
-
-/** Ask the sidebar to re-read its badge counts now (instead of waiting for the next poll). */
-export const refreshBadges = () => window.dispatchEvent(new Event(REFRESH_EVENT));
 
 /** Badge numbers by page key, from the same sources the old sidebar used. `pending` = drafts awaiting approval. */
 export function useBadges(pending: number): Record<string, number> {
@@ -34,7 +31,7 @@ export function useBadges(pending: number): Record<string, number> {
     };
     void tick();
     const timer = setInterval(tick, POLL_MS);
-    window.addEventListener(REFRESH_EVENT, tick); // pages call refreshBadges() after they change a count
+    window.addEventListener(REFRESH_EVENT, tick); // pages call refreshBadges() (lib/badge-events) after they change a count
     return () => { alive = false; clearInterval(timer); window.removeEventListener(REFRESH_EVENT, tick); };
   }, []);
 

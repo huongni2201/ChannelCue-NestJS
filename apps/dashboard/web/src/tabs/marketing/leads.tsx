@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/input";
 import { toast } from "@/components/ui/toast";
-import { refreshBadges } from "@/hooks/use-badges";
+import { refreshBadges } from "@/lib/badge-events";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { act, Empty, LoadError, Seg, Stats, TopLine, fmt, shotUrl, usePolled } from "./shared";

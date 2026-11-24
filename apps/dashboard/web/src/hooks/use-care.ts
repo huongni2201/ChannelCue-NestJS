@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/api";
+import { REFRESH_EVENT } from "@/lib/badge-events";
 import type { CareMode } from "@/lib/types";
 
 const POLL_MS = 30_000;
@@ -15,7 +16,12 @@ export function useCare() {
       setModeState(r.mode); setPending(r.pending);
     } catch { /* keep last values */ }
   }, []);
-  useEffect(() => { void refresh(); const t = setInterval(refresh, POLL_MS); return () => clearInterval(t); }, [refresh]);
+  useEffect(() => {
+    void refresh();
+    const t = setInterval(refresh, POLL_MS);
+    window.addEventListener(REFRESH_EVENT, refresh);
+    return () => { clearInterval(t); window.removeEventListener(REFRESH_EVENT, refresh); };
+  }, [refresh]);
 
   /** Returns the server's label for the new mode; throws on API error. */
   const setMode = useCallback(async (next: CareMode) => {
