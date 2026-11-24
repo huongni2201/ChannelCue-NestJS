@@ -20,9 +20,12 @@ export async function stableText(
   throw new Error("AI không trả lời kịp (quá 2 phút)");
 }
 
-/** Ném RateLimitError nếu trang đang hiện thông báo giới hạn/chặn, Error nếu chưa đăng nhập. */
+/** Banner/hộp thoại báo lỗi của trang; KHÔNG đọc thân trang vì ở đó có chính bài đăng và phản hồi của AI. */
+const NOTICES = '[role="alert"], [role="dialog"], [data-testid*="error" i], [data-testid*="rate" i]';
+
+/** Ném RateLimitError nếu tiêu đề hoặc banner báo giới hạn/chặn, Error nếu chưa đăng nhập. */
 export async function assertUsable(page: Page, { blocked, loggedOut, name }: { blocked: RegExp; loggedOut: RegExp; name: string }): Promise<void> {
   if (loggedOut.test(page.url())) throw new Error(`chưa đăng nhập ${name} (cookie hết hạn)`);
-  const text = await page.locator("body").innerText({ timeout: 3000 }).catch(() => "");
-  if (blocked.test(`${await page.title().catch(() => "")}\n${text.slice(0, 4000)}`)) throw new RateLimitError(`${name} đang chặn hoặc giới hạn tốc độ`);
+  const notices = await page.locator(NOTICES).allInnerTexts().catch(() => [] as string[]);
+  if (blocked.test([await page.title().catch(() => ""), ...notices].join(" | "))) throw new RateLimitError(`${name} đang chặn hoặc giới hạn tốc độ`);
 }

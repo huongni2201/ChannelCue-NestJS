@@ -1,5 +1,5 @@
 import type { Page } from "playwright-core";
-import { buildPrompt, keepsFacts } from "./prompt.js";
+import { buildPrompt, keepsFacts, rewriteProblem } from "./prompt.js";
 import { RateLimitError, type RewriteJob, type RewriteOutcome, type WebChatDriver, type WebChatSession } from "./types.js";
 
 export interface RewriteOptions {
@@ -49,8 +49,9 @@ export async function rewriteMany(jobs: RewriteJob[], opts: RewriteOptions): Pro
         await opts.driver.newChat(page);
         await opts.driver.send(page, buildPrompt(job.text));
         const reply = (await opts.driver.readReply(page)).trim();
-        if (!reply) await fail(job, "AI trả về rỗng");
-        else if (!keepsFacts(job.text, reply)) await fail(job, "bản viết lại làm mất link hoặc số/giá");
+        const problem = rewriteProblem(job.text, reply);
+        if (problem) await fail(job, problem);
+        else if (!keepsFacts(job.text, reply)) await fail(job, "bản viết lại làm mất link, số điện thoại hoặc giá");
         else await emit({ key: job.key, ok: true, text: reply });
       } catch (e) {
         if (e instanceof RateLimitError) blocked = message(e) || "giới hạn tốc độ / bị chặn";

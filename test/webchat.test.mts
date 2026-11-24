@@ -175,3 +175,38 @@ test('rotation-text: nền màu dùng bản gốc khi bản viết lại quá 13
   assert.equal(postText(ok('x'.repeat(130)), 'gốc', 'background').length, 130);
   assert.equal(postText(ok('x'.repeat(500)), 'gốc', 'photo').length, 500);
 });
+
+const { rewriteProblem } = await import('../dist/src/ai/webchat/prompt.js');
+const { assertUsable } = await import('../dist/src/ai/webchat/common.js');
+
+test('keepsFacts: giá dạng 500k / 2tr5 / 1,500,000 phải còn; "5 khách" không phải giá', () => {
+  assert.equal(keepsFacts('Tour chỉ 500k mỗi người', 'Chỉ 300k thôi nhé'), false);
+  assert.equal(keepsFacts('Tour chỉ 500k mỗi người', 'Mỗi người chỉ 500k'), true);
+  assert.equal(keepsFacts('Giá 2tr5 trọn gói', 'Trọn gói 2tr5'), true);
+  assert.equal(keepsFacts('Giá 2tr5 trọn gói', 'Trọn gói 3tr'), false);
+  assert.equal(keepsFacts('Giá 1.500.000đ', 'Chỉ 1,500,000đ'), true);
+  assert.equal(keepsFacts('Đoàn 5 khách', 'Nhóm năm khách'), true);
+});
+
+test('rewriteProblem: chặn câu hỏi lại, lời dẫn, bản quá ngắn/dài và dấu <<< >>>; bản tốt trả rỗng', () => {
+  const orig = 'Tour Đà Nẵng 3 ngày 2 đêm, trọn gói, khởi hành mỗi cuối tuần. Nhắn mình nhé!';
+  assert.equal(rewriteProblem(orig, 'Chuyến Đà Nẵng 3 ngày 2 đêm trọn gói, cuối tuần nào cũng đi. Inbox mình nha!'), '');
+  assert.notEqual(rewriteProblem(orig, 'Bạn muốn giọng văn nào?'), '');
+  assert.notEqual(rewriteProblem(orig, 'Đây là bản viết lại: Chuyến Đà Nẵng 3 ngày 2 đêm trọn gói, cuối tuần nào cũng đi.'), '');
+  assert.notEqual(rewriteProblem(orig, 'Ok'), '');
+  assert.notEqual(rewriteProblem(orig, orig.repeat(4)), '');
+  assert.notEqual(rewriteProblem(orig, `<<<${orig}>>>`), '');
+  assert.notEqual(rewriteProblem(orig, ''), '');
+});
+
+test('assertUsable: chữ "too many requests" nằm trong bài viết không bị coi là bị chặn; banner thật thì có', async () => {
+  const page = (alerts: string[], title = 'ChatGPT') => ({
+    url: () => 'https://chatgpt.com/',
+    title: async () => title,
+    locator: () => ({ allInnerTexts: async () => alerts, innerText: async () => 'bài viết có chữ too many requests trong thân trang' }),
+  }) as never;
+  const opts = { blocked: /too many requests|just a moment/i, loggedOut: /\/auth\/login/, name: 'ChatGPT' };
+  await assertUsable(page([]), opts); // không ném
+  await assert.rejects(assertUsable(page(['Too many requests']), opts), RateLimitError);
+  await assert.rejects(assertUsable(page([], 'Just a moment...'), opts), RateLimitError);
+});

@@ -144,6 +144,7 @@ export function saveRotation(input) {
   if (prev && prev.status === "running") throw new Error("đang chạy — tạm dừng trước khi sửa");
   if (prev && prev.status === "rewriting") throw new Error("đang viết lại bằng AI — tạm dừng trước khi sửa");
   const r = cleanRotation(input, prev || {});
+  if (prev && (JSON.stringify(prev.variants) !== JSON.stringify(r.variants) || prev.format !== r.format || prev.link !== r.link)) prev.rewrites = {}; // đổi nội dung ⇒ bản AI cũ không còn đúng
   if (prev) Object.assign(prev, r);
   else d.rotations.unshift({ id: id("rot"), createdAt: nowIso(), status: "draft", results: {}, history: [], ...r });
   saveDb();
@@ -176,8 +177,15 @@ function startRewrite(r, mode) {
   if (rewriting.has(key)) return;
   rewriting.add(key);
   rewriteRotation(r, mode)
-    .catch((err) => { log("error", `[marketing] ${key}: ${err.message}`); pushHist(r, { status: "failed", error: `viết lại AI lỗi: ${err.message}` }); })
-    .finally(() => { rewriting.delete(key); finishRewrite(r); });
+    .then(() => true, (err) => { log("error", `[marketing] ${key}: ${err.message}`); pushHist(r, { status: "failed", error: `viết lại AI lỗi: ${err.message}` }); return false; })
+    .then((clean) => {
+      rewriting.delete(key);
+      // Người dùng tạm dừng rồi chạy tiếp lúc lượt cũ còn đang đóng trình duyệt: startRewrite đã bị bỏ qua, phải viết tiếp phần còn thiếu thay vì đăng bản gốc.
+      const unposted = r.groups.filter((g) => !r.results?.[g.id]);
+      if (clean && r.status === "rewriting" && db().rotations.includes(r) && groupsToRewrite(unposted, r.rewrites, "missing").length) return startRewrite(r, "missing");
+      finishRewrite(r);
+    })
+    .catch((err) => log("error", `[marketing] ${key}: ${err.message}`));
 }
 
 async function rewriteRotation(r, mode) {
@@ -190,12 +198,14 @@ async function rewriteRotation(r, mode) {
     return { key: gid, text: spin(r.variants[v]) };
   });
   r.rewrites ||= {};
+  const target = r.rewrites;
   await rewriteMany(jobs, {
     driver: driverFor(ai.provider),
     open: () => openAiSession(acc, { headless: ai.headless }),
     tabs: ai.tabs[ai.provider],
     shouldStop: () => r.status !== "rewriting" || !db().rotations.includes(r),
     onResult: (o) => {
+      if (r.rewrites !== target) return; // reset hoặc sửa nội dung giữa chừng: kết quả muộn không còn giá trị
       const base = { provider: ai.provider, at: nowIso(), variant: variantOf.get(o.key) };
       r.rewrites[o.key] = o.ok ? { ...base, text: o.text, status: "ok" } : { ...base, text: "", status: "failed", error: o.error };
       saveDb();

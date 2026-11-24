@@ -108,7 +108,7 @@ export async function openSession(account, { actAs = "", headless = true } = {})
   const jar = { ...(account.cookies || {}) };
   if (actAs) jar.i_user = actAs;
   else delete jar.i_user; // act as the person, not whatever Page was last selected
-  await seedCookies(context, jar, cookieDomain(account.platform));
+  await seedCookies(context, jar, cookieDomain(account.platform)).catch(async (err) => { await browser.close().catch(() => {}); throw err; });
   const page = await context.newPage();
   page.setDefaultTimeout(22000);
   return wrapSession({ context, page, browser, owned: false });
@@ -156,11 +156,12 @@ async function seedCookies(context, jar, domain = ".facebook.com") {
   const cookies = [];
   for (const [name, value] of Object.entries(jar)) {
     if (value === undefined || value === null) continue;
+    // __Host-* bị Chromium từ chối nếu có Domain: đặt theo url (ChatGPT/Gemini có loại cookie này).
+    const where = name.startsWith("__Host-") ? { url: `https://${domain.replace(/^\./, "")}/` } : { domain, path: "/" };
     cookies.push({
       name,
       value: String(value),
-      domain,
-      path: "/",
+      ...where,
       secure: true,
       httpOnly: ["xs", "fr", "datr", "sb", "presence"].includes(name),
       sameSite: "None",
