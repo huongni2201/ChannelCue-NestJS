@@ -3,6 +3,9 @@ import type { EmbedSpec } from "@/components/embed-frame";
 import { AgentTab } from "./agent";
 import { CampaignsTab } from "./campaigns";
 import { EngageTab } from "./engage";
+import { CalendarTab } from "./planner/calendar";
+import { GroupFeedTab } from "./planner/groupfeed";
+import { HuntTab } from "./planner/leads";
 import { BumpTab } from "./marketing/bump";
 import { GroupsTab } from "./marketing/groups";
 import { LeadsTab } from "./marketing/leads";
@@ -37,6 +40,9 @@ export const PAGES: Record<string, PageDef> = {
   campaigns: { component: CampaignsTab },
   orchestrator: { component: OrchestratorTab },
   chamkhach: { component: OutreachTab },
+  calendar: { component: CalendarTab },
+  groupfeed: { component: GroupFeedTab },
+  leads: { component: HuntTab },
   "mk-rotate": { component: RotateTab },
   "mk-radar": { component: RadarTab },
   "mk-leads": { component: LeadsTab },

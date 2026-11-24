@@ -1,5 +1,6 @@
 import { useApp } from "@/app-context";
 import { AccountAvatar } from "@/components/account-avatar";
+import { openAddChannel } from "@/lib/add-channel";
 import { HUBS, hubOf, keysOf } from "@/nav";
 import { cn } from "@/lib/utils";
 
@@ -38,7 +39,7 @@ export function Sidebar({ activeKey, badges, pending, go }: Props) {
       <div className="hidden min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto md:flex">
         <div className="flex items-center px-2 pb-1 text-[11.5px] font-semibold uppercase tracking-wide text-muted-foreground">
           Kênh
-          <button aria-label="Thêm kênh" title="Thêm kênh" onClick={() => go("accounts")} className="ml-auto rounded px-1.5 text-base leading-none hover:bg-muted">＋</button>
+          <button aria-label="Thêm kênh" title="Thêm kênh" onClick={openAddChannel} className="ml-auto rounded px-1.5 text-base leading-none hover:bg-muted">＋</button>
         </div>
         {state?.accounts.map((a) => (
           <button key={a.id} onClick={() => go("accounts")} title={a.status ?? "unknown"} className="flex items-center gap-2.5 rounded-[9px] px-2 py-1.5 text-left hover:bg-muted">

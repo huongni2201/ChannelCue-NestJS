@@ -6,7 +6,7 @@ let frameWindow: Window | null = null;
 const queue: unknown[] = [];
 
 /** Send a command to the old dashboard; held until its iframe has loaded. */
-export function postToLegacy(message: { type: "refresh" } | { type: "composer"; preset: object }) {
+export function postToLegacy(message: { type: "refresh" }) {
   if (frameWindow) frameWindow.postMessage(message, location.origin);
   else queue.push(message);
 }

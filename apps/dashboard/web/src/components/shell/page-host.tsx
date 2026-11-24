@@ -1,3 +1,4 @@
+import { ErrorBoundary } from "@/components/error-boundary";
 import { EmbedFrame } from "@/components/embed-frame";
 import { LegacyFrame } from "@/components/legacy-frame";
 import { PAGES } from "@/tabs/registry";
@@ -19,7 +20,7 @@ export function PageHost({ activeKey }: { activeKey: string }) {
 
   return (
     <div className="relative min-h-0 flex-1 overflow-auto">
-      {Page && <div className="px-5 pb-6 md:px-7"><Page /></div>}
+      {Page && <ErrorBoundary key={activeKey}><div className="px-5 pb-6 md:px-7"><Page /></div></ErrorBoundary>}
       {embeds.map((k) => <div key={k} className="absolute inset-0" hidden={k !== activeKey}><EmbedFrame spec={PAGES[k].embed!} title={TITLES[k] ?? k} visible={k === activeKey} /></div>)}
       {legacyOpened && <div className="absolute inset-0" hidden={!legacyActive}><LegacyFrame pageKey={lastLegacy} visible={legacyActive} /></div>}
     </div>
