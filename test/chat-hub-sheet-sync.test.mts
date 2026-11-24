@@ -13,6 +13,7 @@ const made = () => applyRow(null, 'tiktok', row(), ch, base, () => 'sheet-1') as
 test('parseVnTime: giờ VN → UTC, chuỗi sai → null', () => {
   assert.equal(parseVnTime('05/12/2026 19:00'), T);
   assert.equal(parseVnTime('5/12/2026 19:00'), T);
+  assert.equal(parseVnTime('05/12/2026 19:00:00'), T);   // Google Sheets hay trả kèm giây
   for (const s of ['', '32/13/2026 25:00', '31/02/2026 10:00', '2026-12-05 19:00', '5/12/2026', '05/12/2026 24:00']) assert.equal(parseVnTime(s), null, s);
   assert.equal(formatVnTime(T), '05/12/2026 19:00');
 });
@@ -20,7 +21,7 @@ test('parseVnTime: giờ VN → UTC, chuỗi sai → null', () => {
 test('applyRow: dòng mới tạo bài; cùng updatedAt lần 2 thì changed=false', () => {
   const a = made(), b = JSON.parse(a.doc.noiDung);
   assert.equal(a.doc.id, 'sheet-1'); assert.equal(a.doc.thuMuc, 'Lịch đăng bài');
-  assert.deepEqual([b.kenh, b.luc, b.banRieng['bf:c1'], b.media, b.tt], [['bf:c1'], T, 'Clip mới', [base + 'a.mp4'], 'duyet']);
+  assert.deepEqual([b.kenh, b.luc, b.banRieng['bf:c1'], b.mediaRieng['bf:c1'], b.tt], [['bf:c1'], T, 'Clip mới', [base + 'a.mp4'], 'duyet']);
   assert.equal(a.doc.sua, Date.parse('2026-11-25T10:00:00.000Z'));
   assert.equal((applyRow(a.doc, 'tiktok', row({ id: 'sheet-1' }), ch, base, () => 'x') as any).changed, false);
 });
@@ -53,6 +54,16 @@ test('applyRow: tab facebook không đụng nội dung TikTok của cùng bài',
   assert.equal(b.banRieng['bf:c1'], 'tiktok text');
   assert.equal(b.banRieng['fb:1'], 'fb text');
   assert.equal(b.noiDung, 'gốc');
+});
+
+test('applyRow: media theo từng nền tảng — xoá media ở tab Facebook không làm mất video TikTok', () => {
+  const both = doc({ luc: T, noiDung: 'gốc', banRieng: { 'bf:c1': 'tt' }, kenh: ['bf:c1'], media: [base + 'a.mp4'], mediaRieng: { 'bf:c1': [base + 'a.mp4'] }, tt: 'nhap' });
+  const r = applyRow(both, 'facebook', row({ kenh: 'Shop', noiDung: 'fb', mediaR2: '', updatedAt: '2026-11-25T11:00:00.000Z' }), ch, base, () => 'x') as any;
+  const b = JSON.parse(r.doc.noiDung);
+  assert.deepEqual(b.mediaRieng, { 'bf:c1': [base + 'a.mp4'], 'fb:1': [] });
+  const rows = docToRows(r.doc, ch);
+  assert.equal(rows.find((x: any) => x.platform === 'tiktok').row.mediaR2, base + 'a.mp4');
+  assert.equal(rows.find((x: any) => x.platform === 'facebook').row.mediaR2, '');
 });
 
 test('applyRow: lỗi rõ ràng, link Drive bị từ chối', () => {
@@ -120,8 +131,8 @@ test('sheet-sync API: dòng mới tạo bài nguồn sheet-sync, gửi lại cù
 const { startSheetPush } = await import('../apps/chat-hub/dist/domain/sheet-push.mjs');
 const { http } = await import('../apps/chat-hub/dist/lib/http.mjs');
 
-function push(initial: Record<string, any> = { webhook: 'http://n8n/webhook/x' }, pageSize = 1000) {
-  const cfg: Record<string, any> = { sheetSecret: 'S3CRET', dangBai: { buffer: [{ id: 'c1', ten: 'shop.tt', service: 'tiktok' }], sheetSync: initial } };
+function push(initial: Record<string, any> = { webhook: 'http://n8n/webhook/x' }, pageSize = 1000, extra: Record<string, any> = {}) {
+  const cfg: Record<string, any> = { sheetSecret: 'S3CRET', dangBai: { buffer: [{ id: 'c1', ten: 'shop.tt', service: 'tiktok' }], sheetSync: initial, ...extra } };
   const changes: any[] = [];
   const erp = {
     changesSince: async (since: number) => {
@@ -129,7 +140,7 @@ function push(initial: Record<string, any> = { webhook: 'http://n8n/webhook/x' }
       return { seq: doi.length ? doi.at(-1).seq : changes.at(-1)?.seq ?? 0, het: rest.length <= pageSize, doi };
     },
   };
-  const postChannels = createPostChannels({ getConfig: () => cfg, patchConfig: () => {}, browserPool: null });
+  const postChannels = createPostChannels({ getConfig: () => cfg, patchConfig: () => {}, browserPool: {} });
   const sheetPush = startSheetPush({ erp, getConfig: () => cfg, patchConfig: (p: object) => Object.assign(cfg, p), reportError: () => {}, postChannels, startTimers: false });
   const add = (id: string, nguon = 'dang-bai', thuMuc = 'Lịch đăng bài') => changes.push({ db: 'revidapi-vanhanh', kho: 'taiLieu', id, nguon, seq: changes.length + 1, v: doc({ luc: T, noiDung: id, kenh: ['bf:c1'], media: [], tt: 'duyet' }, 5) && { ...doc({ luc: T, noiDung: id, kenh: ['bf:c1'], media: [], tt: 'duyet' }, 5), id, thuMuc } });
   return { cfg, sheetPush, add, changes };
@@ -147,19 +158,29 @@ test('sheet-push: chưa cấu hình webhook thì không gửi, không đổi seq
   assert.equal(cfg.dangBai.sheetSync.seq, undefined);
 });
 
-test('sheet-push: bỏ nguồn sheet-sync và thư mục khác; gửi bài của backend kèm secret; nhớ seq', async () => {
+test('sheet-push: bỏ thư mục khác; gửi cả bài vừa ghi từ Sheet (để các tab khác của bài cũng cập nhật); kèm secret; nhớ seq', async () => {
   const { sheetPush, add, cfg } = push();
   add('ai-1', 'lich-tu-dong'); add('echo', 'sheet-sync'); add('khac', 'bang', 'Thị trường');
   await withHttp(() => ({ status: 200 }), async (sent) => {
-    assert.equal(await sheetPush.tick(), 1);
+    assert.equal(await sheetPush.tick(), 2);
     assert.equal(sent.length, 1);
     assert.equal(sent[0].url, 'http://n8n/webhook/x');
     assert.equal(sent[0].secret, 'S3CRET');
-    assert.deepEqual(sent[0].body.rows.map((r: any) => [r.platform, r.row.id]), [['tiktok', 'ai-1']]);
+    assert.deepEqual(sent[0].body.rows.map((r: any) => [r.platform, r.row.id]), [['tiktok', 'ai-1'], ['tiktok', 'echo']]);
     assert.equal(await sheetPush.tick(), 0);   // không có thay đổi mới
     assert.equal(sent.length, 1);
   });
   assert.equal(cfg.dangBai.sheetSync.seq, 3);
+});
+
+test('sheet-push: kênh trình duyệt (youtube/fbcn) không có tab trên Sheet → bỏ dòng đó, không làm hỏng cả lô', async () => {
+  const { sheetPush, changes, cfg } = push(undefined, 1000, { trinhDuyet: [{ id: 'y1', ten: 'YT', loai: 'youtube' }] });
+  changes.push({ db: 'revidapi-vanhanh', kho: 'taiLieu', id: 'm1', nguon: 'dang-bai', seq: 1, v: { ...doc({ luc: T, noiDung: 'x', kenh: ['td:y1', 'bf:c1'], media: [], tt: 'duyet' }, 5), id: 'm1' } });
+  await withHttp(() => ({ status: 200 }), async (sent) => {
+    assert.equal(await sheetPush.tick(), 1);
+    assert.deepEqual(sent[0].body.rows.map((r: any) => r.platform), ['tiktok']);
+  });
+  assert.equal(cfg.dangBai.sheetSync.seq, 1);
 });
 
 test('sheet-push: n8n lỗi 500 hoặc sập → seq không tiến, lần sau gửi lại đủ', async () => {

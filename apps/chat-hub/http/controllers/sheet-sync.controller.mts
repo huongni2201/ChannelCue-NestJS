@@ -1,12 +1,11 @@
 import { Controller, Inject, Post } from "@nestjs/common";
 import crypto from "node:crypto";
 import type { AppServices } from "../../bootstrap.mjs";
-import { applyRow, docToRows, FOLDER } from "../../domain/sheet-sync.mjs";
+import { applyRow, docToRows, FOLDER, PLATFORMS } from "../../domain/sheet-sync.mjs";
 import { Access, RawHandler, SERVICES } from "../nest/support.mjs";
 import type { RequestContext } from "../context.mjs";
 
 const OPS_DB = "revidapi-vanhanh";
-const PLATFORMS = ["tiktok", "facebook", "instagram", "threads", "telegram", "wordpress"];
 
 /** n8n đẩy một dòng Google Sheet vào "Lịch đăng bài"; trả dòng chuẩn của backend để n8n ghi đè lại ô. */
 @Controller()

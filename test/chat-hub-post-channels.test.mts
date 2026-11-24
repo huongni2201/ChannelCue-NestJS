@@ -159,6 +159,27 @@ test('post-channels: Buffer thiếu khoá / khoá sai / TikTok không có video 
     const status = (post: object) => { http.post = async () => ({ status: 200, data: { data: { post } } }); return postChannels.find('bf:c1').status('p1'); };
     assert.deepEqual(await status({ id: 'p1', status: 'sent', externalLink: 'https://tiktok.com/@a/video/1' }), { id: 'p1', link: 'https://tiktok.com/@a/video/1' });
     assert.deepEqual(await status({ id: 'p1', status: 'sending' }), { id: 'p1', cho: true });
-    assert.deepEqual(await status({ id: 'p1', status: 'error', error: { message: 'bị từ chối' } }), { loi: 'bị từ chối' });
+    // Buffer báo lỗi: giữ id để kênh bị khoá, không đăng lại.
+    assert.deepEqual(await status({ id: 'p1', status: 'error', error: { message: 'bị từ chối' } }), { id: 'p1', loi: 'bị từ chối' });
+    // Hỏi trạng thái lỗi mạng/5xx: vẫn là đang chờ, tuyệt đối không mất id (mất id là đăng lại được → trùng bài).
+    http.post = async () => { throw new Error('timeout'); };
+    assert.deepEqual(await postChannels.find('bf:c1').status('p1'), { id: 'p1', cho: true });
+    http.post = async () => ({ status: 503, data: 'bad gateway' });
+    assert.deepEqual(await postChannels.find('bf:c1').status('p1'), { id: 'p1', cho: true });
+  } finally { http.post = original; }
+});
+
+test('post-channels: bài từ Sheet chỉ có media (không có anh) vẫn gửi ảnh cho Telegram/Instagram/Facebook; video thì bỏ qua', async () => {
+  const { postChannels } = setup({ dangBai: { telegram: [{ id: '7', ten: 'Tin', token: 'TOK', chat: '@k' }] }, facebook: { pages: [{ id: '1', token: 'T', ig: '9' }] } });
+  const original = http.post;
+  const calls: { url: string; body: any }[] = [];
+  http.post = async (url: string, body: any) => { calls.push({ url, body }); return { status: 200, data: { ok: true, result: { message_id: 1 }, id: 'x' } }; };
+  try {
+    await postChannels.find('tg:7').publish({ noiDung: 'hi', media: ['https://m.x/a.mp4', 'https://m.x/a.jpg'] });
+    assert.equal(calls[0].url, 'https://api.telegram.org/botTOK/sendPhoto');
+    assert.equal(calls[0].body.photo, 'https://m.x/a.jpg');
+    await postChannels.find('fb:1').publish({ noiDung: 'hi', media: ['https://m.x/a.jpg'] });
+    assert.match(calls[1].url, /\/1\/photos$/);
+    assert.deepEqual(await postChannels.find('ig:9').publish({ noiDung: 'hi', media: ['https://m.x/a.mp4'] }), { loi: 'Instagram bắt buộc có ảnh — dán link ảnh cho bài này' });
   } finally { http.post = original; }
 });

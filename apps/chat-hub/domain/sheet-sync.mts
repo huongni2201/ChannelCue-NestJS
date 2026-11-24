@@ -1,5 +1,7 @@
 // Ánh xạ bài ở "Lịch đăng bài" ↔ dòng Google Sheet (mỗi tab một nền tảng). Hàm thuần: không đọc/ghi DB.
 export const FOLDER = "Lịch đăng bài";
+/** Tên tab trên Sheet = nền tảng. Kênh trình duyệt khác (youtube, fbcn) không có tab nên không đồng bộ. */
+export const PLATFORMS = ["tiktok", "facebook", "instagram", "threads", "telegram", "wordpress"];
 export type SheetRow = { id?: string; kenh: string; luc: string; noiDung: string; mediaR2: string; trangThai: string; ketQua?: string; updatedAt: string };
 export type Doc = { id: string; thuMuc: string; ten: string; sua: number; noiDung: string };   // bản ghi taiLieu
 export type Channel = { ma: string; ten: string; loai: string };
@@ -10,7 +12,7 @@ const list = (s: string) => String(s || "").split(/[,\n]/).map((x) => x.trim()).
 
 /** "dd/mm/yyyy hh:mm" giờ Việt Nam (UTC+7) → ms; null nếu sai. */
 export function parseVnTime(s: string): number | null {
-  const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4}) (\d{1,2}):(\d{2})$/.exec(String(s || "").trim());
+  const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4}) (\d{1,2}):(\d{2})(?::\d{2})?$/.exec(String(s || "").trim());
   if (!m) return null;
   const [d, mo, y, h, mi] = m.slice(1).map(Number);
   const ms = Date.UTC(y, mo - 1, d, h, mi) - VN, back = new Date(ms + VN);
@@ -36,7 +38,7 @@ export function docToRows(doc: Doc, channels: Channel[]): { platform: string; ro
       : rs.every((v) => v?.id) ? "da-dang" : EDITABLE.includes(b.tt) ? b.tt : "nhap";
     const first = rs.find((v) => v?.loi || v?.link);
     return { platform, row: { id: doc.id, kenh: group.map((c) => c.ten).join(", "), luc: formatVnTime(b.luc), noiDung: b.banRieng?.[group[0].ma]?.trim() || b.noiDung || "",
-      mediaR2: (b.media || []).join(", "), trangThai, ketQua: first?.loi || first?.link || "", updatedAt: new Date(doc.sua).toISOString() } };
+      mediaR2: (b.mediaRieng?.[group[0].ma] ?? b.media ?? []).join(", "), trangThai, ketQua: first?.loi || first?.link || "", updatedAt: new Date(doc.sua).toISOString() } };
   });
 }
 
@@ -66,7 +68,7 @@ export function applyRow(doc: Doc | null, platform: string, row: SheetRow, chann
   if (text.length > MAX_TEXT) return { loi: "Nội dung dài quá " + MAX_TEXT + " ký tự" };
 
   if (!doc) {
-    const b = { luc, noiDung: text, banRieng: Object.fromEntries(mas.map((m) => [m, text])), kenh: mas, media, tt: requested || "nhap", tao: updatedAt };
+    const b = { luc, noiDung: text, banRieng: Object.fromEntries(mas.map((m) => [m, text])), kenh: mas, media, mediaRieng: Object.fromEntries(mas.map((m) => [m, media])), tt: requested || "nhap", tao: updatedAt };
     return { doc: { id: newId(), thuMuc: FOLDER, ten: text.split("\n")[0].slice(0, 60), sua: updatedAt, noiDung: JSON.stringify(b) }, changed: true };
   }
   if (doc.sua >= updatedAt) return { doc, changed: false };   // bản backend mới hơn (hoặc chính là bản vừa ghi) thắng
@@ -77,8 +79,10 @@ export function applyRow(doc: Doc | null, platform: string, row: SheetRow, chann
   else {
     const others = (b.kenh || []).filter((m: string) => !mine.has(m));
     b.banRieng = { ...Object.fromEntries(Object.entries(b.banRieng || {}).filter(([m]) => !mine.has(m))), ...Object.fromEntries(mas.map((m) => [m, text])) };
-    if (!others.length) b.noiDung = text;
-    b.kenh = [...others, ...mas]; b.luc = luc; b.media = media;
+    // Media theo từng nền tảng (như banRieng): xoá/đổi ở tab Facebook không đụng video của TikTok.
+    b.mediaRieng = { ...Object.fromEntries(Object.entries(b.mediaRieng || {}).filter(([m]) => !mine.has(m))), ...Object.fromEntries(mas.map((m) => [m, media])) };
+    if (!others.length) { b.noiDung = text; b.media = media; }
+    b.kenh = [...others, ...mas]; b.luc = luc;
     if (requested) b.tt = requested;
   }
   const after = JSON.stringify(b);

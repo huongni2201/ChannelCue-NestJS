@@ -15,6 +15,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 export type PostBody = { noiDung: string; anh?: string; media?: string[] };
 /** Ảnh/video của bài: `media` (nhiều link) nếu có, không thì `anh` cũ. */
 export const mediaOf = (b: PostBody): string[] => (b.media?.length ? b.media : b.anh ? [b.anh] : []);
+const isVideoUrl = (u: string) => /\.(mp4|mov|webm|m4v)(\?|$)/i.test(u);
+/** Kênh chỉ biết một ảnh (`anh`): lấy ảnh đầu trong media của bài (bài từ Sheet chỉ có `media`), bỏ qua video. */
+const asImage = (b: PostBody): PostBody => ({ ...b, anh: mediaOf(b).find((u) => !isVideoUrl(u)) });
 /** { id } khi đăng được, { loi } khi lỗi — kênh API và kênh trình duyệt trả cùng dạng. */
 export type PublishResult = { id?: string; link?: string; loi?: string; cho?: boolean };   // cho: đã gửi, nền tảng còn xử lý
 export type PostChannelInfo = { ma: string; ten: string; loai: string; het?: number; dn?: boolean; prompt?: string };
@@ -101,7 +104,6 @@ export function createPostChannels({ getConfig, patchConfig, browserPool }: { ge
     if (r.status >= 400) throw new Error("HTTP " + r.status);
     return d?.data || {};
   }
-  const isVideoUrl = (u) => /\.(mp4|mov|webm|m4v)(\?|$)/i.test(u);
   async function postBuffer(t, b): Promise<PublishResult> {
     const media = mediaOf(b);
     if (t.service === "tiktok" && !media.some(isVideoUrl)) return { loi: "TikTok bắt buộc có video — dán link video cho bài này" };
@@ -117,9 +119,9 @@ export function createPostChannels({ getConfig, patchConfig, browserPool }: { ge
       const d = await bufferGql(posting().bufferKey, "query PostStatus($input: PostInput!) { post(input: $input) { id status externalLink error { message } } }", { input: { id: postId } });
       const post = d.post;
       if (post?.status === "sent") return { id: postId, link: post.externalLink || "" };
-      if (post?.status === "error") return { loi: post.error?.message || "Buffer báo lỗi khi đăng" };
+      if (post?.status === "error") return { id: postId, loi: post.error?.message || "Buffer báo lỗi khi đăng" };   // giữ id: kênh bị khoá, không đăng lại
       return { id: postId, cho: true };
-    } catch (e) { return { loi: e.message }; }
+    } catch { return { id: postId, cho: true }; }   // lỗi mạng/5xx lúc hỏi: vẫn đang chờ, tuyệt đối không mất id
   }
 
   // ---- Nối kênh: trả chuỗi lỗi hiển thị cho người dùng, hoặc null khi xong ----
@@ -220,15 +222,15 @@ export function createPostChannels({ getConfig, patchConfig, browserPool }: { ge
   const kinds: PostChannelKind[] = [
     { prefix: "fb", connectAs: ["facebook"], connect: (m) => (m.appSecret ? connectFacebookApp(m) : connectFacebookPage(m)),
       list: () => pages().map((t) => ({ ma: "fb:" + t.id, ten: t.name || "Fanpage " + t.id, loai: "facebook" })),
-      find: (id) => { const t = pages().find((x) => x.id === id); return t && { name: t.name || id, publish: (b) => postFacebook(t, b) }; },
+      find: (id) => { const t = pages().find((x) => x.id === id); return t && { name: t.name || id, publish: (b) => postFacebook(t, asImage(b)) }; },
       remove: (id) => patchPages(pages().filter((t) => t.id !== id)) },
     { prefix: "ig",   // Instagram đi kèm Trang Facebook: nối cùng Fanpage, gỡ chỉ xóa phần ig của Trang đó
       list: () => pages().filter((t) => t.ig).map((t) => ({ ma: "ig:" + t.ig, ten: "@" + (t.igTen || t.ig), loai: "instagram" })),
-      find: (id) => { const t = pages().find((x) => x.ig === id); return t && { name: "Instagram " + (t.igTen || id), publish: (b) => postInstagram(t, b) }; },
+      find: (id) => { const t = pages().find((x) => x.ig === id); return t && { name: "Instagram " + (t.igTen || id), publish: (b) => postInstagram(t, asImage(b)) }; },
       remove: (id) => patchPages(pages().map((t) => (t.ig === id ? { ...t, ig: undefined, igTen: undefined } : t))) },
-    listedKind("threads", { prefix: "th", connectAs: ["threads"], connect: connectThreads, info: (t) => ({ ten: "@" + t.ten, loai: "threads", het: t.het }), name: (t) => "Threads " + t.ten, publish: postThreads }),
-    listedKind("telegram", { prefix: "tg", connectAs: ["telegram"], connect: connectTelegram, info: (t) => ({ ten: t.ten, loai: "telegram" }), name: (t) => t.ten, publish: postTelegram }),
-    listedKind("wordpress", { prefix: "wp", connectAs: ["wordpress"], connect: connectWordpress, info: (t) => ({ ten: t.ten, loai: "wordpress" }), name: (t) => t.ten, publish: postWordpress }),
+    listedKind("threads", { prefix: "th", connectAs: ["threads"], connect: connectThreads, info: (t) => ({ ten: "@" + t.ten, loai: "threads", het: t.het }), name: (t) => "Threads " + t.ten, publish: (t, b) => postThreads(t, asImage(b)) }),
+    listedKind("telegram", { prefix: "tg", connectAs: ["telegram"], connect: connectTelegram, info: (t) => ({ ten: t.ten, loai: "telegram" }), name: (t) => t.ten, publish: (t, b) => postTelegram(t, asImage(b)) }),
+    listedKind("wordpress", { prefix: "wp", connectAs: ["wordpress"], connect: connectWordpress, info: (t) => ({ ten: t.ten, loai: "wordpress" }), name: (t) => t.ten, publish: (t, b) => postWordpress(t, asImage(b)) }),
     listedKind("trinhDuyet", { prefix: "td", connectAs: Object.keys(BROWSER_KINDS).filter((k) => k !== "tiktok"), connect: connectBrowser, info: (t) => ({ ten: t.ten, loai: t.loai, dn: !!t.dn }), name: (t) => t.ten,
       publish: (t, b) => browserPool.publish(t, b) }),
     listedKind("buffer", { prefix: "bf", connectAs: ["buffer"], connect: connectBuffer, info: (t) => ({ ten: t.ten, loai: t.service }), name: (t) => t.ten, publish: postBuffer, status: statusBuffer }),
