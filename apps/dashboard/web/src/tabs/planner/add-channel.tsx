@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { toast } from "@/components/ui/toast";
 import { addChannelOpen } from "@/lib/add-channel";
 import { api } from "@/lib/api";
+import { accountDialog } from "../system/common";
 
 const PLATFORMS: [string, string, string][] = [["facebook", "Facebook", "https://www.facebook.com/"], ["tiktok", "TikTok", "https://www.tiktok.com/login"], ["zalo", "Zalo", "https://chat.zalo.me/"]];
 const EXT_WAIT_MS = 180_000, EXT_POLL_MS = 4000, DIRECT_WAIT_MS = 11 * 60_000, DIRECT_POLL_MS = 2000;
@@ -95,7 +96,7 @@ function AddChannel({ onClose }: { onClose: () => void }) {
           {direct.message && <div className={direct.phase === "done" ? "text-success" : direct.phase === "failed" ? "text-warning" : "text-muted-foreground"}>{direct.message}</div>}
         </section>
       </div>
-      <p className="mb-0 mt-3 text-muted-foreground">Đã có cookie sẵn? <a href="#accounts" className="text-primary" onClick={onClose}>Dán cookie thủ công</a></p>
+      <p className="mb-0 mt-3 text-muted-foreground">Đã có cookie sẵn? <button className="text-primary underline" onClick={() => { onClose(); accountDialog.set({ kind: "add" }); }}>Dán cookie thủ công</button></p>
     </div>
   );
 }

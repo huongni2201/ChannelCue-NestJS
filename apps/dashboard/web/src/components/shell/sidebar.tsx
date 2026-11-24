@@ -2,6 +2,7 @@ import { useApp } from "@/app-context";
 import { AccountAvatar } from "@/components/account-avatar";
 import { openAddChannel } from "@/lib/add-channel";
 import { HUBS, hubOf, keysOf } from "@/nav";
+import { STATUS_TEXT, accountDialog } from "@/tabs/system/common";
 import { cn } from "@/lib/utils";
 
 interface Props { activeKey: string; badges: Record<string, number>; pending: number; go: (key: string) => void }
@@ -42,7 +43,7 @@ export function Sidebar({ activeKey, badges, pending, go }: Props) {
           <button aria-label="Thêm kênh" title="Thêm kênh" onClick={openAddChannel} className="ml-auto rounded px-1.5 text-base leading-none hover:bg-muted">＋</button>
         </div>
         {state?.accounts.map((a) => (
-          <button key={a.id} onClick={() => go("accounts")} title={a.status ?? "unknown"} className="flex items-center gap-2.5 rounded-[9px] px-2 py-1.5 text-left hover:bg-muted">
+          <button key={a.id} onClick={() => accountDialog.set({ kind: "channel", id: a.id })} title={STATUS_TEXT[a.status ?? "unknown"]} className="flex items-center gap-2.5 rounded-[9px] px-2 py-1.5 text-left hover:bg-muted">
             <AccountAvatar account={a} />
             <span className="min-w-0"><span className="block truncate text-[13px] font-medium">{a.profileName || a.label}</span></span>
           </button>

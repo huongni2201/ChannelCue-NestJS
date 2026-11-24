@@ -4,6 +4,7 @@ import { postToLegacy } from "./components/legacy-frame";
 import { openComposer } from "./lib/composer";
 import { ErrorBoundary } from "./components/error-boundary";
 import { PageHost } from "./components/shell/page-host";
+import { AccountDialogsHost } from "./tabs/system/account-dialogs";
 import { AddChannelHost } from "./tabs/planner/add-channel";
 import { ComposerHost } from "./tabs/planner/composer";
 import { Sidebar } from "./components/shell/sidebar";
@@ -48,6 +49,7 @@ function Shell() {
       </main>
       <ErrorBoundary><ComposerHost /></ErrorBoundary>
       <ErrorBoundary><AddChannelHost /></ErrorBoundary>
+      <ErrorBoundary><AccountDialogsHost /></ErrorBoundary>
       <Toaster />
     </div>
   );

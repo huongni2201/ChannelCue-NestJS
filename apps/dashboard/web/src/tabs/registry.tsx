@@ -3,6 +3,12 @@ import type { EmbedSpec } from "@/components/embed-frame";
 import { AgentTab } from "./agent";
 import { CampaignsTab } from "./campaigns";
 import { EngageTab } from "./engage";
+import { AccountsTab } from "./system/accounts";
+import { JobsTab } from "./system/jobs";
+import { LogsTab } from "./system/logs";
+import { OpsTab } from "./system/ops";
+import { OverviewTab } from "./system/overview";
+import { SettingsTab } from "./system/settings";
 import { ApprovalsTab } from "./approvals";
 import { CalendarTab } from "./planner/calendar";
 import { GroupFeedTab } from "./planner/groupfeed";
@@ -42,6 +48,12 @@ export const PAGES: Record<string, PageDef> = {
   orchestrator: { component: OrchestratorTab },
   chamkhach: { component: OutreachTab },
   duyet: { component: ApprovalsTab },
+  overview: { component: OverviewTab },
+  accounts: { component: AccountsTab },
+  ops: { component: OpsTab },
+  jobs: { component: JobsTab },
+  logs: { component: LogsTab },
+  settings: { component: SettingsTab },
   calendar: { component: CalendarTab },
   groupfeed: { component: GroupFeedTab },
   leads: { component: HuntTab },
