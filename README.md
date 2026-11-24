@@ -23,20 +23,13 @@ Nếu dùng Docker Compose, chạy `docker compose up -d --wait postgres`. Nếu
 
 ```sh
 npm ci
-npm ci --prefix apps/kenh-chat
-npm ci --prefix apps/dung-video
+npm ci --prefix apps/chat-hub
+npm ci --prefix apps/video-studio
 npm run build
 npm start
 ```
 
 Mở http://127.0.0.1:8788. Backend dùng NestJS và Express, với parser riêng để phục vụ file, webhook và các ứng dụng nhúng. Các API cũ giữ nguyên URL. Trạng thái Social và lịch sử thực thi được lưu trong PostgreSQL. Kênh Chat lưu hộp thư, tài liệu, ERP, nhật ký và vé trong cùng PostgreSQL (các file SQL ở `migrations/` tự chạy khi khởi động). Cấu hình có bí mật, phiên Zalo và phiên quản trị vẫn là file trong `KENH_DATA` và Dựng video quản lý tệp trên máy.
-
-### Chuyển dữ liệu Social từ bản cũ
-
-1. Dừng bản cũ rồi sao lưu thư mục `data/` và dữ liệu riêng của các app con. Khi thử trên bản sao, chú ý các bài đã đến giờ vì scheduler sẽ nhận việc ngay sau khi ứng dụng khởi động.
-2. Đặt `data/db.json` và `data/runs.jsonl` ở vị trí cũ hoặc đặt `REVID_DATA_DIR` tới thư mục chứa chúng. Lần đầu kết nối database trống, app tạo bảng và nhập dữ liệu trong một transaction. Nếu có dòng lỗi, transaction sẽ rollback. Các lần sau app đọc từ PostgreSQL. Media và profile Chrome cần được sao chép cùng các thư mục gốc.
-3. Kiểm tra `/api/health`, `/api/state`, `/api/runs`, đối chiếu tài khoản và giờ hẹn. `/api/health` trả HTTP 503 nếu Kênh Chat hoặc Dựng video chưa sẵn sàng. Trường `apps` hiển thị trạng thái của từng phần. Dùng một tiến trình dashboard cho mỗi database. Khóa PostgreSQL bảo vệ các scheduler hiện vẫn dùng trạng thái trong bộ nhớ.
-4. Sao lưu PostgreSQL bằng `pg_dump` và kiểm tra bản phục hồi. Các tệp JSON ban đầu chỉ phản ánh thời điểm chuyển đổi. Khi quay lại bản cũ, cần đối soát bài đã đăng kể từ lúc chuyển để tránh lặp.
 
 ### Hàng đợi nằm trong PostgreSQL
 

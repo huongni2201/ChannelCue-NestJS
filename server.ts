@@ -3,12 +3,12 @@ import { All, Controller, Get, Header, Module, Query, Req, Res } from '@nestjs/c
 import { NestFactory } from '@nestjs/core';
 import { ExpressAdapter, type NestExpressApplication } from '@nestjs/platform-express';
 import type { NextFunction, Request, Response } from 'express';
-import { initializeStore, flushDb } from './src/store.js';
-import { closeStore, tailRuns } from './src/postgres.js';
-import { initDb, closeDb } from './src/db.js';
-import { runMigrations } from './src/migrate.js';
-import { boot, shutdown } from './src/boot.js';
-import { loadAll } from './src/gop.js';
+import { initializeStore, saveDbNow } from './src/core/store.js';
+import { closeStore, tailRuns } from './src/core/postgres.js';
+import { initDb, closeDb } from './src/core/db.js';
+import { runMigrations } from './src/core/migrate.js';
+import { boot, shutdown } from './src/queue/boot.js';
+import { loadAll } from './src/embedded-apps.js';
 import { handleRequest, cors, denyForwardedRequest, dashboardHealth, dashboardState } from './src/app.js';
 
 // Use the raw request stream for media, signed webhooks and the embedded apps.
@@ -56,7 +56,7 @@ async function close() {
   shutdown();
   try {
     if (app) await app.close();
-    await flushDb();
+    await saveDbNow();
     await closeStore();
     await closeDb();
     process.exit(0);

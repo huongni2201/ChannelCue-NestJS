@@ -34,7 +34,7 @@ const rel = (iso?: string) => {
 };
 
 /** An orchestrator row points at a page with "#key"; map it onto a page key the shell knows. */
-const HREF_ALIAS: Record<string, string> = { inbox: "inbox:message", planner: "calendar", outreach: "chamkhach" };
+const HREF_ALIAS: Record<string, string> = { inbox: "inbox:message", planner: "calendar", outreach: "customer-care" };
 const pageOf = (href: string) => { const k = href.replace("#", ""); return ALL_KEYS.has(k) ? k : HREF_ALIAS[k] ?? ""; };
 
 export function OrchestratorTab() {

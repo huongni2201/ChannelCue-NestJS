@@ -1,0 +1,75 @@
+import { Controller, Inject, Post } from "@nestjs/common";
+import crypto from "node:crypto";
+import { keepIfMasked } from "../../config.mjs";
+import type { AppServices } from "../../bootstrap.mjs";
+import { Access, RawHandler, SERVICES } from "../nest/support.mjs";
+import type { RequestContext } from "../context.mjs";
+
+@Controller()
+export class SettingsController {
+  constructor(@Inject(SERVICES) private readonly svc: AppServices) {}
+
+  @Post("api/config")
+  @Access("owner-only")
+  @RawHandler()
+  async postApiConfig(ctx: RequestContext) {
+    const { config, patchConfig, inbox, zaloOA, facebookPage } = this.svc;
+
+    const m = JSON.parse((await ctx.readBody(2e5)).toString() || "{}");
+    const previousZaloOA = { ...config.get().zaloOA };
+    const cur = config.get();
+    patchConfig({
+      enabled: !!m.enabled, model: String(m.model || cur.model), fallbackModel: String(m.fallbackModel ?? cur.fallbackModel ?? ""),
+      timeoutSeconds: Math.min(90, Math.max(8, Number(m.timeoutSeconds) || 12)), maxOutputTokens: Math.min(2000, Math.max(300, Number(m.maxOutputTokens) || 800)),
+      persona: String(m.persona || "").slice(0, 3000), activeHours: String(m.activeHours || ""), afterHoursReply: String(m.afterHoursReply || "").slice(0, 500),
+      onErrorReply: String(m.onErrorReply || "").slice(0, 500), apiKey: keepIfMasked(m.apiKey, cur.apiKey) || cur.apiKey,
+      askOwnerWhenUnsure: !!m.askOwnerWhenUnsure, waitingReply: String(m.waitingReply ?? cur.waitingReply ?? "").slice(0, 500),
+      ...(m.unlinkOwner ? { ownerChannel: null } : {}),
+      quickReplies: (m.quickReplies || []).slice(0, 100).map((q) => ({ when: String(q.when || ""), reply: String(q.reply || "").slice(0, 2000) })),
+      ignoreList: (m.ignoreList || []).map(String).slice(0, 500),
+      zalo: { replyInGroups: !!m.zalo?.replyInGroups, mentionName: String(m.zalo?.mentionName || "") },
+      telegram: { replyInGroups: !!m.telegram?.replyInGroups, mentionName: String(m.telegram?.mentionName || ""), token: keepIfMasked(m.telegram?.token, cur.telegram.token) || "" },
+      web: { name: String(m.web?.name ?? cur.web?.name ?? "").slice(0, 60), color: /^#[0-9a-f]{6}$/i.test(m.web?.color || "") ? m.web.color : (cur.web?.color || "#2f9e44"), greeting: String(m.web?.greeting ?? cur.web?.greeting ?? "").slice(0, 300) },
+      zaloOA: { ...cur.zaloOA, appId: String(m.zaloOA?.appId || ""), secretKey: keepIfMasked(m.zaloOA?.secretKey, cur.zaloOA.secretKey) || "",
+                oaSecretKey: keepIfMasked(m.zaloOA?.oaSecretKey, cur.zaloOA.oaSecretKey) || "",
+                refreshToken: keepIfMasked(m.zaloOA?.refreshToken, cur.zaloOA.refreshToken) || "",
+                accessToken: keepIfMasked(m.zaloOA?.accessToken, cur.zaloOA.accessToken) || "",
+                verifyFileName: String(m.zaloOA?.verifyFileName ?? cur.zaloOA.verifyFileName ?? "").trim().slice(0, 100),
+                verifyContent: String(m.zaloOA?.verifyContent ?? cur.zaloOA.verifyContent ?? "").trim().slice(0, 4000) },
+      // Giữ appId và Instagram đã nối ở Lịch đăng bài — form quản trị không biết các trường đó.
+      facebook: { verifyToken: cur.facebook.verifyToken, appId: cur.facebook.appId, appSecret: keepIfMasked(m.facebook?.appSecret, cur.facebook.appSecret) || "",
+                  pages: (m.facebook?.pages || []).map((t) => { const old = cur.facebook.pages.find((c) => c.id === String(t.id || "").trim()) || {};
+                    return { ...old, id: String(t.id || "").trim(), name: String(t.name || ""), token: keepIfMasked(t.token, old.token) || "" }; }).filter((t) => t.id) },
+    });
+    // Đổi App ID / Secret key / Refresh token thì lấy token mới ngay, báo lỗi lên panel luôn
+    // (trước đây giữ access token cũ, lỗi chỉ lộ ra khi khách nhắn mà bot im).
+    const zaloOAChanged = ["appId", "secretKey", "refreshToken"].some((k) => (config.get().zaloOA[k] || "") !== (previousZaloOA[k] || ""));
+    if (config.get().zaloOA.refreshToken && (zaloOAChanged || !config.get().zaloOA.accessToken)) {
+      if (zaloOAChanged) patchConfig({ zaloOA: { ...config.get().zaloOA, accessToken: "" } });
+      await zaloOA.refreshToken().catch((e) => { zaloOA.tokenError = "Không gọi được Zalo: " + e.message; });
+      if (zaloOA.tokenError) return ctx.json(200, { canhBao: "Zalo OA: " + zaloOA.tokenError });
+    }
+    const pagesWithToken = config.get().facebook.pages.filter((t) => t.token);
+    const pageErrors = (await Promise.all(pagesWithToken.map((t) => facebookPage.findPage(t)))).filter(Boolean);
+    if (pageErrors.length) return ctx.json(200, { canhBao: "Fanpage: " + pageErrors.join(" · ") });
+    return ctx.json(200, {});
+  }
+
+  @Post("api/tags-templates")
+  @Access("owner-only")
+  @RawHandler()
+  async postApiTagsTemplates(ctx: RequestContext) {
+    const { config, patchConfig, inbox, zaloOA, facebookPage } = this.svc;
+
+    const m = JSON.parse((await ctx.readBody(1e5)).toString() || "{}");
+    const tags = (m.tags || []).slice(0, 30).map((t) => ({
+      id: /^t[\w]{1,12}$/.test(t.id) ? t.id : "t" + crypto.randomBytes(3).toString("hex"),
+      name: String(t.name || "").trim().slice(0, 30), color: /^#[0-9a-f]{6}$/i.test(t.color) ? t.color : "#868e96",
+      keywords: String(t.keywords || "").split(",").map((x) => x.trim()).filter(Boolean).slice(0, 20).join(", ").slice(0, 300) })).filter((t) => t.name);
+    const templates = (m.templates || []).slice(0, 100).map((x) => ({ shortcut: String(x.shortcut || "").trim().replace(/\s+/g, "-").slice(0, 20), text: String(x.text || "").trim().slice(0, 2000) }))
+      .filter((x) => x.shortcut && x.text);
+    for (const old of config.get().tags) if (!tags.some((t) => t.id === old.id)) await inbox.removeTag(old.id);   // thẻ bị xoá → gỡ khỏi các cuộc
+    patchConfig({ tags, templates });
+    return ctx.json(200, { tags, templates });
+  }
+}

@@ -27,7 +27,7 @@ import { RemarketingTab } from "./javis/remarketing";
 import { SkillsTab } from "./javis/skills";
 import { WebhooksTab } from "./javis/webhooks";
 import { WriteTab } from "./javis/write";
-import { OutreachTab } from "./chamkhach";
+import { OutreachTab } from "./customer-care";
 import { OrchestratorTab } from "./orchestrator";
 import { InboxComments, InboxMessages } from "./inbox";
 
@@ -35,18 +35,14 @@ import { InboxComments, InboxMessages } from "./inbox";
 // Every key in nav.ts must have an entry here.
 export interface PageDef { component?: ComponentType; embed?: EmbedSpec }
 
-// Kênh Chat shows only its chat inbox: hide its sidebar/header and pin the route.
-const KENH_CHAT: EmbedSpec = {
-  src: "/kenh-chat/bang/#/hop-chat",
-  hash: "#/hop-chat",
-  css: "aside{display:none!important}header.jv-glass{display:none!important}main{padding-left:0!important;padding-right:0!important}",
-};
+// Chat Hub renders only its inbox itself in embed mode (see embeddedPage in apps/chat-hub/web).
+const KENH_CHAT: EmbedSpec = { src: "/chat-hub/admin?embed=inbox" };
 
 export const PAGES: Record<string, PageDef> = {
   agent: { component: AgentTab },
   campaigns: { component: CampaignsTab },
   orchestrator: { component: OrchestratorTab },
-  chamkhach: { component: OutreachTab },
+  "customer-care": { component: OutreachTab },
   duyet: { component: ApprovalsTab },
   overview: { component: OverviewTab },
   accounts: { component: AccountsTab },
@@ -74,6 +70,6 @@ export const PAGES: Record<string, PageDef> = {
   engage: { component: EngageTab },
   "inbox:message": { component: InboxMessages },
   "inbox:comment": { component: InboxComments },
-  "kenh-chat": { embed: KENH_CHAT },
-  "dung-video": { embed: { src: "/dung-video/" } },
+  "chat-hub": { embed: KENH_CHAT },
+  "video-studio": { embed: { src: "/video-studio/" } },
 };

@@ -1,11 +1,10 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, readdirSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readdirSync } from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
-import { initDb, query, tx } from '../dist/src/db.js';
-import { runMigrations } from '../dist/src/migrate.js';
-import { openStore, closeStore } from '../dist/src/postgres.js';
+import { initDb, query, tx } from '../dist/src/core/db.js';
+import { runMigrations } from '../dist/src/core/migrate.js';
+import { openStore, closeStore } from '../dist/src/core/postgres.js';
 import { withTestDb } from './helpers/db.mts';
 
 test('initDb không có URL thì báo lỗi rõ', async () => {
@@ -35,8 +34,7 @@ test('tx hoàn tác khi lỗi', withTestDb(async () => {
 }));
 
 test('openStore dùng pool chung và closeStore không đóng pool', withTestDb(async () => {
-  const dir = mkdtempSync(path.join(tmpdir(), 'cc-'));
-  const state = await openStore(dir, { accounts: [], jobs: [] });
+  const state = await openStore({ accounts: [], jobs: [] });
   assert.deepEqual(state.accounts, []);
   const { rows } = await query('SELECT count(*)::int AS n FROM cc_state');
   assert.ok(rows[0].n > 0);

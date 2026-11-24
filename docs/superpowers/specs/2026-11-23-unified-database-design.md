@@ -12,7 +12,7 @@ ChannelCue trước đó, nên code phải gọn và dễ kiểm tra.
 ## Hiện trạng (đã đọc code)
 
 - Đã chung một PostgreSQL (`DATABASE_URL`), nhưng Social ghi bảng `cc_*` (schema public), Kênh Chat
-  ghi schema `kenh_chat`. Hai pool, hai bộ migration (`src/postgres.ts`, `apps/kenh-chat/postgres.mts`).
+  ghi schema `kenh_chat`. Hai pool, hai bộ migration (`src/postgres.ts`, `apps/chat-hub/postgres.mts`).
 - Social: cả trạng thái là một object nạp vào RAM, lưu vào `cc_state` theo (section, slot) bằng JSONB.
   `saveDb()` ghi lại sau 120 ms. Nhiều module đọc/ghi trực tiếp `getDb().jobs`, `.posts`, `.accounts`...
 - Hàng đợi: `src/tasks.ts` (enqueue, trạng thái queued/running/blocked/done/failed/dead/cancelled,
@@ -65,7 +65,7 @@ ChannelCue trước đó, nên code phải gọn và dễ kiểm tra.
 ### Đợt 1. Nền DB chung và hàng đợi bền
 
 - `DatabaseModule` (NestJS, global): một `pg.Pool` duy nhất, đọc `DATABASE_URL`. Cung cấp
-  `query`, `tx(fn)`. `src/postgres.ts` và `apps/kenh-chat/postgres.mts` dùng chung pool này.
+  `query`, `tx(fn)`. `src/postgres.ts` và `apps/chat-hub/postgres.mts` dùng chung pool này.
 - Migration: thư mục `migrations/NNN-ten.sql`, bảng `schema_migrations(version, applied_at)`, chạy
   trong transaction khi khởi động, có advisory lock để hai tiến trình không chạy cùng lúc.
 - Bảng `cc_tasks`: `id, kind, payload jsonb, priority, status, account_id, run_at, attempts, max_attempts,
@@ -90,7 +90,7 @@ khóa tài khoản. Đây là lựa chọn của tôi, chưa được chủ dự
 
 ### Đợt 2. Kênh Chat vào NestJS và vào DB
 
-- `KenhChatModule` thay `apps/kenh-chat/server.mts` chạy riêng; gắn vào cùng tiến trình Nest.
+- `KenhChatModule` thay `apps/chat-hub/server.mts` chạy riêng; gắn vào cùng tiến trình Nest.
 - Schema `kenh_chat` giữ bảng hiện có, nhưng đi qua migration chung (một bảng `schema_migrations`).
 - File cấu hình, phiên Zalo, hạn mức, nhật ký, danh sách đã nhắc chuyển thành bảng. Có bước nhập từ
   file cũ một lần, chạy lại không nhân đôi.
@@ -144,7 +144,7 @@ khóa tài khoản. Đây là lựa chọn của tôi, chưa được chủ dự
 - Quyết định của chủ dự án: bí mật (cấu hình có mật khẩu/token/khóa API, phiên Zalo, phiên quản trị) giữ ở file
   chmod 0600 trong `KENH_DATA`; đường nhập dữ liệu cũ bị xóa hẳn; tự cập nhật từ upstream bị gỡ.
 - Migration `002-kenh-chat.sql` chuyển bảng từ schema `kenh_chat` sang schema hiện hành (giữ nguyên hàng) và thêm
-  `nhat_ky`, `ve`, `da_nhac`. `apps/kenh-chat` vẫn tự mở pool riêng (build riêng, có `pg` riêng) nhưng cùng database
+  `nhat_ky`, `ve`, `da_nhac`. `apps/chat-hub` vẫn tự mở pool riêng (build riêng, có `pg` riêng) nhưng cùng database
   và cùng schema; chưa dùng chung object pool với `src/db.ts`.
 - `nhat-ky.jsonl`, `ve-chu.json`, `da-nhac.json` cũ không được nhập; máy cũ mất lịch sử nhật ký, vé chưa đóng và
   danh sách việc đã nhắc (nhắc hạn có thể gửi lại một lần).

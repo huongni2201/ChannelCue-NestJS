@@ -1,3 +1,4 @@
+import { apiBlob } from "@/lib/api";
 import { createStore } from "@/lib/store";
 import type { Media, PostFormat, Target } from "@/tabs/planner/post-model";
 
@@ -22,7 +23,7 @@ export function openComposerOnCalendar(preset: ComposerPreset = {}) {
 /** Fetch same-origin media URLs and turn them into the data-URL attachments the composer takes. */
 export const urlsToMedia = (urls: string[]): Promise<Media[]> =>
   Promise.all(urls.map(async (u) => {
-    const blob = await (await fetch(u)).blob();
+    const blob = await apiBlob(u);
     const dataUrl = await new Promise<string>((ok) => { const r = new FileReader(); r.onload = () => ok(r.result as string); r.readAsDataURL(blob); });
     return { name: u.split("/").pop() ?? "media", type: blob.type, dataUrl };
   }));

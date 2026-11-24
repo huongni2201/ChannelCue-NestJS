@@ -1,0 +1,239 @@
+import fs from "node:fs";
+import path from "node:path";
+import { ROOT, getDb, saveDb, log } from "../core/store.js";
+import { id, nowIso, splitLines as list, foldVi as norm, fieldPicker } from "../core/util.js";
+import * as tasks from "../queue/tasks.js";
+import { readGroupFeed, engagePost, spin, jitter } from "./browser.js";
+import { enqueueTask } from "./publisher.js";
+import * as revid from "../ai/revid.js";
+import { agentSettings } from "../ai/agent.js";
+import { MEDIA_DIR } from "../ai/revid.js";
+import { checkAccount, alreadyCommented, recordAction, noteFailure } from "../accounts/guard.js";
+import { getCareMode, enqueueAgentAction } from "./customer-care.js";
+
+/**
+ * Chiến dịch chạy theo chế độ chăm sóc chung của app, không theo ô "Chạy thử":
+ *  - tu-dong: bình luận thật (vẫn qua guard tài khoản + hạn mức bình luận/ngày)
+ *  - duyet:   AI soạn rồi đưa vào hàng chờ duyệt, Duyệt mới đăng
+ *  - tay:     theo ô Chạy thử của chiến dịch như trước
+ */
+export function campaignHow(c) {
+  const mode = getCareMode();
+  if (mode === "tu-dong") return "live";
+  if (mode === "duyet") return "queue";
+  return c.dryRun ? "dry" : "live";
+}
+
+const words = (t) => new Set(norm(t).split(/\W+/).filter((w) => w.length > 2));
+function overlap(a, b) { const A = words(a), B = words(b); if (!A.size || !B.size) return 0; let n = 0; for (const w of A) if (B.has(w)) n++; return n / Math.min(A.size, B.size); }
+
+export const DEFAULT_AI_PROMPT = fs.readFileSync(path.join(ROOT, "src", "comment-prompt.txt"), "utf8").trim();
+
+/**
+ * Keyword comment campaigns: every `intervalMin`, read the newest posts of each
+ * group, and comment (spintax) on posts containing a keyword — once per post,
+ * at most `dailyLimit` comments per day.
+ *
+ * campaign = { id, name, accountId, groups:[{id,name}], keywords[], comments[],
+ *              intervalMin, dailyLimit, active, dryRun, lastRunAt, done:{postUrl:at}, history:[] }
+ */
+const MIN_INTERVAL = 10;
+let timer = null;
+const running = new Set();
+
+function db() {
+  const d = getDb();
+  d.campaigns ||= [];
+  return d;
+}
+
+
+function clean(input, prev = {}) {
+  const pick = fieldPicker(input, prev);
+  const c = {
+    name: String(pick("name", "")).trim() || "Chiến dịch",
+    accountId: String(pick("accountId", "")),
+    groups: (pick("groups", []) || []).map((g) => ({ id: String(g.id), name: String(g.name || "") })).filter((g) => g.id),
+    keywords: list(pick("keywords", [])),
+    comments: list(pick("comments", [])),
+    intervalMin: Math.max(MIN_INTERVAL, Number(pick("intervalMin", 30)) || 30),
+    dailyLimit: Math.min(50, Math.max(1, Number(pick("dailyLimit", 10)) || 10)),
+    active: !!pick("active", false),
+    dryRun: !!pick("dryRun", false),
+    aiMode: !!pick("aiMode", false),
+    aiPrompt: String(pick("aiPrompt", "") || "").trim() || DEFAULT_AI_PROMPT,
+    model: String(pick("model", "") || "").trim(),
+    actAs: (() => { const v = pick("actAs", [""]); const a = (Array.isArray(v) ? v : [v]).map((x) => String(x ?? "")); return a.length ? [...new Set(a)] : [""]; })(),
+    images: list(pick("images", [])).filter((u) => /^\/media\//.test(u)),
+    imageRate: Math.min(100, Math.max(0, Number(pick("imageRate", 0)) || 0)),
+    reaction: ["", "like", "love", "care", "haha", "wow"].includes(pick("reaction", "")) ? pick("reaction", "") : "",
+  };
+  if (!getDb().accounts.some((a) => a.id === c.accountId)) throw new Error("chưa chọn tài khoản");
+  if (!c.groups.length) throw new Error("chưa chọn nhóm");
+  if (!c.aiMode && !c.comments.length) throw new Error("chưa có nội dung bình luận");
+  const goingLive = !c.dryRun && (prev.dryRun !== false || !prev.id);
+  if (goingLive && input.confirmLive !== true) throw new Error("chạy thật cần xác nhận: hãy chạy thử trước, rồi bỏ ô Chạy thử và bấm xác nhận");
+  return c;
+}
+
+export function listCampaigns() {
+  return db().campaigns.map((c) => ({ ...c, done: undefined, doneCount: Object.keys(c.done || {}).length, running: running.has(c.id), how: campaignHow(c) }));
+}
+export function createCampaign(input) {
+  const c = { id: id("camp"), ...clean(input), createdAt: nowIso(), lastRunAt: null, done: {}, history: [] };
+  db().campaigns.push(c);
+  saveDb();
+  return c;
+}
+export function updateCampaign(cid, patch) {
+  const c = db().campaigns.find((x) => x.id === cid);
+  if (!c) throw new Error("không tìm thấy chiến dịch");
+  Object.assign(c, clean(patch, c));
+  saveDb();
+  return c;
+}
+export function deleteCampaign(cid) {
+  const d = db();
+  d.campaigns = d.campaigns.filter((x) => x.id !== cid);
+  saveDb();
+  return { ok: true };
+}
+
+function todayCount(c) {
+  const day = new Date().toDateString();
+  return (c.history || []).filter((h) => (h.status === "ok" || h.status === "dry" || h.status === "queued") && new Date(h.at).toDateString() === day).length;
+}
+
+function record(c, entry) {
+  c.history = [{ at: nowIso(), ...entry }, ...(c.history || [])].slice(0, 200);
+  saveDb();
+}
+
+async function runCampaign(c) {
+  const account = getDb().accounts.find((a) => a.id === c.accountId);
+  if (!account) {
+    // Tài khoản bị xoá: tắt chiến dịch luôn, không thì vòng 60s báo lỗi mãi (loi.log 174 dòng).
+    c.active = false;
+    record(c, { status: "failed", error: "tài khoản đã bị xoá — đã tạm dừng chiến dịch, chọn tài khoản khác rồi bật lại" });
+    log("warn", `Chiến dịch ${c.name}: tài khoản đã bị xoá, đã tạm dừng`);
+    return;
+  }
+  if (c.aiMode && !revid.creds().key) throw new Error("chưa có RevidAPI key — vào Cài đặt nhập key để AI viết bình luận");
+  const how = campaignHow(c);
+  const dry = how === "dry";
+  const auto = getCareMode() === "tu-dong";
+  c.lastRunAt = nowIso();
+  saveDb();
+  const kws = c.keywords.map(norm);
+  for (const g of c.groups) {
+    if (todayCount(c) >= c.dailyLimit) { record(c, { status: "skip", group: g.name, note: "đã đủ giới hạn hôm nay" }); return; }
+    let posts;
+    try {
+      posts = await readGroupFeed(account, g.id, { limit: 15, actAs: c.actAs[0] || "", headless: getDb().settings.browserHeadless !== false });
+    } catch (err) {
+      record(c, { status: "failed", group: g.name, error: `đọc nhóm lỗi: ${err.message}` });
+      if (err.fatal) return;
+      continue;
+    }
+    const hits = posts.filter((p) => !c.done?.[p.url] && (dry || !alreadyCommented(p.url)) && (!kws.length || kws.some((k) => norm(p.text).includes(k))));
+    record(c, { status: "scan", group: g.name, note: `đọc ${posts.length} bài, ${hits.length} bài khớp` });
+    for (const p of hits) {
+      if (todayCount(c) >= c.dailyLimit) break;
+      if (how === "live") {
+        try {
+          checkAccount(account.id);
+          if (auto) (await import("../ai/agent.js")).checkQuota("comments", 1);
+        } catch (err) { record(c, { status: "skip", group: g.name, note: err.message }); return; }
+      }
+      let text;
+      if (c.aiMode) {
+        const input = [p.author && `Người đăng: ${p.author}`, p.text && `Nội dung: ${p.text}`, p.imgAlt && `Mô tả ảnh: ${p.imgAlt}`].filter(Boolean).join("\n");
+        if (!String(p.text || p.imgAlt || "").trim()) { record(c, { status: "skip", group: g.name, url: p.url, note: "bài không có chữ hay mô tả ảnh" }); continue; }
+        const recent = (c.history || []).filter((h) => h.text).slice(0, 8).map((h) => h.text);
+        const sys = c.aiPrompt + (recent.length ? `\n\nCÁC BÌNH LUẬN GẦN ĐÂY (KHÔNG lặp lại cách mở đầu, ý hay câu CTA):\n- ${recent.join("\n- ")}` : "");
+        try {
+          const M = await import("../ai/models.js");
+          const chatModel = await M.resolveChat(c.model || agentSettings().model);
+          for (let k = 0; k < 2; k++) {
+            const r = await revid.chat([{ role: "system", content: sys }, { role: "user", content: input.slice(0, 4000) }], chatModel);
+            text = r.text.trim().replace(/^["“]|["”]$/g, "");
+            if (!text) throw new Error("AI trả về rỗng");
+            if (!recent.some((t) => overlap(t, text) > 0.6)) break;
+          }
+        } catch (err) { record(c, { status: "failed", group: g.name, url: p.url, error: `AI lỗi: ${err.message}` }); continue; }
+      } else text = spin(c.comments[Math.floor(Math.random() * c.comments.length)]);
+      const actAs = c.actAs[Math.floor(Math.random() * c.actAs.length)] || "";
+      const img = c.images.length && Math.random() * 100 < c.imageRate ? c.images[Math.floor(Math.random() * c.images.length)] : "";
+      const snippet = String(p.text || p.imgAlt || "").slice(0, 120);
+      c.done ||= {};
+      if (how === "queue") {
+        enqueueAgentAction("campaign_comment", { campaignId: c.id, accountId: account.id, url: p.url, text, actAs, image: img, reaction: c.reaction || "", group: g.name, snippet }, { goal: `Chiến dịch ${c.name}` });
+        c.done[p.url] = nowIso();
+        record(c, { status: "queued", group: g.name, url: p.url, text, actAs, image: img, snippet });
+        continue;
+      }
+      await jitter(15_000, 40_000);
+      try {
+        await engagePost(account, p.url, { comment: text, actAs, image: img ? path.join(MEDIA_DIR, path.basename(img)) : "", reaction: c.reaction || "", dryRun: dry, headless: getDb().settings.browserHeadless !== false });
+        if (!dry) {
+          c.done[p.url] = nowIso(); recordAction(account.id, p.url, { comment: true });
+          if (auto) (await import("../ai/agent.js")).useQuota("comments", 1);
+        }
+        record(c, { status: dry ? "dry" : "ok", group: g.name, url: p.url, text, actAs, image: img, snippet });
+      } catch (err) {
+        record(c, { status: "failed", group: g.name, url: p.url, error: err.message });
+        if (noteFailure(account.id, err)) { c.active = false; saveDb(); log("warn", `Chiến dịch ${c.name}: Facebook chặn, đã tắt chiến dịch và cho tài khoản nghỉ 24 giờ`); return; }
+        if (err.fatal) return;
+      }
+    }
+  }
+}
+
+/** Đăng một bình luận chiến dịch đã được duyệt trong hàng chờ. */
+export async function postCampaignComment(a = {}) {
+  const account = getDb().accounts.find((x) => x.id === a.accountId);
+  if (!account) throw new Error("tài khoản của chiến dịch không còn");
+  if (!/^https:\/\/(www|m|web)\.facebook\.com\//.test(String(a.url || ""))) throw new Error("link bài không hợp lệ");
+  if (!String(a.text || "").trim()) throw new Error("bình luận đang trống");
+  checkAccount(account.id);
+  if (alreadyCommented(a.url)) throw new Error("bài này đã được bình luận rồi");
+  const img = a.image ? path.join(MEDIA_DIR, path.basename(a.image)) : "";
+  const c = db().campaigns.find((x) => x.id === a.campaignId);
+  try {
+    await engagePost(account, a.url, { comment: a.text, actAs: a.actAs || "", image: img, reaction: a.reaction || "", dryRun: false, headless: getDb().settings.browserHeadless !== false });
+  } catch (err) {
+    if (c) record(c, { status: "failed", group: a.group, url: a.url, error: err.message });
+    noteFailure(account.id, err);
+    throw err;
+  }
+  recordAction(account.id, a.url, { comment: true });
+  if (c) { c.done ||= {}; c.done[a.url] = nowIso(); record(c, { status: "ok", group: a.group, url: a.url, text: a.text, actAs: a.actAs, image: a.image, snippet: a.snippet, note: "đã duyệt" }); }
+  return { ok: true, url: a.url };
+}
+
+export function runCampaignNow(cid) {
+  const c = db().campaigns.find((x) => x.id === cid);
+  if (!c) throw new Error("không tìm thấy chiến dịch");
+  if (running.has(cid)) return { queued: true };
+  running.add(cid);
+  enqueueTask(() =>
+    runCampaign(c)
+      .catch((err) => { record(c, { status: "failed", error: err.message }); log("error", `Chiến dịch ${c.name}: ${err.message}`); })
+      .finally(() => running.delete(cid)),
+  );
+  return { queued: true };
+}
+
+function tick() {
+  const now = Date.now();
+  for (const c of db().campaigns) {
+    if (!c.active) continue;
+    if (!c.lastRunAt || now - Date.parse(c.lastRunAt) >= c.intervalMin * 60_000) runCampaignNow(c.id);
+  }
+}
+
+export function startCampaigns() {
+  // Nhịp do src/queue/tasks.js giữ (một vòng lặp duy nhất cho cả app). Đăng ký lại là
+  // cập nhật chứ không sinh thêm interval, nên gọi 2 lần vẫn an toàn.
+  tasks.registerTicker("campaigns", 60_000, tick);
+}

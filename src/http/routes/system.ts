@@ -1,0 +1,23 @@
+import { route, readJson } from "../router.js";
+import { getDb, saveDb, log, tailLogs } from "../../core/store.js";
+
+// Routes /api: system. Thứ tự đăng ký trong từng module giữ nguyên như bản cũ (dispatch dừng ở match đầu tiên).
+route("PATCH", /^\/api\/settings$/, async (req) => {
+  const body = await readJson(req);
+  const d = getDb();
+  for (const key of ["runDelayMs", "requestTimeoutMs", "maxLogs"]) {
+    if (body[key] !== undefined) d.settings[key] = Math.max(0, Number(body[key]));
+  }
+  if (body.maxLogs) d.settings.maxLogs = Math.max(50, Number(body.maxLogs));
+  if (body.accountHourlyCap !== undefined) d.settings.accountHourlyCap = Math.min(30, Math.max(1, Number(body.accountHourlyCap) || 6));
+  if (body.accountDailyCap !== undefined) d.settings.accountDailyCap = Math.min(100, Math.max(1, Number(body.accountDailyCap) || 25));
+  if (body.revidapiKey !== undefined) d.settings.revidapiKey = String(body.revidapiKey).trim();
+  saveDb();
+  log("info", "Đã cập nhật cài đặt");
+  return { ...d.settings, revidapiKey: d.settings.revidapiKey ? "đã nhập" : "" };
+});
+
+route("GET", /^\/api\/logs$/, async (req) => {
+  const url = new URL(req.url, "http://x");
+  return tailLogs(Math.min(500, Number(url.searchParams.get("limit") || 100)));
+});

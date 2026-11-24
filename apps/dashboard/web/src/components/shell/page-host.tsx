@@ -14,7 +14,7 @@ export function PageHost({ activeKey }: { activeKey: string }) {
 
   return (
     <div className="relative min-h-0 flex-1 overflow-auto">
-      {Page && <ErrorBoundary key={activeKey}><div className="px-5 pb-6 md:px-7"><Page /></div></ErrorBoundary>}
+      {Page && <ErrorBoundary key={activeKey}><div className="px-5 pb-8 pt-5 md:px-7"><Page /></div></ErrorBoundary>}
       {embeds.map((k) => <div key={k} className="absolute inset-0" hidden={k !== activeKey}><EmbedFrame spec={PAGES[k].embed!} title={TITLES[k] ?? k} visible={k === activeKey} /></div>)}
     </div>
   );

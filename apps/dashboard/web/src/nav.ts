@@ -8,14 +8,14 @@ const t = (key: string, label: string, views?: NavTab["views"]): NavTab => ({ ke
 
 export const HUBS: Hub[] = [
   { id: "today", icon: "◈", name: "Hôm nay", tabs: [t("duyet", "Chờ duyệt"), t("overview", "Tổng quan"), t("orchestrator", "Đang chạy"), t("jobs", "Hàng đợi"), t("logs", "Nhật ký")] },
-  { id: "post", icon: "✍", name: "Đăng bài", tabs: [t("calendar", "Lịch đăng"), t("jv-write", "Viết bài bằng AI"), t("lab-research", "Nghiên cứu trước khi đăng"), t("mk-rotate", "Đăng nhóm xoay vòng"), t("mk-bump", "Úp bài"), t("jv-skills", "Mẫu bài viết"), t("dung-video", "Dựng video"), t("lab-video", "Video Lab")] },
+  { id: "post", icon: "✍", name: "Đăng bài", tabs: [t("calendar", "Lịch đăng"), t("jv-write", "Viết bài bằng AI"), t("lab-research", "Nghiên cứu trước khi đăng"), t("mk-rotate", "Đăng nhóm xoay vòng"), t("mk-bump", "Úp bài"), t("jv-skills", "Mẫu bài viết"), t("video-studio", "Dựng video"), t("lab-video", "Video Lab")] },
   { id: "find", icon: "⌖", name: "Tìm khách", tabs: [
     t("mk-groups", "Săn nhóm", [["mk-groups", "Tìm & vào nhóm, quét từ khoá"], ["groupfeed", "Đọc bài mới trong nhóm"]]),
     t("mk-leads", "Khách tiềm năng", [["mk-leads", "Cần trả lời (AI chấm)"], ["leads", "Tất cả khách & SĐT"]]),
     t("mk-radar", "Radar bình luận"),
     t("campaigns", "Bình luận & tương tác", [["campaigns", "Tự bình luận theo lịch"], ["engage", "Thả tim / bình luận một lượt"]]),
   ] },
-  { id: "inbox", icon: "✉", name: "Hộp thư", tabs: [t("inbox:message", "Tin nhắn"), t("inbox:comment", "Bình luận"), t("kenh-chat", "Zalo · Telegram"), t("chamkhach", "Chăm khách"), t("jv-rm", "Nhắn lại khách cũ"), t("jv-chatbot", "Chatbot")] },
+  { id: "inbox", icon: "✉", name: "Hộp thư", tabs: [t("inbox:message", "Tin nhắn"), t("inbox:comment", "Bình luận"), t("chat-hub", "Zalo · Telegram"), t("customer-care", "Chăm khách"), t("jv-rm", "Nhắn lại khách cũ"), t("jv-chatbot", "Chatbot")] },
   { id: "ai", icon: "✦", name: "Trợ lý AI", tabs: [t("agent", "Trợ lý AI"), t("lab-biz", "Hồ sơ thương hiệu"), t("jv-brain", "Bộ não")] },
   { id: "setup", icon: "⚙", name: "Thiết lập", tabs: [t("accounts", "Tài khoản"), t("settings", "Cài đặt & API key"), t("jv-hooks", "Webhook"), t("ops", "Tính năng")] },
 ];
@@ -45,10 +45,10 @@ export const TITLES: Record<string, string> = {
   settings: "Cài đặt",
   calendar: "Lịch đăng",
   groupfeed: "Bài trong group",
-  chamkhach: "Chăm khách — nhắn tin riêng cho từng lead",
+  "customer-care": "Chăm khách — nhắn tin riêng cho từng lead",
   "jv-brain": "Bộ não", "jv-chatbot": "Chatbot", "jv-write": "Trợ lý AI đăng bài — viết bài, tạo ảnh/video", "jv-skills": "Kỹ năng",
   "lab-biz": "Hồ sơ doanh nghiệp", "lab-research": "Nghiên cứu AI", "lab-video": "Video Lab — phân tích & làm lại",
-  "kenh-chat": "Hộp chat Zalo · Telegram · Fanpage", "dung-video": "Dựng video",
+  "chat-hub": "Hộp chat Zalo · Telegram · Fanpage", "video-studio": "Dựng video",
   "jv-rm": "Remarketing — nhắn lại cho khách",
   "mk-rotate": "Đăng nhóm xoay vòng", "mk-radar": "Radar bình luận", "mk-leads": "Khách tiềm năng", "mk-bump": "Úp bài tự động", "mk-groups": "Săn nhóm & bài",
   "jv-hooks": "Tích hợp (webhook)",

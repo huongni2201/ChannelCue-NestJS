@@ -3,15 +3,15 @@ import type { ButtonHTMLAttributes } from "react";
 import { cn } from "@/lib/utils";
 
 export const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-[10px] border text-sm transition-colors disabled:pointer-events-none disabled:opacity-50",
+  "inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border text-sm font-medium transition-colors active:translate-y-px disabled:pointer-events-none disabled:opacity-50",
   {
     variants: {
       variant: {
-        default: "border-primary bg-primary font-semibold text-primary-foreground hover:opacity-90",
-        outline: "border-border bg-card hover:bg-muted",
-        ghost: "border-transparent hover:bg-muted",
+        default: "border-primary bg-primary font-semibold text-primary-foreground shadow-sm hover:bg-accent hover:border-accent",
+        outline: "border-input bg-card hover:bg-muted",
+        ghost: "border-transparent text-muted-foreground hover:bg-muted hover:text-foreground",
       },
-      size: { default: "px-3.5 py-2", sm: "px-2.5 py-1 text-[13px]" },
+      size: { default: "min-h-9 px-3.5 py-1.5", sm: "min-h-8 px-2.5 py-1 text-[13px]" },
     },
     defaultVariants: { variant: "outline", size: "default" },
   },

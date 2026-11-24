@@ -1,0 +1,169 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { withTestDb, voiSchema } from './helpers/db.mts';
+
+// Lưới an toàn cho các lớp nghiệp vụ dùng DB của Kênh Chat: Inbox, KnowledgeBase, Erp, tickets.
+const { openDatabase } = await import('../apps/chat-hub/dist/postgres.mjs');
+const { Inbox } = await import('../apps/chat-hub/dist/domain/inbox.mjs');
+const { KnowledgeBase } = await import('../apps/chat-hub/dist/domain/knowledge-base.mjs');
+const { Erp } = await import('../apps/chat-hub/dist/domain/erp.mjs');
+const { openTickets } = await import('../apps/chat-hub/dist/domain/tickets.mjs');
+
+const withDb = (fn: (db: Awaited<ReturnType<typeof openDatabase>>) => Promise<void>) =>
+  withTestDb(async (schema) => {
+    await voiSchema(schema, async () => {
+      const db = await openDatabase();
+      try { await fn(db); } finally { await db.close(); }
+    });
+  });
+
+test('Inbox: recordMessage chỉ đọc hàng cuộc chat một lần dù có gắn thẻ + chia người + afterRecord', withDb(async (db) => {
+  const inbox = new Inbox(db);
+  inbox.autoTags = () => ['si'];
+  inbox.pickAssignee = () => 'nv1';
+  let seenName: string | undefined;
+  inbox.afterRecord = async (_c: string, _id: string, o: { name?: string }) => { seenName = o.name; };
+  let reads = 0;
+  const get = db.get.bind(db);
+  db.get = (sql: string, params: unknown[]) => { if (/FROM conversations WHERE key/.test(sql)) reads++; return get(sql, params); };
+  await inbox.recordMessage('web', 'u9', { role: 'khach', text: 'giá sỉ?' });
+  assert.equal(reads, 1);
+  assert.equal(seenName ?? null, null);
+  const conv = await inbox.getConversation('web:u9');
+  assert.equal(conv.assignee, 'nv1');
+  assert.deepEqual(JSON.parse(conv.tags), ['si']);
+}));
+
+test('Inbox: recordMessage tạo cuộc, tin chưa đọc, gắn thẻ và người phụ trách tự động', withDb(async (db) => {
+  const inbox = new Inbox(db);
+  inbox.autoTags = (text: string) => (/sỉ/i.test(text) ? ['si'] : []);
+  inbox.pickAssignee = () => 'nv1';
+  const key = await inbox.recordMessage('web', 'u1', { role: 'khach', text: 'Cho em giá sỉ với', name: 'Lan', kind: 'rieng' });
+  assert.equal(key, 'web:u1');
+  const conv = await inbox.getConversation(key);
+  assert.equal(conv.assignee, 'nv1');
+  assert.deepEqual(JSON.parse(conv.tags), ['si']);
+  assert.equal(conv.unread_count, 1);
+  assert.equal((await inbox.listConversations('', 100, 'nv1')).length, 1);
+  const [listed] = await inbox.listConversations('', 100, null);
+  assert.deepEqual(Object.keys(listed).sort(), ['assignee', 'channel', 'contact_id', 'humanActive', 'human_takeover_until', 'key', 'kind', 'last_message', 'last_role', 'name', 'resolved', 'tags', 'unread_count', 'updated_at']);
+  assert.deepEqual(listed.tags, ['si']);
+  assert.equal(listed.last_role, 'khach');
+  assert.equal((await inbox.listConversations('', 100, 'nv-khac')).length, 0);
+  const messages = await inbox.listMessages(key);
+  assert.equal(messages[0].text, 'Cho em giá sỉ với');
+  assert.equal((await inbox.getConversation(key)).unread_count, 0);
+  assert.equal((await inbox.recentMessages(key, 5)).length, 1);
+}));
+
+test('Inbox: removeTag gỡ đúng thẻ khỏi mọi cuộc trong một câu UPDATE, cuộc không dính thẻ giữ nguyên', withDb(async (db) => {
+  const inbox = new Inbox(db);
+  for (const id of ['a', 'b', 'c']) await inbox.recordMessage('web', id, { role: 'khach', text: 'xin chào' });
+  await inbox.setTags('web:a', ['x', 'y']);
+  await inbox.setTags('web:b', ['y']);
+  await inbox.setTags('web:c', ['z']);
+  const before = (await inbox.getConversation('web:c')).tags;
+  await inbox.removeTag('y');
+  const tags = async (id: string) => JSON.parse((await inbox.getConversation(`web:${id}`)).tags);
+  assert.deepEqual(await tags('a'), ['x']);
+  assert.deepEqual(await tags('b'), []);
+  assert.equal((await inbox.getConversation('web:b')).tags, '[]');
+  assert.equal((await inbox.getConversation('web:c')).tags, before);
+}));
+
+test('Inbox: takeOver/returnToBot, ghi nhớ khách, bài học chờ duyệt, ghi chú, thống kê', withDb(async (db) => {
+  const inbox = new Inbox(db);
+  const key = await inbox.recordMessage('zalo', 'z1', { role: 'khach', text: 'Còn hàng không?' });
+  assert.equal(await inbox.isTakenOver(key), false);
+  await inbox.takeOver(key, 5);
+  assert.equal(await inbox.isTakenOver(key), true);
+  await inbox.returnToBot(key);
+  assert.equal(await inbox.isTakenOver(key), false);
+  await inbox.saveMemory(key, { 'Tên': 'Lan' });
+  assert.deepEqual(await inbox.readMemory(key), { 'Tên': 'Lan' });
+  await inbox.saveLesson('ship COD không', 'Có ạ', 'cho', key);
+  assert.equal((await inbox.listLessons('cho')).length, 1);
+  await inbox.addNote(key, 'khách quen', 'Chủ shop');
+  assert.ok((await inbox.listMessages(key)).some((m: { role: string }) => m.role === 'ghi_chu'));
+  assert.equal(typeof (await inbox.getStats(7)), 'object');
+  assert.equal((await inbox.customers()).length, 1);
+}));
+
+test('KnowledgeBase: save → list → search → remove', withDb(async (db) => {
+  const kb = new KnowledgeBase(db);
+  await kb.save('ship.txt', 'Phí ship nội thành 20k, giao hàng toàn quốc 35k. Thanh toán COD được.');
+  assert.equal((await kb.list()).length, 1);
+  const found = await kb.search('phí ship nội thành bao nhiêu');
+  assert.ok(found.length >= 1);
+  await kb.remove('ship.txt');
+  assert.equal((await kb.list()).length, 0);
+}));
+
+test('Erp: writeMany/readAll/readOne/countRecords, importCsv/exportCsv, findProducts', withDb(async (db) => {
+  const logged: string[] = [];
+  const erp = new Erp(db, { knowledgeBase: new KnowledgeBase(db), log: (kind: string) => { logged.push(kind); } });
+  assert.equal(await erp.currentSeq(), 0);
+  await erp.writeMany([{ db: 'revidapi-erp', kho: 'sanPham', id: 'sp1', v: { id: 'sp1', ma: 'AO1', ten: 'Áo thun trắng', giaBan: 120000, ton: 5 } }], 'test');
+  assert.equal((await erp.readOne('revidapi-erp', 'sanPham', 'sp1')).ten, 'Áo thun trắng');
+  assert.equal((await erp.readAll('revidapi-erp', 'sanPham')).length, 1);
+  assert.ok((await erp.currentSeq()) >= 1);
+  assert.ok((await erp.catalogVersion()) >= 1);
+  const since = await erp.changesSince(0);
+  assert.equal(since.doi.length, 1);
+  assert.equal((await erp.listProducts()).length, 1);
+  const hit = await erp.findProducts('áo thun trắng giá bao nhiêu');
+  assert.match(hit.text, /Áo thun trắng/);
+
+  await erp.importCsv('Mã,Tên,Giá bán,Tồn\nQ1,Quần jean,300000,3\nQ2,Quần kaki,250000,0\n', 'sanPham');
+  assert.equal((await erp.readAll('revidapi-erp', 'sanPham')).length, 3);
+  assert.match(await erp.exportCsv('revidapi-erp', 'sanPham'), /Quần jean/);
+  await erp.writeMany([{ db: 'revidapi-erp', kho: 'sanPham', id: 'sp1', v: null }], 'test');
+  assert.equal((await erp.readAll('revidapi-erp', 'sanPham')).length, 2);
+}));
+
+test('Erp.recordChatMessage tạo liên hệ CRM + hội thoại; khách chốt thì có đơn chờ duyệt', withDb(async (db) => {
+  const erp = new Erp(db, { log: () => {} });
+  await erp.writeMany([{ db: 'revidapi-erp', kho: 'sanPham', id: 'sp1', v: { id: 'sp1', ma: 'AO1', ten: 'Áo thun trắng', giaBan: 120000, ton: 5 } }], 'test');
+  await erp.recordChatMessage('web', 'u9', { role: 'khach', text: 'Mình tên là Lan, chốt 2 cái áo thun trắng, sđt 0912345678', name: '' });
+  assert.equal((await erp.readAll('revidapi-crm', 'lienHe')).length, 1);
+  assert.equal((await erp.readAll('revidapi-vanhanh', 'hoiThoai')).length, 1);
+  const orders = await erp.readAll('revidapi-erp', 'donHang');
+  assert.equal(orders.length, 1);
+  assert.equal(orders[0].trangThai, 'cho');
+  assert.equal(orders[0].dong[0].sl, 2);
+}));
+
+test('tickets: create gộp vé cùng cuộc, get/close', withDb(async (db) => {
+  const tickets = openTickets(db);
+  const a = await tickets.create('web:u1', 'ship bao lâu', 'Lan');
+  const b = await tickets.create('web:u1', 'còn size M không', 'Lan');
+  assert.equal(a.ticketNo, b.ticketNo);
+  assert.equal((await tickets.get(a.ticketNo)).conversation_key, 'web:u1');
+  await tickets.close(a.ticketNo);
+}));
+
+test('AiStaff: ensureStaffRecords thêm nhân viên AI một lần; runRound không việc thì êm', withDb(async (db) => {
+  const { AiStaff } = await import('../apps/chat-hub/dist/domain/ai-staff.mjs');
+  const erp = new Erp(db, { log: () => {} });
+  const staff = new AiStaff({ erp, getConfig: () => ({ apiKey: '', apiBaseUrl: 'http://api.test' }), logEvent: () => {}, reportError: () => {} });
+  await staff.ensureStaffRecords();
+  const first = (await erp.readAll('revidapi-nhansu', 'nhanVien')).filter((n: { id: string }) => n.id.startsWith('ai-'));
+  assert.ok(first.length >= 6);
+  await staff.ensureStaffRecords();
+  assert.equal((await erp.readAll('revidapi-nhansu', 'nhanVien')).filter((n: { id: string }) => n.id.startsWith('ai-')).length, first.length);
+  await staff.runRound();
+}));
+
+test('schedulePosts / scheduleOwnerReport khởi động với dữ liệu rỗng không ném lỗi', withDb(async (db) => {
+  const { schedulePosts } = await import('../apps/chat-hub/dist/domain/post-scheduler.mjs');
+  const { scheduleOwnerReport } = await import('../apps/chat-hub/dist/domain/owner-report.mjs');
+  const { openReminded } = await import('../apps/chat-hub/dist/domain/reminded.mjs');
+  const erp = new Erp(db, { log: () => {} });
+  const timer = schedulePosts({ erp, getConfig: () => ({}), patchConfig: () => {}, reportError: () => {}, listChannels: () => [], browserPool: null });
+  await new Promise((r) => setTimeout(r, 100));
+  clearInterval(timer);
+  const reminded = openReminded(db);
+  await reminded.add('chu', 'k1');
+  assert.deepEqual(await reminded.all('chu'), ['k1']);
+  scheduleOwnerReport({ erp, getConfig: () => ({}), sendVia: async () => {}, reportError: () => {}, remindedStore: reminded });
+}));

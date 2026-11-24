@@ -34,8 +34,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     void reload();
+    let busy = false;   // a slow server must not pile up overlapping polls
     const timer = setInterval(async () => {
-      try { setState(await api<AppState>("GET", "/api/state")); setError(null); } catch (e) { setError((e as Error).message); }
+      if (busy) return;
+      busy = true;
+      try { setState(await api<AppState>("GET", "/api/state")); setError(null); } catch (e) { setError((e as Error).message); } finally { busy = false; }
     }, POLL_MS);
     return () => clearInterval(timer);
   }, [reload]);
