@@ -27,7 +27,7 @@ import { RemarketingTab } from "./javis/remarketing";
 import { SkillsTab } from "./javis/skills";
 import { WebhooksTab } from "./javis/webhooks";
 import { WriteTab } from "./javis/write";
-import { OutreachTab } from "./chamkhach";
+import { OutreachTab } from "./customer-care";
 import { OrchestratorTab } from "./orchestrator";
 import { InboxComments, InboxMessages } from "./inbox";
 

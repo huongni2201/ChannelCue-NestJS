@@ -11,10 +11,10 @@
     "noCheck": true,
     "noEmitOnError": true,
     "skipLibCheck": true,
-    "rootDir": "trang",
+    "rootDir": "web",
     "outDir": "dist/client"
   },
   "include": [
-    "trang/trang.ts"
+    "web/trang.ts"
   ]
 }

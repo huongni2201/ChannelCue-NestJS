@@ -18,7 +18,7 @@ test('embedded apps recover when missing build files are restored', { timeout: 1
     'dist/src/embedded-apps.js',
     `${video}/dist/server.mjs`, `${video}/dist/http.mjs`, `${video}/dist/make-video.mjs`, `${video}/dist/trend-research.mjs`,
     `${video}/dist/client/trang.js`,
-    `${video}/trang/web.html`, `${video}/trang/web.js`, `${video}/trang/web.css`, `${video}/trang/trang.css`,
+    `${video}/web/web.html`, `${video}/web/web.js`, `${video}/web/web.css`, `${video}/web/trang.css`,
     `${chat}/quan-tri.html`, `${chat}/dist/client/web-widget.js`,
   ];
   for (const file of files) {

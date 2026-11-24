@@ -12,9 +12,14 @@ import { research, findVideos, report, PLATFORMS } from './trend-research.mjs';
 
 const PORT = Number(process.env.CONG || 8791);
 const APP_DIR = path.resolve(import.meta.dirname, '..');
-const OUTPUT_DIR = path.join(APP_DIR, 'ket-qua');
+// Thư mục dữ liệu đặt tên tiếng Việt ở bản cũ → tên mới. Máy đã chạy bản cũ giữ nguyên dữ liệu.
+for (const [oldName, newName] of [['ket-qua', 'output'], ['san-pham', 'products'], ['xem', 'preview'], ['kho', 'store']]) {
+  const from = path.join(APP_DIR, oldName), to = path.join(APP_DIR, newName);
+  if (fs.existsSync(from) && !fs.existsSync(to)) fs.renameSync(from, to);
+}
+const OUTPUT_DIR = path.join(APP_DIR, 'output');
 fs.mkdirSync(OUTPUT_DIR, { recursive: true });
-const PRODUCTS_DIR = path.join(APP_DIR, 'san-pham');   // thư mục sản phẩm trang web tải lên, mỗi bộ một mã 32 hex
+const PRODUCTS_DIR = path.join(APP_DIR, 'products');   // thư mục sản phẩm trang web tải lên, mỗi bộ một mã 32 hex
 const UPLOAD_EXTENSIONS = /\.(jpe?g|png|webp|mp4|mov|m4v|webm|txt|md|csv|json)$/i;
 const ALLOWED_ORIGINS = /^(https:\/\/([a-z0-9-]+\.)?revidapi\.com|http:\/\/(localhost|127\.0\.0\.1)(:\d+)?)$/;
 
@@ -137,12 +142,12 @@ export const server = http.createServer(async (req, res) => { try {
   const fromOwnPage = origin ? origin === `http://127.0.0.1:${PORT}` || origin === `http://localhost:${PORT}` : req.headers['sec-fetch-site'] === 'same-origin';
   if (!req.headers['x-api-key'] && fromOwnPage) { const k = machineKey(); if (k) req.headers['x-api-key'] = k; }
   if (req.method === 'GET' && (u.pathname === '/' || u.pathname === '/index.html')) {
-    return await sendUiFile(res, path.join(APP_DIR, 'trang', 'web.html'), { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Frame-Options': 'SAMEORIGIN', 'Referrer-Policy': 'no-referrer',
+    return await sendUiFile(res, path.join(APP_DIR, 'web', 'web.html'), { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Frame-Options': 'SAMEORIGIN', 'Referrer-Policy': 'no-referrer',
       'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://fonts.googleapis.com; font-src https://cdn.jsdelivr.net https://fonts.gstatic.com; img-src 'self' https: data: blob:; media-src 'self' https: blob:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'" });
   }
   if (req.method === 'GET' && /^\/(trang\.js|trang\.css|web\.js|web\.css)$/.test(u.pathname)) {
     const dir = u.pathname.endsWith('.js') && u.pathname !== '/web.js'
-      ? path.join(import.meta.dirname, 'client') : path.join(APP_DIR, 'trang');
+      ? path.join(import.meta.dirname, 'client') : path.join(APP_DIR, 'web');
     return await sendUiFile(res, path.join(dir, u.pathname.slice(1)), {
       'Content-Type': u.pathname.endsWith('.js') ? 'text/javascript; charset=utf-8' : 'text/css; charset=utf-8',
       'Cache-Control': 'no-store',
@@ -189,13 +194,13 @@ export const server = http.createServer(async (req, res) => { try {
       } else v = (await callApi('/v1/download', { url: link })).video_url;
       const r = await api.get(v, { responseType: 'arraybuffer', ...(/douyinvod|douyincdn/.test(v) ? { headers: { Referer: 'https://www.douyin.com/', 'User-Agent': 'Mozilla/5.0 Chrome/124' } } : {}) });
       if (r.status >= 400) throw new Error(`tải video lỗi ${r.status}`);
-      const name = randomBytes(8).toString('hex') + '.mp4', dir = path.join(APP_DIR, 'xem');
+      const name = randomBytes(8).toString('hex') + '.mp4', dir = path.join(APP_DIR, 'preview');
       fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, name), Buffer.from(r.data));
       return respond(res, 200, { ten: name }, cors);
     } catch (e) { return respond(res, 502, { loi: `Không tải được video: ${String(e.message).slice(0, 160)}` }, cors); }
   }
   if (req.method === 'GET' && /^\/xem\/[0-9a-f]{16}\.mp4$/.test(u.pathname)) {
-    const f = path.join(APP_DIR, 'xem', path.basename(u.pathname));
+    const f = path.join(APP_DIR, 'preview', path.basename(u.pathname));
     if (!fs.existsSync(f)) return respond(res, 404, { loi: 'Không còn video' }, cors);
     res.writeHead(200, { 'Content-Type': 'video/mp4', 'Content-Length': fs.statSync(f).size, ...cors }); return fs.createReadStream(f).pipe(res);
   }
@@ -244,7 +249,7 @@ export const server = http.createServer(async (req, res) => { try {
     if (t.canhDoiSong != null && !['pexels','anh-ai','video-ai'].includes(t.canhDoiSong)) return respond(res, 400, { loi: 'Nguồn cảnh không hợp lệ' }, cors);
     if (t.gocNoiDung != null && (typeof t.gocNoiDung !== 'string' || t.gocNoiDung.startsWith('-') || t.gocNoiDung.length > 2000)) return respond(res, 400, { loi: 'Góc nội dung không hợp lệ' }, cors);
     if (t.vungMo != null) { try { const k = JSON.parse(String(t.vungMo)); if (!Array.isArray(k) || k.length > 8 || !k.every((o) => ['x', 'y', 'w', 'h'].every((c) => typeof o[c] === 'number' && o[c] >= 0 && o[c] <= 1))) throw 0; } catch { return respond(res, 400, { loi: 'Khung che không hợp lệ' }, cors); } }
-    if (t.tepGoc != null) { if (!/^[0-9a-f]{16}\.mp4$/.test(String(t.tepGoc))) return respond(res, 400, { loi: 'Tệp gốc không hợp lệ' }, cors); t.tepGoc = path.join(APP_DIR, 'xem', String(t.tepGoc)); }
+    if (t.tepGoc != null) { if (!/^[0-9a-f]{16}\.mp4$/.test(String(t.tepGoc))) return respond(res, 400, { loi: 'Tệp gốc không hợp lệ' }, cors); t.tepGoc = path.join(APP_DIR, 'preview', String(t.tepGoc)); }
     if (t.lt != null) { try { const o = JSON.parse(String(t.lt)); const SO = { tocDo: [0.7, 1.5], amLuongGiongGoc: [0, 1], amLuongNhac: [0, 1], viTriPhuDe: [5, 95], coChu: [10, 60], phong: [1, 2], tocDoVideo: [0.8, 1.3] }; const g: Record<string, string | number | boolean> = {}; for (const [k, [a, b]] of Object.entries(SO)) if (o[k] != null) { const v = Number(o[k]); if (!(v >= a && v <= b)) throw 0; g[k] = v; } for (const k of ['chenPhuDe', 'latNgang', 'xoaMetadata']) if (o[k] != null) g[k] = !!o[k]; if (o.kieuPhuDe) { if (!/^[a-z_]{1,30}$/.test(o.kieuPhuDe)) throw 0; g.kieuPhuDe = o.kieuPhuDe; } if (o.ngonNgu) { if (!/^[a-z]{2}$/.test(o.ngonNgu)) throw 0; g.ngonNgu = o.ngonNgu; } t.lt = JSON.stringify(g); } catch { return respond(res, 400, { loi: 'Tuỳ chỉnh lồng tiếng không hợp lệ' }, cors); } }
     if (t.cheSub != null && !['0', '1'].includes(String(t.cheSub))) return respond(res, 400, { loi: 'Che sub không hợp lệ' }, cors);
     for (const k of ['giong', 'giong2']) if (t[k] != null && t[k] !== '' && !/^\d{1,6}$/.test(String(t[k]))) return respond(res, 400, { loi: 'Giọng không hợp lệ' }, cors);
@@ -273,7 +278,7 @@ export const server = http.createServer(async (req, res) => { try {
   // Kho báo cáo của trang AI Research: mỗi bản ghi một tệp JSON trong kho/<bo|lich>/.
   const storeMatch = fromOwnPage && /^\/kho\/(bo|lich)(?:\/([\w-]{1,80}))?$/.exec(u.pathname);
   if (storeMatch) {
-    const storeDir = path.join(APP_DIR, 'kho', storeMatch[1]); fs.mkdirSync(storeDir, { recursive: true });
+    const storeDir = path.join(APP_DIR, 'store', storeMatch[1]); fs.mkdirSync(storeDir, { recursive: true });
     if (req.method === 'GET' && !storeMatch[2]) return respond(res, 200, fs.readdirSync(storeDir).filter((f) => f.endsWith('.json')).map((f) => { try { return JSON.parse(fs.readFileSync(path.join(storeDir, f), 'utf8')); } catch { return null; } }).filter(Boolean), cors);
     if (req.method === 'PUT' && !storeMatch[2]) {
       const a = []; for await (const c of req) a.push(c);

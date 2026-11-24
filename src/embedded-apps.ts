@@ -15,7 +15,7 @@ type EmbeddedApp = {
 };
 const APPS: Record<AppName, EmbeddedApp> = {
   "kenh-chat": { files: ["dist/server.mjs", "quan-tri.html", "dist/client/web-widget.js"] },
-  "dung-video": { files: ["dist/server.mjs", "dist/http.mjs", "dist/make-video.mjs", "dist/client/trang.js", "trang/web.html", "trang/web.js", "trang/web.css", "trang/trang.css"] },
+  "dung-video": { files: ["dist/server.mjs", "dist/http.mjs", "dist/make-video.mjs", "dist/client/trang.js", "web/web.html", "web/web.js", "web/web.css", "web/trang.css"] },
 };
 process.env.REVID_GOP = "1";
 // Đường hầm webhook của Kênh Chat phải trỏ vào cổng chung.

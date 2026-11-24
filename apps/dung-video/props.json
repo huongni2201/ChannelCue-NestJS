@@ -6,7 +6,7 @@
       "tu": 19.6,
       "den": 20.75,
       "hinh": "goc.mp4",
-      "am": "tu-lieu/giong-0.mp3",
+      "am": "assets/giong-0.mp3",
       "giay": 2.328,
       "mo": [
         {
@@ -38,7 +38,7 @@
       "tu": 29.25,
       "den": 30.3,
       "hinh": "goc.mp4",
-      "am": "tu-lieu/giong-1.mp3",
+      "am": "assets/giong-1.mp3",
       "giay": 2.04,
       "mo": [
         {
@@ -70,7 +70,7 @@
       "tu": 17.25,
       "den": 19.4,
       "hinh": "goc.mp4",
-      "am": "tu-lieu/giong-2.mp3",
+      "am": "assets/giong-2.mp3",
       "giay": 1.728,
       "mo": [
         {
@@ -102,7 +102,7 @@
       "tu": 30.5,
       "den": 33.2,
       "hinh": "goc.mp4",
-      "am": "tu-lieu/giong-3.mp3",
+      "am": "assets/giong-3.mp3",
       "giay": 2.208,
       "mo": [
         {
@@ -134,7 +134,7 @@
       "tu": 35.25,
       "den": 37.3,
       "hinh": "goc.mp4",
-      "am": "tu-lieu/giong-4.mp3",
+      "am": "assets/giong-4.mp3",
       "giay": 1.728,
       "mo": [
         {
@@ -166,7 +166,7 @@
       "tu": 37.5,
       "den": 39.3,
       "hinh": "goc.mp4",
-      "am": "tu-lieu/giong-5.mp3",
+      "am": "assets/giong-5.mp3",
       "giay": 2.04,
       "mo": [
         {
@@ -198,7 +198,7 @@
       "tu": 39.5,
       "den": 41.3,
       "hinh": "goc.mp4",
-      "am": "tu-lieu/giong-6.mp3",
+      "am": "assets/giong-6.mp3",
       "giay": 1.488,
       "mo": [
         {
@@ -230,7 +230,7 @@
       "tu": 47.25,
       "den": 51.47,
       "hinh": "goc.mp4",
-      "am": "tu-lieu/giong-7.mp3",
+      "am": "assets/giong-7.mp3",
       "giay": 2.4,
       "mo": [
         {
@@ -262,7 +262,7 @@
       "tu": 51.47,
       "den": 55.7,
       "hinh": "goc.mp4",
-      "am": "tu-lieu/giong-8.mp3",
+      "am": "assets/giong-8.mp3",
       "giay": 2.256,
       "mo": [
         {
@@ -294,7 +294,7 @@
       "tu": 55.9,
       "den": 59.5,
       "hinh": "goc.mp4",
-      "am": "tu-lieu/giong-9.mp3",
+      "am": "assets/giong-9.mp3",
       "giay": 2.256,
       "mo": [
         {
@@ -326,7 +326,7 @@
       "tu": 65.7,
       "den": 68.4,
       "hinh": "goc.mp4",
-      "am": "tu-lieu/giong-10.mp3",
+      "am": "assets/giong-10.mp3",
       "giay": 2.232,
       "mo": [
         {
@@ -358,7 +358,7 @@
       "tu": 80.2,
       "den": 82.7,
       "hinh": "goc.mp4",
-      "am": "tu-lieu/giong-11.mp3",
+      "am": "assets/giong-11.mp3",
       "giay": 1.872,
       "mo": [
         {
@@ -390,7 +390,7 @@
       "tu": 91.9,
       "den": 93.25,
       "hinh": "goc.mp4",
-      "am": "tu-lieu/giong-12.mp3",
+      "am": "assets/giong-12.mp3",
       "giay": 1.464,
       "mo": [
         {

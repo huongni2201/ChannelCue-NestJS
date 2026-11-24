@@ -29,8 +29,8 @@ test('cookie parsing and template rendering work after compilation', () => {
 test('the dashboard shell is built and the embedded apps have all browser scripts after build', () => {
   assert.match(readFileSync(path.join(ROOT, 'apps/dashboard/index.html'), 'utf8'), /id="root"/);
   const pages = [
-    ['apps/dung-video/trang/index.html', 'apps/dung-video/dist/client'],
-    ['apps/dung-video/trang/web.html', 'apps/dung-video/trang'],
+    ['apps/dung-video/web/index.html', 'apps/dung-video/dist/client'],
+    ['apps/dung-video/web/web.html', 'apps/dung-video/web'],
   ];
   for (const [page, dir] of pages) {
     const html = readFileSync(path.join(ROOT, page), 'utf8');

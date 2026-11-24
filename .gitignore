@@ -1,8 +1,11 @@
 node_modules/
 .env
 data/
-apps/dung-video/ket-qua/
-apps/dung-video/san-pham/
+apps/dung-video/output/
+apps/dung-video/products/
+apps/dung-video/preview/
+apps/dung-video/store/
+apps/dung-video/tmp/
 apps/dung-video/khoa
 apps/dung-video/lich.json
 
