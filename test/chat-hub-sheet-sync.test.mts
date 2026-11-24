@@ -73,3 +73,53 @@ test('docToRows: một bài 2 nền tảng → 2 dòng, trạng thái theo ketQu
   assert.equal(rows[1].row.noiDung, 'gốc');
   assert.equal(rows[1].row.ketQua, 'https://fb/9');
 });
+
+// ---- API /api/sheet-sync/posts ----
+const { Readable } = await import('node:stream');
+const { createPostChannels } = await import('../apps/chat-hub/dist/domain/post-channels.mjs');
+const { SheetSyncController } = await import('../apps/chat-hub/dist/http/controllers/sheet-sync.controller.mjs');
+
+function api() {
+  const cfg: Record<string, any> = { sheetSecret: 'S3CRET', facebook: { pages: [] }, dangBai: { buffer: [{ id: 'c1', ten: 'shop.tt', service: 'tiktok' }], sheetSync: { mediaBase: base } } };
+  const docs = new Map<string, any>(), writes: { source: string; id: string }[] = [];
+  const erp = {
+    readOne: async (_d: string, _k: string, id: string) => docs.get(id) ?? null,
+    writeMany: async (changes: any[], source: string) => { for (const c of changes) { docs.set(c.id, c.v); writes.push({ source, id: c.id }); } },
+  };
+  const postChannels = createPostChannels({ getConfig: () => cfg, patchConfig: () => {}, browserPool: null });
+  const controller = new SheetSyncController({ config: { get: () => cfg }, erp, postChannels, reportError: () => {} } as never);
+  const call = async (body: object, secret = 'S3CRET') => {
+    const req = Object.assign(Readable.from([Buffer.from(JSON.stringify(body))]), { method: 'POST', url: '/api/sheet-sync/posts', headers: { 'x-sheet-secret': secret }, socket: { remoteAddress: '127.0.0.1' } });
+    const out: { status: number; body: any } = { status: 0, body: null };
+    await controller.postSheetSyncPosts(req as never, { writeHead(s: number) { out.status = s; }, end(b = '') { out.body = JSON.parse(String(b)); } } as never);
+    return out;
+  };
+  return { call, writes, docs };
+}
+
+test('sheet-sync API: sai mã → 403 và không ghi gì', async () => {
+  const { call, writes } = api();
+  for (const secret of ['sai', '']) assert.deepEqual(await call({ platform: 'tiktok', row: row() }, secret), { status: 403, body: { loi: 'sai mã' } });
+  assert.equal(writes.length, 0);
+});
+
+test('sheet-sync API: dòng mới tạo bài nguồn sheet-sync, gửi lại cùng dòng không ghi lần 2 (không vòng lặp)', async () => {
+  const { call, writes } = api();
+  const first = await call({ platform: 'tiktok', row: row() });
+  assert.equal(first.status, 200);
+  assert.equal(first.body.changed, true);
+  assert.deepEqual(writes.map((w) => w.source), ['sheet-sync']);
+  const again = await call({ platform: 'tiktok', row: { ...first.body.row } });
+  assert.equal(again.status, 200);
+  assert.equal(again.body.changed, false);
+  assert.equal(writes.length, 1);
+  assert.equal(again.body.row.id, first.body.row.id);
+});
+
+test('sheet-sync API: tab lạ, bài không tồn tại và lỗi dòng trả 400', async () => {
+  const { call, writes } = api();
+  assert.deepEqual(await call({ platform: 'myspace', row: row() }), { status: 400, body: { loi: 'Tab không hỗ trợ: myspace' } });
+  assert.deepEqual(await call({ platform: 'tiktok', row: row({ id: 'nope' }) }), { status: 400, body: { loi: 'Không thấy bài: nope' } });
+  assert.deepEqual(await call({ platform: 'tiktok', row: row({ kenh: 'lạ' }) }), { status: 400, body: { loi: 'Kênh không tồn tại: lạ' } });
+  assert.equal(writes.length, 0);
+});

@@ -13,6 +13,7 @@ import { StatusController } from "../controllers/status.controller.mjs";
 import { ErpController } from "../controllers/erp.controller.mjs";
 import { PostChannelsController } from "../controllers/post-channels.controller.mjs";
 import { SettingsController } from "../controllers/settings.controller.mjs";
+import { SheetSyncController } from "../controllers/sheet-sync.controller.mjs";
 import { ChannelsController } from "../controllers/channels.controller.mjs";
 import { DocumentsController } from "../controllers/documents.controller.mjs";
 import { InboxController } from "../controllers/inbox.controller.mjs";
@@ -26,7 +27,7 @@ export class AppModule implements NestModule {
       module: AppModule,
       // The fallback controller must stay last: it answers whatever the others did not.
       controllers: [WebhooksController, WebWidgetController, StaticController, AuthController, StatusController, ErpController,
-        PostChannelsController, SettingsController, ChannelsController, DocumentsController, InboxController,
+        PostChannelsController, SheetSyncController, SettingsController, ChannelsController, DocumentsController, InboxController,
         StaffController, FallbackController],
       providers: [
         { provide: SERVICES, useValue: svc },

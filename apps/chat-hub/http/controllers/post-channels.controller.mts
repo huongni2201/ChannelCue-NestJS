@@ -24,6 +24,12 @@ export class PostChannelsController {
       if (!l.chayNgay) return ctx.json(200, { kenhDang: listPostChannels() });
       try { return ctx.json(200, { kenhDang: listPostChannels(), so: await schedulePosts.lapNgay() }); } catch (e) { return ctx.json(400, { loi: e.message }); }
     }
+    if (m.sheetSync) {   // n8n: địa chỉ webhook nhận thay đổi + tiền tố link media trên R2 (link phải https, kết thúc "/")
+      const webhook = clip(m.sheetSync.webhook, 300), mediaBase = clip(m.sheetSync.mediaBase, 300);
+      if ((webhook && !/^https?:\/\//.test(webhook)) || (mediaBase && !/^https:\/\//.test(mediaBase))) return ctx.json(400, { loi: "Webhook cần http(s)://, link media cần https://." });
+      patchConfig({ dangBai: { ...posting, sheetSync: { ...posting.sheetSync, webhook, mediaBase: mediaBase && mediaBase.replace(/\/*$/, "/") } } });
+      return ctx.json(200, { kenhDang: listPostChannels() });
+    }
     if (m.prompt !== undefined && m.ma) {   // system prompt AI riêng cho kênh — không phải bí mật nên trả ra được
       patchConfig({ dangBai: { ...posting, prompt: { ...(config.get().dangBai?.prompt || {}), [String(m.ma)]: String(m.prompt).slice(0, 4000) } } });
       return ctx.json(200, { kenhDang: listPostChannels() });
