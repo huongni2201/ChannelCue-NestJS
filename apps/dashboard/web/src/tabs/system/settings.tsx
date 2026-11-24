@@ -5,6 +5,7 @@ import { Card } from "@/components/ui/card";
 import { Field, Input } from "@/components/ui/input";
 import { toast } from "@/components/ui/toast";
 import { api } from "@/lib/api";
+import { AiSettingsCards } from "./ai-settings";
 
 interface Revid { hasKey?: boolean; keySource?: string; balance?: number | null }
 const NUMBER_FIELDS = [
@@ -35,6 +36,7 @@ export function SettingsTab() {
         </div>
         <div className="mt-3 text-muted-foreground">{status === null ? "Đang kiểm tra…" : typeof status === "string" ? status : status.error}</div>
       </Card>
+      <AiSettingsCards />
       <div className="grid gap-3.5 md:grid-cols-2">
         <Card>
           <h3 className="mb-1 text-[13.5px] font-semibold">Hiệu năng</h3>
