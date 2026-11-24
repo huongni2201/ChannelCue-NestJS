@@ -875,3 +875,8 @@ code { font-family: var(--mono); font-size: 12px; background: var(--bg-hover); p
 .ce-img video{width:100%;height:100%;object-fit:cover;border-radius:inherit}
 .ce-groups{overflow-x:hidden}
 .ce-groups > *{min-width:0}
+
+/* Chế độ nhúng: vỏ React ở "/" hiện tab này trong iframe /cu/#<tab>, nên ẩn khung của giao diện cũ. */
+.nhung-frame .sidebar, .nhung-frame .topbar, .nhung-frame .kh-foot { display: none !important; }
+.nhung-frame .app { grid-template-columns: 1fr; }
+.nhung-frame .main { padding-bottom: 20px; }

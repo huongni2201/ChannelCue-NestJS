@@ -914,8 +914,16 @@ function serveStatic(req, res, pathname) {
     fs.createReadStream(zip).pipe(res);
     return;
   }
+  // `/` là vỏ React (apps/dashboard/index.html, một tệp); giao diện cũ giữ ở `/cu/` cho tab chưa chuyển sang React.
+  if (pathname === "/cu") { res.writeHead(302, { location: "/cu/" }); res.end(); return; }
+  const shell = path.join(ROOT, "apps", "dashboard", "index.html");
+  if ((pathname === "/" || pathname === "/index.html") && fs.existsSync(shell)) {
+    res.writeHead(200, { "content-type": MIME[".html"], "cache-control": "no-cache" });
+    fs.createReadStream(shell).pipe(res);
+    return;
+  }
   let rel = decodeURIComponent(pathname);
-  if (rel === "/" || rel === "") rel = "/index.html";
+  if (rel === "/" || rel === "" || rel === "/cu/") rel = "/index.html";
   const ext = path.extname(rel).toLowerCase();
   if (ext === ".ts") return send(res, 404, "not found");
   const dir = ext === ".js" || ext === ".map" ? CLIENT_DIR : PUBLIC_DIR;

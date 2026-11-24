@@ -866,3 +866,17 @@ setInterval(async () => {
 }, 4000);
 
 window.__app = { state, $, $$, api, esc, toast, modal, closeModal, loadAll, avatar, shortPlatform, openAddAccount, goto, STATUS_TEXT };
+
+/* ------------------------------ embed mode ------------------------------- */
+// Vỏ React ("/") nhúng trang này ở /cu/#<tab>: mở đúng tab, nhận lệnh "compose" / "refresh" từ vỏ.
+if (window.self !== window.top) {
+  document.documentElement.classList.add("nhung-frame");
+  const openHash = () => { const tab = location.hash.slice(1); if (tab) goto(tab); };
+  window.addEventListener("load", openHash); // sau khi mọi script tab đã đăng ký window.__x
+  window.addEventListener("hashchange", openHash);
+  window.addEventListener("message", (e) => {
+    if (e.origin !== location.origin) return;
+    if (e.data?.type === "compose") $("#btn-compose").click();
+    else if (e.data?.type === "refresh") $("#btn-refresh").click();
+  });
+}

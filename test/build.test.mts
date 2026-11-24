@@ -26,7 +26,8 @@ test('cookie parsing and template rendering work after compilation', () => {
   assert.match(output, /^Chào Mây (bạn|nhé)$/);
 });
 
-test('the Social page and embedded apps have all browser scripts after build', () => {
+test('the dashboard shell is built and the Social page and embedded apps have all browser scripts after build', () => {
+  assert.match(readFileSync(path.join(ROOT, 'apps/dashboard/index.html'), 'utf8'), /id="root"/);
   const pages = [
     ['public/index.html', 'dist/client'],
     ['apps/dung-video/trang/index.html', 'apps/dung-video/dist/client'],
