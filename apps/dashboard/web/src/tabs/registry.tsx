@@ -3,6 +3,7 @@ import type { EmbedSpec } from "@/components/embed-frame";
 import { AgentTab } from "./agent";
 import { CampaignsTab } from "./campaigns";
 import { EngageTab } from "./engage";
+import { OutreachTab } from "./chamkhach";
 import { OrchestratorTab } from "./orchestrator";
 import { InboxComments, InboxMessages } from "./inbox";
 
@@ -21,6 +22,7 @@ export const PAGES: Record<string, PageDef> = {
   agent: { component: AgentTab },
   campaigns: { component: CampaignsTab },
   orchestrator: { component: OrchestratorTab },
+  chamkhach: { component: OutreachTab },
   engage: { component: EngageTab },
   "inbox:message": { component: InboxMessages },
   "inbox:comment": { component: InboxComments },
