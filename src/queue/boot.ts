@@ -9,6 +9,7 @@ import { startScheduler as startJobScheduler, stopScheduler as stopJobScheduler 
 import { resumeEngagements } from "../social/engage.js";
 import { releaseStale } from "../social/outreach.js";
 import * as tasks from "./tasks.js";
+import "../analytics/index.js";   // đăng ký việc và lịch lấy số liệu phân tích
 
 /**
  * Bộ khởi động tác vụ nền.

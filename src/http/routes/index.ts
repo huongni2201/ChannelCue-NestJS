@@ -17,3 +17,4 @@ import "./inbox.js";
 import "./agent.js";
 import "./jobs.js";
 import "./system.js";
+import "./analytics.js";

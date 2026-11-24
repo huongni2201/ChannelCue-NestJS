@@ -1,0 +1,59 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { query } from '../dist/src/core/db.js';
+import { drain, getTask, registerHandler } from '../dist/src/queue/task-queue.js';
+import { dueAccounts, requestSync, runSync } from '../dist/src/analytics/index.js';
+import { NotLoggedInError } from '../dist/src/analytics/tiktok-sync.js';
+import { getSummary } from '../dist/src/analytics/store.js';
+import { withTestDb } from './helpers/db.mts';
+
+const tiktok = { id: 'acc1', platform: 'tiktok' };
+const lookup = (id: string) => (id === 'acc1' ? tiktok : id === 'fb1' ? { id: 'fb1', platform: 'facebook' } : null);
+const HOUR = 3600e3;
+
+test('dueAccounts: chưa từng ok hoặc ok quá 20 giờ thì tới hạn', () => {
+  const now = new Date('2026-11-25T12:00:00Z');
+  const ago = (h: number) => new Date(now.getTime() - h * HOUR).toISOString();
+  assert.deepEqual(dueAccounts([{ id: 'a' }, { id: 'b' }, { id: 'c' }], { b: ago(1), c: ago(25) }, now), ['a', 'c']);
+  assert.deepEqual(dueAccounts([{ id: 'b' }], { b: ago(5) }, now, 4 * HOUR), ['b']);
+});
+
+test('requestSync hai lần liên tiếp chỉ tạo một việc', withTestDb(async () => {
+  const a = await requestSync('acc1', 'human', lookup);
+  const b = await requestSync('acc1', 'human', lookup);
+  assert.equal(a.id, b.id);
+  assert.equal(a.kind, 'tiktok.analytics.sync');
+  assert.equal(a.accountId, 'acc1');
+  assert.equal(a.platform, 'tiktok');
+  assert.equal(a.maxAttempts, 2);
+  const n = Number((await query<{ n: string }>(`SELECT count(*) AS n FROM cc_tasks WHERE kind = 'tiktok.analytics.sync'`)).rows[0].n);
+  assert.equal(n, 1);
+}));
+
+test('requestSync từ chối tài khoản không phải TikTok hoặc không tồn tại', withTestDb(async () => {
+  await assert.rejects(requestSync('fb1', 'human', lookup), /Không phải tài khoản TikTok/);
+  await assert.rejects(requestSync('zzz', 'human', lookup), /Không tìm thấy tài khoản/);
+}));
+
+test('runSync gặp NotLoggedInError: ghi lỗi vào an_import, việc không retry', withTestDb(async () => {
+  const deps = { getAccount: lookup, syncTikTok: async () => { throw new NotLoggedInError(); } };
+  registerHandler('tiktok.analytics.sync', (task) => runSync(task, deps));
+  const t = await requestSync('acc1', 'human', lookup);
+
+  const { results: [r] } = await drain({ max: 1 });
+  assert.equal(r.ok, false);
+  const done = await getTask(t.id);
+  assert.equal(done?.attempts, 1, 'không retry khi chưa đăng nhập');
+  assert.notEqual(done?.status, 'queued');
+  assert.match(done?.error ?? '', /Chưa đăng nhập TikTok/);
+
+  const s = await getSummary('tiktok', 'acc1', 0);
+  assert.equal(s.lastImport?.ok, false);
+  assert.match(s.lastImport?.error ?? '', /Chưa đăng nhập TikTok/);
+}));
+
+test('runSync thành công trả số dòng và số file', withTestDb(async () => {
+  const deps = { getAccount: lookup, syncTikTok: async () => ({ rows: 12, files: 7 }) };
+  const t = await requestSync('acc1', 'schedule', lookup);
+  assert.deepEqual(await runSync(t, deps), { ok: true, result: { rows: 12, files: 7 } });
+}));
