@@ -149,3 +149,29 @@ test('driverFor: chọn đúng trang theo nhà cung cấp, lạ thì ném lỗi'
   assert.match(driverFor('muse').url, /meta\.ai/);
   assert.throws(() => driverFor('bing' as never), /bing/);
 });
+
+const { groupsToRewrite, postText, MAX_BACKGROUND_CHARS } = await import('../dist/src/social/rotation-text.js');
+
+const ok = (text: string) => ({ text, provider: 'chatgpt', at: 'x', status: 'ok' as const });
+const bad = { text: '', provider: 'chatgpt', at: 'x', status: 'failed' as const, error: 'lỗi' };
+
+test('rotation-text: missing bỏ nhóm đã có bản (cả failed), failed chỉ trả nhóm lỗi', () => {
+  const groups = [{ id: 'a' }, { id: 'b' }, { id: 'c' }];
+  const rewrites = { a: ok('A'), b: bad };
+  assert.deepEqual(groupsToRewrite(groups, rewrites, 'missing'), ['c']);
+  assert.deepEqual(groupsToRewrite(groups, rewrites, 'failed'), ['b']);
+  assert.deepEqual(groupsToRewrite(groups, undefined, 'missing'), ['a', 'b', 'c']);
+});
+
+test('rotation-text: lỗi hoặc thiếu bản viết lại thì đăng bản gốc', () => {
+  assert.equal(postText(ok('mới'), 'gốc', 'status'), 'mới');
+  assert.equal(postText(bad, 'gốc', 'status'), 'gốc');
+  assert.equal(postText(undefined, 'gốc', 'status'), 'gốc');
+});
+
+test('rotation-text: nền màu dùng bản gốc khi bản viết lại quá 130 ký tự', () => {
+  assert.equal(MAX_BACKGROUND_CHARS, 130);
+  assert.equal(postText(ok('x'.repeat(131)), 'gốc', 'background'), 'gốc');
+  assert.equal(postText(ok('x'.repeat(130)), 'gốc', 'background').length, 130);
+  assert.equal(postText(ok('x'.repeat(500)), 'gốc', 'photo').length, 500);
+});

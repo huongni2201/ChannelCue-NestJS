@@ -3,7 +3,11 @@ import path from "node:path";
 import { getDb, saveDb, log } from "../core/store.js";
 import { id, nowIso, splitLines as list, foldVi as norm, fieldPicker } from "../core/util.js";
 import * as tasks from "../queue/tasks.js";
-import { createPost, engagePost, readPostComments, readGroupFeed, readTimelinePosts, findMyGroupPosts, checkGroupApproval, replyToComment, bumpPost, searchGroups, joinGroup, spin, sleep } from "./browser.js";
+import { readAiSettings } from "../ai/webchat/settings.js";
+import { driverFor } from "../ai/webchat/index.js";
+import { rewriteMany } from "../ai/webchat/rewrite.js";
+import { groupsToRewrite, postText } from "./rotation-text.js";
+import { createPost, openAiSession, engagePost, readPostComments, readGroupFeed, readTimelinePosts, findMyGroupPosts, checkGroupApproval, replyToComment, bumpPost, searchGroups, joinGroup, spin, sleep } from "./browser.js";
 import { enqueueTask } from "./publisher.js";
 import * as revid from "../ai/revid.js";
 import { MEDIA_DIR } from "../ai/revid.js";
@@ -96,6 +100,7 @@ function cleanRotation(input, prev = {}) {
     link: String(pick("link", "") || "").trim(),
     format: ["status", "background", "link", "photo", "video"].includes(pick("format", "")) ? pick("format", "") : "",
     background: Math.min(8, Math.max(1, parseInt(pick("background", 1), 10) || 1)),
+    aiRewrite: !!pick("aiRewrite", false),
     skipApproval: pick("skipApproval", true) !== false,
     autoLike: !!pick("autoLike", false),
     firstComment: String(pick("firstComment", "") || "").trim(),
@@ -127,7 +132,8 @@ function rotationView(r) {
   const left = r.groups.filter((g) => !r.results?.[g.id]).length;
   const avg = (r.gapMin + r.gapMax) / 2;
   const eta = r.status === "running" && left ? new Date(Math.max(Date.now(), Date.parse(r.nextAt || 0) || Date.now()) + (left - 1) * avg * 1000 + left * 45_000).toISOString() : null;
-  return { ...r, stats: { total: r.groups.length, ok: count("ok"), pending: count("pending"), skipped: count("skipped"), failed: count("failed"), dry: count("dry"), left }, eta, running: running.has(`rot:${r.id}`) };
+  const rw = Object.entries(r.rewrites || {}).filter(([gid]) => r.groups.some((g) => g.id === gid)).map(([, x]) => x.status);
+  return { ...r, stats: { total: r.groups.length, ok: count("ok"), pending: count("pending"), skipped: count("skipped"), failed: count("failed"), dry: count("dry"), left, rewritten: rw.filter((s) => s === "ok").length, rewriteFailed: rw.filter((s) => s === "failed").length }, eta, running: running.has(`rot:${r.id}`) };
 }
 
 export const listRotations = () => db().rotations.map(rotationView);
@@ -136,6 +142,7 @@ export function saveRotation(input) {
   const d = db();
   const prev = input.id ? d.rotations.find((x) => x.id === input.id) : null;
   if (prev && prev.status === "running") throw new Error("đang chạy — tạm dừng trước khi sửa");
+  if (prev && prev.status === "rewriting") throw new Error("đang viết lại bằng AI — tạm dừng trước khi sửa");
   const r = cleanRotation(input, prev || {});
   if (prev) Object.assign(prev, r);
   else d.rotations.unshift({ id: id("rot"), createdAt: nowIso(), status: "draft", results: {}, history: [], ...r });
@@ -150,23 +157,95 @@ export function deleteRotation(rid) {
   return { ok: true };
 }
 
+/* ───────── viết lại bằng web chat AI (chạy ngoài hàng đợi publisher để không chặn các việc đăng khác) ───────── */
+
+const rewriting = new Set();
+const startTime = (r) => { const t = Date.parse(r.startAt || ""); return new Date(Number.isFinite(t) && t > Date.now() ? t : Date.now()).toISOString(); };
+
+/** Thiết lập AI đã đủ để chạy: có nhà cung cấp và tài khoản AI cùng loại. Ném lỗi tiếng Việt nếu thiếu. */
+function aiReady() {
+  const ai = readAiSettings(getDb().settings);
+  if (!ai.provider) throw new Error("chưa chọn nhà cung cấp AI ở Cài đặt");
+  const acc = account(ai.accountId);
+  if (!acc || acc.platform !== ai.provider) throw new Error("chưa chọn tài khoản AI (đúng loại nhà cung cấp) ở Cài đặt");
+  return { ai, acc };
+}
+
+function startRewrite(r, mode) {
+  const key = `rw:${r.id}`;
+  if (rewriting.has(key)) return;
+  rewriting.add(key);
+  rewriteRotation(r, mode)
+    .catch((err) => { log("error", `[marketing] ${key}: ${err.message}`); pushHist(r, { status: "failed", error: `viết lại AI lỗi: ${err.message}` }); })
+    .finally(() => { rewriting.delete(key); finishRewrite(r); });
+}
+
+async function rewriteRotation(r, mode) {
+  const { ai, acc } = aiReady();
+  const pending = r.groups.filter((g) => !r.results?.[g.id]);
+  const variantOf = new Map();
+  const jobs = groupsToRewrite(pending, r.rewrites, mode).map((gid) => {
+    const v = r.groups.findIndex((g) => g.id === gid) % r.variants.length;
+    variantOf.set(gid, v + 1);
+    return { key: gid, text: spin(r.variants[v]) };
+  });
+  r.rewrites ||= {};
+  await rewriteMany(jobs, {
+    driver: driverFor(ai.provider),
+    open: () => openAiSession(acc, { headless: ai.headless }),
+    tabs: ai.tabs[ai.provider],
+    shouldStop: () => r.status !== "rewriting" || !db().rotations.includes(r),
+    onResult: (o) => {
+      const base = { provider: ai.provider, at: nowIso(), variant: variantOf.get(o.key) };
+      r.rewrites[o.key] = o.ok ? { ...base, text: o.text, status: "ok" } : { ...base, text: "", status: "failed", error: o.error };
+      saveDb();
+    },
+  });
+}
+
+function finishRewrite(r) {
+  if (r.status !== "rewriting") { saveDb(); return; } // người dùng đã tạm dừng/xoá
+  const back = r.afterRewrite || "running";
+  r.status = back;
+  if (back === "running") r.nextAt = startTime(r);
+  const ids = new Set(r.groups.map((g) => g.id));
+  const all = Object.entries(r.rewrites || {}).filter(([gid]) => ids.has(gid)).map(([, x]) => x.status);
+  pushHist(r, { status: "info", note: `đã viết lại ${all.filter((s) => s === "ok").length}/${r.groups.length} bản, ${all.filter((s) => s === "failed").length} lỗi sẽ đăng bản gốc` });
+  saveDb();
+  if (back === "running") tick();
+}
+
 export function controlRotation(rid, action) {
   const r = db().rotations.find((x) => x.id === rid);
   if (!r) throw new Error("không tìm thấy lượt đăng");
+  if (r.status === "rewriting" && action !== "pause") throw new Error("đang viết lại bằng AI — tạm dừng trước");
   if (action === "start") {
-    if (!r.groups.some((g) => !r.results?.[g.id])) throw new Error("đã đăng hết các nhóm — bấm Đăng lại để chạy từ đầu");
-    r.status = "running";
-    const start = Date.parse(r.startAt || "");
-    r.nextAt = new Date(Number.isFinite(start) && start > Date.now() ? start : Date.now()).toISOString();
+    const pending = r.groups.filter((g) => !r.results?.[g.id]);
+    if (!pending.length) throw new Error("đã đăng hết các nhóm — bấm Đăng lại để chạy từ đầu");
+    if (r.aiRewrite && groupsToRewrite(pending, r.rewrites, "missing").length) {
+      aiReady(); // lỗi cấu hình báo ngay, lượt đăng giữ nguyên trạng thái
+      r.status = "rewriting";
+      r.afterRewrite = "running";
+    } else {
+      r.status = "running";
+      r.nextAt = startTime(r);
+    }
+  } else if (action === "rewrite") {
+    if (!r.aiRewrite) throw new Error("lượt đăng này không bật viết lại bằng AI");
+    if (!groupsToRewrite(r.groups.filter((g) => !r.results?.[g.id]), r.rewrites, "failed").length) throw new Error("không có bản viết lại nào bị lỗi");
+    aiReady();
+    r.afterRewrite = r.status;
+    r.status = "rewriting";
   } else if (action === "pause") r.status = "paused";
-  else if (action === "reset") { r.status = "draft"; r.results = {}; r.nextAt = null; }
+  else if (action === "reset") { r.status = "draft"; r.results = {}; r.rewrites = {}; r.nextAt = null; }
   else if (action === "retry") {
     for (const [gid, x] of Object.entries(r.results || {})) if (x.status === "failed") delete r.results[gid];
     r.status = "running"; r.nextAt = nowIso();
   } else throw new Error("thao tác không hợp lệ");
-  pushHist(r, { status: "info", note: { start: "bắt đầu chạy", pause: "tạm dừng", reset: "đặt lại từ đầu", retry: "chạy lại các nhóm lỗi" }[action] });
+  pushHist(r, { status: "info", note: { start: "bắt đầu chạy", pause: "tạm dừng", reset: "đặt lại từ đầu", retry: "chạy lại các nhóm lỗi", rewrite: "viết lại các bản AI lỗi" }[action] });
   saveDb();
-  if (r.status === "running") tick();
+  if (r.status === "rewriting") startRewrite(r, action === "rewrite" ? "failed" : "missing");
+  else if (r.status === "running") tick();
   return rotationView(r);
 }
 
@@ -195,11 +274,16 @@ async function rotationStep(r) {
 
   const done = Object.keys(r.results || {}).length;
   const vIndex = done % r.variants.length;
-  const text = spin(r.variants[vIndex]);
   const fmt = r.format || (r.images.length ? "photo" : r.link ? "link" : "status");
+  const spun = spin(r.variants[vIndex]);
+  const rw = r.aiRewrite ? r.rewrites?.[g.id] : undefined;
+  const text = r.aiRewrite ? postText(rw, spun, fmt) : spun;
+  const usedRewrite = text !== spun && rw?.status === "ok";
   const media = fmt === "photo" || fmt === "video" ? r.images.map(toMedia).filter(Boolean) : [];
   if ((fmt === "photo" || fmt === "video") && !media.length) throw new Error("tệp ảnh/video của bài đã bị xoá khỏi máy — sửa lượt đăng và tải lại");
-  const entry = { at: nowIso(), variant: vIndex + 1, text: text.slice(0, 300) };
+  const entry = { at: nowIso(), variant: usedRewrite && rw.variant ? rw.variant : vIndex + 1, text: text.slice(0, 300) };
+  if (usedRewrite) entry.ai = rw.provider;
+  else if (r.aiRewrite) entry.note = "AI lỗi, đăng bản gốc";
   try {
     const res = await createPost(acc, { type: "group", targetId: g.id }, { text, media, link: fmt === "link" ? r.link : "", background: fmt === "background" ? r.background || 1 : 0, dryRun: r.dryRun, headless: headless() });
     if (r.dryRun) { Object.assign(entry, { status: "dry", shot: res.shot }); }
@@ -221,7 +305,7 @@ async function rotationStep(r) {
     }
   }
   r.results[g.id] = entry;
-  pushHist(r, { status: entry.status, group: g.name, variant: entry.variant, url: entry.url, error: entry.error, shot: entry.shot });
+  pushHist(r, { status: entry.status, group: g.name, variant: entry.variant, url: entry.url, error: entry.error, shot: entry.shot, note: entry.note });
   saveDb();
 
   // Like + first comment on the real post (only when it went live).
@@ -656,6 +740,7 @@ function tick() {
   const now = Date.now();
   const d = db();
   for (const r of d.rotations) {
+    if (r.status === "rewriting" && !rewriting.has(`rw:${r.id}`)) startRewrite(r, "missing"); // khởi động lại giữa chừng: chỉ viết nhóm còn thiếu
     if (r.status !== "running") continue;
     if (Date.parse(r.nextAt || 0) <= now) queueOnce(`rot:${r.id}`, () => rotationStep(r));
   }

@@ -14,6 +14,7 @@
     "src/core/migrate.ts",
     "src/queue/account-locks.ts",
     "src/queue/task-queue.ts",
-    "src/ai/webchat/*.ts"
+    "src/ai/webchat/*.ts",
+    "src/social/rotation-text.ts"
   ]
 }
