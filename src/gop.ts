@@ -7,114 +7,115 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { ROOT } from "./store.js";
 
-type TenApp = "kenh-chat" | "dung-video";
-type AppCon = {
-  tep: string[];
+type AppName = "kenh-chat" | "dung-video";
+type EmbeddedApp = {
+  files: string[];   // file đầu tiên là điểm vào, các file sau chỉ để kiểm tra build đủ chưa
   server?: Server;
-  dangNap?: Promise<Server | undefined>;
+  loading?: Promise<Server | undefined>;
 };
-const APPS: Record<TenApp, AppCon> = {
-  "kenh-chat": { tep: ["dist/server.mjs", "quan-tri.html", "dist/client/web-widget.js"] },
-  "dung-video": { tep: ["dist/may-chu.mjs", "dist/dung.mjs", "dist/client/trang.js", "trang/web.html", "trang/web.js", "trang/web.css", "trang/trang.css"] },
+const APPS: Record<AppName, EmbeddedApp> = {
+  "kenh-chat": { files: ["dist/server.mjs", "quan-tri.html", "dist/client/web-widget.js"] },
+  "dung-video": { files: ["dist/may-chu.mjs", "dist/dung.mjs", "dist/client/trang.js", "trang/web.html", "trang/web.js", "trang/web.css", "trang/trang.css"] },
 };
 process.env.REVID_GOP = "1";
 // Đường hầm webhook của Kênh Chat phải trỏ vào cổng chung.
 process.env.CONG = String(process.env.PORT || 8788);
 // Giữ dữ liệu Kênh Chat ở chỗ cũ nếu máy đã từng cài bản riêng.
-const cu = path.join(os.homedir(), ".revidapi", "kenh-chat", "data");
-if (!process.env.KENH_DATA && fs.existsSync(cu)) process.env.KENH_DATA = cu;
-if (!process.env.KENH_BANG_DIR) { const b = path.join(os.homedir(), ".revidapi", "ung-dung-ban-hang"); if (fs.existsSync(b)) process.env.KENH_BANG_DIR = b; }
+const legacyDataDir = path.join(os.homedir(), ".revidapi", "kenh-chat", "data");
+if (!process.env.KENH_DATA && fs.existsSync(legacyDataDir)) process.env.KENH_DATA = legacyDataDir;
+if (!process.env.KENH_BANG_DIR) { const dir = path.join(os.homedir(), ".revidapi", "ung-dung-ban-hang"); if (fs.existsSync(dir)) process.env.KENH_BANG_DIR = dir; }
 
-async function coTep(tep: string) {
+async function isReadableFile(file: string) {
   try {
-    if (!(await fs.promises.stat(tep)).isFile()) return false;
-    await fs.promises.access(tep, fs.constants.R_OK);
+    if (!(await fs.promises.stat(file)).isFile()) return false;
+    await fs.promises.access(file, fs.constants.R_OK);
     return true;
   } catch {
     return false;
   }
 }
 
-async function nap(ten: TenApp) {
-  const app = APPS[ten];
+async function load(name: AppName) {
+  const app = APPS[name];
   if (app.server) return app.server;
-  app.dangNap ??= (async () => {
-    const tep = path.join(ROOT, "apps", ten, app.tep[0]);
+  app.loading ??= (async () => {
+    const entry = path.join(ROOT, "apps", name, app.files[0]);
     // Kiểm tra trước khi import để có thể nạp lại ngay khi bổ sung file build.
-    if (!(await coTep(tep))) return;
-    const { server } = await import(pathToFileURL(tep).href);
+    if (!(await isReadableFile(entry))) return;
+    const { server } = await import(pathToFileURL(entry).href);
     if (!(server instanceof Server)) throw new Error("Thiếu HTTP server.");
     app.server = server;
     return server;
   })().catch((e) => {
-    console.error(`[gop] không nạp được ${ten}:`, e.message);
+    console.error(`[gop] không nạp được ${name}:`, e.message);
     return undefined;
-  }).finally(() => { app.dangNap = undefined; });
-  return app.dangNap;
+  }).finally(() => { app.loading = undefined; });
+  return app.loading;
 }
 
-export const napHet = () => Promise.all([nap("kenh-chat"), nap("dung-video")]);
+export const loadAll = () => Promise.all([load("kenh-chat"), load("dung-video")]);
 
-export async function trangThai() {
-  void napHet();
-  const ketQua = await Promise.all(Object.entries(APPS).map(async ([ten, app]) => {
-    const tep = await Promise.all(app.tep.map((p) => coTep(path.join(ROOT, "apps", ten, p))));
-    return [ten, { ok: !!app.server && tep.every(Boolean) }] as const;
+export async function status() {
+  void loadAll();
+  const entries = await Promise.all(Object.entries(APPS).map(async ([name, app]) => {
+    const present = await Promise.all(app.files.map((p) => isReadableFile(path.join(ROOT, "apps", name, p))));
+    return [name, { ok: !!app.server && present.every(Boolean) }] as const;
   }));
-  return Object.fromEntries(ketQua);
+  return Object.fromEntries(entries);
 }
 
 // Trang HTML của app con gọi đường tuyệt đối (/api/...): gắn tiền tố cho fetch/XHR/EventSource và href/src.
-const shimJs = (P) => `(()=>{const P=${JSON.stringify(P)},x=u=>{if(u instanceof URL)u=u.href;if(typeof u!=="string")return u;u=u.replace(/^http:\\/\\/(127\\.0\\.0\\.1|localhost):(8790|8791)/,"");return u[0]==="/"&&u[1]!=="/"&&!u.startsWith(P+"/")?P+u:u},f=fetch;window.fetch=(u,o)=>f(x(u),o);const O=XMLHttpRequest.prototype.open;XMLHttpRequest.prototype.open=function(m,u,...a){return O.call(this,m,x(u),...a)};const E=window.EventSource;if(E)window.EventSource=function(u,o){return new E(x(u),o)};})()`;
-const shim = (P) => `<script src="${P}/__gop.js"></script>`;
+const shimJs = (prefix) => `(()=>{const P=${JSON.stringify(prefix)},x=u=>{if(u instanceof URL)u=u.href;if(typeof u!=="string")return u;u=u.replace(/^http:\\/\\/(127\\.0\\.0\\.1|localhost):(8790|8791)/,"");return u[0]==="/"&&u[1]!=="/"&&!u.startsWith(P+"/")?P+u:u},f=fetch;window.fetch=(u,o)=>f(x(u),o);const O=XMLHttpRequest.prototype.open;XMLHttpRequest.prototype.open=function(m,u,...a){return O.call(this,m,x(u),...a)};const E=window.EventSource;if(E)window.EventSource=function(u,o){return new E(x(u),o)};})()`;
+const shim = (prefix) => `<script src="${prefix}/__gop.js"></script>`;
 
-function boc(res, P) {
-  const wh = res.writeHead.bind(res), end = res.end.bind(res), write = res.write.bind(res);
-  let html = false, buf = [];
+// Bọc res của app con: thêm tiền tố vào Location và href/src/action trong HTML, chèn shim vào <head>.
+function wrapResponse(res, prefix) {
+  const writeHead = res.writeHead.bind(res), end = res.end.bind(res), write = res.write.bind(res);
+  let html = false, chunks = [];
   res.writeHead = (code, a, b) => {
     const h = typeof a === "object" ? a : b || {};
-    for (const k of Object.keys(h)) if (/^location$/i.test(k) && String(h[k])[0] === "/" && !String(h[k]).startsWith(P + "/")) h[k] = P + h[k];
+    for (const k of Object.keys(h)) if (/^location$/i.test(k) && String(h[k])[0] === "/" && !String(h[k]).startsWith(prefix + "/")) h[k] = prefix + h[k];
     const ct = h["Content-Type"] || h["content-type"] || res.getHeader("content-type") || "";
     html = /text\/html/.test(ct);
     if (html) { delete h["Content-Length"]; delete h["content-length"]; res.removeHeader("content-length"); }
-    return typeof a === "object" ? wh(code, h) : wh(code, a, h);
+    return typeof a === "object" ? writeHead(code, h) : writeHead(code, a, h);
   };
-  res.write = (c, ...r) => (html ? (buf.push(Buffer.from(c)), true) : write(c, ...r));
+  res.write = (c, ...r) => (html ? (chunks.push(Buffer.from(c)), true) : write(c, ...r));
   res.end = (c, ...r) => {
     if (!html) return end(c, ...r);
-    if (c && typeof c !== "function") buf.push(Buffer.from(c));
-    let s = Buffer.concat(buf).toString("utf8");
-    s = s.replace(/(\s(?:href|src|action)=["'])\/(?!\/)/g, `$1${P}/`).replace(/<head[^>]*>/i, (m) => m + shim(P));
-    return end(s);
+    if (c && typeof c !== "function") chunks.push(Buffer.from(c));
+    let body = Buffer.concat(chunks).toString("utf8");
+    body = body.replace(/(\s(?:href|src|action)=["'])\/(?!\/)/g, `$1${prefix}/`).replace(/<head[^>]*>/i, (m) => m + shim(prefix));
+    return end(body);
   };
 }
 
 /** Trả true nếu request thuộc app con và đã được chuyển đi. */
-export async function chuyen(req, res) {
+export async function forward(req, res) {
   const u = req.url;
-  let ten: TenApp, P = "", rest = u;
+  let name: AppName, prefix = "", rest = u;
   const m = u.match(/^\/(kenh-chat|dung-video)(\/.*|$)/);
-  if (m) { ten = m[1] as TenApp; P = "/" + ten; rest = m[2] || "/"; }
+  if (m) { name = m[1] as AppName; prefix = "/" + name; rest = m[2] || "/"; }
   // Đường công khai của Kênh Chat (webhook, xác minh tên miền, bảng bán hàng) giữ nguyên địa chỉ.
-  else if (/^\/(webhook\/|\.well-known\/kenh-chat|bang\/|bang$|web-widget\.js|zalo_verifier)/.test(u)) ten = "kenh-chat";
+  else if (/^\/(webhook\/|\.well-known\/kenh-chat|bang\/|bang$|web-widget\.js|zalo_verifier)/.test(u)) name = "kenh-chat";
   else return false;
-  const srv = await nap(ten);
-  if (!srv) return thongBaoThieu(req, res, ten);
-  if (P && rest === "/__gop.js") { res.writeHead(200, { "Content-Type": "text/javascript; charset=utf-8", "Cache-Control": "no-store" }); res.end(shimJs(P)); return true; }
-  if (P) { if (rest === "/" && !u.endsWith("/") && req.method === "GET") { res.writeHead(302, { Location: P + "/" }); res.end(); return true; } req.url = rest; boc(res, P); }
+  const srv = await load(name);
+  if (!srv) return respondNotReady(req, res, name);
+  if (prefix && rest === "/__gop.js") { res.writeHead(200, { "Content-Type": "text/javascript; charset=utf-8", "Cache-Control": "no-store" }); res.end(shimJs(prefix)); return true; }
+  if (prefix) { if (rest === "/" && !u.endsWith("/") && req.method === "GET") { res.writeHead(302, { Location: prefix + "/" }); res.end(); return true; } req.url = rest; wrapResponse(res, prefix); }
   srv.emit("request", req, res);
   return true;
 }
 
-function thongBaoThieu(req, res, ten: TenApp) {
-  const nhan = ten === "kenh-chat" ? "Kênh Chat đa nền tảng" : "Dựng video";
+function respondNotReady(req, res, name: AppName) {
+  const label = name === "kenh-chat" ? "Kênh Chat đa nền tảng" : "Dựng video";
   if (req.method !== "GET" || !req.headers.accept?.includes("text/html")) {
     res.writeHead(503, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
-    res.end(JSON.stringify({ loi: `${nhan} chưa sẵn sàng.` }));
+    res.end(JSON.stringify({ loi: `${label} chưa sẵn sàng.` }));
     return true;
   }
-  const thayThe =
-    ten === "kenh-chat"
+  const alternatives =
+    name === "kenh-chat"
       ? [
           ["Hộp thư", "Tin nhắn Zalo và bình luận Facebook về chung một chỗ, có gợi ý trả lời bằng AI.", "#inbox"],
           ["Tài khoản", "Thêm Zalo / Facebook / TikTok, đồng bộ cookie từ extension.", "#accounts"],
@@ -126,7 +127,7 @@ function thongBaoThieu(req, res, ten: TenApp) {
         ];
   const html = `<!doctype html><html lang="vi"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>ChannelCue · ${nhan} chưa sẵn sàng</title>
+<title>ChannelCue · ${label} chưa sẵn sàng</title>
 <style>
   :root{color-scheme:light dark}
   body{margin:0;font:15px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
@@ -144,10 +145,10 @@ function thongBaoThieu(req, res, ten: TenApp) {
   a:hover{text-decoration:underline}
   .d{display:block;color:#9aa3b2;font-size:13px;font-weight:400;margin-top:2px}
 </style></head><body><div class="box">
-  <h1>${nhan} chưa sẵn sàng</h1>
-  <p class="lead">Kiểm tra kết quả build của <code>apps/${ten}</code> và nhật ký máy chủ, sau đó tải lại trang.</p>
+  <h1>${label} chưa sẵn sàng</h1>
+  <p class="lead">Kiểm tra kết quả build của <code>apps/${name}</code> và nhật ký máy chủ, sau đó tải lại trang.</p>
   <h2>Dùng thay thế</h2>
-  <ul>${thayThe.map(([t, d, href]) => `<li><a href="${href}">${t}<span class="d">${d}</span></a></li>`).join("")}</ul>
+  <ul>${alternatives.map(([t, d, href]) => `<li><a href="${href}">${t}<span class="d">${d}</span></a></li>`).join("")}</ul>
 </div></body></html>`;
   res.writeHead(503, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
   res.end(html);

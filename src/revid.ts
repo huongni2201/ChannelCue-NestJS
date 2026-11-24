@@ -25,7 +25,7 @@ export const MEDIA_DIR = path.join(ROOT, "data", "media");
 export const BASE = "https://revidapi.com/v1";
 export const AI_BASE_DEFAULT = "https://ai.revidapi.com/v1";
 
-function khoaMay() {
+function readKeyFile() {
   try { return fs.readFileSync(path.join(process.env.HOME || "", ".revidapi", "khoa"), "utf8").trim(); } catch { return ""; }
 }
 
@@ -87,7 +87,7 @@ export function aiBase() {
 
 export function creds() {
   const s = getDb().settings;
-  const key = (s.revidapiKey || khoaMay() || process.env.REVIDAPI_KEY || "").trim();
+  const key = (s.revidapiKey || readKeyFile() || process.env.REVIDAPI_KEY || "").trim();
   const ai = aiBase();
   return {
     key,
@@ -95,7 +95,7 @@ export function creds() {
     aiBase: ai,
     // Key nguồn riêng nếu có; thiếu thì dùng chung key bán.
     aiKey: (process.env.REVIDAPI_AI_KEY || "").trim() || key,
-    keySource: s.revidapiKey ? "cài đặt" : khoaMay() ? "~/.revidapi/khoa" : process.env.REVIDAPI_KEY ? "biến môi trường" : "",
+    keySource: s.revidapiKey ? "cài đặt" : readKeyFile() ? "~/.revidapi/khoa" : process.env.REVIDAPI_KEY ? "biến môi trường" : "",
   };
 }
 
@@ -240,7 +240,7 @@ async function save(url, ext) {
  * Model mặc định KHÔNG hard-code — luôn lấy từ danh mục live (src/models.js).
  * Import động để tránh vòng lặp import models.js ↔ revid.js.
  */
-async function chonModel(kind, model) {
+async function resolveModel(kind, model) {
   const M = await import("./models.js");
   const id = kind === "image" ? await M.matchImage(model) : await M.matchVideo(model);
   if (!id) throw new Error(`chưa xác định được model ${kind} (danh mục trống?)`);
@@ -248,7 +248,7 @@ async function chonModel(kind, model) {
 }
 
 export async function generateImage({ prompt, model, aspect_ratio = "1:1", img_url }, opts = {}) {
-  model = await chonModel("image", model);
+  model = await resolveModel("image", model);
   const M = await import("./models.js");
   const price = await M.priceImage(model);
   if (price?.credits != null) await M.assertAffordable(price.credits, `ảnh ${model}`);
@@ -263,7 +263,7 @@ export async function generateImage({ prompt, model, aspect_ratio = "1:1", img_u
 }
 
 export async function generateVideo({ prompt, model, duration, aspect_ratio = "9:16", img_url, audio }, opts = {}) {
-  model = await chonModel("video", model);
+  model = await resolveModel("video", model);
   // Thời lượng phải là giá trị CÓ THẬT trong bảng giá — không làm tròn im lặng.
   const M = await import("./models.js");
   const price = await M.priceVideo(model, { duration, audio: !!audio });
