@@ -3,7 +3,7 @@ import { call, type Frame, type Job, type Voice } from "./api";
 import { FrameDrawer } from "./frame-drawer";
 import { useJob, type Watched } from "./use-job";
 
-export interface BuildForm { url: string; nganh: string; cheDo: string; giong: string }
+export interface BuildForm { url: string; nganh: string; cheDo: string; giong: string; gocNoiDung?: string }
 
 const MODES = [
   ["tu-dong", "Tự chọn: nước ngoài thì dịch, tiếng Việt thì làm lại"],
@@ -46,7 +46,7 @@ export function Build({ form, setForm, watched, onWatch, onDone }: Props) {
 
   // Changing the link invalidates the downloaded preview and its frames.
   const changeUrl = (url: string) => {
-    setForm({ url });
+    setForm({ url, gocNoiDung: undefined });
     if (preview && url.trim() !== preview.url) { setPreview(null); setFrames([]); setFrameMessage({ text: "" }); }
   };
 
@@ -69,9 +69,10 @@ export function Build({ form, setForm, watched, onWatch, onDone }: Props) {
     try {
       const body: Record<string, unknown> = { url, cheDo: form.cheDo, nen: /tiktok|douyin/.test(url) ? "tiktok" : "khac" };
       if (form.nganh.trim()) body.nganh = form.nganh.trim();
+      if (form.cheDo !== "dich" && form.gocNoiDung?.trim()) body.gocNoiDung = `Định hướng dựng video:\n${form.gocNoiDung.trim()}`;
       if (form.giong) body.giong = form.giong;
       if (second) body.giong2 = second;
-      body.cheSub = frames.length || autoBlur ? "1" : "0";
+      body.cheSub = (frames.length && preview?.url === url) || autoBlur ? "1" : "0";
       if (frames.length && preview?.url === url) { body.vungMo = JSON.stringify(frames); body.tepGoc = preview.file; }
       if (form.cheDo === "dich" || form.cheDo === "tu-dong") {
         body.lt = JSON.stringify({ ngonNgu: dub.ngonNgu, tocDo: dub.tocDo, amLuongGiongGoc: dub.giongGoc / 100, amLuongNhac: dub.nhac / 100, kieuPhuDe: dub.kieuPhuDe, viTriPhuDe: dub.viTri, coChu: dub.coChu, phong: dub.phong, tocDoVideo: dub.tocDoVideo, chenPhuDe: dub.chenPhuDe, latNgang: dub.latNgang, xoaMetadata: dub.xoaMetadata });
@@ -98,6 +99,9 @@ export function Build({ form, setForm, watched, onWatch, onDone }: Props) {
         <label>Giọng 2 (video 2 người) <select value={second} onChange={(e) => setSecond(e.target.value)}><option value="">Không — một giọng</option>{voices.map(voiceOption)}</select></label>
         <label>Ngành / sản phẩm <input value={form.nganh} onChange={(e) => setForm({ nganh: e.target.value })} maxLength={200} placeholder="vd. tiệm bánh kem" /></label>
       </div>
+      {form.cheDo !== "dich" && <label>Định hướng dựng video
+        <textarea rows={4} maxLength={1900} value={form.gocNoiDung ?? ""} onChange={(e) => setForm({ gocNoiDung: e.target.value })} placeholder="Câu mở, cảnh cần có, lời kêu gọi hành động" />
+      </label>}
       {(form.cheDo === "dich" || form.cheDo === "tu-dong") && (
         <details className="nangCao" open>
           <summary>Tuỳ chỉnh lồng tiếng (giống trang Lồng tiếng)</summary>
@@ -120,9 +124,9 @@ export function Build({ form, setForm, watched, onWatch, onDone }: Props) {
       <div className="veKhung">
         <p className="phu">Che phụ đề cũ: bấm "Mở video", tua tới chỗ có chữ rồi kéo chuột vẽ khung lên chữ. Vẽ được nhiều khung. Không vẽ thì AI tự tìm chữ để che.</p>
         <button type="button" disabled={busy} onClick={openPreview}>Mở video để vẽ khung</button>
-        {frames.length > 0 && <button type="button" onClick={() => setFrames([])}>Xoá hết khung</button>}
+        {frames.length > 0 && preview?.url === form.url.trim() && <button type="button" onClick={() => setFrames([])}>Xoá hết khung</button>}
         <label className="o"><input type="checkbox" checked={autoBlur} onChange={(e) => setAutoBlur(e.target.checked)} /> Không vẽ thì để AI tự che</label>
-        {preview && <FrameDrawer file={preview.file} frames={frames} onChange={setFrames} />}
+        {preview?.url === form.url.trim() && <FrameDrawer file={preview.file} frames={frames} onChange={setFrames} />}
         <p className={frameMessage.error ? "phu loi" : "phu"}>{frames.length ? `${frames.length} khung sẽ được làm mờ` : frameMessage.text}</p>
       </div>
       <div className="nut">

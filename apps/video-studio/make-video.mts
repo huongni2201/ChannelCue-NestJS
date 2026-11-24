@@ -10,6 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { api } from './http.mjs';
+import { isXiaohongshuLink, xiaohongshuVideoUrl } from './trend-research.mjs';
 
 const arg = Object.fromEntries(process.argv.slice(2).reduce((a, x, i, all) => (x.startsWith('--') ? [...a, [x.slice(2), all[i + 1]]] : a), []));
 /** Tuỳ chỉnh lồng tiếng từ trang (đã kiểm ở cầu nối); phong đi vào cat như trang Lồng tiếng. */
@@ -58,9 +59,9 @@ const callApi = async (endpoint: string, body?: object) => {
   if (r.status >= 400) throw new Error(`${endpoint} ${r.status}: ${j?.error?.message || JSON.stringify(j).slice(0, 200)}`);
   return j;
 };
-const download = async (url, dich) => {
-  const r = await api.get(url, { responseType: 'arraybuffer', ...(/douyinvod|douyinpic|douyincdn/.test(url) ? { headers: { Referer: "https://www.douyin.com/", "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36" } } : {}) }); // CDN Douyin trả 403 nếu thiếu Referer
-  if (r.status >= 400) throw new Error(`tải ${url.slice(0, 80)} lỗi ${r.status}`);
+const download = async (url, dich, maxRedirects?: number) => {
+  const r = await api.get(url, { responseType: 'arraybuffer', maxRedirects, ...(/douyinvod|douyinpic|douyincdn/.test(url) ? { headers: { Referer: "https://www.douyin.com/", "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36" } } : {}) }); // CDN Douyin trả 403 nếu thiếu Referer
+  if (r.status >= 300) throw new Error(`tải ${url.slice(0, 80)} lỗi ${r.status}`);
   fs.writeFileSync(dich, Buffer.from(r.data));
   return dich;
 };
@@ -99,7 +100,8 @@ let mediaUrl: string | undefined;
 if (arg['tep-goc'] && fs.existsSync(arg['tep-goc'])) { log('Dùng video gốc đã tải lúc vẽ khung'); fs.copyFileSync(arg['tep-goc'], 'public/goc.mp4'); }
 else {
 log('Tải video gốc');
-const fetchFile = await callApi(/douyin\.com|iesdouyin/.test(arg.url) ? "/v1/douyin/download" : PLATFORM === "tiktok" ? "/v1/tiktok/download" : "/v1/download", { url: arg.url }).catch(async (e) => {
+const isXiaohongshu = isXiaohongshuLink(arg.url);
+const fetchFile = isXiaohongshu ? { video_url: await xiaohongshuVideoUrl(arg.url) } : await callApi(/douyin\.com|iesdouyin/.test(arg.url) ? "/v1/douyin/download" : PLATFORM === "tiktok" ? "/v1/tiktok/download" : "/v1/download", { url: arg.url }).catch(async (e) => {
   // tiktok/download từ chối nhiều video ngoài VN (400): lấy thẳng link H.264 từ chi tiết video
   const id = /\/video\/(\d+)/.exec(arg.url)?.[1];
   if (!id || !/tiktok\.com/.test(arg.url)) throw e;
@@ -109,7 +111,7 @@ const fetchFile = await callApi(/douyin\.com|iesdouyin/.test(arg.url) ? "/v1/dou
   return { video_url: link };
 });
 mediaUrl = fetchFile.video_url;
-await download(mediaUrl, 'public/goc.mp4');
+await download(mediaUrl, 'public/goc.mp4', isXiaohongshu ? 0 : undefined);
 }
 const videoDuration = probeDuration('public/goc.mp4');
 let noSpeech = false;   // đã nghe trên máy, chắc chắn chỉ có nhạc → khỏi gọi nhận dạng lời tốn credit

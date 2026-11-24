@@ -16,6 +16,7 @@ export function App() {
 
   const status = machine === "error" ? { text: "Không gọi được cầu nối", error: true }
     : machine === null ? { text: "Đang kiểm cầu nối…" }
+    : machine.nghienCuuTrucTiep ? { text: machine.coKhoa ? "Nghiên cứu qua TikHub và Gemini" : "Nghiên cứu qua TikHub và Gemini · cần khoá RevidAPI để dựng" }
     : machine.coKhoa ? { text: "Cầu nối đang chạy · đã có API key" }
     : { text: "Chưa có API key trên máy: chạy lại lệnh cài ở revidapi.com/dashboard", error: true };
 
@@ -25,7 +26,7 @@ export function App() {
         <div><b>ChannelCue · Dựng video</b><p className={status.error ? "loi" : undefined}>{status.text}</p></div>
       </header>
       <main>
-        <Research build={build} setBuild={setBuild} onJob={(job) => { setWatched(job); document.getElementById("url")?.scrollIntoView({ behavior: "smooth", block: "center" }); }} />
+        <Research direct={typeof machine === "object" && !!machine?.nghienCuuTrucTiep} build={build} setBuild={setBuild} onJob={(job) => { setWatched(job); document.getElementById("url")?.scrollIntoView({ behavior: "smooth", block: "center" }); }} />
         <Build form={build} setForm={setBuild} watched={watched} onWatch={setWatched} onDone={() => setReload((n) => n + 1)} />
         <ResultList folder={typeof machine === "object" && machine ? machine.thuMuc : ""} reload={reload} />
       </main>

@@ -9,15 +9,15 @@ const MODES = [
   { id: "trend", title: "Theo trend", hint: "Video đăng 7 ngày qua đang lên nhanh nhất (xem/giờ)" },
   { id: "tai-lieu", title: "Từ tài liệu", hint: "AI đọc tài liệu doanh nghiệp để ra từ khoá" },
 ] as const;
-const PLATFORMS: [string, string][] = [["tiktok", "TikTok"], ["youtube", "YouTube"], ["instagram", "Instagram Reels"], ["douyin", "Douyin (Trung Quốc)"], ["kuaishou", "Kuaishou (Trung Quốc)"]];
+const PLATFORMS = Object.entries(PLATFORM_NAMES);
 const MATCH_NOTES = ["đúng từ khoá và hợp bộ lọc", "gần đúng từ khoá (khớp một phần), hợp bộ lọc", "gần đúng từ khoá, bỏ lọc ngày/độ dài"];
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
-interface Props { build: BuildForm; setBuild: (patch: Partial<BuildForm>) => void; onJob: (job: Watched) => void }
+interface Props { direct: boolean; build: BuildForm; setBuild: (patch: Partial<BuildForm>) => void; onJob: (job: Watched) => void }
 
-export function Research({ build, setBuild, onJob }: Props) {
-  const [form, setForm] = useState<SearchForm>({ tuKhoa: "", khuVuc: "", doiThu: "", thuongHieu: "", huong: "top", taiLieu: "", khung: 90, doDai: "all", nen: ["tiktok", "youtube"] });
-  const [result, setResult] = useState<SearchResult | null>(null);
+export function Research({ direct, build, setBuild, onJob }: Props) {
+  const [form, setForm] = useState<SearchForm>({ tuKhoa: "", khuVuc: "", doiThu: "", thuongHieu: "", huong: "top", taiLieu: "", khung: 90, doDai: "all", nen: Object.keys(PLATFORM_NAMES) });
+  const [result, setResult] = useState<(SearchResult & { topic: string }) | null>(null);
   const [message, setMessage] = useState<{ text: string; error?: boolean }>({ text: "" });
   const [busy, setBusy] = useState(false);
   const [autoLog, setAutoLog] = useState("");
@@ -26,15 +26,16 @@ export function Research({ build, setBuild, onJob }: Props) {
   useEffect(() => () => { alive.current = false; }, []);
   const set = <K extends keyof SearchForm>(key: K, value: SearchForm[K]) => setForm((f) => ({ ...f, [key]: value }));
   const fail = (e: unknown) => setMessage({ text: (e as Error).message, error: true });
+  const platforms = direct ? form.nen : form.nen.filter((id) => id !== "xiaohongshu");
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (!form.nen.length) return setMessage({ text: "Chọn ít nhất một nền tảng", error: true });
+    if (!platforms.length) return setMessage({ text: "Chọn ít nhất một nền tảng", error: true });
     setBusy(true); setResult(null);
     setMessage({ text: "AI đang lập kế hoạch, tìm trên các nền tảng rồi viết báo cáo (1–2 phút)…" });
     try {
-      const j = await call<SearchResult>("search", { ...searchBody(form), baoCao: true });
-      setResult(j);
+      const j = await call<SearchResult>("search", { ...searchBody({ ...form, nen: platforms }), baoCao: true });
+      setResult({ ...j, topic: form.tuKhoa.trim() });
       setMessage({ text: `Đã tìm ${(j.truyVan || []).map((t) => `“${t}”`).join(", ")}: ${j.tong} video, ${j.ds.length} ${MATCH_NOTES[j.noi || 0]}.` });
     } catch (e) { fail(e); }
     setBusy(false);
@@ -44,9 +45,10 @@ export function Research({ build, setBuild, onJob }: Props) {
   async function autoMake() {
     const topic = form.tuKhoa.trim();
     if (!topic) return setMessage({ text: "Nhập bạn kinh doanh gì trước", error: true });
-    setBusy(true); setMessage({ text: "AI đang tìm và nghiên cứu…" });
+    if (!platforms.length) return setMessage({ text: "Chọn ít nhất một nền tảng", error: true });
+    setBusy(true); setAutoLog(""); setMessage({ text: "AI đang tìm và nghiên cứu…" });
     try {
-      const body: Record<string, unknown> = { ...searchBody(form), cheDo: build.cheDo, nganh: build.nganh.trim() || topic, soVideo: 1 };
+      const body: Record<string, unknown> = { ...searchBody({ ...form, nen: platforms }), cheDo: build.cheDo, nganh: build.nganh.trim() || topic, soVideo: 1 };
       if (build.giong) body.giong = build.giong;
       const previous = (await call<Schedule>("schedule")).lanChay?.[0]?.luc;
       await call("schedule/run-now", body);
@@ -67,7 +69,9 @@ export function Research({ build, setBuild, onJob }: Props) {
   }
 
   const pick = (link: string) => {
-    setBuild({ url: link, nganh: build.nganh || form.tuKhoa });
+    if (!result) return;
+    const direction = result.baoCao?.chu?.split(/^##\s+Gợi ý dựng video\s*$/im)[1]?.split(/^##\s+/m)[0];
+    setBuild({ url: link, nganh: result.topic, cheDo: "viet-lai", gocNoiDung: direction?.trim().slice(0, 1900) });
     document.getElementById("url")?.scrollIntoView({ behavior: "smooth", block: "center" });
   };
 
@@ -94,19 +98,24 @@ export function Research({ build, setBuild, onJob }: Props) {
             <label>Khung ngày <select value={form.khung} onChange={(e) => set("khung", Number(e.target.value))}><option value={7}>7 ngày</option><option value={30}>30 ngày</option><option value={90}>90 ngày</option><option value={365}>1 năm</option></select></label>
             <label>Độ dài <select value={form.doDai} onChange={(e) => set("doDai", e.target.value)}><option value="all">Mọi độ dài</option><option value="ngan">Dưới 1 phút</option><option value="vua">1–3 phút</option><option value="dai">Trên 3 phút</option></select></label>
           </div>
-          <span className="nhan">Nền tảng được tìm</span>
-          <div className="nen">
-            {PLATFORMS.map(([id, name]) => (
-              <label key={id}><input type="checkbox" checked={form.nen.includes(id)} onChange={(e) => set("nen", e.target.checked ? [...form.nen, id] : form.nen.filter((x) => x !== id))} />{name}</label>
-            ))}
-          </div>
         </details>
+        <span className="nhan">Nền tảng được tìm</span>
+        <div className="nen">
+          {PLATFORMS.map(([id, name]) => (
+            <label key={id}><input type="checkbox" disabled={id === "xiaohongshu" && !direct} checked={platforms.includes(id)} onChange={(e) => set("nen", e.target.checked ? [...form.nen, id] : form.nen.filter((x) => x !== id))} />{name}</label>
+          ))}
+        </div>
+        {!direct && <p className="phu">Xiaohongshu cần cấu hình TikHub và Gemini.</p>}
         <div className="nut">
           <button type="submit" disabled={busy}>Lập báo cáo</button>
           <button type="button" disabled={busy} onClick={autoMake}>AI tự làm: nghiên cứu bình luận, dựng luôn</button>
         </div>
       </form>
       <p className={message.error ? "phu loi" : "phu"}>{message.text}</p>
+      {!!result?.loiNen?.length && <details className="nangCao">
+        <summary>{result.loiNen.length} lượt tìm gặp lỗi</summary>
+        <ul>{result.loiNen.map((error, index) => <li key={index}>{error}</li>)}</ul>
+      </details>}
       {autoLog && <pre>{autoLog}</pre>}
       {report && (
         <article className="baoCao">
@@ -120,9 +129,9 @@ export function Research({ build, setBuild, onJob }: Props) {
             <img alt="" loading="lazy" referrerPolicy="no-referrer" src={video.anh && /^https:\/\//.test(video.anh) ? video.anh : undefined} />
             <div>
               <b>{video.tieuDe || "(không tiêu đề)"}</b>
-              <span>{[`[${index + 1}] ${PLATFORM_NAMES[video.nen || ""] || ""}`, video.kenh, `${formatNumber(video.xem)} xem`, `${formatNumber(video.xemGio)} xem/giờ`, video.ngay ? new Date(video.ngay).toLocaleDateString("vi-VN") : "", formatMinutes(video.giay)].filter(Boolean).join(" · ")}</span>
+              <span>{[`[${index + 1}] ${PLATFORM_NAMES[video.nen || ""] || ""}`, video.kenh, video.xem == null ? "Chưa có lượt xem" : `${formatNumber(video.xem)} xem`, video.xemGio == null ? "" : `${formatNumber(video.xemGio)} xem/giờ`, video.nen === "xiaohongshu" && video.thich != null ? `${formatNumber(video.thich)} thích` : "", video.ngay ? new Date(video.ngay).toLocaleDateString("vi-VN") : "", formatMinutes(video.giay)].filter(Boolean).join(" · ")}</span>
             </div>
-            <button type="button" className="phu2" onClick={() => pick(video.link)}>Chọn video này</button>
+            <button type="button" className="phu2" onClick={() => pick(video.link)}>Dùng video này để dựng</button>
           </li>
         ))}
       </ol>

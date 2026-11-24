@@ -89,7 +89,7 @@ setInterval(() => { const l = readSchedule(); const k = isDue(l); if (k) void ru
 
 const CHO_LICH = ['khung', 'doDai', 'bat', 'tuKhoa', 'huong', 'gio', 'nganh', 'moTa', 'giong', 'xungHo', 'vanPhong', 'kieu', 'cheDo', 'soVideo', 'ai', 'thuMuc', 'model', 'khuVuc', 'doiThu', 'thuongHieu', 'taiLieu', 'nen'];
 function checkSchedule(t) {
-  if (t.nen != null && !(Array.isArray(t.nen) && t.nen.length && t.nen.length <= 5 && t.nen.every((n) => Object.hasOwn(PLATFORMS, n)))) return 'Nền tảng không hợp lệ';
+  if (t.nen != null && !(Array.isArray(t.nen) && t.nen.length && t.nen.length <= Object.keys(PLATFORMS).length && t.nen.every((n) => Object.hasOwn(PLATFORMS, n)))) return 'Nền tảng không hợp lệ';
   if (t.huong != null && !['top', 'trend', 'tai-lieu'].includes(t.huong)) return 'Hướng không hợp lệ';
   if (t.khung != null && ![7, 30, 90, 365].includes(t.khung)) return 'Khung ngày không hợp lệ';
   if (t.doDai != null && !['all', 'ngan', 'vua', 'dai'].includes(t.doDai)) return 'Độ dài không hợp lệ';

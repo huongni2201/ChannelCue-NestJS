@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { api } from './http.mjs';
-import { findVideos, report, PLATFORMS } from './trend-research.mjs';
+import { findVideos, isXiaohongshuLink, report, PLATFORMS, usesDirectResearch, xiaohongshuVideoUrl } from './trend-research.mjs';
 import { Dung, type DungContext } from './app.mjs';
 import { APP_DIR, OUTPUT_DIR, PRODUCTS_DIR, UPLOAD_EXTENSIONS, jobs, queue, processes, runNext, readSchedule, writeSchedule, machineKey,
   formatDate, runSchedule, CHO_LICH, checkSchedule, publicSchedule, respond, sendUiFile, state } from './service.mjs';
@@ -49,10 +49,13 @@ export class VideoController {
       let body = ''; for await (const c of req) { body += c; if (body.length > 4096) return respond(res, 413, { loi: 'Yêu cầu quá lớn' }, cors); }
       let link = ''; try { link = String(JSON.parse(body || '{}').url || ''); } catch { /* báo lỗi bên dưới */ }
       if (!/^https?:\/\//.test(link)) return respond(res, 400, { loi: 'Link không hợp lệ' }, cors);
+      const isXiaohongshu = isXiaohongshuLink(link);
+      if (isXiaohongshu && !fromOwnPage) return respond(res, 403, { loi: 'Mở Video Studio trên máy để tải video Xiaohongshu' }, cors);
       try {
         const callApi = async (route, t) => { const r = await api.post('https://revidapi.com' + route, t, { headers: { 'x-api-key': apiKey }, timeout: 120000 }); const j = r.data && typeof r.data === 'object' ? r.data : {}; if (r.status >= 400) throw new Error(j?.error?.message || j?.detail || `lỗi ${r.status}`); return j; };
         let v = '';
-        if (/douyin\.com|iesdouyin/.test(link)) v = (await callApi('/v1/douyin/download', { url: link })).video_url;
+        if (isXiaohongshu) v = await xiaohongshuVideoUrl(link);
+        else if (/douyin\.com|iesdouyin/.test(link)) v = (await callApi('/v1/douyin/download', { url: link })).video_url;
         else if (/tiktok\.com/.test(link)) {
           v = await callApi('/v1/tiktok/download', { url: link }).then((j) => j.video_url).catch(async (e) => {
             const id = /\/video\/(\d+)/.exec(link)?.[1]; if (!id) throw e;
@@ -60,8 +63,8 @@ export class VideoController {
             return [d.play_addr_h264, d.play_addr, d.download_addr].map((x) => x?.url_list?.[0]).find(Boolean) || Promise.reject(e);
           });
         } else v = (await callApi('/v1/download', { url: link })).video_url;
-        const r = await api.get(v, { responseType: 'arraybuffer', ...(/douyinvod|douyincdn/.test(v) ? { headers: { Referer: 'https://www.douyin.com/', 'User-Agent': 'Mozilla/5.0 Chrome/124' } } : {}) });
-        if (r.status >= 400) throw new Error(`tải video lỗi ${r.status}`);
+        const r = await api.get(v, { responseType: 'arraybuffer', ...(isXiaohongshu ? { maxRedirects: 0 } : {}), ...(/douyinvod|douyincdn/.test(v) ? { headers: { Referer: 'https://www.douyin.com/', 'User-Agent': 'Mozilla/5.0 Chrome/124' } } : {}) });
+        if (r.status >= 300) throw new Error(`tải video lỗi ${r.status}`);
         const name = randomBytes(8).toString('hex') + '.mp4', dir = path.join(APP_DIR, 'preview');
         fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, name), Buffer.from(r.data));
         return respond(res, 200, { ten: name }, cors);
@@ -86,7 +89,7 @@ export class VideoController {
   @Dung()
   machine(ctx: DungContext) {
     const { req, res, cors, fromOwnPage, u } = ctx;
-    if (u.pathname === '/machine') return respond(res, 200, { coKhoa: !!(fromOwnPage && machineKey()), thuMuc: OUTPUT_DIR }, cors);
+    if (u.pathname === '/machine') return respond(res, 200, { coKhoa: !!(fromOwnPage && machineKey()), nghienCuuTrucTiep: fromOwnPage && usesDirectResearch(), thuMuc: OUTPUT_DIR }, cors);
     return respond(res, 404, { loi: 'Không có' }, cors);
   }
 
@@ -95,7 +98,10 @@ export class VideoController {
   async search(ctx: DungContext) {
     const { req, res, cors, fromOwnPage, u } = ctx;
     if (req.method === 'POST' && u.pathname === '/search') {
-      const apiKey = String(req.headers['x-api-key'] || ''); if (!apiKey) return respond(res, 401, { loi: 'Thiếu khoá: chạy lại lệnh cài' }, cors);
+      const direct = usesDirectResearch();
+      const apiKey = String(req.headers['x-api-key'] || '');
+      if (direct && !fromOwnPage) return respond(res, 403, { loi: 'Mở Video Studio trên máy để dùng khoá nghiên cứu đã cấu hình' }, cors);
+      if (!direct && !apiKey) return respond(res, 401, { loi: 'Thiếu khoá: chạy lại lệnh cài' }, cors);
       let body = ''; for await (const c of req) { body += c; if (body.length > 32768) return respond(res, 413, { loi: 'Yêu cầu quá lớn' }, cors); }
       let t; try { t = JSON.parse(body || '{}'); } catch { return respond(res, 400, { loi: 'JSON hỏng' }, cors); }
       if (typeof t.tuKhoa !== 'string' || !t.tuKhoa.trim() || t.tuKhoa.length > 200) return respond(res, 400, { loi: 'Nhập từ khoá' }, cors);
@@ -161,6 +167,7 @@ export class VideoController {
       if (!apiKey || !t.url || !['dich', 'viet-lai', 'tao-moi', 'tu-dong'].includes(t.cheDo)) return respond(res, 400, { loi: 'Thiếu khoá, link hoặc chế độ' }, cors);
       // Link phải là http(s): chuỗi bắt đầu bằng "--" sẽ bị đọc thành tham số của make-video.mjs.
       if (!/^https?:\/\/[^\s]+$/i.test(String(t.url))) return respond(res, 400, { loi: 'Link không hợp lệ' }, cors);
+      if (isXiaohongshuLink(String(t.url)) && !fromOwnPage) return respond(res, 403, { loi: 'Mở Video Studio trên máy để dựng video Xiaohongshu' }, cors);
       if (t.kieu != null && !['lam-lai','noi-dau','huong-dan','so-sanh','truoc-sau','review','hoi-dap','khuyen-mai','cau-chuyen','meme'].includes(t.kieu)) return respond(res, 400, { loi: 'Kiểu video không hợp lệ' }, cors);
       if (t.canhDoiSong != null && !['pexels','anh-ai','video-ai'].includes(t.canhDoiSong)) return respond(res, 400, { loi: 'Nguồn cảnh không hợp lệ' }, cors);
       if (t.gocNoiDung != null && (typeof t.gocNoiDung !== 'string' || t.gocNoiDung.startsWith('-') || t.gocNoiDung.length > 2000)) return respond(res, 400, { loi: 'Góc nội dung không hợp lệ' }, cors);
@@ -185,6 +192,7 @@ export class VideoController {
   async schedule(ctx: DungContext) {
     const { req, res, cors, fromOwnPage, u } = ctx;
     if (u.pathname === '/schedule' || u.pathname === '/schedule/run-now') {
+      if (usesDirectResearch() && !fromOwnPage) return respond(res, 403, { loi: 'Mở Video Studio trên máy để dùng khoá nghiên cứu đã cấu hình' }, cors);
       if (!req.headers['x-api-key']) return respond(res, 401, { loi: 'Thiếu khoá' }, cors);
       if (req.method === 'GET') return respond(res, 200, publicSchedule(readSchedule()) || {}, cors);
       if (req.method !== 'POST') return respond(res, 405, { loi: 'Sai phương thức' }, cors);

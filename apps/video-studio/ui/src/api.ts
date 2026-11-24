@@ -10,11 +10,11 @@ export async function call<T>(path: string, body?: unknown): Promise<T> {
 /** The server answers with absolute paths such as "/files/x.mp4"; drop the slash so the browser resolves it under the current prefix. */
 export const rel = (path: string) => path.replace(/^\//, "");
 
-export interface Machine { coKhoa: boolean; thuMuc: string }
+export interface Machine { coKhoa: boolean; nghienCuuTrucTiep?: boolean; thuMuc: string }
 export interface Voice { id: number | string; ten: string; gioi?: string; vung?: string }
-export interface Video { tieuDe?: string; anh?: string; nen?: string; kenh?: string; xem?: number; xemGio?: number; ngay?: string; giay?: number; link: string }
+export interface Video { tieuDe?: string; anh?: string; nen?: string; kenh?: string; xem?: number | null; xemGio?: number | null; thich?: number; ngay?: string; giay?: number; link: string }
 export interface Report { chu?: string; loi?: string }
-export interface SearchResult { tong: number; ds: Video[]; noi?: number; truyVan?: string[]; baoCao?: Report | null }
+export interface SearchResult { tong: number; ds: Video[]; noi?: number; truyVan?: string[]; loiNen?: string[]; baoCao?: Report | null }
 export interface Job { trangThai: "cho" | "dang-chay" | "xong" | "loi" | "da-dung"; nhatKy: string[]; loi?: string }
 export interface Attempt { luc: string; trangThai?: string; nhatKy: string[]; viec?: string[] }
 export interface Schedule { lanChay?: Attempt[] }
@@ -27,7 +27,7 @@ export interface SearchForm {
   huong: "top" | "trend" | "tai-lieu"; taiLieu: string; khung: number; doDai: string; nen: string[];
 }
 
-export const PLATFORM_NAMES: Record<string, string> = { tiktok: "TikTok", youtube: "YouTube", instagram: "Instagram", douyin: "Douyin", kuaishou: "Kuaishou" };
+export const PLATFORM_NAMES: Record<string, string> = { tiktok: "TikTok", youtube: "YouTube", instagram: "Instagram Reels", douyin: "Douyin", kuaishou: "Kuaishou", xiaohongshu: "Xiaohongshu (RedNote)" };
 export const formatNumber = (n?: number) => new Intl.NumberFormat("vi-VN").format(n || 0);
 export const formatMinutes = (seconds?: number) => (seconds == null ? "" : `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`);
 
