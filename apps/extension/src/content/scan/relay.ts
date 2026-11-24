@@ -11,7 +11,8 @@ export function installRelay() {
   window.addEventListener("message", (ev) => {
     if (ev.source !== window) return;
     const d = ev.data;
-    if (!d || d.__rvChannel !== RELAY_CHANNEL) return;
+    // Lệnh của chính ta (from: "isolated") cũng dội về listener này; chỉ nhận trả lời của net-hook.
+    if (!d || d.__rvChannel !== RELAY_CHANNEL || d.from === "isolated") return;
     const p = relayPending.get(d.id);
     if (!p) return;
     relayPending.delete(d.id);
