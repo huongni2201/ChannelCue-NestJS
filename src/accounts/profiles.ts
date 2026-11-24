@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
-import { DATA_DIR } from "../core/store.js";
+import { DATA_DIR, getDb } from "../core/store.js";
 
 /**
  * Browser profiles: one persistent Chrome profile directory per channel.
@@ -130,6 +130,9 @@ export function bundledChromiumPath() {
 }
 
 export function browserExecutable() {
+  let custom: unknown;
+  try { custom = getDb().settings?.browserPath; } catch { /* DB chưa sẵn sàng: dùng đường tự tìm */ }
+  if (typeof custom === "string" && custom && fs.existsSync(custom)) return custom;
   return realChromePath() || bundledChromiumPath();
 }
 
