@@ -4,6 +4,7 @@ import { http } from "../core/http.js";
 import { getPacks, getOp } from "../platforms/ops.js";
 import { executeOp, maskAccount, prepareRequest } from "../platforms/executor.js";
 import { requestViaProxy } from "../platforms/proxy.js";
+import { checkFacebookSession } from "../social/browser.js";
 
 export function listAccounts({ platform } = {}) {
   const d = getDb();
@@ -47,7 +48,7 @@ export function createAccount({ platform, label, cookies, proxy, userAgent, note
   const account = {
     id: id("acc"),
     platform,
-    label: String(label || `${pack.label} ${d.accounts.filter((a) => a.platform === platform).length + 1}`),
+    label: String(label || `${pack.accountLabel || pack.label} ${d.accounts.filter((a) => a.platform === platform).length + 1}`),
     note: note || "",
     cookies: jar,
     proxy: proxy || "",
@@ -120,6 +121,19 @@ export function accountSecrets(account) {
 export async function checkAccount(accountId) {
   const account = getAccount(accountId);
   if (!account) throw new Error("không tìm thấy account");
+  // Facebook: mở bằng Playwright với cookie đã đồng bộ; không có Chrome/lỗi mở trình duyệt thì quay về kiểm tra HTTP.
+  if (account.platform === "facebook") {
+    const browser = await checkFacebookSession(account).catch((err) => { log("warn", `Kiểm tra bằng trình duyệt lỗi, dùng HTTP: ${err.message}`, { accountId }); return null; });
+    if (browser) {
+      if (browser.ok) { account.cookies = { ...browser.cookies }; delete account.cookies.i_user; }
+      account.lastCheckedAt = nowIso();
+      account.status = browser.ok ? "ok" : "bad";
+      account.statusText = browser.ok ? "Còn phiên (kiểm tra bằng trình duyệt)" : browser.error;
+      saveDb();
+      log(browser.ok ? "info" : "warn", `Check ${account.label}: ${account.statusText}`, { accountId });
+      return { ok: browser.ok, verdict: browser.verdict, status: browser.ok ? 200 : 0, statusText: account.statusText, error: browser.ok ? null : browser.error, bodyPreview: browser.url };
+    }
+  }
   const op = getOp(account.platform, "account.check", { customOps: getDb().customOps }) || getOp(account.platform, "http.request", { customOps: getDb().customOps });
   if (!op) throw new Error(`platform ${account.platform} không có op kiểm tra`);
 

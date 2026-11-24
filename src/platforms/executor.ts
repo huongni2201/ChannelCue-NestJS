@@ -256,6 +256,8 @@ export function prepareRequest({ account, op, params = {}, settings = {}, extraH
   return { url, method, headers, body, cookies, userAgent };
 }
 
+const DOMAIN_CHECK_REDIRECT = /^https:\/\/(www|web|m)\.facebook\.com\/[^?#]*\?.*\b_rdc=1\b/;
+
 /**
  * Execute one operation manifest against a signed-in account.
  * Returns the network result and the refreshed cookie jar (never mutates the account).
@@ -271,22 +273,33 @@ export async function executeOp({ account, op, params = {}, settings = {}, extra
   let respHeaders = {};
   let bodyText = "";
 
-  try {
+  const send = async (target) => {
     if (account.proxy) {
-      const resp = await requestViaProxy(account.proxy, { url, method, headers, body, timeoutMs });
+      const resp = await requestViaProxy(account.proxy, { url: target, method, headers, body, timeoutMs });
       status = resp.status;
       statusText = resp.statusText;
       respHeaders = resp.headers;
       bodyText = resp.bodyBuffer.toString("utf8");
     } else {
       const resp = await http.request({
-        url, method, headers, data: body, timeout: timeoutMs,
+        url: target, method, headers, data: body, timeout: timeoutMs,
         maxRedirects: op.redirect === "manual" ? 0 : 20, responseType: "arraybuffer",
       });
       status = resp.status;
       statusText = resp.statusText;
       respHeaders = resp.headers.toJSON();
       bodyText = Buffer.from(resp.data).toString("utf8");
+    }
+  };
+
+  try {
+    await send(url);
+    // Facebook hay chuyển /me sang web./m. kèm _rdc=1 (kiểm tra tên miền), chưa phải kết luận đăng nhập:
+    // đi tiếp tối đa 3 bước để thấy đích thật. Chỉ theo khi vẫn ở host facebook.com và op đang đòi verdict.
+    for (let hop = 0; hop < 3 && op.expect?.authOkLocation && status >= 300 && status < 400; hop++) {
+      const next = DOMAIN_CHECK_REDIRECT.test(String(respHeaders["location"] || "")) ? String(respHeaders["location"]) : "";
+      if (!next) break;
+      await send(next);
     }
   } catch (err) {
     return {

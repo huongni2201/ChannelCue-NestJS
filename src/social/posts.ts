@@ -1,5 +1,6 @@
 import { getDb, saveDb, log } from "../core/store.js";
 import { id, nowIso } from "../core/util.js";
+import { aiProblem } from "./post-rewrite.js";
 
 /**
  * Scheduled posts and comments (the calendar's data).
@@ -70,8 +71,12 @@ function clean(input, prev = {}) {
   if (!STATUSES.has(status)) throw new Error("status không hợp lệ");
   if (status === "scheduled" && !scheduledAt) throw new Error("chưa chọn giờ hẹn");
 
+  const aiRewrite = kind === "post" && !!(input.aiRewrite ?? prev.aiRewrite) && targets.some((t) => t.type === "group");
+  if (aiRewrite) { const problem = aiProblem(); if (problem) throw new Error(`viết lại bằng AI: ${problem}`); }
+
   return {
     kind,
+    aiRewrite,
     format: kind === "comment" ? "status" : format,
     link: format === "link" ? link : "",
     background: kind === "comment" ? 0 : background,
@@ -113,6 +118,7 @@ export function updatePost(postId, patch) {
   const next = clean(patch, post);
   // Re-scheduling an edited post starts its results over.
   if (next.status === "scheduled" && patch.content !== undefined) { delete post.results; delete post.retryOnly; }
+  if (next.content !== post.content) delete post.rewrites; // bản viết lại là của nội dung cũ
   Object.assign(post, next, { updatedAt: nowIso() });
   saveDb();
   return post;

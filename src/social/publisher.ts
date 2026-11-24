@@ -3,6 +3,8 @@ import { nowIso } from "../core/util.js";
 import * as tasks from "../queue/tasks.js";
 import { createPost as browserPost, createReel, createStory, createComment, jitter } from "./browser.js";
 import { checkAccount, recordAction, noteFailure } from "../accounts/guard.js";
+import { rewritePost } from "./post-rewrite.js";
+import { postText } from "./rotation-text.js";
 
 /**
  * Publishes due posts. One browser job at a time (FB dislikes parallel sessions
@@ -39,7 +41,7 @@ async function publishTarget(post, t) {
       const where = { type: t.type, targetId: t.targetId };
       if (post.format === "reel") r = await createReel(account, where, { text: post.content, media: post.media, headless: headless() });
       else if (post.format === "story") r = await createStory(account, where, { text: post.content, media: post.media, headless: headless() });
-      else r = await browserPost(account, { type: t.type, targetId: t.targetId }, { text: post.content, media: post.media, link: post.link, background: post.format === "background" ? post.background || 1 : 0, headless: headless() });
+      else r = await browserPost(account, { type: t.type, targetId: t.targetId }, { text: postText(post.rewrites?.[tKey(t)], post.content, post.format), media: post.media, link: post.link, background: post.format === "background" ? post.background || 1 : 0, headless: headless() });
     }
   } catch (err) {
     // Facebook vừa chặn/checkpoint → cho tài khoản nghỉ 24 giờ.
@@ -61,6 +63,8 @@ export async function publishPost(postId, { onlyFailed = false } = {}) {
   post.status = "publishing";
   saveDb();
   const todo = post.targets.filter((t) => !onlyFailed || !["ok", "pending"].includes(post.results[tKey(t)]?.status));
+  // Mỗi nhóm một bản viết lại bằng AI, xong hết mới bắt đầu đăng (chạy trong hàng đợi trình duyệt này).
+  if (post.aiRewrite && post.kind !== "comment") await rewritePost(post, todo.filter((t) => t.type === "group").map(tKey));
   for (const [i, t] of todo.entries()) {
     const k = tKey(t);
     post.results[k] = { status: "running", at: nowIso() };

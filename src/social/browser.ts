@@ -114,6 +114,26 @@ export async function openSession(account, { actAs = "", headless = true } = {})
   return wrapSession({ context, page, browser, owned: false });
 }
 
+/**
+ * Kiểm tra phiên Facebook bằng chính trình duyệt Playwright (nạp cookie → mở /me), thay cho request thô từ Node
+ * vốn hay bị Facebook chuyển hướng/chặn rồi báo "hết phiên" oan. Trả cookie sống trong trình duyệt để lưu lại.
+ */
+export async function checkFacebookSession(account, { headless = true } = {}) {
+  const s = await openSession(account, { headless });
+  try {
+    await s.page.goto("https://www.facebook.com/me", { waitUntil: "domcontentloaded", timeout: 30000 });
+    await s.page.waitForLoadState("networkidle", { timeout: 8000 }).catch(() => {});
+    const url = s.page.url();
+    const cookies = await liveJar(s.context, COOKIE_DOMAINS.facebook);
+    const loginForm = await s.page.locator('input[name="pass"], form[action*="/login"]').first().isVisible().catch(() => false);
+    if (/\/checkpoint/.test(url)) return { ok: false, verdict: "expired", url, cookies, error: "Tài khoản bị checkpoint (Facebook yêu cầu xác minh)" };
+    if (/\/(login|recover)/.test(url) || loginForm || !cookies.c_user) return { ok: false, verdict: "expired", url, cookies, error: `Hết phiên: trình duyệt bị đưa về trang đăng nhập (${url})` };
+    return { ok: true, verdict: "ok", url, cookies };
+  } finally {
+    await s.close();
+  }
+}
+
 /** Read the platform's cookies out of an open context. */
 async function liveJar(context, domain) {
   const cookies = await context.cookies().catch(() => []);

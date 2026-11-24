@@ -6,6 +6,7 @@ import { test } from 'node:test';
 const { createPostChannels } = await import('../apps/chat-hub/dist/domain/post-channels.mjs');
 const { PostChannelsController } = await import('../apps/chat-hub/dist/http/controllers/post-channels.controller.mjs');
 const { http } = await import('../apps/chat-hub/dist/lib/http.mjs');
+const { FacebookPage } = await import('../apps/chat-hub/dist/channels/facebook-page.mjs');
 
 function setup(initial: Record<string, unknown> = {}, browserPool: unknown = { openLogin: async () => {}, publish: async () => ({ id: 'td-1' }) }) {
   const cfg: Record<string, any> = { facebook: { pages: [{ id: '111', name: 'Shop' }] }, dangBai: { telegram: [{ id: 't1' }] }, ...initial };
@@ -21,6 +22,21 @@ function setup(initial: Record<string, unknown> = {}, browserPool: unknown = { o
   };
   return { cfg, call, postChannels };
 }
+
+test('Facebook Page sends messages and publishes posts through Graph API v27', async (t) => {
+  const pages = [{ id: '123', name: 'Shop', token: 'page-token' }];
+  const facebook = { pages };
+  const { postChannels } = setup({ facebook });
+  const channel = new FacebookPage({ getConfig: () => ({ facebook }) });
+  const post = t.mock.method(http, 'post', async () => ({ status: 200, data: { id: 'published' } }));
+
+  await channel.send('123:456', 'Chào bạn');
+  assert.deepEqual(await postChannels.find('fb:123').publish({ noiDung: 'Tin mới' }), { id: 'published' });
+  assert.deepEqual(post.mock.calls.map(({ arguments: args }) => args[0]), [
+    'https://graph.facebook.com/v27.0/123/messages',
+    'https://graph.facebook.com/v27.0/123/feed',
+  ]);
+});
 
 test('post-channels: loại không hỗ trợ trả 400, kể cả tên trùng thuộc tính Object', async () => {
   const { call } = setup();

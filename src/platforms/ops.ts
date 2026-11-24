@@ -105,7 +105,7 @@ const BUILTIN = {
           authFailLocation: "/(login|checkpoint|recover|help)",
           // A real session redirects /me to the profile permalink, never to
           // the bare homepage. Anything else counts as "not signed in".
-          authOkLocation: "^https://www\\.facebook\\.com/(profile\\.php\\?id=\\d+|[A-Za-z0-9._-]{3,})/?$",
+          authOkLocation: "^https://(www|web|m)\\.facebook\\.com/(profile\\.php\\?id=\\d+|[A-Za-z0-9._-]{3,})/?$",
         },
         captureNeeded: false,
         notes: "200 hoặc 302 về trang cá nhân (profile.php?id=… hoặc /tên.người.dùng) = còn phiên. 302 về /login, /checkpoint, hoặc về trang chủ = hết phiên. 4xx (trang \"Sorry, something went wrong\") = FB chặn request theo IP, chưa kết luận được — thử \"Chạy trong trình duyệt\".",

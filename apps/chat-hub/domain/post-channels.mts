@@ -1,4 +1,5 @@
 import { http, jsonBody } from "../lib/http.mjs";
+import { FACEBOOK_GRAPH as GRAPH } from "../lib/facebook-graph.mjs";
 import { BROWSER_KINDS } from "../lib/browser.mjs";
 import { keepIfMasked } from "../config.mjs";
 
@@ -6,7 +7,7 @@ import { keepIfMasked } from "../config.mjs";
 // gom đủ 4 việc: liệt kê, tìm theo mã, đăng, nối/gỡ. Thêm loại mới = thêm một phần tử vào `kinds` ở createPostChannels.
 // Mã kênh `ma` = "<prefix>:<id>" (vd "fb:123") và khóa trong cau-hinh.json giữ nguyên để dữ liệu cũ vẫn chạy.
 
-const GRAPH = "https://graph.facebook.com/v21.0/", THREADS = "https://graph.threads.net/v1.0/";
+const THREADS = "https://graph.threads.net/v1.0/";
 const clip = (value, max = 300) => String(value || "").trim().slice(0, max);
 const fetchJson = (url) => http.get(url, { timeout: 20e3 }).then(jsonBody, (e) => ({ error: { message: e.message } }));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

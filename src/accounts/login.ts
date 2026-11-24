@@ -97,7 +97,7 @@ export async function startLoginSession({ platform, label = "", proxy = "" }) {
   const session = {
     id: sessionId,
     platform,
-    label: label || pack.label || platform,
+    label: label || pack.accountLabel || pack.label || platform,
     proxy,
     profileId,
     status: "opening",
