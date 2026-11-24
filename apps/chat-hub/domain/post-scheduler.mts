@@ -9,7 +9,7 @@ const TONE_GUIDE = { facebook: "Fanpage: 60-120 chữ, thân thiện, câu đầ
   fbcn: "Facebook cá nhân: 40-100 chữ, giọng người thật kể chuyện, không văn quảng cáo, tối đa 2 hashtag.", tiktok: "TikTok: chú thích dưới 150 chữ, câu đầu móc tò mò, 3-5 hashtag xu hướng.",
   youtube: "YouTube: dòng đầu là tiêu đề dưới 90 ký tự có từ khoá, sau đó mô tả 80-150 chữ, 3 hashtag cuối." };
 
-export function schedulePosts({ erp, getConfig, patchConfig, reportError, listChannels, browserPool, postChannels = createPostChannels({ getConfig, patchConfig, browserPool }) }) {
+export function schedulePosts({ erp, getConfig, patchConfig, reportError, listChannels, browserPool, postChannels = createPostChannels({ getConfig, patchConfig, browserPool }), startTimers = true }) {
   let isTicking = false, lastRenewAt = 0, lastPlanAt = 0, isPlanning = false;
   // Token Threads dài hạn sống 60 ngày: còn dưới 20 ngày thì tự gia hạn, mỗi 6 giờ xem một lần.
   async function renewThreadsTokens() {
@@ -31,24 +31,29 @@ export function schedulePosts({ erp, getConfig, patchConfig, reportError, listCh
     try {
       await renewThreadsTokens().catch((e) => reportError?.("dang-bai", e.message));
       const pages = getConfig().facebook?.pages || [];
+      // Đến hạn đăng (duyệt + tới giờ), hoặc đã gửi Buffer và còn kênh đang chờ kết quả (chỉ hỏi lại, không đăng thêm).
       const due = (await erp.readAll(OPS_DB, "taiLieu")).filter((t) => t.thuMuc === FOLDER).flatMap((t) => {
-        try { const b = JSON.parse(t.noiDung); return b.tt === "duyet" && b.luc <= Date.now() ? [{ t, b }] : []; } catch { return []; }
+        try {
+          const b = JSON.parse(t.noiDung), publishing = b.tt === "duyet" && b.luc <= Date.now();
+          return publishing || (b.tt !== "huy" && Object.values(b.ketQua || {}).some((v: any) => v.cho)) ? [{ t, b, publishing }] : [];
+        } catch { return []; }
       });
       if (!due.length) return;
-      for (const { t, b } of due) {
+      for (const { t, b, publishing } of due) {
         // Kênh khách tick trong bảng; bài cũ chưa chọn kênh thì đăng Trang đầu tiên.
         const chosen = b.kenh?.length ? b.kenh : pages[0] ? ["fb:" + pages[0].id] : [];
         if (!chosen.length) continue;   // chưa chọn kênh nào: giữ nguyên chờ, không báo lỗi
         const results = { ...(b.ketQua || {}) };
         for (const channelId of chosen) {
-          if (results[channelId]?.id) continue;   // đã lên Trang này rồi, thử lại chỉ đăng chỗ lỗi
           const target = postChannels.find(channelId);
+          if (results[channelId]?.cho) { if (target?.status) results[channelId] = await target.status(results[channelId].id); continue; }
+          if (results[channelId]?.id || !publishing) continue;   // đã lên Trang này rồi, thử lại chỉ đăng chỗ lỗi
           results[channelId] = target ? await target.publish({ ...b, noiDung: b.banRieng?.[channelId]?.trim() || b.noiDung }) : { loi: "Kênh chưa nối hoặc đã gỡ" };
         }
         const error = Object.entries(results).filter(([, v]) => v.loi).map(([k, v]) => `${postChannels.find(k)?.name || k}: ${v.loi}`).join("; ");
-        const result = { ...b, ketQua: results, tt: error ? "loi" : "da-dang", loi: error, fbId: Object.values(results).find((v) => v.id)?.id || "" };
+        const result = { ...b, ketQua: results, tt: error ? "loi" : Object.values(results).some((v: any) => v.cho) ? "cho" : "da-dang", loi: error, fbId: Object.values(results).find((v) => v.id)?.id || "" };
         await erp.writeMany([{ db: OPS_DB, kho: "taiLieu", id: t.id, v: { ...t, noiDung: JSON.stringify(result), sua: Date.now() } }], "dang-bai");
-        reportError?.("dang-bai", `${error ? "Lỗi đăng" : "Đã đăng"} "${t.ten}" lên ${chosen.length} kênh${error ? ": " + error : ""}`);
+        if (publishing || result.tt !== "cho") reportError?.("dang-bai", `${error ? "Lỗi đăng" : "Đã đăng"} "${t.ten}" lên ${chosen.length} kênh${error ? ": " + error : ""}`);
       }
     } finally { isTicking = false; }
   }
@@ -102,9 +107,11 @@ Mỗi bài viết riêng một bản cho từng kênh theo giọng của kênh �
       return count;
     } finally { isPlanning = false; }
   }
+  schedulePosts.tick = tick;
+  schedulePosts.lapNgay = () => planSchedule(true);
+  if (!startTimers) return;
   tick().catch(e => reportError?.("dang-bai", e.message));
   setInterval(() => planSchedule().catch((e) => reportError?.("dang-bai", "AI lên lịch lỗi: " + e.message)), 3600e3).unref();
   setTimeout(() => planSchedule().catch(() => {}), 30e3).unref();
-  schedulePosts.lapNgay = () => planSchedule(true);
   return setInterval(() => tick().catch((e) => reportError?.("dang-bai", e.message)), 60e3).unref();
 }
