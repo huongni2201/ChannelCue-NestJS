@@ -114,7 +114,8 @@ export function createBrowserPool({ folder, reportError, onLoginChange }) {
     try {
       ctx = await openContext(k.id);
       if (!(await isLoggedIn(ctx, k.loai))) return { loi: "Chưa đăng nhập — bấm \"Đăng nhập\" ở kênh này trong Lịch đăng bài" };
-      file = b.anh ? await downloadMedia(b.anh) : null;
+      const src = b.media?.[0] || b.anh;
+      file = src ? await downloadMedia(src) : null;
       p = await ctx.newPage();
       await PUBLISHERS[k.loai](p, b.noiDung, file);
       return { id: "td-" + Date.now().toString(36) };

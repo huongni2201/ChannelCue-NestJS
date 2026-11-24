@@ -63,12 +63,13 @@ test('post-channels: prompt riêng của kênh và xoá kênh chỉ ghi cấu h�
   assert.deepEqual(cfg.facebook.pages, []);
 });
 
-test('post-channels: kênh trình duyệt nối qua loai fbcn/tiktok/youtube, lỗi mở Chrome trả 400', async () => {
+test('post-channels: kênh trình duyệt nối qua loai fbcn/youtube (TikTok qua Buffer), lỗi mở Chrome trả 400', async () => {
   const ok = setup();
-  const added = await ok.call({ loai: 'tiktok', ten: 'Shop TikTok' });
+  const added = await ok.call({ loai: 'fbcn', ten: 'Shop FB' });
   assert.equal(added.status, 200);
   assert.equal(ok.cfg.dangBai.trinhDuyet.length, 1);
-  assert.deepEqual({ ten: ok.cfg.dangBai.trinhDuyet[0].ten, loai: ok.cfg.dangBai.trinhDuyet[0].loai }, { ten: 'Shop TikTok', loai: 'tiktok' });
+  assert.deepEqual({ ten: ok.cfg.dangBai.trinhDuyet[0].ten, loai: ok.cfg.dangBai.trinhDuyet[0].loai }, { ten: 'Shop FB', loai: 'fbcn' });
+  assert.deepEqual(await ok.call({ loai: 'tiktok' }), { status: 400, body: { loi: 'Loại kênh không hỗ trợ.' } });
   const bad = setup({}, { openLogin: async () => { throw new Error('no chrome\nstack'); } });
   assert.deepEqual(await bad.call({ loai: 'youtube' }), { status: 400, body: { loi: 'Không mở được Chrome: no chrome' } });
   assert.equal(bad.cfg.dangBai.trinhDuyet, undefined);
@@ -119,5 +120,45 @@ test('post-channels: find().publish gọi đúng API của loại và trả { id
     reply = { status: 400, data: { ok: false, description: 'chat not found' } };
     assert.deepEqual(await postChannels.find('tg:7').publish({ noiDung: 'x', anh: 'http://a/b.jpg' }), { loi: 'chat not found' });
     assert.equal(calls[1].url, 'https://api.telegram.org/botTOK/sendPhoto');
+  } finally { http.post = original; }
+});
+
+test('post-channels: nối Buffer lưu khoá + các channel, publish gửi video R2 và trả { id, cho }', async () => {
+  const { call, cfg, postChannels } = setup();
+  const calls: any[] = [];
+  const original = http.post;
+  http.post = async (url: string, body: any, opts: any) => {
+    calls.push({ url, body, auth: opts?.headers?.Authorization });
+    if (/organizations/.test(body.query)) return { status: 200, data: { data: { account: { organizations: [{ id: 'o1' }] } } } };
+    if (/channels\(/.test(body.query)) return { status: 200, data: { data: { channels: [{ id: 'c1', name: 'shop.tt', service: 'tiktok' }, { id: 'c2', name: 'x', service: 'twitter' }] } } };
+    return { status: 200, data: { data: { createPost: { __typename: 'PostActionSuccess', post: { id: 'p9' } } } } };
+  };
+  try {
+    assert.equal((await call({ loai: 'buffer', key: 'BK' })).status, 200);
+    assert.equal(cfg.dangBai.bufferKey, 'BK');
+    assert.deepEqual(cfg.dangBai.buffer, [{ id: 'c1', ten: 'shop.tt', service: 'tiktok' }]);
+    assert.deepEqual(postChannels.list().find((k: any) => k.ma === 'bf:c1'), { ma: 'bf:c1', ten: 'shop.tt', loai: 'tiktok', prompt: '' });
+    const r = await postChannels.find('bf:c1').publish({ noiDung: 'hi', media: ['https://media.x.vn/a.mp4'] });
+    assert.deepEqual(r, { id: 'p9', cho: true });
+    const last = calls.at(-1);
+    assert.equal(last.url, 'https://api.buffer.com');
+    assert.equal(last.auth, 'Bearer BK');
+    assert.equal(last.body.variables.input.channelId, 'c1');
+    assert.deepEqual(last.body.variables.input.assets, [{ video: { url: 'https://media.x.vn/a.mp4' } }]);
+  } finally { http.post = original; }
+});
+
+test('post-channels: Buffer thiếu khoá / khoá sai / TikTok không có video / status trả link', async () => {
+  const { call, postChannels } = setup({ dangBai: { bufferKey: 'BK', buffer: [{ id: 'c1', ten: 'tt', service: 'tiktok' }] } });
+  assert.equal((await call({ loai: 'buffer' })).body.loi, 'Cần khoá API Buffer.');
+  assert.deepEqual(await postChannels.find('bf:c1').publish({ noiDung: 'x' }), { loi: 'TikTok bắt buộc có video — dán link video cho bài này' });
+  const original = http.post;
+  try {
+    http.post = async () => ({ status: 200, data: { errors: [{ message: 'Unauthorized' }] } });
+    assert.equal((await call({ loai: 'buffer', key: 'bad' })).body.loi, 'Buffer từ chối khoá: Unauthorized');
+    const status = (post: object) => { http.post = async () => ({ status: 200, data: { data: { post } } }); return postChannels.find('bf:c1').status('p1'); };
+    assert.deepEqual(await status({ id: 'p1', status: 'sent', externalLink: 'https://tiktok.com/@a/video/1' }), { id: 'p1', link: 'https://tiktok.com/@a/video/1' });
+    assert.deepEqual(await status({ id: 'p1', status: 'sending' }), { id: 'p1', cho: true });
+    assert.deepEqual(await status({ id: 'p1', status: 'error', error: { message: 'bị từ chối' } }), { loi: 'bị từ chối' });
   } finally { http.post = original; }
 });
