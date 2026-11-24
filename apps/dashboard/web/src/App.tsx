@@ -32,7 +32,7 @@ function Shell() {
   const go = useCallback((key: string) => { location.hash = key; }, []);
 
   return (
-    <div className="grid min-h-screen md:h-screen md:grid-cols-[260px_1fr]">
+    <div className="grid min-h-screen grid-cols-[minmax(0,1fr)] md:h-screen md:grid-cols-[260px_minmax(0,1fr)]">
       <Sidebar activeKey={activeKey} badges={badges} pending={care.pending} go={go} />
       <main className="flex min-h-0 min-w-0 flex-col">
         <Topbar

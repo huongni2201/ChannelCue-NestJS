@@ -36,7 +36,7 @@ CREATE TABLE IF NOT EXISTS cc_account_locks (
   locked_until timestamptz NOT NULL
 );
 
--- Kênh Chat. Giá trị lưu trong cột vẫn tiếng Việt (xem apps/kenh-chat/GLOSSARY.md).
+-- Kênh Chat. Giá trị lưu trong cột vẫn tiếng Việt (xem apps/chat-hub/GLOSSARY.md).
 CREATE TABLE IF NOT EXISTS documents (name text PRIMARY KEY, content text NOT NULL, saved_at bigint NOT NULL);
 CREATE TABLE IF NOT EXISTS document_chunks (
   id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,

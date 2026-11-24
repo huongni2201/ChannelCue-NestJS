@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { withTestDb, voiSchema } from './helpers/db.mts';
 
-const { openDatabase } = await import('../apps/kenh-chat/dist/postgres.mjs');
-const { openJournal } = await import('../apps/kenh-chat/dist/domain/journal.mjs');
+const { openDatabase } = await import('../apps/chat-hub/dist/postgres.mjs');
+const { openJournal } = await import('../apps/chat-hub/dist/domain/journal.mjs');
 
 const voiNhatKy = (fn: (nk: ReturnType<typeof openJournal>, db: Awaited<ReturnType<typeof openDatabase>>) => Promise<void>) =>
   withTestDb(async (schema) => {

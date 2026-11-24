@@ -40,7 +40,7 @@ export async function dashboardState() {
 
 export function denyForwardedRequest(req, res) {
   const viaTunnel = !!(req.headers["cf-connecting-ip"] || req.headers["x-real-ip"] || req.headers["x-forwarded-for"]);
-  if (viaTunnel && !/^\/(kenh-chat\/|webhook\/|\.well-known\/kenh-chat|bang\/|bang$|web-widget\.js|zalo_verifier)/.test(req.url)) {
+  if (viaTunnel && !/^\/(chat-hub\/|webhook\/|board\/|board$|web-widget\.js|zalo_verifier)/.test(req.url)) {
     res.writeHead(403, { "Content-Type": "text/plain; charset=utf-8" }); res.end("Chỉ mở trên máy này."); return true;
   }
   return false;
@@ -48,7 +48,7 @@ export function denyForwardedRequest(req, res) {
 
 export function handleRequest(req, res) {
   // Đường hầm Cloudflare của Kênh Chat trỏ vào cổng này: từ Internet chỉ cho webhook/bảng công khai của Kênh Chat.
-  if (/^\/(kenh-chat|dung-video|webhook\/|\.well-known\/kenh-chat|bang\/|bang$|web-widget\.js|zalo_verifier)/.test(req.url)) {
+  if (/^\/(chat-hub|video-studio|webhook\/|board\/|board$|web-widget\.js|zalo_verifier)/.test(req.url)) {
     embeddedApps.forward(req, res).catch((e) => { if (!res.headersSent) res.writeHead(500); res.end(String(e.message)); });
     return;
   }

@@ -4,15 +4,15 @@
 
 **Goal:** Chuyển dashboard chính (`public/*.ts`, ~4300 dòng TS thuần) sang Vite + React + Tailwind + shadcn/ui, từng tab một, app luôn chạy được.
 
-**Architecture:** Vỏ React mới ở `/` (sidebar, topbar, trạng thái server). Mỗi tab là một mục trong bảng đăng ký `tabs`: hoặc component React, hoặc `legacy` = `<iframe src="/cu/#<tab>">` chạy giao diện cũ. Giao diện cũ giữ nguyên tệp trong `public/`, chỉ đổi đường vào từ `/` sang `/cu/` và thêm chế độ "nhúng" (ẩn sidebar/topbar). Build ra MỘT tệp `apps/dashboard/index.html` đã commit (giống `apps/kenh-chat/quan-tri.html`).
+**Architecture:** Vỏ React mới ở `/` (sidebar, topbar, trạng thái server). Mỗi tab là một mục trong bảng đăng ký `tabs`: hoặc component React, hoặc `legacy` = `<iframe src="/cu/#<tab>">` chạy giao diện cũ. Giao diện cũ giữ nguyên tệp trong `public/`, chỉ đổi đường vào từ `/` sang `/cu/` và thêm chế độ "nhúng" (ẩn sidebar/topbar). Build ra MỘT tệp `apps/dashboard/index.html` đã commit (giống `apps/chat-hub/admin.html`).
 
-**Tech Stack:** Vite 8, React 19, Tailwind 4, shadcn/ui (new-york), `vite-plugin-singlefile` — đúng phiên bản trong `apps/kenh-chat/web/package.json`.
+**Tech Stack:** Vite 8, React 19, Tailwind 4, shadcn/ui (new-york), `vite-plugin-singlefile` — đúng phiên bản trong `apps/chat-hub/web/package.json`.
 
 **Spec:** `docs/superpowers/specs/2026-11-24-dashboard-react-design.md`
 
 ## Global Constraints
 
-- Cùng stack, cùng phiên bản với `apps/kenh-chat/web` (react 19.3.1, tailwindcss 4.3.5, vite 8.3.8, typescript ~5.9.3). Ghim phiên bản chính xác, không dùng `^`.
+- Cùng stack, cùng phiên bản với `apps/chat-hub/web` (react 19.3.1, tailwindcss 4.3.5, vite 8.3.8, typescript ~5.9.3). Ghim phiên bản chính xác, không dùng `^`.
 - Đầu ra build: một tệp `apps/dashboard/index.html`, đã commit. Khách cài KHÔNG phải build giao diện.
 - Không đổi API server `/api/*`, không đổi bộ cài/cấp phép, không đụng iframe Kênh Chat và Dựng video.
 - Không đổi bố cục/chức năng của tab khi chuyển (đổi chỉ khi shadcn buộc phải thế).
@@ -62,14 +62,14 @@ Sửa ở nơi khác: `src/app.ts` (`serveStatic`), `public/app.ts` + `public/hu
 ### Task 1: Khung dự án + vỏ trống build được
 
 **Files:**
-- Create: `apps/dashboard/web/{package.json,tsconfig.json,vite.config.ts,components.json,index.html}`, `src/{main.tsx,App.tsx,index.css}`, `src/lib/{api.ts,utils.ts,types.ts}`, `src/components/ui/*` (sao từ `apps/kenh-chat/web/src/components/ui`: button, card, input, badge, alert, table, toast)
+- Create: `apps/dashboard/web/{package.json,tsconfig.json,vite.config.ts,components.json,index.html}`, `src/{main.tsx,App.tsx,index.css}`, `src/lib/{api.ts,utils.ts,types.ts}`, `src/components/ui/*` (sao từ `apps/chat-hub/web/src/components/ui`: button, card, input, badge, alert, table, toast)
 - Modify: `package.json` (gốc) thêm script `"build:dashboard": "npm --prefix apps/dashboard/web ci && npm --prefix apps/dashboard/web run build"` (KHÔNG thêm vào `build` mặc định, giống `build:web` của Kênh Chat)
 - Output: `apps/dashboard/index.html`
 
 **Interfaces:**
 - Produces: `api<T = any>(method: "GET"|"POST"|"PATCH"|"DELETE", path: string, body?: unknown): Promise<T>` ném `Error` với `message` = `data.error || "HTTP <status>"` (đúng hành vi `api()` ở `public/app.ts`). `cn(...inputs: ClassValue[]): string`.
 
-- [ ] **Step 1:** Sao `package.json`, `tsconfig.json`, `components.json`, `vite.config.ts` từ `apps/kenh-chat/web`. Sửa `vite.config.ts`: `rollupOptions.input = "index.html"`, `build.outDir = ".."` (tức `apps/dashboard/`), proxy `/api` → `http://127.0.0.1:8788` (cổng của ChannelCue; Kênh Chat dùng 8790). Giữ `viteSingleFile()`, `publicDir: false`, alias `@`.
+- [ ] **Step 1:** Sao `package.json`, `tsconfig.json`, `components.json`, `vite.config.ts` từ `apps/chat-hub/web`. Sửa `vite.config.ts`: `rollupOptions.input = "index.html"`, `build.outDir = ".."` (tức `apps/dashboard/`), proxy `/api` → `http://127.0.0.1:8788` (cổng của ChannelCue; Kênh Chat dùng 8790). Giữ `viteSingleFile()`, `publicDir: false`, alias `@`.
 - [ ] **Step 2:** Sao `index.css` của Kênh Chat (token màu, `@theme inline`); thêm font `Be Vietnam Pro` (+ `JetBrains Mono` cho `.mono`) như `public/index.html` đang tải. Màu dashboard cũ nằm ở `public/style.css` — chuyển các biến `:root` sang token shadcn, giữ màu thương hiệu xanh/tím hiện có; không thiết kế lại.
 - [ ] **Step 3:** Viết `lib/api.ts` theo Interfaces; `main.tsx` + `App.tsx` chỉ render `<div>ChannelCue</div>`.
 - [ ] **Step 4:** Chạy `npm --prefix apps/dashboard/web ci && npm --prefix apps/dashboard/web run build`. Expected: không lỗi TS; sinh `apps/dashboard/index.html` một tệp (kiểm: không có `<script src=` hay `<link rel="stylesheet" href=` trỏ ra ngoài, chỉ còn font Google).

@@ -1,4 +1,4 @@
-// Gộp Kênh Chat và Dựng video vào cùng cổng của ChannelCue: /kenh-chat/... và /dung-video/...
+// Gộp Kênh Chat và Dựng video vào cùng cổng của ChannelCue: /chat-hub/... và /video-studio/...
 // Hai app giữ nguyên mã, chỉ không tự mở cổng (REVID_GOP=1); Social chuyển request vào server của chúng.
 import fs from "node:fs";
 import { Server } from "node:http";
@@ -6,15 +6,15 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { ROOT } from "./core/store.js";
 
-type AppName = "kenh-chat" | "dung-video";
+type AppName = "chat-hub" | "video-studio";
 type EmbeddedApp = {
   files: string[];   // file đầu tiên là điểm vào, các file sau chỉ để kiểm tra build đủ chưa
   server?: Server;
   loading?: Promise<Server | undefined>;
 };
 const APPS: Record<AppName, EmbeddedApp> = {
-  "kenh-chat": { files: ["dist/server.mjs", "quan-tri.html", "dist/client/web-widget.js"] },
-  "dung-video": { files: ["dist/server.mjs", "dist/http.mjs", "dist/make-video.mjs", "dist/client/trang.js", "web/web.html", "web/web.js", "web/web.css", "web/trang.css"] },
+  "chat-hub": { files: ["dist/server.mjs", "admin.html", "dist/client/web-widget.js"] },
+  "video-studio": { files: ["dist/server.mjs", "dist/app.mjs", "dist/controller.mjs", "dist/service.mjs", "dist/http.mjs", "dist/make-video.mjs", "web/studio.html", "web/studio.js", "web/studio.css"] },
 };
 process.env.REVID_GOP = "1";
 // Đường hầm webhook của Kênh Chat phải trỏ vào cổng chung.
@@ -48,7 +48,7 @@ async function load(name: AppName) {
   return app.loading;
 }
 
-export const loadAll = () => Promise.all([load("kenh-chat"), load("dung-video")]);
+export const loadAll = () => Promise.all([load("chat-hub"), load("video-studio")]);
 
 export async function status() {
   void loadAll();
@@ -59,29 +59,13 @@ export async function status() {
   return Object.fromEntries(entries);
 }
 
-// Trang HTML của app con gọi đường tuyệt đối (/api/...): gắn tiền tố cho fetch/XHR/EventSource và href/src.
-const shimJs = (prefix) => `(()=>{const P=${JSON.stringify(prefix)},x=u=>{if(u instanceof URL)u=u.href;if(typeof u!=="string")return u;u=u.replace(/^http:\\/\\/(127\\.0\\.0\\.1|localhost):(8790|8791)/,"");return u[0]==="/"&&u[1]!=="/"&&!u.startsWith(P+"/")?P+u:u},f=fetch;window.fetch=(u,o)=>f(x(u),o);const O=XMLHttpRequest.prototype.open;XMLHttpRequest.prototype.open=function(m,u,...a){return O.call(this,m,x(u),...a)};const E=window.EventSource;if(E)window.EventSource=function(u,o){return new E(x(u),o)};})()`;
-const shim = (prefix) => `<script src="${prefix}/__gop.js"></script>`;
-
-// Bọc res của app con: thêm tiền tố vào Location và href/src/action trong HTML, chèn shim vào <head>.
-function wrapResponse(res, prefix) {
-  const writeHead = res.writeHead.bind(res), end = res.end.bind(res), write = res.write.bind(res);
-  let html = false, chunks = [];
+// Cả hai app tự đặt tiền tố cho URL của mình (đường dẫn tương đối / baseURL), nên server chỉ phải sửa header Location của redirect.
+function prefixRedirects(res, prefix: string) {
+  const writeHead = res.writeHead.bind(res);
   res.writeHead = (code, a, b) => {
     const h = typeof a === "object" ? a : b || {};
     for (const k of Object.keys(h)) if (/^location$/i.test(k) && String(h[k])[0] === "/" && !String(h[k]).startsWith(prefix + "/")) h[k] = prefix + h[k];
-    const ct = h["Content-Type"] || h["content-type"] || res.getHeader("content-type") || "";
-    html = /text\/html/.test(ct);
-    if (html) { delete h["Content-Length"]; delete h["content-length"]; res.removeHeader("content-length"); }
     return typeof a === "object" ? writeHead(code, h) : writeHead(code, a, h);
-  };
-  res.write = (c, ...r) => (html ? (chunks.push(Buffer.from(c)), true) : write(c, ...r));
-  res.end = (c, ...r) => {
-    if (!html) return end(c, ...r);
-    if (c && typeof c !== "function") chunks.push(Buffer.from(c));
-    let body = Buffer.concat(chunks).toString("utf8");
-    body = body.replace(/(\s(?:href|src|action)=["'])\/(?!\/)/g, `$1${prefix}/`).replace(/<head[^>]*>/i, (m) => m + shim(prefix));
-    return end(body);
   };
 }
 
@@ -89,32 +73,31 @@ function wrapResponse(res, prefix) {
 export async function forward(req, res) {
   const u = req.url;
   let name: AppName, prefix = "", rest = u;
-  const m = u.match(/^\/(kenh-chat|dung-video)(\/.*|$)/);
+  const m = u.match(/^\/(chat-hub|video-studio)(\/.*|$)/);
   if (m) { name = m[1] as AppName; prefix = "/" + name; rest = m[2] || "/"; }
   // Đường công khai của Kênh Chat (webhook, xác minh tên miền, bảng bán hàng) giữ nguyên địa chỉ.
-  else if (/^\/(webhook\/|\.well-known\/kenh-chat|bang\/|bang$|web-widget\.js|zalo_verifier)/.test(u)) name = "kenh-chat";
+  else if (/^\/(webhook\/|board\/|board$|web-widget\.js|zalo_verifier)/.test(u)) name = "chat-hub";
   else return false;
   const srv = await load(name);
   if (!srv) return respondNotReady(req, res, name);
-  if (prefix && rest === "/__gop.js") { res.writeHead(200, { "Content-Type": "text/javascript; charset=utf-8", "Cache-Control": "no-store" }); res.end(shimJs(prefix)); return true; }
-  if (prefix) { if (rest === "/" && !u.endsWith("/") && req.method === "GET") { res.writeHead(302, { Location: prefix + "/" }); res.end(); return true; } req.url = rest; wrapResponse(res, prefix); }
+  if (prefix) { if (rest === "/" && !u.endsWith("/") && req.method === "GET") { res.writeHead(302, { Location: prefix + "/" }); res.end(); return true; } req.url = rest; prefixRedirects(res, prefix); }
   srv.emit("request", req, res);
   return true;
 }
 
 function respondNotReady(req, res, name: AppName) {
-  const label = name === "kenh-chat" ? "Kênh Chat đa nền tảng" : "Dựng video";
+  const label = name === "chat-hub" ? "Kênh Chat đa nền tảng" : "Dựng video";
   if (req.method !== "GET" || !req.headers.accept?.includes("text/html")) {
     res.writeHead(503, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
     res.end(JSON.stringify({ loi: `${label} chưa sẵn sàng.` }));
     return true;
   }
   const alternatives =
-    name === "kenh-chat"
+    name === "chat-hub"
       ? [
           ["Hộp thư", "Tin nhắn Zalo và bình luận Facebook về chung một chỗ, có gợi ý trả lời bằng AI.", "#inbox"],
           ["Tài khoản", "Thêm Zalo / Facebook / TikTok, đồng bộ cookie từ extension.", "#accounts"],
-          ["Chăm khách", "Soạn và gửi tin nhắn riêng cho từng khách tiềm năng.", "#chamkhach"],
+          ["Chăm khách", "Soạn và gửi tin nhắn riêng cho từng khách tiềm năng.", "#customer-care"],
         ]
       : [
           ["Studio", "Tạo ảnh và video bằng RevidAPI (nano-banana, muse-video…).", "#jv-write"],

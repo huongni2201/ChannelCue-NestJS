@@ -26,21 +26,14 @@ test('cookie parsing and template rendering work after compilation', () => {
   assert.match(output, /^Chào Mây (bạn|nhé)$/);
 });
 
-test('the dashboard shell is built and the embedded apps have all browser scripts after build', () => {
+test('the dashboard shell and the Video Studio page are built, and Chat Hub has its widget script', () => {
   assert.match(readFileSync(path.join(ROOT, 'apps/dashboard/index.html'), 'utf8'), /id="root"/);
-  const pages = [
-    ['apps/dung-video/web/index.html', 'apps/dung-video/dist/client'],
-    ['apps/dung-video/web/web.html', 'apps/dung-video/web'],
-  ];
-  for (const [page, dir] of pages) {
-    const html = readFileSync(path.join(ROOT, page), 'utf8');
-    const scripts = [...html.matchAll(/<script\s+src="\/([^"]+)"/g)];
-    assert.ok(scripts.length, `No scripts found in ${page}`);
-    for (const [, script] of scripts) {
-      const file = path.join(ROOT, dir, script);
-      assert.doesNotThrow(() => new Script(readFileSync(file, 'utf8'), { filename: file }));
-    }
+  // studio.html is the Vite build of apps/video-studio/ui: its module script and stylesheet must exist next to it.
+  const studio = readFileSync(path.join(ROOT, 'apps/video-studio/web/studio.html'), 'utf8');
+  for (const asset of ['studio.js', 'studio.css']) {
+    assert.ok(studio.includes(`./${asset}`), `studio.html does not reference ${asset}`);
+    assert.ok(readFileSync(path.join(ROOT, 'apps/video-studio/web', asset), 'utf8').length > 100);
   }
-  const widget = path.join(ROOT, 'apps/kenh-chat/dist/client/web-widget.js');
+  const widget = path.join(ROOT, 'apps/chat-hub/dist/client/web-widget.js');
   assert.doesNotThrow(() => new Script(readFileSync(widget, 'utf8'), { filename: widget }));
 });

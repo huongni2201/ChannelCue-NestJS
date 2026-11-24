@@ -1,0 +1,5 @@
+{
+  "extends": "./tsconfig.server.json",
+  "compilerOptions": { "noCheck": false, "noEmit": true, "strict": true },
+  "include": ["lib/http.mts"]
+}

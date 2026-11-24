@@ -4,7 +4,7 @@ Ngày: 2026-11-24 · Trạng thái: chờ duyệt
 
 ## Ý định
 
-Dashboard chính (`public/`: `index.html`, `style.css`, 13 file `*.ts`, ~4300 dòng) là TS thuần, vẽ bằng `innerHTML`, dùng biến toàn cục `window.__x`. Khó sửa, khó tái dùng. Người dùng muốn nó cùng stack với giao diện Kênh Chat (`apps/kenh-chat/web`: Vite + React 19 + Tailwind 4 + shadcn/ui) và code gọn hơn.
+Dashboard chính (`public/`: `index.html`, `style.css`, 13 file `*.ts`, ~4300 dòng) là TS thuần, vẽ bằng `innerHTML`, dùng biến toàn cục `window.__x`. Khó sửa, khó tái dùng. Người dùng muốn nó cùng stack với giao diện Kênh Chat (`apps/chat-hub/web`: Vite + React 19 + Tailwind 4 + shadcn/ui) và code gọn hơn.
 
 Người dùng đã chọn: **Vite + React** (không Next.js), chuyển **từng tab**.
 
@@ -33,7 +33,7 @@ Người dùng đã chọn: **Vite + React** (không Next.js), chuyển **từng
 - Server `src/app.ts` (`serveStatic`) phục vụ `public/` + `dist/client` (`.js`/`.map`). `/` → `index.html`.
 - `test/build.test.mts` kiểm `public/index.html` có đủ script trong `dist/client`. Phải sửa theo khi đổi.
 - `src/gop.ts` liệt kê tệp gói theo app; thêm bản build mới vào đúng chỗ.
-- Mẫu có sẵn: `apps/kenh-chat/web` build ra **một tệp HTML** đã commit (`vite-plugin-singlefile`), server đọc thẳng.
+- Mẫu có sẵn: `apps/chat-hub/web` build ra **một tệp HTML** đã commit (`vite-plugin-singlefile`), server đọc thẳng.
 
 ## Các cách đã cân nhắc
 

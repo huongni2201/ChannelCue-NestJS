@@ -23,8 +23,8 @@ Nếu dùng Docker Compose, chạy `docker compose up -d --wait postgres`. Nếu
 
 ```sh
 npm ci
-npm ci --prefix apps/kenh-chat
-npm ci --prefix apps/dung-video
+npm ci --prefix apps/chat-hub
+npm ci --prefix apps/video-studio
 npm run build
 npm start
 ```

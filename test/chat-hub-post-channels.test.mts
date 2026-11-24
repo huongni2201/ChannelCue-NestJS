@@ -1,0 +1,107 @@
+import assert from 'node:assert/strict';
+import { Readable } from 'node:stream';
+import { test } from 'node:test';
+
+// Kênh đăng bài: registry theo loại (domain/post-channels) và route /api/post-channels dùng nó.
+const { createPostChannels } = await import('../apps/chat-hub/dist/domain/post-channels.mjs');
+const { PostChannelsController } = await import('../apps/chat-hub/dist/http/controllers/post-channels.controller.mjs');
+const { http } = await import('../apps/chat-hub/dist/lib/http.mjs');
+
+function setup(initial: Record<string, unknown> = {}, browserPool: unknown = { openLogin: async () => {}, publish: async () => ({ id: 'td-1' }) }) {
+  const cfg: Record<string, any> = { facebook: { pages: [{ id: '111', name: 'Shop' }] }, dangBai: { telegram: [{ id: 't1' }] }, ...initial };
+  const patchConfig = (p: object) => Object.assign(cfg, p);
+  const postChannels = createPostChannels({ getConfig: () => cfg, patchConfig, browserPool });
+  const controller = new PostChannelsController({ config: { get: () => cfg }, patchConfig, browserPool, postChannels } as never);
+  const call = async (body: object) => {
+    const req = Object.assign(Readable.from([Buffer.from(JSON.stringify(body))]), { method: 'POST', url: '/api/post-channels', headers: {}, socket: { remoteAddress: '127.0.0.1' } });
+    const out: { status: number; body: any } = { status: 0, body: null };
+    const res = { writeHead(status: number) { out.status = status; }, end(b = '') { out.body = JSON.parse(String(b)); } };
+    await controller.postApiKenhDang(req as never, res as never);
+    return out;
+  };
+  return { cfg, call, postChannels };
+}
+
+test('post-channels: loại không hỗ trợ trả 400, kể cả tên trùng thuộc tính Object', async () => {
+  const { call } = setup();
+  for (const loai of ['nope', 'x', 'constructor', '__proto__', undefined]) assert.deepEqual(await call({ loai }), { status: 400, body: { loi: 'Loại kênh không hỗ trợ.' } });
+});
+
+test('post-channels: thiếu thông tin kết nối trả đúng thông báo', async () => {
+  const { call } = setup();
+  assert.equal((await call({ loai: 'wordpress', url: 'https://x.vn' })).body.loi, 'Cần địa chỉ web, tên đăng nhập và Application Password.');
+  assert.equal((await call({ loai: 'telegram' })).body.loi, 'Cần Bot token và @kênh hoặc chat_id.');
+  assert.equal((await call({ loai: 'threads' })).body.loi, 'Cần Threads Access Token.');
+  assert.equal((await call({ loai: 'facebook', id: 'abc', token: 'x' })).body.loi, 'Cần ID Trang (dãy số) và Page Access Token.');
+  assert.equal((await call({ loai: 'facebook', appSecret: 's' })).body.loi, 'Cần App ID, App Secret và User Access Token.');
+});
+
+test('post-channels: prompt riêng của kênh và xoá kênh chỉ ghi cấu hình', async () => {
+  const { call, cfg } = setup();
+  const prompted = await call({ ma: 'fb:111', prompt: 'viết ngắn' });
+  assert.equal(prompted.body.kenhDang.find((k: { ma: string }) => k.ma === 'fb:111').prompt, 'viết ngắn');
+  assert.equal(cfg.dangBai.prompt['fb:111'], 'viết ngắn');
+  await call({ xoa: 'tg:t1' });
+  assert.deepEqual(cfg.dangBai.telegram, []);
+  await call({ xoa: 'fb:111' });
+  assert.deepEqual(cfg.facebook.pages, []);
+});
+
+test('post-channels: kênh trình duyệt nối qua loai fbcn/tiktok/youtube, lỗi mở Chrome trả 400', async () => {
+  const ok = setup();
+  const added = await ok.call({ loai: 'tiktok', ten: 'Shop TikTok' });
+  assert.equal(added.status, 200);
+  assert.equal(ok.cfg.dangBai.trinhDuyet.length, 1);
+  assert.deepEqual({ ten: ok.cfg.dangBai.trinhDuyet[0].ten, loai: ok.cfg.dangBai.trinhDuyet[0].loai }, { ten: 'Shop TikTok', loai: 'tiktok' });
+  const bad = setup({}, { openLogin: async () => { throw new Error('no chrome\nstack'); } });
+  assert.deepEqual(await bad.call({ loai: 'youtube' }), { status: 400, body: { loi: 'Không mở được Chrome: no chrome' } });
+  assert.equal(bad.cfg.dangBai.trinhDuyet, undefined);
+});
+
+test('post-channels: list giữ thứ tự loại và mã kênh, gộp prompt', () => {
+  const { postChannels } = setup({
+    facebook: { pages: [{ id: '1', name: 'A', ig: '9', igTen: 'a_ig' }, { id: '2' }] },
+    dangBai: { prompt: { 'tg:7': 'giọng vui' }, threads: [{ id: '5', ten: 'th', het: 123 }], telegram: [{ id: '7', ten: 'Tin' }], wordpress: [{ id: 'x.vn', ten: 'Blog' }], trinhDuyet: [{ id: 'fbcn-1', ten: 'FB', loai: 'fbcn', dn: 1 }] },
+  });
+  assert.deepEqual(postChannels.list().map((k: { ma: string; loai: string }) => [k.ma, k.loai]), [
+    ['fb:1', 'facebook'], ['fb:2', 'facebook'], ['ig:9', 'instagram'], ['th:5', 'threads'], ['tg:7', 'telegram'], ['wp:x.vn', 'wordpress'], ['td:fbcn-1', 'fbcn'],
+  ]);
+  const byCode = Object.fromEntries(postChannels.list().map((k: { ma: string }) => [k.ma, k]));
+  assert.equal(byCode['fb:2'].ten, 'Fanpage 2');
+  assert.equal(byCode['ig:9'].ten, '@a_ig');
+  assert.equal(byCode['th:5'].het, 123);
+  assert.equal(byCode['td:fbcn-1'].dn, true);
+  assert.equal(byCode['tg:7'].prompt, 'giọng vui');
+  assert.equal(byCode['fb:1'].prompt, '');
+});
+
+test('post-channels: find trả tên hiển thị; mã lạ, kênh đã gỡ hoặc td khi chưa có trình duyệt thì undefined', () => {
+  const cfg = { facebook: { pages: [{ id: '1', name: 'A', ig: '9', igTen: 'a_ig' }] }, dangBai: { telegram: [{ id: '7', ten: 'Tin' }], trinhDuyet: [{ id: 'tt-1', ten: 'TT', loai: 'tiktok' }] } };
+  const withPool = createPostChannels({ getConfig: () => cfg, patchConfig: () => {}, browserPool: {} });
+  assert.deepEqual(['fb:1', 'ig:9', 'tg:7', 'td:tt-1'].map((c) => withPool.find(c)?.name), ['A', 'Instagram a_ig', 'Tin', 'TT']);
+  for (const c of ['fb:404', 'zz:1', 'constructor', '']) assert.equal(withPool.find(c), undefined);
+  assert.equal(createPostChannels({ getConfig: () => cfg, patchConfig: () => {}, browserPool: null }).find('td:tt-1'), undefined);
+});
+
+test('post-channels: remove ig chỉ xoá phần Instagram của Trang, mã lạ không đổi gì', () => {
+  const { postChannels, cfg } = setup({ facebook: { appId: 'a', pages: [{ id: '1', name: 'A', ig: '9', igTen: 'x' }] } });
+  Object.assign(cfg, postChannels.remove('ig:9'));
+  assert.deepEqual(cfg.facebook, { appId: 'a', pages: [{ id: '1', name: 'A', ig: undefined, igTen: undefined }] });
+  assert.equal(postChannels.remove('zz:1'), null);
+});
+
+test('post-channels: find().publish gọi đúng API của loại và trả { id } hoặc { loi }', async () => {
+  const { postChannels } = setup({ dangBai: { telegram: [{ id: '7', ten: 'Tin', token: 'TOK', chat: '@kenh' }] } });
+  const original = http.post;
+  const calls: { url: string; body: any }[] = [];
+  let reply: any = { status: 200, data: { ok: true, result: { message_id: 42 } } };
+  http.post = async (url: string, body: unknown) => { calls.push({ url, body }); return reply; };
+  try {
+    assert.deepEqual(await postChannels.find('tg:7').publish({ noiDung: 'xin chào' }), { id: '42' });
+    assert.equal(calls[0].url, 'https://api.telegram.org/botTOK/sendMessage');
+    assert.deepEqual(calls[0].body, { chat_id: '@kenh', text: 'xin chào' });
+    reply = { status: 400, data: { ok: false, description: 'chat not found' } };
+    assert.deepEqual(await postChannels.find('tg:7').publish({ noiDung: 'x', anh: 'http://a/b.jpg' }), { loi: 'chat not found' });
+    assert.equal(calls[1].url, 'https://api.telegram.org/botTOK/sendPhoto');
+  } finally { http.post = original; }
+});

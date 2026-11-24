@@ -1,0 +1,110 @@
+import { http, jsonBody } from "../lib/http.mjs";
+import { createPostChannels } from "./post-channels.mjs";
+// Đăng bài đã duyệt ở trang "Lịch đăng bài" lên Fanpage / kênh Telegram / web WordPress đúng giờ hẹn.
+// Bài nằm trong taiLieu (thư mục "Lịch đăng bài"), noiDung là JSON. Chỉ đăng bài tt="duyet" và luc đã tới.
+const OPS_DB = "revidapi-vanhanh", FOLDER = "Lịch đăng bài";
+
+const TONE_GUIDE = { facebook: "Fanpage: 60-120 chữ, thân thiện, câu đầu gây chú ý, kết bằng câu hỏi, 3 hashtag.", instagram: "Instagram: 40-90 chữ, xuống dòng thoáng, 5-8 hashtag cuối bài.",
+  threads: "Threads: dưới 450 ký tự, như trò chuyện, tối đa 1 hashtag.", telegram: "Telegram: 40-80 chữ, gạch đầu dòng, không hashtag.", wordpress: "Blog SEO 400-700 chữ, dòng đầu là tiêu đề.",
+  fbcn: "Facebook cá nhân: 40-100 chữ, giọng người thật kể chuyện, không văn quảng cáo, tối đa 2 hashtag.", tiktok: "TikTok: chú thích dưới 150 chữ, câu đầu móc tò mò, 3-5 hashtag xu hướng.",
+  youtube: "YouTube: dòng đầu là tiêu đề dưới 90 ký tự có từ khoá, sau đó mô tả 80-150 chữ, 3 hashtag cuối." };
+
+export function schedulePosts({ erp, getConfig, patchConfig, reportError, listChannels, browserPool, postChannels = createPostChannels({ getConfig, patchConfig, browserPool }) }) {
+  let isTicking = false, lastRenewAt = 0, lastPlanAt = 0, isPlanning = false;
+  // Token Threads dài hạn sống 60 ngày: còn dưới 20 ngày thì tự gia hạn, mỗi 6 giờ xem một lần.
+  async function renewThreadsTokens() {
+    if (Date.now() - lastRenewAt < 6 * 3600e3) return;
+    lastRenewAt = Date.now();
+    const posting = getConfig().dangBai || {}, accounts = posting.threads || [];
+    let changed = false;
+    const renewed = await Promise.all(accounts.map(async (k) => {
+      if ((k.het || 0) - Date.now() > 20 * 864e5) return k;
+      const d = await http.get("https://graph.threads.net/refresh_access_token", { params: { grant_type: "th_refresh_token", access_token: k.token }, timeout: 20e3 }).then(jsonBody, (e) => ({ error: { message: e.message } }));
+      if (!d.access_token) { reportError?.("dang-bai", `Gia hạn token Threads ${k.ten} lỗi: ${d.error?.message || "?"}`); return k; }
+      changed = true; return { ...k, token: d.access_token, het: Date.now() + (d.expires_in || 5184000) * 1e3 };
+    }));
+    if (changed) patchConfig?.({ dangBai: { ...posting, threads: renewed } });
+  }
+  async function tick() {
+    if (isTicking) return;
+    isTicking = true;
+    try {
+      await renewThreadsTokens().catch((e) => reportError?.("dang-bai", e.message));
+      const pages = getConfig().facebook?.pages || [];
+      const due = (await erp.readAll(OPS_DB, "taiLieu")).filter((t) => t.thuMuc === FOLDER).flatMap((t) => {
+        try { const b = JSON.parse(t.noiDung); return b.tt === "duyet" && b.luc <= Date.now() ? [{ t, b }] : []; } catch { return []; }
+      });
+      if (!due.length) return;
+      for (const { t, b } of due) {
+        // Kênh khách tick trong bảng; bài cũ chưa chọn kênh thì đăng Trang đầu tiên.
+        const chosen = b.kenh?.length ? b.kenh : pages[0] ? ["fb:" + pages[0].id] : [];
+        if (!chosen.length) continue;   // chưa chọn kênh nào: giữ nguyên chờ, không báo lỗi
+        const results = { ...(b.ketQua || {}) };
+        for (const channelId of chosen) {
+          if (results[channelId]?.id) continue;   // đã lên Trang này rồi, thử lại chỉ đăng chỗ lỗi
+          const target = postChannels.find(channelId);
+          results[channelId] = target ? await target.publish({ ...b, noiDung: b.banRieng?.[channelId]?.trim() || b.noiDung }) : { loi: "Kênh chưa nối hoặc đã gỡ" };
+        }
+        const error = Object.entries(results).filter(([, v]) => v.loi).map(([k, v]) => `${postChannels.find(k)?.name || k}: ${v.loi}`).join("; ");
+        const result = { ...b, ketQua: results, tt: error ? "loi" : "da-dang", loi: error, fbId: Object.values(results).find((v) => v.id)?.id || "" };
+        await erp.writeMany([{ db: OPS_DB, kho: "taiLieu", id: t.id, v: { ...t, noiDung: JSON.stringify(result), sua: Date.now() } }], "dang-bai");
+        reportError?.("dang-bai", `${error ? "Lỗi đăng" : "Đã đăng"} "${t.ten}" lên ${chosen.length} kênh${error ? ": " + error : ""}`);
+      }
+    } finally { isTicking = false; }
+  }
+  // AI tự lên lịch (bật ở trang Lịch đăng bài, giống bot tự trả lời): ngày nào trong N ngày tới còn thiếu bài thì AI viết bù,
+  // nguồn là hàng hoá + tài liệu Thị trường mới nhất + chủ đề chủ đặt; tránh lặp ý các bài gần đây. Không tự duyệt thì giao việc "Duyệt bài" cho chủ.
+  async function planSchedule(force = false) {
+    const config = getConfig(), cf = config.lichTuDong || {};   // cf = cấu hình "AI tự lên lịch"
+    if ((!cf.bat && !force) || isPlanning || (!force && Date.now() - lastPlanAt < 6 * 3600e3)) return 0;
+    if (!config.apiKey) throw new Error("Chưa nhập khoá API RevidAPI trong Kênh Chat.");
+    isPlanning = true; lastPlanAt = Date.now();
+    try {
+      const docs = await erp.readAll(OPS_DB, "taiLieu"), posts = docs.filter((t) => t.thuMuc === FOLDER).flatMap((t) => { try { return [JSON.parse(t.noiDung)]; } catch { return []; } });
+      const dayCount = Math.min(30, Math.max(1, +cf.soNgay || 7)), everyDay = Math.min(3, Math.max(1, +cf.moiNgay || 1));
+      const [hh, mm] = String(cf.gio || "19:00").split(":").map(Number), today = new Date(); today.setHours(0, 0, 0, 0);
+      const emptySlots = [];
+      for (let i = 1; i <= dayCount; i++) {
+        const d = new Date(today.getTime() + i * 864e5), existingCount = posts.filter((b) => new Date(b.luc).toDateString() === d.toDateString()).length;
+        for (let j = existingCount; j < everyDay; j++) emptySlots.push(new Date(d.getFullYear(), d.getMonth(), d.getDate(), hh || 19, mm || 0).getTime() + j * 3 * 3600e3);
+      }
+      if (!emptySlots.length) return 0;
+      const targetChannels = (listChannels?.() || []).filter((k) => !cf.kenh?.length || cf.kenh.includes(k.ma));
+      if (!targetChannels.length) throw new Error("Chưa có kênh đăng nào để AI lên lịch.");
+      const productLines = (await erp.readAll("revidapi-erp", "sanPham")).filter((x) => x.giaBan).slice(0, 30).map((x) => `${x.ten} – ${x.giaBan}đ`).join("\n");
+      const marketDoc = docs.filter((t) => t.thuMuc === "Thị trường").sort((a, b) => b.sua - a.sua)[0];
+      const recentIdeas = posts.sort((a, b) => b.luc - a.luc).slice(0, 12).map((b) => "- " + String(b.yTuong || b.noiDung).split("\n")[0].slice(0, 80)).join("\n");
+      const r = await http.post(config.apiBaseUrl + "/v1/chat/completions", {
+        model: cf.model || config.model, response_format: { type: "json_object" }, messages: [
+          { role: "system", content: `Bạn là người lên lịch nội dung cho cửa hàng nhỏ. Viết ${emptySlots.length} bài khác chủ đề nhau (sản phẩm, mẹo, câu chuyện cửa hàng, cảm ơn khách, dịp lễ trong tuần). Chỉ dùng sản phẩm và giá có trong danh sách, không bịa ưu đãi.
+Mỗi bài viết riêng một bản cho từng kênh theo giọng của kênh đó. Trả DUY NHẤT JSON {"bai":[{"yTuong":"...","moTaAnh":"một câu tiếng Anh mô tả ảnh, không chữ trong ảnh","ban":{"<mã kênh>":"bài viết"}}]}` },
+          { role: "user", content: `Kênh:\n${targetChannels.map((k) => `${k.ma} (${k.loai}): ${k.prompt || TONE_GUIDE[k.loai] || ""}`).join("\n")}\n\nChủ đề chủ đặt: ${cf.chuDe || "tuỳ bạn"}\n\nSản phẩm:\n${productLines || "(chưa có)"}\n\n${marketDoc ? "Thị trường gần nhất:\n" + marketDoc.noiDung.slice(0, 1500) + "\n\n" : ""}Bài gần đây (đừng lặp ý):\n${recentIdeas || "(chưa có)"}` }] }, { timeout: 300e3, headers: { authorization: "Bearer " + config.apiKey } });
+      const j = jsonBody(r);
+      if (r.status >= 400) throw new Error(j.error?.message || j.detail || "HTTP " + r.status);
+      const text = j.choices?.[0]?.message?.content || "", generated = JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1)).bai || [];
+      const records = [], createdAt = Date.now();
+      generated.slice(0, emptySlots.length).forEach((x, i) => {
+        const perChannel = Object.fromEntries(Object.entries(x.ban || {}).filter(([channelId, v]) => targetChannels.some((k) => k.ma === channelId) && String(v).trim()).map(([channelId, v]) => [channelId, String(v).trim()]));
+        const channelIds = Object.keys(perChannel); if (!channelIds.length) return;
+        const content = perChannel[channelIds[0]], id = `ai-bai-${createdAt.toString(36)}-${i}`;
+        records.push({ db: OPS_DB, kho: "taiLieu", id, v: { id, thuMuc: FOLDER, ten: content.split("\n")[0].slice(0, 60), sua: createdAt, noiDung: JSON.stringify({
+          luc: emptySlots[i], yTuong: String(x.yTuong || ""), noiDung: content, banRieng: Object.fromEntries(channelIds.slice(1).map((m) => [m, perChannel[m]])), moTaAnh: String(x.moTaAnh || ""),
+          kenh: channelIds, tt: cf.tuDuyet ? "duyet" : "nhap", ai: true, tao: createdAt }) } });
+      });
+      if (records.length && !cf.tuDuyet) {
+        const id = `ai-viec-lich-${createdAt.toString(36)}`, d = (t) => new Date(t).toLocaleDateString("vi-VN");
+        records.push({ db: OPS_DB, kho: "congViec", id, v: { id, ten: `Duyệt ${records.length} bài AI lên lịch (${d(emptySlots[0])}–${d(emptySlots[records.length - 1])})`, moTa: "Mở Lịch đăng bài, xem lại nội dung và ảnh, bấm Duyệt. Bài chưa duyệt sẽ không đăng.",
+          nguoiId: "", uuTien: "vua", han: new Date(emptySlots[0] - 864e5 / 2).toISOString().slice(0, 10), tt: "can-lam", tao: createdAt } });
+      }
+      if (records.length) await erp.writeMany(records, "lich-tu-dong");
+      const count = records.filter((x) => x.kho === "taiLieu").length;
+      reportError?.("dang-bai", `AI lên lịch ${count} bài${cf.tuDuyet ? " (tự duyệt)" : ", chờ chủ duyệt"}`);
+      return count;
+    } finally { isPlanning = false; }
+  }
+  tick().catch(e => reportError?.("dang-bai", e.message));
+  setInterval(() => planSchedule().catch((e) => reportError?.("dang-bai", "AI lên lịch lỗi: " + e.message)), 3600e3).unref();
+  setTimeout(() => planSchedule().catch(() => {}), 30e3).unref();
+  schedulePosts.lapNgay = () => planSchedule(true);
+  return setInterval(() => tick().catch((e) => reportError?.("dang-bai", e.message)), 60e3).unref();
+}

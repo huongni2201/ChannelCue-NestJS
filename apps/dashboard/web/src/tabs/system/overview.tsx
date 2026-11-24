@@ -1,5 +1,6 @@
 import { useApp } from "@/app-context";
 import { AccountAvatar } from "@/components/account-avatar";
+import { Icon } from "@/components/icons";
 import { Card } from "@/components/ui/card";
 import { openAddChannel } from "@/lib/add-channel";
 import { StatusPill } from "./accounts";
@@ -13,18 +14,20 @@ export function OverviewTab() {
   const row = "flex items-center gap-2 border-b py-1.5 last:border-b-0";
   return (
     <div className="grid gap-3.5">
-      <div className="flex flex-wrap gap-2.5">
+      <div className="grid grid-cols-3 gap-3">
+        {([[accounts.length, "Kênh"], [opCount, "Tính năng"], [state?.stats?.total ?? 0, "Lần chạy gần đây"]] as const).map(([n, label]) => (
+          <Card key={label} className="p-3.5 md:p-4"><div className="text-2xl font-semibold tracking-tight">{n}</div><div className="text-xs text-muted-foreground">{label}</div></Card>
+        ))}
+      </div>
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-3">
         {accounts.map((a) => (
-          <button key={a.id} onClick={() => accountDialog.set({ kind: "channel", id: a.id })} className="grid min-w-36 justify-items-center gap-1 rounded-xl border bg-card p-3 hover:bg-muted">
+          <button key={a.id} onClick={() => accountDialog.set({ kind: "channel", id: a.id })} className="grid justify-items-center gap-1 rounded-xl border bg-card p-3.5 shadow-sm transition-all hover:-translate-y-px hover:border-primary/40 hover:shadow-md">
             <AccountAvatar account={a} className="size-14 text-xl" />
-            <div className="max-w-[140px] truncate font-medium">{a.label}</div>
+            <div className="max-w-full truncate font-medium">{a.label}</div>
             <div className="text-xs text-muted-foreground">{shortPlatform(a.platform, state?.platforms)} · {STATUS_TEXT[a.status ?? "unknown"] || STATUS_TEXT.unknown}</div>
           </button>
         ))}
-        <button onClick={openAddChannel} className="grid min-w-36 place-content-center justify-items-center gap-1 rounded-xl border border-dashed p-3 text-muted-foreground hover:bg-muted"><span className="text-xl">＋</span>Thêm kênh</button>
-      </div>
-      <div className="flex gap-5 text-muted-foreground">
-        <span><b className="mr-1 text-foreground">{accounts.length}</b>kênh</span><span><b className="mr-1 text-foreground">{opCount}</b>tính năng</span><span><b className="mr-1 text-foreground">{state?.stats?.total ?? 0}</b>lần chạy gần đây</span>
+        <button onClick={openAddChannel} className="grid min-h-[132px] place-content-center justify-items-center gap-1.5 rounded-xl border border-dashed border-input p-3 text-muted-foreground transition-colors hover:border-primary hover:bg-primary-soft hover:text-accent"><Icon name="plus" size={22} />Thêm kênh</button>
       </div>
       <div className="grid gap-3.5 md:grid-cols-2">
         <Card>

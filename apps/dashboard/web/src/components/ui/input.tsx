@@ -1,7 +1,7 @@
 import type { ComponentProps } from "react";
 import { cn } from "@/lib/utils";
 
-const o = "w-full rounded-lg border border-input bg-background px-2.5 py-2 text-sm placeholder:text-muted-foreground";
+const o = "min-h-9 w-full rounded-lg border border-input bg-card px-3 py-2 text-sm transition-colors placeholder:text-muted-foreground hover:border-muted-foreground/50 disabled:bg-muted disabled:opacity-70";
 
 export const Input = ({ className, ...p }: ComponentProps<"input">) => <input className={cn(o, className)} {...p} />;
 export const Textarea = ({ className, ...p }: ComponentProps<"textarea">) => <textarea className={cn(o, "min-h-[90px] resize-y", className)} {...p} />;

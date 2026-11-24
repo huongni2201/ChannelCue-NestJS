@@ -10,6 +10,7 @@
     "src/core/spin.ts",
     "src/core/postgres.ts",
     "src/core/db.ts",
+    "src/core/http.ts",
     "src/core/migrate.ts",
     "src/queue/account-locks.ts",
     "src/queue/task-queue.ts"

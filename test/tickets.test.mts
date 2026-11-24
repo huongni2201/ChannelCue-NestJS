@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { withTestDb, voiSchema } from './helpers/db.mts';
 
-const { openDatabase } = await import('../apps/kenh-chat/dist/postgres.mjs');
-const { openTickets } = await import('../apps/kenh-chat/dist/domain/tickets.mjs');
-const { openReminded } = await import('../apps/kenh-chat/dist/domain/reminded.mjs');
+const { openDatabase } = await import('../apps/chat-hub/dist/postgres.mjs');
+const { openTickets } = await import('../apps/chat-hub/dist/domain/tickets.mjs');
+const { openReminded } = await import('../apps/chat-hub/dist/domain/reminded.mjs');
 
 const voiDb = (fn: (db: Awaited<ReturnType<typeof openDatabase>>) => Promise<void>) =>
   withTestDb(async (schema) => {
