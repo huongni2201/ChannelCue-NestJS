@@ -140,3 +140,12 @@ test('rewriteMany: không mở được phiên thì mọi bản failed với l�
   assert.equal(out.length, 3);
   assert.ok(out.every((o) => !o.ok && /không thấy Chrome/.test(o.error)));
 });
+
+const { driverFor } = await import('../dist/src/ai/webchat/index.js');
+
+test('driverFor: chọn đúng trang theo nhà cung cấp, lạ thì ném lỗi', () => {
+  assert.match(driverFor('chatgpt').url, /^https:\/\/chatgpt\.com/);
+  assert.match(driverFor('gemini').url, /gemini\.google\.com/);
+  assert.match(driverFor('muse').url, /meta\.ai/);
+  assert.throws(() => driverFor('bing' as never), /bing/);
+});

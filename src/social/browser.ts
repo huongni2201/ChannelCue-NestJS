@@ -189,6 +189,22 @@ function wrapSession({ context, page, browser, profileId, owned }) {
   };
 }
 
+/**
+ * Phiên cho bước viết lại bằng web chat AI: một trình duyệt, nhiều tab dùng chung context
+ * (một profile chỉ mở được một phiên, nên không mở thêm phiên cho mỗi tab).
+ */
+export async function openAiSession(account, { headless = true } = {}) {
+  const s = await openSession(account, { headless });
+  return {
+    async newPage() {
+      const page = await s.context.newPage();
+      page.setDefaultTimeout(30000);
+      return page;
+    },
+    close: () => s.close(),
+  };
+}
+
 async function assertLoggedIn(page) {
   const url = page.url();
   if (/\/(login|checkpoint)/.test(url)) throw Object.assign(new Error(url.includes("checkpoint") ? "tài khoản bị checkpoint" : "phiên đăng nhập đã hết, cần cập nhật cookie"), { fatal: true });
