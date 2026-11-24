@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { toast } from "@/components/ui/toast";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
+import { filterGroups, pickRandom } from "@/lib/group-filter";
 import { useArmed } from "@/components/action-button";
 
 export const fmt = (iso?: string) => (iso ? new Date(iso).toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" }) : "—");
@@ -101,10 +102,12 @@ export function GroupPicker({ accountId, picked, onChange, label, withCheck }: {
     return () => { live = false; };
   }, [accountId]);
 
-  const shown = [...picked.values()].filter((g) => !groups.some((x) => x.id === g.id)).concat(groups) // picked groups missing from the list stay visible
-    .filter((g) => !query || g.name.toLowerCase().includes(query.toLowerCase()));
+  const matching = filterGroups(groups, query); // accent-insensitive; "Chọn hết"/"Ngẫu nhiên" only act on these
+  const shown = filterGroups([...picked.values()].filter((g) => !groups.some((x) => x.id === g.id)), query).concat(matching); // picked groups missing from the list stay visible
+  const selectable = matching.filter((g) => meta[g.id]?.approval !== "required");
   const toggle = (g: PickedGroup, on: boolean) => { const n = new Map(picked); if (on) n.set(g.id, { id: g.id, name: g.name }); else n.delete(g.id); onChange(n); };
-  const selectAll = () => { const n = new Map(picked); for (const g of groups) if (meta[g.id]?.approval !== "required") n.set(g.id, { id: g.id, name: g.name }); onChange(n); };
+  const selectAll = () => { const n = new Map(picked); for (const g of selectable) n.set(g.id, { id: g.id, name: g.name }); onChange(n); };
+  const selectRandom = (count: number) => onChange(new Map(pickRandom(selectable, count).map((g) => [g.id, { id: g.id, name: g.name }])));
   const check = async () => {
     if (!picked.size) return toast("Chọn nhóm trước rồi bấm kiểm tra");
     await act(() => api("POST", "/api/mk/approvals", { accountId, groupIds: [...picked.keys()] }), `Đang kiểm ${picked.size} nhóm ngầm, mất khoảng ${Math.ceil(picked.size * 12 / 60)} phút. Mở lại trang này để xem nhãn.`);
@@ -114,10 +117,15 @@ export function GroupPicker({ accountId, picked, onChange, label, withCheck }: {
     <div className="mt-3 block text-[13px] text-muted-foreground">{label} <b className="text-foreground">{picked.size ? `${picked.size} đã chọn` : ""}</b>
       <div className="mt-1 flex flex-wrap gap-2">
         <Input className="min-w-0 flex-1" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Tìm nhóm…" />
-        <Button size="sm" variant="ghost" onClick={selectAll}>Chọn hết (trừ nhóm cần duyệt)</Button>
+        <Button size="sm" variant="ghost" onClick={selectAll}>Chọn hết kết quả lọc</Button>
+        <span className="flex items-center gap-1" role="group" aria-label="Bốc ngẫu nhiên trong kết quả lọc">
+          <span>Ngẫu nhiên:</span>
+          {[10, 20, 50, 100].map((n) => <Button key={n} size="sm" variant="ghost" disabled={!selectable.length} onClick={() => selectRandom(n)} title={`Bốc ${Math.min(n, selectable.length)} nhóm ngẫu nhiên, thay lựa chọn hiện có`}>{n}</Button>)}
+        </span>
         <Button size="sm" variant="ghost" onClick={() => onChange(new Map())}>Bỏ chọn</Button>
         {withCheck && <Button size="sm" variant="ghost" onClick={check}>Kiểm tra nhóm cần duyệt</Button>}
       </div>
+      {state === "ok" && <div className="mt-1 text-xs">{query ? `${matching.length}/${groups.length} nhóm khớp` : `${groups.length} nhóm`} · {selectable.length} nhóm chọn được (bỏ nhóm cần duyệt)</div>}
       <div className="mt-1.5 grid max-h-48 gap-1 overflow-auto sm:grid-cols-2">
         {state === "loading" && <span>đang đọc nhóm…</span>}
         {typeof state === "object" && <span className="text-destructive sm:col-span-2">{state.error}</span>}
