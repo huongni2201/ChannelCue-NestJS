@@ -23,7 +23,7 @@ export function OutreachTab() {
   const [limit, setLimit] = useState(0);
   const [drafting, setDrafting] = useState(false);
   const alive = useRef(true);
-  useEffect(() => () => { alive.current = false; }, []);
+  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []); // reset on mount: StrictMode remounts effects
 
   const load = useCallback(async () => {
     const qs = new URLSearchParams();

@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { toast } from "@/components/ui/toast";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
+import { useArmed } from "@/components/action-button";
 
 export const fmt = (iso?: string) => (iso ? new Date(iso).toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" }) : "—");
 export const clock = (iso?: string) => (iso ? new Date(iso).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" }) : "—");
@@ -67,8 +68,7 @@ export function StatusPill({ on, onLabel, offLabel }: { on: boolean; onLabel: st
 }
 
 export const ConfirmDelete = ({ onConfirm }: { onConfirm: () => void }) => {
-  const [armed, setArmed] = useState(false);
-  useEffect(() => { if (!armed) return; const t = setTimeout(() => setArmed(false), 4000); return () => clearTimeout(t); }, [armed]); // disarm like the old button
+  const [armed, setArmed] = useArmed();
   return <Button size="sm" variant="ghost" className="ml-auto text-destructive" onClick={() => (armed ? onConfirm() : setArmed(true))}>{armed ? "Bấm lần nữa để xoá" : "Xoá"}</Button>;
 };
 

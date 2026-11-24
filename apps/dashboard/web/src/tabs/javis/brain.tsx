@@ -6,6 +6,7 @@ import { Input, Select, Textarea } from "@/components/ui/input";
 import { toast } from "@/components/ui/toast";
 import { api } from "@/lib/api";
 import { attempt, time, useBrain, type Note } from "./brain-data";
+import { useArmed } from "@/components/action-button";
 
 interface Model { id: string; name?: string; free?: boolean; creditsTurn?: number; unknown?: boolean }
 interface Revid { hasKey?: boolean; base?: string; keySource?: string; balance?: number; modelList?: Model[] }
@@ -57,7 +58,7 @@ export function BrainTab() {
 }
 
 function NoteCard({ note: n, onEdit, onDelete }: { note: Note; onEdit: () => void; onDelete: () => void }) {
-  const [armed, setArmed] = useState(false); // delete needs a second click
+  const [armed, setArmed] = useArmed(); // delete needs a second click
   return (
     <Card className="grid gap-1.5">
       <strong>{n.title}</strong>

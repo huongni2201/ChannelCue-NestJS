@@ -5,7 +5,7 @@ import { Card } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/input";
 import { toast } from "@/components/ui/toast";
 import { api } from "@/lib/api";
-import { refreshBadges } from "@/lib/badge-events";
+import { CARE_EVENT, refreshBadges } from "@/lib/badge-events";
 import type { CareMode } from "@/lib/types";
 
 const HINT: Record<CareMode, string> = {
@@ -27,7 +27,11 @@ export function ApprovalsTab() {
     try { setData(await api<Data>("GET", "/api/duyet")); setError(""); } catch (e) { setError((e as Error).message); }
     refreshBadges();
   }, []);
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    void load();
+    window.addEventListener(CARE_EVENT, load); // mode switched in the top bar: header label and hint change
+    return () => window.removeEventListener(CARE_EVENT, load);
+  }, [load]);
 
   if (error) return <Card className="py-8 text-center text-muted-foreground">{error}</Card>;
   if (!data) return null;

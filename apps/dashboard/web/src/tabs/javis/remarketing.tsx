@@ -8,6 +8,7 @@ import { toast } from "@/components/ui/toast";
 import { api } from "@/lib/api";
 import { createStore } from "@/lib/store";
 import { attempt, time } from "./brain-data";
+import { useArmed } from "@/components/action-button";
 
 const DEFAULT_TEMPLATE = "Chào {ten}, hôm trước mình có hỏi về \"{tin_cu}\". Bên em vẫn giữ thông tin cho mình, mình cần tư vấn thêm thì nhắn em nhé!";
 const REFRESH_MS = 30_000;
@@ -26,7 +27,7 @@ export function RemarketingTab() {
   const [template, setTemplate] = useState(DEFAULT_TEMPLATE);
   const [useAi, setUseAi] = useState(false);
   const [preview, setPreview] = useState<{ name: string; text: string }[]>([]);
-  const [armed, setArmed] = useState(false); // sending needs a second click
+  const [armed, setArmed] = useArmed(); // sending needs a second click
 
   const load = useCallback(async () => {
     const [aud, rs] = await Promise.all([

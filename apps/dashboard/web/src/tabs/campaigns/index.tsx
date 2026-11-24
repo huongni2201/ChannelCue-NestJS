@@ -9,6 +9,7 @@ import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { CampaignEditor } from "./editor";
 import type { Campaign } from "./types";
+import { useArmed } from "@/components/action-button";
 
 const HOW_LABEL: Record<string, string> = { live: " · bình luận thật", queue: " · AI soạn, chờ bạn duyệt", dry: " · chạy thử (chỉ gõ, không gửi)" };
 const HISTORY_LABEL: Record<string, string> = { ok: "Đã bình luận", dry: "Chạy thử", queued: "Chờ duyệt", failed: "Lỗi", scan: "Đã quét", skip: "Bỏ qua" };
@@ -82,7 +83,7 @@ export function CampaignsTab() {
 
 function CampaignCard({ c, onToggle, onRun, onEdit, onDelete }: { c: Campaign; onToggle: () => void; onRun: () => void; onEdit: () => void; onDelete: () => void }) {
   const { state } = useApp();
-  const [armed, setArmed] = useState(false); // delete needs a second click
+  const [armed, setArmed] = useArmed(); // delete needs a second click
   const account = state?.accounts.find((a) => a.id === c.accountId);
   const today = new Date().toDateString();
   const okToday = (c.history ?? []).filter((h) => h.status === "ok" && new Date(h.at).toDateString() === today).length;

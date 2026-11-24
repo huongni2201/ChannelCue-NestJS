@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -34,7 +34,8 @@ const rel = (iso?: string) => {
 };
 
 /** An orchestrator row points at a page with "#key"; map it onto a page key the shell knows. */
-const pageOf = (href: string) => { const k = href.replace("#", ""); return ALL_KEYS.has(k) ? k : k === "inbox" ? "inbox:message" : ""; };
+const HREF_ALIAS: Record<string, string> = { inbox: "inbox:message", planner: "calendar", outreach: "chamkhach" };
+const pageOf = (href: string) => { const k = href.replace("#", ""); return ALL_KEYS.has(k) ? k : HREF_ALIAS[k] ?? ""; };
 
 export function OrchestratorTab() {
   const [filter, setFilter] = useState("");
@@ -43,9 +44,11 @@ export function OrchestratorTab() {
   const [next, setNext] = useState<{ what: string; at?: string } | null>(null);
   const [queue, setQueue] = useState<QueueStats | null>(null);
 
+  const latest = useRef(0); // only the newest request may write state (a slow reply for an old filter is dropped)
   const load = useCallback(async () => {
-    try { setData(await api<Data>("GET", `/api/orchestrator${filter ? `?who=${encodeURIComponent(filter)}` : ""}`)); setError(""); }
-    catch (e) { setError((e as Error).message); return; }
+    const mine = ++latest.current;
+    try { const d = await api<Data>("GET", `/api/orchestrator${filter ? `?who=${encodeURIComponent(filter)}` : ""}`); if (mine !== latest.current) return; setData(d); setError(""); }
+    catch (e) { if (mine === latest.current) setError((e as Error).message); return; }
     // Both are optional: the page still shows without them.
     api<{ next?: { what: string; at?: string } }>("GET", "/api/orchestrator/next").then((r) => setNext(r.next ?? null)).catch(() => setNext(null));
     api<QueueStats>("GET", "/api/tasks/stats").then(setQueue).catch(() => setQueue(null));

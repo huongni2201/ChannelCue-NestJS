@@ -7,6 +7,7 @@ import { Textarea } from "@/components/ui/input";
 import { toast } from "@/components/ui/toast";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
+import { useArmed } from "@/components/action-button";
 
 const REACTS: [string, string][] = [["", "Không thả"], ["like", "👍 Thích"], ["love", "❤️ Yêu thích"], ["care", "🥰 Thương thương"], ["haha", "😆 Haha"], ["wow", "😮 Wow"], ["sad", "😢 Buồn"], ["angry", "😡 Phẫn nộ"]];
 const ITEM_LABEL: Record<string, string> = { pending: "Chờ", running: "Đang làm", ok: "Xong", dry: "Chạy thử", failed: "Lỗi" };
@@ -100,7 +101,7 @@ export function EngageTab() {
 }
 
 function JobCard({ job: j, accounts, onChange }: { job: Job; accounts: { id: string; profileName?: string; label: string }[]; onChange: () => void }) {
-  const [armed, setArmed] = useState(false);
+  const [armed, setArmed] = useArmed();
   const count = (s: string) => j.items.filter((x) => x.status === s).length;
   const done = j.items.length - count("pending") - count("running");
   const reactLabel = j.reaction ? REACTS.find((r) => r[0] === j.reaction)?.[1] : "";

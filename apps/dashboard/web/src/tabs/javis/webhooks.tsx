@@ -5,6 +5,7 @@ import { Input } from "@/components/ui/input";
 import { toast } from "@/components/ui/toast";
 import { api } from "@/lib/api";
 import { attempt, time } from "./brain-data";
+import { useArmed } from "@/components/action-button";
 
 const EVENT_NAME: Record<string, string> = { "inbox.new": "Có tin nhắn/bình luận mới", "remarketing.sent": "Đã gửi remarketing", "studio.done": "Tạo ảnh/video xong" };
 interface Hook { id: string; url: string; events: string[]; lastAt?: string; lastStatus?: string | number }
@@ -37,7 +38,7 @@ export function WebhooksTab() {
 }
 
 function HookRow({ hook: h, onChange }: { hook: Hook; onChange: () => Promise<void> }) {
-  const [armed, setArmed] = useState(false);
+  const [armed, setArmed] = useArmed();
   const test = async () => {
     try {
       const r = await api<Hook>("POST", `/api/hooks/${h.id}/test`);

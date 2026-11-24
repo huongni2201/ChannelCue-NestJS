@@ -7,6 +7,7 @@ import { toast } from "@/components/ui/toast";
 import { api } from "@/lib/api";
 import { openComposerOnCalendar, urlsToMedia } from "@/lib/composer";
 import { JobBadge, time, usePollWhile } from "./job-status";
+import { useArmed } from "@/components/action-button";
 
 interface Remake { topic?: string; hook?: string; caption?: string; shots: { duration: number; text: string; prompt: string }[] }
 interface LabVideo {
@@ -55,7 +56,7 @@ export function VideoLabTab() {
 }
 
 function VideoCard({ v, topic, setTopic, reload }: { v: LabVideo; topic: string; setTopic: (t: string) => void; reload: () => Promise<void> }) {
-  const [renderArmed, setRenderArmed] = useState(false); // dựng video tiêu credit: cần xác nhận
+  const [renderArmed, setRenderArmed] = useArmed(); // dựng video tiêu credit: cần xác nhận
   const shots = v.remake?.shots.length ?? 0;
   return (
     <Card className="grid gap-2">

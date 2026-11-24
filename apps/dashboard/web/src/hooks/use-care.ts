@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/api";
-import { REFRESH_EVENT } from "@/lib/badge-events";
+import { REFRESH_EVENT, careChanged } from "@/lib/badge-events";
 import type { CareMode } from "@/lib/types";
 
 const POLL_MS = 30_000;
@@ -27,6 +27,7 @@ export function useCare() {
   const setMode = useCallback(async (next: CareMode) => {
     const r = await api<{ mode: CareMode; label: string }>("POST", "/api/cham-soc", { mode: next });
     setModeState(r.mode);
+    careChanged();
     return r.label;
   }, []);
 

@@ -23,7 +23,7 @@ export function useBadges(pending: number): Record<string, number> {
       if (orch.status === "fulfilled") next.orchestrator = Number(orch.value.live) || 0;
       if (mk.status === "fulfilled") for (const [k, n] of Object.entries(mk.value)) next[`mk-${k}`] = n;
       if (inbox.status === "fulfilled") {
-        const fresh = inbox.value.items.filter((it) => it.status === "new");
+        const fresh = (inbox.value.items ?? []).filter((it) => it.status === "new");
         next["inbox:comment"] = fresh.filter((it) => it.kind === "comment").length;
         next["inbox:message"] = fresh.length - next["inbox:comment"];
       }

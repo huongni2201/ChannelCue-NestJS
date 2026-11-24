@@ -6,6 +6,7 @@ import { Textarea } from "@/components/ui/input";
 import { toast } from "@/components/ui/toast";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
+import { useArmed } from "@/components/action-button";
 
 const PLATFORM: Record<string, string> = { facebook: "Facebook", zalo: "Zalo" };
 const STATUS: Record<string, string> = { new: "Mới", read: "Đã xem", replied: "Đã trả lời", ignored: "Bỏ qua" };
@@ -76,7 +77,7 @@ function InboxTab({ kind }: { kind: "message" | "comment" }) {
 
 function ItemCard({ item: it, accountLabel, onChange }: { item: InboxItem; accountLabel: string; onChange: () => void }) {
   const [draft, setDraft] = useState(it.suggestion ?? "");
-  const [armed, setArmed] = useState(false); // sending needs a second click
+  const [armed, setArmed] = useArmed(); // sending needs a second click
   const [busy, setBusy] = useState(false);
 
   const run = async (fn: () => Promise<unknown>, reload = true) => {

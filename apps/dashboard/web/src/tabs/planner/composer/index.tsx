@@ -14,6 +14,7 @@ import {
 } from "../post-model";
 import { DestinationPicker } from "./destinations";
 import { Preview } from "./preview";
+import { useArmed } from "@/components/action-button";
 
 const MAX_IMAGE_MB = 4, MAX_VIDEO_MB = 30;
 const readDataUrl = (f: File) => new Promise<string>((ok) => { const r = new FileReader(); r.onload = () => ok(r.result as string); r.readAsDataURL(f); });
@@ -52,7 +53,7 @@ function Composer({ request, existing, onClose }: { request: ComposerPreset; exi
   const [picked, setPicked] = useState(() => new Map<string, Target>(initial.targets.map((t) => [targetKey(t), t])));
   const [accountId, setAccountId] = useState(initial.firstAccount);
   const [previewIndex, setPreviewIndex] = useState(0);
-  const [armedDelete, setArmedDelete] = useState(false);
+  const [armedDelete, setArmedDelete] = useArmed();
   const [busy, setBusy] = useState(false);
 
   const effectiveFormat: PostFormat = kind === "comment" ? "status" : format;
