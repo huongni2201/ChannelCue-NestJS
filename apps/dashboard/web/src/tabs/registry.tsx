@@ -1,6 +1,7 @@
 import type { ComponentType } from "react";
 import type { EmbedSpec } from "@/components/embed-frame";
 import { AgentTab } from "./agent";
+import { CampaignsTab } from "./campaigns";
 import { EngageTab } from "./engage";
 import { InboxComments, InboxMessages } from "./inbox";
 
@@ -17,6 +18,7 @@ const KENH_CHAT: EmbedSpec = {
 
 export const PAGES: Record<string, PageDef> = {
   agent: { component: AgentTab },
+  campaigns: { component: CampaignsTab },
   engage: { component: EngageTab },
   "inbox:message": { component: InboxMessages },
   "inbox:comment": { component: InboxComments },
