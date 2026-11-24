@@ -1,0 +1,108 @@
+{
+  "name": "ChannelCue — Sheet → backend (một tab = một bản sao)",
+  "nodes": [
+    {
+      "parameters": {
+        "pollTimes": { "item": [{ "mode": "everyMinute" }] },
+        "documentId": { "__rl": true, "mode": "list", "value": "" },
+        "sheetName": { "__rl": true, "mode": "list", "value": "" },
+        "event": "anyUpdate",
+        "options": {}
+      },
+      "id": "n1", "name": "Sheet thay đổi", "type": "n8n-nodes-base.googleSheetsTrigger", "typeVersion": 1, "position": [0, 0]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Đổi PLATFORM theo tab của bản sao này: tiktok | facebook | instagram | threads | telegram | wordpress\nconst PLATFORM = 'tiktok';\nconst out = [];\nfor (const it of $input.all()) {\n  const row = it.json;\n  if (row.updatedAt && row.updatedAt === row.syncAt) continue; // dòng vừa do workflow backend → Sheet ghi, không gửi ngược\n  if (!row.kenh || !row.luc) continue; // dòng chưa soạn xong\n  const done = String(row.mediaR2 || '');\n  const ids = String(row.media || '').split(/[,\\n]/).map((s) => s.trim()).filter(Boolean)\n    .map((l) => (l.match(/\\/d\\/([\\w-]+)/) || l.match(/[?&]id=([\\w-]+)/) || [])[1]).filter((id) => id && !done.includes(id));\n  if (!ids.length) out.push({ json: { platform: PLATFORM, row, fileId: '' } });\n  for (const fileId of ids) out.push({ json: { platform: PLATFORM, row, fileId } });\n}\nreturn out;"
+      },
+      "id": "n2", "name": "Tách file Drive", "type": "n8n-nodes-base.code", "typeVersion": 2, "position": [220, 0]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "version": 2, "caseSensitive": true, "typeValidation": "loose" },
+          "combinator": "and",
+          "conditions": [{ "id": "c1", "operator": { "type": "string", "operation": "notEmpty", "singleValue": true }, "leftValue": "={{ $json.fileId }}", "rightValue": "" }]
+        },
+        "options": {}
+      },
+      "id": "n3", "name": "Có file?", "type": "n8n-nodes-base.if", "typeVersion": 2.2, "position": [440, 0]
+    },
+    {
+      "parameters": { "operation": "download", "fileId": { "__rl": true, "mode": "id", "value": "={{ $json.fileId }}" }, "options": {} },
+      "id": "n4", "name": "Tải từ Drive", "type": "n8n-nodes-base.googleDrive", "typeVersion": 3, "position": [660, -120]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Khoá file trên R2 = drive/<fileId>.<đuôi>. Giữ đuôi (mp4...) vì backend nhận ra video qua đuôi link.\nconst src = $('Có file?').all();\nreturn $input.all().map((it, i) => {\n  const ext = (it.binary?.data?.fileExtension || 'mp4').toLowerCase();\n  return { json: { fileId: src[i].json.fileId, key: `drive/${src[i].json.fileId}.${ext}` }, binary: it.binary };\n});"
+      },
+      "id": "n5", "name": "Tính khoá R2", "type": "n8n-nodes-base.code", "typeVersion": 2, "position": [880, -120]
+    },
+    {
+      "parameters": { "resource": "file", "operation": "upload", "bucketName": "channelcue-media", "fileName": "={{ $json.key }}", "additionalFields": {} },
+      "id": "n6", "name": "Up lên R2", "type": "n8n-nodes-base.s3", "typeVersion": 1, "position": [1100, -120]
+    },
+    {
+      "parameters": { "mode": "append" },
+      "id": "n7", "name": "Gộp nhánh", "type": "n8n-nodes-base.merge", "typeVersion": 3, "position": [1320, 0]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Gom theo dòng: mediaR2 = link cũ + link vừa up. MEDIA_BASE phải khớp dangBai.sheetSync.mediaBase ở backend (có / cuối).\nconst MEDIA_BASE = 'https://media.example.com/';\nconst rows = new Map();\nfor (const it of $('Tách file Drive').all()) rows.set(it.json.row.row_number, { platform: it.json.platform, row: it.json.row, urls: [] });\nfor (const it of $('Tính khoá R2').all()) {\n  const owner = $('Tách file Drive').all().find((x) => x.json.fileId === it.json.fileId);\n  if (owner) rows.get(owner.json.row.row_number).urls.push(MEDIA_BASE + it.json.key);\n}\nreturn [...rows.values()].map(({ platform, row, urls }) => {\n  const mediaR2 = [...String(row.mediaR2 || '').split(',').map((s) => s.trim()).filter(Boolean), ...urls].join(', ');\n  return { json: { row_number: row.row_number, body: { platform, row: { id: row.id || undefined, kenh: row.kenh, luc: row.luc, noiDung: row.noiDung, mediaR2, trangThai: row.trangThai || 'nhap', updatedAt: new Date().toISOString() } } } };\n});"
+      },
+      "id": "n8", "name": "Gom theo dòng", "type": "n8n-nodes-base.code", "typeVersion": 2, "position": [1540, 0]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.BACKEND_URL }}/api/sheet-sync/posts",
+        "sendHeaders": true,
+        "headerParameters": { "parameters": [{ "name": "x-sheet-secret", "value": "={{ $env.SHEET_SECRET }}" }] },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.body) }}",
+        "options": { "response": { "response": { "neverError": true } } }
+      },
+      "id": "n9", "name": "Gửi backend", "type": "n8n-nodes-base.httpRequest", "typeVersion": 4.2, "position": [1760, 0]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": { "__rl": true, "mode": "list", "value": "" },
+        "sheetName": { "__rl": true, "mode": "list", "value": "" },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": ["row_number"],
+          "value": {
+            "row_number": "={{ $('Gom theo dòng').item.json.row_number }}",
+            "id": "={{ $json.row ? $json.row.id : '' }}",
+            "luc": "={{ $json.row ? $json.row.luc : $('Gom theo dòng').item.json.body.row.luc }}",
+            "noiDung": "={{ $json.row ? $json.row.noiDung : $('Gom theo dòng').item.json.body.row.noiDung }}",
+            "mediaR2": "={{ $json.row ? $json.row.mediaR2 : $('Gom theo dòng').item.json.body.row.mediaR2 }}",
+            "trangThai": "={{ $json.row ? $json.row.trangThai : $('Gom theo dòng').item.json.body.row.trangThai }}",
+            "ketQua": "={{ $json.loi ? 'LỖI: ' + $json.loi : ($json.row ? $json.row.ketQua : '') }}",
+            "updatedAt": "={{ $json.row ? $json.row.updatedAt : $('Gom theo dòng').item.json.body.row.updatedAt }}",
+            "syncAt": "={{ $json.row ? $json.row.updatedAt : $('Gom theo dòng').item.json.body.row.updatedAt }}"
+          }
+        },
+        "options": {}
+      },
+      "id": "n10", "name": "Ghi lại dòng", "type": "n8n-nodes-base.googleSheets", "typeVersion": 4.5, "position": [1980, 0]
+    }
+  ],
+  "connections": {
+    "Sheet thay đổi": { "main": [[{ "node": "Tách file Drive", "type": "main", "index": 0 }]] },
+    "Tách file Drive": { "main": [[{ "node": "Có file?", "type": "main", "index": 0 }]] },
+    "Có file?": { "main": [
+      [{ "node": "Tải từ Drive", "type": "main", "index": 0 }],
+      [{ "node": "Gộp nhánh", "type": "main", "index": 0 }]
+    ] },
+    "Tải từ Drive": { "main": [[{ "node": "Tính khoá R2", "type": "main", "index": 0 }]] },
+    "Tính khoá R2": { "main": [[{ "node": "Up lên R2", "type": "main", "index": 0 }]] },
+    "Up lên R2": { "main": [[{ "node": "Gộp nhánh", "type": "main", "index": 1 }]] },
+    "Gộp nhánh": { "main": [[{ "node": "Gom theo dòng", "type": "main", "index": 0 }]] },
+    "Gom theo dòng": { "main": [[{ "node": "Gửi backend", "type": "main", "index": 0 }]] },
+    "Gửi backend": { "main": [[{ "node": "Ghi lại dòng", "type": "main", "index": 0 }]] }
+  },
+  "settings": { "executionOrder": "v1" }
+}

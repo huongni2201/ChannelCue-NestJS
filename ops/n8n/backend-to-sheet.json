@@ -1,0 +1,44 @@
+{
+  "name": "ChannelCue — backend → Sheet",
+  "nodes": [
+    {
+      "parameters": { "httpMethod": "POST", "path": "channelcue-sheet", "responseMode": "lastNode", "options": {} },
+      "id": "w1", "name": "Backend gửi thay đổi", "type": "n8n-nodes-base.webhook", "typeVersion": 2, "position": [0, 0], "webhookId": "channelcue-sheet"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Kiểm secret rồi tách mỗi dòng thành một item. Secret sai → ném lỗi → webhook trả 500 (backend giữ seq, gửi lại sau).\nconst secret = $input.first().json.headers['x-sheet-secret'];\nif (!secret || secret !== $env.SHEET_SECRET) throw new Error('sai mã');\nconst body = $input.first().json.body || {};\n// body.xoa (id bài bị xoá ở backend) chưa xử lý: payload không có tab nên không biết dòng nằm ở đâu — bài đã đăng vẫn giữ dòng trên Sheet.\nreturn (body.rows || []).map(({ platform, row }) => ({ json: { platform, ...row, syncAt: row.updatedAt } }));"
+      },
+      "id": "w2", "name": "Kiểm mã & tách dòng", "type": "n8n-nodes-base.code", "typeVersion": 2, "position": [220, 0]
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": { "__rl": true, "mode": "list", "value": "" },
+        "sheetName": { "__rl": true, "mode": "name", "value": "={{ $json.platform }}" },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": ["id"],
+          "value": {
+            "id": "={{ $json.id }}",
+            "kenh": "={{ $json.kenh }}",
+            "luc": "={{ $json.luc }}",
+            "noiDung": "={{ $json.noiDung }}",
+            "mediaR2": "={{ $json.mediaR2 }}",
+            "trangThai": "={{ $json.trangThai }}",
+            "ketQua": "={{ $json.ketQua }}",
+            "updatedAt": "={{ $json.updatedAt }}",
+            "syncAt": "={{ $json.syncAt }}"
+          }
+        },
+        "options": {}
+      },
+      "id": "w3", "name": "Ghi vào tab", "type": "n8n-nodes-base.googleSheets", "typeVersion": 4.5, "position": [440, 0]
+    }
+  ],
+  "connections": {
+    "Backend gửi thay đổi": { "main": [[{ "node": "Kiểm mã & tách dòng", "type": "main", "index": 0 }]] },
+    "Kiểm mã & tách dòng": { "main": [[{ "node": "Ghi vào tab", "type": "main", "index": 0 }]] }
+  },
+  "settings": { "executionOrder": "v1" }
+}
