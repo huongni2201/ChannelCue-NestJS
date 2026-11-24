@@ -41,6 +41,7 @@ function Form({ rotation: r, fbs, onClose, onSaved }: { rotation?: Rotation; fbs
   const [gapMax, setGapMax] = useState(v.gapMax);
   const [skipApproval, setSkipApproval] = useState(!!v.skipApproval);
   const [autoLike, setAutoLike] = useState(!!v.autoLike);
+  const [aiRewrite, setAiRewrite] = useState(!!v.aiRewrite);
   const [firstComment, setFirstComment] = useState(v.firstComment ?? "");
   const [startAt, setStartAt] = useState(toLocalInput(v.startAt));
   const [saving, setSaving] = useState(false);
@@ -70,7 +71,7 @@ function Form({ rotation: r, fbs, onClose, onSaved }: { rotation?: Rotation; fbs
     const body = {
       id: r?.id, name, accountId, groups: [...picked.values()], variants,
       images: wantsMedia ? visibleMedia.filter((u) => chosen.has(u)) : [], link: format === "link" ? link : "", format, background, gapMin, gapMax,
-      skipApproval, autoLike, firstComment, startAt: startAt ? new Date(startAt).toISOString() : "", dryRun: false,
+      aiRewrite, skipApproval, autoLike, firstComment, startAt: startAt ? new Date(startAt).toISOString() : "", dryRun: false,
     };
     const saved = await act(() => api<{ id: string }>("POST", "/api/mk/rotations", body));
     if (saved) {
@@ -131,7 +132,9 @@ function Form({ rotation: r, fbs, onClose, onSaved }: { rotation?: Rotation; fbs
         <Field label="Nhiều nhất (giây)"><Input type="number" min={30} value={gapMax} onChange={(e) => setGapMax(Number(e.target.value))} /></Field>
       </div>
       {eta && <div className="mt-1 text-[13px] text-muted-foreground">{eta}</div>}
-      <Checkbox className="mt-3" checked={skipApproval} onChange={(e) => setSkipApproval(e.target.checked)}>Bỏ qua nhóm phải chờ quản trị viên duyệt (máy tự nhớ sau lần đăng đầu)</Checkbox>
+      <Checkbox className="mt-3" checked={aiRewrite} onChange={(e) => setAiRewrite(e.target.checked)}>Viết lại mỗi nhóm một bản bằng AI (tránh bị coi là spam)</Checkbox>
+      {aiRewrite && <div className="ml-6 mt-1 text-xs text-muted-foreground">Nhà cung cấp AI và số tab chọn ở Cài đặt. Viết lại xong mới bắt đầu đăng, mỗi bản mất 10–60 giây; bản nào lỗi thì đăng bản gốc.</div>}
+      <Checkbox className="mt-2" checked={skipApproval} onChange={(e) => setSkipApproval(e.target.checked)}>Bỏ qua nhóm phải chờ quản trị viên duyệt (máy tự nhớ sau lần đăng đầu)</Checkbox>
       <Checkbox className="mt-2" checked={autoLike} onChange={(e) => setAutoLike(e.target.checked)}>Tự thích bài sau khi đăng</Checkbox>
       <Field label="Bình luận đầu tiên dưới bài (để trống = không bình luận)"><Input value={firstComment} onChange={(e) => setFirstComment(e.target.value)} placeholder="VD: {Inbox|Nhắn tin} mình để nhận báo giá nhé" /></Field>
       <Field label="Bắt đầu lúc (để trống = ngay khi bấm Bắt đầu)"><Input type="datetime-local" value={startAt} onChange={(e) => setStartAt(e.target.value)} /></Field>

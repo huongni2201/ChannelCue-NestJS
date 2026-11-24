@@ -10,14 +10,14 @@ import { act, ConfirmDelete, Empty, LoadError, Seg, Stats, TopLine, clock, fmt, 
 export interface HistoryRow { status: string; at: string; group?: string; error?: string; note?: string; url?: string; shot?: string; variant?: number }
 export interface Rotation {
   id?: string; name: string; accountId: string; status: string; groups: { id: string; name: string }[]; variants: string[]; images?: string[]; link?: string; format?: string; background?: number;
-  skipApproval?: boolean; autoLike?: boolean; firstComment?: string; gapMin: number; gapMax: number; startAt?: string; dryRun?: boolean; nextAt?: string; eta?: string;
-  stats: { total: number; left: number; ok: number; pending: number; skipped: number; failed: number; dry?: number }; history?: HistoryRow[]; results?: unknown;
+  aiRewrite?: boolean; skipApproval?: boolean; autoLike?: boolean; firstComment?: string; gapMin: number; gapMax: number; startAt?: string; dryRun?: boolean; nextAt?: string; eta?: string;
+  stats: { total: number; left: number; ok: number; pending: number; skipped: number; failed: number; dry?: number; rewritten?: number; rewriteFailed?: number }; history?: HistoryRow[]; results?: unknown;
 }
 
-const STATUS: Record<string, [string, string]> = { draft: ["Nháp", "bg-muted text-muted-foreground"], running: ["Đang chạy", "bg-warning-soft text-warning"], paused: ["Tạm dừng", "bg-muted text-muted-foreground"], done: ["Xong", "bg-primary-soft text-success"] };
+const STATUS: Record<string, [string, string]> = { draft: ["Nháp", "bg-muted text-muted-foreground"], rewriting: ["Đang viết lại", "bg-warning-soft text-warning"], running: ["Đang chạy", "bg-warning-soft text-warning"], paused: ["Tạm dừng", "bg-muted text-muted-foreground"], done: ["Xong", "bg-primary-soft text-success"] };
 const RESULT: Record<string, string> = { ok: "Đã đăng", pending: "Chờ duyệt", skipped: "Bỏ qua", failed: "Lỗi", dry: "Chạy thử", wait: "Chờ", warn: "Lưu ý", info: "", skip: "Bỏ qua" };
 const RESULT_COLOR: Record<string, string> = { ok: "text-success", failed: "text-destructive", pending: "text-warning" };
-const ACTION_TOAST: Record<string, string> = { start: "Đã bắt đầu", pause: "Đã tạm dừng", reset: "Đã đặt lại", retry: "Đang chạy lại nhóm lỗi" };
+const ACTION_TOAST: Record<string, string> = { start: "Đã bắt đầu", pause: "Đã tạm dừng", reset: "Đã đặt lại", retry: "Đang chạy lại nhóm lỗi", rewrite: "Đang viết lại các bản lỗi" };
 
 export function RotateTab() {
   const { data: list, error, reload } = usePolled<Rotation[]>("/api/mk/rotations");
@@ -73,6 +73,8 @@ function RotationCard({ r, account, onAction, onEdit, onCopy, onDelete }: { r: R
         <span>Đã đăng <b className="text-foreground">{s.ok}</b></span><span>Chờ duyệt <b className="text-foreground">{s.pending}</b></span><span>Bỏ qua <b className="text-foreground">{s.skipped}</b></span><span>Lỗi <b className="text-foreground">{s.failed}</b></span>
         {!!s.dry && <span>Chạy thử <b className="text-foreground">{s.dry}</b></span>}<span>Còn <b className="text-foreground">{s.left}</b></span>
       </div>
+      {r.status === "rewriting" && <div className="text-muted-foreground">Đang viết lại bằng AI: <b>{s.rewritten ?? 0}/{s.total}</b> bản{!!s.rewriteFailed && <> · {s.rewriteFailed} lỗi</>}. Xong mới bắt đầu đăng.</div>}
+      {r.aiRewrite && r.status !== "rewriting" && !!s.rewriteFailed && <div className="text-muted-foreground">{s.rewriteFailed} bản AI viết lỗi — các nhóm đó sẽ đăng bản gốc.</div>}
       {r.status === "running" && <div className="text-muted-foreground">Nhóm tiếp theo lúc <b>{clock(r.nextAt)}</b>{r.eta && <> · dự kiến xong khoảng <b>{clock(r.eta)}</b></>} · cách nhau {r.gapMin}–{r.gapMax} giây</div>}
       {!!r.history?.length && (
         <div className="grid gap-1 text-xs">
@@ -86,11 +88,12 @@ function RotationCard({ r, account, onAction, onEdit, onCopy, onDelete }: { r: R
         </div>
       )}
       <footer className="flex flex-wrap gap-1.5">
-        {r.status === "running" ? <Button size="sm" onClick={() => onAction("pause")}>Tạm dừng</Button>
+        {r.status === "running" || r.status === "rewriting" ? <Button size="sm" onClick={() => onAction("pause")}>Tạm dừng</Button>
           : s.left ? <Button size="sm" variant="default" onClick={() => onAction("start")}>{r.status === "paused" ? "Chạy tiếp" : "Bắt đầu"}</Button>
           : <Button size="sm" onClick={() => onAction("reset")}>Đăng lại từ đầu</Button>}
-        {!!s.failed && r.status !== "running" && <Button size="sm" onClick={() => onAction("retry")}>Chạy lại nhóm lỗi</Button>}
-        {r.status !== "running" && <Button size="sm" variant="ghost" onClick={onEdit}>Sửa</Button>}
+        {!!s.failed && r.status !== "running" && r.status !== "rewriting" && <Button size="sm" onClick={() => onAction("retry")}>Chạy lại nhóm lỗi</Button>}
+        {r.aiRewrite && !!s.rewriteFailed && !!s.left && r.status !== "rewriting" && <Button size="sm" onClick={() => onAction("rewrite")}>Viết lại các bản lỗi</Button>}
+        {r.status !== "running" && r.status !== "rewriting" && <Button size="sm" variant="ghost" onClick={onEdit}>Sửa</Button>}
         <Button size="sm" variant="ghost" onClick={onCopy}>Nhân bản</Button>
         <ConfirmDelete onConfirm={onDelete} />
       </footer>
