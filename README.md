@@ -71,8 +71,8 @@ ChannelCue/
 │   ├── runner.ts          # chạy 1 op và lưu lịch sử vào cc_runs
 │   └── jobs.ts            # hàng đợi, chạy hàng loạt, hẹn giờ
 ├── ops/                   # manifest tính năng từng nền tảng (facebook.json, tiktok.json, zalo.json)
-├── public/                # HTML, CSS và TypeScript của dashboard
-├── apps/                  # Kênh Chat và Dựng video
+├── apps/                  # Kênh Chat, Dựng video và giao diện dashboard
+│   └── dashboard/         # Vite + React + Tailwind + shadcn/ui: `web/` là mã nguồn, `index.html` là bản build một tệp đã commit (`npm run build:dashboard`)
 ├── tsconfig.json          # build NestJS sang dist/
 └── data/                  # media, hồ sơ Chrome và dữ liệu nhập từ bản cũ
 ```

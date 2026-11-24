@@ -1,7 +1,6 @@
 @import "tailwindcss";
 
-/* Bảng màu cobalt của dashboard cũ (public/style.css); tên theo quy ước shadcn.
-   Chỉ có giao diện sáng, như bản cũ: tab chưa chuyển chạy trong iframe và không có bản tối. */
+/* Bảng màu cobalt của dashboard; tên theo quy ước shadcn. Chỉ có giao diện sáng. */
 :root {
   --background: #f2f4f8; --foreground: #161a23;
   --card: #ffffff; --card-foreground: #161a23;

@@ -29,17 +29,9 @@ import * as outreach from "./outreach.js";
 import * as mk from "./marketing.js";
 import * as boot from "./boot.js";
 
-const PUBLIC_DIR = path.join(ROOT, "public");
-const CLIENT_DIR = path.join(ROOT, "dist", "client");
-const MIME = {
-  ".html": "text/html; charset=utf-8",
-  ".js": "text/javascript; charset=utf-8",
-  ".css": "text/css; charset=utf-8",
-  ".svg": "image/svg+xml",
-  ".png": "image/png",
-  ".json": "application/json; charset=utf-8",
-  ".ico": "image/x-icon",
-};
+// Giao diện dashboard: một tệp React đã build (apps/dashboard/web → apps/dashboard/index.html), có sẵn trong repo.
+const DASHBOARD_FILE = path.join(ROOT, "apps", "dashboard", "index.html");
+const HTML = "text/html; charset=utf-8";
 
 const routes = [];
 function route(method, pattern, handler) {
@@ -892,12 +884,6 @@ route("GET", /^\/api\/extension\/info$/, async () => ({
 function serveStatic(req, res, pathname) {
   // icon nhỏ để trình duyệt không báo 404 mỗi lần mở dashboard
   if (pathname === "/favicon.ico") {
-    const ico = path.join(PUBLIC_DIR, "favicon.ico");
-    if (fs.existsSync(ico)) {
-      res.writeHead(200, { "content-type": "image/x-icon", "cache-control": "max-age=86400" });
-      fs.createReadStream(ico).pipe(res);
-      return;
-    }
     res.writeHead(204, { "cache-control": "max-age=86400" });
     res.end();
     return;
@@ -914,24 +900,14 @@ function serveStatic(req, res, pathname) {
     fs.createReadStream(zip).pipe(res);
     return;
   }
-  // `/` là vỏ React (apps/dashboard/index.html, một tệp); giao diện cũ giữ ở `/cu/` cho tab chưa chuyển sang React.
-  if (pathname === "/cu") { res.writeHead(302, { location: "/cu/" }); res.end(); return; }
-  const shell = path.join(ROOT, "apps", "dashboard", "index.html");
-  if ((pathname === "/" || pathname === "/index.html") && fs.existsSync(shell)) {
-    res.writeHead(200, { "content-type": MIME[".html"], "cache-control": "no-cache" });
-    fs.createReadStream(shell).pipe(res);
+  // Dashboard định tuyến bằng #hash nên chỉ có một trang.
+  if (pathname === "/" || pathname === "/index.html") {
+    if (!fs.existsSync(DASHBOARD_FILE)) return send(res, 404, "Chưa có giao diện dashboard. Chạy `npm run build:dashboard`.");
+    res.writeHead(200, { "content-type": HTML, "cache-control": "no-cache" });
+    fs.createReadStream(DASHBOARD_FILE).pipe(res);
     return;
   }
-  let rel = decodeURIComponent(pathname);
-  if (rel === "/" || rel === "" || rel === "/cu/") rel = "/index.html";
-  const ext = path.extname(rel).toLowerCase();
-  if (ext === ".ts") return send(res, 404, "not found");
-  const dir = ext === ".js" || ext === ".map" ? CLIENT_DIR : PUBLIC_DIR;
-  const full = path.join(dir, path.normalize(rel).replace(/^(\.\.[/\\])+/, ""));
-  if (!full.startsWith(dir + path.sep)) return send(res, 403, "forbidden");
-  if (!fs.existsSync(full) || fs.statSync(full).isDirectory()) return send(res, 404, "not found");
-  res.writeHead(200, { "content-type": MIME[ext] || "application/octet-stream", "cache-control": "no-cache" });
-  fs.createReadStream(full).pipe(res);
+  return send(res, 404, "not found");
 }
 
 export function denyForwardedRequest(req, res) {

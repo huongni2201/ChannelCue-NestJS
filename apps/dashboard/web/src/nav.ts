@@ -1,5 +1,5 @@
-// Navigation model, copied from public/hub.ts + public/khung.ts: 6 hubs, each with sub-tabs; a sub-tab may group several pages ("views").
-// A page key is a legacy tab id, or "inbox:message" / "inbox:comment" (one tab, two kinds).
+// Navigation model: 6 hubs, each with sub-tabs; a sub-tab may group several pages ("views").
+// A page key is a tab id, or "inbox:message" / "inbox:comment" (one tab, two kinds).
 
 export interface NavTab { key: string; label: string; views?: [key: string, label: string][] }
 export interface Hub { id: string; icon: string; name: string; tabs: NavTab[] }

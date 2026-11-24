@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
 import { AppProvider, useApp } from "./app-context";
-import { postToLegacy } from "./components/legacy-frame";
 import { openComposer } from "./lib/composer";
 import { ErrorBoundary } from "./components/error-boundary";
 import { PageHost } from "./components/shell/page-host";
@@ -43,7 +42,7 @@ function Shell() {
           queued={state?.bridge.queued ?? 0}
           go={go}
           onCompose={() => openComposer({})}
-          onRefresh={() => { void reload(); void care.refresh(); postToLegacy({ type: "refresh" }); }}
+          onRefresh={() => { void reload(); void care.refresh(); }}
         />
         <PageHost activeKey={activeKey} />
       </main>
