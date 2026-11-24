@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { parseCsv, parseDateCell, parseTikTokFiles } from '../dist/src/analytics/tiktok-parse.js';
+import { assertComplete, parseCsv, parseDateCell, parseTikTokFiles } from '../dist/src/analytics/tiktok-parse.js';
 
 const fixture = (lang: string) => readdirSync(new URL(`./fixtures/tiktok/${lang}/`, import.meta.url))
   .map((name) => ({ name, data: readFileSync(new URL(`./fixtures/tiktok/${lang}/${name}`, import.meta.url)) }));
@@ -74,4 +74,11 @@ test('parseTikTokFiles: ô ngày không đọc được làm cả lần nhập t
   const files = fixture('en').map((f) => f.name === 'Overview.csv'
     ? { ...f, data: Buffer.from('﻿"Date","Video Views","Profile Views","Likes","Comments","Shares"\n"xx","1","1","1","1","1"\n') } : f);
   assert.throws(() => parseTikTokFiles(files, EXPORTED), /Không đọc được ngày: xx/);
+});
+
+test('assertComplete: đủ 7 CSV thì qua; thiếu hoặc đổi tên thì ném lỗi không retry nêu tên file thiếu', () => {
+  assert.doesNotThrow(() => assertComplete(fixture('en')));
+  const renamed = fixture('en').map((f) => f.name === 'FollowerHistory.csv' ? { ...f, name: 'FollowerHistory2.csv' } : f);
+  assert.throws(() => assertComplete(renamed), (e: Error & { retryable?: boolean }) => /TikTok không trả đủ file.*FollowerHistory\.csv/.test(e.message) && e.retryable === false);
+  assert.throws(() => assertComplete([]), /thiếu 7 file/);
 });

@@ -136,3 +136,12 @@ export function parseTikTokFiles(files: { name: string; data: Buffer }[], export
   }
   return out;
 }
+
+/** Phải có đủ cả 7 CSV. Thiếu hoặc bị đổi tên thì báo lỗi rõ ràng (không retry), để không ghi "thành công" khi số liệu đã đứng yên. */
+export function assertComplete(files: { name: string }[]): void {
+  const have = new Set(files.map((f) => f.name.split("/").pop()));
+  const missing = Object.keys(HEADERS).filter((name) => !have.has(name));
+  if (missing.length) {
+    throw Object.assign(new Error(`TikTok không trả đủ file: thiếu ${missing.length} file (${missing.join(", ")}). Có thể TikTok đã đổi tên file.`), { retryable: false });
+  }
+}

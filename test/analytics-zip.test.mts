@@ -23,3 +23,23 @@ test('readZip từ chối zip lớn hơn maxBytes', () => {
   assert.throws(() => readZip(zip, { maxBytes: zip.length - 1 }), /Zip lớn quá/);
   assert.equal(readZip(zip, { maxBytes: zip.length }).length, 2);
 });
+
+test('readZip chặn tổng dung lượng giải nén, không chỉ từng file', () => {
+  const zeros = Buffer.alloc(3 * 1024 * 1024);   // nén còn rất nhỏ, nở ra 3 MB
+  const zip = zipOf({ 'a.csv': zeros, 'b.csv': zeros, 'c.csv': zeros });
+  assert.ok(zip.length < 20_000);
+  assert.throws(() => readZip(zip, { maxUnpackedBytes: 5 * 1024 * 1024 }), /Zip giải nén quá lớn/);
+  assert.equal(readZip(zip, { maxUnpackedBytes: 10 * 1024 * 1024 }).length, 3);
+});
+
+test('readZip báo "File zip hỏng" (không lộ lỗi thô của Node) khi offset trỏ ra ngoài file', () => {
+  const zip = zipOf(files);
+  const bad = Buffer.from(zip);
+  bad.writeUInt32LE(0x00ffffff, bad.length - 22 + 16);   // offset thư mục trung tâm trỏ ra ngoài
+  assert.throws(() => readZip(bad), /File zip hỏng/);
+
+  const badLocal = Buffer.from(zip);
+  const cd = badLocal.readUInt32LE(badLocal.length - 22 + 16);
+  badLocal.writeUInt32LE(0x00ffffff, cd + 42);            // offset local header của file đầu trỏ ra ngoài
+  assert.throws(() => readZip(badLocal), /File zip hỏng/);
+});

@@ -36,7 +36,8 @@ export function TikTokAnalyticsTab() {
   const [range, setRange] = useState(60);
   const [summary, setSummary] = useState<Summary | null>(null);
   const [error, setError] = useState("");
-  const [syncTask, setSyncTask] = useState<string | null>(null);
+  // Việc đang chờ: nhớ cả tài khoản lúc bấm, để đổi tài khoản giữa chừng vẫn hỏi đúng việc.
+  const [sync, setSync] = useState<{ taskId: string; accountId: string } | null>(null);
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: "views", dir: -1 });
 
   useEffect(() => { if (!accountId && accounts.length) setAccountId(accounts[0].id); }, [accounts, accountId]);
@@ -50,29 +51,32 @@ export function TikTokAnalyticsTab() {
   useEffect(() => { setSummary(null); void load(); }, [load]);
 
   // Sau khi bấm "Lấy số liệu ngay": hỏi trạng thái việc tới khi xong rồi nạp lại số liệu.
+  // Việc không còn là việc mới nhất của tài khoản (đã bị dọn hoặc có việc mới hơn) cũng coi là đã xong, để nút không kẹt.
   useEffect(() => {
-    if (!syncTask) return;
+    if (!sync) return;
     let stopped = false;
-    const timer = setTimeout(async function poll() {
+    let timer: ReturnType<typeof setTimeout>;
+    const poll = async () => {
+      let finished = false;
       try {
-        const { task } = await api<SyncStatus>("GET", `/api/analytics/tiktok/status?account=${encodeURIComponent(accountId)}`);
+        const { task } = await api<SyncStatus>("GET", `/api/analytics/tiktok/status?account=${encodeURIComponent(sync.accountId)}`);
         if (stopped) return;
-        if (task?.id === syncTask && TERMINAL.includes(task.status)) {
-          setSyncTask(null);
+        if (task?.id === sync.taskId && TERMINAL.includes(task.status)) {
           toast(task.status === "done" ? "Đã cập nhật số liệu TikTok" : `Lấy số liệu thất bại: ${task.error ?? task.status}`);
-          void load();
-          return;
-        }
+          finished = true;
+        } else if (task?.id !== sync.taskId) finished = true;
       } catch { /* mất mạng một nhịp thì hỏi lại */ }
-      if (!stopped) setTimeout(poll, POLL_MS);
-    }, POLL_MS);
+      if (finished) { setSync(null); void load(); return; }
+      if (!stopped) timer = setTimeout(poll, POLL_MS);
+    };
+    timer = setTimeout(poll, POLL_MS);
     return () => { stopped = true; clearTimeout(timer); };
-  }, [syncTask, accountId, load]);
+  }, [sync, load]);
 
   const startSync = async () => {
     try {
       const { taskId } = await api<{ taskId: string }>("POST", "/api/analytics/tiktok/sync", { account: accountId });
-      setSyncTask(taskId);
+      setSync({ taskId, accountId });
       toast("Đã xếp việc lấy số liệu, mất khoảng 1–2 phút");
     } catch (e) { toast((e as Error).message); }
   };
@@ -91,7 +95,7 @@ export function TikTokAnalyticsTab() {
   }
 
   const empty = summary && !summary.days.length && !summary.posts.length;
-  const syncing = syncTask !== null;
+  const syncing = sync !== null;
   const head = (key: SortKey, text: string) => (
     <Th className="cursor-pointer select-none whitespace-nowrap" onClick={() => setSort((s) => ({ key, dir: s.key === key ? (s.dir === 1 ? -1 : 1) : -1 }))}>
       {text}{sort.key === key ? (sort.dir === -1 ? " ↓" : " ↑") : ""}

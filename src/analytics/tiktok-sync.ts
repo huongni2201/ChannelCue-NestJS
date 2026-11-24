@@ -1,7 +1,7 @@
 import fs from "node:fs/promises";
 import { openSession, jitter } from "../social/browser.js";
 import { readZip } from "./zip.js";
-import { parseTikTokFiles } from "./tiktok-parse.js";
+import { assertComplete, parseTikTokFiles } from "./tiktok-parse.js";
 import { saveBundle } from "./store.js";
 
 const STUDIO = "https://www.tiktok.com/tiktokstudio/analytics";
@@ -68,6 +68,7 @@ export async function syncTikTok(
         throw err;
       }
     }
+    assertComplete(files);
     const bundle = parseTikTokFiles(files, exportedOn);
     const { rows } = await saveBundle("tiktok", account.id, bundle, { fileName: zipNames.join(", ") });
     return { rows, files: files.length };
