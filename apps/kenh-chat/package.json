@@ -6,7 +6,8 @@
   "description": "ChannelCue Kênh Chat - chatbot AI cho Zalo cá nhân, Zalo OA, Facebook Fanpage, Telegram — trả lời bằng tài liệu của bạn qua RevidAPI",
   "scripts": {
     "start": "node --env-file-if-exists=.env --enable-source-maps dist/server.mjs",
-    "build": "tsc -p tsconfig.server.json && tsc -p tsconfig.browser.json"
+    "build": "tsc -p tsconfig.server.json && tsc -p tsconfig.browser.json",
+    "build:web": "npm --prefix web ci && npm --prefix web run build"
   },
   "engines": {
     "node": ">=26 <27"
