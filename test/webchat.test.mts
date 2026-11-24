@@ -41,3 +41,102 @@ test('pack AI: ChatGPT/Gemini/Muse có miền cookie và cookie bắt buộc', (
   const names = listPlatforms().map((p: { platform: string }) => p.platform);
   for (const p of ['chatgpt', 'gemini', 'muse']) assert.ok(names.includes(p), p);
 });
+
+const { rewriteMany } = await import('../dist/src/ai/webchat/rewrite.js');
+const { buildPrompt, keepsFacts } = await import('../dist/src/ai/webchat/prompt.js');
+const { RateLimitError } = await import('../dist/src/ai/webchat/types.js');
+
+const noSleep = async () => {};
+/** Driver giả: `replies[text]` là bản trả về hoặc hàm ném lỗi; đo số chat chạy cùng lúc. */
+function fakeDriver(replies: (text: string) => string | Error) {
+  const state = { active: 0, peak: 0, prompts: [] as string[] };
+  const lastPrompt = new WeakMap<object, string>();
+  return {
+    state,
+    driver: {
+      url: 'https://fake.test/',
+      async newChat(page: object) { state.active++; state.peak = Math.max(state.peak, state.active); lastPrompt.delete(page); await new Promise((r) => setTimeout(r, 5)); },
+      async send(page: object, prompt: string) { lastPrompt.set(page, prompt); state.prompts.push(prompt); },
+      async readReply(page: object) {
+        try {
+          const p = lastPrompt.get(page) ?? '';
+          const r = replies(p.split('<<<')[1]?.split('>>>')[0].trim() ?? p);
+          if (r instanceof Error) throw r;
+          return r;
+        } finally { state.active--; }
+      },
+    },
+  };
+}
+const fakeSession = () => {
+  const s = { closed: 0, pages: 0 };
+  return { s, open: async () => ({ newPage: async () => ({ id: ++s.pages }) as never, close: async () => { s.closed++; } }) };
+};
+const jobs = (n: number) => Array.from({ length: n }, (_, i) => ({ key: `g${i}`, text: `Bài số ${i} gọi 0901234567` }));
+
+test('prompt: chứa bản gốc và ép chỉ trả bản viết lại', () => {
+  const p = buildPrompt('Xin chào');
+  assert.match(p, /Xin chào/);
+  assert.match(p, /không hỏi lại/i);
+});
+
+test('keepsFacts: giữ link và dãy số ≥6 chữ số; rỗng là lỗi', () => {
+  const orig = 'Tour 1.500.000đ, gọi 0901 234 567 xem https://x.vn/a nhé';
+  assert.equal(keepsFacts(orig, 'Giá chỉ 1.500.000đ. Liên hệ 0901 234 567 — https://x.vn/a'), true);
+  assert.equal(keepsFacts(orig, 'Giá chỉ 1.500.000đ. Liên hệ 0901234567 — https://x.vn/a'), true);
+  assert.equal(keepsFacts(orig, 'Gọi 0901 234 567 https://x.vn/a'), false); // mất giá
+  assert.equal(keepsFacts(orig, 'Giá 1.500.000đ 0901 234 567'), false); // mất link
+  assert.equal(keepsFacts('Chào', ''), false);
+  assert.equal(keepsFacts('Chào', '   '), false);
+});
+
+test('rewriteMany: không quá `tabs` chat cùng lúc, đủ kết quả, onResult cho từng bản', async () => {
+  const { driver, state } = fakeDriver((t) => `${t} (viết lại)`);
+  const { s, open } = fakeSession();
+  const seen: string[] = [];
+  const out = await rewriteMany(jobs(5), { driver, open, tabs: 2, sleep: noSleep, onResult: (o) => { seen.push(o.key); } });
+  assert.equal(out.length, 5);
+  assert.ok(out.every((o) => o.ok), JSON.stringify(out));
+  assert.deepEqual([...seen].sort(), ['g0', 'g1', 'g2', 'g3', 'g4']);
+  assert.ok(state.peak <= 2 && state.peak >= 1, `peak=${state.peak}`);
+  assert.equal(s.pages, 2);
+  assert.equal(s.closed, 1);
+});
+
+test('rewriteMany: trả rỗng, mất số điện thoại, hoặc lỗi lạ chỉ làm hỏng đúng bản đó', async () => {
+  const { driver } = fakeDriver((t) => (t.includes('số 0') ? '' : t.includes('số 1') ? 'Gọi 0900000000' : t.includes('số 2') ? new Error('lạ') : `${t}!`));
+  const out = await rewriteMany(jobs(4), { driver, open: fakeSession().open, tabs: 1, sleep: noSleep });
+  const by = Object.fromEntries(out.map((o) => [o.key, o]));
+  assert.equal(by.g0.ok, false);
+  assert.equal(by.g1.ok, false);
+  assert.equal(by.g2.ok, false);
+  assert.equal(by.g3.ok, true);
+});
+
+test('rewriteMany: giới hạn tốc độ ở một tab thì dừng lấy việc mới, phần còn lại failed, vẫn đóng phiên', async () => {
+  const { driver } = fakeDriver((t) => (t.includes('số 1') ? new RateLimitError('quá nhiều yêu cầu') : `${t}!`));
+  const { s, open } = fakeSession();
+  const out = await rewriteMany(jobs(6), { driver, open, tabs: 1, sleep: noSleep });
+  assert.equal(out.length, 6);
+  assert.equal(out.find((o) => o.key === 'g0')!.ok, true);
+  for (const k of ['g1', 'g2', 'g3', 'g4', 'g5']) {
+    const o = out.find((x) => x.key === k)!;
+    assert.equal(o.ok, false, k);
+    assert.match((o as { error: string }).error, /quá nhiều yêu cầu|giới hạn|chặn/i);
+  }
+  assert.equal(s.closed, 1);
+});
+
+test('rewriteMany: shouldStop dừng lấy việc mới và không ghi bản nào cho phần chưa chạy', async () => {
+  const { driver } = fakeDriver((t) => `${t}!`);
+  let calls = 0;
+  const out = await rewriteMany(jobs(5), { driver, open: fakeSession().open, tabs: 1, sleep: noSleep, shouldStop: () => calls++ >= 2 });
+  assert.equal(out.length, 2);
+});
+
+test('rewriteMany: không mở được phiên thì mọi bản failed với lỗi đó, không ném ra ngoài', async () => {
+  const { driver } = fakeDriver((t) => t);
+  const out = await rewriteMany(jobs(3), { driver, open: async () => { throw new Error('không thấy Chrome'); }, tabs: 4, sleep: noSleep });
+  assert.equal(out.length, 3);
+  assert.ok(out.every((o) => !o.ok && /không thấy Chrome/.test(o.error)));
+});
