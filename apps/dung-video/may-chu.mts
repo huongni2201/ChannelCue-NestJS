@@ -17,7 +17,7 @@ const PRODUCTS_DIR = path.join(APP_DIR, 'san-pham');   // thư mục sản phẩ
 const UPLOAD_EXTENSIONS = /\.(jpe?g|png|webp|mp4|mov|m4v|webm|txt|md|csv|json)$/i;
 const ALLOWED_ORIGINS = /^(https:\/\/([a-z0-9-]+\.)?revidapi\.com|http:\/\/(localhost|127\.0\.0\.1)(:\d+)?)$/;
 
-let gionCache = null;
+let voiceCache = null;
 const jobs = new Map();   // id → { trangThai, nhatKy[], tep, loi }
 const queue = [];          // dung.mjs dùng chung public/ và tam/ nên chạy lần lượt
 let isRunning = false;
@@ -28,21 +28,21 @@ function runNext() {
   if (isRunning || !queue.length) return;
   isRunning = true;
   const { id, thamSo: params, khoa: apiKey } = queue.shift();
-  const v = jobs.get(id); v.trangThai = 'dang-chay';
+  const job = jobs.get(id); job.trangThai = 'dang-chay';
   const file = path.join(OUTPUT_DIR, `${id}.mp4`);
-  const a = [path.join(import.meta.dirname, 'dung.mjs'), '--url', params.url, '--che-do', params.cheDo, '--nen', params.nen === 'tiktok' ? 'tiktok' : 'khac', '--ra', file];
-  for (const [k, t] of [['nganh', 'nganh'], ['noi-dau', 'noiDau'], ['thu-muc', 'thuMuc'], ['giong', 'giong'], ['kieu', 'kieu'], ['goc-noi-dung', 'gocNoiDung'], ['canh-doi-song', 'canhDoiSong'], ['xung-ho', 'xungHo'], ['van-phong', 'vanPhong'], ['giong-2', 'giong2'], ['che-sub', 'cheSub'], ['vung-mo', 'vungMo'], ['tep-goc', 'tepGoc'], ['lt', 'lt']]) if (params[t] != null && params[t] !== '') a.push(`--${k}`, String(params[t]));
-  if (params.ai) a.push('--ai', '1');
-  const mo = params.model || pageModel; if (mo) a.push('--model-viet', mo);   // bước chỉ có chữ đi model khách chọn; bước xem khung hình cần model đọc ảnh
-  const p = spawn(process.execPath, a, { cwd: APP_DIR, env: { ...process.env, REVIDAPI_KEY: apiKey }, detached: true });
-  processes.set(id, p);
-  const appendLog = (b) => { for (const d of b.toString().split('\n')) if (d.trim() && !/^\s+at /.test(d)) v.nhatKy.push(d.replace(/sk_[A-Za-z0-9]+/g, 'sk_***')); v.nhatKy = v.nhatKy.slice(-60); };
-  p.stdout.on('data', appendLog); p.stderr.on('data', appendLog);
-  p.on('close', (ma) => {
+  const args = [path.join(import.meta.dirname, 'dung.mjs'), '--url', params.url, '--che-do', params.cheDo, '--nen', params.nen === 'tiktok' ? 'tiktok' : 'khac', '--ra', file];
+  for (const [k, t] of [['nganh', 'nganh'], ['noi-dau', 'noiDau'], ['thu-muc', 'thuMuc'], ['giong', 'giong'], ['kieu', 'kieu'], ['goc-noi-dung', 'gocNoiDung'], ['canh-doi-song', 'canhDoiSong'], ['xung-ho', 'xungHo'], ['van-phong', 'vanPhong'], ['giong-2', 'giong2'], ['che-sub', 'cheSub'], ['vung-mo', 'vungMo'], ['tep-goc', 'tepGoc'], ['lt', 'lt']]) if (params[t] != null && params[t] !== '') args.push(`--${k}`, String(params[t]));
+  if (params.ai) args.push('--ai', '1');
+  const chosenModel = params.model || pageModel; if (chosenModel) args.push('--model-viet', chosenModel);   // bước chỉ có chữ đi model khách chọn; bước xem khung hình cần model đọc ảnh
+  const child = spawn(process.execPath, args, { cwd: APP_DIR, env: { ...process.env, REVIDAPI_KEY: apiKey }, detached: true });
+  processes.set(id, child);
+  const appendLog = (b) => { for (const d of b.toString().split('\n')) if (d.trim() && !/^\s+at /.test(d)) job.nhatKy.push(d.replace(/sk_[A-Za-z0-9]+/g, 'sk_***')); job.nhatKy = job.nhatKy.slice(-60); };
+  child.stdout.on('data', appendLog); child.stderr.on('data', appendLog);
+  child.on('close', (exitCode) => {
     processes.delete(id);
-    if (v.trangThai === 'da-dung') { isRunning = false; return runNext(); }
-    if (ma === 0 && fs.existsSync(file)) { v.trangThai = 'xong'; v.tep = `/tep/${id}.mp4`; }
-    else { v.trangThai = 'loi'; v.loi = v.nhatKy.filter((d) => /lỗi|Error|tiếng Việt —/i.test(d)).pop() || `Dừng với mã ${ma}`; }
+    if (job.trangThai === 'da-dung') { isRunning = false; return runNext(); }
+    if (exitCode === 0 && fs.existsSync(file)) { job.trangThai = 'xong'; job.tep = `/tep/${id}.mp4`; }
+    else { job.trangThai = 'loi'; job.loi = job.nhatKy.filter((d) => /lỗi|Error|tiếng Việt —/i.test(d)).pop() || `Dừng với mã ${exitCode}`; }
     isRunning = false; runNext();
   });
 }
@@ -67,26 +67,26 @@ async function runSchedule(l, k) {
   if (isScheduleRunning) return;
   isScheduleRunning = true;
   const apiKey = scheduleKey(l);
-  const lan: { luc: string; nhatKy: string[]; trangThai: string; viec?: string[] } = { luc: new Date().toISOString(), nhatKy: [], trangThai: 'nghien-cuu' };
-  const appendLog = (d) => { lan.nhatKy.push(d.replace(/sk_[A-Za-z0-9]+/g, 'sk_***')); };
-  const luu = () => { const m = readSchedule() || l; m.lanChay = [lan, ...(m.lanChay || []).filter((x) => x !== lan && x.luc !== lan.luc)].slice(0, 20); if (k) m.daChay = [...(m.daChay || []).slice(-60), k]; writeSchedule(m); };
-  luu();
+  const run: { luc: string; nhatKy: string[]; trangThai: string; viec?: string[] } = { luc: new Date().toISOString(), nhatKy: [], trangThai: 'nghien-cuu' };
+  const appendLog = (d) => { run.nhatKy.push(d.replace(/sk_[A-Za-z0-9]+/g, 'sk_***')); };
+  const saveRun = () => { const m = readSchedule() || l; m.lanChay = [run, ...(m.lanChay || []).filter((x) => x !== run && x.luc !== run.luc)].slice(0, 20); if (k) m.daChay = [...(m.daChay || []).slice(-60), k]; writeSchedule(m); };
+  saveRun();
   try {
     if (!apiKey) throw new Error('Thiếu API key: chạy lại lệnh cài');
-    const daDung = new Set(l.daDung || []);
+    const usedIds = new Set(l.daDung || []);
     for (let i = 0; i < Math.min(3, Math.max(1, Number(l.soVideo) || 1)); i++) {
-      const { bai, thamSo: params } = await research(l, apiKey, daDung, appendLog);
-      daDung.add(bai.id);
+      const { bai: post, thamSo: params } = await research(l, apiKey, usedIds, appendLog);
+      usedIds.add(post.id);
       if (params.thuMuc && !fs.existsSync(params.thuMuc)) delete params.thuMuc;
       const id = randomBytes(16).toString('hex');
-      jobs.set(id, { trangThai: 'cho', nhatKy: [], cheDo: params.cheDo, tuLich: true, bai: bai.link });
+      jobs.set(id, { trangThai: 'cho', nhatKy: [], cheDo: params.cheDo, tuLich: true, bai: post.link });
       queue.push({ id, thamSo: params, khoa: apiKey }); runNext();
-      (lan.viec ||= []).push(id); appendLog(`Đã xếp dựng video ${i + 1}: việc ${id.slice(0, 8)}`);
-      const m = readSchedule() || l; m.daDung = [...daDung].slice(-300); writeSchedule(m);
+      (run.viec ||= []).push(id); appendLog(`Đã xếp dựng video ${i + 1}: việc ${id.slice(0, 8)}`);
+      const m = readSchedule() || l; m.daDung = [...usedIds].slice(-300); writeSchedule(m);
     }
-    lan.trangThai = 'da-xep';
-  } catch (e) { lan.trangThai = 'loi'; appendLog(`Lỗi: ${e instanceof Error ? e.message : e}`); }
-  finally { luu(); isScheduleRunning = false; }
+    run.trangThai = 'da-xep';
+  } catch (e) { run.trangThai = 'loi'; appendLog(`Lỗi: ${e instanceof Error ? e.message : e}`); }
+  finally { saveRun(); isScheduleRunning = false; }
 }
 setInterval(() => { const l = readSchedule(); const k = isDue(l); if (k) void runSchedule(l, k); }, 60_000);
 
@@ -109,7 +109,7 @@ const publicSchedule = (l) => { if (!l) return null; const { khoa: apiKey, daDun
   for (let h = 0; h < 48 && l.bat; h++) { const x = new Date(d.getTime() + h * 3.6e6); if (l.gio?.includes(x.getHours()) && !(l.daChay || []).includes(`${formatDate(x)}-${x.getHours()}`)) { toi = `${formatDate(x)} ${x.getHours()}:00`; break; } }
   return { ...c, lanToi: toi, dangChay: isScheduleRunning }; };
 
-const respond = (res, ma, j, cors) => { res.writeHead(ma, { 'Content-Type': 'application/json; charset=utf-8', ...cors }); res.end(JSON.stringify(j)); };
+const respond = (res, status, json, cors) => { res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', ...cors }); res.end(JSON.stringify(json)); };
 
 async function sendUiFile(res: http.ServerResponse, file: string, headers: http.OutgoingHttpHeaders) {
   try {
@@ -119,22 +119,22 @@ async function sendUiFile(res: http.ServerResponse, file: string, headers: http.
   } catch (e) {
     if (res.destroyed) return;
     if (res.headersSent) { res.destroy(); return; }
-    const ma = ['ENOENT', 'ENOTDIR'].includes((e as NodeJS.ErrnoException).code ?? '') ? 404 : 500;
-    respond(res, ma, { loi: ma === 404 ? 'Thiếu tệp giao diện.' : 'Không đọc được tệp giao diện.' }, { 'Cache-Control': 'no-store' });
+    const status = ['ENOENT', 'ENOTDIR'].includes((e as NodeJS.ErrnoException).code ?? '') ? 404 : 500;
+    respond(res, status, { loi: status === 404 ? 'Thiếu tệp giao diện.' : 'Không đọc được tệp giao diện.' }, { 'Cache-Control': 'no-store' });
   }
 }
 
 export const server = http.createServer(async (req, res) => { try {
   // Chống DNS rebinding: tên miền lạ trỏ về 127.0.0.1 vẫn mang Host lạ.
   if (!/^(127\.0\.0\.1|localhost)(:\d+)?$/.test(req.headers.host || '')) return respond(res, 403, { loi: 'Host không được phép' }, {});
-  const goc = req.headers.origin || '';
-  const cors = ALLOWED_ORIGINS.test(goc) ? { 'Access-Control-Allow-Origin': goc, 'Access-Control-Allow-Headers': 'content-type,x-api-key', 'Access-Control-Allow-Private-Network': 'true', Vary: 'Origin' } : {};
+  const origin = req.headers.origin || '';
+  const cors = ALLOWED_ORIGINS.test(origin) ? { 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Headers': 'content-type,x-api-key', 'Access-Control-Allow-Private-Network': 'true', Vary: 'Origin' } : {};
   if (req.method === 'OPTIONS') { res.writeHead(204, cors); return res.end(); }
-  if (goc && !cors['Access-Control-Allow-Origin']) return respond(res, 403, { loi: 'Nguồn không được phép' }, {});
+  if (origin && !cors['Access-Control-Allow-Origin']) return respond(res, 403, { loi: 'Nguồn không được phép' }, {});
   const u = new URL(req.url, 'http://x');
   // Trang local do chính cầu nối phục vụ thì dùng khoá đã lưu trên máy; trang khác (kể cả revidapi.com) phải tự gửi khoá.
-  const tuTrang = goc ? goc === `http://127.0.0.1:${PORT}` || goc === `http://localhost:${PORT}` : req.headers['sec-fetch-site'] === 'same-origin';
-  if (!req.headers['x-api-key'] && tuTrang) { const k = machineKey(); if (k) req.headers['x-api-key'] = k; }
+  const fromOwnPage = origin ? origin === `http://127.0.0.1:${PORT}` || origin === `http://localhost:${PORT}` : req.headers['sec-fetch-site'] === 'same-origin';
+  if (!req.headers['x-api-key'] && fromOwnPage) { const k = machineKey(); if (k) req.headers['x-api-key'] = k; }
   if (req.method === 'GET' && (u.pathname === '/' || u.pathname === '/index.html')) {
     return await sendUiFile(res, path.join(APP_DIR, 'trang', 'web.html'), { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Frame-Options': 'SAMEORIGIN', 'Referrer-Policy': 'no-referrer',
       'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://fonts.googleapis.com; font-src https://cdn.jsdelivr.net https://fonts.gstatic.com; img-src 'self' https: data: blob:; media-src 'self' https: blob:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'" });
@@ -148,7 +148,7 @@ export const server = http.createServer(async (req, res) => { try {
     });
   }
   // Trang AI Research (bản web chạy local) gọi /v1 qua đây; khoá máy khách chỉ gắn cho trang của chính cầu nối.
-  if (u.pathname.startsWith('/v1/') && tuTrang) {
+  if (u.pathname.startsWith('/v1/') && fromOwnPage) {
     const apiKey = String(req.headers['x-api-key'] || ''); if (!apiKey) return respond(res, 401, { error: { message: 'Thiếu khoá: chạy lại lệnh cài' } }, cors);
     const body = req.method === 'POST' ? Buffer.concat(await (async () => { const a = []; for await (const c of req) a.push(c); return a; })()) : undefined;
     if (body && u.pathname === '/v1/chat/completions') { try { const m = JSON.parse(body.toString()).model; if (m) { pageModel = m; console.log('[v1] model', m); } } catch {} }
@@ -165,8 +165,8 @@ export const server = http.createServer(async (req, res) => { try {
     });
   }
   if (req.method === 'GET' && u.pathname === '/giong') {
-    try { gionCache ||= await fetch('https://revidapi.com/v1/voice-library', { signal: AbortSignal.timeout(20000) }).then((r) => r.json()).then((j) => (j.voices || []).map((v) => ({ id: v.id, ten: v.name, gioi: v.gender, vung: v.region }))); return respond(res, 200, gionCache, cors); }
-    catch { gionCache = null; return respond(res, 502, { loi: 'Không lấy được danh sách giọng' }, cors); }
+    try { voiceCache ||= await fetch('https://revidapi.com/v1/voice-library', { signal: AbortSignal.timeout(20000) }).then((r) => r.json()).then((j) => (j.voices || []).map((v) => ({ id: v.id, ten: v.name, gioi: v.gender, vung: v.region }))); return respond(res, 200, voiceCache, cors); }
+    catch { voiceCache = null; return respond(res, 502, { loi: 'Không lấy được danh sách giọng' }, cors); }
   }
   // Tải video gốc về máy để khách tua tới chỗ có phụ đề cũ và vẽ khung che (như trang Lồng tiếng).
   if (req.method === 'POST' && u.pathname === '/xem') {
@@ -197,7 +197,7 @@ export const server = http.createServer(async (req, res) => { try {
     if (!fs.existsSync(f)) return respond(res, 404, { loi: 'Không còn video' }, cors);
     res.writeHead(200, { 'Content-Type': 'video/mp4', 'Content-Length': fs.statSync(f).size, ...cors }); return fs.createReadStream(f).pipe(res);
   }
-  if (u.pathname === '/may') return respond(res, 200, { coKhoa: !!(tuTrang && machineKey()), thuMuc: OUTPUT_DIR }, cors);
+  if (u.pathname === '/may') return respond(res, 200, { coKhoa: !!(fromOwnPage && machineKey()), thuMuc: OUTPUT_DIR }, cors);
   if (req.method === 'POST' && u.pathname === '/tim') {
     const apiKey = String(req.headers['x-api-key'] || ''); if (!apiKey) return respond(res, 401, { loi: 'Thiếu khoá: chạy lại lệnh cài' }, cors);
     let body = ''; for await (const c of req) { body += c; if (body.length > 32768) return respond(res, 413, { loi: 'Yêu cầu quá lớn' }, cors); }
@@ -208,27 +208,27 @@ export const server = http.createServer(async (req, res) => { try {
     try {
       const { tong, ds, noi, truyVan: query, loi: loiNen } = await findVideos(q, apiKey);
       // Báo cáo đánh số [n] theo đúng thứ tự ds trả về trang.
-      const bc = t.baoCao && ds.length ? await report(q, apiKey, ds.slice(0, 30)).catch((e) => ({ chu: '', loi: e.message })) : null;
-      return respond(res, 200, { tong, ds: ds.slice(0, 30), noi, truyVan: query, loiNen, baoCao: bc }, cors);
+      const analysis = t.baoCao && ds.length ? await report(q, apiKey, ds.slice(0, 30)).catch((e) => ({ chu: '', loi: e.message })) : null;
+      return respond(res, 200, { tong, ds: ds.slice(0, 30), noi, truyVan: query, loiNen, baoCao: analysis }, cors);
     }
     catch (e) { return respond(res, 502, { loi: e instanceof Error ? e.message.replace(/sk_[A-Za-z0-9]+/g, 'sk_***') : 'Tìm lỗi' }, cors); }
   }
   if (req.method === 'GET' && u.pathname === '/ket-qua') {
-    const ds = fs.readdirSync(OUTPUT_DIR).filter((f) => /^[0-9a-f]{32}\.mp4$/.test(f)).map((f) => ({ tep: `/tep/${f}`, luc: fs.statSync(path.join(OUTPUT_DIR, f)).mtimeMs })).sort((a, b) => b.luc - a.luc).slice(0, 30);
-    return respond(res, 200, { ds, viec: [...jobs].filter(([, v]) => v.trangThai !== 'xong').map(([id, v]) => ({ id, trangThai: v.trangThai, cuoi: v.nhatKy.at(-1) || '' })) }, cors);
+    const videoFiles = fs.readdirSync(OUTPUT_DIR).filter((f) => /^[0-9a-f]{32}\.mp4$/.test(f)).map((f) => ({ tep: `/tep/${f}`, luc: fs.statSync(path.join(OUTPUT_DIR, f)).mtimeMs })).sort((a, b) => b.luc - a.luc).slice(0, 30);
+    return respond(res, 200, { ds: videoFiles, viec: [...jobs].filter(([, v]) => v.trangThai !== 'xong').map(([id, v]) => ({ id, trangThai: v.trangThai, cuoi: v.nhatKy.at(-1) || '' })) }, cors);
   }
   if (u.pathname === '/suc-khoe') return respond(res, 200, { ok: true, dangChay: isRunning, hang: queue.length }, cors);
   // Tải từng tệp sản phẩm: POST /san-pham/<ma>/<tên tệp>, thân là nội dung tệp. Cần khoá để trang lạ không đổ rác vào máy.
-  const sp = /^\/san-pham\/([0-9a-f]{32})\/([^/]{1,120})$/.exec(u.pathname);
-  if (req.method === 'POST' && sp) {
+  const productMatch = /^\/san-pham\/([0-9a-f]{32})\/([^/]{1,120})$/.exec(u.pathname);
+  if (req.method === 'POST' && productMatch) {
     if (!req.headers['x-api-key']) return respond(res, 401, { loi: 'Thiếu khoá' }, cors);
-    const name = decodeURIComponent(sp[2]).replace(/[^\p{L}\p{N}._ -]/gu, '_');
+    const name = decodeURIComponent(productMatch[2]).replace(/[^\p{L}\p{N}._ -]/gu, '_');
     if (name.startsWith('.') || !UPLOAD_EXTENSIONS.test(name)) return respond(res, 400, { loi: `Không nhận loại tệp ${name}` }, cors);
-    const dir = path.join(PRODUCTS_DIR, sp[1]); fs.mkdirSync(dir, { recursive: true });
+    const dir = path.join(PRODUCTS_DIR, productMatch[1]); fs.mkdirSync(dir, { recursive: true });
     if (fs.readdirSync(dir).length >= 60) return respond(res, 413, { loi: 'Tối đa 60 tệp mỗi sản phẩm' }, cors);
-    const tam = path.join(dir, `.${randomBytes(6).toString('hex')}`); const w = fs.createWriteStream(tam); let n = 0;
-    for await (const c of req) { n += c.length; if (n > 300 * 1024 * 1024) { w.destroy(); fs.rmSync(tam, { force: true }); return respond(res, 413, { loi: 'Tệp quá 300MB' }, cors); } w.write(c); }
-    await new Promise((x) => w.end(x)); fs.renameSync(tam, path.join(dir, name));
+    const tmpFile = path.join(dir, `.${randomBytes(6).toString('hex')}`); const w = fs.createWriteStream(tmpFile); let n = 0;
+    for await (const c of req) { n += c.length; if (n > 300 * 1024 * 1024) { w.destroy(); fs.rmSync(tmpFile, { force: true }); return respond(res, 413, { loi: 'Tệp quá 300MB' }, cors); } w.write(c); }
+    await new Promise((x) => w.end(x)); fs.renameSync(tmpFile, path.join(dir, name));
     return respond(res, 200, { ok: true, ten: name }, cors);
   }
   if (req.method === 'POST' && u.pathname === '/dung') {
@@ -269,23 +269,23 @@ export const server = http.createServer(async (req, res) => { try {
     return respond(res, 200, publicSchedule(readSchedule()), cors);
   }
   // Kho báo cáo của trang AI Research: mỗi bản ghi một tệp JSON trong kho/<bo|lich>/.
-  const kh = tuTrang && /^\/kho\/(bo|lich)(?:\/([\w-]{1,80}))?$/.exec(u.pathname);
-  if (kh) {
-    const thu = path.join(APP_DIR, 'kho', kh[1]); fs.mkdirSync(thu, { recursive: true });
-    if (req.method === 'GET' && !kh[2]) return respond(res, 200, fs.readdirSync(thu).filter((f) => f.endsWith('.json')).map((f) => { try { return JSON.parse(fs.readFileSync(path.join(thu, f), 'utf8')); } catch { return null; } }).filter(Boolean), cors);
-    if (req.method === 'PUT' && !kh[2]) {
+  const storeMatch = fromOwnPage && /^\/kho\/(bo|lich)(?:\/([\w-]{1,80}))?$/.exec(u.pathname);
+  if (storeMatch) {
+    const storeDir = path.join(APP_DIR, 'kho', storeMatch[1]); fs.mkdirSync(storeDir, { recursive: true });
+    if (req.method === 'GET' && !storeMatch[2]) return respond(res, 200, fs.readdirSync(storeDir).filter((f) => f.endsWith('.json')).map((f) => { try { return JSON.parse(fs.readFileSync(path.join(storeDir, f), 'utf8')); } catch { return null; } }).filter(Boolean), cors);
+    if (req.method === 'PUT' && !storeMatch[2]) {
       const a = []; for await (const c of req) a.push(c);
       let v; try { v = JSON.parse(Buffer.concat(a).toString()); } catch { return respond(res, 400, { loi: 'Dữ liệu hỏng' }, cors); }
       if (!/^[\w-]{1,80}$/.test(String(v?.id || ''))) return respond(res, 400, { loi: 'Thiếu id' }, cors);
-      fs.writeFileSync(path.join(thu, `${v.id}.json`), JSON.stringify(v)); return respond(res, 200, { ok: true }, cors);
+      fs.writeFileSync(path.join(storeDir, `${v.id}.json`), JSON.stringify(v)); return respond(res, 200, { ok: true }, cors);
     }
-    if (req.method === 'DELETE' && kh[2]) { fs.rmSync(path.join(thu, `${kh[2]}.json`), { force: true }); return respond(res, 200, { ok: true }, cors); }
+    if (req.method === 'DELETE' && storeMatch[2]) { fs.rmSync(path.join(storeDir, `${storeMatch[2]}.json`), { force: true }); return respond(res, 200, { ok: true }, cors); }
   }
-  const dg = req.method === 'POST' && /^\/viec\/([0-9a-f]{32})\/dung$/.exec(u.pathname);
-  if (dg) {
-    const v = jobs.get(dg[1]); if (!v) return respond(res, 404, { loi: 'Không có việc này' }, cors);
-    const i = queue.findIndex((h) => h.id === dg[1]); if (i >= 0) queue.splice(i, 1);
-    if (v.trangThai === 'cho' || v.trangThai === 'dang-chay') { v.trangThai = 'da-dung'; v.loi = 'Đã dừng'; const tt = processes.get(dg[1]); if (tt) try { process.kill(-tt.pid, 'SIGTERM'); } catch { tt.kill('SIGTERM'); } }
+  const stopMatch = req.method === 'POST' && /^\/viec\/([0-9a-f]{32})\/dung$/.exec(u.pathname);
+  if (stopMatch) {
+    const v = jobs.get(stopMatch[1]); if (!v) return respond(res, 404, { loi: 'Không có việc này' }, cors);
+    const i = queue.findIndex((h) => h.id === stopMatch[1]); if (i >= 0) queue.splice(i, 1);
+    if (v.trangThai === 'cho' || v.trangThai === 'dang-chay') { v.trangThai = 'da-dung'; v.loi = 'Đã dừng'; const tt = processes.get(stopMatch[1]); if (tt) try { process.kill(-tt.pid, 'SIGTERM'); } catch { tt.kill('SIGTERM'); } }
     return respond(res, 200, v, cors);
   }
   const m = /^\/viec\/([0-9a-f]{32})$/.exec(u.pathname);
