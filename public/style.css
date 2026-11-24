@@ -877,6 +877,6 @@ code { font-family: var(--mono); font-size: 12px; background: var(--bg-hover); p
 .ce-groups > *{min-width:0}
 
 /* Chế độ nhúng: vỏ React ở "/" hiện tab này trong iframe /cu/#<tab>, nên ẩn khung của giao diện cũ. */
-.nhung-frame .sidebar, .nhung-frame .topbar, .nhung-frame .kh-foot { display: none !important; }
+.nhung-frame .sidebar, .nhung-frame .topbar, .nhung-frame .kh-foot, .nhung-frame .subtabs, .nhung-frame .viewseg, .nhung-frame .care { display: none !important; }
 .nhung-frame .app { grid-template-columns: 1fr; }
 .nhung-frame .main { padding-bottom: 20px; }

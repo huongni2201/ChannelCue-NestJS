@@ -114,6 +114,8 @@ Sửa ở nơi khác: `src/app.ts` (`serveStatic`), `public/app.ts` + `public/hu
 - Tab hiện tại lưu ở `location.hash` (`#overview`); không có hash hoặc hash sai → `overview`.
 - Topbar: "＋ Tạo bài" → chuyển sang tab `calendar` (nếu chưa ở đó) rồi `postMessage({type:"compose"})` vào iframe; "↻ Làm mới" → `reload()` và `postMessage({type:"refresh"})` vào iframe đang mở; pill chế độ: `bridge.queued` → "bridge: N chờ extension" (cảnh báo) còn lại "local".
 
+> **Đã chỉnh khi thực hiện (xem sổ ledger):** menu thật của dashboard cũ là 6 "khu" (hub) + hàng mục con + hàng "views" + công tắc chế độ chăm sóc (`public/hub.ts`), không phải menu phẳng. Vỏ mới dùng `nav.ts` (HUBS/TITLES sao từ `hub.ts`), khoá trang dạng `inbox:message`/`inbox:comment`; `registry.tsx` là `PAGES: Record<khoá, {component?, embed?}>`. Một iframe `/cu/` dùng chung cho mọi trang chưa chuyển (đổi hash); `kenh-chat`/`dung-video` là `EmbedFrame` riêng. Chỉ giao diện sáng. Chuyển xong trang nào thì thêm `component` vào `PAGES`; hub `duyet` ở Task 14 chỉ còn là trang `duyet` (care toggle và badge đã nằm ở vỏ).
+
 - [ ] **Step 1:** Viết `types.ts`/`use-app-state.ts` theo phản hồi thật của `/api/state` và `/api/ops` (mở hai URL này để đọc, không đoán trường).
 - [ ] **Step 2:** Viết `registry.tsx` với toàn bộ tab đều legacy (không `component`); sidebar + topbar + status-line dựng từ `TABS`, dùng token shadcn, huy hiệu từ `useBadges`.
 - [ ] **Step 3:** Build (`npm --prefix apps/dashboard/web run build`), `npm start`, mở `http://127.0.0.1:8788/`. Expected: mọi mục menu mở đúng tab (giống cũ), Tổng quan hiện qua iframe, F5 giữ nguyên tab, tắt server → chấm đỏ "Mất kết nối".

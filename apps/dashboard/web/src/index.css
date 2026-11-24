@@ -1,8 +1,7 @@
 @import "tailwindcss";
 
-@custom-variant dark (@media (prefers-color-scheme: dark));
-
-/* Bảng màu cobalt của dashboard cũ (public/style.css); tên theo quy ước shadcn. */
+/* Bảng màu cobalt của dashboard cũ (public/style.css); tên theo quy ước shadcn.
+   Chỉ có giao diện sáng, như bản cũ: tab chưa chuyển chạy trong iframe và không có bản tối. */
 :root {
   --background: #f2f4f8; --foreground: #161a23;
   --card: #ffffff; --card-foreground: #161a23;
@@ -14,19 +13,6 @@
   --warning: #c47f00; --warning-soft: #fdf4e3; --success: #12a150;
   --fb: #1877f2; --tiktok: #fe2c55; --zalo: #0a68fe; --ig: #d62976;
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0f1218; --foreground: #e6e9f0;
-    --card: #171b24; --card-foreground: #e6e9f0;
-    --muted: #1d222d; --muted-foreground: #98a1b3;
-    --border: #272d3a; --input: #323a4a; --ring: #6f8cff;
-    --primary: #6f8cff; --primary-foreground: #0b1022; --primary-soft: #1c2440;
-    --accent: #8ba2ff; --accent-soft: #1c2440;
-    --destructive: #ff8787; --destructive-soft: #3a1c1c; --destructive-border: #6b2b2b;
-    --warning: #f2c14e; --warning-soft: #33291a; --success: #4cd68a;
-  }
-}
-
 @theme inline {
   --color-background: var(--background); --color-foreground: var(--foreground);
   --color-card: var(--card); --color-card-foreground: var(--card-foreground);

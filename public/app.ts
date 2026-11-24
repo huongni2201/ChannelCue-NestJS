@@ -871,7 +871,7 @@ window.__app = { state, $, $$, api, esc, toast, modal, closeModal, loadAll, avat
 // Vỏ React ("/") nhúng trang này ở /cu/#<tab>: mở đúng tab, nhận lệnh "compose" / "refresh" từ vỏ.
 if (window.self !== window.top) {
   document.documentElement.classList.add("nhung-frame");
-  const openHash = () => { const tab = location.hash.slice(1); if (tab) goto(tab); };
+  const openHash = () => { const key = location.hash.slice(1); if (key) window.__hub ? window.__hub.open(key) : goto(...key.split(":")); };
   window.addEventListener("load", openHash); // sau khi mọi script tab đã đăng ký window.__x
   window.addEventListener("hashchange", openHash);
   window.addEventListener("message", (e) => {

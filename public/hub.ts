@@ -222,3 +222,4 @@ paintCare();
 paint();
 refreshCount();
 setInterval(refreshCount, 30_000);
+window.__hub = { open }; // vỏ React nhúng trang này qua /cu/#<khoá> (khoá dạng "inbox:message")

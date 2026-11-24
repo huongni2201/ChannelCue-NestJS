@@ -1,0 +1,28 @@
+import { useCallback, useEffect, useState } from "react";
+import { api } from "@/lib/api";
+import type { CareMode } from "@/lib/types";
+
+const POLL_MS = 30_000;
+
+/** Care mode (who answers customers) and the count of drafts waiting for approval. */
+export function useCare() {
+  const [mode, setModeState] = useState<CareMode>("duyet");
+  const [pending, setPending] = useState(0);
+
+  const refresh = useCallback(async () => {
+    try {
+      const r = await api<{ mode: CareMode; pending: number }>("GET", "/api/cham-soc");
+      setModeState(r.mode); setPending(r.pending);
+    } catch { /* keep last values */ }
+  }, []);
+  useEffect(() => { void refresh(); const t = setInterval(refresh, POLL_MS); return () => clearInterval(t); }, [refresh]);
+
+  /** Returns the server's label for the new mode; throws on API error. */
+  const setMode = useCallback(async (next: CareMode) => {
+    const r = await api<{ mode: CareMode; label: string }>("POST", "/api/cham-soc", { mode: next });
+    setModeState(r.mode);
+    return r.label;
+  }, []);
+
+  return { mode, pending, setMode, refresh };
+}
