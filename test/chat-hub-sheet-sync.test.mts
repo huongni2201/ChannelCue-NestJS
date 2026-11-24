@@ -116,6 +116,76 @@ test('sheet-sync API: dòng mới tạo bài nguồn sheet-sync, gửi lại cù
   assert.equal(again.body.row.id, first.body.row.id);
 });
 
+// ---- Đẩy thay đổi ra n8n ----
+const { startSheetPush } = await import('../apps/chat-hub/dist/domain/sheet-push.mjs');
+const { http } = await import('../apps/chat-hub/dist/lib/http.mjs');
+
+function push(initial: Record<string, any> = { webhook: 'http://n8n/webhook/x' }, pageSize = 1000) {
+  const cfg: Record<string, any> = { sheetSecret: 'S3CRET', dangBai: { buffer: [{ id: 'c1', ten: 'shop.tt', service: 'tiktok' }], sheetSync: initial } };
+  const changes: any[] = [];
+  const erp = {
+    changesSince: async (since: number) => {
+      const rest = changes.filter((c) => c.seq > since), doi = rest.slice(0, pageSize);
+      return { seq: doi.length ? doi.at(-1).seq : changes.at(-1)?.seq ?? 0, het: rest.length <= pageSize, doi };
+    },
+  };
+  const postChannels = createPostChannels({ getConfig: () => cfg, patchConfig: () => {}, browserPool: null });
+  const sheetPush = startSheetPush({ erp, getConfig: () => cfg, patchConfig: (p: object) => Object.assign(cfg, p), reportError: () => {}, postChannels, startTimers: false });
+  const add = (id: string, nguon = 'dang-bai', thuMuc = 'Lịch đăng bài') => changes.push({ db: 'revidapi-vanhanh', kho: 'taiLieu', id, nguon, seq: changes.length + 1, v: doc({ luc: T, noiDung: id, kenh: ['bf:c1'], media: [], tt: 'duyet' }, 5) && { ...doc({ luc: T, noiDung: id, kenh: ['bf:c1'], media: [], tt: 'duyet' }, 5), id, thuMuc } });
+  return { cfg, sheetPush, add, changes };
+}
+async function withHttp<T>(reply: () => { status: number } | Error, fn: (sent: any[]) => Promise<T>) {
+  const original = http.post, sent: any[] = [];
+  http.post = async (url: string, body: any, opts: any) => { const r = reply(); if (r instanceof Error) throw r; sent.push({ url, body, secret: opts.headers['x-sheet-secret'] }); return r; };
+  try { return await fn(sent); } finally { http.post = original; }
+}
+
+test('sheet-push: chưa cấu hình webhook thì không gửi, không đổi seq', async () => {
+  const { sheetPush, add, cfg } = push({});
+  add('a');
+  await withHttp(() => ({ status: 200 }), async (sent) => { assert.equal(await sheetPush.tick(), 0); assert.equal(sent.length, 0); });
+  assert.equal(cfg.dangBai.sheetSync.seq, undefined);
+});
+
+test('sheet-push: bỏ nguồn sheet-sync và thư mục khác; gửi bài của backend kèm secret; nhớ seq', async () => {
+  const { sheetPush, add, cfg } = push();
+  add('ai-1', 'lich-tu-dong'); add('echo', 'sheet-sync'); add('khac', 'bang', 'Thị trường');
+  await withHttp(() => ({ status: 200 }), async (sent) => {
+    assert.equal(await sheetPush.tick(), 1);
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].url, 'http://n8n/webhook/x');
+    assert.equal(sent[0].secret, 'S3CRET');
+    assert.deepEqual(sent[0].body.rows.map((r: any) => [r.platform, r.row.id]), [['tiktok', 'ai-1']]);
+    assert.equal(await sheetPush.tick(), 0);   // không có thay đổi mới
+    assert.equal(sent.length, 1);
+  });
+  assert.equal(cfg.dangBai.sheetSync.seq, 3);
+});
+
+test('sheet-push: n8n lỗi 500 hoặc sập → seq không tiến, lần sau gửi lại đủ', async () => {
+  const { sheetPush, add, cfg } = push();
+  add('a'); add('b');
+  await withHttp(() => ({ status: 500 }), async () => { await assert.rejects(sheetPush.tick(), /HTTP 500/); });
+  await withHttp(() => new Error('ECONNREFUSED'), async () => { await assert.rejects(sheetPush.tick(), /ECONNREFUSED/); });
+  assert.equal(cfg.dangBai.sheetSync.seq, undefined);
+  await withHttp(() => ({ status: 200 }), async (sent) => {
+    assert.equal(await sheetPush.tick(), 2);
+    assert.deepEqual(sent[0].body.rows.map((r: any) => r.row.id), ['a', 'b']);
+  });
+  assert.equal(cfg.dangBai.sheetSync.seq, 2);
+});
+
+test('sheet-push: lô > 200 dòng chia nhiều lần gửi; het:false đọc tiếp trong cùng nhịp', async () => {
+  const big = push(undefined, 150);
+  for (let i = 0; i < 450; i++) big.add('p' + i);
+  await withHttp(() => ({ status: 200 }), async (sent) => {
+    assert.equal(await big.sheetPush.tick(), 450);
+    assert.equal(Math.max(...sent.map((s) => s.body.rows.length)) <= 200, true);
+    assert.equal(sent.reduce((n, s) => n + s.body.rows.length, 0), 450);
+  });
+  assert.equal(big.cfg.dangBai.sheetSync.seq, 450);
+});
+
 test('sheet-sync API: tab lạ, bài không tồn tại và lỗi dòng trả 400', async () => {
   const { call, writes } = api();
   assert.deepEqual(await call({ platform: 'myspace', row: row() }), { status: 400, body: { loi: 'Tab không hỗ trợ: myspace' } });

@@ -15,6 +15,7 @@ import { scheduleOwnerReport } from "./domain/owner-report.mjs";
 import { OpsAdvisor } from "./domain/ops-advisor.mjs";
 import { schedulePosts } from "./domain/post-scheduler.mjs";
 import { createPostChannels } from "./domain/post-channels.mjs";
+import { startSheetPush } from "./domain/sheet-push.mjs";
 import { createBrowserPool } from "./lib/browser.mjs";
 import { ConfigStore } from "./config.mjs";
 import { ChannelRegistry } from "./channels/registry.mjs";
@@ -110,6 +111,7 @@ export async function bootstrap() {
   const postChannels = createPostChannels({ getConfig, patchConfig, browserPool });
   const listPostChannels = () => postChannels.list();
   schedulePosts({ erp, getConfig, patchConfig, reportError, listChannels: listPostChannels, browserPool, postChannels });
+  startSheetPush({ erp, getConfig, patchConfig, reportError, postChannels });   // Lịch đăng bài → n8n → Google Sheet
   const WEB_RATE = new Map();   // ip → số tin trong phút này
   // Chia cuộc mới cho nhân viên ít việc nhất (24 giờ qua). Tắt chia tự động thì cuộc nằm ở "Chưa giao".
   // Từ khoá so không dấu, không phân biệt hoa thường: "si" khớp "sỉ", "SỈ".
