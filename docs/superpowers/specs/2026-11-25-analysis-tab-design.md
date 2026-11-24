@@ -35,12 +35,13 @@ Mỗi lần tải được **một file .zip** chứa các CSV dưới đây. Fi
 
 ## 3. Facebook Page
 
-- Lấy **token và danh sách Page** từ `facebook.pages` (cấu hình chat-hub), gọi qua `FACEBOOK_GRAPH` (v27) như [facebook-page.mts](../../../apps/chat-hub/channels/facebook-page.mts).
-- Cần thêm quyền **`read_insights`** và **`pages_read_engagement`**. Token hiện tại có thể chỉ có quyền nhắn tin. Nếu thiếu quyền, giao diện báo rõ lỗi, không hiện số 0.
-- Lấy theo ngày, cho từng Page:
-  - Insights cấp Page: lượt xem/hiển thị, follower mới/mất, lượt tương tác. **Tên metric phải kiểm lại theo tài liệu Graph v27 lúc làm**, vì Meta đã gỡ và đổi tên nhiều metric `page_impressions*` từ cuối 2025.
-  - Bài viết: `/{page-id}/posts?fields=id,message,created_time,permalink_url,shares,reactions.summary(total_count),comments.summary(total_count)`, cộng insights từng bài (lượt xem).
-- Có nút "Làm mới" và tự lấy lại mỗi ngày một lần. Lưu bản chụp vào DB để vẽ được xu hướng cả những ngày Graph không còn trả về.
+Đã đọc tài liệu Meta (25/11/2026). Chi tiết kỹ thuật nằm ở plan giai đoạn 2; điểm chính:
+
+- **Token và danh sách Page** nằm trong `facebook.pages` của cấu hình chat-hub (file `apps/chat-hub/data/cau-hinh.json`, thư mục có thể đổi bằng `KENH_DATA`). **Hiện chưa có Page nào được nối** (`pages: []`), nên chưa thể chạy thử thật. Máy chủ chính đọc file này (chỉ đọc), không bao giờ trả token ra giao diện.
+- Quyền token: **`read_insights`** và **`pages_read_engagement`**, token của người có quyền ANALYZE trên Page. Thiếu `read_insights` thì Graph trả dữ liệu rỗng chứ không báo lỗi → phải báo "thiếu quyền", không hiện số 0. Page dưới 100 lượt thích không có Insights. Mỗi lần gọi `since`/`until` tối đa 90 ngày, dữ liệu giữ 2 năm.
+- Metric cấp Page (theo ngày, `period=day`): `page_media_view` (thay `page_impressions`), `page_total_media_view_unique` (thay `page_impressions_unique`), `page_post_engagements`, `page_follows`, `page_daily_follows_unique`, `page_daily_unfollows_unique`, `page_video_views`. **Không dùng** các metric đã gỡ: `page_impressions*`, `page_fans`, `page_fan_adds*`, `page_engaged_users`, `page_consumptions`. Các trang tài liệu của Meta còn mâu thuẫn nhau ở vài metric, nên metric nào Graph trả lỗi `100` thì bỏ qua và ghi cảnh báo, không làm hỏng cả lần lấy.
+- Bài viết: `/{page-id}/posts` với `id,message,created_time,permalink_url,shares,reactions.summary(total_count).limit(0),comments.summary(total_count).limit(0)` (hai trường reactions/comments chưa thấy trong trang tài liệu đã đọc, kiểm lại bằng lần chạy thật). Lượt xem từng bài: `/{post-id}/insights?metric=post_media_view` (chỉ có `lifetime`), chỉ lấy cho 25 bài mới nhất.
+- Có nút "Lấy số liệu ngay" và tự lấy lại mỗi ngày một lần. Lưu vào cùng các bảng `an_*` với `platform = 'facebook'`, `account` = Page id, để vẽ được xu hướng cả những ngày Graph không còn trả về.
 
 ## 4. Các cách làm (đã cân nhắc)
 
