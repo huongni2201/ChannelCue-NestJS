@@ -18,25 +18,29 @@ interface RunFilters {
   ok?: boolean;
 }
 
-let committed = new Map<string, string>();
-function snapshot(db: State) {
-  const rows = new Map<string, string>();
-  for (const [section, value] of Object.entries(db)) {
-    if (value === undefined) continue;
-    function add(slot: number, payload: unknown) {
-      rows.set(JSON.stringify([section, slot]), JSON.stringify(payload));
-    }
-    if (Array.isArray(value)) {
-      add(-1, { array: true });
-      value.forEach((entry, index) => add(index, entry ?? null));
-    } else {
-      add(-1, { value });
-    }
+/** section → (slot → payload JSON) đã nằm trong cc_state. */
+type Rows = Map<string, Map<number, string>>;
+let committed: Rows = new Map();
+
+function sectionRows(value: unknown) {
+  const rows = new Map<number, string>();
+  if (Array.isArray(value)) {
+    rows.set(-1, JSON.stringify({ array: true }));
+    value.forEach((entry, index) => rows.set(index, JSON.stringify(entry ?? null)));
+  } else {
+    rows.set(-1, JSON.stringify({ value }));
   }
   return rows;
 }
 
-async function writeChanges(rows: Map<string, string>) {
+/** Chụp các section trong `scope` (mặc định: tất cả); section vắng mặt trong db thì không có trong kết quả. */
+function snapshot(db: State, scope: Iterable<string> = Object.keys(db)): Rows {
+  const rows: Rows = new Map();
+  for (const section of scope) if (db[section] !== undefined) rows.set(section, sectionRows(db[section]));
+  return rows;
+}
+
+async function writeChanges(next: Rows, scope: Iterable<string>) {
   let batch: { section: string; slot: number; encoded: string }[] = [];
   let bytes = 0;
   async function upsertBatch() {
@@ -48,16 +52,20 @@ async function writeChanges(rows: Map<string, string>) {
     batch = [];
     bytes = 0;
   }
-  for (const [key, payload] of rows) {
-    if (committed.get(key) === payload) continue;
-    const [section, slot] = JSON.parse(key);
-    batch.push({ section, slot, encoded: payload });
-    bytes += Buffer.byteLength(payload);
-    if (batch.length >= 500 || bytes >= 1024 * 1024) await upsertBatch();
+  const gone: [string, number][] = [];
+  for (const section of scope) {
+    const before = committed.get(section);
+    const after = next.get(section);
+    for (const [slot, payload] of after ?? []) {
+      if (before?.get(slot) === payload) continue;
+      batch.push({ section, slot, encoded: payload });
+      bytes += Buffer.byteLength(payload);
+      if (batch.length >= 500 || bytes >= 1024 * 1024) await upsertBatch();
+    }
+    for (const slot of before?.keys() ?? []) if (!after?.has(slot)) gone.push([section, slot]);
   }
   if (batch.length) await upsertBatch();
   // Một câu DELETE cho mọi dòng đã biến mất (trước đây mỗi dòng một câu).
-  const gone = [...committed.keys()].filter((key) => !rows.has(key)).map((key) => JSON.parse(key) as [string, number]);
   if (gone.length) {
     await writer.query(
       'DELETE FROM cc_state USING unnest($1::text[], $2::int[]) AS g(section, slot) WHERE cc_state.section = g.section AND cc_state.slot = g.slot',
@@ -65,13 +73,18 @@ async function writeChanges(rows: Map<string, string>) {
   }
 }
 
-export async function persist(db: State) {
-  const next = snapshot(db);
+/** Ghi những chỗ khác `committed`. `sections` = chỉ xét các section này (đã biết là có thay đổi); bỏ trống = xét tất cả. */
+export async function persist(db: State, sections?: Iterable<string>) {
+  const scope = sections ? new Set(sections) : new Set([...Object.keys(db), ...committed.keys()]);
+  const next = snapshot(db, scope);
   await writer.query('BEGIN');
   try {
-    await writeChanges(next);
+    await writeChanges(next, scope);
     await writer.query('COMMIT');
-    committed = next;
+    for (const section of scope) {
+      const rows = next.get(section);
+      if (rows) committed.set(section, rows); else committed.delete(section);
+    }
   } catch (err) {
     await writer.query('ROLLBACK');
     throw err;
@@ -104,7 +117,8 @@ export async function openStore(initial: State) {
       }
     } else {
       state = initial;
-      await writeChanges(snapshot(state));
+      const rows = snapshot(state);
+      await writeChanges(rows, rows.keys());
     }
     await writer.query('COMMIT');
     committed = snapshot(state);

@@ -69,9 +69,16 @@ export function healOrphans() {
 let revision = 0;
 let saved = 0;
 let pending;
+// Các section đã đổi kể từ lần ghi trước; null = không rõ (ghi cả DB). Mỗi lần ghi phải JSON.stringify
+// mọi section được xét, nên log() (gọi rất nhiều, chỉ đổi "logs") khai báo section để khỏi chụp cả DB.
+let dirty: Set<string> | null = null;
+let lastFull = 0;
+const FULL_EVERY_MS = 30_000; // lưới an toàn: chỗ nào quên saveDb() vẫn được ghi trong vòng chừng này
 
-export function saveDb() {
+export function saveDb(...sections: string[]) {
   revision++;
+  if (!sections.length) dirty = null;
+  else if (dirty) for (const s of sections) dirty.add(s);
   if (!writeTimer) writeTimer = setTimeout(() => {
     writeTimer = null;
     flushDb().catch(err => {
@@ -87,14 +94,20 @@ export async function flushDb() {
   while (saved < revision) {
     if (!pending) {
       const target = revision;
-      pending = persist(db).then(() => { saved = target; }).finally(() => { pending = null; });
+      const full = !dirty || Date.now() - lastFull > FULL_EVERY_MS;
+      const scope = full ? undefined : [...dirty];
+      dirty = new Set();
+      pending = persist(db, scope)
+        .then(() => { saved = target; if (full) lastFull = Date.now(); })
+        .catch((err) => { dirty = null; throw err; })
+        .finally(() => { pending = null; });
     }
     await pending;
   }
 }
 
 export async function saveDbNow() {
-  revision++;
+  saveDb(); // đánh dấu cả DB đã đổi
   await flushDb();
 }
 
@@ -121,7 +134,7 @@ export function log(level, message, meta = null) {
   // Mảng lưu theo vị trí: cắt đầu mảng làm lệch MỌI dòng phía sau → ghi lại cả maxLogs dòng. Cắt theo lô
   // (dư tối đa LOG_SLACK dòng) để chi phí đó chỉ xảy ra mỗi LOG_SLACK lần log, không phải mỗi lần.
   if (d.logs.length > d.settings.maxLogs + LOG_SLACK) d.logs.splice(0, d.logs.length - d.settings.maxLogs);
-  saveDb();
+  saveDb("logs");
   const tag = `[${level}]`;
   if (level === "error") console.error(tag, message, meta || "");
   else console.log(tag, message);

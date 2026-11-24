@@ -3,7 +3,7 @@ import { All, Controller, Get, Header, Module, Query, Req, Res } from '@nestjs/c
 import { NestFactory } from '@nestjs/core';
 import { ExpressAdapter, type NestExpressApplication } from '@nestjs/platform-express';
 import type { NextFunction, Request, Response } from 'express';
-import { initializeStore, flushDb } from './src/core/store.js';
+import { initializeStore, saveDbNow } from './src/core/store.js';
 import { closeStore, tailRuns } from './src/core/postgres.js';
 import { initDb, closeDb } from './src/core/db.js';
 import { runMigrations } from './src/core/migrate.js';
@@ -56,7 +56,7 @@ async function close() {
   shutdown();
   try {
     if (app) await app.close();
-    await flushDb();
+    await saveDbNow();
     await closeStore();
     await closeDb();
     process.exit(0);

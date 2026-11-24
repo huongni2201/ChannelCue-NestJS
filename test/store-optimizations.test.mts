@@ -44,6 +44,21 @@ test('store: log cắt theo lô, tailLogs không vượt maxLogs; persist xoá d
     assert.equal(rows[0].n, 6); // 5 phần tử + dòng tiêu đề slot -1
     const { rows: last } = await query("SELECT max(slot)::int AS m FROM cc_state WHERE section = 'jobs'");
     assert.equal(last[0].m, 4);
+
+    // log() chỉ khai báo section "logs": ghi xong thì logs có trong DB, section khác chỉ được ghi khi có saveDb() đầy đủ.
+    d.jobs[0].id = 'sửa-chưa-lưu';
+    store.log('info', 'chỉ logs');
+    await store.flushDb();
+    const stored = async (section: string, slot: number) => (await query('SELECT payload FROM cc_state WHERE section = $1 AND slot = $2', [section, slot])).rows[0]?.payload;
+    assert.equal((await stored('jobs', 0)).id, 'j0');
+    assert.equal((await stored('logs', d.logs.length - 1)).message, 'chỉ logs');
+    await store.saveDbNow();
+    assert.equal((await stored('jobs', 0)).id, 'sửa-chưa-lưu');
+
+    // section bị xoá khỏi DB thì dòng của nó cũng bị xoá
+    delete d.jobs;
+    await store.saveDbNow();
+    assert.equal((await query("SELECT count(*)::int AS n FROM cc_state WHERE section = 'jobs'")).rows[0].n, 0);
   } finally {
     await closeStore();
   }

@@ -169,28 +169,31 @@ export async function finishTask(taskId: string, { ok, result = null, error = nu
 
 /** Tạm hoãn (hạn mức, kênh bận): vẫn sống, sẽ được nhặt lại sau. */
 export async function blockTask(taskId: string, { reason, retryAfterMs = 60_000 }: { reason?: string; retryAfterMs?: number } = {}): Promise<Task | null> {
-  const task = await getTask(taskId);
-  if (!task) return null;
-  if (task.accountId) await unlockAccount(task.accountId);
   const { rows } = await query(
     `UPDATE cc_tasks SET status='blocked', blocked_reason=$2, locked_by=NULL, locked_until=NULL,
        not_before=now() + $3 * interval '1 millisecond' WHERE id=$1 RETURNING *`,
     [taskId, String(reason || 'tạm hoãn'), Math.max(1000, Number(retryAfterMs) || 60_000)]);
-  return rowToTask(rows[0]);
+  if (!rows.length) return null;
+  const task = rowToTask(rows[0]);
+  if (task.accountId) await unlockAccount(task.accountId);
+  return task;
 }
 
 export async function cancelTask(taskId: string, { reason = 'người dùng huỷ' }: { reason?: string } = {}):
   Promise<{ ok: boolean; task?: Task; reason?: string }> {
+  // Điều kiện trạng thái nằm trong UPDATE: việc vừa kết thúc ở giữa chừng không bị huỷ đè.
+  const { rows } = await query(
+    `UPDATE cc_tasks SET status='cancelled', error=$2, finished_at=now(), locked_by=NULL, locked_until=NULL
+       WHERE id=$1 AND status IN ('queued','running','blocked') RETURNING *`,
+    [taskId, String(reason)]);
+  if (rows.length) {
+    const task = rowToTask(rows[0]);
+    if (task.accountId) await unlockAccount(task.accountId);
+    return { ok: true, task };
+  }
   const task = await getTask(taskId);
   if (!task) throw new Error('không tìm thấy việc');
-  if (!['queued', 'running', 'blocked'].includes(task.status)) {
-    return { ok: false, reason: `việc đã kết thúc (${task.status}), không huỷ được`, task };
-  }
-  if (task.accountId) await unlockAccount(task.accountId);
-  const { rows } = await query(
-    `UPDATE cc_tasks SET status='cancelled', error=$2, finished_at=now(), locked_by=NULL, locked_until=NULL WHERE id=$1 RETURNING *`,
-    [taskId, String(reason)]);
-  return { ok: true, task: rowToTask(rows[0]) };
+  return { ok: false, reason: `việc đã kết thúc (${task.status}), không huỷ được`, task };
 }
 
 /** Chạy tối đa `max` việc, lần lượt. Loại việc không có handler bị đánh `dead` (lỗi lập trình, không phải lỗi tạm). */
