@@ -13,26 +13,26 @@ const APP_DIR = path.resolve(import.meta.dirname, "..");
 const DATA = process.env.KENH_DATA || path.join(APP_DIR, "data");
 const FILE = path.join(DATA, "cau-mau.txt");
 const db = await openKnowledgeBase(DATA);
-const kho = new KnowledgeBase(db);
+const knowledgeBase = new KnowledgeBase(db);
 
 if (!fs.existsSync(FILE)) {
-  const hoc = await db.all("SELECT hoi, tra FROM hoc WHERE tra != '' ORDER BY luc DESC LIMIT 30");
+  const learned = await db.all("SELECT question, answer FROM learned_answers WHERE answer != '' ORDER BY created_at DESC LIMIT 30");
   fs.writeFileSync(FILE, "# câu khách hỏi | chữ phải có trong tài liệu tìm được\n"
-    + hoc.map((h) => `${h.hoi.replace(/\|/g, " ")} | ${h.tra.replace(/\|/g, " ").slice(0, 30)}`).join("\n") + "\n");
-  console.log(`Đã tạo ${FILE} (${hoc.length} câu). Sửa cột phải cho đúng rồi chạy lại.`);
-  if (!hoc.length) process.exit(0);
+    + learned.map((h) => `${h.question.replace(/\|/g, " ")} | ${h.answer.replace(/\|/g, " ").slice(0, 30)}`).join("\n") + "\n");
+  console.log(`Đã tạo ${FILE} (${learned.length} câu). Sửa cột phải cho đúng rồi chạy lại.`);
+  if (!learned.length) process.exit(0);
 }
 
-const chuan = (s) => stripDiacritics(String(s).toLowerCase()).replace(/\s+/g, " ");
-let dat = 0, total = 0;
-for (const dong of fs.readFileSync(FILE, "utf8").split("\n")) {
-  if (!dong.trim() || dong.startsWith("#")) continue;
-  const [question, can = ""] = dong.split("|").map((x) => x.trim());
-  const doan = await kho.search(question);
-  const ok = can ? doan.some((d) => chuan(d.chu).includes(chuan(can))) : doan.length > 0;
-  total++; if (ok) dat++;
-  console.log(`${ok ? "✓" : "✗"} ${question}${ok ? "" : `  → ${doan.length ? "tìm ra đoạn khác: " + doan[0].chu.slice(0, 60) : "không tìm ra đoạn nào"}`}`);
+const normalize = (s) => stripDiacritics(String(s).toLowerCase()).replace(/\s+/g, " ");
+let passed = 0, total = 0;
+for (const line of fs.readFileSync(FILE, "utf8").split("\n")) {
+  if (!line.trim() || line.startsWith("#")) continue;
+  const [question, expected = ""] = line.split("|").map((x) => x.trim());
+  const passages = await knowledgeBase.search(question);
+  const ok = expected ? passages.some((d) => normalize(d.text).includes(normalize(expected))) : passages.length > 0;
+  total++; if (ok) passed++;
+  console.log(`${ok ? "✓" : "✗"} ${question}${ok ? "" : `  → ${passages.length ? "tìm ra đoạn khác: " + passages[0].text.slice(0, 60) : "không tìm ra đoạn nào"}`}`);
 }
-console.log(`\nĐúng ${dat}/${total}${total ? ` (${Math.round(dat / total * 100)}%)` : ""}. Câu ✗: thêm vào tài liệu đúng cách khách hay gọi, hoặc thêm câu "hỏi nhanh".`);
+console.log(`\nĐúng ${passed}/${total}${total ? ` (${Math.round(passed / total * 100)}%)` : ""}. Câu ✗: thêm vào tài liệu đúng cách khách hay gọi, hoặc thêm câu "hỏi nhanh".`);
 
 await db.close();

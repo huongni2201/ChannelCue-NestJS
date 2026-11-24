@@ -5,12 +5,12 @@ import { cn } from "@/lib/utils";
 const alert = cva("my-2 rounded-lg px-3 py-2 text-[13px]", {
   variants: {
     variant: {
-      loi: "border border-destructive-border bg-destructive-soft text-destructive",
-      canh: "rounded-l-sm border-l-[3px] border-warning bg-warning-soft",
+      error: "border border-destructive-border bg-destructive-soft text-destructive",
+      warning: "rounded-l-sm border-l-[3px] border-warning bg-warning-soft",
     },
   },
-  defaultVariants: { variant: "canh" },
+  defaultVariants: { variant: "warning" },
 });
 
-export const Alert = ({ className, variant, ...p }: HTMLAttributes<HTMLDivElement> & VariantProps<typeof alert>) =>
-  <div role={variant === "loi" ? "alert" : undefined} className={cn(alert({ variant }), className)} {...p} />;
+export const Alert = ({ className, variant, ...props }: HTMLAttributes<HTMLDivElement> & VariantProps<typeof alert>) =>
+  <div role={variant === "error" ? "alert" : undefined} className={cn(alert({ variant }), className)} {...props} />;

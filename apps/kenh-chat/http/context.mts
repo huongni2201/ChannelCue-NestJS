@@ -1,5 +1,6 @@
 import type http from "node:http";
 import { realIp, viaTunnel, type Session } from "./auth.mjs";
+import { upgradeLegacyRequest } from "./legacy-paths.mjs";
 
 export class RequestContext {
   readonly url: URL;
@@ -8,7 +9,7 @@ export class RequestContext {
 
   constructor(readonly req: http.IncomingMessage, readonly res: http.ServerResponse) {
     this.url = new URL(req.url || "/", "http://x");
-    this.path = this.url.pathname;
+    this.path = upgradeLegacyRequest(this.url);
   }
 
   get method(): string { return this.req.method || "GET"; }

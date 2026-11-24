@@ -17,17 +17,17 @@ export function tokenize(s) {
 }
 
 function splitIntoPassages(text) {
-  const sach = text.replace(/\r/g, "").replace(/[ \t]{3,}/g, "  ").replace(/\n{3,}/g, "\n\n").trim();
-  const ra = [];
-  for (let i = 0; i < sach.length; i += PASSAGE_LENGTH - CHUNK_OVERLAP) {
-    let doan = sach.slice(i, i + PASSAGE_LENGTH);
+  const clean = text.replace(/\r/g, "").replace(/[ \t]{3,}/g, "  ").replace(/\n{3,}/g, "\n\n").trim();
+  const passages = [];
+  for (let i = 0; i < clean.length; i += PASSAGE_LENGTH - CHUNK_OVERLAP) {
+    let passage = clean.slice(i, i + PASSAGE_LENGTH);
     // Cắt ở cuối câu gần nhất để đoạn không đứt giữa chữ.
-    const last = Math.max(doan.lastIndexOf(". "), doan.lastIndexOf("\n"));
-    if (i + PASSAGE_LENGTH < sach.length && last > PASSAGE_LENGTH * 0.6) doan = doan.slice(0, last + 1);
-    if (doan.trim()) ra.push(doan.trim());
-    if (i + PASSAGE_LENGTH >= sach.length) break;
+    const last = Math.max(passage.lastIndexOf(". "), passage.lastIndexOf("\n"));
+    if (i + PASSAGE_LENGTH < clean.length && last > PASSAGE_LENGTH * 0.6) passage = passage.slice(0, last + 1);
+    if (passage.trim()) passages.push(passage.trim());
+    if (i + PASSAGE_LENGTH >= clean.length) break;
   }
-  return ra;
+  return passages;
 }
 
 export function openKnowledgeBase(dataDir) {
@@ -44,49 +44,49 @@ export class KnowledgeBase {
     if (!fs.existsSync(dir)) return;
     for (const name of fs.readdirSync(dir)) {
       if (!/\.(txt|md|csv)$/i.test(name)) continue;
-      if (!await this.db.get("SELECT 1 FROM tai_lieu WHERE ten=$1", [name]))
+      if (!await this.db.get("SELECT 1 FROM documents WHERE name=$1", [name]))
         await this.save(name, fs.readFileSync(path.join(dir, name), "utf8"));
     }
   }
 
   async list() {
-    const rows = await this.db.all(`SELECT t.ten, length(t.chu) AS "kyTu",
-      (SELECT count(*) FROM doan d WHERE d.ten=t.ten) AS doan FROM tai_lieu t ORDER BY t.luc DESC`);
-    return rows.map(r => ({ ...r, kb: Math.ceil(r.kyTu / 1024) }));
+    const rows = await this.db.all(`SELECT t.name, length(t.content) AS chars,
+      (SELECT count(*) FROM document_chunks d WHERE d.document_name=t.name) AS chunks FROM documents t ORDER BY t.saved_at DESC`);
+    return rows.map(r => ({ ...r, kb: Math.ceil(r.chars / 1024) }));
   }
 
   async save(name, text) {
-    const an = path.basename(String(name || "tai-lieu")).replace(/[^\p{L}\p{N}._-]+/gu, "-").slice(0, 80);
-    const day = /\.(txt|md|csv)$/i.test(an) ? an : an + ".txt";
+    const baseName = path.basename(String(name || "tai-lieu")).replace(/[^\p{L}\p{N}._-]+/gu, "-").slice(0, 80);
+    const fileName = /\.(txt|md|csv)$/i.test(baseName) ? baseName : baseName + ".txt";
     await this.db.transaction(async () => {
-      await this.db.exec(`INSERT INTO tai_lieu(ten,chu,luc) VALUES($1,$2,$3)
-        ON CONFLICT(ten) DO UPDATE SET chu=excluded.chu,luc=excluded.luc`, [day,String(text),Date.now()]);
-      await this.db.exec("DELETE FROM doan WHERE ten=$1", [day]);
-      const chunks = splitIntoPassages(String(text || "")).map(text => ({ ten: day, chu: text, normalized: indexText(text) }));
+      await this.db.exec(`INSERT INTO documents(name,content,saved_at) VALUES($1,$2,$3)
+        ON CONFLICT(name) DO UPDATE SET content=excluded.content,saved_at=excluded.saved_at`, [fileName, String(text), Date.now()]);
+      await this.db.exec("DELETE FROM document_chunks WHERE document_name=$1", [fileName]);
+      const chunks = splitIntoPassages(String(text || "")).map(text => ({ document_name: fileName, content: text, normalized: indexText(text) }));
       for (let i = 0; i < chunks.length; i += 500) await insertChunks(this.db, chunks.slice(i, i + 500));
     });
-    return day;
+    return fileName;
   }
 
-  async remove(name) { await this.db.exec("DELETE FROM tai_lieu WHERE ten=$1", [name]); }
+  async remove(name) { await this.db.exec("DELETE FROM documents WHERE name=$1", [name]); }
 
   async search(question, extra = []) {
-    const tu = [...new Set([...tokenize(question), ...extra.flatMap(tokenize)])].slice(0, 40);
-    if (!tu.length) return [];
-    const hang = await this.db.all(`SELECT chu, ten FROM doan, to_tsquery('simple',$1) AS q
-      WHERE chi_muc @@ q ORDER BY ts_rank(chi_muc,q) DESC, id LIMIT $2`, [tu.join(" | "), MAX_PASSAGES * 3]);
-    const tot = hang.filter((h) => {
-      const co = new Set(tokenize(h.chu));
-      const matches = tu.filter((x) => co.has(x));
-      return matches.length >= Math.min(2, tu.length) || matches.some((x) => x.length >= 5);
+    const terms = [...new Set([...tokenize(question), ...extra.flatMap(tokenize)])].slice(0, 40);
+    if (!terms.length) return [];
+    const rows = await this.db.all(`SELECT content, document_name FROM document_chunks, to_tsquery('simple',$1) AS q
+      WHERE search_vector @@ q ORDER BY ts_rank(search_vector,q) DESC, id LIMIT $2`, [terms.join(" | "), MAX_PASSAGES * 3]);
+    const matched = rows.filter((row) => {
+      const rowTokens = new Set(tokenize(row.content));
+      const matches = terms.filter((x) => rowTokens.has(x));
+      return matches.length >= Math.min(2, terms.length) || matches.some((x) => x.length >= 5);
     }).slice(0, MAX_PASSAGES);
-    const ra = [];
-    let con = MAX_CHARS;
-    for (const h of tot) {
-      if (con <= 100) break;
-      ra.push({ nguon: h.ten, chu: h.chu.slice(0, con) });
-      con -= h.chu.length;
+    const results = [];
+    let remaining = MAX_CHARS;
+    for (const row of matched) {
+      if (remaining <= 100) break;
+      results.push({ source: row.document_name, text: row.content.slice(0, remaining) });
+      remaining -= row.content.length;
     }
-    return ra;
+    return results;
   }
 }

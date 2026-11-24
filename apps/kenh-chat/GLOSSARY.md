@@ -1,50 +1,72 @@
 # Bảng đối chiếu tên dữ liệu (Kênh Chat)
 
-Mã nguồn đã dùng tên tiếng Anh cho file, class, hàm. **Tên dữ liệu vẫn là tiếng Việt** vì chúng nằm trong
-database, file `cau-hinh.json`, JSON mà giao diện đọc, và dữ liệu khách đã lưu. Đổi chúng cần migration
-và sửa giao diện cùng lúc, nên chưa làm. Bảng này giúp đọc code mà không lạc.
+Mã nguồn đã dùng tên tiếng Anh cho file, class, hàm; bảng và cột DB đã đổi (mục dưới). **Còn tiếng Việt:** giá trị lưu trong cột,
+dữ liệu ERP, `dangBai`/`sheets`, khóa `{loi: ...}` trong phản hồi lỗi, và gói tin gửi RevidAPI. Bảng này giúp đọc code mà không lạc.
 
-## Bảng PostgreSQL (`migrations/001`, `002`)
+## Bảng PostgreSQL (migration `003-english-names.sql`)
 
-| Bảng | Nghĩa | Cột chính |
+Đã đổi sang tiếng Anh. Hoàn tác: `migrations/down/003-english-names.down.sql`. Bảng `erp`, `erp_dem` giữ nguyên.
+JSON mà API trả về dùng đúng tên cột (snake_case) cho dữ liệu đọc thẳng từ DB.
+
+| Bảng mới (cũ) | Nghĩa | Cột (cũ → mới) |
 |---|---|---|
-| `tai_lieu` | tài liệu của cửa hàng (knowledge base) | `ten` tên tệp, `chu` nội dung, `luc` thời điểm lưu (ms) |
-| `doan` | đoạn đã cắt từ tài liệu để tìm | `ten` tên tài liệu, `chu` nội dung đoạn, `chi_muc` chỉ mục tìm kiếm |
-| `cuoc` | cuộc chat (conversation) | `khoa` = `kenh:ma`, `kenh` kênh, `ma` mã khách, `ten` tên, `loai` riêng/nhóm, `tiep_quan_den` bot im đến lúc (ms), `chua_doc` số tin chưa đọc, `tin_cuoi` tin cuối, `giao` nhân viên được giao, `the` thẻ (JSON), `xong` đã xử lý, `ghi_nho` trí nhớ về khách |
-| `tin` | tin nhắn (message) | `khoa` cuộc, `vai` khach / bot / nhan_vien / loi, `chu` nội dung, `luc` thời điểm, `token` token AI tốn, `nguon` nguồn |
-| `nho_khach` | trí nhớ dài hạn theo người | `nguoi`, `ghi_nho`, `luc` |
-| `hoc` | câu bot học từ nhân viên | `hoi` câu hỏi, `tra` câu trả lời, `trang` trạng thái duyệt, `khoa` cuộc nguồn |
-| `erp`, `erp_dem` | bảng dữ liệu công ty dạng khóa-giá trị | `db`/`kho`/`id` khóa, `v` giá trị (JSON), `seq` số thứ tự thay đổi |
-| `nhat_ky` | nhật ký lỗi và sự kiện | `luc`, `du_lieu` |
-| `ve` | vé câu bot không trả lời được, hỏi chủ | `so` số vé, `khoa` cuộc, `hoi` câu hỏi, `xong` đã trả lời |
-| `da_nhac` | đã nhắc rồi (chống nhắc lặp) | `loai`, `khoa` |
+| `documents` (`tai_lieu`) | tài liệu của cửa hàng | `ten`→`name`, `chu`→`content`, `luc`→`saved_at` |
+| `document_chunks` (`doan`) | đoạn cắt để tìm kiếm | `ten`→`document_name`, `chu`→`content`, `chi_muc`→`search_vector` |
+| `conversations` (`cuoc`) | cuộc chat | `khoa`→`key` (`kênh:mã`), `kenh`→`channel`, `ma`→`contact_id`, `ten`→`name`, `loai`→`kind`, `tiep_quan_den`→`human_takeover_until`, `chua_doc`→`unread_count`, `tin_cuoi`→`last_message`, `luc`→`updated_at`, `ghi_nho`→`memory`, `giao`→`assignee`, `the`→`tags` (JSON), `xong`→`resolved` |
+| `messages` (`tin`) | tin nhắn | `khoa`→`conversation_key`, `vai`→`role`, `chu`→`text`, `luc`→`sent_at`, `token`→`tokens`, `nguon`→`source` |
+| `customer_memory` (`nho_khach`) | trí nhớ dài hạn theo người | `nguoi`→`person`, `ghi_nho`→`memory`, `luc`→`updated_at` |
+| `learned_answers` (`hoc`) | câu bot học từ nhân viên | `hoi`→`question`, `tra`→`answer`, `trang`→`status`, `khoa`→`conversation_key`, `luc`→`created_at` |
+| `tickets` (`ve`) | vé hỏi chủ; chuỗi `ticket_no_seq` | `so`→`ticket_no`, `khoa`→`conversation_key`, `hoi`→`question`, `ten`→`customer_name`, `luc`→`created_at`, `xong`→`resolved` |
+| `journal` (`nhat_ky`) | nhật ký lỗi và sự kiện | `luc`→`logged_at`, `du_lieu`→`data` |
+| `reminded` (`da_nhac`) | đã nhắc rồi | `loai`→`kind`, `khoa`→`item_key`, `luc`→`reminded_at` |
 
-## Khóa trong `cau-hinh.json` và JSON API
+Giá trị lưu trong cột vẫn tiếng Việt: `role` = `khach`/`bot`/`nhan_vien`/`loi`/`ghi_chu`, `status` = `cho`/`duyet`/`thieu`,
+kênh thử `thu`, `kind` = `nhom`, khóa ghi nhớ khách (`Tên`, `SĐT`…).
 
-| Khóa | Nghĩa |
+## JSON của API (đã đổi)
+
+`/api/hop-thu*`, `/api/hoc*`, `/api/tai-lieu*`, `/api/thu`, `/api/thong-ke`, `/api/khach-hang` dùng tên tiếng Anh cho cả
+thân yêu cầu lẫn phản hồi (`key`, `text`, `memory`, `staffId`, `tags`, `resolved`, `enabled`, `question`, `answer`, `status`, `name`…).
+`/api/trang-thai`: `unreadTotal` (cũ `chuaDoc`), `documents` (cũ `taiLieu`). 
+
+## Khóa trong `cau-hinh.json` (đã đổi sang tiếng Anh)
+
+Tên tệp giữ `cau-hinh.json`. Khi nạp, `migrateLegacyConfig` (`config.mts`) tự đổi khóa cũ sang mới, ghi lại tệp và để một bản gốc
+`cau-hinh.json.bak-vi` (chỉ tạo một lần). Các khóa này cũng là hình dạng JSON của `/api/config` và `config` trong `/api/status`.
+
+| Cũ → mới | Nghĩa |
 |---|---|
-| `bat` | bot đang bật |
-| `khoa` | API key RevidAPI |
-| `matKhau` | mật khẩu trang quản trị của chủ |
-| `nhanVien` | danh sách nhân viên `{id, ten, boPhan, mk}`; `mk` là mật khẩu đã băm |
-| `boPhan` | bộ phận của nhân viên (xem `DEPARTMENTS` trong `domain/permissions.mts`) |
-| `tenMien` | tên miền riêng |
-| `vaiTro`, `gio`, `ngoaiGio`, `khiLoi` | lời nhắc hệ thống, giờ làm việc, câu trả lời ngoài giờ / khi lỗi |
-| `hoiNhanh` | câu hỏi nhanh `{khi, tra}` |
-| `the`, `mau` | thẻ khách `{id, ten, mau, tu}` và câu trả lời mẫu `{tat, chu}` |
-| `chuyenChu`, `cauCho`, `baoChu` | hỏi chủ khi bot không biết |
-| `zalo`, `zaloOA`, `facebook`, `telegram`, `web` | cấu hình từng kênh |
-| `dangBai` | kênh đăng bài (token đi qua `/api/kenh-dang`, không trả ra giao diện) |
-| `sheets`, `driveThuMuc` | nguồn dữ liệu Google Sheet / thư mục Drive |
-| `woocommerce.biMat`, `sheetBiMat` | bí mật ký webhook |
+| `bat`→`enabled`, `khoa`→`apiKey`, `coSo`→`apiBaseUrl` | bot đang bật, API key RevidAPI, địa chỉ API |
+| `modelDuPhong`→`fallbackModel`, `hanGiay`→`timeoutSeconds`, `toiDaRa`→`maxOutputTokens` | model dự phòng, hạn chờ model chính, độ dài trả lời |
+| `vaiTro`→`persona`, `gio`→`activeHours`, `ngoaiGio`→`afterHoursReply`, `khiLoi`→`onErrorReply` | lời nhắc hệ thống, giờ làm việc, câu ngoài giờ / khi lỗi |
+| `hoiNhanh`→`quickReplies` `{khi→when, tra→reply}` | câu hỏi nhanh |
+| `the`→`tags` `{ten→name, mau→color, tu→keywords}`, `mau`→`templates` `{tat→shortcut, chu→text}` | thẻ khách, câu trả lời mẫu |
+| `chuyenChu`→`askOwnerWhenUnsure`, `cauCho`→`waitingReply`, `maChu`→`ownerCode` | hỏi chủ khi bot không biết |
+| `baoChu`→`ownerChannel` `{kenh→channel, ma→contactId, ten→name, luc→linkedAt}`, `nvKenh`→`staffChannels` | nơi báo chủ / nhân viên |
+| `botImKhiGiao`→`botSilentWhenAssigned`, `chiaTuDong`→`autoAssign`, `boQua`→`ignoreList` | quy tắc giao việc, cuộc bot bỏ qua |
+| `matKhau`→`password`, `nhanVien`→`staff` `{ten→name, boPhan→department, mk→passwordHash}` | mật khẩu chủ, danh sách nhân viên |
+| `zalo`, `telegram`: `traLoiNhom`→`replyInGroups`, `tenGoi`→`mentionName` | trả lời trong nhóm |
+| `zaloOA`: `xacThucNoiDung`→`verifyContent`, `xacThucTen`→`verifyFileName`, `lamMoiLuc`→`refreshedAt` | xác thực domain Zalo OA |
+| `facebook`: `maXacMinh`→`verifyToken`, `trang`→`pages` `{ten→name}` | Fanpage |
+| `web`: `ten`→`name`, `mau`→`color`, `chao`→`greeting` | khung chat web (widget vẫn nhận `ten/mau/chao` qua `window.__KC`) |
+| `woocommerce.biMat`→`secret`, `sheetBiMat`→`sheetSecret` | bí mật ký webhook |
+| `tenMien`→`customDomain`, `driveThuMuc`→`driveFolder` | tên miền riêng, thư mục Drive |
+| `dangBai`, `sheets` | **giữ nguyên** (Lịch đăng bài và nhập Google Sheet) |
 
-## URL API (giữ nguyên)
+`/api/status`: `cauHinh`→`config`, `kenh`→`channels`, `toi`→`viewer`, `nhanVien`→`staff`, `the`→`tags`, `mau`→`templates`, `loiOA`→`oaError`, `loiGoi`→`apiError`,
+`qrTk`→`qrByAccount`, `tenMien`→`customDomain {running, name, canAutoInstall, port}`, `webhook.goc/loi`→`origin/error`, `diaChiNhanVien`→`staffUrls`. `kenhDang` giữ nguyên.
 
-`/api/dang-nhap` đăng nhập · `/api/dang-xuat` đăng xuất · `/api/trang-thai` trạng thái ·
-`/api/cau-hinh` cấu hình · `/api/hop-thu*` hộp thư (inbox) · `/api/tai-lieu*` tài liệu ·
-`/api/nhan-vien` nhân viên · `/api/khach-hang` khách hàng · `/api/thong-ke` thống kê ·
-`/api/nhat-ky` nhật ký · `/api/ten-mien` tên miền · `/api/the-mau` thẻ và mẫu · `/api/hoc*` bot học ·
-`/api/kenh-dang` kênh đăng bài · `/api/erp/*` dữ liệu công ty.
+## URL API
+
+URL mới (query: `key`, `search`, `days`, `tag`, `withPhone`, `account`, `name`). Tên cũ vẫn chạy: `http/legacy-paths.mts` đổi URL và tham số query cũ
+sang mới trước khi vào route (không đổi thân yêu cầu cũ).
+
+`/api/login` (cũ `dang-nhap`, thân nhận `password` hoặc `matKhau`) · `/api/logout` · `/api/auto-login` (`tu-noi`) · `/api/status` (`trang-thai`) ·
+`/api/config` (`cau-hinh`) · `/api/inbox` + `/messages /send /note /memory /takeover /tags /resolved /assign` (`hop-thu*`) · `/api/learning` + `/review` (`hoc*`) ·
+`/api/documents` + `/pdf /office /delete` (`tai-lieu*`) · `/api/bot-test` (`thu`) · `/api/staff` (`nhan-vien`, thân `{action: add|remove|reset-password|auto-assign|bot-silent|department}`) ·
+`/api/customers` (`khach-hang`) · `/api/stats` (`thong-ke`) · `/api/journal` (`nhat-ky`) · `/api/custom-domain` (`ten-mien`) · `/api/tags-templates` (`the-mau`) ·
+`/api/zalo/disconnect` (`zalo/ngat`).
+**Giữ nguyên** vì bảng quản lý ngoài repo dùng: `/api/erp/*`, `/api/kenh-dang`, cookie `phien`, header `X-Phien`, và phản hồi đăng nhập `{phien, vai, ten, boPhan}`.
 
 ## Tên mã nguồn cũ → mới
 

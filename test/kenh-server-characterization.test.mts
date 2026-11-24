@@ -137,18 +137,41 @@ test('chủ đọc được các route GET chính và đăng xuất xoá phiên'
     for (const p of ['/api/hop-thu', '/api/khach-hang', '/api/hoc', '/api/nhat-ky', '/api/ten-mien', '/api/erp/toi', '/api/erp/dem', '/api/erp/doi']) {
       assert.equal((await get(p)).status, 200, p);
     }
-    assert.deepEqual(Object.keys(await (await get('/api/trang-thai')).json()).sort().slice(0, 3), ['cauHinh', 'chuaDoc', 'diaChiNhanVien']);
+    assert.deepEqual(Object.keys(await (await get('/api/trang-thai')).json()).sort().slice(0, 3), ['apiError', 'channels', 'config']);
     const stats = await get('/api/thong-ke?ngay=7');
     assert.equal(stats.status, 200);
-    assert.deepEqual(await (await get('/api/ten-mien')).json().then((j) => j.dangChay), false);
+    assert.deepEqual(await (await get('/api/ten-mien')).json().then((j) => j.running), false);
     assert.equal((await get('/api/erp/csv-khong-co')).status, 404);
     // Bí mật bị che trong cấu hình gửi ra giao diện
     const status = await (await get('/api/trang-thai')).json();
-    assert.equal(status.cauHinh.matKhau, undefined);
+    assert.equal(status.config.password, undefined);
+    assert.equal(status.config.staff[0].name, 'A');   // khóa cũ nhanVien/ten trong cau-hinh.json đã được đổi khi nạp
+    assert.equal(status.config.staff[0].passwordHash, undefined);
     // Đăng xuất
     const out = await fetch(base + '/api/dang-xuat', { method: 'POST', headers: { cookie } });
     assert.equal(out.status, 200);
     assert.equal((await get('/api/trang-thai')).status, 401);
+  } finally {
+    await close();
+  }
+}));
+
+test('URL mới và URL cũ (tiếng Việt) cùng chạy; tham số query cũ vẫn được hiểu', withTestDb(async (schema) => {
+  const { base, close } = await startKenhServer(schema);
+  try {
+    const { cookie } = await login(base, OWNER_PASSWORD);
+    const get = async (p: string) => (await fetch(base + p, { headers: { cookie } }));
+    for (const [fresh, legacy] of [['/api/status', '/api/trang-thai'], ['/api/inbox', '/api/hop-thu'], ['/api/customers', '/api/khach-hang'], ['/api/learning', '/api/hoc'], ['/api/journal', '/api/nhat-ky'], ['/api/custom-domain', '/api/ten-mien']]) {
+      assert.deepEqual(await (await get(fresh)).json(), await (await get(legacy)).json(), fresh);
+    }
+    assert.equal((await get('/api/stats?days=7')).status, 200);
+    assert.equal((await get('/api/inbox/messages?key=zalo:khong-co')).status, 403);
+    assert.equal((await get('/api/inbox/messages?khoa=zalo:khong-co')).status, 403);   // tham số cũ
+    // Đăng nhập nhân viên bằng khóa mới `password`; khóa cũ `matKhau` vẫn nhận cho bảng quản lý cũ.
+    for (const body of [{ password: STAFF_PASSWORD }, { matKhau: STAFF_PASSWORD }]) {
+      const r = await fetch(base + '/api/login', { method: 'POST', body: JSON.stringify(body) });
+      assert.equal(r.status, 200);
+    }
   } finally {
     await close();
   }

@@ -183,7 +183,7 @@ Write-Host ""
 Write-Host "================ KÊNH CHAT ĐÃ CHẠY TRÊN MÁY NÀY ================"
 Write-Host "Trang quản trị : http://localhost:$Cong   (chỉ mở được trên máy này)"
 if ($Moi) { Write-Host "Mật khẩu       : $Mk   <- lưu lại, chỉ hiện một lần" }
-else { Write-Host "Mật khẩu       : giữ như cũ (trường matKhau trong $Data\cau-hinh.json)" }
+else { Write-Host "Mật khẩu       : giữ như cũ (trường password trong $Data\cau-hinh.json)" }
 Write-Host "Dữ liệu        : $Data — token và tài liệu không rời khỏi máy."
 Write-Host "Bot trả lời khi máy bật. Gỡ: xoá '$Vbs' và thư mục $ThuMuc"
 Write-Host "================================================================="

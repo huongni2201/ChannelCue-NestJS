@@ -21,16 +21,16 @@ export class Telegram implements Channel {
   }
 
   async _sendAll(token, contactId, fullText, reply) {
-    const { chu: text, anh: images } = extractImages(fullText);
-    const goi = async (command, body) => {
+    const { text, images } = extractImages(fullText);
+    const callTelegram = async (command, body) => {
       const r = await fetch(`https://api.telegram.org/bot${token}/${command}`, {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ chat_id: contactId, reply_to_message_id: reply, ...body }),
       });
       const j = await r.json().catch(() => ({}));
       if (!j.ok) throw new Error("Telegram: " + (j.description || r.status));
     };
-    if (text) await goi("sendMessage", { text: text });
-    for (const photo of images) await goi("sendPhoto", { photo });
+    if (text) await callTelegram("sendMessage", { text });
+    for (const photo of images) await callTelegram("sendPhoto", { photo });
   }
 
   async start() {
@@ -54,25 +54,25 @@ export class Telegram implements Channel {
           if (!messageText && !m.photo?.length) continue;
           const isGroup = m.chat.type !== "private";
           const name = [m.from?.first_name, m.from?.last_name].filter(Boolean).join(" ");
-          const ch = this.getConfig().telegram || {};
-          const isMentioned = !isGroup || (ch.traLoiNhom && (messageText.includes("@") || (ch.tenGoi && messageText.toLowerCase().includes(ch.tenGoi.toLowerCase()))));
+          const telegramConfig = this.getConfig().telegram || {};
+          const isMentioned = !isGroup || (telegramConfig.replyInGroups && (messageText.includes("@") || (telegramConfig.mentionName && messageText.toLowerCase().includes(telegramConfig.mentionName.toLowerCase()))));
           if (!isMentioned) {
-            await this.inbox.recordMessage("telegram", m.chat.id, { vai: "khach", chu: `${name}: ${m.photo ? "[ảnh] " : ""}${messageText}`, ten: m.chat.title, loai: "nhom" });
+            await this.inbox.recordMessage("telegram", m.chat.id, { role: "khach", text: `${name}: ${m.photo ? "[ảnh] " : ""}${messageText}`, name: m.chat.title, kind: "nhom" });
             continue;
           }
           const images = [];
           if (m.photo?.length) {
-            const co = [...m.photo].reverse().find((p) => Math.max(p.width, p.height) <= 1280) || m.photo[0];
-            const f = await fetch(`https://api.telegram.org/bot${token}/getFile?file_id=${co.file_id}`).then((r) => r.json()).catch(() => ({}));
+            const photoSize = [...m.photo].reverse().find((p) => Math.max(p.width, p.height) <= 1280) || m.photo[0];
+            const f = await fetch(`https://api.telegram.org/bot${token}/getFile?file_id=${photoSize.file_id}`).then((r) => r.json()).catch(() => ({}));
             // Link tệp Telegram chứa token bot → luôn tải về đây, không bao giờ gửi link đi.
-            const d = f.ok && await imageDataUri(`https://api.telegram.org/file/bot${token}/${f.result.file_path}`);
-            if (d) images.push(d);
+            const dataUri = f.ok && await imageDataUri(`https://api.telegram.org/file/bot${token}/${f.result.file_path}`);
+            if (dataUri) images.push(dataUri);
           }
-          const ra = await this.replyEngine.reply("telegram", m.chat.id, messageText, {
-            maTin: `tg:${m.chat.id}:${m.message_id}`, tenNguoi: isGroup ? name : null,
-            tenCuoc: isGroup ? m.chat.title : name, loai: isGroup ? "nhom" : "rieng", maNguoi: isGroup ? m.from?.id : null, anh: images });
-          if (ra) await this._sendAll(token, m.chat.id, ra, isGroup ? m.message_id : undefined)
-            .catch((x) => reportSendFailure(this.inbox, this.reportError, "telegram", m.chat.id, x.message));
+          const answer = await this.replyEngine.reply("telegram", m.chat.id, messageText, {
+            messageId: `tg:${m.chat.id}:${m.message_id}`, senderName: isGroup ? name : null,
+            conversationName: isGroup ? m.chat.title : name, kind: isGroup ? "nhom" : "rieng", senderId: isGroup ? m.from?.id : null, images });
+          if (answer) await this._sendAll(token, m.chat.id, answer, isGroup ? m.message_id : undefined)
+            .catch((err) => reportSendFailure(this.inbox, this.reportError, "telegram", m.chat.id, err.message));
         }
       } catch {
         this.status = "mất mạng, thử lại";

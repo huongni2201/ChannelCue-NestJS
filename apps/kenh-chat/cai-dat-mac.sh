@@ -124,7 +124,7 @@ echo "Trang quản trị : http://localhost:$CONG   (chỉ mở được trên m
 if [ "$MOI" = 1 ]; then
   echo "Mật khẩu       : $MK   ← lưu lại, chỉ hiện một lần"
 else
-  echo "Mật khẩu       : giữ như cũ (trường matKhau trong $THU_MUC/data/cau-hinh.json)"
+  echo "Mật khẩu       : giữ như cũ (trường password trong $THU_MUC/data/cau-hinh.json)"
 fi
 echo "Dữ liệu        : $THU_MUC/data — token và tài liệu không rời khỏi máy."
 echo "Bot trả lời khi máy bật."

@@ -4,29 +4,30 @@ import type { AppServices } from "../../bootstrap.mjs";
 
 export function registerStatusRoutes(router: Router, svc: Pick<AppServices, "PORT" | "config" | "journal" | "knowledgeBase" | "inbox" | "replyEngine" | "ZALO_ACCOUNT_IDS" | "zaloAccounts" | "zaloPersonal" | "zaloOA" | "facebookPage" | "telegram" | "staffUrls" | "listPostChannels" | "tunnel" | "domainSetup">) {
   const { PORT, config, journal, knowledgeBase, inbox, replyEngine, ZALO_ACCOUNT_IDS, zaloAccounts, zaloPersonal, zaloOA, facebookPage, telegram, staffUrls, listPostChannels, tunnel, domainSetup } = svc;
-  router.add("*", "/api/trang-thai", "any-session", async (ctx) => {
+  router.add("*", "/api/status", "any-session", async (ctx) => {
     const session = ctx.session!;
     const staffId = session.vai === "nv" ? session.id : null;
-if (staffId) {
-return ctx.json(200, { toi: session, chuaDoc: await inbox.totalUnread(staffId), nhanVien: (config.get().nhanVien || []).map(({ id, ten: name }) => ({ id, ten: name })), the: config.get().the, mau: config.get().mau,
-kenh: { zalo: zaloPersonal.status, zalo2: zaloAccounts.zalo2.status, zalo3: zaloAccounts.zalo3.status, zaloOA: zaloOA.status, facebook: facebookPage.status, telegram: telegram.status } });
-}
+    const cfg = config.get();
+    const channels = { zalo: zaloPersonal.status, zalo2: zaloAccounts.zalo2.status, zalo3: zaloAccounts.zalo3.status, zaloOA: zaloOA.status, facebook: facebookPage.status, telegram: telegram.status };
+    if (staffId) {
+      return ctx.json(200, { viewer: session, unreadTotal: await inbox.totalUnread(staffId), staff: (cfg.staff || []).map(({ id, name }) => ({ id, name })), tags: cfg.tags, templates: cfg.templates, channels });
+    }
     return ctx.json(200, {
-      cauHinh: publicConfig(config.get()),
-      kenh: { zalo: zaloPersonal.status, zalo2: zaloAccounts.zalo2.status, zalo3: zaloAccounts.zalo3.status, zaloOA: zaloOA.status, facebook: facebookPage.status, telegram: telegram.status },
+      config: publicConfig(cfg),
+      channels,
       kenhDang: listPostChannels(),
-      loiOA: zaloOA.loi || "", loiGoi: replyEngine.loiGoi || "",
-      qr: zaloPersonal.qr, qrTk: Object.fromEntries(ZALO_ACCOUNT_IDS.map((k) => [k, zaloAccounts[k].qr])), taiLieu: await knowledgeBase.list(), chuaDoc: await inbox.totalUnread(),
-      webhook: { goc: tunnel.origin, loi: tunnel.error || "", facebook: "/webhook/facebook", zaloOA: "/webhook/zalo-oa", woocommerce: "/webhook/woocommerce" },
-      tenMien: { dangChay: domainSetup.job.dangChay, ten: config.get().tenMien || "", tuDat: domainSetup.canAutoInstall(), cong: PORT },
-      toi: session, diaChiNhanVien: staffUrls(),
+      oaError: zaloOA.error || "", apiError: replyEngine.apiError || "",
+      qr: zaloPersonal.qr, qrByAccount: Object.fromEntries(ZALO_ACCOUNT_IDS.map((k) => [k, zaloAccounts[k].qr])), documents: await knowledgeBase.list(), unreadTotal: await inbox.totalUnread(),
+      webhook: { origin: tunnel.origin, error: tunnel.error || "", facebook: "/webhook/facebook", zaloOA: "/webhook/zalo-oa", woocommerce: "/webhook/woocommerce" },
+      customDomain: { running: domainSetup.job.running, name: cfg.customDomain || "", canAutoInstall: domainSetup.canAutoInstall(), port: PORT },
+      viewer: session, staffUrls: staffUrls(),
     });
   });
-  router.add("*", "/api/nhat-ky", "owner-only", async (ctx) => {
-return ctx.json(200, await journal.recent(100));
+  router.add("*", "/api/journal", "owner-only", async (ctx) => {
+  return ctx.json(200, await journal.recent(100));
   });
-  router.add("*", "/api/thong-ke", "owner-only", async (ctx) => {
+  router.add("*", "/api/stats", "owner-only", async (ctx) => {
     const { url } = ctx;
-return ctx.json(200, await inbox.getStats(Math.min(90, Math.max(1, Number(url.searchParams.get("ngay")) || 7))));
+  return ctx.json(200, await inbox.getStats(Math.min(90, Math.max(1, Number(url.searchParams.get("days")) || 7))));
   });
 }

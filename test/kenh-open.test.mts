@@ -8,9 +8,9 @@ test('openDatabase dùng schema hiện hành, không tự tạo schema khác', w
   await voiSchema(schema, async () => {
     const db = await openDatabase();
     try {
-      await db.exec("INSERT INTO tai_lieu(ten, chu, luc) VALUES ('a.txt', 'xin chào', 1)");
-      await insertChunks(db, [{ ten: 'a.txt', chu: 'xin chào', normalized: 'xin chao' }]);
-      assert.equal((await db.get('SELECT count(*) AS n FROM doan')).n, 1);
+      await db.exec("INSERT INTO documents(name, content, saved_at) VALUES ('a.txt', 'xin chào', 1)");
+      await insertChunks(db, [{ document_name: 'a.txt', content: 'xin chào', normalized: 'xin chao' }]);
+      assert.equal((await db.get('SELECT count(*) AS n FROM document_chunks')).n, 1);
       assert.equal((await db.get("SELECT to_regnamespace('kenh_chat') AS n")).n, null);
     } finally { await db.close(); }
   });

@@ -6,7 +6,7 @@ const { ZaloPersonal } = await import('../apps/kenh-chat/dist/channels/zalo-pers
 test('Zalo cá nhân mất kết nối thì sau 30 giây tự gọi start() để nối lại, không văng lỗi', async () => {
   const errors: string[] = [];
   const channel = new ZaloPersonal({
-    id: 'zalo', fileDangNhap: '/nonexistent/zalo-phien.json', replyEngine: {}, inbox: {}, getConfig: () => ({}),
+    id: 'zalo', sessionFile: '/nonexistent/zalo-phien.json', replyEngine: {}, inbox: {}, getConfig: () => ({}),
     reportError: (_kenh: string, message: string) => errors.push(message),
   });
   const handlers: Record<string, () => void> = {};

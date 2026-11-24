@@ -6,27 +6,27 @@ export class WebChat implements Channel {
 
   constructor({ replyEngine, inbox, reportError }) {
     Object.assign(this, { replyEngine, inbox, reportError });
-    this.mailboxes = new Map();   // ma khách → [{ id, chu, anh, luc }]
+    this.mailboxes = new Map();   // mã khách → [{ id, chu, anh, luc }] (hình dạng widget đọc qua /web/poll)
     this.lastMessageId = Date.now();
     this.status = "sẵn sàng";
   }
 
   async send(contactId, fullText) {
-    const { chu: text, anh: images } = extractImages(fullText);
-    const list = this.mailboxes.get(contactId) || [];
-    list.push({ id: ++this.lastMessageId, chu: text, anh: images, luc: Date.now() });
-    this.mailboxes.set(contactId, list.slice(-50));
+    const { text, images } = extractImages(fullText);
+    const mailbox = this.mailboxes.get(contactId) || [];
+    mailbox.push({ id: ++this.lastMessageId, chu: text, anh: images, luc: Date.now() });
+    this.mailboxes.set(contactId, mailbox.slice(-50));
   }
 
   pollMessages(contactId, after) {
-    const han = Date.now() - 2 * 3600e3;
-    for (const [k, list] of this.mailboxes) if (!list.length || list[list.length - 1].luc < han) this.mailboxes.delete(k);
+    const cutoff = Date.now() - 2 * 3600e3;
+    for (const [k, mailbox] of this.mailboxes) if (!mailbox.length || mailbox[mailbox.length - 1].luc < cutoff) this.mailboxes.delete(k);
     return (this.mailboxes.get(contactId) || []).filter((t) => t.id > after);
   }
 
   async receive(contactId, text, name) {
-    const ra = await this.replyEngine.reply("web", contactId, text, {
-      maTin: `web:${contactId}:${Date.now()}`, tenCuoc: name || `Khách web ${contactId.slice(0, 4)}`, loai: "rieng" });
-    if (ra) await this.send(contactId, ra);
+    const answer = await this.replyEngine.reply("web", contactId, text, {
+      messageId: `web:${contactId}:${Date.now()}`, conversationName: name || `Khách web ${contactId.slice(0, 4)}`, kind: "rieng" });
+    if (answer) await this.send(contactId, answer);
   }
 }

@@ -10,7 +10,7 @@ if [ -z "$TEN_MIEN" ] && [ -f "$DV" ]; then
   TEN_MIEN=$(grep -o 'WEBHOOK_GOC=https://[^ ]*' "$DV" 2>/dev/null | cut -d/ -f3 || true)
 fi
 if [ -z "$TEN_MIEN" ] && [ -f /opt/kenh-chat/data/cau-hinh.json ]; then
-  TEN_MIEN=$(grep -o '"tenMien": *"[^"]*"' /opt/kenh-chat/data/cau-hinh.json | cut -d'"' -f4 || true)
+  TEN_MIEN=$(grep -oE '"(customDomain|tenMien)": *"[^"]*"' /opt/kenh-chat/data/cau-hinh.json | cut -d'"' -f4 || true)
 fi
 [ "$TEN_MIEN" = bo ] && TEN_MIEN=""
 TEN_MIEN=$(printf '%s' "$TEN_MIEN" | tr 'A-Z' 'a-z' | sed -E -e 's#^https?://##' -e 's#/.*$##')
@@ -135,9 +135,9 @@ chmod 600 /etc/systemd/system/kenh-chat.service
 # Tên miền nằm trong cấu hình (trang quản trị đọc/sửa được); có tên miền thì server tự chỉ nghe
 # 127.0.0.1 — từ ngoài vào phải đi qua HTTPS của tên miền.
 if [ -f "$THU_MUC/data/cau-hinh.json" ]; then
-  "$NODE" -e 'const fs=require("fs"),f=process.argv[1],c=JSON.parse(fs.readFileSync(f,"utf8"));c.tenMien=process.argv[2];fs.writeFileSync(f,JSON.stringify(c,null,2),{mode:0o600})' "$THU_MUC/data/cau-hinh.json" "$TEN_MIEN"
+  "$NODE" -e 'const fs=require("fs"),f=process.argv[1],c=JSON.parse(fs.readFileSync(f,"utf8"));c.customDomain=process.argv[2];delete c.tenMien;fs.writeFileSync(f,JSON.stringify(c,null,2),{mode:0o600})' "$THU_MUC/data/cau-hinh.json" "$TEN_MIEN"
 else
-  mkdir -p "$THU_MUC/data" && printf '{"tenMien":"%s"}\n' "$TEN_MIEN" > "$THU_MUC/data/cau-hinh.json" && chmod 600 "$THU_MUC/data/cau-hinh.json"
+  mkdir -p "$THU_MUC/data" && printf '{"customDomain":"%s"}\n' "$TEN_MIEN" > "$THU_MUC/data/cau-hinh.json" && chmod 600 "$THU_MUC/data/cau-hinh.json"
 fi
 systemctl daemon-reload
 systemctl enable kenh-chat >/dev/null 2>&1
@@ -145,7 +145,7 @@ MOC=$(date '+%Y-%m-%d %H:%M:%S')   # chỉ đọc địa chỉ của lần chạ
 systemctl restart kenh-chat
 # Mật khẩu chỉ cần ở lần chạy đầu (server ghi vào data/cau-hinh.json); bỏ khỏi service.
 if [ "$MOI" = 1 ]; then
-  for _ in $(seq 1 20); do grep -q '"matKhau"' "$THU_MUC/data/cau-hinh.json" 2>/dev/null && break; sleep 1; done
+  for _ in $(seq 1 20); do grep -qE '"(password|matKhau)"' "$THU_MUC/data/cau-hinh.json" 2>/dev/null && break; sleep 1; done
   sed -i '/MAT_KHAU=/d' /etc/systemd/system/kenh-chat.service
   systemctl daemon-reload
 fi
@@ -193,7 +193,7 @@ fi
 if [ "$MOI" = 1 ]; then
   echo "Mật khẩu       : $MK   ← lưu lại, chỉ hiện một lần"
 else
-  echo "Mật khẩu       : giữ như cũ (xem trường matKhau trong $THU_MUC/data/cau-hinh.json)"
+  echo "Mật khẩu       : giữ như cũ (xem trường password trong $THU_MUC/data/cau-hinh.json)"
 fi
 echo "Vào trang quản trị → Kết nối kênh: quét QR Zalo, dán token Telegram/Fanpage/Zalo OA."
 [ -z "$TEN_MIEN" ] && [ -n "$HTTPS" ] && echo "Lưu ý: địa chỉ trycloudflare đổi khi VPS khởi động lại — dùng tên miền riêng để cố định: trang quản trị → Kết nối kênh → tích \"Dùng tên miền riêng\"."
