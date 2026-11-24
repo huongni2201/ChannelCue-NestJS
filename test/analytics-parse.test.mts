@@ -82,3 +82,10 @@ test('assertComplete: đủ 7 CSV thì qua; thiếu hoặc đổi tên thì ném
   assert.throws(() => assertComplete(renamed), (e: Error & { retryable?: boolean }) => /TikTok không trả đủ file.*FollowerHistory\.csv/.test(e.message) && e.retryable === false);
   assert.throws(() => assertComplete([]), /thiếu 7 file/);
 });
+
+test('parseDateCell: đồng hồ máy chậm hơn ngày của TikTok 1–2 ngày vẫn ra đúng năm', () => {
+  assert.equal(parseDateCell('November 25', new Date(2026, 10, 24, 23, 0)), '2026-11-25');
+  assert.equal(parseDateCell('26 tháng Mười Một', new Date(2026, 10, 24)), '2026-11-26');
+  assert.equal(parseDateCell('January 1', new Date(2026, 11, 31, 23, 0)), '2027-01-01');
+  assert.equal(parseDateCell('November 28', new Date(2026, 10, 24)), '2025-11-28', 'xa hơn 2 ngày thì vẫn là năm trước');
+});

@@ -57,3 +57,19 @@ test('runSync thành công trả số dòng và số file', withTestDb(async () 
   const t = await requestSync('acc1', 'schedule', lookup);
   assert.deepEqual(await runSync(t, deps), { ok: true, result: { rows: 12, files: 7 } });
 }));
+
+test('runSync chỉ ghi lỗi vào an_import khi lỗi đã là kết quả cuối (hết lượt hoặc không retry)', withTestDb(async () => {
+  const boom = { getAccount: lookup, syncTikTok: async () => { throw new Error('mạng chập chờn'); } };
+  const final = { getAccount: lookup, syncTikTok: async () => { throw new NotLoggedInError(); } };
+  const lastImport = async () => (await getSummary('tiktok', 'acc1', 0)).lastImport;
+
+  await assert.rejects(runSync({ accountId: 'acc1', attempts: 1, maxAttempts: 2 }, boom), /mạng chập chờn/);
+  assert.equal(await lastImport(), null, 'lần thử đầu còn retry thì chưa báo lỗi');
+
+  await assert.rejects(runSync({ accountId: 'acc1', attempts: 1, maxAttempts: 2 }, final), /Chưa đăng nhập/);
+  assert.equal((await lastImport())?.ok, false, 'lỗi không retry thì báo ngay');
+
+  await query(`DELETE FROM an_import`);
+  await assert.rejects(runSync({ accountId: 'acc1', attempts: 2, maxAttempts: 2 }, boom), /mạng chập chờn/);
+  assert.equal((await lastImport())?.ok, false, 'hết lượt thì báo');
+}));

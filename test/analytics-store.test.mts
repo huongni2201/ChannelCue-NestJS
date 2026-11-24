@@ -79,3 +79,22 @@ test('recordFailure ghi lỗi vào lastImport và không đổi updatedAt', with
   assert.equal(s.lastImport?.error, 'Chưa đăng nhập TikTok');
   assert.equal(s.updatedAt, null);
 }));
+
+test('getSummary chỉ trả các bài của lần chụp mới nhất, không lẫn số cũ đã đóng băng', withTestDb(async () => {
+  const first = bundle();
+  await saveBundle('tiktok', 'acc1', first, { fileName: 'a' });
+  const later = bundle();
+  later.posts = later.posts.slice(0, 3).map((p) => ({ ...p, takenOn: '2026-12-01', views: p.views + 1 }));
+  await saveBundle('tiktok', 'acc1', later, { fileName: 'b' });
+  const s = await getSummary('tiktok', 'acc1', 0);
+  assert.equal(s.posts.length, 3);
+  assert.equal(s.posts[0].views, 329);
+}));
+
+test('lastImport lấy lần mới nhất, updatedAt lấy lần ok mới nhất', withTestDb(async () => {
+  await saveBundle('tiktok', 'acc1', bundle(), { fileName: 'a' });
+  await recordFailure('tiktok', 'acc1', 'lỗi sau');
+  const s = await getSummary('tiktok', 'acc1', 0);
+  assert.equal(s.lastImport?.ok, false);
+  assert.ok(s.updatedAt);
+}));

@@ -40,7 +40,7 @@ const isoOf = (y: number, m: number, d: number) => `${y}-${pad(m)}-${pad(d)}`;
 /** Ngày theo giờ máy (không qua UTC, để 0h không bị lệch ngày). */
 const isoOfDate = (d: Date) => isoOf(d.getFullYear(), d.getMonth() + 1, d.getDate());
 
-/** "November 25" / "25 tháng Mười Một" → "2026-11-25". Năm suy theo ngày xuất: ngày đứng sau ngày xuất thì là năm trước. */
+/** "November 25" / "25 tháng Mười Một" → "2026-11-25". Năm suy theo ngày xuất: ngày đứng sau ngày xuất hơn 2 ngày thì là năm trước. */
 export function parseDateCell(cell: string, exportedOn: Date): string {
   const text = String(cell ?? "").trim();
   let month = 0;
@@ -56,10 +56,11 @@ export function parseDateCell(cell: string, exportedOn: Date): string {
     month = EN_MONTHS.findIndex((m) => m === name || (name.length === 3 && m.startsWith(name))) + 1;
   }
   if (!month || day < 1 || day > 31) throw new Error(`Không đọc được ngày: ${text}`);
+  // Chọn năm gần nhất không đi quá ngày xuất quá 2 ngày (đồng hồ máy có thể chậm hơn ngày của TikTok, hoặc một lần chạy vắt qua nửa đêm).
   const y = exportedOn.getFullYear();
-  const em = exportedOn.getMonth() + 1;
-  const ed = exportedOn.getDate();
-  return isoOf(month > em || (month === em && day > ed) ? y - 1 : y, month, day);
+  const limit = new Date(y, exportedOn.getMonth(), exportedOn.getDate() + 2).getTime();
+  const year = [y + 1, y, y - 1].find((yy) => new Date(yy, month - 1, day).getTime() <= limit) ?? y - 1;
+  return isoOf(year, month, day);
 }
 
 /** `undefined`, `--`, rỗng → null (không phải 0). Chữ khác ngoài số → lỗi. */

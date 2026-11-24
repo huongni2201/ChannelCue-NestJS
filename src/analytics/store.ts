@@ -62,7 +62,7 @@ export async function recordFailure(platform: string, account: string, error: st
   await query(`INSERT INTO an_import(platform, account, rows, ok, error) VALUES($1, $2, 0, false, $3)`, [platform, account, error]);
 }
 
-/** `days` = số ngày gần nhất tính từ ngày có dữ liệu mới nhất (không phải từ hôm nay); 0 = tất cả. */
+/** `days` = số ngày gần nhất tính từ ngày có dữ liệu mới nhất (không phải từ hôm nay); 0 = tất cả. `posts` chỉ gồm các bài của lần chụp mới nhất. */
 export async function getSummary(platform: string, account: string, days: number): Promise<Summary> {
   const who = [platform, account];
   const span = Math.max(0, Math.trunc(Number(days) || 0));
@@ -81,7 +81,10 @@ export async function getSummary(platform: string, account: string, days: number
   const posts = (await query(
     `SELECT * FROM (
        SELECT DISTINCT ON (post_id) post_id, title, url, ${DAY("posted_on")} AS posted_on, views, likes, comments, shares
-       FROM an_post_snapshot WHERE platform = $1 AND account = $2 ORDER BY post_id, taken_on DESC) latest
+       FROM an_post_snapshot
+       WHERE platform = $1 AND account = $2
+         AND taken_on = (SELECT max(taken_on) FROM an_post_snapshot WHERE platform = $1 AND account = $2)
+       ORDER BY post_id, taken_on DESC) latest
      ORDER BY views DESC, post_id`, who)).rows.map((r) => ({
     id: r.post_id, title: r.title, url: r.url, postedOn: r.posted_on,
     views: Number(r.views), likes: Number(r.likes), comments: Number(r.comments), shares: Number(r.shares),
@@ -94,10 +97,10 @@ export async function getSummary(platform: string, account: string, days: number
      ORDER BY key`, [...who, kind])).rows.map((r) => ({ key: r.key, value: Number(r.value) }));
   const activity = (await latestOf("active_hour")).map((r) => ({ day: r.key.slice(0, 10), hour: Number(r.key.slice(11)), value: r.value }));
 
-  const imports = await query<{ ok: boolean; error: string | null; at: Date }>(
-    `SELECT ok, error, imported_at AS at FROM an_import WHERE platform = $1 AND account = $2 ORDER BY imported_at DESC, id DESC`, who);
-  const last = imports.rows[0];
-  const lastOk = imports.rows.find((r) => r.ok);
+  const importQuery = (onlyOk: boolean) => query<{ ok: boolean; error: string | null; at: Date }>(
+    `SELECT ok, error, imported_at AS at FROM an_import WHERE platform = $1 AND account = $2 ${onlyOk ? "AND ok" : ""} ORDER BY imported_at DESC, id DESC LIMIT 1`, who);
+  const last = (await importQuery(false)).rows[0];
+  const lastOk = last?.ok ? last : (await importQuery(true)).rows[0];
 
   return {
     updatedAt: lastOk ? lastOk.at.toISOString() : null,

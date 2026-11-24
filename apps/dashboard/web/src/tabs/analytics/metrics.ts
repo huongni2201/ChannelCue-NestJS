@@ -7,10 +7,21 @@ export function sum(days: Day[], metric: string): number {
   return days.reduce((total, d) => total + (typeof d[metric] === "number" ? (d[metric] as number) : 0), 0);
 }
 
-/** `size` ngày cuối so với `size` ngày liền trước. `pct` làm tròn %, null khi kỳ trước bằng 0. */
+const DAY_MS = 86_400_000;
+const dayNo = (iso: unknown) => Math.floor(Date.parse(`${String(iso)}T00:00:00Z`) / DAY_MS);
+
+/** Các dòng nằm trong `size` ngày lịch cuối (tính từ ngày mới nhất có dữ liệu), kể cả khi dữ liệu có khoảng trống. */
+export function lastDays<T extends { day?: unknown }>(days: T[], size: number): T[] {
+  if (!days.length) return [];
+  const latest = Math.max(...days.map((d) => dayNo(d.day)));
+  return days.filter((d) => dayNo(d.day) > latest - size);
+}
+
+/** `size` ngày lịch cuối so với `size` ngày lịch liền trước. `pct` làm tròn %, null khi kỳ trước bằng 0. */
 export function periodChange(days: Day[], metric: string, size: number): { current: number; previous: number; pct: number | null } {
-  const current = sum(days.slice(-size), metric);
-  const previous = sum(days.slice(-2 * size, -size), metric);
+  const latest = days.length ? Math.max(...days.map((d) => dayNo(d.day))) : 0;
+  const current = sum(days.filter((d) => dayNo(d.day) > latest - size), metric);
+  const previous = sum(days.filter((d) => dayNo(d.day) <= latest - size && dayNo(d.day) > latest - 2 * size), metric);
   return { current, previous, pct: previous === 0 ? null : Math.round(((current - previous) / previous) * 100) };
 }
 

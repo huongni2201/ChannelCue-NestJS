@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 // File thuần của giao diện, Node chạy thẳng .ts (không import gì khác).
-const { sum, periodChange, engagementRate, niceMax, heatmapGrid } = await import('../apps/dashboard/web/src/tabs/analytics/metrics.ts');
+const { sum, periodChange, lastDays, engagementRate, niceMax, heatmapGrid } = await import('../apps/dashboard/web/src/tabs/analytics/metrics.ts');
 
 const days = [
   { day: '2026-11-01', views: 10, likes: 1 },
@@ -25,7 +25,7 @@ test('periodChange so size ngày cuối với size ngày liền trước', () =>
 test('periodChange: kỳ trước bằng 0 thì pct là null', () => {
   assert.deepEqual(periodChange(days.slice(2), 'views', 1), { current: 50, previous: 30, pct: 67 });
   assert.deepEqual(periodChange(days, 'followers', 2), { current: 0, previous: 0, pct: null });
-  assert.equal(periodChange([{ day: 'a', views: 0 }, { day: 'b', views: 5 }], 'views', 1).pct, null);
+  assert.equal(periodChange([{ day: '2026-11-01', views: 0 }, { day: '2026-11-02', views: 5 }], 'views', 1).pct, null);
 });
 
 test('engagementRate = (tim + bình luận + chia sẻ) / view, 0 khi chưa có view', () => {
@@ -56,4 +56,16 @@ test('heatmapGrid: hàng = ngày cũ → mới, 24 cột, giờ thiếu là 0', 
   assert.equal(g.cells[1][0], 0);
   assert.equal(g.max, 7);
   assert.deepEqual(heatmapGrid([]), { days: [], cells: [], max: 0 });
+});
+
+test('periodChange tính theo ngày lịch, không theo số dòng, khi dữ liệu có khoảng trống', () => {
+  const gap = [{ day: '2026-11-01', views: 10 }, { day: '2026-11-10', views: 50 }];
+  assert.deepEqual(periodChange(gap, 'views', 2), { current: 50, previous: 0, pct: null });
+});
+
+test('lastDays lấy các dòng trong size ngày lịch cuối cùng', () => {
+  const rows = [{ day: '2026-11-01' }, { day: '2026-11-05' }, { day: '2026-11-09' }, { day: '2026-11-10' }];
+  assert.deepEqual(lastDays(rows, 2).map((d) => d.day), ['2026-11-09', '2026-11-10']);
+  assert.deepEqual(lastDays(rows, 7).map((d) => d.day), ['2026-11-05', '2026-11-09', '2026-11-10']);
+  assert.deepEqual(lastDays([], 7), []);
 });

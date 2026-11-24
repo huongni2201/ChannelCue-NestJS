@@ -1,4 +1,5 @@
 import fs from "node:fs/promises";
+import path from "node:path";
 import { openSession, jitter } from "../social/browser.js";
 import { readZip } from "./zip.js";
 import { assertComplete, parseTikTokFiles } from "./tiktok-parse.js";
@@ -18,6 +19,14 @@ const SELECTORS = {
 export class NotLoggedInError extends Error {
   retryable = false;
   constructor() { super("Chưa đăng nhập TikTok — đăng nhập lại ở mục Tài khoản"); }
+}
+
+const SHOT_NAME = "tiktok-analytics-loi";
+
+/** Ảnh lỗi chứa trang số liệu riêng tư: chỉ giữ `keep` ảnh mới nhất (tên bắt đầu bằng mốc thời gian nên sắp theo tên là theo thời gian). */
+export async function pruneShots(dir: string, keep = 3): Promise<void> {
+  const names = (await fs.readdir(dir).catch(() => [] as string[])).filter((n) => n.endsWith(`-${SHOT_NAME}.png`)).sort((a, b) => Number.parseInt(a) - Number.parseInt(b));
+  for (const name of names.slice(0, Math.max(0, names.length - keep))) await fs.rm(path.join(dir, name), { force: true }).catch(() => {});
 }
 
 type DownloadLike = { path(): Promise<string | null>; delete(): Promise<void> };
@@ -64,7 +73,10 @@ export async function syncTikTok(
         zipNames.push(download.suggestedFilename());
         files.push(...(await withDownload(download, (buf) => readZip(buf))));
       } catch (err) {
-        if (!(err instanceof NotLoggedInError)) await session.shot("tiktok-analytics-loi").catch(() => {});
+        if (!(err instanceof NotLoggedInError)) {
+          const shot = await session.shot(SHOT_NAME).catch(() => "");
+          if (shot) await pruneShots(path.dirname(shot));
+        }
         throw err;
       }
     }

@@ -29,15 +29,17 @@ export function dueAccounts(accounts: { id: string }[], lastOkAt: Record<string,
 
 type Deps = { getAccount: (id: string) => any; syncTikTok: typeof syncTikTok };
 
-/** Chạy một việc đồng bộ. Lỗi thì ghi vào `an_import` rồi ném lại (giữ nguyên `retryable` của lỗi gốc). */
-export async function runSync(task: Pick<Task, "accountId">, deps: Deps = { getAccount, syncTikTok }) {
+/** Chạy một việc đồng bộ. Lỗi cuối cùng thì ghi vào `an_import`; luôn ném lại (giữ nguyên `retryable` của lỗi gốc). */
+export async function runSync(task: Pick<Task, "accountId"> & Partial<Pick<Task, "attempts" | "maxAttempts">>, deps: Deps = { getAccount, syncTikTok }) {
   const accountId = String(task.accountId || "");
   try {
     const account = deps.getAccount(accountId);
     if (!account) throw Object.assign(new Error("Không tìm thấy tài khoản"), { retryable: false });
     return { ok: true, result: await deps.syncTikTok(account) };
   } catch (err) {
-    await recordFailure("tiktok", accountId, (err as Error).message).catch(() => {});
+    // Chỉ báo lỗi khi đã là kết quả cuối; lần thử đầu còn retry thì chưa làm người dùng hoang mang.
+    const final = (err as { retryable?: boolean }).retryable === false || (task.attempts ?? 1) >= (task.maxAttempts ?? 1);
+    if (final) await recordFailure("tiktok", accountId, (err as Error).message).catch(() => {});
     throw err;
   }
 }

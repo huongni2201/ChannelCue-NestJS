@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useApp } from "@/app-context";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -8,7 +8,7 @@ import { toast } from "@/components/ui/toast";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { Heatmap, HBars, LineChart, StackedBars } from "./charts";
-import { engagementRate, heatmapGrid, periodChange, sum } from "./metrics";
+import { engagementRate, heatmapGrid, lastDays, periodChange, sum } from "./metrics";
 import type { Summary, SyncStatus } from "./types";
 
 const RANGES: [number, string][] = [[7, "7 ngày"], [28, "28 ngày"], [60, "60 ngày"], [0, "Tất cả"]];
@@ -43,10 +43,15 @@ export function TikTokAnalyticsTab() {
   useEffect(() => { if (!accountId && accounts.length) setAccountId(accounts[0].id); }, [accounts, accountId]);
 
   // Lấy gấp đôi khoảng đang xem để so với kỳ trước.
+  // Phản hồi tới trễ của lựa chọn cũ (đổi tài khoản/khoảng ngày nhanh) không được ghi đè lựa chọn hiện tại.
+  const latestRequest = useRef(0);
   const load = useCallback(async () => {
     if (!accountId) return;
-    try { setSummary(await api<Summary>("GET", `/api/analytics/tiktok?account=${encodeURIComponent(accountId)}&days=${range ? range * 2 : 0}`)); setError(""); }
-    catch (e) { setError((e as Error).message); }
+    const mine = ++latestRequest.current;
+    try {
+      const data = await api<Summary>("GET", `/api/analytics/tiktok?account=${encodeURIComponent(accountId)}&days=${range ? range * 2 : 0}`);
+      if (mine === latestRequest.current) { setSummary(data); setError(""); }
+    } catch (e) { if (mine === latestRequest.current) setError((e as Error).message); }
   }, [accountId, range]);
   useEffect(() => { setSummary(null); void load(); }, [load]);
 
@@ -83,7 +88,7 @@ export function TikTokAnalyticsTab() {
 
   const view = useMemo(() => {
     if (!summary) return null;
-    const shown = range ? summary.days.slice(-range) : summary.days;
+    const shown = range ? lastDays(summary.days, range) : summary.days;
     const change = (metric: string) => range ? periodChange(summary.days, metric, range) : null;
     const followers = [...shown].reverse().find((d) => typeof d.followers === "number")?.followers as number | undefined;
     const posts = [...summary.posts].sort((a, b) => (sortValue(a, sort.key) - sortValue(b, sort.key)) * sort.dir);
@@ -97,8 +102,11 @@ export function TikTokAnalyticsTab() {
   const empty = summary && !summary.days.length && !summary.posts.length;
   const syncing = sync !== null;
   const head = (key: SortKey, text: string) => (
-    <Th className="cursor-pointer select-none whitespace-nowrap" onClick={() => setSort((s) => ({ key, dir: s.key === key ? (s.dir === 1 ? -1 : 1) : -1 }))}>
-      {text}{sort.key === key ? (sort.dir === -1 ? " ↓" : " ↑") : ""}
+    <Th className="whitespace-nowrap" aria-sort={sort.key === key ? (sort.dir === -1 ? "descending" : "ascending") : "none"}>
+      <button type="button" className="cursor-pointer uppercase tracking-wide hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+        onClick={() => setSort((s) => ({ key, dir: s.key === key ? (s.dir === 1 ? -1 : 1) : -1 }))}>
+        {text}{sort.key === key ? (sort.dir === -1 ? " ↓" : " ↑") : ""}
+      </button>
     </Th>
   );
 
