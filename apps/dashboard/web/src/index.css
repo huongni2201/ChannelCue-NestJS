@@ -1,0 +1,52 @@
+@import "tailwindcss";
+
+@custom-variant dark (@media (prefers-color-scheme: dark));
+
+/* Bảng màu cobalt của dashboard cũ (public/style.css); tên theo quy ước shadcn. */
+:root {
+  --background: #f2f4f8; --foreground: #161a23;
+  --card: #ffffff; --card-foreground: #161a23;
+  --muted: #eef1f6; --muted-foreground: #687083;
+  --border: #e2e6ee; --input: #cfd5e1; --ring: #2f5bff;
+  --primary: #2f5bff; --primary-foreground: #ffffff; --primary-soft: #edf1ff;
+  --accent: #2448d8; --accent-soft: #edf1ff;
+  --destructive: #d93a3a; --destructive-soft: #fdecec; --destructive-border: #f3b9b9;
+  --warning: #c47f00; --warning-soft: #fdf4e3; --success: #12a150;
+  --fb: #1877f2; --tiktok: #fe2c55; --zalo: #0a68fe; --ig: #d62976;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #0f1218; --foreground: #e6e9f0;
+    --card: #171b24; --card-foreground: #e6e9f0;
+    --muted: #1d222d; --muted-foreground: #98a1b3;
+    --border: #272d3a; --input: #323a4a; --ring: #6f8cff;
+    --primary: #6f8cff; --primary-foreground: #0b1022; --primary-soft: #1c2440;
+    --accent: #8ba2ff; --accent-soft: #1c2440;
+    --destructive: #ff8787; --destructive-soft: #3a1c1c; --destructive-border: #6b2b2b;
+    --warning: #f2c14e; --warning-soft: #33291a; --success: #4cd68a;
+  }
+}
+
+@theme inline {
+  --color-background: var(--background); --color-foreground: var(--foreground);
+  --color-card: var(--card); --color-card-foreground: var(--card-foreground);
+  --color-muted: var(--muted); --color-muted-foreground: var(--muted-foreground);
+  --color-border: var(--border); --color-input: var(--input); --color-ring: var(--ring);
+  --color-primary: var(--primary); --color-primary-foreground: var(--primary-foreground); --color-primary-soft: var(--primary-soft);
+  --color-accent: var(--accent); --color-accent-soft: var(--accent-soft);
+  --color-destructive: var(--destructive); --color-destructive-soft: var(--destructive-soft); --color-destructive-border: var(--destructive-border);
+  --color-warning: var(--warning); --color-warning-soft: var(--warning-soft); --color-success: var(--success);
+  --color-fb: var(--fb); --color-tiktok: var(--tiktok); --color-zalo: var(--zalo); --color-ig: var(--ig);
+  --font-sans: "Be Vietnam Pro", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+@layer base {
+  * { @apply border-border; }
+  html, body, #root { height: 100%; }
+  body { @apply bg-background text-foreground font-sans text-sm leading-relaxed; }
+  button { cursor: pointer; }
+  [hidden] { display: none !important; }
+  :focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+  code { @apply rounded bg-muted px-1.5 py-0.5 font-mono text-[12.5px] break-all; }
+}

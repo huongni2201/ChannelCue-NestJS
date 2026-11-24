@@ -7,6 +7,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.json && tsc -p tsconfig.browser.json && npm --prefix apps/kenh-chat run build && npm --prefix apps/dung-video run build",
     "typecheck": "tsc -p tsconfig.check.json && tsc -p apps/kenh-chat/tsconfig.widget.json --noEmit && tsc -p apps/dung-video/tsconfig.server.json --noEmit",
+    "build:dashboard": "npm --prefix apps/dashboard/web ci && npm --prefix apps/dashboard/web run build",
     "dev": "npm run build && node --env-file-if-exists=.env --enable-source-maps --watch-path=dist --watch-path=apps/kenh-chat/dist --watch-path=apps/dung-video/dist dist/server.js",
     "start": "node --env-file-if-exists=.env --enable-source-maps dist/server.js",
     "test": "npm run typecheck && npm run build && node --env-file-if-exists=.env --test test/*.test.mts"
