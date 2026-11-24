@@ -55,7 +55,7 @@ function Form({ rotation: r, fbs, onClose, onSaved }: { rotation?: Rotation; fbs
   const formatNote = format !== "background" ? "" : tooLong >= 0 ? `Bản ${tooLong + 1} dài quá ${MAX_BACKGROUND_CHARS} ký tự — Facebook sẽ bỏ nền màu.` : "Nhóm nào tắt nền màu thì lượt đó báo lỗi rõ, không đăng chữ trơn.";
 
   const upload = async (files: FileList | null) => {
-    for (const f of files ?? []) {
+    for (const f of Array.from(files ?? [])) {
       const vid = f.type === "video/mp4";
       if (f.size > (vid ? 45e6 : 15e6)) { toast(`${f.name}: ${vid ? "video quá 45MB" : "ảnh quá 15MB"}`); continue; }
       const res = await act(async () => api<{ url: string }>("POST", "/api/media/upload", { dataUrl: await readDataUrl(f) }));

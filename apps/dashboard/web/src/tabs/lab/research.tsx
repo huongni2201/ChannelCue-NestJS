@@ -5,7 +5,7 @@ import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { toast } from "@/components/ui/toast";
 import { api } from "@/lib/api";
-import { openComposer } from "@/lib/composer";
+import { openComposerOnCalendar } from "@/lib/composer";
 import { JobBadge, time, usePollWhile } from "./job-status";
 
 interface Research { id: string; topic: string; status: string; at?: string; credits?: number; step?: string; error?: string; report?: string; sources?: { url: string; title: string }[]; post?: string }
@@ -40,7 +40,7 @@ export function ResearchTab() {
             </details>
           )}
           <div className="flex gap-1.5">
-            {r.post && <ActionButton variant="default" size="sm" onAction={async () => openComposer({ content: r.post })}>Đưa bài vào lịch đăng</ActionButton>}
+            {r.post && <ActionButton variant="default" size="sm" onAction={async () => openComposerOnCalendar({ content: r.post })}>Đưa bài vào lịch đăng</ActionButton>}
             <ConfirmButton size="sm" variant="ghost" onConfirm={async () => { await api("DELETE", `/api/research/${r.id}`); await load(); }} />
           </div>
         </Card>

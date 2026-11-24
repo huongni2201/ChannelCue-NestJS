@@ -8,10 +8,15 @@ export interface ComposerPreset { postId?: string; scheduledAt?: Date; kind?: "p
 /** The dialog is mounted once in the shell (<ComposerHost/>) and watches this. */
 export const composerRequest = createStore<ComposerPreset | null>(null);
 
-/** Open the post composer from any page. */
+/** Open the post composer on top of the current page. */
 export function openComposer(preset: ComposerPreset = {}) {
-  location.hash = "calendar";
   composerRequest.set(preset);
+}
+
+/** Same, but first go to the calendar (used by pages that hand content over: AI writer, research, video lab). */
+export function openComposerOnCalendar(preset: ComposerPreset = {}) {
+  location.hash = "calendar";
+  openComposer(preset);
 }
 
 /** Fetch same-origin media URLs and turn them into the data-URL attachments the composer takes. */

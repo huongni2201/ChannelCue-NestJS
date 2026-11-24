@@ -5,7 +5,7 @@ import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { toast } from "@/components/ui/toast";
 import { api } from "@/lib/api";
-import { openComposer, urlsToMedia } from "@/lib/composer";
+import { openComposerOnCalendar, urlsToMedia } from "@/lib/composer";
 import { JobBadge, time, usePollWhile } from "./job-status";
 
 interface Remake { topic?: string; hook?: string; caption?: string; shots: { duration: number; text: string; prompt: string }[] }
@@ -83,7 +83,7 @@ function VideoCard({ v, topic, setTopic, reload }: { v: LabVideo; topic: string;
             {"\n"}<b>Caption:</b> {v.remake.caption}
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
-            <Button size="sm" onClick={() => openComposer({ content: v.remake?.caption ?? "" })}>Đăng caption (không video)</Button>
+            <Button size="sm" onClick={() => openComposerOnCalendar({ content: v.remake?.caption ?? "" })}>Đăng caption (không video)</Button>
             {v.render?.status === "running" ? <span className="text-muted-foreground">{v.render.step || "Đang dựng…"}</span>
               : <ActionButton variant="default" size="sm" onAction={async () => {
                   if (!renderArmed) return setRenderArmed(true);
@@ -97,7 +97,7 @@ function VideoCard({ v, topic, setTopic, reload }: { v: LabVideo; topic: string;
       {v.render?.url && (
         <>
           <video src={v.render.url} controls className="block max-w-[260px] rounded-lg" />
-          <div><ActionButton variant="default" size="sm" onAction={async () => openComposer({ content: v.remake?.caption ?? "", media: await urlsToMedia([v.render!.url!]) })}>Đưa video vào lịch đăng</ActionButton></div>
+          <div><ActionButton variant="default" size="sm" onAction={async () => openComposerOnCalendar({ content: v.remake?.caption ?? "", media: await urlsToMedia([v.render!.url!]) })}>Đưa video vào lịch đăng</ActionButton></div>
         </>
       )}
       <div><ConfirmButton size="sm" variant="ghost" onConfirm={async () => { await api("DELETE", `/api/lab/videos/${v.id}`); await reload(); }} /></div>

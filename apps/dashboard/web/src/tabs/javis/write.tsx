@@ -5,7 +5,7 @@ import { Card } from "@/components/ui/card";
 import { Input, Select, Textarea } from "@/components/ui/input";
 import { toast } from "@/components/ui/toast";
 import { api } from "@/lib/api";
-import { openComposer, urlsToMedia } from "@/lib/composer";
+import { openComposerOnCalendar, urlsToMedia } from "@/lib/composer";
 import { createStore } from "@/lib/store";
 import { attempt, time, useBrain, type WriteRecord } from "./brain-data";
 import { selectedSkill } from "./skills";
@@ -56,7 +56,7 @@ function WriteCard({ w, pickedCount }: { w: WriteRecord; pickedCount: number }) 
       <div className="max-h-60 overflow-auto whitespace-pre-wrap break-words">{w.text}</div>
       <div className="flex gap-1.5">
         <Button size="sm" onClick={async () => { await attempt(() => navigator.clipboard.writeText(w.text)); toast("Đã chép"); }}>Chép</Button>
-        <Button size="sm" onClick={async () => { try { openComposer({ content: w.text, media: await urlsToMedia(pickedImages.get()) }); } catch (e) { toast((e as Error).message); } }}>Đăng bài{pickedCount ? ` kèm ${pickedCount} ảnh` : ""}</Button>
+        <Button size="sm" onClick={async () => { try { openComposerOnCalendar({ content: w.text, media: await urlsToMedia(pickedImages.get()) }); } catch (e) { toast((e as Error).message); } }}>Đăng bài{pickedCount ? ` kèm ${pickedCount} ảnh` : ""}</Button>
       </div>
     </Card>
   );
@@ -152,7 +152,7 @@ function Studio() {
                 <a className={buttonVariants({ size: "sm" })} href={j.url} download>Tải về</a>
                 {j.kind !== "video" && <>
                   <Button size="sm" onClick={() => useAsReference(j.mediaId ?? "")}>Dùng làm ảnh mẫu</Button>
-                  <Button size="sm" variant="default" onClick={async () => { try { openComposer({ content: "", media: await urlsToMedia([j.url!]) }); } catch (e) { toast((e as Error).message); } }}>Đăng bài với ảnh này</Button>
+                  <Button size="sm" variant="default" onClick={async () => { try { openComposerOnCalendar({ content: "", media: await urlsToMedia([j.url!]) }); } catch (e) { toast((e as Error).message); } }}>Đăng bài với ảnh này</Button>
                   <label className="flex items-center gap-1 text-[13px]"><input type="checkbox" className="accent-primary" checked={picked.includes(j.url!)} onChange={() => togglePick(j.url!)} /> chọn</label>
                 </>}
               </>}

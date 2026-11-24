@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useApp } from "@/app-context";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
@@ -93,14 +93,15 @@ function Form({ campaign: c, preset, lookups, onClose, onSaved }: { campaign?: C
   };
   const pickAccount = (id: string) => { setAccountId(id); setPicked(new Map()); setActAs(new Set([""])); };
 
+  // The upload loop calls this several times from one render, so read/update state functionally (and the rate through a ref).
+  const rateRef = useRef(rate);
+  rateRef.current = rate;
   const setImage = (url: string, on: boolean) => {
-    const next = new Set(images);
-    if (on) next.add(url); else next.delete(url);
-    setImages(next);
-    if (on && rate === 0) { setRate(50); toast("Đã đặt tỉ lệ bình luận có ảnh 50% — kéo thanh để đổi"); }
+    setImages((s) => { const n = new Set(s); if (on) n.add(url); else n.delete(url); return n; });
+    if (on && rateRef.current === 0) { rateRef.current = 50; setRate(50); toast("Đã đặt tỉ lệ bình luận có ảnh 50% — kéo thanh để đổi"); }
   };
   const upload = async (files: FileList | null) => {
-    for (const f of files ?? []) {
+    for (const f of Array.from(files ?? [])) {
       if (f.size > 15e6) { toast(`${f.name}: ảnh quá 15MB`); continue; }
       try {
         const { url } = await api<{ url: string }>("POST", "/api/media/upload", { dataUrl: await fileToDataUrl(f) });

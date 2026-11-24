@@ -74,7 +74,7 @@ function Composer({ request, existing, onClose }: { request: ComposerPreset; exi
   const toggleTarget = (t: Target, on: boolean) => setPicked((p) => { const n = new Map(p); if (on) n.set(targetKey(t), t); else n.delete(targetKey(t)); return n; });
   const addFiles = async (files: FileList | null) => {
     const added: Media[] = [];
-    for (const file of files ?? []) {
+    for (const file of Array.from(files ?? [])) {
       const max = file.type.startsWith("video") ? MAX_VIDEO_MB : MAX_IMAGE_MB;
       if (file.size > max * 1024 * 1024) { toast(`${file.name} lớn hơn ${max}MB`); continue; }
       added.push({ name: file.name, type: file.type, dataUrl: await readDataUrl(file) });
