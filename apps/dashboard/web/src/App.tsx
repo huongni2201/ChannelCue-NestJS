@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { AppProvider, useApp } from "./app-context";
 import { postToLegacy } from "./components/legacy-frame";
+import { openComposer } from "./lib/composer";
 import { PageHost } from "./components/shell/page-host";
 import { Sidebar } from "./components/shell/sidebar";
 import { Topbar } from "./components/shell/topbar";
@@ -37,7 +38,7 @@ function Shell() {
           care={care}
           queued={state?.bridge.queued ?? 0}
           go={go}
-          onCompose={() => { go("calendar"); postToLegacy({ type: "compose" }); }}
+          onCompose={() => openComposer({})}
           onRefresh={() => { void reload(); void care.refresh(); postToLegacy({ type: "refresh" }); }}
         />
         <PageHost activeKey={activeKey} />

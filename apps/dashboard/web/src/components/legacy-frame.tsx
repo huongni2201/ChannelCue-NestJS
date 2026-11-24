@@ -5,8 +5,8 @@ import { useEffect, useRef } from "react";
 let frameWindow: Window | null = null;
 const queue: unknown[] = [];
 
-/** Send a command ("compose" | "refresh") to the old dashboard; held until its iframe has loaded. */
-export function postToLegacy(message: { type: "compose" | "refresh" }) {
+/** Send a command to the old dashboard; held until its iframe has loaded. */
+export function postToLegacy(message: { type: "refresh" } | { type: "composer"; preset: object }) {
   if (frameWindow) frameWindow.postMessage(message, location.origin);
   else queue.push(message);
 }

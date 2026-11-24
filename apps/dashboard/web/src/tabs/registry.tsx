@@ -3,6 +3,12 @@ import type { EmbedSpec } from "@/components/embed-frame";
 import { AgentTab } from "./agent";
 import { CampaignsTab } from "./campaigns";
 import { EngageTab } from "./engage";
+import { BrainTab } from "./javis/brain";
+import { ChatbotTab } from "./javis/chatbot";
+import { RemarketingTab } from "./javis/remarketing";
+import { SkillsTab } from "./javis/skills";
+import { WebhooksTab } from "./javis/webhooks";
+import { WriteTab } from "./javis/write";
 import { OutreachTab } from "./chamkhach";
 import { OrchestratorTab } from "./orchestrator";
 import { InboxComments, InboxMessages } from "./inbox";
@@ -23,6 +29,12 @@ export const PAGES: Record<string, PageDef> = {
   campaigns: { component: CampaignsTab },
   orchestrator: { component: OrchestratorTab },
   chamkhach: { component: OutreachTab },
+  "jv-brain": { component: BrainTab },
+  "jv-chatbot": { component: ChatbotTab },
+  "jv-write": { component: WriteTab },
+  "jv-skills": { component: SkillsTab },
+  "jv-rm": { component: RemarketingTab },
+  "jv-hooks": { component: WebhooksTab },
   engage: { component: EngageTab },
   "inbox:message": { component: InboxMessages },
   "inbox:comment": { component: InboxComments },

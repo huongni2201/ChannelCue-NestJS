@@ -876,7 +876,7 @@ if (window.self !== window.top) {
   window.addEventListener("hashchange", openHash);
   window.addEventListener("message", (e) => {
     if (e.origin !== location.origin) return;
-    if (e.data?.type === "compose") $("#btn-compose").click();
+    if (e.data?.type === "composer") window.__planner?.openComposer(e.data.preset || {});
     else if (e.data?.type === "refresh") $("#btn-refresh").click();
   });
 }
