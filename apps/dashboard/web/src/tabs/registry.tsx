@@ -1,5 +1,6 @@
 import type { ComponentType } from "react";
 import type { EmbedSpec } from "@/components/embed-frame";
+import { EngageTab } from "./engage";
 
 // Page key -> how it is shown. A page with neither `component` nor `embed` still runs in the old dashboard (/cu/).
 // To port a page: add `component`; when none are left without one, delete public/*.ts (plan Task 16).
@@ -13,6 +14,7 @@ const KENH_CHAT: EmbedSpec = {
 };
 
 export const PAGES: Record<string, PageDef> = {
+  engage: { component: EngageTab },
   "kenh-chat": { embed: KENH_CHAT },
   "dung-video": { embed: { src: "/dung-video/" } },
 };
