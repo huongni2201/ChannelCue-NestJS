@@ -9,6 +9,8 @@ const badge = cva("inline-flex items-center gap-1.5 whitespace-nowrap rounded-fu
       ok: "border-transparent bg-primary-soft text-primary before:size-1.5 before:rounded-full before:bg-current before:content-['']",
       error: "border-destructive-border bg-destructive-soft text-destructive",
       beta: "border-transparent bg-accent-soft text-accent",
+      info: "border-transparent bg-primary-soft text-accent",
+      warn: "border-transparent bg-warning-soft text-warning",
     },
   },
   defaultVariants: { variant: "default" },
