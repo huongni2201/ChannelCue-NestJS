@@ -56,8 +56,12 @@ async function writeChanges(rows: Map<string, string>) {
     if (batch.length >= 500 || bytes >= 1024 * 1024) await upsertBatch();
   }
   if (batch.length) await upsertBatch();
-  for (const key of committed.keys()) {
-    if (!rows.has(key)) await writer.query('DELETE FROM cc_state WHERE section=$1 AND slot=$2', JSON.parse(key));
+  // Một câu DELETE cho mọi dòng đã biến mất (trước đây mỗi dòng một câu).
+  const gone = [...committed.keys()].filter((key) => !rows.has(key)).map((key) => JSON.parse(key) as [string, number]);
+  if (gone.length) {
+    await writer.query(
+      'DELETE FROM cc_state USING unnest($1::text[], $2::int[]) AS g(section, slot) WHERE cc_state.section = g.section AND cc_state.slot = g.slot',
+      [gone.map(([section]) => section), gone.map(([, slot]) => slot)]);
   }
 }
 

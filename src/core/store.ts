@@ -104,6 +104,7 @@ export function getDb() {
 
 /* ------------------------------- logging -------------------------------- */
 
+const LOG_SLACK = 100;
 const SECRET_KEY = /cookie|token|secret|password|passwd|api_?key|apikey|authorization|^xs$|^c_user$|^fr$|^datr$/i;
 function redact(v, depth = 0) {
   if (depth > 4 || v == null || typeof v !== "object") return v;
@@ -117,7 +118,9 @@ export function log(level, message, meta = null) {
   const d = loadDb();
   const entry = { id: id("log"), at: nowIso(), level, message: String(message), meta: meta ? redact(meta) : undefined };
   d.logs.push(entry);
-  if (d.logs.length > d.settings.maxLogs) d.logs.splice(0, d.logs.length - d.settings.maxLogs);
+  // Mảng lưu theo vị trí: cắt đầu mảng làm lệch MỌI dòng phía sau → ghi lại cả maxLogs dòng. Cắt theo lô
+  // (dư tối đa LOG_SLACK dòng) để chi phí đó chỉ xảy ra mỗi LOG_SLACK lần log, không phải mỗi lần.
+  if (d.logs.length > d.settings.maxLogs + LOG_SLACK) d.logs.splice(0, d.logs.length - d.settings.maxLogs);
   saveDb();
   const tag = `[${level}]`;
   if (level === "error") console.error(tag, message, meta || "");
@@ -127,5 +130,5 @@ export function log(level, message, meta = null) {
 
 export function tailLogs(limit = 100) {
   const d = loadDb();
-  return d.logs.slice(-limit).reverse();
+  return d.logs.slice(-Math.min(limit, d.settings.maxLogs)).reverse();
 }

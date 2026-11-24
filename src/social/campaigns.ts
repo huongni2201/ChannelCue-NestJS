@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { ROOT, getDb, saveDb, log } from "../core/store.js";
-import { id, nowIso } from "../core/util.js";
+import { id, nowIso, splitLines as list, foldVi as norm, fieldPicker } from "../core/util.js";
 import * as tasks from "../queue/tasks.js";
 import { readGroupFeed, engagePost, spin, jitter } from "./browser.js";
 import { enqueueTask } from "./publisher.js";
@@ -47,11 +47,9 @@ function db() {
   return d;
 }
 
-const norm = (s) => String(s).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d");
 
 function clean(input, prev = {}) {
-  const pick = (k, def) => (input[k] !== undefined ? input[k] : prev[k] !== undefined ? prev[k] : def);
-  const list = (v) => (Array.isArray(v) ? v : String(v || "").split("\n")).map((x) => String(x).trim()).filter(Boolean);
+  const pick = fieldPicker(input, prev);
   const c = {
     name: String(pick("name", "")).trim() || "Chiến dịch",
     accountId: String(pick("accountId", "")),

@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { getDb, saveDb, log } from "../core/store.js";
-import { id, nowIso } from "../core/util.js";
+import { id, nowIso, splitLines as list, foldVi as norm, fieldPicker } from "../core/util.js";
 import * as tasks from "../queue/tasks.js";
 import { createPost, engagePost, readPostComments, readGroupFeed, readTimelinePosts, findMyGroupPosts, checkGroupApproval, replyToComment, bumpPost, searchGroups, joinGroup, spin, sleep } from "./browser.js";
 import { enqueueTask } from "./publisher.js";
@@ -34,10 +34,8 @@ function db() {
   return d;
 }
 const account = (aid) => getDb().accounts.find((a) => a.id === aid);
-const list = (v) => (Array.isArray(v) ? v : String(v || "").split("\n")).map((x) => String(x).trim()).filter(Boolean);
 const num = (v, def, min, max) => { const n = Number(v); return Number.isFinite(n) ? Math.min(max, Math.max(min, Math.round(n))) : def; };
 const pushHist = (o, entry, max = 200) => { o.history = [{ at: nowIso(), ...entry }, ...(o.history || [])].slice(0, max); };
-const norm = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/g, "d");
 
 function queueOnce(key, fn) {
   if (running.has(key)) return { queued: true, already: true };
@@ -87,7 +85,7 @@ export function checkApprovals(accountId, groupIds) {
 /* ───────────────────────────── 1. rotations ───────────────────────────── */
 
 function cleanRotation(input, prev = {}) {
-  const pick = (k, def) => (input[k] !== undefined ? input[k] : prev[k] !== undefined ? prev[k] : def);
+  const pick = fieldPicker(input, prev);
   const groups = (pick("groups", []) || []).map((g) => ({ id: String(g.id || "").trim(), name: String(g.name || g.id || "").trim() })).filter((g) => g.id);
   const r = {
     name: String(pick("name", "") || "").trim() || `Đăng nhóm ${new Date().toLocaleDateString("vi-VN")}`,
@@ -268,7 +266,7 @@ const PHONE_RE = /(?:\+?84|0)(?:[\s.-]?\d){8,10}/g;
 const findPhone = (t) => (String(t).match(PHONE_RE) || []).map((x) => x.replace(/[\s.-]/g, "")).find((x) => x.replace(/^\+?84/, "0").length >= 10 && x.replace(/^\+?84/, "0").length <= 11) || "";
 
 function cleanRadar(input, prev = {}) {
-  const pick = (k, def) => (input[k] !== undefined ? input[k] : prev[k] !== undefined ? prev[k] : def);
+  const pick = fieldPicker(input, prev);
   const posts = (Array.isArray(pick("posts", [])) ? pick("posts", []) : list(pick("posts", "")).map((url) => ({ url })))
     .map((p) => (typeof p === "string" ? { url: p } : p))
     .map((p) => ({ url: String(p.url || "").trim(), title: String(p.title || "").trim() }))
@@ -459,7 +457,7 @@ const bumpsToday = () => {
 };
 
 function cleanBump(input, prev = {}) {
-  const pick = (k, def) => (input[k] !== undefined ? input[k] : prev[k] !== undefined ? prev[k] : def);
+  const pick = fieldPicker(input, prev);
   const times = list(pick("times", [])).flatMap((t) => String(t).split(/[,;\s]+/)).filter(Boolean).map((t) => t.trim().replace(/^(\d{1,2})\s*[hH]$/, "$1:00").replace(/^(\d{1,2})\s*[hH.:]\s*(\d{2})$/, "$1:$2")).filter((t) => /^([01]?\d|2[0-3]):[0-5]\d$/.test(t)).map((t) => t.padStart(5, "0"));
   const b = {
     label: String(pick("label", "") || "").trim(),

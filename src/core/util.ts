@@ -103,3 +103,13 @@ export function maskSecret(value: unknown, keep = 4) {
 export function delay(ms: number): Promise<void> {
   return new Promise((r) => setTimeout(r, ms));
 }
+
+/** Mảng chuỗi sạch từ mảng hoặc văn bản nhiều dòng (bỏ dòng trống, cắt khoảng trắng). */
+export const splitLines = (v: unknown): string[] => (Array.isArray(v) ? v : String(v || '').split('\n')).map((x) => String(x).trim()).filter(Boolean);
+
+/** Chữ thường, bỏ dấu tiếng Việt (đ → d) để so khớp từ khoá. */
+export const foldVi = (s: unknown): string => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd');
+
+/** Lấy trường theo thứ tự: giá trị mới nhập → giá trị cũ → mặc định (dùng khi sửa bản ghi). */
+export const fieldPicker = (input: Record<string, any>, prev: Record<string, any> = {}) =>
+  (k: string, def?: any) => (input[k] !== undefined ? input[k] : prev[k] !== undefined ? prev[k] : def);

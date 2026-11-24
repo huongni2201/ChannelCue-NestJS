@@ -1,5 +1,5 @@
 import { getDb, saveDb, log } from "../core/store.js";
-import { id, nowIso } from "../core/util.js";
+import { id, nowIso, splitLines as list } from "../core/util.js";
 import { engagePost, spin, jitter } from "./browser.js";
 import { enqueueTask } from "./publisher.js";
 import { checkAccount, alreadyCommented, recordAction, noteFailure } from "../accounts/guard.js";
@@ -17,7 +17,6 @@ function db() { const d = getDb(); d.engagements ||= []; return d; }
 export function listJobs() { return db().engagements.slice(0, 50); }
 
 export function createJob(input) {
-  const list = (v) => (Array.isArray(v) ? v : String(v || "").split("\n")).map((x) => String(x).trim()).filter(Boolean);
   const accounts = getDb().accounts;
   const accountIds = list(input.accountIds).filter((a) => accounts.some((x) => x.id === a && x.platform === "facebook"));
   const urls = [...new Set(list(input.urls).filter((u) => /^https?:\/\/([\w-]+\.)?facebook\.com\//i.test(u)))];
