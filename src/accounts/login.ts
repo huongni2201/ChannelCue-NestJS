@@ -177,7 +177,8 @@ async function runLoginInner(session, pack) {
     const cookies = await context.cookies().catch(() => []);
     let jar = jarFrom(cookies, pack.cookieDomain);
     session.cookiesFound = Object.keys(jar).length;
-    const missing = required.filter((c) => !jar[c]);
+    // Cookie phiên có thể bị tách thành name.0 / name.1 (ChatGPT) — coi tiền tố là có.
+    const missing = required.filter((c) => !jar[c] && !Object.keys(jar).some((k) => k.startsWith(`${c}.`)));
 
     if (required.length === 0 || missing.length === 0) {
       // Core auth cookies are here. Give the page a moment to set the

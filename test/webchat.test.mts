@@ -26,3 +26,18 @@ test('settings AI: patch bỏ nhà cung cấp lạ, nhận bool headless', () =>
   assert.equal(r.tabs.muse, 3);
   assert.equal(r.tabs.chatgpt, 4);
 });
+
+const { getPacks, listPlatforms } = await import('../dist/src/platforms/ops.js');
+
+test('pack AI: ChatGPT/Gemini/Muse có miền cookie và cookie bắt buộc', () => {
+  const packs = getPacks();
+  assert.equal(packs.chatgpt.cookieDomain, '.chatgpt.com');
+  assert.equal(packs.gemini.cookieDomain, '.google.com');
+  assert.equal(packs.muse.cookieDomain, '.meta.ai');
+  for (const p of ['chatgpt', 'gemini', 'muse']) {
+    assert.match(packs[p].loginUrl, /^https:\/\//);
+    assert.ok(packs[p].requiredCookies.length > 0, `${p} cần cookie bắt buộc để đăng nhập trực tiếp biết khi nào xong`);
+  }
+  const names = listPlatforms().map((p: { platform: string }) => p.platform);
+  for (const p of ['chatgpt', 'gemini', 'muse']) assert.ok(names.includes(p), p);
+});

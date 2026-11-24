@@ -3,6 +3,7 @@ import path from "node:path";
 import os from "node:os";
 import { chromium } from "playwright-core";
 import { DATA_DIR, getDb, saveDb } from "../core/store.js";
+import { getPacks } from "../platforms/ops.js";
 import {
   browserExecutable,
   realUserAgent,
@@ -74,13 +75,13 @@ export async function openSession(account, { actAs = "", headless = true } = {})
     // The profile is the source of truth: Facebook rotates cookies there, so
     // pull the live jar back into the database instead of overwriting the
     // profile with a possibly stale copy.
-    const live = await liveJar(context, COOKIE_DOMAINS[account.platform]);
+    const live = await liveJar(context, cookieDomain(account.platform));
     if (Object.keys(live).length) syncAccountCookies(account, live);
 
     const jar = { ...(account.cookies || {}) };
     if (actAs) jar.i_user = actAs;
     else delete jar.i_user;
-    if (!Object.keys(live).length) await seedCookies(context, jar, COOKIE_DOMAINS[account.platform]).catch(() => {});
+    if (!Object.keys(live).length) await seedCookies(context, jar, cookieDomain(account.platform)).catch(() => {});
     else if (account.platform === "facebook") {
       await context.clearCookies({ name: "i_user" }).catch(() => {});
       if (actAs) await seedCookies(context, { i_user: actAs }, COOKIE_DOMAINS.facebook).catch(() => {});
@@ -107,7 +108,7 @@ export async function openSession(account, { actAs = "", headless = true } = {})
   const jar = { ...(account.cookies || {}) };
   if (actAs) jar.i_user = actAs;
   else delete jar.i_user; // act as the person, not whatever Page was last selected
-  await seedCookies(context, jar, COOKIE_DOMAINS[account.platform]);
+  await seedCookies(context, jar, cookieDomain(account.platform));
   const page = await context.newPage();
   page.setDefaultTimeout(22000);
   return wrapSession({ context, page, browser, owned: false });
@@ -146,6 +147,9 @@ function syncAccountCookies(account, jar) {
 }
 
 const COOKIE_DOMAINS = { facebook: ".facebook.com", tiktok: ".tiktok.com", zalo: ".zalo.me" };
+
+/** Miền cookie của nền tảng: bảng cố định, không có thì lấy từ pack (ChatGPT/Gemini/Muse…). */
+const cookieDomain = (platform) => COOKIE_DOMAINS[platform] || getPacks({ customOps: getDb().customOps })[platform]?.cookieDomain || ".facebook.com";
 
 /** Load a cookie jar into a context, scoped to the account's platform domain. */
 async function seedCookies(context, jar, domain = ".facebook.com") {

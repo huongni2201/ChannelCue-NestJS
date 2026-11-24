@@ -1,0 +1,11 @@
+{
+  "platform": "gemini",
+  "label": "Gemini (web)",
+  "accountLabel": "Gemini",
+  "hosts": ["gemini.google.com", "accounts.google.com"],
+  "loginUrl": "https://gemini.google.com/",
+  "cookieDomain": ".google.com",
+  "requiredCookies": ["__Secure-1PSID"],
+  "notes": ["Đăng nhập Google: đồng bộ cookie .google.com là đồng bộ cả tài khoản Google — nên dùng Đăng nhập trực tiếp (profile riêng)."],
+  "ops": []
+}
