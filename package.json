@@ -12,6 +12,8 @@
     "build:extension": "npm --prefix apps/extension run build",
     "dev": "npm run build && node --env-file-if-exists=.env --enable-source-maps --watch-path=dist --watch-path=apps/chat-hub/dist --watch-path=apps/video-studio/dist dist/server.js",
     "start": "node --env-file-if-exists=.env --enable-source-maps dist/server.js",
+    "up": "docker compose up -d --wait postgres && npm start",
+    "up:build": "docker compose up -d --wait postgres && npm run build && npm start",
     "test": "npm run typecheck && npm run build && npm run build:web && node --env-file-if-exists=.env --test test/*.test.mts"
   },
   "engines": {

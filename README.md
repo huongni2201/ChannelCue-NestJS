@@ -2,7 +2,7 @@
 
 ChannelCue được phát triển từ [RevidAPI Social](https://github.com/Revidapi-com/revidapi-social).
 
-**⬇ Tải tiện ích Chrome từ upstream:** [revidapi-social-extension.zip](https://github.com/Revidapi-com/revidapi-social/releases/latest/download/revidapi-social-extension.zip) — giải nén, mở `chrome://extensions`, bật Developer mode, bấm Load unpacked.
+**Tiện ích ChannelCue cho Chrome** có sẵn trên dashboard. Xem [cách cài đặt](#tải-extension-chrome).
 
 Dashboard automation mạng xã hội chạy **hoàn toàn trên máy bạn** (localhost), kèm extension Chrome để lấy phiên đăng nhập từ trình duyệt của chính bạn — không cần nhập mật khẩu vào app, không qua server trung gian.
 
@@ -39,7 +39,7 @@ Test cần một PostgreSQL thật: chạy `docker compose up -d --wait postgres
 
 ### Bước 3. Cài extension Chrome
 
-Xem mục **Tải extension Chrome** bên dưới. Sau đó mở Facebook, bấm icon RevidAPI Social để gửi cookie sang dashboard.
+Xem mục **Tải extension Chrome** bên dưới. Sau đó mở Facebook, bấm biểu tượng ChannelCue để gửi cookie sang dashboard.
 
 ### Lỗi hay gặp
 
@@ -129,7 +129,7 @@ Tab **Hàng đợi** → **Tạo job**: chọn op, nhiều tài khoản, và `pa
 
 ## 3. Extension Chrome
 
-Tải gói phát hành upstream ở mục **Tải extension Chrome** và giải nén để nạp vào Chrome.
+Tải tiện ích ChannelCue từ dashboard rồi giải nén để nạp vào Chrome.
 
 Tính năng extension:
 
@@ -239,10 +239,12 @@ Khi sửa mã, chạy `npm run build` để tạo lại các tệp chạy. Lện
 - Chưa có UI quản lý phiên bản op / rollback.
 ## Tải extension Chrome
 
-1. Tải extension: **[revidapi-social-extension.zip](https://github.com/Revidapi-com/revidapi-social/releases/latest/download/revidapi-social-extension.zip)** (bấm là tải về).
-2. Giải nén ra một thư mục.
+1. Với dashboard đang chạy, mở [Tải tiện ích ChannelCue](http://127.0.0.1:8788/channelcue-extension.zip). Gói ZIP cũng có sẵn trong [repo](apps/dashboard/assets/channelcue-extension.zip).
+2. Giải nén ra một thư mục. (Dev: nguồn TypeScript ở [apps/extension](apps/extension); `npm --prefix apps/extension install` rồi `npm run build:extension` ghi `apps/extension/dist/` — nạp thẳng thư mục này — và sinh lại gói ZIP.)
 3. Mở `chrome://extensions`, bật **Developer mode**.
-4. Bấm **Load unpacked**, chọn thư mục vừa giải nén.
+4. Bấm **Load unpacked**, chọn thư mục chứa `manifest.json`. Nếu đang dùng bản RevidAPI Social cũ, tắt bản cũ trước khi bật bản ChannelCue.
+5. Mở cài đặt tiện ích và bấm **Kiểm tra kết nối**. Nếu dashboard dùng cổng khác 8788, nhập địa chỉ tương ứng.
+6. Bản 1.5.0 thêm quyền cho ChatGPT, Gemini (`*.google.com`) và Muse (`meta.ai`) để đồng bộ cookie tài khoản AI: gỡ bản cũ rồi nạp lại để Chrome nhận quyền mới.
 
 ## Giấy phép
 
