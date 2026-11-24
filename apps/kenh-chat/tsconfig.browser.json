@@ -15,7 +15,6 @@
     "outDir": "dist/client"
   },
   "include": [
-    "quan-tri.ts",
     "web-widget.ts"
   ]
 }

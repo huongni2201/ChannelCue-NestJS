@@ -40,7 +40,7 @@ if [ -n "$TEN_MIEN" ]; then
   fi
 fi
 
-# Node.js 26 RIÊNG cho Kênh Chat (hỗ trợ nhập kho.db cũ). Không nâng Node của hệ thống — VPS
+# Node.js 26 RIÊNG cho Kênh Chat. Không nâng Node của hệ thống — VPS
 # khách có thể đang chạy ứng dụng khác cần đúng bản Node cũ.
 NODE_DIR=/opt/kenh-chat-node
 NODE="$NODE_DIR/bin/node"
@@ -63,6 +63,8 @@ if [ -n "$NGUON" ]; then
 else
   mkdir "$TAM/kenh-chat"
   cp "$SOURCE_DIR"/*.mts "$SOURCE_DIR"/*.ts "$SOURCE_DIR"/*.html "$SOURCE_DIR"/tsconfig*.json "$SOURCE_DIR"/package*.json "$SOURCE_DIR"/dat-ten-mien.sh "$TAM/kenh-chat/"
+  # Mã nguồn chia thư mục con: chép đủ, thiếu một thư mục là bản build lỗi.
+  for THU in channels domain http lib tunnel; do cp -R "$SOURCE_DIR/$THU" "$TAM/kenh-chat/$THU"; done
 fi
 PKG="$TAM/kenh-chat"
 if [ -f "$PKG/postgres.mts" ]; then

@@ -1,0 +1,113 @@
+import crypto from "node:crypto";
+import { imageDataUri, extractImages } from "../lib/web-content.mjs";
+import { staffReplied, reportSendFailure } from "./shared.mjs";
+import type { WebhookChannel } from "./channel.mjs";
+
+// ---------------- Facebook Fanpage (Messenger) ----------------
+export class FacebookPage implements WebhookChannel {
+  readonly id = "fb";
+
+  constructor({ replyEngine, inbox, getConfig, reportError }) {
+    Object.assign(this, { replyEngine, inbox, getConfig, reportError });
+    this.customerNames = new Map();   // psid -> tên khách (đỡ gọi Graph nhiều lần)
+  }
+
+  get status() { return (this.getConfig().facebook?.trang || []).length ? "đang chạy" : "chưa nối"; }
+
+  verifyWebhook(q) {
+    const fb = this.getConfig().facebook || {};
+    return q.get("hub.mode") === "subscribe" && q.get("hub.verify_token") === fb.maXacMinh ? q.get("hub.challenge") : null;
+  }
+
+  verifySignature(body, signature) {
+    const bm = this.getConfig().facebook?.appSecret;
+    if (!bm) return true;   // chưa nhập App Secret thì không kiểm được
+    const dung = "sha256=" + crypto.createHmac("sha256", bm).update(body).digest("hex");
+    return signature && signature.length === dung.length && crypto.timingSafeEqual(Buffer.from(signature), Buffer.from(dung));
+  }
+
+  trang(pageId) { return (this.getConfig().facebook?.trang || []).find((t) => String(t.id) === String(pageId)); }
+
+  // Kiểm token đúng Trang và đăng ký Trang vào webhook của app (subscribed_apps). Thiếu bước
+  // đăng ký này Facebook không gửi tin nào về dù Callback URL đã xác minh — lỗi hay gặp nhất.
+  async findPage(t) {
+    const G = "https://graph.facebook.com/v21.0/";
+    try {
+      const me = await (await fetch(`${G}me?fields=id,name&access_token=${encodeURIComponent(t.token)}`)).json();
+      if (me.error) return `Trang ${t.ten || t.id}: token không dùng được — ${me.error.message}`;
+      if (String(me.id) !== String(t.id)) return `Trang ${t.ten || t.id}: token này là của "${me.name}" (ID ${me.id}), không phải Page ID đã nhập. Cần Page Access Token, không phải User token.`;
+      const dk = await (await fetch(`${G}${t.id}/subscribed_apps?subscribed_fields=messages,messaging_postbacks,message_echoes&access_token=${encodeURIComponent(t.token)}`, { method: "POST" })).json();
+      if (!dk.success) return `Trang ${me.name}: chưa đăng ký nhận tin được — ${dk.error?.message || "không rõ"}. Token cần quyền pages_messaging và pages_manage_metadata.`;
+      return null;
+    } catch (e) { return `Trang ${t.ten || t.id}: không gọi được Facebook — ${e.message}`; }
+  }
+
+  async fetchCustomerName(page, psid) {
+    if (this.customerNames.has(psid)) return this.customerNames.get(psid);
+    try {
+      const r = await fetch(`https://graph.facebook.com/v21.0/${psid}?fields=name&access_token=${encodeURIComponent(page.token)}`);
+      const j = await r.json();
+      if (j.name) { this.customerNames.set(psid, j.name); return j.name; }
+    } catch { /* không có quyền đọc tên thì để trống */ }
+    return null;
+  }
+
+  async send(contactId, fullText) {
+    const { chu: text, anh: images } = extractImages(fullText);
+    if (text) await this._sendRaw(contactId, { text: text.slice(0, 2000) });
+    for (const url of images) await this._sendRaw(contactId, { attachment: { type: "image", payload: { url, is_reusable: false } } });
+  }
+
+  async _sendRaw(contactId, message) {
+    const [pageId, psid] = String(contactId).split(":");
+    const page = this.trang(pageId);
+    if (!page) throw new Error("Không còn Trang " + pageId + " trong cấu hình.");
+    const goi = (extra) => fetch(`https://graph.facebook.com/v21.0/me/messages?access_token=${encodeURIComponent(page.token)}`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ recipient: { id: psid }, message, ...extra }),
+    }).then(async (r) => ({ ok: r.ok, j: await r.json().catch(() => ({})) }));
+    // Trong 24 giờ kể từ tin cuối của khách: gửi thường. Quá 24 giờ Meta chỉ cho gửi kèm thẻ
+    // HUMAN_AGENT (7 ngày) — thẻ này cần app được duyệt quyền, nên chỉ dùng khi thường bị từ chối.
+    let r = await goi({ messaging_type: "RESPONSE" });
+    if (!r.ok && [10, 551, 2018278].includes(r.j?.error?.code ?? r.j?.error?.error_subcode)) {
+      r = await goi({ messaging_type: "MESSAGE_TAG", tag: "HUMAN_AGENT" });
+    }
+    if (!r.ok) {
+      const error = r.j?.error?.message || "lỗi không rõ";
+      throw new Error(/24|window|outside/i.test(error)
+        ? "Fanpage: đã quá 24 giờ từ tin cuối của khách — Meta chỉ cho trả lời tiếp khi app có quyền Human Agent. Trả lời trong Meta Business Suite."
+        : "Fanpage: " + error);
+    }
+  }
+
+  async handleWebhook(body) {
+    for (const e of body?.entry || []) {
+      const page = this.trang(e.id);
+      if (!page) continue;
+      for (const m of e.messaging || []) {
+        // Ảnh: attachments type=image; link chia sẻ: type=fallback có payload.url.
+        // Khách bấm "Bắt đầu" / nút menu: coi tiêu đề nút là tin nhắn.
+        if (m.postback && !m.message) m.message = { text: m.postback.title || m.postback.payload, mid: "pb:" + m.timestamp + ":" + m.sender?.id };
+        const dk = m.message?.attachments || [];
+        const text = [m.message?.text, ...dk.filter((a) => a.type === "fallback").map((a) => a.payload?.url)]
+          .filter(Boolean).join(" ");
+        const hasImages = dk.some((a) => a.type === "image" && a.payload?.url && !a.payload?.sticker_id);
+        if (!text && !hasImages) continue;
+        if (m.message.is_echo) {
+          // Tin Trang gửi đi. Không có app_id = nhân viên trả lời trong Meta Business Suite.
+          if (!m.message.app_id) await staffReplied(this.inbox, "fb", `${e.id}:${m.recipient.id}`, text || "[ảnh]");
+          continue;
+        }
+        const contactId = `${e.id}:${m.sender.id}`;
+        const name = await this.fetchCustomerName(page, m.sender.id);
+        const images = [];
+        for (const a of dk.filter((x) => x.type === "image" && x.payload?.url && !x.payload?.sticker_id).slice(0, 2)) {
+          const d = await imageDataUri(a.payload.url, { giuLink: true }); if (d) images.push(d);
+        }
+        const ra = await this.replyEngine.reply("fb", contactId, text, { maTin: "fb:" + m.message.mid, tenCuoc: name ? `${name} · ${page.ten || "Fanpage"}` : null, anh: images });
+        if (!ra) continue;
+        await this.send(contactId, ra).catch((x) => reportSendFailure(this.inbox, this.reportError, "fb", contactId, `${page.ten || e.id} — ${x.message}`));
+      }
+    }
+  }
+}

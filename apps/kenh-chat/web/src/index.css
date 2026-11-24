@@ -1,0 +1,50 @@
+@import "tailwindcss";
+
+@custom-variant dark (@media (prefers-color-scheme: dark));
+
+/* Màu giữ nguyên bảng cũ của Kênh Chat; tên theo quy ước shadcn. */
+:root {
+  --background: #f4f6f5; --foreground: #17201c;
+  --card: #ffffff; --card-foreground: #17201c;
+  --muted: #eef1ef; --muted-foreground: #5d6a64;
+  --border: #e1e6e3; --input: #e1e6e3; --ring: #2f9e44;
+  --primary: #2f9e44; --primary-foreground: #ffffff; --primary-soft: #e8f5eb;
+  --accent: #7048e8; --accent-soft: #f1edff;
+  --destructive: #c92a2a; --destructive-soft: #fdecec; --destructive-border: #f3b9b9;
+  --warning: #b7791f; --warning-soft: #fdf4e3; --note: #fff6d6;
+  --zalo: #0068ff; --oa: #0a8f6a; --fb: #1877f2; --tg: #229ed9; --web: #2f9e44;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #111614; --foreground: #e6ece9;
+    --card: #1a211e; --card-foreground: #e6ece9;
+    --muted: #151b18; --muted-foreground: #94a39c;
+    --border: #2a3430; --input: #2a3430; --ring: #51cf66;
+    --primary: #51cf66; --primary-foreground: #0d1f12; --primary-soft: #1d3324;
+    --accent: #b197fc; --accent-soft: #2a2140;
+    --destructive: #ff8787; --destructive-soft: #3a1c1c; --destructive-border: #6b2b2b;
+    --warning: #f2c14e; --warning-soft: #33291a; --note: #3a3217;
+  }
+}
+
+@theme inline {
+  --color-background: var(--background); --color-foreground: var(--foreground);
+  --color-card: var(--card); --color-card-foreground: var(--card-foreground);
+  --color-muted: var(--muted); --color-muted-foreground: var(--muted-foreground);
+  --color-border: var(--border); --color-input: var(--input); --color-ring: var(--ring);
+  --color-primary: var(--primary); --color-primary-foreground: var(--primary-foreground); --color-primary-soft: var(--primary-soft);
+  --color-accent: var(--accent); --color-accent-soft: var(--accent-soft);
+  --color-destructive: var(--destructive); --color-destructive-soft: var(--destructive-soft); --color-destructive-border: var(--destructive-border);
+  --color-warning: var(--warning); --color-warning-soft: var(--warning-soft); --color-note: var(--note);
+  --color-zalo: var(--zalo); --color-oa: var(--oa); --color-fb: var(--fb); --color-tg: var(--tg); --color-web: var(--web);
+  --font-sans: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+@layer base {
+  * { @apply border-border; }
+  html, body, #root { height: 100%; }
+  body { @apply bg-background text-foreground font-sans text-[15px] leading-relaxed; }
+  button { cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+  code { @apply rounded bg-muted px-1.5 py-0.5 font-mono text-[12.5px] break-all; }
+}

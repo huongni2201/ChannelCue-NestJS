@@ -20,7 +20,7 @@ New-Item -ItemType Directory -Force -Path $Data, (Join-Path $Goc "bin") | Out-Nu
 $TamKc = Join-Path $Goc ("kenh-chat-" + [IO.Path]::GetRandomFileName())
 New-Item -ItemType Directory -Path $TamKc | Out-Null
 
-# Node.js 26 riêng (hỗ trợ nhập kho.db cũ) — không đụng Node khách đang dùng.
+# Node.js 26 riêng — không đụng Node khách đang dùng.
 $NodeDir = Join-Path $Goc "node"
 $Node = Join-Path $NodeDir "node.exe"
 $NodeCaiDat = $NodeDir
@@ -57,6 +57,10 @@ if ($Nguon) {
   foreach ($Mask in "*.mts", "*.ts", "*.html", "tsconfig*.json", "package*.json") {
     Copy-Item (Join-Path $PSScriptRoot $Mask) $SourceDir -Force
   }
+  # Mã nguồn chia thư mục con: chép đủ, thiếu một thư mục là bản build lỗi.
+  foreach ($Thu in "channels", "domain", "http", "lib", "tunnel") {
+    Copy-Item (Join-Path $PSScriptRoot $Thu) (Join-Path $SourceDir $Thu) -Recurse -Force
+  }
 }
 $Npm = Join-Path $NodeCaiDat "npm.cmd"
 $PathCu = $env:Path
@@ -80,7 +84,7 @@ try {
   $env:Path = $PathCu
 }
 if ($TypeScript) {
-  foreach ($Tep in "dist/server.mjs", "dist/client/quan-tri.js", "dist/client/web-widget.js") {
+  foreach ($Tep in "dist/server.mjs", "dist/client/web-widget.js") {
     if (-not (Test-Path (Join-Path $SourceDir $Tep) -PathType Leaf)) { throw "Thiếu tệp build $Tep." }
   }
 }

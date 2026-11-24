@@ -14,7 +14,7 @@ type AppCon = {
   dangNap?: Promise<Server | undefined>;
 };
 const APPS: Record<TenApp, AppCon> = {
-  "kenh-chat": { tep: ["dist/server.mjs", "quan-tri.html", "dist/client/quan-tri.js", "dist/client/web-widget.js"] },
+  "kenh-chat": { tep: ["dist/server.mjs", "quan-tri.html", "dist/client/web-widget.js"] },
   "dung-video": { tep: ["dist/may-chu.mjs", "dist/dung.mjs", "dist/client/trang.js", "trang/web.html", "trang/web.js", "trang/web.css", "trang/trang.css"] },
 };
 process.env.REVID_GOP = "1";

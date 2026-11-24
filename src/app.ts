@@ -29,17 +29,9 @@ import * as outreach from "./outreach.js";
 import * as mk from "./marketing.js";
 import * as boot from "./boot.js";
 
-const PUBLIC_DIR = path.join(ROOT, "public");
-const CLIENT_DIR = path.join(ROOT, "dist", "client");
-const MIME = {
-  ".html": "text/html; charset=utf-8",
-  ".js": "text/javascript; charset=utf-8",
-  ".css": "text/css; charset=utf-8",
-  ".svg": "image/svg+xml",
-  ".png": "image/png",
-  ".json": "application/json; charset=utf-8",
-  ".ico": "image/x-icon",
-};
+// Giao diện dashboard: một tệp React đã build (apps/dashboard/web → apps/dashboard/index.html), có sẵn trong repo.
+const DASHBOARD_FILE = path.join(ROOT, "apps", "dashboard", "index.html");
+const HTML = "text/html; charset=utf-8";
 
 const routes = [];
 function route(method, pattern, handler) {
@@ -98,7 +90,7 @@ async function readJson(req, limit = 64 * 1024 * 1024) {
 export async function dashboardHealth() {
   const apps = await gop.trangThai();
   const ok = Object.values(apps).every((app) => app.ok);
-  return { ok, name: "ChannelCue", at: nowIso(), pid: process.pid, tasks: boot.status(), apps };
+  return { ok, name: "ChannelCue", at: nowIso(), pid: process.pid, tasks: await boot.status(), queue: await tasks.queueCounts(), apps };
 }
 
 export async function dashboardState() {
@@ -378,7 +370,7 @@ route("GET", /^\/api\/tasks$/, async (_req, _p, url) => {
   const st = q.get("status");
   return {
     ok: true,
-    tasks: tasks.listTasks({
+    tasks: await tasks.listTasks({
       status: st ? st.split(",").map((x) => x.trim()).filter(Boolean) : undefined,
       createdBy: q.get("createdBy") || undefined,
       kind: q.get("kind") || undefined,
@@ -386,7 +378,7 @@ route("GET", /^\/api\/tasks$/, async (_req, _p, url) => {
       live: q.get("live") === "1",
       limit: Math.min(500, Math.max(1, Number(q.get("limit")) || 100)),
     }),
-    locks: tasks.accountLockSnapshot(),
+    locks: await tasks.accountLockSnapshot(),
     at: new Date().toISOString(),
   };
 });
@@ -394,7 +386,7 @@ route("GET", /^\/api\/tasks$/, async (_req, _p, url) => {
 // Đặt trước /api/tasks/:id để không bị route tham số nuốt mất.
 route("GET", /^\/api\/tasks\/stats$/, async () => ({
   ok: true,
-  ...tasks.stats(),
+  ...(await tasks.stats()),
   loop: tasks.tickerStats().loop,
   tickers: tasks.tickerStats().rows,
   handlers: tasks.handlerNames(),
@@ -403,7 +395,7 @@ route("GET", /^\/api\/tasks\/stats$/, async () => ({
 route("POST", /^\/api\/tasks$/, async (req) => {
   const body = await readJson(req);
   if (!body?.what || !body?.kind) return { status: 400, body: { error: "cần kind và what" } };
-  const t = tasks.enqueue({
+  const t = await tasks.enqueue({
     kind: body.kind,
     what: body.what,
     createdBy: body.createdBy,
@@ -422,7 +414,7 @@ route("POST", /^\/api\/tasks$/, async (req) => {
 // đi có khoá kênh và có thử lại, dùng được cả cho người và cho AI.
 route("POST", /^\/api\/tasks\/op$/, async (req) => {
   const b = await readJson(req);
-  const t = enqueueOp({
+  const t = await enqueueOp({
     accountId: b?.accountId,
     platform: b?.platform,
     opId: b?.opId,
@@ -437,14 +429,14 @@ route("POST", /^\/api\/tasks\/op$/, async (req) => {
 });
 
 route("GET", /^\/api\/tasks\/([A-Za-z0-9_-]+)$/, async (_req, [taskId]) => {
-  const t = tasks.getTask(taskId);
+  const t = await tasks.getTask(taskId);
   if (!t) return { status: 404, body: { error: "không tìm thấy việc" } };
   return { ok: true, task: t };
 });
 
 route("POST", /^\/api\/tasks\/([A-Za-z0-9_-]+)\/cancel$/, async (req, [taskId]) => {
   const body = await readJson(req).catch(() => ({}));
-  const r = tasks.cancelTask(taskId, { reason: body?.reason || "người dùng huỷ" });
+  const r = await tasks.cancelTask(taskId, { reason: body?.reason || "người dùng huỷ" });
   if (!r.ok) return { status: 409, body: r };
   return { ok: true, task: r.task };
 });
@@ -892,12 +884,6 @@ route("GET", /^\/api\/extension\/info$/, async () => ({
 function serveStatic(req, res, pathname) {
   // icon nhỏ để trình duyệt không báo 404 mỗi lần mở dashboard
   if (pathname === "/favicon.ico") {
-    const ico = path.join(PUBLIC_DIR, "favicon.ico");
-    if (fs.existsSync(ico)) {
-      res.writeHead(200, { "content-type": "image/x-icon", "cache-control": "max-age=86400" });
-      fs.createReadStream(ico).pipe(res);
-      return;
-    }
     res.writeHead(204, { "cache-control": "max-age=86400" });
     res.end();
     return;
@@ -914,16 +900,14 @@ function serveStatic(req, res, pathname) {
     fs.createReadStream(zip).pipe(res);
     return;
   }
-  let rel = decodeURIComponent(pathname);
-  if (rel === "/" || rel === "") rel = "/index.html";
-  const ext = path.extname(rel).toLowerCase();
-  if (ext === ".ts") return send(res, 404, "not found");
-  const dir = ext === ".js" || ext === ".map" ? CLIENT_DIR : PUBLIC_DIR;
-  const full = path.join(dir, path.normalize(rel).replace(/^(\.\.[/\\])+/, ""));
-  if (!full.startsWith(dir + path.sep)) return send(res, 403, "forbidden");
-  if (!fs.existsSync(full) || fs.statSync(full).isDirectory()) return send(res, 404, "not found");
-  res.writeHead(200, { "content-type": MIME[ext] || "application/octet-stream", "cache-control": "no-cache" });
-  fs.createReadStream(full).pipe(res);
+  // Dashboard định tuyến bằng #hash nên chỉ có một trang.
+  if (pathname === "/" || pathname === "/index.html") {
+    if (!fs.existsSync(DASHBOARD_FILE)) return send(res, 404, "Chưa có giao diện dashboard. Chạy `npm run build:dashboard`.");
+    res.writeHead(200, { "content-type": HTML, "cache-control": "no-cache" });
+    fs.createReadStream(DASHBOARD_FILE).pipe(res);
+    return;
+  }
+  return send(res, 404, "not found");
 }
 
 export function denyForwardedRequest(req, res) {
