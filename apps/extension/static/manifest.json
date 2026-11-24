@@ -1,0 +1,84 @@
+{
+  "manifest_version": 3,
+  "name": "ChannelCue",
+  "version": "1.5.0",
+  "version_name": "1.5.0 (ChannelCue)",
+  "description": "Săn khách Facebook: quét feed bằng GraphQL nội bộ, bắt SĐT, đẩy lead về dashboard ChannelCue chạy local.",
+  "minimum_chrome_version": "116",
+  "permissions": [
+    "cookies",
+    "storage",
+    "unlimitedStorage",
+    "tabs",
+    "activeTab",
+    "scripting",
+    "alarms",
+    "notifications"
+  ],
+  "host_permissions": [
+    "https://*.facebook.com/*",
+    "https://*.fbcdn.net/*",
+    "https://*.tiktok.com/*",
+    "https://*.zalo.me/*",
+    "https://zalo.me/*",
+    "http://127.0.0.1/*",
+    "http://localhost/*",
+    "https://chatgpt.com/*",
+    "https://chat.openai.com/*",
+    "https://*.google.com/*",
+    "https://meta.ai/*",
+    "https://*.meta.ai/*"
+  ],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "action": {
+    "default_title": "ChannelCue",
+    "default_popup": "popup.html"
+  },
+  "options_page": "options.html",
+  "content_scripts": [
+    {
+      "matches": [
+        "https://*.facebook.com/*"
+      ],
+      "js": [
+        "net-hook.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN",
+      "all_frames": false
+    },
+    {
+      "matches": [
+        "https://*.facebook.com/*",
+        "https://*.tiktok.com/*",
+        "https://chat.zalo.me/*"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "run_at": "document_start",
+      "all_frames": false
+    },
+    {
+      "matches": [
+        "https://*.facebook.com/*",
+        "https://*.tiktok.com/*",
+        "https://chat.zalo.me/*"
+      ],
+      "js": [
+        "scan.js"
+      ],
+      "run_at": "document_idle",
+      "all_frames": false
+    }
+  ],
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  }
+}

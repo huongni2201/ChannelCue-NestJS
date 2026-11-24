@@ -1,0 +1,2 @@
+ChannelCue browser extension, adapted from RevidAPI Social.
+Upstream: https://github.com/Revidapi-com/revidapi-social

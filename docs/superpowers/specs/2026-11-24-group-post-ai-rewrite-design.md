@@ -1,6 +1,6 @@
 # Đăng nhóm: lọc/bốc ngẫu nhiên nhóm, AI web viết lại nội dung, và tái cấu trúc extension
 
-Trạng thái: **Đợt 1 đã làm** (plan `docs/superpowers/plans/2026-11-24-group-post-ai-rewrite.md`; driver thật chưa chạy với tài khoản AI thật). **Đợt 2 (extension sang TypeScript) chưa làm.**
+Trạng thái: **Đợt 1 đã làm** (plan `docs/superpowers/plans/2026-11-24-group-post-ai-rewrite.md`; driver thật chưa chạy với tài khoản AI thật). **Đợt 2 (extension sang TypeScript) đã làm** (plan `docs/superpowers/plans/2026-11-24-extension-typescript.md`; đã nạp thử trong Chromium thật, chưa chạy với Facebook/AI thật).
 
 ## Mục đích
 
