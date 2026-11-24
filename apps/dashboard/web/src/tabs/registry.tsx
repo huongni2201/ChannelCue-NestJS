@@ -3,6 +3,9 @@ import type { EmbedSpec } from "@/components/embed-frame";
 import { AgentTab } from "./agent";
 import { CampaignsTab } from "./campaigns";
 import { EngageTab } from "./engage";
+import { BusinessTab } from "./lab/business";
+import { ResearchTab } from "./lab/research";
+import { VideoLabTab } from "./lab/video";
 import { BrainTab } from "./javis/brain";
 import { ChatbotTab } from "./javis/chatbot";
 import { RemarketingTab } from "./javis/remarketing";
@@ -29,6 +32,9 @@ export const PAGES: Record<string, PageDef> = {
   campaigns: { component: CampaignsTab },
   orchestrator: { component: OrchestratorTab },
   chamkhach: { component: OutreachTab },
+  "lab-biz": { component: BusinessTab },
+  "lab-research": { component: ResearchTab },
+  "lab-video": { component: VideoLabTab },
   "jv-brain": { component: BrainTab },
   "jv-chatbot": { component: ChatbotTab },
   "jv-write": { component: WriteTab },
