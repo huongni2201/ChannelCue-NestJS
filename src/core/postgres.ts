@@ -1,6 +1,3 @@
-import fs from 'node:fs';
-import path from 'node:path';
-import { createInterface } from 'node:readline';
 import type { Pool, PoolClient } from 'pg';
 import { getPool } from './db.js';
 
@@ -77,7 +74,7 @@ export async function persist(db: State) {
   }
 }
 
-export async function openStore(dir: string, initial: State) {
+export async function openStore(initial: State) {
   pool = getPool();
   writer = await pool.connect();
   writer.on('error', () => { console.error('Mất kết nối PostgreSQL giữ khóa scheduler.'); process.exit(1); });
@@ -102,17 +99,8 @@ export async function openStore(dir: string, initial: State) {
         }
       }
     } else {
-      const legacy = path.join(dir, 'db.json');
-      state = fs.existsSync(legacy) ? JSON.parse(fs.readFileSync(legacy, 'utf8')) : initial;
-      if (!state || Array.isArray(state) || typeof state !== 'object' || !Array.isArray(state.accounts)) throw new Error('Dữ liệu Social cũ không hợp lệ');
+      state = initial;
       await writeChanges(snapshot(state));
-      const history = path.join(dir, 'runs.jsonl');
-      if (fs.existsSync(history)) {
-        const lines = createInterface({ input: fs.createReadStream(history), crlfDelay: Infinity });
-        for await (const line of lines) {
-          if (line.trim()) await writer.query('INSERT INTO cc_runs(payload) VALUES($1)', [JSON.stringify(JSON.parse(line))]);
-        }
-      }
     }
     await writer.query('COMMIT');
     committed = snapshot(state);

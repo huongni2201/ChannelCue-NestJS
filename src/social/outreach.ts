@@ -193,7 +193,6 @@ export const PHONE_TEMPLATE =
  * chạy mẫu cũ đã ghi trong db.json và sửa mẫu trong code không có tác dụng.
  * Chỉ mẫu do người dùng tự nhập mới được lưu (customTemplates / templateOverride).
  */
-export const TEMPLATE_VERSION = 2;
 
 export const DEFAULT_SETTINGS = {
   templateOverride: "", // rỗng = dùng DEFAULT_TEMPLATES
@@ -213,12 +212,6 @@ function db() {
   const d = getDb();
   d.outreach ||= { settings: {}, items: [] };
   const st = (d.outreach.settings ||= {});
-  // Di trú: bản cũ lưu cứng template/extraTemplates trong db → bỏ đi để dùng mẫu mới.
-  if (st.templateVersion !== TEMPLATE_VERSION) {
-    delete st.template;
-    delete st.extraTemplates;
-    st.templateVersion = TEMPLATE_VERSION;
-  }
   if (!Array.isArray(st.customTemplates)) st.customTemplates = [];
   d.outreach.settings = { ...DEFAULT_SETTINGS, ...st };
   d.outreach.items ||= [];

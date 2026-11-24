@@ -31,8 +31,7 @@ thân yêu cầu lẫn phản hồi (`key`, `text`, `memory`, `staffId`, `tags`,
 
 ## Khóa trong `cau-hinh.json` (đã đổi sang tiếng Anh)
 
-Tên tệp giữ `cau-hinh.json`. Khi nạp, `migrateLegacyConfig` (`config.mts`) tự đổi khóa cũ sang mới, ghi lại tệp và để một bản gốc
-`cau-hinh.json.bak-vi` (chỉ tạo một lần). Các khóa này cũng là hình dạng JSON của `/api/config` và `config` trong `/api/status`.
+Tên tệp giữ `cau-hinh.json`. Không còn đọc khóa tiếng Việt: tệp cũ phải xoá hoặc đổi tay. Các khóa này cũng là hình dạng JSON của `/api/config` và `config` trong `/api/status`.
 
 | Cũ → mới | Nghĩa |
 |---|---|
@@ -58,10 +57,9 @@ Tên tệp giữ `cau-hinh.json`. Khi nạp, `migrateLegacyConfig` (`config.mts`
 
 ## URL API
 
-URL mới (query: `key`, `search`, `days`, `tag`, `withPhone`, `account`, `name`). Tên cũ vẫn chạy: `http/legacy-paths.mts` đổi URL và tham số query cũ
-sang mới trước khi vào route (không đổi thân yêu cầu cũ).
+Chỉ còn URL mới (query: `key`, `search`, `days`, `tag`, `withPhone`, `account`, `name`). Tên cũ trong ngoặc chỉ để tra cứu, server không nhận nữa.
 
-`/api/login` (cũ `dang-nhap`, thân nhận `password` hoặc `matKhau`) · `/api/logout` · `/api/auto-login` (`tu-noi`) · `/api/status` (`trang-thai`) ·
+`/api/login` (cũ `dang-nhap`, thân `password`) · `/api/logout` · `/api/auto-login` (`tu-noi`) · `/api/status` (`trang-thai`) ·
 `/api/config` (`cau-hinh`) · `/api/inbox` + `/messages /send /note /memory /takeover /tags /resolved /assign` (`hop-thu*`) · `/api/learning` + `/review` (`hoc*`) ·
 `/api/documents` + `/pdf /office /delete` (`tai-lieu*`) · `/api/bot-test` (`thu`) · `/api/staff` (`nhan-vien`, thân `{action: add|remove|reset-password|auto-assign|bot-silent|department}`) ·
 `/api/customers` (`khach-hang`) · `/api/stats` (`thong-ke`) · `/api/journal` (`nhat-ky`) · `/api/custom-domain` (`ten-mien`) · `/api/tags-templates` (`the-mau`) ·

@@ -32,7 +32,7 @@ let writeTimer = null;
 export async function initializeStore() {
   fs.mkdirSync(DATA_DIR, { recursive: true, mode: 0o700 });
   const initial = EMPTY();
-  const stored = await openStore(DATA_DIR, initial);
+  const stored = await openStore(initial);
   db = { ...initial, ...stored, settings: { ...initial.settings, ...stored.settings } };
   healOrphans();
 }

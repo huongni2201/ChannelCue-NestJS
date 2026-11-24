@@ -55,7 +55,6 @@ export async function bootstrap() {
   const db = await openKnowledgeBase(DATA);
   journal = openJournal(db);
   const knowledgeBase = new KnowledgeBase(db);
-  await knowledgeBase.importLegacyFolder(path.join(DATA, "tai-lieu"));
   const inbox = new Inbox(db);
   await inbox.pruneOld();
   setInterval(() => inbox.pruneOld().catch(e => reportError("hop-thu", e.message)), 86400e3).unref();

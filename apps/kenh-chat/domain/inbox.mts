@@ -89,11 +89,10 @@ export class Inbox {
     await this.db.exec("UPDATE conversations SET human_takeover_until = $1 WHERE key = $2", [Date.now() + minutes * 60e3, key]);
   }
 
-  // `person` = "kênh:mã người". Chat 1-1 thì trùng khoá cuộc. Bản cũ lưu ở conversations.memory → đọc dự phòng.
+  // `person` = "kênh:mã người". Chat 1-1 thì trùng khoá cuộc.
   async readMemory(person) {
     try {
-      const r = await this.db.get("SELECT memory FROM customer_memory WHERE person = $1", [person])
-        ?? await this.db.get("SELECT memory FROM conversations WHERE key = $1", [person]);
+      const r = await this.db.get("SELECT memory FROM customer_memory WHERE person = $1", [person]);
       return JSON.parse(r?.memory || "{}");
     } catch { return {}; }
   }

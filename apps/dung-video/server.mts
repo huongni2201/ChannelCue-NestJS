@@ -6,17 +6,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import os from 'node:os';
 import { api } from './http.mjs';
 import { research, findVideos, report, PLATFORMS } from './trend-research.mjs';
 
 const PORT = Number(process.env.CONG || 8791);
 const APP_DIR = path.resolve(import.meta.dirname, '..');
-// Thư mục dữ liệu đặt tên tiếng Việt ở bản cũ → tên mới. Máy đã chạy bản cũ giữ nguyên dữ liệu.
-for (const [oldName, newName] of [['ket-qua', 'output'], ['san-pham', 'products'], ['xem', 'preview'], ['kho', 'store']]) {
-  const from = path.join(APP_DIR, oldName), to = path.join(APP_DIR, newName);
-  if (fs.existsSync(from) && !fs.existsSync(to)) fs.renameSync(from, to);
-}
 const OUTPUT_DIR = path.join(APP_DIR, 'output');
 fs.mkdirSync(OUTPUT_DIR, { recursive: true });
 const PRODUCTS_DIR = path.join(APP_DIR, 'products');   // thư mục sản phẩm trang web tải lên, mỗi bộ một mã 32 hex
@@ -57,8 +51,8 @@ function runNext() {
 const SCHEDULE_FILE = path.join(APP_DIR, 'lich.json');
 const readSchedule = () => { try { return JSON.parse(fs.readFileSync(SCHEDULE_FILE, 'utf8')); } catch { return null; } };
 const writeSchedule = (l) => { fs.writeFileSync(SCHEDULE_FILE, JSON.stringify(l, null, 1), { mode: 0o600 }); try { fs.chmodSync(SCHEDULE_FILE, 0o600); } catch {} };
-// Khoá lệnh cài ghi ở thư mục bộ dựng (quyền 600); bản cũ còn ở ~/.revidapi/khoa.
-const machineKey = () => { for (const f of [path.join(APP_DIR, 'khoa'), path.join(os.homedir(), '.revidapi', 'khoa')]) { try { const k = fs.readFileSync(f, 'utf8').trim(); if (k) return k; } catch {} } return ''; };
+// Khoá lệnh cài ghi ở thư mục bộ dựng (quyền 600).
+const machineKey = () => { try { return fs.readFileSync(path.join(APP_DIR, 'khoa'), 'utf8').trim(); } catch { return ''; } };
 const scheduleKey = (l) => l?.khoa || machineKey();
 const formatDate = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 let isScheduleRunning = false;

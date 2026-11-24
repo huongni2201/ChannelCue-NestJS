@@ -40,15 +40,6 @@ function indexText(text) { return tokenize(text).join(" "); }
 export class KnowledgeBase {
   constructor(db) { this.db = db; }
 
-  async importLegacyFolder(dir) {
-    if (!fs.existsSync(dir)) return;
-    for (const name of fs.readdirSync(dir)) {
-      if (!/\.(txt|md|csv)$/i.test(name)) continue;
-      if (!await this.db.get("SELECT 1 FROM documents WHERE name=$1", [name]))
-        await this.save(name, fs.readFileSync(path.join(dir, name), "utf8"));
-    }
-  }
-
   async list() {
     const rows = await this.db.all(`SELECT t.name, length(t.content) AS chars,
       (SELECT count(*) FROM document_chunks d WHERE d.document_name=t.name) AS chunks FROM documents t ORDER BY t.saved_at DESC`);

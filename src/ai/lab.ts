@@ -230,9 +230,6 @@ export async function remakeScript(vid, { topic }) {
   return v;
 }
 
-/** Giá mỗi cảnh giờ lấy từ bảng giá live; hằng số này giữ lại chỉ để tương thích UI cũ. */
-export const VIDEO_CREDITS_PER_SHOT = null;
-
 /** Dựng thật: mỗi cảnh một lượt video AI rồi nối bằng ffmpeg. Tốn credit — UI đã hỏi xác nhận. */
 export function renderRemake(vid, { confirm, model }) {
   const v = findVideo(vid);

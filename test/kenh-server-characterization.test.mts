@@ -20,8 +20,8 @@ function hashStaffPassword(password: string) {
 async function startKenhServer(schema: string) {
   const dataDir = mkdtempSync(path.join(os.tmpdir(), 'kenh-char-'));
   writeFileSync(path.join(dataDir, 'cau-hinh.json'), JSON.stringify({
-    nhanVien: [{ id: 'n1', ten: 'A', boPhan: 'ban-hang', mk: hashStaffPassword(STAFF_PASSWORD) }],
-    facebook: { appSecret: FB_SECRET, trang: [] },
+    staff: [{ id: 'n1', name: 'A', department: 'ban-hang', passwordHash: hashStaffPassword(STAFF_PASSWORD) }],
+    facebook: { appSecret: FB_SECRET, pages: [] },
     zaloOA: { oaSecretKey: 'oa-secret', appId: 'app1' },
   }));
   return voiSchema(schema, async () => {
@@ -47,7 +47,7 @@ const post = (url: string, body: unknown, headers: Record<string, string> = {}) 
   fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: typeof body === 'string' ? body : JSON.stringify(body) });
 
 async function login(base: string, password: string, headers: Record<string, string> = {}) {
-  const r = await post(base + '/api/dang-nhap', { matKhau: password }, headers);
+  const r = await post(base + '/api/login', { password }, headers);
   return { status: r.status, cookie: (r.headers.get('set-cookie') || '').split(';')[0], body: await r.json().catch(() => ({})) };
 }
 
@@ -56,10 +56,10 @@ test('Kênh Chat server giữ hành vi route, đăng nhập, quyền và webhook
   try {
     // Route /api cần đăng nhập
     for (const [method, p] of [
-      ['GET', '/api/trang-thai'], ['GET', '/api/cau-hinh'], ['POST', '/api/cau-hinh'], ['GET', '/api/hop-thu'],
-      ['POST', '/api/hop-thu/gui'], ['GET', '/api/erp/doi'], ['POST', '/api/erp/ghi'], ['POST', '/api/tai-lieu'],
-      ['GET', '/api/nhat-ky'], ['GET', '/api/thong-ke'], ['POST', '/api/ten-mien'], ['POST', '/api/zalo/qr'],
-      ['POST', '/api/dang-xuat'], ['GET', '/api/khong-co'],
+      ['GET', '/api/status'], ['GET', '/api/config'], ['POST', '/api/config'], ['GET', '/api/inbox'],
+      ['POST', '/api/inbox/send'], ['GET', '/api/erp/doi'], ['POST', '/api/erp/ghi'], ['POST', '/api/documents'],
+      ['GET', '/api/journal'], ['GET', '/api/stats'], ['POST', '/api/custom-domain'], ['POST', '/api/zalo/qr'],
+      ['POST', '/api/logout'], ['GET', '/api/khong-co'],
     ] as const) {
       const r = await fetch(base + p, { method });
       assert.equal(r.status, 401, `${method} ${p}`);
@@ -72,7 +72,7 @@ test('Kênh Chat server giữ hành vi route, đăng nhập, quyền và webhook
     const owner = await login(base, OWNER_PASSWORD);
     assert.equal(owner.status, 200);
     assert.match(owner.cookie, /^phien=/);
-    { const r = await fetch(base + '/api/trang-thai', { headers: { cookie: owner.cookie } }); assert.equal(r.status, 200, await r.clone().text()); }
+    { const r = await fetch(base + '/api/status', { headers: { cookie: owner.cookie } }); assert.equal(r.status, 200, await r.clone().text()); }
     const unknown = await fetch(base + '/api/khong-co', { headers: { cookie: owner.cookie } });
     assert.equal(unknown.status, 404);
     assert.deepEqual(await unknown.json(), { loi: 'Không có đường dẫn này.' });
@@ -80,11 +80,11 @@ test('Kênh Chat server giữ hành vi route, đăng nhập, quyền và webhook
     // Nhân viên chỉ dùng Hộp thư
     const staff = await login(base, STAFF_PASSWORD);
     assert.equal(staff.status, 200);
-    const forbidden = await fetch(base + '/api/cau-hinh', { headers: { cookie: staff.cookie } });
+    const forbidden = await fetch(base + '/api/config', { headers: { cookie: staff.cookie } });
     assert.equal(forbidden.status, 403);
     assert.deepEqual(await forbidden.json(), { loi: 'Tài khoản nhân viên chỉ dùng Hộp thư.' });
-    assert.equal((await fetch(base + '/api/hop-thu', { headers: { cookie: staff.cookie } })).status, 200);
-    assert.equal((await fetch(base + '/api/trang-thai', { headers: { cookie: staff.cookie } })).status, 200);
+    assert.equal((await fetch(base + '/api/inbox', { headers: { cookie: staff.cookie } })).status, 200);
+    assert.equal((await fetch(base + '/api/status', { headers: { cookie: staff.cookie } })).status, 200);
 
     // Webhook sai chữ ký
     assert.equal((await post(base + '/webhook/facebook', {})).status, 403);
@@ -134,45 +134,25 @@ test('chủ đọc được các route GET chính và đăng xuất xoá phiên'
   try {
     const { cookie } = await login(base, OWNER_PASSWORD);
     const get = (p: string) => fetch(base + p, { headers: { cookie } });
-    for (const p of ['/api/hop-thu', '/api/khach-hang', '/api/hoc', '/api/nhat-ky', '/api/ten-mien', '/api/erp/toi', '/api/erp/dem', '/api/erp/doi']) {
+    for (const p of ['/api/inbox', '/api/customers', '/api/learning', '/api/journal', '/api/custom-domain', '/api/erp/toi', '/api/erp/dem', '/api/erp/doi']) {
       assert.equal((await get(p)).status, 200, p);
     }
-    assert.deepEqual(Object.keys(await (await get('/api/trang-thai')).json()).sort().slice(0, 3), ['apiError', 'channels', 'config']);
-    const stats = await get('/api/thong-ke?ngay=7');
+    assert.deepEqual(Object.keys(await (await get('/api/status')).json()).sort().slice(0, 3), ['apiError', 'channels', 'config']);
+    const stats = await get('/api/stats?days=7');
     assert.equal(stats.status, 200);
-    assert.deepEqual(await (await get('/api/ten-mien')).json().then((j) => j.running), false);
+    assert.deepEqual(await (await get('/api/custom-domain')).json().then((j) => j.running), false);
     assert.equal((await get('/api/erp/csv-khong-co')).status, 404);
     // Bí mật bị che trong cấu hình gửi ra giao diện
-    const status = await (await get('/api/trang-thai')).json();
+    const status = await (await get('/api/status')).json();
     assert.equal(status.config.password, undefined);
-    assert.equal(status.config.staff[0].name, 'A');   // khóa cũ nhanVien/ten trong cau-hinh.json đã được đổi khi nạp
+    assert.equal(status.config.staff[0].name, 'A');
     assert.equal(status.config.staff[0].passwordHash, undefined);
     // Đăng xuất
-    const out = await fetch(base + '/api/dang-xuat', { method: 'POST', headers: { cookie } });
+    const out = await fetch(base + '/api/logout', { method: 'POST', headers: { cookie } });
     assert.equal(out.status, 200);
-    assert.equal((await get('/api/trang-thai')).status, 401);
+    assert.equal((await get('/api/status')).status, 401);
   } finally {
     await close();
   }
 }));
 
-test('URL mới và URL cũ (tiếng Việt) cùng chạy; tham số query cũ vẫn được hiểu', withTestDb(async (schema) => {
-  const { base, close } = await startKenhServer(schema);
-  try {
-    const { cookie } = await login(base, OWNER_PASSWORD);
-    const get = async (p: string) => (await fetch(base + p, { headers: { cookie } }));
-    for (const [fresh, legacy] of [['/api/status', '/api/trang-thai'], ['/api/inbox', '/api/hop-thu'], ['/api/customers', '/api/khach-hang'], ['/api/learning', '/api/hoc'], ['/api/journal', '/api/nhat-ky'], ['/api/custom-domain', '/api/ten-mien']]) {
-      assert.deepEqual(await (await get(fresh)).json(), await (await get(legacy)).json(), fresh);
-    }
-    assert.equal((await get('/api/stats?days=7')).status, 200);
-    assert.equal((await get('/api/inbox/messages?key=zalo:khong-co')).status, 403);
-    assert.equal((await get('/api/inbox/messages?khoa=zalo:khong-co')).status, 403);   // tham số cũ
-    // Đăng nhập nhân viên bằng khóa mới `password`; khóa cũ `matKhau` vẫn nhận cho bảng quản lý cũ.
-    for (const body of [{ password: STAFF_PASSWORD }, { matKhau: STAFF_PASSWORD }]) {
-      const r = await fetch(base + '/api/login', { method: 'POST', body: JSON.stringify(body) });
-      assert.equal(r.status, 200);
-    }
-  } finally {
-    await close();
-  }
-}));

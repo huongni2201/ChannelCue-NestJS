@@ -2,7 +2,6 @@
 // Hai app giữ nguyên mã, chỉ không tự mở cổng (REVID_GOP=1); Social chuyển request vào server của chúng.
 import fs from "node:fs";
 import { Server } from "node:http";
-import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { ROOT } from "./core/store.js";
@@ -20,10 +19,6 @@ const APPS: Record<AppName, EmbeddedApp> = {
 process.env.REVID_GOP = "1";
 // Đường hầm webhook của Kênh Chat phải trỏ vào cổng chung.
 process.env.CONG = String(process.env.PORT || 8788);
-// Giữ dữ liệu Kênh Chat ở chỗ cũ nếu máy đã từng cài bản riêng.
-const legacyDataDir = path.join(os.homedir(), ".revidapi", "kenh-chat", "data");
-if (!process.env.KENH_DATA && fs.existsSync(legacyDataDir)) process.env.KENH_DATA = legacyDataDir;
-if (!process.env.KENH_BANG_DIR) { const dir = path.join(os.homedir(), ".revidapi", "ung-dung-ban-hang"); if (fs.existsSync(dir)) process.env.KENH_BANG_DIR = dir; }
 
 async function isReadableFile(file: string) {
   try {
