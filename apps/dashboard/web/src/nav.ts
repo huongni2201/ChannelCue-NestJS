@@ -1,4 +1,4 @@
-// Navigation model: 6 hubs, each with sub-tabs; a sub-tab may group several pages ("views").
+// Navigation hubs contain tabs; a tab may group several pages ("views").
 // A page key is a tab id, or "inbox:message" / "inbox:comment" (one tab, two kinds).
 
 export interface NavTab { key: string; label: string; views?: [key: string, label: string][] }
@@ -8,7 +8,8 @@ const t = (key: string, label: string, views?: NavTab["views"]): NavTab => ({ ke
 
 export const HUBS: Hub[] = [
   { id: "today", icon: "◈", name: "Hôm nay", tabs: [t("duyet", "Chờ duyệt"), t("overview", "Tổng quan"), t("orchestrator", "Đang chạy"), t("jobs", "Hàng đợi"), t("logs", "Nhật ký")] },
-  { id: "post", icon: "✍", name: "Đăng bài", tabs: [t("calendar", "Lịch đăng"), t("jv-write", "Viết bài bằng AI"), t("lab-research", "Nghiên cứu trước khi đăng"), t("mk-rotate", "Đăng nhóm xoay vòng"), t("mk-bump", "Úp bài"), t("jv-skills", "Mẫu bài viết"), t("video-studio", "Dựng video"), t("lab-video", "Video Lab")] },
+  { id: "post", icon: "✍", name: "Đăng bài", tabs: [t("calendar", "Lịch đăng"), t("post-facebook", "Facebook"), t("post-instagram", "Instagram"), t("post-tiktok", "TikTok"), t("post-youtube", "YouTube"), t("jv-write", "Viết bài bằng AI"), t("lab-research", "Nghiên cứu trước khi đăng"), t("jv-skills", "Mẫu bài viết"), t("lab-video", "Video Lab")] },
+  { id: "video-studio", icon: "🎬", name: "Video Studio", tabs: [t("video-studio", "Dựng video")] },
   { id: "find", icon: "⌖", name: "Tìm khách", tabs: [
     t("mk-groups", "Săn nhóm", [["mk-groups", "Tìm & vào nhóm, quét từ khoá"], ["groupfeed", "Đọc bài mới trong nhóm"]]),
     t("mk-leads", "Khách tiềm năng", [["mk-leads", "Cần trả lời (AI chấm)"], ["leads", "Tất cả khách & SĐT"]]),
@@ -25,6 +26,9 @@ const owns = (tab: NavTab, key: string) => viewsOf(tab).some(([k]) => k === key)
 
 export const ALL_KEYS = new Set(HUBS.flatMap((h) => h.tabs.flatMap((tab) => viewsOf(tab).map(([k]) => k))));
 export const DEFAULT_KEY = "overview";
+export const dashboardPath = (key: string) => key === DEFAULT_KEY ? "/" : key === "chat-hub" ? "/inbox/chat" : `/${key.replace(":", "/")}`;
+const dashboardKeysByPath = new Map([...ALL_KEYS].map((key) => [dashboardPath(key), key]));
+export const dashboardKeyAtPath = (pathname: string) => dashboardKeysByPath.get(pathname);
 export const hubOf = (key: string): Hub => HUBS.find((h) => h.tabs.some((tab) => owns(tab, key))) ?? HUBS[0];
 export const tabOf = (key: string): NavTab | undefined => hubOf(key).tabs.find((tab) => owns(tab, key));
 /** Keys that carry a badge number under a hub/tab (sum of its views). */
@@ -50,7 +54,8 @@ export const TITLES: Record<string, string> = {
   "lab-biz": "Hồ sơ doanh nghiệp", "lab-research": "Nghiên cứu AI", "lab-video": "Video Lab — phân tích & làm lại",
   "chat-hub": "Hộp chat Zalo · Telegram · Fanpage", "video-studio": "Dựng video",
   "jv-rm": "Remarketing — nhắn lại cho khách",
-  "mk-rotate": "Đăng nhóm xoay vòng", "mk-radar": "Radar bình luận", "mk-leads": "Khách tiềm năng", "mk-bump": "Úp bài tự động", "mk-groups": "Săn nhóm & bài",
+  "post-facebook": "Đăng bài lên Facebook", "post-instagram": "Đăng bài lên Instagram", "post-tiktok": "Đăng bài lên TikTok", "post-youtube": "Đăng bài lên YouTube",
+  "mk-radar": "Radar bình luận", "mk-leads": "Khách tiềm năng", "mk-groups": "Săn nhóm & bài",
   "jv-hooks": "Tích hợp (webhook)",
   orchestrator: "Bảng điều phối — mọi việc đang chạy",
   leads: "Săn khách",

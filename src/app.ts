@@ -47,19 +47,19 @@ export function denyForwardedRequest(req, res) {
 }
 
 export function handleRequest(req, res) {
+  const url = new URL(req.url, "http://127.0.0.1");
+  const pathname = url.pathname;
   // Đường hầm Cloudflare của Kênh Chat trỏ vào cổng này: từ Internet chỉ cho webhook/bảng công khai của Kênh Chat.
-  if (/^\/(chat-hub|video-studio|webhook\/|board\/|board$|web-widget\.js|zalo_verifier)/.test(req.url)) {
+  if (/^\/(chat-hub(?:\/|$)|video-studio\/|webhook\/|board\/|board$|web-widget\.js|zalo_verifier)/.test(pathname)) {
     embeddedApps.forward(req, res).catch((e) => { if (!res.headersSent) res.writeHead(500); res.end(String(e.message)); });
     return;
   }
-  const url = new URL(req.url, "http://127.0.0.1");
   cors(req, res);
   if (req.method === "OPTIONS") {
     res.writeHead(204);
     return res.end();
   }
 
-  const pathname = url.pathname;
   if (serveGeneratedFile(res, pathname)) return;
   if (dispatch(req, res, pathname, url)) return;
 

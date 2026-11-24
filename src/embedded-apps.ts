@@ -73,14 +73,21 @@ function prefixRedirects(res, prefix: string) {
 export async function forward(req, res) {
   const u = req.url;
   let name: AppName, prefix = "", rest = u;
-  const m = u.match(/^\/(chat-hub|video-studio)(\/.*|$)/);
-  if (m) { name = m[1] as AppName; prefix = "/" + name; rest = m[2] || "/"; }
+  const m = u.match(/^\/(chat-hub|video-studio)(?=[/?]|$)/);
+  if (m) { name = m[1] as AppName; prefix = m[0]; rest = u.slice(prefix.length); }
   // Đường công khai của Kênh Chat (webhook, xác minh tên miền, bảng bán hàng) giữ nguyên địa chỉ.
   else if (/^\/(webhook\/|board\/|board$|web-widget\.js|zalo_verifier)/.test(u)) name = "chat-hub";
   else return false;
   const srv = await load(name);
   if (!srv) return respondNotReady(req, res, name);
-  if (prefix) { if (rest === "/" && !u.endsWith("/") && req.method === "GET") { res.writeHead(302, { Location: prefix + "/" }); res.end(); return true; } req.url = rest; prefixRedirects(res, prefix); }
+  if (prefix) {
+    if (!rest.startsWith("/")) {
+      rest = "/" + rest;
+      if (req.method === "GET") { res.writeHead(302, { Location: prefix + rest }); res.end(); return true; }
+    }
+    req.url = rest;
+    prefixRedirects(res, prefix);
+  }
   srv.emit("request", req, res);
   return true;
 }
@@ -95,13 +102,13 @@ function respondNotReady(req, res, name: AppName) {
   const alternatives =
     name === "chat-hub"
       ? [
-          ["Hộp thư", "Tin nhắn Zalo và bình luận Facebook về chung một chỗ, có gợi ý trả lời bằng AI.", "#inbox"],
-          ["Tài khoản", "Thêm Zalo / Facebook / TikTok, đồng bộ cookie từ extension.", "#accounts"],
-          ["Chăm khách", "Soạn và gửi tin nhắn riêng cho từng khách tiềm năng.", "#customer-care"],
+          ["Hộp thư", "Tin nhắn Zalo và bình luận Facebook về chung một chỗ, có gợi ý trả lời bằng AI.", "/inbox/message"],
+          ["Tài khoản", "Thêm Zalo / Facebook / TikTok, đồng bộ cookie từ extension.", "/accounts"],
+          ["Chăm khách", "Soạn và gửi tin nhắn riêng cho từng khách tiềm năng.", "/customer-care"],
         ]
       : [
-          ["Studio", "Tạo ảnh và video bằng RevidAPI (nano-banana, muse-video…).", "#jv-write"],
-          ["Nghiên cứu", "Dựng kịch bản video remake từ nội dung có sẵn.", "#lab-video"],
+          ["Studio", "Tạo ảnh và video bằng RevidAPI (nano-banana, muse-video…).", "/jv-write"],
+          ["Nghiên cứu", "Dựng kịch bản video remake từ nội dung có sẵn.", "/lab-video"],
         ];
   const html = `<!doctype html><html lang="vi"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">

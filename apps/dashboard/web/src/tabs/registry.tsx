@@ -13,11 +13,10 @@ import { ApprovalsTab } from "./approvals";
 import { CalendarTab } from "./planner/calendar";
 import { GroupFeedTab } from "./planner/groupfeed";
 import { HuntTab } from "./planner/leads";
-import { BumpTab } from "./marketing/bump";
+import { FacebookPage, InstagramPage, TikTokPage, YouTubePage } from "./planner/composer";
 import { GroupsTab } from "./marketing/groups";
 import { LeadsTab } from "./marketing/leads";
 import { RadarTab } from "./marketing/radar";
-import { RotateTab } from "./marketing/rotate";
 import { BusinessTab } from "./lab/business";
 import { ResearchTab } from "./lab/research";
 import { VideoLabTab } from "./lab/video";
@@ -53,10 +52,12 @@ export const PAGES: Record<string, PageDef> = {
   calendar: { component: CalendarTab },
   groupfeed: { component: GroupFeedTab },
   leads: { component: HuntTab },
-  "mk-rotate": { component: RotateTab },
+  "post-facebook": { component: FacebookPage },
+  "post-instagram": { component: InstagramPage },
+  "post-tiktok": { component: TikTokPage },
+  "post-youtube": { component: YouTubePage },
   "mk-radar": { component: RadarTab },
   "mk-leads": { component: LeadsTab },
-  "mk-bump": { component: BumpTab },
   "mk-groups": { component: GroupsTab },
   "lab-biz": { component: BusinessTab },
   "lab-research": { component: ResearchTab },

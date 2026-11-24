@@ -1,3 +1,4 @@
+import { navigateTo } from "@/lib/navigation";
 import { useApp } from "@/app-context";
 import { AccountAvatar } from "@/components/account-avatar";
 import { Icon } from "@/components/icons";
@@ -31,7 +32,7 @@ export function OverviewTab() {
       </div>
       <div className="grid gap-3.5 md:grid-cols-2">
         <Card>
-          <div className="mb-2 flex items-center"><h3 className="m-0 text-[13.5px] font-semibold">Trạng thái tài khoản</h3><a className="ml-auto text-primary" href="#accounts">Xem tất cả</a></div>
+          <div className="mb-2 flex items-center"><h3 className="m-0 text-[13.5px] font-semibold">Trạng thái tài khoản</h3><button type="button" className="ml-auto text-primary" onClick={() => navigateTo("accounts")}>Xem tất cả</button></div>
           <div className="max-h-72 overflow-auto">
             {accounts.slice(0, 8).map((a) => (
               <div key={a.id} className={`${row} justify-between`}>
@@ -43,7 +44,7 @@ export function OverviewTab() {
           </div>
         </Card>
         <Card>
-          <div className="mb-2 flex items-center"><h3 className="m-0 text-[13.5px] font-semibold">Hoạt động gần đây</h3><a className="ml-auto text-primary" href="#logs">Mở nhật ký</a></div>
+          <div className="mb-2 flex items-center"><h3 className="m-0 text-[13.5px] font-semibold">Hoạt động gần đây</h3><button type="button" className="ml-auto text-primary" onClick={() => navigateTo("logs")}>Mở nhật ký</button></div>
           <div className="max-h-72 overflow-auto">
             {(state?.logs ?? []).slice(0, 12).map((l) => <div key={l.id} className={row}>{levelBadge(l.level)}<span className="min-w-0 flex-1 break-words">{l.message}</span><span className="whitespace-nowrap font-mono text-xs text-muted-foreground">{(l.at || "").slice(11, 19)}</span></div>)}
             {!state?.logs.length && <div className="py-6 text-center text-muted-foreground">Chưa có hoạt động</div>}
@@ -53,7 +54,7 @@ export function OverviewTab() {
       <Card>
         <h3 className="mb-2 text-[13.5px] font-semibold">Bắt đầu nhanh</h3>
         <ol className="m-0 ml-5 list-decimal leading-8 text-muted-foreground">
-          <li>Chưa có extension? <a className="font-semibold text-primary" href="https://drive.google.com/file/d/1y0ymfX8-MqtG8ZfOAy18z2cCMCR0Bl2P/view?usp=sharing" target="_blank" rel="noopener noreferrer">Tải tiện ích Chrome</a>, giải nén rồi vào chrome://extensions → bật Chế độ nhà phát triển → Tải tiện ích đã giải nén.</li>
+          <li>Chưa có extension? <a className="font-semibold text-primary" href="/channelcue-extension.zip" download>Tải tiện ích ChannelCue</a>, giải nén rồi vào chrome://extensions → bật Chế độ nhà phát triển → Tải tiện ích đã giải nén.</li>
           <li>Mở tiện ích trên Chrome → đăng nhập Facebook / TikTok / Zalo → bấm <b>Đồng bộ tài khoản</b>.</li>
           <li>Hoặc dán cookie thủ công ở tab <b>Tài khoản</b> (Facebook/FB, TikTok, Zalo).</li>
           <li>Vào <b>Tính năng</b> → chọn platform → chọn operation → chạy với 1 tài khoản.</li>

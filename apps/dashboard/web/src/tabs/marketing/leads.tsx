@@ -1,3 +1,4 @@
+import { navigateTo } from "@/lib/navigation";
 import { useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -27,7 +28,7 @@ export function LeadsTab() {
   const changed = async () => { await reload(); refreshBadges(); };
   return (
     <div className="grid gap-3.5">
-      <TopLine desc="Người bình luận mà AI đánh giá là đang muốn mua. Sửa câu trả lời nếu cần rồi bấm Gửi — máy trả lời ngay dưới bình luận của họ."><Button variant="default" size="sm" onClick={() => { location.hash = "mk-radar"; }}>Quản lý radar</Button></TopLine>
+      <TopLine desc="Người bình luận mà AI đánh giá là đang muốn mua. Sửa câu trả lời nếu cần rồi bấm Gửi — máy trả lời ngay dưới bình luận của họ."><Button variant="default" size="sm" onClick={() => navigateTo("mk-radar")}>Quản lý radar</Button></TopLine>
       <Stats items={[["Khách mới", count("new"), count("new") ? "warn" : ""], ["Đã lưu tiềm năng", count("saved"), "info"], ["Đã trả lời", count("sent"), "ok"]]} />
       <div><Seg value={filter} onChange={setFilter} options={FILTERS.map(([k, t]) => [k, <>{t} <span className="text-muted-foreground">{k ? count(k) : all.length}</span></>] as [string, React.ReactNode])} /></div>
       {list.length ? <div className="grid gap-3">{list.map((l) => <LeadCard key={l.id} lead={l} onChange={changed} />)}</div>

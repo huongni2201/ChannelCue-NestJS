@@ -1,3 +1,4 @@
+import { navigateTo } from "@/lib/navigation";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -47,7 +48,7 @@ export function RadarTab() {
             <footer className="flex flex-wrap gap-1.5">
               <Button size="sm" onClick={async () => { await act(() => api("POST", "/api/mk/radars", { ...r, active: !r.active })); await reload(); }}>{r.active ? "Tắt" : "Bật"}</Button>
               <Button size="sm" onClick={async () => { await act(() => api("POST", `/api/mk/radars/${r.id}/run`), "Đang quét ngầm, xong sẽ hiện ở Khách tiềm năng"); await reload(); }}>Quét ngay</Button>
-              {!!r.leadsNew && <Button size="sm" variant="default" onClick={() => { location.hash = "mk-leads"; }}>Xem {r.leadsNew} khách</Button>}
+              {!!r.leadsNew && <Button size="sm" variant="default" onClick={() => navigateTo("mk-leads")}>Xem {r.leadsNew} khách</Button>}
               <Button size="sm" variant="ghost" onClick={() => open(r)}>Sửa</Button>
               <ConfirmDelete onConfirm={async () => { await act(() => api("DELETE", `/api/mk/radars/${r.id}`), "Đã xoá"); await reload(); }} />
             </footer>

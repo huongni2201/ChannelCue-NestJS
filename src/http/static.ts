@@ -4,6 +4,7 @@ import { ROOT } from "../core/store.js";
 import * as lab from "../ai/lab.js";
 import { MEDIA_DIR } from "../ai/revid.js";
 import { send } from "./router.js";
+import { dashboardKeyAtPath } from "../../apps/dashboard/web/src/nav.js";
 
 // Giao diện dashboard: một tệp React đã build (apps/dashboard/web → apps/dashboard/index.html), có sẵn trong repo.
 const DASHBOARD_FILE = path.join(ROOT, "apps", "dashboard", "index.html");
@@ -17,19 +18,19 @@ export function serveStatic(req, res, pathname) {
     return;
   }
   // Bản extension đóng gói sẵn để tải ngay từ dashboard.
-  if (pathname === "/revidapi-social-extension.zip" || pathname === "/extension.zip") {
-    const zip = path.join(ROOT, "dist", "revidapi-social-extension.zip");
+  if (pathname === "/channelcue-extension.zip" || pathname === "/revidapi-social-extension.zip" || pathname === "/extension.zip") {
+    const zip = path.join(ROOT, "apps", "dashboard", "assets", "channelcue-extension.zip");
     if (!fs.existsSync(zip)) return send(res, 404, "Chưa có gói extension. Xem mục Tải extension Chrome trong README.");
     res.writeHead(200, {
       "content-type": "application/zip",
-      "content-disposition": 'attachment; filename="revidapi-social-extension.zip"',
+      "content-disposition": 'attachment; filename="channelcue-extension.zip"',
       "cache-control": "no-cache",
     });
     fs.createReadStream(zip).pipe(res);
     return;
   }
-  // Dashboard định tuyến bằng #hash nên chỉ có một trang.
-  if (pathname === "/" || pathname === "/index.html") {
+  // Các đường dẫn dashboard dùng chung React shell.
+  if ((req.method === "GET" || req.method === "HEAD") && (pathname === "/index.html" || dashboardKeyAtPath(pathname))) {
     if (!fs.existsSync(DASHBOARD_FILE)) return send(res, 404, "Chưa có giao diện dashboard. Chạy `npm run build:dashboard`.");
     res.writeHead(200, { "content-type": HTML, "cache-control": "no-cache" });
     fs.createReadStream(DASHBOARD_FILE).pipe(res);

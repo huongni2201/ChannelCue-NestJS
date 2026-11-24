@@ -1,3 +1,4 @@
+import { navigateTo } from "@/lib/navigation";
 import { useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -35,7 +36,7 @@ export function SkillsTab() {
             <div className="text-muted-foreground">{s.desc}</div>
             <div className="max-h-40 overflow-auto whitespace-pre-wrap break-words">{s.prompt}</div>
             <div className="flex gap-1.5">
-              <Button size="sm" onClick={() => { selectedSkill.set(s.id); location.hash = "jv-write"; }}>Dùng để viết</Button>
+              <Button size="sm" onClick={() => { selectedSkill.set(s.id); navigateTo("jv-write"); }}>Dùng để viết</Button>
               {!s.builtin && <>
                 <Button size="sm" onClick={() => setForm({ id: s.id, name: s.name, desc: s.desc ?? "", prompt: s.prompt })}>Sửa</Button>
                 <Button size="sm" variant="ghost" onClick={async () => { if (await attempt(() => api("DELETE", `/api/brain/skills/${s.id}`))) await reload(); }}>Xoá</Button>

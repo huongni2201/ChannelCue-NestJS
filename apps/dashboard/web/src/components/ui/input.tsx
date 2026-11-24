@@ -15,6 +15,19 @@ export function Checkbox({ className, children, ...p }: ComponentProps<"input">)
   );
 }
 
+/** Công tắc bật/tắt; bấm cả dòng nhãn cũng đổi trạng thái. */
+export function Switch({ checked, onChange, children, className }: { checked: boolean; onChange: (on: boolean) => void; children: React.ReactNode; className?: string }) {
+  return (
+    <label className={cn("flex cursor-pointer items-center justify-between gap-3 text-sm", className)}>
+      <span>{children}</span>
+      <button type="button" role="switch" aria-checked={checked} onClick={() => onChange(!checked)}
+        className={cn("relative h-5 w-9 flex-none rounded-full transition-colors motion-reduce:transition-none", checked ? "bg-primary" : "bg-muted-foreground/40")}>
+        <span className={cn("absolute left-0.5 top-0.5 size-4 rounded-full bg-card transition-transform motion-reduce:transition-none", checked && "translate-x-4")} />
+      </button>
+    </label>
+  );
+}
+
 // Nhãn + ô nhập xếp dọc, dùng trong các form dài.
 export function Field({ label, children, className }: { label: React.ReactNode; children: React.ReactNode; className?: string }) {
   return (

@@ -3,12 +3,22 @@ import type { Account } from "@/lib/types";
 export type PostKind = "post" | "comment";
 export type PostFormat = "status" | "background" | "link" | "photo" | "video" | "reel" | "story";
 export type TargetType = "profile" | "page" | "group" | "instagram";
+export type Platform = "facebook" | "instagram" | "tiktok" | "youtube";
+/** Facebook has four separate flows: post onto a Page, onto your profile, into groups, or comment on a post. */
+export type FbScope = "page" | "profile" | "group" | "comment";
+// Only Facebook has a publisher so far (src/social/publisher.ts); the other forms are compose-only for now.
+export const PLATFORMS: [Platform, string, "facebook" | "instagram" | "tiktok" | "youtube"][] = [["facebook", "Facebook", "facebook"], ["instagram", "Instagram", "instagram"], ["tiktok", "TikTok", "tiktok"], ["youtube", "YouTube", "youtube"]];
+export const SCOPES: [FbScope, string][] = [["page", "Trang"], ["profile", "Trang cá nhân"], ["group", "Nhóm"], ["comment", "Bình luận"]];
+/** Which destination types each flow may hold (comments are made as a profile or a Page). */
+export const SCOPE_TYPES: Record<FbScope, TargetType[]> = { page: ["page"], profile: ["profile"], group: ["group"], comment: ["profile", "page"] };
+/** Reels and Stories cannot be posted into a group. */
+export const GROUP_BLOCKED_FORMATS: PostFormat[] = ["reel", "story"];
 
 export interface Media { name: string; type: string; dataUrl: string }
 export interface Target { accountId: string; type: TargetType; targetId: string; targetName: string; picture: string }
 export interface PostResult { status?: string; at?: string; error?: string; shot?: string }
 export interface Post {
-  id: string; kind: PostKind; format: PostFormat; link: string; background: number; content: string; media: Media[]; postUrl: string;
+  id: string; kind: PostKind; aiRewrite?: boolean; format: PostFormat; link: string; background: number; content: string; media: Media[]; postUrl: string;
   scheduledAt?: string | null; status: string; targets: Record<string, any>[]; results?: Record<string, PostResult>;
 }
 
