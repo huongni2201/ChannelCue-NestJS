@@ -1,0 +1,40 @@
+# Gộp UI Kênh Chat (chat-hub) vào dashboard React
+
+Mục tiêu: tab "Zalo · Telegram" không dùng iframe nữa; mỗi trang chat-hub thành một view React trong dashboard. Backend chat-hub giữ nguyên.
+
+## Giữ nguyên
+
+- Backend `apps/chat-hub` và proxy `/chat-hub/...` trong `src/embedded-apps.ts`. Dashboard gọi `/chat-hub/api/...`.
+- Route công khai: `/webhook/`, `/board/`, `web-widget.js`, `zalo_verifier`. Không đụng.
+- Trang `/chat-hub/admin` vẫn chạy (đăng nhập, nhân viên dùng riêng) cho tới khi gộp xong.
+
+## So sánh
+
+Trùng (dashboard đã có, dùng bản dashboard): `Button`, `Card`, `Badge`, `Alert`, `Input`/`Textarea`/`Select`/`Checkbox`/`Field`, `Table`, `toast`/`Toaster`, `cn`. API giống hệt; khác vài class Tailwind (bo góc, padding) — chấp nhận giao diện dashboard.
+
+Khác:
+
+| Chat-hub | Dashboard | Cách xử lý |
+|---|---|---|
+| `api/client.ts`: axios, lỗi ở `loi`, baseURL đoán từ `location.pathname` | `lib/api.ts`: lỗi ở `error` | Client riêng trong `tabs/chat-hub/context.tsx`, baseURL cố định `/chat-hub` |
+| `setSessionExpiredHandler` → màn login riêng | Không có login riêng | Cookie `phien` cùng origin nên dùng chung. 401 → báo "cần đăng nhập" + link `/chat-hub/admin` |
+| `embeddedPage` (`?embed=inbox`) | Iframe `EmbedFrame` | Bỏ dần; mỗi trang thành view trong `nav.ts` |
+| `useAppController`: poll status 5s, draft cấu hình, chuông, điều hướng | Mỗi tab tự tải | `ChatHubProvider` gọn: status + draft + save. Thêm poll/tick khi chuyển Hộp thư |
+| `ChannelStatusBadge`, màu kênh `--oa --tg --web` | Thiếu | Badge nằm trong `tabs/chat-hub/context.tsx`; thêm biến màu vào `index.css` |
+| Vai `nv` (nhân viên) ẩn trang chủ shop | Dashboard là của chủ | Trang chủ-only trả `null` khi `vai === "nv"` (draft rỗng) |
+
+## Cấu trúc
+
+`apps/dashboard/web/src/tabs/chat-hub/`: `context.tsx` (API + provider), `types.ts`, `draft.ts` (chép từ chat-hub), một thư mục/tệp cho mỗi trang. Key trang: `chat-hub:<trang>`, là view của tab "Zalo · Telegram" trong `nav.ts`, đăng ký trong `tabs/registry.tsx`.
+
+## Các bước
+
+1. **Kết nối kênh** (`pages/connections`) → `chat-hub:connections`. ✅ xong.
+2. **Cách trả lời**, **Thử bot**, **Tài liệu**, **Bot tự học** (dùng chung draft/endpoint; cần `uploadRaw` cho tài liệu).
+3. **Khách hàng**, **Thẻ & câu mẫu**, **Nhân viên**.
+4. **Hộp thư** (lớn nhất: poll 5s, `tick`, chuông, chọn hội thoại, composer). Khi xong: đổi key `chat-hub` thành component, bỏ `KENH_CHAT` embed.
+5. Dọn: bỏ `embeddedPage` trong chat-hub web. Quyết định có giữ `/chat-hub/admin` cho nhân viên không (khả năng cao là giữ, vì nhân viên không vào dashboard).
+
+Mỗi bước: build dashboard (`npm --prefix apps/dashboard/web run build`), chạy `test/dashboard-routes.test.mts`, thử tab trong trình duyệt.
+
+Video-studio: chưa làm (còn UI cũ `web/studio.js` song song `ui/src`).

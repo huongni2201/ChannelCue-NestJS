@@ -15,7 +15,7 @@ export const HUBS: Hub[] = [
     t("mk-radar", "Radar bình luận"),
     t("campaigns", "Bình luận & tương tác", [["campaigns", "Tự bình luận theo lịch"], ["engage", "Thả tim / bình luận một lượt"]]),
   ] },
-  { id: "inbox", icon: "✉", name: "Hộp thư", tabs: [t("inbox:message", "Tin nhắn"), t("inbox:comment", "Bình luận"), t("chat-hub", "Zalo · Telegram"), t("customer-care", "Chăm khách"), t("jv-rm", "Nhắn lại khách cũ"), t("jv-chatbot", "Chatbot")] },
+  { id: "inbox", icon: "✉", name: "Hộp thư", tabs: [t("inbox:message", "Tin nhắn"), t("inbox:comment", "Bình luận"), t("chat-hub", "Zalo · Telegram", [["chat-hub", "Hộp chat"], ["chat-hub:connections", "Kết nối kênh"]]), t("customer-care", "Chăm khách"), t("jv-rm", "Nhắn lại khách cũ"), t("jv-chatbot", "Chatbot")] },
   { id: "ai", icon: "✦", name: "Trợ lý AI", tabs: [t("agent", "Trợ lý AI"), t("lab-biz", "Hồ sơ thương hiệu"), t("jv-brain", "Bộ não")] },
   { id: "setup", icon: "⚙", name: "Thiết lập", tabs: [t("accounts", "Tài khoản"), t("settings", "Cài đặt & API key"), t("jv-hooks", "Webhook"), t("ops", "Tính năng")] },
 ];
@@ -48,7 +48,7 @@ export const TITLES: Record<string, string> = {
   "customer-care": "Chăm khách — nhắn tin riêng cho từng lead",
   "jv-brain": "Bộ não", "jv-chatbot": "Chatbot", "jv-write": "Trợ lý AI đăng bài — viết bài, tạo ảnh/video", "jv-skills": "Kỹ năng",
   "lab-biz": "Hồ sơ doanh nghiệp", "lab-research": "Nghiên cứu AI", "lab-video": "Video Lab — phân tích & làm lại",
-  "chat-hub": "Hộp chat Zalo · Telegram · Fanpage", "video-studio": "Dựng video",
+  "chat-hub": "Hộp chat Zalo · Telegram · Fanpage", "chat-hub:connections": "Kết nối kênh chat", "video-studio": "Dựng video",
   "jv-rm": "Remarketing — nhắn lại cho khách",
   "mk-rotate": "Đăng nhóm xoay vòng", "mk-radar": "Radar bình luận", "mk-leads": "Khách tiềm năng", "mk-bump": "Úp bài tự động", "mk-groups": "Săn nhóm & bài",
   "jv-hooks": "Tích hợp (webhook)",

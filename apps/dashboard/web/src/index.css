@@ -10,7 +10,7 @@
   --accent: #2142cc; --accent-soft: #eaf0ff;
   --destructive: #d12f2f; --destructive-soft: #fdecec; --destructive-border: #f3b9b9;
   --warning: #a86800; --warning-soft: #fdf4e3; --success: #0f8f47;
-  --fb: #1877f2; --tiktok: #fe2c55; --zalo: #0a68fe; --ig: #d62976;
+  --fb: #1877f2; --tiktok: #fe2c55; --zalo: #0a68fe; --ig: #d62976; --oa: #0a8f6a; --tg: #229ed9; --web: #2f9e44;
   --shadow-card: 0 1px 2px rgb(18 24 38 / .04), 0 1px 3px rgb(18 24 38 / .05);
 }
 @theme inline {
