@@ -6,12 +6,10 @@ import { test } from 'node:test';
 const root = path.resolve(import.meta.dirname, '..');
 const read = (file: string) => readFileSync(path.join(root, file), 'utf8');
 
-test('Dashboard chat-hub tab opens the admin inbox in embed mode, not the optional /board', () => {
+test('Dashboard chat-hub tab is native React, not an iframe of the admin page', () => {
   const registry = read('apps/dashboard/web/src/tabs/registry.tsx');
-  assert.match(registry, /src: "\/chat-hub\/admin\?embed=inbox"/);
-  assert.doesNotMatch(registry, /\/board\//);
-  // the built admin page must understand ?embed= (catches a stale committed admin.html)
-  assert.match(read('apps/chat-hub/admin.html'), /URLSearchParams\(location\.search\)\.get\([`"']embed[`"']\)/);
+  assert.match(registry, /"chat-hub": \{ component: /);
+  assert.doesNotMatch(registry, /\/chat-hub\/admin|\/board\//);
 });
 
 test('Chat Hub never injects REVIDAPI_KEY into served HTML', () => {
