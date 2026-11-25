@@ -97,3 +97,18 @@ test('scheduler: bài bị huỷ trước khi tới lượt thì không đăng; 
   await tick();
   assert.equal(state().ketQua, undefined);
 });
+
+test('scheduler: app tắt giữa hai kênh → kênh đã lên vẫn có id, tt giữ "duyet", nhịp sau chỉ đăng kênh còn lại', async () => {
+  const posted: string[] = [];
+  let crash = true;
+  const a = { name: 'a', publish: async () => { posted.push('a'); return { id: 'pa' }; } };
+  const b = { name: 'b', publish: async () => { if (crash) throw new Error('app tắt'); posted.push('b'); return { id: 'pb' }; } };
+  const { tick, state } = setup(due({ kenh: ['fb:a', 'fb:b'] }), { 'fb:a': a, 'fb:b': b });
+  await assert.rejects(tick());
+  assert.equal(state().ketQua['fb:a'].id, 'pa');
+  assert.equal(state().tt, 'duyet');
+  crash = false;
+  await tick();
+  assert.deepEqual(posted, ['a', 'b']);
+  assert.equal(state().tt, 'da-dang');
+});

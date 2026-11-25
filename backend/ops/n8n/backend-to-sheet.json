@@ -20,7 +20,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const hash = (r) => {\n  const luc = (String(r.luc ?? '').match(/\\d+/g) || []).slice(0, 5).map(Number).join('-'); // \"05/12/2026 19:00\" và \"5/12/2026 19:00:00\" là một\n  const s = [r.kenh, luc, r.noiDung, r.mediaR2, r.trangThai].map((x) => String(x ?? '').trim()).join('␟');\n  let h = 5381; for (let i = 0; i < s.length; i++) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0;\n  return String(h);\n};\n// Kiểm secret rồi tách mỗi dòng thành một item. Secret sai → ném lỗi → webhook trả 500 (backend giữ seq, gửi lại sau).\nconst secret = $input.first().json.headers['x-sheet-secret'];\nif (!secret || secret !== $env.SHEET_SECRET) throw new Error('sai mã');\nconst body = $input.first().json.body || {};\n// body.xoa (id bài bị xoá ở backend) chưa xử lý: payload không có tab nên không biết dòng nằm ở đâu — bài đã đăng vẫn giữ dòng trên Sheet.\n// syncHash = hash nội dung vừa ghi; workflow Sheet → backend bỏ dòng có hash khớp nên không có vòng lặp.\nreturn (body.rows || []).map(({ platform, row }) => ({ json: { platform, ...row, syncHash: hash(row) } }));"
+        "jsCode": "const hash = (r) => {\n  const luc = (String(r.luc ?? '').match(/\\d+/g) || []).slice(0, 5).map(Number).join('-'); // \"05/12/2026 19:00\" và \"5/12/2026 19:00:00\" là một\n  const s = [r.kenh, luc, r.noiDung, r.mediaR2, r.trangThai].map((x) => String(x ?? '').trim()).join('␟');\n  let h = 5381; for (let i = 0; i < s.length; i++) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0;\n  return String(h);\n};\n// Kiểm secret rồi tách mỗi dòng thành một item. Secret sai → ném lỗi → webhook trả 500 (backend giữ seq, gửi lại sau).\nconst secret = $input.first().json.headers['x-sheet-secret'];\nif (!secret || secret !== $env.SHEET_SECRET) throw new Error('sai mã');\nconst body = $input.first().json.body || {};\n// syncHash = hash nội dung vừa ghi; workflow Sheet → backend bỏ dòng có hash khớp nên không có vòng lặp.\nconst rows = (body.rows || []).map(({ platform, row }) => ({ json: { platform, ...row, syncHash: hash(row) } }));\n// body.xoa = id bài đã xoá ở backend. Payload không có tab nên đánh dấu huy ở cả 6 tab; tab không có dòng đó thì node Sheets bỏ qua.\n// Không ghi syncHash: W1 gửi dòng này lên, backend trả \"Bài đã xoá\" và W1 tự ghi hash, dòng không bao giờ thành bài mới.\nconst PLATFORMS = ['tiktok', 'facebook', 'instagram', 'threads', 'telegram', 'wordpress'];\nconst gone = (body.xoa || []).flatMap((id) => PLATFORMS.map((platform) => ({ json: { platform, id, _xoa: true } })));\nreturn [...rows, ...gone];"
       },
       "id": "w2",
       "name": "Kiểm mã & tách dòng",
@@ -28,6 +28,39 @@
       "typeVersion": 2,
       "position": [
         220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "version": 2,
+            "caseSensitive": true,
+            "typeValidation": "loose"
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "x0",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              },
+              "leftValue": "={{ $json._xoa === true }}",
+              "rightValue": ""
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "w4",
+      "name": "Bài bị xoá?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        440,
         0
       ]
     },
@@ -68,9 +101,45 @@
       "type": "n8n-nodes-base.googleSheets",
       "typeVersion": 4.5,
       "position": [
-        440,
+        660,
         0
       ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "mode": "list",
+          "value": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "={{ $json.platform }}"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "id"
+          ],
+          "value": {
+            "id": "={{ $json.id }}",
+            "trangThai": "huy",
+            "ketQua": "Đã xoá ở backend"
+          }
+        },
+        "options": {}
+      },
+      "id": "w5",
+      "name": "Đánh dấu huỷ",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        660,
+        -200
+      ],
+      "onError": "continueRegularOutput"
     }
   ],
   "connections": {
@@ -87,6 +156,24 @@
     },
     "Kiểm mã & tách dòng": {
       "main": [
+        [
+          {
+            "node": "Bài bị xoá?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Bài bị xoá?": {
+      "main": [
+        [
+          {
+            "node": "Đánh dấu huỷ",
+            "type": "main",
+            "index": 0
+          }
+        ],
         [
           {
             "node": "Ghi vào tab",

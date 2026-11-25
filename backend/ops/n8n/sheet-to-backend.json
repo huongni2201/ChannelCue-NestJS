@@ -236,7 +236,7 @@
     {
       "parameters": {
         "method": "POST",
-        "url": "={{ $env.BACKEND_URL }}/api/sheet-sync/posts",
+        "url": "={{ $env.BACKEND_URL }}/chat-hub/api/sheet-sync/posts",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
@@ -295,10 +295,9 @@
         "columns": {
           "mappingMode": "defineBelow",
           "matchingColumns": [
-            "row_number"
+            "id"
           ],
           "value": {
-            "row_number": "={{ $json.row_number }}",
             "id": "={{ $json.id }}",
             "kenh": "={{ $json.kenh }}",
             "luc": "={{ $json.luc }}",
@@ -319,6 +318,49 @@
       "position": [
         2200,
         0
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 15
+            }
+          ]
+        }
+      },
+      "id": "scan1",
+      "name": "Quét lại mỗi 15 phút",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "list",
+          "value": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "list",
+          "value": ""
+        },
+        "options": {}
+      },
+      "id": "scan2",
+      "name": "Đọc cả tab",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        220,
+        200
       ]
     }
   ],
@@ -466,6 +508,28 @@
           }
         ],
         []
+      ]
+    },
+    "Quét lại mỗi 15 phút": {
+      "main": [
+        [
+          {
+            "node": "Đọc cả tab",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Đọc cả tab": {
+      "main": [
+        [
+          {
+            "node": "Gán id",
+            "type": "main",
+            "index": 0
+          }
+        ]
       ]
     }
   },

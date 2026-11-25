@@ -26,10 +26,10 @@ Cấu hình qua `POST /api/post-channels` (đăng nhập chủ; chưa có giao d
 
 ## 3. n8n
 
-Biến môi trường của n8n: `BACKEND_URL` (vd `http://192.168.1.10:8790`), `SHEET_SECRET` (= `sheetSecret`). Credentials: Google Sheets, Google Drive, S3 (endpoint `https://<account>.r2.cloudflarestorage.com`, region `auto`).
+Biến môi trường của n8n: `BACKEND_URL` (gốc của backend, không có `/` cuối; workflow tự thêm `/chat-hub/api/sheet-sync/posts`). Backend chỉ nghe `127.0.0.1:8788` và chặn Host lạ: n8n chạy thẳng trên cùng máy thì dùng `http://127.0.0.1:8788`; n8n ở máy khác hoặc trong Docker thì dùng địa chỉ tunnel (vd `https://<tunnel>`), vì chỉ đường `/chat-hub/…` được phép qua tunnel, `SHEET_SECRET` (= `sheetSecret`). Credentials: Google Sheets, Google Drive, S3 (endpoint `https://<account>.r2.cloudflarestorage.com`, region `auto`).
 
 - **Workflow W2** `backend-to-sheet.json`: import, chọn spreadsheet, bật. Địa chỉ webhook production khớp `sheetSync.webhook`.
-- **Workflow W1** `sheet-to-backend.json`: import một bản **cho mỗi tab**; mỗi bản sửa `PLATFORM` trong node "Tách file Drive" và chọn đúng tab ở trigger lẫn node "Ghi lại dòng"; sửa `MEDIA_BASE` trong node "Gom theo dòng" cho khớp `mediaBase`.
+- **Workflow W1** `sheet-to-backend.json`: import một bản **cho mỗi tab**; mỗi bản sửa `PLATFORM` trong node "Tách file Drive" và chọn đúng spreadsheet và tab ở các node "Sheet thay đổi", "Đọc cả tab", "Ghi id", "Ghi lại dòng"; sửa `MEDIA_BASE` trong node "Gom theo dòng" cho khớp `mediaBase`. Node "Quét lại mỗi 15 phút" đọc lại cả tab để gửi lại dòng bị lỡ (backend tắt, Drive lỗi); dòng không đổi được bỏ qua nhờ `syncHash`. "Ghi lại dòng" khớp theo cột `id`, nên chèn/xoá dòng trong lúc tải video không ghi nhầm dòng.
 
 ## 4. Google Sheet
 
@@ -47,7 +47,7 @@ Một spreadsheet, mỗi tab là một nền tảng, **tên tab = `tiktok`, `fac
 | `ketQua` | link bài hoặc lỗi (backend ghi) |
 | `updatedAt`, `syncHash` | cột kỹ thuật, có thể ẩn; đừng sửa tay. `syncHash` là dấu vân tay nội dung lần đồng bộ trước: dòng có nội dung khớp thì workflow bỏ qua (chống vòng lặp), sửa ô nào thì dòng được gửi lại |
 
-Quy tắc: bài chỉ được đăng khi `trangThai = duyet` và đã tới giờ. Bài đã đăng ở nền tảng nào thì sửa nội dung/giờ/media ở tab đó không có tác dụng (chỉ `huy`). Đặt lại `duyet` sau khi lỗi để đăng lại các kênh chưa lên (kênh Buffer đã nhận bài thì không đăng lại; lỗi bên Buffer phải xử lý trong Buffer). Bài chờ Buffer quá 6 giờ sẽ được đánh dấu lỗi.
+Quy tắc: bài chỉ được đăng khi `trangThai = duyet` và đã tới giờ. Bài đã đăng ở nền tảng nào thì sửa nội dung/giờ/media ở tab đó không có tác dụng (chỉ `huy`). Đặt lại `duyet` sau khi lỗi để đăng lại các kênh chưa lên (kênh Buffer đã nhận bài thì không đăng lại; lỗi bên Buffer phải xử lý trong Buffer). Bài chờ Buffer quá 6 giờ sẽ được đánh dấu lỗi. Xoá bài ở backend thì W2 đặt dòng đó thành `huy` (ketQua "Đã xoá ở backend") trên mọi tab; dòng này không thể tạo lại bài, muốn đăng lại thì thêm dòng mới (để trống `id`).
 
 ## Kiểm tra từ đầu đến cuối
 

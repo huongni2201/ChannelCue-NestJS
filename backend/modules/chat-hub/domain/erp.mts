@@ -9,6 +9,7 @@ import path from "node:path";
 import crypto from "node:crypto";
 import { tokenize } from "./knowledge-base.mjs";
 import { stripDiacritics } from "../lib/text.mjs";
+import { FOLDER as POST_FOLDER } from "./sheet-sync.mjs";
 
 const VALID_DBS = new Set(["revidapi-erp", "revidapi-crm", "revidapi-nhansu", "revidapi-vanhanh"]);
 const CHANNEL_LABELS = { zalo: "zalo", zalo2: "zalo", zalo3: "zalo", "zalo-oa": "zalo", fb: "facebook", telegram: "telegram", web: "web" };
@@ -25,6 +26,10 @@ export class Erp {
 
   async readAll(db, store) {
     return (await this.db.all("SELECT v FROM erp WHERE db = $1 AND kho = $2 AND v IS NOT NULL", [db, store])).map((r) => JSON.parse(r.v));
+  }
+  /** Bản ghi từng có rồi bị xoá (còn dấu xoá v = NULL để máy khác kéo về). */
+  async isDeleted(db, store, id) {
+    return !!await this.db.get("SELECT 1 AS x FROM erp WHERE db = $1 AND kho = $2 AND id = $3 AND v IS NULL", [db, store, id]);
   }
   async readOne(db, store, id) {
     const r = await this.db.get("SELECT v FROM erp WHERE db = $1 AND kho = $2 AND id = $3", [db, store, id]);
@@ -58,7 +63,9 @@ export class Erp {
   async syncDocument(d) {
     if (!this.knowledgeBase) return;
     const name = (x) => "noi-bo-" + String(x.id).slice(0, 40) + ".md";
-    if (d.v) await this.knowledgeBase.save(name(d.v), `# ${d.v.ten}\n(${d.v.thuMuc})\n\n${d.v.noiDung || ""}`);
+    // Lịch đăng bài là JSON nội bộ (kết quả đăng, bản riêng từng kênh): không cho bot đọc; ghi lại thì gỡ bản cũ đã lỡ nạp.
+    if (d.v?.thuMuc === POST_FOLDER) await this.knowledgeBase.remove(name(d.v));
+    else if (d.v) await this.knowledgeBase.save(name(d.v), `# ${d.v.ten}\n(${d.v.thuMuc})\n\n${d.v.noiDung || ""}`);
     else await this.knowledgeBase.remove(name({ id: d.id }));
   }
 

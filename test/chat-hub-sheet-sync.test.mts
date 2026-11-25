@@ -95,6 +95,7 @@ function api() {
   const docs = new Map<string, any>(), writes: { source: string; id: string }[] = [];
   const erp = {
     readOne: async (_d: string, _k: string, id: string) => docs.get(id) ?? null,
+    isDeleted: async (_d: string, _k: string, id: string) => docs.has(id) && docs.get(id) === null,
     writeMany: async (changes: any[], source: string) => { for (const c of changes) { docs.set(c.id, c.v); writes.push({ source, id: c.id }); } },
   };
   const postChannels = createPostChannels({ getConfig: () => cfg, patchConfig: () => {}, browserPool: null });
@@ -238,4 +239,32 @@ test('sheet-sync API: tab lạ, bài không tồn tại và lỗi dòng trả 40
   assert.deepEqual(await call({ platform: 'tiktok', row: row({ id: 'nope' }) }), { status: 400, body: { loi: 'Không thấy bài: nope' } });
   assert.deepEqual(await call({ platform: 'tiktok', row: row({ kenh: 'lạ' }) }), { status: 400, body: { loi: 'Kênh không tồn tại: lạ' } });
   assert.equal(writes.length, 0);
+});
+
+test('sheet-sync API: dòng của bài đã xoá ở backend không tạo lại bài', async () => {
+  const { call, docs, writes } = api();
+  docs.set('sheet-daxoa00001', null);
+  assert.deepEqual(await call({ platform: 'tiktok', row: row({ id: 'sheet-daxoa00001' }) }), { status: 400, body: { loi: 'Bài đã xoá ở backend: sheet-daxoa00001' } });
+  assert.equal(writes.length, 0);
+});
+
+test('n8n: ba bản hàm hash (W2 và hai node của W1) giống hệt nhau, nếu lệch sẽ thành vòng lặp Sheet ↔ backend', async () => {
+  const { readFileSync } = await import('node:fs');
+  const codes = ['backend-to-sheet', 'sheet-to-backend'].flatMap((f) => JSON.parse(readFileSync(`backend/ops/n8n/${f}.json`, 'utf8')).nodes)
+    .map((n: any) => n.parameters.jsCode).filter((c?: string) => c?.includes('const hash'));
+  const hashes = codes.map((c: string) => c.slice(c.indexOf('const hash'), c.indexOf('};', c.indexOf('const hash')) + 2));
+  assert.equal(hashes.length, 3);
+  assert.equal(new Set(hashes).size, 1);
+  const hash = new Function(hashes[0] + '; return hash;')();
+  assert.equal(hash(row({ luc: '05/12/2026 19:00' })), hash(row({ luc: '5/12/2026 19:00:00' })));   // định dạng giờ khác vẫn cùng hash
+  assert.notEqual(hash(row()), hash(row({ noiDung: 'khác' })));
+});
+
+test('erp: bài "Lịch đăng bài" không vào kho tri thức của bot (bản đã lỡ nạp thì gỡ)', async () => {
+  const { Erp } = await import('../dist/backend/modules/chat-hub/domain/erp.mjs');
+  const calls: string[] = [];
+  const erp = new Erp(null, { knowledgeBase: { save: async (n: string) => { calls.push('save ' + n); }, remove: async (n: string) => { calls.push('remove ' + n); } } });
+  await erp.syncDocument({ v: doc({}) });
+  await erp.syncDocument({ v: { id: 'tl1', thuMuc: 'Thị trường', ten: 'x', noiDung: 'y' } });
+  assert.deepEqual(calls, ['remove noi-bo-sheet-1.md', 'save noi-bo-tl1.md']);
 });

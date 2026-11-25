@@ -25,6 +25,8 @@ export class SheetSyncController {
       if (!row || typeof row !== "object") return ctx.json(400, { loi: "Thiếu dòng" });
       const channels = postChannels.list().map(({ ma, ten, loai }) => ({ ma, ten, loai }));
       const doc = row.id ? await erp.readOne(OPS_DB, "taiLieu", String(row.id)) : null;
+      // Dòng mồ côi của bài đã xoá ở backend: không tạo lại bài từ id cũ.
+      if (row.id && !doc && await erp.isDeleted(OPS_DB, "taiLieu", String(row.id))) return ctx.json(400, { loi: "Bài đã xoá ở backend: " + row.id });
       // Có id mà chưa có bài: chỉ chấp nhận id n8n tự gán cho dòng mới (CLIENT_ID); id khác thì báo không thấy.
       if (row.id && (doc ? doc.thuMuc !== FOLDER : !CLIENT_ID.test(String(row.id)))) return ctx.json(400, { loi: "Không thấy bài: " + row.id });
       const mediaBase = config.get().dangBai?.sheetSync?.mediaBase || "";
