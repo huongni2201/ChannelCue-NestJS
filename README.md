@@ -22,9 +22,7 @@ Nếu dùng Docker Compose, chạy `docker compose up -d --wait postgres`. Nếu
 ### Bước 2. Chạy ứng dụng
 
 ```sh
-npm ci
-npm ci --prefix apps/chat-hub
-npm ci --prefix apps/video-studio
+npm ci   # một lần cho cả repo (npm workspaces: apps/chat-hub, video-studio, dashboard/web, extension)
 npm run build
 npm start
 ```
@@ -65,7 +63,7 @@ ChannelCue/
 │   └── jobs.ts            # hàng đợi, chạy hàng loạt, hẹn giờ
 ├── ops/                   # manifest tính năng từng nền tảng (facebook.json, tiktok.json, zalo.json)
 ├── apps/                  # Kênh Chat, Dựng video và giao diện dashboard
-│   └── dashboard/         # Vite + React + Tailwind + shadcn/ui: `web/` là mã nguồn, `index.html` là bản build một tệp đã commit (`npm run build:dashboard`)
+│   └── dashboard/         # Vite + React + Tailwind + shadcn/ui: `web/` là mã nguồn của cả dashboard, trang Kênh Chat (`../chat-hub/admin.html`) và giao diện Dựng video (`../video-studio/web/studio.*`); các tệp build đã commit, tạo lại bằng `npm run build:dashboard`
 ├── tsconfig.json          # build NestJS sang dist/
 └── data/                  # media, hồ sơ Chrome và dữ liệu nhập từ bản cũ
 ```
@@ -240,7 +238,7 @@ Khi sửa mã, chạy `npm run build` để tạo lại các tệp chạy. Lện
 ## Tải extension Chrome
 
 1. Với dashboard đang chạy, mở [Tải tiện ích ChannelCue](http://127.0.0.1:8788/channelcue-extension.zip). Gói ZIP cũng có sẵn trong [repo](apps/dashboard/assets/channelcue-extension.zip).
-2. Giải nén ra một thư mục. (Dev: nguồn TypeScript ở [apps/extension](apps/extension); `npm --prefix apps/extension install` rồi `npm run build:extension` ghi `apps/extension/dist/` — nạp thẳng thư mục này — và sinh lại gói ZIP.)
+2. Giải nén ra một thư mục. (Dev: nguồn TypeScript ở [apps/extension](apps/extension); `npm ci` ở thư mục gốc rồi `npm run build:extension` ghi `apps/extension/dist/` — nạp thẳng thư mục này — và sinh lại gói ZIP.)
 3. Mở `chrome://extensions`, bật **Developer mode**.
 4. Bấm **Load unpacked**, chọn thư mục chứa `manifest.json`. Nếu đang dùng bản RevidAPI Social cũ, tắt bản cũ trước khi bật bản ChannelCue.
 5. Mở cài đặt tiện ích và bấm **Kiểm tra kết nối**. Nếu dashboard dùng cổng khác 8788, nhập địa chỉ tương ứng.

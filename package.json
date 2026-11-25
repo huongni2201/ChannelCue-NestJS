@@ -5,11 +5,11 @@
   "type": "module",
   "description": "ChannelCue - local social automation dashboard",
   "scripts": {
-    "build": "tsc -p tsconfig.json && npm --prefix apps/chat-hub run build && npm --prefix apps/video-studio run build",
+    "build": "tsc -p tsconfig.json && npm run build -w apps/chat-hub -w apps/video-studio",
     "typecheck": "tsc -p tsconfig.check.json && tsc -p apps/chat-hub/tsconfig.check.json && tsc -p apps/chat-hub/tsconfig.widget.json --noEmit && tsc -p apps/video-studio/tsconfig.server.json --noEmit",
-    "build:dashboard": "npm --prefix apps/dashboard/web ci && npm --prefix apps/dashboard/web run build",
-    "build:web": "npm --prefix apps/dashboard/web run build && npm run build:extension",
-    "build:extension": "npm --prefix apps/extension run build",
+    "build:dashboard": "npm run build -w apps/dashboard/web",
+    "build:web": "npm run build -w apps/dashboard/web -w apps/extension",
+    "build:extension": "npm run build -w apps/extension",
     "dev": "npm run build && node --env-file-if-exists=.env --enable-source-maps --watch-path=dist --watch-path=apps/chat-hub/dist --watch-path=apps/video-studio/dist dist/server.js",
     "start": "node --env-file-if-exists=.env --enable-source-maps dist/server.js",
     "up": "docker compose up -d --wait postgres && npm start",
@@ -39,5 +39,11 @@
     "@types/node": "^26.6.6",
     "@types/pg": "^8.23.1",
     "typescript": "~5.9.3"
-  }
+  },
+  "workspaces": [
+    "apps/chat-hub",
+    "apps/video-studio",
+    "apps/dashboard/web",
+    "apps/extension"
+  ]
 }

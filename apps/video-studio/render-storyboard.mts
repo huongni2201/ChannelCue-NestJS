@@ -3,6 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
+import { createRequire } from 'node:module';
 
 interface SpecScene {
   id: string;
@@ -31,7 +32,7 @@ const arg = Object.fromEntries(process.argv.slice(2).reduce<[string, string][]>(
 if (!arg.spec || !arg.ra) { console.error('Cần --spec và --ra'); process.exit(1); }
 
 const spec: RenderSpec = JSON.parse(fs.readFileSync(arg.spec, 'utf8'));
-const REMOTION = path.resolve('node_modules/@remotion/cli/remotion-cli.js');
+const REMOTION = path.join(path.dirname(createRequire(import.meta.url).resolve('@remotion/cli/package.json')), 'remotion-cli.js');
 const log = (...x: unknown[]) => console.log(`[${new Date().toISOString().slice(11, 19)}]`, ...x);
 
 const probeDuration = (f: string) => Number(execFileSync(process.execPath, [REMOTION, 'ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', f]).toString().trim());

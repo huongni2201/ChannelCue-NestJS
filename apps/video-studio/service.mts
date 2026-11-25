@@ -8,6 +8,8 @@ import { api } from './http.mjs';
 import { askWebChatPrompt, getWebChatStatus, getWebMediaStatus, getWebVideoStatus, PLATFORMS } from './trend-research.mjs';
 
 const require = createRequire(import.meta.url);
+/** Folder of @remotion/cli wherever npm put it (workspace install hoists it to the repo root). */
+const remotionCliDir = () => path.dirname(require.resolve('@remotion/cli/package.json'));
 
 const PORT = Number(process.env.CONG || 8791);
 const APP_DIR = path.resolve(import.meta.dirname, '..');
@@ -186,14 +188,14 @@ function resolveFfmpegCommand(): { bin: string; prefixArgs: string[] } {
   const rootStatic = path.resolve(APP_DIR, '..', '..', 'node_modules', 'ffmpeg-static', process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg');
   if (fs.existsSync(rootStatic)) return { bin: rootStatic, prefixArgs: [] };
   try {
-    const remotionDir = path.join(APP_DIR, 'node_modules', '@remotion');
+    const remotionDir = path.dirname(remotionCliDir());
     const comp = fs.readdirSync(remotionDir).find((d) => d.startsWith('compositor-'));
     if (comp) {
       const compFfmpeg = path.join(remotionDir, comp, process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg');
       if (fs.existsSync(compFfmpeg)) return { bin: compFfmpeg, prefixArgs: [] };
     }
   } catch { /* fallback */ }
-  return { bin: process.execPath, prefixArgs: [path.join(APP_DIR, 'node_modules', '@remotion', 'cli', 'remotion-cli.js'), 'ffmpeg'] };
+  return { bin: process.execPath, prefixArgs: [path.join(remotionCliDir(), 'remotion-cli.js'), 'ffmpeg'] };
 }
 
 function sliceGrid(
