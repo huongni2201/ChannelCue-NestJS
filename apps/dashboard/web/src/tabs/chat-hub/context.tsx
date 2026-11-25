@@ -1,11 +1,13 @@
 // Chat Hub pages rendered natively in the Dashboard. The backend stays the chat-hub app, reached through
 // the /chat-hub proxy in src/embedded-apps.ts; it shares the session cookie ("phien") with its own admin page.
 import axios from "axios";
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "@/components/ui/toast";
+import { createStore } from "@/lib/store";
+import { beep } from "./beep";
 import { configToDraft, draftToConfigPayload, type Draft, type DraftFlagKey, type DraftTextKey } from "./draft";
-import type { AppStatus, CannedReply, CustomerList, CustomerTag, LearningQueues, Staff, StaffCredential, StaffStats } from "./types";
+import type { AppStatus, CannedReply, Conversation, ConversationDetail, CustomerList, CustomerTag, LearningQueues, Staff, StaffCredential, StaffStats, Viewer } from "./types";
 
 const http = axios.create({ baseURL: "/chat-hub", validateStatus: () => true });
 
@@ -23,6 +25,17 @@ async function request<T>(url: string, body?: unknown): Promise<T> {
 export const api = {
   status: { get: () => request<AppStatus>("/api/status") },
   config: { save: (payload: unknown) => request<{ canhBao?: string }>("/api/config", payload) },
+  inbox: {
+    list: (search: string) => request<Conversation[]>("/api/inbox?search=" + encodeURIComponent(search)),
+    messages: (key: string) => request<ConversationDetail>("/api/inbox/messages?key=" + encodeURIComponent(key)),
+    send: (key: string, text: string) => request("/api/inbox/send", { key, text }),
+    addNote: (key: string, text: string) => request("/api/inbox/note", { key, text }),
+    assign: (key: string, staffId: string | null) => request("/api/inbox/assign", { key, staffId }),
+    setHumanTakeover: (key: string, on: boolean) => request("/api/inbox/takeover", { key, enabled: on }),
+    setResolved: (key: string, resolved: boolean) => request("/api/inbox/resolved", { key, resolved }),
+    setTags: (key: string, tagIds: string[]) => request("/api/inbox/tags", { key, tags: tagIds }),
+    saveMemory: (key: string, memory: Record<string, string>) => request("/api/inbox/memory", { key, memory }),
+  },
   zalo: {
     requestQr: (account: string) => request(`/api/zalo/qr?account=${encodeURIComponent(account)}`, {}),
     disconnect: (account: string) => request(`/api/zalo/disconnect?account=${encodeURIComponent(account)}`, {}),
@@ -82,26 +95,59 @@ interface ChatHubValue {
   staff: Staff[];
   tags: CustomerTag[];
   templates: CannedReply[];
-  /** The inbox is still the embedded chat-hub page, so this only opens that tab (no preselection yet). */
+  viewer: Viewer;
+  /** Increments on every background refresh (only when the provider polls) so the inbox can reload itself. */
+  tick: number;
+  selectedConversation: string | null;
+  selectConversation: (key: string | null) => void;
+  /** Select a conversation and switch to the inbox tab. */
   openConversation: (key: string) => void;
+  bell: { enabled: boolean; toggle: () => void };
 }
+
+// Module-level so the chosen chat survives switching tabs (the provider is remounted per tab).
+const selected = createStore<string | null>(null);
+const BELL_KEY = "kc-bell";
+const REFRESH_MS = 5000;
+const readBell = () => { try { return localStorage.getItem(BELL_KEY) === "1"; } catch { return false; } };
 
 const Ctx = createContext<ChatHubValue | null>(null);
 export const useApp = () => useContext(Ctx)!;
 
 /** Loads /api/status once and keeps the settings draft; shows a login hint when the chat-hub session is missing. */
-export function ChatHubProvider({ children }: { children: ReactNode }) {
+export function ChatHubProvider({ children, poll = false }: { children: ReactNode; poll?: boolean }) {
   const [status, setStatus] = useState<AppStatus | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
+  const [tick, setTick] = useState(0);
+  const [bellEnabled, setBellEnabled] = useState(readBell);
+  const selectedConversation = selected.use();
+  const previousUnread = useRef<number | null>(null);
+  const bellRef = useRef(bellEnabled);
+  bellRef.current = bellEnabled;
 
   const reloadStatus = useCallback(async (resetForm = false) => {
     const next = await api.status.get();
     setStatus(next);
+    const unread = next.unreadTotal || 0;
+    if (previousUnread.current !== null && unread > previousUnread.current && bellRef.current) beep();
+    previousUnread.current = unread;
     if (resetForm && next.viewer?.vai !== "nv") setDraft(configToDraft(next.config));
     return next;
   }, []);
   useEffect(() => { reloadStatus(true).catch((e) => setError(e)); }, [reloadStatus]);
+
+  // Background refresh for the inbox: new messages and channel health. The settings draft is not overwritten.
+  useEffect(() => {
+    if (!poll) return;
+    let busy = false;   // skip a tick while the previous request is still running
+    const timer = setInterval(() => {
+      if (busy) return;
+      busy = true;
+      reloadStatus(false).then(() => setTick((n) => n + 1)).catch(() => {}).finally(() => { busy = false; });
+    }, REFRESH_MS);
+    return () => clearInterval(timer);
+  }, [poll, reloadStatus]);
 
   const setField = useCallback(<K extends keyof Draft>(key: K, value: Draft[K]) => setDraft((d) => d && { ...d, [key]: value }), []);
 
@@ -119,7 +165,13 @@ export function ChatHubProvider({ children }: { children: ReactNode }) {
     staff: status.staff || status.config?.staff || [],
     tags: status.tags || status.config?.tags || [],
     templates: status.templates || status.config?.templates || [],
-    openConversation: () => { location.hash = "chat-hub"; },
+    viewer: status.viewer || { vai: "chu" },
+    tick, selectedConversation, selectConversation: selected.set,
+    openConversation: (key) => { selected.set(key); location.hash = "chat-hub"; },
+    bell: {
+      enabled: bellEnabled,
+      toggle: () => { const next = !bellEnabled; setBellEnabled(next); try { localStorage.setItem(BELL_KEY, next ? "1" : "0"); } catch { /* storage blocked */ } if (next) beep(); },
+    },
     textField: (key) => ({ value: draft?.[key] ?? "", onChange: (e) => setField(key, e.target.value) }),
     flagField: (key) => ({ checked: !!draft?.[key], onChange: (e) => setField(key, e.target.checked) }),
     saveConfig: async () => {

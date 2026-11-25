@@ -6,10 +6,13 @@ import { DocumentsPage } from "./documents";
 import { LearningPage } from "./learning";
 import { ReplySettingsPage } from "./reply-settings";
 import { CustomersPage } from "./customers";
+import { InboxPage } from "./inbox";
 import { StaffPage } from "./staff";
 import { TagsTemplatesPage } from "./tags-templates";
 
-const tab = (Page: ComponentType) => () => <ChatHubProvider><Page /></ChatHubProvider>;
+const tab = (Page: ComponentType, poll = false) => () => <ChatHubProvider poll={poll}><Page /></ChatHubProvider>;
+
+export const ChatHubInboxTab = tab(InboxPage, true);
 
 export const ChatHubConnectionsTab = tab(ConnectionsPage);
 export const ChatHubReplySettingsTab = tab(ReplySettingsPage);

@@ -32,7 +32,7 @@ Khác:
 1. **Kết nối kênh** (`pages/connections`) → `chat-hub:connections`. ✅ xong.
 2. **Cách trả lời**, **Thử bot**, **Tài liệu**, **Bot tự học** → `chat-hub:reply-settings`, `chat-hub:documents`, `chat-hub:learning`, `chat-hub:bot-tester`. ✅ xong.
 3. **Khách hàng**, **Thẻ & câu mẫu**, **Nhân viên** → `chat-hub:customers`, `chat-hub:tags-templates`, `chat-hub:staff`. ✅ xong. "Mở hội thoại" từ Khách hàng tạm chỉ chuyển sang tab Hộp chat (chưa chọn sẵn cuộc) tới bước 4.
-4. **Hộp thư** (lớn nhất: poll 5s, `tick`, chuông, chọn hội thoại, composer). Khi xong: đổi key `chat-hub` thành component, bỏ `KENH_CHAT` embed.
+4. **Hộp thư** → key `chat-hub` (component `tabs/chat-hub/inbox/`). ✅ xong. `ChatHubProvider poll` poll status 5s + `tick` + chuông; cuộc chat đang chọn nằm trong store module-level nên "Mở hội thoại" từ Khách hàng chọn sẵn đúng cuộc. Đã bỏ `KENH_CHAT` iframe.
 5. Dọn: bỏ `embeddedPage` trong chat-hub web. Quyết định có giữ `/chat-hub/admin` cho nhân viên không (khả năng cao là giữ, vì nhân viên không vào dashboard).
 
 Mỗi bước: build dashboard (`npm --prefix apps/dashboard/web run build`), chạy `test/dashboard-routes.test.mts`, thử tab trong trình duyệt.
