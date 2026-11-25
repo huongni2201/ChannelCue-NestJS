@@ -1,8 +1,8 @@
 import { type ArgumentsHost, Catch, type ExceptionFilter, HttpException } from "@nestjs/common";
-import { createLogger, errorMeta } from "../../lib/logger.mjs";
+import { createLogger, errorMeta } from "../../../src/core/logger.js";
 import { RequestContext } from "../context.mjs";
 
-const errLog = createLogger("error");
+const errLog = createLogger("chat-hub:error");
 
 /** Every failure answers `{ loi }` as JSON: guard errors keep their status, anything else is a 500. */
 @Catch()

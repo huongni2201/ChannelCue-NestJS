@@ -16,13 +16,14 @@ const PURPOSES = [
   ["write", "AI viết bài (Javis)", "Viết content theo chủ đề ở Javis › Viết bài."],
   ["media", "AI tạo ảnh", "Tạo ảnh ở Javis › Tạo ảnh / video và ảnh AI (storyboard 3×3 / 4×4, ảnh phân cảnh) ở Video Studio."],
   ["video", "AI tạo video", "Tạo video AI (5–10s/scene) ở Video Studio và video ở Javis › Tạo ảnh / video."],
+  ["tryon", "AI thay đổi trang phục", "Ghép trang phục từ ảnh tham chiếu lên người mẫu ở mục Thay đổi trang phục (mặc định dùng chung AI tạo ảnh nếu chưa chọn riêng)."],
   ["rewrite", "AI viết lại bài đăng nhóm", "Viết mỗi nhóm một bản khác nhau khi đăng nhóm."],
 ] as const;
 /** Mỗi việc dùng AI chỉ chọn nhà cung cấp; các tài khoản cùng loại tự chạy song song, cân bằng tải. */
 function PurposeCard({ id, title, hint }: { id: string; title: string; hint: string }) {
   const { state, reload } = useApp();
   const s = state?.settings ?? {};
-  const saved: string = s.aiUse?.[id]?.provider ?? (id === "video" ? s.aiUse?.media?.provider : undefined) ?? s.aiProvider ?? "";
+  const saved: string = s.aiUse?.[id]?.provider ?? ((id === "video" || id === "tryon") ? s.aiUse?.media?.provider : undefined) ?? s.aiProvider ?? "";
   const [provider, setProvider] = useState(saved);
   useEffect(() => { setProvider(saved); }, [saved]);
   const count = (state?.accounts ?? []).filter((a) => a.platform === provider).length;

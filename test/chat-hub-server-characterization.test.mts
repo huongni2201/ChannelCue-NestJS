@@ -18,7 +18,7 @@ async function startKenhServer(schema: string) {
     zaloOA: { oaSecretKey: 'oa-secret', appId: 'app1' },
   }));
   return voiSchema(schema, async () => {
-    const env = { ...process.env, REVID_GOP: '1', KHONG_DUONG_HAM: '1', KENH_DATA: dataDir };
+    const env = { ...process.env, KHONG_DUONG_HAM: '1', KENH_DATA: dataDir };
     for (const k of ['REVIDAPI_KEY', 'TU_VAN_HANH', 'KENH_BANG_DIR']) delete env[k];
     const child = fork(path.join(import.meta.dirname, 'helpers/chat-hub-server-child.mts'), { env, execArgv: [] });
     const port = await new Promise<number>((ok, fail) => {
@@ -70,10 +70,8 @@ test('Kênh Chat server giữ hành vi route, không đăng nhập, chặn đư�
     assert.ok([200, 404].includes(viaTunnel.status));
     assert.ok(!(await viaTunnel.text()).includes('id="root"'));
 
-    // Trang quản trị và widget
-    const home = await fetch(base + '/');
-    assert.equal(home.status, 200);
-    assert.ok((await home.text()).includes('id="root"'));
+    // Kênh Chat không còn trang quản trị riêng (đã nằm trong dashboard); chỉ còn widget
+    assert.equal((await fetch(base + '/')).status, 404);
     const widget = await fetch(base + '/web/widget.js');
     assert.equal(widget.status, 200);
     assert.match(await widget.text(), /^window\.__KC=/);

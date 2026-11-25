@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { fork } from 'node:child_process';
 import { once } from 'node:events';
-import { copyFile, mkdir, mkdtemp, rename, rm, symlink, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
@@ -10,17 +10,15 @@ const root = path.resolve(import.meta.dirname, '..');
 
 test('embedded apps recover when missing build files are restored', { timeout: 30_000 }, async (t) => {
   const dir = await mkdtemp(path.join(tmpdir(), 'channelcue-embedded-'));
-  const video = 'backend/video-studio';
-  const chat = 'backend/chat-hub';
-  const chatServer = path.join(dir, chat, 'dist/server.mjs');
-  const videoScript = path.join(dir, 'frontend/build/studio.js');
+  const video = 'dist/backend/video-studio';
+  const chat = 'dist/backend/chat-hub';
+  const chatServer = path.join(dir, chat, 'server.mjs');
   const files = [
     'dist/backend/src/embedded-apps.js',
     'dist/backend/src/core/logger.js',
     'dist/backend/src/core/util.js',
-    `${video}/dist/server.mjs`, `${video}/dist/app.mjs`, `${video}/dist/controller.mjs`, `${video}/dist/service.mjs`, `${video}/dist/http.mjs`, `${video}/dist/render-storyboard.mjs`, `${video}/dist/trend-research.mjs`, `${video}/dist/logger.mjs`,
-    'frontend/build/studio.html', 'frontend/build/studio.js', 'frontend/build/studio.css',
-    'frontend/build/admin.html', `${chat}/dist/client/web-widget.js`,
+    `${video}/server.mjs`, `${video}/app.mjs`, `${video}/controller.mjs`, `${video}/service.mjs`, `${video}/http.mjs`, `${video}/render-storyboard.mjs`, `${video}/trend-research.mjs`,
+    `${chat}/client/web-widget.js`,
   ];
   for (const file of files) {
     await mkdir(path.dirname(path.join(dir, file)), { recursive: true });
@@ -29,7 +27,10 @@ test('embedded apps recover when missing build files are restored', { timeout: 3
   await writeFile(path.join(dir, 'package.json'), '{"type":"module"}');
   await symlink(path.join(root, 'node_modules'), path.join(dir, 'node_modules'), 'junction');   // video-studio imports axios
   await mkdir(path.join(dir, 'dist/backend/src/core'), { recursive: true });
-  await writeFile(path.join(dir, 'dist/backend/src/core/store.js'), `export const ROOT = ${JSON.stringify(dir)};`);
+  await writeFile(path.join(dir, 'dist/backend/src/core/store.js'), `import path from 'node:path';
+export const ROOT = ${JSON.stringify(dir)};
+export const BACKEND_DIR = path.join(ROOT, 'backend');
+export const FRONTEND_BUILD = path.join(ROOT, 'frontend', 'build');`);
   await mkdir(path.join(dir, 'dist/backend/src/ai/webchat'), { recursive: true });
   await writeFile(
     path.join(dir, 'dist/backend/src/ai/webchat/run.js'),
@@ -62,7 +63,7 @@ export const webVideoStatus = off;`,
   const [port] = await once(child, 'message', { signal: AbortSignal.timeout(5000) });
   const get = (url: string) => fetch(`http://127.0.0.1:${port}${url}`, { signal: AbortSignal.timeout(10_000) });   // first request boots the Nest app
 
-  const unavailable = await get('/chat-hub/admin');
+  const unavailable = await get('/chat-hub/status');
   assert.equal(unavailable.status, 503);
   assert.match(unavailable.headers.get('content-type') ?? '', /application\/json/);
   assert.equal((await (await get('/status')).json())['chat-hub'].ok, false);
@@ -74,16 +75,12 @@ export const webVideoStatus = off;`,
       res.end('/* chat */');
     });
   `);
-  const chatResponses = await Promise.all([get('/chat-hub/admin'), get('/chat-hub/admin')]);
+  const chatResponses = await Promise.all([get('/chat-hub/status'), get('/chat-hub/status')]);
   for (const response of chatResponses) {
     assert.equal(response.status, 200);
     assert.equal(await response.text(), '/* chat */');
   }
-  await rename(videoScript, videoScript + '.bak');
-  assert.equal((await get('/video-studio/studio.js')).status, 404);
-  assert.equal((await (await get('/status')).json())['video-studio'].ok, false);
-  await rename(videoScript + '.bak', videoScript);
-  assert.equal((await get('/video-studio/studio.js')).status, 200);
+  assert.equal((await get('/video-studio/machine')).status, 200);
   assert.deepEqual(await (await get('/status')).json(), {
     'chat-hub': { ok: true },
     'video-studio': { ok: true },

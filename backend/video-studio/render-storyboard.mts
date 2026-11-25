@@ -53,7 +53,7 @@ if (spec.logoFile && fs.existsSync(spec.logoFile)) {
 
 log(`Chuẩn bị ${spec.scenes.length} cảnh (${spec.format})`);
 
-const renderedScenes = [];
+const renderedScenes: { loi: string; nguon: string; hinh: string; am: string; giay: number; clipGiay?: number }[] = [];
 for (let i = 0; i < spec.scenes.length; i++) {
   const sc = spec.scenes[i];
   let nguon: 'anh' | 'clip' | 'nen' = 'nen';

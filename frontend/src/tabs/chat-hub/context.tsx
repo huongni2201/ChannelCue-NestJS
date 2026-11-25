@@ -1,5 +1,5 @@
 // State shared by every Kênh Chat page: channel status, the settings draft, the inbox tick/selection and the bell.
-// Used by the Dashboard tabs and by the standalone page (admin.html); the HTTP calls live in ./api.
+// Used by the Dashboard tabs; the HTTP calls live in ./api.
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { toast } from "@/components/ui/toast";
 import { createStore } from "@/lib/store";

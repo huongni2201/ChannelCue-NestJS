@@ -6,10 +6,11 @@
 // chỉ chấm bước tìm trên máy, không gọi AI.
 import fs from "node:fs";
 import path from "node:path";
+import { BACKEND_DIR } from "../src/core/store.js";
 import { KnowledgeBase, openKnowledgeBase } from "./domain/knowledge-base.mjs";
 import { stripDiacritics } from "./lib/text.mjs";
 
-const APP_DIR = path.resolve(import.meta.dirname, "..");
+const APP_DIR = path.join(BACKEND_DIR, "chat-hub");
 const DATA = process.env.KENH_DATA || path.join(APP_DIR, "data");
 const FILE = path.join(DATA, "cau-mau.txt");
 const db = await openKnowledgeBase(DATA);

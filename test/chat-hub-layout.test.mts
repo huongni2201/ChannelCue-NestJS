@@ -3,15 +3,15 @@ import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 
-const app = path.resolve(import.meta.dirname, '../backend/chat-hub');
+const root = path.resolve(import.meta.dirname, '..');
 
-test('tsconfig.server.json biên dịch cả thư mục con', () => {
-  const config = JSON.parse(readFileSync(path.join(app, 'tsconfig.server.json'), 'utf8'));
-  assert.ok(config.include.includes('**/*.mts'));
+test('tsconfig.json biên dịch cả chat-hub và video-studio vào dist/backend', () => {
+  const config = JSON.parse(readFileSync(path.join(root, 'tsconfig.json'), 'utf8'));
+  assert.ok(config.include.includes('backend/**/*.mts'));
 });
 
 test('bản build có module trong thư mục domain và lib', () => {
   for (const file of ['server.mjs', 'domain/inbox.mjs', 'domain/knowledge-base.mjs', 'lib/web-content.mjs', 'lib/text.mjs']) {
-    assert.ok(existsSync(path.join(app, 'dist', file)), `thiếu dist/${file}`);
+    assert.ok(existsSync(path.join(root, 'dist/backend/chat-hub', file)), `thiếu dist/backend/chat-hub/${file}`);
   }
 });

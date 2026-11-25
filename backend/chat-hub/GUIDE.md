@@ -4,7 +4,7 @@
 
 Kênh Chat chạy cùng dashboard ChannelCue (`npm start` ở thư mục gốc); các bảng được tạo tự động bằng migration.
 
-Để chạy độc lập, trước hết chạy một lần `npm start` ở thư mục gốc (để áp dụng migration tạo bảng), rồi ở thư mục gốc tạo `.env` với `DATABASE_URL` và `KENH_DATA` trỏ đúng thư mục dữ liệu. Chạy `npm ci`, `npm run build` rồi `npm run start:chat-hub` bằng Node.js 26.x. Trang quản trị mặc định tại `http://localhost:8790`. Đối với cài đặt dùng dịch vụ hệ thống, sử dụng gói mã ChannelCue đã cập nhật và đặt `.env` trong thư mục làm việc của dịch vụ.
+Kênh Chat không còn chạy độc lập: nó chạy trong cùng tiến trình ChannelCue. Ở thư mục gốc tạo `.env` với `DATABASE_URL` (và `KENH_DATA` nếu muốn đổi thư mục dữ liệu), chạy `npm ci`, `npm run build` rồi `npm start` bằng Node.js 26.x. Trang quản trị tại `http://127.0.0.1:8788/chat-hub/`. Đối với cài đặt dùng dịch vụ hệ thống, sử dụng gói mã ChannelCue đã cập nhật và đặt `.env` trong thư mục làm việc của dịch vụ.
 
 ## Địa chỉ webhook
 
@@ -146,7 +146,7 @@ Hai trường hợp cần làm lại: (1) đang dùng đường hầm `trycloudf
 ## Chấm điểm bot tìm tài liệu (miễn phí)
 
 ```bash
-cd ~/.revidapi/kenh-chat && node dist/score-search.mjs
+cd ~/.revidapi/kenh-chat && node dist/backend/chat-hub/score-search.mjs
 ```
 
 Lần đầu tự tạo `data/cau-mau.txt` từ các câu nhân viên đã trả lời. Mỗi dòng: `câu khách hỏi | chữ phải có`.

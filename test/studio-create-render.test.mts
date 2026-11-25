@@ -55,7 +55,7 @@ const scenarios: Record<string, { draft: unknown; props?: Record<string, unknown
 
 test('"Tạo video" renders every step exactly as the saved snapshot', async () => {
   const vite = await createServer({
-    root: path.join(root, 'frontend'), configFile: path.join(root, 'frontend/vite.config.ts'), mode: 'studio', logLevel: 'silent',
+    root: path.join(root, 'frontend'), configFile: path.join(root, 'frontend/vite.config.ts'), logLevel: 'silent',
     server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom', optimizeDeps: { noDiscovery: true, include: [] },
   });
   try {
@@ -80,7 +80,7 @@ test('"Tạo video" renders every step exactly as the saved snapshot', async () 
 
 test('"Tạo video": các hành động chỉnh bản nháp chạy đúng qua hook điều khiển', async () => {
   const vite = await createServer({
-    root: path.join(root, 'frontend'), configFile: path.join(root, 'frontend/vite.config.ts'), mode: 'studio', logLevel: 'silent',
+    root: path.join(root, 'frontend'), configFile: path.join(root, 'frontend/vite.config.ts'), logLevel: 'silent',
     server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom', optimizeDeps: { noDiscovery: true, include: [] },
   });
   try {

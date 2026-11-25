@@ -62,6 +62,21 @@ export function webVideoStatus(): WebChatStatus {
   return webChatStatus(resolveVideoPurpose());
 }
 
+/** Trạng thái cấu hình AI trình duyệt cho thay đổi trang phục: ưu tiên mục "tryon", chưa chọn riêng thì dùng "media" rồi "research". */
+export function resolveTryOnPurpose(): Purpose {
+  const aiUse = getDb().settings?.aiUse as Record<string, { provider?: string }> | undefined;
+  if (aiUse?.tryon !== undefined) return "tryon";
+  if (aiUse?.media !== undefined) return "media";
+  if (!aiProblem("tryon")) return "tryon";
+  if (!aiProblem("media")) return "media";
+  if (!aiProblem("research")) return "research";
+  return "tryon";
+}
+
+export function webTryOnStatus(): WebChatStatus {
+  return webChatStatus(resolveTryOnPurpose());
+}
+
 /** Mở một tab chat mới ở nhà cung cấp đã chọn (tài khoản rảnh nhất), chạy `fn`, rồi trả tab. */
 async function inChat<T>(purpose: Purpose, fn: (driver: WebChatDriver, page: Page, provider: Provider) => Promise<T>): Promise<T> {
   const problem = aiProblem(purpose);

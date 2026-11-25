@@ -17,6 +17,8 @@
     "backend/src/queue/account-locks.ts",
     "backend/src/queue/task-queue.ts",
     "backend/src/ai/webchat/*.ts",
-    "backend/src/social/rotation-text.ts"
+    "backend/src/social/rotation-text.ts",
+    "backend/chat-hub/lib/http.mts",
+    "backend/video-studio/*.mts"
   ]
 }

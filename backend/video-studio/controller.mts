@@ -5,8 +5,8 @@ import { randomBytes } from 'node:crypto';
 import { getWebChatStatus, getWebMediaStatus, getWebVideoStatus, makeWebChatMedia, researchMarket } from './trend-research.mjs';
 import { Dung, type DungContext } from './app.mjs';
 import {
-  FRONTEND_BUILD, OUTPUT_DIR, PRODUCTS_DIR, jobs, queue, processes, runNext,
-  checkSearchQuery, respond, sendUiFile, state, capabilities, callAiJson, sliceGrid,
+  OUTPUT_DIR, PRODUCTS_DIR, jobs, queue, processes, runNext,
+  checkSearchQuery, respond, state, capabilities, callAiJson, sliceGrid,
 } from './service.mjs';
 
 type GridSize = 3 | 4 | 5;
@@ -46,15 +46,6 @@ function resolveGridSize(t: Record<string, any>, scenesLen = 0): GridSize {
   return 4;
 }
 
-const TAB_REDIRECTS: Record<string, string> = {
-  '/research': '/?tab=research',
-  '/nghien-cuu': '/?tab=research',
-  '/create': '/?tab=create',
-  '/tao-video': '/?tab=create',
-  '/edit': '/?tab=edit',
-  '/chinh-sua': '/?tab=edit',
-};
-
 const ASSET_CONTENT_TYPES: Record<string, string> = {
   '.jpg': 'image/jpeg',
   '.jpeg': 'image/jpeg',
@@ -79,36 +70,6 @@ async function readJsonBody(req: any, limit = 65536) {
 /** Video Studio HTTP controller — thuần cục bộ + Browser AI (không dùng RevidAPI). */
 @Controller()
 export class VideoController {
-  @Get(["/", "index.html"])
-  @Dung()
-  async root(ctx: DungContext) {
-    return await sendUiFile(ctx.res, path.join(FRONTEND_BUILD, "studio.html"), {
-      "Content-Type": "text/html; charset=utf-8",
-      "Cache-Control": "no-store",
-      "X-Frame-Options": "SAMEORIGIN",
-      "Referrer-Policy": "no-referrer",
-      "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' https: data: blob:; media-src 'self' https: blob:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'",
-    });
-  }
-
-  @Get(["research", "create", "edit", "nghien-cuu", "tao-video", "chinh-sua"])
-  @Dung()
-  tabRedirect(ctx: DungContext) {
-    const target = TAB_REDIRECTS[ctx.u.pathname] || '/?tab=research';
-    ctx.res.writeHead(302, { Location: target, 'Cache-Control': 'no-store' });
-    ctx.res.end();
-  }
-
-  @Get(["studio.js", "studio.css"])
-  @Dung()
-  async asset(ctx: DungContext) {
-    const { res, u } = ctx;
-    return await sendUiFile(res, path.join(FRONTEND_BUILD, u.pathname.slice(1)), {
-      "Content-Type": u.pathname.endsWith(".js") ? "text/javascript; charset=utf-8" : "text/css; charset=utf-8",
-      "Cache-Control": "no-store",
-    });
-  }
-
   @All("machine")
   @Dung()
   machine(ctx: DungContext) {

@@ -144,3 +144,15 @@ test('queueCounts trả số việc theo trạng thái cho /api/health', withTes
   const c = await queueCounts();
   assert.deepEqual(c, { queued: 0, running: 1, blocked: 0, dead: 1 });
 }));
+
+test('việc đã huỷ giữa chừng không sống lại khi handler xong/lỗi, và không mở khóa account của việc khác', withTestDb(async () => {
+  const a = await mk({ accountId: 'x', maxAttempts: 3 });
+  await claimNext();
+  assert.equal((await cancelTask(a.id)).ok, true);
+  const b = await mk({ accountId: 'x' });
+  assert.equal((await claimNext())?.id, b.id);
+  assert.equal((await finishTask(a.id, { ok: false, error: 'muộn' }))?.status, 'cancelled');
+  assert.equal((await finishTask(a.id, { ok: true }))?.status, 'cancelled');
+  assert.equal(await isAccountLocked('x'), true);
+  assert.equal((await getTask(a.id))?.status, 'cancelled');
+}));

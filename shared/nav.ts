@@ -11,6 +11,7 @@ export const HUBS: Hub[] = [
   { id: "today", icon: "◈", name: "Hôm nay", tabs: [t("duyet", "Chờ duyệt", "approvals"), t("overview", "Tổng quan", "overview"), t("orchestrator", "Đang chạy", "running"), t("jobs", "Hàng đợi", "queue"), t("logs", "Nhật ký", "logs")] },
   { id: "post", icon: "✍", name: "Đăng bài", tabs: [t("calendar", "Lịch đăng", "calendar"), t("post-facebook", "Facebook", "facebook"), t("post-instagram", "Instagram", "instagram"), t("post-tiktok", "TikTok", "tiktok"), t("post-youtube", "YouTube", "youtube"), t("jv-write", "Viết bài bằng AI", "write"), t("lab-research", "Nghiên cứu trước khi đăng", "research"), t("jv-skills", "Mẫu bài viết", "templates"), t("lab-video", "Video Lab", "video-lab")] },
   { id: "video-studio", icon: "🎬", name: "Video Studio", tabs: [t("video-studio", "Dựng video", "studio")] },
+  { id: "try-on", icon: "👗", name: "Thay trang phục", tabs: [t("jv-tryon", "Thay đổi trang phục", "try-on")] },
   { id: "find", icon: "⌖", name: "Tìm khách", tabs: [
     t("mk-groups", "Săn nhóm", "groups", [["mk-groups", "Tìm & vào nhóm, quét từ khoá", "groups"], ["groupfeed", "Đọc bài mới trong nhóm", "group-feed"]]),
     t("mk-leads", "Khách tiềm năng", "leads", [["mk-leads", "Cần trả lời (AI chấm)", "leads"], ["leads", "Tất cả khách & SĐT", "all-leads"]]),
@@ -53,7 +54,7 @@ export const TITLES: Record<string, string> = {
   calendar: "Lịch đăng",
   groupfeed: "Bài trong group",
   "customer-care": "Chăm khách — nhắn tin riêng cho từng lead",
-  "jv-brain": "Bộ não", "jv-chatbot": "Chatbot", "jv-write": "Trợ lý AI đăng bài — viết bài, tạo ảnh/video", "jv-skills": "Kỹ năng",
+  "jv-brain": "Bộ não", "jv-chatbot": "Chatbot", "jv-write": "Trợ lý AI đăng bài — viết bài, tạo ảnh/video", "jv-tryon": "Thay đổi trang phục — ghép trang phục lên người mẫu bằng AI web", "jv-skills": "Kỹ năng",
   "lab-biz": "Hồ sơ doanh nghiệp", "lab-research": "Nghiên cứu AI", "lab-video": "Video Lab — phân tích & làm lại",
   "chat-hub": "Hộp chat Zalo · Telegram · Fanpage", "chat-hub:connections": "Kết nối kênh chat", "chat-hub:reply-settings": "Cách bot trả lời", "chat-hub:documents": "Tài liệu cho bot", "chat-hub:learning": "Bot tự học", "chat-hub:bot-tester": "Thử bot", "chat-hub:customers": "Khách hàng Kênh Chat", "chat-hub:tags-templates": "Thẻ & câu mẫu", "chat-hub:staff": "Nhân viên Kênh Chat", "video-studio": "Dựng video",
   "jv-rm": "Remarketing — nhắn lại cho khách",

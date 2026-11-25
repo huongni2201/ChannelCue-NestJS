@@ -54,18 +54,18 @@ ChannelCue/
 ├── backend/                  # máy chủ (TypeScript, NestJS, Node.js 26)
 │   ├── server.ts             # HTTP server, cổng 8788
 │   ├── src/                  # Social: router API, store, accounts, ops, executor, jobs, queue…
-│   ├── chat-hub/             # Kênh Chat (hộp thư, bot, ERP); build ra chat-hub/dist
-│   ├── video-studio/         # Dựng video (Remotion); build ra video-studio/dist
+│   ├── chat-hub/             # Kênh Chat (hộp thư, bot, ERP); build ra dist/backend/chat-hub
+│   ├── video-studio/         # Dựng video (Remotion); build ra dist/backend/video-studio
 │   ├── migrations/           # file SQL tự chạy khi khởi động
 │   └── ops/                  # manifest tính năng từng nền tảng (facebook.json, tiktok.json, zalo.json)
 ├── frontend/                 # giao diện web (Vite + React + Tailwind + shadcn/ui)
-│   ├── src/                  # mã nguồn của dashboard, trang Kênh Chat (staff/) và Dựng video (studio/)
-│   ├── build/                # bản build đã commit: index.html, admin.html, studio.* — backend chỉ đọc thư mục này
+│   ├── src/                  # mã nguồn của dashboard (kể cả Kênh Chat và Dựng video ở studio/)
+│   ├── build/                # bản build đã commit: index.html (một tệp) — backend chỉ đọc thư mục này
 │   ├── assets/               # logo và gói extension (channelcue-extension.zip)
 │   └── extension/            # extension Chrome (TypeScript), build ra extension/dist
 ├── shared/                   # mã dùng chung hai phía (nav.ts: bảng route của dashboard)
 ├── test/                     # test của cả backend và frontend
-├── tsconfig.json             # build backend/server.ts + backend/src + shared sang dist/
+├── tsconfig.json             # build toàn bộ backend/ (src, chat-hub, video-studio) + shared sang dist/
 └── data/                  # media, hồ sơ Chrome và dữ liệu nhập từ bản cũ
 ```
 
@@ -80,7 +80,7 @@ npm start
 # → http://127.0.0.1:8788
 ```
 
-Đổi sang cổng 8792 bằng PowerShell: `$env:PORT=8792; npm start`. Trên macOS/Linux: `PORT=8792 npm start`. Server lắng nghe trên `127.0.0.1`.
+Đổi sang cổng 8792 bằng PowerShell: `$env:PORT=8792; npm start`. Trên macOS/Linux: `PORT=8792 npm start`. Server lắng nghe trên `127.0.0.1`. API không có đăng nhập, nên chỉ nhận request ghi từ dashboard (cổng này và Vite 5173) và extension ChannelCue; thêm origin khác bằng `ALLOWED_ORIGINS` (phân tách bằng dấu phẩy, ví dụ `http://localhost:3000`).
 
 ### Thêm tài khoản — 3 cách
 

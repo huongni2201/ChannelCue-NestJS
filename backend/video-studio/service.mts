@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync, spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
+import { BACKEND_DIR, ROOT } from '../src/core/store.js';
 import { api } from './http.mjs';
 import { askWebChatPrompt, getWebChatStatus, getWebMediaStatus, getWebVideoStatus, PLATFORMS } from './trend-research.mjs';
 
@@ -12,9 +13,7 @@ const require = createRequire(import.meta.url);
 const remotionCliDir = () => path.dirname(require.resolve('@remotion/cli/package.json'));
 
 const PORT = Number(process.env.CONG || 8791);
-const APP_DIR = path.resolve(import.meta.dirname, '..');
-/** Giao diện đã build do frontend/ tạo ra (studio.html, studio.js, studio.css); video-studio chỉ đọc. */
-const FRONTEND_BUILD = path.resolve(APP_DIR, '..', '..', 'frontend', 'build');
+const APP_DIR = path.join(BACKEND_DIR, 'video-studio');
 const OUTPUT_DIR = path.join(APP_DIR, 'output');
 fs.mkdirSync(OUTPUT_DIR, { recursive: true });
 const PRODUCTS_DIR = path.join(APP_DIR, 'products');
@@ -22,7 +21,7 @@ const ALLOWED_ORIGINS = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
 
 export const state = { isRunning: false };
 const jobs = new Map();       // id → { trangThai, nhatKy[], tep, loi, cheDo, taoLuc, moTa }
-const queue = [];             // render-storyboard.mjs dùng chung public/ nên chạy lần lượt
+const queue: { id: string; thamSo: { specFile: string } }[] = [];             // render-storyboard.mjs dùng chung public/ nên chạy lần lượt
 const processes = new Map();  // id → tiến trình dựng đang chạy, để nút Dừng giết được
 
 function capabilities() {
@@ -187,7 +186,7 @@ function resolveFfmpegCommand(): { bin: string; prefixArgs: string[] } {
       return { bin: staticPath, prefixArgs: [] };
     }
   } catch { /* fallback */ }
-  const rootStatic = path.resolve(APP_DIR, '..', '..', 'node_modules', 'ffmpeg-static', process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg');
+  const rootStatic = path.join(ROOT, 'node_modules', 'ffmpeg-static', process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg');
   if (fs.existsSync(rootStatic)) return { bin: rootStatic, prefixArgs: [] };
   try {
     const remotionDir = path.dirname(remotionCliDir());
@@ -242,7 +241,7 @@ function sliceGrid4x4(inputImagePath: string, outDir: string, prefix: string, tr
 function runNext() {
   if (state.isRunning || !queue.length) return;
   state.isRunning = true;
-  const item = queue.shift();
+  const item = queue.shift()!;
   const { id, thamSo: params } = item;
   const job = jobs.get(id); job.trangThai = 'dang-chay';
   const file = path.join(OUTPUT_DIR, `${id}.mp4`);
@@ -274,20 +273,7 @@ function checkSearchQuery(t: Record<string, unknown>) {
 
 const respond = (res, status, json, cors) => { res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', ...cors }); res.end(JSON.stringify(json)); };
 
-async function sendUiFile(res: http.ServerResponse, file: string, headers: http.OutgoingHttpHeaders) {
-  try {
-    const content = await fs.promises.readFile(file);
-    res.writeHead(200, headers);
-    res.end(content);
-  } catch (e) {
-    if (res.destroyed) return;
-    if (res.headersSent) { res.destroy(); return; }
-    const status = ['ENOENT', 'ENOTDIR'].includes((e as NodeJS.ErrnoException).code ?? '') ? 404 : 500;
-    respond(res, status, { loi: status === 404 ? 'Thiếu tệp giao diện.' : 'Không đọc được tệp giao diện.' }, { 'Cache-Control': 'no-store' });
-  }
-}
-
 export {
-  PORT, APP_DIR, FRONTEND_BUILD, OUTPUT_DIR, PRODUCTS_DIR, ALLOWED_ORIGINS, jobs, queue, processes, runNext,
-  checkSearchQuery, respond, sendUiFile, capabilities, callAiJson, extractJsonObject, sliceGrid, sliceGrid4x4,
+  PORT, APP_DIR, OUTPUT_DIR, PRODUCTS_DIR, ALLOWED_ORIGINS, jobs, queue, processes, runNext,
+  checkSearchQuery, respond, capabilities, callAiJson, extractJsonObject, sliceGrid, sliceGrid4x4,
 };

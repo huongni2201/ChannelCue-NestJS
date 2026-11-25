@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import {
-  call, PLATFORM_NAMES, randomHex, readTabFromLocation, tabHref,
+  call, PLATFORM_NAMES, randomHex,
   type CreateDraft, type EditDraft, type Job, type Machine, type ReportBrief,
   type ResearchState, type StudioTab,
 } from "./api";
@@ -10,22 +10,13 @@ import { Research } from "./research";
 import { CreateVideo } from "./create-video";
 import { EditVideo } from "./edit-video";
 import { useJob, type Watched } from "./use-job";
-import channelCueMark from "../../assets/brand/channelcue-mark.svg?inline";
+import "./style.css";
 
 const TABS: { id: StudioTab; label: string; icon: IconName }[] = [
   { id: "research", label: "Nghiên cứu thị trường", icon: "search" },
   { id: "create", label: "Tạo video", icon: "film" },
   { id: "edit", label: "Thư viện video", icon: "sliders" },
 ];
-
-function detectEmbedded(): boolean {
-  try {
-    if (new URLSearchParams(window.location.search).has("embed")) return true;
-    return window.self !== window.top;
-  } catch {
-    return true;
-  }
-}
 
 function initialResearch(): ResearchState {
   return {
@@ -102,9 +93,9 @@ function initialEditDraft(): EditDraft {
   };
 }
 
-export function App() {
-  const [embedded] = useState<boolean>(() => detectEmbedded());
-  const [tab, setTab] = useState<StudioTab>(() => readTabFromLocation());
+/** Dựng video: một tab của dashboard (page-host giữ nó mounted nên bản nháp và tiến trình không mất khi đổi tab). */
+export function StudioPage() {
+  const [tab, setTab] = useState<StudioTab>("research");
   const [machine, setMachine] = useState<Machine | "error" | null>(null);
   const [reloadResults, setReloadResults] = useState(0);
 
@@ -131,24 +122,7 @@ export function App() {
     };
   }, []);
 
-  useEffect(() => {
-    const onPop = () => setTab(readTabFromLocation());
-    window.addEventListener("popstate", onPop);
-    return () => window.removeEventListener("popstate", onPop);
-  }, []);
-
-  useEffect(() => {
-    const activeTab = TABS.find((t) => t.id === tab);
-    document.title = activeTab ? `${activeTab.label} · Video Studio` : "ChannelCue · Video Studio";
-  }, [tab]);
-
-  const navigateTab = (next: StudioTab) => {
-    setTab(next);
-    const href = tabHref(next);
-    if (window.location.search !== href) {
-      window.history.pushState({ tab: next }, "", href);
-    }
-  };
+  const navigateTab = setTab;
 
   const createLog = useJob(createWatched, (job) => {
     setCreateFinished(job);
@@ -212,18 +186,6 @@ export function App() {
     <div className="studioShell">
       <header className="studioHeader">
         <div className="studioHeaderInner">
-          {!embedded && (
-            <div className="studioBrandBar">
-              <div className="studioBrand">
-                <img className="studioLogoMark" src={channelCueMark} alt="" />
-                <div className="studioBrandText">
-                  <h1 className="studioBrandTitle">ChannelCue · Video Studio</h1>
-                  <p className="studioBrandSub">Nghiên cứu xu hướng, dựng storyboard &amp; xuất video cục bộ bằng Browser AI</p>
-                </div>
-              </div>
-            </div>
-          )}
-
           <div className="studioNavRow">
             <nav className="studioTabs" aria-label="Điều hướng Video Studio">
               {TABS.map((item) => {
@@ -232,14 +194,10 @@ export function App() {
                 return (
                   <a
                     key={item.id}
-                    href={tabHref(item.id)}
+                    href={`#${item.id}`}
                     className="studioTab"
                     aria-current={active ? "page" : undefined}
-                    onClick={(e) => {
-                      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
-                      e.preventDefault();
-                      navigateTab(item.id);
-                    }}
+                    onClick={(e) => { e.preventDefault(); navigateTab(item.id); }}
                   >
                     <Icon name={item.icon} size={15} />
                     <span>{item.label}</span>

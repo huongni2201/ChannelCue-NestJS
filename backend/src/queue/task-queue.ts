@@ -148,26 +148,29 @@ export async function finishTask(taskId: string, { ok, result = null, error = nu
   { ok: boolean; result?: unknown; error?: string | null; retryable?: boolean }): Promise<Task | null> {
   const task = await getTask(taskId);
   if (!task) return null;
-  if (task.accountId) await unlockAccount(task.accountId);
   const res = result == null ? null : JSON.stringify(result);
   let sql: string;
   let params: unknown[];
   if (ok) {
-    sql = `UPDATE cc_tasks SET status='done', result=$2, error=NULL, finished_at=now(), locked_by=NULL, locked_until=NULL WHERE id=$1 RETURNING *`;
+    sql = `UPDATE cc_tasks SET status='done', result=$2, error=NULL, finished_at=now(), locked_by=NULL, locked_until=NULL WHERE id=$1 AND status='running' RETURNING *`;
     params = [taskId, res];
   } else {
     const msg = String(error || 'lỗi không rõ');
     if (retryable && task.attempts < task.maxAttempts) {
       const wait = RETRY_BACKOFF_MS[Math.min(task.attempts, RETRY_BACKOFF_MS.length - 1)];
       sql = `UPDATE cc_tasks SET status='queued', result=$2, error=$3, finished_at=NULL, locked_by=NULL, locked_until=NULL,
-             not_before=now() + $4 * interval '1 millisecond' WHERE id=$1 RETURNING *`;
+             not_before=now() + $4 * interval '1 millisecond' WHERE id=$1 AND status='running' RETURNING *`;
       params = [taskId, res, msg, wait];
     } else {
-      sql = `UPDATE cc_tasks SET status=$4, result=$2, error=$3, finished_at=now(), locked_by=NULL, locked_until=NULL WHERE id=$1 RETURNING *`;
+      sql = `UPDATE cc_tasks SET status=$4, result=$2, error=$3, finished_at=now(), locked_by=NULL, locked_until=NULL WHERE id=$1 AND status='running' RETURNING *`;
       params = [taskId, res, msg, task.attempts >= task.maxAttempts ? 'dead' : 'failed'];
     }
   }
-  return rowToTask((await query(sql, params)).rows[0]);
+  // Chỉ ghi đè việc còn `running`: việc đã bị huỷ giữa chừng giữ nguyên, và không được mở khóa account của việc khác.
+  const { rows } = await query(sql, params);
+  if (!rows.length) return task;
+  if (task.accountId) await unlockAccount(task.accountId);
+  return rowToTask(rows[0]);
 }
 
 /** Tạm hoãn (hạn mức, kênh bận): vẫn sống, sẽ được nhặt lại sau. */

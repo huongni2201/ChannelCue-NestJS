@@ -41,14 +41,8 @@ test('cookie parsing and template rendering work after compilation', () => {
   assert.match(output, /^Chào Mây (bạn|nhé)$/);
 });
 
-test('the dashboard shell and the Video Studio page are built, and Chat Hub has its widget script', () => {
+test('the dashboard (which includes Video Studio) is built, and Chat Hub has its widget script', () => {
   assert.match(readFileSync(path.join(ROOT, 'frontend/build/index.html'), 'utf8'), /id="root"/);
-  // studio.html is the Vite build (--mode studio) of frontend/: its module script and stylesheet must exist next to it.
-  const studio = readFileSync(path.join(ROOT, 'frontend/build/studio.html'), 'utf8');
-  for (const asset of ['studio.js', 'studio.css']) {
-    assert.ok(studio.includes(`./${asset}`), `studio.html does not reference ${asset}`);
-    assert.ok(readFileSync(path.join(ROOT, 'frontend/build', asset), 'utf8').length > 100);
-  }
-  const widget = path.join(ROOT, 'backend/chat-hub/dist/client/web-widget.js');
+  const widget = path.join(ROOT, 'dist/backend/chat-hub/client/web-widget.js');
   assert.doesNotThrow(() => new Script(readFileSync(widget, 'utf8'), { filename: widget }));
 });

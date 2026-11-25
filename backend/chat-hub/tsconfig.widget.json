@@ -1,10 +1,14 @@
 {
-  "extends": "./tsconfig.browser.json",
   "compilerOptions": {
-    "noCheck": false,
-    "strict": true
+    "target": "ES2023",
+    "module": "none",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "types": [],
+    "strict": true,
+    "noEmitOnError": true,
+    "skipLibCheck": true,
+    "rootDir": ".",
+    "outDir": "../../dist/backend/chat-hub/client"
   },
-  "include": [
-    "web-widget.ts"
-  ]
+  "include": ["web-widget.ts"]
 }

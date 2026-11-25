@@ -55,10 +55,10 @@ export class StaticController {
     if (!process.env.KENH_BANG_DIR) { res.writeHead(404); return res.end(); }
     if (p === "/board") { res.writeHead(302, { Location: "/board/" }); return res.end(); }
     if (LICENSE_STATE.hong >= 2) {
-      // Khách vừa đổi key ở /admin thì lần mở sau kiểm lại ngay (tối đa 1 lần/phút).
+      // Khách vừa đổi key ở trang quản trị thì lần mở sau kiểm lại ngay (tối đa 1 lần/phút).
       if (Date.now() - LICENSE_STATE.luc > 60e3) checkLicense();
       res.writeHead(403, { "Content-Type": "text/html; charset=utf-8" });
-      return res.end('<!doctype html><meta charset="utf-8"><title>Cần API key</title><body style="font:16px system-ui;max-width:560px;margin:60px auto;padding:0 16px"><h2>API key không còn dùng được</h2><p>Phần mềm cần API key RevidAPI còn hiệu lực. Lấy key ở <b>revidapi.com/dashboard</b>, rồi dán vào trang <a href="/admin">Quản trị Kênh Chat</a> và tải lại trang này.</p></body>');
+      return res.end('<!doctype html><meta charset="utf-8"><title>Cần API key</title><body style="font:16px system-ui;max-width:560px;margin:60px auto;padding:0 16px"><h2>API key không còn dùng được</h2><p>Phần mềm cần API key RevidAPI còn hiệu lực. Lấy key ở <b>revidapi.com/dashboard</b>, rồi dán vào trang <a href="/">Quản trị ChannelCue</a> và tải lại trang này.</p></body>');
     }
     const rootDir = path.resolve(process.env.KENH_BANG_DIR);
     const file = path.resolve(rootDir, "." + decodeURIComponent(p.slice(6) || "/index.html").replace(/\/$/, "/index.html"));
@@ -67,21 +67,5 @@ export class StaticController {
     res.writeHead(200, { "Content-Type": MIME_TYPES[path.extname(file).toLowerCase()] || "application/octet-stream", "Cache-Control": file.includes(path.sep + "assets" + path.sep) ? "public, max-age=31536000, immutable" : "no-cache" });
     // Không chèn API key vào HTML: khóa chỉ ở server, khách tự nhập trong bảng nếu cần.
     return fs.createReadStream(file).pipe(res);
-  }
-
-  @All(["/","index.html","admin"])
-  @Access("public")
-  @RawHandler()
-  async anyRoot(ctx: RequestContext) {
-    const { APP_DIR, FRONTEND_BUILD, LICENSE_STATE, checkLicense, zaloVerifyMeta, readUiFile, DIST_DIR } = this.svc;
-
-    const { res } = ctx;
-    const p = ctx.path;
-    if (p === "/" && process.env.KENH_BANG_DIR) { res.writeHead(302, { Location: "/board/" }); return res.end(); }
-    const page = await readUiFile(path.join(FRONTEND_BUILD, "admin.html"), res);
-    if (page === null) return;
-    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
-    const meta = zaloVerifyMeta();
-    return res.end(meta ? page.replace(/<head>/i, "<head>" + meta) : page);
   }
 }

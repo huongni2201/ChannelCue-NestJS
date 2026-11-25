@@ -4,7 +4,7 @@ Một repo, một `package.json`. Ba thư mục cấp một, mỗi thư mục c�
 
 | Thư mục | Vai trò | Biên dịch / build |
 |---|---|---|
-| `backend/` | Máy chủ Node.js 26 (TypeScript, NestJS cho chat-hub và video-studio) | `npm run build` → `dist/backend`, `backend/chat-hub/dist`, `backend/video-studio/dist` |
+| `backend/` | Máy chủ Node.js 26 (TypeScript, NestJS cho chat-hub và video-studio) | `npm run build` → `dist/backend` (một `tsconfig.json`; widget của chat-hub có `tsconfig.widget.json` riêng vì chạy trên trình duyệt) |
 | `frontend/` | Giao diện web (Vite + React 19 + Tailwind) và extension Chrome | `npm run build:frontend` → `frontend/build/*` (đã commit); `npm run build:extension` |
 | `shared/` | Mã thuần dùng cả hai phía (hiện chỉ `nav.ts`) | Được hai bên import trực tiếp |
 
@@ -22,7 +22,7 @@ backend/
   ops/               manifest thao tác theo nền tảng (JSON)
 ```
 
-- Ba phần (Social, chat-hub, video-studio) có `tsconfig` và `dist` riêng nhưng dùng chung `node_modules`. `backend/src/embedded-apps.ts` nạp chat-hub và video-studio vào cùng cổng.
+- Một tiến trình, một cổng, một `tsconfig.json`, một `dist/backend`. Chat-hub và video-studio là hai module được `backend/src/embedded-apps.ts` nạp vào cùng tiến trình và chuyển request tới (không tự mở cổng). Chúng giữ đuôi `.mts`; đường dẫn gốc lấy từ `core/store.ts`, log đi qua `core/logger.ts` với scope `chat-hub:…` / `video-studio:…`.
 - `ROOT`, `BACKEND_DIR`, `FRONTEND_BUILD`, `FRONTEND_ASSETS` ở `backend/src/core/store.ts` là nơi duy nhất tính đường dẫn gốc; đừng ghép `"apps"`/`"src"` bằng tay.
 - **Bảo mật**: không có đăng nhập. Từ Internet (qua tunnel) chỉ webhook và widget của chat-hub được trả lời (`OPEN_PATH`, `denyForwardedRequest`); mọi thứ khác 404/403. Giữ nguyên ranh giới này khi thêm route.
 
@@ -40,14 +40,13 @@ backend/
 
 ```
 frontend/
-  index.html  admin.html  studio.html      ba trang vào
-  vite.config.ts                           --mode staff → admin.html, --mode studio → studio.*
+  index.html                               MỘT trang vào cho cả dashboard lẫn Dựng video
+  vite.config.ts                           một lần build → build/index.html (JS + CSS nhúng sẵn)
   src/
     App.tsx, components/                   dashboard: vỏ, thanh bên, ô UI (shadcn)
     tabs/                                  mỗi tab một thư mục/tệp; tabs/registry.tsx là bảng đăng ký
     tabs/chat-hub/                         trang Kênh Chat: api.ts (HTTP), context.tsx (trạng thái), mỗi trang một tệp
-    staff/                                 trang vào riêng của Kênh Chat (/chat-hub/admin)
-    studio/                                trang Dựng video (CSS riêng); storyboard.ts là luật thuần có test
+    studio/                                tab Dựng video (StudioPage, giữ mounted khi đổi tab; CSS riêng style.css); storyboard.ts là luật thuần có test
     studio/create/                         trang "Tạo video": use-*.ts (state + hành động theo nhóm) và mỗi vùng giao diện một component
     lib/http.ts                            MỘT client HTTP dùng chung (createHttp), api.ts là client Social
   build/                                   đầu ra đã commit — không sửa tay
@@ -55,7 +54,7 @@ frontend/
 ```
 
 - **Một client HTTP**: mọi lời gọi qua `lib/http.ts` (`createHttp`). Mỗi backend khai tên trường báo lỗi (`error` cho Social, `loi` cho Kênh Chat/Dựng video); lỗi luôn là `ApiError(message, status)`. Đừng gọi `axios`/`fetch` trực tiếp trong tab.
-- Trang Kênh Chat dùng chung cho dashboard và `/chat-hub/admin`: tách *gọi API* (`api.ts`), *trạng thái* (`context.tsx`), *hiển thị* (các trang). Muốn thêm trang: tạo tệp trang, thêm một mục vào `staff/pages.tsx` (trang riêng) và vào `shared/nav.ts` + `tabs/registry.tsx` (dashboard).
+- Trang Kênh Chat trong dashboard tách *gọi API* (`api.ts`), *trạng thái* (`context.tsx`), *hiển thị* (các trang). Muốn thêm trang: tạo tệp trang, rồi thêm vào `shared/nav.ts` + `tabs/registry.tsx`.
 
 ### Thêm một tab vào dashboard
 
@@ -65,7 +64,7 @@ frontend/
 
 ## Kiểm tra và test
 
-- `npm run typecheck` kiểm kiểu chặt các mô-đun lõi (`tsconfig.check.json`), chat-hub, widget, video-studio; `build:frontend` kiểm kiểu frontend.
+- `npm run typecheck` kiểm kiểu chặt các mô-đun lõi, `chat-hub/lib/http.mts` và video-studio (`tsconfig.check.json`) cùng widget; `build:frontend` kiểm kiểu frontend.
 - `npm test` = typecheck + build + build:web + toàn bộ `test/*.test.mts` (cần PostgreSQL: `docker compose up -d --wait postgres`; không có DB thì các test DB lỗi kết nối).
 - Test nằm chung ở `test/`, đặt tên theo khu vực (`chat-hub-*`, `dashboard-*`, `video-studio-*`, `analytics-*`…). Mã thuần của frontend (không React, không alias `@/`, import có đuôi `.ts`) test được trực tiếp, xem `studio-storyboard.test.mts`.
 
@@ -74,6 +73,5 @@ frontend/
 1. `backend/src/social/browser.ts` đang `@ts-nocheck` (gần 50 chỗ DOM/`any` trong `page.evaluate`). `tsconfig.check.json` tắt `noImplicitAny` và `useUnknownInCatchVariables` cho phần lõi cũ; bật lại từng tệp khi gõ kiểu xong.
 2. Trang "Tạo video" đã tách (`create-video.tsx` 42 dòng; `create/` gồm 7 hook và 7 component) nhưng `step-source.tsx` (~290 dòng) và `use-product-generation.ts` (~280 dòng, trong đó `generateStoryboard` ~130 dòng) còn lớn. Test `studio-create-render.test.mts` giữ nguyên HTML 14 tình huống và các hành động sửa bản nháp: chạy lại sau mỗi lần sửa; chỉ cập nhật snapshot (`UPDATE_SNAPSHOT=1`) khi cố ý đổi giao diện.
 3. Nguồn sự thật của tab nằm ở ba chỗ (`shared/nav.ts`, `TITLES`, `tabs/registry.tsx`) và được test đối chiếu; có thể gộp thành một bảng khai báo.
-4. Ba bộ log gần giống nhau (`backend/src/core/logger.ts`, `chat-hub/lib/logger.mts`, `video-studio/logger.mts`) vì ba dự án biên dịch riêng; gộp được nếu hợp nhất tsconfig backend.
-5. Hai bộ ô UI: `components/ui` (dashboard) và `studio/components/ui.tsx` + `studio/style.css` (Dựng video). Chuyển studio sang `components/ui` khi viết lại bằng Tailwind.
-6. Tên trường dữ liệu của chat-hub/ERP bằng tiếng Việt (`khach`, `nhan_vien`, `loi`…) — là hợp đồng API, xem `backend/chat-hub/GLOSSARY.md`; đổi tên cần migration.
+4. Hai bộ ô UI: `components/ui` (dashboard) và `studio/components/ui.tsx` + `studio/style.css` (Dựng video; style.css toàn là class riêng, không reset toàn cục). Chuyển studio sang `components/ui` khi viết lại bằng Tailwind.
+5. Tên trường dữ liệu của chat-hub/ERP bằng tiếng Việt (`khach`, `nhan_vien`, `loi`…) — là hợp đồng API, xem `backend/chat-hub/GLOSSARY.md`; đổi tên cần migration.

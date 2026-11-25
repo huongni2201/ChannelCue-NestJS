@@ -2,15 +2,14 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
-import { api } from '../backend/video-studio/dist/http.mjs';
+import { api } from '../dist/backend/video-studio/http.mjs';
 
-test('Video Studio exposes direct tab URLs, capabilities, asset upload, and script/storyboard APIs', async (t) => {
-  process.env.REVID_GOP = '1';
+test('Video Studio exposes capabilities, asset upload, and script/storyboard APIs', async (t) => {
   const previousAdapter = api.defaults.adapter;
   const previousGemini = process.env.GEMINI_API_KEY;
   process.env.GEMINI_API_KEY = 'fake-gemini-key';
 
-  const { server } = await import('../backend/video-studio/dist/server.mjs');
+  const { server } = await import('../dist/backend/video-studio/server.mjs');
   const listener = await new Promise<number>((resolve) => {
     server.listen(0, '127.0.0.1', () => resolve((server.address() as any).port));
   });
@@ -29,26 +28,13 @@ test('Video Studio exposes direct tab URLs, capabilities, asset upload, and scri
   const base = `http://127.0.0.1:${listener}`;
   const ownHeaders = { 'sec-fetch-site': 'same-origin' };
 
-  // 1. Direct tab URLs redirect to canonical ?tab=...
-  for (const [route, expected] of [
-    ['/research', '/?tab=research'],
-    ['/create', '/?tab=create'],
-    ['/edit', '/?tab=edit'],
-    ['/tao-video', '/?tab=create'],
-    ['/chinh-sua', '/?tab=edit'],
-  ] as const) {
-    const res = await fetch(base + route, { redirect: 'manual' });
-    assert.equal(res.status, 302, route);
-    assert.equal(res.headers.get('location'), expected, route);
-  }
-
-  // 2. /machine reports capabilities
+  // 1. /machine reports capabilities
   const machine = await (await fetch(`${base}/machine`, { headers: ownHeaders })).json();
   assert.equal(typeof machine.khaNang, 'object');
   assert.equal(machine.khaNang.aiKichBan, true);
   assert.equal(machine.khaNang.xuatVideo, true);
 
-  // 3. Upload product image without needing external API key
+  // 2. Upload product image without needing external API key
   const pngBytes = Buffer.from('89504e470d0a1a0a0000000d4948445200000001000000010802000000907753de', 'hex');
   const uploadRes = await fetch(`${base}/create/assets/${projectId}/san-pham.png`, {
     method: 'POST',
@@ -219,8 +205,8 @@ test('Video Studio exposes direct tab URLs, capabilities, asset upload, and scri
   const valid16Png = makePng(16, 16);
   const fakeMp4 = Buffer.from('00000018667479706d703432000000006d70343269736f6d', 'hex');
 
-  const { extractJsonObject } = await import('../backend/video-studio/dist/service.mjs');
-  const { parseResearchReply, setWebChatBridge } = await import('../backend/video-studio/dist/trend-research.mjs');
+  const { extractJsonObject } = await import('../dist/backend/video-studio/service.mjs');
+  const { parseResearchReply, setWebChatBridge } = await import('../dist/backend/video-studio/trend-research.mjs');
   t.after(() => setWebChatBridge(null));
 
   // Without Browser AI bridge, /machine reports anhAi = false, videoAi = false and ai-image / ai-video return 400

@@ -1,5 +1,5 @@
 // Gộp Kênh Chat và Dựng video vào cùng cổng của ChannelCue: /chat-hub/... và /video-studio/...
-// Hai app giữ nguyên mã, chỉ không tự mở cổng (REVID_GOP=1); Social chuyển request vào server của chúng.
+// Hai app không tự mở cổng; Social chuyển request vào http.Server của chúng.
 import fs from "node:fs";
 import { Server } from "node:http";
 import path from "node:path";
@@ -17,10 +17,9 @@ type EmbeddedApp = {
   loading?: Promise<Server | undefined>;
 };
 const APPS: Record<AppName, EmbeddedApp> = {
-  "chat-hub": { files: ["backend/chat-hub/dist/server.mjs", "backend/chat-hub/dist/client/web-widget.js", "frontend/build/admin.html"] },
-  "video-studio": { files: ["backend/video-studio/dist/server.mjs", "backend/video-studio/dist/app.mjs", "backend/video-studio/dist/controller.mjs", "backend/video-studio/dist/service.mjs", "backend/video-studio/dist/http.mjs", "backend/video-studio/dist/render-storyboard.mjs", "frontend/build/studio.html", "frontend/build/studio.js", "frontend/build/studio.css"] },
+  "chat-hub": { files: ["dist/backend/chat-hub/server.mjs", "dist/backend/chat-hub/client/web-widget.js"] },
+  "video-studio": { files: ["dist/backend/video-studio/server.mjs", "dist/backend/video-studio/app.mjs", "dist/backend/video-studio/controller.mjs", "dist/backend/video-studio/service.mjs", "dist/backend/video-studio/http.mjs", "dist/backend/video-studio/render-storyboard.mjs"] },
 };
-process.env.REVID_GOP = "1";
 // Đường hầm webhook của Kênh Chat phải trỏ vào cổng chung.
 process.env.CONG = String(process.env.PORT || 8788);
 
@@ -150,7 +149,7 @@ function respondNotReady(req, res, name: AppName) {
   .d{display:block;color:#9aa3b2;font-size:13px;font-weight:400;margin-top:2px}
 </style></head><body><div class="box">
   <h1>${label} chưa sẵn sàng</h1>
-  <p class="lead">Kiểm tra kết quả build của <code>apps/${name}</code> và nhật ký máy chủ, sau đó tải lại trang.</p>
+  <p class="lead">Kiểm tra kết quả build của <code>backend/${name}</code> và nhật ký máy chủ, sau đó tải lại trang.</p>
   <h2>Dùng thay thế</h2>
   <ul>${alternatives.map(([t, d, href]) => `<li><a href="${href}">${t}<span class="d">${d}</span></a></li>`).join("")}</ul>
 </div></body></html>`;

@@ -1,5 +1,6 @@
 {
   "manifest_version": 3,
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAuMRe0zx9oY5L5hI6zX1mJHsfVPWiR93Nhlgqg4lL1kcNmJPYtNBJa+D534yn2MOsisJ90gkIXsip/oqJuXU/YFhsS7M1aiCUDrjDL3xh9kTOwqAhO7AX8UPKwb107PZk4bi0mcZ1iIwVXuvBfK4pcVoihIMw65j3PvjXIdAO2L+7dNDQyeqI8n2Ab1hXhJxkZaU+eP7hKcbzhFZ7twxwniNmnGqOGjUHZY09s7KUz+SWUjYbhOvO5LFzOZLqG+XuxXRCmQX3qaqeC8K6oCCu7dC7WJq/WiUF3oAYMm2rYho6t/UmWtUy7lajAqUawCsN+94OwcwAVzb8Vs7KrD9lFQIDAQAB",
   "name": "ChannelCue",
   "version": "1.5.0",
   "version_name": "1.5.0 (ChannelCue)",

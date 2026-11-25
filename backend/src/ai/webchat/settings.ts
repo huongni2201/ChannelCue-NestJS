@@ -7,8 +7,8 @@ export const PROVIDER_LABELS: Record<Provider, string> = {
 };
 
 /** Mỗi việc dùng AI chọn nhà cung cấp riêng; tài khoản cùng loại tự cân bằng tải (pool.ts). */
-export type Purpose = "research" | "write" | "media" | "video" | "rewrite";
-export const PURPOSES: readonly Purpose[] = ["research", "write", "media", "video", "rewrite"];
+export type Purpose = "research" | "write" | "media" | "video" | "tryon" | "rewrite";
+export const PURPOSES: readonly Purpose[] = ["research", "write", "media", "video", "tryon", "rewrite"];
 
 export interface AiSettings {
   provider: Provider | "";

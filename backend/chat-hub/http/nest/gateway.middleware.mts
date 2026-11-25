@@ -1,10 +1,10 @@
 import { Inject, Injectable, type NestMiddleware } from "@nestjs/common";
 import type { AppServices } from "../../bootstrap.mjs";
-import { createLogger } from "../../lib/logger.mjs";
+import { createLogger } from "../../../src/core/logger.js";
 import { viaTunnel } from "../auth.mjs";
 import { OPEN_PATH, SERVICES } from "./support.mjs";
 
-const httpLog = createLogger("http");
+const httpLog = createLogger("chat-hub:http");
 
 /**
  * Everything that runs before routing: CORS for the dashboard, then (except open routes) the Zalo verification file and the tunnel check (Internet requests get nothing but the open routes).

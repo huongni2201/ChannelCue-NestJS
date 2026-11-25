@@ -5,8 +5,6 @@ import type { AppStatus, Conversation, ConversationDetail, CustomerList, Learnin
 export { ApiError };
 
 const http = createHttp({ baseURL: "/chat-hub", errorField: "loi", fallbackError: (status) => "Lỗi " + status });
-/** The staff page may be served by chat-hub on its own port (no /chat-hub prefix); call before rendering. */
-export const setApiBase = (base: string) => http.setBaseURL(base);
 
 /** PDF/Word/Excel are sent raw; the file name travels in the query string. */
 async function uploadFile(url: string, file: File) {

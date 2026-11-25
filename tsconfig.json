@@ -13,8 +13,12 @@
     "emitDecoratorMetadata": true
   },
   "include": [
-    "backend/server.ts",
-    "backend/src/**/*.ts",
+    "backend/**/*.ts",
+    "backend/**/*.mts",
     "shared/**/*.ts"
+  ],
+  "exclude": [
+    "backend/chat-hub/web-widget.ts",
+    "backend/video-studio/src"
   ]
 }

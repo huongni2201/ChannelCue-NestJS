@@ -9,15 +9,6 @@
         "dev:frontend"
       ],
       "port": 5173
-    },
-    {
-      "name": "video-studio-ui",
-      "runtimeExecutable": "npm",
-      "runtimeArgs": [
-        "run",
-        "dev:studio"
-      ],
-      "port": 5174
     }
   ]
 }

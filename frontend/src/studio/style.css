@@ -1,101 +1,12 @@
-/* Đồng bộ bảng màu xanh lá & ngôn ngữ thiết kế shadcn/ui với ChannelCue Dashboard (chỉ giao diện sáng). */
-:root {
-  --background: #f3f6f4;
-  --foreground: #18231e;
-  --card: #ffffff;
-  --card-foreground: #18231e;
-  --muted: #eaf0ec;
+/* Dựng video chạy trong dashboard: màu và reset dùng chung với src/index.css; ở đây chỉ khai báo các biến riêng của studio. */
+.studioShell {
   --muted-soft: #f6f9f7;
-  --muted-foreground: #56665f;
-  --border: #d8e2dc;
-  --input: #c3d0c8;
-  --ring: #238636;
-  --primary: #238636;
-  --primary-foreground: #ffffff;
-  --primary-soft: #e6f4ea;
-  --accent: #1c6d2c;
-  --accent-soft: #e6f4ea;
-  --destructive: #b42318;
-  --destructive-soft: #fdecec;
-  --destructive-border: #f3b9b9;
-  --warning: #b54708;
-  --warning-soft: #fdf4e3;
-  --success: #1a7f37;
-  --shadow-card: 0 1px 2px rgb(24 35 30 / 0.04), 0 1px 3px rgb(24 35 30 / 0.05);
   --shadow-sm: 0 1px 2px rgb(24 35 30 / 0.06);
   --font-sans: "Be Vietnam Pro", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
   --radius-sm: 6px;
   --radius-md: 8px;
   --radius-lg: 12px;
-  color-scheme: light;
-}
-
-*, *::before, *::after {
-  box-sizing: border-box;
-  border-color: var(--border);
-}
-
-html, body, #root {
-  min-height: 100%;
-}
-
-body {
-  margin: 0;
-  background: var(--background);
-  color: var(--foreground);
-  font-family: var(--font-sans);
-  font-size: 14px;
-  line-height: 1.625;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-  font-variant-numeric: tabular-nums;
-}
-
-button, [role="tab"], [role="radio"], [role="switch"], select, summary {
-  cursor: pointer;
-}
-button:disabled, select:disabled, input:disabled, textarea:disabled {
-  cursor: not-allowed;
-}
-[hidden] {
-  display: none !important;
-}
-
-:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
-  border-radius: var(--radius-sm);
-}
-input:focus-visible, textarea:focus-visible, select:focus-visible {
-  outline-offset: 0;
-  border-color: var(--ring);
-}
-
-::selection {
-  background: var(--primary-soft);
-}
-
-code {
-  border-radius: 4px;
-  background: var(--muted);
-  padding: 2px 6px;
-  font-family: var(--font-mono);
-  font-size: 12.5px;
-  word-break: break-all;
-}
-
-* {
-  scrollbar-width: thin;
-  scrollbar-color: var(--input) transparent;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
-    animation-duration: 0.01ms !important;
-    transition-duration: 0.01ms !important;
-    scroll-behavior: auto !important;
-  }
 }
 
 .ccIcon {
@@ -108,7 +19,7 @@ code {
    SHELL & TOP NAVIGATION (synced with Dashboard Topbar)
    ============================================================================ */
 .studioShell {
-  min-height: 100vh;
+  min-height: 100%;
   display: flex;
   flex-direction: column;
 }

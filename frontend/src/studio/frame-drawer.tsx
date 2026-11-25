@@ -23,7 +23,7 @@ export function FrameDrawer({ file, isOutput, frames, onChange }: { file: string
       onChange([...frames, { x: round(frame.x), y: round(frame.y), w: round(frame.w), h: round(frame.h) }]);
     }
   };
-  const src = isOutput ? `files/${rel(file)}` : `preview/${rel(file)}`;
+  const src = rel(`${isOutput ? "files" : "preview"}/${file.replace(/^\//, "")}`);
   return (
     <div className="frameDrawerWrap">
       <video src={src} controls playsInline muted />

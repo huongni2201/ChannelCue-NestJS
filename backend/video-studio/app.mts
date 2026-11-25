@@ -1,10 +1,10 @@
 import { type ArgumentsHost, Catch, type ExceptionFilter, Injectable, type MiddlewareConsumer, Module, type NestMiddleware, type NestModule, Req, RequestMethod, Res } from '@nestjs/common';
 import { APP_FILTER } from '@nestjs/core';
-import { createLogger, errorMeta } from './logger.mjs';
+import { createLogger, errorMeta } from '../src/core/logger.js';
 import { ALLOWED_ORIGINS, PORT, respond } from './service.mjs';
 import { VideoController } from './controller.mjs';
 
-const httpLog = createLogger('http');
+const httpLog = createLogger('video-studio:http');
 
 /** What every route needs: the raw req/res plus what the gateway worked out (CORS headers, whether the page is our own). */
 export interface DungContext { req: any; res: any; cors: Record<string, string>; fromOwnPage: boolean; u: URL }

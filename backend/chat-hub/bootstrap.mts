@@ -24,14 +24,13 @@ import { ZaloOA } from "./channels/zalo-oa.mjs";
 import { FacebookPage } from "./channels/facebook-page.mjs";
 import { Telegram } from "./channels/telegram.mjs";
 import { WebChat } from "./channels/web-chat.mjs";
+import { BACKEND_DIR, FRONTEND_BUILD } from "../src/core/store.js";
 import { createTunnelState, startQuickTunnel } from "./tunnel/cloudflared.mjs";
 
 // Dựng và nối mọi service của Kênh Chat; thứ tự khởi tạo giữ y như bản server.mts cũ.
 export async function bootstrap() {
 
-  const APP_DIR = path.resolve(import.meta.dirname, "..");
-  /** Giao diện đã build do frontend/ tạo ra (admin.html); chat-hub chỉ đọc. */
-  const FRONTEND_BUILD = path.resolve(APP_DIR, "..", "..", "frontend", "build");
+  const APP_DIR = path.join(BACKEND_DIR, "chat-hub");
   const DATA = process.env.KENH_DATA || path.join(APP_DIR, "data");
   const PORT = Number(process.env.CONG || 8790);
   fs.mkdirSync(DATA, { recursive: true, mode: 0o700 });
@@ -169,7 +168,6 @@ export async function bootstrap() {
   // Đường HTTPS cho webhook: đường hầm Cloudflare miễn phí (tunnel/).
   const tunnel = createTunnelState();
   process.on("exit", () => tunnel.proc?.kill());
-  if (!process.env.REVID_GOP) for (const s of ["SIGINT", "SIGTERM"]) process.on(s, () => process.exit(0));
   startQuickTunnel({ state: tunnel, config, dataDir: DATA, appDir: APP_DIR, port: PORT });
 
   return { APP_DIR, FRONTEND_BUILD, DATA, PORT, config, getConfig, patchConfig, HOST, journal, logEvent, reportError, db, knowledgeBase, inbox, replyEngine, erp, aiStaff, DASHBOARD_ORIGINS, LICENSE_STATE, checkLicense, ZALO_ACCOUNT_IDS, channels, channelDeps, zaloAccounts, zaloPersonal, zaloOA, recentSends, facebookPage, telegram, webChat, browserPool, postChannels, WEB_RATE, staffUrls, listPostChannels, zaloVerifyMeta, zaloVerifyFile, readUiFile, DIST_DIR, CONFIG_FILE, tunnel };

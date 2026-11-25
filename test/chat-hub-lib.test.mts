@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-const { stripDiacritics, foldText } = await import('../backend/chat-hub/dist/lib/text.mjs');
-const { isSafeUrl } = await import('../backend/chat-hub/dist/lib/web-content.mjs');
+const { stripDiacritics, foldText } = await import('../dist/backend/chat-hub/lib/text.mjs');
+const { isSafeUrl } = await import('../dist/backend/chat-hub/lib/web-content.mjs');
 
 test('stripDiacritics bỏ dấu và đổi đ thành d', () => {
   assert.equal(stripDiacritics("Đường Hà Nội"), "Duong Ha Noi");

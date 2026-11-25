@@ -28,8 +28,17 @@ export function send(res, status, body, headers = {}) {
   res.end(isJson ? JSON.stringify(body) : body);
 }
 
+// Không có đăng nhập, nên Origin là hàng rào duy nhất: chỉ chính dashboard (cổng này + Vite dev 5173)
+// và đúng extension của ChannelCue (ID cố định nhờ "key" trong manifest). Thêm origin khác qua ALLOWED_ORIGINS.
+const EXTENSION_ORIGIN = "chrome-extension://fjideiomhmbciojnpmlhljbaembafhei";
+export function allowedOrigins() {
+  const port = process.env.PORT || 8788;
+  const extra = (process.env.ALLOWED_ORIGINS || "").split(",").map((s) => s.trim()).filter(Boolean);
+  return new Set([EXTENSION_ORIGIN, ...["127.0.0.1", "localhost"].flatMap((h) => [`http://${h}:${port}`, `http://${h}:5173`]), ...extra]);
+}
+
 export function isAllowedOrigin(origin) {
-  return /^chrome-extension:\/\//.test(origin) || /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(origin);
+  return allowedOrigins().has(origin);
 }
 
 export function cors(req, res) {

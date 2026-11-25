@@ -8,7 +8,7 @@ import { getLogLevel, setLogDir, setLogLevel, setLogSink, writeLog, type LogEntr
 export const ROOT = path.resolve(import.meta.dirname, "../../../..");
 /** Mã nguồn backend: server.ts, src/, chat-hub/, video-studio/, migrations/, ops/. */
 export const BACKEND_DIR = path.join(ROOT, "backend");
-/** Giao diện đã build (index.html, admin.html, studio.*) và tài nguyên tĩnh; do frontend/ tạo ra, backend chỉ đọc. */
+/** Giao diện đã build (index.html) và tài nguyên tĩnh; do frontend/ tạo ra, backend chỉ đọc. */
 export const FRONTEND_BUILD = path.join(ROOT, "frontend", "build");
 export const FRONTEND_ASSETS = path.join(ROOT, "frontend", "assets");
 // Cho phép test chạy trên thư mục dữ liệu tạm (REVID_DATA_DIR) để không bao giờ

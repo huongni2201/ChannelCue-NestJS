@@ -41,7 +41,6 @@ export function createHttp({ baseURL = "", errorField, fallbackError = (status) 
     upload: <T = any>(url: string, file: File, config: AxiosRequestConfig = {}, failure?: (status: number) => string) =>
       request<T>({ ...config, url, method: "POST", data: file, headers: { "Content-Type": file.type || "application/octet-stream", ...config.headers } }, failure),
     /** Change the prefix at runtime (the staff page may be served by chat-hub on its own port). */
-    setBaseURL: (base: string) => { client.defaults.baseURL = base; },
     get baseURL() { return client.defaults.baseURL ?? ""; },
   };
 }

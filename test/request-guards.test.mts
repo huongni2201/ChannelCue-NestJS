@@ -3,8 +3,8 @@ import { test } from 'node:test';
 import { denyForwardedRequest } from '../dist/backend/src/app.js';
 import { ownsHost, prepareRequest } from '../dist/backend/src/platforms/executor.js';
 
-const { FacebookPage } = await import('../backend/chat-hub/dist/channels/facebook-page.mjs');
-const { ZaloOA } = await import('../backend/chat-hub/dist/channels/zalo-oa.mjs');
+const { FacebookPage } = await import('../dist/backend/chat-hub/channels/facebook-page.mjs');
+const { ZaloOA } = await import('../dist/backend/chat-hub/channels/zalo-oa.mjs');
 
 function guard(url: string, headers: Record<string, string>, method = 'GET') {
   let status = 0;
@@ -29,7 +29,10 @@ test('local API rejects foreign Host (DNS rebinding) and foreign Origin on write
   assert.equal(guard('/api/custom-ops', { origin: 'https://evil.example' }, 'POST'), 403);
   assert.equal(guard('/api/custom-ops', { origin: 'null' }, 'POST'), 403);
   assert.equal(guard('/api/custom-ops', { origin: 'http://127.0.0.1:8788' }, 'POST'), 0);
-  assert.equal(guard('/api/custom-ops', { origin: 'chrome-extension://abc' }, 'POST'), 0);
+  assert.equal(guard('/api/custom-ops', { origin: 'chrome-extension://fjideiomhmbciojnpmlhljbaembafhei' }, 'POST'), 0);
+  assert.equal(guard('/api/custom-ops', { origin: 'chrome-extension://abc' }, 'POST'), 403);
+  assert.equal(guard('/api/custom-ops', { origin: 'http://localhost:3000' }, 'POST'), 403);
+  assert.equal(guard('/api/custom-ops', { origin: 'http://localhost:5173' }, 'POST'), 0);
   assert.equal(guard('/api/custom-ops', {}, 'POST'), 0);
 });
 

@@ -1,5 +1,5 @@
 import type { ComponentType } from "react";
-import type { EmbedSpec } from "@/components/embed-frame";
+import { StudioPage } from "@/studio/App";
 import { AgentTab } from "./agent";
 import { CampaignsTab } from "./campaigns";
 import { EngageTab } from "./engage";
@@ -26,6 +26,7 @@ import { RemarketingTab } from "./javis/remarketing";
 import { SkillsTab } from "./javis/skills";
 import { WebhooksTab } from "./javis/webhooks";
 import { WriteTab } from "./javis/write";
+import { TryOnTab } from "./javis/tryon";
 import { OutreachTab } from "./customer-care";
 import { OrchestratorTab } from "./orchestrator";
 import { InboxComments, InboxMessages } from "./inbox";
@@ -33,9 +34,9 @@ import { ChatHubInboxTab, ChatHubBotTesterTab, ChatHubConnectionsTab, ChatHubCus
 import { TikTokAnalyticsTab } from "./analytics/tiktok";
 import { FacebookAnalyticsTab } from "./analytics/facebook";
 
-// Page key -> how it is shown: a React `component`, or an `embed` (iframe of another app on the same server).
-// Every key in nav.ts must have an entry here.
-export interface PageDef { component?: ComponentType; embed?: EmbedSpec }
+// Page key -> its React `component`. `keepMounted` pages stay mounted (hidden) once opened, so their state survives tab switches;
+// the others mount only while active so their timers stop. Every key in nav.ts must have an entry here.
+export interface PageDef { component: ComponentType; keepMounted?: boolean }
 
 export const PAGES: Record<string, PageDef> = {
   agent: { component: AgentTab },
@@ -65,6 +66,7 @@ export const PAGES: Record<string, PageDef> = {
   "jv-brain": { component: BrainTab },
   "jv-chatbot": { component: ChatbotTab },
   "jv-write": { component: WriteTab },
+  "jv-tryon": { component: TryOnTab, keepMounted: true },
   "jv-skills": { component: SkillsTab },
   "jv-rm": { component: RemarketingTab },
   "jv-hooks": { component: WebhooksTab },
@@ -82,5 +84,5 @@ export const PAGES: Record<string, PageDef> = {
   "chat-hub:staff": { component: ChatHubStaffTab },
   "an-tiktok": { component: TikTokAnalyticsTab },
   "an-facebook": { component: FacebookAnalyticsTab },
-  "video-studio": { embed: { src: "/video-studio/" } },
+  "video-studio": { component: StudioPage, keepMounted: true },
 };

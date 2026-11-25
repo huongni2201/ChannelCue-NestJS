@@ -1,8 +1,9 @@
 import { createHttp } from "@/lib/http";
 
-// Relative URLs only: the page works at "/" and behind the Dashboard at "/video-studio/" without any rewriting.
-// The bridge adds the machine API key itself for pages it serves, so no key is handled here.
-const http = createHttp({ errorField: "loi", fallbackError: (status) => `Lỗi ${status}` });
+// The Video Studio backend lives under /video-studio/ (see backend/src/embedded-apps.ts); the page itself is a Dashboard tab.
+// The bridge adds the machine API key itself, so no key is handled here.
+const PREFIX = "/video-studio";
+const http = createHttp({ baseURL: PREFIX, errorField: "loi", fallbackError: (status) => `Lỗi ${status}` });
 
 export const call = <T>(path: string, body?: unknown): Promise<T> => http.call<T>(path, body);
 
@@ -10,8 +11,8 @@ export const uploadCreateAsset = (projectId: string, file: File) =>
   http.upload<{ ok: boolean; ten: string; fileName: string; kind: "image" | "video"; url: string }>(
     `create/assets/${projectId}/${encodeURIComponent(file.name)}`, file, {}, (status) => `Tải tệp lỗi ${status}`);
 
-/** The server answers with absolute paths such as "/files/x.mp4"; drop the slash so the browser resolves it under the current prefix. */
-export const rel = (path: string) => path.replace(/^\//, "");
+/** The server answers with paths such as "/files/x.mp4"; give them the /video-studio prefix so the browser can load them. */
+export const rel = (path: string) => `${PREFIX}/${path.replace(/^\//, "")}`;
 
 export type StudioTab = "research" | "create" | "edit";
 
@@ -227,31 +228,6 @@ export function searchBody(form: SearchForm) {
 }
 
 export { randomHex } from "./ids";
-
-const TAB_ALIASES: Record<string, StudioTab> = {
-  research: "research",
-  "nghien-cuu": "research",
-  create: "create",
-  "tao-video": "create",
-  edit: "edit",
-  "chinh-sua": "edit",
-};
-
-export function readTabFromLocation(): StudioTab {
-  const params = new URLSearchParams(window.location.search);
-  const byQuery = TAB_ALIASES[(params.get("tab") || "").toLowerCase()];
-  if (byQuery) return byQuery;
-  const byHash = TAB_ALIASES[window.location.hash.replace(/^#\/?/, "").toLowerCase()];
-  if (byHash) return byHash;
-  const seg = window.location.pathname.split("/").filter(Boolean).pop()?.toLowerCase() || "";
-  return TAB_ALIASES[seg] || "research";
-}
-
-export function tabHref(tab: StudioTab): string {
-  const params = new URLSearchParams(window.location.search);
-  params.set("tab", tab);
-  return `?${params.toString()}`;
-}
 
 function sectionBody(markdown: string, headingPattern: RegExp): string {
   const lines = markdown.split("\n");

@@ -3,10 +3,10 @@ import { Readable } from 'node:stream';
 import { test } from 'node:test';
 
 // Kênh đăng bài: registry theo loại (domain/post-channels) và route /api/post-channels dùng nó.
-const { createPostChannels } = await import('../backend/chat-hub/dist/domain/post-channels.mjs');
-const { PostChannelsController } = await import('../backend/chat-hub/dist/http/controllers/post-channels.controller.mjs');
-const { http } = await import('../backend/chat-hub/dist/lib/http.mjs');
-const { FacebookPage } = await import('../backend/chat-hub/dist/channels/facebook-page.mjs');
+const { createPostChannels } = await import('../dist/backend/chat-hub/domain/post-channels.mjs');
+const { PostChannelsController } = await import('../dist/backend/chat-hub/http/controllers/post-channels.controller.mjs');
+const { http } = await import('../dist/backend/chat-hub/lib/http.mjs');
+const { FacebookPage } = await import('../dist/backend/chat-hub/channels/facebook-page.mjs');
 
 function setup(initial: Record<string, unknown> = {}, browserPool: unknown = { openLogin: async () => {}, publish: async () => ({ id: 'td-1' }) }) {
   const cfg: Record<string, any> = { facebook: { pages: [{ id: '111', name: 'Shop' }] }, dangBai: { telegram: [{ id: 't1' }] }, ...initial };
