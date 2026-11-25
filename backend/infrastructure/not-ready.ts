@@ -18,7 +18,7 @@ export function respondNotReady(req, res, name: ModuleName) {
         ]
       : [
           ["Studio", "Tạo ảnh và video bằng AI trình duyệt đã cấu hình trong Cài đặt.", "/post/write"],
-          ["Nghiên cứu", "Dựng kịch bản video remake từ nội dung có sẵn.", "/post/video-lab"],
+          ["Nghiên cứu", "Dựng kịch bản video remake từ nội dung có sẵn.", "/video-studio"],
         ];
   const html = `<!doctype html><html lang="vi"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">

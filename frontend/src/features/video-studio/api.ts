@@ -14,7 +14,7 @@ export const uploadCreateAsset = (projectId: string, file: File) =>
 /** The server answers with paths such as "/files/x.mp4"; give them the /video-studio prefix so the browser can load them. */
 export const rel = (path: string) => `${PREFIX}/${path.replace(/^\//, "")}`;
 
-export type StudioTab = "research" | "create" | "edit";
+export type StudioTab = "research" | "create" | "edit" | "lab";
 
 export interface Capabilities {
   aiKichBan: boolean;

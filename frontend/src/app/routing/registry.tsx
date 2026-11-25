@@ -19,7 +19,6 @@ import { LeadsTab } from "@/features/marketing/leads";
 import { RadarTab } from "@/features/marketing/radar";
 import { BusinessTab } from "@/features/lab/business";
 import { ResearchTab } from "@/features/lab/research";
-import { VideoLabTab } from "@/features/lab/video";
 import { BrainTab } from "@/features/javis/brain";
 import { ChatbotTab } from "@/features/javis/chatbot";
 import { RemarketingTab } from "@/features/javis/remarketing";
@@ -62,7 +61,6 @@ export const PAGES: Record<string, PageDef> = {
   "mk-groups": { component: GroupsTab },
   "lab-biz": { component: BusinessTab },
   "lab-research": { component: ResearchTab },
-  "lab-video": { component: VideoLabTab },
   "jv-brain": { component: BrainTab },
   "jv-chatbot": { component: ChatbotTab },
   "jv-write": { component: WriteTab },

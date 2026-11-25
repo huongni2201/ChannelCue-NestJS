@@ -9,6 +9,7 @@ import { cn } from "./components/ui";
 import { Research } from "./research";
 import { CreateVideo } from "./create-video";
 import { EditVideo } from "./edit-video";
+import { VideoLabTab } from "@/features/lab/video";
 import { useJob, type Watched } from "./use-job";
 import "./style.css";
 
@@ -16,6 +17,7 @@ const TABS: { id: StudioTab; label: string; icon: IconName }[] = [
   { id: "research", label: "Nghiên cứu thị trường", icon: "search" },
   { id: "create", label: "Tạo video", icon: "film" },
   { id: "edit", label: "Thư viện video", icon: "sliders" },
+  { id: "lab", label: "Video Lab", icon: "scissors" },
 ];
 
 function initialResearch(): ResearchState {
@@ -276,6 +278,8 @@ export function StudioPage() {
             onSelectExportedVideo={(fileName) => handleOpenExportedInEdit(`/files/${fileName}`, editDraft.nganh)}
           />
         )}
+
+        {tab === "lab" && <VideoLabTab />}
       </main>
     </div>
   );
