@@ -143,6 +143,21 @@ export function buildLocalLongScenes(draft: CreateDraft, refIds: string[]): Stor
   });
 }
 
+/** Local scenes for the current flow: used when AI is off, fails or returns nothing. Long scenes reference every image asset. */
+export function buildLocalScenes(draft: CreateDraft, isProduct: boolean): StoryboardScene[] {
+  return isProduct
+    ? buildLocalProductScenes(draft)
+    : buildLocalLongScenes(draft, draft.assets.filter((a) => a.kind === "image").map((a) => a.id));
+}
+
+/** Script a storyboard is built from: the edited hook/body/cta, or, when all three are empty and the source is a pasted
+ *  script, that script split into parts (`split` = true: the caller stores the parts in the draft). */
+export function storyboardScript(d: CreateDraft) {
+  const own = { hook: d.scriptHook.trim(), body: d.scriptBody.trim(), cta: d.scriptCta.trim() };
+  if (own.hook || own.body || own.cta || d.sourceMode !== "script" || !d.existingScript.trim()) return { ...own, split: false };
+  return { ...splitScript(d.existingScript), split: true };
+}
+
 /** Scene as the AI returns it (fields can be missing or loosely typed). */
 export interface AiScene {
   id: string; duration: number; narration: string; visualPrompt: string;

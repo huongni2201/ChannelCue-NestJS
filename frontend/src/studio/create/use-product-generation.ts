@@ -1,5 +1,6 @@
 import { call, type StoryboardScene } from "../api";
-import { productSpec, hasReportContent, defaultSheetsFor, buildLocalProductScenes, buildLocalLongScenes, splitScript, mapAiScenes, type AiScene } from "../storyboard";
+import { productSpec, defaultSheetsFor, type AiScene } from "../storyboard";
+import { generateStoryboard as runStoryboardWorkflow } from "./storyboard-workflow";
 import type { useCreateState } from "./use-create-state";
 import type { useUploads } from "./use-uploads";
 
@@ -61,81 +62,11 @@ export function useProductGeneration(s: ReturnType<typeof useCreateState> & Retu
       step: 2,
     });
   }
-  async function generateStoryboard(): Promise<string> {
-    const draft = draftRef.current;
-    const imageAssets = draft.assets.filter((a) => a.kind === "image");
-    if (isProduct && imageAssets.length === 0) {
-      return fail("Video tạo sản phẩm bắt buộc phải có ít nhất 1 ảnh mẫu sản phẩm.");
-    }
-    let hook = draft.scriptHook.trim();
-    let body = draft.scriptBody.trim();
-    let cta = draft.scriptCta.trim();
-    if (!hook && !body && !cta) {
-      if (draft.sourceMode === "script" && draft.existingScript.trim()) {
-        ({ hook, body, cta } = splitScript(draft.existingScript));
-        patchDraft({ scriptHook: hook, scriptBody: body, scriptCta: cta });
-      } else if (!draft.topic.trim() && !hasReportContent(draft)) {
-        return fail("Nhập chủ đề hoặc viết kịch bản trước khi tạo danh sách cảnh.");
-      }
-    }
-
-    const defaultRefIds = imageAssets.map((a) => a.id);
-    const spec = productSpec(draft.productDuration);
-
-    if (!canAiScript) {
-      const scenes = isProduct ? buildLocalProductScenes(draft) : buildLocalLongScenes(draft, defaultRefIds);
-      showScenes(scenes);
-      setNotice({
-        text: isProduct
-          ? `Đã chia ${scenes.length} cảnh (${spec.sheets} bảng storyboard ${spec.gridLabel} · chế độ cục bộ).`
-          : `Đã tạo ${scenes.length} phân cảnh video dài (${draft.longSceneDuration}s/scene · chế độ cục bộ).`,
-      });
-      return "";
-    }
-
-    setBusyAction("storyboard");
-    setNotice({
-      text: isProduct
-        ? `AI đang tạo ${spec.scenes} cảnh cho ${spec.sheets} bảng storyboard ${spec.gridLabel} (${draft.productDuration}s)…`
-        : `AI đang chia kịch bản video dài thành các scene (5–10s/scene)…`,
+  function generateStoryboard(): Promise<string> {
+    return runStoryboardWorkflow(draftRef.current, {
+      isProduct, canAi: canAiScript, requestScenes: (body) => call<{ scenes: AiScene[] }>("create/storyboard", body),
+      patchDraft, showScenes, setBusyAction, setNotice, fail,
     });
-    try {
-      const res = await call<{ scenes: AiScene[] }>("create/storyboard", {
-        createType: draft.createType,
-        projectId: draft.projectId,
-        referenceFileNames: imageAssets.map((a) => a.fileName),
-        topic: draft.topic,
-        targetAudience: draft.targetAudience,
-        painPoints: draft.painPoints,
-        contentAngle: draft.contentAngle,
-        format: draft.format,
-        targetDuration: isProduct ? draft.productDuration : draft.longTargetDuration,
-        sceneDuration: draft.longSceneDuration,
-        hook,
-        body,
-        cta,
-        assets: imageAssets.map((a) => ({ name: a.name, kind: a.kind })),
-      });
-
-      const mapped = mapAiScenes(res.scenes || [], draft, imageAssets, isProduct);
-
-      const finalScenes = mapped.length
-        ? mapped
-        : (isProduct ? buildLocalProductScenes(draft) : buildLocalLongScenes(draft, defaultRefIds));
-      showScenes(finalScenes);
-      setNotice({
-        text: isProduct
-          ? `Đã tạo ${finalScenes.length} cảnh cho ${spec.sheets} bảng storyboard ${spec.gridLabel} (${draft.productDuration}s).`
-          : `Đã tạo ${finalScenes.length} scene video dài (mỗi scene 5–10s).`,
-      });
-    } catch (e) {
-      const fallback = isProduct ? buildLocalProductScenes(draft) : buildLocalLongScenes(draft, defaultRefIds);
-      showScenes(fallback);
-      setBusyAction("");
-      return fail(`AI chia cảnh lỗi (${(e as Error).message}), đã tự tạo danh sách cảnh cục bộ để bạn chỉnh tiếp.`);
-    }
-    setBusyAction("");
-    return "";
   }
   async function generateStoryboardSheet(sheetIndex: 0 | 1): Promise<string> {
     const draft = draftRef.current;

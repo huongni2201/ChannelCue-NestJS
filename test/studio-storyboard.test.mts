@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 // Pure rules of the "Tạo video" page, loaded straight from the TypeScript source (no bundler, no React).
-const { productSpec, PRODUCT_DURATIONS, pipeDone, defaultSheetsFor, buildLocalProductScenes, buildLocalLongScenes, hasReportContent, splitScript, mapAiScenes } =
+const { productSpec, PRODUCT_DURATIONS, pipeDone, defaultSheetsFor, buildLocalProductScenes, buildLocalLongScenes, buildLocalScenes, hasReportContent, splitScript, storyboardScript, mapAiScenes } =
   await import('../frontend/src/studio/storyboard.ts');
 
 const draft = (over: Record<string, unknown> = {}) => ({
@@ -67,4 +67,16 @@ test('mapAiScenes: cảnh sản phẩm xếp ô theo bảng, cảnh dài kẹp 5
   const long = mapAiScenes(ai as never, draft(), imgs, false) as { duration: number; refAssetIds: string[] }[];
   assert.deepEqual(long.map((x) => x.duration), [6, 10]);
   assert.deepEqual(long.map((x) => x.refAssetIds), [['i1'], ['i1', 'i2']]);
+});
+
+test('storyboardScript: ưu tiên hook/body/cta đã sửa; chỉ tách kịch bản dán khi cả ba trống và nguồn là kịch bản', () => {
+  assert.deepEqual(storyboardScript(draft({ scriptHook: ' H ', sourceMode: 'script', existingScript: 'A\nB' })), { hook: 'H', body: '', cta: '', split: false });
+  assert.deepEqual(storyboardScript(draft({ sourceMode: 'script', existingScript: 'A\nB\nC' })), { hook: 'A', body: 'B', cta: 'C', split: true });
+  assert.deepEqual(storyboardScript(draft({ sourceMode: 'idea', existingScript: 'A\nB\nC' })), { hook: '', body: '', cta: '', split: false });
+});
+
+test('buildLocalScenes: sản phẩm theo bảng, video dài gắn mọi ảnh mẫu (bỏ logo)', () => {
+  assert.equal(buildLocalScenes(draft({ assets: [] }), true).length, 16);
+  const long = buildLocalScenes(draft({ assets: [{ id: 'i1', kind: 'image' }, { id: 'l', kind: 'logo' }] }), false);
+  assert.ok(long.every((s) => s.refAssetIds?.join() === 'i1'));
 });
