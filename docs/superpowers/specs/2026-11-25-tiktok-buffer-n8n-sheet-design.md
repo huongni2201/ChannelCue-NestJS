@@ -95,6 +95,7 @@ Chủ chọn B, có n8n, media lên R2.
   - Kiểm tra đầu vào: `luc` hợp lệ, `noiDung` ≤ giới hạn nền tảng, `mediaR2` phải thuộc tên miền R2 đã cấu hình.
 - **Webhook ra:** mỗi 30 giây đọc `erp.changesSince(seq)` (đường ghi duy nhất là `erp.writeMany`, mỗi bản ghi có `seq` và `nguon`), lọc bài "Lịch đăng bài", POST tới `dangBai.sheetSync.webhook` danh sách `{ platform, row }`, header secret. Chỉ lưu `seq` mới khi n8n trả 2xx → n8n sập thì nhịp sau gửi lại.
 - **Chống vòng lặp:** ghi từ sheet-sync dùng `writeMany(..., "sheet-sync")`, `sua = row.updatedAt`. Nhịp gửi ra vẫn gửi bài vừa ghi từ Sheet (để các tab khác của bài cập nhật). Phía n8n: cột ẩn `syncHash` = hash nội dung (kenh, luc chuẩn hoá, noiDung, mediaR2, trangThai) do cả W1 lẫn W2 ghi; W1 bỏ dòng có hash khớp và không còn file Drive mới.
+- **Id dòng mới do n8n gán** (`sheet-<chữ thường/số>`, ghi vào ô `id` ngay trước khi tải video); backend tạo bài với đúng id đó nếu chưa có, nên gửi lại/gửi song song không sinh bài thứ hai.
 - **Media theo nền tảng** (`mediaRieng[ma]`, như `banRieng`); `media` chỉ là mặc định cho bài soạn ở dashboard.
 
 ### 4. n8n (2 workflow, xuất JSON vào `ops/n8n/`)

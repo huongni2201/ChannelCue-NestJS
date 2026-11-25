@@ -37,7 +37,7 @@ Một spreadsheet, mỗi tab là một nền tảng, **tên tab = `tiktok`, `fac
 
 | Cột | Ghi chú |
 |---|---|
-| `id` | để trống khi thêm dòng mới; backend điền |
+| `id` | để trống khi thêm dòng mới; n8n gán ngay (dạng `sheet-…`) trước khi tải video, backend dùng đúng id đó nên một dòng không bao giờ thành hai bài |
 | `kenh` | tên kênh đúng như trong Lịch đăng bài (vd tên TikTok trong Buffer); nhiều kênh cách dấu phẩy |
 | `luc` | `dd/mm/yyyy hh:mm`, giờ Việt Nam. **Đặt định dạng cả cột là "Văn bản thuần" (Plain text)** để Google không tự đổi thành ngày giờ theo múi/locale khác |
 | `noiDung` | nội dung cho nền tảng này |
@@ -47,7 +47,7 @@ Một spreadsheet, mỗi tab là một nền tảng, **tên tab = `tiktok`, `fac
 | `ketQua` | link bài hoặc lỗi (backend ghi) |
 | `updatedAt`, `syncHash` | cột kỹ thuật, có thể ẩn; đừng sửa tay. `syncHash` là dấu vân tay nội dung lần đồng bộ trước: dòng có nội dung khớp thì workflow bỏ qua (chống vòng lặp), sửa ô nào thì dòng được gửi lại |
 
-Quy tắc: **dòng mới: đợi ô `id` có giá trị rồi mới sửa tiếp** (đang tải video lớn mà sửa thì có thể sinh hai bài). Bài chỉ được đăng khi `trangThai = duyet` và đã tới giờ. Bài đã đăng ở nền tảng nào thì sửa nội dung/giờ/media ở tab đó không có tác dụng (chỉ `huy`). Đặt lại `duyet` sau khi lỗi để đăng lại các kênh chưa lên (kênh Buffer đã nhận bài thì không đăng lại; lỗi bên Buffer phải xử lý trong Buffer). Bài chờ Buffer quá 6 giờ sẽ được đánh dấu lỗi.
+Quy tắc: bài chỉ được đăng khi `trangThai = duyet` và đã tới giờ. Bài đã đăng ở nền tảng nào thì sửa nội dung/giờ/media ở tab đó không có tác dụng (chỉ `huy`). Đặt lại `duyet` sau khi lỗi để đăng lại các kênh chưa lên (kênh Buffer đã nhận bài thì không đăng lại; lỗi bên Buffer phải xử lý trong Buffer). Bài chờ Buffer quá 6 giờ sẽ được đánh dấu lỗi.
 
 ## Kiểm tra từ đầu đến cuối
 

@@ -34,6 +34,86 @@
     },
     {
       "parameters": {
+        "jsCode": "// Dòng mới (chưa có id) → gán id NGAY, trước mọi việc chậm (tải video...). Backend nhận id này làm id bài: gửi lại bao nhiêu lần cũng chỉ một bài.\n// Định dạng phải khớp CLIENT_ID ở backend: sheet-<chữ thường/số, 8–40 ký tự>.\nconst rnd = () => Math.random().toString(36).slice(2, 8);\nreturn $input.all().map((it) => {\n  const row = it.json;\n  if (row.id || !row.kenh || !row.luc) return { json: row };\n  return { json: { ...row, id: 'sheet-' + Date.now().toString(36) + rnd(), _newId: true } };\n});"
+      },
+      "id": "n0a",
+      "name": "Gán id",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        110,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "version": 2,
+            "caseSensitive": true,
+            "typeValidation": "loose"
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "c0",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              },
+              "leftValue": "={{ $json._newId ? 'y' : '' }}",
+              "rightValue": ""
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "n0b",
+      "name": "Dòng mới?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        330,
+        -200
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "mode": "list",
+          "value": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "list",
+          "value": ""
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "row_number"
+          ],
+          "value": {
+            "row_number": "={{ $json.row_number }}",
+            "id": "={{ $json.id }}"
+          }
+        },
+        "options": {}
+      },
+      "id": "n0c",
+      "name": "Ghi id",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        550,
+        -200
+      ]
+    },
+    {
+      "parameters": {
         "jsCode": "const hash = (r) => {\n  const luc = (String(r.luc ?? '').match(/\\d+/g) || []).slice(0, 5).map(Number).join('-'); // \"05/12/2026 19:00\" và \"5/12/2026 19:00:00\" là một\n  const s = [r.kenh, luc, r.noiDung, r.mediaR2, r.trangThai].map((x) => String(x ?? '').trim()).join('␟');\n  let h = 5381; for (let i = 0; i < s.length; i++) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0;\n  return String(h);\n};\n// Đổi PLATFORM theo tab của bản sao này: tiktok | facebook | instagram | threads | telegram | wordpress\nconst PLATFORM = 'tiktok';\nconst out = [];\nfor (const it of $input.all()) {\n  const row = it.json;\n  if (!row.kenh || !row.luc) continue; // dòng chưa soạn xong\n  const done = String(row.mediaR2 || '');\n  const ids = String(row.media || '').split(/[,\\n]/).map((s) => s.trim()).filter(Boolean)\n    .map((l) => (l.match(/\\/d\\/([\\w-]+)/) || l.match(/[?&]id=([\\w-]+)/) || [])[1]).filter((id) => id && !done.includes(id));\n  // Bỏ dòng mà nội dung đúng bằng lần đồng bộ trước (dòng do chính workflow ghi, hoặc sửa ô không liên quan) và không còn file Drive mới cần up.\n  if (row.syncHash && String(row.syncHash) === hash(row) && !ids.length) continue;\n  if (!ids.length) out.push({ json: { platform: PLATFORM, row, fileId: '' } });\n  for (const fileId of ids) out.push({ json: { platform: PLATFORM, row, fileId } });\n}\nreturn out;"
       },
       "id": "n2",
@@ -41,7 +121,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        220,
+        330,
         0
       ]
     },
@@ -188,7 +268,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const hash = (r) => {\n  const luc = (String(r.luc ?? '').match(/\\d+/g) || []).slice(0, 5).map(Number).join('-'); // \"05/12/2026 19:00\" và \"5/12/2026 19:00:00\" là một\n  const s = [r.kenh, luc, r.noiDung, r.mediaR2, r.trangThai].map((x) => String(x ?? '').trim()).join('␟');\n  let h = 5381; for (let i = 0; i < s.length; i++) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0;\n  return String(h);\n};\n// Giá trị CUỐI CÙNG nằm trên Sheet sau khi ghi lại (backend thắng khi dòng hợp lệ; lỗi thì giữ nguyên bản người dùng gõ) → hash khớp để lần trigger sau bỏ qua.\nconst sent = $('Gom theo dòng').all();\nreturn $input.all().map((it, i) => {\n  const s = sent[i].json, body = s.body.row, r = it.json.row;\n  const eff = r ? { kenh: r.kenh, luc: r.luc, noiDung: r.noiDung, mediaR2: r.mediaR2, trangThai: r.trangThai } : body;\n  return { json: { row_number: s.row_number, id: r ? r.id : '', ...eff, ketQua: it.json.loi ? 'LỖI: ' + it.json.loi : (r ? r.ketQua : ''), updatedAt: r ? r.updatedAt : body.updatedAt, syncHash: hash(eff) } };\n});"
+        "jsCode": "const hash = (r) => {\n  const luc = (String(r.luc ?? '').match(/\\d+/g) || []).slice(0, 5).map(Number).join('-'); // \"05/12/2026 19:00\" và \"5/12/2026 19:00:00\" là một\n  const s = [r.kenh, luc, r.noiDung, r.mediaR2, r.trangThai].map((x) => String(x ?? '').trim()).join('␟');\n  let h = 5381; for (let i = 0; i < s.length; i++) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0;\n  return String(h);\n};\n// Giá trị CUỐI CÙNG nằm trên Sheet sau khi ghi lại (backend thắng khi dòng hợp lệ; lỗi thì giữ nguyên bản người dùng gõ) → hash khớp để lần trigger sau bỏ qua.\nconst sent = $('Gom theo dòng').all();\nreturn $input.all().map((it, i) => {\n  const s = sent[i].json, body = s.body.row, r = it.json.row;\n  const eff = r ? { kenh: r.kenh, luc: r.luc, noiDung: r.noiDung, mediaR2: r.mediaR2, trangThai: r.trangThai } : body;\n  return { json: { row_number: s.row_number, id: r ? r.id : (body.id || ''), ...eff, ketQua: it.json.loi ? 'LỖI: ' + it.json.loi : (r ? r.ketQua : ''), updatedAt: r ? r.updatedAt : body.updatedAt, syncHash: hash(eff) } };\n});"
       },
       "id": "n9b",
       "name": "Tính hash",
@@ -247,7 +327,7 @@
       "main": [
         [
           {
-            "node": "Tách file Drive",
+            "node": "Gán id",
             "type": "main",
             "index": 0
           }
@@ -358,6 +438,34 @@
             "index": 0
           }
         ]
+      ]
+    },
+    "Gán id": {
+      "main": [
+        [
+          {
+            "node": "Dòng mới?",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Tách file Drive",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Dòng mới?": {
+      "main": [
+        [
+          {
+            "node": "Ghi id",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
       ]
     }
   },

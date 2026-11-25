@@ -1,5 +1,7 @@
 // Ánh xạ bài ở "Lịch đăng bài" ↔ dòng Google Sheet (mỗi tab một nền tảng). Hàm thuần: không đọc/ghi DB.
 export const FOLDER = "Lịch đăng bài";
+/** Id do n8n tự gán cho dòng mới trước khi làm việc chậm (tải video...): gửi lại cùng id thì cập nhật chính bài đó, không sinh bài thứ hai. */
+export const CLIENT_ID = /^sheet-[a-z0-9]{8,40}$/;
 /** Tên tab trên Sheet = nền tảng. Kênh trình duyệt khác (youtube, fbcn) không có tab nên không đồng bộ. */
 export const PLATFORMS = ["tiktok", "facebook", "instagram", "threads", "telegram", "wordpress"];
 export type SheetRow = { id?: string; kenh: string; luc: string; noiDung: string; mediaR2: string; trangThai: string; ketQua?: string; updatedAt: string };

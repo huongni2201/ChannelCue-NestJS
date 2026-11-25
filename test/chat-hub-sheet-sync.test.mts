@@ -207,6 +207,31 @@ test('sheet-push: lô > 200 dòng chia nhiều lần gửi; het:false đọc ti�
   assert.equal(big.cfg.dangBai.sheetSync.seq, 450);
 });
 
+test('sheet-sync API: id do n8n gán cho dòng mới → gửi hai lần (kể cả song song) vẫn chỉ một bài', async () => {
+  const { call, docs, writes } = api();
+  const mine = 'sheet-lz4k2p9a1b';
+  const [a, b] = await Promise.all([
+    call({ platform: 'tiktok', row: row({ id: mine }) }),
+    call({ platform: 'tiktok', row: row({ id: mine, updatedAt: '2026-11-25T10:00:30.000Z' }) }),
+  ]);
+  assert.deepEqual([a.status, b.status], [200, 200]);
+  assert.deepEqual([a.body.row.id, b.body.row.id], [mine, mine]);
+  assert.deepEqual([...docs.keys()], [mine]);
+  assert.equal(writes.every((w) => w.id === mine), true);
+  // lần sau (đã có bài) thì cập nhật chính bài đó, không sinh bài mới
+  const edit = await call({ platform: 'tiktok', row: row({ id: mine, noiDung: 'Sửa', updatedAt: '2026-11-25T10:05:00.000Z' }) });
+  assert.equal(edit.body.changed, true);
+  assert.equal(docs.size, 1);
+});
+
+test('sheet-sync API: id lạ không đúng dạng sheet-… hoặc trùng bài thư mục khác trả 400', async () => {
+  const { call, docs, writes } = api();
+  assert.deepEqual(await call({ platform: 'tiktok', row: row({ id: 'ai-bai-x1' }) }), { status: 400, body: { loi: 'Không thấy bài: ai-bai-x1' } });
+  docs.set('sheet-khac000001', { id: 'sheet-khac000001', thuMuc: 'Thị trường', ten: 't', sua: 1, noiDung: '{}' });
+  assert.equal((await call({ platform: 'tiktok', row: row({ id: 'sheet-khac000001' }) })).status, 400);
+  assert.equal(writes.length, 0);
+});
+
 test('sheet-sync API: tab lạ, bài không tồn tại và lỗi dòng trả 400', async () => {
   const { call, writes } = api();
   assert.deepEqual(await call({ platform: 'myspace', row: row() }), { status: 400, body: { loi: 'Tab không hỗ trợ: myspace' } });
