@@ -48,6 +48,7 @@ frontend/
     tabs/chat-hub/                         trang Kênh Chat: api.ts (HTTP), context.tsx (trạng thái), mỗi trang một tệp
     staff/                                 trang vào riêng của Kênh Chat (/chat-hub/admin)
     studio/                                trang Dựng video (CSS riêng); storyboard.ts là luật thuần có test
+    studio/create/                         trang "Tạo video": use-*.ts (state + hành động theo nhóm) và mỗi vùng giao diện một component
     lib/http.ts                            MỘT client HTTP dùng chung (createHttp), api.ts là client Social
   build/                                   đầu ra đã commit — không sửa tay
   extension/                               extension Chrome (TypeScript)
@@ -71,7 +72,7 @@ frontend/
 ## Nợ kỹ thuật đã biết (ưu tiên giảm dần)
 
 1. `backend/src/social/browser.ts` đang `@ts-nocheck` (gần 50 chỗ DOM/`any` trong `page.evaluate`). `tsconfig.check.json` tắt `noImplicitAny` và `useUnknownInCatchVariables` cho phần lõi cũ; bật lại từng tệp khi gõ kiểu xong.
-2. `frontend/src/studio/create-video.tsx` còn ~2000 dòng trong một component: tách tiếp theo từng trang của luồng (nội dung, cảnh, ảnh, video, xuất) thành hook + component.
+2. Trang "Tạo video" đã tách (`create-video.tsx` 42 dòng; `create/` gồm 7 hook và 7 component) nhưng `step-source.tsx` (~290 dòng) và `use-product-generation.ts` (~280 dòng, trong đó `generateStoryboard` ~130 dòng) còn lớn. Test `studio-create-render.test.mts` giữ nguyên HTML 14 tình huống và các hành động sửa bản nháp: chạy lại sau mỗi lần sửa; chỉ cập nhật snapshot (`UPDATE_SNAPSHOT=1`) khi cố ý đổi giao diện.
 3. Nguồn sự thật của tab nằm ở ba chỗ (`shared/nav.ts`, `TITLES`, `tabs/registry.tsx`) và được test đối chiếu; có thể gộp thành một bảng khai báo.
 4. Ba bộ log gần giống nhau (`backend/src/core/logger.ts`, `chat-hub/lib/logger.mts`, `video-studio/logger.mts`) vì ba dự án biên dịch riêng; gộp được nếu hợp nhất tsconfig backend.
 5. Hai bộ ô UI: `components/ui` (dashboard) và `studio/components/ui.tsx` + `studio/style.css` (Dựng video). Chuyển studio sang `components/ui` khi viết lại bằng Tailwind.

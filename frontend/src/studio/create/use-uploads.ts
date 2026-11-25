@@ -1,0 +1,116 @@
+import { type ChangeEvent } from "react";
+import { call, randomHex, uploadCreateAsset, type CreateAsset } from "../api";
+import { productSpec } from "../storyboard";
+import type { useCreateState } from "./use-create-state";
+
+// Uploading product images, logos and storyboard sheets.
+export function useUploads(s: ReturnType<typeof useCreateState>) {
+  const { draftRef, setDraft, setBusyAction, setNotice, uploadSheetTargetRef, gridLabel, scenesPerSheet, updateSheet, draft } = s;
+
+  async function handleUploadFiles(event: ChangeEvent<HTMLInputElement>, asLogo: boolean) {
+    const files = Array.from(event.target.files || []);
+    event.target.value = "";
+    if (!files.length) return;
+    setBusyAction("upload");
+    setNotice({ text: `Đang tải ${files.length} tệp tư liệu…` });
+    const uploaded: CreateAsset[] = [];
+    const errors: string[] = [];
+    for (const file of files) {
+      try {
+        const res = await uploadCreateAsset(draft.projectId, file);
+        uploaded.push({
+          id: randomHex(6),
+          name: res.ten,
+          fileName: res.fileName,
+          kind: asLogo ? "logo" : res.kind,
+          url: res.url,
+        });
+      } catch (e) {
+        errors.push(`${file.name}: ${(e as Error).message}`);
+      }
+    }
+    if (uploaded.length) {
+      const newImageIds = uploaded.filter((a) => a.kind === "image").map((a) => a.id);
+      setDraft((d) => ({
+        ...d,
+        assets: asLogo
+          ? [...d.assets.filter((a) => a.kind !== "logo"), uploaded[0]]
+          : [...d.assets, ...uploaded],
+        logoAssetId: asLogo ? uploaded[0].id : d.logoAssetId,
+        scenes: !asLogo && newImageIds.length && d.createType === "long"
+          ? d.scenes.map((s) => ({ ...s, refAssetIds: s.refAssetIds?.length ? s.refAssetIds : [...newImageIds] }))
+          : d.scenes,
+      }));
+    }
+    setNotice(errors.length
+      ? { text: `Tải xong ${uploaded.length} tệp. Lỗi: ${errors.join("; ")}`, error: true }
+      : { text: `Đã thêm ${uploaded.length} tệp vào bản nháp.` });
+    setBusyAction("");
+  }
+  async function handleUploadSheet(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    const sheetIndex = uploadSheetTargetRef.current;
+    const spec = productSpec(draftRef.current.productDuration);
+    setBusyAction(`sheet-${sheetIndex}`);
+    updateSheet(sheetIndex, { status: "generating", error: undefined });
+    setNotice({ text: `Đang tải ảnh Storyboard ${spec.gridLabel} (Bảng ${sheetIndex + 1}) và tự động cắt thành ${spec.scenesPerSheet} cảnh…` });
+    try {
+      const uploaded = await uploadCreateAsset(draftRef.current.projectId, file);
+      const sliced = await call<{
+        sheetIndex: 0 | 1;
+        sheetFileName: string;
+        sheetUrl: string;
+        tiles: { index: number; row: number; col: number; fileName: string; url: string }[];
+      }>("create/storyboard-slice", {
+        projectId: draftRef.current.projectId,
+        sheetIndex,
+        gridSize: spec.grid,
+        targetDuration: draftRef.current.productDuration,
+        fileName: uploaded.fileName,
+      });
+      applySheetResult(sheetIndex, sliced);
+      setNotice({ text: `Đã cắt Storyboard ${sheetIndex + 1} thành ${spec.scenesPerSheet} cảnh riêng biệt.` });
+    } catch (e) {
+      const msg = (e as Error).message;
+      updateSheet(sheetIndex, { status: "error", error: msg });
+      setNotice({ text: msg, error: true });
+    }
+    setBusyAction("");
+  }
+  function applySheetResult(
+    sheetIndex: 0 | 1,
+    res: { sheetFileName: string; sheetUrl: string; tiles: { index: number; fileName: string; url: string }[] },
+  ) {
+    // Ảnh storyboard mới → video cũ không còn khớp.
+    updateSheet(sheetIndex, {
+      fileName: res.sheetFileName, url: res.sheetUrl, status: "ready", error: undefined,
+      videoFileName: undefined, videoUrl: undefined, videoStatus: "idle", videoError: undefined,
+    });
+    const perSheet = productSpec(draftRef.current.productDuration).scenesPerSheet;
+    const startIdx = sheetIndex * perSheet;
+    setDraft((d) => ({
+      ...d,
+      scenes: d.scenes.map((sc, idx) => {
+        if (idx < startIdx || idx >= startIdx + perSheet) return sc;
+        const tile = res.tiles[idx - startIdx];
+        if (!tile) return sc;
+        return {
+          ...sc,
+          sheetIndex,
+          tileIndex: idx - startIdx,
+          mediaSource: "storyboard-tile",
+          assetId: undefined,
+          mediaFileName: tile.fileName,
+          mediaUrl: tile.url,
+          mediaKind: "image",
+          status: "ready",
+          error: undefined,
+        };
+      }),
+    }));
+  }
+
+  return { handleUploadFiles, handleUploadSheet, applySheetResult };
+}
