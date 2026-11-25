@@ -416,25 +416,22 @@ function aiUserPrompt(settings, ctx) {
 }
 
 /**
- * Soạn tin bằng AI (đi qua RevidAPI đã cấu hình trong dashboard).
+ * Soạn tin bằng AI trình duyệt đã cấu hình trong Cài đặt.
  * Trả { text, model } hoặc ném lỗi để nơi gọi fallback về template.
  */
 export async function draftFromAi(lead, settings = getSettings(), opts = {}) {
   if (!settings.useAi) throw new Error("chưa bật AI");
-  const { chat } = await import("../ai/revid.js");
+  const { askWebChatMessages, resolveTextPurpose } = await import("../ai/webchat/run.js");
   const ctx = buildContext(lead, opts.context);
   const messages = [
     { role: "system", content: AI_SYSTEM },
     { role: "user", content: aiUserPrompt(settings, ctx) },
   ];
-  // Model do danh mục live quyết định (rẻ nhất còn sống), không hard-code.
-  const M = await import("../ai/models.js");
-  const model = await M.resolveChat(opts.model || settings.aiModel || null);
-  const r = await chat(messages, model);
+  const r = await askWebChatMessages(messages, { purpose: resolveTextPurpose("write"), timeoutMs: 180_000 });
   let text = String(r.text || "").trim();
   text = text.replace(/^["'“”]+|["'“”]+$/g, "").trim();
   if (!text) throw new Error("AI không trả về nội dung");
-  return { text: text.slice(0, MAX_LEN), model, credits: r.credits };
+  return { text: text.slice(0, MAX_LEN), model: r.provider, credits: 0 };
 }
 
 /* --------------------------------- hàng đợi -------------------------------- */

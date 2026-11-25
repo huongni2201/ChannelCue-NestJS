@@ -55,18 +55,20 @@ export function Topbar({ activeKey, badges, care, queued, go, onCompose, onRefre
         <Button variant="default" size="sm" onClick={onCompose}><Icon name="plus" size={15} />Tạo bài</Button>
       </div>
 
-      <div role="tablist" aria-label={hub.name} className="-mb-px flex gap-1 overflow-x-auto">
-        {hub.tabs.map((t) => {
-          const on = t === tab;
-          const n = keysOf(t).reduce((s, k) => s + (badges[k] ?? 0), 0);
-          return (
-            <button key={t.key} role="tab" aria-selected={on} onClick={() => go(t.key)}
-              className={cn("inline-flex min-h-10 items-center gap-1.5 whitespace-nowrap border-b-2 border-transparent px-3 text-[13px] font-medium text-muted-foreground transition-colors hover:text-foreground", on && "border-primary text-accent hover:text-accent")}>
-              {t.label}{badge(n)}
-            </button>
-          );
-        })}
-      </div>
+      {hub.tabs.length > 1 && (
+        <div role="tablist" aria-label={hub.name} className="-mb-px flex gap-1 overflow-x-auto">
+          {hub.tabs.map((t) => {
+            const on = t === tab;
+            const n = keysOf(t).reduce((s, k) => s + (badges[k] ?? 0), 0);
+            return (
+              <button key={t.key} role="tab" aria-selected={on} onClick={() => go(t.key)}
+                className={cn("inline-flex min-h-10 items-center gap-1.5 whitespace-nowrap border-b-2 border-transparent px-3 text-[13px] font-medium text-muted-foreground transition-colors hover:text-foreground", on && "border-primary text-accent hover:text-accent")}>
+                {t.label}{badge(n)}
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       {views.length > 0 && (
         <div className="flex flex-wrap gap-1.5 border-t py-2.5">

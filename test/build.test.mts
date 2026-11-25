@@ -5,7 +5,7 @@ import { Script } from 'node:vm';
 import { test } from 'node:test';
 import { parseCookies, renderTemplate } from '../dist/src/core/util.js';
 import { render, seededRng, variantCount } from '../dist/src/core/spin.js';
-import { listPlatforms } from '../dist/src/platforms/ops.js';
+import { getPacks, listPlatforms } from '../dist/src/platforms/ops.js';
 import { ROOT, DATA_DIR } from '../dist/src/core/store.js';
 
 test('compiled modules still use the repository root for manifests and data', () => {
@@ -15,6 +15,21 @@ test('compiled modules still use the repository root for manifests and data', ()
   for (const platform of ['facebook', 'tiktok', 'zalo']) {
     assert.ok(platforms.includes(platform), `Missing manifest for ${platform}`);
   }
+});
+
+test('the Facebook catalogue uses Graph API v27 and omits retired endpoints', () => {
+  const facebook = getPacks().facebook;
+  assert.match(facebook.label, /v27\.0/);
+  assert.equal(facebook.accountLabel, 'Facebook');
+  const supported = facebook.ops.find(op => op.id === 'facebook.page.getPagePosts');
+  assert.equal(supported?.runnable, true);
+  const graphOps = facebook.ops.filter(op => op.url.startsWith('https://graph.facebook.com/'));
+  assert.ok(graphOps.length > 0);
+  for (const op of graphOps) assert.match(op.url, /^https:\/\/graph\.facebook\.com\/v27\.0\//, op.id);
+  for (const id of ['facebook.user.createUserPost', 'facebook.user.setPostPrivacy', 'facebook.message.getMessageHistory']) {
+    assert.ok(!facebook.ops.some(op => op.id === id), id);
+  }
+  assert.ok(!facebook.ops.some(op => op.id.startsWith('facebook.group.')));
 });
 
 test('cookie parsing and template rendering work after compilation', () => {

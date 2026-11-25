@@ -3,7 +3,7 @@ import { api } from "@/api/endpoints";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/input";
-import { channelName } from "@/lib/channels";
+import { channelInfo, channelName } from "@/lib/channels";
 import { conversationName, staffName } from "@/lib/format";
 import type { Conversation } from "@/lib/types";
 import { ConversationAvatar } from "./avatar";
@@ -17,10 +17,12 @@ export function ConversationHeader({ conversation: c, onBack, run }: { conversat
   return (
     <div className="flex flex-wrap items-center gap-3 border-b bg-card px-[18px] py-3">
       <Button size="sm" className="md:hidden" aria-label="Quay lại danh sách" onClick={onBack}>←</Button>
-      <ConversationAvatar conversation={c} large />
+      <ConversationAvatar conversation={c} size="lg" />
       <div className="min-w-0">
         <div className="truncate text-sm font-semibold">{conversationName(c)}</div>
-        <div className="text-[13px] text-muted-foreground">{channelName(c.channel) + (c.kind === "nhom" ? " · nhóm" : "")}</div>
+        <div className="flex items-center gap-1.5 text-[13px] text-muted-foreground">
+          <i className="size-2 rounded-full" style={{ background: channelInfo(c.channel)?.color ?? "#888" }} aria-hidden />{channelName(c.channel) + (c.kind === "nhom" ? " · nhóm" : "")}
+        </div>
       </div>
       <div className="ml-auto flex flex-wrap items-center gap-2 text-[13px]">
         <Badge variant={humanActive ? "default" : "ok"}>{humanActive ? `✋ Bạn đang trả lời · bot nghỉ ${Math.max(1, Math.round((c.human_takeover_until - Date.now()) / 60000))} phút` : "🤖 Bot đang trả lời"}</Badge>

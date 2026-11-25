@@ -1,7 +1,10 @@
 import { Inject, Injectable, type NestMiddleware } from "@nestjs/common";
 import type { AppServices } from "../../bootstrap.mjs";
+import { createLogger } from "../../lib/logger.mjs";
 import { viaTunnel } from "../auth.mjs";
 import { OPEN_PATH, SERVICES } from "./support.mjs";
+
+const httpLog = createLogger("http");
 
 /**
  * Everything that runs before routing: CORS for the dashboard, then (except open routes) the Zalo verification file, the tunnel check and the session lookup.
@@ -11,8 +14,17 @@ export class GatewayMiddleware implements NestMiddleware {
   constructor(@Inject(SERVICES) private readonly svc: AppServices) {}
 
   use(req, res, next) {
-    const { config, sessions, DASHBOARD_ORIGINS, zaloVerifyFile, zaloVerifyMeta } = this.svc;
+    const started = Date.now();
     const path = new URL(req.url || "/", "http://x").pathname;
+    res.on("finish", () => {
+      const durationMs = Date.now() - started;
+      const status = res.statusCode || 200;
+      if (status >= 500) httpLog.error(`${req.method} ${path} → ${status} (${durationMs}ms)`);
+      else if (status >= 400) httpLog.warn(`${req.method} ${path} → ${status} (${durationMs}ms)`);
+      else if (req.method !== "GET" || durationMs > 1000) httpLog.info(`${req.method} ${path} → ${status} (${durationMs}ms)`);
+      else httpLog.debug(`${req.method} ${path} → ${status} (${durationMs}ms)`);
+    });
+    const { config, sessions, DASHBOARD_ORIGINS, zaloVerifyFile, zaloVerifyMeta } = this.svc;
     const origin = req.headers.origin;
     if (origin && DASHBOARD_ORIGINS.has(origin) && path.startsWith("/api/")) {
       res.setHeader("Access-Control-Allow-Origin", origin);

@@ -3,11 +3,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { id } from "../../core/util.js";
 import * as studio from "../../ai/studio.js";
-import { MEDIA_DIR } from "../../ai/revid.js";
+import { MEDIA_DIR } from "../../core/media.js";
 
 // Routes /api: studio. Thứ tự đăng ký trong từng module giữ nguyên như bản cũ (dispatch dừng ở match đầu tiên).
-route("GET", /^\/api\/studio\/catalog$/, async () => studio.catalog());
-
 route("POST", /^\/api\/media\/upload$/, async (req) => {
   const { dataUrl } = await readJson(req);
   const m = /^data:(?:image|video)\/(png|jpe?g|webp|mp4);base64,(.+)$/.exec(dataUrl || "");
@@ -20,7 +18,6 @@ route("POST", /^\/api\/media\/upload$/, async (req) => {
   return { url: `/media/${name}` };
 });
 
-route("POST", /^\/api\/studio\/upload$/, async (req) => studio.uploadRef(await readJson(req)));
 route("GET", /^\/api\/studio$/, async () => studio.list());
 route("POST", /^\/api\/studio$/, async (req) => studio.create(await readJson(req)));
 route("DELETE", /^\/api\/studio\/([\w-]+)$/, async (_r, [x]) => studio.remove(x));

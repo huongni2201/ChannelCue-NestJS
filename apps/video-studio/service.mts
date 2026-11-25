@@ -1,110 +1,272 @@
-// Cầu nối chạy trên máy khách: trang Nghiên cứu (revidapi.com hoặc local) gọi vào đây để dựng video bằng bộ dựng trên máy.
-// Chạy: npm start  → http://127.0.0.1:8791 . Chỉ nghe 127.0.0.1, khoá API đi theo từng yêu cầu, không ghi ra đĩa.
-
+// Cầu nối Video Studio chạy cục bộ (127.0.0.1): nghiên cứu xu hướng, tạo storyboard/ảnh/video qua Browser AI và render MP4 cục bộ.
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
-import { randomBytes } from 'node:crypto';
+import { execFileSync, spawn } from 'node:child_process';
+import { createRequire } from 'node:module';
 import { api } from './http.mjs';
-import { research, findVideos, report, PLATFORMS } from './trend-research.mjs';
+import { askWebChatPrompt, getWebChatStatus, getWebMediaStatus, getWebVideoStatus, PLATFORMS } from './trend-research.mjs';
+
+const require = createRequire(import.meta.url);
 
 const PORT = Number(process.env.CONG || 8791);
 const APP_DIR = path.resolve(import.meta.dirname, '..');
 const OUTPUT_DIR = path.join(APP_DIR, 'output');
 fs.mkdirSync(OUTPUT_DIR, { recursive: true });
-const PRODUCTS_DIR = path.join(APP_DIR, 'products');   // thư mục sản phẩm trang web tải lên, mỗi bộ một mã 32 hex
-const UPLOAD_EXTENSIONS = /\.(jpe?g|png|webp|mp4|mov|m4v|webm|txt|md|csv|json)$/i;
-const ALLOWED_ORIGINS = /^(https:\/\/([a-z0-9-]+\.)?revidapi\.com|http:\/\/(localhost|127\.0\.0\.1)(:\d+)?)$/;
+const PRODUCTS_DIR = path.join(APP_DIR, 'products');
+const ALLOWED_ORIGINS = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
 
-export const state = { voiceCache: null as null | unknown[], isRunning: false, isScheduleRunning: false };
-const jobs = new Map();   // id → { trangThai, nhatKy[], tep, loi }
-const queue = [];          // make-video.mjs dùng chung public/ và tam/ nên chạy lần lượt
-const processes = new Map(); // id → tiến trình dựng đang chạy, để nút Dừng giết được
+export const state = { isRunning: false };
+const jobs = new Map();       // id → { trangThai, nhatKy[], tep, loi, cheDo, taoLuc, moTa }
+const queue = [];             // render-storyboard.mjs dùng chung public/ nên chạy lần lượt
+const processes = new Map();  // id → tiến trình dựng đang chạy, để nút Dừng giết được
+
+function capabilities() {
+  const hasGeminiKey = !!process.env.GEMINI_API_KEY?.trim();
+  const hasBrowserAi = getWebChatStatus().ready;
+  const hasBrowserImage = getWebMediaStatus().ready;
+  const hasBrowserVideo = getWebVideoStatus().ready;
+  return {
+    aiKichBan: hasGeminiKey || hasBrowserAi,
+    anhAi: hasBrowserImage,
+    videoAi: hasBrowserVideo,
+    xuatVideo: true,
+  };
+}
+
+function imageToDataUrl(filePath: string) {
+  const ext = path.extname(filePath).toLowerCase();
+  const mime = ext === '.png' ? 'image/png' : ext === '.webp' ? 'image/webp' : 'image/jpeg';
+  return `data:${mime};base64,${fs.readFileSync(filePath).toString('base64')}`;
+}
+
+function stripTrailingCommasOutsideStrings(raw: string): string {
+  let out = '';
+  let inString = false;
+  let escaped = false;
+  for (let i = 0; i < raw.length; i++) {
+    const ch = raw[i];
+    if (inString) {
+      out += ch;
+      if (escaped) escaped = false;
+      else if (ch === '\\') escaped = true;
+      else if (ch === '"') inString = false;
+      continue;
+    }
+    if (ch === '"') { inString = true; out += ch; continue; }
+    if (ch === ',') {
+      let j = i + 1;
+      while (j < raw.length && /\s/.test(raw[j])) j++;
+      if (raw[j] === '}' || raw[j] === ']') continue;
+    }
+    out += ch;
+  }
+  return out;
+}
+
+function tryParseJsonValue(raw: string): unknown | undefined {
+  const cleaned = raw
+    .replace(/[\u200B-\u200D\uFEFF]/g, '')
+    .replace(/\u00A0/g, ' ')
+    .trim();
+  if (!cleaned) return undefined;
+  try { return JSON.parse(cleaned); } catch { /* retry without trailing commas */ }
+  try { return JSON.parse(stripTrailingCommasOutsideStrings(cleaned)); } catch { return undefined; }
+}
+
+function scanBalancedJsonCandidates(text: string): string[] {
+  const candidates: string[] = [];
+  for (let i = 0; i < text.length; i++) {
+    const open = text[i];
+    if (open !== '{' && open !== '[') continue;
+    const close = open === '{' ? '}' : ']';
+    let depth = 0;
+    let inString = false;
+    let escaped = false;
+    for (let j = i; j < text.length; j++) {
+      const ch = text[j];
+      if (inString) {
+        if (escaped) escaped = false;
+        else if (ch === '\\') escaped = true;
+        else if (ch === '"') inString = false;
+        continue;
+      }
+      if (ch === '"') { inString = true; continue; }
+      if (ch === open) depth++;
+      else if (ch === close) {
+        depth--;
+        if (depth === 0) {
+          candidates.push(text.slice(i, j + 1));
+          i = j;
+          break;
+        }
+      }
+    }
+  }
+  return candidates;
+}
+
+function normalizeParsedObject(value: unknown): Record<string, any> | null {
+  if (value && typeof value === 'object' && !Array.isArray(value)) return value as Record<string, any>;
+  if (Array.isArray(value) && value.length > 0 && typeof value[0] === 'object' && value[0] !== null) {
+    return { scenes: value };
+  }
+  return null;
+}
+
+function extractJsonObject(text: string) {
+  const normalized = String(text || '')
+    .replace(/[\u200B-\u200D\uFEFF]/g, '')
+    .replace(/\u00A0/g, ' ')
+    .trim();
+  if (!normalized) throw new Error('AI không trả về dữ liệu JSON hợp lệ');
+
+  // 1. Ưu tiên khối code ```json ... ``` (bao gồm output từ Gemini Web).
+  const fenced = [...normalized.matchAll(/```(json)?\s*([\s\S]*?)```/gi)];
+  const orderedFenced = [
+    ...fenced.filter((m) => !!m[1]),
+    ...fenced.filter((m) => !m[1]),
+  ];
+  for (const m of orderedFenced) {
+    const parsed = normalizeParsedObject(tryParseJsonValue(m[2] || ''));
+    if (parsed) return parsed;
+  }
+
+  // 2. Trường hợp thẻ JSON của Gemini Web (tiêu đề "JSON" ở đầu, chú thích "Sử dụng mã một cách thận trọng." ở cuối).
+  const strippedCard = normalized
+    .replace(/^(?:json|copy(?:\s+code)?|sao\s+chép(?:\s+mã)?|tải\s+xuống|download)\s*\r?\n+/gi, '')
+    .replace(/\r?\n+(?:sử dụng mã một cách thận trọng\.?|use code with caution\.?|tìm hiểu thêm\.?|learn more\.?)\s*$/gi, '')
+    .trim();
+  const direct = normalizeParsedObject(tryParseJsonValue(strippedCard));
+  if (direct) return direct;
+
+  // 3. Quét các khối {...} / [...] cân bằng ngoặc (bỏ qua dấu ngoặc bên trong chuỗi string).
+  const candidates = scanBalancedJsonCandidates(strippedCard).sort((a, b) => b.length - a.length);
+  for (const cand of candidates) {
+    const parsed = normalizeParsedObject(tryParseJsonValue(cand));
+    if (parsed) return parsed;
+  }
+
+  throw new Error('AI không trả về dữ liệu JSON hợp lệ');
+}
+
+async function callAiJson(systemPrompt: string, userPrompt: string, imageFiles: string[] = []) {
+  const validImages = imageFiles.filter((f) => f && fs.existsSync(f)).slice(0, 4);
+  const geminiKey = process.env.GEMINI_API_KEY?.trim();
+  if (geminiKey) {
+    const userContent = validImages.length
+      ? [
+          { type: 'text', text: userPrompt },
+          ...validImages.map((f) => ({ type: 'image_url', image_url: { url: imageToDataUrl(f) } })),
+        ]
+      : userPrompt;
+    const { status, data } = await api.post('https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', {
+      model: 'gemini-3.8-flash',
+      response_format: { type: 'json_object' },
+      messages: [
+        { role: 'system', content: systemPrompt },
+        { role: 'user', content: userContent },
+      ],
+    }, { headers: { Authorization: `Bearer ${geminiKey}` }, timeout: 120_000 });
+    if (status >= 300) throw new Error(`Gemini API lỗi HTTP ${status}`);
+    return extractJsonObject(String(data?.choices?.[0]?.message?.content || ''));
+  }
+  const webReply = await askWebChatPrompt(`${systemPrompt}\n\n${userPrompt}\n\nChỉ trả về DUY NHẤT một JSON object hợp lệ, không kèm giải thích.`, { timeoutMs: 180_000, files: validImages });
+  if (webReply?.text) return extractJsonObject(webReply.text);
+  throw new Error('Chưa cấu hình AI trình duyệt ở Cài đặt (hoặc đặt GEMINI_API_KEY)');
+}
+
+function resolveFfmpegCommand(): { bin: string; prefixArgs: string[] } {
+  try {
+    const staticPath = require('ffmpeg-static');
+    if (typeof staticPath === 'string' && fs.existsSync(staticPath)) {
+      return { bin: staticPath, prefixArgs: [] };
+    }
+  } catch { /* fallback */ }
+  const rootStatic = path.resolve(APP_DIR, '..', '..', 'node_modules', 'ffmpeg-static', process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg');
+  if (fs.existsSync(rootStatic)) return { bin: rootStatic, prefixArgs: [] };
+  try {
+    const remotionDir = path.join(APP_DIR, 'node_modules', '@remotion');
+    const comp = fs.readdirSync(remotionDir).find((d) => d.startsWith('compositor-'));
+    if (comp) {
+      const compFfmpeg = path.join(remotionDir, comp, process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg');
+      if (fs.existsSync(compFfmpeg)) return { bin: compFfmpeg, prefixArgs: [] };
+    }
+  } catch { /* fallback */ }
+  return { bin: process.execPath, prefixArgs: [path.join(APP_DIR, 'node_modules', '@remotion', 'cli', 'remotion-cli.js'), 'ffmpeg'] };
+}
+
+function sliceGrid(
+  inputImagePath: string,
+  outDir: string,
+  prefix: string,
+  gridSize: 3 | 4 = 4,
+  trimBorder = false,
+): { index: number; row: number; col: number; fileName: string }[] {
+  const { bin, prefixArgs } = resolveFfmpegCommand();
+  const stat = fs.statSync(inputImagePath);
+  const useInset = trimBorder && stat.size > 4096;
+  const total = gridSize * gridSize;
+  const splitLabels = Array.from({ length: total }, (_, i) => `[s${i}]`).join('');
+  const filters = [`[0:v]split=${total}${splitLabels}`];
+  const outputs: { index: number; row: number; col: number; fileName: string; fullPath: string }[] = [];
+  const mapArgs: string[] = [];
+
+  for (let i = 0; i < total; i++) {
+    const row = Math.floor(i / gridSize);
+    const col = i % gridSize;
+    const fileName = `${prefix}-t${String(i).padStart(2, '0')}.png`;
+    const fullPath = path.join(outDir, fileName);
+    const cropExpr = useInset
+      ? `crop=trunc(iw/${gridSize}*0.98):trunc(ih/${gridSize}*0.98):trunc(${col}*iw/${gridSize}+iw/${gridSize}*0.01):trunc(${row}*ih/${gridSize}+ih/${gridSize}*0.01)`
+      : `crop=trunc(iw/${gridSize}):trunc(ih/${gridSize}):${col}*trunc(iw/${gridSize}):${row}*trunc(ih/${gridSize})`;
+    filters.push(`[s${i}]${cropExpr}[c${i}]`);
+    mapArgs.push('-map', `[c${i}]`, '-frames:v', '1', fullPath);
+    outputs.push({ index: i, row, col, fileName, fullPath });
+  }
+
+  execFileSync(bin, [...prefixArgs, '-y', '-v', 'error', '-i', inputImagePath, '-filter_complex', filters.join(';'), ...mapArgs], {
+    stdio: ['ignore', 'ignore', 'pipe'],
+  });
+  return outputs.map(({ index, row, col, fileName }) => ({ index, row, col, fileName }));
+}
+
+function sliceGrid4x4(inputImagePath: string, outDir: string, prefix: string, trimBorder = false): { index: number; row: number; col: number; fileName: string }[] {
+  return sliceGrid(inputImagePath, outDir, prefix, 4, trimBorder);
+}
 
 function runNext() {
   if (state.isRunning || !queue.length) return;
   state.isRunning = true;
-  const { id, thamSo: params, khoa: apiKey } = queue.shift();
+  const item = queue.shift();
+  const { id, thamSo: params } = item;
   const job = jobs.get(id); job.trangThai = 'dang-chay';
   const file = path.join(OUTPUT_DIR, `${id}.mp4`);
-  const args = [path.join(import.meta.dirname, 'make-video.mjs'), '--url', params.url, '--che-do', params.cheDo, '--nen', params.nen === 'tiktok' ? 'tiktok' : 'khac', '--ra', file];
-  for (const [k, t] of [['nganh', 'nganh'], ['noi-dau', 'noiDau'], ['thu-muc', 'thuMuc'], ['giong', 'giong'], ['kieu', 'kieu'], ['goc-noi-dung', 'gocNoiDung'], ['canh-doi-song', 'canhDoiSong'], ['xung-ho', 'xungHo'], ['van-phong', 'vanPhong'], ['giong-2', 'giong2'], ['che-sub', 'cheSub'], ['vung-mo', 'vungMo'], ['tep-goc', 'tepGoc'], ['lt', 'lt']]) if (params[t] != null && params[t] !== '') args.push(`--${k}`, String(params[t]));
-  if (params.ai) args.push('--ai', '1');
-  const chosenModel = params.model; if (chosenModel) args.push('--model-viet', chosenModel);   // bước chỉ có chữ đi model khách chọn; bước xem khung hình cần model đọc ảnh
-  const child = spawn(process.execPath, args, { cwd: APP_DIR, env: { ...process.env, REVIDAPI_KEY: apiKey }, detached: true });
+  const args = [path.join(import.meta.dirname, 'render-storyboard.mjs'), '--spec', String(params.specFile), '--ra', file];
+  const child = spawn(process.execPath, args, { cwd: APP_DIR, env: { ...process.env }, detached: true });
   processes.set(id, child);
-  const appendLog = (b) => { for (const d of b.toString().split('\n')) if (d.trim() && !/^\s+at /.test(d)) job.nhatKy.push(d.replace(/sk_[A-Za-z0-9]+/g, 'sk_***')); job.nhatKy = job.nhatKy.slice(-60); };
+  const appendLog = (b) => { for (const d of b.toString().split('\n')) if (d.trim() && !/^\s+at /.test(d)) job.nhatKy.push(d); job.nhatKy = job.nhatKy.slice(-60); };
   child.stdout.on('data', appendLog); child.stderr.on('data', appendLog);
   child.on('close', (exitCode) => {
     processes.delete(id);
     if (job.trangThai === 'da-dung') { state.isRunning = false; return runNext(); }
     if (exitCode === 0 && fs.existsSync(file)) { job.trangThai = 'xong'; job.tep = `/files/${id}.mp4`; }
-    else { job.trangThai = 'loi'; job.loi = job.nhatKy.filter((d) => /lỗi|Error|tiếng Việt —/i.test(d)).pop() || `Dừng với mã ${exitCode}`; }
+    else { job.trangThai = 'loi'; job.loi = job.nhatKy.filter((d) => /lỗi|Error/i.test(d)).pop() || `Dừng với mã ${exitCode}`; }
     state.isRunning = false; runNext();
   });
 }
 
-// Lịch: lưu ở đĩa để chạy cả khi trình duyệt đã tắt. Khoá lấy theo lần lưu lịch gần nhất từ trang (tệp chỉ chủ máy đọc); thiếu thì dùng ~/.revidapi/khoa.
-const SCHEDULE_FILE = path.join(APP_DIR, 'lich.json');
-const readSchedule = () => { try { return JSON.parse(fs.readFileSync(SCHEDULE_FILE, 'utf8')); } catch { return null; } };
-const writeSchedule = (l) => { fs.writeFileSync(SCHEDULE_FILE, JSON.stringify(l, null, 1), { mode: 0o600 }); try { fs.chmodSync(SCHEDULE_FILE, 0o600); } catch {} };
-// Khoá lệnh cài ghi ở thư mục bộ dựng (quyền 600).
-const machineKey = () => { try { return fs.readFileSync(path.join(APP_DIR, 'khoa'), 'utf8').trim(); } catch { return ''; } };
-const scheduleKey = (l) => l?.khoa || machineKey();
-const formatDate = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-
-function isDue(l, d = new Date()) {
-  if (!l?.bat || !l.tuKhoa || !Array.isArray(l.gio) || !l.gio.includes(d.getHours())) return null;
-  const k = `${formatDate(d)}-${d.getHours()}`;
-  return (l.daChay || []).includes(k) ? null : k;
-}
-
-async function runSchedule(l, k) {
-  if (state.isScheduleRunning) return;
-  state.isScheduleRunning = true;
-  const apiKey = scheduleKey(l);
-  const run: { luc: string; nhatKy: string[]; trangThai: string; viec?: string[] } = { luc: new Date().toISOString(), nhatKy: [], trangThai: 'nghien-cuu' };
-  const appendLog = (d) => { run.nhatKy.push(d.replace(/sk_[A-Za-z0-9]+/g, 'sk_***')); };
-  const saveRun = () => { const m = readSchedule() || l; m.lanChay = [run, ...(m.lanChay || []).filter((x) => x !== run && x.luc !== run.luc)].slice(0, 20); if (k) m.daChay = [...(m.daChay || []).slice(-60), k]; writeSchedule(m); };
-  saveRun();
-  try {
-    if (!apiKey) throw new Error('Thiếu API key: chạy lại lệnh cài');
-    const usedIds = new Set(l.daDung || []);
-    for (let i = 0; i < Math.min(3, Math.max(1, Number(l.soVideo) || 1)); i++) {
-      const { bai: post, thamSo: params } = await research(l, apiKey, usedIds, appendLog);
-      usedIds.add(post.id);
-      if (params.thuMuc && !fs.existsSync(params.thuMuc)) delete params.thuMuc;
-      const id = randomBytes(16).toString('hex');
-      jobs.set(id, { trangThai: 'cho', nhatKy: [], cheDo: params.cheDo, tuLich: true, bai: post.link });
-      queue.push({ id, thamSo: params, khoa: apiKey }); runNext();
-      (run.viec ||= []).push(id); appendLog(`Đã xếp dựng video ${i + 1}: việc ${id.slice(0, 8)}`);
-      const m = readSchedule() || l; m.daDung = [...usedIds].slice(-300); writeSchedule(m);
-    }
-    run.trangThai = 'da-xep';
-  } catch (e) { run.trangThai = 'loi'; appendLog(`Lỗi: ${e instanceof Error ? e.message : e}`); }
-  finally { saveRun(); state.isScheduleRunning = false; }
-}
-setInterval(() => { const l = readSchedule(); const k = isDue(l); if (k) void runSchedule(l, k); }, 60_000);
-
-const CHO_LICH = ['khung', 'doDai', 'bat', 'tuKhoa', 'huong', 'gio', 'nganh', 'moTa', 'giong', 'xungHo', 'vanPhong', 'kieu', 'cheDo', 'soVideo', 'ai', 'thuMuc', 'model', 'khuVuc', 'doiThu', 'thuongHieu', 'taiLieu', 'nen'];
-function checkSchedule(t) {
-  if (t.nen != null && !(Array.isArray(t.nen) && t.nen.length && t.nen.length <= 5 && t.nen.every((n) => Object.hasOwn(PLATFORMS, n)))) return 'Nền tảng không hợp lệ';
-  if (t.huong != null && !['top', 'trend', 'tai-lieu'].includes(t.huong)) return 'Hướng không hợp lệ';
-  if (t.khung != null && ![7, 30, 90, 365].includes(t.khung)) return 'Khung ngày không hợp lệ';
-  if (t.doDai != null && !['all', 'ngan', 'vua', 'dai'].includes(t.doDai)) return 'Độ dài không hợp lệ';
-  if (t.gio != null && !(Array.isArray(t.gio) && t.gio.every((g) => Number.isInteger(g) && g >= 0 && g < 24))) return 'Giờ không hợp lệ';
-  if (t.cheDo != null && !['dich', 'viet-lai', 'tao-moi', 'tu-dong'].includes(t.cheDo)) return 'Chế độ không hợp lệ';
-  if (t.kieu != null && !['lam-lai','noi-dau','huong-dan','so-sanh','truoc-sau','review','hoi-dap','khuyen-mai','cau-chuyen','meme'].includes(t.kieu)) return 'Kiểu video không hợp lệ';
-  for (const k of ['tuKhoa', 'nganh', 'khuVuc', 'doiThu', 'thuongHieu', 'giong', 'xungHo', 'vanPhong', 'thuMuc', 'model']) if (t[k] != null && (typeof t[k] !== 'string' || t[k].startsWith('-') || t[k].length > 500)) return `Giá trị ${k} không hợp lệ`;
-  if (t.moTa != null && (typeof t.moTa !== 'string' || t.moTa.length > 3000)) return 'Mô tả quá dài';
-  if (t.taiLieu != null && (typeof t.taiLieu !== 'string' || t.taiLieu.length > 6000)) return 'Tài liệu quá dài (tối đa 6.000 ký tự)';
-  if (t.thuMuc && !(path.isAbsolute(t.thuMuc) && fs.existsSync(t.thuMuc))) return `Không thấy thư mục ${t.thuMuc}`;
+function checkSearchQuery(t: Record<string, unknown>) {
+  if (t.nen != null && !(Array.isArray(t.nen) && t.nen.length && t.nen.length <= Object.keys(PLATFORMS).length && t.nen.every((n) => Object.hasOwn(PLATFORMS, String(n))))) return 'Nền tảng không hợp lệ';
+  if (t.huong != null && !['top', 'trend', 'tai-lieu'].includes(String(t.huong))) return 'Hướng không hợp lệ';
+  if (t.khung != null && ![7, 30, 90, 365].includes(Number(t.khung))) return 'Khung ngày không hợp lệ';
+  if (t.doDai != null && !['all', 'ngan', 'vua', 'dai'].includes(String(t.doDai))) return 'Độ dài không hợp lệ';
+  for (const k of ['tuKhoa', 'khuVuc', 'doiThu', 'thuongHieu']) {
+    if (t[k] != null && (typeof t[k] !== 'string' || (t[k] as string).startsWith('-') || (t[k] as string).length > 500)) return `Giá trị ${k} không hợp lệ`;
+  }
+  if (t.taiLieu != null && (typeof t.taiLieu !== 'string' || (t.taiLieu as string).length > 6000)) return 'Tài liệu quá dài (tối đa 6.000 ký tự)';
   return '';
 }
-const publicSchedule = (l) => { if (!l) return null; const { khoa: apiKey, daDung, ...c } = l; const d = new Date(); let toi = null;
-  for (let h = 0; h < 48 && l.bat; h++) { const x = new Date(d.getTime() + h * 3.6e6); if (l.gio?.includes(x.getHours()) && !(l.daChay || []).includes(`${formatDate(x)}-${x.getHours()}`)) { toi = `${formatDate(x)} ${x.getHours()}:00`; break; } }
-  return { ...c, lanToi: toi, dangChay: state.isScheduleRunning }; };
 
 const respond = (res, status, json, cors) => { res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', ...cors }); res.end(JSON.stringify(json)); };
 
@@ -121,6 +283,7 @@ async function sendUiFile(res: http.ServerResponse, file: string, headers: http.
   }
 }
 
-
-export { PORT, APP_DIR, OUTPUT_DIR, PRODUCTS_DIR, UPLOAD_EXTENSIONS, ALLOWED_ORIGINS, jobs, queue, processes, runNext,
-  readSchedule, writeSchedule, machineKey, formatDate, runSchedule, CHO_LICH, checkSchedule, publicSchedule, respond, sendUiFile };
+export {
+  PORT, APP_DIR, OUTPUT_DIR, PRODUCTS_DIR, ALLOWED_ORIGINS, jobs, queue, processes, runNext,
+  checkSearchQuery, respond, sendUiFile, capabilities, callAiJson, extractJsonObject, sliceGrid, sliceGrid4x4,
+};

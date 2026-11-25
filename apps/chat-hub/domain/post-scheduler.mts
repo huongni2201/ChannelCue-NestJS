@@ -2,14 +2,15 @@ import { http, jsonBody } from "../lib/http.mjs";
 import { createPostChannels } from "./post-channels.mjs";
 // Đăng bài đã duyệt ở trang "Lịch đăng bài" lên Fanpage / kênh Telegram / web WordPress đúng giờ hẹn.
 // Bài nằm trong taiLieu (thư mục "Lịch đăng bài"), noiDung là JSON. Chỉ đăng bài tt="duyet" và luc đã tới.
-const OPS_DB = "revidapi-vanhanh", FOLDER = "Lịch đăng bài";
+import { FOLDER } from "./sheet-sync.mjs";
+const OPS_DB = "revidapi-vanhanh", MAX_WAIT = 6 * 3600e3;   // bài Buffer chờ quá lâu thì dừng hỏi
 
 const TONE_GUIDE = { facebook: "Fanpage: 60-120 chữ, thân thiện, câu đầu gây chú ý, kết bằng câu hỏi, 3 hashtag.", instagram: "Instagram: 40-90 chữ, xuống dòng thoáng, 5-8 hashtag cuối bài.",
   threads: "Threads: dưới 450 ký tự, như trò chuyện, tối đa 1 hashtag.", telegram: "Telegram: 40-80 chữ, gạch đầu dòng, không hashtag.", wordpress: "Blog SEO 400-700 chữ, dòng đầu là tiêu đề.",
   fbcn: "Facebook cá nhân: 40-100 chữ, giọng người thật kể chuyện, không văn quảng cáo, tối đa 2 hashtag.", tiktok: "TikTok: chú thích dưới 150 chữ, câu đầu móc tò mò, 3-5 hashtag xu hướng.",
   youtube: "YouTube: dòng đầu là tiêu đề dưới 90 ký tự có từ khoá, sau đó mô tả 80-150 chữ, 3 hashtag cuối." };
 
-export function schedulePosts({ erp, getConfig, patchConfig, reportError, listChannels, browserPool, postChannels = createPostChannels({ getConfig, patchConfig, browserPool }) }) {
+export function schedulePosts({ erp, getConfig, patchConfig, reportError, listChannels, browserPool, postChannels = createPostChannels({ getConfig, patchConfig, browserPool }), startTimers = true }) {
   let isTicking = false, lastRenewAt = 0, lastPlanAt = 0, isPlanning = false;
   // Token Threads dài hạn sống 60 ngày: còn dưới 20 ngày thì tự gia hạn, mỗi 6 giờ xem một lần.
   async function renewThreadsTokens() {
@@ -31,24 +32,46 @@ export function schedulePosts({ erp, getConfig, patchConfig, reportError, listCh
     try {
       await renewThreadsTokens().catch((e) => reportError?.("dang-bai", e.message));
       const pages = getConfig().facebook?.pages || [];
+      // Đến hạn đăng (duyệt + tới giờ), hoặc đã gửi Buffer và còn kênh đang chờ kết quả (chỉ hỏi lại, không đăng thêm).
       const due = (await erp.readAll(OPS_DB, "taiLieu")).filter((t) => t.thuMuc === FOLDER).flatMap((t) => {
-        try { const b = JSON.parse(t.noiDung); return b.tt === "duyet" && b.luc <= Date.now() ? [{ t, b }] : []; } catch { return []; }
+        try {
+          const b = JSON.parse(t.noiDung), publishing = b.tt === "duyet" && b.luc <= Date.now();
+          return publishing || (b.tt !== "huy" && Object.values(b.ketQua || {}).some((v: any) => v.cho)) ? [{ t, b, publishing }] : [];
+        } catch { return []; }
       });
       if (!due.length) return;
-      for (const { t, b } of due) {
+      for (const { t } of due) {
+        // Đọc lại ngay trước khi đăng: chủ có thể vừa huỷ/sửa (từ Sheet hay bảng) trong lúc vòng này đang đăng bài khác.
+        const fresh = await erp.readOne(OPS_DB, "taiLieu", t.id);
+        let b; try { b = JSON.parse(fresh?.noiDung); } catch { continue; }
+        const publishing = b.tt === "duyet" && b.luc <= Date.now();
+        if (!publishing && (b.tt === "huy" || !Object.values(b.ketQua || {}).some((v: any) => v.cho))) continue;
         // Kênh khách tick trong bảng; bài cũ chưa chọn kênh thì đăng Trang đầu tiên.
         const chosen = b.kenh?.length ? b.kenh : pages[0] ? ["fb:" + pages[0].id] : [];
         if (!chosen.length) continue;   // chưa chọn kênh nào: giữ nguyên chờ, không báo lỗi
         const results = { ...(b.ketQua || {}) };
         for (const channelId of chosen) {
-          if (results[channelId]?.id) continue;   // đã lên Trang này rồi, thử lại chỉ đăng chỗ lỗi
-          const target = postChannels.find(channelId);
-          results[channelId] = target ? await target.publish({ ...b, noiDung: b.banRieng?.[channelId]?.trim() || b.noiDung }) : { loi: "Kênh chưa nối hoặc đã gỡ" };
+          const target = postChannels.find(channelId), prev = results[channelId];
+          if (prev?.cho) {   // đã gửi Buffer: hỏi lại, không đăng thêm; chờ quá lâu thì dừng nhưng GIỮ id (kênh vẫn bị khoá, không đăng trùng)
+            const since = prev.desde ?? Date.now(), r = target?.status ? await target.status(prev.id) : prev;
+            results[channelId] = !r.cho ? r : Date.now() - since > MAX_WAIT ? { id: prev.id, loi: "Quá 6 giờ vẫn chờ Buffer — kiểm tra trong Buffer" } : { ...r, desde: since };
+            continue;
+          }
+          if (prev?.id || !publishing) continue;   // đã lên Trang này rồi, thử lại chỉ đăng chỗ lỗi
+          const text = b.banRieng?.[channelId]?.trim() || b.noiDung, media = b.mediaRieng?.[channelId] ?? b.media;
+          const r = target ? await target.publish({ ...b, noiDung: text, media }) : { loi: "Kênh chưa nối hoặc đã gỡ" };
+          results[channelId] = r.cho ? { ...r, desde: Date.now() } : r;
         }
-        const error = Object.entries(results).filter(([, v]) => v.loi).map(([k, v]) => `${postChannels.find(k)?.name || k}: ${v.loi}`).join("; ");
-        const result = { ...b, ketQua: results, tt: error ? "loi" : "da-dang", loi: error, fbId: Object.values(results).find((v) => v.id)?.id || "" };
-        await erp.writeMany([{ db: OPS_DB, kho: "taiLieu", id: t.id, v: { ...t, noiDung: JSON.stringify(result), sua: Date.now() } }], "dang-bai");
-        reportError?.("dang-bai", `${error ? "Lỗi đăng" : "Đã đăng"} "${t.ten}" lên ${chosen.length} kênh${error ? ": " + error : ""}`);
+        // Ghi lại: đọc bản mới nhất và chỉ chép kênh vừa đổi, giữ nguyên mọi sửa của chủ trong lúc đăng (nhất là huỷ).
+        const changedKeys = Object.keys(results).filter((k) => JSON.stringify(results[k]) !== JSON.stringify(b.ketQua?.[k]));
+        if (!changedKeys.length) continue;
+        const latest = await erp.readOne(OPS_DB, "taiLieu", t.id) || fresh;
+        const lb = JSON.parse(latest.noiDung), merged = { ...(lb.ketQua || {}), ...Object.fromEntries(changedKeys.map((k) => [k, results[k]])) };
+        const error = Object.entries(merged).filter(([, v]: [string, any]) => v.loi).map(([k, v]: [string, any]) => `${postChannels.find(k)?.name || k}: ${v.loi}`).join("; ");
+        const state = error ? "loi" : Object.values(merged).some((v: any) => v.cho) ? "cho" : "da-dang";
+        const result = { ...lb, ketQua: merged, tt: lb.tt === "huy" ? "huy" : state, loi: error, fbId: Object.values(merged).find((v: any) => v.id)?.id || "" };
+        await erp.writeMany([{ db: OPS_DB, kho: "taiLieu", id: t.id, v: { ...latest, noiDung: JSON.stringify(result), sua: Date.now() } }], "dang-bai");
+        if (publishing || state !== "cho") reportError?.("dang-bai", `${error ? "Lỗi đăng" : "Đã đăng"} "${t.ten}" lên ${chosen.length} kênh${error ? ": " + error : ""}`);
       }
     } finally { isTicking = false; }
   }
@@ -102,9 +125,11 @@ Mỗi bài viết riêng một bản cho từng kênh theo giọng của kênh �
       return count;
     } finally { isPlanning = false; }
   }
+  schedulePosts.tick = tick;
+  schedulePosts.lapNgay = () => planSchedule(true);
+  if (!startTimers) return;
   tick().catch(e => reportError?.("dang-bai", e.message));
   setInterval(() => planSchedule().catch((e) => reportError?.("dang-bai", "AI lên lịch lỗi: " + e.message)), 3600e3).unref();
   setTimeout(() => planSchedule().catch(() => {}), 30e3).unref();
-  schedulePosts.lapNgay = () => planSchedule(true);
   return setInterval(() => tick().catch((e) => reportError?.("dang-bai", e.message)), 60e3).unref();
 }

@@ -11,5 +11,5 @@ export default defineConfig({
   resolve: { alias: { "@": path.resolve(import.meta.dirname, "src") } },
   build: { outDir: "..", emptyOutDir: false, rollupOptions: { input: "index.html" } },
   // `npm run dev`: giao diện ở :5173, gọi API của ChannelCue đang chạy ở :8788.
-  server: { proxy: { "/api": "http://127.0.0.1:8788" } },
+  server: { proxy: Object.fromEntries(["/api/", "/channelcue-extension.zip", "/video-studio/", "/chat-hub/"].map((prefix) => [prefix, "http://127.0.0.1:8788"])) },
 });

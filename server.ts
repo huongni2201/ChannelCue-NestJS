@@ -10,6 +10,9 @@ import { runMigrations } from './src/core/migrate.js';
 import { boot, shutdown } from './src/queue/boot.js';
 import { loadAll } from './src/embedded-apps.js';
 import { handleRequest, cors, denyForwardedRequest, dashboardHealth, dashboardState } from './src/app.js';
+import { createLogger, errorMeta } from './src/core/logger.js';
+
+const log = createLogger('server');
 
 // Use the raw request stream for media, signed webhooks and the embedded apps.
 @Controller()
@@ -50,39 +53,52 @@ class AppModule {}
 let app: NestExpressApplication | undefined;
 let closing = false;
 
-async function close() {
+async function close(signal = 'shutdown') {
   if (closing) return;
   closing = true;
+  log.info(`Đang tắt máy chủ (${signal})…`);
   shutdown();
   try {
     if (app) await app.close();
     await saveDbNow();
     await closeStore();
     await closeDb();
+    log.info('Máy chủ đã tắt sạch');
     process.exit(0);
   } catch (err) {
-    console.error(err instanceof Error ? err.message : err);
+    log.error('Lỗi khi tắt máy chủ', errorMeta(err));
     process.exit(1);
   }
 }
 
+process.on('uncaughtException', (err) => {
+  log.error('uncaughtException', errorMeta(err));
+});
+process.on('unhandledRejection', (reason) => {
+  log.error('unhandledRejection', errorMeta(reason));
+});
+
 try {
   if (process.versions.node.split('.')[0] !== '26') throw new Error('ChannelCue yêu cầu Node.js 26.x');
+  const port = Number(process.env.PORT || 8788);
+  log.info('Khởi động ChannelCue…', { node: process.versions.node, pid: process.pid, port });
   await initDb();
-  await runMigrations();
+  const applied = await runMigrations();
+  if (applied.length) log.info(`Đã chạy ${applied.length} migration`, { applied });
   await initializeStore();
-  app = await NestFactory.create<NestExpressApplication>(AppModule, new ExpressAdapter(), { bodyParser: false });
+  app = await NestFactory.create<NestExpressApplication>(AppModule, new ExpressAdapter(), { bodyParser: false, logger: false });
   app.use((req: Request, res: Response, next: NextFunction) => {
     if (denyForwardedRequest(req, res)) return;
     cors(req, res);
     next();
   });
-  await app.listen(Number(process.env.PORT || 8788), '127.0.0.1');
+  await app.listen(port, '127.0.0.1');
+  log.info(`HTTP server sẵn sàng tại http://127.0.0.1:${port}`);
   await boot();
   void loadAll();
-  process.once('SIGTERM', close);
-  process.once('SIGINT', close);
+  process.once('SIGTERM', () => void close('SIGTERM'));
+  process.once('SIGINT', () => void close('SIGINT'));
 } catch (err) {
-  console.error('ChannelCue:', err instanceof Error ? err.message : err);
+  log.error('Khởi động thất bại', errorMeta(err));
   process.exit(1);
 }

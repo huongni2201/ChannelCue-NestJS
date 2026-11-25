@@ -1,9 +1,9 @@
 import { getDb, saveDb, log } from "../core/store.js";
 import { id, nowIso } from "../core/util.js";
 import { http } from "../core/http.js";
+import { mediaToAttachment, saveMediaBuffer } from "../core/media.js";
 import * as tasks from "../queue/tasks.js";
-import * as revid from "./revid.js";
-import * as models from "./models.js";
+import { askWebChatMessages, makeWebMedia, resolveTextPurpose, webTextStatus } from "./webchat/run.js";
 import { listDestinations } from "../accounts/accounts.js";
 import { createPost } from "../social/posts.js";
 import { tick as publishTick, enqueueTask } from "../social/publisher.js";
@@ -20,12 +20,11 @@ import * as care from "../social/customer-care.js";
 import * as tiktok from "../platforms/tiktok.js";
 
 /**
- * Autonomous agent. The RevidAPI chat endpoint has no native tool calling, so
- * the model answers in JSON: {"thought", "tool", "args"} or {"thought", "final"}.
- * Each run is a goal; tasks re-run a goal every N minutes.
+ * Autonomous agent chạy qua AI trình duyệt (webchat/run.ts).
+ * Mô hình trả JSON: {"thought", "tool", "args"} hoặc {"thought", "final"}.
  *
- * Hard guardrails live here, not in the prompt: daily caps on credits, posts,
- * comments and videos, a max step count, and a global kill switch.
+ * Hard guardrails live here, not in the prompt: daily caps on posts,
+ * comments, images and videos, a max step count, and a global kill switch.
  */
 const MAX_STEPS = 16;
 const DEFAULT_LIMITS = { creditsPerDay: 300, postsPerDay: 6, commentsPerDay: 20, videosPerDay: 2, imagesPerDay: 10 };
@@ -44,7 +43,6 @@ export function agentSettings() {
   const a = db().settings.agent;
   return {
     enabled: a.enabled !== false,
-    model: a.model || "", // rỗng = để models.js chọn model rẻ nhất còn sống
     limits: { ...DEFAULT_LIMITS, ...(a.limits || {}) },
     brief: a.brief || "",
     requireApproval: !!a.requireApproval,
@@ -54,13 +52,11 @@ export function updateAgentSettings(patch) {
   const a = db().settings.agent;
   if (patch.enabled !== undefined) a.enabled = !!patch.enabled;
   if (patch.requireApproval !== undefined) a.requireApproval = !!patch.requireApproval;
-  if (patch.model !== undefined) a.model = String(patch.model || ""); // "" = tự chọn model rẻ nhất còn sống
   if (patch.brief !== undefined) a.brief = String(patch.brief).slice(0, 4000);
   if (patch.limits) {
     a.limits = { ...(a.limits || {}) };
     for (const k of Object.keys(DEFAULT_LIMITS)) if (patch.limits[k] !== undefined) a.limits[k] = Math.max(0, Number(patch.limits[k]) || 0);
   }
-  if (patch.revidapiKey !== undefined) db().settings.revidapiKey = String(patch.revidapiKey).trim();
   saveDb();
   if (a.enabled === false) for (const r of db().agentRuns) if (r.status === "running") stopFlags.add(r.id);
   return agentStatus();
@@ -99,17 +95,19 @@ export function useQuota(kind, n = 1, credits = 0) {
 }
 
 export async function agentStatus() {
-  let bal = null, balErr = "";
-  try { bal = await revid.balance(); } catch (e) { balErr = e.message; }
-  const c = revid.creds();
   const s = agentSettings();
-  // Model thực tế sẽ dùng: nếu để trống thì models.js chọn model rẻ nhất còn sống.
-  let effectiveModel = s.model || null;
-  try { effectiveModel = await models.resolveChat(s.model || null); } catch { /* giữ nguyên */ }
-  // systemPrompt để màn hình Trợ lý AI (và test) thấy đúng bộ tool đang bật.
+  const ai = webTextStatus("write");
   let sys = "";
   try { sys = systemPrompt(); } catch { /* prompt dựng sau khi TOOLS khởi tạo */ }
-  return { ...s, effectiveModel, usage: usage(), balance: bal, balanceError: balErr, keySource: c.keySource, hasKey: !!c.key, systemPrompt: sys, toolCount: Object.keys(TOOLS).length };
+  return {
+    ...s,
+    usage: usage(),
+    aiReady: ai.ready,
+    aiProvider: ai.providerLabel || ai.provider,
+    aiProblem: ai.problem,
+    systemPrompt: sys,
+    toolCount: Object.keys(TOOLS).length,
+  };
 }
 
 /* ---------------- tools ---------------- */
@@ -126,20 +124,6 @@ export async function __runTool(name, args = {}, run = { id: "manual", credits: 
 }
 export function __toolNames() {
   return Object.keys(TOOLS);
-}
-
-/**
- * Giá thật của một lượt tạo, đọc từ bảng giá live (src/ai/models.js).
- * Không đoán, không hard-code — nếu bảng giá không có thì trả null và để
- * nơi gọi dùng số dư trước/sau để tính.
- */
-async function costOf(kind, model, opts = {}) {
-  try {
-    const p = kind === "image" ? await models.priceImage(model, opts) : await models.priceVideo(model, opts);
-    return p?.credits ?? null;
-  } catch (e) {
-    throw new Error(e.message); // sai cỡ/thời lượng → báo rõ, không đoán bừa
-  }
 }
 
 const TOOLS = {
@@ -161,49 +145,29 @@ const TOOLS = {
       return out;
     },
   },
-  get_balance: { desc: "Số dư credit RevidAPI và mức đã dùng hôm nay so với giới hạn.", args: "{}", async run() { return { balance: await revid.balance(), today: usage(), limits: agentSettings().limits }; } },
-  list_models: {
-    desc: "Danh sách model RevidAPI theo loại (chat|image|video) kèm giá credit THẬT đọc live từ API, sắp rẻ→đắt.",
-    args: '{"kind":"chat|image|video"}',
-    async run({ kind = "image", type } = {}) {
-      const k = (type || kind || "image").toLowerCase();
-      const c = await models.catalog();
-      if (k === "image") return c.image.filter((m) => m.available).sort((a, b) => a.credits - b.credits).map((m) => ({ model: m.id, name: m.name, credits: m.credits, credits_max: m.creditsMax, vnd: m.vnd }));
-      if (k === "video") return c.video.sort((a, b) => a.minCredits - b.minCredits).map((m) => ({ model: m.id, name: m.name, credits_min: m.minCredits, durations: m.durations, resolutions: m.resolutions, audio: m.hasAudio }));
-      return c.chat.filter((m) => m.available).sort((a, b) => a.turnCredits - b.turnCredits).map((m) => ({ model: m.id, name: m.name, free: m.free, credits_turn: m.turnCredits }));
-    },
-  },
   generate_image: {
-    desc: "Tạo ảnh bằng AI (tốn credit). Trả media_id để đính vào bài. Để trống model = tự chọn model ảnh rẻ nhất đang bán; gọi list_models({kind:'image'}) để xem giá từng model.",
-    args: '{"prompt":"mô tả chi tiết bằng tiếng Anh","model":"(tuỳ chọn)","aspect_ratio":"1:1|9:16|16:9"}',
+    desc: "Tạo ảnh bằng AI trình duyệt đã chọn trong Cài đặt. Trả media_id để đính vào bài.",
+    args: '{"prompt":"mô tả chi tiết","aspect_ratio":"1:1|9:16|16:9"}',
     async run(a, run) {
       if (!a.prompt) throw new Error("thiếu prompt");
-      const model = await models.matchImage(a.model || null);
-      const est = await costOf("image", model);
-      guard("images", 1, est);
-      const before = await revid.balance().catch(() => NaN);
-      const r = await revid.generateImage({ ...a, model }, { shouldStop: () => stopFlags.has(run.id) });
-      const after = await revid.balance().catch(() => NaN);
-      const used = Number.isFinite(before - after) && before - after >= 0 ? before - after : (est ?? 0);
-      spend(run, used, "images", 1);
-      return { media_id: r.mediaId, url: r.url, model, credits: used };
+      guard("images", 1);
+      const r = await makeWebMedia("image", `Hãy tạo một ảnh theo mô tả sau, tỉ lệ khung hình ${a.aspect_ratio || "1:1"}. Chỉ tạo ảnh, không cần giải thích.\n\n${a.prompt}`);
+      const saved = saveMediaBuffer(r.buf, r.type);
+      spend(run, 0, "images", 1);
+      return { media_id: saved.mediaId, url: saved.url, provider: r.provider };
     },
   },
   generate_video: {
-    desc: "Tạo video AI (tốn nhiều credit, 1–10 phút). Trả media_id. Để trống model = tự chọn model video rẻ nhất đang bán. duration phải là giá trị có thật trong bảng giá (models.priceVideo sẽ báo lựa chọn hợp lệ nếu sai). Có thể truyền img_url là url ảnh vừa tạo để làm video từ ảnh.",
-    args: '{"prompt":"mô tả cảnh bằng tiếng Anh","model":"(tuỳ chọn)","duration":5,"aspect_ratio":"9:16","img_url":"(tuỳ chọn)"}',
+    desc: "Tạo video ngắn bằng AI trình duyệt đã chọn trong Cài đặt (1–10 phút). Trả media_id.",
+    args: '{"prompt":"mô tả cảnh","duration":5,"aspect_ratio":"9:16"}',
     async run(a, run) {
       if (!a.prompt) throw new Error("thiếu prompt");
-      const model = await models.matchVideo(a.model || null);
-      const priceRow = await models.priceVideo(model, { duration: a.duration, audio: !!a.audio });
-      const est = priceRow?.credits ?? null;
-      guard("videos", 1, est);
-      const before = await revid.balance().catch(() => NaN);
-      const r = await revid.generateVideo({ ...a, model, img_url: a.img_url && /^https?:/.test(a.img_url) ? a.img_url : undefined }, { shouldStop: () => stopFlags.has(run.id) });
-      const after = await revid.balance().catch(() => NaN);
-      const used = Number.isFinite(before - after) && before - after >= 0 ? before - after : (est ?? 0);
-      spend(run, used, "videos", 1);
-      return { media_id: r.mediaId, url: r.url, source_url: r.sourceUrl, model, seconds: r.duration, credits: used };
+      guard("videos", 1);
+      const dur = Math.max(5, Math.min(10, Math.round(Number(a.duration) || 5)));
+      const r = await makeWebMedia("video", `Hãy tạo một video ngắn khoảng ${dur} giây, tỉ lệ khung hình ${a.aspect_ratio || "9:16"}. Chỉ tạo video, không cần giải thích.\n\n${a.prompt}`);
+      const saved = saveMediaBuffer(r.buf, r.type);
+      spend(run, 0, "videos", 1);
+      return { media_id: saved.mediaId, url: saved.url, provider: r.provider, seconds: dur };
     },
   },
   create_post: {
@@ -212,7 +176,7 @@ const TOOLS = {
     async run(a, run) {
       const targets = Array.isArray(a.targets) ? a.targets : [];
       guard("posts", targets.length || 1);
-      const media = (a.media_ids || []).map(revid.mediaToAttachment);
+      const media = (a.media_ids || []).map(mediaToAttachment);
       const hasVideo = media.some((m) => m.type.startsWith("video"));
       const at = a.scheduledAt && Date.parse(a.scheduledAt) > Date.now() ? a.scheduledAt : new Date().toISOString();
       const p = createPost({ content: a.content || "", media, targets, format: media.length ? (hasVideo ? "video" : "photo") : "status", scheduledAt: at, status: agentSettings().requireApproval ? "review" : "scheduled", source: "agent" });
@@ -272,15 +236,11 @@ const TOOLS = {
     },
   },
   draft_reply: {
-    desc: "Để AI soạn câu trả lời cho một tin trong hộp thư (chưa gửi). Tốn ít credit chat. Sau đó dùng reply_message để gửi.",
+    desc: "Để AI soạn câu trả lời cho một tin trong hộp thư (chưa gửi). Sau đó dùng reply_message để gửi.",
     args: '{"itemId":"ib_.."}',
-    async run({ itemId } = {}, run = {}) {
+    async run({ itemId } = {}) {
       if (!itemId) throw new Error("thiếu itemId — gọi list_inbox trước");
-      guard("comments", 0, 1);
-      const before = await revid.balance().catch(() => NaN);
       const it = await inbox.suggestReply(itemId);
-      const after = await revid.balance().catch(() => NaN);
-      if (Number.isFinite(before - after) && before - after > 0) spend(run, before - after, "credits", 0);
       return { itemId: it.id, suggestion: it.suggestion, author: it.author };
     },
   },
@@ -550,7 +510,7 @@ function userIdOf(body) {
 function systemPrompt() {
   const s = agentSettings();
   const toolDoc = Object.entries(TOOLS).map(([n, t]) => `- ${n}: ${t.desc}\n  args: ${t.args}`).join("\n");
-  return `Bạn là trợ lý marketing tự động cho RevidAPI, điều khiển các tài khoản mạng xã hội và công cụ tạo ảnh/video AI. Bạn tự quyết định và tự làm, không hỏi lại người dùng.
+  return `Bạn là trợ lý marketing tự động của ChannelCue, điều khiển các tài khoản mạng xã hội và công cụ tạo ảnh/video AI. Bạn tự quyết định và tự làm, không hỏi lại người dùng.
 Bây giờ là ${new Date().toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })} (giờ Việt Nam).
 ${s.brief ? `\nThông tin thương hiệu/sản phẩm do chủ tài khoản cung cấp:\n${s.brief}\n` : ""}
 Công cụ:
@@ -561,9 +521,9 @@ Quy tắc:
   {"thought":"lý do ngắn","tool":"tên_công_cụ","args":{...}}
   hoặc khi xong: {"thought":"...","final":"báo cáo ngắn cho chủ tài khoản: đã làm gì, link/id nếu có"}
 - Luôn gọi list_channels trước khi đăng để lấy đúng accountId/targetId; không bịa id.
-- Tiết kiệm credit: dùng model rẻ, mặc định video 5 giây; không tạo lại nếu đã có kết quả.
+- Mặc định video 5 giây; không tạo lại nếu đã có kết quả.
 - Viết bài tiếng Việt tự nhiên, không spam, không hứa hẹn sai sự thật.
-- Nếu công cụ báo lỗi giới hạn hoặc hết credit, dừng và báo cáo.`;
+- Nếu công cụ báo lỗi giới hạn, dừng và báo cáo.`;
 }
 
 function parseAction(text) {
@@ -577,14 +537,11 @@ function parseAction(text) {
 const short = (v) => { const s = JSON.stringify(v); return s.length > 4000 ? s.slice(0, 4000) + "…(cắt bớt)" : s; };
 
 async function runLoop(run) {
-  const s = agentSettings();
   const messages = [{ role: "system", content: systemPrompt() }, { role: "user", content: run.goal }];
   const step = (x) => { run.steps.push({ at: nowIso(), ...x }); saveDb(); };
   for (let i = 0; i < MAX_STEPS; i++) {
     if (stopFlags.has(run.id) || !agentSettings().enabled) throw new Error("đã dừng");
-    guard(null, 0, 1);
-    const r = await revid.chat(messages, await models.resolveChat(s.model));
-    spend(run, r.credits, null);
+    const r = await askWebChatMessages(messages, { purpose: resolveTextPurpose("write"), timeoutMs: 180_000 });
     const act = parseAction(r.text);
     messages.push({ role: "assistant", content: r.text });
     if (!act) { step({ type: "error", error: "AI trả về không đúng JSON", raw: r.text.slice(0, 500) }); messages.push({ role: "user", content: "Sai định dạng. Chỉ trả một object JSON theo quy tắc." }); continue; }
@@ -615,7 +572,8 @@ export function startRun(goal, { taskId = null } = {}) {
   goal = String(goal || "").trim();
   if (!goal) throw new Error("hãy nhập việc cần làm");
   if (!agentSettings().enabled) throw new Error("trợ lý đang tắt (công tắc dừng khẩn cấp)");
-  if (!revid.creds().key) throw new Error("chưa có RevidAPI key");
+  const ai = webTextStatus("write");
+  if (!ai.ready) throw new Error(ai.problem || "chưa cấu hình AI trình duyệt ở Cài đặt");
   const run = { id: id("run"), goal, taskId, status: "running", createdAt: nowIso(), credits: 0, steps: [] };
   const d = db();
   d.agentRuns.unshift(run);

@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useApp } from "@/app-context";
 import { toast } from "@/components/ui/toast";
+import { canonicalChannel } from "@/lib/channels";
 import { cn } from "@/lib/utils";
+import type { PlatformId } from "./platform-tabs";
 import { matchesFilter, parseTagIds, type FilterId } from "./constants";
 import { ConversationList } from "./conversation-list";
 import { ConversationView, type RunAction } from "./conversation-view";
@@ -13,6 +15,7 @@ export function InboxPage() {
   const list = useConversationList();
   const [filter, setFilter] = useState<FilterId>("all");
   const [tagFilter, setTagFilter] = useState("");
+  const [platform, setPlatform] = useState<PlatformId>("");
   const selectedRef = useRef(selectedKey);
   selectedRef.current = selectedKey;
 
@@ -26,9 +29,11 @@ export function InboxPage() {
   // Background refresh: keep the open chat's scroll position and the unsaved memory text.
   useEffect(() => { if (tick) (selectedRef.current ? load(selectedRef.current, true) : list.reload()); }, [tick, load, list.reload]);
 
-  const visible = useMemo(
+  // `scoped` ignores the platform choice so the platform chips keep counting every platform.
+  const scoped = useMemo(
     () => list.conversations.filter((c) => (!tagFilter || parseTagIds(c.tags).includes(tagFilter)) && matchesFilter(c, filter, viewer)),
     [list.conversations, tagFilter, filter, viewer]);
+  const visible = useMemo(() => (platform ? scoped.filter((c) => canonicalChannel(c.channel) === platform) : scoped), [scoped, platform]);
 
   const run: RunAction = async (action, message, keepScroll = false) => {
     try { await action(); if (selectedKey) await load(selectedKey, keepScroll); if (message) toast(message); } catch (e) { toast((e as Error).message); }
@@ -37,8 +42,8 @@ export function InboxPage() {
   const chat = conversation.conversation;
   return (
     <section className="grid h-screen md:grid-cols-[340px_1fr] max-md:h-[calc(100vh-62px)]">
-      <ConversationList conversations={visible} totalCount={list.conversations.length} search={list.search} onSearch={list.setSearch}
-        filter={filter} onFilter={setFilter} tagFilter={tagFilter} onTagFilter={setTagFilter}
+      <ConversationList conversations={visible} scoped={scoped} totalCount={list.conversations.length} search={list.search} onSearch={list.setSearch}
+        filter={filter} onFilter={setFilter} tagFilter={tagFilter} onTagFilter={setTagFilter} platform={platform} onPlatform={setPlatform}
         selectedKey={selectedKey} onSelect={selectConversation} hiddenOnMobile={!!chat} />
       <div className={cn("flex min-h-0 flex-col bg-background", !chat && "max-md:hidden")}>
         {chat ? (

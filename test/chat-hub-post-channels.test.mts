@@ -6,6 +6,7 @@ import { test } from 'node:test';
 const { createPostChannels } = await import('../apps/chat-hub/dist/domain/post-channels.mjs');
 const { PostChannelsController } = await import('../apps/chat-hub/dist/http/controllers/post-channels.controller.mjs');
 const { http } = await import('../apps/chat-hub/dist/lib/http.mjs');
+const { FacebookPage } = await import('../apps/chat-hub/dist/channels/facebook-page.mjs');
 
 function setup(initial: Record<string, unknown> = {}, browserPool: unknown = { openLogin: async () => {}, publish: async () => ({ id: 'td-1' }) }) {
   const cfg: Record<string, any> = { facebook: { pages: [{ id: '111', name: 'Shop' }] }, dangBai: { telegram: [{ id: 't1' }] }, ...initial };
@@ -21,6 +22,21 @@ function setup(initial: Record<string, unknown> = {}, browserPool: unknown = { o
   };
   return { cfg, call, postChannels };
 }
+
+test('Facebook Page sends messages and publishes posts through Graph API v27', async (t) => {
+  const pages = [{ id: '123', name: 'Shop', token: 'page-token' }];
+  const facebook = { pages };
+  const { postChannels } = setup({ facebook });
+  const channel = new FacebookPage({ getConfig: () => ({ facebook }) });
+  const post = t.mock.method(http, 'post', async () => ({ status: 200, data: { id: 'published' } }));
+
+  await channel.send('123:456', 'Chào bạn');
+  assert.deepEqual(await postChannels.find('fb:123').publish({ noiDung: 'Tin mới' }), { id: 'published' });
+  assert.deepEqual(post.mock.calls.map(({ arguments: args }) => args[0]), [
+    'https://graph.facebook.com/v27.0/123/messages',
+    'https://graph.facebook.com/v27.0/123/feed',
+  ]);
+});
 
 test('post-channels: loại không hỗ trợ trả 400, kể cả tên trùng thuộc tính Object', async () => {
   const { call } = setup();
@@ -47,12 +63,13 @@ test('post-channels: prompt riêng của kênh và xoá kênh chỉ ghi cấu h�
   assert.deepEqual(cfg.facebook.pages, []);
 });
 
-test('post-channels: kênh trình duyệt nối qua loai fbcn/tiktok/youtube, lỗi mở Chrome trả 400', async () => {
+test('post-channels: kênh trình duyệt nối qua loai fbcn/youtube (TikTok qua Buffer), lỗi mở Chrome trả 400', async () => {
   const ok = setup();
-  const added = await ok.call({ loai: 'tiktok', ten: 'Shop TikTok' });
+  const added = await ok.call({ loai: 'fbcn', ten: 'Shop FB' });
   assert.equal(added.status, 200);
   assert.equal(ok.cfg.dangBai.trinhDuyet.length, 1);
-  assert.deepEqual({ ten: ok.cfg.dangBai.trinhDuyet[0].ten, loai: ok.cfg.dangBai.trinhDuyet[0].loai }, { ten: 'Shop TikTok', loai: 'tiktok' });
+  assert.deepEqual({ ten: ok.cfg.dangBai.trinhDuyet[0].ten, loai: ok.cfg.dangBai.trinhDuyet[0].loai }, { ten: 'Shop FB', loai: 'fbcn' });
+  assert.deepEqual(await ok.call({ loai: 'tiktok' }), { status: 400, body: { loi: 'Loại kênh không hỗ trợ.' } });
   const bad = setup({}, { openLogin: async () => { throw new Error('no chrome\nstack'); } });
   assert.deepEqual(await bad.call({ loai: 'youtube' }), { status: 400, body: { loi: 'Không mở được Chrome: no chrome' } });
   assert.equal(bad.cfg.dangBai.trinhDuyet, undefined);
@@ -103,5 +120,66 @@ test('post-channels: find().publish gọi đúng API của loại và trả { id
     reply = { status: 400, data: { ok: false, description: 'chat not found' } };
     assert.deepEqual(await postChannels.find('tg:7').publish({ noiDung: 'x', anh: 'http://a/b.jpg' }), { loi: 'chat not found' });
     assert.equal(calls[1].url, 'https://api.telegram.org/botTOK/sendPhoto');
+  } finally { http.post = original; }
+});
+
+test('post-channels: nối Buffer lưu khoá + các channel, publish gửi video R2 và trả { id, cho }', async () => {
+  const { call, cfg, postChannels } = setup();
+  const calls: any[] = [];
+  const original = http.post;
+  http.post = async (url: string, body: any, opts: any) => {
+    calls.push({ url, body, auth: opts?.headers?.Authorization });
+    if (/organizations/.test(body.query)) return { status: 200, data: { data: { account: { organizations: [{ id: 'o1' }] } } } };
+    if (/channels\(/.test(body.query)) return { status: 200, data: { data: { channels: [{ id: 'c1', name: 'shop.tt', service: 'tiktok' }, { id: 'c2', name: 'x', service: 'twitter' }] } } };
+    return { status: 200, data: { data: { createPost: { __typename: 'PostActionSuccess', post: { id: 'p9' } } } } };
+  };
+  try {
+    assert.equal((await call({ loai: 'buffer', key: 'BK' })).status, 200);
+    assert.equal(cfg.dangBai.bufferKey, 'BK');
+    assert.deepEqual(cfg.dangBai.buffer, [{ id: 'c1', ten: 'shop.tt', service: 'tiktok' }]);
+    assert.deepEqual(postChannels.list().find((k: any) => k.ma === 'bf:c1'), { ma: 'bf:c1', ten: 'shop.tt', loai: 'tiktok', prompt: '' });
+    const r = await postChannels.find('bf:c1').publish({ noiDung: 'hi', media: ['https://media.x.vn/a.mp4'] });
+    assert.deepEqual(r, { id: 'p9', cho: true });
+    const last = calls.at(-1);
+    assert.equal(last.url, 'https://api.buffer.com');
+    assert.equal(last.auth, 'Bearer BK');
+    assert.equal(last.body.variables.input.channelId, 'c1');
+    assert.deepEqual(last.body.variables.input.assets, [{ video: { url: 'https://media.x.vn/a.mp4' } }]);
+  } finally { http.post = original; }
+});
+
+test('post-channels: Buffer thiếu khoá / khoá sai / TikTok không có video / status trả link', async () => {
+  const { call, postChannels } = setup({ dangBai: { bufferKey: 'BK', buffer: [{ id: 'c1', ten: 'tt', service: 'tiktok' }] } });
+  assert.equal((await call({ loai: 'buffer' })).body.loi, 'Cần khoá API Buffer.');
+  assert.deepEqual(await postChannels.find('bf:c1').publish({ noiDung: 'x' }), { loi: 'TikTok bắt buộc có video — dán link video cho bài này' });
+  const original = http.post;
+  try {
+    http.post = async () => ({ status: 200, data: { errors: [{ message: 'Unauthorized' }] } });
+    assert.equal((await call({ loai: 'buffer', key: 'bad' })).body.loi, 'Buffer từ chối khoá: Unauthorized');
+    const status = (post: object) => { http.post = async () => ({ status: 200, data: { data: { post } } }); return postChannels.find('bf:c1').status('p1'); };
+    assert.deepEqual(await status({ id: 'p1', status: 'sent', externalLink: 'https://tiktok.com/@a/video/1' }), { id: 'p1', link: 'https://tiktok.com/@a/video/1' });
+    assert.deepEqual(await status({ id: 'p1', status: 'sending' }), { id: 'p1', cho: true });
+    // Buffer báo lỗi: giữ id để kênh bị khoá, không đăng lại.
+    assert.deepEqual(await status({ id: 'p1', status: 'error', error: { message: 'bị từ chối' } }), { id: 'p1', loi: 'bị từ chối' });
+    // Hỏi trạng thái lỗi mạng/5xx: vẫn là đang chờ, tuyệt đối không mất id (mất id là đăng lại được → trùng bài).
+    http.post = async () => { throw new Error('timeout'); };
+    assert.deepEqual(await postChannels.find('bf:c1').status('p1'), { id: 'p1', cho: true });
+    http.post = async () => ({ status: 503, data: 'bad gateway' });
+    assert.deepEqual(await postChannels.find('bf:c1').status('p1'), { id: 'p1', cho: true });
+  } finally { http.post = original; }
+});
+
+test('post-channels: bài từ Sheet chỉ có media (không có anh) vẫn gửi ảnh cho Telegram/Instagram/Facebook; video thì bỏ qua', async () => {
+  const { postChannels } = setup({ dangBai: { telegram: [{ id: '7', ten: 'Tin', token: 'TOK', chat: '@k' }] }, facebook: { pages: [{ id: '1', token: 'T', ig: '9' }] } });
+  const original = http.post;
+  const calls: { url: string; body: any }[] = [];
+  http.post = async (url: string, body: any) => { calls.push({ url, body }); return { status: 200, data: { ok: true, result: { message_id: 1 }, id: 'x' } }; };
+  try {
+    await postChannels.find('tg:7').publish({ noiDung: 'hi', media: ['https://m.x/a.mp4', 'https://m.x/a.jpg'] });
+    assert.equal(calls[0].url, 'https://api.telegram.org/botTOK/sendPhoto');
+    assert.equal(calls[0].body.photo, 'https://m.x/a.jpg');
+    await postChannels.find('fb:1').publish({ noiDung: 'hi', media: ['https://m.x/a.jpg'] });
+    assert.match(calls[1].url, /\/1\/photos$/);
+    assert.deepEqual(await postChannels.find('ig:9').publish({ noiDung: 'hi', media: ['https://m.x/a.mp4'] }), { loi: 'Instagram bắt buộc có ảnh — dán link ảnh cho bài này' });
   } finally { http.post = original; }
 });

@@ -21,7 +21,7 @@ interface WidgetMessage {
   if (window.__kcDaGan) return; window.__kcDaGan = 1;
   var C = window.__KC || {}, scriptTag = document.currentScript as HTMLScriptElement | null;
   var ORIGIN = scriptTag ? new URL(scriptTag.src).origin : "";
-  var COLOR = C.mau && /^#[0-9a-f]{3,8}$/i.test(C.mau) ? C.mau : "#2f9e44";
+  var COLOR = C.mau && /^#[0-9a-f]{3,8}$/i.test(C.mau) ? C.mau : "#238636";
   var visitorId: string | null = null; try { visitorId = localStorage.getItem("kc_ma"); } catch (e) {}
   if (!/^[a-z0-9]{16,40}$/.test(visitorId || "")) {
     visitorId = Array.from(crypto.getRandomValues(new Uint8Array(12)), function (b) { return b.toString(16).padStart(2, "0"); }).join("");

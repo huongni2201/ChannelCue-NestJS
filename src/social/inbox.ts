@@ -2,8 +2,8 @@ import { getDb, saveDb, log } from "../core/store.js";
 import { id, nowIso } from "../core/util.js";
 import * as tasks from "../queue/tasks.js";
 import { openSession, createComment, jitter } from "./browser.js";
-import * as revid from "../ai/revid.js";
-import { agentSettings, checkQuota, useQuota } from "../ai/agent.js";
+import { checkQuota, useQuota } from "../ai/agent.js";
+import { askWebChat } from "../ai/webchat/run.js";
 import { checkAccount, recordAction, noteFailure } from "../accounts/guard.js";
 
 /**
@@ -317,18 +317,24 @@ export function startInbox() {
 
 /* ------------------------------ AI + reply ------------------------------ */
 
-export async function suggestReply(itemId) {
+// Gợi ý chạy qua web chat AI (mở trình duyệt, chậm, nặng): xếp hàng từng việc một để nhiều tin về cùng lúc không mở nhiều cửa sổ.
+let suggestQueue: Promise<unknown> = Promise.resolve();
+
+export function suggestReply(itemId) {
+  const run = suggestQueue.then(() => suggestNow(itemId));
+  suggestQueue = run.catch(() => {});
+  return run;
+}
+
+async function suggestNow(itemId) {
   const it = db().inbox.find((x) => x.id === itemId);
   if (!it) throw new Error("không tìm thấy tin");
-  checkQuota(null, 0, 1);
   const brief = (await import("../ai/javis.js")).context();
-  const M = await import("../ai/models.js");
-  const chatModel = await M.resolveChat(agentSettings().model);
-  const { text, credits } = await revid.chat([
-    { role: "system", content: `Bạn trả lời ${it.kind === "comment" ? "bình luận Facebook" : it.platform === "zalo" ? "tin nhắn Zalo" : "tin nhắn Messenger"} thay cho chủ tài khoản. Tiếng Việt, ngắn gọn (1–3 câu), lịch sự, tự nhiên, không bịa thông tin giá/cam kết. Chỉ trả về nội dung câu trả lời.${brief ? "\nThông tin doanh nghiệp: " + brief : ""}` },
-    { role: "user", content: `${it.author || "Khách"}: ${it.text}` },
-  ], chatModel);
-  useQuota(null, 0, credits);
+  const where = it.kind === "comment" ? "bình luận Facebook" : it.platform === "zalo" ? "tin nhắn Zalo" : "tin nhắn Messenger";
+  const { text } = await askWebChat([
+    `Bạn trả lời ${where} thay cho chủ tài khoản. Tiếng Việt, ngắn gọn (1–3 câu), lịch sự, tự nhiên, không bịa thông tin giá/cam kết. Chỉ trả về nội dung câu trả lời, không lời dẫn, không hỏi lại.${brief ? "\nThông tin doanh nghiệp: " + brief : ""}`,
+    `\n${it.author || "Khách"}: ${it.text}`,
+  ].join("\n"), { purpose: "write" });
   it.suggestion = String(text).trim().replace(/^"|"$/g, "");
   saveDb();
   return it;

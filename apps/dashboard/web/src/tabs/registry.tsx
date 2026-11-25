@@ -13,11 +13,10 @@ import { ApprovalsTab } from "./approvals";
 import { CalendarTab } from "./planner/calendar";
 import { GroupFeedTab } from "./planner/groupfeed";
 import { HuntTab } from "./planner/leads";
-import { BumpTab } from "./marketing/bump";
+import { FacebookPage, InstagramPage, TikTokPage, YouTubePage } from "./planner/composer";
 import { GroupsTab } from "./marketing/groups";
 import { LeadsTab } from "./marketing/leads";
 import { RadarTab } from "./marketing/radar";
-import { RotateTab } from "./marketing/rotate";
 import { BusinessTab } from "./lab/business";
 import { ResearchTab } from "./lab/research";
 import { VideoLabTab } from "./lab/video";
@@ -31,6 +30,8 @@ import { OutreachTab } from "./customer-care";
 import { OrchestratorTab } from "./orchestrator";
 import { InboxComments, InboxMessages } from "./inbox";
 import { ChatHubInboxTab, ChatHubBotTesterTab, ChatHubConnectionsTab, ChatHubCustomersTab, ChatHubStaffTab, ChatHubTagsTemplatesTab, ChatHubDocumentsTab, ChatHubLearningTab, ChatHubReplySettingsTab } from "./chat-hub";
+import { TikTokAnalyticsTab } from "./analytics/tiktok";
+import { FacebookAnalyticsTab } from "./analytics/facebook";
 
 // Page key -> how it is shown: a React `component`, or an `embed` (iframe of another app on the same server).
 // Every key in nav.ts must have an entry here.
@@ -51,10 +52,12 @@ export const PAGES: Record<string, PageDef> = {
   calendar: { component: CalendarTab },
   groupfeed: { component: GroupFeedTab },
   leads: { component: HuntTab },
-  "mk-rotate": { component: RotateTab },
+  "post-facebook": { component: FacebookPage },
+  "post-instagram": { component: InstagramPage },
+  "post-tiktok": { component: TikTokPage },
+  "post-youtube": { component: YouTubePage },
   "mk-radar": { component: RadarTab },
   "mk-leads": { component: LeadsTab },
-  "mk-bump": { component: BumpTab },
   "mk-groups": { component: GroupsTab },
   "lab-biz": { component: BusinessTab },
   "lab-research": { component: ResearchTab },
@@ -77,5 +80,7 @@ export const PAGES: Record<string, PageDef> = {
   "chat-hub:customers": { component: ChatHubCustomersTab },
   "chat-hub:tags-templates": { component: ChatHubTagsTemplatesTab },
   "chat-hub:staff": { component: ChatHubStaffTab },
+  "an-tiktok": { component: TikTokAnalyticsTab },
+  "an-facebook": { component: FacebookAnalyticsTab },
   "video-studio": { embed: { src: "/video-studio/" } },
 };

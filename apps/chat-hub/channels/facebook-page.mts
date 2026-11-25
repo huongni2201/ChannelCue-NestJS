@@ -1,4 +1,5 @@
 import { http, jsonBody } from "../lib/http.mjs";
+import { FACEBOOK_GRAPH } from "../lib/facebook-graph.mjs";
 import crypto from "node:crypto";
 import { imageDataUri, extractImages } from "../lib/web-content.mjs";
 import { staffReplied, reportSendFailure } from "./shared.mjs";
@@ -22,7 +23,7 @@ export class FacebookPage implements WebhookChannel {
 
   verifySignature(body, signature) {
     const appSecret = this.getConfig().facebook?.appSecret;
-    if (!appSecret) return true;   // chưa nhập App Secret thì không kiểm được
+    if (!appSecret) return false;   // chưa nhập App Secret thì không kiểm được → từ chối, không nhận tin giả
     const expected = "sha256=" + crypto.createHmac("sha256", appSecret).update(body).digest("hex");
     return signature && signature.length === expected.length && crypto.timingSafeEqual(Buffer.from(signature), Buffer.from(expected));
   }
@@ -32,12 +33,11 @@ export class FacebookPage implements WebhookChannel {
   // Kiểm token đúng Trang và đăng ký Trang vào webhook của app (subscribed_apps). Thiếu bước
   // đăng ký này Facebook không gửi tin nào về dù Callback URL đã xác minh — lỗi hay gặp nhất.
   async findPage(t) {
-    const G = "https://graph.facebook.com/v21.0/";
     try {
-      const me = jsonBody(await http.get(G + "me", { params: { fields: "id,name", access_token: t.token } }));
+      const me = jsonBody(await http.get(FACEBOOK_GRAPH + "me", { params: { fields: "id,name", access_token: t.token } }));
       if (me.error) return `Trang ${t.ten || t.id}: token không dùng được — ${me.error.message}`;
       if (String(me.id) !== String(t.id)) return `Trang ${t.ten || t.id}: token này là của "${me.name}" (ID ${me.id}), không phải Page ID đã nhập. Cần Page Access Token, không phải User token.`;
-      const subscription = jsonBody(await http.post(`${G}${t.id}/subscribed_apps`, null, { params: { subscribed_fields: "messages,messaging_postbacks,message_echoes", access_token: t.token } }));
+      const subscription = jsonBody(await http.post(`${FACEBOOK_GRAPH}${t.id}/subscribed_apps`, null, { params: { subscribed_fields: "messages,messaging_postbacks,message_echoes", access_token: t.token } }));
       if (!subscription.success) return `Trang ${me.name}: chưa đăng ký nhận tin được — ${subscription.error?.message || "không rõ"}. Token cần quyền pages_messaging và pages_manage_metadata.`;
       return null;
     } catch (e) { return `Trang ${t.ten || t.id}: không gọi được Facebook — ${e.message}`; }
@@ -46,7 +46,7 @@ export class FacebookPage implements WebhookChannel {
   async fetchCustomerName(page, psid) {
     if (this.customerNames.has(psid)) return this.customerNames.get(psid);
     try {
-      const j = jsonBody(await http.get(`https://graph.facebook.com/v21.0/${psid}`, { params: { fields: "name", access_token: page.token } }));
+      const j = jsonBody(await http.get(`${FACEBOOK_GRAPH}${psid}`, { params: { fields: "name", access_token: page.token } }));
       if (j.name) { this.customerNames.set(psid, j.name); return j.name; }
     } catch { /* không có quyền đọc tên thì để trống */ }
     return null;
@@ -62,7 +62,7 @@ export class FacebookPage implements WebhookChannel {
     const [pageId, psid] = String(contactId).split(":");
     const page = this.findConfiguredPage(pageId);
     if (!page) throw new Error("Không còn Trang " + pageId + " trong cấu hình.");
-    const post = (extra) => http.post("https://graph.facebook.com/v21.0/me/messages",
+    const post = (extra) => http.post(`${FACEBOOK_GRAPH}${page.id}/messages`,
       { recipient: { id: psid }, message, ...extra }, { params: { access_token: page.token } },
     ).then((r) => ({ ok: r.status < 400, j: jsonBody(r) }));
     // Trong 24 giờ kể từ tin cuối của khách: gửi thường. Quá 24 giờ Meta chỉ cho gửi kèm thẻ

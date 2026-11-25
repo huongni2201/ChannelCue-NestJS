@@ -1,3 +1,4 @@
+import { navigateTo } from "@/lib/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -103,7 +104,7 @@ function RowView({ row: r }: { row: Row }) {
     </>
   );
   const cls = cn("flex items-center gap-3 rounded-xl border bg-card p-2.5 text-left", LIVE.has(r.status) && "border-warning");
-  return page ? <button className={cn(cls, "w-full hover:bg-muted")} onClick={() => { location.hash = page; }}>{body}</button> : <div className={cls}>{body}</div>;
+  return page ? <button className={cn(cls, "w-full hover:bg-muted")} onClick={() => navigateTo(page)}>{body}</button> : <div className={cls}>{body}</div>;
 }
 
 // Shows the real executor queue and loop health: a dead loop would otherwise look like a calm "0 waiting".

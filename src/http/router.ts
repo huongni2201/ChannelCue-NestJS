@@ -1,4 +1,7 @@
-import { flushDb, log } from "../core/store.js";
+import { flushDb } from "../core/store.js";
+import { createLogger, errorMeta } from "../core/logger.js";
+
+const httpLog = createLogger("http");
 
 const routes = [];
 export function route(method, pattern, handler) {
@@ -25,9 +28,13 @@ export function send(res, status, body, headers = {}) {
   res.end(isJson ? JSON.stringify(body) : body);
 }
 
+export function isAllowedOrigin(origin) {
+  return /^chrome-extension:\/\//.test(origin) || /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(origin);
+}
+
 export function cors(req, res) {
   const origin = req.headers.origin || "";
-  if (/^chrome-extension:\/\//.test(origin) || /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(origin)) {
+  if (isAllowedOrigin(origin)) {
     res.setHeader("access-control-allow-origin", origin);
     res.setHeader("access-control-allow-methods", "GET,POST,PATCH,DELETE,OPTIONS");
     res.setHeader("access-control-allow-headers", "content-type");
@@ -54,19 +61,30 @@ export async function readJson(req, limit = 64 * 1024 * 1024) {
 
 // Chạy handler của route, rồi gửi kết quả: { status, body, headers } hoặc giá trị bất kỳ (200).
 function runRoute(route, match, req, res, pathname, url) {
+  const started = Date.now();
   Promise.resolve()
     .then(() => route.handler(req, match.slice(1), url))
     .then(async (result) => {
       if (req.method !== "GET") await flushDb();
+      const durationMs = Date.now() - started;
+      let status = 200;
       if (result && typeof result === "object" && "status" in result && "body" in result) {
+        status = result.status;
         send(res, result.status, result.body, result.headers || {});
       } else {
         send(res, 200, result ?? { ok: true });
       }
+      if (status >= 500) httpLog.error(`${req.method} ${pathname} → ${status} (${durationMs}ms)`);
+      else if (status >= 400) httpLog.warn(`${req.method} ${pathname} → ${status} (${durationMs}ms)`);
+      else if (req.method !== "GET" || durationMs > 1000) httpLog.info(`${req.method} ${pathname} → ${status} (${durationMs}ms)`);
+      else httpLog.debug(`${req.method} ${pathname} → ${status} (${durationMs}ms)`);
     })
     .catch((err) => {
-      log("error", `${req.method} ${pathname}: ${err.message}`);
-      send(res, err.status || 400, { error: err.message });
+      const durationMs = Date.now() - started;
+      const status = err.status || 400;
+      const lvl = status >= 500 ? "error" : "warn";
+      httpLog[lvl](`${req.method} ${pathname} → ${status} (${durationMs}ms): ${err.message}`, errorMeta(err));
+      send(res, status, { error: err.message });
     });
 }
 

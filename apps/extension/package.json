@@ -1,0 +1,15 @@
+{
+  "name": "channelcue-extension",
+  "private": true,
+  "type": "module",
+  "description": "Extension Chrome của ChannelCue (TypeScript). `npm run build` ghi dist/ (nạp được vào Chrome) và ../dashboard/assets/channelcue-extension.zip (đã commit nên bộ cài không cần build).",
+  "scripts": {
+    "build": "tsc --noEmit && node build.mts",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/chrome": "0.3.7",
+    "typescript": "~5.9.3",
+    "vite": "8.3.8"
+  }
+}

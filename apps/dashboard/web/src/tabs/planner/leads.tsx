@@ -49,12 +49,12 @@ export function HuntTab() {
       <Card className="grid gap-2">
         <h3 className="m-0 text-[15px] font-semibold">Quét bằng extension <span className="text-xs font-normal text-muted-foreground">— nhanh nhất, dùng tab đang đăng nhập</span></h3>
         <ol className="m-0 ml-5 list-decimal leading-relaxed text-muted-foreground">
-          <li>Cài extension: mở <code>chrome://extensions</code> → bật <i>Developer mode</i> → <i>Load unpacked</i> → chọn thư mục thư mục tiện ích Chrome đã giải nén (hoặc giải nén <code>dist/revidapi-social-extension.zip</code>).</li>
+          <li>Cài extension: mở <code>chrome://extensions</code> → bật <i>Developer mode</i> → <i>Load unpacked</i> → chọn thư mục chứa <code>manifest.json</code> của tiện ích ChannelCue đã giải nén.</li>
           <li>Mở nhóm Facebook cần săn khách, bấm icon extension → mục <b>Săn khách</b> → <b>Quét nhóm → đẩy lead</b>.</li>
           <li>Extension đọc feed bằng <b>GraphQL nội bộ của Facebook</b> (tự học <code>doc_id</code> từ chính request Facebook gửi, không hard-code) nên nhanh và sâu hơn đọc DOM; nếu chưa học được thì tự rơi về đọc DOM. Muốn extension học nhanh, cứ cuộn feed nhóm một lượt rồi quét.</li>
           <li>Lead tự chảy về bảng bên dưới. Extension có hạn mức an toàn/ngày: 1200 đọc bài · 600 đọc bình luận · 30 đẩy bài · 10 vào nhóm.</li>
         </ol>
-        <div><a className={buttonVariants({ size: "sm" })} href="/revidapi-social-extension.zip" download>⬇ Tải bản extension mới nhất (v1.4.0)</a></div>
+        <div><a className={buttonVariants({ size: "sm" })} href="/channelcue-extension.zip" download>Tải tiện ích ChannelCue</a></div>
       </Card>
       <Card className="grid gap-2">
         <h3 className="m-0 text-[15px] font-semibold">Lead ({leads.length}) <a href="/api/leads/export.csv" className="ml-2 text-sm text-primary">⬇ CSV</a></h3>

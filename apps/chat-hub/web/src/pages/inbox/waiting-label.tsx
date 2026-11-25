@@ -10,5 +10,5 @@ export function WaitingLabel({ conversation }: { conversation: Conversation }) {
   if (conversation.last_role !== "khach" || conversation.resolved) return null;
   const minutes = Math.floor((Date.now() - conversation.updated_at) / 60e3);
   if (minutes < WAITING_THRESHOLD_MINUTES) return null;
-  return <><span className="inline-block text-[11px] font-semibold text-destructive" title="Khách đang chờ trả lời">chờ {formatWaiting(minutes)}</span><br /></>;
+  return <span className="inline-block whitespace-nowrap text-[11px] font-semibold text-destructive" title="Khách đang chờ trả lời">⏱ chờ {formatWaiting(minutes)}</span>;
 }

@@ -15,7 +15,9 @@ export const CHANNELS: Record<string, ChannelInfo> = {
 // Older rows used these spellings.
 const CHANNEL_ALIASES: Record<string, string> = { zalooa: "zalo-oa", oa: "zalo-oa", facebook: "fb" };
 
-export const channelInfo = (key: string): ChannelInfo | undefined => CHANNELS[CHANNEL_ALIASES[key] ?? key];
+/** One id per platform: folds the old spellings into the keys of CHANNELS. */
+export const canonicalChannel = (key: string) => CHANNEL_ALIASES[key] ?? key;
+export const channelInfo = (key: string): ChannelInfo | undefined => CHANNELS[canonicalChannel(key)];
 export const channelName = (key: string) => channelInfo(key)?.name ?? key;
 
 /** The server reports channel health as text; this is the "connected" value. */

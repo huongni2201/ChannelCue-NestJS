@@ -23,6 +23,7 @@ export function AccountsTab() {
   const [platform, setPlatform] = useState("");
   const [risks, setRisks] = useState<Risk[]>([]);
   const [checking, setChecking] = useState<string | null>(null);
+  const [loggingIn, setLoggingIn] = useState<string | null>(null);
   const accounts = (state?.accounts ?? []).filter((a) => !platform || a.platform === platform);
   const count = state?.accounts.length ?? 0;
   useEffect(() => { api<{ warnings: Risk[] }>("GET", "/api/accounts/risk").then((r) => setRisks(r.warnings)).catch(() => setRisks([])); }, [count]);
@@ -34,6 +35,24 @@ export function AccountsTab() {
       toast(r.ok ? `Check OK: ${r.statusText}` : `Check thất bại: ${r.error || r.statusText}`);
     } catch (e) { toast((e as Error).message); }
     setChecking(null);
+    await reload();
+  };
+  // Mở cửa sổ Chrome riêng của kênh để tự đăng nhập; xong thì server cập nhật cookie, ở đây chỉ chờ kết quả.
+  const login = async (a: Account) => {
+    setLoggingIn(a.id);
+    try {
+      const r = await api<{ id: string; message?: string }>("POST", "/api/login-sessions", { accountId: a.id });
+      toast(r.message || "Đã mở cửa sổ đăng nhập");
+      const end = Date.now() + 11 * 60_000;
+      for (;;) {
+        await new Promise((ok) => setTimeout(ok, 2000));
+        const s = await api<{ status: string; message?: string }>("GET", `/api/login-sessions/${r.id}`);
+        if (s.status === "done") { toast(s.message || "Đăng nhập thành công"); break; }
+        if (["error", "timeout", "cancelled", "closed"].includes(s.status)) { toast(s.message || "Đăng nhập thất bại"); break; }
+        if (Date.now() > end) { toast("Hết thời gian chờ"); break; }
+      }
+    } catch (e) { toast((e as Error).message); }
+    setLoggingIn(null);
     await reload();
   };
   const remove = async (a: Account) => {
@@ -68,7 +87,7 @@ export function AccountsTab() {
                 <Td className="font-mono text-muted-foreground">{(a.cookieNames ?? []).length} keys</Td>
                 <Td className="font-mono text-muted-foreground">{a.proxy ? maskProxy(a.proxy) : "—"}</Td>
                 <Td className="font-mono text-muted-foreground">{a.lastUsedAt ? isoDateTime(a.lastUsedAt) : "—"}</Td>
-                <Td className="whitespace-nowrap"><Button size="sm" disabled={checking === a.id} onClick={() => check(a)}>{checking === a.id ? "…" : "Check"}</Button> <Button size="sm" onClick={() => accountDialog.set({ kind: "edit", id: a.id })}>Sửa</Button> <Button size="sm" className="text-destructive" onClick={() => remove(a)}>Xoá</Button></Td>
+                <Td className="whitespace-nowrap"><Button size="sm" variant="default" disabled={loggingIn === a.id} onClick={() => login(a)}>{loggingIn === a.id ? "Đang chờ…" : "Đăng nhập"}</Button> <Button size="sm" disabled={checking === a.id} onClick={() => check(a)}>{checking === a.id ? "…" : "Check"}</Button> <Button size="sm" onClick={() => accountDialog.set({ kind: "edit", id: a.id })}>Sửa</Button> <Button size="sm" className="text-destructive" onClick={() => remove(a)}>Xoá</Button></Td>
               </tr>
             ))}</tbody>
           </Table>

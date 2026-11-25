@@ -1,36 +1,25 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
-import { Textarea } from "@/components/ui/input";
 import { toast } from "@/components/ui/toast";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
-import { useArmed } from "@/components/action-button";
+import { Avatar, ThreadView } from "./inbox-thread";
+import { THREAD_FILTERS, clock, groupThreads, platformOf, preview, shortTime, threadMatches, type InboxData, type ThreadFilter } from "./inbox-model";
 
-const PLATFORM: Record<string, string> = { facebook: "Facebook", zalo: "Zalo" };
-const STATUS: Record<string, string> = { new: "Mới", read: "Đã xem", replied: "Đã trả lời", ignored: "Bỏ qua" };
-const FILTERS: [string, string][] = [["", "Tất cả"], ["new", "Mới"], ["replied", "Đã trả lời"], ["read", "Đã xem"]];
 const POLL_MS = 60_000;
-const time = (t?: string) => (t ? new Date(t).toLocaleString("vi-VN") : "—");
-
-interface InboxAccount { id: string; label: string; platform: string; live?: string; lastPollAt?: string; nextAt?: string; error?: string }
-interface InboxItem {
-  id: string; accountId: string; platform: string; kind: "comment" | "message"; status: string; author?: string; at?: string;
-  text: string; url?: string; suggestion?: string; reply?: { at: string; text: string };
-}
-interface InboxData { items: InboxItem[]; accounts: InboxAccount[] }
 
 export const InboxMessages = () => <InboxTab kind="message" />;
 export const InboxComments = () => <InboxTab kind="comment" />;
 
 function InboxTab({ kind }: { kind: "message" | "comment" }) {
-  const [filter, setFilter] = useState("");
   const [data, setData] = useState<InboxData | null>(null);
+  const [platform, setPlatform] = useState(""); // "" = every platform
+  const [account, setAccount] = useState("");   // "" = every account of the platform
+  const [filter, setFilter] = useState<ThreadFilter>("");
+  const [selected, setSelected] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
-    setData(await api<InboxData>("GET", "/api/inbox" + (filter ? `?status=${filter}` : "")));
-  }, [filter]);
+  const load = useCallback(async () => { setData(await api<InboxData>("GET", "/api/inbox")); }, []);
   const loadSafe = useCallback(() => load().catch((e) => toast(e.message)), [load]);
   useEffect(() => { void loadSafe(); const t = setInterval(() => load().catch(() => {}), POLL_MS); return () => clearInterval(t); }, [load, loadSafe]);
 
@@ -43,78 +32,102 @@ function InboxTab({ kind }: { kind: "message" | "comment" }) {
     } catch (e) { toast((e as Error).message); }
   };
 
-  const items = data?.items.filter((it) => (it.kind === "comment") === (kind === "comment")) ?? [];
+  const accounts = data?.accounts ?? [];
+  const threads = useMemo(() => groupThreads(data?.items.filter((it) => (it.kind === "comment") === (kind === "comment")) ?? []), [data, kind]);
+  const unreadBy = (pick: (t: (typeof threads)[number]) => boolean) => threads.filter(pick).reduce((sum, t) => sum + t.unread, 0);
+
+  const platforms = [...new Set([...accounts.map((a) => a.platform), ...threads.map((t) => t.platform)])];
+  const platformAccounts = accounts.filter((a) => !platform || a.platform === platform);
+  const visible = threads.filter((t) => (!platform || t.platform === platform) && (!account || t.accountId === account) && threadMatches(t, filter));
+  const labelOf = (id: string) => accounts.find((a) => a.id === id)?.label || id;
+  const open = threads.find((t) => t.key === selected) ?? null;
+  const broken = accounts.filter((a) => a.error);
+
+  const chip = (active: boolean) => cn("inline-flex min-h-8 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 py-1 text-[13px] transition-colors hover:bg-muted", active && "border-primary bg-primary-soft font-semibold text-accent");
+  const count = (n: number) => n > 0 && <b className="grid h-4 min-w-4 place-items-center rounded-full bg-destructive px-1 text-[10px] leading-none text-white">{n}</b>;
+
   return (
     <div>
-      <p className="mb-2 text-muted-foreground">
+      <p className="mb-3 text-muted-foreground">
         {kind === "comment" ? "Bình luận mới trên các bài app đã đăng." : "Tin nhắn Zalo/Messenger của khách."} Mỗi tài khoản được quét tối đa 10 phút/lần. Trả lời chỉ gửi khi bạn bấm, và tính vào giới hạn bình luận/ngày của Trợ lý AI.
       </p>
-      <div className="mb-3 grid gap-2">
-        {data?.accounts.map((a) => (
-          <Card key={a.id} className="flex items-center justify-between gap-3">
-            <div>
-              <strong>{a.label}</strong> <Badge>{PLATFORM[a.platform]}</Badge>{a.live && <> <Badge variant="info">{a.live}</Badge></>}
-              <div className="text-muted-foreground">Quét lần cuối: {time(a.lastPollAt)} · lần tới: {time(a.nextAt)}</div>
-              {a.error && <div className="text-destructive">{a.error}</div>}
+      {broken.map((a) => <div key={a.id} role="alert" className="mb-2 rounded-lg border border-destructive-border bg-destructive-soft px-3 py-2 text-destructive"><strong>{a.label}:</strong> {a.error}</div>)}
+
+      <div className="grid h-[calc(100dvh-250px)] min-h-[520px] overflow-hidden rounded-xl border bg-card shadow-sm lg:grid-cols-[360px_1fr]">
+        <aside className={cn("flex min-h-0 flex-col border-r", open && "max-lg:hidden")}>
+          <div className="flex flex-col gap-2 border-b p-3">
+            <div className="flex flex-wrap gap-1.5" role="group" aria-label="Lọc theo nền tảng">
+              <button aria-pressed={!platform} onClick={() => { setPlatform(""); setAccount(""); }} className={chip(!platform)}>Tất cả{count(unreadBy(() => true))}</button>
+              {platforms.map((id) => (
+                <button key={id} aria-pressed={platform === id} onClick={() => { setPlatform(id); setAccount(""); }} className={chip(platform === id)}>
+                  <i className="size-2 rounded-full" style={{ background: platformOf(id).color }} aria-hidden />{platformOf(id).name}{count(unreadBy((t) => t.platform === id))}
+                </button>
+              ))}
             </div>
-            <Button size="sm" onClick={() => refreshAccount(a.id)}>Làm mới</Button>
-          </Card>
-        ))}
-        {data?.accounts.length === 0 && <div className="text-muted-foreground">Chưa có tài khoản Facebook/Zalo.</div>}
-      </div>
-      <div className="mb-3 flex flex-wrap gap-1.5">
-        {FILTERS.map(([k, label]) => (
-          <button key={k} onClick={() => setFilter(k)} className={cn("rounded-full bg-muted px-3 py-1 text-[13px]", k === filter && "bg-primary-soft font-semibold text-accent")}>{label}</button>
-        ))}
-      </div>
-      <div className="grid gap-2.5">
-        {data && items.length === 0 && <div className="py-6 text-center text-muted-foreground">Chưa có tin nào.</div>}
-        {items.map((it) => <ItemCard key={it.id} item={it} accountLabel={data?.accounts.find((a) => a.id === it.accountId)?.label || it.accountId} onChange={loadSafe} />)}
+            {platformAccounts.length > 1 && (
+              <div className="flex flex-wrap gap-1.5" role="group" aria-label="Lọc theo tài khoản">
+                <button aria-pressed={!account} onClick={() => setAccount("")} className={chip(!account)}>Mọi tài khoản</button>
+                {platformAccounts.map((a) => (
+                  <button key={a.id} aria-pressed={account === a.id} onClick={() => setAccount(account === a.id ? "" : a.id)} title={a.label} className={chip(account === a.id)}>
+                    <i className="size-2 shrink-0 rounded-full" style={{ background: platformOf(a.platform).color }} aria-hidden /><span className="max-w-[150px] truncate">{a.label}</span>{count(unreadBy((t) => t.accountId === a.id))}
+                  </button>
+                ))}
+              </div>
+            )}
+            <div className="flex flex-wrap gap-1" role="group" aria-label="Lọc theo trạng thái">
+              {THREAD_FILTERS.map(([k, label]) => <button key={k} aria-pressed={filter === k} onClick={() => setFilter(k)} className={cn("rounded-md px-2 py-1 text-[13px] text-muted-foreground hover:bg-muted", filter === k && "bg-muted font-semibold text-foreground")}>{label}</button>)}
+            </div>
+          </div>
+
+          <ul className="m-0 flex-1 list-none overflow-auto p-0">
+            {visible.map((t) => (
+              <li key={t.key}>
+                <button onClick={() => setSelected(t.key)} aria-current={t.key === selected} className={cn("grid min-h-[68px] w-full grid-cols-[44px_1fr] items-center gap-3 border-b px-3 py-2.5 text-left transition-colors hover:bg-background", t.key === selected && "bg-primary-soft hover:bg-primary-soft")}>
+                  <Avatar name={t.author} platform={t.platform} />
+                  <div className="min-w-0">
+                    <div className="flex items-baseline gap-2">
+                      <span className={cn("min-w-0 flex-1 truncate", t.unread ? "font-bold" : "font-semibold")}>{t.author}</span>
+                      <span className={cn("shrink-0 text-[11px]", t.unread ? "font-semibold text-primary" : "text-muted-foreground")}>{shortTime(t.lastAt)}</span>
+                    </div>
+                    <div className="mt-0.5 flex items-center gap-2">
+                      <span className={cn("min-w-0 flex-1 truncate text-[13px]", t.unread ? "font-semibold" : "text-muted-foreground")}>{preview(t)}</span>
+                      {t.unread > 0 && <b className="grid h-[18px] min-w-[18px] shrink-0 place-items-center rounded-full bg-destructive px-1.5 text-[11px] leading-none text-white" aria-label={`${t.unread} tin mới`}>{t.unread}</b>}
+                    </div>
+                    {!account && <div className="mt-0.5 flex items-center gap-1 text-[11px] text-muted-foreground"><i className="size-1.5 shrink-0 rounded-full" style={{ background: platformOf(t.platform).color }} aria-hidden /><span className="truncate">{platformOf(t.platform).name} · {labelOf(t.accountId)}</span></div>}
+                  </div>
+                </button>
+              </li>
+            ))}
+            {data && !visible.length && <li className="p-6 text-center text-muted-foreground">{threads.length ? "Không có cuộc nào khớp bộ lọc." : "Chưa có tin nào."}</li>}
+            {!data && <li className="p-6 text-center text-muted-foreground">Đang tải…</li>}
+          </ul>
+
+          <details className="border-t text-[13px]">
+            <summary className="cursor-pointer px-3 py-2 text-muted-foreground hover:text-foreground">Tài khoản quét tin ({platformAccounts.length})</summary>
+            <div className="grid gap-2 px-3 pb-3">
+              {platformAccounts.map((a) => (
+                <div key={a.id} className="flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="truncate font-semibold" title={a.label}>{a.label} {a.live && <Badge variant="info">{a.live}</Badge>}</div>
+                    <div className="text-[12px] text-muted-foreground">Quét: {clock(a.lastPollAt)} · tới: {clock(a.nextAt)}</div>
+                  </div>
+                  <Button size="sm" onClick={() => refreshAccount(a.id)}>Làm mới</Button>
+                </div>
+              ))}
+              {!platformAccounts.length && <div className="text-muted-foreground">Chưa có tài khoản Facebook/Zalo.</div>}
+            </div>
+          </details>
+        </aside>
+
+        <section className={cn("flex min-h-0 flex-col", !open && "max-lg:hidden")}>
+          {open ? <ThreadView thread={open} accountLabel={labelOf(open.accountId)} onBack={() => setSelected(null)} onChange={loadSafe} /> : (
+            <div className="m-auto max-w-[340px] p-6 text-center text-muted-foreground">
+              <p className="m-0 text-[28px]" aria-hidden>💬</p>
+              <p>Chọn một cuộc chat bên trái để xem và trả lời. Dùng chip nền tảng để biết tin đến từ Facebook hay Zalo.</p>
+            </div>
+          )}
+        </section>
       </div>
     </div>
-  );
-}
-
-function ItemCard({ item: it, accountLabel, onChange }: { item: InboxItem; accountLabel: string; onChange: () => void }) {
-  const [draft, setDraft] = useState(it.suggestion ?? "");
-  const [armed, setArmed] = useArmed(); // sending needs a second click
-  const [busy, setBusy] = useState(false);
-
-  const run = async (fn: () => Promise<unknown>, reload = true) => {
-    setBusy(true);
-    try { await fn(); if (reload) onChange(); } catch (e) { toast((e as Error).message); } finally { setBusy(false); }
-  };
-  const suggest = () => run(async () => { setDraft((await api<InboxItem>("POST", `/api/inbox/${it.id}/suggest`)).suggestion || ""); }, false);
-  const send = () => {
-    if (!draft.trim()) return toast("Nội dung trả lời đang trống");
-    if (!armed) return setArmed(true);
-    return run(async () => { await api("POST", `/api/inbox/${it.id}/reply`, { text: draft.trim() }); toast("Đã gửi trả lời"); });
-  };
-  const mark = (status: string) => run(() => api("PATCH", `/api/inbox/${it.id}`, { status }));
-
-  return (
-    <Card className={cn("grid gap-2", it.status === "new" && "border-primary")}>
-      <div className="flex flex-wrap items-center gap-2">
-        <Badge>{PLATFORM[it.platform]} · {it.kind === "comment" ? "Bình luận" : "Tin nhắn"}</Badge>
-        <strong>{it.author || "Ẩn danh"}</strong>
-        <span className="text-muted-foreground">→ {accountLabel} · {time(it.at)}</span>
-        <Badge variant={it.status === "replied" ? "ok" : it.status === "new" ? "info" : "default"}>{STATUS[it.status] || it.status}</Badge>
-        {it.url && <a href={it.url} target="_blank" rel="noopener noreferrer" className="text-primary">Mở</a>}
-      </div>
-      <div className="whitespace-pre-wrap break-words">{it.text}</div>
-      {it.reply ? (
-        <div className="text-success">✓ Đã gửi lúc {time(it.reply.at)}: “{it.reply.text}”</div>
-      ) : (
-        <div className="grid gap-2">
-          <Textarea rows={2} className="min-h-0" value={draft} onChange={(e) => { setDraft(e.target.value); setArmed(false); }} placeholder="Viết câu trả lời…" />
-          <div className="flex flex-wrap gap-1.5">
-            <Button size="sm" disabled={busy} onClick={suggest}>✦ AI gợi ý</Button>
-            <Button size="sm" variant="default" disabled={busy} onClick={send}>{armed ? "Bấm lần nữa để gửi" : "Gửi trả lời"}</Button>
-            {it.status === "new" && <Button size="sm" variant="ghost" disabled={busy} onClick={() => mark("read")}>Đánh dấu đã xem</Button>}
-            <Button size="sm" variant="ghost" disabled={busy} onClick={() => mark("ignored")}>Bỏ qua</Button>
-          </div>
-        </div>
-      )}
-    </Card>
   );
 }

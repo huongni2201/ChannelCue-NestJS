@@ -85,19 +85,23 @@ export async function cancelLoginSession(sessionId) {
  * Start a login session. Returns immediately; the browser opens in the
  * background and the session object is updated as the user signs in.
  */
-export async function startLoginSession({ platform, label = "", proxy = "" }) {
+export async function startLoginSession({ platform, label = "", proxy = "", accountId = "" }: { platform?: string; label?: string; proxy?: string; accountId?: string }) {
+  // Đăng nhập lại cho kênh có sẵn: dùng đúng nền tảng/proxy/hồ sơ của kênh đó, xong thì cập nhật cookie thay vì tạo kênh mới.
+  const existing = accountId ? getAccount(accountId) : null;
+  if (accountId && !existing) throw new Error("không tìm thấy account");
+  if (existing) { platform = existing.platform; label = existing.label; proxy = proxy || existing.proxy || ""; }
   const packs = getPacks({ customOps: getDb().customOps });
   const pack = packs[platform];
   if (!pack) throw new Error(`platform không hỗ trợ: ${platform}`);
 
   const sessionId = id("login");
-  const profileId = `pf_${platform}_${Date.now().toString(36)}`;
+  const profileId = existing?.extra?.profileId || `pf_${platform}_${Date.now().toString(36)}`;
   if (!lockProfile(profileId)) throw new Error("profile đang được dùng, thử lại sau");
 
   const session = {
     id: sessionId,
     platform,
-    label: label || pack.label || platform,
+    label: label || pack.accountLabel || pack.label || platform,
     proxy,
     profileId,
     status: "opening",
@@ -107,7 +111,8 @@ export async function startLoginSession({ platform, label = "", proxy = "" }) {
     cancelled: false,
     context: null,
     browser: null,
-    accountId: null,
+    accountId: existing ? accountId : null,
+    reloginId: existing ? accountId : null,
   };
   SESSIONS.set(sessionId, session);
 
@@ -176,10 +181,14 @@ async function runLoginInner(session, pack) {
 
     const cookies = await context.cookies().catch(() => []);
     let jar = jarFrom(cookies, pack.cookieDomain);
-    session.cookiesFound = Object.keys(jar).length;
-    const missing = required.filter((c) => !jar[c]);
+    // Muse dùng Meta OIDC trên muse.ai + meta.ai; cookie phiên có thể nằm ở .meta.ai hoặc đổi tên so với abra_sess.
+    const authJar = platform === "muse" ? { ...jarFrom(cookies, ".meta.ai"), ...jar } : jar;
+    session.cookiesFound = Object.keys(authJar).length;
+    // Cookie phiên có thể bị tách thành name.0 / name.1 (ChatGPT) — coi tiền tố là có.
+    const missing = required.filter((c) => !authJar[c] && !Object.keys(authJar).some((k) => k.startsWith(`${c}.`)));
+    const museSignedIn = platform === "muse" && missing.length > 0 && Object.keys(authJar).length > 0 && await isMuseSignedInPage(context);
 
-    if (required.length === 0 || missing.length === 0) {
+    if (required.length === 0 || missing.length === 0 || museSignedIn) {
       // Core auth cookies are here. Give the page a moment to set the
       // auxiliary cookies too, so the saved jar matches a real browser.
       let prev = Object.keys(jar).length;
@@ -190,6 +199,9 @@ async function runLoginInner(session, pack) {
         jar = again;
         if (size <= prev) break; // stopped growing — it's settled
         prev = size;
+      }
+      if (platform === "muse" && Object.keys(jar).length === 0) {
+        jar = jarFrom(await context.cookies().catch(() => []), ".meta.ai");
       }
       const names = Object.keys(jar);
       session.cookiesFound = names.length;
@@ -214,15 +226,10 @@ async function runLoginInner(session, pack) {
       }
       const names2 = Object.keys(jar);
 
-      const account = createAccount({
-        platform,
-        label: session.label,
-        cookies: names2.map((k) => `${k}=${jar[k]}`).join("; "),
-        proxy,
-        userAgent,
-        note: "Đăng nhập trực tiếp bằng Chrome (profile bền)",
-        extra,
-      });
+      const cookies = names2.map((k) => `${k}=${jar[k]}`).join("; ");
+      const account = session.reloginId
+        ? updateAccount(session.reloginId, { cookies, proxy, userAgent, extra })
+        : createAccount({ platform, label: session.label, cookies, proxy, userAgent, note: "Đăng nhập trực tiếp bằng Chrome (profile bền)", extra });
 
       session.accountId = account.id;
       // Refresh the status badge in the background; a failure here must not
@@ -255,6 +262,29 @@ function jarFrom(cookies, cookieDomain) {
     jar[c.name] = c.value;
   }
   return jar;
+}
+
+/** Kiểm tra trang Muse đã vào giao diện chat thật (hết màn đăng nhập OIDC / native-auth-access-pane) hay chưa. */
+async function isMuseSignedInPage(context) {
+  for (const p of context.pages()) {
+    const url = p.url();
+    if (!/^https:\/\/(?:www\.)?(?:muse|meta)\.ai\//i.test(url)) continue;
+    if (/\/(login|accounts|oidc\/logged-out|auth_platform)/i.test(url)) continue;
+    const ready = await p.evaluate(() => {
+      const isVisible = (el: Element | null) => {
+        if (!el) return false;
+        const st = window.getComputedStyle(el);
+        if (st.display === "none" || st.visibility === "hidden" || st.opacity === "0") return false;
+        const r = el.getBoundingClientRect();
+        return r.width > 0 && r.height > 0;
+      };
+      if (isVisible(document.querySelector('[data-testid="native-auth-access-pane"]'))) return false;
+      const inputs = document.querySelectorAll("textarea, [contenteditable='true'][role='textbox'], [role='textbox'][contenteditable='true']");
+      return [...inputs].some((el) => isVisible(el));
+    }).catch(() => false);
+    if (ready) return true;
+  }
+  return false;
 }
 
 function parseProxy(p) {

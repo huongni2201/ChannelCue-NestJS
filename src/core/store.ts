@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { openStore, persist } from "./postgres.js";
 import { nowIso, id } from "./util.js";
+import { getLogLevel, setLogDir, setLogLevel, setLogSink, writeLog, type LogEntry, type LogLevel } from "./logger.js";
 
 export const ROOT = path.resolve(import.meta.dirname, "../../..");
 // Cho phép test chạy trên thư mục dữ liệu tạm (REVID_DATA_DIR) để không bao giờ
@@ -17,6 +18,7 @@ const EMPTY = () => ({
     runDelayMs: 1500,
     requestTimeoutMs: 30000,
     maxLogs: 500,
+    logLevel: "info",
     bind: "127.0.0.1",
     port: 8788,
   },
@@ -31,9 +33,16 @@ let writeTimer = null;
 
 export async function initializeStore() {
   fs.mkdirSync(DATA_DIR, { recursive: true, mode: 0o700 });
+  if (!process.env.LOG_DIR) setLogDir(path.join(DATA_DIR, "logs"));
   const initial = EMPTY();
   const stored = await openStore(initial);
   db = { ...initial, ...stored, settings: { ...initial.settings, ...stored.settings } };
+  if (!process.env.LOG_LEVEL && !process.env.DEBUG && db.settings?.logLevel) {
+    setLogLevel(db.settings.logLevel);
+  } else if (db.settings) {
+    db.settings.logLevel = getLogLevel();
+  }
+  setLogSink(appendDbLog);
   healOrphans();
 }
 
@@ -118,27 +127,19 @@ export function getDb() {
 /* ------------------------------- logging -------------------------------- */
 
 const LOG_SLACK = 100;
-const SECRET_KEY = /cookie|token|secret|password|passwd|api_?key|apikey|authorization|^xs$|^c_user$|^fr$|^datr$/i;
-function redact(v, depth = 0) {
-  if (depth > 4 || v == null || typeof v !== "object") return v;
-  if (Array.isArray(v)) return v.slice(0, 50).map((x) => redact(x, depth + 1));
-  const out = {};
-  for (const [k, x] of Object.entries(v)) out[k] = SECRET_KEY.test(k) ? "[ẩn]" : redact(x, depth + 1);
-  return out;
-}
 
-export function log(level, message, meta = null) {
-  const d = loadDb();
-  const entry = { id: id("log"), at: nowIso(), level, message: String(message), meta: meta ? redact(meta) : undefined };
-  d.logs.push(entry);
+function appendDbLog(entry: LogEntry) {
+  if (!db) return;
+  (db.logs ||= []).push(entry);
   // Mảng lưu theo vị trí: cắt đầu mảng làm lệch MỌI dòng phía sau → ghi lại cả maxLogs dòng. Cắt theo lô
   // (dư tối đa LOG_SLACK dòng) để chi phí đó chỉ xảy ra mỗi LOG_SLACK lần log, không phải mỗi lần.
-  if (d.logs.length > d.settings.maxLogs + LOG_SLACK) d.logs.splice(0, d.logs.length - d.settings.maxLogs);
+  const maxLogs = db.settings?.maxLogs || 500;
+  if (db.logs.length > maxLogs + LOG_SLACK) db.logs.splice(0, db.logs.length - maxLogs);
   saveDb("logs");
-  const tag = `[${level}]`;
-  if (level === "error") console.error(tag, message, meta || "");
-  else console.log(tag, message);
-  return entry;
+}
+
+export function log(level: LogLevel | string, message: string, meta: unknown = null, scope?: string) {
+  return writeLog(level as LogLevel, message, meta, scope);
 }
 
 export function tailLogs(limit = 100) {

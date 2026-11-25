@@ -3,6 +3,7 @@ import path from "node:path";
 import os from "node:os";
 import { chromium } from "playwright-core";
 import { DATA_DIR, getDb, saveDb } from "../core/store.js";
+import { getPacks } from "../platforms/ops.js";
 import {
   browserExecutable,
   realUserAgent,
@@ -44,8 +45,9 @@ export const jitter = (min, max) => sleep(min + Math.random() * (max - min));
  *
  * `actAs` = Page id to act as (sets i_user). `headless` defaults to true for
  * background jobs; the profile is still reused, only the window is invisible.
+ * `locale` = ngôn ngữ trình duyệt (mặc định vi-VN).
  */
-export async function openSession(account, { actAs = "", headless = true } = {}) {
+export async function openSession(account, { actAs = "", headless = true, locale = "vi-VN" } = {}) {
   if (!browserExecutable()) throw new Error("không tìm thấy Chrome/Chromium trên máy");
 
   const profileId = account?.extra?.profileId;
@@ -57,7 +59,7 @@ export async function openSession(account, { actAs = "", headless = true } = {})
         headless,
         executablePath: browserExecutable(),
         args: [...STEALTH_ARGS, "--start-maximized"],
-        locale: "vi-VN",
+        locale,
         timezoneId: "Asia/Saigon",
         userAgent: headless ? account.userAgent || realUserAgent() : undefined,
         viewport: null,
@@ -74,13 +76,13 @@ export async function openSession(account, { actAs = "", headless = true } = {})
     // The profile is the source of truth: Facebook rotates cookies there, so
     // pull the live jar back into the database instead of overwriting the
     // profile with a possibly stale copy.
-    const live = await liveJar(context, COOKIE_DOMAINS[account.platform]);
+    const live = await liveJar(context, cookieDomain(account.platform));
     if (Object.keys(live).length) syncAccountCookies(account, live);
 
     const jar = { ...(account.cookies || {}) };
     if (actAs) jar.i_user = actAs;
     else delete jar.i_user;
-    if (!Object.keys(live).length) await seedCookies(context, jar, COOKIE_DOMAINS[account.platform]).catch(() => {});
+    if (!Object.keys(live).length) await seedCookies(context, jar, cookieDomain(account.platform)).catch(() => {});
     else if (account.platform === "facebook") {
       await context.clearCookies({ name: "i_user" }).catch(() => {});
       if (actAs) await seedCookies(context, { i_user: actAs }, COOKIE_DOMAINS.facebook).catch(() => {});
@@ -98,7 +100,7 @@ export async function openSession(account, { actAs = "", headless = true } = {})
   });
   const context = await browser.newContext({
     userAgent: account.userAgent || (headless ? realUserAgent() : undefined),
-    locale: "vi-VN",
+    locale,
     timezoneId: "Asia/Saigon",
     viewport: { width: 1280, height: 900 },
     proxy: parseProxy(account.proxy),
@@ -107,10 +109,30 @@ export async function openSession(account, { actAs = "", headless = true } = {})
   const jar = { ...(account.cookies || {}) };
   if (actAs) jar.i_user = actAs;
   else delete jar.i_user; // act as the person, not whatever Page was last selected
-  await seedCookies(context, jar, COOKIE_DOMAINS[account.platform]);
+  await seedCookies(context, jar, cookieDomain(account.platform)).catch(async (err) => { await browser.close().catch(() => {}); throw err; });
   const page = await context.newPage();
   page.setDefaultTimeout(22000);
   return wrapSession({ context, page, browser, owned: false });
+}
+
+/**
+ * Kiểm tra phiên Facebook bằng chính trình duyệt Playwright (nạp cookie → mở /me), thay cho request thô từ Node
+ * vốn hay bị Facebook chuyển hướng/chặn rồi báo "hết phiên" oan. Trả cookie sống trong trình duyệt để lưu lại.
+ */
+export async function checkFacebookSession(account, { headless = true } = {}) {
+  const s = await openSession(account, { headless });
+  try {
+    await s.page.goto("https://www.facebook.com/me", { waitUntil: "domcontentloaded", timeout: 30000 });
+    await s.page.waitForLoadState("networkidle", { timeout: 8000 }).catch(() => {});
+    const url = s.page.url();
+    const cookies = await liveJar(s.context, COOKIE_DOMAINS.facebook);
+    const loginForm = await s.page.locator('input[name="pass"], form[action*="/login"]').first().isVisible().catch(() => false);
+    if (/\/checkpoint/.test(url)) return { ok: false, verdict: "expired", url, cookies, error: "Tài khoản bị checkpoint (Facebook yêu cầu xác minh)" };
+    if (/\/(login|recover)/.test(url) || loginForm || !cookies.c_user) return { ok: false, verdict: "expired", url, cookies, error: `Hết phiên: trình duyệt bị đưa về trang đăng nhập (${url})` };
+    return { ok: true, verdict: "ok", url, cookies };
+  } finally {
+    await s.close();
+  }
 }
 
 /** Read the platform's cookies out of an open context. */
@@ -147,16 +169,20 @@ function syncAccountCookies(account, jar) {
 
 const COOKIE_DOMAINS = { facebook: ".facebook.com", tiktok: ".tiktok.com", zalo: ".zalo.me" };
 
+/** Miền cookie của nền tảng: bảng cố định, không có thì lấy từ pack (ChatGPT/Gemini/Muse…). */
+const cookieDomain = (platform) => COOKIE_DOMAINS[platform] || getPacks({ customOps: getDb().customOps })[platform]?.cookieDomain || ".facebook.com";
+
 /** Load a cookie jar into a context, scoped to the account's platform domain. */
 async function seedCookies(context, jar, domain = ".facebook.com") {
   const cookies = [];
   for (const [name, value] of Object.entries(jar)) {
     if (value === undefined || value === null) continue;
+    // __Host-* bị Chromium từ chối nếu có Domain: đặt theo url (ChatGPT/Gemini có loại cookie này).
+    const where = name.startsWith("__Host-") ? { url: `https://${domain.replace(/^\./, "")}/` } : { domain, path: "/" };
     cookies.push({
       name,
       value: String(value),
-      domain,
-      path: "/",
+      ...where,
       secure: true,
       httpOnly: ["xs", "fr", "datr", "sb", "presence"].includes(name),
       sameSite: "None",
@@ -182,6 +208,22 @@ function wrapSession({ context, page, browser, profileId, owned }) {
       await page.screenshot({ path: file }).catch(() => {});
       return file;
     },
+  };
+}
+
+/**
+ * Phiên cho bước viết lại bằng web chat AI: một trình duyệt, nhiều tab dùng chung context
+ * (một profile chỉ mở được một phiên, nên không mở thêm phiên cho mỗi tab).
+ */
+export async function openAiSession(account, { headless = true } = {}) {
+  const s = await openSession(account, { headless });
+  return {
+    async newPage() {
+      const page = await s.context.newPage();
+      page.setDefaultTimeout(30000);
+      return page;
+    },
+    close: () => s.close(),
   };
 }
 

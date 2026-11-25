@@ -2,21 +2,96 @@ import { All, Controller, Get, Post } from '@nestjs/common';
 import fs from 'node:fs';
 import path from 'node:path';
 import { randomBytes } from 'node:crypto';
-import { api } from './http.mjs';
-import { findVideos, report, PLATFORMS } from './trend-research.mjs';
+import { getWebChatStatus, getWebMediaStatus, getWebVideoStatus, makeWebChatMedia, researchMarket } from './trend-research.mjs';
 import { Dung, type DungContext } from './app.mjs';
-import { APP_DIR, OUTPUT_DIR, PRODUCTS_DIR, UPLOAD_EXTENSIONS, jobs, queue, processes, runNext, readSchedule, writeSchedule, machineKey,
-  formatDate, runSchedule, CHO_LICH, checkSchedule, publicSchedule, respond, sendUiFile, state } from './service.mjs';
+import {
+  APP_DIR, OUTPUT_DIR, PRODUCTS_DIR, jobs, queue, processes, runNext,
+  checkSearchQuery, respond, sendUiFile, state, capabilities, callAiJson, sliceGrid,
+} from './service.mjs';
 
-/** Each method keeps the route body of the old single request handler; Nest picks the method by path. */
+function productStoryboardSpec(duration: number): {
+  gridSize: 3 | 4;
+  sheetCount: 1 | 2;
+  scenesPerSheet: 9 | 16;
+  expectedScenes: 9 | 16 | 32;
+  gridLabel: '3×3' | '4×4';
+  gridCode: '3x3' | '4x4';
+} {
+  const gridSize: 3 | 4 = duration <= 15 ? 3 : 4;
+  const sheetCount: 1 | 2 = duration === 60 ? 2 : 1;
+  const scenesPerSheet = (gridSize * gridSize) as 9 | 16;
+  const expectedScenes = (sheetCount * scenesPerSheet) as 9 | 16 | 32;
+  return {
+    gridSize,
+    sheetCount,
+    scenesPerSheet,
+    expectedScenes,
+    gridLabel: gridSize === 3 ? '3×3' : '4×4',
+    gridCode: gridSize === 3 ? '3x3' : '4x4',
+  };
+}
+
+function resolveGridSize(t: Record<string, any>, scenesLen = 0): 3 | 4 {
+  const explicit = Number(t.gridSize);
+  if (explicit === 3 || explicit === 4) return explicit;
+  const dur = Number(t.targetDuration);
+  if (dur === 10 || dur === 15) return 3;
+  if (dur === 30 || dur === 60) return 4;
+  if (scenesLen > 0 && scenesLen <= 9) return 3;
+  return 4;
+}
+
+const TAB_REDIRECTS: Record<string, string> = {
+  '/research': '/?tab=research',
+  '/nghien-cuu': '/?tab=research',
+  '/create': '/?tab=create',
+  '/tao-video': '/?tab=create',
+  '/edit': '/?tab=edit',
+  '/chinh-sua': '/?tab=edit',
+};
+
+const ASSET_CONTENT_TYPES: Record<string, string> = {
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.png': 'image/png',
+  '.webp': 'image/webp',
+  '.mp4': 'video/mp4',
+  '.mov': 'video/quicktime',
+  '.m4v': 'video/mp4',
+  '.webm': 'video/webm',
+};
+
+async function readJsonBody(req: any, limit = 65536) {
+  let body = '';
+  for await (const c of req) {
+    body += c;
+    if (body.length > limit) throw Object.assign(new Error('Yêu cầu quá lớn'), { status: 413 });
+  }
+  try { return JSON.parse(body || '{}'); }
+  catch { throw Object.assign(new Error('JSON hỏng'), { status: 400 }); }
+}
+
+/** Video Studio HTTP controller — thuần cục bộ + Browser AI (không dùng RevidAPI). */
 @Controller()
 export class VideoController {
-  // The page and its two assets are built from ui/ (npm run build:web).
   @Get(["/", "index.html"])
   @Dung()
   async root(ctx: DungContext) {
-    return await sendUiFile(ctx.res, path.join(APP_DIR, "web", "studio.html"), { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Frame-Options": "SAMEORIGIN", "Referrer-Policy": "no-referrer",
-      "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data: blob:; media-src 'self' https: blob:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'" });
+    return await sendUiFile(ctx.res, path.join(APP_DIR, "web", "studio.html"), {
+      "Content-Type": "text/html; charset=utf-8",
+      "Cache-Control": "no-store",
+      "X-Frame-Options": "SAMEORIGIN",
+      "Referrer-Policy": "no-referrer",
+      "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' https: data: blob:; media-src 'self' https: blob:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'",
+    });
+  }
+
+  @Get(["research", "create", "edit", "nghien-cuu", "tao-video", "chinh-sua"])
+  @Dung()
+  tabRedirect(ctx: DungContext) {
+    const target = TAB_REDIRECTS[ctx.u.pathname] || '/?tab=research';
+    ctx.res.writeHead(302, { Location: target, 'Cache-Control': 'no-store' });
+    ctx.res.end();
   }
 
   @Get(["studio.js", "studio.css"])
@@ -29,64 +104,19 @@ export class VideoController {
     });
   }
 
-  @Get("voices")
-  @Dung()
-  async voices(ctx: DungContext) {
-    const { req, res, cors, fromOwnPage, u } = ctx;
-    if (req.method === 'GET' && u.pathname === '/voices') {
-      try { state.voiceCache ||= await api.get('https://revidapi.com/v1/voice-library', { timeout: 20000 }).then((r) => (r.data.voices || []).map((v) => ({ id: v.id, ten: v.name, gioi: v.gender, vung: v.region }))); return respond(res, 200, state.voiceCache, cors); }
-      catch { state.voiceCache = null; return respond(res, 502, { loi: 'Không lấy được danh sách giọng' }, cors); }
-    }
-    return respond(res, 404, { loi: 'Không có' }, cors);
-  }
-
-  @Post("preview")
-  @Dung()
-  async downloadSource(ctx: DungContext) {
-    const { req, res, cors, fromOwnPage, u } = ctx;
-    if (req.method === 'POST' && u.pathname === '/preview') {
-      const apiKey = String(req.headers['x-api-key'] || ''); if (!apiKey) return respond(res, 401, { loi: 'Thiếu khoá: chạy lại lệnh cài' }, cors);
-      let body = ''; for await (const c of req) { body += c; if (body.length > 4096) return respond(res, 413, { loi: 'Yêu cầu quá lớn' }, cors); }
-      let link = ''; try { link = String(JSON.parse(body || '{}').url || ''); } catch { /* báo lỗi bên dưới */ }
-      if (!/^https?:\/\//.test(link)) return respond(res, 400, { loi: 'Link không hợp lệ' }, cors);
-      try {
-        const callApi = async (route, t) => { const r = await api.post('https://revidapi.com' + route, t, { headers: { 'x-api-key': apiKey }, timeout: 120000 }); const j = r.data && typeof r.data === 'object' ? r.data : {}; if (r.status >= 400) throw new Error(j?.error?.message || j?.detail || `lỗi ${r.status}`); return j; };
-        let v = '';
-        if (/douyin\.com|iesdouyin/.test(link)) v = (await callApi('/v1/douyin/download', { url: link })).video_url;
-        else if (/tiktok\.com/.test(link)) {
-          v = await callApi('/v1/tiktok/download', { url: link }).then((j) => j.video_url).catch(async (e) => {
-            const id = /\/video\/(\d+)/.exec(link)?.[1]; if (!id) throw e;
-            const d = (await callApi('/v1/tiktok/video', { aweme_id: id }))?.data?.aweme_detail?.video || {};
-            return [d.play_addr_h264, d.play_addr, d.download_addr].map((x) => x?.url_list?.[0]).find(Boolean) || Promise.reject(e);
-          });
-        } else v = (await callApi('/v1/download', { url: link })).video_url;
-        const r = await api.get(v, { responseType: 'arraybuffer', ...(/douyinvod|douyincdn/.test(v) ? { headers: { Referer: 'https://www.douyin.com/', 'User-Agent': 'Mozilla/5.0 Chrome/124' } } : {}) });
-        if (r.status >= 400) throw new Error(`tải video lỗi ${r.status}`);
-        const name = randomBytes(8).toString('hex') + '.mp4', dir = path.join(APP_DIR, 'preview');
-        fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, name), Buffer.from(r.data));
-        return respond(res, 200, { ten: name }, cors);
-      } catch (e) { return respond(res, 502, { loi: `Không tải được video: ${String(e.message).slice(0, 160)}` }, cors); }
-    }
-    return respond(res, 404, { loi: 'Không có' }, cors);
-  }
-
-  @Get("preview/:name")
-  @Dung()
-  previewVideo(ctx: DungContext) {
-    const { req, res, cors, fromOwnPage, u } = ctx;
-    if (req.method === 'GET' && /^\/preview\/[0-9a-f]{16}\.mp4$/.test(u.pathname)) {
-      const f = path.join(APP_DIR, 'preview', path.basename(u.pathname));
-      if (!fs.existsSync(f)) return respond(res, 404, { loi: 'Không còn video' }, cors);
-      res.writeHead(200, { 'Content-Type': 'video/mp4', 'Content-Length': fs.statSync(f).size, ...cors }); return fs.createReadStream(f).pipe(res);
-    }
-    return respond(res, 404, { loi: 'Không có' }, cors);
-  }
-
   @All("machine")
   @Dung()
   machine(ctx: DungContext) {
-    const { req, res, cors, fromOwnPage, u } = ctx;
-    if (u.pathname === '/machine') return respond(res, 200, { coKhoa: !!(fromOwnPage && machineKey()), thuMuc: OUTPUT_DIR }, cors);
+    const { res, cors, u } = ctx;
+    if (u.pathname === '/machine') {
+      return respond(res, 200, {
+        aiTrinhDuyet: getWebChatStatus(),
+        aiAnhTrinhDuyet: getWebMediaStatus(),
+        aiVideoTrinhDuyet: getWebVideoStatus(),
+        thuMuc: OUTPUT_DIR,
+        khaNang: capabilities(),
+      }, cors);
+    }
     return respond(res, 404, { loi: 'Không có' }, cors);
   }
 
@@ -95,19 +125,20 @@ export class VideoController {
   async search(ctx: DungContext) {
     const { req, res, cors, fromOwnPage, u } = ctx;
     if (req.method === 'POST' && u.pathname === '/search') {
-      const apiKey = String(req.headers['x-api-key'] || ''); if (!apiKey) return respond(res, 401, { loi: 'Thiếu khoá: chạy lại lệnh cài' }, cors);
+      if (!fromOwnPage) return respond(res, 403, { loi: 'Mở Video Studio trên máy để dùng AI trình duyệt đã cấu hình' }, cors);
+      const webChat = getWebChatStatus();
+      if (!webChat.ready) return respond(res, 400, { loi: webChat.problem || 'Chưa cấu hình AI trình duyệt ở Cài đặt' }, cors);
       let body = ''; for await (const c of req) { body += c; if (body.length > 32768) return respond(res, 413, { loi: 'Yêu cầu quá lớn' }, cors); }
       let t; try { t = JSON.parse(body || '{}'); } catch { return respond(res, 400, { loi: 'JSON hỏng' }, cors); }
       if (typeof t.tuKhoa !== 'string' || !t.tuKhoa.trim() || t.tuKhoa.length > 200) return respond(res, 400, { loi: 'Nhập từ khoá' }, cors);
       const q = { tuKhoa: t.tuKhoa.trim(), huong: t.huong, khung: t.khung, doDai: t.doDai, khuVuc: t.khuVuc, doiThu: t.doiThu, thuongHieu: t.thuongHieu, taiLieu: t.taiLieu, nen: t.nen };
-      const error = checkSchedule(q); if (error) return respond(res, 400, { loi: error }, cors);
+      const error = checkSearchQuery(q); if (error) return respond(res, 400, { loi: error }, cors);
       try {
-        const { tong, ds, noi, truyVan: query, loi: loiNen } = await findVideos(q, apiKey);
-        // Báo cáo đánh số [n] theo đúng thứ tự ds trả về trang.
-        const analysis = t.baoCao && ds.length ? await report(q, apiKey, ds.slice(0, 30)).catch((e) => ({ chu: '', loi: e.message })) : null;
-        return respond(res, 200, { tong, ds: ds.slice(0, 30), noi, truyVan: query, loiNen, baoCao: analysis }, cors);
+        const { tong, ds, noi, truyVan: query, loi: loiNen, baoCao, nhaCungCap } = await researchMarket(q);
+        return respond(res, 200, { tong, ds: ds.slice(0, 30), noi, truyVan: query, loiNen, baoCao, nhaCungCap }, cors);
+      } catch (e) {
+        return respond(res, 502, { loi: e instanceof Error ? e.message : 'Nghiên cứu lỗi' }, cors);
       }
-      catch (e) { return respond(res, 502, { loi: e instanceof Error ? e.message.replace(/sk_[A-Za-z0-9]+/g, 'sk_***') : 'Tìm lỗi' }, cors); }
     }
     return respond(res, 404, { loi: 'Không có' }, cors);
   }
@@ -115,10 +146,19 @@ export class VideoController {
   @Get("results")
   @Dung()
   results(ctx: DungContext) {
-    const { req, res, cors, fromOwnPage, u } = ctx;
+    const { req, res, cors, u } = ctx;
     if (req.method === 'GET' && u.pathname === '/results') {
       const videoFiles = fs.readdirSync(OUTPUT_DIR).filter((f) => /^[0-9a-f]{32}\.mp4$/.test(f)).map((f) => ({ tep: `/files/${f}`, luc: fs.statSync(path.join(OUTPUT_DIR, f)).mtimeMs })).sort((a, b) => b.luc - a.luc).slice(0, 30);
-      return respond(res, 200, { ds: videoFiles, viec: [...jobs].filter(([, v]) => v.trangThai !== 'xong').map(([id, v]) => ({ id, trangThai: v.trangThai, cuoi: v.nhatKy.at(-1) || '' })) }, cors);
+      const viec = [...jobs].reverse().slice(0, 20).map(([id, v]) => ({
+        id,
+        trangThai: v.trangThai,
+        cheDo: v.cheDo || '',
+        cuoi: v.nhatKy.at(-1) || '',
+        loi: v.loi || '',
+        tep: v.tep || '',
+        moTa: v.moTa || '',
+      }));
+      return respond(res, 200, { ds: videoFiles, viec }, cors);
     }
     return respond(res, 404, { loi: 'Không có' }, cors);
   }
@@ -126,90 +166,25 @@ export class VideoController {
   @All("health")
   @Dung()
   health(ctx: DungContext) {
-    const { req, res, cors, fromOwnPage, u } = ctx;
+    const { res, cors, u } = ctx;
     if (u.pathname === '/health') return respond(res, 200, { ok: true, dangChay: state.isRunning, hang: queue.length }, cors);
-    return respond(res, 404, { loi: 'Không có' }, cors);
-  }
-
-  @Post("products/:code/:file")
-  @Dung()
-  async uploadProductFile(ctx: DungContext) {
-    const { req, res, cors, fromOwnPage, u } = ctx;
-    const productMatch = /^\/products\/([0-9a-f]{32})\/([^/]{1,120})$/.exec(u.pathname);
-    if (req.method === 'POST' && productMatch) {
-      if (!req.headers['x-api-key']) return respond(res, 401, { loi: 'Thiếu khoá' }, cors);
-      const name = decodeURIComponent(productMatch[2]).replace(/[^\p{L}\p{N}._ -]/gu, '_');
-      if (name.startsWith('.') || !UPLOAD_EXTENSIONS.test(name)) return respond(res, 400, { loi: `Không nhận loại tệp ${name}` }, cors);
-      const dir = path.join(PRODUCTS_DIR, productMatch[1]); fs.mkdirSync(dir, { recursive: true });
-      if (fs.readdirSync(dir).length >= 60) return respond(res, 413, { loi: 'Tối đa 60 tệp mỗi sản phẩm' }, cors);
-      const tmpFile = path.join(dir, `.${randomBytes(6).toString('hex')}`); const w = fs.createWriteStream(tmpFile); let n = 0;
-      for await (const c of req) { n += c.length; if (n > 300 * 1024 * 1024) { w.destroy(); fs.rmSync(tmpFile, { force: true }); return respond(res, 413, { loi: 'Tệp quá 300MB' }, cors); } w.write(c); }
-      await new Promise((x) => w.end(x)); fs.renameSync(tmpFile, path.join(dir, name));
-      return respond(res, 200, { ok: true, ten: name }, cors);
-    }
-    return respond(res, 404, { loi: 'Không có' }, cors);
-  }
-
-  @Post("build")
-  @Dung()
-  async build(ctx: DungContext) {
-    const { req, res, cors, fromOwnPage, u } = ctx;
-    if (req.method === 'POST' && u.pathname === '/build') {
-      let body = ''; for await (const c of req) { body += c; if (body.length > 65536) return respond(res, 413, { loi: 'Yêu cầu quá lớn' }, cors); }
-      let t; try { t = JSON.parse(body || '{}'); } catch { return respond(res, 400, { loi: 'JSON hỏng' }, cors); }
-      const apiKey = String(req.headers['x-api-key'] || '');
-      if (!apiKey || !t.url || !['dich', 'viet-lai', 'tao-moi', 'tu-dong'].includes(t.cheDo)) return respond(res, 400, { loi: 'Thiếu khoá, link hoặc chế độ' }, cors);
-      // Link phải là http(s): chuỗi bắt đầu bằng "--" sẽ bị đọc thành tham số của make-video.mjs.
-      if (!/^https?:\/\/[^\s]+$/i.test(String(t.url))) return respond(res, 400, { loi: 'Link không hợp lệ' }, cors);
-      if (t.kieu != null && !['lam-lai','noi-dau','huong-dan','so-sanh','truoc-sau','review','hoi-dap','khuyen-mai','cau-chuyen','meme'].includes(t.kieu)) return respond(res, 400, { loi: 'Kiểu video không hợp lệ' }, cors);
-      if (t.canhDoiSong != null && !['pexels','anh-ai','video-ai'].includes(t.canhDoiSong)) return respond(res, 400, { loi: 'Nguồn cảnh không hợp lệ' }, cors);
-      if (t.gocNoiDung != null && (typeof t.gocNoiDung !== 'string' || t.gocNoiDung.startsWith('-') || t.gocNoiDung.length > 2000)) return respond(res, 400, { loi: 'Góc nội dung không hợp lệ' }, cors);
-      if (t.vungMo != null) { try { const k = JSON.parse(String(t.vungMo)); if (!Array.isArray(k) || k.length > 8 || !k.every((o) => ['x', 'y', 'w', 'h'].every((c) => typeof o[c] === 'number' && o[c] >= 0 && o[c] <= 1))) throw 0; } catch { return respond(res, 400, { loi: 'Khung che không hợp lệ' }, cors); } }
-      if (t.tepGoc != null) { if (!/^[0-9a-f]{16}\.mp4$/.test(String(t.tepGoc))) return respond(res, 400, { loi: 'Tệp gốc không hợp lệ' }, cors); t.tepGoc = path.join(APP_DIR, 'preview', String(t.tepGoc)); }
-      if (t.lt != null) { try { const o = JSON.parse(String(t.lt)); const SO = { tocDo: [0.7, 1.5], amLuongGiongGoc: [0, 1], amLuongNhac: [0, 1], viTriPhuDe: [5, 95], coChu: [10, 60], phong: [1, 2], tocDoVideo: [0.8, 1.3] }; const g: Record<string, string | number | boolean> = {}; for (const [k, [a, b]] of Object.entries(SO)) if (o[k] != null) { const v = Number(o[k]); if (!(v >= a && v <= b)) throw 0; g[k] = v; } for (const k of ['chenPhuDe', 'latNgang', 'xoaMetadata']) if (o[k] != null) g[k] = !!o[k]; if (o.kieuPhuDe) { if (!/^[a-z_]{1,30}$/.test(o.kieuPhuDe)) throw 0; g.kieuPhuDe = o.kieuPhuDe; } if (o.ngonNgu) { if (!/^[a-z]{2}$/.test(o.ngonNgu)) throw 0; g.ngonNgu = o.ngonNgu; } t.lt = JSON.stringify(g); } catch { return respond(res, 400, { loi: 'Tuỳ chỉnh lồng tiếng không hợp lệ' }, cors); } }
-      if (t.cheSub != null && !['0', '1'].includes(String(t.cheSub))) return respond(res, 400, { loi: 'Che sub không hợp lệ' }, cors);
-      for (const k of ['giong', 'giong2']) if (t[k] != null && t[k] !== '' && !/^\d{1,6}$/.test(String(t[k]))) return respond(res, 400, { loi: 'Giọng không hợp lệ' }, cors);
-      for (const k of ['nganh', 'noiDau', 'giong', 'thuMuc', 'xungHo', 'vanPhong']) if (t[k] != null && (typeof t[k] !== 'string' || t[k].startsWith('-') || t[k].length > 500)) return respond(res, 400, { loi: `Giá trị ${k} không hợp lệ` }, cors);
-      if (t.sanPham != null) { if (!/^[0-9a-f]{32}$/.test(String(t.sanPham)) || !fs.existsSync(path.join(PRODUCTS_DIR, t.sanPham))) return respond(res, 400, { loi: 'Chưa tải thư mục sản phẩm' }, cors); t.thuMuc = path.join(PRODUCTS_DIR, t.sanPham); }
-      if (t.thuMuc && !(path.isAbsolute(t.thuMuc) && fs.existsSync(t.thuMuc) && fs.statSync(t.thuMuc).isDirectory())) return respond(res, 400, { loi: `Không thấy thư mục ${t.thuMuc}` }, cors);
-      const id = randomBytes(16).toString('hex');   // tệp tải được bằng <video> từ trang bất kỳ, nên tên phải không đoán được
-      jobs.set(id, { trangThai: 'cho', nhatKy: [], cheDo: t.cheDo });
-      queue.push({ id, thamSo: t, khoa: apiKey }); runNext();
-      return respond(res, 200, { id, truoc: queue.length - 1 }, cors);
-    }
-    return respond(res, 404, { loi: 'Không có' }, cors);
-  }
-
-  @All(["schedule", "schedule/run-now"])
-  @Dung()
-  async schedule(ctx: DungContext) {
-    const { req, res, cors, fromOwnPage, u } = ctx;
-    if (u.pathname === '/schedule' || u.pathname === '/schedule/run-now') {
-      if (!req.headers['x-api-key']) return respond(res, 401, { loi: 'Thiếu khoá' }, cors);
-      if (req.method === 'GET') return respond(res, 200, publicSchedule(readSchedule()) || {}, cors);
-      if (req.method !== 'POST') return respond(res, 405, { loi: 'Sai phương thức' }, cors);
-      let body = ''; for await (const c of req) { body += c; if (body.length > 65536) return respond(res, 413, { loi: 'Yêu cầu quá lớn' }, cors); }
-      let t; try { t = JSON.parse(body || '{}'); } catch { return respond(res, 400, { loi: 'JSON hỏng' }, cors); }
-      const error = checkSchedule(t); if (error) return respond(res, 400, { loi: error }, cors);
-      const l = { ...(readSchedule() || { daChay: [] }) };
-      for (const k of CHO_LICH) if (t[k] !== undefined) l[k] = t[k];
-      l.khoa = String(req.headers['x-api-key']);
-      writeSchedule(l);
-      if (u.pathname === '/schedule/run-now') { if (!l.tuKhoa) return respond(res, 400, { loi: 'Thiếu từ khoá' }, cors); if (state.isScheduleRunning) return respond(res, 409, { loi: 'Lịch đang chạy' }, cors); void runSchedule(l, null); }
-      return respond(res, 200, publicSchedule(readSchedule()), cors);
-    }
     return respond(res, 404, { loi: 'Không có' }, cors);
   }
 
   @Post("jobs/:id/stop")
   @Dung()
   stopJob(ctx: DungContext) {
-    const { req, res, cors, fromOwnPage, u } = ctx;
+    const { req, res, cors, u } = ctx;
     const stopMatch = req.method === 'POST' && /^\/jobs\/([0-9a-f]{32})\/stop$/.exec(u.pathname);
     if (stopMatch) {
       const v = jobs.get(stopMatch[1]); if (!v) return respond(res, 404, { loi: 'Không có việc này' }, cors);
       const i = queue.findIndex((h) => h.id === stopMatch[1]); if (i >= 0) queue.splice(i, 1);
-      if (v.trangThai === 'cho' || v.trangThai === 'dang-chay') { v.trangThai = 'da-dung'; v.loi = 'Đã dừng'; const tt = processes.get(stopMatch[1]); if (tt) try { process.kill(-tt.pid, 'SIGTERM'); } catch { tt.kill('SIGTERM'); } }
+      if (v.trangThai === 'cho' || v.trangThai === 'dang-chay') {
+        v.trangThai = 'da-dung';
+        v.loi = 'Đã dừng';
+        const tt = processes.get(stopMatch[1]);
+        if (tt) try { process.kill(-tt.pid, 'SIGTERM'); } catch { tt.kill('SIGTERM'); }
+      }
       return respond(res, 200, v, cors);
     }
     return respond(res, 404, { loi: 'Không có' }, cors);
@@ -218,7 +193,7 @@ export class VideoController {
   @All("jobs/:id")
   @Dung()
   job(ctx: DungContext) {
-    const { req, res, cors, fromOwnPage, u } = ctx;
+    const { res, cors, u } = ctx;
     const m = /^\/jobs\/([0-9a-f]{32})$/.exec(u.pathname);
     if (m) return jobs.has(m[1]) ? respond(res, 200, jobs.get(m[1]), cors) : respond(res, 404, { loi: 'Không có việc này' }, cors);
     return respond(res, 404, { loi: 'Không có' }, cors);
@@ -227,7 +202,7 @@ export class VideoController {
   @All("files/:name")
   @Dung()
   videoFile(ctx: DungContext) {
-    const { req, res, cors, fromOwnPage, u } = ctx;
+    const { req, res, cors, u } = ctx;
     const f = /^\/files\/([0-9a-f]{32}\.mp4)$/.exec(u.pathname);
     if (f && fs.existsSync(path.join(OUTPUT_DIR, f[1]))) {
       const p = path.join(OUTPUT_DIR, f[1]); const n = fs.statSync(p).size;
@@ -236,6 +211,582 @@ export class VideoController {
       res.writeHead(200, { ...cors, 'Content-Type': 'video/mp4', 'Content-Length': n, 'Accept-Ranges': 'bytes' }); return fs.createReadStream(p).pipe(res);
     }
     return respond(res, 404, { loi: 'Không có' }, cors);
+  }
+
+  @Post("create/assets/:projectId/:file")
+  @Dung()
+  async uploadCreateAsset(ctx: DungContext) {
+    const { req, res, cors, fromOwnPage, u } = ctx;
+    const match = /^\/create\/assets\/([0-9a-f]{32})\/([^/]{1,120})$/.exec(u.pathname);
+    if (!match) return respond(res, 404, { loi: 'Không có' }, cors);
+    if (!fromOwnPage) return respond(res, 403, { loi: 'Chỉ cho phép tải tư liệu từ giao diện Video Studio trên máy' }, cors);
+    const projectId = match[1];
+    const cleanName = decodeURIComponent(match[2]).replace(/[^\p{L}\p{N}._ -]/gu, '_');
+    const ext = path.extname(cleanName).toLowerCase();
+    if (cleanName.startsWith('.') || !Object.hasOwn(ASSET_CONTENT_TYPES, ext)) {
+      return respond(res, 400, { loi: 'Chỉ nhận ảnh (JPG, PNG, WEBP) hoặc video (MP4, MOV, WEBM)' }, cors);
+    }
+    const dir = path.join(PRODUCTS_DIR, projectId);
+    fs.mkdirSync(dir, { recursive: true });
+    if (fs.readdirSync(dir).length >= 240) return respond(res, 413, { loi: 'Tối đa 240 tư liệu mỗi bản nháp' }, cors);
+    const storedName = `${randomBytes(6).toString('hex')}-${cleanName}`;
+    const tmpFile = path.join(dir, `.${randomBytes(6).toString('hex')}`);
+    const w = fs.createWriteStream(tmpFile);
+    let n = 0;
+    for await (const c of req) {
+      n += c.length;
+      if (n > 150 * 1024 * 1024) {
+        w.destroy(); fs.rmSync(tmpFile, { force: true });
+        return respond(res, 413, { loi: 'Tệp quá 150MB' }, cors);
+      }
+      w.write(c);
+    }
+    await new Promise((done) => w.end(done));
+    fs.renameSync(tmpFile, path.join(dir, storedName));
+    const kind = /^\.(mp4|mov|m4v|webm)$/i.test(ext) ? 'video' : 'image';
+    return respond(res, 200, {
+      ok: true,
+      ten: cleanName,
+      fileName: storedName,
+      kind,
+      url: `/create/assets/${projectId}/${encodeURIComponent(storedName)}`,
+    }, cors);
+  }
+
+  @Get("create/assets/:projectId/:file")
+  @Dung()
+  getCreateAsset(ctx: DungContext) {
+    const { req, res, cors, u } = ctx;
+    const match = /^\/create\/assets\/([0-9a-f]{32})\/([^/]{1,180})$/.exec(u.pathname);
+    if (!match) return respond(res, 404, { loi: 'Không có' }, cors);
+    const fileName = path.basename(decodeURIComponent(match[2]));
+    const full = path.join(PRODUCTS_DIR, match[1], fileName);
+    if (!fs.existsSync(full) || !fs.statSync(full).isFile()) return respond(res, 404, { loi: 'Không thấy tư liệu' }, cors);
+    const contentType = ASSET_CONTENT_TYPES[path.extname(fileName).toLowerCase()] || 'application/octet-stream';
+    const size = fs.statSync(full).size;
+    const range = /bytes=(\d+)-(\d*)/.exec(req.headers.range || '');
+    if (range) {
+      const a = +range[1], b = Math.min(range[2] ? +range[2] : size - 1, size - 1);
+      if (a > b) { res.writeHead(416, { ...cors, 'Content-Range': `bytes */${size}` }); return res.end(); }
+      res.writeHead(206, { ...cors, 'Content-Type': contentType, 'Accept-Ranges': 'bytes', 'Content-Range': `bytes ${a}-${b}/${size}`, 'Content-Length': b - a + 1 });
+      return fs.createReadStream(full, { start: a, end: b }).pipe(res);
+    }
+    res.writeHead(200, { ...cors, 'Content-Type': contentType, 'Content-Length': size, 'Accept-Ranges': 'bytes', 'Cache-Control': 'no-store' });
+    return fs.createReadStream(full).pipe(res);
+  }
+
+  @Post("create/script")
+  @Dung()
+  async createScript(ctx: DungContext) {
+    const { req, res, cors, fromOwnPage } = ctx;
+    if (!fromOwnPage) return respond(res, 403, { loi: 'Mở Video Studio trên máy để tạo kịch bản' }, cors);
+    try {
+      const t = await readJsonBody(req, 65536);
+      const createType = ['product', 'long', 'standard'].includes(String(t.createType)) ? String(t.createType) : 'standard';
+      const topic = String(t.topic || '').trim();
+      if (!topic && !String(t.existingScript || '').trim()) {
+        return respond(res, 400, { loi: 'Nhập chủ đề hoặc kịch bản có sẵn trước' }, cors);
+      }
+      const projectId = /^[0-9a-f]{32}$/.test(String(t.projectId || '')) ? String(t.projectId) : '';
+      const dir = projectId ? path.join(PRODUCTS_DIR, projectId) : '';
+      const refImages = (Array.isArray(t.referenceFileNames) ? t.referenceFileNames : [])
+        .filter((f: unknown) => typeof f === 'string' && f)
+        .map((f: string) => (dir ? path.join(dir, path.basename(f)) : ''))
+        .filter((p: string) => p && fs.existsSync(p) && /\.(jpe?g|png|webp)$/i.test(p));
+
+      if (createType === 'product' && !refImages.length) {
+        return respond(res, 400, { loi: 'Video tạo sản phẩm bắt buộc phải có ít nhất 1 ảnh mẫu sản phẩm' }, cors);
+      }
+
+      const productDurations = [10, 15, 30, 60];
+      const duration = createType === 'product'
+        ? (productDurations.includes(Number(t.targetDuration)) ? Number(t.targetDuration) : 30)
+        : createType === 'long'
+          ? Math.min(600, Math.max(30, Number(t.targetDuration) || 90))
+          : Math.min(180, Math.max(10, Number(t.targetDuration) || 35));
+      const lang = String(t.language || 'vi');
+      const systemPrompt = createType === 'product'
+        ? 'Bạn là biên kịch video quảng cáo sản phẩm chuyên nghiệp cho doanh nghiệp Việt Nam. '
+          + 'Quan sát kỹ ảnh mẫu sản phẩm được gửi kèm để mô tả đúng đặc điểm sản phẩm (không bịa sai màu sắc/kiểu dáng). '
+          + 'Trả về DUY NHẤT JSON dạng {"hook":"1 câu mở thu hút","body":"nội dung chính ngắn gọn đúng nhịp thời lượng, mỗi ý xuống dòng","cta":"1 câu kêu gọi hành động rõ ràng"}. '
+          + 'Viết tự nhiên để đọc thành tiếng, không chèn ký hiệu markdown hay emoji dư thừa.'
+        : createType === 'long'
+          ? 'Bạn là biên kịch video dài (storytelling / giải thích / bán hàng chuyên sâu) cho doanh nghiệp Việt Nam. '
+            + 'Trả về DUY NHẤT JSON dạng {"hook":"đoạn mở đầu hấp dẫn 5-10 giây đầu","body":"nội dung triển khai theo từng phân đoạn rõ ràng, mỗi phân đoạn 1-2 câu xuống dòng để dễ chia thành các scene 5-10 giây","cta":"lời kết và kêu gọi hành động rõ ràng"}. '
+            + 'Viết tự nhiên để đọc thành tiếng, không chèn ký hiệu markdown hay emoji dư thừa.'
+          : 'Bạn là biên kịch video ngắn cho doanh nghiệp Việt Nam. Trả về DUY NHẤT JSON dạng '
+            + '{"hook":"1-2 câu mở thu hút trong 3 giây đầu","body":"nội dung chính ngắn gọn, mỗi ý xuống dòng","cta":"1 câu kêu gọi hành động rõ ràng"}. '
+            + 'Viết tự nhiên để đọc thành tiếng, không chèn ký hiệu markdown hay emoji dư thừa.';
+      const sb = createType === 'product' ? productStoryboardSpec(duration) : null;
+      const userPrompt = [
+        `Chủ đề / sản phẩm: ${topic || '(theo kịch bản gốc)'}`,
+        sb
+          ? `Loại video: Video sản phẩm từ ảnh mẫu · Thời lượng chính xác: ${duration} giây (${sb.sheetCount === 2 ? `2 storyboard ${sb.gridLabel} = ${sb.expectedScenes} cảnh` : `1 storyboard ${sb.gridLabel} = ${sb.expectedScenes} cảnh`}). Độ dài lời thoại phải vừa khít ${duration} giây.`
+          : createType === 'long'
+            ? `Loại video: Video dài · Tổng thời lượng mục tiêu: ~${duration} giây · Mỗi scene kéo dài ${Math.max(5, Math.min(10, Number(t.sceneDuration) || 6))} giây.`
+            : '',
+        t.targetAudience ? `Khách hàng mục tiêu: ${String(t.targetAudience).slice(0, 600)}` : '',
+        t.painPoints ? `Vấn đề khách hay nhắc: ${String(t.painPoints).slice(0, 1000)}` : '',
+        t.contentAngle ? `Góc nội dung gợi ý: ${String(t.contentAngle).slice(0, 1200)}` : '',
+        t.existingScript ? `Kịch bản có sẵn cần biên tập lại:\n${String(t.existingScript).slice(0, 6000)}` : '',
+        `Định dạng: ${t.format || '9:16'} · Thời lượng mục tiêu: khoảng ${duration} giây · Ngôn ngữ: ${lang === 'en' ? 'Tiếng Anh' : 'Tiếng Việt'}`,
+      ].filter(Boolean).join('\n');
+      const parsed = await callAiJson(systemPrompt, userPrompt, refImages);
+      return respond(res, 200, {
+        hook: String(parsed.hook || '').trim(),
+        body: String(parsed.body || '').trim(),
+        cta: String(parsed.cta || '').trim(),
+      }, cors);
+    } catch (e: any) {
+      return respond(res, e?.status || 502, { loi: e instanceof Error ? e.message : 'Không tạo được kịch bản' }, cors);
+    }
+  }
+
+  @Post("create/storyboard")
+  @Dung()
+  async createStoryboard(ctx: DungContext) {
+    const { req, res, cors, fromOwnPage } = ctx;
+    if (!fromOwnPage) return respond(res, 403, { loi: 'Mở Video Studio trên máy để tạo storyboard' }, cors);
+    try {
+      const t = await readJsonBody(req, 131072);
+      const createType = ['product', 'long', 'standard'].includes(String(t.createType)) ? String(t.createType) : 'standard';
+      const hook = String(t.hook || '').trim();
+      const body = String(t.body || '').trim();
+      const cta = String(t.cta || '').trim();
+      const topic = String(t.topic || '').trim();
+      const targetAudience = String(t.targetAudience || '').trim();
+      const painPoints = String(t.painPoints || '').trim();
+      const contentAngle = String(t.contentAngle || '').trim();
+      if (!hook && !body && !cta && !topic && !painPoints && !contentAngle) {
+        return respond(res, 400, { loi: 'Nhập kịch bản hoặc chủ đề trước khi tạo storyboard' }, cors);
+      }
+
+      const projectId = /^[0-9a-f]{32}$/.test(String(t.projectId || '')) ? String(t.projectId) : '';
+      const dir = projectId ? path.join(PRODUCTS_DIR, projectId) : '';
+      const refImages = (Array.isArray(t.referenceFileNames) ? t.referenceFileNames : [])
+        .filter((f: unknown) => typeof f === 'string' && f)
+        .map((f: string) => (dir ? path.join(dir, path.basename(f)) : ''))
+        .filter((p: string) => p && fs.existsSync(p) && /\.(jpe?g|png|webp)$/i.test(p));
+      const assets = Array.isArray(t.assets) ? t.assets.slice(0, 30) : [];
+
+      if (createType === 'product') {
+        const hasAssetImage = refImages.length > 0 || assets.some((a: any) => a?.kind === 'image');
+        if (!hasAssetImage) {
+          return respond(res, 400, { loi: 'Video tạo sản phẩm bắt buộc phải có ít nhất 1 ảnh mẫu sản phẩm' }, cors);
+        }
+        const productDurations = [10, 15, 30, 60];
+        const duration = productDurations.includes(Number(t.targetDuration)) ? Number(t.targetDuration) : 30;
+        const sb = productStoryboardSpec(duration);
+        const { gridSize, sheetCount, scenesPerSheet, expectedScenes, gridCode } = sb;
+        const perScene = Number((duration / expectedScenes).toFixed(2));
+        const systemPrompt = `Bạn là đạo diễn storyboard video sản phẩm theo lưới ảnh ${gridCode}. `
+          + `Hãy tạo ĐÚNG ${expectedScenes} cảnh liên tiếp (${sheetCount === 2 ? `2 bảng storyboard ${gridCode}: Bảng 1 gồm cảnh 1-${scenesPerSheet}, Bảng 2 gồm cảnh ${scenesPerSheet + 1}-${expectedScenes}` : `1 bảng storyboard ${gridCode} gồm cảnh 1-${scenesPerSheet}`}) cho video thời lượng ${duration} giây. `
+          + `Mọi cảnh phải bám sát ngoại hình sản phẩm trong ảnh mẫu, đa dạng góc quay (cận chất liệu, góc nghiêng, bối cảnh sử dụng, bàn tay tương tác, chi tiết nổi bật, gói hàng/CTA). `
+          + `Trả về DUY NHẤT JSON {"scenes":[{"duration":${perScene},"narration":"lời thoại ngắn vừa nhịp (có thể rỗng ở các cảnh chuyển nhanh nếu video 10-15s)","visualPrompt":"mô tả cực kỳ cụ thể bằng tiếng Anh hoặc Việt cho 1 ô trong lưới storyboard ${gridCode}, giữ đúng sản phẩm mẫu","motionPrompt":"prompt VIDEO cho cảnh này bằng tiếng Anh: chuyển động máy quay + hành động của sản phẩm/bàn tay trong ${perScene} giây, 1-2 câu, nối mạch với cảnh trước/sau"}]}. `
+          + `Phải trả ĐÚNG ${expectedScenes} phần tử trong mảng scenes.`;
+        const userPrompt = [
+          `Sản phẩm: ${topic.slice(0, 200)}`,
+          `Định dạng: ${t.format || '9:16'} · Thời lượng mục tiêu: ${duration} giây · Số bảng ${gridCode}: ${sheetCount} · Tổng số cảnh bắt buộc: ${expectedScenes} (~${perScene}s/cảnh)`,
+          targetAudience ? `Khách hàng mục tiêu:\n${targetAudience.slice(0, 600)}` : '',
+          painPoints ? `Vấn đề / nỗi đau khách hàng:\n${painPoints.slice(0, 1000)}` : '',
+          contentAngle ? `Góc nội dung / gợi ý dựng video:\n${contentAngle.slice(0, 1200)}` : '',
+          hook ? `Câu mở (Hook):\n${hook}` : '',
+          body ? `Nội dung chính:\n${body}` : '',
+          cta ? `Lời kêu gọi hành động (CTA):\n${cta}` : '',
+          assets.length ? `Ảnh mẫu sản phẩm: ${assets.map((a: any) => a.name).join(', ')}` : '',
+        ].filter(Boolean).join('\n\n');
+        const parsed = await callAiJson(systemPrompt, userPrompt, refImages);
+        const rawScenes = Array.isArray(parsed.scenes) ? parsed.scenes : [];
+        const scenes = Array.from({ length: expectedScenes }, (_, idx) => {
+          const s = rawScenes[idx] || {};
+          const fallbackPrompt = `${topic || 'Product'} shot ${idx + 1}/${expectedScenes}, consistent with reference product photo, studio lighting`;
+          return {
+            id: randomBytes(6).toString('hex'),
+            duration: perScene,
+            narration: String(s?.narration || '').trim().slice(0, 300),
+            visualPrompt: String(s?.visualPrompt || fallbackPrompt).trim().slice(0, 450),
+            motionPrompt: String(s?.motionPrompt || 'Smooth cinematic camera movement around the product, natural subtle motion').trim().slice(0, 350),
+            suggestedAsset: '',
+            sheetIndex: Math.floor(idx / scenesPerSheet),
+            tileIndex: idx % scenesPerSheet,
+            order: idx,
+          };
+        });
+        return respond(res, 200, { scenes, sheetCount, gridSize, scenesPerSheet, expectedScenes, targetDuration: duration }, cors);
+      }
+
+      if (createType === 'long') {
+        const duration = Math.min(600, Math.max(30, Number(t.targetDuration) || 90));
+        const sceneDuration = Math.max(5, Math.min(10, Math.round(Number(t.sceneDuration) || 6)));
+        const targetCount = Math.max(3, Math.min(60, Number(t.sceneCount) || Math.round(duration / sceneDuration)));
+        const systemPrompt = 'Bạn là đạo diễn sản xuất video dài bằng AI theo quy trình từng phân cảnh (scene). '
+          + 'Mỗi scene sẽ được tạo 1 ảnh keyframe từ ảnh tham chiếu + mô tả phân cảnh, sau đó biến ảnh đó thành 1 video ngắn 5 đến 10 giây rồi ghép lại. '
+          + `Hãy chia kịch bản thành khoảng ${targetCount} scene mạch lạc (mỗi scene dài từ 5 đến 10 giây, tổng xấp xỉ ${duration} giây). `
+          + 'Trả về DUY NHẤT JSON {"scenes":[{"duration":6,"narration":"lời thoại vừa đọc trong 5-10 giây","visualPrompt":"mô tả chi tiết khung hình tĩnh keyframe đầu cảnh, nhất quán nhân vật/sản phẩm/bối cảnh với ảnh tham chiếu","motionPrompt":"mô tả chuyển động camera và hành động trong 5-10 giây","suggestedAssets":["tên tệp ảnh tham chiếu phù hợp"]}]}.';
+        const userPrompt = [
+          `Chủ đề video dài: ${topic.slice(0, 200)}`,
+          `Định dạng: ${t.format || '16:9'} · Tổng thời lượng: ~${duration} giây · Thời lượng mỗi scene: 5–10 giây (mục tiêu ${sceneDuration}s/scene, khoảng ${targetCount} scene)`,
+          targetAudience ? `Khách hàng mục tiêu:\n${targetAudience.slice(0, 600)}` : '',
+          painPoints ? `Vấn đề / nỗi đau khách hàng:\n${painPoints.slice(0, 1000)}` : '',
+          contentAngle ? `Góc nội dung / gợi ý dựng video:\n${contentAngle.slice(0, 1200)}` : '',
+          hook ? `Mở đầu:\n${hook}` : '',
+          body ? `Nội dung chính:\n${body}` : '',
+          cta ? `Kết thúc / CTA:\n${cta}` : '',
+          assets.length ? `Danh sách ảnh tham chiếu đã tải lên: ${assets.map((a: any) => `${a.name} (${a.kind})`).join(', ')}` : 'Chưa có ảnh tham chiếu tải lên.',
+        ].filter(Boolean).join('\n\n');
+        const parsed = await callAiJson(systemPrompt, userPrompt, refImages);
+        const rawScenes = Array.isArray(parsed.scenes) ? parsed.scenes : [];
+        const scenes = rawScenes.slice(0, 60).map((s: any, idx: number) => ({
+          id: randomBytes(6).toString('hex'),
+          duration: Math.max(5, Math.min(10, Math.round(Number(s?.duration) || sceneDuration))),
+          narration: String(s?.narration || '').trim().slice(0, 500),
+          visualPrompt: String(s?.visualPrompt || '').trim().slice(0, 500),
+          motionPrompt: String(s?.motionPrompt || 'Smooth cinematic camera motion, natural subtle movement').trim().slice(0, 350),
+          suggestedAssets: Array.isArray(s?.suggestedAssets) ? s.suggestedAssets.map(String).slice(0, 6) : [],
+          suggestedAsset: String(s?.suggestedAsset || s?.suggestedAssets?.[0] || '').trim(),
+          order: idx,
+        })).filter((s: any) => s.narration || s.visualPrompt);
+        return respond(res, 200, { scenes, targetDuration: duration, sceneDuration }, cors);
+      }
+
+      const duration = Math.min(180, Math.max(15, Number(t.targetDuration) || 35));
+      const systemPrompt = 'Bạn chia kịch bản thành storyboard theo từng cảnh cho video bán hàng. '
+        + 'Trả về DUY NHẤT JSON {"scenes":[{"duration":4,"narration":"lời thoại đọc","visualPrompt":"mô tả hình ảnh/cảnh quay cụ thể","suggestedAsset":"tên tệp tư liệu khớp hoặc chuỗi rỗng"}]}. '
+        + 'Tạo 4-9 cảnh sao cho tổng duration xấp xỉ thời lượng mục tiêu.';
+      const userPrompt = [
+        `Chủ đề: ${topic.slice(0, 200)}`,
+        `Định dạng: ${t.format || '9:16'} · Thời lượng mục tiêu: ${duration} giây`,
+        targetAudience ? `Khách hàng mục tiêu:\n${targetAudience.slice(0, 600)}` : '',
+        painPoints ? `Vấn đề / nỗi đau khách hàng:\n${painPoints.slice(0, 1000)}` : '',
+        contentAngle ? `Góc nội dung / gợi ý dựng video:\n${contentAngle.slice(0, 1200)}` : '',
+        hook ? `Câu mở (Hook):\n${hook}` : '',
+        body ? `Nội dung chính:\n${body}` : '',
+        cta ? `Lời kêu gọi hành động (CTA):\n${cta}` : '',
+        assets.length ? `Tư liệu doanh nghiệp đã tải lên: ${assets.map((a: any) => `${a.name} (${a.kind})`).join(', ')}` : 'Chưa có tư liệu tải lên.',
+      ].filter(Boolean).join('\n\n');
+      const parsed = await callAiJson(systemPrompt, userPrompt);
+      const rawScenes = Array.isArray(parsed.scenes) ? parsed.scenes : [];
+      const scenes = rawScenes.slice(0, 20).map((s: any, idx: number) => ({
+        id: randomBytes(6).toString('hex'),
+        duration: Math.max(2, Math.min(20, Math.round(Number(s?.duration) || 4))),
+        narration: String(s?.narration || '').trim(),
+        visualPrompt: String(s?.visualPrompt || '').trim().slice(0, 400),
+        suggestedAsset: String(s?.suggestedAsset || '').trim(),
+        order: idx,
+      })).filter((s: any) => s.narration || s.visualPrompt);
+      return respond(res, 200, { scenes }, cors);
+    } catch (e: any) {
+      return respond(res, e?.status || 502, { loi: e instanceof Error ? e.message : 'Không tạo được storyboard' }, cors);
+    }
+  }
+
+  @Post("create/storyboard-sheet")
+  @Dung()
+  async createStoryboardSheet(ctx: DungContext) {
+    const { req, res, cors, fromOwnPage } = ctx;
+    if (!fromOwnPage) return respond(res, 403, { loi: 'Mở Video Studio trên máy để tạo ảnh storyboard' }, cors);
+    try {
+      const t = await readJsonBody(req, 131072);
+      const projectId = String(t.projectId || '');
+      const sheetIndex = Math.max(0, Math.min(1, Number(t.sheetIndex) || 0));
+      const format = ['9:16', '1:1', '16:9'].includes(String(t.format)) ? String(t.format) : '9:16';
+      const topic = String(t.topic || '').trim().slice(0, 200);
+      if (!/^[0-9a-f]{32}$/.test(projectId)) return respond(res, 400, { loi: 'Mã bản nháp không hợp lệ' }, cors);
+
+      const rawScenesInput = Array.isArray(t.scenes) ? t.scenes : [];
+      const gridSize = resolveGridSize(t, rawScenesInput.length);
+      const panelCount = gridSize * gridSize;
+      const gridLabel = gridSize === 3 ? '3×3' : '4×4';
+      const gridCode = gridSize === 3 ? '3x3' : '4x4';
+
+      const webMedia = getWebMediaStatus();
+      if (!webMedia.ready) {
+        return respond(res, 400, { loi: webMedia.problem || `Chưa cấu hình Browser AI web ở Cài đặt để tạo ảnh storyboard ${gridLabel}` }, cors);
+      }
+
+      const dir = path.join(PRODUCTS_DIR, projectId);
+      fs.mkdirSync(dir, { recursive: true });
+      const refPaths = (Array.isArray(t.referenceFileNames) ? t.referenceFileNames : [])
+        .filter((f: unknown) => typeof f === 'string' && f)
+        .map((f: string) => path.join(dir, path.basename(f)))
+        .filter((p: string) => fs.existsSync(p) && /\.(jpe?g|png|webp)$/i.test(p));
+      if (!refPaths.length) {
+        return respond(res, 400, { loi: `Cần ít nhất 1 ảnh mẫu sản phẩm để tạo storyboard ${gridLabel}` }, cors);
+      }
+
+      const rawScenes = rawScenesInput.slice(0, panelCount);
+      if (!rawScenes.length) return respond(res, 400, { loi: 'Chưa có danh sách cảnh cho bảng storyboard này' }, cors);
+
+      const panelLines = Array.from({ length: panelCount }, (_, i) => {
+        const row = Math.floor(i / gridSize) + 1;
+        const col = (i % gridSize) + 1;
+        const sc = rawScenes[i];
+        const desc = String(sc?.visualPrompt || sc?.narration || `${topic || 'Product'} showcase angle ${i + 1}`).trim().slice(0, 180);
+        return `Row ${row} Col ${col}: ${desc}`;
+      }).join('\n');
+
+      const prompt = [
+        `Hãy tạo MỘT ảnh lưới storyboard ${gridCode} (${gridSize} cột × ${gridSize} hàng = ${panelCount} khung hình đều nhau, tỉ lệ khung hình ${format}) cho video quảng cáo sản phẩm${topic ? ` "${topic}"` : ''}. Chỉ tạo ảnh, không cần giải thích.`,
+        `CRITICAL LAYOUT RULES: Strictly ${gridSize} columns by ${gridSize} rows, identical cell dimensions, edge-to-edge full-bleed panels, NO thick borders, NO margins, NO panel numbers, NO captions, NO text, NO watermarks.`,
+        'PRODUCT CONSISTENCY: Keep the exact same product design, colors, shape, and proportions from the attached reference product photo(s) across every panel. Photorealistic commercial studio & lifestyle photography.',
+        `Storyboard Sheet #${sheetIndex + 1} (${panelCount} sequential shots):`,
+        panelLines,
+      ].join('\n');
+
+      const generated = await makeWebChatMedia('image', prompt, { files: refPaths.slice(0, 3) });
+      const ext = /jpe?g/i.test(generated.type) ? 'jpg' : /webp/i.test(generated.type) ? 'webp' : 'png';
+
+      const token = randomBytes(5).toString('hex');
+      const sheetFileName = `sb-sheet-${sheetIndex}-${token}.${ext}`;
+      const sheetFullPath = path.join(dir, sheetFileName);
+      fs.writeFileSync(sheetFullPath, generated.buf);
+
+      const tiles = sliceGrid(sheetFullPath, dir, `sb-s${sheetIndex}-${token}`, gridSize, true).map((tile) => ({
+        ...tile,
+        url: `/create/assets/${projectId}/${encodeURIComponent(tile.fileName)}`,
+      }));
+
+      return respond(res, 200, {
+        ok: true,
+        sheetIndex,
+        gridSize,
+        sheetFileName,
+        sheetUrl: `/create/assets/${projectId}/${encodeURIComponent(sheetFileName)}`,
+        tiles,
+        provider: generated.provider,
+      }, cors);
+    } catch (e: any) {
+      return respond(res, e?.status || 502, { loi: e instanceof Error ? e.message : 'Tạo ảnh storyboard lỗi' }, cors);
+    }
+  }
+
+  // Video sản phẩm: đưa prompt video của cả bảng (kèm ảnh storyboard 3×3 / 4×4) cho AI video đã chọn ở Cài đặt, AI tự dựng clip.
+  @Post("create/storyboard-video")
+  @Dung()
+  async createStoryboardVideo(ctx: DungContext) {
+    const { req, res, cors, fromOwnPage } = ctx;
+    if (!fromOwnPage) return respond(res, 403, { loi: 'Mở Video Studio trên máy để tạo video AI' }, cors);
+    try {
+      const t = await readJsonBody(req, 131072);
+      const projectId = String(t.projectId || '');
+      const sheetIndex = Math.max(0, Math.min(1, Number(t.sheetIndex) || 0));
+      const format = ['9:16', '1:1', '16:9'].includes(String(t.format)) ? String(t.format) : '9:16';
+      const topic = String(t.topic || '').trim().slice(0, 200);
+      if (!/^[0-9a-f]{32}$/.test(projectId)) return respond(res, 400, { loi: 'Mã bản nháp không hợp lệ' }, cors);
+
+      const rawScenesInput = Array.isArray(t.scenes) ? t.scenes : [];
+      const gridSize = resolveGridSize(t, rawScenesInput.length);
+      const panelCount = gridSize * gridSize;
+      const gridLabel = gridSize === 3 ? '3×3' : '4×4';
+      const gridCode = gridSize === 3 ? '3x3' : '4x4';
+
+      const webVideo = getWebVideoStatus();
+      if (!webVideo.ready) return respond(res, 400, { loi: webVideo.problem || 'Chưa cấu hình Browser AI web ở Cài đặt để tạo video AI' }, cors);
+
+      const dir = path.join(PRODUCTS_DIR, projectId);
+      const sheetPath = path.join(dir, path.basename(String(t.sheetFileName || '')));
+      if (!/\.(jpe?g|png|webp)$/i.test(sheetPath) || !fs.existsSync(sheetPath)) {
+        return respond(res, 400, { loi: `Chưa có ảnh storyboard ${gridLabel} của bảng này — tạo ảnh storyboard trước` }, cors);
+      }
+      const rawScenes = rawScenesInput.slice(0, panelCount);
+      if (!rawScenes.length) return respond(res, 400, { loi: 'Chưa có danh sách cảnh cho bảng này' }, cors);
+
+      let clock = 0;
+      const shots = rawScenes.map((sc: any, i: number) => {
+        const sec = Math.max(0.4, Number(sc?.duration) || 1);
+        const span = `${clock.toFixed(1)}–${(clock + sec).toFixed(1)}s`;
+        clock += sec;
+        const motion = String(sc?.motionPrompt || '').trim().slice(0, 350);
+        const look = String(sc?.visualPrompt || '').trim().slice(0, 200);
+        return `Shot ${i + 1} (${span}, row ${Math.floor(i / gridSize) + 1} col ${(i % gridSize) + 1}): ${motion || look}${motion && look ? ` — frame: ${look}` : ''}`;
+      });
+      const total = Math.round(clock);
+      const prompt = [
+        `Hãy tạo MỘT video quảng cáo sản phẩm${topic ? ` "${topic}"` : ''} dài khoảng ${total} giây, tỉ lệ khung hình ${format}. Chỉ tạo video, không cần giải thích.`,
+        `Ảnh đính kèm là storyboard lưới ${gridCode} (${panelCount} khung, đọc từ trái sang phải, từ trên xuống dưới). Video phải đi lần lượt qua đúng ${rawScenes.length} shot theo thứ tự, giữ nguyên sản phẩm, màu sắc, bố cục và ánh sáng của từng khung. Chuyển shot liền mạch, không hiện lưới storyboard, không chèn chữ, logo hay watermark.`,
+        'Chi tiết từng shot:',
+        ...shots,
+      ].join('\n');
+
+      const generated = await makeWebChatMedia('video', prompt, { files: [sheetPath] });
+      const ext = /webm/i.test(generated.type) ? 'webm' : /quicktime|mov/i.test(generated.type) ? 'mov' : 'mp4';
+      const fileName = `aivid-s${sheetIndex}-${randomBytes(5).toString('hex')}.${ext}`;
+      fs.writeFileSync(path.join(dir, fileName), generated.buf);
+      return respond(res, 200, { ok: true, sheetIndex, gridSize, fileName, url: `/create/assets/${projectId}/${fileName}`, provider: generated.provider }, cors);
+    } catch (e: any) {
+      return respond(res, e?.status || 502, { loi: e instanceof Error ? e.message : 'Tạo video AI lỗi' }, cors);
+    }
+  }
+
+  @Post("create/storyboard-slice")
+  @Dung()
+  async sliceStoryboardSheet(ctx: DungContext) {
+    const { req, res, cors, fromOwnPage } = ctx;
+    if (!fromOwnPage) return respond(res, 403, { loi: 'Mở Video Studio trên máy để cắt ảnh storyboard' }, cors);
+    try {
+      const t = await readJsonBody(req, 32768);
+      const projectId = String(t.projectId || '');
+      const sheetIndex = Math.max(0, Math.min(1, Number(t.sheetIndex) || 0));
+      const fileName = path.basename(String(t.fileName || ''));
+      const gridSize = resolveGridSize(t);
+      const gridLabel = gridSize === 3 ? '3×3' : '4×4';
+      if (!/^[0-9a-f]{32}$/.test(projectId)) return respond(res, 400, { loi: 'Mã bản nháp không hợp lệ' }, cors);
+      if (!fileName || !/\.(jpe?g|png|webp)$/i.test(fileName)) return respond(res, 400, { loi: `Cần tệp ảnh storyboard ${gridLabel} hợp lệ` }, cors);
+
+      const dir = path.join(PRODUCTS_DIR, projectId);
+      const fullPath = path.join(dir, fileName);
+      if (!fs.existsSync(fullPath)) return respond(res, 404, { loi: 'Không thấy tệp ảnh storyboard để cắt' }, cors);
+
+      const token = randomBytes(5).toString('hex');
+      const tiles = sliceGrid(fullPath, dir, `sb-s${sheetIndex}-${token}`, gridSize, false).map((tile) => ({
+        ...tile,
+        url: `/create/assets/${projectId}/${encodeURIComponent(tile.fileName)}`,
+      }));
+
+      return respond(res, 200, {
+        ok: true,
+        sheetIndex,
+        gridSize,
+        sheetFileName: fileName,
+        sheetUrl: `/create/assets/${projectId}/${encodeURIComponent(fileName)}`,
+        tiles,
+      }, cors);
+    } catch (e: any) {
+      return respond(res, e?.status || 500, { loi: e instanceof Error ? e.message : 'Cắt ảnh storyboard lỗi' }, cors);
+    }
+  }
+
+  @Post("create/scene-media")
+  @Dung()
+  async prepareSceneMedia(ctx: DungContext) {
+    const { req, res, cors, fromOwnPage } = ctx;
+    if (!fromOwnPage) return respond(res, 403, { loi: 'Mở Video Studio trên máy để tạo ảnh/video AI' }, cors);
+    try {
+      const t = await readJsonBody(req, 65536);
+      const projectId = String(t.projectId || '');
+      const source = String(t.source || 'ai-image');
+      const prompt = String(t.prompt || '').trim();
+      const motionPrompt = String(t.motionPrompt || '').trim();
+      const format = ['9:16', '1:1', '16:9'].includes(String(t.format)) ? String(t.format) : '9:16';
+      if (!/^[0-9a-f]{32}$/.test(projectId)) return respond(res, 400, { loi: 'Mã bản nháp không hợp lệ' }, cors);
+      if (!prompt && !motionPrompt) return respond(res, 400, { loi: 'Nhập mô tả hình ảnh cho cảnh trước' }, cors);
+      const dir = path.join(PRODUCTS_DIR, projectId);
+      fs.mkdirSync(dir, { recursive: true });
+
+      if (source === 'ai-image') {
+        const webMedia = getWebMediaStatus();
+        if (!webMedia.ready) {
+          return respond(res, 400, { loi: webMedia.problem || 'Chưa cấu hình Browser AI web ở Cài đặt để tạo ảnh AI' }, cors);
+        }
+        const refPaths = (Array.isArray(t.referenceFileNames) ? t.referenceFileNames : [])
+          .filter((f: unknown) => typeof f === 'string' && f)
+          .map((f: string) => path.join(dir, path.basename(f)))
+          .filter((p: string) => fs.existsSync(p) && /\.(jpe?g|png|webp)$/i.test(p))
+          .slice(0, 4);
+        const imagePrompt = [
+          `Hãy tạo một ảnh theo mô tả sau, tỉ lệ khung hình ${format}. Chỉ tạo ảnh, không cần giải thích.`,
+          refPaths.length ? 'Giữ đúng ngoại hình nhân vật, sản phẩm và phong cách từ ảnh tham chiếu đính kèm.' : '',
+          `${prompt}, photorealistic, clean lighting, no text, no watermark`,
+        ].filter(Boolean).join('\n');
+
+        const generated = await makeWebChatMedia('image', imagePrompt, { files: refPaths });
+        const ext = /jpe?g/i.test(generated.type) ? 'jpg' : /webp/i.test(generated.type) ? 'webp' : 'png';
+        const fileName = `ai-${randomBytes(6).toString('hex')}.${ext}`;
+        fs.writeFileSync(path.join(dir, fileName), generated.buf);
+        return respond(res, 200, { ok: true, kind: 'image', fileName, url: `/create/assets/${projectId}/${fileName}`, provider: generated.provider }, cors);
+      }
+
+      if (source === 'ai-video') {
+        const webVideo = getWebVideoStatus();
+        if (!webVideo.ready) {
+          return respond(res, 400, { loi: webVideo.problem || 'Chưa cấu hình Browser AI web ở Cài đặt để tạo video AI' }, cors);
+        }
+        const requestedDuration = Math.max(5, Math.min(10, Math.round(Number(t.duration) || 5)));
+        const imageFileName = typeof t.imageFileName === 'string' && t.imageFileName ? path.basename(t.imageFileName) : '';
+        const imageFullPath = imageFileName ? path.join(dir, imageFileName) : '';
+        const hasSceneImage = !!(imageFullPath && fs.existsSync(imageFullPath) && /\.(jpe?g|png|webp)$/i.test(imageFullPath));
+        const videoPrompt = [
+          `Hãy tạo một video ngắn khoảng ${requestedDuration} giây, tỉ lệ khung hình ${format}. Chỉ tạo video, không cần giải thích.`,
+          hasSceneImage ? 'Bắt đầu từ đúng khung hình ảnh đính kèm, giữ nguyên nhân vật, sản phẩm, ánh sáng và bố cục.' : '',
+          motionPrompt ? `Chuyển động camera & hành động: ${motionPrompt}` : '',
+          prompt ? `Mô tả bối cảnh: ${prompt}` : '',
+        ].filter(Boolean).join('\n');
+
+        const generated = await makeWebChatMedia('video', videoPrompt, {
+          files: hasSceneImage ? [imageFullPath] : undefined,
+        });
+        const ext = /webm/i.test(generated.type) ? 'webm' : /quicktime|mov/i.test(generated.type) ? 'mov' : 'mp4';
+        const fileName = `aivid-${randomBytes(6).toString('hex')}.${ext}`;
+        fs.writeFileSync(path.join(dir, fileName), generated.buf);
+        return respond(res, 200, {
+          ok: true,
+          kind: 'video',
+          fileName,
+          url: `/create/assets/${projectId}/${fileName}`,
+          duration: requestedDuration,
+          provider: generated.provider,
+        }, cors);
+      }
+
+      return respond(res, 400, { loi: 'Nguồn tạo tư liệu không hợp lệ' }, cors);
+    } catch (e: any) {
+      return respond(res, e?.status || 502, { loi: e instanceof Error ? e.message : 'Chuẩn bị clip lỗi' }, cors);
+    }
+  }
+
+  @Post("create/render")
+  @Dung()
+  async renderStoryboard(ctx: DungContext) {
+    const { req, res, cors, fromOwnPage } = ctx;
+    if (!fromOwnPage) return respond(res, 403, { loi: 'Mở Video Studio trên máy để xuất video' }, cors);
+    try {
+      const t = await readJsonBody(req, 262144);
+      const projectId = String(t.projectId || '');
+      if (!/^[0-9a-f]{32}$/.test(projectId)) return respond(res, 400, { loi: 'Mã bản nháp không hợp lệ' }, cors);
+      const createType = ['product', 'long', 'standard'].includes(String(t.createType)) ? String(t.createType) : 'standard';
+      const format = ['9:16', '1:1', '16:9'].includes(t.format) ? t.format : '9:16';
+      const transitionStyle = ['auto', 'fade', 'slide', 'wipe', 'none'].includes(String(t.transitionStyle)) ? String(t.transitionStyle) : 'auto';
+      if (!Array.isArray(t.scenes) || !t.scenes.length || t.scenes.length > 64) {
+        return respond(res, 400, { loi: 'Storyboard cần từ 1 đến 64 cảnh' }, cors);
+      }
+      const dir = path.join(PRODUCTS_DIR, projectId);
+      fs.mkdirSync(dir, { recursive: true });
+      const resolveAsset = (fileName?: string) => {
+        if (!fileName || typeof fileName !== 'string') return undefined;
+        const safe = path.basename(fileName);
+        const full = path.join(dir, safe);
+        return fs.existsSync(full) ? full : undefined;
+      };
+      const scenes = t.scenes.map((s: any, idx: number) => ({
+        id: String(s?.id || `scene-${idx}`),
+        duration: Math.max(0.4, Math.min(30, Number(s?.duration) || 3)),
+        narration: String(s?.narration || '').slice(0, 600),
+        mediaType: s?.mediaType === 'video' ? 'video' : s?.mediaType === 'image' ? 'image' : 'none',
+        mediaFile: resolveAsset(s?.mediaFileName),
+        fitClip: s?.fitClip === true,
+      }));
+      const id = randomBytes(16).toString('hex');
+      const specFile = path.join(dir, `.spec-${id}.json`);
+      fs.writeFileSync(specFile, JSON.stringify({
+        projectId,
+        createType,
+        format,
+        transitionStyle,
+        pauseSeconds: createType === 'product' || createType === 'long' ? 0 : 0.25,
+        language: String(t.language || 'vi'),
+        musicVolume: Math.min(1, Math.max(0, Number(t.musicVolume) || 0.25)),
+        includeSubtitles: t.includeSubtitles !== false,
+        logoFile: resolveAsset(t.logoFileName),
+        scenes,
+      }, null, 2));
+      const modeLabel = createType === 'product' ? 'video-san-pham' : createType === 'long' ? 'video-dai' : 'tao-video';
+      jobs.set(id, { trangThai: 'cho', nhatKy: [], cheDo: modeLabel, taoLuc: Date.now(), moTa: String(t.topic || `Storyboard (${scenes.length} cảnh)`).slice(0, 80) });
+      queue.push({ id, thamSo: { specFile } });
+      runNext();
+      return respond(res, 200, { id, truoc: queue.length - 1 }, cors);
+    } catch (e: any) {
+      return respond(res, e?.status || 500, { loi: e instanceof Error ? e.message : 'Không xếp được lệnh xuất video' }, cors);
+    }
   }
 
   @All("{*path}")

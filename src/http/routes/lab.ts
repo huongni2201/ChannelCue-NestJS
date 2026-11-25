@@ -12,4 +12,4 @@ route("GET", /^\/api\/lab\/videos$/, async () => lab.listVideos());
 route("POST", /^\/api\/lab\/videos$/, async (req) => lab.addVideo(await readJson(req)));
 route("DELETE", /^\/api\/lab\/videos\/([\w-]+)$/, async (_r, [x]) => lab.deleteVideo(x));
 route("POST", /^\/api\/lab\/videos\/([\w-]+)\/remake$/, async (req, [x]) => lab.remakeScript(x, await readJson(req)));
-route("POST", /^\/api\/lab\/videos\/([\w-]+)\/render$/, async (req, [x]) => lab.renderRemake(x, await readJson(req)));
+route("POST", /^\/api\/lab\/videos\/([\w-]+)\/render$/, async (_r, [x]) => lab.renderRemake(x));

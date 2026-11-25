@@ -69,9 +69,9 @@ export function ExtensionRun({ fbs }: { fbs: { id: string; label: string }[] }) 
     <div className="grid gap-3.5">
       <Card className="grid gap-3">
         <div className="flex flex-wrap items-center gap-2">
-          <b>Extension trên Chrome</b>
+          <b>Tiện ích ChannelCue</b>
           <span className={cn("rounded-full px-2.5 py-0.5 text-xs", connected ? "bg-primary-soft text-success" : "bg-destructive-soft text-destructive")}>{connected ? "đang kết nối" : "chưa kết nối"}</span>
-          <span className="text-muted-foreground">{connected ? "Việc chạy ngay trong Chrome, bằng tài khoản Facebook đang đăng nhập ở đó." : "Mở Chrome có cài tiện ích tương thích với ChannelCue và đăng nhập Facebook. Việc giao lúc này sẽ chờ tối đa 30 phút."}</span>
+          <span className="text-muted-foreground">{connected ? "Việc chạy ngay trong Chrome, bằng tài khoản Facebook đang đăng nhập ở đó." : "Mở Chrome có cài tiện ích ChannelCue và đăng nhập Facebook. Việc giao lúc này sẽ chờ tối đa 30 phút."}</span>
         </div>
         <div><Seg value={action} onChange={(a) => { setAction(a); setMax(""); setUrl(""); }} options={(Object.keys(LABEL) as Action[]).map((k) => [k, LABEL[k]] as [Action, string])} /></div>
         <div className="flex flex-wrap items-end gap-3">
