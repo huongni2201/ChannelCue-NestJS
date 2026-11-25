@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import type { TestContext } from 'node:test';
-import { initDb, closeDb, query } from '../../dist/backend/src/core/db.js';
-import { runMigrations } from '../../dist/backend/src/core/migrate.js';
+import { initDb, closeDb, query } from '../../dist/backend/infrastructure/db.js';
+import { runMigrations } from '../../dist/backend/infrastructure/migrate.js';
 
 export const HAS_DB = Boolean(process.env.TEST_DATABASE_URL);
 

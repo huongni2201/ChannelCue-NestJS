@@ -6,7 +6,7 @@ import {
   researchMarket,
   setWebChatBridge,
   getWebChatStatus,
-} from '../dist/backend/video-studio/trend-research.mjs';
+} from '../dist/backend/modules/video-studio/trend-research.mjs';
 
 test('Video Studio market research runs via configured browser AI without any API keys', async (t) => {
   const prompts: string[] = [];
@@ -132,8 +132,8 @@ test('parseResearchReply handles report without any JSON video block', () => {
 });
 
 test('Video Studio /search works without x-api-key when browser AI is configured', async (t) => {
-  const { server, setWebChatBridge: attachBridge } = await import('../dist/backend/video-studio/server.mjs');
-  attachBridge({
+  const { startStudioApp } = await import('./helpers/studio-app.mts');
+  const { base, close } = await startStudioApp({
     status: () => ({
       ready: true,
       provider: 'gemini',
@@ -146,15 +146,8 @@ test('Video Studio /search works without x-api-key when browser AI is configured
       text: '## Tóm tắt\n- Xu hướng máy lọc nước âm tủ đang tăng.\n\n```json\n{"videos":[]}\n```',
     }),
   });
-  const port = await new Promise<number>((resolve) => {
-    server.listen(0, '127.0.0.1', () => resolve((server.address() as any).port));
-  });
-  t.after(async () => {
-    attachBridge(null);
-    await new Promise<void>((resolve) => server.close(() => resolve()));
-  });
+  t.after(close);
 
-  const base = `http://127.0.0.1:${port}`;
   const ownHeaders = { 'sec-fetch-site': 'same-origin' };
 
   const machine = await (await fetch(`${base}/machine`, { headers: ownHeaders })).json();

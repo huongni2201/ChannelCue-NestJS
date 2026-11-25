@@ -27,7 +27,7 @@ npm run build   # build backend (giao diện đã build sẵn trong frontend/bui
 npm start
 ```
 
-Mở http://127.0.0.1:8788. Backend dùng NestJS và Express, với parser riêng để phục vụ file, webhook và các ứng dụng nhúng. Các API cũ giữ nguyên URL. Trạng thái Social và lịch sử thực thi được lưu trong PostgreSQL. Kênh Chat lưu hộp thư, tài liệu, ERP, nhật ký và vé trong cùng PostgreSQL (các file SQL ở `migrations/` tự chạy khi khởi động). Cấu hình có bí mật, phiên Zalo và phiên quản trị vẫn là file trong `KENH_DATA` và Dựng video quản lý tệp trên máy.
+Mở http://127.0.0.1:8788. Backend dùng NestJS và Express, với parser riêng để phục vụ file, webhook và upload; Social, Kênh Chat và Dựng video là ba module trong cùng một ứng dụng NestJS. Các API cũ giữ nguyên URL. Trạng thái Social và lịch sử thực thi được lưu trong PostgreSQL. Kênh Chat lưu hộp thư, tài liệu, ERP, nhật ký và vé trong cùng PostgreSQL (các file SQL ở `migrations/` tự chạy khi khởi động). Cấu hình có bí mật, phiên Zalo và phiên quản trị vẫn là file trong `KENH_DATA` và Dựng video quản lý tệp trên máy.
 
 ### Hàng đợi nằm trong PostgreSQL
 
@@ -52,20 +52,23 @@ Xem mục **Tải extension Chrome** bên dưới. Sau đó mở Facebook, bấm
 ```
 ChannelCue/
 ├── backend/                  # máy chủ (TypeScript, NestJS, Node.js 26)
-│   ├── server.ts             # HTTP server, cổng 8788
-│   ├── src/                  # Social: router API, store, accounts, ops, executor, jobs, queue…
-│   ├── chat-hub/             # Kênh Chat (hộp thư, bot, ERP); build ra dist/backend/chat-hub
-│   ├── video-studio/         # Dựng video (Remotion); build ra dist/backend/video-studio
+│   ├── server.ts             # khởi động NestJS, một listener cổng 8788
+│   ├── app.module.ts         # nối các module
+│   ├── modules/
+│   │   ├── social/           # Social: router API, accounts, ops, executor, jobs, queue…
+│   │   ├── chat-hub/         # Kênh Chat (hộp thư, bot, ERP)
+│   │   └── video-studio/     # Dựng video (Remotion)
+│   ├── infrastructure/       # runtime, PostgreSQL, logger, vòng đời module
 │   ├── migrations/           # file SQL tự chạy khi khởi động
 │   └── ops/                  # manifest tính năng từng nền tảng (facebook.json, tiktok.json, zalo.json)
 ├── frontend/                 # giao diện web (Vite + React + Tailwind + shadcn/ui)
-│   ├── src/                  # mã nguồn của dashboard (kể cả Kênh Chat và Dựng video ở studio/)
+│   ├── src/                  # mã nguồn của dashboard (kể cả Kênh Chat và Dựng video ở features/video-studio/)
 │   ├── build/                # bản build đã commit: index.html (một tệp) — backend chỉ đọc thư mục này
 │   ├── assets/               # logo và gói extension (channelcue-extension.zip)
 │   └── extension/            # extension Chrome (TypeScript), build ra extension/dist
 ├── shared/                   # mã dùng chung hai phía (nav.ts: bảng route của dashboard)
 ├── test/                     # test của cả backend và frontend
-├── tsconfig.json             # build toàn bộ backend/ (src, chat-hub, video-studio) + shared sang dist/
+├── tsconfig.json             # build toàn bộ backend/ (modules, infrastructure) + shared sang dist/
 └── data/                  # media, hồ sơ Chrome và dữ liệu nhập từ bản cũ
 ```
 

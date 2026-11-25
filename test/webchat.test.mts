@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { readAiSettings, applyAiPatch } from '../dist/backend/src/ai/webchat/settings.js';
+import { readAiSettings, applyAiPatch } from '../dist/backend/modules/social/ai/webchat/settings.js';
 
 test('settings AI: mặc định 4 tab mỗi loại, trình duyệt chạy ẩn, chưa chọn nhà cung cấp', () => {
   const s = readAiSettings({});
@@ -47,7 +47,7 @@ test('settings AI: mỗi việc một nhà cung cấp riêng, việc chưa lưu 
   assert.equal(readAiSettings(s, 'video').provider, '');
 });
 
-const { getPacks, listPlatforms } = await import('../dist/backend/src/platforms/ops.js');
+const { getPacks, listPlatforms } = await import('../dist/backend/modules/social/platforms/ops.js');
 
 test('pack AI: ChatGPT/Gemini/Muse có miền cookie và cookie bắt buộc', () => {
   const packs = getPacks();
@@ -62,9 +62,9 @@ test('pack AI: ChatGPT/Gemini/Muse có miền cookie và cookie bắt buộc', (
   for (const p of ['chatgpt', 'gemini', 'muse']) assert.ok(names.includes(p), p);
 });
 
-const { rewriteMany } = await import('../dist/backend/src/ai/webchat/rewrite.js');
-const { buildPrompt, keepsFacts } = await import('../dist/backend/src/ai/webchat/prompt.js');
-const { RateLimitError } = await import('../dist/backend/src/ai/webchat/types.js');
+const { rewriteMany } = await import('../dist/backend/modules/social/ai/webchat/rewrite.js');
+const { buildPrompt, keepsFacts } = await import('../dist/backend/modules/social/ai/webchat/prompt.js');
+const { RateLimitError } = await import('../dist/backend/modules/social/ai/webchat/types.js');
 
 const noSleep = async () => {};
 /** Driver giả: `replies[text]` là bản trả về hoặc hàm ném lỗi; đo số chat chạy cùng lúc. */
@@ -161,7 +161,7 @@ test('rewriteMany: không mở được phiên thì mọi bản failed với l�
   assert.ok(out.every((o) => !o.ok && /không thấy Chrome/.test(o.error)));
 });
 
-const { driverFor } = await import('../dist/backend/src/ai/webchat/index.js');
+const { driverFor } = await import('../dist/backend/modules/social/ai/webchat/index.js');
 
 test('driverFor: chọn đúng trang theo nhà cung cấp, lạ thì ném lỗi', () => {
   assert.match(driverFor('chatgpt').url, /^https:\/\/chatgpt\.com/);
@@ -170,7 +170,7 @@ test('driverFor: chọn đúng trang theo nhà cung cấp, lạ thì ném lỗi'
   assert.throws(() => driverFor('bing' as never), /bing/);
 });
 
-const { groupsToRewrite, postText, MAX_BACKGROUND_CHARS } = await import('../dist/backend/src/social/rotation-text.js');
+const { groupsToRewrite, postText, MAX_BACKGROUND_CHARS } = await import('../dist/backend/modules/social/social/rotation-text.js');
 
 const ok = (text: string) => ({ text, provider: 'chatgpt', at: 'x', status: 'ok' as const });
 const bad = { text: '', provider: 'chatgpt', at: 'x', status: 'failed' as const, error: 'lỗi' };
@@ -196,9 +196,9 @@ test('rotation-text: nền màu dùng bản gốc khi bản viết lại quá 13
   assert.equal(postText(ok('x'.repeat(500)), 'gốc', 'photo').length, 500);
 });
 
-const { rewriteProblem } = await import('../dist/backend/src/ai/webchat/prompt.js');
-const { assertUsable, dismissOverlays, isTransientStatusText, pickOverlayButton, stableText, waitMedia } = await import('../dist/backend/src/ai/webchat/common.js');
-const { formatGeminiReply, looksLikeIncompleteJson } = await import('../dist/backend/src/ai/webchat/gemini.js');
+const { rewriteProblem } = await import('../dist/backend/modules/social/ai/webchat/prompt.js');
+const { assertUsable, dismissOverlays, isTransientStatusText, pickOverlayButton, stableText, waitMedia } = await import('../dist/backend/modules/social/ai/webchat/common.js');
+const { formatGeminiReply, looksLikeIncompleteJson } = await import('../dist/backend/modules/social/ai/webchat/gemini.js');
 
 test('keepsFacts: giá dạng 500k / 2tr5 / 1,500,000 phải còn; "5 khách" không phải giá', () => {
   assert.equal(keepsFacts('Tour chỉ 500k mỗi người', 'Chỉ 300k thôi nhé'), false);
@@ -469,7 +469,7 @@ test('waitMedia: không báo lỗi sớm khi AI đang tạo ảnh (pending=true 
   assert.deepEqual(res.buf, pngPayload);
 });
 
-const { isMuseLoggedOutUrl, filterMuseReplyText, muse: museDriver } = await import('../dist/backend/src/ai/webchat/muse.js');
+const { isMuseLoggedOutUrl, filterMuseReplyText, muse: museDriver } = await import('../dist/backend/modules/social/ai/webchat/muse.js');
 
 test('muse: nhận diện URL hết phiên OIDC/auth.meta.com và bỏ echo prompt người dùng', () => {
   assert.equal(isMuseLoggedOutUrl('https://auth.meta.com/login'), true);
@@ -547,7 +547,7 @@ test('waitMedia: hỗ trợ excludeUrls và allowDocumentFallback cho video mớ
   assert.deepEqual(res.buf, mp4Buf);
 });
 
-const { muse, waitMuseMedia } = await import('../dist/backend/src/ai/webchat/muse.js');
+const { muse, waitMuseMedia } = await import('../dist/backend/modules/social/ai/webchat/muse.js');
 
 test('muse: bỏ qua video cũ trước khi gửi và lấy được video mới toàn trang không cần selector khung tin nhắn', async () => {
   const videoPayload = Buffer.alloc(2048, 0xab);

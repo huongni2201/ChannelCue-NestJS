@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-const { ChannelRegistry } = await import('../dist/backend/chat-hub/channels/registry.mjs');
-const { SentTracker } = await import('../dist/backend/chat-hub/channels/sent-tracker.mjs');
+const { ChannelRegistry } = await import('../dist/backend/modules/chat-hub/channels/registry.mjs');
+const { SentTracker } = await import('../dist/backend/modules/chat-hub/channels/sent-tracker.mjs');
 
 const fake = (id: string, extra: Record<string, unknown> = {}) => ({ id, status: 'ok', send: async () => {}, ...extra });
 

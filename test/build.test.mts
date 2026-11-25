@@ -3,10 +3,10 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { Script } from 'node:vm';
 import { test } from 'node:test';
-import { parseCookies, renderTemplate } from '../dist/backend/src/core/util.js';
-import { render, seededRng, variantCount } from '../dist/backend/src/core/spin.js';
-import { getPacks, listPlatforms } from '../dist/backend/src/platforms/ops.js';
-import { ROOT, DATA_DIR } from '../dist/backend/src/core/store.js';
+import { parseCookies, renderTemplate } from '../dist/backend/infrastructure/util.js';
+import { render, seededRng, variantCount } from '../dist/backend/infrastructure/spin.js';
+import { getPacks, listPlatforms } from '../dist/backend/modules/social/platforms/ops.js';
+import { ROOT, DATA_DIR } from '../dist/backend/infrastructure/store.js';
 
 test('compiled modules still use the repository root for manifests and data', () => {
   assert.equal(ROOT, path.resolve(import.meta.dirname, '..'));
@@ -43,6 +43,6 @@ test('cookie parsing and template rendering work after compilation', () => {
 
 test('the dashboard (which includes Video Studio) is built, and Chat Hub has its widget script', () => {
   assert.match(readFileSync(path.join(ROOT, 'frontend/build/index.html'), 'utf8'), /id="root"/);
-  const widget = path.join(ROOT, 'dist/backend/chat-hub/client/web-widget.js');
+  const widget = path.join(ROOT, 'dist/backend/modules/chat-hub/client/web-widget.js');
   assert.doesNotThrow(() => new Script(readFileSync(widget, 'utf8'), { filename: widget }));
 });

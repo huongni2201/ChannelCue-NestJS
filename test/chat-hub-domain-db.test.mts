@@ -3,11 +3,11 @@ import { test } from 'node:test';
 import { withTestDb, voiSchema } from './helpers/db.mts';
 
 // Lưới an toàn cho các lớp nghiệp vụ dùng DB của Kênh Chat: Inbox, KnowledgeBase, Erp, tickets.
-const { openDatabase } = await import('../dist/backend/chat-hub/postgres.mjs');
-const { Inbox } = await import('../dist/backend/chat-hub/domain/inbox.mjs');
-const { KnowledgeBase } = await import('../dist/backend/chat-hub/domain/knowledge-base.mjs');
-const { Erp } = await import('../dist/backend/chat-hub/domain/erp.mjs');
-const { openTickets } = await import('../dist/backend/chat-hub/domain/tickets.mjs');
+const { openDatabase } = await import('../dist/backend/modules/chat-hub/postgres.mjs');
+const { Inbox } = await import('../dist/backend/modules/chat-hub/domain/inbox.mjs');
+const { KnowledgeBase } = await import('../dist/backend/modules/chat-hub/domain/knowledge-base.mjs');
+const { Erp } = await import('../dist/backend/modules/chat-hub/domain/erp.mjs');
+const { openTickets } = await import('../dist/backend/modules/chat-hub/domain/tickets.mjs');
 
 const withDb = (fn: (db: Awaited<ReturnType<typeof openDatabase>>) => Promise<void>) =>
   withTestDb(async (schema) => {
@@ -143,7 +143,7 @@ test('tickets: create gộp vé cùng cuộc, get/close', withDb(async (db) => {
 }));
 
 test('AiStaff: ensureStaffRecords thêm nhân viên AI một lần; runRound không việc thì êm', withDb(async (db) => {
-  const { AiStaff } = await import('../dist/backend/chat-hub/domain/ai-staff.mjs');
+  const { AiStaff } = await import('../dist/backend/modules/chat-hub/domain/ai-staff.mjs');
   const erp = new Erp(db, { log: () => {} });
   const staff = new AiStaff({ erp, getConfig: () => ({ apiKey: '', apiBaseUrl: 'http://api.test' }), logEvent: () => {}, reportError: () => {} });
   await staff.ensureStaffRecords();
@@ -155,9 +155,9 @@ test('AiStaff: ensureStaffRecords thêm nhân viên AI một lần; runRound kh�
 }));
 
 test('schedulePosts / scheduleOwnerReport khởi động với dữ liệu rỗng không ném lỗi', withDb(async (db) => {
-  const { schedulePosts } = await import('../dist/backend/chat-hub/domain/post-scheduler.mjs');
-  const { scheduleOwnerReport } = await import('../dist/backend/chat-hub/domain/owner-report.mjs');
-  const { openReminded } = await import('../dist/backend/chat-hub/domain/reminded.mjs');
+  const { schedulePosts } = await import('../dist/backend/modules/chat-hub/domain/post-scheduler.mjs');
+  const { scheduleOwnerReport } = await import('../dist/backend/modules/chat-hub/domain/owner-report.mjs');
+  const { openReminded } = await import('../dist/backend/modules/chat-hub/domain/reminded.mjs');
   const erp = new Erp(db, { log: () => {} });
   const timer = schedulePosts({ erp, getConfig: () => ({}), patchConfig: () => {}, reportError: () => {}, listChannels: () => [], browserPool: null });
   await new Promise((r) => setTimeout(r, 100));

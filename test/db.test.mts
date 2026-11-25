@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import { readdirSync } from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
-import { initDb, query, tx } from '../dist/backend/src/core/db.js';
-import { runMigrations } from '../dist/backend/src/core/migrate.js';
-import { openStore, closeStore } from '../dist/backend/src/core/postgres.js';
+import { initDb, query, tx } from '../dist/backend/infrastructure/db.js';
+import { runMigrations } from '../dist/backend/infrastructure/migrate.js';
+import { openStore, closeStore } from '../dist/backend/infrastructure/postgres.js';
 import { withTestDb } from './helpers/db.mts';
 
 test('initDb không có URL thì báo lỗi rõ', async () => {

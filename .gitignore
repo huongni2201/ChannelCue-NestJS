@@ -1,12 +1,12 @@
 node_modules/
 .env
 data/
-backend/video-studio/output/
-backend/video-studio/products/
-backend/video-studio/preview/
-backend/video-studio/store/
-backend/video-studio/tmp/
-backend/video-studio/khoa
-backend/video-studio/lich.json
+backend/modules/video-studio/output/
+backend/modules/video-studio/products/
+backend/modules/video-studio/preview/
+backend/modules/video-studio/store/
+backend/modules/video-studio/tmp/
+backend/modules/video-studio/khoa
+backend/modules/video-studio/lich.json
 
 dist/

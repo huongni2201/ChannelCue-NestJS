@@ -11,7 +11,7 @@ test('tsconfig.json biên dịch cả chat-hub và video-studio vào dist/backen
 });
 
 test('bản build có module trong thư mục domain và lib', () => {
-  for (const file of ['server.mjs', 'domain/inbox.mjs', 'domain/knowledge-base.mjs', 'lib/web-content.mjs', 'lib/text.mjs']) {
-    assert.ok(existsSync(path.join(root, 'dist/backend/chat-hub', file)), `thiếu dist/backend/chat-hub/${file}`);
+  for (const file of ['chat-hub.module.mjs', 'domain/inbox.mjs', 'domain/knowledge-base.mjs', 'lib/web-content.mjs', 'lib/text.mjs']) {
+    assert.ok(existsSync(path.join(root, 'dist/backend/modules/chat-hub', file)), `thiếu dist/backend/modules/chat-hub/${file}`);
   }
 });

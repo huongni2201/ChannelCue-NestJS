@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { assertHasData, parsePageInsights, parsePosts, PAGE_METRICS } from '../dist/backend/src/analytics/facebook-parse.js';
+import { assertHasData, parsePageInsights, parsePosts, PAGE_METRICS } from '../dist/backend/modules/social/analytics/facebook-parse.js';
 
 const read = (name: string) => JSON.parse(readFileSync(new URL(`./fixtures/facebook/${name}`, import.meta.url), 'utf8'));
 

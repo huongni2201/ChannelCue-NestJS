@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
-import { applyAiPatch, readAiSettings } from '../dist/backend/src/ai/webchat/settings.js';
-import { buildTryOnPrompt, DEFAULT_TRYON_PROMPT, resolveMediaFile } from '../dist/backend/src/ai/tryon.js';
-import { MEDIA_DIR } from '../dist/backend/src/core/media.js';
+import { applyAiPatch, readAiSettings } from '../dist/backend/modules/social/ai/webchat/settings.js';
+import { buildTryOnPrompt, DEFAULT_TRYON_PROMPT, resolveMediaFile } from '../dist/backend/modules/social/ai/tryon.js';
+import { MEDIA_DIR } from '../dist/backend/infrastructure/media.js';
 
 test('settings AI: mục tryon lưu nhà cung cấp riêng và có thể đổi giữa muse/gemini/chatgpt', () => {
   const s: Record<string, unknown> = { aiProvider: 'gemini' };

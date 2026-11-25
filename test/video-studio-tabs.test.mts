@@ -2,30 +2,27 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
-import { api } from '../dist/backend/video-studio/http.mjs';
+import { api } from '../dist/backend/modules/video-studio/http.mjs';
 
 test('Video Studio exposes capabilities, asset upload, and script/storyboard APIs', async (t) => {
   const previousAdapter = api.defaults.adapter;
   const previousGemini = process.env.GEMINI_API_KEY;
   process.env.GEMINI_API_KEY = 'fake-gemini-key';
 
-  const { server } = await import('../dist/backend/video-studio/server.mjs');
-  const listener = await new Promise<number>((resolve) => {
-    server.listen(0, '127.0.0.1', () => resolve((server.address() as any).port));
-  });
+  const { startStudioApp } = await import('./helpers/studio-app.mts');
+  const { base, close } = await startStudioApp();
 
   const projectId = '0123456789abcdef0123456789abcdef';
-  const projectDir = path.resolve(import.meta.dirname, '..', 'backend/video-studio/products', projectId);
+  const projectDir = path.resolve(import.meta.dirname, '..', 'backend/modules/video-studio/products', projectId);
 
   t.after(async () => {
     api.defaults.adapter = previousAdapter;
     if (previousGemini === undefined) delete process.env.GEMINI_API_KEY;
     else process.env.GEMINI_API_KEY = previousGemini;
-    await new Promise<void>((resolve) => server.close(() => resolve()));
+    await close();
     fs.rmSync(projectDir, { recursive: true, force: true });
   });
 
-  const base = `http://127.0.0.1:${listener}`;
   const ownHeaders = { 'sec-fetch-site': 'same-origin' };
 
   // 1. /machine reports capabilities
@@ -205,8 +202,8 @@ test('Video Studio exposes capabilities, asset upload, and script/storyboard API
   const valid16Png = makePng(16, 16);
   const fakeMp4 = Buffer.from('00000018667479706d703432000000006d70343269736f6d', 'hex');
 
-  const { extractJsonObject } = await import('../dist/backend/video-studio/service.mjs');
-  const { parseResearchReply, setWebChatBridge } = await import('../dist/backend/video-studio/trend-research.mjs');
+  const { extractJsonObject } = await import('../dist/backend/modules/video-studio/service.mjs');
+  const { parseResearchReply, setWebChatBridge } = await import('../dist/backend/modules/video-studio/trend-research.mjs');
   t.after(() => setWebChatBridge(null));
 
   // Without Browser AI bridge, /machine reports anhAi = false, videoAi = false and ai-image / ai-video return 400

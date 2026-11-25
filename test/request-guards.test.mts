@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { denyForwardedRequest } from '../dist/backend/src/app.js';
-import { ownsHost, prepareRequest } from '../dist/backend/src/platforms/executor.js';
+import { denyForwardedRequest } from '../dist/backend/modules/social/app.js';
+import { ownsHost, prepareRequest } from '../dist/backend/modules/social/platforms/executor.js';
 
-const { FacebookPage } = await import('../dist/backend/chat-hub/channels/facebook-page.mjs');
-const { ZaloOA } = await import('../dist/backend/chat-hub/channels/zalo-oa.mjs');
+const { FacebookPage } = await import('../dist/backend/modules/chat-hub/channels/facebook-page.mjs');
+const { ZaloOA } = await import('../dist/backend/modules/chat-hub/channels/zalo-oa.mjs');
 
 function guard(url: string, headers: Record<string, string>, method = 'GET') {
   let status = 0;

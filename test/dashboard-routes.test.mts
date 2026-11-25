@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
 import { test } from 'node:test';
-import { handleRequest } from '../dist/backend/src/app.js';
+import { handleRequest } from '../dist/backend/modules/social/app.js';
 import { ALL_KEYS, dashboardPath } from '../dist/shared/nav.js';
 
 test('dashboard serves the React shell at / and nothing of the old UI', async (t) => {

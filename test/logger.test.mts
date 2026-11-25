@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { createLogger, errorMeta, getLogLevel, redact, sanitizeUrl, setLogDir, setLogLevel, setLogSink, writeLog, type LogEntry } from "../dist/backend/src/core/logger.js";
+import { createLogger, errorMeta, getLogLevel, redact, sanitizeUrl, setLogDir, setLogLevel, setLogSink, writeLog, type LogEntry } from "../dist/backend/infrastructure/logger.js";
 
 test("logger filters by level and forwards to sink with redaction", () => {
   const prevLevel = getLogLevel();

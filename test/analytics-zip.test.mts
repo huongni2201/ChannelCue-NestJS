@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { readZip } from '../dist/backend/src/analytics/zip.js';
+import { readZip } from '../dist/backend/modules/social/analytics/zip.js';
 import { zipOf } from './helpers/zip.mts';
 
 const files = { 'Overview.csv': '"Date","Video Views"\n"November 7","200"\n', 'Sub/Viewers.csv': 'Tiếng Việt ✓' };

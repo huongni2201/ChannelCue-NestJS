@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 
-const { ConfigStore, publicConfig, keepIfMasked } = await import('../dist/backend/chat-hub/config.mjs');
+const { ConfigStore, publicConfig, keepIfMasked } = await import('../dist/backend/modules/chat-hub/config.mjs');
 
 const tempFile = () => {
   const dir = mkdtempSync(path.join(os.tmpdir(), 'kenh-config-'));

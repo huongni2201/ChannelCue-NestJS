@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { query } from '../dist/backend/src/core/db.js';
-import { drain, getTask, registerHandler } from '../dist/backend/src/queue/task-queue.js';
-import { dueAccounts, requestFacebookSync, requestSync, runFacebookSync, runSync } from '../dist/backend/src/analytics/index.js';
-import { NotLoggedInError } from '../dist/backend/src/analytics/tiktok-sync.js';
-import { getSummary } from '../dist/backend/src/analytics/store.js';
+import { query } from '../dist/backend/infrastructure/db.js';
+import { drain, getTask, registerHandler } from '../dist/backend/modules/social/queue/task-queue.js';
+import { dueAccounts, requestFacebookSync, requestSync, runFacebookSync, runSync } from '../dist/backend/modules/social/analytics/index.js';
+import { NotLoggedInError } from '../dist/backend/modules/social/analytics/tiktok-sync.js';
+import { getSummary } from '../dist/backend/modules/social/analytics/store.js';
 import { withTestDb } from './helpers/db.mts';
 
 const tiktok = { id: 'acc1', platform: 'tiktok' };

@@ -5,10 +5,10 @@ import { test } from 'node:test';
 import { withTestDb } from './helpers/db.mts';
 
 process.env.REVID_DATA_DIR = path.join(os.tmpdir(), `cc-store-test-${process.pid}`);
-const { query } = await import('../dist/backend/src/core/db.js');
-const { closeStore } = await import('../dist/backend/src/core/postgres.js');
-const store = await import('../dist/backend/src/core/store.js');
-const { splitLines, foldVi, fieldPicker } = await import('../dist/backend/src/core/util.js');
+const { query } = await import('../dist/backend/infrastructure/db.js');
+const { closeStore } = await import('../dist/backend/infrastructure/postgres.js');
+const store = await import('../dist/backend/infrastructure/store.js');
+const { splitLines, foldVi, fieldPicker } = await import('../dist/backend/infrastructure/util.js');
 
 test('util: splitLines / foldVi / fieldPicker giữ nguyên hành vi cũ của các bản sao', () => {
   assert.deepEqual(splitLines(' a \n\n b'), ['a', 'b']);
