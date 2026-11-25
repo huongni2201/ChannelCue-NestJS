@@ -7,6 +7,15 @@ test('settings AI: mặc định 4 tab mỗi loại, trình duyệt chạy ẩn,
   assert.deepEqual(s.tabs, { chatgpt: 4, gemini: 4, muse: 4 });
   assert.equal(s.provider, '');
   assert.equal(s.headless, true);
+  assert.equal(s.maxAccounts, 4);
+});
+
+test('settings AI: số tài khoản chạy song song kẹp trong 1–12', () => {
+  const s: Record<string, unknown> = {};
+  applyAiPatch(s, { aiMaxAccounts: 50 });
+  assert.equal(readAiSettings(s).maxAccounts, 12);
+  applyAiPatch(s, { aiMaxAccounts: 2 });
+  assert.equal(readAiSettings(s).maxAccounts, 2);
 });
 
 test('settings AI: số tab kẹp trong 1–12', () => {
@@ -18,13 +27,24 @@ test('settings AI: patch bỏ nhà cung cấp lạ, nhận bool headless', () =>
   const s: Record<string, unknown> = {};
   applyAiPatch(s, { aiProvider: 'bing' });
   assert.equal(s.aiProvider, undefined);
-  applyAiPatch(s, { aiProvider: 'muse', aiAccountId: 'acc_1', browserHeadless: false, aiTabs: { muse: 3 } });
+  applyAiPatch(s, { aiProvider: 'muse', browserHeadless: false, aiTabs: { muse: 3 } });
   const r = readAiSettings(s);
   assert.equal(r.provider, 'muse');
-  assert.equal(r.accountId, 'acc_1');
   assert.equal(r.headless, false);
   assert.equal(r.tabs.muse, 3);
   assert.equal(r.tabs.chatgpt, 4);
+});
+
+test('settings AI: mỗi việc một nhà cung cấp riêng, việc chưa lưu riêng dùng aiProvider cũ', () => {
+  const s: Record<string, unknown> = { aiProvider: 'gemini' };
+  applyAiPatch(s, { aiUse: { media: { provider: 'muse' }, video: { provider: 'chatgpt' }, write: { provider: 'bing' } } });
+  assert.equal(readAiSettings(s, 'media').provider, 'muse');
+  assert.equal(readAiSettings(s, 'video').provider, 'chatgpt');
+  assert.equal(readAiSettings(s, 'write').provider, 'gemini'); // 'bing' bị bỏ → còn cặp cũ
+  assert.equal(readAiSettings(s, 'research').provider, 'gemini');
+  applyAiPatch(s, { aiUse: { research: { provider: '' }, video: { provider: '' } } });
+  assert.equal(readAiSettings(s, 'research').provider, ''); // chủ động bỏ chọn không rơi về cặp cũ
+  assert.equal(readAiSettings(s, 'video').provider, '');
 });
 
 const { getPacks, listPlatforms } = await import('../dist/src/platforms/ops.js');
@@ -33,7 +53,7 @@ test('pack AI: ChatGPT/Gemini/Muse có miền cookie và cookie bắt buộc', (
   const packs = getPacks();
   assert.equal(packs.chatgpt.cookieDomain, '.chatgpt.com');
   assert.equal(packs.gemini.cookieDomain, '.google.com');
-  assert.equal(packs.muse.cookieDomain, '.meta.ai');
+  assert.equal(packs.muse.cookieDomain, '.muse.ai');
   for (const p of ['chatgpt', 'gemini', 'muse']) {
     assert.match(packs[p].loginUrl, /^https:\/\//);
     assert.ok(packs[p].requiredCookies.length > 0, `${p} cần cookie bắt buộc để đăng nhập trực tiếp biết khi nào xong`);
@@ -146,7 +166,7 @@ const { driverFor } = await import('../dist/src/ai/webchat/index.js');
 test('driverFor: chọn đúng trang theo nhà cung cấp, lạ thì ném lỗi', () => {
   assert.match(driverFor('chatgpt').url, /^https:\/\/chatgpt\.com/);
   assert.match(driverFor('gemini').url, /gemini\.google\.com/);
-  assert.match(driverFor('muse').url, /meta\.ai/);
+  assert.match(driverFor('muse').url, /muse\.ai/);
   assert.throws(() => driverFor('bing' as never), /bing/);
 });
 
@@ -177,7 +197,8 @@ test('rotation-text: nền màu dùng bản gốc khi bản viết lại quá 13
 });
 
 const { rewriteProblem } = await import('../dist/src/ai/webchat/prompt.js');
-const { assertUsable } = await import('../dist/src/ai/webchat/common.js');
+const { assertUsable, dismissOverlays, isTransientStatusText, pickOverlayButton, stableText, waitMedia } = await import('../dist/src/ai/webchat/common.js');
+const { formatGeminiReply, looksLikeIncompleteJson } = await import('../dist/src/ai/webchat/gemini.js');
 
 test('keepsFacts: giá dạng 500k / 2tr5 / 1,500,000 phải còn; "5 khách" không phải giá', () => {
   assert.equal(keepsFacts('Tour chỉ 500k mỗi người', 'Chỉ 300k thôi nhé'), false);
@@ -209,4 +230,423 @@ test('assertUsable: chữ "too many requests" nằm trong bài viết không b�
   await assertUsable(page([]), opts); // không ném
   await assert.rejects(assertUsable(page(['Too many requests']), opts), RateLimitError);
   await assert.rejects(assertUsable(page([], 'Just a moment...'), opts), RateLimitError);
+});
+
+test('gemini web: formatGeminiReply bọc sạch thẻ code-block JSON và bỏ dòng cảnh báo UI', () => {
+  const sampleJson = JSON.stringify({
+    scenes: [
+      {
+        duration: 0.94,
+        narration: 'Cuối tuần này lên đồ đi chơi sao cho',
+        onScreenText: 'Lên đồ cuối tuần?',
+        visualPrompt: 'Vertical 9:16 lifestyle fashion shot, young Vietnamese woman smiling',
+      },
+    ],
+  }, null, 2);
+
+  const out = formatGeminiReply({
+    fullText: 'JSON\nSử dụng mã một cách thận trọng.',
+    codeBlocks: [{ lang: 'JSON', code: sampleJson }],
+  });
+  assert.equal(out, `\`\`\`json\n${sampleJson}\n\`\`\``);
+  assert.equal(looksLikeIncompleteJson(out), false);
+
+  const withReport = formatGeminiReply({
+    fullText: '## Báo cáo\nNội dung ngắn\nSử dụng mã một cách thận trọng.',
+    codeBlocks: [{ lang: 'json', code: '{"videos":[{"link":"https://tiktok.com/@a/video/1"}]}' }],
+  });
+  assert.match(withReport, /## Báo cáo/);
+  assert.match(withReport, /```json\n\{"videos":/);
+  assert.doesNotMatch(withReport, /thận trọng/);
+
+  assert.equal(looksLikeIncompleteJson('```json\n{\n  "scenes": [\n    { "duration": 0.94'), true);
+  assert.equal(looksLikeIncompleteJson('Xin chào bạn'), false);
+});
+
+test('isTransientStatusText: nhận diện đúng trạng thái tìm kiếm/tư duy tạm và không chặn báo cáo thật', () => {
+  assert.equal(isTransientStatusText(''), true);
+  assert.equal(isTransientStatusText('Đang tìm kiếm trên web'), true);
+  assert.equal(isTransientStatusText('Đang tìm kiếm trên web…'), true);
+  assert.equal(isTransientStatusText('Hiển thị quá trình tư duy\nĐang tìm kiếm trên web'), true);
+  assert.equal(isTransientStatusText('Searching the web...'), true);
+  assert.equal(isTransientStatusText('Thinking'), true);
+  assert.equal(isTransientStatusText('Thought for 8 seconds'), true);
+
+  assert.equal(isTransientStatusText('## Tóm tắt\n- Đang tìm kiếm trên web là hành vi phổ biến'), false);
+  assert.equal(isTransientStatusText('{"videos":[]}'), false);
+  assert.equal(isTransientStatusText('Quần áo nữ mùa hè đang bán chạy nhờ chất vải mát và phom dáng gọn.'), false);
+});
+
+test('stableText: bỏ qua "Đang tìm kiếm trên web" dù isBusy=false, chỉ trả về khi có nội dung thật ổn định', async () => {
+  const frames = [
+    'Đang tìm kiếm trên web',
+    'Đang tìm kiếm trên web',
+    'Đang tìm kiếm trên web',
+    'Đang suy nghĩ...',
+    '## Tóm tắt\n- Xu hướng váy linen tăng mạnh.',
+    '## Tóm tắt\n- Xu hướng váy linen tăng mạnh.',
+    '## Tóm tắt\n- Xu hướng váy linen tăng mạnh.',
+  ];
+  let idx = 0;
+  const fakePage = {
+    waitForTimeout: async () => { await new Promise((r) => setTimeout(r, 15)); },
+  } as never;
+
+  const out = await stableText(
+    fakePage,
+    async () => frames[Math.min(idx++, frames.length - 1)],
+    { isBusy: async () => false, settleMs: 25, timeoutMs: 2000 },
+  );
+  assert.match(out, /Xu hướng váy linen/);
+});
+
+test('stableText: báo lỗi rõ nếu quá giờ mà AI vẫn chỉ hiện trạng thái tạm', async () => {
+  const fakePage = {
+    waitForTimeout: async () => { await new Promise((r) => setTimeout(r, 15)); },
+  } as never;
+  await assert.rejects(
+    () => stableText(fakePage, async () => 'Đang tìm kiếm trên web', { isBusy: async () => false, settleMs: 20, timeoutMs: 90 }),
+    /Đang tìm kiếm trên web/,
+  );
+});
+
+test('pickOverlayButton: ưu tiên nút Đồng ý / Agree trên hộp thoại tải tệp, không chọn Huỷ', () => {
+  assert.deepEqual(
+    pickOverlayButton([
+      { index: 0, text: 'Huỷ' },
+      { index: 1, text: 'Đồng ý' },
+    ]),
+    { index: 1, label: 'Đồng ý' },
+  );
+  assert.deepEqual(
+    pickOverlayButton([
+      { index: 0, text: 'Cancel' },
+      { index: 1, text: 'Agree' },
+    ]),
+    { index: 1, label: 'Agree' },
+  );
+  assert.deepEqual(
+    pickOverlayButton([
+      { index: 0, text: 'Đóng' },
+      { index: 1, text: 'Đã hiểu' },
+    ]),
+    { index: 1, label: 'Đã hiểu' },
+  );
+  assert.deepEqual(
+    pickOverlayButton([{ index: 0, text: '', ariaLabel: 'Close' }]),
+    { index: 0, label: 'Close' },
+  );
+  assert.equal(pickOverlayButton([{ index: 0, text: 'Huỷ' }, { index: 1, text: 'Tìm hiểu thêm' }]), null);
+});
+
+test('dismissOverlays: tự bấm nút Đồng ý để đóng hộp thoại tải tệp thay vì chỉ bấm Escape', async () => {
+  let open = true;
+  const clicked: number[] = [];
+  let escaped = 0;
+  const fakePage = {
+    evaluate: async () => (open
+      ? { text: 'Tạo nội dung từ hình ảnh và tệp ...', buttons: [{ index: 0, text: 'Huỷ', ariaLabel: '' }, { index: 1, text: 'Đồng ý', ariaLabel: '' }] }
+      : null),
+    locator: () => ({
+      nth: (idx: number) => ({
+        click: async () => { clicked.push(idx); open = false; },
+        evaluate: async () => {},
+      }),
+      last: () => ({ click: async () => {} }),
+    }),
+    keyboard: { press: async () => { escaped++; } },
+    waitForTimeout: async () => {},
+  } as never;
+
+  const gone = await dismissOverlays(fakePage, 'gemini');
+  assert.equal(gone, true);
+  assert.deepEqual(clicked, [1]);
+  assert.equal(escaped, 0);
+});
+
+test('isTransientStatusText: nhận diện trạng thái đang tạo ảnh/video của Gemini', () => {
+  assert.equal(isTransientStatusText('Đang tạo hình ảnh của bạn'), true);
+  assert.equal(isTransientStatusText('Đang tạo ảnh của bạn…'), true);
+  assert.equal(isTransientStatusText('Creating your image...'), true);
+  assert.equal(isTransientStatusText('Generating image'), true);
+  assert.equal(isTransientStatusText('Tôi không thể tạo hình ảnh theo yêu cầu này.'), false);
+});
+
+test('waitMedia: khi fetch(blob:) thất bại thì trích ảnh sạch qua canvas, không chụp screenshot dính UI', async () => {
+  const pngPayload = Buffer.alloc(1024, 0xab);
+  const canvasDataUrl = `data:image/png;base64,${pngPayload.toString('base64')}`;
+  let screenshotCalled = 0;
+  let evalCalls = 0;
+  const fakePage = {
+    evaluate: async (_fn: unknown, arg: unknown) => {
+      evalCalls++;
+      // 1-2: probe tìm thấy blob: ảnh ổn định; 3: fetch(blob:) thất bại trả ""; 4: extractImageViaCanvas trả dataURL sạch
+      if (Array.isArray(arg) && arg.length === 3) {
+        return { hasReply: true, src: 'blob:https://gemini.google.com/fake-img', pending: false };
+      }
+      if (typeof arg === 'string') {
+        return ''; // giả lập fetch(blob:) bị lỗi sau revokeObjectURL
+      }
+      if (Array.isArray(arg) && arg.length === 2) {
+        return canvasDataUrl;
+      }
+      return '';
+    },
+    locator: () => ({
+      last: () => ({
+        locator: () => ({
+          filter: () => ({
+            count: async () => { screenshotCalled++; return 0; },
+          }),
+        }),
+      }),
+    }),
+    waitForTimeout: async () => { await new Promise((r) => setTimeout(r, 10)); },
+  } as never;
+
+  const res = await waitMedia(fakePage, 'image', {
+    reply: 'model-response',
+    isBusy: async () => false,
+    stableMs: 15,
+    pollMs: 10,
+    timeoutMs: 2000,
+  });
+  assert.equal(res.type, 'image/png');
+  assert.deepEqual(res.buf, pngPayload);
+  assert.equal(screenshotCalled, 0, 'không được fallback sang screenshot khi canvas đã trích được ảnh sạch');
+  assert.ok(evalCalls >= 4);
+});
+
+test('waitMedia: AI trả lời xong bằng chữ (không tạo ảnh) thì báo lỗi sớm kèm nội dung phản hồi', async () => {
+  const fakePage = {
+    evaluate: async () => ({ hasReply: true, src: '', pending: false }),
+    waitForTimeout: async () => { await new Promise((r) => setTimeout(r, 10)); },
+  } as never;
+
+  await assert.rejects(
+    () => waitMedia(fakePage, 'image', {
+      reply: 'model-response',
+      isBusy: async () => false,
+      isDone: async () => true,
+      readText: async () => 'Tôi không thể tạo hình ảnh này vì giới hạn chính sách.',
+      textOnlyGraceMs: 25,
+      pollMs: 10,
+      timeoutMs: 5000,
+    }),
+    /trả lời bằng chữ.*giới hạn chính sách/,
+  );
+});
+
+test('waitMedia: không báo lỗi sớm khi AI đang tạo ảnh (pending=true hoặc chữ trạng thái tạm)', async () => {
+  const pngPayload = Buffer.alloc(1024, 0xcd);
+  const canvasDataUrl = `data:image/png;base64,${pngPayload.toString('base64')}`;
+  let poll = 0;
+  const fakePage = {
+    evaluate: async (_fn: unknown, arg: unknown) => {
+      if (Array.isArray(arg) && arg.length === 3) {
+        poll++;
+        if (poll <= 3) return { hasReply: true, src: '', pending: true };
+        return { hasReply: true, src: 'blob:https://gemini.google.com/ready-img', pending: false };
+      }
+      if (typeof arg === 'string') return '';
+      if (Array.isArray(arg) && arg.length === 2) return canvasDataUrl;
+      return '';
+    },
+    waitForTimeout: async () => { await new Promise((r) => setTimeout(r, 10)); },
+  } as never;
+
+  const res = await waitMedia(fakePage, 'image', {
+    reply: 'model-response',
+    isBusy: async () => false,
+    isDone: async () => true,
+    readText: async () => 'Đang tạo hình ảnh của bạn',
+    textOnlyGraceMs: 15,
+    stableMs: 15,
+    pollMs: 10,
+    timeoutMs: 3000,
+  });
+  assert.equal(res.type, 'image/png');
+  assert.deepEqual(res.buf, pngPayload);
+});
+
+const { isMuseLoggedOutUrl, filterMuseReplyText, muse: museDriver } = await import('../dist/src/ai/webchat/muse.js');
+
+test('muse: nhận diện URL hết phiên OIDC/auth.meta.com và bỏ echo prompt người dùng', () => {
+  assert.equal(isMuseLoggedOutUrl('https://auth.meta.com/login'), true);
+  assert.equal(isMuseLoggedOutUrl('https://muse.ai/oidc/logged-out'), true);
+  assert.equal(isMuseLoggedOutUrl('https://muse.ai/auth_platform/consent'), true);
+  assert.equal(isMuseLoggedOutUrl('https://muse.ai/'), false);
+  assert.equal(isMuseLoggedOutUrl('https://muse.ai/thread/main'), false);
+
+  const prompt = 'Hãy tạo MỘT video quảng cáo sản phẩm dài khoảng 15 giây, tỉ lệ 9:16 từ ảnh storyboard 3x3.';
+  assert.equal(filterMuseReplyText(prompt, prompt), '');
+  assert.equal(filterMuseReplyText('Đã hoàn tất video 15 giây theo 9 khung storyboard.', prompt), 'Đã hoàn tất video 15 giây theo 9 khung storyboard.');
+});
+
+test('muse: newChat phát hiện màn đăng nhập native-auth-access-pane trên muse.ai và báo hết phiên ngay', async () => {
+  const fakePage = {
+    url: () => 'https://muse.ai/',
+    title: async () => 'Muse — Your Personal AI Agent from Meta',
+    goto: async () => {},
+    evaluate: async (_fn: unknown, arg: unknown) => {
+      if (Array.isArray(arg) && String(arg[0]).includes('native-auth-access-pane')) return true;
+      return false;
+    },
+    locator: () => ({
+      allInnerTexts: async () => [],
+      first: () => ({
+        waitFor: async () => {},
+      }),
+    }),
+  } as never;
+
+  await assert.rejects(() => museDriver.newChat(fakePage), /chưa đăng nhập Muse/i);
+});
+
+test('waitMedia: hỗ trợ excludeUrls và allowDocumentFallback cho video mới từ Muse', async () => {
+  const mp4Buf = Buffer.alloc(1024, 0x42);
+  let sawExcluded = false;
+  let sawFallback = false;
+  const fakePage = {
+    url: () => 'https://muse.ai/thread/main',
+    context: () => ({
+      request: {
+        get: async (url: string) => {
+          assert.equal(url, 'https://muse.ai/api/video-proxy?id=new-clip');
+          return {
+            ok: () => true,
+            headers: () => ({ 'content-type': 'video/mp4' }),
+            body: async () => mp4Buf,
+          };
+        },
+      },
+    }),
+    evaluate: async (_fn: unknown, arg: unknown) => {
+      if (Array.isArray(arg) && arg.length === 5) {
+        sawExcluded = Array.isArray(arg[3]) && arg[3].includes('https://muse.ai/media/raw/old.mp4');
+        sawFallback = arg[4] === true;
+        return { hasReply: true, src: 'https://muse.ai/api/video-proxy?id=new-clip', pending: false };
+      }
+      return '';
+    },
+    waitForTimeout: async () => { await new Promise((r) => setTimeout(r, 10)); },
+  } as never;
+
+  const res = await waitMedia(fakePage, 'video', {
+    reply: '[data-testid*="message" i]',
+    excludeUrls: ['https://muse.ai/media/raw/old.mp4'],
+    allowDocumentFallback: true,
+    isBusy: async () => false,
+    stableMs: 15,
+    pollMs: 10,
+    timeoutMs: 2000,
+  });
+  assert.equal(sawExcluded, true);
+  assert.equal(sawFallback, true);
+  assert.equal(res.type, 'video/mp4');
+  assert.deepEqual(res.buf, mp4Buf);
+});
+
+const { muse, waitMuseMedia } = await import('../dist/src/ai/webchat/muse.js');
+
+test('muse: bỏ qua video cũ trước khi gửi và lấy được video mới toàn trang không cần selector khung tin nhắn', async () => {
+  const videoPayload = Buffer.alloc(2048, 0xab);
+  let sent = false;
+  let filled = '';
+  const fakePage = {
+    url: () => 'https://muse.ai/',
+    title: async () => 'Muse',
+    on: () => {},
+    locator: () => ({
+      allInnerTexts: async () => [],
+      first: () => ({
+        fill: async (p: string) => { filled = p; },
+      }),
+    }),
+    keyboard: {
+      press: async () => { sent = true; },
+    },
+    context: () => ({
+      request: {
+        get: async (u: string) => ({
+          ok: () => u === 'https://cdn.muse.ai/new-video.mp4',
+          headers: () => ({ 'content-type': 'video/mp4' }),
+          body: async () => videoPayload,
+        }),
+      },
+    }),
+    evaluate: async (_fn: unknown, arg: unknown) => {
+      if (!arg) {
+        return ['https://cdn.muse.ai/old-video.mp4'];
+      }
+      if (Array.isArray(arg) && arg.length === 2) {
+        const seen = new Set(arg[1] as string[]);
+        if (!sent) return seen.has('https://cdn.muse.ai/old-video.mp4') ? '' : 'https://cdn.muse.ai/old-video.mp4';
+        return seen.has('https://cdn.muse.ai/new-video.mp4') ? '' : 'https://cdn.muse.ai/new-video.mp4';
+      }
+      return '';
+    },
+    waitForTimeout: async () => { await new Promise((r) => setTimeout(r, 10)); },
+  } as never;
+
+  await muse.send(fakePage, 'Tạo video test');
+  assert.equal(filled, 'Tạo video test');
+  const res = await waitMuseMedia(fakePage, 'video', {
+    stableMs: 15,
+    pollMs: 10,
+    timeoutMs: 2000,
+    skipUsableCheck: true,
+  });
+  assert.equal(res.type, 'video/mp4');
+  assert.deepEqual(res.buf, videoPayload);
+});
+
+test('muse: khi thẻ video dùng blob: không fetch được thì fallback sang URL video bắt từ mạng', async () => {
+  const videoPayload = Buffer.alloc(2048, 0xef);
+  const listeners = new Map<string, (arg: unknown) => void>();
+  const fakePage = {
+    url: () => 'https://muse.ai/',
+    title: async () => 'Muse',
+    on: (ev: string, fn: (arg: unknown) => void) => { listeners.set(ev, fn); },
+    locator: () => ({
+      allInnerTexts: async () => [],
+      first: () => ({
+        fill: async () => {},
+      }),
+    }),
+    keyboard: { press: async () => {} },
+    context: () => ({
+      request: {
+        get: async (u: string) => ({
+          ok: () => u === 'https://video.fbcdn.net/generated.mp4',
+          headers: () => ({ 'content-type': 'video/mp4' }),
+          body: async () => videoPayload,
+        }),
+      },
+    }),
+    evaluate: async (_fn: unknown, arg: unknown) => {
+      if (!arg) return [];
+      if (Array.isArray(arg) && arg.length === 2) return 'blob:https://muse.ai/mse-stream';
+      return ''; // fetch(blob:) thất bại
+    },
+    waitForTimeout: async () => { await new Promise((r) => setTimeout(r, 10)); },
+  } as never;
+
+  await muse.send(fakePage, 'Tạo video');
+  const onRes = listeners.get('response');
+  assert.ok(onRes);
+  onRes({
+    status: () => 206,
+    url: () => 'https://video.fbcdn.net/generated.mp4',
+    headers: () => ({ 'content-type': 'video/mp4', 'content-length': '204800' }),
+  });
+
+  const res = await waitMuseMedia(fakePage, 'video', {
+    stableMs: 15,
+    pollMs: 10,
+    timeoutMs: 2000,
+    skipUsableCheck: true,
+  });
+  assert.equal(res.type, 'video/mp4');
+  assert.deepEqual(res.buf, videoPayload);
 });

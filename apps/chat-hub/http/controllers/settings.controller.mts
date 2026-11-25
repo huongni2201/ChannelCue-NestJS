@@ -29,7 +29,7 @@ export class SettingsController {
       ignoreList: (m.ignoreList || []).map(String).slice(0, 500),
       zalo: { replyInGroups: !!m.zalo?.replyInGroups, mentionName: String(m.zalo?.mentionName || "") },
       telegram: { replyInGroups: !!m.telegram?.replyInGroups, mentionName: String(m.telegram?.mentionName || ""), token: keepIfMasked(m.telegram?.token, cur.telegram.token) || "" },
-      web: { name: String(m.web?.name ?? cur.web?.name ?? "").slice(0, 60), color: /^#[0-9a-f]{6}$/i.test(m.web?.color || "") ? m.web.color : (cur.web?.color || "#2f9e44"), greeting: String(m.web?.greeting ?? cur.web?.greeting ?? "").slice(0, 300) },
+      web: { name: String(m.web?.name ?? cur.web?.name ?? "").slice(0, 60), color: /^#[0-9a-f]{6}$/i.test(m.web?.color || "") ? m.web.color : (cur.web?.color || "#238636"), greeting: String(m.web?.greeting ?? cur.web?.greeting ?? "").slice(0, 300) },
       zaloOA: { ...cur.zaloOA, appId: String(m.zaloOA?.appId || ""), secretKey: keepIfMasked(m.zaloOA?.secretKey, cur.zaloOA.secretKey) || "",
                 oaSecretKey: keepIfMasked(m.zaloOA?.oaSecretKey, cur.zaloOA.oaSecretKey) || "",
                 refreshToken: keepIfMasked(m.zaloOA?.refreshToken, cur.zaloOA.refreshToken) || "",

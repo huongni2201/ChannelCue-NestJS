@@ -2,9 +2,9 @@
   "platform": "muse",
   "label": "Muse (Meta AI)",
   "accountLabel": "Muse",
-  "hosts": ["www.meta.ai", "meta.ai"],
-  "loginUrl": "https://www.meta.ai/",
-  "cookieDomain": ".meta.ai",
+  "hosts": ["muse.ai", "www.muse.ai", "www.meta.ai", "meta.ai"],
+  "loginUrl": "https://muse.ai/",
+  "cookieDomain": ".muse.ai",
   "requiredCookies": ["abra_sess"],
   "notes": ["Chưa kiểm chứng: tên cookie phiên và URL phụ thuộc tài khoản thật. Nếu sai, đăng nhập trực tiếp sẽ hết giờ thay vì lưu cookie ẩn danh."],
   "ops": []

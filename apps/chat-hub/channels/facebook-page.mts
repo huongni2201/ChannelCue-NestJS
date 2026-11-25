@@ -23,7 +23,7 @@ export class FacebookPage implements WebhookChannel {
 
   verifySignature(body, signature) {
     const appSecret = this.getConfig().facebook?.appSecret;
-    if (!appSecret) return true;   // chưa nhập App Secret thì không kiểm được
+    if (!appSecret) return false;   // chưa nhập App Secret thì không kiểm được → từ chối, không nhận tin giả
     const expected = "sha256=" + crypto.createHmac("sha256", appSecret).update(body).digest("hex");
     return signature && signature.length === expected.length && crypto.timingSafeEqual(Buffer.from(signature), Buffer.from(expected));
   }

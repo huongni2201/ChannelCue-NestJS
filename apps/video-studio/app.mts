@@ -1,7 +1,10 @@
 import { type ArgumentsHost, Catch, type ExceptionFilter, Injectable, type MiddlewareConsumer, Module, type NestMiddleware, type NestModule, Req, RequestMethod, Res } from '@nestjs/common';
 import { APP_FILTER } from '@nestjs/core';
-import { ALLOWED_ORIGINS, PORT, machineKey, respond } from './service.mjs';
+import { createLogger, errorMeta } from './logger.mjs';
+import { ALLOWED_ORIGINS, PORT, respond } from './service.mjs';
 import { VideoController } from './controller.mjs';
+
+const httpLog = createLogger('http');
 
 /** What every route needs: the raw req/res plus what the gateway worked out (CORS headers, whether the page is our own). */
 export interface DungContext { req: any; res: any; cors: Record<string, string>; fromOwnPage: boolean; u: URL }
@@ -19,19 +22,27 @@ export function Dung(): MethodDecorator {
   };
 }
 
-/** Host check (DNS rebinding), CORS, and the machine key for pages served by this bridge itself. */
+/** Host check (DNS rebinding) and local-only CORS for Video Studio. */
 @Injectable()
 class GatewayMiddleware implements NestMiddleware {
   use(req, res, next) {
+    const started = Date.now();
+    const path = new URL(req.url || '/', 'http://x').pathname;
+    res.on('finish', () => {
+      const durationMs = Date.now() - started;
+      const status = res.statusCode || 200;
+      if (status >= 500) httpLog.error(`${req.method} ${path} → ${status} (${durationMs}ms)`);
+      else if (status >= 400) httpLog.warn(`${req.method} ${path} → ${status} (${durationMs}ms)`);
+      else if (req.method !== 'GET' || durationMs > 1000) httpLog.info(`${req.method} ${path} → ${status} (${durationMs}ms)`);
+      else httpLog.debug(`${req.method} ${path} → ${status} (${durationMs}ms)`);
+    });
     // Chống DNS rebinding: tên miền lạ trỏ về 127.0.0.1 vẫn mang Host lạ.
     if (!/^(127\.0\.0\.1|localhost)(:\d+)?$/.test(req.headers.host || '')) return respond(res, 403, { loi: 'Host không được phép' }, {});
     const origin = req.headers.origin || '';
-    const cors = ALLOWED_ORIGINS.test(origin) ? { 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Headers': 'content-type,x-api-key', 'Access-Control-Allow-Private-Network': 'true', Vary: 'Origin' } : {};
+    const cors = ALLOWED_ORIGINS.test(origin) ? { 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Headers': 'content-type', 'Access-Control-Allow-Private-Network': 'true', Vary: 'Origin' } : {};
     if (req.method === 'OPTIONS') { res.writeHead(204, cors); return res.end(); }
     if (origin && !cors['Access-Control-Allow-Origin']) return respond(res, 403, { loi: 'Nguồn không được phép' }, {});
-    // Trang local do chính cầu nối phục vụ thì dùng khoá đã lưu trên máy; trang khác (kể cả revidapi.com) phải tự gửi khoá.
     const fromOwnPage = origin ? origin === `http://127.0.0.1:${PORT}` || origin === `http://localhost:${PORT}` : req.headers['sec-fetch-site'] === 'same-origin';
-    if (!req.headers['x-api-key'] && fromOwnPage) { const k = machineKey(); if (k) req.headers['x-api-key'] = k; }
     req.dung = { cors, fromOwnPage };
     next();
   }
@@ -39,8 +50,11 @@ class GatewayMiddleware implements NestMiddleware {
 
 @Catch()
 class ErrorsFilter implements ExceptionFilter {
-  catch(_error: unknown, host: ArgumentsHost) {
-    const res = host.switchToHttp().getResponse();
+  catch(error: unknown, host: ArgumentsHost) {
+    const http = host.switchToHttp();
+    const req = http.getRequest();
+    const res = http.getResponse();
+    httpLog.error(`${req?.method || '?'} ${req?.url || '?'} lỗi không bắt được`, errorMeta(error));
     if (!res.headersSent) respond(res, 500, { loi: 'Lỗi cầu nối' }, {});
   }
 }

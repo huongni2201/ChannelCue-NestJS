@@ -7,20 +7,17 @@ import { toast } from "@/components/ui/toast";
 import { api } from "@/lib/api";
 import { openComposerOnCalendar, urlsToMedia } from "@/lib/composer";
 import { JobBadge, time, usePollWhile } from "./job-status";
-import { useArmed } from "@/components/action-button";
 
 interface Remake { topic?: string; hook?: string; caption?: string; shots: { duration: number; text: string; prompt: string }[] }
 interface LabVideo {
-  id: string; source: string; status: string; at?: string; credits?: number; step?: string; error?: string;
+  id: string; source: string; status: string; at?: string; step?: string; error?: string;
   meta?: { shots?: number; duration?: number }; remake?: Remake; render?: { status?: string; step?: string; error?: string; url?: string };
 }
-const CREDITS_PER_SHOT = 23;
 const readDataUrl = (f: File) => new Promise<string>((ok) => { const r = new FileReader(); r.onload = () => ok(r.result as string); r.readAsDataURL(f); });
 
 export function VideoLabTab() {
   const [list, setList] = useState<LabVideo[] | null>(null);
   const [reaMissing, setReaMissing] = useState(false);
-  const [url, setUrl] = useState("");
   const [topics, setTopics] = useState<Record<string, string>>({});
   const load = useCallback(async () => {
     const [videos, status] = await Promise.all([api<LabVideo[]>("GET", "/api/lab/videos"), api<{ reaVideo?: boolean }>("GET", "/api/lab/status").catch(() => ({} as { reaVideo?: boolean }))]);
@@ -41,12 +38,10 @@ export function VideoLabTab() {
     <div className="grid gap-3.5">
       <Card className="grid gap-2">
         <h3 className="m-0 text-[13.5px] font-semibold">Phân tích video mẫu</h3>
-        <p className="m-0 text-muted-foreground">Dán link TikTok/YouTube/Facebook hoặc chọn tệp. Máy bạn tự cắt cảnh, đọc chữ, đo nhịp, tách hook (bằng rea-video, 0 credit; tải từ link 5 credit). Sau đó AI viết kịch bản làm lại cho sản phẩm của bạn.</p>
+        <p className="m-0 text-muted-foreground">Chọn tệp video từ máy. Máy bạn tự cắt cảnh, đọc chữ, đo nhịp, tách hook (bằng rea-video cục bộ), sau đó AI trình duyệt viết kịch bản làm lại và dựng video cho sản phẩm của bạn.</p>
         {reaMissing && <div className="text-destructive">ChannelCue chưa tìm thấy bộ phân tích rea-video trên máy.</div>}
         <div className="flex flex-wrap items-center gap-2">
-          <Input className="min-w-0 flex-1" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://www.tiktok.com/@.../video/..." />
-          <ActionButton variant="default" size="sm" onAction={async () => { await api("POST", "/api/lab/videos", { url }); setUrl(""); await load(); }}>Phân tích</ActionButton>
-          <label className={`${buttonVariants({ variant: "ghost", size: "sm" })} cursor-pointer`}>hoặc chọn tệp<input type="file" accept="video/*" hidden onChange={(e) => { void upload(e.target.files?.[0]); e.target.value = ""; }} /></label>
+          <label className={`${buttonVariants({ variant: "default", size: "sm" })} cursor-pointer`}>Chọn tệp video<input type="file" accept="video/*" hidden onChange={(e) => { void upload(e.target.files?.[0]); e.target.value = ""; }} /></label>
         </div>
       </Card>
       {list.map((v) => <VideoCard key={v.id} v={v} topic={topics[v.id] ?? v.remake?.topic ?? ""} setTopic={(t) => setTopics({ ...topics, [v.id]: t })} reload={load} />)}
@@ -56,11 +51,10 @@ export function VideoLabTab() {
 }
 
 function VideoCard({ v, topic, setTopic, reload }: { v: LabVideo; topic: string; setTopic: (t: string) => void; reload: () => Promise<void> }) {
-  const [renderArmed, setRenderArmed] = useArmed(); // dựng video tiêu credit: cần xác nhận
   const shots = v.remake?.shots.length ?? 0;
   return (
     <Card className="grid gap-2">
-      <div><strong className="break-all">{v.source}</strong> <JobBadge status={v.status} /> <span className="text-muted-foreground">{time(v.at)} · {v.credits || 0} credit{v.meta?.shots ? ` · ${v.meta.shots} cảnh` : ""}{v.meta?.duration ? ` · ${Math.round(v.meta.duration)}s` : ""}</span></div>
+      <div><strong className="break-all">{v.source}</strong> <JobBadge status={v.status} /> <span className="text-muted-foreground">{time(v.at)}{v.meta?.shots ? ` · ${v.meta.shots} cảnh` : ""}{v.meta?.duration ? ` · ${Math.round(v.meta.duration)}s` : ""}</span></div>
       {v.step && <div className="text-muted-foreground">{v.step}</div>}
       {v.error && <div className="text-destructive">{v.error}</div>}
       {v.status === "done" && (
@@ -87,10 +81,9 @@ function VideoCard({ v, topic, setTopic, reload }: { v: LabVideo; topic: string;
             <Button size="sm" onClick={() => openComposerOnCalendar({ content: v.remake?.caption ?? "" })}>Đăng caption (không video)</Button>
             {v.render?.status === "running" ? <span className="text-muted-foreground">{v.render.step || "Đang dựng…"}</span>
               : <ActionButton variant="default" size="sm" onAction={async () => {
-                  if (!renderArmed) return setRenderArmed(true);
-                  await api("POST", `/api/lab/videos/${v.id}/render`, { confirm: true });
-                  toast("Đang dựng, vài phút mỗi cảnh"); setRenderArmed(false); await reload();
-                }}>{renderArmed ? `Xác nhận tiêu ~${shots * CREDITS_PER_SHOT} credit cho ${shots} cảnh` : `Dựng video AI (~${shots * CREDITS_PER_SHOT} credit)`}</ActionButton>}
+                  await api("POST", `/api/lab/videos/${v.id}/render`, {});
+                  toast("Đang dựng video bằng AI trình duyệt, vài phút mỗi cảnh"); await reload();
+                }}>{`Dựng video AI (${shots} cảnh)`}</ActionButton>}
           </div>
         </>
       )}

@@ -10,8 +10,7 @@ import type { Campaign, CampaignPreset, Group } from "./types";
 
 const REACTIONS: [string, string][] = [["", "Không"], ["like", "👍 Thích"], ["love", "❤️ Yêu thích"], ["care", "🥰 Thương thương"], ["haha", "😆 Haha"], ["wow", "😮 Wow"]];
 interface Identity { id: string; name: string; picture?: string }
-interface Model { id: string; name?: string; free?: boolean; creditsTurn?: number }
-interface Lookups { models: Model[]; defaultPrompt: string; studioImages: string[] }
+interface Lookups { defaultPrompt: string; studioImages: string[] }
 
 const fileToDataUrl = (f: File) => new Promise<string>((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result as string); r.onerror = no; r.readAsDataURL(f); });
 
@@ -19,13 +18,11 @@ const fileToDataUrl = (f: File) => new Promise<string>((ok, no) => { const r = n
 export function CampaignEditor({ campaign, preset, onClose, onSaved }: { campaign?: Campaign; preset?: CampaignPreset; onClose: () => void; onSaved: () => void }) {
   const [lookups, setLookups] = useState<Lookups | null>(null);
   useEffect(() => {
-    // Each lookup is optional: the editor still works without models, the default prompt or studio images.
     const safe = <T,>(p: Promise<T>, fallback: T) => p.catch(() => fallback);
     void Promise.all([
-      safe(api<{ modelList?: Model[] }>("GET", "/api/revidapi").then((r) => (r.modelList ?? []).filter((m) => m.id !== "codex-auto-review")), [] as Model[]),
       safe(api<{ prompt: string }>("GET", "/api/campaign-prompt").then((r) => r.prompt), ""),
       safe(api<{ kind: string; status: string; url?: string }[]>("GET", "/api/studio").then((r) => r.filter((j) => j.kind === "image" && j.status === "done" && j.url).map((j) => j.url!)), [] as string[]),
-    ]).then(([models, defaultPrompt, studioImages]) => setLookups({ models, defaultPrompt, studioImages }));
+    ]).then(([defaultPrompt, studioImages]) => setLookups({ defaultPrompt, studioImages }));
   }, []);
   return <Dialog open onClose={onClose} className="w-[min(94vw,760px)]">{lookups && <Form campaign={campaign} preset={preset} lookups={lookups} onClose={onClose} onSaved={onSaved} />}</Dialog>;
 }
@@ -41,7 +38,6 @@ function Form({ campaign: c, preset, lookups, onClose, onSaved }: { campaign?: C
   const [picked, setPicked] = useState(() => new Map<string, Group>(v.groups.map((g) => [g.id, g])));
   const [keywords, setKeywords] = useState(v.keywords.join("\n"));
   const [aiMode, setAiMode] = useState(v.aiMode);
-  const [model, setModel] = useState(v.model ?? "");
   const [prompt, setPrompt] = useState(v.aiPrompt || lookups.defaultPrompt);
   const [comments, setComments] = useState(v.comments.join("\n"));
   const [images, setImages] = useState(() => new Set(v.images ?? []));
@@ -116,7 +112,7 @@ function Form({ campaign: c, preset, lookups, onClose, onSaved }: { campaign?: C
     setSaving(true);
     const body = {
       name, accountId, groups: [...picked.values()], keywords, comments, intervalMin: interval, dailyLimit: limit,
-      aiMode, aiPrompt: prompt, model, actAs: identities.filter((x) => actAs.has(x.id)).map((x) => x.id), images: [...images], imageRate: rate,
+      aiMode, aiPrompt: prompt, actAs: identities.filter((x) => actAs.has(x.id)).map((x) => x.id), images: [...images], imageRate: rate,
       dryRun: false, confirmLive: true, reaction, active,
     };
     try {
@@ -127,7 +123,6 @@ function Form({ campaign: c, preset, lookups, onClose, onSaved }: { campaign?: C
   };
 
   const shownGroups = groups.filter((g) => !groupQuery || g.name.toLowerCase().includes(groupQuery.toLowerCase()));
-  const modelLabel = (m: Model) => (m.free ? `${m.name || m.id} — miễn phí` : `${m.name || m.id} — ~${m.creditsTurn ?? "?"} credit`);
   const section = "mt-3 block text-[13px] text-muted-foreground";
   const choice = "flex min-w-0 cursor-pointer items-center gap-2 rounded-lg border px-2 py-1.5 text-[13px] text-foreground has-[:checked]:border-primary has-[:checked]:bg-primary-soft";
 
@@ -166,11 +161,10 @@ function Form({ campaign: c, preset, lookups, onClose, onSaved }: { campaign?: C
       </div>
 
       <Field label="Từ khoá (mỗi dòng một từ, để trống = mọi bài; không phân biệt dấu)"><Textarea rows={3} value={keywords} onChange={(e) => setKeywords(e.target.value)} /></Field>
-      <Checkbox className="mt-3" checked={aiMode} onChange={(e) => setAiMode(e.target.checked)}>AI đọc bài rồi viết bình luận riêng cho từng bài (trừ credit RevidAPI mỗi bình luận)</Checkbox>
+      <Checkbox className="mt-3" checked={aiMode} onChange={(e) => setAiMode(e.target.checked)}>AI đọc bài rồi viết bình luận riêng cho từng bài (dùng AI trình duyệt ở Cài đặt)</Checkbox>
       {aiMode ? (
         <div>
-          <Field label="Model"><Select value={model} onChange={(e) => setModel(e.target.value)}><option value="">Theo Trợ lý AI</option>{lookups.models.map((m) => <option key={m.id} value={m.id}>{modelLabel(m)}</option>)}</Select></Field>
-          <Field label="Hướng dẫn cho AI (để trống = mẫu có sẵn: bình luận tự nhiên + nhắc revidapi(.)com)"><Textarea rows={10} value={prompt} onChange={(e) => setPrompt(e.target.value)} /></Field>
+          <Field label="Hướng dẫn cho AI (để trống = dùng mẫu có sẵn)"><Textarea rows={10} value={prompt} onChange={(e) => setPrompt(e.target.value)} /></Field>
           <div className="mt-1 text-[13px] text-muted-foreground">AI đọc chữ của bài + mô tả ảnh trong bài. 8 bình luận gần nhất được gửi kèm để không lặp; trùng ý quá 60% thì viết lại một lần.</div>
         </div>
       ) : (

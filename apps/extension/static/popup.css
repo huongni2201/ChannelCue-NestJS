@@ -1,12 +1,13 @@
 :root {
-  --bg: #0b0d12;
-  --bg-soft: #12151d;
-  --bg-card: #161a24;
-  --border: #262c3b;
-  --text: #e6e8ef;
-  --muted: #8b93a7;
-  --accent: #6366f1;
-  --ok: #22c55e;
+  --bg: #111714;
+  --bg-soft: #1f2a24;
+  --bg-card: #19221d;
+  --border: #2b3831;
+  --text: #e8f0ec;
+  --muted: #99aba3;
+  --accent: #238636;
+  --accent-fg: #4cc36b;
+  --ok: #4cc36b;
   --err: #ef4444;
   --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
 }
@@ -19,11 +20,7 @@ body {
   font: 13px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
 }
 header { display: flex; align-items: center; gap: 9px; padding: 13px 13px 11px; border-bottom: 1px solid var(--border); }
-.logo {
-  width: 30px; height: 30px; border-radius: 9px; flex: none;
-  background: linear-gradient(135deg, #6366f1, #a855f7);
-  display: grid; place-items: center; font-weight: 800; color: #fff; font-size: 14px;
-}
+.logo { display: block; flex: none; }
 .titles { flex: 1; min-width: 0; }
 .name { font-weight: 700; font-size: 13.5px; }
 .sub { font-size: 10.5px; color: var(--muted); font-family: var(--mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -38,7 +35,7 @@ header { display: flex; align-items: center; gap: 9px; padding: 13px 13px 11px; 
 .row.between { justify-content: space-between; }
 .mt { margin-top: 9px; }
 .pill { font-size: 10.5px; padding: 2px 8px; border-radius: 20px; background: var(--bg-card); color: var(--muted); white-space: nowrap; }
-.pill.ok { background: rgba(34, 197, 94, 0.16); color: #86efac; }
+.pill.ok { background: rgba(76, 195, 107, 0.16); color: #86efac; }
 .pill.bad { background: rgba(239, 68, 68, 0.16); color: #fca5a5; }
 .missing { margin-top: 8px; font-size: 11.5px; color: #fca5a5; }
 .hint { font-size: 11px; color: var(--muted); margin-top: 6px; }
@@ -49,15 +46,15 @@ input {
   width: 100%; font: inherit; color: var(--text);
   background: var(--bg-soft); border: 1px solid var(--border); border-radius: 7px; padding: 7px 9px;
 }
-input:focus { outline: 2px solid rgba(99, 102, 241, 0.45); border-color: var(--accent); }
+input:focus { outline: 2px solid rgba(76, 195, 107, 0.45); border-color: var(--accent); }
 button {
   font: inherit; cursor: pointer; color: var(--text);
   background: var(--bg-card); border: 1px solid var(--border); border-radius: 7px;
   padding: 7px 11px; display: inline-flex; align-items: center; justify-content: center; gap: 5px;
 }
-button:hover { background: #1e2331; }
+button:hover { background: #26352d; }
 button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-button.primary:hover { background: #4f52d9; }
+button.primary:hover { background: #1c6d2c; }
 button.ghost { background: transparent; color: var(--muted); }
 button.ghost:hover { color: var(--text); }
 button.sm { font-size: 11.5px; padding: 4px 8px; }
@@ -66,10 +63,10 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
 button.recording { background: rgba(239, 68, 68, 0.18); border-color: rgba(239, 68, 68, 0.5); color: #fca5a5; }
 
 .records { margin-top: 9px; max-height: 168px; overflow: auto; border: 1px solid var(--border); border-radius: 7px; }
-.rec { display: flex; align-items: center; gap: 6px; padding: 5px 8px; border-bottom: 1px solid rgba(38, 44, 59, 0.7); font-size: 11.5px; cursor: pointer; }
+.rec { display: flex; align-items: center; gap: 6px; padding: 5px 8px; border-bottom: 1px solid rgba(43, 56, 49, 0.7); font-size: 11.5px; cursor: pointer; }
 .rec:last-child { border-bottom: 0; }
 .rec input { width: auto; flex: none; }
-.rec .m { font-family: var(--mono); font-size: 10px; color: var(--accent); flex: none; width: 34px; }
+.rec .m { font-family: var(--mono); font-size: 10px; color: var(--accent-fg); flex: none; width: 34px; }
 .rec .p { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
 .rec .s { font-family: var(--mono); font-size: 10px; flex: none; }
 .rec .s.bad { color: var(--err); }
@@ -77,7 +74,7 @@ button.recording { background: rgba(239, 68, 68, 0.18); border-color: rgba(239, 
 .hidden { display: none !important; }
 .toast {
   position: fixed; left: 12px; right: 12px; bottom: 12px;
-  background: var(--bg-card); border: 1px solid var(--border); border-left: 3px solid var(--accent);
+  background: var(--bg-card); border: 1px solid var(--border); border-left: 3px solid var(--accent-fg);
   border-radius: 8px; padding: 8px 11px; font-size: 12px;
   opacity: 0; transform: translateY(6px); transition: all 0.16s; pointer-events: none;
 }

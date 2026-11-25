@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { ROOT } from "../core/store.js";
 import * as lab from "../ai/lab.js";
-import { MEDIA_DIR } from "../ai/revid.js";
+import { MEDIA_DIR } from "../core/media.js";
 import { send } from "./router.js";
 import { dashboardKeyAtPath } from "../../apps/dashboard/web/src/nav.js";
 

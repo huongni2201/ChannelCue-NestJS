@@ -5,6 +5,7 @@ import { openAddChannel } from "@/lib/add-channel";
 import { HUBS, hubOf, keysOf } from "@/nav";
 import { STATUS_TEXT, accountDialog } from "@/tabs/system/common";
 import { cn } from "@/lib/utils";
+import channelCueMark from "../../../../../../assets/brand/channelcue-mark.svg?inline";
 
 interface Props { activeKey: string; badges: Record<string, number>; pending: number; go: (key: string) => void }
 
@@ -17,7 +18,7 @@ export function Sidebar({ activeKey, badges, pending, go }: Props) {
   return (
     <aside className="flex flex-col gap-3 border-b bg-card px-3 py-3 md:sticky md:top-0 md:h-screen md:gap-4 md:border-b-0 md:border-r md:py-4">
       <div className="flex items-center gap-2.5 px-2">
-        <div className="grid size-8 place-items-center rounded-lg bg-primary text-sm font-bold text-primary-foreground shadow-sm">C</div>
+        <img className="size-8 shrink-0 rounded-lg shadow-sm" src={channelCueMark} alt="" />
         <div className="leading-tight"><div className="text-[15px] font-semibold tracking-tight">ChannelCue</div><div className="text-[11.5px] text-muted-foreground">Bảng điều khiển cục bộ</div></div>
       </div>
 

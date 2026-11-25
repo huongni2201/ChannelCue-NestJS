@@ -12,8 +12,8 @@ import { readGroupFeed, readPostComments } from "../../social/browser.js";
 // normally, and we capture the resulting cookies into a new account.
 route("POST", /^\/api\/login-sessions$/, async (req) => {
   const body = await readJson(req);
-  if (!body.platform) throw new Error("thiếu platform");
-  return startLoginSession({ platform: body.platform, label: body.label, proxy: body.proxy });
+  if (!body.platform && !body.accountId) throw new Error("thiếu platform");
+  return startLoginSession({ platform: body.platform, label: body.label, proxy: body.proxy, accountId: body.accountId });
 });
 
 route("GET", /^\/api\/login-sessions$/, async () => listLoginSessions());

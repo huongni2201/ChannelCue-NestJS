@@ -45,7 +45,7 @@ export function ChatbotTab() {
       </Card>
       <Card className="grid gap-2">
         <h3 className="m-0 text-[13.5px] font-semibold">Chat thử với bot</h3>
-        <p className="m-0 text-muted-foreground">Bot trả lời dựa trên Bộ não ({brain.notes.length} ghi nhớ). Mỗi câu tốn credit RevidAPI.</p>
+        <p className="m-0 text-muted-foreground">Bot trả lời dựa trên Bộ não ({brain.notes.length} ghi nhớ) qua AI trình duyệt đã cấu hình trong Cài đặt.</p>
         <div className="grid max-h-80 gap-1.5 overflow-auto rounded-lg bg-muted p-2.5">
           {log.length ? log.map((m, i) => <div key={i} className={cn("max-w-[85%] whitespace-pre-wrap break-words rounded-xl px-3 py-1.5", m.role === "user" ? "justify-self-end bg-primary text-primary-foreground" : "bg-card")}>{m.content}</div>) : <div className="text-muted-foreground">Gõ thử câu khách hay hỏi.</div>}
           <div ref={end} />

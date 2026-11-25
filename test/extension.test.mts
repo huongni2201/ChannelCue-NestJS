@@ -10,10 +10,11 @@ import { extractPosts } from '../apps/extension/src/content/fb-parse.ts';
 const dist = new URL('../apps/extension/dist/', import.meta.url);
 const zipUrl = new URL('../apps/dashboard/assets/channelcue-extension.zip', import.meta.url);
 
-test('nền tảng: nhận diện theo host, tab Google khác không phải Gemini', () => {
+test('nền tảng: nhận diện theo host, Gemini không còn lấy cookie', () => {
   assert.equal(platformFromUrl('https://www.facebook.com/groups/1'), 'facebook');
   assert.equal(platformFromUrl('https://chat.zalo.me/'), 'zalo');
-  assert.equal(platformFromUrl('https://gemini.google.com/app'), 'gemini');
+  assert.equal(platformFromUrl('https://gemini.google.com/app'), null);
+  assert.equal(platformFromUrl('https://muse.ai/'), 'muse');
   assert.equal(platformFromUrl('https://www.meta.ai/'), 'muse');
   assert.equal(platformFromUrl('https://mail.google.com/'), null);
   assert.equal(platformFromUrl('không phải url'), null);
@@ -59,6 +60,7 @@ test('build: manifest trỏ tới tệp có thật, content script không còn i
   // executeScript({files}) trong tasks/tabs.ts dùng đúng hai tên này.
   assert.ok(existsSync(new URL('content.js', dist)) && existsSync(new URL('scan.js', dist)));
   assert.ok(manifest.host_permissions.includes('https://chatgpt.com/*'));
+  assert.ok(manifest.host_permissions.includes('https://muse.ai/*'));
 });
 
 test('zip: có đủ tệp của dist (đọc danh mục trung tâm)', async () => {

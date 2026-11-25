@@ -1,12 +1,12 @@
 import { getDb, saveDb, log } from "../core/store.js";
 import { id, nowIso } from "../core/util.js";
-import * as revid from "./revid.js";
 import { agentSettings, checkQuota, useQuota } from "./agent.js";
 import { sendToItem } from "../social/inbox.js";
+import { askWebChat, askWebChatMessages, resolveTextPurpose } from "./webchat/run.js";
 
 /**
  * Phần Javis gộp vào Social: Bộ não (ghi chú + kỹ năng), Viết content,
- * Chatbot thử, Remarketing. Mọi lượt AI đi qua revid.js → https://revidapi.com/v1.
+ * Chatbot thử, Remarketing. Mọi lượt AI đi qua AI trình duyệt (webchat/run.ts).
  */
 const SKILLS = [
   { id: "sk_fb_post", name: "Bài Facebook bán hàng", desc: "Hook → vấn đề → giải pháp → kêu gọi", prompt: "Viết một bài Facebook bán hàng 120–200 chữ: câu mở gây chú ý, nêu nỗi đau khách, giải pháp, 3 gạch đầu dòng lợi ích, lời kêu gọi nhắn tin. Thêm 3–5 hashtag." },
@@ -81,11 +81,10 @@ export function saveChatbot(patch) {
 }
 
 export async function ai(messages) {
-  checkQuota(null, 0, 1);
-  const M = await import("./models.js");
-  const r = await revid.chat(messages, await M.resolveChat(agentSettings().model));
-  useQuota(null, 0, r.credits);
-  return r;
+  checkQuota(null, 0, 0);
+  const r = await askWebChatMessages(messages, { purpose: resolveTextPurpose("write"), timeoutMs: 180_000 });
+  useQuota(null, 0, 0);
+  return { text: r.text, credits: 0, provider: r.provider };
 }
 
 export async function write({ skillId, topic, extra }) {
@@ -93,11 +92,12 @@ export async function write({ skillId, topic, extra }) {
   if (!topic) throw new Error("nhập chủ đề cần viết");
   const sk = brain().skills.find((s) => s.id === skillId) || SKILLS[0];
   const ctx = context();
-  const { text, credits } = await ai([
-    { role: "system", content: `Bạn là người viết content tiếng Việt cho mạng xã hội. ${sk.prompt}\nKhông bịa giá, số liệu hay cam kết không có trong thông tin doanh nghiệp. Chỉ trả về nội dung.${ctx ? "\n\nThông tin doanh nghiệp:\n" + ctx : ""}` },
-    { role: "user", content: topic + (extra ? `\nYêu cầu thêm: ${extra}` : "") },
-  ]);
-  const w = { id: id("w"), skill: sk.name, topic, text: String(text).trim(), credits, at: nowIso() };
+  const { text, provider } = await askWebChat([
+    `Bạn là người viết content tiếng Việt cho mạng xã hội. ${sk.prompt}`,
+    `Không bịa giá, số liệu hay cam kết không có trong thông tin doanh nghiệp. Chỉ trả về nội dung bài viết, không lời dẫn, không hỏi lại.${ctx ? "\n\nThông tin doanh nghiệp:\n" + ctx : ""}`,
+    `\nYêu cầu: ${topic}${extra ? `\nYêu cầu thêm: ${extra}` : ""}`,
+  ].join("\n"), { purpose: "write" });
+  const w = { id: id("w"), skill: sk.name, topic, text: String(text).trim(), credits: 0, provider, at: nowIso() };
   db().brain.writes.unshift(w);
   db().brain.writes.length = Math.min(db().brain.writes.length, 100);
   saveDb();

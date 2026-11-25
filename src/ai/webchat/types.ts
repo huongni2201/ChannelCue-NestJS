@@ -4,9 +4,14 @@ import type { Page } from "playwright-core";
 export interface WebChatDriver {
   url: string;
   newChat(page: Page): Promise<void>;
-  send(page: Page, prompt: string): Promise<void>;
-  readReply(page: Page): Promise<string>;
+  send(page: Page, prompt: string, opts?: { files?: string[] }): Promise<void>;
+  readReply(page: Page, opts?: { timeoutMs?: number }): Promise<string>;
+  /** Chờ ảnh/video AI vừa tạo trong câu trả lời cuối và tải về. */
+  readMedia(page: Page, kind: MediaKind): Promise<Media>;
 }
+
+export type MediaKind = "image" | "video";
+export interface Media { buf: Buffer; type: string }
 
 /** Một trình duyệt đã đăng nhập; mỗi tab (page) chạy một chat riêng. */
 export interface WebChatSession {

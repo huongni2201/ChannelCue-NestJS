@@ -3,7 +3,7 @@ import { useApp } from "@/app-context";
 import { Badge } from "@/components/ui/badge";
 import { isTemporaryTunnel } from "@/lib/format";
 
-export const cardClass = "p-[18px] hover:border-[#e9cdb4] hover:shadow-md";
+export const cardClass = "p-[18px] hover:border-primary/40 hover:shadow-md";
 
 export function ChannelHeader({ color, logo, name, labels, beta, statusBadge }: { color: string; logo: string; name: string; labels: string[]; beta?: boolean; statusBadge?: ReactNode }) {
   return (

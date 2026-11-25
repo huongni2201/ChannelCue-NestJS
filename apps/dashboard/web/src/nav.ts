@@ -18,7 +18,7 @@ export const HUBS: Hub[] = [
   ] },
   { id: "inbox", icon: "✉", name: "Hộp thư", tabs: [t("inbox:message", "Tin nhắn"), t("inbox:comment", "Bình luận"), t("chat-hub", "Zalo · Telegram"), t("customer-care", "Chăm khách"), t("jv-rm", "Nhắn lại khách cũ"), t("jv-chatbot", "Chatbot")] },
   { id: "ai", icon: "✦", name: "Trợ lý AI", tabs: [t("agent", "Trợ lý AI"), t("lab-biz", "Hồ sơ thương hiệu"), t("jv-brain", "Bộ não")] },
-  { id: "setup", icon: "⚙", name: "Thiết lập", tabs: [t("accounts", "Tài khoản"), t("settings", "Cài đặt & API key"), t("jv-hooks", "Webhook"), t("ops", "Tính năng")] },
+  { id: "setup", icon: "⚙", name: "Thiết lập", tabs: [t("accounts", "Tài khoản"), t("settings", "Cài đặt"), t("jv-hooks", "Webhook"), t("ops", "Tính năng")] },
 ];
 
 export const viewsOf = (tab: NavTab): [string, string][] => tab.views ?? [[tab.key, tab.label]];

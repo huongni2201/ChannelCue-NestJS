@@ -20,7 +20,7 @@ export function ZaloOaCard() {
           <div className={fieldGrid}>
             <Field label="App ID"><Input autoComplete="off" {...textField("oaAppId")} /></Field>
             <Field label={<>Khóa bí mật của ứng dụng <span title="Ở Thiết lập chung — không phải OA Secret Key ở trang Webhook">ⓘ</span></>}><Input autoComplete="off" {...textField("oaAppSecret")} /></Field>
-            <Field label={<>OA Secret Key <span title="Ở trang Webhook của ứng dụng Zalo — dùng để chặn tin giả gửi vào bot">ⓘ</span></>}><Input autoComplete="off" placeholder="Chưa nhập thì ai cũng gửi tin giả được" {...textField("oaWebhookSecret")} /></Field>
+            <Field label={<>OA Secret Key <span title="Ở trang Webhook của ứng dụng Zalo — dùng để chặn tin giả gửi vào bot">ⓘ</span></>}><Input autoComplete="off" placeholder="Chưa nhập thì webhook từ chối mọi tin" {...textField("oaWebhookSecret")} /></Field>
           </div>
           <Field label="Refresh token — tạo ở API Explorer, chọn đúng ứng dụng, loại OA Access Token (mỗi mã dùng một lần)"><Input autoComplete="off" {...textField("oaRefreshToken")} /></Field>
         </li>

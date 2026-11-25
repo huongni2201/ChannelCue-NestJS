@@ -1,30 +1,25 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import { useApp } from "@/app-context";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { Input, Select, Textarea } from "@/components/ui/input";
+import { Input, Textarea } from "@/components/ui/input";
 import { toast } from "@/components/ui/toast";
 import { api } from "@/lib/api";
 import { attempt, time, useBrain, type Note } from "./brain-data";
 import { useArmed } from "@/components/action-button";
 
-interface Model { id: string; name?: string; free?: boolean; creditsTurn?: number; unknown?: boolean }
-interface Revid { hasKey?: boolean; base?: string; keySource?: string; balance?: number; modelList?: Model[] }
-
-const modelLabel = (m: Model) => (m.unknown ? `${m.id} (không còn trong danh mục)` : m.free ? `${m.name || m.id} — miễn phí` : `${m.name || m.id} — ~${m.creditsTurn ?? "?"} credit`);
+const PROVIDER_NAME: Record<string, string> = { chatgpt: "ChatGPT", gemini: "Gemini", muse: "Muse (Meta)" };
 
 export function BrainTab() {
+  const { state } = useApp();
   const { brain, reload } = useBrain();
-  const [revid, setRevid] = useState<Revid | null | undefined>(undefined);
-  const [model, setModel] = useState("");
   const [form, setForm] = useState({ id: "", title: "", content: "" });
-  useEffect(() => { api<Revid>("GET", "/api/revidapi").then(setRevid).catch(() => setRevid(null)); }, []);
-  useEffect(() => { if (brain) setModel(brain.model ?? ""); }, [brain?.model]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (!brain || revid === undefined) return null;
-  const models = (revid?.modelList ?? []).filter((m) => m.id !== "codex-auto-review");
-  if (!models.length) models.push({ id: "", name: "(chưa đọc được danh mục model)" });
-  if (brain.model && !models.some((m) => m.id === brain.model)) models.unshift({ id: brain.model, name: brain.model, unknown: true });
+  if (!brain) return null;
+  const provider = state?.settings?.aiUse?.write?.provider ?? state?.settings?.aiUse?.research?.provider ?? state?.settings?.aiProvider ?? "";
+  const accountCount = provider ? (state?.accounts ?? []).filter((a) => a.platform === provider).length : 0;
+  const aiReady = Boolean(provider && accountCount > 0);
 
   const saveNote = async () => {
     if (await attempt(() => api("POST", "/api/brain/notes", form))) { toast("Đã lưu ghi nhớ"); setForm({ id: "", title: "", content: "" }); await reload(); }
@@ -33,12 +28,11 @@ export function BrainTab() {
     <div className="grid gap-3.5">
       <Card className="flex items-center gap-3">
         <div>
-          <strong>RevidAPI</strong> <Badge variant={revid?.hasKey ? "ok" : "error"}>{revid?.hasKey ? "đã kết nối" : "chưa có key"}</Badge>
+          <strong>AI trình duyệt</strong> <Badge variant={aiReady ? "ok" : "warn"}>{aiReady ? `${PROVIDER_NAME[provider] ?? provider} · sẵn sàng` : "chưa cấu hình"}</Badge>
           <div className="text-muted-foreground">
-            Cổng: {revid?.base || "—"} · key lấy từ: {revid?.keySource || "—"} · số dư: <b>{revid?.balance != null ? `${Number(revid.balance).toLocaleString("vi-VN")} credit` : "—"}</b> · model:{" "}
-            <Select className="inline-block w-auto" value={model} onChange={async (e) => { const v = e.target.value; setModel(v); if (await attempt(() => api("PATCH", "/api/agent", { model: v }))) toast("Đã đổi model"); }}>
-              {models.map((m) => <option key={m.id} value={m.id}>{modelLabel(m)}</option>)}
-            </Select>
+            {aiReady
+              ? `Đang dùng ${PROVIDER_NAME[provider] ?? provider} (${accountCount} tài khoản). Đổi nhà cung cấp ở Thiết lập › Cài đặt.`
+              : "Vào Thiết lập › Cài đặt để chọn nhà cung cấp AI (ChatGPT / Gemini / Muse) và thêm tài khoản."}
           </div>
         </div>
       </Card>

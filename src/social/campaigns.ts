@@ -5,9 +5,8 @@ import { id, nowIso, splitLines as list, foldVi as norm, fieldPicker } from "../
 import * as tasks from "../queue/tasks.js";
 import { readGroupFeed, engagePost, spin, jitter } from "./browser.js";
 import { enqueueTask } from "./publisher.js";
-import * as revid from "../ai/revid.js";
-import { agentSettings } from "../ai/agent.js";
-import { MEDIA_DIR } from "../ai/revid.js";
+import { MEDIA_DIR } from "../core/media.js";
+import { askWebChatMessages, resolveTextPurpose, webTextStatus } from "../ai/webchat/run.js";
 import { checkAccount, alreadyCommented, recordAction, noteFailure } from "../accounts/guard.js";
 import { getCareMode, enqueueAgentAction } from "./customer-care.js";
 
@@ -118,7 +117,10 @@ async function runCampaign(c) {
     log("warn", `Chiến dịch ${c.name}: tài khoản đã bị xoá, đã tạm dừng`);
     return;
   }
-  if (c.aiMode && !revid.creds().key) throw new Error("chưa có RevidAPI key — vào Cài đặt nhập key để AI viết bình luận");
+  if (c.aiMode) {
+    const ai = webTextStatus("write");
+    if (!ai.ready) throw new Error(ai.problem || "chưa cấu hình AI trình duyệt ở Cài đặt để AI viết bình luận");
+  }
   const how = campaignHow(c);
   const dry = how === "dry";
   const auto = getCareMode() === "tu-dong";
@@ -152,10 +154,8 @@ async function runCampaign(c) {
         const recent = (c.history || []).filter((h) => h.text).slice(0, 8).map((h) => h.text);
         const sys = c.aiPrompt + (recent.length ? `\n\nCÁC BÌNH LUẬN GẦN ĐÂY (KHÔNG lặp lại cách mở đầu, ý hay câu CTA):\n- ${recent.join("\n- ")}` : "");
         try {
-          const M = await import("../ai/models.js");
-          const chatModel = await M.resolveChat(c.model || agentSettings().model);
           for (let k = 0; k < 2; k++) {
-            const r = await revid.chat([{ role: "system", content: sys }, { role: "user", content: input.slice(0, 4000) }], chatModel);
+            const r = await askWebChatMessages([{ role: "system", content: sys }, { role: "user", content: input.slice(0, 4000) }], { purpose: resolveTextPurpose("write"), timeoutMs: 180_000 });
             text = r.text.trim().replace(/^["“]|["”]$/g, "");
             if (!text) throw new Error("AI trả về rỗng");
             if (!recent.some((t) => overlap(t, text) > 0.6)) break;

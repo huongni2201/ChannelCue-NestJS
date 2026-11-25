@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
 import { useApp } from "@/app-context";
 import { AccountAvatar } from "@/components/account-avatar";
+import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { Icon } from "@/components/icons";
 import { Input } from "@/components/ui/input";
 import { api } from "@/lib/api";
 import { openAddChannel } from "@/lib/add-channel";
@@ -63,41 +65,61 @@ export function DestinationPicker({ picked, onToggle, onPickMany, accountId, set
   const showSearch = scope !== "profile" && (isGroup || rows.length > 6);
   const toTarget = (x: Row): Target => ({ accountId, type: x.type, targetId: x.type === "profile" ? "" : String(x.id), targetName: x.type === "profile" ? "" : x.name, picture: x.picture || "" });
   const countFor = (id: string) => [...picked.values()].filter((t) => t.accountId === id).length;
-  const empty = query ? "Không có kết quả." : isGroup ? "Chưa tải được danh sách nhóm. Bấm ↻ để tải lại." : "Tài khoản này chưa quản lý trang nào.";
+  const loading = !data && !error;
+  const fetchLabel = isGroup ? "Lấy nhóm" : "Tải lại";
+  const notes = [...new Set(data?.errors ?? [])];
+  const fetchBtn = (primary: boolean, label = fetchLabel) => (
+    <Button size="sm" variant={primary ? "default" : "outline"} disabled={loading} onClick={reload} title="Đọc lại danh sách từ Facebook" aria-busy={loading}>
+      <Icon name="refresh" size={14} className={cn(loading && "animate-spin motion-reduce:animate-none")} />{loading ? "Đang lấy…" : label}
+    </Button>
+  );
 
   return (
-    <div className="grid gap-2">
+    <div className="grid gap-3">
       <div className="flex flex-wrap items-center gap-1.5">
         {accounts.map((a) => {
           const n = countFor(a.id);
           return (
-            <button key={a.id} onClick={() => { setAccountId(a.id); setQuery(""); }} className={cn("flex items-center gap-2 rounded-xl border px-2 py-1 text-[13px]", a.id === accountId && "border-primary bg-primary-soft")}>
-              <AccountAvatar account={a} className="size-6 text-[10px]" /><span className="max-w-[140px] truncate">{a.profileName || a.label}</span>
+            <button key={a.id} onClick={() => { setAccountId(a.id); setQuery(""); }} aria-pressed={a.id === accountId} className={cn("flex items-center gap-2 rounded-xl border px-2.5 py-1.5 text-[13px] transition-colors hover:bg-muted", a.id === accountId && "border-primary bg-primary-soft")}>
+              <AccountAvatar account={a} className="size-6 text-[10px]" /><span className="max-w-[220px] truncate">{a.profileName || a.label}</span>
               {n > 0 && <span className="rounded-full bg-primary px-1.5 text-[11px] text-primary-foreground">{n}</span>}
             </button>
           );
         })}
-        <div className="ml-auto flex items-center gap-1">
-          {showSearch && <Input aria-label={`Tìm ${nameOf[scope]}`} className="h-8 w-44" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={`Tìm ${nameOf[scope]}…`} />}
-          <Button size="sm" variant="ghost" title="Tải lại từ Facebook" aria-label="Tải lại từ Facebook" onClick={reload}>↻</Button>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2">
+        {showSearch && (
+          <div className="relative min-w-[180px] max-w-sm flex-1">
+            <Icon name="find" size={15} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
+            <Input aria-label={`Tìm ${nameOf[scope]}`} className="h-9 pl-8" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={`Tìm ${nameOf[scope]}…`} />
+          </div>
+        )}
+        <div className="ml-auto flex items-center gap-2">
+          {isGroup && data && <span className="text-xs text-muted-foreground" aria-live="polite">{query ? `${items.length}/${data.groups.length} nhóm khớp` : `${data.groups.length} nhóm`}</span>}
+          {!(isGroup && data && !data.groups.length) && fetchBtn(false)}
         </div>
       </div>
 
-      {isGroup && (
-        <div className="flex flex-wrap items-center gap-1 text-[13px] text-muted-foreground">
-          <Button size="sm" variant="ghost" disabled={!items.length} onClick={() => onPickMany(items.map(toTarget), false)}>{query ? "Chọn hết kết quả lọc" : "Chọn hết"}</Button>
-          <span role="group" aria-label="Bốc ngẫu nhiên trong kết quả lọc" className="flex items-center gap-1">Ngẫu nhiên{query && ` trong ${items.length} nhóm lọc`}:
-            {[10, 20, 50, 100].map((n) => <Button key={n} size="sm" variant="ghost" disabled={!items.length} title={`Bốc ${Math.min(n, items.length)} nhóm trong kết quả lọc, thay lựa chọn hiện có`} onClick={() => onPickMany(pickRandom(items, n).map(toTarget), true)}>{n}</Button>)}
+      {isGroup && !!rows.length && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-lg bg-muted px-2 py-1.5 text-[13px] text-muted-foreground">
+          <span className="flex items-center gap-1">
+            <Button size="sm" variant="ghost" disabled={!items.length} onClick={() => onPickMany(items.map(toTarget), false)}>{query ? "Chọn hết kết quả lọc" : "Chọn hết"}</Button>
+            <Button size="sm" variant="ghost" onClick={() => onPickMany([], true)}>Bỏ chọn</Button>
           </span>
-          <Button size="sm" variant="ghost" onClick={() => onPickMany([], true)}>Bỏ chọn</Button>
-          {data && <span className="ml-auto text-xs">{query ? `${items.length}/${data.groups.length} nhóm khớp` : `${data.groups.length} nhóm`}</span>}
+          <span role="group" aria-label="Bốc ngẫu nhiên trong kết quả lọc" className="flex items-center gap-1">
+            <span>Ngẫu nhiên{query && ` trong ${items.length} nhóm lọc`}:</span>
+            {[10, 20, 50, 100].map((n) => <Button key={n} size="sm" variant="outline" className="min-w-9 px-2" disabled={!items.length} title={`Bốc ${Math.min(n, items.length)} nhóm trong kết quả lọc, thay lựa chọn hiện có`} onClick={() => onPickMany(pickRandom(items, n).map(toTarget), true)}>{n}</Button>)}
+          </span>
+          <span className="ml-auto font-medium text-foreground">{countFor(accountId)} đã chọn</span>
         </div>
       )}
 
-      <div className={cn("grid gap-1.5 overflow-auto sm:grid-cols-2", isGroup ? "max-h-64" : "max-h-60 lg:grid-cols-3")}>
-        {!data && !error && <div className="p-3 text-center text-muted-foreground sm:col-span-full">Đang tải trang và nhóm…</div>}
-        {error && <div className="p-3 text-center text-muted-foreground sm:col-span-full">{error}</div>}
-        {data && !items.length && <div className="p-3 text-center text-muted-foreground sm:col-span-full">{empty}{!!data.errors?.length && <><br /><small>{data.errors.join("; ")}</small></>}</div>}
+      {error && <Alert variant="error" className="my-0">{error}</Alert>}
+      {!!notes.length && !error && <Alert className="my-0">{notes.join("; ")}</Alert>}
+
+      <div className={cn("grid gap-1.5 overflow-auto sm:grid-cols-2", isGroup ? "max-h-72" : "max-h-60 lg:grid-cols-3")}>
+        {loading && Array.from({ length: isGroup ? 6 : 3 }, (_, i) => <div key={i} className="h-[50px] animate-pulse rounded-lg bg-muted motion-reduce:animate-none" />)}
         {items.map((x) => {
           const t = toTarget(x);
           return (
@@ -109,6 +131,15 @@ export function DestinationPicker({ picked, onToggle, onPickMany, accountId, set
           );
         })}
       </div>
+
+      {data && !items.length && (query
+        ? <div className="py-4 text-center text-muted-foreground">Không có kết quả cho “{query}”.</div>
+        : <div className="grid justify-items-center gap-2 rounded-xl border border-dashed px-4 py-7 text-center">
+            <span className="grid size-10 place-items-center rounded-full bg-muted text-muted-foreground"><Icon name={isGroup ? "users" : "facebook"} size={20} /></span>
+            <div className="font-medium">{isGroup ? "Chưa có danh sách nhóm" : "Tài khoản này chưa quản lý trang nào"}</div>
+            {isGroup && <p className="max-w-sm text-[13px] text-muted-foreground">Lấy các nhóm tài khoản này đã tham gia từ Facebook, sau đó chọn nhóm cần đăng.</p>}
+            {isGroup && fetchBtn(true, "Lấy danh sách nhóm")}
+          </div>)}
     </div>
   );
 }

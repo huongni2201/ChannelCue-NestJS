@@ -23,7 +23,7 @@ export function ResearchTab() {
     <div className="grid gap-3.5">
       <Card className="grid gap-2">
         <h3 className="m-0 text-[13.5px] font-semibold">Nghiên cứu trước khi đăng</h3>
-        <p className="m-0 text-muted-foreground">Tìm 6 nguồn trên mạng, đọc 3 nguồn tốt nhất, AI tóm tắt kèm trích nguồn, gợi ý góc viết và viết sẵn một bài theo hồ sơ doanh nghiệp. Khoảng 25 credit + phần AI viết.</p>
+        <p className="m-0 text-muted-foreground">AI trình duyệt nghiên cứu chủ đề, tóm tắt điểm chính, gợi ý góc viết và soạn sẵn một bài theo hồ sơ doanh nghiệp.</p>
         <Input value={topic} onChange={(e) => setTopic(e.target.value)} placeholder="Chủ đề, ví dụ: xu hướng quà tặng 20/11 năm nay" />
         <Input value={goal} onChange={(e) => setGoal(e.target.value)} placeholder="Mục tiêu bài (không bắt buộc), ví dụ: bán combo bánh + hoa" />
         <div><ActionButton variant="default" size="sm" onAction={async () => { await api("POST", "/api/research", { topic, goal }); setTopic(""); toast("Đang nghiên cứu, khoảng 1 phút"); await load(); }}>Nghiên cứu</ActionButton></div>

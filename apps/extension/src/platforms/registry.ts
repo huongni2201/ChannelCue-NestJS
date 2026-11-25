@@ -1,6 +1,5 @@
 import { chatgpt } from "./chatgpt.ts";
 import { facebook } from "./facebook.ts";
-import { gemini } from "./gemini.ts";
 import { muse } from "./muse.ts";
 import { tiktok } from "./tiktok.ts";
 import type { Platform } from "./types.ts";
@@ -10,7 +9,7 @@ export type { Platform };
 
 // Thêm nền tảng = thêm một file cùng thư mục + một dòng ở đây + host_permissions trong manifest.
 export const PLATFORMS: Record<string, Platform> = Object.fromEntries(
-  [facebook, tiktok, zalo, chatgpt, gemini, muse].map((p) => [p.key, p]),
+  [facebook, tiktok, zalo, chatgpt, muse].map((p) => [p.key, p]),
 );
 
 export function urlMatchesPlatform(url: string | undefined, p: Platform): boolean {

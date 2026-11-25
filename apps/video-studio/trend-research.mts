@@ -1,47 +1,217 @@
-// Nghiên cứu tự động cho lịch của cầu nối: chạy được khi trình duyệt đã tắt.
-// Tìm video TikTok theo từ khoá (top hoặc trend), đọc bình luận, AI rút nỗi đau → tham số cho make-video.mjs.
+// Nghiên cứu thị trường bằng AI trình duyệt (ChatGPT, Gemini, Muse...) cấu hình trong Cài đặt — không dùng API.
 import { api } from './http.mjs';
-const API = 'https://revidapi.com';
-const DAY_MS = 8.64e7;
 
-// 19/11/2026: không dùng fetch — Node tự ngắt sau 300 giây chờ header, báo cáo AI dài bị cắt.
-interface ApiResponse {
-  error?: { message?: string };
-  // Search and comment payloads have provider-specific shapes.
-  data?: any;
-  choices?: { message?: { content?: string } }[];
-}
+const DAY_MS = 8.64e7;
+const RESEARCH_TIMEOUT_MS = 300_000;
 
 type Log = (message: string) => void;
 
-export const usesDirectResearch = () => !!(process.env.TIKHUB_API_KEY?.trim() && process.env.GEMINI_API_KEY?.trim());
-
-async function callApi(apiKey: string, path: string, body: object): Promise<ApiResponse> {
-  if (path === '/v1/chat/completions' && usesDirectResearch()) {
-    const { status, data } = await api.post<ApiResponse>('https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', body, {
-      headers: { Authorization: `Bearer ${process.env.GEMINI_API_KEY.trim()}` }, timeout: 180_000,
-    });
-    if (status >= 300) throw new Error(`Gemini API lỗi HTTP ${status}`);
-    return data;
-  }
-  const timeoutMs = path === '/v1/chat/completions' ? 1200000 : 120000;
-  const { status, data: text } = await api.post<string>(API + path, body, { headers: { 'x-api-key': apiKey }, timeout: timeoutMs, responseType: 'text' })
-    .catch((e) => { throw e.code === 'ECONNABORTED' ? new Error(`${path} quá ${timeoutMs / 60000} phút`) : e; });
-  let j: ApiResponse = {}; try { j = JSON.parse(text); } catch {}
-  if (status < 200 || status >= 300) throw new Error(j?.error?.message || `${path} lỗi ${status}`);
-  return j;
+export interface WebChatStatus {
+  ready: boolean;
+  provider: string;
+  providerLabel?: string;
+  accountLabel?: string;
+  problem: string;
+  providers?: { id: string; label: string }[];
 }
 
-async function tikHub(path: string, params: object, method = 'GET') {
-  const key = process.env.TIKHUB_API_KEY?.trim();
-  if (!key) throw new Error('Thiếu TIKHUB_API_KEY');
-  const { status, data } = await api.request({
-    method, url: `https://api.tikhub.io/api/v1/${path}`,
-    headers: { Authorization: `Bearer ${key}` },
-    ...(method === 'GET' ? { params } : { data: params }), timeout: 60_000,
-  });
-  if (status >= 300 || data?.code !== 200 || data.data == null) throw new Error(`TikHub ${path}: lỗi ${status >= 300 ? status : data?.code || status}`);
-  return data.data;
+export interface WebChatMediaResult {
+  buf: Buffer;
+  type: string;
+  provider: string;
+}
+
+export interface WebChatBridge {
+  ask(prompt: string, opts?: { timeoutMs?: number; files?: string[] }): Promise<{ text: string; provider: string }>;
+  status(): WebChatStatus;
+  makeMedia?(kind: 'image' | 'video', prompt: string, opts?: { files?: string[] }): Promise<WebChatMediaResult>;
+  mediaStatus?(): WebChatStatus;
+  videoStatus?(): WebChatStatus;
+}
+
+let webChatBridge: WebChatBridge | null = null;
+
+/** ChannelCue gắn cầu nối web chat AI (src/ai/webchat/run.ts) khi nạp Video Studio. */
+export function setWebChatBridge(bridge: WebChatBridge | null) {
+  webChatBridge = bridge;
+}
+
+export function getWebChatStatus(): WebChatStatus {
+  if (!webChatBridge) {
+    return {
+      ready: false,
+      provider: '',
+      providerLabel: '',
+      accountLabel: '',
+      problem: 'Chưa kết nối cài đặt AI trình duyệt (hãy mở Video Studio từ ChannelCue Dashboard và chọn nhà cung cấp AI ở Cài đặt)',
+    };
+  }
+  return webChatBridge.status();
+}
+
+export function getWebMediaStatus(): WebChatStatus {
+  if (!webChatBridge) {
+    return {
+      ready: false,
+      provider: '',
+      providerLabel: '',
+      accountLabel: '',
+      problem: 'Chưa kết nối cài đặt AI trình duyệt (hãy mở Video Studio từ ChannelCue Dashboard và chọn AI tạo ảnh ở Cài đặt)',
+    };
+  }
+  if (typeof webChatBridge.mediaStatus === 'function') return webChatBridge.mediaStatus();
+  if (typeof webChatBridge.makeMedia === 'function') return webChatBridge.status();
+  return {
+    ready: false,
+    provider: '',
+    providerLabel: '',
+    accountLabel: '',
+    problem: 'Cầu nối AI trình duyệt chưa bật tính năng tạo ảnh',
+  };
+}
+
+export function getWebVideoStatus(): WebChatStatus {
+  if (!webChatBridge) {
+    return {
+      ready: false,
+      provider: '',
+      providerLabel: '',
+      accountLabel: '',
+      problem: 'Chưa kết nối cài đặt AI trình duyệt (hãy mở Video Studio từ ChannelCue Dashboard và chọn AI tạo video ở Cài đặt)',
+    };
+  }
+  if (typeof webChatBridge.videoStatus === 'function') return webChatBridge.videoStatus();
+  if (typeof webChatBridge.mediaStatus === 'function') return webChatBridge.mediaStatus();
+  if (typeof webChatBridge.makeMedia === 'function') return webChatBridge.status();
+  return {
+    ready: false,
+    provider: '',
+    providerLabel: '',
+    accountLabel: '',
+    problem: 'Cầu nối AI trình duyệt chưa bật tính năng tạo video',
+  };
+}
+
+export async function askWebChatPrompt(prompt: string, opts?: { timeoutMs?: number; files?: string[] }): Promise<{ text: string; provider: string } | null> {
+  if (!webChatBridge || !webChatBridge.status().ready) return null;
+  return webChatBridge.ask(prompt, opts);
+}
+
+export async function makeWebChatMedia(kind: 'image' | 'video', prompt: string, opts?: { files?: string[] }): Promise<WebChatMediaResult> {
+  const status = kind === 'video' ? getWebVideoStatus() : getWebMediaStatus();
+  if (!webChatBridge || typeof webChatBridge.makeMedia !== 'function' || !status.ready) {
+    throw Object.assign(
+      new Error(status.problem || `Chưa cấu hình AI trình duyệt ở Cài đặt để tạo ${kind === 'video' ? 'video' : 'ảnh'}`),
+      { status: 400 },
+    );
+  }
+  return webChatBridge.makeMedia(kind, prompt, opts);
+}
+
+export interface ResearchVideo {
+  id: string;
+  nen: string;
+  tieuDe: string;
+  kenh: string;
+  link: string;
+  ngay: number | null;
+  xem: number | null;
+  xemGio: number | null;
+  thich: number | null;
+  binhLuan: number;
+  giay: number | null;
+  anh: string;
+}
+
+export const PLATFORMS: Record<string, string> = {
+  tiktok: 'TikTok',
+  youtube: 'YouTube',
+  instagram: 'Instagram Reels',
+  douyin: 'Douyin (Trung Quốc)',
+  kuaishou: 'Kuaishou (Trung Quốc)',
+  xiaohongshu: 'Xiaohongshu',
+};
+
+const MODE_LABELS: Record<string, string> = {
+  top: 'Theo top (video nhiều lượt xem nhất ngành trong khung thời gian)',
+  trend: 'Theo trend (video mới đăng 7 ngày qua đang lên nhanh nhất)',
+  'tai-lieu': 'Từ tài liệu doanh nghiệp (bám sát sản phẩm/lợi thế doanh nghiệp cung cấp)',
+};
+
+const LENGTH_LABELS: Record<string, string> = {
+  all: 'Mọi độ dài',
+  ngan: 'Dưới 1 phút',
+  vua: '1–3 phút',
+  dai: 'Trên 3 phút',
+};
+
+const toNumber = (x: unknown) => {
+  const n = Number(x);
+  return Number.isFinite(n) && n >= 0 ? n : 0;
+};
+
+function withViewsPerHour(b: Omit<ResearchVideo, 'xemGio' | 'anh'> & { anh?: string }): ResearchVideo {
+  const hoursSince = b.ngay ? Math.max(1, (Date.now() - b.ngay) / 3.6e6) : 0;
+  return {
+    anh: '',
+    ...b,
+    xemGio: b.xem == null ? null : hoursSince && b.xem ? Math.round(b.xem / hoursSince) : 0,
+  };
+}
+
+function parseViewCount(value: unknown): number | null {
+  if (value == null || value === '') return null;
+  if (typeof value === 'number') return Number.isFinite(value) && value >= 0 ? Math.round(value) : null;
+  const text = String(value).trim();
+  if (!text) return null;
+  const compact = /^([\d]+(?:[.,]\d+)?)\s*([kmb]\b|tr|triệu|nghìn|ngàn|万|亿)/i.exec(text);
+  if (compact) {
+    const mult: Record<string, number> = {
+      k: 1e3,
+      nghìn: 1e3,
+      ngàn: 1e3,
+      m: 1e6,
+      tr: 1e6,
+      triệu: 1e6,
+      b: 1e9,
+      万: 1e4,
+      亿: 1e8,
+    };
+    return Math.round(Number(compact[1].replace(',', '.')) * (mult[compact[2].toLowerCase()] || 1));
+  }
+  const digits = /^[\d,.\s]+/.exec(text)?.[0].replace(/\D/g, '');
+  return digits ? Number(digits) : null;
+}
+
+function parseLength(x: unknown): number | null {
+  if (typeof x === 'number') return Number.isFinite(x) && x > 0 ? Math.round(x) : null;
+  const s = String(x || '').trim();
+  if (!s) return null;
+  if (/^\d+$/.test(s)) return Number(s) || null;
+  const m = /^(\d+):(\d{2})(?::(\d{2}))?$/.exec(s);
+  return m ? (m[3] != null ? +m[1] * 3600 + +m[2] * 60 + +m[3] : +m[1] * 60 + +m[2]) : null;
+}
+
+function parseDateMs(x: unknown): number | null {
+  if (typeof x === 'number' && Number.isFinite(x) && x > 0) return x < 1e11 ? x * 1000 : x;
+  if (typeof x !== 'string' || !x.trim()) return null;
+  const ms = Date.parse(x.trim());
+  return Number.isFinite(ms) ? ms : null;
+}
+
+function inferPlatform(rawPlatform: unknown, link: string): string {
+  const key = String(rawPlatform || '').trim().toLowerCase();
+  if (Object.hasOwn(PLATFORMS, key)) return key;
+  try {
+    const host = new URL(link).hostname.toLowerCase();
+    if (host.includes('tiktok.com')) return 'tiktok';
+    if (host.includes('youtube.com') || host.includes('youtu.be')) return 'youtube';
+    if (host.includes('instagram.com')) return 'instagram';
+    if (host.includes('douyin.com') || host.includes('iesdouyin.com')) return 'douyin';
+    if (host.includes('kuaishou.com')) return 'kuaishou';
+    if (host.includes('xiaohongshu.com') || host.includes('xhslink.')) return 'xiaohongshu';
+  } catch { /* fallback below */ }
+  return 'tiktok';
 }
 
 export function isXiaohongshuLink(link: string) {
@@ -50,15 +220,25 @@ export function isXiaohongshuLink(link: string) {
   return /^https?:$/.test(url.protocol) && /(^|\.)(xiaohongshu\.com|xhslink\.(com|cn))$/.test(url.hostname);
 }
 
+/** Giữ lại cho tính năng tải preview video Xiaohongshu nếu người dùng có cấu hình TIKHUB_API_KEY. */
 export async function xiaohongshuVideoUrl(link: string) {
+  const key = process.env.TIKHUB_API_KEY?.trim();
+  if (!key) throw new Error('Thiếu TIKHUB_API_KEY để tải trực tiếp video Xiaohongshu');
   const noteId = /\/(?:explore|discovery\/item)\/([a-f\d]{24})(?:\/|$)/i.exec(new URL(link).pathname)?.[1];
-  const response = await tikHub('xiaohongshu/app_v2/get_video_note_detail', noteId ? { note_id: noteId } : { share_text: link });
-  const detail = response.data ?? response;
+  const { status, data } = await api.request({
+    method: 'GET',
+    url: 'https://api.tikhub.io/api/v1/xiaohongshu/app_v2/get_video_note_detail',
+    headers: { Authorization: `Bearer ${key}` },
+    params: noteId ? { note_id: noteId } : { share_text: link },
+    timeout: 60_000,
+  });
+  if (status >= 300 || data?.code !== 200 || data.data == null) throw new Error(`TikHub lỗi ${status >= 300 ? status : data?.code || status}`);
+  const detail = data.data.data ?? data.data;
   const notes = Array.isArray(detail) ? detail : detail.note_list ?? detail.notes ?? detail.items ?? [detail];
-  const candidates = notes.flatMap((entry) => entry.note_list ?? [entry.note ?? entry]);
-  const note = noteId ? candidates.find((item) => (item.note_id ?? item.id) === noteId) : candidates.length === 1 ? candidates[0] : undefined;
+  const candidates = notes.flatMap((entry: any) => entry.note_list ?? [entry.note ?? entry]);
+  const note = noteId ? candidates.find((item: any) => (item.note_id ?? item.id) === noteId) : candidates.length === 1 ? candidates[0] : undefined;
   const streams = note?.video_info_v2?.media?.stream?.h264 ?? note?.video?.media?.stream?.h264 ?? [];
-  const urls = streams.flatMap((stream) => [stream.master_url, ...(stream.backup_urls ?? [])]);
+  const urls = streams.flatMap((stream: any) => [stream.master_url, ...(stream.backup_urls ?? [])]);
   for (const value of urls) {
     if (typeof value !== 'string' || !URL.canParse(value)) continue;
     const url = new URL(value);
@@ -66,358 +246,313 @@ export async function xiaohongshuVideoUrl(link: string) {
     url.protocol = 'https:';
     return url.href;
   }
-  throw new Error('TikHub không trả được link phát cho video Xiaohongshu này');
+  throw new Error('Không lấy được link phát cho video Xiaohongshu này');
 }
 
-const toNumber = (x) => Number(x) || 0;
-function withViewsPerHour(b) {
-  const hoursSince = b.ngay ? Math.max(1, (Date.now() - b.ngay) / 3.6e6) : 0;
-  return { anh: '', ...b, xemGio: b.xem == null ? null : hoursSince && b.xem ? Math.round(b.xem / hoursSince) : 0 };
-}
-/** "4 weeks ago", "3 giờ trước" → mốc ms (ước). */
-function parseAge(s) {
-  const m = /(\d+)\s*(second|minute|hour|day|week|month|year|giây|phút|giờ|ngày|tuần|tháng|năm)/i.exec(s || '');
-  if (!m) return null;
-  const UNIT_MS = { second: 1e3, giây: 1e3, minute: 6e4, phút: 6e4, hour: 3.6e6, giờ: 3.6e6, day: 8.64e7, ngày: 8.64e7, week: 6.048e8, tuần: 6.048e8, month: 2.592e9, tháng: 2.592e9, year: 3.1536e10, năm: 3.1536e10 };
-  return Date.now() - Number(m[1]) * UNIT_MS[m[2].toLowerCase()];
-}
-function parseLength(x) {
-  if (typeof x === 'number') return x || null;
-  const m = /^(\d+):(\d{2})(?::(\d{2}))?$/.exec(String(x || '').trim());
-  return m ? (m[3] != null ? +m[1] * 3600 + +m[2] * 60 + +m[3] : +m[1] * 60 + +m[2]) : null;
-}
-function toVideo(a, platform) {
-  const ms = toNumber(a.video?.duration) || toNumber(a.duration);
-  return withViewsPerHour({
-    id: String(a.aweme_id), nen: platform, tieuDe: String(a.desc || '').slice(0, 200), kenh: String(a.author?.nickname || a.author?.unique_id || ''),
-    link: platform === 'douyin' ? `https://www.douyin.com/video/${a.aweme_id}` : a.share_url?.split('?')[0] || `https://www.tiktok.com/@${a.author?.unique_id}/video/${a.aweme_id}`,
-    ngay: a.create_time ? a.create_time * 1000 : null, xem: toNumber(a.statistics?.play_count), thich: toNumber(a.statistics?.digg_count),
-    binhLuan: toNumber(a.statistics?.comment_count), giay: ms ? Math.round(ms > 1000 ? ms / 1000 : ms) : null, anh: a.video?.cover?.url_list?.[0] || '',
-  });
-}
-/** Cùng bộ nền tảng video với trang Nghiên cứu; đều là nguồn dựng được (tải video về máy). */
-export const PLATFORMS = { tiktok: 'TikTok', youtube: 'YouTube', instagram: 'Instagram Reels', douyin: 'Douyin (Trung Quốc)', kuaishou: 'Kuaishou (Trung Quốc)', xiaohongshu: 'Xiaohongshu' };
-const FETCHERS = {
-  tiktok: async (k, keyword) => ((await callApi(k, '/v1/tiktok/search', { keyword: keyword }))?.data?.search_item_list || []).map((x) => x.aweme_info).filter(Boolean).map((a) => toVideo(a, 'tiktok')),
-  douyin: async (k, keyword) => (((d) => d?.data || d?.aweme_list?.map((a) => ({ aweme_info: a })) || [])((await callApi(k, '/v1/douyin/search', { keyword: keyword }))?.data)).map((x) => x.aweme_info).filter(Boolean).map((a) => toVideo(a, 'douyin')),
-  youtube: async (k, keyword) => ((await callApi(k, '/v1/youtube/search', { keyword: keyword }))?.data?.videos || []).map((v) => withViewsPerHour({
-    id: 'yt-' + v.video_id, nen: 'youtube', tieuDe: v.title || '', kenh: v.author || '', link: `https://www.youtube.com/watch?v=${v.video_id}`,
-    ngay: parseAge(v.published_time), xem: toNumber(v.number_of_views), thich: 0, binhLuan: 0,
-    giay: toNumber(v.length_seconds) || parseLength(v.length_text || v.video_length || v.duration) || null, anh: `https://i.ytimg.com/vi/${v.video_id}/hqdefault.jpg`,
-  })),
-  instagram: async (k, keyword) => ((await callApi(k, '/v1/instagram/search', { keyword: keyword }))?.data?.data?.items || []).filter((m) => m.code).map((m) => withViewsPerHour({
-    id: 'ig-' + m.code, nen: 'instagram', tieuDe: String(m.caption?.text || '').slice(0, 200), kenh: m.user?.username || '',
-    link: `https://www.instagram.com/reel/${m.code}/`, ngay: m.taken_at ? m.taken_at * 1000 : null,
-    xem: toNumber(m.play_count), thich: toNumber(m.like_count), binhLuan: toNumber(m.comment_count), giay: toNumber(m.video_duration) || null,
-  })),
-  kuaishou: async (k, keyword) => ((await callApi(k, '/v1/kuaishou/search', { keyword: keyword }))?.data?.mixFeeds || []).map((x) => x.feed).filter((f) => f?.photo_id).map((f) => {
-    const photoId = /photoId=([^&]+)/.exec(f.share_info || '')?.[1];
-    return withViewsPerHour({
-      id: 'ks-' + f.photo_id, nen: 'kuaishou', tieuDe: String(f.caption || '').slice(0, 200), kenh: f.user_name || '',
-      link: photoId ? `https://www.kuaishou.com/short-video/${photoId}` : 'https://www.kuaishou.com', ngay: toNumber(f.timestamp) || null,
-      xem: toNumber(f.view_count), thich: toNumber(f.like_count), binhLuan: toNumber(f.comment_count), giay: null,
-    });
-  }),
-};
-
-const directSearch = {
-  xiaohongshu: async (keyword: string, huong: string) => {
-    const d = await tikHub('xiaohongshu/app_v2/search_notes', {
-      keyword, page: 1, note_type: '视频笔记',
-      sort_type: huong === 'trend' ? 'time_descending' : 'popularity_descending',
-    });
-    const items = d.data?.items ?? d.items;
-    if (!Array.isArray(items)) throw new Error('TikHub không trả danh sách video Xiaohongshu');
-    return items.filter((entry) => entry.model_type === 'note' && entry.note?.type === 'video' && /^[a-f\d]{24}$/i.test(entry.note.id)).map(({ note }) => {
-      const url = new URL(`https://www.xiaohongshu.com/explore/${note.id}`);
-      if (note.xsec_token) {
-        url.searchParams.set('xsec_token', note.xsec_token);
-        url.searchParams.set('xsec_source', 'pc_search');
-      }
-      const views = note.view_count ?? note.play_count;
-      return withViewsPerHour({
-        id: 'xhs-' + note.id, nen: 'xiaohongshu', tieuDe: String(note.title || note.desc || '').slice(0, 200),
-        kenh: note.user?.nickname || '', link: url.href, ngay: toNumber(note.timestamp) * 1000 || null,
-        xem: views == null ? null : parseViewCount(views), thich: parseViewCount(note.liked_count ?? note.likes ?? note.like_count),
-        giay: toNumber(note.video_info_v2?.media?.video?.duration ?? note.video_duration) || null,
-        anh: note.cover?.url ?? note.images_list?.[0]?.url ?? '',
-      });
-    });
-  },
-  tiktok: async (keyword: string) => {
-    const d = await tikHub('tiktok/web/fetch_search_video', { keyword, count: 20, offset: 0 });
-    return (d.data ?? d.item_list ?? d.itemList ?? d.search_item_list).map((entry) => {
-      const a = entry.aweme_info ?? entry.item ?? entry;
-      if (a.aweme_id) return toVideo(a, 'tiktok');
-      if (!a.id || !a.author?.uniqueId) return null;
-      return withViewsPerHour({
-        id: String(a.id), nen: 'tiktok', tieuDe: a.desc || '', kenh: a.author.nickname || a.author.uniqueId,
-        link: `https://www.tiktok.com/@${a.author.uniqueId}/video/${a.id}`, ngay: a.createTime ? Number(a.createTime) * 1000 : null,
-        xem: toNumber(a.stats?.playCount), thich: toNumber(a.stats?.diggCount), giay: toNumber(a.video?.duration) || null, anh: a.video?.cover || '',
-      });
-    }).filter(Boolean);
-  },
-  douyin: async (keyword: string) => {
-    const d = await tikHub('douyin/search/fetch_video_search_v1', { keyword, cursor: 0, content_type: '1' }, 'POST');
-    return d.data.map((entry) => entry.aweme_info).filter((a) => a?.aweme_id).map((a) => toVideo(a, 'douyin'));
-  },
-  youtube: async (keyword: string) => {
-    const d = await tikHub('youtube/web_v2/get_general_search_v2', { keyword, type: 'video', sort_by: 'relevance' });
-    return [...(d.videos ?? []), ...(d.shorts ?? [])].filter((v) => v.video_id).map((v) => withViewsPerHour({
-      id: 'yt-' + v.video_id, nen: 'youtube', tieuDe: v.title || '', kenh: v.author?.name ?? v.channel?.name ?? (typeof v.author === 'string' ? v.author : ''),
-      link: `https://www.youtube.com/watch?v=${v.video_id}`, ngay: Date.parse(v.publish_date) || parseAge(v.published_time ?? v.published_time_text),
-      xem: parseViewCount(v.view_count ?? v.number_of_views ?? v.view_count_text), thich: 0,
-      giay: toNumber(v.length_seconds) || parseLength(v.duration ?? v.length_text), anh: `https://i.ytimg.com/vi/${v.video_id}/hqdefault.jpg`,
-    }));
-  },
-  instagram: async (keyword: string) => {
-    const d = await tikHub('instagram/v2/search_reels', { keyword });
-    return (d.items ?? d.data?.items).map((entry) => entry.media ?? entry).filter((m) => m.code).map((m) => withViewsPerHour({
-      id: 'ig-' + m.code, nen: 'instagram', tieuDe: m.caption?.text || '', kenh: m.user?.username || '', link: `https://www.instagram.com/reel/${m.code}/`,
-      ngay: m.taken_at ? Number(m.taken_at) * 1000 : null, xem: toNumber(m.play_count ?? m.view_count ?? m.video_view_count),
-      thich: toNumber(m.like_count), giay: toNumber(m.video_duration) || null, anh: m.image_versions2?.candidates?.[0]?.url || '',
-    }));
-  },
-  kuaishou: async (keyword: string) => {
-    const d = await tikHub('kuaishou/app/search_video_v2', { keyword });
-    return (d.mixFeeds ?? d.feeds ?? d.data?.mixFeeds ?? d.data?.feeds).map((entry) => entry.feed ?? entry.photo ?? entry).flatMap((f) => {
-      const id = f.photo_id ?? f.photoId;
-      const publicId = /photoId=([\w-]+)/.exec(f.share_info || '')?.[1] ?? f.eid ?? id;
-      if (!id || !publicId) return [];
-      const timestamp = toNumber(f.timestamp);
-      return [withViewsPerHour({
-        id: 'ks-' + id, nen: 'kuaishou', tieuDe: f.caption || '', kenh: f.user_name ?? f.userName ?? '',
-        link: `https://www.kuaishou.com/short-video/${publicId}`, ngay: timestamp ? (timestamp < 1e11 ? timestamp * 1000 : timestamp) : null,
-        xem: toNumber(f.view_count ?? f.viewCount), thich: toNumber(f.like_count ?? f.likeCount), giay: null,
-      })];
-    });
-  },
-};
-
-function parseViewCount(value: unknown) {
-  if (typeof value === 'number') return value;
-  const text = String(value ?? '').trim();
-  const compact = /^([\d]+(?:[.,]\d+)?)\s*([kmb]\b|万|亿)/i.exec(text);
-  if (compact) return Math.round(Number(compact[1].replace(',', '.')) * ({ k: 1e3, m: 1e6, b: 1e9, 万: 1e4, 亿: 1e8 }[compact[2].toLowerCase()]));
-  return toNumber(/^[\d,.\s]+/.exec(text)?.[0].replace(/\D/g, ''));
-}
-
-const stripDiacritics = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'd').toLowerCase();
+const stripDiacritics = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'd').toLowerCase();
 const STOPWORDS = new Set(['va', 'cho', 'cua', 'la', 'cac', 'nhung', 'voi', 'the', 'and', 'for', 'of', 'to', 'in', 'a', 'an', 'nao', 'gi', 'co', 'khong', 'nen']);
-/** Cùng luật với trang Nghiên cứu: nguồn hay trả bài hot không dính từ khoá, giữ bài có ≥ một nửa số từ. */
-/** Số từ khoá có trong tiêu đề/kênh; -1 khi không đo được (từ khoá chữ Hán hoặc toàn từ rỗng). */
-function keywordScore(b, keyword) {
+
+function keywordScore(b: { tieuDe: string; kenh: string }, keyword: string) {
   if (/[\u3400-\u9fff]/.test(keyword)) return -1;
   const words = stripDiacritics(keyword).split(/[^a-z0-9]+/).filter((t) => t && !STOPWORDS.has(t));
   if (!words.length) return -1;
   const chu = ' ' + stripDiacritics(b.tieuDe + ' ' + b.kenh).replace(/[^a-z0-9]+/g, ' ') + ' ';
   return words.filter((t) => chu.includes(' ' + t + ' ') || (t.length >= 4 && chu.includes(t))).length;
 }
-export function matchesKeyword(b, keyword) {
+
+export function matchesKeyword(b: { tieuDe: string; kenh: string }, keyword: string) {
   const d = keywordScore(b, keyword);
   return d < 0 || d >= Math.ceil(stripDiacritics(keyword).split(/[^a-z0-9]+/).filter((t) => t && !STOPWORDS.has(t)).length / 2);
 }
-/** Giữ video khớp chủ đề và bảo toàn thứ tự xếp hạng theo lượt xem. */
-const CHINESE_PLATFORMS = new Set(['douyin', 'kuaishou', 'xiaohongshu']);
-// Tiêu đề tiếng Trung dựa vào truy vấn đã dịch.
-const filterByKeyword = (videos, keyword) => videos.filter((b) => CHINESE_PLATFORMS.has(b.nen) || keywordScore(b, keyword) !== 0);
-/** ngan < 60s, vua 60–180s, dai > 180s; bài không rõ độ dài vẫn giữ. */
-export const filterByLength = (videos, d) => (!d || d === 'all' ? videos : videos.filter((b) => b.giay == null || (d === 'ngan' ? b.giay < 60 : d === 'vua' ? b.giay >= 60 && b.giay <= 180 : b.giay > 180)));
 
-/** Cùng luật với trang Nghiên cứu: top = nhiều xem nhất trong khung (mặc định 90 ngày), trend = 7 ngày, xếp theo xem/giờ. */
-export function rank(videos, huong, khung) {
-  const age = (b) => (b.ngay ? Date.now() - b.ngay : Infinity);
+/** ngan < 60s, vua 60–180s, dai > 180s; bài không rõ độ dài vẫn giữ. */
+export const filterByLength = <T extends { giay: number | null }>(videos: T[], d?: string) =>
+  (!d || d === 'all' ? videos : videos.filter((b) => b.giay == null || (d === 'ngan' ? b.giay < 60 : d === 'vua' ? b.giay >= 60 && b.giay <= 180 : b.giay > 180)));
+
+export function rank<T extends { ngay: number | null; xem: number | null; xemGio: number | null; thich: number | null }>(videos: T[], huong?: string, khung?: number) {
+  const age = (b: T) => (b.ngay ? Date.now() - b.ngay : Infinity);
   const days = huong === 'trend' ? Math.min(7, khung || 7) : khung || 90;
   return sortByViews(videos.filter((b) => age(b) <= days * DAY_MS), huong);
 }
 
-const sortByViews = (videos, huong) => videos.sort((a, b) => {
-  if (a.xem == null && b.xem == null) return b.thich - a.thich;
-  if (a.xem == null || b.xem == null) return a.xem == null ? 1 : -1;
-  return huong === 'trend' ? b.xemGio - a.xemGio || b.xem - a.xem : b.xem - a.xem;
-});
-
-const PLAN_PROMPT = 'Bạn lập kế hoạch nghiên cứu thị trường Việt Nam. Trả về DUY NHẤT JSON dạng '
-  + '{"truyVan":[{"tu":"từ khoá","nen":["tiktok","youtube"]}]}. nen chỉ lấy trong danh sách nền tảng được dùng. '
-  + 'Từ khoá tiếng Việt, RIÊNG douyin, kuaishou và xiaohongshu dùng truy vấn tiếng Trung giản thể (vd máy lọc nước → 净水器), instagram nên dùng từ tiếng Anh. '
-  + 'Mỗi nền tảng được dùng phải có ít nhất 1 truy vấn. Tối đa 6 truy vấn: 1-2 về thị trường/đối thủ, còn lại tìm NỖI ĐAU khách theo nhiều cách khác nhau (review, phàn nàn, có nên mua, so sánh, lỗi hay gặp, giá). '
-  + 'Từ khoá ngắn 2-5 chữ đúng như khách hàng tự gõ.';
-async function translateToChinese(schedule, apiKey) {
-  const d = await callApi(apiKey, '/v1/chat/completions', { model: schedule.model || 'gemini-3.8-flash', messages: [{ role: 'user', content: `Dịch sang từ khoá tìm kiếm tiếng Trung giản thể, 2-6 chữ, chỉ trả từ khoá: ${schedule.tuKhoa}` }] });
-  return String(d?.choices?.[0]?.message?.content || '').trim().split('\n')[0].slice(0, 40) || schedule.tuKhoa;
-}
-const platformsOf = (schedule) => { const n = (Array.isArray(schedule.nen) ? schedule.nen : []).filter((x) => Object.hasOwn(PLATFORMS, x)); return n.length ? n : ['tiktok']; };
-
-/** Cùng cách trang Nghiên cứu: AI đọc ngành/khu vực/đối thủ/tài liệu rồi đặt truy vấn cho từng nền tảng. */
-async function plan(schedule, apiKey, log) {
-  const platforms = platformsOf(schedule);
-  const nonChinese = platforms.filter((n) => !CHINESE_PLATFORMS.has(n));
-  const defaultQuery = [{ tu: schedule.tuKhoa, nen: platforms }];
-  try {
-    const d = await callApi(apiKey, '/v1/chat/completions', {
-      model: schedule.model || 'gemini-3.8-flash', response_format: { type: 'json_object' },
-      messages: [
-        { role: 'system', content: PLAN_PROMPT },
-        { role: 'user', content: `Nền tảng được dùng: ${platforms.join(', ')}\nHướng: ${schedule.huong === 'trend' ? 'video mới 7 ngày đang lên' : 'video nhiều xem nhất'}\n${schedule.taiLieu ? `Tài liệu doanh nghiệp (trích):\n${schedule.taiLieu.slice(0, 6000)}\n` : ''}Kinh doanh: ${schedule.tuKhoa}\nKhu vực: ${schedule.khuVuc || 'Việt Nam'}\nĐối thủ: ${schedule.doiThu || 'chưa rõ'}\nThương hiệu của mình: ${schedule.thuongHieu || 'chưa rõ'}` },
-      ],
-    });
-    const parsed = JSON.parse(/\{[\s\S]*\}/.exec(d?.choices?.[0]?.message?.content || '')?.[0] || '{}');
-    const queries = (Array.isArray(parsed.truyVan) ? parsed.truyVan : []).map((t) => ({ tu: String(t?.tu || '').trim().slice(0, 80), nen: (Array.isArray(t?.nen) ? t.nen : []).filter((n) => platforms.includes(n)) }))
-      .filter((t) => t.tu && t.nen.length).slice(0, 6);
-    // Nền Trung Quốc AI quên đặt truy vấn: dịch từ khoá gốc sang tiếng Trung.
-    for (const n of platforms.filter((x) => CHINESE_PLATFORMS.has(x) && !queries.some((t) => t.nen.includes(x)))) {
-      const chineseQuery = queries.find((t) => /[\u4e00-\u9fff]/.test(t.tu));
-      if (chineseQuery) chineseQuery.nen.push(n); else queries.push({ tu: await translateToChinese(schedule, apiKey), nen: [n] });
-    }
-    if (queries.length) {
-      // Từ khoá gốc của khách luôn được tìm trên các nền tiếng Việt.
-      if (nonChinese.length) {
-        const original = queries.find((t) => t.tu.toLowerCase() === schedule.tuKhoa.toLowerCase());
-        if (original) original.nen = [...new Set([...original.nen, ...nonChinese])];
-        else queries.unshift({ tu: schedule.tuKhoa, nen: nonChinese });
-      }
-      return queries.slice(0, 8);
-    }
-  } catch { /* AI lỗi: dùng kế hoạch mặc định */ }
-  log('AI không lập được kế hoạch, tìm theo từ khoá gốc');
-  return defaultQuery;
-}
-
-/** Tìm theo kế hoạch AI trên các nền đã chọn; mỗi kết quả phải khớp từ khoá của chính lượt tìm, rồi xếp theo độ khớp với ngành. */
-export async function findVideos(schedule, apiKey, log: Log = () => {}) {
-  const queryPlan = await plan(schedule, apiKey, log);
-  const query = queryPlan.map((t) => `${t.tu} (${t.nen.map((n) => PLATFORMS[n].split(' ')[0]).join(', ')})`);
-  log(`Kế hoạch tìm: ${query.join('; ')}`);
-  const seen = new Map(), matched = new Set(), error = [];
-  // Khoá chỉ cho vài lệnh chạy cùng lúc: tìm theo hàng 3 luồng, không bắn hết một lượt.
-  const job = queryPlan.flatMap((t) => t.nen.map((n) => [t.tu, n]));
-  await Promise.all(Array.from({ length: 3 }, async () => {
-    for (let v; (v = job.shift());) {
-      const [keyword, n] = v;
-      try {
-        if (n === 'xiaohongshu' && !usesDirectResearch()) throw new Error('Cần TIKHUB_API_KEY và GEMINI_API_KEY');
-        const found = usesDirectResearch() ? await directSearch[n](keyword, schedule.huong) : await FETCHERS[n](apiKey, keyword);
-        for (const b of found) { seen.set(b.id, b); if (matchesKeyword(b, keyword)) matched.add(b.id); }
-      } catch (e) { error.push(`${PLATFORMS[n]} “${keyword}”: ${e.message}`); }
-    }
-  }));
-  for (const l of error) log(l);
-  const results = [...seen.values()], khung = Number(schedule.khung) || 0;
-  // Đúng từ của lượt tìm + dính chủ đề chính; không có thì nới dần.
-  const relaxations = [
-    () => filterByKeyword(filterByLength(rank(results.filter((b) => matched.has(b.id)), schedule.huong, khung), schedule.doDai), schedule.tuKhoa),
-    () => filterByKeyword(filterByLength(rank(results, schedule.huong, khung), schedule.doDai), schedule.tuKhoa),
-    () => filterByKeyword(sortByViews(results, schedule.huong), schedule.tuKhoa),
-  ];
-  for (let i = 0; i < relaxations.length; i++) { const videos = relaxations[i](); if (videos.length || i === relaxations.length - 1) return { tong: seen.size, ds: splitEvenly(videos, 30), noi: i, truyVan: query, loi: error }; }
-}
-
-/** n chỗ đầu chia đều theo nền tảng (giữ thứ hạng trong từng nền), để TikTok/YouTube không chiếm hết chỗ của nền khác. */
-function splitEvenly(videos, n) {
-  const byPlatform = new Map(); for (const b of videos) (byPlatform.get(b.nen) || byPlatform.set(b.nen, []).get(b.nen)).push(b);
-  const perPlatform = Math.ceil(n / Math.max(1, byPlatform.size)), headItems = [];
-  for (const l of byPlatform.values()) headItems.push(...l.slice(0, perPlatform));
-  const picked = new Set(videos.filter((b) => headItems.includes(b)).slice(0, n));
-  for (const b of videos) { if (picked.size >= n) break; picked.add(b); }
-  return [...videos.filter((b) => picked.has(b)), ...videos.filter((b) => !picked.has(b))];
-}
-
-/** Trả { bai, thamSo } cho một video, hoặc ném lỗi có câu dễ hiểu. */
-export async function research(schedule, apiKey, usedIds, log) {
-  const { tong, ds: hop } = await findVideos(schedule, apiKey, log);
-  const videos = hop.filter((b) => !usedIds.has(b.id));
-  log(`${tong} video, ${videos.length} đúng từ khoá, hợp khung ngày/độ dài và chưa dựng`);
-  const b = schedule.chon ? videos.find((x) => x.id === schedule.chon) || hop.find((x) => x.id === schedule.chon) : videos[0];
-  if (!b) throw new Error(schedule.huong === 'trend' ? 'Không có video mới trong 7 ngày cho từ khoá này' : 'Không còn video top chưa dựng');
-  log(`Chọn: ${b.tieuDe.slice(0, 80)} · ${b.xem == null ? `${b.thich} thích, thiếu lượt xem` : `${b.xem} xem · ${b.xemGio} xem/giờ`}`);
-
-  let comments = [];
-  try {
-    comments = (await fetchComments(apiKey, b)).map((c) => c.chu.slice(0, 200));
-  } catch { /* video tắt bình luận: vẫn dựng theo tiêu đề */ }
-  log(`${comments.length} bình luận`);
-
-  const d = await callApi(apiKey, '/v1/chat/completions', {
-    model: schedule.model || 'gemini-3.8-flash', response_format: { type: 'json_object' },
-    messages: [
-      { role: 'system', content: 'Bạn là người làm nội dung bán hàng Việt Nam. Từ video mẫu và bình luận thật, rút ra nỗi đau khách đang than và góc nội dung cho video mới của doanh nghiệp. Chỉ dùng điều có trong dữ liệu, không bịa số liệu. Trả JSON {"noiDau":"1-3 nỗi đau, mỗi ý một dòng","goc":"2-3 câu góc nội dung: mở bằng nỗi đau, giải pháp là sản phẩm"}.' },
-      { role: 'user', content: `Doanh nghiệp/ngành: ${schedule.nganh || schedule.tuKhoa}\n${schedule.moTa ? `Sản phẩm: ${schedule.moTa.slice(0, 1500)}\n` : ''}Video mẫu (${b.xem == null ? `${b.thich} thích, thiếu lượt xem` : `${b.xem} xem`}): ${b.tieuDe}\nBình luận:\n${comments.slice(0, 40).join('\n') || '(không có)'}` },
-    ],
+const sortByViews = <T extends { xem: number | null; xemGio: number | null; thich: number | null }>(videos: T[], huong?: string) =>
+  [...videos].sort((a, b) => {
+    if (a.xem == null && b.xem == null) return (b.thich || 0) - (a.thich || 0);
+    if (a.xem == null || b.xem == null) return a.xem == null ? 1 : -1;
+    return huong === 'trend' ? (b.xemGio || 0) - (a.xemGio || 0) || b.xem - a.xem : b.xem - a.xem;
   });
-  let parsedPain: { noiDau?: string; goc?: string } = {};
-  try { parsedPain = JSON.parse(/\{[\s\S]*\}/.exec(d?.choices?.[0]?.message?.content || '')?.[0] || '{}'); } catch { /* dùng mặc định bên dưới */ }
-  const painPoint = String(parsedPain.noiDau || '').slice(0, 480);
-  log(`Nỗi đau: ${painPoint.replace(/\n/g, ' · ') || '(AI không rút được, dựng theo video mẫu)'}`);
+
+const platformsOf = (schedule: any) => {
+  const n = (Array.isArray(schedule.nen) ? schedule.nen : []).filter((x: string) => Object.hasOwn(PLATFORMS, x));
+  return n.length ? n : Object.keys(PLATFORMS);
+};
+
+export function buildResearchPrompt(schedule: any): string {
+  const platforms = platformsOf(schedule);
+  const platformList = platforms.map((p: string) => `${PLATFORMS[p]} (${p})`).join(', ');
+  const mode = MODE_LABELS[schedule.huong || 'top'] || MODE_LABELS.top;
+  const length = LENGTH_LABELS[schedule.doDai || 'all'] || LENGTH_LABELS.all;
+  const days = Number(schedule.khung) || 90;
+
+  return [
+    'Bạn là trưởng phòng nghiên cứu thị trường & nội dung video ngắn cho doanh nghiệp Việt Nam.',
+    'Hãy sử dụng khả năng tìm kiếm web (nếu có) và kiến thức thị trường cập nhật để nghiên cứu toàn diện theo yêu cầu bên dưới. Không bịa đặt đường link hay số liệu; nếu không có số liệu lượt xem chính xác thì ghi "chưa có dữ liệu".',
+    '',
+    '=== YÊU CẦU NGHIÊN CỨU ===',
+    `- Ngành / sản phẩm: ${schedule.tuKhoa}`,
+    `- Khu vực: ${schedule.khuVuc || 'Việt Nam (Toàn quốc)'}`,
+    `- Đối thủ đã biết: ${schedule.doiThu || 'chưa rõ (hãy liệt kê các đối thủ nổi bật trên thị trường)'}`,
+    schedule.thuongHieu
+      ? `- Thương hiệu của người đọc: ${schedule.thuongHieu} (KHÔNG xếp vào đối thủ; nếu nhắc tới thì gọi là "bạn")`
+      : '',
+    `- Chế độ nghiên cứu: ${mode}`,
+    `- Khung thời gian đăng video: ${days} ngày qua`,
+    `- Độ dài video ưu tiên: ${length}`,
+    `- Nền tảng mục tiêu: ${platformList}`,
+    schedule.taiLieu
+      ? `\nTÀI LIỆU DOANH NGHIỆP (dùng cho Đề xuất hành động và Hướng tiếp cận, ghi "(theo tài liệu của bạn)"):\n${String(schedule.taiLieu).slice(0, 6000)}`
+      : '',
+    '',
+    '=== ĐỊNH DẠNG ĐẦU RA BẮT BUỘC ===',
+    '1. Viết báo cáo bằng tiếng Việt, đúng các tiêu đề markdown cấp 2 sau (không hỏi lại, không thêm lời chào dài dòng):',
+    '## Tóm tắt',
+    '(3-5 gạch đầu dòng quan trọng nhất)',
+    '## Xu hướng đang lên',
+    '## Đối thủ & thương hiệu',
+    '## Khách hàng than gì',
+    '(liệt kê rõ các nỗi đau, thắc mắc, rào cản khách hay bình luận)',
+    '## Video top đúng ngách',
+    '(bảng 5-10 dòng: Video [n] | Nền tảng | Lượt xem | Đánh vào nỗi đau nào | Vì sao chạy — chỉ lấy video/chủ đề đúng ngách; nếu bạn có liệt kê link thật ở khối JSON bên dưới thì đánh số [1], [2]... trùng thứ tự)',
+    '## Chân dung khách hàng',
+    '(ai, độ tuổi/nghề nghiệp, nhu cầu, rào cản mua)',
+    '## Tệp khách hàng nên nhắm',
+    '(2-4 tệp, mỗi tệp một dòng)',
+    '## Hướng tiếp cận & từ khoá',
+    '(mỗi tệp: kênh, góc nội dung, 3-5 từ khoá/hashtag; riêng nền tảng Trung Quốc kèm từ khoá tiếng Trung giản thể nếu phù hợp)',
+    '## Đề xuất hành động',
+    '(đánh số theo ưu tiên, việc cụ thể làm trong 7 ngày)',
+    '## Rủi ro cần theo dõi',
+    '## Gợi ý dựng video',
+    '(tối đa 4 dòng: câu mở mới, các cảnh nên quay bằng tư liệu của doanh nghiệp, lời kêu gọi hành động và góc tham khảo)',
+    '',
+    '2. Cuối câu trả lời, thêm ĐÚNG MỘT khối ```json ... ``` theo cấu trúc sau cho các video tham khảo THẬT mà bạn tìm thấy đường link trực tiếp (CHỈ đưa link thật tìm được, TUYỆT ĐỐI không tự bịa URL; nếu không tìm được link trực tiếp thì trả {"videos":[]}):',
+    '```json',
+    '{"videos":[{"tieuDe":"Tiêu đề video","kenh":"Tên kênh","nen":"tiktok","link":"https://...","xem":120000,"thich":4500,"ngay":"2026-11-01","giay":45}]}',
+    '```',
+  ].filter((line) => line !== undefined).join('\n');
+}
+
+function normalizeVideos(rawList: unknown): ResearchVideo[] {
+  if (!Array.isArray(rawList)) return [];
+  const seen = new Set<string>();
+  const out: ResearchVideo[] = [];
+  for (let i = 0; i < rawList.length && out.length < 30; i++) {
+    const item = rawList[i] as Record<string, unknown> | null;
+    if (!item || typeof item !== 'object') continue;
+    const link = String(item.link || item.url || '').trim();
+    if (!/^https?:\/\/[^\s]+$/i.test(link) || !URL.canParse(link)) continue;
+    if (seen.has(link)) continue;
+    seen.add(link);
+    const nen = inferPlatform(item.nen ?? item.platform, link);
+    const tieuDe = String(item.tieuDe || item.title || item.desc || '').trim().slice(0, 200) || link;
+    const kenh = String(item.kenh || item.channel || item.author || '').trim().slice(0, 120);
+    const anh = String(item.anh || item.thumbnail || '').trim();
+    out.push(withViewsPerHour({
+      id: `web-${nen}-${out.length + 1}`,
+      nen,
+      tieuDe,
+      kenh,
+      link,
+      ngay: parseDateMs(item.ngay ?? item.date ?? item.publishedAt),
+      xem: parseViewCount(item.xem ?? item.views),
+      thich: parseViewCount(item.thich ?? item.likes),
+      binhLuan: toNumber(item.binhLuan ?? item.comments),
+      giay: parseLength(item.giay ?? item.duration),
+      anh: /^https:\/\//.test(anh) ? anh : '',
+    }));
+  }
+  return out;
+}
+
+const TRANSIENT_AI_LINE_RE = /^(?:(?:đang\s+)?(?:tìm\s+kiếm|tra\s+cứu|nghiên\s+cứu|suy\s+nghĩ|tư\s+duy|phân\s+tích|tổng\s+hợp|xử\s+lý|chuẩn\s+bị|tải|đọc|kiểm\s+tra|tạo(?:\s+(?:câu\s+trả\s+lời|phản\s+hồi|báo\s+cáo|nội\s+dung))?)(?:\s+(?:trên\s+web|trên\s+mạng|thông\s+tin|nguồn|dữ\s+liệu|kết\s+quả|thêm))?|(?:hiển\s+thị|ẩn|xem)\s+quá\s+trình\s+(?:tư\s+duy|suy\s+nghĩ)|quá\s+trình\s+(?:tư\s+duy|suy\s+nghĩ)|(?:đợi|chờ|vui\s+lòng\s+(?:đợi|chờ))(?:\s+một\s+chút|\s+chút)?|(?:searching|browsing)(?:\s+(?:the\s+web|online|for\s+[^\n]{1,80}))?|(?:thinking|reasoning|analyzing|analysing|processing|loading|researching|reading|checking|looking\s+up|working\s+on\s+it|generating(?:\s+(?:a\s+)?response)?)|(?:show|hide)\s+thinking|thought\s+for\s+[^\n]{1,30}|(?:just\s+a\s+(?:sec|second|moment)|one\s+moment|please\s+wait))[\s.…:]*$/i;
+
+export function isTransientAiReply(text: string): boolean {
+  const cleaned = String(text || '').replace(/\u00a0/g, ' ').trim();
+  if (!cleaned) return true;
+  if (cleaned.length > 240 || /^#{1,6}\s/m.test(cleaned) || /[{\[]/.test(cleaned)) return false;
+  const lines = cleaned.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  return lines.length > 0 && lines.length <= 4 && lines.every((line) => TRANSIENT_AI_LINE_RE.test(line));
+}
+
+function tryParseJsonRelaxed(raw: string): any {
+  const cleaned = String(raw || '').replace(/[\u200B-\u200D\uFEFF]/g, '').replace(/\u00a0/g, ' ').trim();
+  if (!cleaned) return null;
+  try { return JSON.parse(cleaned); } catch { /* retry without trailing commas */ }
+  try { return JSON.parse(cleaned.replace(/,\s*([}\]])/g, '$1')); } catch { return null; }
+}
+
+function isSupportedVideoUrl(rawUrl: string): boolean {
+  if (!URL.canParse(rawUrl)) return false;
+  const u = new URL(rawUrl);
+  if (!/^https?:$/.test(u.protocol)) return false;
+  const host = u.hostname.toLowerCase();
+  const p = u.pathname;
+  if (host === 'vm.tiktok.com' || host === 'vt.tiktok.com') return p.length > 1;
+  if (host === 'tiktok.com' || host.endsWith('.tiktok.com')) return /\/video\/\d+|\/t\/[A-Za-z0-9]+/i.test(p);
+  if (host === 'youtu.be') return p.length > 1;
+  if (host === 'youtube.com' || host.endsWith('.youtube.com')) return (p === '/watch' && u.searchParams.has('v')) || /^\/shorts\/[A-Za-z0-9_-]+/i.test(p);
+  if (host === 'instagram.com' || host.endsWith('.instagram.com')) return /^\/(?:reel|reels|p)\/[A-Za-z0-9_-]+/i.test(p);
+  if (host === 'v.douyin.com') return p.length > 1;
+  if (host === 'douyin.com' || host.endsWith('.douyin.com') || host.endsWith('.iesdouyin.com')) return /\/video\/\d+/i.test(p);
+  if (host === 'v.kuaishou.com') return p.length > 1;
+  if (host === 'kuaishou.com' || host.endsWith('.kuaishou.com')) return /\/short-video\/[A-Za-z0-9_-]+/i.test(p);
+  if (host === 'xhslink.com' || host === 'xhslink.cn') return p.length > 1;
+  if (host === 'xiaohongshu.com' || host.endsWith('.xiaohongshu.com')) return /^\/(?:explore|discovery\/item)\/[a-f\d]{16,}/i.test(p);
+  return false;
+}
+
+function extractVideosFromMarkdown(markdown: string): ResearchVideo[] {
+  const candidates: { tieuDe: string; link: string }[] = [];
+  const seen = new Set<string>();
+  const add = (link: string, title: string) => {
+    const clean = link.replace(/[),.;:!?]+$/, '').trim();
+    if (!clean || seen.has(clean) || !isSupportedVideoUrl(clean)) return;
+    seen.add(clean);
+    candidates.push({ tieuDe: title.trim(), link: clean });
+  };
+
+  for (const m of markdown.matchAll(/\[([^\]\n]{1,180})\]\((https?:\/\/[^\s)]+)\)/g)) {
+    add(m[2], m[1]);
+  }
+  for (const m of markdown.matchAll(/https?:\/\/[^\s<>"')\]]+/g)) {
+    add(m[0], '');
+  }
+  return normalizeVideos(candidates);
+}
+
+export function parseResearchReply(rawText: string): { videos: ResearchVideo[]; reportMarkdown: string } {
+  let text = String(rawText || '').trim();
+  let videos: ResearchVideo[] = [];
+
+  const fencedMatches = [...text.matchAll(/```(?:json)?\s*([\s\S]*?)```/gi)];
+  for (let i = fencedMatches.length - 1; i >= 0; i--) {
+    const match = fencedMatches[i];
+    const body = (match[1] || '').trim();
+    if (!body.startsWith('{') && !body.startsWith('[')) continue;
+    const parsed = tryParseJsonRelaxed(body);
+    const list = Array.isArray(parsed) ? parsed : parsed?.videos ?? parsed?.items ?? parsed?.videoList;
+    if (Array.isArray(list)) {
+      videos = normalizeVideos(list);
+      text = (text.slice(0, match.index) + text.slice((match.index ?? 0) + match[0].length)).trim();
+      // Bỏ tiêu đề phụ thừa ngay trước khối JSON nếu AI tự thêm vào.
+      text = text.replace(/\n+(?:#{1,4}\s*)?(?:danh sách\s+)?video\s+tham\s+khảo(?:\s*\(json\))?\s*:?\s*$/i, '').trim();
+      break;
+    }
+  }
+
+  if (!videos.length) {
+    // Hỗ trợ thẻ JSON không bọc ``` của Gemini Web: dòng "JSON" theo sau bởi { "videos": [...] } hoặc [...]
+    const geminiCardRe = /(?:^|\n)\s*JSON\s*\n\s*([\[{][\s\S]*[\]}])(?:\s*\n\s*(?:sử dụng mã một cách thận trọng\.?|use code with caution\.?))?\s*$/i;
+    const cardMatch = geminiCardRe.exec(text);
+    if (cardMatch) {
+      const parsed = tryParseJsonRelaxed(cardMatch[1].trim());
+      const list = Array.isArray(parsed) ? parsed : parsed?.videos ?? parsed?.items ?? parsed?.videoList;
+      if (Array.isArray(list)) {
+        videos = normalizeVideos(list);
+        text = text.slice(0, cardMatch.index).trim();
+        text = text.replace(/\n+(?:#{1,4}\s*)?(?:danh sách\s+)?video\s+tham\s+khảo(?:\s*\(json\))?\s*:?\s*$/i, '').trim();
+      }
+    }
+  }
+
+  if (!videos.length && text) {
+    videos = extractVideosFromMarkdown(text);
+  }
+
+  return { videos, reportMarkdown: text };
+}
+
+function extractSection(markdown: string, headingPattern: RegExp): string {
+  const lines = markdown.split('\n');
+  let inside = false;
+  const collected: string[] = [];
+  for (const line of lines) {
+    const m = /^##\s+(.*)$/.exec(line.trim());
+    if (m) {
+      if (inside) break;
+      if (headingPattern.test(m[1])) inside = true;
+      continue;
+    }
+    if (inside) collected.push(line);
+  }
+  return collected.join('\n').trim();
+}
+
+export interface ResearchMarketResult {
+  tong: number;
+  ds: ResearchVideo[];
+  noi: number;
+  truyVan: string[];
+  loi: string[];
+  baoCao: { chu: string; binhLuan: number };
+  nhaCungCap: string;
+}
+
+/** Chạy nghiên cứu thị trường hoàn toàn qua trình duyệt web chat AI đã cấu hình trong Cài đặt. */
+export async function researchMarket(schedule: any, log: Log = () => {}): Promise<ResearchMarketResult> {
+  const status = getWebChatStatus();
+  if (!webChatBridge || !status.ready) {
+    throw new Error(status.problem || 'Chưa cấu hình AI trình duyệt ở Cài đặt');
+  }
+  const label = status.providerLabel || status.provider;
+  log(`Mở trình duyệt AI (${label}) để nghiên cứu "${schedule.tuKhoa}"…`);
+  const prompt = buildResearchPrompt(schedule);
+  const { text, provider } = await webChatBridge.ask(prompt, { timeoutMs: RESEARCH_TIMEOUT_MS });
+  const { videos, reportMarkdown } = parseResearchReply(text);
+  if (!reportMarkdown) throw new Error(`${label} không trả về nội dung báo cáo`);
+  if (isTransientAiReply(reportMarkdown)) {
+    throw new Error(`${label} mới chỉ trả về trạng thái tạm ("${reportMarkdown.slice(0, 80)}") chưa hoàn tất báo cáo — vui lòng bấm thử lại`);
+  }
+  log(`Đã nhận báo cáo từ ${label}${videos.length ? ` kèm ${videos.length} video tham khảo` : ''}`);
   return {
-    bai: b,
-    thamSo: {
-      url: b.link, nen: b.nen === 'tiktok' || b.nen === 'douyin' ? 'tiktok' : 'khac', cheDo: schedule.cheDo || 'tu-dong', kieu: schedule.kieu || 'noi-dau', ai: !!schedule.ai,
-      nganh: schedule.nganh || schedule.tuKhoa, noiDau: painPoint || undefined,
-      gocNoiDung: [parsedPain.goc, `Video mẫu: ${b.tieuDe}`].filter(Boolean).join('\n').slice(0, 1900),
-      giong: schedule.giong, xungHo: schedule.xungHo, vanPhong: schedule.vanPhong, thuMuc: schedule.thuMuc,
-    },
+    tong: videos.length,
+    ds: videos,
+    noi: 0,
+    truyVan: [String(schedule.tuKhoa || '').trim()].filter(Boolean),
+    loi: [],
+    baoCao: { chu: reportMarkdown, binhLuan: 0 },
+    nhaCungCap: provider,
   };
 }
 
-async function fetchComments(apiKey, b) {
-  if (usesDirectResearch()) {
-    const { id, link, nen } = b;
-    const requests = {
-      tiktok: ['tiktok/web/fetch_post_comment', { aweme_id: id, cursor: 0, count: 20 }],
-      youtube: ['youtube/web_v2/get_video_comments', { video_id: id.slice(3), sort_by: 'top', need_format: true }],
-      instagram: ['instagram/v2/fetch_post_comments', { code_or_url: link, sort_by: 'popular' }],
-      douyin: ['douyin/web/fetch_video_comments', { aweme_id: id, cursor: 0, count: 20 }],
-      kuaishou: ['kuaishou/app/fetch_video_comment', { photo_id: id.slice(3) }],
-      xiaohongshu: ['xiaohongshu/app_v2/get_note_comments', { note_id: id.slice(4), index: 0, sort_strategy: 'like_count' }],
-    } as const;
-    const [path, params] = requests[nen];
-    const d = await tikHub(path, params);
-    return (d.comments ?? d.items ?? d.commentList ?? d.data?.comments ?? []).map((c) => ({
-      chu: String(c.text ?? c.content ?? c.comment ?? '').replace(/\s+/g, ' ').slice(0, 300),
-      thich: parseViewCount(c.digg_count ?? c.like_count ?? c.comment_like_count ?? c.likeCount),
-    })).filter((c) => c.chu);
+/** Tương thích với luồng lịch tự động: dùng AI trình duyệt để tìm video & rút nỗi đau/góc nội dung. */
+export async function research(schedule: any, _apiKey: string, usedIds: Set<unknown>, log: Log = () => {}) {
+  const result = await researchMarket(schedule, log);
+  const videos = result.ds.filter((b) => !usedIds.has(b.id) && !usedIds.has(b.link));
+  const b = schedule.chon
+    ? videos.find((x) => x.id === schedule.chon || x.link === schedule.chon) || result.ds.find((x) => x.id === schedule.chon || x.link === schedule.chon)
+    : videos[0];
+  if (!b) {
+    throw new Error('AI trình duyệt chưa trả về link video tham khảo cụ thể để tự động dựng — hãy lập báo cáo rồi bấm "Tạo video từ báo cáo"');
   }
-  if (b.nen !== 'tiktok' && b.nen !== 'youtube') return [];
-  const j = b.nen === 'tiktok' ? await callApi(apiKey, '/v1/tiktok/comments', { aweme_id: b.id, count: 50 }) : await callApi(apiKey, '/v1/youtube/comments', { video_id: b.id.slice(3) });
-  return (j?.data?.comments || j?.data?.data?.comments || []).map((c) => ({ chu: String(c.text || c.content || c.comment || '').replace(/\s+/g, ' ').slice(0, 300), thich: toNumber(c.digg_count ?? c.like_count ?? c.likes), bai: b.tieuDe.slice(0, 60) })).filter((c) => c.chu);
-}
-
-const EXTRACT_RULES = ' Mọi nhận định về thị trường phải trích số nguồn dạng [n] (nhiều nguồn viết [1][4]) lấy từ danh sách NGUỒN; không có nguồn thì không viết. Không bịa số liệu.';
-const REPORT_PROMPT = 'Bạn là trưởng phòng nghiên cứu thị trường, viết báo cáo cho chủ doanh nghiệp. Dùng đúng các mục markdown sau: '
-  + '## Tóm tắt (3-5 ý quan trọng nhất), ## Xu hướng đang lên, ## Đối thủ & thương hiệu, ## Khách hàng than gì, '
-  + '## Video top đúng ngách (bảng 5-10 dòng, xếp theo lượt xem giảm dần: Video [n] | Nền tảng | Lượt xem | Đánh vào nỗi đau nào (lấy từ mục Khách hàng than gì) | Vì sao chạy: câu mở/góc nội dung; ghi “chưa có dữ liệu” khi nguồn thiếu lượt xem, không lấy lượt thích thay thế; CHỈ lấy video thật sự cùng ngách, bỏ video lạc đề dù nhiều view; ghi rõ nếu không đủ video đúng ngách), '
-  + '## Chân dung khách hàng (ai, tuổi/nghề nếu thấy, nhu cầu, rào cản mua), ## Tệp khách hàng nên nhắm (2-4 tệp, mỗi tệp một dòng), '
-  + '## Hướng tiếp cận & từ khoá (mỗi tệp: kênh, góc nội dung, 3-5 từ khoá/hashtag), '
-  + '## Đề xuất hành động (đánh số theo ưu tiên, mỗi đề xuất ghi việc cụ thể làm trong 7 ngày), ## Rủi ro cần theo dõi, '
-  + '## Gợi ý dựng video (tối đa 4 dòng: câu mở mới, các cảnh nên quay bằng tư liệu của doanh nghiệp, lời kêu gọi hành động và nguồn tham khảo). '
-  + 'Dùng tiêu đề và bình luận để gợi ý, chỉ diễn giải điều có bằng chứng. Mô tả góc dựng như đề xuất cho video mới.' + EXTRACT_RULES;
-
-/** Báo cáo từ video đã lọc và bình luận của các video top. Số [n] trùng thứ tự danh sách kết quả. */
-export async function report(schedule, apiKey, videos, log: Log = () => {}) {
-  const direct = usesDirectResearch();
-  const eligible = direct ? videos : videos.filter((b) => b.nen === 'tiktok' || b.nen === 'youtube');
-  const platforms = [...new Set(eligible.map((b) => b.nen))];
-  const firstPerPlatform = platforms.map((platform) => eligible.find((b) => b.nen === platform));
-  const samples = [...new Set([...firstPerPlatform, ...eligible])].slice(0, direct ? Object.keys(PLATFORMS).length : 4);
-  const comments = [];
-  for (const b of samples) {
-    const entries = await fetchComments(apiKey, b).catch(() => []);
-    const source = videos.indexOf(b) + 1;
-    comments.push(...entries.sort((a, c) => c.thich - a.thich).slice(0, 10).map((entry) => ({ ...entry, source })));
-  }
-  log(`${comments.length} bình luận`);
-  const sources = videos.slice(0, 60).map((b, i) => [`[${i + 1}] ${PLATFORMS[b.nen]}`, b.kenh, b.tieuDe.replace(/\s+/g, ' '),
-    b.ngay ? `đăng ${new Date(b.ngay).toLocaleDateString('vi-VN')}` : 'không rõ ngày', b.xem ? `xem ${b.xem}` : '', b.xemGio ? `${b.xemGio} xem/giờ` : '', b.thich ? `thích ${b.thich}` : ''].filter(Boolean).join(' | ')).join('\n');
-  const commentLines = comments.map((c) => `- [${c.source}] "${c.chu}" (${c.thich} thích)`).join('\n');
-  const d = await callApi(apiKey, '/v1/chat/completions', {
-    model: schedule.model || 'gemini-3.8-flash',
-    messages: [
-      { role: 'system', content: REPORT_PROMPT },
-      { role: 'user', content: `Doanh nghiệp: ${schedule.tuKhoa}${schedule.thuongHieu ? ` · Thương hiệu của chính người đọc: ${schedule.thuongHieu} (KHÔNG xếp vào đối thủ; nếu nguồn nhắc tới thì ghi là "bạn")` : ''} · Khu vực: ${schedule.khuVuc || 'Việt Nam'} · Đối thủ đã biết: ${schedule.doiThu || 'chưa rõ'}\n`
-        + `Hướng: ${schedule.huong === 'trend' ? 'đang lên 7 ngày' : 'top'}\n\nNGUỒN:\n${sources}`
-        + (schedule.taiLieu ? `\n\nTÀI LIỆU CỦA CHÍNH DOANH NGHIỆP (chỉ dùng cho Đề xuất hành động và Hướng tiếp cận, ghi "(theo tài liệu của bạn)"):\n${schedule.taiLieu.slice(0, 6000)}` : '')
-        + (commentLines ? `\n\nBÌNH LUẬN KHÁCH (trích từ video top, dẫn bằng số nguồn của video đó):\n${commentLines}` : '') },
-    ],
-  });
-  return { chu: String(d?.choices?.[0]?.message?.content || '').trim(), binhLuan: comments.length };
+  const painPoint = extractSection(result.baoCao.chu, /khách hàng than gì/i).slice(0, 480);
+  const angle = extractSection(result.baoCao.chu, /gợi ý dựng video/i).slice(0, 1500);
+  log(`Chọn: ${b.tieuDe.slice(0, 80)}`);
+  return {
+    bai: b,
+    thamSo: {
+      url: b.link,
+      nen: b.nen === 'tiktok' || b.nen === 'douyin' ? 'tiktok' : 'khac',
+      cheDo: schedule.cheDo || 'tu-dong',
+      kieu: schedule.kieu || 'noi-dau',
+      ai: !!schedule.ai,
+      nganh: schedule.nganh || schedule.tuKhoa,
+      noiDau: painPoint || undefined,
+      gocNoiDung: [angle, `Video mẫu: ${b.tieuDe}`].filter(Boolean).join('\n').slice(0, 1900),
+      giong: schedule.giong,
+      xungHo: schedule.xungHo,
+      vanPhong: schedule.vanPhong,
+      thuMuc: schedule.thuMuc,
+    },
+  };
 }

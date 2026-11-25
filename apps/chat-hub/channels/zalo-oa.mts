@@ -37,7 +37,7 @@ export class ZaloOA implements WebhookChannel {
   // Khoá này ở trang Webhook của ứng dụng, khác "Khóa bí mật của ứng dụng".
   verifySignature(body, signature) {
     const oa = this.getConfig().zaloOA || {};
-    if (!oa.oaSecretKey) return true;   // chưa nhập thì không kiểm được — trang quản trị có cảnh báo
+    if (!oa.oaSecretKey) return false;   // chưa nhập thì không kiểm được → từ chối; trang quản trị có cảnh báo
     let ts = "";
     try { ts = String(JSON.parse(body.toString() || "{}").timestamp ?? ""); } catch { return false; }
     const expected = "mac=" + crypto.createHash("sha256").update(String(oa.appId || "") + body.toString() + ts + oa.oaSecretKey).digest("hex");

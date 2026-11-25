@@ -4,7 +4,10 @@ import { http } from "../core/http.js";
 import { getPacks, getOp } from "../platforms/ops.js";
 import { executeOp, maskAccount, prepareRequest } from "../platforms/executor.js";
 import { requestViaProxy } from "../platforms/proxy.js";
-import { checkFacebookSession } from "../social/browser.js";
+import { checkFacebookSession, openAiSession } from "../social/browser.js";
+import { PROVIDERS, readAiSettings } from "../ai/webchat/settings.js";
+import { driverFor } from "../ai/webchat/index.js";
+import { RateLimitError } from "../ai/webchat/types.js";
 
 export function listAccounts({ platform } = {}) {
   const d = getDb();
@@ -134,6 +137,24 @@ export async function checkAccount(accountId) {
       return { ok: browser.ok, verdict: browser.verdict, status: browser.ok ? 200 : 0, statusText: account.statusText, error: browser.ok ? null : browser.error, bodyPreview: browser.url };
     }
   }
+  // ChatGPT/Gemini/Muse không có API: mở trang chat bằng trình duyệt, vào được ô nhập là còn phiên.
+  if (PROVIDERS.includes(account.platform)) {
+    let verdict = "ok", error = "";
+    try {
+      const s = await openAiSession(account, { headless: readAiSettings(getDb().settings).headless });
+      try { await driverFor(account.platform).newChat(await s.newPage()); } finally { await s.close().catch(() => {}); }
+    } catch (err) {
+      verdict = err instanceof RateLimitError ? "blocked" : "expired"; error = err.message;
+      // Cookie chép từ trình duyệt khác thường bị Google/OpenAI từ chối ngay; hồ sơ Chrome riêng thì không.
+      if (verdict === "expired" && !account.extra?.profileId) error += " — cookie chép từ trình duyệt khác không dùng được, bấm «Đăng nhập» để đăng nhập trong Chrome riêng của kênh";
+    }
+    account.lastCheckedAt = nowIso();
+    account.status = verdict === "ok" ? "ok" : verdict === "blocked" ? "blocked" : "bad";
+    account.statusText = verdict === "ok" ? "Còn phiên (kiểm tra bằng trình duyệt)" : error;
+    saveDb();
+    log(verdict === "ok" ? "info" : "warn", `Check ${account.label}: ${account.statusText}`, { accountId });
+    return { ok: verdict === "ok", verdict, status: verdict === "ok" ? 200 : 0, statusText: account.statusText, error: error || null, bodyPreview: "" };
+  }
   const op = getOp(account.platform, "account.check", { customOps: getDb().customOps }) || getOp(account.platform, "http.request", { customOps: getDb().customOps });
   if (!op) throw new Error(`platform ${account.platform} không có op kiểm tra`);
 
@@ -194,19 +215,9 @@ export async function listJoinedGroups(accountId, { actAs = "" } = {}) {
   const base = getOp("facebook", "account.check", { customOps: d.customOps });
   const op = { ...base, url: "https://www.facebook.com/groups/joins/?nav_source=tab" };
   const { url, method, headers } = prepareRequest({ account, op, settings: d.settings });
-  let status, html;
-  if (account.proxy) {
-    const r = await requestViaProxy(account.proxy, { url, method, headers, timeoutMs: 30000 });
-    status = r.status;
-    html = r.bodyBuffer.toString("utf8");
-  } else {
-    const r = await http.request({ url, method, headers, maxRedirects: 0, timeout: 30000, responseType: "text" });
-    status = r.status;
-    html = r.data;
-    if (actAs && /forced_account_switch/.test(r.headers.location || "")) throw new Error("Page này đang bị vô hiệu hoá trên Facebook — vào trang của Page bấm \"Kích hoạt lại Trang\" rồi thử lại");
-  }
-  if (status >= 300 && status < 400) throw new Error("Facebook chuyển hướng — có thể đã hết phiên");
-  if (status !== 200) throw new Error(`Facebook trả HTTP ${status}`);
+  const { status, html, location } = await fbGet(account, { url, method, headers });
+  if (actAs && /forced_account_switch/.test(location)) throw new Error("Page này đang bị vô hiệu hoá trên Facebook — vào trang của Page bấm \"Kích hoạt lại Trang\" rồi thử lại");
+  fbStatusError(status, location);
   const re = /\{"node":\{"id":"(\d+)","viewer_last_visited_time":(\d+|null),"name":("(?:[^"\\]|\\.)*"),"url":("(?:[^"\\]|\\.)*")(?:,"profile_picture":\{"uri":("(?:[^"\\]|\\.)*"))?/g;
   const groups = new Map();
   for (const m of html.matchAll(re)) {
@@ -228,22 +239,43 @@ export async function listJoinedGroups(accountId, { actAs = "" } = {}) {
   return out;
 }
 
+// Facebook hay chuyển sang web./m. kèm _rdc=1 (kiểm tra tên miền): chưa phải hết phiên, đi tiếp để thấy đích thật.
+const DOMAIN_CHECK_REDIRECT = /^https:\/\/(www|web|m)\.facebook\.com\/[^?#]*\?.*\b_rdc=1\b/;
+
+async function fbGet(account, { url, method, headers }) {
+  for (let hop = 0; ; hop++) {
+    let status, html, location;
+    if (account.proxy) {
+      const r = await requestViaProxy(account.proxy, { url, method, headers, timeoutMs: 30000 });
+      status = r.status;
+      html = r.bodyBuffer.toString("utf8");
+      location = String(r.headers?.location || "");
+    } else {
+      const r = await http.request({ url, method, headers, maxRedirects: 0, timeout: 30000, responseType: "text" });
+      status = r.status;
+      html = r.data;
+      location = String(r.headers.location || "");
+    }
+    if (status >= 300 && status < 400 && hop < 3 && DOMAIN_CHECK_REDIRECT.test(location)) { url = location; continue; }
+    return { status, html, location };
+  }
+}
+
+/** Chỉ kết luận "hết phiên" khi Facebook thật sự đưa về đăng nhập/checkpoint; chuyển hướng khác thì nói rõ đích. */
+function fbStatusError(status, location) {
+  if (status >= 300 && status < 400) {
+    if (/\/(login|checkpoint|recover)/.test(location)) throw new Error(`Hết phiên: Facebook đưa về ${location}`);
+    throw new Error(`Facebook chuyển hướng tới ${location || "(không rõ)"} — chưa chắc hết phiên, bấm Check để kiểm tra bằng trình duyệt`);
+  }
+  if (status !== 200) throw new Error(`Facebook trả HTTP ${status}`);
+}
+
 async function fetchFbHtml(account, pageUrl) {
   const d = getDb();
   const base = getOp("facebook", "account.check", { customOps: d.customOps });
   const { url, method, headers } = prepareRequest({ account, op: { ...base, url: pageUrl }, settings: d.settings });
-  let status, html;
-  if (account.proxy) {
-    const r = await requestViaProxy(account.proxy, { url, method, headers, timeoutMs: 30000 });
-    status = r.status;
-    html = r.bodyBuffer.toString("utf8");
-  } else {
-    const r = await http.request({ url, method, headers, maxRedirects: 0, timeout: 30000, responseType: "text" });
-    status = r.status;
-    html = r.data;
-  }
-  if (status >= 300 && status < 400) throw new Error("Facebook chuyển hướng — có thể đã hết phiên");
-  if (status !== 200) throw new Error(`Facebook trả HTTP ${status}`);
+  const { status, html, location } = await fbGet(account, { url, method, headers });
+  fbStatusError(status, location);
   return html;
 }
 

@@ -31,8 +31,10 @@
  *     vậy không có vòng import tròn và tệp này test được một mình.
  *   • Khoá account và hàng đợi nằm trong PostgreSQL (account-locks.ts, task-queue.ts), sống sót khi khởi động lại.
  */
-import { log } from "../core/store.js";
+import { createLogger, errorMeta } from "../core/logger.js";
 import { nowIso } from "../core/util.js";
+
+const taskLog = createLogger("tasks");
 
 /* ══════════════════════════ 1. Vòng lặp nền duy nhất ══════════════════════════ */
 
@@ -123,13 +125,13 @@ function runDueTickers() {
       out = t.fn();
     } catch (err) {
       done(false, err);
-      log("error", `[tasks] ticker ${name} lỗi: ${err.message}`);
+      taskLog.error(`Ticker ${name} lỗi: ${err.message}`, errorMeta(err));
       continue;
     }
     if (out && typeof out.then === "function") {
       out.then(() => done(true), (err) => {
         done(false, err);
-        log("error", `[tasks] ticker ${name} lỗi: ${err?.message || err}`);
+        taskLog.error(`Ticker ${name} lỗi: ${err?.message || err}`, errorMeta(err));
       });
     } else {
       done(true);
@@ -142,17 +144,19 @@ export function start({ tickMs = TICK_MS } = {}) {
   if (loopTimer) return { ok: true, already: true, tickMs: TICK_MS };
   loopStartedAt = nowIso();
   loopTicks = 0;
+  const period = Math.max(1000, Number(tickMs) || TICK_MS);
+  taskLog.info("Khởi động vòng lặp nền", { tickMs: period, tickers: [...tickers.keys()] });
   loopTimer = setInterval(() => {
     try {
       runDueTickers();
     } catch (err) {
       // Không bao giờ để một lỗi bất ngờ giết vòng lặp: mất vòng lặp là mất toàn
       // bộ tác vụ nền của app mà không ai biết.
-      log("error", `[tasks] vòng lặp nền lỗi: ${err.message}`);
+      taskLog.error(`Vòng lặp nền lỗi: ${err.message}`, errorMeta(err));
     }
-  }, Math.max(1000, Number(tickMs) || TICK_MS));
+  }, period);
   loopTimer.unref?.();
-  return { ok: true, tickMs: Math.max(1000, Number(tickMs) || TICK_MS) };
+  return { ok: true, tickMs: period };
 }
 
 export function stop() {

@@ -16,5 +16,5 @@ export default defineConfig({
     },
   },
   // `npm run dev`: giao diện ở :5173, gọi cầu nối đang chạy ở :8791.
-  server: { proxy: { "^/(machine|voices|search|schedule|preview|build|jobs|results|files)": "http://127.0.0.1:8791" } },
+  server: { proxy: { "^/(machine|voices|search|schedule|preview|build|jobs|results|files|create|products)": "http://127.0.0.1:8791" } },
 });

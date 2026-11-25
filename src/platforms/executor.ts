@@ -1,6 +1,10 @@
 import crypto from "node:crypto";
 import { cookieHeader, mergeSetCookie, parseCookies, renderTemplate, truncate } from "../core/util.js";
+import { createLogger, errorMeta, sanitizeUrl } from "../core/logger.js";
 import { http } from "../core/http.js";
+import { getPacks } from "./ops.js";
+
+const execLog = createLogger("executor");
 
 /**
  * Default Zalo service hosts (fallback until /api/login/getServerInfo returns
@@ -67,6 +71,23 @@ import { requestViaProxy } from "./proxy.js";
 
 const DEFAULT_UA =
   "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+
+// Tên miền được nhận cookie của từng nền tảng (khớp chính nó hoặc tên miền con).
+const COOKIE_DOMAINS = {
+  facebook: ["facebook.com", "messenger.com"],
+  tiktok: ["tiktok.com"],
+  zalo: ["zalo.me"],
+  chatgpt: ["chatgpt.com", "openai.com"],
+  gemini: ["google.com"],
+  muse: ["muse.ai", "meta.ai"],
+};
+
+export function ownsHost(platform, host) {
+  if (!host) return false;
+  if (COOKIE_DOMAINS[platform]) return COOKIE_DOMAINS[platform].some((d) => host === d || host.endsWith("." + d));
+  // Nền tảng thêm bằng file JSON: chỉ đúng các host manifest khai báo.
+  return (getPacks()[platform]?.hosts || []).includes(host);
+}
 
 function hostOf(url) {
   try {
@@ -148,7 +169,12 @@ export function prepareRequest({ account, op, params = {}, settings = {}, extraH
     });
   }
 
+  // Cookie, token và khoá phiên chỉ được gửi tới tên miền của chính nền tảng. URL lạ (custom op, {{url}})
+  // vẫn chạy nhưng không mang bí mật nào. Xét host trên bản render không có bí mật để giá trị cookie không đổi được host.
+  const ownHost = ownsHost(account.platform, hostOf(renderTemplate(rawUrl, { ...vars, cookie: {}, cookies: {}, extra: {}, secretKey: "" }, { strict: false })));
+  if (!ownHost) Object.assign(vars, { cookie: {}, cookies: {}, extra: {}, secretKey: "" });
   let url = renderTemplate(rawUrl, vars);
+  if (ownHost && !ownsHost(account.platform, hostOf(url))) throw new Error("URL của op đổi sang tên miền khác sau khi điền cookie");
 
   // Facebook Graph API authenticates with a user/page access token, not the
   // browser cookie jar. Inject it when the account carries one.
@@ -183,7 +209,7 @@ export function prepareRequest({ account, op, params = {}, settings = {}, extraH
   }
   for (const [k, v] of Object.entries(extraHeaders)) headers[k.toLowerCase()] = v;
 
-  const cookieStr = cookieHeader(cookiesObj);
+  const cookieStr = ownHost ? cookieHeader(cookiesObj) : "";
   if (cookieStr && includeCookieHeader) headers["cookie"] = cookieStr;
 
   let body = null;
@@ -293,6 +319,7 @@ export async function executeOp({ account, op, params = {}, settings = {}, extra
   };
 
   try {
+    execLog.debug(`Thực thi ${method} ${sanitizeUrl(url)}`, { platform: account.platform, accountId: account.id, opId: op.id, viaProxy: Boolean(account.proxy) });
     await send(url);
     // Facebook hay chuyển /me sang web./m. kèm _rdc=1 (kiểm tra tên miền), chưa phải kết luận đăng nhập:
     // đi tiếp tối đa 3 bước để thấy đích thật. Chỉ theo khi vẫn ở host facebook.com và op đang đòi verdict.
@@ -302,10 +329,13 @@ export async function executeOp({ account, op, params = {}, settings = {}, extra
       await send(next);
     }
   } catch (err) {
+    const durationMs = Date.now() - started;
+    const errorMsg = err.code === "ECONNABORTED" || err.code === "ETIMEDOUT" ? `timeout sau ${timeoutMs}ms` : err.message;
+    execLog.warn(`Lỗi kết nối ${method} ${sanitizeUrl(url)}: ${errorMsg}`, errorMeta(err, { platform: account.platform, accountId: account.id, opId: op.id, durationMs }));
     return {
       ok: false,
-      error: err.code === "ECONNABORTED" || err.code === "ETIMEDOUT" ? `timeout sau ${timeoutMs}ms` : err.message,
-      durationMs: Date.now() - started,
+      error: errorMsg,
+      durationMs,
       nextCookies: cookies,
     };
   }

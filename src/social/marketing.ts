@@ -6,11 +6,12 @@ import * as tasks from "../queue/tasks.js";
 import { readAiSettings } from "../ai/webchat/settings.js";
 import { driverFor } from "../ai/webchat/index.js";
 import { rewriteMany } from "../ai/webchat/rewrite.js";
+import { aiAccounts, aiCapacity, openBalanced } from "../ai/webchat/pool.js";
 import { groupsToRewrite, postText } from "./rotation-text.js";
-import { createPost, openAiSession, engagePost, readPostComments, readGroupFeed, readTimelinePosts, findMyGroupPosts, checkGroupApproval, replyToComment, bumpPost, searchGroups, joinGroup, spin, sleep } from "./browser.js";
+import { createPost, engagePost, readPostComments, readGroupFeed, readTimelinePosts, findMyGroupPosts, checkGroupApproval, replyToComment, bumpPost, searchGroups, joinGroup, spin, sleep } from "./browser.js";
 import { enqueueTask } from "./publisher.js";
-import * as revid from "../ai/revid.js";
-import { MEDIA_DIR } from "../ai/revid.js";
+import { MEDIA_DIR } from "../core/media.js";
+import { askWebChatMessages, resolveTextPurpose, webTextStatus } from "../ai/webchat/run.js";
 import { agentSettings } from "../ai/agent.js";
 import { checkAccount, recordAction, noteFailure } from "../accounts/guard.js";
 
@@ -163,13 +164,12 @@ export function deleteRotation(rid) {
 const rewriting = new Set();
 const startTime = (r) => { const t = Date.parse(r.startAt || ""); return new Date(Number.isFinite(t) && t > Date.now() ? t : Date.now()).toISOString(); };
 
-/** Thiết lập AI đã đủ để chạy: có nhà cung cấp và tài khoản AI cùng loại. Ném lỗi tiếng Việt nếu thiếu. */
+/** Thiết lập AI đã đủ để chạy: có nhà cung cấp và ít nhất một tài khoản AI cùng loại. Ném lỗi tiếng Việt nếu thiếu. */
 function aiReady() {
   const ai = readAiSettings(getDb().settings);
   if (!ai.provider) throw new Error("chưa chọn nhà cung cấp AI ở Cài đặt");
-  const acc = account(ai.accountId);
-  if (!acc || acc.platform !== ai.provider) throw new Error("chưa chọn tài khoản AI (đúng loại nhà cung cấp) ở Cài đặt");
-  return { ai, acc };
+  if (!aiAccounts(ai.provider).length) throw new Error("chưa có tài khoản AI nào thuộc nhà cung cấp đã chọn (thêm ở Thêm kênh)");
+  return { ai };
 }
 
 function startRewrite(r, mode) {
@@ -189,7 +189,7 @@ function startRewrite(r, mode) {
 }
 
 async function rewriteRotation(r, mode) {
-  const { ai, acc } = aiReady();
+  const { ai } = aiReady();
   const pending = r.groups.filter((g) => !r.results?.[g.id]);
   const variantOf = new Map();
   const jobs = groupsToRewrite(pending, r.rewrites, mode).map((gid) => {
@@ -201,8 +201,8 @@ async function rewriteRotation(r, mode) {
   const target = r.rewrites;
   await rewriteMany(jobs, {
     driver: driverFor(ai.provider),
-    open: () => openAiSession(acc, { headless: ai.headless }),
-    tabs: ai.tabs[ai.provider],
+    open: async () => openBalanced(ai.provider),
+    tabs: aiCapacity(ai.provider),
     shouldStop: () => r.status !== "rewriting" || !db().rotations.includes(r),
     onResult: (o) => {
       if (r.rewrites !== target) return; // reset hoặc sửa nội dung giữa chừng: kết quả muộn không còn giá trị
@@ -419,7 +419,8 @@ function parseJson(text) {
 async function runRadar(r) {
   const acc = account(r.accountId);
   if (!acc) throw new Error("tài khoản đã bị xoá");
-  if (!revid.creds().key) throw new Error("chưa có RevidAPI key — vào Cài đặt nhập key để AI lọc khách");
+  const ai = webTextStatus("write");
+  if (!ai.ready) throw new Error(ai.problem || "chưa cấu hình AI trình duyệt ở Cài đặt để AI lọc khách");
   r.lastRunAt = nowIso();
   r.seen ||= {};
   saveDb();
@@ -452,8 +453,7 @@ async function runRadar(r) {
     let items = [];
     try {
       const input = batch.map((c, i) => `${i + 1}. ${c.author || "?"}: ${c.text.slice(0, 400)}`).join("\n");
-      const res = await revid.chat([{ role: "system", content: RADAR_PROMPT.replace("{product}", r.product) }, { role: "user", content: input }], r.model || agentSettings().model);
-      credits += res.credits || 0;
+      const res = await askWebChatMessages([{ role: "system", content: RADAR_PROMPT.replace("{product}", r.product) }, { role: "user", content: input }], { purpose: resolveTextPurpose("write"), timeoutMs: 180_000 });
       items = parseJson(res.text).items || [];
     } catch (err) {
       for (const c of batch) delete r.seen[c.link || `${c.author}|${c.text.slice(0, 80)}`];
@@ -507,13 +507,13 @@ export async function rewriteLead(lid) {
   const l = db().leads.find((x) => x.id === lid);
   if (!l) throw new Error("không tìm thấy khách");
   const r = db().radars.find((x) => x.id === l.radarId);
-  const res = await revid.chat([
+  const res = await askWebChatMessages([
     { role: "system", content: `Viết lại câu trả lời bình luận Facebook cho người bán "${r?.product || ""}". 1-2 câu, tự nhiên, khác câu cũ, tiếng Việt. Chỉ trả câu trả lời.` },
     { role: "user", content: `Bình luận của khách: ${l.text}\nCâu cũ: ${l.reply}` },
-  ], r?.model || agentSettings().model);
+  ], { purpose: resolveTextPurpose("write"), timeoutMs: 180_000 });
   l.reply = res.text.trim().replace(/^["“]|["”]$/g, "");
   saveDb();
-  return { ...l, credits: res.credits };
+  return { ...l, credits: 0, provider: res.provider };
 }
 
 export function sendLeadReply(lid, { dryRun = false } = {}) {

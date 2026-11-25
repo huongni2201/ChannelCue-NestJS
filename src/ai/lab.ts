@@ -4,9 +4,10 @@ import path from "node:path";
 import { spawn } from "node:child_process";
 import { ROOT, getDb, saveDb, log } from "../core/store.js";
 import { id, nowIso } from "../core/util.js";
-import { http } from "../core/http.js";
-import * as revid from "./revid.js";
+import { MEDIA_DIR, saveMediaBuffer } from "../core/media.js";
 import * as javis from "./javis.js";
+import { isTransientStatusText } from "./webchat/common.js";
+import { askWebChat, makeWebMedia, resolveTextPurpose } from "./webchat/run.js";
 
 /**
  * AI Research (tìm + đọc nguồn rồi viết bài), Hồ sơ doanh nghiệp, Video Lab
@@ -110,35 +111,21 @@ export function startResearch({ topic, goal }) {
 }
 
 async function doResearch(r) {
-  const s = await revid.api("POST", "/search/url", { keyword: r.topic, max_results: 6 }, { timeout: 60_000 });
-  r.credits += 5;
-  const urls = (s.urls || s.results || []).filter((u) => u.url).slice(0, 6);
-  if (!urls.length) throw new Error("không tìm thấy nguồn nào cho chủ đề này");
-  r.sources = urls.map((u) => ({ url: u.url, title: u.title || u.url, snippet: u.snippet || "" }));
-  r.step = "Đang đọc nguồn…"; saveDb();
-  let read = 0;
-  for (const src of r.sources) {
-    if (read >= 3) break;
-    try {
-      const c = await revid.api("POST", "/website/crawl", { url: src.url, mode: "article" }, { timeout: 90_000 });
-      r.credits += 5;
-      const text = String(c.markdown || c.content || "").replace(/\s+\n/g, "\n").trim();
-      if (text.length < 200) continue;
-      src.title = c.title || src.title;
-      src.text = text.slice(0, 6000);
-      read++;
-    } catch (e) { src.error = e.message.slice(0, 120); }
+  r.step = "AI trình duyệt đang nghiên cứu & tổng hợp…"; saveDb();
+  const prompt = [
+    "Bạn là chuyên viên nghiên cứu nội dung mạng xã hội cho doanh nghiệp Việt Nam. Hãy dùng khả năng tìm kiếm web (nếu có) và kiến thức cập nhật, không bịa số liệu.",
+    javis.context() || "",
+    `Chủ đề: ${r.topic}`,
+    r.goal ? `Mục tiêu bài đăng: ${r.goal}` : "",
+    "Trả lời bằng tiếng Việt, đúng 3 phần với tiêu đề:\n## Tóm tắt\n5-8 gạch đầu dòng điều quan trọng nhất.\n## Góc viết\n3 góc viết phù hợp doanh nghiệp, mỗi góc 1 dòng.\n## Bài đăng\nMột bài Facebook hoàn chỉnh 120-220 chữ theo góc tốt nhất, giọng thương hiệu, có câu mở gây chú ý, cuối bài 3-5 hashtag.",
+  ].filter(Boolean).join("\n\n");
+  const { text, provider } = await askWebChat(prompt, { purpose: resolveTextPurpose("research"), timeoutMs: 300_000 });
+  if (isTransientStatusText(text)) {
+    throw new Error(`AI trình duyệt mới trả về trạng thái tạm ("${text.trim().slice(0, 80)}") chưa hoàn tất báo cáo — hãy thử lại`);
   }
-  r.step = "AI đang tổng hợp…"; saveDb();
-  const docs = r.sources.map((s, i) => `[${i + 1}] ${s.title}\n${s.url}\n${s.text || s.snippet}`).join("\n\n---\n\n");
-  const { text, credits } = await javis.ai([
-    { role: "system", content: "Bạn là chuyên viên nghiên cứu nội dung mạng xã hội cho doanh nghiệp Việt Nam. Chỉ dùng thông tin có trong nguồn; con số nào cũng phải ghi [số nguồn]. Không bịa số liệu.\n\n" + (javis.context() || "") },
-    { role: "user", content: `Chủ đề: ${r.topic}\n${r.goal ? "Mục tiêu bài đăng: " + r.goal + "\n" : ""}\nNguồn:\n${docs}\n\nTrả lời bằng tiếng Việt, đúng 3 phần với tiêu đề:\n## Tóm tắt\n5-8 gạch đầu dòng điều quan trọng nhất, có [số nguồn].\n## Góc viết\n3 góc viết phù hợp doanh nghiệp, mỗi góc 1 dòng.\n## Bài đăng\nMột bài Facebook hoàn chỉnh 120-220 chữ theo góc tốt nhất, giọng thương hiệu, có câu mở gây chú ý, không ghi [số nguồn] trong bài, cuối bài 3-5 hashtag.` },
-  ]);
-  r.credits += credits;
+  r.provider = provider;
   r.report = text;
   r.post = (text.split(/^##\s*Bài đăng\s*$/m)[1] || "").trim();
-  for (const s of r.sources) delete s.text;
   r.status = "done"; r.step = ""; r.doneAt = nowIso();
   saveDb();
 }
@@ -154,44 +141,21 @@ export function deleteVideo(vid) {
   return { ok: true };
 }
 
-/** Tìm link video trong kết quả /v1/download (định dạng khác nhau theo nền tảng). */
-function pickVideoUrl(o) {
-  const urls = [];
-  (function walk(x, k = "") {
-    if (!x) return;
-    if (typeof x === "string") { if (/^https?:\/\//.test(x)) urls.push({ k, u: x }); return; }
-    if (Array.isArray(x)) return x.forEach((y) => walk(y, k));
-    if (typeof x === "object") for (const [kk, vv] of Object.entries(x)) walk(vv, kk);
-  })(o);
-  const score = ({ k, u }) => (/h264/i.test(k) ? 6 : 0) + (/video|play|download|nowm|hd|url/i.test(k) ? 3 : 0) + (/\.mp4/i.test(u) ? 4 : 0) - (/cover|thumb|avatar|music|audio|\.(jpe?g|png|webp|mp3)/i.test(k + u) ? 10 : 0);
-  return urls.sort((a, b) => score(b) - score(a))[0]?.u;
-}
-
-export function addVideo({ url, dataUrl, name }) {
-  const v = { id: id("lv"), source: url ? String(url).trim() : String(name || "tệp tải lên").slice(0, 120), status: "running", step: "Đang lấy video…", at: nowIso(), credits: 0 };
+export function addVideo({ dataUrl, name }) {
+  if (!dataUrl) throw new Error("hãy chọn tệp video từ máy để phân tích");
+  const v = { id: id("lv"), source: String(name || "tệp tải lên").slice(0, 120), status: "running", step: "Đang chuẩn bị video…", at: nowIso(), credits: 0 };
   const dir = path.join(LAB_DIR, v.id);
   fs.mkdirSync(dir, { recursive: true });
-  if (dataUrl) {
-    const m = String(dataUrl).match(/^data:video\/[\w.+-]+;base64,(.+)$/);
-    if (!m) throw new Error("tệp phải là video");
-    fs.writeFileSync(path.join(dir, "src.mp4"), Buffer.from(m[1], "base64"));
-  } else if (!/^https?:\/\//.test(v.source)) throw new Error("dán link video hoặc chọn tệp");
+  const m = String(dataUrl).match(/^data:video\/[\w.+-]+;base64,(.+)$/);
+  if (!m) throw new Error("tệp phải là video");
+  fs.writeFileSync(path.join(dir, "src.mp4"), Buffer.from(m[1], "base64"));
   db().lab.videos.push(v); saveDb();
-  analyze(v, dir, !dataUrl).catch((e) => { v.status = "error"; v.error = e.message; v.step = ""; saveDb(); log("warn", `video lab lỗi: ${e.message}`); });
+  analyze(v, dir).catch((e) => { v.status = "error"; v.error = e.message; v.step = ""; saveDb(); log("warn", `video lab lỗi: ${e.message}`); });
   return v;
 }
 
-async function analyze(v, dir, needDownload) {
+async function analyze(v, dir) {
   const src = path.join(dir, "src.mp4");
-  if (needDownload) {
-    const j = await revid.api("POST", "/download", { url: v.source }, { timeout: 180_000 });
-    v.credits += 5;
-    const u = pickVideoUrl(j);
-    if (!u) throw new Error("nguồn không trả link video (link riêng tư hoặc nền tảng chưa hỗ trợ)");
-    const r = await http.get(u, { timeout: 300_000, headers: { "user-agent": "Mozilla/5.0" }, responseType: "arraybuffer" });
-    if (r.status >= 400) throw new Error(`tải video lỗi ${r.status}`);
-    fs.writeFileSync(src, Buffer.from(r.data));
-  }
   const rea = reaBin();
   if (!rea) throw new Error("ChannelCue chưa tìm thấy bộ phân tích rea-video trên máy");
   v.step = "Đang phân tích cảnh, chữ, nhịp (1-3 phút)…"; saveDb();
@@ -230,11 +194,10 @@ export async function remakeScript(vid, { topic }) {
   return v;
 }
 
-/** Dựng thật: mỗi cảnh một lượt video AI rồi nối bằng ffmpeg. Tốn credit — UI đã hỏi xác nhận. */
-export function renderRemake(vid, { confirm, model }) {
+/** Dựng thật: mỗi cảnh một lượt video AI qua trình duyệt rồi nối bằng ffmpeg. */
+export function renderRemake(vid) {
   const v = findVideo(vid);
   if (!v.remake?.shots?.length) throw new Error("chưa có kịch bản");
-  if (!confirm) throw new Error("cần xác nhận trước khi tiêu credit");
   if (v.render?.status === "running") throw new Error("đang dựng rồi");
   v.render = { status: "running", step: "Bắt đầu…", at: nowIso() };
   saveDb();
@@ -242,26 +205,23 @@ export function renderRemake(vid, { confirm, model }) {
     const dir = path.join(LAB_DIR, v.id);
     const parts = [];
     for (const [i, s] of v.remake.shots.entries()) {
-      v.render.step = `Tạo cảnh ${i + 1}/${v.remake.shots.length}…`; saveDb();
-      const M = await import("./models.js");
-      const useModel = await M.matchVideo(model || null);
-      // Lấy giá + thời lượng CÓ THẬT gần nhất, không làm tròn im lặng.
-      const opts = (await M.catalog()).video.find((x) => x.id === useModel)?.durations || [];
-      const want = Number(s.duration) || opts[0] || 5;
-      const dur = opts.length ? (opts.includes(want) ? want : opts.reduce((a, b) => (Math.abs(b - want) < Math.abs(a - want) ? b : a), opts[0])) : want;
-      const price = await M.priceVideo(useModel, { duration: dur });
-      if (price?.credits) await M.assertAffordable(price.credits, `cảnh ${i + 1} (${useModel} ${dur}s)`);
-      const r = await revid.generateVideo({ prompt: s.prompt, duration: dur, model: useModel, aspect_ratio: "9:16" });
-      v.credits += Number(r.credits ?? price?.credits ?? 0);
-      v.render.model = useModel;
+      v.render.step = `Tạo cảnh ${i + 1}/${v.remake.shots.length} bằng AI trình duyệt…`; saveDb();
+      const dur = Math.max(5, Math.min(10, Math.round(Number(s.duration) || 5)));
+      const r = await makeWebMedia(
+        "video",
+        `Hãy tạo một video ngắn khoảng ${dur} giây, tỉ lệ khung hình 9:16. Chỉ tạo video, không cần giải thích.\n\n${s.prompt}`,
+      );
+      const saved = saveMediaBuffer(r.buf, r.type);
+      v.render.model = r.provider;
       v.render.duration = dur;
-      parts.push(path.join(revid.MEDIA_DIR, r.mediaId));
+      parts.push(path.join(MEDIA_DIR, saved.mediaId));
     }
     v.render.step = "Đang nối cảnh…"; saveDb();
     const list = path.join(dir, "ghep.txt");
     fs.writeFileSync(list, parts.map((p) => `file '${p.replace(/'/g, "'\\''")}'`).join("\n"));
     const name = `${id("m")}.mp4`;
-    await run(FFMPEG, ["-y", "-f", "concat", "-safe", "0", "-i", list, "-vf", "scale=1080:1920:force_original_aspect_ratio=decrease,pad=1080:1920:(ow-iw)/2:(oh-ih)/2,fps=30", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-an", path.join(revid.MEDIA_DIR, name)], { timeout: 10 * 60_000 });
+    fs.mkdirSync(MEDIA_DIR, { recursive: true });
+    await run(FFMPEG, ["-y", "-f", "concat", "-safe", "0", "-i", list, "-vf", "scale=1080:1920:force_original_aspect_ratio=decrease,pad=1080:1920:(ow-iw)/2:(oh-ih)/2,fps=30", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-an", path.join(MEDIA_DIR, name)], { timeout: 10 * 60_000 });
     Object.assign(v.render, { status: "done", step: "", url: `/media/${name}`, doneAt: nowIso() });
     saveDb();
   })().catch((e) => { Object.assign(v.render, { status: "error", error: e.message, step: "" }); saveDb(); });

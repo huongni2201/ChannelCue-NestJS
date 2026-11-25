@@ -25,9 +25,10 @@
     "http://localhost/*",
     "https://chatgpt.com/*",
     "https://chat.openai.com/*",
-    "https://*.google.com/*",
     "https://meta.ai/*",
-    "https://*.meta.ai/*"
+    "https://*.meta.ai/*",
+    "https://muse.ai/*",
+    "https://*.muse.ai/*"
   ],
   "background": {
     "service_worker": "background.js",
@@ -35,7 +36,11 @@
   },
   "action": {
     "default_title": "ChannelCue",
-    "default_popup": "popup.html"
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png"
+    }
   },
   "options_page": "options.html",
   "content_scripts": [

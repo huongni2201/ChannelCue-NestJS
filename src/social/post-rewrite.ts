@@ -1,16 +1,15 @@
 import { getDb, saveDb, log } from "../core/store.js";
 import { nowIso } from "../core/util.js";
-import { readAiSettings, type Provider } from "../ai/webchat/settings.js";
+import { readAiSettings, type Provider, type Purpose } from "../ai/webchat/settings.js";
 import { driverFor } from "../ai/webchat/index.js";
 import { rewriteMany } from "../ai/webchat/rewrite.js";
-import { openAiSession } from "./browser.js";
+import { aiAccounts, aiCapacity, openBalanced } from "../ai/webchat/pool.js";
 
 /** Thiết lập AI đã đủ để viết lại chưa? Trả về lỗi tiếng Việt, hoặc "" nếu đủ. */
-export function aiProblem(): string {
-  const ai = readAiSettings(getDb().settings);
+export function aiProblem(purpose: Purpose = "rewrite"): string {
+  const ai = readAiSettings(getDb().settings, purpose);
   if (!ai.provider) return "chưa chọn nhà cung cấp AI ở Cài đặt";
-  const acc = getDb().accounts.find((a) => a.id === ai.accountId);
-  if (!acc || acc.platform !== ai.provider) return "chưa chọn tài khoản AI (đúng loại nhà cung cấp) ở Cài đặt";
+  if (!aiAccounts(ai.provider).length) return "chưa có tài khoản AI nào thuộc nhà cung cấp đã chọn (thêm ở Thêm kênh)";
   return "";
 }
 
@@ -24,13 +23,12 @@ export async function rewritePost(post, keys: string[]) {
   const problem = aiProblem();
   if (problem) { log("warn", `Bỏ qua viết lại AI: ${problem}`); return; }
   const ai = readAiSettings(getDb().settings);
-  const acc = getDb().accounts.find((a) => a.id === ai.accountId);
   const provider = ai.provider as Provider;
   post.rewrites ||= {};
   await rewriteMany(todo.map((key) => ({ key, text: post.content })), {
     driver: driverFor(provider),
-    open: () => openAiSession(acc, { headless: ai.headless }),
-    tabs: ai.tabs[provider],
+    open: async () => openBalanced(provider),
+    tabs: aiCapacity(provider),
     onResult: (o) => {
       const base = { provider, at: nowIso() };
       post.rewrites[o.key] = o.ok ? { ...base, text: o.text, status: "ok" } : { ...base, text: "", status: "failed", error: o.error };

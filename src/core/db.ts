@@ -1,5 +1,7 @@
 import pg from 'pg';
+import { createLogger, errorMeta } from './logger.js';
 
+const dbLog = createLogger('db');
 let pool: pg.Pool | undefined;
 
 /** Mở pool duy nhất của app. Có `schema` thì mọi kết nối dùng `search_path` đó (dùng cho test). */
@@ -12,6 +14,10 @@ export async function initDb({ url = process.env.DATABASE_URL, schema }: { url?:
     try { await boot.query(`CREATE SCHEMA IF NOT EXISTS "${schema}"`); } finally { await boot.end(); }
   }
   pool = new pg.Pool({ connectionString: url, max: 10, ...(schema ? { options: `-c search_path=${schema}` } : {}) });
+  pool.on('error', (err) => {
+    dbLog.error('PostgreSQL pool error', errorMeta(err));
+  });
+  dbLog.debug('Đã khởi tạo PostgreSQL pool', { schema: schema || 'public', max: 10 });
 }
 
 export function getPool(): pg.Pool {

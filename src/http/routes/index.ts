@@ -12,7 +12,6 @@ import "./extension.js";
 import "./javis.js";
 import "./lab.js";
 import "./studio.js";
-import "./revid.js";
 import "./inbox.js";
 import "./agent.js";
 import "./jobs.js";

@@ -1,7 +1,10 @@
 import type pg from 'pg';
 import { query, tx } from '../core/db.js';
+import { createLogger, errorMeta } from '../core/logger.js';
 import { lockAccount, unlockAccount, LOCK_LEASE_MS } from './account-locks.js';
 import { id } from '../core/util.js';
+
+const qLog = createLogger('task-queue');
 
 export const PRIORITY = { high: 0, normal: 1, low: 2 } as const;
 export const CREATED_BY = ['human', 'ai', 'schedule'] as const;
@@ -203,26 +206,33 @@ export async function drain({ max = 5 }: { max?: number } = {}) {
   for (let i = 0; i < budget; i += 1) {
     const task = await claimNext();
     if (!task) break;
+    const started = Date.now();
     const handler = handlers.get(task.kind);
     if (!handler) {
       const error = `chưa có bộ xử lý cho loại việc "${task.kind}"`;
       if (task.accountId) await unlockAccount(task.accountId);
       await query(`UPDATE cc_tasks SET status='dead', error=$2, finished_at=now(), locked_by=NULL, locked_until=NULL WHERE id=$1`, [task.id, error]);
+      qLog.error(`Việc ${task.id} (${task.kind}) dead: ${error}`, { taskId: task.id, kind: task.kind, accountId: task.accountId });
       results.push({ id: task.id, kind: task.kind, ok: false, error });
       continue;
     }
+    qLog.debug(`Bắt đầu việc ${task.id} (${task.kind})`, { taskId: task.id, what: task.what, accountId: task.accountId, attempts: task.attempts });
     try {
       const out = (await handler(task)) as { ok?: boolean; result?: unknown; error?: string | null; retryable?: boolean } | null | undefined;
       const ok = out?.ok !== false;
       const saved = await finishTask(task.id, {
         ok, result: out?.result ?? out ?? null, error: out?.error ?? (ok ? null : 'handler trả ok:false'), retryable: out?.retryable !== false,
       });
+      const durationMs = Date.now() - started;
+      if (ok) qLog.debug(`Xong việc ${task.id} (${task.kind}) trong ${durationMs}ms`, { taskId: task.id, status: saved?.status });
+      else qLog.warn(`Việc ${task.id} (${task.kind}) thất bại (${saved?.status}) sau ${durationMs}ms: ${saved?.error}`, { taskId: task.id, attempts: task.attempts });
       results.push({ id: task.id, kind: task.kind, ok, status: saved?.status });
     } catch (err) {
       const e = err as Error & { retryable?: boolean };
       const saved = await finishTask(task.id, { ok: false, error: e.message, retryable: e.retryable !== false });
+      const durationMs = Date.now() - started;
+      qLog.error(`Việc "${task.what}" (${task.kind}) lỗi sau ${durationMs}ms: ${e.message}`, errorMeta(e, { taskId: task.id, status: saved?.status, attempts: task.attempts }));
       results.push({ id: task.id, kind: task.kind, ok: false, status: saved?.status, error: e.message });
-      console.error(`[tasks] việc "${task.what}" lỗi: ${e.message}`);
     }
   }
   return { ran: results.length, results };

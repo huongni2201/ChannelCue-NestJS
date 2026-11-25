@@ -16,7 +16,9 @@ test('embedded apps recover when missing build files are restored', { timeout: 3
   const videoScript = path.join(dir, video, 'web/studio.js');
   const files = [
     'dist/src/embedded-apps.js',
-    `${video}/dist/server.mjs`, `${video}/dist/app.mjs`, `${video}/dist/controller.mjs`, `${video}/dist/service.mjs`, `${video}/dist/http.mjs`, `${video}/dist/make-video.mjs`, `${video}/dist/trend-research.mjs`,
+    'dist/src/core/logger.js',
+    'dist/src/core/util.js',
+    `${video}/dist/server.mjs`, `${video}/dist/app.mjs`, `${video}/dist/controller.mjs`, `${video}/dist/service.mjs`, `${video}/dist/http.mjs`, `${video}/dist/render-storyboard.mjs`, `${video}/dist/trend-research.mjs`, `${video}/dist/logger.mjs`,
     `${video}/web/studio.html`, `${video}/web/studio.js`, `${video}/web/studio.css`,
     `${chat}/admin.html`, `${chat}/dist/client/web-widget.js`,
   ];
@@ -28,6 +30,16 @@ test('embedded apps recover when missing build files are restored', { timeout: 3
   await symlink(path.join(root, 'node_modules'), path.join(dir, 'node_modules'), 'junction');   // video-studio imports axios
   await mkdir(path.join(dir, 'dist/src/core'), { recursive: true });
   await writeFile(path.join(dir, 'dist/src/core/store.js'), `export const ROOT = ${JSON.stringify(dir)};`);
+  await mkdir(path.join(dir, 'dist/src/ai/webchat'), { recursive: true });
+  await writeFile(
+    path.join(dir, 'dist/src/ai/webchat/run.js'),
+    `const off = () => ({ ready: false, provider: '', providerLabel: '', accountLabel: '', problem: '', providers: [] });
+export const askWebChat = async () => ({ text: '', provider: '' });
+export const makeWebMedia = async () => ({ buf: Buffer.alloc(0), type: 'image/png', provider: '' });
+export const webChatStatus = off;
+export const webMediaStatus = off;
+export const webVideoStatus = off;`,
+  );
   const runner = path.join(dir, 'server.mjs');
   await writeFile(runner, `
     import { createServer } from 'node:http';

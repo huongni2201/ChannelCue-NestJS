@@ -8,6 +8,10 @@ export const formatShortTime = (timestamp: number) => {
     : date.toLocaleDateString("vi-VN", { day: "2-digit", month: "2-digit" });
 };
 
+/** Day divider in a chat: "Hôm nay" or "03/11/2026". */
+export const formatDay = (timestamp: number) =>
+  new Date(timestamp).toDateString() === new Date().toDateString() ? "Hôm nay" : new Date(timestamp).toLocaleDateString("vi-VN", { day: "2-digit", month: "2-digit", year: "numeric" });
+
 export const formatDuration = (seconds: number | null) =>
   seconds == null ? "—" : seconds < 60 ? seconds + " giây" : seconds < 3600 ? Math.round(seconds / 60) + " phút" : (seconds / 3600).toFixed(1) + " giờ";
 

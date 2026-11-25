@@ -1,9 +1,10 @@
 import { getDb, saveDb, log } from "../core/store.js";
 import { id, nowIso } from "../core/util.js";
 import { http } from "../core/http.js";
-import * as revid from "./revid.js";
+import { saveMediaBuffer } from "../core/media.js";
+import { makeWebMedia } from "./webchat/run.js";
 
-/** Studio (ảnh/video AI) + Tích hợp (webhook). Mọi lượt tạo đi qua revid.js → revidapi.com/v1. */
+/** Studio (ảnh/video AI) + Tích hợp (webhook). Mọi lượt tạo đi qua trình duyệt web chat AI đã chọn trong Cài đặt (webchat/run.ts). */
 function db() {
   const d = getDb();
   d.studio ||= [];
@@ -11,37 +12,24 @@ function db() {
   return d;
 }
 
-/**
- * Danh mục model cho Studio — dùng chung src/ai/models.js (một nguồn duy nhất,
- * đọc live + có snapshot dự phòng), không tự fetch riêng nữa.
- */
-export async function catalog() {
-  const M = await import("./models.js");
-  const c = await M.catalog();
-  return {
-    image: c.image.filter((m) => m.available).map((m) => ({ id: m.id, name: m.name, credits: m.credits, creditsMax: m.creditsMax, vnd: m.vnd, refs: m.refs, sizes: m.sizes })),
-    video: c.video.map((m) => ({ id: m.id, name: m.name, options: m.options, durations: m.durations, resolutions: m.resolutions, minCredits: m.minCredits })),
-    vndPerCredit: c.vndPerCredit,
-    balance: c.balance,
-    stale: c.errors.length > 0,
-  };
-}
-
 export const list = () => db().studio.slice(0, 40);
 
-export function create({ kind = "image", prompt, model, aspect_ratio, duration, img_url }) {
+export function create({ kind = "image", prompt, aspect_ratio }) {
   prompt = String(prompt || "").trim();
   if (!prompt) throw new Error("hãy nhập mô tả");
   const d = db();
-  const j = { id: id("st"), kind, prompt, model, aspect_ratio, duration, status: "queued", createdAt: nowIso() };
+  // Mọi lượt dùng chung một profile trình duyệt đăng nhập, nên chạy từng lượt một.
+  if (d.studio.some((x) => (x.status === "running" || x.status === "queued") && Date.now() - Date.parse(x.createdAt) < 15 * 60_000)) throw new Error("đang có lượt tạo khác chạy, đợi xong rồi bấm tiếp");
+  const j = { id: id("st"), kind, prompt, aspect_ratio, status: "queued", createdAt: nowIso() };
   d.studio.unshift(j); d.studio.length = Math.min(d.studio.length, 100); saveDb();
   (async () => {
     try {
-      const fn = kind === "video" ? revid.generateVideo : revid.generateImage;
       j.status = "running";
-      const r = await fn({ prompt, model, aspect_ratio, duration, img_url });
-      Object.assign(j, { status: "done", url: r.url, mediaId: r.mediaId, jobId: r.jobId, model: r.model, credits: r.credits ?? null, duration: r.duration ?? duration, doneAt: nowIso() });
-      emit("studio.done", { kind, prompt, url: r.url }).catch(() => {});
+      const what = kind === "video" ? "video" : "ảnh";
+      const r = await makeWebMedia(kind === "video" ? "video" : "image", `Hãy tạo một ${what} theo mô tả sau, tỉ lệ khung hình ${aspect_ratio || "1:1"}. Chỉ tạo ${what}, không cần giải thích.\n\n${prompt}`);
+      const saved = saveMediaBuffer(r.buf, r.type);
+      Object.assign(j, { status: "done", url: saved.url, mediaId: saved.mediaId, model: r.provider, doneAt: nowIso() });
+      emit("studio.done", { kind, prompt, url: j.url }).catch(() => {});
     } catch (e) { Object.assign(j, { status: "error", error: e.message }); log("error", `Studio: ${e.message}`); }
     saveDb();
   })();
@@ -70,19 +58,9 @@ export async function emit(event, data) {
     saveDb();
   }
 }
-export const testHook = async (hid) => { const h = db().hooks.find((x) => x.id === hid); if (!h) throw new Error("không thấy webhook");   const r = await http.post(h.url, { event: "test", at: nowIso() }, { timeout: 10_000 }).then((r) => r.status, (e) => e.message);
-  Object.assign(h, { lastAt: nowIso(), lastStatus: r }); saveDb(); return h; };
-
-/** Nhận ảnh từ máy (dataUrl) hoặc media đã tạo (mediaId), đẩy lên revidapi, trả URL. */
-export async function uploadRef({ dataUrl, mediaId }) {
-  const fs = await import("node:fs"), path = await import("node:path");
-  if (mediaId) {
-    if (!/^[\w.-]+$/.test(mediaId)) throw new Error("media không hợp lệ");
-    const f = path.join(process.cwd(), "data", "media", mediaId);
-    const ext = path.extname(f).slice(1);
-    return { url: await revid.upload(fs.readFileSync(f), ext === "mp4" ? "video/mp4" : `image/${ext === "jpg" ? "jpeg" : ext}`) };
-  }
-  const m = /^data:([\w/+.-]+);base64,(.+)$/.exec(dataUrl || "");
-  if (!m) throw new Error("file không hợp lệ");
-  return { url: await revid.upload(Buffer.from(m[2], "base64"), m[1]) };
-}
+export const testHook = async (hid) => {
+  const h = db().hooks.find((x) => x.id === hid);
+  if (!h) throw new Error("không thấy webhook");
+  const r = await http.post(h.url, { event: "test", at: nowIso() }, { timeout: 10_000 }).then((r) => r.status, (e) => e.message);
+  Object.assign(h, { lastAt: nowIso(), lastStatus: r }); saveDb(); return h;
+};

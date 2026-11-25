@@ -28,7 +28,7 @@ export function RadarTab() {
   const open = (r: Radar | "new") => (fbs.length ? setEditing(r) : toast("Cần thêm một tài khoản Facebook trước"));
   return (
     <div className="grid gap-3.5">
-      <TopLine desc="Theo dõi bình luận dưới bài của bạn. AI đọc bình luận mới, tách người hỏi mua thật khỏi người chào hàng chéo, viết sẵn câu trả lời. Mỗi lượt quét tốn credit AI theo số bình luận mới."><Button variant="default" size="sm" onClick={() => open("new")}>＋ Theo dõi bài mới</Button></TopLine>
+      <TopLine desc="Theo dõi bình luận dưới bài của bạn. AI trình duyệt đọc bình luận mới, tách người hỏi mua thật khỏi người chào hàng chéo, viết sẵn câu trả lời."><Button variant="default" size="sm" onClick={() => open("new")}>＋ Theo dõi bài mới</Button></TopLine>
       <Stats items={[["Radar đang bật", active, active ? "info" : ""], ["Bài đang theo dõi", posts], ["Khách mới chưa xử lý", fresh, fresh ? "warn" : ""]]} />
       {list.length ? list.map((r) => {
         const last = r.history?.[0];
@@ -61,7 +61,7 @@ export function RadarTab() {
 }
 
 function RadarForm({ radar: r, fbs, onClose, onSaved }: { radar?: Radar; fbs: { id: string; label: string }[]; onClose: () => void; onSaved: () => void }) {
-  const [v] = useState<Draft>(() => r ?? { name: "", accountId: fbs[0].id, posts: [], product: "", intervalMin: 15, minScore: 60, model: "", active: true });
+  const [v] = useState<Draft>(() => r ?? { name: "", accountId: fbs[0].id, posts: [], product: "", intervalMin: 15, minScore: 60, active: true });
   const [name, setName] = useState(v.name);
   const [accountId, setAccountId] = useState(v.accountId);
   const [sources, setSources] = useState((v.sources ?? []).join("\n"));
@@ -71,12 +71,9 @@ function RadarForm({ radar: r, fbs, onClose, onSaved }: { radar?: Radar; fbs: { 
   const [product, setProduct] = useState(v.product);
   const [interval, setIntervalMin] = useState(v.intervalMin);
   const [minScore, setMinScore] = useState(v.minScore);
-  const [model, setModel] = useState(v.model ?? "");
   const [active, setActive] = useState(v.active);
-  const [models, setModels] = useState<string[]>([]);
   const [identities, setIdentities] = useState<{ id: string; name: string; label: string }[]>([{ id: "", name: "", label: "Trang cá nhân" }]);
 
-  useEffect(() => { api<{ models?: string[] }>("GET", "/api/revidapi").then((x) => setModels((x.models ?? []).filter((m) => m !== "codex-auto-review"))).catch(() => {}); }, []);
   useEffect(() => {
     let live = true;
     api<{ profile?: { name?: string }; pages?: { id: string; name: string }[] }>("GET", `/api/accounts/${accountId}/destinations?cached=1`)
@@ -88,7 +85,7 @@ function RadarForm({ radar: r, fbs, onClose, onSaved }: { radar?: Radar; fbs: { 
 
   const save = async () => {
     const old = new Map(v.posts.map((p) => [p.url, p])); // keep titles already fetched for known posts
-    const ok = await act(() => api("POST", "/api/mk/radars", { id: r?.id, name, accountId, posts: lines(postsText).map((url) => old.get(url) ?? { url }), sources: lines(sources), latestN, actAs, product, intervalMin: interval, minScore, model, active }), "Đã lưu");
+    const ok = await act(() => api("POST", "/api/mk/radars", { id: r?.id, name, accountId, posts: lines(postsText).map((url) => old.get(url) ?? { url }), sources: lines(sources), latestN, actAs, product, intervalMin: interval, minScore, active }), "Đã lưu");
     if (ok) onSaved();
   };
   return (
@@ -109,7 +106,6 @@ function RadarForm({ radar: r, fbs, onClose, onSaved }: { radar?: Radar; fbs: { 
         <Field label="Quét lại mỗi (phút, tối thiểu 10)"><Input type="number" min={10} value={interval} onChange={(e) => setIntervalMin(Number(e.target.value))} /></Field>
         <Field label="Chỉ giữ khách có điểm từ"><Input type="number" min={0} max={100} value={minScore} onChange={(e) => setMinScore(Number(e.target.value))} /></Field>
       </div>
-      <Field label="Model AI"><Select value={model} onChange={(e) => setModel(e.target.value)}><option value="">Theo Trợ lý AI</option>{models.map((m) => <option key={m}>{m}</option>)}</Select></Field>
       <Checkbox className="mt-3" checked={active} onChange={(e) => setActive(e.target.checked)}>Bật tự quét theo lịch</Checkbox>
       <div className="mt-2 text-[13px] text-muted-foreground">Số điện thoại khách để lại chỉ lưu trên máy này. Bình luận có số điện thoại luôn được giữ lại (điểm tối thiểu 70).</div>
       <div className="mt-4 flex justify-end gap-2"><Button size="sm" variant="ghost" onClick={onClose}>Huỷ</Button><Button size="sm" variant="default" onClick={save}>Lưu</Button></div>

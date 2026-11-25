@@ -5,6 +5,10 @@ import { Server } from "node:http";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { ROOT } from "./core/store.js";
+import { createLogger, errorMeta } from "./core/logger.js";
+import { askWebChat, makeWebMedia, webChatStatus, webMediaStatus, webVideoStatus } from "./ai/webchat/run.js";
+
+const gopLog = createLogger("embedded-apps");
 
 type AppName = "chat-hub" | "video-studio";
 type EmbeddedApp = {
@@ -14,7 +18,7 @@ type EmbeddedApp = {
 };
 const APPS: Record<AppName, EmbeddedApp> = {
   "chat-hub": { files: ["dist/server.mjs", "admin.html", "dist/client/web-widget.js"] },
-  "video-studio": { files: ["dist/server.mjs", "dist/app.mjs", "dist/controller.mjs", "dist/service.mjs", "dist/http.mjs", "dist/make-video.mjs", "web/studio.html", "web/studio.js", "web/studio.css"] },
+  "video-studio": { files: ["dist/server.mjs", "dist/app.mjs", "dist/controller.mjs", "dist/service.mjs", "dist/http.mjs", "dist/render-storyboard.mjs", "web/studio.html", "web/studio.js", "web/studio.css"] },
 };
 process.env.REVID_GOP = "1";
 // Đường hầm webhook của Kênh Chat phải trỏ vào cổng chung.
@@ -36,13 +40,28 @@ async function load(name: AppName) {
   app.loading ??= (async () => {
     const entry = path.join(ROOT, "apps", name, app.files[0]);
     // Kiểm tra trước khi import để có thể nạp lại ngay khi bổ sung file build.
-    if (!(await isReadableFile(entry))) return;
-    const { server } = await import(pathToFileURL(entry).href);
+    if (!(await isReadableFile(entry))) {
+      gopLog.debug(`Bỏ qua nạp ${name}: chưa có file build`, { entry });
+      return;
+    }
+    gopLog.info(`Đang nạp app con ${name}…`);
+    const mod = await import(pathToFileURL(entry).href);
+    const { server } = mod;
     if (!(server instanceof Server)) throw new Error("Thiếu HTTP server.");
+    if (name === "video-studio" && typeof mod.setWebChatBridge === "function") {
+      mod.setWebChatBridge({
+        ask: askWebChat,
+        status: webChatStatus,
+        makeMedia: makeWebMedia,
+        mediaStatus: webMediaStatus,
+        videoStatus: webVideoStatus,
+      });
+    }
     app.server = server;
+    gopLog.info(`Đã nạp app con ${name}`);
     return server;
   })().catch((e) => {
-    console.error(`[gop] không nạp được ${name}:`, e.message);
+    gopLog.error(`Không nạp được ${name}`, errorMeta(e));
     return undefined;
   }).finally(() => { app.loading = undefined; });
   return app.loading;
@@ -107,7 +126,7 @@ function respondNotReady(req, res, name: AppName) {
           ["Chăm khách", "Soạn và gửi tin nhắn riêng cho từng khách tiềm năng.", "/customer-care"],
         ]
       : [
-          ["Studio", "Tạo ảnh và video bằng RevidAPI (nano-banana, muse-video…).", "/jv-write"],
+          ["Studio", "Tạo ảnh và video bằng AI trình duyệt đã cấu hình trong Cài đặt.", "/jv-write"],
           ["Nghiên cứu", "Dựng kịch bản video remake từ nội dung có sẵn.", "/lab-video"],
         ];
   const html = `<!doctype html><html lang="vi"><head><meta charset="utf-8">

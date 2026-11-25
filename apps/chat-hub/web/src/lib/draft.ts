@@ -25,7 +25,7 @@ export const configToDraft = (config: BotConfig): Draft => ({
   oaVerifyContent: config.zaloOA.verifyContent || "", oaVerifyFileName: config.zaloOA.verifyFileName || "",
   fbAppSecret: config.facebook.appSecret || "", fbPages: (config.facebook.pages || []).map((page) => ({ ...page })),
   tgToken: config.telegram.token, tgReplyInGroups: config.telegram.replyInGroups, tgMentionName: config.telegram.mentionName,
-  widgetName: config.web?.name || "", widgetColor: config.web?.color || "#2f9e44", widgetGreeting: config.web?.greeting || "",
+  widgetName: config.web?.name || "", widgetColor: config.web?.color || "#238636", widgetGreeting: config.web?.greeting || "",
 });
 
 export const draftToConfigPayload = (draft: Draft, current: { ignoreList?: unknown[] } | undefined) => ({

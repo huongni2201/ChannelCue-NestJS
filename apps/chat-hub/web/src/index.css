@@ -2,28 +2,28 @@
 
 @custom-variant dark (@media (prefers-color-scheme: dark));
 
-/* Màu giữ nguyên bảng cũ của Kênh Chat; tên theo quy ước shadcn. */
+/* Bảng màu xanh lá dùng chung với dashboard và video-studio; tên theo quy ước shadcn. */
 :root {
-  --background: #f4f6f5; --foreground: #17201c;
-  --card: #ffffff; --card-foreground: #17201c;
-  --muted: #eef1ef; --muted-foreground: #5d6a64;
-  --border: #e1e6e3; --input: #e1e6e3; --ring: #2f9e44;
-  --primary: #2f9e44; --primary-foreground: #ffffff; --primary-soft: #e8f5eb;
-  --accent: #7048e8; --accent-soft: #f1edff;
-  --destructive: #c92a2a; --destructive-soft: #fdecec; --destructive-border: #f3b9b9;
-  --warning: #b7791f; --warning-soft: #fdf4e3; --note: #fff6d6;
-  --zalo: #0068ff; --oa: #0a8f6a; --fb: #1877f2; --tg: #229ed9; --web: #2f9e44;
+  --background: #f3f6f4; --foreground: #18231e;
+  --card: #ffffff; --card-foreground: #18231e;
+  --muted: #eaf0ec; --muted-foreground: #56665f;
+  --border: #d8e2dc; --input: #c3d0c8; --ring: #238636;
+  --primary: #238636; --primary-foreground: #ffffff; --primary-soft: #e6f4ea;
+  --accent: #1c6d2c; --accent-soft: #e6f4ea;
+  --destructive: #b42318; --destructive-soft: #fdecec; --destructive-border: #f3b9b9;
+  --warning: #b54708; --warning-soft: #fdf4e3; --note: #fff6d6;
+  --zalo: #0068ff; --oa: #0a8f6a; --fb: #1877f2; --tg: #229ed9; --web: #238636;
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --background: #111614; --foreground: #e6ece9;
-    --card: #1a211e; --card-foreground: #e6ece9;
-    --muted: #151b18; --muted-foreground: #94a39c;
-    --border: #2a3430; --input: #2a3430; --ring: #51cf66;
-    --primary: #51cf66; --primary-foreground: #0d1f12; --primary-soft: #1d3324;
-    --accent: #b197fc; --accent-soft: #2a2140;
-    --destructive: #ff8787; --destructive-soft: #3a1c1c; --destructive-border: #6b2b2b;
-    --warning: #f2c14e; --warning-soft: #33291a; --note: #3a3217;
+    --background: #111714; --foreground: #e8f0ec;
+    --card: #19221d; --card-foreground: #e8f0ec;
+    --muted: #1f2a24; --muted-foreground: #99aba3;
+    --border: #2b3831; --input: #2b3831; --ring: #4cc36b;
+    --primary: #4cc36b; --primary-foreground: #0d1f12; --primary-soft: #1d3324;
+    --accent: #39a957; --accent-soft: #1d3324;
+    --destructive: #ff8a80; --destructive-soft: #3a1c1c; --destructive-border: #6b2b2b;
+    --warning: #f7b267; --warning-soft: #33291a; --note: #3a3217;
   }
 }
 
@@ -37,7 +37,8 @@
   --color-destructive: var(--destructive); --color-destructive-soft: var(--destructive-soft); --color-destructive-border: var(--destructive-border);
   --color-warning: var(--warning); --color-warning-soft: var(--warning-soft); --color-note: var(--note);
   --color-zalo: var(--zalo); --color-oa: var(--oa); --color-fb: var(--fb); --color-tg: var(--tg); --color-web: var(--web);
-  --font-sans: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-sans: "Be Vietnam Pro", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
 @layer base {

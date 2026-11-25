@@ -9,9 +9,12 @@ import { capStatus } from "../tasks/caps.ts";
 import { ensureMessengerTab, findMessengerTab } from "../tasks/messenger.ts";
 import { bumpPost, harvestGroups, scanComments, scanFeed } from "../tasks/scan.ts";
 import { activeTab, sendToTab } from "../tasks/tabs.ts";
+import { createExtLogger } from "../shared/logger.ts";
 import { api, checkDashboard } from "./server-api.ts";
 import { getSettings, setSettings } from "./settings.ts";
 import { cookiesFor, syncPlatform } from "./sync.ts";
+
+const log = createExtLogger("bg");
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   (async () => {
@@ -36,7 +39,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
               title: tab.title,
               cookieCount: Object.keys(cookies).length,
               missing,
-              loggedIn: missing.length === 0,
+              loggedIn: missing.length === 0 && Object.keys(cookies).length > 0,
             };
           }
           return sendResponse({ ok: true, platform, info, settings: await getSettings() });
@@ -157,6 +160,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           return sendResponse({ ok: false, error: `unknown message: ${msg.type}` });
       }
     } catch (err) {
+      log.error(`onMessage(${msg?.type}) failed`, err);
       sendResponse({ ok: false, error: err.message });
     }
   })();
@@ -164,25 +168,27 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 });
 
 chrome.runtime.onInstalled.addListener(() => {
+  log.info("Extension installed/updated, registering alarms");
   chrome.alarms.create("ping-dashboard", { periodInMinutes: 5 });
   chrome.alarms.create("bridge-poll", { periodInMinutes: 0.5 });
-  syncAutoScanAlarm().catch(() => {});
+  syncAutoScanAlarm().catch((e) => log.warn("syncAutoScanAlarm failed", e));
 });
 
 chrome.alarms.onAlarm.addListener(async (alarm) => {
   if (alarm.name === AUTO_SCAN_ALARM) {
-    await runAutoScan().catch(() => {});
+    await runAutoScan().catch((e) => log.warn("runAutoScan failed", e));
     return;
   }
   if (alarm.name === "bridge-poll") {
-    await pollBridge().catch(() => {});
+    await pollBridge().catch((e) => log.warn("pollBridge failed", e));
     return;
   }
   if (alarm.name !== "ping-dashboard") return;
   try {
     await checkDashboard();
     await chrome.action.setBadgeText({ text: "" });
-  } catch {
+  } catch (e) {
+    log.warn("ping-dashboard failed", e);
     await chrome.action.setBadgeText({ text: "!" });
     await chrome.action.setBadgeBackgroundColor({ color: "#ef4444" });
   }
