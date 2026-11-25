@@ -34,7 +34,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// Dòng mới (chưa có id) → gán id NGAY, trước mọi việc chậm (tải video...). Backend nhận id này làm id bài: gửi lại bao nhiêu lần cũng chỉ một bài.\n// Định dạng phải khớp CLIENT_ID ở backend: sheet-<chữ thường/số, 8–40 ký tự>.\nconst rnd = () => Math.random().toString(36).slice(2, 8);\nreturn $input.all().map((it) => {\n  const row = it.json;\n  if (row.id || !row.kenh || !row.luc) return { json: row };\n  return { json: { ...row, id: 'sheet-' + Date.now().toString(36) + rnd(), _newId: true } };\n});"
+        "jsCode": "// Dòng mới (chưa có id) → gán id NGAY, trước mọi việc chậm (tải video...). Backend nhận id này làm id bài: gửi lại bao nhiêu lần cũng chỉ một bài.\n// Định dạng phải khớp CLIENT_ID ở backend: sheet-<chữ thường/số, 8–40 ký tự>.\n// Tên cột trên Sheet (tiếng Việt) → khoá nội bộ của workflow và backend. Cột lạ (row_number...) giữ nguyên.\nconst COT = { 'ID': 'id', 'Kênh': 'kenh', 'Giờ đăng': 'luc', 'Nội dung': 'noiDung', 'Media': 'media', 'Media R2': 'mediaR2', 'Trạng thái': 'trangThai', 'Kết quả': 'ketQua', 'Cập nhật lúc': 'updatedAt', 'Mã đồng bộ': 'syncHash' };\nconst rnd = () => Math.random().toString(36).slice(2, 8);\nreturn $input.all().map((it) => {\n  const row = Object.fromEntries(Object.entries(it.json).map(([k, v]) => [COT[k] ?? k, v]));\n  if (row.id || !row.kenh || !row.luc) return { json: row };\n  return { json: { ...row, id: 'sheet-' + Date.now().toString(36) + rnd(), _newId: true } };\n});"
       },
       "id": "n0a",
       "name": "Gán id",
@@ -98,7 +98,7 @@
           ],
           "value": {
             "row_number": "={{ $json.row_number }}",
-            "id": "={{ $json.id }}"
+            "ID": "={{ $json.id }}"
           }
         },
         "options": {}
@@ -296,18 +296,18 @@
         "columns": {
           "mappingMode": "defineBelow",
           "matchingColumns": [
-            "id"
+            "ID"
           ],
           "value": {
-            "id": "={{ $json.id }}",
-            "kenh": "={{ $json.kenh }}",
-            "luc": "={{ $json.luc }}",
-            "noiDung": "={{ $json.noiDung }}",
-            "mediaR2": "={{ $json.mediaR2 }}",
-            "trangThai": "={{ $json.trangThai }}",
-            "ketQua": "={{ $json.ketQua }}",
-            "updatedAt": "={{ $json.updatedAt }}",
-            "syncHash": "={{ $json.syncHash }}"
+            "ID": "={{ $json.id }}",
+            "Kênh": "={{ $json.kenh }}",
+            "Giờ đăng": "={{ $json.luc }}",
+            "Nội dung": "={{ $json.noiDung }}",
+            "Media R2": "={{ $json.mediaR2 }}",
+            "Trạng thái": "={{ $json.trangThai }}",
+            "Kết quả": "={{ $json.ketQua }}",
+            "Cập nhật lúc": "={{ $json.updatedAt }}",
+            "Mã đồng bộ": "={{ $json.syncHash }}"
           }
         },
         "options": {}

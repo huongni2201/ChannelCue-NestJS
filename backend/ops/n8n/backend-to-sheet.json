@@ -80,18 +80,18 @@
         "columns": {
           "mappingMode": "defineBelow",
           "matchingColumns": [
-            "id"
+            "ID"
           ],
           "value": {
-            "id": "={{ $json.id }}",
-            "kenh": "={{ $json.kenh }}",
-            "luc": "={{ $json.luc }}",
-            "noiDung": "={{ $json.noiDung }}",
-            "mediaR2": "={{ $json.mediaR2 }}",
-            "trangThai": "={{ $json.trangThai }}",
-            "ketQua": "={{ $json.ketQua }}",
-            "updatedAt": "={{ $json.updatedAt }}",
-            "syncHash": "={{ $json.syncHash }}"
+            "ID": "={{ $json.id }}",
+            "Kênh": "={{ $json.kenh }}",
+            "Giờ đăng": "={{ $json.luc }}",
+            "Nội dung": "={{ $json.noiDung }}",
+            "Media R2": "={{ $json.mediaR2 }}",
+            "Trạng thái": "={{ $json.trangThai }}",
+            "Kết quả": "={{ $json.ketQua }}",
+            "Cập nhật lúc": "={{ $json.updatedAt }}",
+            "Mã đồng bộ": "={{ $json.syncHash }}"
           }
         },
         "options": {}
@@ -121,12 +121,12 @@
         "columns": {
           "mappingMode": "defineBelow",
           "matchingColumns": [
-            "id"
+            "ID"
           ],
           "value": {
-            "id": "={{ $json.id }}",
-            "trangThai": "huy",
-            "ketQua": "Đã xoá ở backend"
+            "ID": "={{ $json.id }}",
+            "Trạng thái": "huy",
+            "Kết quả": "Đã xoá ở backend"
           }
         },
         "options": {}

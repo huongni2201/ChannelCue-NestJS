@@ -61,6 +61,7 @@ export class ConfigStore {
     if (env.REVIDAPI_KEY && !CH.apiKey) CH.apiKey = env.REVIDAPI_KEY;
     delete CH.password;   // bản cũ có mật khẩu đăng nhập; giờ không dùng nữa
     if (!CH.woocommerce?.secret) CH.woocommerce = { secret: crypto.randomBytes(18).toString("base64url") };
+    if (env.SHEET_SECRET) CH.sheetSecret = env.SHEET_SECRET;   // cùng giá trị với n8n (chung .env)
     if (!CH.sheetSecret) CH.sheetSecret = crypto.randomBytes(18).toString("base64url");
     if (!CH.ownerCode) CH.ownerCode = "CHU-" + crypto.randomBytes(4).toString("hex").toUpperCase().slice(0, 6);
     this.cfg = CH;

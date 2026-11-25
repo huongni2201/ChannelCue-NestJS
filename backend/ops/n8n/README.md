@@ -28,34 +28,34 @@ Cấu hình qua `POST /api/post-channels` (đăng nhập chủ; chưa có giao d
 
 Biến môi trường của n8n: `BACKEND_URL` (gốc của backend, không có `/` cuối; workflow tự thêm `/chat-hub/api/sheet-sync/posts`). Backend chỉ nghe `127.0.0.1:8788` và chặn Host lạ: n8n chạy thẳng trên cùng máy thì dùng `http://127.0.0.1:8788`; n8n ở máy khác hoặc trong Docker thì dùng địa chỉ tunnel (vd `https://<tunnel>`), vì chỉ đường `/chat-hub/…` được phép qua tunnel, `SHEET_SECRET` (= `sheetSecret`). Credentials: Google Sheets, Google Drive, S3 (endpoint `https://<account>.r2.cloudflarestorage.com`, region `auto`).
 
-Biến môi trường bắt buộc thêm cho n8n:
+Cách nhanh: điền `BACKEND_URL` và `SHEET_SECRET` vào `.env` ở gốc repo (mẫu trong `.env.example`), rồi chạy từ gốc repo `docker compose --env-file .env -f backend/ops/n8n/docker-compose.yml up -d` (compose đã đặt sẵn các biến dưới đây). Tự cài n8n thì tự đặt:
 
 - `N8N_BLOCK_ENV_ACCESS_IN_NODE=false`: từ n8n 2.0 mặc định chặn `$env`, khi đó W2 luôn trả lỗi (backend gửi lại mãi) và W1 không gọi được backend.
 - `N8N_DEFAULT_BINARY_DATA_MODE=filesystem`: video tải từ Drive không bị giữ trong RAM.
 
 - **Workflow W2** `backend-to-sheet.json`: import, chọn spreadsheet, bật. Địa chỉ webhook production khớp `sheetSync.webhook`. Có kênh đăng loại nào thì **phải có tab tên đó**; thiếu tab thì W2 lỗi, backend giữ nguyên con trỏ và gửi lại cả lô mỗi 30 giây, Sheet ngừng cập nhật.
-- **Workflow W1** `sheet-to-backend.json`: import một bản **cho mỗi tab**; mỗi bản sửa `PLATFORM` trong node "Tách file Drive" và chọn đúng spreadsheet và tab ở các node "Sheet thay đổi", "Đọc cả tab", "Ghi id", "Ghi lại dòng"; sửa `MEDIA_BASE` trong node "Gom theo dòng" cho khớp `mediaBase`. Node "Quét lại mỗi 15 phút" đọc lại cả tab để gửi lại dòng bị lỡ (backend tắt, Drive lỗi); dòng không đổi được bỏ qua nhờ `syncHash`. "Ghi lại dòng" khớp theo cột `id`, nên chèn/xoá dòng trong lúc tải video không ghi nhầm dòng. Backend không trả lời (sập, tunnel lỗi) thì dòng vẫn được ghi `mediaR2` (khỏi up lại), `ketQua` báo lỗi, `syncHash` để trống, và lần quét sau gửi lại.
+- **Workflow W1** `sheet-to-backend.json`: import một bản **cho mỗi tab**; mỗi bản sửa `PLATFORM` trong node "Tách file Drive" và chọn đúng spreadsheet và tab ở các node "Sheet thay đổi", "Đọc cả tab", "Ghi id", "Ghi lại dòng"; sửa `MEDIA_BASE` trong node "Gom theo dòng" cho khớp `mediaBase`. Node "Quét lại mỗi 15 phút" đọc lại cả tab để gửi lại dòng bị lỡ (backend tắt, Drive lỗi); dòng không đổi được bỏ qua nhờ `Mã đồng bộ`. "Ghi lại dòng" khớp theo cột `ID`, nên chèn/xoá dòng trong lúc tải video không ghi nhầm dòng. Backend không trả lời (sập, tunnel lỗi) thì dòng vẫn được ghi `Media R2` (khỏi up lại), `Kết quả` báo lỗi, `Mã đồng bộ` để trống, và lần quét sau gửi lại.
 
 ## 4. Google Sheet
 
-Một spreadsheet, mỗi tab là một nền tảng, **tên tab = `tiktok`, `facebook`, `instagram`, `threads`, `telegram`, `wordpress`**. Hàng 1 là tiêu đề:
+Một spreadsheet, mỗi tab là một nền tảng, **tên tab = `tiktok`, `facebook`, `instagram`, `threads`, `telegram`, `wordpress`**. Hàng 1 là tiêu đề **tiếng Việt đúng như dưới đây** (file mẫu `channelcue-sheet-template.xlsx` có sẵn, upload lên Drive rồi mở bằng Google Sheets). Workflow đổi tên cột sang khoá nội bộ ở node "Gán id" (đọc Sheet) và ở các node Google Sheets (ghi Sheet); đổi tên cột thì phải sửa ở đó, backend không bị ảnh hưởng:
 
 | Cột | Ghi chú |
 |---|---|
-| `id` | để trống khi thêm dòng mới; n8n gán ngay (dạng `sheet-…`) trước khi tải video, backend dùng đúng id đó nên một dòng không bao giờ thành hai bài |
-| `kenh` | tên kênh đúng như trong Lịch đăng bài (vd tên TikTok trong Buffer); nhiều kênh cách dấu phẩy |
-| `luc` | `dd/mm/yyyy hh:mm`, giờ Việt Nam. **Đặt định dạng cả cột là "Văn bản thuần" (Plain text)** để Google không tự đổi thành ngày giờ theo múi/locale khác |
-| `noiDung` | nội dung cho nền tảng này |
-| `media` | dán link file Google Drive (nhiều link cách dấu phẩy). Media tính **riêng cho từng tab**: xoá ảnh ở tab Facebook không ảnh hưởng video ở tab TikTok |
-| `mediaR2` | n8n điền link R2 tương ứng. Muốn bỏ một media thì xoá **cả** link R2 ở đây **và** link Drive ở cột `media`, nếu không n8n sẽ up lại file đó |
-| `trangThai` | bạn đặt: `nhap` / `duyet` / `huy`. Backend ghi: `cho`, `da-dang`, `loi` |
-| `ketQua` | link bài hoặc lỗi (backend ghi) |
-| `updatedAt`, `syncHash` | cột kỹ thuật, có thể ẩn; đừng sửa tay. `syncHash` là dấu vân tay nội dung lần đồng bộ trước: dòng có nội dung khớp thì workflow bỏ qua (chống vòng lặp), sửa ô nào thì dòng được gửi lại |
+| `ID` | để trống khi thêm dòng mới; n8n gán ngay (dạng `sheet-…`) trước khi tải video, backend dùng đúng id đó nên một dòng không bao giờ thành hai bài |
+| `Kênh` | tên kênh đúng như trong Lịch đăng bài (vd tên TikTok trong Buffer); nhiều kênh cách dấu phẩy |
+| `Giờ đăng` | `dd/mm/yyyy hh:mm`, giờ Việt Nam. **Đặt định dạng cả cột là "Văn bản thuần" (Plain text)** để Google không tự đổi thành ngày giờ theo múi/locale khác |
+| `Nội dung` | nội dung cho nền tảng này |
+| `Media` | dán link file Google Drive (nhiều link cách dấu phẩy). Media tính **riêng cho từng tab**: xoá ảnh ở tab Facebook không ảnh hưởng video ở tab TikTok |
+| `Media R2` | n8n điền link R2 tương ứng. Muốn bỏ một media thì xoá **cả** link R2 ở đây **và** link Drive ở cột `Media`, nếu không n8n sẽ up lại file đó |
+| `Trạng thái` | bạn đặt: `nhap` / `duyet` / `huy` (giá trị giữ tiếng Anh không dấu). Backend ghi: `cho`, `da-dang`, `loi` |
+| `Kết quả` | link bài hoặc lỗi (backend ghi) |
+| `Cập nhật lúc`, `Mã đồng bộ` | cột kỹ thuật, có thể ẩn; đừng sửa tay. `Mã đồng bộ` là dấu vân tay nội dung lần đồng bộ trước: dòng có nội dung khớp thì workflow bỏ qua (chống vòng lặp), sửa ô nào thì dòng được gửi lại |
 
-Quy tắc: bài chỉ được đăng khi `trangThai = duyet` và đã tới giờ. Bài đã đăng ở nền tảng nào thì sửa nội dung/giờ/media ở tab đó không có tác dụng (chỉ `huy`). Đặt lại `duyet` sau khi lỗi để đăng lại các kênh chưa lên (kênh Buffer đã nhận bài thì không đăng lại; lỗi bên Buffer phải xử lý trong Buffer). Bài chờ Buffer quá 6 giờ sẽ được đánh dấu lỗi. Xoá bài ở backend thì W2 đặt dòng đó thành `huy` (ketQua "Đã xoá ở backend") trên mọi tab; dòng này không thể tạo lại bài, muốn đăng lại thì thêm dòng mới (để trống `id`).
+Quy tắc: bài chỉ được đăng khi `Trạng thái = duyet` và đã tới giờ. Bài đã đăng ở nền tảng nào thì sửa nội dung/giờ/media ở tab đó không có tác dụng (chỉ `huy`). Đặt lại `duyet` sau khi lỗi để đăng lại các kênh chưa lên (kênh Buffer đã nhận bài thì không đăng lại; lỗi bên Buffer phải xử lý trong Buffer). Bài chờ Buffer quá 6 giờ sẽ được đánh dấu lỗi. Xoá bài ở backend thì W2 đặt dòng đó thành `huy` (`Kết quả` "Đã xoá ở backend") trên mọi tab; dòng này không thể tạo lại bài, muốn đăng lại thì thêm dòng mới (để trống `ID`).
 
 ## Kiểm tra từ đầu đến cuối
 
-1. Thêm dòng ở tab `tiktok`: link Drive video, `trangThai = duyet`, giờ +5 phút → trong ≤ 2 phút dòng có `id` và `mediaR2`.
-2. Tới giờ: `trangThai` thành `cho` rồi `da-dang`, `ketQua` là link TikTok.
+1. Thêm dòng ở tab `tiktok`: link Drive video, `Trạng thái = duyet`, giờ +5 phút → trong ≤ 2 phút dòng có `ID` và `Media R2`.
+2. Tới giờ: `Trạng thái` thành `cho` rồi `da-dang`, `Kết quả` là link TikTok.
 3. Sửa giờ bài ở backend → Sheet đổi trong ≤ 1 phút; log backend không có thêm ghi `sheet-sync` (không vòng lặp).
