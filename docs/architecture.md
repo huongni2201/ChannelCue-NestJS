@@ -74,6 +74,8 @@ frontend/
   extension/                               extension Chrome (TypeScript)
 ```
 
+`desktop/` (ngoài `frontend/`): vỏ Electron cho bản cài Windows. `main.cjs` chạy backend bằng Node 26 đi kèm, mở dashboard trong cửa sổ app và để biểu tượng ở khay; `stage.mjs` gom bản chạy của backend, `electron-builder.yml` + `after-pack.cjs` tạo bộ cài. Dữ liệu người dùng ở `%APPDATA%\ChannelCue\data` (qua `REVID_DATA_DIR`, `KENH_DATA`, `VIDEO_STUDIO_DATA`).
+
 - **Chiều import** (`app` → `features` → `dashboard` → `shared`): `app` được lắp feature; feature dùng `dashboard` và `shared`; `dashboard` chỉ dùng `shared`; `shared` không import tầng nào khác. Feature gọi feature khác chỉ qua giao diện công khai nhỏ của bên sở hữu (`planner/open-composer.ts`, `campaigns/index.tsx`). `shared/` ở gốc repo (như `nav.ts`) dùng chung với backend.
 - **Một client HTTP**: mọi lời gọi qua `shared/lib/http.ts` (`createHttp`). Mỗi backend khai tên trường báo lỗi (`error` cho Social, `loi` cho Kênh Chat/Dựng video); lỗi luôn là `ApiError(message, status)`. Đừng gọi `axios`/`fetch` trực tiếp trong tab.
 - Trang Kênh Chat trong dashboard tách *gọi API* (`api.ts`), *trạng thái* (`context.tsx`), *hiển thị* (các trang). Muốn thêm trang: tạo tệp trang, rồi thêm vào `shared/nav.ts` + `app/routing/registry.tsx`.
