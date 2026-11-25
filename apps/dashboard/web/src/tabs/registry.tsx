@@ -29,15 +29,13 @@ import { WriteTab } from "./javis/write";
 import { OutreachTab } from "./customer-care";
 import { OrchestratorTab } from "./orchestrator";
 import { InboxComments, InboxMessages } from "./inbox";
+import { ChatHubInboxTab, ChatHubBotTesterTab, ChatHubConnectionsTab, ChatHubCustomersTab, ChatHubStaffTab, ChatHubTagsTemplatesTab, ChatHubDocumentsTab, ChatHubLearningTab, ChatHubReplySettingsTab } from "./chat-hub";
 import { TikTokAnalyticsTab } from "./analytics/tiktok";
 import { FacebookAnalyticsTab } from "./analytics/facebook";
 
 // Page key -> how it is shown: a React `component`, or an `embed` (iframe of another app on the same server).
 // Every key in nav.ts must have an entry here.
 export interface PageDef { component?: ComponentType; embed?: EmbedSpec }
-
-// Chat Hub renders only its inbox itself in embed mode (see embeddedPage in apps/chat-hub/web).
-const KENH_CHAT: EmbedSpec = { src: "/chat-hub/admin?embed=inbox" };
 
 export const PAGES: Record<string, PageDef> = {
   agent: { component: AgentTab },
@@ -73,8 +71,16 @@ export const PAGES: Record<string, PageDef> = {
   engage: { component: EngageTab },
   "inbox:message": { component: InboxMessages },
   "inbox:comment": { component: InboxComments },
+  "chat-hub": { component: ChatHubInboxTab },
+  "chat-hub:connections": { component: ChatHubConnectionsTab },
+  "chat-hub:reply-settings": { component: ChatHubReplySettingsTab },
+  "chat-hub:documents": { component: ChatHubDocumentsTab },
+  "chat-hub:learning": { component: ChatHubLearningTab },
+  "chat-hub:bot-tester": { component: ChatHubBotTesterTab },
+  "chat-hub:customers": { component: ChatHubCustomersTab },
+  "chat-hub:tags-templates": { component: ChatHubTagsTemplatesTab },
+  "chat-hub:staff": { component: ChatHubStaffTab },
   "an-tiktok": { component: TikTokAnalyticsTab },
   "an-facebook": { component: FacebookAnalyticsTab },
-  "chat-hub": { embed: KENH_CHAT },
   "video-studio": { embed: { src: "/video-studio/" } },
 };

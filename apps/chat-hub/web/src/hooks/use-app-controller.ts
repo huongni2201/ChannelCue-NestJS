@@ -15,10 +15,7 @@ const PAGE_KEY = "kc-page";
 const BELL_KEY = "kc-bell";
 const REFRESH_MS = 5000;
 
-/** `/admin?embed=<page>`: the Dashboard shows one page of this app in an iframe, without the menu. */
-export const embeddedPage = (() => { const id = new URLSearchParams(location.search).get("embed"); return isKnownPage(id) ? id : null; })();
-
-const savedPage = () => { if (embeddedPage) return embeddedPage; const id = readLocal(PAGE_KEY); return isKnownPage(id) ? id : DEFAULT_PAGE_ID; };
+const savedPage = () => { const id = readLocal(PAGE_KEY); return isKnownPage(id) ? id : DEFAULT_PAGE_ID; };
 
 /** Owns session, status polling, the settings draft and navigation; exposes them as one context value. */
 export function useAppController() {
@@ -47,7 +44,7 @@ export function useAppController() {
   const startSession = useCallback(async () => {
     const next = await reloadStatus(true);
     setPhase("ready");
-    setActivePage(embeddedPage ?? (next.viewer?.vai === "nv" ? DEFAULT_PAGE_ID : savedPage()));
+    setActivePage(next.viewer?.vai === "nv" ? DEFAULT_PAGE_ID : savedPage());
   }, [reloadStatus]);
 
   useEffect(() => {
@@ -67,7 +64,7 @@ export function useAppController() {
     return () => clearInterval(timer);
   }, [phase, reloadStatus]);
 
-  const goToPage = useCallback((id: string) => { setActivePage(id); if (!embeddedPage) writeLocal(PAGE_KEY, id); }, []);
+  const goToPage = useCallback((id: string) => { setActivePage(id); writeLocal(PAGE_KEY, id); }, []);
 
   const setField = useCallback(<K extends keyof Draft>(key: K, value: Draft[K]) => setDraft((current) => current && { ...current, [key]: value }), []);
 

@@ -9,8 +9,8 @@
   --primary: #238636; --primary-foreground: #ffffff; --primary-soft: #e6f4ea;
   --accent: #1c6d2c; --accent-soft: #e6f4ea;
   --destructive: #b42318; --destructive-soft: #fdecec; --destructive-border: #f3b9b9;
-  --warning: #b54708; --warning-soft: #fdf4e3; --success: #1a7f37;
-  --fb: #1877f2; --tiktok: #fe2c55; --zalo: #0a68fe; --ig: #d62976;
+  --warning: #b54708; --warning-soft: #fdf4e3; --success: #1a7f37; --note: #fff6d6;
+  --fb: #1877f2; --tiktok: #fe2c55; --zalo: #0a68fe; --ig: #d62976; --oa: #0a8f6a; --tg: #229ed9; --web: #2f9e44;
   --shadow-card: 0 1px 2px rgb(24 35 30 / .04), 0 1px 3px rgb(24 35 30 / .05);
 }
 @theme inline {
@@ -21,7 +21,7 @@
   --color-primary: var(--primary); --color-primary-foreground: var(--primary-foreground); --color-primary-soft: var(--primary-soft);
   --color-accent: var(--accent); --color-accent-soft: var(--accent-soft);
   --color-destructive: var(--destructive); --color-destructive-soft: var(--destructive-soft); --color-destructive-border: var(--destructive-border);
-  --color-warning: var(--warning); --color-warning-soft: var(--warning-soft); --color-success: var(--success);
+  --color-warning: var(--warning); --color-warning-soft: var(--warning-soft); --color-note: var(--note); --color-success: var(--success);
   --color-fb: var(--fb); --color-tiktok: var(--tiktok); --color-zalo: var(--zalo); --color-ig: var(--ig);
   --shadow-sm: var(--shadow-card);
   --font-sans: "Be Vietnam Pro", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;

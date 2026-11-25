@@ -18,7 +18,7 @@ export const HUBS: Hub[] = [
     t("campaigns", "Bình luận & tương tác", "campaigns", [["campaigns", "Tự bình luận theo lịch", "campaigns"], ["engage", "Thả tim / bình luận một lượt", "engage"]]),
   ] },
   { id: "analytics", icon: "▤", name: "Phân tích", tabs: [t("an-tiktok", "TikTok", "tiktok"), t("an-facebook", "Facebook", "facebook")] },
-  { id: "inbox", icon: "✉", name: "Hộp thư", tabs: [t("inbox:message", "Tin nhắn", "message"), t("inbox:comment", "Bình luận", "comment"), t("chat-hub", "Zalo · Telegram", "chat"), t("customer-care", "Chăm khách", "care"), t("jv-rm", "Nhắn lại khách cũ", "remarketing"), t("jv-chatbot", "Chatbot", "chatbot")] },
+  { id: "inbox", icon: "✉", name: "Hộp thư", tabs: [t("inbox:message", "Tin nhắn", "message"), t("inbox:comment", "Bình luận", "comment"), t("chat-hub", "Zalo · Telegram", "chat", [["chat-hub", "Hộp chat", "chat"], ["chat-hub:connections", "Kết nối kênh", "connections"], ["chat-hub:reply-settings", "Cách trả lời", "reply-settings"], ["chat-hub:documents", "Tài liệu", "documents"], ["chat-hub:learning", "Bot tự học", "learning"], ["chat-hub:bot-tester", "Thử bot", "bot-tester"], ["chat-hub:customers", "Khách hàng", "customers"], ["chat-hub:tags-templates", "Thẻ & câu mẫu", "tags-templates"], ["chat-hub:staff", "Nhân viên", "staff"]]), t("customer-care", "Chăm khách", "care"), t("jv-rm", "Nhắn lại khách cũ", "remarketing"), t("jv-chatbot", "Chatbot", "chatbot")] },
   { id: "ai", icon: "✦", name: "Trợ lý AI", tabs: [t("agent", "Trợ lý AI", "agent"), t("lab-biz", "Hồ sơ thương hiệu", "brand"), t("jv-brain", "Bộ não", "brain")] },
   { id: "setup", icon: "⚙", name: "Thiết lập", tabs: [t("accounts", "Tài khoản", "accounts"), t("settings", "Cài đặt", "settings"), t("jv-hooks", "Webhook", "webhooks"), t("ops", "Tính năng", "features")] },
 ];
@@ -55,7 +55,7 @@ export const TITLES: Record<string, string> = {
   "customer-care": "Chăm khách — nhắn tin riêng cho từng lead",
   "jv-brain": "Bộ não", "jv-chatbot": "Chatbot", "jv-write": "Trợ lý AI đăng bài — viết bài, tạo ảnh/video", "jv-skills": "Kỹ năng",
   "lab-biz": "Hồ sơ doanh nghiệp", "lab-research": "Nghiên cứu AI", "lab-video": "Video Lab — phân tích & làm lại",
-  "chat-hub": "Hộp chat Zalo · Telegram · Fanpage", "video-studio": "Dựng video",
+  "chat-hub": "Hộp chat Zalo · Telegram · Fanpage", "chat-hub:connections": "Kết nối kênh chat", "chat-hub:reply-settings": "Cách bot trả lời", "chat-hub:documents": "Tài liệu cho bot", "chat-hub:learning": "Bot tự học", "chat-hub:bot-tester": "Thử bot", "chat-hub:customers": "Khách hàng Kênh Chat", "chat-hub:tags-templates": "Thẻ & câu mẫu", "chat-hub:staff": "Nhân viên Kênh Chat", "video-studio": "Dựng video",
   "jv-rm": "Remarketing — nhắn lại cho khách",
   "post-facebook": "Đăng bài lên Facebook", "post-instagram": "Đăng bài lên Instagram", "post-tiktok": "Đăng bài lên TikTok", "post-youtube": "Đăng bài lên YouTube",
   "mk-radar": "Radar bình luận", "mk-leads": "Khách tiềm năng", "mk-groups": "Săn nhóm & bài",
