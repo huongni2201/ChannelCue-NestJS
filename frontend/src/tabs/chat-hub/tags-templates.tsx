@@ -1,5 +1,5 @@
 import { useRef, useState, type Dispatch, type SetStateAction } from "react";
-import { api } from "./context";
+import { api } from "./api";
 import { useApp } from "./context";
 import type { CannedReply, CustomerTag } from "./types";
 import { Button } from "@/components/ui/button";

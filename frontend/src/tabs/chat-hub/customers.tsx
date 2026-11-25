@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { api, type CustomerFilter } from "./context";
+import { api, type CustomerFilter } from "./api";
 import { useApp } from "./context";
 import type { CustomerList } from "./types";
 import { channelName } from "./channels";

@@ -1,0 +1,49 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+// Pure rules of the "Tạo video" page, loaded straight from the TypeScript source (no bundler, no React).
+const { productSpec, PRODUCT_DURATIONS, pipeDone, defaultSheetsFor, buildLocalProductScenes, buildLocalLongScenes, hasReportContent } =
+  await import('../frontend/src/studio/storyboard.ts');
+
+const draft = (over: Record<string, unknown> = {}) => ({
+  topic: 'Cây cảnh mini', scriptHook: '', scriptBody: '', scriptCta: '', existingScript: '', sourceMode: 'idea',
+  painPoints: '', contentAngle: '', targetAudience: '', reportBrief: null, productDuration: 30, scenes: [], storyboardSheets: [],
+  longSceneDuration: 6, longTargetDuration: 60, exportedFile: '', ...over,
+}) as never;
+
+test('productSpec: 10/15s dùng bảng 3x3, 30s bảng 4x4, 60s bảng 5x5, mỗi loại một bảng', () => {
+  assert.deepEqual([10, 15, 30, 60].map((sec) => productSpec(sec as never).scenes), [9, 9, 16, 25]);
+  assert.ok(PRODUCT_DURATIONS.every((d) => d.sheets === 1 && d.scenes === d.scenesPerSheet));
+  assert.equal(productSpec(999 as never).sec, 30, 'thời lượng lạ rơi về 30s');
+});
+
+test('buildLocalProductScenes: đủ số cảnh, id không trùng, ô xếp đúng trong bảng', () => {
+  const scenes = buildLocalProductScenes(draft());
+  assert.equal(scenes.length, 16);
+  assert.equal(new Set(scenes.map((s) => s.id)).size, 16);
+  assert.deepEqual(scenes.map((s) => s.tileIndex), [...Array(16).keys()]);
+  assert.ok(scenes.every((s) => s.sheetIndex === 0 && s.status === 'idle'));
+});
+
+test('buildLocalLongScenes: cảnh dài 5-10s, gắn ảnh tham chiếu, tối thiểu 4 cảnh', () => {
+  const scenes = buildLocalLongScenes(draft({ scriptHook: 'Mở đầu', scriptBody: 'Ý 1\nÝ 2', scriptCta: 'Mua ngay', longSceneDuration: 99 }), ['ref1']);
+  assert.ok(scenes.length >= 4);
+  assert.ok(scenes.every((s) => s.duration === 10 && s.refAssetIds?.[0] === 'ref1'));
+  assert.equal(scenes[0].narration, 'Mở đầu');
+});
+
+test('pipeDone: từng bước chỉ xong khi bản nháp có đủ dữ liệu', () => {
+  assert.equal(pipeDone('content', draft()), false);
+  assert.equal(pipeDone('content', draft({ scriptHook: 'x' })), true);
+  assert.equal(pipeDone('scenes', draft({ scenes: [{}] })), true);
+  const sheets = defaultSheetsFor(30 as never);
+  assert.equal(pipeDone('sheets', draft({ storyboardSheets: sheets })), false);
+  assert.equal(pipeDone('sheets', draft({ storyboardSheets: sheets.map((s) => ({ ...s, status: 'ready' })) })), true);
+  assert.equal(pipeDone('export', draft({ exportedFile: 'a.mp4' })), true);
+});
+
+test('hasReportContent chỉ đúng khi nguồn là báo cáo và có nội dung', () => {
+  assert.equal(hasReportContent(draft({ sourceMode: 'report' })), false);
+  assert.equal(hasReportContent(draft({ sourceMode: 'report', painPoints: 'đau' })), true);
+  assert.equal(hasReportContent(draft({ sourceMode: 'idea', painPoints: 'đau' })), false);
+});

@@ -1,5 +1,5 @@
 import { useApp } from "../context";
-import { ChannelStatusBadge } from "../context";
+import { ChannelStatusBadge } from "../channel-status-badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Field, Input } from "@/components/ui/input";

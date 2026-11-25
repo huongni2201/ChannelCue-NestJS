@@ -1,5 +1,5 @@
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
-import { api } from "../context";
+import { api } from "../api";
 import { toast } from "@/components/ui/toast";
 import type { Conversation, Message } from "../types";
 

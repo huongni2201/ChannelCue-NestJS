@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { api } from "./context";
+import { api } from "./api";
 import { useApp } from "./context";
 import type { StaffStats } from "./types";
 import { formatDuration, staffName } from "./format";

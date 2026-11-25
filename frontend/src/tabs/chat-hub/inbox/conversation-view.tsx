@@ -1,5 +1,5 @@
 import type { RefObject } from "react";
-import { api } from "../context";
+import { api } from "../api";
 import { useApp } from "../context";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/input";

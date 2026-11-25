@@ -17,7 +17,19 @@ export const DATA_DIR = process.env.REVID_DATA_DIR
   ? path.resolve(process.env.REVID_DATA_DIR)
   : path.join(ROOT, "data");
 
-const EMPTY = () => ({
+/** Trạng thái Social lưu trong PostgreSQL. Các mảng là dữ liệu thô nhiều dạng nên để `any`; thêm khoá mới không cần sửa kiểu. */
+export interface State {
+  version: number;
+  createdAt: string;
+  settings: Record<string, any>;
+  accounts: any[];
+  jobs: any[];
+  logs: any[];
+  customOps: any[];
+  [collection: string]: any;
+}
+
+const EMPTY = (): State => ({
   version: 1,
   createdAt: nowIso(),
   settings: {
@@ -34,15 +46,16 @@ const EMPTY = () => ({
   customOps: [],
 });
 
-let db = null;
-let writeTimer = null;
+let db: State | null = null;
+let writeTimer: ReturnType<typeof setTimeout> | null = null;
 
 export async function initializeStore() {
   fs.mkdirSync(DATA_DIR, { recursive: true, mode: 0o700 });
   if (!process.env.LOG_DIR) setLogDir(path.join(DATA_DIR, "logs"));
   const initial = EMPTY();
   const stored = await openStore(initial);
-  db = { ...initial, ...stored, settings: { ...initial.settings, ...stored.settings } };
+  const loaded = stored as Partial<State>;
+  db = { ...initial, ...loaded, settings: { ...initial.settings, ...loaded.settings } };
   if (!process.env.LOG_LEVEL && !process.env.DEBUG && db.settings?.logLevel) {
     setLogLevel(db.settings.logLevel);
   } else if (db.settings) {
@@ -52,7 +65,7 @@ export async function initializeStore() {
   healOrphans();
 }
 
-export function loadDb() {
+export function loadDb(): State {
   if (!db) throw new Error("PostgreSQL chưa sẵn sàng.");
   return db;
 }
@@ -63,15 +76,15 @@ const LINKED = ["campaigns", "posts", "engagements", "inbox", "inboxState", "act
 export function healOrphans() {
   if (!db) return 0;
   const live = new Set((db.accounts || []).map((a) => a.id));
-  const plat = {};
+  const plat: Record<string, string> = {};
   for (const it of [...(db.inbox || []), ...(db.actionLog || [])]) if (it?.accountId && it.platform) plat[it.accountId] ||= it.platform;
   for (const c of db.campaigns || []) if (c?.accountId) plat[c.accountId] ||= "facebook";
-  const orphans = new Set();
+  const orphans = new Set<string>();
   for (const k of LINKED) for (const m of JSON.stringify(db[k] ?? null).matchAll(/acc_[0-9a-f]{16}/g)) if (!live.has(m[0])) orphans.add(m[0]);
   let fixed = 0;
   for (const old of orphans) {
     const p = plat[old];
-    const cand = p ? db.accounts.filter((a) => a.platform === p) : [];
+    const cand: any[] = p ? db.accounts.filter((a: any) => a.platform === p) : [];
     if (cand.length !== 1) continue;
     for (const k of LINKED) if (db[k] != null) db[k] = JSON.parse(JSON.stringify(db[k]).split(old).join(cand[0].id));
     (db.logs ||= []).push({ id: id("log"), at: nowIso(), level: "info", message: `Đã nối dữ liệu của tài khoản cũ sang ${cand[0].label || cand[0].id}` });
@@ -83,7 +96,7 @@ export function healOrphans() {
 
 let revision = 0;
 let saved = 0;
-let pending;
+let pending: Promise<void> | null | undefined;
 // Các section đã đổi kể từ lần ghi trước; null = không rõ (ghi cả DB). Mỗi lần ghi phải JSON.stringify
 // mọi section được xét, nên log() (gọi rất nhiều, chỉ đổi "logs") khai báo section để khỏi chụp cả DB.
 let dirty: Set<string> | null = null;
@@ -110,9 +123,9 @@ export async function flushDb() {
     if (!pending) {
       const target = revision;
       const full = !dirty || Date.now() - lastFull > FULL_EVERY_MS;
-      const scope = full ? undefined : [...dirty];
+      const scope = full || !dirty ? undefined : [...dirty];
       dirty = new Set();
-      pending = persist(db, scope)
+      pending = persist(loadDb(), scope)
         .then(() => { saved = target; if (full) lastFull = Date.now(); })
         .catch((err) => { dirty = null; throw err; })
         .finally(() => { pending = null; });

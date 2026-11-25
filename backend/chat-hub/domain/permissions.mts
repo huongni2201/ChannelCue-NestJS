@@ -32,8 +32,7 @@ const matches = (rules, db, kho) => {
   return rules.find((x) => { const [path] = x.split(":"); return path === k || path === shortDb(db) + "/*"; });
 };
 
-/** null = toàn quyền (chủ). */
-export const permissionsOf = (session) => (session?.vai === "nv" ? DEPARTMENTS[session.boPhan] || { ten: "Chưa phân bộ phận", an: [], doc: COMMON_READ, ghi: COMMON_WRITE } : null);
+/** perms = null nghĩa là toàn quyền (chủ); nhân viên AI dùng quyền theo bộ phận trong DEPARTMENTS. */
 export const canRead = (perms, db, kho) => !perms || !!matches(perms.doc, db, kho);
 
 function stripFields(value, hidden) {

@@ -1,6 +1,6 @@
 import { useApp } from "../context";
 import { Alert } from "@/components/ui/alert";
-import { ChannelStatusBadge } from "../context";
+import { ChannelStatusBadge } from "../channel-status-badge";
 import { Card } from "@/components/ui/card";
 import { Field, Input, Textarea } from "@/components/ui/input";
 import { ChannelHeader, Muted, cardClass, useWebhookBase } from "./shared";

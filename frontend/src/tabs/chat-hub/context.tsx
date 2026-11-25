@@ -1,88 +1,12 @@
-// Chat Hub pages, shared by the Dashboard tabs and the staff page (admin.html). The backend stays the chat-hub app,
-// reached through the /chat-hub proxy in src/embedded-apps.ts; both entries use the same session cookie ("phien").
-import axios from "axios";
+// State shared by every Kênh Chat page: channel status, the settings draft, the inbox tick/selection and the bell.
+// Used by the Dashboard tabs and by the standalone page (admin.html); the HTTP calls live in ./api.
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import { Badge } from "@/components/ui/badge";
 import { toast } from "@/components/ui/toast";
 import { createStore } from "@/lib/store";
+import { api, ApiError } from "./api";
 import { beep } from "./beep";
 import { configToDraft, draftToConfigPayload, type Draft, type DraftFlagKey, type DraftTextKey } from "./draft";
-import type { AppStatus, CannedReply, Conversation, ConversationDetail, CustomerList, CustomerTag, LearningQueues, Staff, StaffStats } from "./types";
-
-const http = axios.create({ baseURL: "/chat-hub", validateStatus: () => true });
-/** The staff page may be served by chat-hub on its own port (no /chat-hub prefix); call before rendering. */
-export const setApiBase = (base: string) => { http.defaults.baseURL = base; };
-
-export class ApiError extends Error {
-  constructor(message: string, readonly status: number) { super(message); }
-}
-
-async function request<T>(url: string, body?: unknown): Promise<T> {
-  const res = await http.request({ url, method: body === undefined ? "GET" : "POST", data: body });
-  if (res.status >= 400) throw new ApiError(res.data?.loi || "Lỗi " + res.status, res.status);
-  return res.data as T;
-}
-
-export const api = {
-  status: { get: () => request<AppStatus>("/api/status") },
-  config: { save: (payload: unknown) => request<{ canhBao?: string }>("/api/config", payload) },
-  inbox: {
-    list: (search: string) => request<Conversation[]>("/api/inbox?search=" + encodeURIComponent(search)),
-    messages: (key: string) => request<ConversationDetail>("/api/inbox/messages?key=" + encodeURIComponent(key)),
-    send: (key: string, text: string) => request("/api/inbox/send", { key, text }),
-    addNote: (key: string, text: string) => request("/api/inbox/note", { key, text }),
-    assign: (key: string, staffId: string | null) => request("/api/inbox/assign", { key, staffId }),
-    setHumanTakeover: (key: string, on: boolean) => request("/api/inbox/takeover", { key, enabled: on }),
-    setResolved: (key: string, resolved: boolean) => request("/api/inbox/resolved", { key, resolved }),
-    setTags: (key: string, tagIds: string[]) => request("/api/inbox/tags", { key, tags: tagIds }),
-    saveMemory: (key: string, memory: Record<string, string>) => request("/api/inbox/memory", { key, memory }),
-  },
-  zalo: {
-    requestQr: (account: string) => request(`/api/zalo/qr?account=${encodeURIComponent(account)}`, {}),
-    disconnect: (account: string) => request(`/api/zalo/disconnect?account=${encodeURIComponent(account)}`, {}),
-  },
-  botTest: { ask: (text: string) => request<{ reply: string; sources: string[] }>("/api/bot-test", { text }) },
-  learning: {
-    list: () => request<LearningQueues>("/api/learning"),
-    review: (entry: { id: string; question: string; answer: string }, action: "approve" | "discard") =>
-      request("/api/learning/review", { id: entry.id, question: entry.question, answer: entry.answer, status: action === "approve" ? "duyet" : "xoa" }),
-  },
-  documents: {
-    addText: (doc: { name?: string; text: string; url?: string }) => request("/api/documents", { name: doc.name, text: doc.text, url: doc.url }),
-    uploadPdf: (file: File) => uploadRaw("/api/documents/pdf", file),
-    uploadOffice: (file: File) => uploadRaw("/api/documents/office", file),
-    remove: (name: string) => request("/api/documents/delete", { name }),
-  },
-  stats: { get: (days: string) => request<StaffStats>("/api/stats?days=" + days) },
-  staff: {
-    setAutoAssign: (on: boolean) => request("/api/staff", { action: "auto-assign", enabled: on }),
-    setBotSilentWhenAssigned: (on: boolean) => request("/api/staff", { action: "bot-silent", enabled: on }),
-    add: (name: string) => request("/api/staff", { action: "add", name }),
-    remove: (id: string) => request("/api/staff", { action: "remove", id }),
-  },
-  tagsAndTemplates: { save: (payload: unknown) => request("/api/tags-templates", payload) },
-  customers: {
-    list: (filter: CustomerFilter) => request<CustomerList>("/api/customers?" + customerQuery(filter)),
-    csvUrl: (filter: CustomerFilter) => (http.defaults.baseURL ?? "") + "/api/customers?csv=1&" + customerQuery(filter),
-  },
-};
-
-export interface CustomerFilter { search: string; tagId: string; withPhone: boolean }
-const customerQuery = ({ search, tagId, withPhone }: CustomerFilter) =>
-  `search=${encodeURIComponent(search.trim())}&tag=${encodeURIComponent(tagId)}&withPhone=${withPhone ? 1 : ""}`;
-
-/** PDF/Word/Excel are sent raw; the file name travels in the URL. */
-async function uploadRaw(url: string, file: File) {
-  const res = await http.post(url, file, { params: { name: file.name }, headers: { "Content-Type": file.type || "application/octet-stream" } });
-  if (res.status >= 400) throw new ApiError(file.name + ": " + (res.data?.loi || res.status), res.status);
-}
-
-export const isChannelRunning = (status?: string) => status === "đang chạy";
-export const isTemporaryTunnel = (baseUrl: string) => /trycloudflare\.com/.test(baseUrl);
-
-// Channel status text from the server: running → green, mentions "lỗi" → red, anything else → grey.
-export const ChannelStatusBadge = ({ status }: { status?: string }) =>
-  <Badge variant={isChannelRunning(status) ? "ok" : /lỗi/.test(status ?? "") ? "error" : "default"}>{status}</Badge>;
+import type { AppStatus, CannedReply, CustomerTag, Staff } from "./types";
 
 interface ChatHubValue {
   status: AppStatus;

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { api } from "./context";
+import { api } from "./api";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";

@@ -543,7 +543,7 @@ export function parseProfileHtml(html) {
     return { ok: false, reason: `JSON trong ${REHYDRATION_ID} không hợp lệ (có thể bị cắt do tải trang lỗi)` };
   }
 
-  const scope = blob.__DEFAULT_SCOPE__ || blob.props?.pageProps || {};
+  const scope = (blob as any).__DEFAULT_SCOPE__ || (blob as any).props?.pageProps || {};
   const detail = scope["webapp.user-detail"] || scope.webapp?.["user-detail"] || null;
   const user = detail?.userInfo?.user || detail?.userInfo || detail?.user || null;
   if (!user || typeof user !== "object") {
@@ -586,7 +586,7 @@ export function parseVideoList(input) {
     : [body.itemList, body.items, body.data?.itemList, body.data?.items, body.aweme_list, body.item_list].find((v) => Array.isArray(v));
   if (!Array.isArray(list)) return [];
 
-  const out = [];
+  const out: Record<string, any>[] = [];
   for (const item of list) {
     if (!item || typeof item !== "object") continue;
     const id = str(item.id || item.itemId || item.aweme_id);

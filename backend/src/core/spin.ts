@@ -157,7 +157,7 @@ function tokenize(src: string): Token[] {
 
 /** Tách phần thân của choice thành các phương án ở mức ngoài cùng. */
 function splitChoices(raw: string) {
-  const out = [];
+  const out: string[] = [];
   let depth = 0;
   let buf = "";
   for (let i = 0; i < raw.length; i += 1) {
@@ -238,7 +238,7 @@ export function render(template: unknown, ctx: Context = {}, opts: RenderOptions
 export function renderVariants(template: unknown, ctx: Context = {}, n = 5, opts: RenderOptions = {}) {
   const rng = typeof opts.rng === "function" ? opts.rng : Math.random;
   const seen = new Set();
-  const out = [];
+  const out: string[] = [];
   const maxTries = Math.max(n * 12, 40);
   for (let i = 0; i < maxTries && out.length < n; i += 1) {
     let s = render(template, ctx, { ...opts, rng });

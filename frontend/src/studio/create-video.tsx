@@ -25,37 +25,10 @@ const FLOW_TYPES: { id: CreateVideoType; title: string; badge: string; desc: str
   },
 ];
 
-const PRODUCT_DURATIONS: { sec: ProductDuration; grid: 3 | 4 | 5; sheets: 1 | 2; scenesPerSheet: 9 | 16 | 25; scenes: 9 | 16 | 25 | 32; hint: string }[] = [
-  { sec: 10, grid: 3, sheets: 1, scenesPerSheet: 9, scenes: 9, hint: "1 bảng 3×3 · 9 cảnh" },
-  { sec: 15, grid: 3, sheets: 1, scenesPerSheet: 9, scenes: 9, hint: "1 bảng 3×3 · 9 cảnh" },
-  { sec: 30, grid: 4, sheets: 1, scenesPerSheet: 16, scenes: 16, hint: "1 bảng 4×4 · 16 cảnh" },
-  { sec: 60, grid: 5, sheets: 1, scenesPerSheet: 25, scenes: 25, hint: "1 bảng 5×5 · 25 cảnh" },
-];
-
-function productSpec(duration: ProductDuration) {
-  const row = PRODUCT_DURATIONS.find((d) => d.sec === duration) || PRODUCT_DURATIONS[2];
-  return {
-    ...row,
-    gridLabel: `${row.grid}×${row.grid}`,
-  };
-}
-
-const LONG_DURATION_PRESETS = [60, 90, 120, 180, 300];
-const LONG_SCENE_DURATIONS = [5, 6, 8, 10];
-
-const FORMATS: { id: CreateDraft["format"]; label: string }[] = [
-  { id: "9:16", label: "9:16 Dọc (TikTok / Reels / Shorts)" },
-  { id: "1:1", label: "1:1 Vuông (Facebook / Feed)" },
-  { id: "16:9", label: "16:9 Ngang (YouTube)" },
-];
-
-const TRANSITIONS: { id: TransitionStyle; label: string }[] = [
-  { id: "auto", label: "Tự động đa dạng (Trượt / Quét / Mờ dần)" },
-  { id: "fade", label: "Mờ dần mượt (Fade)" },
-  { id: "slide", label: "Trượt ngang (Slide)" },
-  { id: "wipe", label: "Quét khung (Wipe)" },
-  { id: "none", label: "Cắt thẳng (Không hiệu ứng)" },
-];
+import {
+  PRODUCT_DURATIONS, productSpec, LONG_DURATION_PRESETS, LONG_SCENE_DURATIONS, FORMATS, TRANSITIONS, PIPE_STEPS, hasReportContent, pipeDone, defaultSheetsFor, buildLocalProductScenes, buildLocalLongScenes,
+  type PipeId,
+} from "./storyboard";
 
 interface Props {
   draft: CreateDraft;
@@ -71,114 +44,6 @@ interface Props {
   onStartJob: (job: Watched, message: string) => void;
   onJobError: (message: string) => void;
   onOpenInEdit: (exportedFile: string, topic: string) => void;
-}
-
-// Luồng sản phẩm chạy tự động theo thứ tự này; mỗi bước tự biết mình đã xong chưa từ dữ liệu bản nháp.
-type PipeId = "content" | "scenes" | "sheets" | "videos" | "export";
-const PIPE_STEPS: { id: PipeId; label: string; page: 1 | 2 | 3 | 4 }[] = [
-  { id: "content", label: "Lên content", page: 1 },
-  { id: "scenes", label: "Tạo cảnh + prompt video", page: 2 },
-  { id: "sheets", label: "Ảnh storyboard", page: 3 },
-  { id: "videos", label: "Video AI (prompt + ảnh storyboard)", page: 4 },
-  { id: "export", label: "Thêm phụ đề, logo & xuất MP4", page: 4 },
-];
-
-function hasReportContent(d: CreateDraft): boolean {
-  return d.sourceMode === "report" && !!(d.reportBrief || d.painPoints.trim() || d.contentAngle.trim() || d.targetAudience.trim());
-}
-
-function pipeDone(id: PipeId, d: CreateDraft): boolean {
-  const spec = productSpec(d.productDuration);
-  const sheets = d.storyboardSheets.slice(0, spec.sheets);
-  const need = spec.sheets;
-  switch (id) {
-    case "content": return !!(d.scriptHook.trim() || d.scriptBody.trim() || d.scriptCta.trim() || (d.sourceMode === "script" && d.existingScript.trim()) || hasReportContent(d));
-    case "scenes": return d.scenes.length > 0;
-    case "sheets": return sheets.length === need && sheets.every((s) => s.status === "ready");
-    case "videos": return sheets.length === need && sheets.every((s) => s.videoStatus === "ready");
-    case "export": return !!d.exportedFile;
-  }
-}
-
-function defaultSheetsFor(duration: ProductDuration): StoryboardSheet[] {
-  return productSpec(duration).sheets === 2
-    ? [{ sheetIndex: 0, status: "idle" }, { sheetIndex: 1, status: "idle" }]
-    : [{ sheetIndex: 0, status: "idle" }];
-}
-
-function buildLocalProductScenes(draft: CreateDraft): StoryboardScene[] {
-  const spec = productSpec(draft.productDuration);
-  const total = spec.scenes;
-  const perScene = Number((draft.productDuration / total).toFixed(2));
-  const scriptLines = [
-    draft.scriptHook.trim(),
-    ...draft.scriptBody.split(/\n+/).map((l) => l.trim()).filter(Boolean),
-    draft.scriptCta.trim(),
-  ].filter(Boolean);
-  const rawLines = scriptLines.length
-    ? scriptLines
-    : draft.sourceMode === "report"
-      ? [...draft.painPoints.split(/\n+/), ...draft.contentAngle.split(/\n+/)].map((l) => l.trim()).filter(Boolean)
-      : [];
-  const topic = draft.topic.trim() || "Sản phẩm mẫu";
-  const shots = [
-    "Cận cảnh sản phẩm góc chính diện ánh sáng studio",
-    "Góc nghiêng 45 độ nổi bật chất liệu và thiết kế",
-    "Bàn tay cầm và thao tác sử dụng sản phẩm thực tế",
-    "Cận cảnh chi tiết hoàn thiện sắc nét",
-    "Sản phẩm đặt trong không gian sử dụng hiện đại",
-    "Khoảnh khắc giải quyết vấn đề của khách hàng",
-    "So sánh trước và sau khi dùng sản phẩm",
-    "Toàn cảnh gói sản phẩm và chốt lời kêu gọi",
-  ];
-  return Array.from({ length: total }, (_, idx) => {
-    const lineIdx = rawLines.length ? Math.floor((idx * rawLines.length) / total) : -1;
-    const isLineStart = lineIdx >= 0 && (idx === 0 || Math.floor(((idx - 1) * rawLines.length) / total) !== lineIdx);
-    const narration = isLineStart ? rawLines[lineIdx] : "";
-    return {
-      id: randomHex(6),
-      duration: perScene,
-      narration,
-      visualPrompt: `${topic} — Cảnh ${idx + 1}/${total}: ${shots[idx % shots.length]}`,
-      motionPrompt: `Smooth cinematic camera movement, natural subtle motion: ${shots[idx % shots.length]}`,
-      sheetIndex: Math.floor(idx / spec.scenesPerSheet) as 0 | 1,
-      tileIndex: idx % spec.scenesPerSheet,
-      mediaSource: "none",
-      status: "idle",
-    };
-  });
-}
-
-function buildLocalLongScenes(draft: CreateDraft, refIds: string[]): StoryboardScene[] {
-  const sceneDur = Math.max(5, Math.min(10, draft.longSceneDuration || 6));
-  const targetCount = Math.max(3, Math.min(40, Math.round((draft.longTargetDuration || 90) / sceneDur)));
-  const scriptLines = [
-    draft.scriptHook.trim(),
-    ...draft.scriptBody.split(/\n+/).map((l) => l.trim()).filter(Boolean),
-    draft.scriptCta.trim(),
-  ].filter(Boolean);
-  const lines = scriptLines.length
-    ? scriptLines
-    : draft.sourceMode === "report"
-      ? [...draft.painPoints.split(/\n+/), ...draft.contentAngle.split(/\n+/)].map((l) => l.trim()).filter(Boolean)
-      : [];
-  const count = Math.max(lines.length, Math.min(targetCount, Math.max(lines.length, 4)));
-  const topic = draft.topic.trim() || "Câu chuyện video dài";
-  return Array.from({ length: count }, (_, idx) => {
-    const text = lines[idx] || `Phân cảnh ${idx + 1}: Triển khai tiếp nội dung về ${topic}`;
-    return {
-      id: randomHex(6),
-      duration: sceneDur,
-      narration: text,
-      visualPrompt: `${topic} — Phân cảnh ${idx + 1}: ${text.slice(0, 140)}, nhất quán với ảnh tham chiếu`,
-      motionPrompt: "Chuyển động máy quay mượt mà chậm rãi, nhân vật và bối cảnh chuyển động tự nhiên",
-      refAssetIds: [...refIds],
-      imageStatus: "idle",
-      videoStatus: "idle",
-      mediaSource: "none",
-      status: "idle",
-    };
-  });
 }
 
 export function CreateVideo({

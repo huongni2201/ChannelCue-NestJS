@@ -1,6 +1,5 @@
 import { All, Controller, Inject } from "@nestjs/common";
 import { findDriveFolder } from "../../domain/erp.mjs";
-import { permissionsOf, canRead, redactForView, filterWrites } from "../../domain/permissions.mjs";
 import { buildSheetScript } from "../../lib/sheet-script.mjs";
 import type { AppServices } from "../../bootstrap.mjs";
 import { Access, RawHandler, SERVICES } from "../nest/support.mjs";
@@ -8,34 +7,19 @@ import type { RequestContext } from "../context.mjs";
 
 /** Helpers that used to live inside the route registration function. */
 function createHelpers(svc: AppServices) {
-  const { config, patchConfig, reportError, erp, tunnel } = svc;
+  const { config, patchConfig, erp, tunnel } = svc;
   const erpHandler = async (ctx) => {
       const { req, res, url } = ctx;
       const p = ctx.path;
-      const viewer = ctx.session!;
-      // Nhân viên: chỉ kéo/ghi trong quyền bộ phận (domain/permissions.mts). Nhập Sheet, Drive, xuất CSV chỉ chủ.
-      const perms = permissionsOf(viewer);
-      if (p === "/api/erp/toi") return ctx.json(200, { vai: viewer.vai, ten: viewer.ten || "Chủ", boPhan: viewer.boPhan || "", tenBoPhan: perms?.ten || "Chủ" });
-      if (p === "/api/erp/doi") {
-        const r = await erp.changesSince(url.searchParams.get("tu"));
-        if (perms) r.doi = r.doi.filter((d) => canRead(perms, d.db, d.kho)).map((d) => ({ ...d, v: redactForView(perms, d.v) }));
-        return ctx.json(200, r);
-      }
-      if (p === "/api/erp/dem") {
-        const counts = Object.fromEntries(Object.entries(await erp.countRecords()).filter(([k]) => { const [db, kho] = k.split("/"); return canRead(perms, db, kho); }));
-        return ctx.json(200, perms ? { seq: await erp.currentSeq(), dem: counts, drive: "", driveGoiY: [] } : { seq: await erp.currentSeq(), dem: counts, drive: config.get().driveFolder || "", driveGoiY: findDriveFolder() });
-      }
+      // Không còn đăng nhập hay phân vai: ai tới được đây đều là chủ máy (xem GatewayMiddleware).
+      if (p === "/api/erp/toi") return ctx.json(200, { vai: "chu", ten: "Chủ", boPhan: "", tenBoPhan: "Chủ" });
+      if (p === "/api/erp/doi") return ctx.json(200, await erp.changesSince(url.searchParams.get("tu")));
+      if (p === "/api/erp/dem") return ctx.json(200, { seq: await erp.currentSeq(), dem: await erp.countRecords(), drive: config.get().driveFolder || "", driveGoiY: findDriveFolder() });
       if (p === "/api/erp/ghi" && req.method === "POST") {
         const { doi: changes, may: machineId } = JSON.parse((await ctx.readBody(64e6)).toString() || "{}");
         if (!Array.isArray(changes)) return ctx.json(400, { loi: "Thiếu doi." });
-        const { duoc: allowed, bo: dropped } = await filterWrites(perms, changes, async (db, kho, id) => await erp.readOne(db, kho, id));
-        // Dòng đơn mới do người không thấy giá vốn tạo: điền giá vốn theo hàng hoá để lãi không sai.
-        if (perms?.an.includes("giaVon")) for (const d of allowed) if (d.kho === "donHang" && Array.isArray(d.v?.dong))
-          for (const x of d.v.dong) if (!("giaVon" in x)) x.giaVon = (await erp.readOne("revidapi-erp", "sanPham", x.spId))?.giaVon || 0;
-        if (dropped) reportError("erp", `${viewer.ten} (${perms.ten}) gửi ${dropped} bản ghi ngoài quyền — đã bỏ`);
-        return ctx.json(200, { seq: allowed.length ? await erp.writeMany(allowed, "bang:" + String(machineId || "").slice(0, 40)) : await erp.currentSeq(), bo: dropped });
+        return ctx.json(200, { seq: changes.length ? await erp.writeMany(changes, "bang:" + String(machineId || "").slice(0, 40)) : await erp.currentSeq(), bo: 0 });
       }
-      if (perms) return ctx.json(403, { loi: "Chỉ chủ mới nhập Sheet, đọc Drive hay xuất dữ liệu." });
       if (p === "/api/erp/csv") {
         const csv = await erp.exportCsv(url.searchParams.get("db"), url.searchParams.get("kho"));
         res.writeHead(200, { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="${url.searchParams.get("kho")}.csv"` });
@@ -77,7 +61,7 @@ export class ErpController {
   @Access("public")
   @RawHandler()
   anyApiErpDoi(ctx: RequestContext) {
-    const { config, patchConfig, reportError, erp, tunnel } = this.svc;
+    const { config, patchConfig, erp, tunnel } = this.svc;
     return this.h.erpHandler(ctx);
   }
 
@@ -85,7 +69,7 @@ export class ErpController {
   @Access("public")
   @RawHandler()
   anyApiErpWildcard(ctx: RequestContext) {
-    const { config, patchConfig, reportError, erp, tunnel } = this.svc;
+    const { config, patchConfig, erp, tunnel } = this.svc;
     return this.h.erpHandler(ctx);
   }
 }

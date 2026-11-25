@@ -69,7 +69,7 @@ ChannelCue/
 └── data/                  # media, hồ sơ Chrome và dữ liệu nhập từ bản cũ
 ```
 
-Yêu cầu Node.js 26.x, dependency npm và PostgreSQL.
+Yêu cầu Node.js 26.x, dependency npm và PostgreSQL. Cách tổ chức mã, quy tắc phụ thuộc và cách mở rộng: [docs/architecture.md](docs/architecture.md).
 
 ## 2. Chạy app
 

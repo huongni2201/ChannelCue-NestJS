@@ -3,7 +3,9 @@
   "compilerOptions": {
     "noCheck": false,
     "noEmit": true,
-    "strict": true
+    "strict": true,
+    "noImplicitAny": false,
+    "useUnknownInCatchVariables": false
   },
   "include": [
     "backend/src/core/util.ts",

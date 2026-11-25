@@ -1,5 +1,5 @@
 import { useState, type KeyboardEvent } from "react";
-import { api } from "../context";
+import { api } from "../api";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/input";
 import { toast } from "@/components/ui/toast";

@@ -2,7 +2,9 @@ import { useEffect, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
-import { api, isChannelRunning, useApp } from "@/tabs/chat-hub/context";
+import { api } from "@/tabs/chat-hub/api";
+import { isChannelRunning } from "@/tabs/chat-hub/channels";
+import { useApp } from "@/tabs/chat-hub/context";
 import { NAV_GROUP_ORDER, NAV_GROUP_TITLES, PAGES } from "./pages";
 
 const navButton = "relative flex w-full items-center gap-2.5 rounded-lg border-0 bg-transparent px-2.5 py-2 text-left hover:bg-background max-md:min-w-16 max-md:flex-col max-md:gap-0.5 max-md:px-2 max-md:py-1.5 max-md:text-[11px]";

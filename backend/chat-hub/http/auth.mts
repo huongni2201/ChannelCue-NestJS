@@ -1,7 +1,7 @@
 import type http from "node:http";
 
-/** Không còn đăng nhập: mọi request tới được (không qua đường hầm) đều là chủ máy. Giữ hình dạng cũ cho `permissionsOf` và /api/erp/toi. */
-export interface Session { vai: "chu" | "nv"; id?: string; ten?: string; boPhan?: string }
+/** Không còn đăng nhập hay phân vai: mọi request tới được (không qua đường hầm) đều là chủ máy. */
+export interface Session { vai: "chu" }
 
 const LOCAL_SOCKET = /^(::1|127\.|::ffff:127\.)/;
 type RequestLike = Pick<http.IncomingMessage, "headers" | "socket">;

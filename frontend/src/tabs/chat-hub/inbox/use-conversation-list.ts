@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api } from "../context";
+import { api } from "../api";
 import type { Conversation } from "../types";
 
 const SEARCH_DEBOUNCE_MS = 250;

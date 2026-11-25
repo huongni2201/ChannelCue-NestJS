@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { useApp } from "../context";
 import { Badge } from "@/components/ui/badge";
-import { isTemporaryTunnel } from "../context";
+import { isTemporaryTunnel } from "../format";
 
 export const cardClass = "p-[18px] hover:border-[#e9cdb4] hover:shadow-md";
 

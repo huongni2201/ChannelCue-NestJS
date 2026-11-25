@@ -71,7 +71,9 @@ const ttCount = (label = "Số lượng mỗi trang", def = 20) => ({
  * Built-in operations guarantee the dashboard is usable before/without
  * extracted manifests. Manifests merged later take precedence by id.
  */
-const BUILTIN = {
+/** Gói thao tác của một nền tảng (manifest + built-in + custom). Trường thô theo manifest nên để any. */
+export type OpPack = Record<string, any> & { ops: Record<string, any>[] };
+const BUILTIN: Record<string, OpPack> = {
   facebook: {
     platform: "facebook",
     label: "Facebook",
@@ -458,35 +460,35 @@ const BUILTIN = {
   },
 };
 
-let cache = null;
+let cache: Record<string, OpPack> | null = null;
 let cacheAt = 0;
 
 function readManifests() {
-  const out = {};
+  const out: Record<string, OpPack> = {};
   if (!fs.existsSync(OPS_DIR)) return out;
   for (const file of fs.readdirSync(OPS_DIR)) {
     if (!file.endsWith(".json")) continue;
     const full = path.join(OPS_DIR, file);
     try {
-      const parsed = safeJson(fs.readFileSync(full, "utf8"));
+      const parsed = safeJson(fs.readFileSync(full, "utf8")) as OpPack | null;
       if (!parsed || !parsed.platform || !Array.isArray(parsed.ops)) continue;
       parsed._source = file;
       out[parsed.platform] = parsed;
     } catch (err) {
-      console.error(`[ops] ${file}: ${err.message}`);
+      console.error(`[ops] ${file}: ${(err as Error).message}`);
     }
   }
   return out;
 }
 
-export function getPacks({ customOps = [] } = {}) {
+export function getPacks({ customOps = [] }: { customOps?: Record<string, any>[] } = {}) {
   const now = Date.now();
   if (cache && now - cacheAt < 1500) return cache;
   const manifests = readManifests();
-  const merged = {};
+  const merged: Record<string, OpPack> = {};
   for (const [platform, builtin] of Object.entries(BUILTIN)) {
     const manifest = manifests[platform];
-    const opsById = new Map(builtin.ops.map((o) => [o.id, o]));
+    const opsById = new Map<string, Record<string, any>>(builtin.ops.map((o) => [o.id, o]));
     if (manifest) {
       for (const op of manifest.ops) opsById.set(op.id, { ...op, platform });
     }
@@ -538,7 +540,7 @@ function normalizeOp(op) {
     };
 
   let url = String(op.url || "");
-  const addParam = [];
+  const addParam: any[] = [];
   // `{...}` = field list resolved at runtime by the node.
   if (url.includes("{...}")) {
     url = url.replace(/\{\.\.\.\}/g, "{{fields}}");
@@ -563,7 +565,7 @@ function normalizeOp(op) {
 function markRunnable(op) {
   const method = String(op.method || "").toUpperCase();
   const url = String(op.url || "");
-  const problems = [];
+  const problems: string[] = [];
   if (!HTTP_METHODS.has(method)) problems.push(`phương thức ${method || "(trống)"} chỉ chạy được trong ngữ cảnh trình duyệt/websocket`);
   if (!url) problems.push("không có URL tĩnh");
   if (url.includes("{opaque:")) problems.push("endpoint do host runtime cung cấp (opaque), phải capture");
@@ -604,7 +606,7 @@ export function getOp(platform, opId, opts = {}) {
 }
 
 export function validateParams(op, params = {}) {
-  const errors = [];
+  const errors: string[] = [];
   for (const p of op.params || []) {
     const val = params[p.name];
     if (p.required && (val === undefined || val === null || val === "")) {

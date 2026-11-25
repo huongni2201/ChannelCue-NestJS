@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from "react";
-import { api } from "../context";
+import { api } from "../api";
 import { useApp } from "../context";
 import { Alert } from "@/components/ui/alert";
-import { ChannelStatusBadge } from "../context";
+import { ChannelStatusBadge } from "../channel-status-badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Checkbox, Field, Input, Select } from "@/components/ui/input";
 import { toast } from "@/components/ui/toast";
-import { isChannelRunning } from "../context";
+import { isChannelRunning } from "../channels";
 import { ChannelHeader, Muted, cardClass } from "./shared";
 
 const QR_POLL_MS = 2000;

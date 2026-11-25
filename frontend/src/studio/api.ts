@@ -1,22 +1,14 @@
+import { createHttp } from "@/lib/http";
+
 // Relative URLs only: the page works at "/" and behind the Dashboard at "/video-studio/" without any rewriting.
 // The bridge adds the machine API key itself for pages it serves, so no key is handled here.
-export async function call<T>(path: string, body?: unknown): Promise<T> {
-  const response = await fetch(path, body === undefined ? undefined : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-  const json = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(json.loi || `Lỗi ${response.status}`);
-  return json as T;
-}
+const http = createHttp({ errorField: "loi", fallbackError: (status) => `Lỗi ${status}` });
 
-export async function uploadCreateAsset(projectId: string, file: File): Promise<{ ok: boolean; ten: string; fileName: string; kind: "image" | "video"; url: string }> {
-  const response = await fetch(`create/assets/${projectId}/${encodeURIComponent(file.name)}`, {
-    method: "POST",
-    headers: { "Content-Type": file.type || "application/octet-stream" },
-    body: file,
-  });
-  const json = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(json.loi || `Tải tệp lỗi ${response.status}`);
-  return json;
-}
+export const call = <T>(path: string, body?: unknown): Promise<T> => http.call<T>(path, body);
+
+export const uploadCreateAsset = (projectId: string, file: File) =>
+  http.upload<{ ok: boolean; ten: string; fileName: string; kind: "image" | "video"; url: string }>(
+    `create/assets/${projectId}/${encodeURIComponent(file.name)}`, file, {}, (status) => `Tải tệp lỗi ${status}`);
 
 /** The server answers with absolute paths such as "/files/x.mp4"; drop the slash so the browser resolves it under the current prefix. */
 export const rel = (path: string) => path.replace(/^\//, "");
@@ -234,11 +226,7 @@ export function searchBody(form: SearchForm) {
   return body;
 }
 
-export function randomHex(bytes = 16): string {
-  const arr = new Uint8Array(bytes);
-  crypto.getRandomValues(arr);
-  return Array.from(arr, (b) => b.toString(16).padStart(2, "0")).join("");
-}
+export { randomHex } from "./ids";
 
 const TAB_ALIASES: Record<string, StudioTab> = {
   research: "research",

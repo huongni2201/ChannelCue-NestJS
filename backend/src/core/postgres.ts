@@ -140,7 +140,7 @@ export async function appendRun(record: object) {
 export async function tailRuns({ limit = 50, accountId, ok }: RunFilters = {}) {
   const count = Number.isFinite(limit) ? Math.max(0, Math.trunc(limit)) : 50;
   const params: (number | string)[] = [count];
-  const clauses = [];
+  const clauses: string[] = [];
   if (accountId) { params.push(accountId); clauses.push("payload->>'accountId' = $2"); }
   if (ok !== undefined) { params.push(String(ok)); clauses.push("payload->>'ok' = $" + params.length); }
   const where = clauses.length ? ' WHERE ' + clauses.join(' AND ') : '';

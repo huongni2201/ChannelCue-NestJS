@@ -60,7 +60,7 @@ export const profileInUse = (profileId) => inUse.has(profileId);
 function winRoots() {
   if (process.platform !== "win32") return [];
   return [process.env.LOCALAPPDATA, process.env.PROGRAMFILES, process.env["PROGRAMFILES(X86)"], process.env.ProgramW6432,
-    "C:\\Program Files", "C:\\Program Files (x86)"].filter(Boolean);
+    "C:\\Program Files", "C:\\Program Files (x86)"].filter((r): r is string => !!r);
 }
 
 /** Chrome path from the Windows registry (App Paths), for installs on other drives. */
@@ -109,7 +109,7 @@ export function bundledChromiumPath() {
     path.join(os.homedir(), "Library/Caches/ms-playwright"),
     path.join(os.homedir(), ".cache/ms-playwright"),
     process.env.LOCALAPPDATA && path.join(process.env.LOCALAPPDATA, "ms-playwright"),
-  ].filter(Boolean);
+  ].filter((r): r is string => !!r);
   for (const root of roots) {
     if (!fs.existsSync(root)) continue;
     for (const dir of fs.readdirSync(root).filter((d) => /^chromium-\d+$/.test(d)).sort().reverse()) {
@@ -195,12 +195,13 @@ export function stealthScript() {
   try {
     Object.defineProperty(navigator, "webdriver", { get: () => undefined, configurable: true });
   } catch {}
-  if (!window.chrome) window.chrome = {};
-  if (!window.chrome.runtime) window.chrome.runtime = {};
+  const w = window as any;
+  if (!w.chrome) w.chrome = {};
+  if (!w.chrome.runtime) w.chrome.runtime = {};
   try {
     const q = navigator.permissions && navigator.permissions.query;
     if (q) {
-      navigator.permissions.query = (p) =>
+      (navigator.permissions as any).query = (p: any) =>
         p && p.name === "notifications" ? Promise.resolve({ state: Notification.permission }) : q.call(navigator.permissions, p);
     }
   } catch {}
@@ -221,7 +222,7 @@ export async function applyStealth(context) {
 }
 
 /** Options shared by headed and headless launches. */
-export function launchOptions({ headless = true, proxy, userAgent } = {}) {
+export function launchOptions({ headless = true, proxy, userAgent }: { headless?: boolean; proxy?: any; userAgent?: string } = {}) {
   const executablePath = browserExecutable();
   return {
     headless,
