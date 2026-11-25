@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-const { parseVnTime, formatVnTime, applyRow, docToRows } = await import('../apps/chat-hub/dist/domain/sheet-sync.mjs');
+const { parseVnTime, formatVnTime, applyRow, docToRows } = await import('../backend/chat-hub/dist/domain/sheet-sync.mjs');
 
 const ch = [{ ma: 'bf:c1', ten: 'shop.tt', loai: 'tiktok' }, { ma: 'fb:1', ten: 'Shop', loai: 'facebook' }];
 const base = 'https://media.x.vn/';
@@ -87,8 +87,8 @@ test('docToRows: một bài 2 nền tảng → 2 dòng, trạng thái theo ketQu
 
 // ---- API /api/sheet-sync/posts ----
 const { Readable } = await import('node:stream');
-const { createPostChannels } = await import('../apps/chat-hub/dist/domain/post-channels.mjs');
-const { SheetSyncController } = await import('../apps/chat-hub/dist/http/controllers/sheet-sync.controller.mjs');
+const { createPostChannels } = await import('../backend/chat-hub/dist/domain/post-channels.mjs');
+const { SheetSyncController } = await import('../backend/chat-hub/dist/http/controllers/sheet-sync.controller.mjs');
 
 function api() {
   const cfg: Record<string, any> = { sheetSecret: 'S3CRET', facebook: { pages: [] }, dangBai: { buffer: [{ id: 'c1', ten: 'shop.tt', service: 'tiktok' }], sheetSync: { mediaBase: base } } };
@@ -128,8 +128,8 @@ test('sheet-sync API: dòng mới tạo bài nguồn sheet-sync, gửi lại cù
 });
 
 // ---- Đẩy thay đổi ra n8n ----
-const { startSheetPush } = await import('../apps/chat-hub/dist/domain/sheet-push.mjs');
-const { http } = await import('../apps/chat-hub/dist/lib/http.mjs');
+const { startSheetPush } = await import('../backend/chat-hub/dist/domain/sheet-push.mjs');
+const { http } = await import('../backend/chat-hub/dist/lib/http.mjs');
 
 function push(initial: Record<string, any> = { webhook: 'http://n8n/webhook/x' }, pageSize = 1000, extra: Record<string, any> = {}) {
   const cfg: Record<string, any> = { sheetSecret: 'S3CRET', dangBai: { buffer: [{ id: 'c1', ten: 'shop.tt', service: 'tiktok' }], sheetSync: initial, ...extra } };

@@ -3,8 +3,8 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { listFacebookPages, publicPages } from '../dist/src/analytics/facebook-pages.js';
-import { redact } from '../dist/src/analytics/facebook-parse.js';
+import { listFacebookPages, publicPages } from '../dist/backend/src/analytics/facebook-pages.js';
+import { redact } from '../dist/backend/src/analytics/facebook-parse.js';
 
 async function withConfig(content: string | null, fn: (file: string) => Promise<void> | void) {
   const dir = await mkdtemp(path.join(tmpdir(), 'an-fbcfg-'));

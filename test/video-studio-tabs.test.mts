@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
-import { api } from '../apps/video-studio/dist/http.mjs';
+import { api } from '../backend/video-studio/dist/http.mjs';
 
 test('Video Studio exposes direct tab URLs, capabilities, asset upload, and script/storyboard APIs', async (t) => {
   process.env.REVID_GOP = '1';
@@ -10,13 +10,13 @@ test('Video Studio exposes direct tab URLs, capabilities, asset upload, and scri
   const previousGemini = process.env.GEMINI_API_KEY;
   process.env.GEMINI_API_KEY = 'fake-gemini-key';
 
-  const { server } = await import('../apps/video-studio/dist/server.mjs');
+  const { server } = await import('../backend/video-studio/dist/server.mjs');
   const listener = await new Promise<number>((resolve) => {
     server.listen(0, '127.0.0.1', () => resolve((server.address() as any).port));
   });
 
   const projectId = '0123456789abcdef0123456789abcdef';
-  const projectDir = path.resolve(import.meta.dirname, '..', 'apps/video-studio/products', projectId);
+  const projectDir = path.resolve(import.meta.dirname, '..', 'backend/video-studio/products', projectId);
 
   t.after(async () => {
     api.defaults.adapter = previousAdapter;
@@ -219,8 +219,8 @@ test('Video Studio exposes direct tab URLs, capabilities, asset upload, and scri
   const valid16Png = makePng(16, 16);
   const fakeMp4 = Buffer.from('00000018667479706d703432000000006d70343269736f6d', 'hex');
 
-  const { extractJsonObject } = await import('../apps/video-studio/dist/service.mjs');
-  const { parseResearchReply, setWebChatBridge } = await import('../apps/video-studio/dist/trend-research.mjs');
+  const { extractJsonObject } = await import('../backend/video-studio/dist/service.mjs');
+  const { parseResearchReply, setWebChatBridge } = await import('../backend/video-studio/dist/trend-research.mjs');
   t.after(() => setWebChatBridge(null));
 
   // Without Browser AI bridge, /machine reports anhAi = false, videoAi = false and ai-image / ai-video return 400

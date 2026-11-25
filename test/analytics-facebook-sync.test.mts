@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { query } from '../dist/src/core/db.js';
-import { syncFacebook } from '../dist/src/analytics/facebook-sync.js';
-import { getSummary } from '../dist/src/analytics/store.js';
+import { query } from '../dist/backend/src/core/db.js';
+import { syncFacebook } from '../dist/backend/src/analytics/facebook-sync.js';
+import { getSummary } from '../dist/backend/src/analytics/store.js';
 import { withTestDb } from './helpers/db.mts';
 
 const fixture = (name: string) => JSON.parse(readFileSync(new URL(`./fixtures/facebook/${name}`, import.meta.url), 'utf8'));

@@ -3,12 +3,12 @@ import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 // Mã nguồn extension là TS thuần (không chạm chrome.* lúc nạp) nên Node đọc thẳng được.
-import { missingRequired, platformFromUrl } from '../apps/extension/src/platforms/registry.ts';
-import { allPhones, intentScore } from '../apps/extension/src/shared/lead-text.ts';
-import { extractPosts } from '../apps/extension/src/content/fb-parse.ts';
+import { missingRequired, platformFromUrl } from '../frontend/extension/src/platforms/registry.ts';
+import { allPhones, intentScore } from '../frontend/extension/src/shared/lead-text.ts';
+import { extractPosts } from '../frontend/extension/src/content/fb-parse.ts';
 
-const dist = new URL('../apps/extension/dist/', import.meta.url);
-const zipUrl = new URL('../apps/dashboard/assets/channelcue-extension.zip', import.meta.url);
+const dist = new URL('../frontend/extension/dist/', import.meta.url);
+const zipUrl = new URL('../frontend/assets/channelcue-extension.zip', import.meta.url);
 
 test('nền tảng: nhận diện theo host, Gemini không còn lấy cookie', () => {
   assert.equal(platformFromUrl('https://www.facebook.com/groups/1'), 'facebook');

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { assertComplete, parseCsv, parseDateCell, parseTikTokFiles } from '../dist/src/analytics/tiktok-parse.js';
+import { assertComplete, parseCsv, parseDateCell, parseTikTokFiles } from '../dist/backend/src/analytics/tiktok-parse.js';
 
 const fixture = (lang: string) => readdirSync(new URL(`./fixtures/tiktok/${lang}/`, import.meta.url))
   .map((name) => ({ name, data: readFileSync(new URL(`./fixtures/tiktok/${lang}/${name}`, import.meta.url)) }));

@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import { readdirSync } from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
-import { initDb, query, tx } from '../dist/src/core/db.js';
-import { runMigrations } from '../dist/src/core/migrate.js';
-import { openStore, closeStore } from '../dist/src/core/postgres.js';
+import { initDb, query, tx } from '../dist/backend/src/core/db.js';
+import { runMigrations } from '../dist/backend/src/core/migrate.js';
+import { openStore, closeStore } from '../dist/backend/src/core/postgres.js';
 import { withTestDb } from './helpers/db.mts';
 
 test('initDb không có URL thì báo lỗi rõ', async () => {
@@ -13,15 +13,15 @@ test('initDb không có URL thì báo lỗi rõ', async () => {
 
 test('runMigrations áp dụng 001 đúng một lần', withTestDb(async () => {
   const first = await runMigrations();
-  assert.deepEqual(first, readdirSync(path.resolve(import.meta.dirname, '../migrations')).filter((f) => f.endsWith('.sql')).sort());
+  assert.deepEqual(first, readdirSync(path.resolve(import.meta.dirname, '../backend/migrations')).filter((f) => f.endsWith('.sql')).sort());
   assert.deepEqual(await runMigrations(), []);
   const { rows } = await query('SELECT version FROM schema_migrations');
-  assert.equal(rows.length, readdirSync(path.resolve(import.meta.dirname, '../migrations')).filter((f) => f.endsWith('.sql')).length);
+  assert.equal(rows.length, readdirSync(path.resolve(import.meta.dirname, '../backend/migrations')).filter((f) => f.endsWith('.sql')).length);
 }, { migrate: false }));
 
 test('hai runMigrations song song không lỗi và không áp dụng lặp', withTestDb(async () => {
   const [a, b] = await Promise.all([runMigrations(), runMigrations()]);
-  assert.equal(a.length + b.length, readdirSync(path.resolve(import.meta.dirname, '../migrations')).filter((f) => f.endsWith('.sql')).length);
+  assert.equal(a.length + b.length, readdirSync(path.resolve(import.meta.dirname, '../backend/migrations')).filter((f) => f.endsWith('.sql')).length);
 }, { migrate: false }));
 
 test('tx hoàn tác khi lỗi', withTestDb(async () => {

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { mock, test } from 'node:test';
 
-const { ZaloPersonal } = await import('../apps/chat-hub/dist/channels/zalo-personal.mjs');
+const { ZaloPersonal } = await import('../backend/chat-hub/dist/channels/zalo-personal.mjs');
 
 test('Zalo cá nhân mất kết nối thì sau 30 giây tự gọi start() để nối lại, không văng lỗi', async () => {
   const errors: string[] = [];

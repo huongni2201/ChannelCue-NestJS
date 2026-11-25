@@ -22,8 +22,8 @@ Nếu dùng Docker Compose, chạy `docker compose up -d --wait postgres`. Nếu
 ### Bước 2. Chạy ứng dụng
 
 ```sh
-npm ci   # một lần cho cả repo (npm workspaces: apps/chat-hub, video-studio, dashboard/web, extension)
-npm run build
+npm ci          # một lần cho cả repo (một package.json, một lockfile)
+npm run build   # build backend (giao diện đã build sẵn trong frontend/build)
 npm start
 ```
 
@@ -51,20 +51,21 @@ Xem mục **Tải extension Chrome** bên dưới. Sau đó mở Facebook, bấm
 
 ```
 ChannelCue/
-├── server.ts              # NestJS HTTP server (Node.js 26)
-├── src/
-│   ├── app.ts             # router API + phục vụ UI
-│   ├── store.ts           # trạng thái Social trong PostgreSQL
-│   ├── accounts.ts        # quản lý nhiều tài khoản / nền tảng
-│   ├── ops.ts             # đọc & merge manifest ops/*.json
-│   ├── executor.ts        # dựng request, chạy, cập nhật cookie jar
-│   ├── proxy.ts           # proxy HTTP/HTTPS (CONNECT) tự viết, 0 dependency
-│   ├── runner.ts          # chạy 1 op và lưu lịch sử vào cc_runs
-│   └── jobs.ts            # hàng đợi, chạy hàng loạt, hẹn giờ
-├── ops/                   # manifest tính năng từng nền tảng (facebook.json, tiktok.json, zalo.json)
-├── apps/                  # Kênh Chat, Dựng video và giao diện dashboard
-│   └── dashboard/         # Vite + React + Tailwind + shadcn/ui: `web/` là mã nguồn của cả dashboard, trang Kênh Chat (`../chat-hub/admin.html`) và giao diện Dựng video (`../video-studio/web/studio.*`); các tệp build đã commit, tạo lại bằng `npm run build:dashboard`
-├── tsconfig.json          # build NestJS sang dist/
+├── backend/                  # máy chủ (TypeScript, NestJS, Node.js 26)
+│   ├── server.ts             # HTTP server, cổng 8788
+│   ├── src/                  # Social: router API, store, accounts, ops, executor, jobs, queue…
+│   ├── chat-hub/             # Kênh Chat (hộp thư, bot, ERP); build ra chat-hub/dist
+│   ├── video-studio/         # Dựng video (Remotion); build ra video-studio/dist
+│   ├── migrations/           # file SQL tự chạy khi khởi động
+│   └── ops/                  # manifest tính năng từng nền tảng (facebook.json, tiktok.json, zalo.json)
+├── frontend/                 # giao diện web (Vite + React + Tailwind + shadcn/ui)
+│   ├── src/                  # mã nguồn của dashboard, trang Kênh Chat (staff/) và Dựng video (studio/)
+│   ├── build/                # bản build đã commit: index.html, admin.html, studio.* — backend chỉ đọc thư mục này
+│   ├── assets/               # logo và gói extension (channelcue-extension.zip)
+│   └── extension/            # extension Chrome (TypeScript), build ra extension/dist
+├── shared/                   # mã dùng chung hai phía (nav.ts: bảng route của dashboard)
+├── test/                     # test của cả backend và frontend
+├── tsconfig.json             # build backend/server.ts + backend/src + shared sang dist/
 └── data/                  # media, hồ sơ Chrome và dữ liệu nhập từ bản cũ
 ```
 
@@ -141,7 +142,7 @@ Tính năng extension:
 
 ## 4. Viết thêm tính năng (manifest op)
 
-Mỗi nền tảng là 1 file `ops/<platform>.json`. Thêm op = thêm object vào mảng `ops`:
+Mỗi nền tảng là 1 file `backend/ops/<platform>.json`. Thêm op = thêm object vào mảng `ops`:
 
 ```json
 {
@@ -226,7 +227,7 @@ npm test
 
 `npm test` kiểm tra kiểu, build cả ba phần và chạy các ca kiểm tra cục bộ. Kiểm tra kiểu bao phủ các mô-đun tiện ích, phần truy cập PostgreSQL của Social, widget chat và backend Dựng video. Router Social, các module Kênh Chat còn lại và giao diện cũ được biên dịch với `noCheck` trong lần chuyển đổi này. Remotion tiếp tục dùng các tệp TypeScript hiện có.
 
-Khi sửa mã, chạy `npm run build` để tạo lại các tệp chạy. Lệnh `npm run dev` theo dõi đầu ra đã build. Các URL JavaScript trong HTML vẫn trỏ tới tệp đã biên dịch. Repo dùng gói JavaScript đóng sẵn của giao diện nghiên cứu Dựng video.
+Khi sửa backend, chạy `npm run build` để tạo lại các tệp chạy. Khi sửa giao diện, chạy `npm run build:frontend` (ghi `frontend/build/`, đã commit) và `npm run dev:frontend` để xem trực tiếp trong lúc sửa (cổng 5173, gọi API ở 8788). Lệnh `npm run dev` theo dõi đầu ra đã build. Các URL JavaScript trong HTML vẫn trỏ tới tệp đã biên dịch. Repo dùng gói JavaScript đóng sẵn của giao diện nghiên cứu Dựng video.
 
 ## 9. Hạn chế đã biết
 
@@ -237,8 +238,8 @@ Khi sửa mã, chạy `npm run build` để tạo lại các tệp chạy. Lện
 - Chưa có UI quản lý phiên bản op / rollback.
 ## Tải extension Chrome
 
-1. Với dashboard đang chạy, mở [Tải tiện ích ChannelCue](http://127.0.0.1:8788/channelcue-extension.zip). Gói ZIP cũng có sẵn trong [repo](apps/dashboard/assets/channelcue-extension.zip).
-2. Giải nén ra một thư mục. (Dev: nguồn TypeScript ở [apps/extension](apps/extension); `npm ci` ở thư mục gốc rồi `npm run build:extension` ghi `apps/extension/dist/` — nạp thẳng thư mục này — và sinh lại gói ZIP.)
+1. Với dashboard đang chạy, mở [Tải tiện ích ChannelCue](http://127.0.0.1:8788/channelcue-extension.zip). Gói ZIP cũng có sẵn trong [repo](frontend/assets/channelcue-extension.zip).
+2. Giải nén ra một thư mục. (Dev: nguồn TypeScript ở [frontend/extension](frontend/extension); `npm ci` ở thư mục gốc rồi `npm run build:extension` ghi `frontend/extension/dist/` — nạp thẳng thư mục này — và sinh lại gói ZIP.)
 3. Mở `chrome://extensions`, bật **Developer mode**.
 4. Bấm **Load unpacked**, chọn thư mục chứa `manifest.json`. Nếu đang dùng bản RevidAPI Social cũ, tắt bản cũ trước khi bật bản ChannelCue.
 5. Mở cài đặt tiện ích và bấm **Kiểm tra kết nối**. Nếu dashboard dùng cổng khác 8788, nhập địa chỉ tương ứng.

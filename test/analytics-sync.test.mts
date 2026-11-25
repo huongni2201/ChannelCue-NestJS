@@ -4,7 +4,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { withDownload, NotLoggedInError } from '../dist/src/analytics/tiktok-sync.js';
+import { withDownload, NotLoggedInError } from '../dist/backend/src/analytics/tiktok-sync.js';
 
 /** Download giả: `delete()` chỉ đếm, không xoá — để chứng minh withDownload tự dọn file thật. */
 async function fakeDownload(content: string, savedAs: boolean | null = true) {
@@ -49,7 +49,7 @@ test('NotLoggedInError không retry và có thông báo tiếng Việt', () => {
 });
 
 test('pruneShots giữ 3 ảnh lỗi mới nhất, không đụng ảnh khác', async () => {
-  const { pruneShots } = await import('../dist/src/analytics/tiktok-sync.js');
+  const { pruneShots } = await import('../dist/backend/src/analytics/tiktok-sync.js');
   const dir = await mkdtemp(path.join(tmpdir(), 'an-shots-'));
   try {
     for (const t of [1, 2, 3, 4, 5]) await writeFile(path.join(dir, `${t}-tiktok-analytics-loi.png`), 'x');

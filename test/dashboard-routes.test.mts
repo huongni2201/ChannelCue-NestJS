@@ -3,8 +3,8 @@ import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
 import { test } from 'node:test';
-import { handleRequest } from '../dist/src/app.js';
-import { ALL_KEYS, dashboardPath } from '../dist/apps/dashboard/web/src/nav.js';
+import { handleRequest } from '../dist/backend/src/app.js';
+import { ALL_KEYS, dashboardPath } from '../dist/shared/nav.js';
 
 test('dashboard serves the React shell at / and nothing of the old UI', async (t) => {
   const server = createServer(handleRequest);
@@ -26,7 +26,7 @@ test('dashboard serves the React shell at / and nothing of the old UI', async (t
   const paths = [...ALL_KEYS].map(dashboardPath);
   assert.equal(new Set(paths).size, paths.length, 'two nav keys share one URL');
   for (const url of paths) assert.equal((await get(url)).status, 200, url);
-  const expectedZip = await readFile(new URL('../apps/dashboard/assets/channelcue-extension.zip', import.meta.url));
+  const expectedZip = await readFile(new URL('../frontend/assets/channelcue-extension.zip', import.meta.url));
   for (const url of ['/channelcue-extension.zip', '/revidapi-social-extension.zip', '/extension.zip']) {
     const download = await get(url);
     assert.equal(download.status, 200, url);

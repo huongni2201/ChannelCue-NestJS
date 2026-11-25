@@ -6,7 +6,7 @@ import {
   researchMarket,
   setWebChatBridge,
   getWebChatStatus,
-} from '../apps/video-studio/dist/trend-research.mjs';
+} from '../backend/video-studio/dist/trend-research.mjs';
 
 test('Video Studio market research runs via configured browser AI without any API keys', async (t) => {
   const prompts: string[] = [];
@@ -133,7 +133,7 @@ test('parseResearchReply handles report without any JSON video block', () => {
 
 test('Video Studio /search works without x-api-key when browser AI is configured', async (t) => {
   process.env.REVID_GOP = '1';
-  const { server, setWebChatBridge: attachBridge } = await import('../apps/video-studio/dist/server.mjs');
+  const { server, setWebChatBridge: attachBridge } = await import('../backend/video-studio/dist/server.mjs');
   attachBridge({
     status: () => ({
       ready: true,

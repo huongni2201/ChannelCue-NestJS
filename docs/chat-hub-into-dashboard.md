@@ -52,3 +52,14 @@ Video-studio: chưa làm (còn UI cũ `web/studio.js` song song `ui/src`).
 - Web giờ chỉ còn **một** project: `apps/dashboard/web` (3 bản build: dashboard, Kênh Chat, Dựng video). `npm --prefix apps/dashboard/web run dev:studio` để chạy riêng giao diện Dựng video (cổng 5174).
 - `apps/video-studio/web/studio.js` là tệp build (đã commit), không phải mã cũ chạy song song.
 - Chưa gộp: tab Dựng video vẫn là iframe `/video-studio/`; các gói npm backend (`apps/chat-hub`, `apps/video-studio`, `apps/extension`) vẫn có `package.json` và `package-lock.json` riêng.
+
+## Bước 8 — một project (một package.json), tách backend và frontend ✅
+
+Bố cục mới (README mục 1 có cây đầy đủ):
+
+- `backend/`: `server.ts`, `src/` (Social), `chat-hub/`, `video-studio/`, `migrations/`, `ops/`. Dữ liệu chạy của chat-hub nằm ở `backend/chat-hub/data` (gitignore).
+- `frontend/`: `src/` (dashboard + `staff/` + `studio/`), `build/` (đầu ra đã commit: `index.html`, `admin.html`, `studio.*`), `assets/`, `extension/`. Backend chỉ đọc `frontend/build` và `frontend/assets`.
+- `shared/nav.ts`: bảng route dashboard, cả `backend/src/http/static.ts` và frontend cùng import.
+- Gốc repo: một `package.json`, một `package-lock.json`, không còn workspaces. Lệnh chính: `npm run build` (backend), `npm run build:frontend`, `npm run build:extension`, `npm run build:web` (hai cái sau), `npm start`.
+- Đường dẫn backend: `ROOT` vẫn là thư mục gốc repo; thêm `BACKEND_DIR`, `FRONTEND_BUILD`, `FRONTEND_ASSETS` trong `backend/src/core/store.ts`. Mã biên dịch của backend nằm ở `dist/backend/...`, chat-hub và video-studio build vào `backend/<tên>/dist`.
+- Hợp nhất phiên bản: `playwright-core` lấy `^1.56.1` của gốc (chat-hub trước đây ghim `1.55.0`).

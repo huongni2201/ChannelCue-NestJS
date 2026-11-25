@@ -6,15 +6,15 @@
     "strict": true
   },
   "include": [
-    "src/core/util.ts",
-    "src/core/spin.ts",
-    "src/core/postgres.ts",
-    "src/core/db.ts",
-    "src/core/http.ts",
-    "src/core/migrate.ts",
-    "src/queue/account-locks.ts",
-    "src/queue/task-queue.ts",
-    "src/ai/webchat/*.ts",
-    "src/social/rotation-text.ts"
+    "backend/src/core/util.ts",
+    "backend/src/core/spin.ts",
+    "backend/src/core/postgres.ts",
+    "backend/src/core/db.ts",
+    "backend/src/core/http.ts",
+    "backend/src/core/migrate.ts",
+    "backend/src/queue/account-locks.ts",
+    "backend/src/queue/task-queue.ts",
+    "backend/src/ai/webchat/*.ts",
+    "backend/src/social/rotation-text.ts"
   ]
 }

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { query } from '../dist/src/core/db.js';
-import { lockAccount, unlockAccount, isAccountLocked, accountLockSnapshot, withAccountLock } from '../dist/src/queue/account-locks.js';
+import { query } from '../dist/backend/src/core/db.js';
+import { lockAccount, unlockAccount, isAccountLocked, accountLockSnapshot, withAccountLock } from '../dist/backend/src/queue/account-locks.js';
 import { withTestDb } from './helpers/db.mts';
 
 test('lockAccount lần hai cùng account bị từ chối', withTestDb(async () => {

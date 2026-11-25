@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { withTestDb, voiSchema } from './helpers/db.mts';
 
-const { openDatabase, insertChunks } = await import('../apps/chat-hub/dist/postgres.mjs');
+const { openDatabase, insertChunks } = await import('../backend/chat-hub/dist/postgres.mjs');
 
 test('openDatabase dùng schema hiện hành, không tự tạo schema khác', withTestDb(async (schema) => {
   await voiSchema(schema, async () => {

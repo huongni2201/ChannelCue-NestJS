@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { query } from '../dist/src/core/db.js';
+import { query } from '../dist/backend/src/core/db.js';
 import { withTestDb } from './helpers/db.mts';
 
 test('bốn bảng analytics tồn tại và khoá chính chống trùng', withTestDb(async () => {
@@ -15,8 +15,8 @@ test('bốn bảng analytics tồn tại và khoá chính chống trùng', withT
 
 // ---- Task 3: lưu và đọc ----
 import { readdirSync, readFileSync } from 'node:fs';
-import { parseTikTokFiles } from '../dist/src/analytics/tiktok-parse.js';
-import { saveBundle, recordFailure, getSummary } from '../dist/src/analytics/store.js';
+import { parseTikTokFiles } from '../dist/backend/src/analytics/tiktok-parse.js';
+import { saveBundle, recordFailure, getSummary } from '../dist/backend/src/analytics/store.js';
 
 const EXPORTED = new Date(2026, 10, 25);
 const bundle = () => parseTikTokFiles(

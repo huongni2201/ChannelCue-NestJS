@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 
-const app = path.resolve(import.meta.dirname, '../apps/chat-hub');
+const app = path.resolve(import.meta.dirname, '../backend/chat-hub');
 
 test('tsconfig.server.json biên dịch cả thư mục con', () => {
   const config = JSON.parse(readFileSync(path.join(app, 'tsconfig.server.json'), 'utf8'));

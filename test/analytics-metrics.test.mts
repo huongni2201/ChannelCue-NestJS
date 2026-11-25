@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 // File thuần của giao diện, Node chạy thẳng .ts (không import gì khác).
-const { sum, periodChange, lastDays, engagementRate, niceMax, heatmapGrid } = await import('../apps/dashboard/web/src/tabs/analytics/metrics.ts');
+const { sum, periodChange, lastDays, engagementRate, niceMax, heatmapGrid } = await import('../frontend/src/tabs/analytics/metrics.ts');
 
 const days = [
   { day: '2026-11-01', views: 10, likes: 1 },

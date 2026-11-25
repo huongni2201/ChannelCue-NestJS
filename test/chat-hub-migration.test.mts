@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { query } from '../dist/src/core/db.js';
-import { runMigrations } from '../dist/src/core/migrate.js';
+import { query } from '../dist/backend/src/core/db.js';
+import { runMigrations } from '../dist/backend/src/core/migrate.js';
 import { withTestDb } from './helpers/db.mts';
 
 const TABLES = ['documents', 'document_chunks', 'conversations', 'messages', 'customer_memory', 'learned_answers', 'erp', 'erp_dem', 'journal', 'tickets', 'reminded'];

@@ -10,17 +10,17 @@ const root = path.resolve(import.meta.dirname, '..');
 
 test('embedded apps recover when missing build files are restored', { timeout: 30_000 }, async (t) => {
   const dir = await mkdtemp(path.join(tmpdir(), 'channelcue-embedded-'));
-  const video = 'apps/video-studio';
-  const chat = 'apps/chat-hub';
+  const video = 'backend/video-studio';
+  const chat = 'backend/chat-hub';
   const chatServer = path.join(dir, chat, 'dist/server.mjs');
-  const videoScript = path.join(dir, video, 'web/studio.js');
+  const videoScript = path.join(dir, 'frontend/build/studio.js');
   const files = [
-    'dist/src/embedded-apps.js',
-    'dist/src/core/logger.js',
-    'dist/src/core/util.js',
+    'dist/backend/src/embedded-apps.js',
+    'dist/backend/src/core/logger.js',
+    'dist/backend/src/core/util.js',
     `${video}/dist/server.mjs`, `${video}/dist/app.mjs`, `${video}/dist/controller.mjs`, `${video}/dist/service.mjs`, `${video}/dist/http.mjs`, `${video}/dist/render-storyboard.mjs`, `${video}/dist/trend-research.mjs`, `${video}/dist/logger.mjs`,
-    `${video}/web/studio.html`, `${video}/web/studio.js`, `${video}/web/studio.css`,
-    `${chat}/admin.html`, `${chat}/dist/client/web-widget.js`,
+    'frontend/build/studio.html', 'frontend/build/studio.js', 'frontend/build/studio.css',
+    'frontend/build/admin.html', `${chat}/dist/client/web-widget.js`,
   ];
   for (const file of files) {
     await mkdir(path.dirname(path.join(dir, file)), { recursive: true });
@@ -28,11 +28,11 @@ test('embedded apps recover when missing build files are restored', { timeout: 3
   }
   await writeFile(path.join(dir, 'package.json'), '{"type":"module"}');
   await symlink(path.join(root, 'node_modules'), path.join(dir, 'node_modules'), 'junction');   // video-studio imports axios
-  await mkdir(path.join(dir, 'dist/src/core'), { recursive: true });
-  await writeFile(path.join(dir, 'dist/src/core/store.js'), `export const ROOT = ${JSON.stringify(dir)};`);
-  await mkdir(path.join(dir, 'dist/src/ai/webchat'), { recursive: true });
+  await mkdir(path.join(dir, 'dist/backend/src/core'), { recursive: true });
+  await writeFile(path.join(dir, 'dist/backend/src/core/store.js'), `export const ROOT = ${JSON.stringify(dir)};`);
+  await mkdir(path.join(dir, 'dist/backend/src/ai/webchat'), { recursive: true });
   await writeFile(
-    path.join(dir, 'dist/src/ai/webchat/run.js'),
+    path.join(dir, 'dist/backend/src/ai/webchat/run.js'),
     `const off = () => ({ ready: false, provider: '', providerLabel: '', accountLabel: '', problem: '', providers: [] });
 export const askWebChat = async () => ({ text: '', provider: '' });
 export const makeWebMedia = async () => ({ buf: Buffer.alloc(0), type: 'image/png', provider: '' });
@@ -43,7 +43,7 @@ export const webVideoStatus = off;`,
   const runner = path.join(dir, 'server.mjs');
   await writeFile(runner, `
     import { createServer } from 'node:http';
-    import { forward, status } from './dist/src/embedded-apps.js';
+    import { forward, status } from './dist/backend/src/embedded-apps.js';
     const server = createServer(async (req, res) => {
       if (req.url === '/status') return res.end(JSON.stringify(await status()));
       await forward(req, res);

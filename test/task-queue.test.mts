@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { query } from '../dist/src/core/db.js';
-import { lockAccount, isAccountLocked } from '../dist/src/queue/account-locks.js';
-import { enqueue, getTask, listTasks, stats, claimNext, finishTask, cancelTask, drain, recoverStale, registerHandler, queueCounts } from '../dist/src/queue/task-queue.js';
+import { query } from '../dist/backend/src/core/db.js';
+import { lockAccount, isAccountLocked } from '../dist/backend/src/queue/account-locks.js';
+import { enqueue, getTask, listTasks, stats, claimNext, finishTask, cancelTask, drain, recoverStale, registerHandler, queueCounts } from '../dist/backend/src/queue/task-queue.js';
 import { withTestDb } from './helpers/db.mts';
 
 const mk = (o = {}) => enqueue({ kind: 'k', what: 'việc', ...o });

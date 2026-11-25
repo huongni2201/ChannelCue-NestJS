@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import type { TestContext } from 'node:test';
-import { initDb, closeDb, query } from '../../dist/src/core/db.js';
-import { runMigrations } from '../../dist/src/core/migrate.js';
+import { initDb, closeDb, query } from '../../dist/backend/src/core/db.js';
+import { runMigrations } from '../../dist/backend/src/core/migrate.js';
 
 export const HAS_DB = Boolean(process.env.TEST_DATABASE_URL);
 
@@ -21,7 +21,7 @@ export function withTestDb(fn: (schema: string) => Promise<void>, { migrate = tr
   };
 }
 
-/** Chạy `fn` với DATABASE_URL trỏ vào schema test (cho code của apps/ tự mở pool riêng). */
+/** Chạy `fn` với DATABASE_URL trỏ vào schema test (cho code của backend/ tự mở pool riêng). */
 export async function voiSchema<T>(schema: string, fn: () => Promise<T>): Promise<T> {
   const base = process.env.TEST_DATABASE_URL!;
   const saved = process.env.DATABASE_URL;

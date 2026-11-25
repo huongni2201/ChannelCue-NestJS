@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-const { schedulePosts } = await import('../apps/chat-hub/dist/domain/post-scheduler.mjs');
+const { schedulePosts } = await import('../backend/chat-hub/dist/domain/post-scheduler.mjs');
 
 // Dựng scheduler với erp giả trong bộ nhớ và kênh giả; chỉ có `tick` chạy, không hẹn giờ.
 function setup(post: Record<string, unknown>, channels: Record<string, any>) {

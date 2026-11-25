@@ -13,7 +13,8 @@
     "emitDecoratorMetadata": true
   },
   "include": [
-    "server.ts",
-    "src/**/*.ts"
+    "backend/server.ts",
+    "backend/src/**/*.ts",
+    "shared/**/*.ts"
   ]
 }

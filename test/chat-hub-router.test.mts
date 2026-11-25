@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { Readable } from 'node:stream';
 import { test } from 'node:test';
 
-const { RequestContext } = await import('../apps/chat-hub/dist/http/context.mjs');
-const { realIp, viaTunnel } = await import('../apps/chat-hub/dist/http/auth.mjs');
+const { RequestContext } = await import('../backend/chat-hub/dist/http/context.mjs');
+const { realIp, viaTunnel } = await import('../backend/chat-hub/dist/http/auth.mjs');
 
 function fakeContext(method: string, url: string, session: unknown = null, headers: Record<string, string> = {}, body = '') {
   const req = Object.assign(Readable.from(body ? [Buffer.from(body)] : []), { method, url, headers, socket: { remoteAddress: '127.0.0.1' } });

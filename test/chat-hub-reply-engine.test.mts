@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 // Lưới an toàn cho các luồng nghiệp vụ không đi qua HTTP: ReplyEngine, báo cáo/lệnh việc của chủ.
-const { http } = await import('../apps/chat-hub/dist/lib/http.mjs');
-const { ReplyEngine } = await import('../apps/chat-hub/dist/domain/reply-engine.mjs');
-const { buildReport, parseTaskCommand, remindDueSoon } = await import('../apps/chat-hub/dist/domain/owner-report.mjs');
+const { http } = await import('../backend/chat-hub/dist/lib/http.mjs');
+const { ReplyEngine } = await import('../backend/chat-hub/dist/domain/reply-engine.mjs');
+const { buildReport, parseTaskCommand, remindDueSoon } = await import('../backend/chat-hub/dist/domain/owner-report.mjs');
 
 type Msg = { channel: string; contactId: string; role: string; text: string };
 
