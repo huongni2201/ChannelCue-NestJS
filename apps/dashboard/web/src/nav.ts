@@ -1,33 +1,35 @@
 // Navigation hubs contain tabs; a tab may group several pages ("views").
 // A page key is a tab id, or "inbox:message" / "inbox:comment" (one tab, two kinds).
 
-export interface NavTab { key: string; label: string; views?: [key: string, label: string][] }
+export interface NavTab { key: string; label: string; slug: string; views?: [key: string, label: string, slug: string][] }
 export interface Hub { id: string; icon: string; name: string; tabs: NavTab[] }
 
-const t = (key: string, label: string, views?: NavTab["views"]): NavTab => ({ key, label, views });
+// slug = the tab's part of its URL: /<hub id>/<slug>. A hub with a single tab lives at /<hub id> alone.
+const t = (key: string, label: string, slug: string, views?: NavTab["views"]): NavTab => ({ key, label, slug, views });
 
 export const HUBS: Hub[] = [
-  { id: "today", icon: "◈", name: "Hôm nay", tabs: [t("duyet", "Chờ duyệt"), t("overview", "Tổng quan"), t("orchestrator", "Đang chạy"), t("jobs", "Hàng đợi"), t("logs", "Nhật ký")] },
-  { id: "post", icon: "✍", name: "Đăng bài", tabs: [t("calendar", "Lịch đăng"), t("post-facebook", "Facebook"), t("post-instagram", "Instagram"), t("post-tiktok", "TikTok"), t("post-youtube", "YouTube"), t("jv-write", "Viết bài bằng AI"), t("lab-research", "Nghiên cứu trước khi đăng"), t("jv-skills", "Mẫu bài viết"), t("lab-video", "Video Lab")] },
-  { id: "video-studio", icon: "🎬", name: "Video Studio", tabs: [t("video-studio", "Dựng video")] },
+  { id: "today", icon: "◈", name: "Hôm nay", tabs: [t("duyet", "Chờ duyệt", "approvals"), t("overview", "Tổng quan", "overview"), t("orchestrator", "Đang chạy", "running"), t("jobs", "Hàng đợi", "queue"), t("logs", "Nhật ký", "logs")] },
+  { id: "post", icon: "✍", name: "Đăng bài", tabs: [t("calendar", "Lịch đăng", "calendar"), t("post-facebook", "Facebook", "facebook"), t("post-instagram", "Instagram", "instagram"), t("post-tiktok", "TikTok", "tiktok"), t("post-youtube", "YouTube", "youtube"), t("jv-write", "Viết bài bằng AI", "write"), t("lab-research", "Nghiên cứu trước khi đăng", "research"), t("jv-skills", "Mẫu bài viết", "templates"), t("lab-video", "Video Lab", "video-lab")] },
+  { id: "video-studio", icon: "🎬", name: "Video Studio", tabs: [t("video-studio", "Dựng video", "studio")] },
   { id: "find", icon: "⌖", name: "Tìm khách", tabs: [
-    t("mk-groups", "Săn nhóm", [["mk-groups", "Tìm & vào nhóm, quét từ khoá"], ["groupfeed", "Đọc bài mới trong nhóm"]]),
-    t("mk-leads", "Khách tiềm năng", [["mk-leads", "Cần trả lời (AI chấm)"], ["leads", "Tất cả khách & SĐT"]]),
-    t("mk-radar", "Radar bình luận"),
-    t("campaigns", "Bình luận & tương tác", [["campaigns", "Tự bình luận theo lịch"], ["engage", "Thả tim / bình luận một lượt"]]),
+    t("mk-groups", "Săn nhóm", "groups", [["mk-groups", "Tìm & vào nhóm, quét từ khoá", "groups"], ["groupfeed", "Đọc bài mới trong nhóm", "group-feed"]]),
+    t("mk-leads", "Khách tiềm năng", "leads", [["mk-leads", "Cần trả lời (AI chấm)", "leads"], ["leads", "Tất cả khách & SĐT", "all-leads"]]),
+    t("mk-radar", "Radar bình luận", "radar"),
+    t("campaigns", "Bình luận & tương tác", "campaigns", [["campaigns", "Tự bình luận theo lịch", "campaigns"], ["engage", "Thả tim / bình luận một lượt", "engage"]]),
   ] },
-  { id: "analytics", icon: "▤", name: "Phân tích", tabs: [t("an-tiktok", "TikTok"), t("an-facebook", "Facebook")] },
-  { id: "inbox", icon: "✉", name: "Hộp thư", tabs: [t("inbox:message", "Tin nhắn"), t("inbox:comment", "Bình luận"), t("chat-hub", "Zalo · Telegram"), t("customer-care", "Chăm khách"), t("jv-rm", "Nhắn lại khách cũ"), t("jv-chatbot", "Chatbot")] },
-  { id: "ai", icon: "✦", name: "Trợ lý AI", tabs: [t("agent", "Trợ lý AI"), t("lab-biz", "Hồ sơ thương hiệu"), t("jv-brain", "Bộ não")] },
-  { id: "setup", icon: "⚙", name: "Thiết lập", tabs: [t("accounts", "Tài khoản"), t("settings", "Cài đặt"), t("jv-hooks", "Webhook"), t("ops", "Tính năng")] },
+  { id: "analytics", icon: "▤", name: "Phân tích", tabs: [t("an-tiktok", "TikTok", "tiktok"), t("an-facebook", "Facebook", "facebook")] },
+  { id: "inbox", icon: "✉", name: "Hộp thư", tabs: [t("inbox:message", "Tin nhắn", "message"), t("inbox:comment", "Bình luận", "comment"), t("chat-hub", "Zalo · Telegram", "chat"), t("customer-care", "Chăm khách", "care"), t("jv-rm", "Nhắn lại khách cũ", "remarketing"), t("jv-chatbot", "Chatbot", "chatbot")] },
+  { id: "ai", icon: "✦", name: "Trợ lý AI", tabs: [t("agent", "Trợ lý AI", "agent"), t("lab-biz", "Hồ sơ thương hiệu", "brand"), t("jv-brain", "Bộ não", "brain")] },
+  { id: "setup", icon: "⚙", name: "Thiết lập", tabs: [t("accounts", "Tài khoản", "accounts"), t("settings", "Cài đặt", "settings"), t("jv-hooks", "Webhook", "webhooks"), t("ops", "Tính năng", "features")] },
 ];
 
-export const viewsOf = (tab: NavTab): [string, string][] => tab.views ?? [[tab.key, tab.label]];
+export const viewsOf = (tab: NavTab): [string, string, string][] => tab.views ?? [[tab.key, tab.label, tab.slug]];
 const owns = (tab: NavTab, key: string) => viewsOf(tab).some(([k]) => k === key);
 
 export const ALL_KEYS = new Set(HUBS.flatMap((h) => h.tabs.flatMap((tab) => viewsOf(tab).map(([k]) => k))));
 export const DEFAULT_KEY = "overview";
-export const dashboardPath = (key: string) => key === DEFAULT_KEY ? "/" : key === "chat-hub" ? "/inbox/chat" : `/${key.replace(":", "/")}`;
+const PATHS = new Map(HUBS.flatMap((hub) => hub.tabs.flatMap((tab) => viewsOf(tab).map(([key, , slug]) => [key, hub.tabs.length === 1 ? `/${hub.id}` : `/${hub.id}/${slug}`] as const))));
+export const dashboardPath = (key: string) => key === DEFAULT_KEY ? "/" : PATHS.get(key) ?? "/";
 const dashboardKeysByPath = new Map([...ALL_KEYS].map((key) => [dashboardPath(key), key]));
 export const dashboardKeyAtPath = (pathname: string) => dashboardKeysByPath.get(pathname);
 export const hubOf = (key: string): Hub => HUBS.find((h) => h.tabs.some((tab) => owns(tab, key))) ?? HUBS[0];

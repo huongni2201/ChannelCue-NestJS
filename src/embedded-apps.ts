@@ -122,12 +122,12 @@ function respondNotReady(req, res, name: AppName) {
     name === "chat-hub"
       ? [
           ["Hộp thư", "Tin nhắn Zalo và bình luận Facebook về chung một chỗ, có gợi ý trả lời bằng AI.", "/inbox/message"],
-          ["Tài khoản", "Thêm Zalo / Facebook / TikTok, đồng bộ cookie từ extension.", "/accounts"],
-          ["Chăm khách", "Soạn và gửi tin nhắn riêng cho từng khách tiềm năng.", "/customer-care"],
+          ["Tài khoản", "Thêm Zalo / Facebook / TikTok, đồng bộ cookie từ extension.", "/setup/accounts"],
+          ["Chăm khách", "Soạn và gửi tin nhắn riêng cho từng khách tiềm năng.", "/inbox/care"],
         ]
       : [
-          ["Studio", "Tạo ảnh và video bằng AI trình duyệt đã cấu hình trong Cài đặt.", "/jv-write"],
-          ["Nghiên cứu", "Dựng kịch bản video remake từ nội dung có sẵn.", "/lab-video"],
+          ["Studio", "Tạo ảnh và video bằng AI trình duyệt đã cấu hình trong Cài đặt.", "/post/write"],
+          ["Nghiên cứu", "Dựng kịch bản video remake từ nội dung có sẵn.", "/post/video-lab"],
         ];
   const html = `<!doctype html><html lang="vi"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
