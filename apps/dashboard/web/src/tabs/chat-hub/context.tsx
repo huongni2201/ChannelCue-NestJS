@@ -5,7 +5,7 @@ import { createContext, useCallback, useContext, useEffect, useState, type React
 import { Badge } from "@/components/ui/badge";
 import { toast } from "@/components/ui/toast";
 import { configToDraft, draftToConfigPayload, type Draft, type DraftFlagKey, type DraftTextKey } from "./draft";
-import type { AppStatus } from "./types";
+import type { AppStatus, LearningQueues } from "./types";
 
 const http = axios.create({ baseURL: "/chat-hub", validateStatus: () => true });
 
@@ -27,7 +27,25 @@ export const api = {
     requestQr: (account: string) => request(`/api/zalo/qr?account=${encodeURIComponent(account)}`, {}),
     disconnect: (account: string) => request(`/api/zalo/disconnect?account=${encodeURIComponent(account)}`, {}),
   },
+  botTest: { ask: (text: string) => request<{ reply: string; sources: string[] }>("/api/bot-test", { text }) },
+  learning: {
+    list: () => request<LearningQueues>("/api/learning"),
+    review: (entry: { id: string; question: string; answer: string }, action: "approve" | "discard") =>
+      request("/api/learning/review", { id: entry.id, question: entry.question, answer: entry.answer, status: action === "approve" ? "duyet" : "xoa" }),
+  },
+  documents: {
+    addText: (doc: { name?: string; text: string; url?: string }) => request("/api/documents", { name: doc.name, text: doc.text, url: doc.url }),
+    uploadPdf: (file: File) => uploadRaw("/api/documents/pdf", file),
+    uploadOffice: (file: File) => uploadRaw("/api/documents/office", file),
+    remove: (name: string) => request("/api/documents/delete", { name }),
+  },
 };
+
+/** PDF/Word/Excel are sent raw; the file name travels in the URL. */
+async function uploadRaw(url: string, file: File) {
+  const res = await http.post(url, file, { params: { name: file.name }, headers: { "Content-Type": file.type || "application/octet-stream" } });
+  if (res.status >= 400) throw new ApiError(file.name + ": " + (res.data?.loi || res.status), res.status);
+}
 
 export const isChannelRunning = (status?: string) => status === "đang chạy";
 export const isTemporaryTunnel = (baseUrl: string) => /trycloudflare\.com/.test(baseUrl);

@@ -30,7 +30,7 @@ import { WriteTab } from "./javis/write";
 import { OutreachTab } from "./customer-care";
 import { OrchestratorTab } from "./orchestrator";
 import { InboxComments, InboxMessages } from "./inbox";
-import { ChatHubConnectionsTab } from "./chat-hub/connections";
+import { ChatHubBotTesterTab, ChatHubConnectionsTab, ChatHubDocumentsTab, ChatHubLearningTab, ChatHubReplySettingsTab } from "./chat-hub";
 
 // Page key -> how it is shown: a React `component`, or an `embed` (iframe of another app on the same server).
 // Every key in nav.ts must have an entry here.
@@ -73,5 +73,9 @@ export const PAGES: Record<string, PageDef> = {
   "inbox:comment": { component: InboxComments },
   "chat-hub": { embed: KENH_CHAT },
   "chat-hub:connections": { component: ChatHubConnectionsTab },
+  "chat-hub:reply-settings": { component: ChatHubReplySettingsTab },
+  "chat-hub:documents": { component: ChatHubDocumentsTab },
+  "chat-hub:learning": { component: ChatHubLearningTab },
+  "chat-hub:bot-tester": { component: ChatHubBotTesterTab },
   "video-studio": { embed: { src: "/video-studio/" } },
 };

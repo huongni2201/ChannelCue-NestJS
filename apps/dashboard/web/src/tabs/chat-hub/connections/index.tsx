@@ -1,4 +1,3 @@
-import { ChatHubProvider } from "../context";
 import { useApp } from "../context";
 import { Button } from "@/components/ui/button";
 import { FacebookCard } from "./facebook-card";
@@ -31,5 +30,3 @@ export function ConnectionsPage() {
     </section>
   );
 }
-
-export const ChatHubConnectionsTab = () => <ChatHubProvider><ConnectionsPage /></ChatHubProvider>;
