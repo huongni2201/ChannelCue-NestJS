@@ -30,7 +30,7 @@ import { WriteTab } from "./javis/write";
 import { OutreachTab } from "./customer-care";
 import { OrchestratorTab } from "./orchestrator";
 import { InboxComments, InboxMessages } from "./inbox";
-import { ChatHubBotTesterTab, ChatHubConnectionsTab, ChatHubDocumentsTab, ChatHubLearningTab, ChatHubReplySettingsTab } from "./chat-hub";
+import { ChatHubBotTesterTab, ChatHubConnectionsTab, ChatHubCustomersTab, ChatHubStaffTab, ChatHubTagsTemplatesTab, ChatHubDocumentsTab, ChatHubLearningTab, ChatHubReplySettingsTab } from "./chat-hub";
 
 // Page key -> how it is shown: a React `component`, or an `embed` (iframe of another app on the same server).
 // Every key in nav.ts must have an entry here.
@@ -77,5 +77,8 @@ export const PAGES: Record<string, PageDef> = {
   "chat-hub:documents": { component: ChatHubDocumentsTab },
   "chat-hub:learning": { component: ChatHubLearningTab },
   "chat-hub:bot-tester": { component: ChatHubBotTesterTab },
+  "chat-hub:customers": { component: ChatHubCustomersTab },
+  "chat-hub:tags-templates": { component: ChatHubTagsTemplatesTab },
+  "chat-hub:staff": { component: ChatHubStaffTab },
   "video-studio": { embed: { src: "/video-studio/" } },
 };

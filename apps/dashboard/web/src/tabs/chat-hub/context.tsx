@@ -5,7 +5,7 @@ import { createContext, useCallback, useContext, useEffect, useState, type React
 import { Badge } from "@/components/ui/badge";
 import { toast } from "@/components/ui/toast";
 import { configToDraft, draftToConfigPayload, type Draft, type DraftFlagKey, type DraftTextKey } from "./draft";
-import type { AppStatus, LearningQueues } from "./types";
+import type { AppStatus, CannedReply, CustomerList, CustomerTag, LearningQueues, Staff, StaffCredential, StaffStats } from "./types";
 
 const http = axios.create({ baseURL: "/chat-hub", validateStatus: () => true });
 
@@ -39,7 +39,24 @@ export const api = {
     uploadOffice: (file: File) => uploadRaw("/api/documents/office", file),
     remove: (name: string) => request("/api/documents/delete", { name }),
   },
+  stats: { get: (days: string) => request<StaffStats>("/api/stats?days=" + days) },
+  staff: {
+    setAutoAssign: (on: boolean) => request("/api/staff", { action: "auto-assign", enabled: on }),
+    setBotSilentWhenAssigned: (on: boolean) => request("/api/staff", { action: "bot-silent", enabled: on }),
+    add: (name: string) => request<StaffCredential>("/api/staff", { action: "add", name }),
+    resetPassword: (id: string) => request<StaffCredential>("/api/staff", { action: "reset-password", id }),
+    remove: (id: string) => request("/api/staff", { action: "remove", id }),
+  },
+  tagsAndTemplates: { save: (payload: unknown) => request("/api/tags-templates", payload) },
+  customers: {
+    list: (filter: CustomerFilter) => request<CustomerList>("/api/customers?" + customerQuery(filter)),
+    csvUrl: (filter: CustomerFilter) => "/chat-hub/api/customers?csv=1&" + customerQuery(filter),
+  },
 };
+
+export interface CustomerFilter { search: string; tagId: string; withPhone: boolean }
+const customerQuery = ({ search, tagId, withPhone }: CustomerFilter) =>
+  `search=${encodeURIComponent(search.trim())}&tag=${encodeURIComponent(tagId)}&withPhone=${withPhone ? 1 : ""}`;
 
 /** PDF/Word/Excel are sent raw; the file name travels in the URL. */
 async function uploadRaw(url: string, file: File) {
@@ -62,6 +79,11 @@ interface ChatHubValue {
   textField: (key: DraftTextKey) => { value: string; onChange: (event: { target: { value: string } }) => void };
   flagField: (key: DraftFlagKey) => { checked: boolean; onChange: (event: { target: { checked: boolean } }) => void };
   saveConfig: () => Promise<void>;
+  staff: Staff[];
+  tags: CustomerTag[];
+  templates: CannedReply[];
+  /** The inbox is still the embedded chat-hub page, so this only opens that tab (no preselection yet). */
+  openConversation: (key: string) => void;
 }
 
 const Ctx = createContext<ChatHubValue | null>(null);
@@ -94,6 +116,10 @@ export function ChatHubProvider({ children }: { children: ReactNode }) {
 
   const value: ChatHubValue = {
     status, reloadStatus, draft, setField,
+    staff: status.staff || status.config?.staff || [],
+    tags: status.tags || status.config?.tags || [],
+    templates: status.templates || status.config?.templates || [],
+    openConversation: () => { location.hash = "chat-hub"; },
     textField: (key) => ({ value: draft?.[key] ?? "", onChange: (e) => setField(key, e.target.value) }),
     flagField: (key) => ({ checked: !!draft?.[key], onChange: (e) => setField(key, e.target.checked) }),
     saveConfig: async () => {

@@ -31,7 +31,7 @@ Khác:
 
 1. **Kết nối kênh** (`pages/connections`) → `chat-hub:connections`. ✅ xong.
 2. **Cách trả lời**, **Thử bot**, **Tài liệu**, **Bot tự học** → `chat-hub:reply-settings`, `chat-hub:documents`, `chat-hub:learning`, `chat-hub:bot-tester`. ✅ xong.
-3. **Khách hàng**, **Thẻ & câu mẫu**, **Nhân viên**.
+3. **Khách hàng**, **Thẻ & câu mẫu**, **Nhân viên** → `chat-hub:customers`, `chat-hub:tags-templates`, `chat-hub:staff`. ✅ xong. "Mở hội thoại" từ Khách hàng tạm chỉ chuyển sang tab Hộp chat (chưa chọn sẵn cuộc) tới bước 4.
 4. **Hộp thư** (lớn nhất: poll 5s, `tick`, chuông, chọn hội thoại, composer). Khi xong: đổi key `chat-hub` thành component, bỏ `KENH_CHAT` embed.
 5. Dọn: bỏ `embeddedPage` trong chat-hub web. Quyết định có giữ `/chat-hub/admin` cho nhân viên không (khả năng cao là giữ, vì nhân viên không vào dashboard).
 
