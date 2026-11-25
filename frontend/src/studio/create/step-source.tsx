@@ -1,11 +1,13 @@
-import { Icon } from "../components/icons";
-import { Badge, Button, Card, cn, SectionHeader } from "../components/ui";
-import { rel, type CreateDraft } from "../api";
-import { PRODUCT_DURATIONS, LONG_DURATION_PRESETS, LONG_SCENE_DURATIONS, FORMATS } from "../storyboard";
+import { Card, SectionHeader, cn } from "../components/ui";
+import type { CreateDraft } from "../api";
+import { FORMATS } from "../storyboard";
 import type { CreateController } from "./use-create-video";
+import { SourceAssets } from "./source-assets";
+import { SourceDuration } from "./source-duration";
+import { SourceScript } from "./source-script";
 
 export function StepSource({ c }: { c: CreateController }) {
-  const { busyAction, productInputRef, canAiScript, isProduct, imageAssets, gridLabel, expectedSheets, expectedProductScenes, patchDraft, changeProductDuration, removeAsset, toggleReportChip, generateScript, generateStoryboard, draft } = c;
+  const { isProduct, patchDraft, toggleReportChip, draft } = c;
   return (
     <div className="createStep1Grid">
       <Card>
@@ -18,121 +20,9 @@ export function StepSource({ c }: { c: CreateController }) {
           }
         />
 
-        {/* PRODUCT SAMPLE IMAGE (REQUIRED) OR LONG VIDEO REFERENCE IMAGES */}
-        <div className="assetUploadPanel" style={{ paddingTop: 0, borderTop: 0 }}>
-          <div
-            className={cn(
-              "assetDropZone",
-              isProduct && imageAssets.length === 0 && "assetDropZone--required",
-              imageAssets.length > 0 && "assetDropZone--ready",
-            )}
-          >
-            <div className="ccSectionTitles">
-              <strong className="ccH3">
-                {isProduct ? "Ảnh mẫu sản phẩm (Bắt buộc)" : "Ảnh tham chiếu nhân vật / bối cảnh / sản phẩm"}
-                {" "}
-                {isProduct ? (
-                  <Badge variant={imageAssets.length > 0 ? "ok" : "warn"}>
-                    {imageAssets.length > 0 ? `Đã có ${imageAssets.length} ảnh mẫu` : "Bắt buộc"}
-                  </Badge>
-                ) : (
-                  <Badge variant={imageAssets.length > 0 ? "ok" : "default"}>
-                    {imageAssets.length > 0 ? `${imageAssets.length} ảnh tham chiếu` : "Khuyên dùng"}
-                  </Badge>
-                )}
-              </strong>
-              <p className="ccMuted">
-                {isProduct
-                  ? `AI sẽ đọc ảnh mẫu để lên content chuẩn sản phẩm và tạo ảnh Storyboard ${gridLabel} giữ đúng ngoại hình.`
-                  : "Các ảnh tham chiếu sẽ được ghép cùng mô tả mỗi scene để tạo ảnh phân cảnh đồng nhất."}
-              </p>
-            </div>
-            <div className="ccActions">
-              <Button variant={isProduct && imageAssets.length === 0 ? "default" : "outline"} size="sm" disabled={busyAction === "upload"} onClick={() => productInputRef.current?.click()}>
-                <Icon name="upload" size={14} />
-                {isProduct ? "Tải ảnh mẫu sản phẩm" : "Thêm ảnh tham chiếu"}
-              </Button>
-            </div>
-          </div>
-          {draft.assets.length > 0 && (
-            <div className="assetTray">
-              {draft.assets.map((asset) => (
-                <div key={asset.id} className="assetCard">
-                  {asset.kind === "video"
-                    ? <video src={rel(asset.url)} muted preload="metadata" />
-                    : <img src={rel(asset.url)} alt={asset.name} />}
-                  <button type="button" className="assetRemoveBtn" aria-label={`Xoá ${asset.name}`} onClick={() => removeAsset(asset.id)}>
-                    <Icon name="x" size={13} />
-                  </button>
-                  <div className="assetMeta">
-                    <span className="assetTypeTag">{asset.kind === "logo" ? "Logo" : asset.kind === "video" ? "Clip" : isProduct ? "Ảnh mẫu" : "Tham chiếu"}</span>
-                    <span className="assetName" title={asset.name}>{asset.name}</span>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
+        <SourceAssets c={c} />
 
-        {/* DURATION PICKER */}
-        {isProduct ? (
-          <fieldset className="ccFieldset">
-            <legend className="fieldLabel">Chọn thời lượng video sản phẩm</legend>
-            <div className="durationGrid" role="radiogroup" aria-label="Thời lượng video sản phẩm">
-              {PRODUCT_DURATIONS.map((opt) => (
-                <button
-                  key={opt.sec}
-                  type="button"
-                  role="radio"
-                  aria-checked={draft.productDuration === opt.sec}
-                  className="durationCard"
-                  onClick={() => changeProductDuration(opt.sec)}
-                >
-                  <span className="durationVal">{opt.sec} giây</span>
-                  <span className="durationHint">{opt.hint}</span>
-                </button>
-              ))}
-            </div>
-          </fieldset>
-        ) : (
-          <div className="fieldGrid2">
-            <fieldset className="ccFieldset">
-              <legend className="fieldLabel">Tổng thời lượng video dài (giây)</legend>
-              <div className="chipList">
-                {LONG_DURATION_PRESETS.map((sec) => (
-                  <button
-                    key={sec}
-                    type="button"
-                    aria-pressed={draft.longTargetDuration === sec}
-                    className={cn("ccChip", draft.longTargetDuration === sec && "isActive")}
-                    onClick={() => patchDraft({ longTargetDuration: sec, targetDuration: sec })}
-                  >
-                    {sec >= 60 ? `${sec / 60} phút (${sec}s)` : `${sec}s`}
-                  </button>
-                ))}
-              </div>
-            </fieldset>
-            <fieldset className="ccFieldset">
-              <legend className="fieldLabel">Thời lượng mỗi scene (5–10 giây)</legend>
-              <div className="chipList">
-                {LONG_SCENE_DURATIONS.map((sec) => (
-                  <button
-                    key={sec}
-                    type="button"
-                    aria-pressed={draft.longSceneDuration === sec}
-                    className={cn("ccChip", draft.longSceneDuration === sec && "isActive")}
-                    onClick={() => patchDraft({ longSceneDuration: sec })}
-                  >
-                    {sec}s / scene
-                  </button>
-                ))}
-              </div>
-              <span className="ccMuted">
-                Ước tính: khoảng <b>{Math.max(3, Math.round(draft.longTargetDuration / draft.longSceneDuration))} scene</b> (mỗi scene tạo 1 ảnh → 1 video {draft.longSceneDuration}s).
-              </span>
-            </fieldset>
-          </div>
-        )}
+        <SourceDuration c={c} />
 
         <div className="modeGrid" role="radiogroup" aria-label="Nguồn khởi tạo nội dung">
           {[
@@ -246,45 +136,7 @@ export function StepSource({ c }: { c: CreateController }) {
         </div>
       </Card>
 
-      <Card>
-        <SectionHeader
-          title="Nội dung & kịch bản"
-          description={
-            isProduct
-              ? `AI xem ảnh mẫu để lên content chuẩn cho video ${draft.productDuration}s (${expectedSheets === 2 ? `2 storyboard ${gridLabel} = ${expectedProductScenes} cảnh` : `1 storyboard ${gridLabel} = ${expectedProductScenes} cảnh`}).`
-              : "Chỉnh sửa dàn ý / lời thoại trước khi AI tách thành các phân cảnh 5–10 giây."
-          }
-          actions={
-            <Button variant="outline" size="sm" disabled={busyAction === "script" || !canAiScript} onClick={generateScript}>
-              <Icon name="sparkles" size={14} />
-              {busyAction === "script" ? "AI đang lên content…" : isProduct ? "AI lên content từ ảnh mẫu" : "AI đề xuất kịch bản"}
-            </Button>
-          }
-        />
-        <label className="ccField">
-          Câu mở (Hook)
-          <textarea rows={2} value={draft.scriptHook} onChange={(e) => patchDraft({ scriptHook: e.target.value })} placeholder="Câu mở gây chú ý ngay trong những giây đầu…" />
-        </label>
-        <label className="ccField">
-          Nội dung chính (mỗi ý xuống dòng để dễ tách cảnh)
-          <textarea rows={7} value={draft.scriptBody} onChange={(e) => patchDraft({ scriptBody: e.target.value })} placeholder="Ý 1: Tình huống / mở đầu&#10;Ý 2: Trình bày chi tiết / diễn biến&#10;Ý 3: Điểm khác biệt & kết quả…" />
-        </label>
-        <label className="ccField">
-          Lời kết & kêu gọi hành động (CTA)
-          <textarea rows={2} value={draft.scriptCta} onChange={(e) => patchDraft({ scriptCta: e.target.value })} placeholder="Nhắn tin ngay để nhận tư vấn và báo giá chi tiết." />
-        </label>
-        <div className="stepFooter">
-          <Button variant="default" disabled={busyAction === "storyboard"} onClick={generateStoryboard}>
-            <Icon name="layers" size={15} />
-            {busyAction === "storyboard"
-              ? "Đang tạo danh sách cảnh…"
-              : isProduct
-                ? `Tạo storyboard ${expectedProductScenes} cảnh (${expectedSheets}× ${gridLabel})`
-                : "AI tạo danh sách scene (5–10s)"}
-            <Icon name="arrowRight" size={15} />
-          </Button>
-        </div>
-      </Card>
+      <SourceScript c={c} />
     </div>
   );
 }

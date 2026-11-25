@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 // Pure rules of the "Tạo video" page, loaded straight from the TypeScript source (no bundler, no React).
-const { productSpec, PRODUCT_DURATIONS, pipeDone, defaultSheetsFor, buildLocalProductScenes, buildLocalLongScenes, hasReportContent } =
+const { productSpec, PRODUCT_DURATIONS, pipeDone, defaultSheetsFor, buildLocalProductScenes, buildLocalLongScenes, hasReportContent, splitScript, mapAiScenes } =
   await import('../frontend/src/studio/storyboard.ts');
 
 const draft = (over: Record<string, unknown> = {}) => ({
@@ -46,4 +46,25 @@ test('hasReportContent chỉ đúng khi nguồn là báo cáo và có nội dung
   assert.equal(hasReportContent(draft({ sourceMode: 'report' })), false);
   assert.equal(hasReportContent(draft({ sourceMode: 'report', painPoints: 'đau' })), true);
   assert.equal(hasReportContent(draft({ sourceMode: 'idea', painPoints: 'đau' })), false);
+});
+
+test('splitScript: dòng đầu là hook, dòng cuối là CTA khi có từ 3 dòng', () => {
+  assert.deepEqual(splitScript(`A
+B
+C
+D`), { hook: 'A', body: 'B' + String.fromCharCode(10) + 'C', cta: 'D' });
+  assert.deepEqual(splitScript(`A
+B`), { hook: 'A', body: 'B', cta: '' });
+  assert.deepEqual(splitScript('  '), { hook: '', body: '', cta: '' });
+});
+
+test('mapAiScenes: cảnh sản phẩm xếp ô theo bảng, cảnh dài kẹp 5-10s và gắn ảnh tham chiếu khớp tên', () => {
+  const ai = [{ id: 'a', duration: 0, narration: 'n', visualPrompt: 'v', suggestedAssets: ['Cây'] }, { id: '', duration: 99, narration: '', visualPrompt: '' }];
+  const imgs = [{ id: 'i1', name: 'cây xanh.png', kind: 'image' }, { id: 'i2', name: 'khác.png', kind: 'image' }] as never;
+  const product = mapAiScenes(ai as never, draft({ productDuration: 30 }), imgs, true);
+  assert.deepEqual(product.map((x) => [x.tileIndex, x.sheetIndex]), [[0, 0], [1, 0]]);
+  assert.equal(product[0].duration, 1.88, 'duration 0 -> chia đều theo số cảnh');
+  const long = mapAiScenes(ai as never, draft(), imgs, false) as { duration: number; refAssetIds: string[] }[];
+  assert.deepEqual(long.map((x) => x.duration), [6, 10]);
+  assert.deepEqual(long.map((x) => x.refAssetIds), [['i1'], ['i1', 'i2']]);
 });

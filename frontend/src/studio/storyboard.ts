@@ -1,7 +1,7 @@
 // Pure storyboard and pipeline rules of the "Tạo video" page: durations, grid sizes, which pipeline step is done,
 // and the local fallback scenes. No React here, so it can be unit-tested and reused (e.g. by a future CLI or API).
 import { randomHex } from "./ids.ts";
-import type { CreateDraft, ProductDuration, StoryboardScene, StoryboardSheet, TransitionStyle } from "./api";
+import type { CreateAsset, CreateDraft, ProductDuration, StoryboardScene, StoryboardSheet, TransitionStyle } from "./api";
 
 export const PRODUCT_DURATIONS: { sec: ProductDuration; grid: 3 | 4 | 5; sheets: 1 | 2; scenesPerSheet: 9 | 16 | 25; scenes: 9 | 16 | 25 | 32; hint: string }[] = [
   { sec: 10, grid: 3, sheets: 1, scenesPerSheet: 9, scenes: 9, hint: "1 bảng 3×3 · 9 cảnh" },
@@ -135,6 +135,54 @@ export function buildLocalLongScenes(draft: CreateDraft, refIds: string[]): Stor
       visualPrompt: `${topic} — Phân cảnh ${idx + 1}: ${text.slice(0, 140)}, nhất quán với ảnh tham chiếu`,
       motionPrompt: "Chuyển động máy quay mượt mà chậm rãi, nhân vật và bối cảnh chuyển động tự nhiên",
       refAssetIds: [...refIds],
+      imageStatus: "idle",
+      videoStatus: "idle",
+      mediaSource: "none",
+      status: "idle",
+    };
+  });
+}
+
+/** Scene as the AI returns it (fields can be missing or loosely typed). */
+export interface AiScene {
+  id: string; duration: number; narration: string; visualPrompt: string;
+  motionPrompt?: string; sheetIndex?: number; tileIndex?: number; suggestedAssets?: string[]; suggestedAsset?: string;
+}
+
+/** Existing script text -> hook (first line), body (middle lines) and cta (last line when there are 3+ lines). */
+export function splitScript(text: string) {
+  const lines = text.trim().split(/\n+/).filter(Boolean);
+  return { hook: lines[0] || "", body: lines.slice(1, -1).join("\n") || lines.slice(1).join("\n"), cta: lines.length > 2 ? lines[lines.length - 1] : "" };
+}
+
+/** Normalise AI scenes into storyboard scenes for the product or long flow. */
+export function mapAiScenes(scenes: AiScene[], draft: CreateDraft, imageAssets: CreateAsset[], isProduct: boolean): StoryboardScene[] {
+  const spec = productSpec(draft.productDuration);
+  const defaultRefIds = imageAssets.map((a) => a.id);
+  return scenes.map((s, idx) => {
+    if (isProduct) {
+      return {
+        id: s.id || randomHex(6),
+        duration: Number(s.duration) || Number((draft.productDuration / spec.scenes).toFixed(2)),
+        narration: s.narration || "",
+        visualPrompt: s.visualPrompt || "",
+        motionPrompt: s.motionPrompt || "Smooth cinematic camera movement, natural subtle motion",
+        sheetIndex: Math.floor(idx / spec.scenesPerSheet) as 0 | 1,
+        tileIndex: idx % spec.scenesPerSheet,
+        mediaSource: "none",
+        status: "idle",
+      };
+    }
+    const matchedRefs = imageAssets
+      .filter((a) => (s.suggestedAssets || []).some((name) => a.name.toLowerCase().includes(name.toLowerCase())))
+      .map((a) => a.id);
+    return {
+      id: s.id || randomHex(6),
+      duration: Math.max(5, Math.min(10, Math.round(Number(s.duration) || draft.longSceneDuration))),
+      narration: s.narration || "",
+      visualPrompt: s.visualPrompt || "",
+      motionPrompt: s.motionPrompt || "Smooth cinematic camera movement, natural motion",
+      refAssetIds: matchedRefs.length ? matchedRefs : [...defaultRefIds],
       imageStatus: "idle",
       videoStatus: "idle",
       mediaSource: "none",
