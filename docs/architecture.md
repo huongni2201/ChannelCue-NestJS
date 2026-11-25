@@ -20,7 +20,7 @@ backend/
     social/          API Social: http/ (router, routes/), accounts/, platforms/ (ops), social/, queue/, ai/, analytics/, social.module.ts
     chat-hub/        Kênh Chat: channels/ (Zalo, Facebook, Telegram, Web), domain/ (hộp thư, bot, ERP), http/ (controllers Nest), chat-hub.module.mts
     video-studio/    Dựng video: controller + service + Remotion (src/), video-studio.module.mts
-  infrastructure/    runtime (PORT), store/PostgreSQL/db/migrate, logger, AppLifecycle (khởi động/tắt module), trang 503 "chưa sẵn sàng"
+  infrastructure/    runtime (PORT), store/SQLite/db/migrate, logger, AppLifecycle (khởi động/tắt module), trang 503 "chưa sẵn sàng"
   migrations/        SQL, tự chạy khi khởi động
   ops/               manifest thao tác theo nền tảng (JSON)
 ```
@@ -87,7 +87,7 @@ frontend/
 ## Kiểm tra và test
 
 - `npm run typecheck` kiểm kiểu chặt các mô-đun lõi, `modules/chat-hub/lib/http.mts` và video-studio (`tsconfig.check.json`) cùng widget; `build:frontend` kiểm kiểu frontend.
-- `npm test` = typecheck + build + build:web + toàn bộ `test/*.test.mts` (cần PostgreSQL: `docker compose up -d --wait postgres`; không có DB thì các test DB lỗi kết nối).
+- `npm test` = typecheck + build + build:web + toàn bộ `test/*.test.mts` (không cần dịch vụ ngoài; mỗi test dùng một file SQLite tạm).
 - Test nằm chung ở `test/`, đặt tên theo khu vực (`chat-hub-*`, `dashboard-*`, `video-studio-*`, `analytics-*`…). Mã thuần của frontend (không React, không alias `@/`, import có đuôi `.ts`) test được trực tiếp, xem `studio-storyboard.test.mts`.
 
 ## Nợ kỹ thuật đã biết (ưu tiên giảm dần)

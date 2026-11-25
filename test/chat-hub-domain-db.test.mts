@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { withTestDb, voiSchema } from './helpers/db.mts';
 
 // Lưới an toàn cho các lớp nghiệp vụ dùng DB của Kênh Chat: Inbox, KnowledgeBase, Erp, tickets.
-const { openDatabase } = await import('../dist/backend/modules/chat-hub/postgres.mjs');
+const { openDatabase } = await import('../dist/backend/modules/chat-hub/database.mjs');
 const { Inbox } = await import('../dist/backend/modules/chat-hub/domain/inbox.mjs');
 const { KnowledgeBase } = await import('../dist/backend/modules/chat-hub/domain/knowledge-base.mjs');
 const { Erp } = await import('../dist/backend/modules/chat-hub/domain/erp.mjs');

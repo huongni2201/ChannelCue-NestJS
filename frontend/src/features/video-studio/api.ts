@@ -1,0 +1,281 @@
+import { createHttp } from "@/shared/lib/http";
+
+// The Video Studio backend lives under /video-studio/ (see backend/src/embedded-apps.ts); the page itself is a Dashboard tab.
+// The bridge adds the machine API key itself, so no key is handled here.
+const PREFIX = "/video-studio";
+const http = createHttp({ baseURL: PREFIX, errorField: "loi", fallbackError: (status) => `Lỗi ${status}` });
+
+export const call = <T>(path: string, body?: unknown): Promise<T> => http.call<T>(path, body);
+
+export const uploadCreateAsset = (projectId: string, file: File) =>
+  http.upload<{ ok: boolean; ten: string; fileName: string; kind: "image" | "video"; url: string }>(
+    `create/assets/${projectId}/${encodeURIComponent(file.name)}`, file, {}, (status) => `Tải tệp lỗi ${status}`);
+
+/** The server answers with paths such as "/files/x.mp4"; give them the /video-studio prefix so the browser can load them. */
+export const rel = (path: string) => `${PREFIX}/${path.replace(/^\//, "")}`;
+
+export type StudioTab = "research" | "create" | "edit";
+
+export interface Capabilities {
+  aiKichBan: boolean;
+  anhAi: boolean;
+  videoAi: boolean;
+  xuatVideo: boolean;
+}
+
+export interface BrowserAiStatus {
+  ready: boolean;
+  provider: string;
+  providerLabel?: string;
+  accountLabel?: string;
+  problem: string;
+  providers?: { id: string; label: string }[];
+}
+
+export interface Machine {
+  aiTrinhDuyet?: BrowserAiStatus;
+  aiAnhTrinhDuyet?: BrowserAiStatus;
+  aiVideoTrinhDuyet?: BrowserAiStatus;
+  thuMuc: string;
+  khaNang?: Capabilities;
+}
+
+export interface Voice { id: number | string; ten: string; gioi?: string; vung?: string }
+export interface Video { tieuDe?: string; anh?: string; nen?: string; kenh?: string; xem?: number | null; xemGio?: number | null; thich?: number | null; ngay?: string | number; giay?: number | null; link: string }
+export interface Report { chu?: string; loi?: string }
+export interface SearchResult { tong: number; ds: Video[]; noi?: number; truyVan?: string[]; loiNen?: string[]; baoCao?: Report | null; nhaCungCap?: string }
+export interface Job { trangThai: "cho" | "dang-chay" | "xong" | "loi" | "da-dung"; nhatKy: string[]; loi?: string; tep?: string; cheDo?: string }
+export interface QueueJob { id: string; trangThai: string; cheDo?: string; cuoi: string; loi?: string; tep?: string; moTa?: string }
+export interface Attempt { luc: string; trangThai?: string; nhatKy: string[]; viec?: string[] }
+export interface Schedule { lanChay?: Attempt[] }
+export interface Results { ds: { tep: string; luc: number }[]; viec?: QueueJob[] }
+
+export interface Frame { x: number; y: number; w: number; h: number }
+
+export interface SearchForm {
+  tuKhoa: string; khuVuc: string; doiThu: string; thuongHieu: string;
+  huong: "top" | "trend" | "tai-lieu"; taiLieu: string; khung: number; doDai: string; nen: string[];
+}
+
+export interface ResearchState {
+  form: SearchForm;
+  result: (SearchResult & { topic: string }) | null;
+  message: { text: string; error?: boolean };
+  autoLog: string;
+}
+
+export interface ReportBrief {
+  topic: string;
+  targetAudience: string;
+  painPoints: string;
+  contentAngle: string;
+  audienceOptions: string[];
+  painOptions: string[];
+  angleOptions: string[];
+}
+
+export type CreateVideoType = "product" | "link" | "long";
+export type ProductDuration = 10 | 15 | 30 | 60;
+export type TransitionStyle = "auto" | "fade" | "slide" | "wipe" | "none";
+
+export interface StoryboardSheet {
+  sheetIndex: 0 | 1;
+  fileName?: string;
+  url?: string;
+  status: "idle" | "generating" | "ready" | "error";
+  error?: string;
+  /** Video AI tạo từ prompt các cảnh + ảnh storyboard của bảng này. */
+  videoFileName?: string;
+  videoUrl?: string;
+  videoStatus?: "idle" | "generating" | "ready" | "error";
+  videoError?: string;
+}
+
+export interface CreateAsset {
+  id: string;
+  name: string;
+  fileName: string;
+  kind: "image" | "video" | "logo";
+  url: string;
+}
+
+export interface StoryboardScene {
+  id: string;
+  duration: number;
+  narration: string;
+  onScreenText?: string;
+  visualPrompt: string;
+  motionPrompt?: string;
+  sheetIndex?: 0 | 1;
+  tileIndex?: number;
+  refAssetIds?: string[];
+  sceneImageFileName?: string;
+  sceneImageUrl?: string;
+  imageStatus?: "idle" | "preparing" | "ready" | "error";
+  imageError?: string;
+  sceneVideoFileName?: string;
+  sceneVideoUrl?: string;
+  videoStatus?: "idle" | "preparing" | "ready" | "error";
+  videoError?: string;
+  mediaSource: "upload" | "storyboard-tile" | "ai-image" | "pexels" | "ai-video" | "none";
+  assetId?: string;
+  mediaFileName?: string;
+  mediaUrl?: string;
+  mediaKind?: "image" | "video";
+  status: "idle" | "preparing" | "ready" | "error";
+  error?: string;
+}
+
+export interface LinkVideoDraft {
+  url: string;
+  cheDo: "tu-dong" | "dich" | "viet-lai" | "tao-moi";
+  kieu: string;
+  canhDoiSong: "pexels" | "anh-ai" | "video-ai";
+  giong: string;
+  giong2: string;
+  previewFile: string;
+  previewUrl: string;
+}
+
+export interface CreateDraft {
+  projectId: string;
+  createType: CreateVideoType;
+  step: 1 | 2 | 3 | 4;
+  sourceMode: "idea" | "script" | "report";
+  topic: string;
+  targetAudience: string;
+  painPoints: string;
+  contentAngle: string;
+  existingScript: string;
+  reportBrief: ReportBrief | null;
+  selectedPains: string[];
+  selectedAngles: string[];
+  assets: CreateAsset[];
+  logoAssetId: string;
+  format: "9:16" | "1:1" | "16:9";
+  productDuration: ProductDuration;
+  longTargetDuration: number;
+  longSceneDuration: number;
+  targetDuration: number;
+  transitionStyle: TransitionStyle;
+  language: "vi" | "en";
+  voiceId: string;
+  voiceSpeed: number;
+  musicVolume: number;
+  includeSubtitles: boolean;
+  scriptHook: string;
+  scriptBody: string;
+  scriptCta: string;
+  storyboardSheets: StoryboardSheet[];
+  scenes: StoryboardScene[];
+  selectedSceneId: string;
+  linkDraft: LinkVideoDraft;
+  exportedFile: string;
+}
+
+export interface DubOptions {
+  ngonNgu: string;
+  tocDo: number;
+  giongGoc: number;
+  nhac: number;
+  kieuPhuDe: string;
+  viTri: number;
+  coChu: number;
+  phong: number;
+  tocDoVideo: number;
+  chenPhuDe: boolean;
+  latNgang: boolean;
+  xoaMetadata: boolean;
+}
+
+export const DEFAULT_DUB: DubOptions = {
+  ngonNgu: "", tocDo: 1, giongGoc: 0, nhac: 35, kieuPhuDe: "mac_dinh",
+  viTri: 75, coChu: 18, phong: 1, tocDoVideo: 1, chenPhuDe: true, latNgang: false, xoaMetadata: true,
+};
+
+export interface EditDraft {
+  url: string;
+  localOutputFile: string;
+  nganh: string;
+  cheDo: string;
+  giong: string;
+  giong2: string;
+  gocNoiDung: string;
+  autoBlur: boolean;
+  dub: DubOptions;
+  frames: Frame[];
+  preview: { file: string; url: string; isOutput?: boolean } | null;
+}
+
+export const PLATFORM_NAMES: Record<string, string> = {
+  tiktok: "TikTok",
+  youtube: "YouTube",
+  instagram: "Instagram Reels",
+  douyin: "Douyin",
+  kuaishou: "Kuaishou",
+  xiaohongshu: "Xiaohongshu",
+};
+
+export const formatNumber = (n?: number | null) => new Intl.NumberFormat("vi-VN").format(n || 0);
+export const formatMinutes = (seconds?: number | null) => (seconds == null ? "" : `${Math.floor(seconds / 60)}:${String(Math.round(seconds) % 60).padStart(2, "0")}`);
+
+/** Request body of /search, same keys the bridge validates. Empty optional fields are left out. */
+export function searchBody(form: SearchForm) {
+  const body: Record<string, unknown> = { tuKhoa: form.tuKhoa.trim(), huong: form.huong, khung: form.khung, doDai: form.doDai, nen: form.nen };
+  for (const key of ["khuVuc", "doiThu", "thuongHieu"] as const) if (form[key].trim()) body[key] = form[key].trim();
+  if (form.huong === "tai-lieu" && form.taiLieu.trim()) body.taiLieu = form.taiLieu.trim();
+  return body;
+}
+
+export { randomHex } from "./ids";
+
+function sectionBody(markdown: string, headingPattern: RegExp): string {
+  const lines = markdown.split("\n");
+  let inside = false;
+  const collected: string[] = [];
+  for (const line of lines) {
+    const heading = /^##\s+(.*)$/.exec(line.trim());
+    if (heading) {
+      if (inside) break;
+      if (headingPattern.test(heading[1])) inside = true;
+      continue;
+    }
+    if (inside) collected.push(line);
+  }
+  return collected.join("\n").trim();
+}
+
+function cleanBulletLines(text: string): string[] {
+  return text
+    .split("\n")
+    .map((line) => line.replace(/^\s*(?:[-*]|\d+\.)\s+/, "").replace(/\*\*/g, "").replace(/\[\d+(?:\s*,\s*\d+)*\]/g, "").trim())
+    .filter((line) => line.length > 3);
+}
+
+/** Extract editable suggestions from the AI market research report for handoff to Create Video. */
+export function extractReportBrief(markdown: string, topic: string): ReportBrief {
+  const portrait = sectionBody(markdown, /chân dung khách hàng/i);
+  const segments = sectionBody(markdown, /tệp khách hàng/i);
+  const pains = sectionBody(markdown, /khách hàng than gì/i);
+  const direction = sectionBody(markdown, /gợi ý dựng video/i);
+  const approach = sectionBody(markdown, /hướng tiếp cận/i);
+
+  const audienceOptions = [...cleanBulletLines(segments), ...cleanBulletLines(portrait)].slice(0, 6);
+  const painOptions = cleanBulletLines(pains).slice(0, 8);
+  const angleOptions = [...cleanBulletLines(direction), ...cleanBulletLines(approach)].slice(0, 8);
+
+  return {
+    topic: topic.trim(),
+    targetAudience: audienceOptions.slice(0, 2).join("\n"),
+    painPoints: painOptions.slice(0, 3).join("\n"),
+    contentAngle: angleOptions.slice(0, 3).join("\n"),
+    audienceOptions,
+    painOptions,
+    angleOptions,
+  };
+}
+
+export function extractEditDirection(markdown?: string): string {
+  if (!markdown) return "";
+  return sectionBody(markdown, /gợi ý dựng video/i).slice(0, 1900);
+}

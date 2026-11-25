@@ -3,7 +3,7 @@ import { NestFactory } from '@nestjs/core';
 import { ExpressAdapter, type NestExpressApplication } from '@nestjs/platform-express';
 import type { NextFunction, Request, Response } from 'express';
 import { initializeStore } from './infrastructure/store.js';
-import { closeStore } from './infrastructure/postgres.js';
+import { closeStore } from './infrastructure/state-store.js';
 import { initDb, closeDb } from './infrastructure/db.js';
 import { runMigrations } from './infrastructure/migrate.js';
 import { cors, denyForwardedRequest } from './modules/social/app.js';

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 // Workflow "tạo danh sách cảnh" of "Tạo video", driven with fake setters and a fake HTTP call (no React, no bundler).
-const { generateStoryboard } = await import('../frontend/src/studio/create/storyboard-workflow.ts');
+const { generateStoryboard } = await import('../frontend/src/features/video-studio/create/storyboard-workflow.ts');
 
 const img = (id: string) => ({ id, kind: 'image', name: `${id}.png`, fileName: `${id}.png`, url: `/files/${id}.png` });
 const draft = (over: Record<string, unknown> = {}) => ({

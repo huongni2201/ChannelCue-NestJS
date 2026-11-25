@@ -1,10 +1,10 @@
 import fs from "node:fs";
 import path from "node:path";
-import { ROOT } from "./store.js";
+import { DATA_DIR } from "./store.js";
 import { id } from "./util.js";
 
 /** Thư mục lưu ảnh/video cục bộ dùng chung cho Studio, bài đăng, chiến dịch và Trợ lý AI. */
-export const MEDIA_DIR = path.join(ROOT, "data", "media");
+export const MEDIA_DIR = path.join(DATA_DIR, "media");
 
 export function saveMediaBuffer(buf: Buffer, mimeType: string) {
   fs.mkdirSync(MEDIA_DIR, { recursive: true });

@@ -22,7 +22,7 @@ test('unlockAccount mở khóa rồi lock lại được', withTestDb(async () =
 
 test('khóa quá hạn được thu hồi', withTestDb(async () => {
   await lockAccount('a1');
-  await query("UPDATE cc_account_locks SET locked_until = now() - interval '1 second'");
+  await query("UPDATE cc_account_locks SET locked_until = now_plus(-1000)");
   assert.equal(await isAccountLocked('a1'), false);
   assert.deepEqual(await lockAccount('a1'), { ok: true });
 }));

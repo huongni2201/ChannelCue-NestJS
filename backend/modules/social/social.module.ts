@@ -2,7 +2,7 @@ import { All, Controller, Get, Header, Inject, Injectable, Module, Query, Req, R
 import type { Request, Response } from 'express';
 import { AppLifecycle } from '../../infrastructure/lifecycle.js';
 import { saveDbNow } from '../../infrastructure/store.js';
-import { tailRuns } from '../../infrastructure/postgres.js';
+import { tailRuns } from '../../infrastructure/state-store.js';
 import { boot, shutdown } from './queue/boot.js';
 import { handleRequest, dashboardHealth, dashboardState } from './app.js';
 

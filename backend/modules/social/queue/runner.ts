@@ -5,7 +5,7 @@ import { getAccount } from "../accounts/accounts.js";
 import { executeOp, prepareRequest } from "../platforms/executor.js";
 import { enqueueBrowserTask, waitForTask, bridgeStats } from "../platforms/bridge.js";
 
-import { appendRun, tailRuns } from "../../../infrastructure/postgres.js";
+import { appendRun, tailRuns } from "../../../infrastructure/state-store.js";
 export { tailRuns };
 
 /** Execute one op for one account. Updates account health/stats/cookies. */

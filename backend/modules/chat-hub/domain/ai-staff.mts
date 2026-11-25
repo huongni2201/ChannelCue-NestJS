@@ -133,7 +133,6 @@ export class AiStaff {
   async spendBudget(task) {
     return this.erp.db.transaction(async () => {
       const id = task.goc || task.id;
-      await this.erp.db.exec("SELECT pg_advisory_xact_lock(hashtextextended($1,3))", [id]);
       const root = await this.erp.readOne(OPS_DB, "congViec", id);
       if (!root) return false;   // việc gốc đã bị xoá: dừng chuỗi, không chạy không trần ngân sách
       const used = root.aiDung || 0;

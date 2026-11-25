@@ -6,7 +6,7 @@ import { withTestDb } from './helpers/db.mts';
 
 process.env.REVID_DATA_DIR = path.join(os.tmpdir(), `cc-store-test-${process.pid}`);
 const { query } = await import('../dist/backend/infrastructure/db.js');
-const { closeStore } = await import('../dist/backend/infrastructure/postgres.js');
+const { closeStore } = await import('../dist/backend/infrastructure/state-store.js');
 const store = await import('../dist/backend/infrastructure/store.js');
 const { splitLines, foldVi, fieldPicker } = await import('../dist/backend/infrastructure/util.js');
 
@@ -49,7 +49,7 @@ test('store: log cắt theo lô, tailLogs không vượt maxLogs; persist xoá d
     d.jobs[0].id = 'sửa-chưa-lưu';
     store.log('info', 'chỉ logs');
     await store.flushDb();
-    const stored = async (section: string, slot: number) => (await query('SELECT payload FROM cc_state WHERE section = $1 AND slot = $2', [section, slot])).rows[0]?.payload;
+    const stored = async (section: string, slot: number) => JSON.parse((await query('SELECT payload FROM cc_state WHERE section = $1 AND slot = $2', [section, slot])).rows[0]?.payload);
     assert.equal((await stored('jobs', 0)).id, 'j0');
     assert.equal((await stored('logs', d.logs.length - 1)).message, 'chỉ logs');
     await store.saveDbNow();

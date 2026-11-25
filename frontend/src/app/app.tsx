@@ -1,0 +1,57 @@
+import { useEffect, useState } from "react";
+import { AppProvider, useApp } from "../dashboard/app-context";
+import { openComposer } from "../features/planner/open-composer";
+import { ErrorBoundary } from "../shared/ui/error-boundary";
+import { PageHost } from "./routing/page-host";
+import { AccountDialogsHost } from "../features/system/account-dialogs";
+import { AddChannelHost } from "../features/planner/add-channel";
+import { Sidebar } from "./layout/sidebar";
+import { Topbar } from "./layout/topbar";
+import { Toaster } from "../shared/ui/toast";
+import { useBadges } from "../dashboard/use-badges";
+import { useCare } from "../dashboard/use-care";
+import { currentPageKey, navigateTo, normalizeDashboardUrl } from "../dashboard/navigation";
+
+function Shell() {
+  const { state, reload } = useApp();
+  const care = useCare();
+  const badges = useBadges(care.pending);
+  const [activeKey, setActiveKey] = useState(currentPageKey);
+
+  useEffect(() => {
+    const syncPage = () => {
+      normalizeDashboardUrl();
+      setActiveKey(currentPageKey());
+    };
+    syncPage();
+    window.addEventListener("popstate", syncPage);
+    window.addEventListener("hashchange", syncPage);
+    return () => {
+      window.removeEventListener("popstate", syncPage);
+      window.removeEventListener("hashchange", syncPage);
+    };
+  }, []);
+
+  return (
+    <div className="grid min-h-screen grid-cols-[minmax(0,1fr)] md:h-screen md:grid-cols-[260px_minmax(0,1fr)]">
+      <Sidebar activeKey={activeKey} badges={badges} pending={care.pending} go={navigateTo} />
+      <main className="flex min-h-0 min-w-0 flex-col">
+        <Topbar
+          activeKey={activeKey}
+          badges={badges}
+          care={care}
+          queued={state?.bridge.queued ?? 0}
+          go={navigateTo}
+          onCompose={() => openComposer({})}
+          onRefresh={() => { void reload(); void care.refresh(); }}
+        />
+        <PageHost activeKey={activeKey} />
+      </main>
+      <ErrorBoundary><AddChannelHost /></ErrorBoundary>
+      <ErrorBoundary><AccountDialogsHost /></ErrorBoundary>
+      <Toaster />
+    </div>
+  );
+}
+
+export const App = () => <AppProvider><Shell /></AppProvider>;

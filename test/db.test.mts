@@ -1,15 +1,24 @@
 import assert from 'node:assert/strict';
 import { readdirSync } from 'node:fs';
 import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { initDb, query, tx } from '../dist/backend/infrastructure/db.js';
 import { runMigrations } from '../dist/backend/infrastructure/migrate.js';
-import { openStore, closeStore } from '../dist/backend/infrastructure/postgres.js';
+import { openStore, closeStore } from '../dist/backend/infrastructure/state-store.js';
 import { withTestDb } from './helpers/db.mts';
 
-test('initDb không có URL thì báo lỗi rõ', async () => {
-  await assert.rejects(initDb({ url: '' }), /Thiếu DATABASE_URL/);
+test('initDb không có đường dẫn file thì báo lỗi rõ', async () => {
+  await assert.rejects(initDb({ file: '' }), /Thiếu đường dẫn file SQLite/);
 });
+
+test('khóa độc quyền: kết nối thứ hai vào cùng file bị từ chối', withTestDb(async (file) => {
+  const second = new DatabaseSync(file);
+  try {
+    second.exec('PRAGMA busy_timeout = 0');
+    assert.throws(() => second.exec('SELECT count(*) FROM sqlite_master'), /locked|busy/i);
+  } finally { second.close(); }
+}));
 
 test('runMigrations áp dụng 001 đúng một lần', withTestDb(async () => {
   const first = await runMigrations();

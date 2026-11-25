@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { ROOT, FRONTEND_BUILD, FRONTEND_ASSETS } from "../../../infrastructure/store.js";
+import { DATA_DIR, FRONTEND_BUILD, FRONTEND_ASSETS } from "../../../infrastructure/store.js";
 import * as lab from "../ai/lab.js";
 import { MEDIA_DIR } from "../../../infrastructure/media.js";
 import { send } from "./router.js";
@@ -48,7 +48,7 @@ function sendFile(res, file, contentType) {
 export function serveGeneratedFile(res, pathname) {
   const shot = pathname.match(/^\/shots\/([\w.-]+\.png)$/);
   if (shot) {
-    const full = path.join(ROOT, "data", "shots", shot[1]);
+    const full = path.join(DATA_DIR, "shots", shot[1]);
     if (!fs.existsSync(full)) send(res, 404, "not found"); else sendFile(res, full, "image/png");
     return true;
   }

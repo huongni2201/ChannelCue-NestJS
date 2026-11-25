@@ -3,7 +3,7 @@ import { test } from 'node:test';
 
 // Pure rules of the "Tạo video" page, loaded straight from the TypeScript source (no bundler, no React).
 const { productSpec, PRODUCT_DURATIONS, pipeDone, defaultSheetsFor, buildLocalProductScenes, buildLocalLongScenes, buildLocalScenes, hasReportContent, splitScript, storyboardScript, mapAiScenes } =
-  await import('../frontend/src/studio/storyboard.ts');
+  await import('../frontend/src/features/video-studio/storyboard.ts');
 
 const draft = (over: Record<string, unknown> = {}) => ({
   topic: 'Cây cảnh mini', scriptHook: '', scriptBody: '', scriptCta: '', existingScript: '', sourceMode: 'idea',

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 // File thuần của giao diện, Node chạy thẳng .ts (không import gì khác).
-const { foldVi, filterGroups, pickRandom } = await import('../frontend/src/lib/group-filter.ts');
+const { foldVi, filterGroups, pickRandom } = await import('../frontend/src/shared/lib/group-filter.ts');
 
 test('foldVi: bỏ dấu, đ→d, thường hoá', () => {
   assert.equal(foldVi('Du lịch ĐÀ Nẵng'), 'du lich da nang');

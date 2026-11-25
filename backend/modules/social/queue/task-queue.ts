@@ -1,4 +1,3 @@
-import type pg from 'pg';
 import { query, tx } from '../../../infrastructure/db.js';
 import { createLogger, errorMeta } from '../../../infrastructure/logger.js';
 import { lockAccount, unlockAccount, LOCK_LEASE_MS } from './account-locks.js';
@@ -28,14 +27,14 @@ export type EnqueueInput = {
   maxAttempts?: number; dedupeKey?: string | null;
 };
 
-const iso = (d: Date | null) => (d ? d.toISOString() : null);
-function rowToTask(r: pg.QueryResultRow): Task {
+const json = (s: string | null) => (s == null ? null : JSON.parse(s));
+function rowToTask(r: Record<string, any>): Task {
   return {
     id: r.id, seq: Number(r.seq), kind: r.kind, what: r.what, createdBy: r.created_by, priority: r.priority,
-    accountId: r.account_id, platform: r.platform, payload: r.payload, notBefore: iso(r.not_before), refOf: r.ref_of,
+    accountId: r.account_id, platform: r.platform, payload: json(r.payload) ?? {}, notBefore: r.not_before, refOf: r.ref_of,
     dedupeKey: r.dedupe_key, status: r.status, attempts: r.attempts, maxAttempts: r.max_attempts,
-    queuedAt: iso(r.queued_at)!, startedAt: iso(r.started_at), finishedAt: iso(r.finished_at),
-    result: r.result, error: r.error, blockedReason: r.blocked_reason,
+    queuedAt: r.queued_at, startedAt: r.started_at, finishedAt: r.finished_at,
+    result: json(r.result), error: r.error, blockedReason: r.blocked_reason,
   };
 }
 
@@ -55,11 +54,11 @@ export async function enqueue(t: EnqueueInput): Promise<Task> {
   const key = t.dedupeKey ? String(t.dedupeKey) : null;
   const { rows } = await query(
     `INSERT INTO cc_tasks(id, kind, what, created_by, priority, account_id, platform, payload, not_before, ref_of, dedupe_key, max_attempts)
-     VALUES($1,$2,$3,$4,$5,$6,$7,$8,COALESCE($9::timestamptz, now()),$10,$11,$12)
+     VALUES($1,$2,$3,$4,$5,$6,$7,$8,COALESCE($9, now()),$10,$11,$12)
      ON CONFLICT (dedupe_key) WHERE dedupe_key IS NOT NULL AND status IN ${LIVE} DO NOTHING RETURNING *`,
     [id('task'), kind, what, created, normPriority(t.priority), t.accountId ? String(t.accountId) : null,
       t.platform ? String(t.platform) : null, JSON.stringify(t.payload && typeof t.payload === 'object' ? t.payload : {}),
-      t.notBefore || null, t.refOf || null, key, Math.max(1, Math.trunc(Number(t.maxAttempts) || DEFAULT_MAX_ATTEMPTS))],
+      t.notBefore ? new Date(t.notBefore).toISOString() : null, t.refOf || null, key, Math.max(1, Math.trunc(Number(t.maxAttempts) || DEFAULT_MAX_ATTEMPTS))],
   );
   if (!rows.length) {
     const live = await query(`SELECT * FROM cc_tasks WHERE dedupe_key = $1 AND status IN ${LIVE}`, [key]);
@@ -67,7 +66,7 @@ export async function enqueue(t: EnqueueInput): Promise<Task> {
     return enqueue(t); // việc trùng vừa kết thúc giữa hai câu lệnh: thử lại
   }
   await query(
-    `DELETE FROM cc_tasks WHERE id IN (SELECT id FROM cc_tasks WHERE status NOT IN ${LIVE} ORDER BY seq DESC OFFSET $1)`, [KEEP_FINISHED]);
+    `DELETE FROM cc_tasks WHERE id IN (SELECT id FROM cc_tasks WHERE status NOT IN ${LIVE} ORDER BY seq DESC LIMIT -1 OFFSET $1)`, [KEEP_FINISHED]);
   return rowToTask(rows[0]);
 }
 
@@ -82,7 +81,7 @@ export async function listTasks({ status, createdBy, kind, accountId, live, limi
   const params: unknown[] = [];
   const add = (sql: string, v: unknown) => { params.push(v); where.push(sql.replace('?', `$${params.length}`)); };
   if (live) where.push(`status IN ${LIVE}`);
-  if (status) add('status = ANY(?)', Array.isArray(status) ? status : [status]);
+  if (status) add('status IN (SELECT value FROM json_each(?))', Array.isArray(status) ? status : [status]);
   if (createdBy) add('created_by = ?', createdBy);
   if (kind) add('kind = ?', kind);
   if (accountId) add('account_id = ?', String(accountId));
@@ -125,11 +124,11 @@ export const handlerNames = () => [...handlers.keys()].sort();
 export async function claimNext(): Promise<Task | null> {
   const { rows } = await query(
     `UPDATE cc_tasks SET status='running', attempts=attempts+1, started_at=now(), finished_at=NULL, blocked_reason=NULL,
-       locked_by=$1, locked_until=now() + $2 * interval '1 millisecond'
+       locked_by=$1, locked_until=now_plus($2)
      WHERE id = (SELECT t.id FROM cc_tasks t
        WHERE t.status IN ('queued','blocked') AND t.not_before <= now()
          AND (t.account_id IS NULL OR NOT EXISTS (SELECT 1 FROM cc_account_locks l WHERE l.account_id = t.account_id AND l.locked_until > now()))
-       ORDER BY t.priority, t.not_before, t.seq LIMIT 1 FOR UPDATE SKIP LOCKED)
+       ORDER BY t.priority, t.not_before, t.seq LIMIT 1)
      RETURNING *`, [String(process.pid), LOCK_LEASE_MS]);
   if (!rows.length) return null;
   const task = rowToTask(rows[0]);
@@ -159,7 +158,7 @@ export async function finishTask(taskId: string, { ok, result = null, error = nu
     if (retryable && task.attempts < task.maxAttempts) {
       const wait = RETRY_BACKOFF_MS[Math.min(task.attempts, RETRY_BACKOFF_MS.length - 1)];
       sql = `UPDATE cc_tasks SET status='queued', result=$2, error=$3, finished_at=NULL, locked_by=NULL, locked_until=NULL,
-             not_before=now() + $4 * interval '1 millisecond' WHERE id=$1 AND status='running' RETURNING *`;
+             not_before=now_plus($4) WHERE id=$1 AND status='running' RETURNING *`;
       params = [taskId, res, msg, wait];
     } else {
       sql = `UPDATE cc_tasks SET status=$4, result=$2, error=$3, finished_at=now(), locked_by=NULL, locked_until=NULL WHERE id=$1 AND status='running' RETURNING *`;
@@ -177,7 +176,7 @@ export async function finishTask(taskId: string, { ok, result = null, error = nu
 export async function blockTask(taskId: string, { reason, retryAfterMs = 60_000 }: { reason?: string; retryAfterMs?: number } = {}): Promise<Task | null> {
   const { rows } = await query(
     `UPDATE cc_tasks SET status='blocked', blocked_reason=$2, locked_by=NULL, locked_until=NULL,
-       not_before=now() + $3 * interval '1 millisecond' WHERE id=$1 RETURNING *`,
+       not_before=now_plus($3) WHERE id=$1 RETURNING *`,
     [taskId, String(reason || 'tạm hoãn'), Math.max(1000, Number(retryAfterMs) || 60_000)]);
   if (!rows.length) return null;
   const task = rowToTask(rows[0]);
@@ -242,7 +241,7 @@ export async function drain({ max = 5 }: { max?: number } = {}) {
 }
 
 /**
- * Đưa việc đang `running` về `queued`. `all: true` dùng lúc khởi động (advisory lock bảo đảm chỉ có một tiến trình)
+ * Đưa việc đang `running` về `queued`. `all: true` dùng lúc khởi động (khóa độc quyền của SQLite bảo đảm chỉ có một tiến trình)
  * và xoá luôn mọi khóa tài khoản; mặc định chỉ lấy việc quá hạn `locked_until`.
  */
 export async function recoverStale({ all = false }: { all?: boolean } = {}): Promise<number> {

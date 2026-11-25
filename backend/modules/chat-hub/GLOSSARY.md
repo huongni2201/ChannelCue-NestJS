@@ -3,7 +3,7 @@
 Mã nguồn đã dùng tên tiếng Anh cho file, class, hàm; bảng và cột DB đã đổi (mục dưới). **Còn tiếng Việt:** giá trị lưu trong cột,
 dữ liệu ERP, `dangBai`/`sheets`, khóa `{loi: ...}` trong phản hồi lỗi, và gói tin gửi RevidAPI. Bảng này giúp đọc code mà không lạc.
 
-## Bảng PostgreSQL (migration `003-english-names.sql`)
+## Bảng SQLite (migration `003-english-names.sql`)
 
 Đã đổi sang tiếng Anh. Hoàn tác: `migrations/down/003-english-names.down.sql`. Bảng `erp`, `erp_dem` giữ nguyên.
 JSON mà API trả về dùng đúng tên cột (snake_case) cho dữ liệu đọc thẳng từ DB.

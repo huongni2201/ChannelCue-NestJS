@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 // Workflows "viết kịch bản", "ảnh storyboard của bảng" và "video của bảng" of "Tạo video", driven with fake setters and a fake HTTP call.
-const { generateScript, generateStoryboardSheet, generateSheetVideo } = await import('../frontend/src/studio/create/generation-workflows.ts');
+const { generateScript, generateStoryboardSheet, generateSheetVideo } = await import('../frontend/src/features/video-studio/create/generation-workflows.ts');
 
 const img = (id: string) => ({ id, kind: 'image', name: `${id}.png`, fileName: `${id}.png`, url: `/files/${id}.png` });
 const scene = (id: string) => ({ id, duration: 5, narration: `n-${id}`, visualPrompt: `v-${id}`, motionPrompt: `m-${id}` });

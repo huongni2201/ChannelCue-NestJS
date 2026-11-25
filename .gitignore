@@ -10,3 +10,6 @@ backend/modules/video-studio/khoa
 backend/modules/video-studio/lich.json
 
 dist/
+desktop/node_modules/
+desktop/stage/
+desktop/dist/

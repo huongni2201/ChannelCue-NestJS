@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { withTestDb, voiSchema } from './helpers/db.mts';
 
-const { openDatabase } = await import('../dist/backend/modules/chat-hub/postgres.mjs');
+const { openDatabase } = await import('../dist/backend/modules/chat-hub/database.mjs');
 const { openJournal } = await import('../dist/backend/modules/chat-hub/domain/journal.mjs');
 
 const voiNhatKy = (fn: (nk: ReturnType<typeof openJournal>, db: Awaited<ReturnType<typeof openDatabase>>) => Promise<void>) =>

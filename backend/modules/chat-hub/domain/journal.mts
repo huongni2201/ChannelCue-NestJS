@@ -6,11 +6,11 @@ export function openJournal(db) {
     async write(o) {
       const entry = { luc: new Date().toISOString(), ...o, vao: String(o.vao || "").slice(0, 300), ra: o.ra ? String(o.ra).slice(0, 300) : undefined };
       await db.exec("INSERT INTO journal(data) VALUES ($1)", [JSON.stringify(entry)]);
-      await db.exec("DELETE FROM journal WHERE id <= (SELECT id FROM journal ORDER BY id DESC OFFSET $1 LIMIT 1)", [KEEP_LINES]);
+      await db.exec("DELETE FROM journal WHERE id <= (SELECT id FROM journal ORDER BY id DESC LIMIT 1 OFFSET $1)", [KEEP_LINES]);
     },
     /** `limit` dòng mới nhất, mới nhất trước. */
     async recent(limit = 100) {
-      return (await db.all("SELECT data FROM journal ORDER BY id DESC LIMIT $1", [limit])).map((r) => r.data);
+      return (await db.all("SELECT data FROM journal ORDER BY id DESC LIMIT $1", [limit])).map((r) => JSON.parse(r.data));
     },
   };
 }

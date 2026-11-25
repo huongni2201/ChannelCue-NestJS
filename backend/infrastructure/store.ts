@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { openStore, persist } from "./postgres.js";
+import { openStore, persist } from "./state-store.js";
 import { nowIso, id } from "./util.js";
 import { getLogLevel, setLogDir, setLogLevel, setLogSink, writeLog, type LogEntry, type LogLevel } from "./logger.js";
 
@@ -17,7 +17,7 @@ export const DATA_DIR = process.env.REVID_DATA_DIR
   ? path.resolve(process.env.REVID_DATA_DIR)
   : path.join(ROOT, "data");
 
-/** Trạng thái Social lưu trong PostgreSQL. Các mảng là dữ liệu thô nhiều dạng nên để `any`; thêm khoá mới không cần sửa kiểu. */
+/** Trạng thái Social lưu trong SQLite. Các mảng là dữ liệu thô nhiều dạng nên để `any`; thêm khoá mới không cần sửa kiểu. */
 export interface State {
   version: number;
   createdAt: string;
@@ -66,7 +66,7 @@ export async function initializeStore() {
 }
 
 export function loadDb(): State {
-  if (!db) throw new Error("PostgreSQL chưa sẵn sàng.");
+  if (!db) throw new Error("SQLite chưa sẵn sàng.");
   return db;
 }
 
@@ -110,7 +110,7 @@ export function saveDb(...sections: string[]) {
   if (!writeTimer) writeTimer = setTimeout(() => {
     writeTimer = null;
     flushDb().catch(err => {
-      console.error("[store] PostgreSQL:", err.message);
+      console.error("[store] SQLite:", err.message);
       saveDb();
     });
   }, 120);

@@ -79,9 +79,9 @@ export async function runFacebookSync(task: Pick<Task, "accountId"> & Partial<Pi
 registerHandler(FACEBOOK_SYNC_KIND, (task) => runFacebookSync(task));
 
 async function lastOkByAccount(platform: string): Promise<Record<string, string>> {
-  const { rows } = await query<{ account: string; at: Date }>(
+  const { rows } = await query<{ account: string; at: string }>(
     `SELECT account, max(imported_at) AS at FROM an_import WHERE platform = $1 AND ok GROUP BY account`, [platform]);
-  return Object.fromEntries(rows.map((r) => [r.account, r.at.toISOString()]));
+  return Object.fromEntries(rows.map((r) => [r.account, new Date(r.at).toISOString()]));
 }
 
 async function dailyTick() {

@@ -13,11 +13,9 @@ Hỗ trợ: **Facebook · TikTok · Zalo** (kiến trúc mở, thêm nền tản
 
 ## Cài đặt từ đầu (máy chưa có gì)
 
-### Bước 1. Chuẩn bị Node.js 26 và PostgreSQL
+### Bước 1. Chuẩn bị Node.js 26
 
-Cài Node.js 26.x. Bản đã chạy thử là 26.13.1. Mở terminal tại thư mục chứa `package.json` và sao chép `.env.example` thành `.env`. Thay cả hai chỗ `REPLACE_ME` bằng cùng một mật khẩu dài ngẫu nhiên gồm chữ và số.
-
-Nếu dùng Docker Compose, chạy `docker compose up -d --wait postgres`. Nếu đã có PostgreSQL, tạo database riêng và đặt `DATABASE_URL` trong `.env` tới database đó. Tài khoản ứng dụng cần quyền tạo bảng và chỉ mục trong schema đích.
+Cài Node.js 26.x. Bản đã chạy thử là 26.13.1. Không cần cài cơ sở dữ liệu: ChannelCue dùng SQLite có sẵn trong Node (`node:sqlite`) và tự tạo file `data/channelcue.db` lần đầu chạy. Muốn đổi chỗ lưu, đặt `CHANNELCUE_DB` trong `.env` (sao chép từ `.env.example`) thành đường dẫn file khác. Mỗi file DB chỉ được một tiến trình ChannelCue mở cùng lúc.
 
 ### Bước 2. Chạy ứng dụng
 
@@ -27,13 +25,26 @@ npm run build   # build backend (giao diện đã build sẵn trong frontend/bui
 npm start
 ```
 
-Mở http://127.0.0.1:8788. Backend dùng NestJS và Express, với parser riêng để phục vụ file, webhook và upload; Social, Kênh Chat và Dựng video là ba module trong cùng một ứng dụng NestJS. Các API cũ giữ nguyên URL. Trạng thái Social và lịch sử thực thi được lưu trong PostgreSQL. Kênh Chat lưu hộp thư, tài liệu, ERP, nhật ký và vé trong cùng PostgreSQL (các file SQL ở `migrations/` tự chạy khi khởi động). Cấu hình có bí mật, phiên Zalo và phiên quản trị vẫn là file trong `KENH_DATA` và Dựng video quản lý tệp trên máy.
+Mở http://127.0.0.1:8788. Backend dùng NestJS và Express, với parser riêng để phục vụ file, webhook và upload; Social, Kênh Chat và Dựng video là ba module trong cùng một ứng dụng NestJS. Các API cũ giữ nguyên URL. Trạng thái Social và lịch sử thực thi được lưu trong SQLite. Kênh Chat lưu hộp thư, tài liệu, ERP, nhật ký và vé trong cùng file SQLite (các file SQL ở `migrations/` tự chạy khi khởi động). Cấu hình có bí mật, phiên Zalo và phiên quản trị vẫn là file trong `KENH_DATA` và Dựng video quản lý tệp trên máy.
 
-### Hàng đợi nằm trong PostgreSQL
+### Hàng đợi nằm trong SQLite
 
 Việc nền (`post.publish`, `job.run`, `op`) và khóa tài khoản nằm trong bảng `cc_tasks` và `cc_account_locks`, nên tắt app giữa chừng không mất việc: khi khởi động lại, việc đang chạy dở được đưa về hàng đợi. Các file SQL trong `migrations/` tự chạy lúc khởi động. `/api/health` có trường `queue` (queued, running, blocked, dead).
 
-Test cần một PostgreSQL thật: chạy `docker compose up -d --wait postgres`, rồi đặt `TEST_DATABASE_URL` trong `.env` bằng đúng giá trị `DATABASE_URL`. Mỗi test tự tạo schema tạm riêng và xóa sau khi xong; thiếu biến này thì các test DB bị bỏ qua.
+Test không cần dịch vụ ngoài: mỗi test tự tạo một file SQLite tạm và xóa sau khi xong.
+
+### Bản desktop (Windows)
+
+Người dùng cuối cài file `ChannelCue-Setup-<phiên bản>.exe` (cài cho riêng người dùng, không cần quyền quản trị). Vỏ Electron trong `desktop/` khởi động backend bằng Node 26 đi kèm, mở dashboard trong cửa sổ app và để biểu tượng ở khay hệ thống; đóng cửa sổ chỉ ẩn xuống khay để lịch đăng bài vẫn chạy, thoát hẳn ở menu khay. Backend vẫn nghe `127.0.0.1:8788` nên extension Chrome nối vào như cũ. Dữ liệu (SQLite, log, media, video) nằm ở `%APPDATA%\ChannelCue\data`; muốn đặt biến môi trường thì tạo file `.env` ở đó. Cần Google Chrome cài sẵn (Playwright dùng Chrome của máy).
+
+```sh
+npm ci                      # một lần, ở thư mục gốc
+npm --prefix desktop ci     # một lần, cài Electron và electron-builder
+npm run desktop:dist        # build backend + giao diện + extension, rồi tạo desktop/dist/ChannelCue-Setup-*.exe
+npm run desktop             # chạy thử vỏ Electron trên mã nguồn hiện tại (cần đã `npm run build`)
+```
+
+Bản cài chưa ký số nên Windows SmartScreen sẽ cảnh báo; chưa có tự cập nhật.
 
 ### Bước 3. Cài extension Chrome
 
@@ -58,7 +69,7 @@ ChannelCue/
 │   │   ├── social/           # Social: router API, accounts, ops, executor, jobs, queue…
 │   │   ├── chat-hub/         # Kênh Chat (hộp thư, bot, ERP)
 │   │   └── video-studio/     # Dựng video (Remotion)
-│   ├── infrastructure/       # runtime, PostgreSQL, logger, vòng đời module
+│   ├── infrastructure/       # runtime, SQLite, logger, vòng đời module
 │   ├── migrations/           # file SQL tự chạy khi khởi động
 │   └── ops/                  # manifest tính năng từng nền tảng (facebook.json, tiktok.json, zalo.json)
 ├── frontend/                 # giao diện web (Vite + React + Tailwind + shadcn/ui)
@@ -72,7 +83,7 @@ ChannelCue/
 └── data/                  # media, hồ sơ Chrome và dữ liệu nhập từ bản cũ
 ```
 
-Yêu cầu Node.js 26.x, dependency npm và PostgreSQL. Cách tổ chức mã, quy tắc phụ thuộc và cách mở rộng: [docs/architecture.md](docs/architecture.md).
+Yêu cầu Node.js 26.x và dependency npm. Cách tổ chức mã, quy tắc phụ thuộc và cách mở rộng: [docs/architecture.md](docs/architecture.md).
 
 ## 2. Chạy app
 
@@ -192,7 +203,7 @@ Trường quan trọng:
 
 Placeholder hỗ trợ: `{{ten_param}}`, `{{cookie.xs}}`, `{{account.userAgent}}`, `{{docIds.xxx}}`, và filter `|url` (URL-encode), `|json`, `|b64`, `|num`, `|bool`.
 
-Ngoài manifest tĩnh, mọi op lưu qua extension recorder được ghi vào PostgreSQL (`customOps`) và hiện trong UI với badge **Captured**.
+Ngoài manifest tĩnh, mọi op lưu qua extension recorder được ghi vào SQLite (`customOps`) và hiện trong UI với badge **Captured**.
 
 ## 5. Proxy / nhiều IP
 
@@ -200,7 +211,7 @@ Mỗi tài khoản có trường `proxy` dạng `http://user:pass@host:port` (h�
 
 ## 6. Bảo mật & pháp lý
 
-- Cookie = quyền truy cập tài khoản. Thông tin phiên trong PostgreSQL, bản sao lưu và dữ liệu cũ cần được bảo vệ bằng quyền truy cập phù hợp.
+- Cookie = quyền truy cập tài khoản. Thông tin phiên trong file SQLite (`data/channelcue.db`), bản sao lưu và dữ liệu cũ cần được bảo vệ bằng quyền truy cập phù hợp.
 - App chỉ gọi thẳng tới nền tảng bằng cookie của bạn; không có server trung gian, không telemetry.
 - Tự động hoá Facebook/TikTok/Zalo có thể **vi phạm Điều khoản sử dụng** của họ và dẫn tới khoá tài khoản. Dùng cho tài khoản của chính bạn, có trách nhiệm, tần suất thấp. Tác giả không chịu trách nhiệm cho việc khoá tài khoản.
 
@@ -228,7 +239,7 @@ Mỗi tài khoản có trường `proxy` dạng `http://user:pass@host:port` (h�
 npm test
 ```
 
-`npm test` kiểm tra kiểu, build cả ba phần và chạy các ca kiểm tra cục bộ. Kiểm tra kiểu bao phủ các mô-đun tiện ích, phần truy cập PostgreSQL của Social, widget chat và backend Dựng video. Router Social, các module Kênh Chat còn lại và giao diện cũ được biên dịch với `noCheck` trong lần chuyển đổi này. Remotion tiếp tục dùng các tệp TypeScript hiện có.
+`npm test` kiểm tra kiểu, build cả ba phần và chạy các ca kiểm tra cục bộ. Kiểm tra kiểu bao phủ các mô-đun tiện ích, phần truy cập cơ sở dữ liệu của Social, widget chat và backend Dựng video. Router Social, các module Kênh Chat còn lại và giao diện cũ được biên dịch với `noCheck` trong lần chuyển đổi này. Remotion tiếp tục dùng các tệp TypeScript hiện có.
 
 Khi sửa backend, chạy `npm run build` để tạo lại các tệp chạy. Khi sửa giao diện, chạy `npm run build:frontend` (ghi `frontend/build/`, đã commit) và `npm run dev:frontend` để xem trực tiếp trong lúc sửa (cổng 5173, gọi API ở 8788). Lệnh `npm run dev` theo dõi đầu ra đã build. Các URL JavaScript trong HTML vẫn trỏ tới tệp đã biên dịch. Repo dùng gói JavaScript đóng sẵn của giao diện nghiên cứu Dựng video.
 

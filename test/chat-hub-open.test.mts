@@ -2,16 +2,18 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { withTestDb, voiSchema } from './helpers/db.mts';
 
-const { openDatabase, insertChunks } = await import('../dist/backend/modules/chat-hub/postgres.mjs');
+const { openDatabase, insertChunks } = await import('../dist/backend/modules/chat-hub/database.mjs');
 
-test('openDatabase dùng schema hiện hành, không tự tạo schema khác', withTestDb(async (schema) => {
+test('openDatabase mở DB chung đã migrate; chunk mới vào chỉ mục toàn văn', withTestDb(async (schema) => {
   await voiSchema(schema, async () => {
     const db = await openDatabase();
     try {
       await db.exec("INSERT INTO documents(name, content, saved_at) VALUES ('a.txt', 'xin chào', 1)");
       await insertChunks(db, [{ document_name: 'a.txt', content: 'xin chào', normalized: 'xin chao' }]);
       assert.equal((await db.get('SELECT count(*) AS n FROM document_chunks')).n, 1);
-      assert.equal((await db.get("SELECT to_regnamespace('kenh_chat') AS n")).n, null);
+      assert.equal((await db.get("SELECT count(*) AS n FROM document_chunks_fts WHERE document_chunks_fts MATCH 'xin'")).n, 1);
+      await db.exec("DELETE FROM documents WHERE name = 'a.txt'");   // xoá tầng: chunk và chỉ mục đi theo
+      assert.equal((await db.get("SELECT count(*) AS n FROM document_chunks_fts WHERE document_chunks_fts MATCH 'xin'")).n, 0);
     } finally { await db.close(); }
   });
 }));

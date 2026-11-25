@@ -1,5 +1,5 @@
 import { http } from "../lib/http.mjs";
-// Dữ liệu công ty dùng chung (Kho, Đơn hàng, CRM, Nhân sự, Vận hành) — cùng schema PostgreSQL với hộp thư.
+// Dữ liệu công ty dùng chung (Kho, Đơn hàng, CRM, Nhân sự, Vận hành) — cùng file SQLite với hộp thư.
 //
 // Bảng quản lý (dashboard) vẫn giữ IndexedDB làm bản trên máy, rồi đồng bộ hai chiều qua
 // /api/erp/*: mỗi bản ghi một dòng `erp`, `seq` tăng dần để máy nào cũng chỉ kéo phần đổi.
@@ -47,7 +47,7 @@ export class Erp {
         records.set(JSON.stringify([d.db,d.kho,id]), { db: d.db, kho: d.kho, id, v: d.v == null ? null : JSON.stringify(d.v), seq: ++seq });
       }
       await this.db.exec(`INSERT INTO erp(db,kho,id,v,seq,nguon)
-        SELECT db,kho,id,v,seq,$2 FROM json_to_recordset($1) AS r(db text,kho text,id text,v text,seq bigint)
+        SELECT value->>'db', value->>'kho', value->>'id', value->>'v', value->>'seq', $2 FROM json_each($1) WHERE true
         ON CONFLICT(db,kho,id) DO UPDATE SET v=excluded.v, seq=excluded.seq, nguon=excluded.nguon`,
         [JSON.stringify([...records.values()]),source]);
       for (const d of changes) if (d.db === "revidapi-vanhanh" && d.kho === "taiLieu") await this.syncDocument(d);

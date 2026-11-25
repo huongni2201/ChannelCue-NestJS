@@ -1,0 +1,88 @@
+import type { ComponentType } from "react";
+import { StudioPage } from "@/features/video-studio/studio-page";
+import { AgentTab } from "@/features/agent/index";
+import { CampaignsTab } from "@/features/campaigns";
+import { EngageTab } from "@/features/engage/index";
+import { AccountsTab } from "@/features/system/accounts";
+import { JobsTab } from "@/features/system/jobs";
+import { LogsTab } from "@/features/system/logs";
+import { OpsTab } from "@/features/system/ops";
+import { OverviewTab } from "@/features/system/overview";
+import { SettingsTab } from "@/features/system/settings";
+import { ApprovalsTab } from "@/features/approvals/index";
+import { CalendarTab } from "@/features/planner/calendar";
+import { GroupFeedTab } from "@/features/planner/groupfeed";
+import { HuntTab } from "@/features/planner/leads";
+import { FacebookPage, InstagramPage, TikTokPage, YouTubePage } from "@/features/planner/composer";
+import { GroupsTab } from "@/features/marketing/groups";
+import { LeadsTab } from "@/features/marketing/leads";
+import { RadarTab } from "@/features/marketing/radar";
+import { BusinessTab } from "@/features/lab/business";
+import { ResearchTab } from "@/features/lab/research";
+import { VideoLabTab } from "@/features/lab/video";
+import { BrainTab } from "@/features/javis/brain";
+import { ChatbotTab } from "@/features/javis/chatbot";
+import { RemarketingTab } from "@/features/javis/remarketing";
+import { SkillsTab } from "@/features/javis/skills";
+import { WebhooksTab } from "@/features/javis/webhooks";
+import { WriteTab } from "@/features/javis/write";
+import { TryOnTab } from "@/features/javis/tryon";
+import { OutreachTab } from "@/features/customer-care";
+import { OrchestratorTab } from "@/features/orchestrator/index";
+import { InboxComments, InboxMessages } from "@/features/social-inbox/index";
+import { ChatHubInboxTab, ChatHubBotTesterTab, ChatHubConnectionsTab, ChatHubCustomersTab, ChatHubStaffTab, ChatHubTagsTemplatesTab, ChatHubDocumentsTab, ChatHubLearningTab, ChatHubReplySettingsTab } from "@/features/chat-hub";
+import { TikTokAnalyticsTab } from "@/features/analytics/tiktok";
+import { FacebookAnalyticsTab } from "@/features/analytics/facebook";
+
+// Page key -> its React `component`. `keepMounted` pages stay mounted (hidden) once opened, so their state survives tab switches;
+// the others mount only while active so their timers stop. Every key in nav.ts must have an entry here.
+export interface PageDef { component: ComponentType; keepMounted?: boolean }
+
+export const PAGES: Record<string, PageDef> = {
+  agent: { component: AgentTab },
+  campaigns: { component: CampaignsTab },
+  orchestrator: { component: OrchestratorTab },
+  "customer-care": { component: OutreachTab },
+  duyet: { component: ApprovalsTab },
+  overview: { component: OverviewTab },
+  accounts: { component: AccountsTab },
+  ops: { component: OpsTab },
+  jobs: { component: JobsTab },
+  logs: { component: LogsTab },
+  settings: { component: SettingsTab },
+  calendar: { component: CalendarTab },
+  groupfeed: { component: GroupFeedTab },
+  leads: { component: HuntTab },
+  "post-facebook": { component: FacebookPage },
+  "post-instagram": { component: InstagramPage },
+  "post-tiktok": { component: TikTokPage },
+  "post-youtube": { component: YouTubePage },
+  "mk-radar": { component: RadarTab },
+  "mk-leads": { component: LeadsTab },
+  "mk-groups": { component: GroupsTab },
+  "lab-biz": { component: BusinessTab },
+  "lab-research": { component: ResearchTab },
+  "lab-video": { component: VideoLabTab },
+  "jv-brain": { component: BrainTab },
+  "jv-chatbot": { component: ChatbotTab },
+  "jv-write": { component: WriteTab },
+  "jv-tryon": { component: TryOnTab, keepMounted: true },
+  "jv-skills": { component: SkillsTab },
+  "jv-rm": { component: RemarketingTab },
+  "jv-hooks": { component: WebhooksTab },
+  engage: { component: EngageTab },
+  "inbox:message": { component: InboxMessages },
+  "inbox:comment": { component: InboxComments },
+  "chat-hub": { component: ChatHubInboxTab },
+  "chat-hub:connections": { component: ChatHubConnectionsTab },
+  "chat-hub:reply-settings": { component: ChatHubReplySettingsTab },
+  "chat-hub:documents": { component: ChatHubDocumentsTab },
+  "chat-hub:learning": { component: ChatHubLearningTab },
+  "chat-hub:bot-tester": { component: ChatHubBotTesterTab },
+  "chat-hub:customers": { component: ChatHubCustomersTab },
+  "chat-hub:tags-templates": { component: ChatHubTagsTemplatesTab },
+  "chat-hub:staff": { component: ChatHubStaffTab },
+  "an-tiktok": { component: TikTokAnalyticsTab },
+  "an-facebook": { component: FacebookAnalyticsTab },
+  "video-studio": { component: StudioPage, keepMounted: true },
+};

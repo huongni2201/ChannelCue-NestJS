@@ -4,8 +4,8 @@ import { query } from '../../../infrastructure/db.js';
 export const LOCK_LEASE_MS = 15 * 60_000;
 
 export type LockInfo = { accountId: string; taskId: string | null; what: string; since: string };
-type LockRow = { account_id: string; task_id: string | null; what: string; since: Date };
-const toInfo = (r: LockRow): LockInfo => ({ accountId: r.account_id, taskId: r.task_id, what: r.what, since: r.since.toISOString() });
+type LockRow = { account_id: string; task_id: string | null; what: string; since: string };
+const toInfo = (r: LockRow): LockInfo => ({ accountId: r.account_id, taskId: r.task_id, what: r.what, since: r.since });
 
 export async function lockAccount(accountId: string, { taskId = null, what = '' }: { taskId?: string | null; what?: string } = {}):
   Promise<{ ok: true } | { ok: false; reason: string; heldBy: LockInfo | null }> {
@@ -15,7 +15,7 @@ export async function lockAccount(accountId: string, { taskId = null, what = '' 
   await query('DELETE FROM cc_account_locks WHERE account_id = $1 AND locked_until <= now()', [key]);
   const got = await query(
     `INSERT INTO cc_account_locks(account_id, task_id, what, locked_until)
-     VALUES ($1, $2, $3, now() + $4 * interval '1 millisecond') ON CONFLICT (account_id) DO NOTHING RETURNING account_id`,
+     VALUES ($1, $2, $3, now_plus($4)) ON CONFLICT (account_id) DO NOTHING RETURNING account_id`,
     [key, taskId, String(what), LOCK_LEASE_MS],
   );
   if (got.rowCount) return { ok: true };

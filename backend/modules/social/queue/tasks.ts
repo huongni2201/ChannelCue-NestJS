@@ -29,7 +29,7 @@
  *   • Không import ngược: tệp này KHÔNG import publisher/campaigns/agent… Các
  *     module đó tự đăng ký ticker và tự đăng ký handler (`registerHandler`), nhờ
  *     vậy không có vòng import tròn và tệp này test được một mình.
- *   • Khoá account và hàng đợi nằm trong PostgreSQL (account-locks.ts, task-queue.ts), sống sót khi khởi động lại.
+ *   • Khoá account và hàng đợi nằm trong SQLite (account-locks.ts, task-queue.ts), sống sót khi khởi động lại.
  */
 import { createLogger, errorMeta } from "../../../infrastructure/logger.js";
 import { nowIso } from "../../../infrastructure/util.js";
@@ -202,6 +202,6 @@ export function tickerStats() {
   };
 }
 
-/* ══════ 2. Khoá tài khoản và hàng đợi việc: nằm trong PostgreSQL (hàm trả Promise) ══════ */
+/* ══════ 2. Khoá tài khoản và hàng đợi việc: nằm trong SQLite (hàm trả Promise) ══════ */
 export * from "./account-locks.js";
 export * from "./task-queue.js";

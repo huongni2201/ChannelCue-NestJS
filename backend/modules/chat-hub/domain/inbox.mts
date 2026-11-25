@@ -1,4 +1,4 @@
-// Hộp thư chung: mọi cuộc chat của Zalo, Zalo OA, Fanpage, Telegram ở một chỗ (PostgreSQL).
+// Hộp thư chung: mọi cuộc chat của Zalo, Zalo OA, Fanpage, Telegram ở một chỗ (SQLite).
 //
 // "Tiếp quản": nhân viên trả lời tay thì bot im cho cuộc đó trong TAKEOVER_MINUTES phút
 // (mặc định 120), tự trả lại cho bot khi hết hạn. Nhân viên trả lời ngay trên điện
@@ -25,7 +25,6 @@ export class Inbox {
   recordMessage(channel, contactId, { role, text, name, kind, tokens, source }) {
     return this.db.transaction(async () => {
       const key = `${channel}:${contactId}`;
-      await this.db.exec("SELECT pg_advisory_xact_lock(hashtextextended($1,1))", [key]);
       const now = Date.now();
       if (role === "nhan_vien" && String(text).trim().length >= 15) {
         // Nhân viên trả lời tay câu khách vừa hỏi (≤ 30 phút) → cặp hỏi–đáp chờ chủ duyệt cho bot học.
@@ -72,7 +71,7 @@ export class Inbox {
     const q = `%${query}%`;
     return (await this.db.all(`SELECT key, channel, contact_id, name, kind, unread_count, last_message, updated_at, human_takeover_until, assignee, tags, resolved,
           (SELECT role FROM messages WHERE messages.conversation_key = conversations.key AND role NOT IN ('loi', 'ghi_chu') ORDER BY id DESC LIMIT 1) AS last_role
-        FROM conversations WHERE channel != 'thu' AND ($1 = '' OR name ILIKE $2 OR last_message ILIKE $3 OR contact_id ILIKE $4)
+        FROM conversations WHERE channel != 'thu' AND ($1 = '' OR fold(name) LIKE fold($2) OR fold(last_message) LIKE fold($3) OR fold(contact_id) LIKE fold($4))
           AND ($5::text IS NULL OR assignee IS NULL OR assignee = $6) ORDER BY updated_at DESC LIMIT $7`, [query, q, q, q, staffId, staffId, limit]))
       .map((c) => ({ ...c, tags: parseTags(c.tags), humanActive: c.human_takeover_until > Date.now() }));
   }
@@ -100,7 +99,6 @@ export class Inbox {
   }
   saveMemory(person, extra) {
     return this.db.transaction(async () => {
-      await this.db.exec("SELECT pg_advisory_xact_lock(hashtextextended($1,2))", [person]);
       const merged = { ...await this.readMemory(person) };
       for (const [k, v] of Object.entries(extra || {})) {
         const s = String(v ?? "").trim().slice(0, 300);
@@ -117,7 +115,6 @@ export class Inbox {
     question = String(question || "").trim().slice(0, 600); answer = String(answer || "").trim().slice(0, 2000);
     if (question.length < 4) return;
     await this.db.transaction(async () => {
-      await this.db.exec("SELECT pg_advisory_xact_lock(hashtextextended($1,4))", [JSON.stringify([question,status])]);
       const existing = await this.db.get("SELECT id FROM learned_answers WHERE question = $1 AND status = $2", [question, status]);
       if (existing) await this.db.exec("UPDATE learned_answers SET answer = $1, created_at = $2, conversation_key = $3 WHERE id = $4", [answer, Date.now(), key ?? null, existing.id]);
       else await this.db.exec("INSERT INTO learned_answers (question, answer, status, conversation_key, created_at) VALUES ($1, $2, $3, $4, $5)", [question, answer, status, key ?? null, Date.now()]);
@@ -138,7 +135,7 @@ export class Inbox {
   // nhóm Zalo) + cuộc 1-1 chưa có ghi nhớ. Không tính cuộc nhóm, không tính khung Thử bot.
   async customers() {
     return (await this.db.all(`
-      SELECT n.person AS key, n.memory, greatest(n.updated_at, coalesce(c.updated_at, 0)) AS updated_at, c.name, c.tags, c.assignee, c.kind FROM customer_memory n LEFT JOIN conversations c ON c.key = n.person
+      SELECT n.person AS key, n.memory, max(n.updated_at, coalesce(c.updated_at, 0)) AS updated_at, c.name, c.tags, c.assignee, c.kind FROM customer_memory n LEFT JOIN conversations c ON c.key = n.person
         WHERE n.person NOT LIKE 'thu:%'
       UNION ALL
       SELECT c.key, '{}', c.updated_at, c.name, c.tags, c.assignee, c.kind FROM conversations c
@@ -153,7 +150,7 @@ export class Inbox {
   async setDone(key, resolved) { await this.db.exec("UPDATE conversations SET resolved = $1 WHERE key = $2", [resolved ? 1 : 0, key]); }
   async removeTag(id) {
     // Một câu UPDATE thay vì đọc rồi ghi từng cuộc; LIKE chỉ lọc sơ để khỏi parse mọi hàng.
-    await this.db.exec(`UPDATE conversations SET tags = (SELECT coalesce(jsonb_agg(t), '[]'::jsonb)::text FROM jsonb_array_elements(tags::jsonb) AS t WHERE t <> to_jsonb($1::text))
+    await this.db.exec(`UPDATE conversations SET tags = (SELECT coalesce(json_group_array(value), '[]') FROM json_each(tags) WHERE value <> $1)
       WHERE tags LIKE $2`, [id, `%"${id}"%`]);
   }
 

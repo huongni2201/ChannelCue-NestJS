@@ -3,7 +3,7 @@ import { test } from 'node:test';
 
 // Workflows of the long-video flow of "Tạo video", driven with fake setters and a fake HTTP call.
 const { generateLongSceneImage, generateLongSceneVideo, runLongImages, runLongVideos, runLongFull } =
-  await import('../frontend/src/studio/create/long-workflow.ts');
+  await import('../frontend/src/features/video-studio/create/long-workflow.ts');
 
 const img = (id: string) => ({ id, kind: 'image', name: `${id}.png`, fileName: `${id}.png`, url: `/${id}.png` });
 const scene = (id: string, over: Record<string, unknown> = {}) => ({ id, duration: 6, narration: `n-${id}`, visualPrompt: `v-${id}`, ...over });

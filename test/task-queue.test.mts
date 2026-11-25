@@ -97,7 +97,7 @@ test('recoverStale mặc định chỉ lấy việc quá hạn khóa', withTestD
   const t = await mk();
   await claimNext();
   assert.equal(await recoverStale(), 0);
-  await query("UPDATE cc_tasks SET locked_until = now() - interval '1 second'");
+  await query("UPDATE cc_tasks SET locked_until = now_plus(-1000)");
   assert.equal(await recoverStale(), 1);
   assert.equal((await getTask(t.id))?.status, 'queued');
 }));

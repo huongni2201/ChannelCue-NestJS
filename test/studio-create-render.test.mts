@@ -7,7 +7,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { createServer } from 'vite';
 
 // Golden-master test for the "Tạo video" page: renders it server-side for every step and flow and compares the HTML with
-// test/fixtures/studio-create-render.json. A refactor of frontend/src/studio/create-video.tsx must not change one byte.
+// test/fixtures/studio-create-render.json. A refactor of frontend/src/features/video-studio/create-video.tsx must not change one byte.
 // Intentional UI change? Run with UPDATE_SNAPSHOT=1 and review the diff of the fixture.
 const root = path.resolve(import.meta.dirname, '..');
 const fixture = path.join(root, 'test/fixtures/studio-create-render.json');
@@ -59,7 +59,7 @@ test('"Tạo video" renders every step exactly as the saved snapshot', async () 
     server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom', optimizeDeps: { noDiscovery: true, include: [] },
   });
   try {
-    const { CreateVideo } = await vite.ssrLoadModule('/src/studio/create-video.tsx');
+    const { CreateVideo } = await vite.ssrLoadModule('/src/features/video-studio/create-video.tsx');
     const noop = () => {};
     const html: Record<string, string> = {};
     for (const [name, { draft: d, props = {} }] of Object.entries(scenarios)) {
@@ -84,7 +84,7 @@ test('"Tạo video": các hành động chỉnh bản nháp chạy đúng qua ho
     server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom', optimizeDeps: { noDiscovery: true, include: [] },
   });
   try {
-    const { useCreateVideo } = await vite.ssrLoadModule('/src/studio/create/use-create-video.ts');
+    const { useCreateVideo } = await vite.ssrLoadModule('/src/features/video-studio/create/use-create-video.ts');
     const start = { ...baseDraft, ...filled, scenes: [scene(0), scene(1), scene(2)] };
     let latest: any = start;
     let controller: any;

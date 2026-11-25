@@ -1,10 +1,10 @@
 # ChannelCue · Kênh Chat — chatbot AI cho Zalo, Fanpage, Telegram
 
-## Chạy bản ChannelCue dùng PostgreSQL
+## Chạy bản ChannelCue
 
 Kênh Chat chạy cùng dashboard ChannelCue (`npm start` ở thư mục gốc); các bảng được tạo tự động bằng migration.
 
-Kênh Chat không còn chạy độc lập: nó chạy trong cùng tiến trình ChannelCue. Ở thư mục gốc tạo `.env` với `DATABASE_URL` (và `KENH_DATA` nếu muốn đổi thư mục dữ liệu), chạy `npm ci`, `npm run build` rồi `npm start` bằng Node.js 26.x. Trang quản trị tại `http://127.0.0.1:8788/chat-hub/`. Đối với cài đặt dùng dịch vụ hệ thống, sử dụng gói mã ChannelCue đã cập nhật và đặt `.env` trong thư mục làm việc của dịch vụ.
+Kênh Chat không còn chạy độc lập: nó chạy trong cùng tiến trình ChannelCue. Ở thư mục gốc tạo `.env` (đặt `KENH_DATA` nếu muốn đổi thư mục dữ liệu, `CHANNELCUE_DB` nếu muốn đổi file SQLite), chạy `npm ci`, `npm run build` rồi `npm start` bằng Node.js 26.x. Trang quản trị tại `http://127.0.0.1:8788/chat-hub/`. Đối với cài đặt dùng dịch vụ hệ thống, sử dụng gói mã ChannelCue đã cập nhật và đặt `.env` trong thư mục làm việc của dịch vụ.
 
 ## Địa chỉ webhook
 
@@ -140,7 +140,7 @@ Muốn một khách cụ thể không bị bot trả lời (người quen, đang
 
 ## Tắt máy, mở lại có phải làm gì không?
 
-Không. Chạy lại `npm start`, bot tự mở lại phiên Zalo cá nhân đã quét và token OA/Fanpage/Telegram đã lưu. Lịch sử chat và tài liệu nằm trong PostgreSQL.
+Không. Chạy lại `npm start`, bot tự mở lại phiên Zalo cá nhân đã quét và token OA/Fanpage/Telegram đã lưu. Lịch sử chat và tài liệu nằm trong SQLite.
 Hai trường hợp cần làm lại: (1) đang dùng đường hầm `trycloudflare.com` — địa chỉ đổi, phải dán webhook Zalo OA/Fanpage lại; (2) Zalo cá nhân bị đăng xuất (mở Zalo Web bằng số đó, hoặc Zalo tự đăng xuất) — quét QR lại.
 
 ## Chấm điểm bot tìm tài liệu (miễn phí)

@@ -14,9 +14,12 @@ const require = createRequire(import.meta.url);
 const remotionCliDir = () => path.dirname(require.resolve('@remotion/cli/package.json'));
 
 const APP_DIR = path.join(BACKEND_DIR, 'modules', 'video-studio');
-const OUTPUT_DIR = path.join(APP_DIR, 'output');
+// Bản đóng gói đặt VIDEO_STUDIO_DATA vào thư mục dữ liệu người dùng (thư mục cài đặt không ghi được).
+const DATA_ROOT = process.env.VIDEO_STUDIO_DATA ? path.resolve(process.env.VIDEO_STUDIO_DATA) : APP_DIR;
+const OUTPUT_DIR = path.join(DATA_ROOT, 'output');
 fs.mkdirSync(OUTPUT_DIR, { recursive: true });
-const PRODUCTS_DIR = path.join(APP_DIR, 'products');
+const PRODUCTS_DIR = path.join(DATA_ROOT, 'products');
+fs.mkdirSync(PRODUCTS_DIR, { recursive: true });
 const ALLOWED_ORIGINS = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
 
 export const state = { isRunning: false };

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { withTestDb, voiSchema } from './helpers/db.mts';
 
-const { openDatabase } = await import('../dist/backend/modules/chat-hub/postgres.mjs');
+const { openDatabase } = await import('../dist/backend/modules/chat-hub/database.mjs');
 const { openTickets } = await import('../dist/backend/modules/chat-hub/domain/tickets.mjs');
 const { openReminded } = await import('../dist/backend/modules/chat-hub/domain/reminded.mjs');
 

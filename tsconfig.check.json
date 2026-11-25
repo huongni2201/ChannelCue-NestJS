@@ -13,7 +13,7 @@
     "backend/infrastructure/runtime.ts",
     "backend/infrastructure/util.ts",
     "backend/infrastructure/spin.ts",
-    "backend/infrastructure/postgres.ts",
+    "backend/infrastructure/state-store.ts",
     "backend/infrastructure/db.ts",
     "backend/infrastructure/http.ts",
     "backend/infrastructure/migrate.ts",

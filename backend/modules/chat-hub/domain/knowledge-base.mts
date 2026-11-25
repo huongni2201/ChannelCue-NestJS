@@ -1,8 +1,8 @@
-// Kho tài liệu và tìm kiếm toàn văn tiếng Việt với PostgreSQL.
+// Kho tài liệu và tìm kiếm toàn văn tiếng Việt với SQLite FTS5.
 import fs from "node:fs";
 import path from "node:path";
 import { stripDiacritics } from "../lib/text.mjs";
-import { openDatabase, insertChunks } from "../postgres.mjs";
+import { openDatabase, insertChunks } from "../database.mjs";
 
 const PASSAGE_LENGTH = 700;
 const CHUNK_OVERLAP = 120;
@@ -64,8 +64,8 @@ export class KnowledgeBase {
   async search(question, extra = []) {
     const terms = [...new Set([...tokenize(question), ...extra.flatMap(tokenize)])].slice(0, 40);
     if (!terms.length) return [];
-    const rows = await this.db.all(`SELECT content, document_name FROM document_chunks, to_tsquery('simple',$1) AS q
-      WHERE search_vector @@ q ORDER BY ts_rank(search_vector,q) DESC, id LIMIT $2`, [terms.join(" | "), MAX_PASSAGES * 3]);
+    const rows = await this.db.all(`SELECT c.content, c.document_name FROM document_chunks_fts f JOIN document_chunks c ON c.id = f.rowid
+      WHERE document_chunks_fts MATCH $1 ORDER BY f.rank, c.id LIMIT $2`, [terms.map((t) => `"${t}"`).join(" OR "), MAX_PASSAGES * 3]);
     const matched = rows.filter((row) => {
       const rowTokens = new Set(tokenize(row.content));
       const matches = terms.filter((x) => rowTokens.has(x));

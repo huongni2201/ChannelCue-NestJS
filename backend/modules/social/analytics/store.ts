@@ -11,8 +11,6 @@ export type Summary = {
   territory: { key: string; value: number }[];
 };
 
-const DAY = (col: string) => `to_char(${col}, 'YYYY-MM-DD')`;
-
 /** Giữ dòng cuối cho mỗi khoá: một câu INSERT … ON CONFLICT không được đụng cùng một dòng hai lần. */
 function uniq<T>(rows: T[], key: (r: T) => string): T[] {
   return [...new Map(rows.map((r) => [key(r), r])).values()];
@@ -29,29 +27,27 @@ export async function saveBundle(platform: string, account: string, bundle: Pars
     if (daily.length) {
       await c.query(
         `INSERT INTO an_daily(platform, account, day, metric, value)
-         SELECT $1, $2, d, m, v FROM unnest($3::date[], $4::text[], $5::bigint[]) AS t(d, m, v)
-         ON CONFLICT (platform, account, day, metric) DO UPDATE SET value = EXCLUDED.value`,
-        [platform, account, daily.map((r) => r.day), daily.map((r) => r.metric), daily.map((r) => String(r.value))]);
+         SELECT $1, $2, value->>'day', value->>'metric', value->>'value' FROM json_each($3) WHERE true
+         ON CONFLICT (platform, account, day, metric) DO UPDATE SET value = excluded.value`,
+        [platform, account, daily.map((r) => ({ day: r.day, metric: r.metric, value: String(r.value) }))]);
     }
     if (posts.length) {
       await c.query(
         `INSERT INTO an_post_snapshot(platform, account, post_id, taken_on, title, url, posted_on, views, likes, comments, shares)
-         SELECT $1, $2, id, taken, title, url, posted, views, likes, comments, shares
-         FROM unnest($3::text[], $4::date[], $5::text[], $6::text[], $7::date[], $8::bigint[], $9::bigint[], $10::bigint[], $11::bigint[])
-           AS t(id, taken, title, url, posted, views, likes, comments, shares)
+         SELECT $1, $2, value->>'id', value->>'takenOn', value->>'title', value->>'url', value->>'postedOn',
+           value->>'views', value->>'likes', value->>'comments', value->>'shares' FROM json_each($3) WHERE true
          ON CONFLICT (platform, account, post_id, taken_on) DO UPDATE SET
-           title = EXCLUDED.title, url = EXCLUDED.url, posted_on = EXCLUDED.posted_on,
-           views = EXCLUDED.views, likes = EXCLUDED.likes, comments = EXCLUDED.comments, shares = EXCLUDED.shares`,
-        [platform, account, posts.map((r) => r.id), posts.map((r) => r.takenOn), posts.map((r) => r.title), posts.map((r) => r.url),
-          posts.map((r) => r.postedOn), posts.map((r) => String(r.views)), posts.map((r) => String(r.likes)),
-          posts.map((r) => String(r.comments)), posts.map((r) => String(r.shares))]);
+           title = excluded.title, url = excluded.url, posted_on = excluded.posted_on,
+           views = excluded.views, likes = excluded.likes, comments = excluded.comments, shares = excluded.shares`,
+        [platform, account, posts.map((r) => ({ id: r.id, takenOn: r.takenOn, title: r.title, url: r.url, postedOn: r.postedOn,
+          views: String(r.views), likes: String(r.likes), comments: String(r.comments), shares: String(r.shares) }))]);
     }
     if (breakdown.length) {
       await c.query(
         `INSERT INTO an_breakdown(platform, account, taken_on, kind, key, value)
-         SELECT $1, $2, taken, kind, key, value FROM unnest($3::date[], $4::text[], $5::text[], $6::numeric[]) AS t(taken, kind, key, value)
-         ON CONFLICT (platform, account, taken_on, kind, key) DO UPDATE SET value = EXCLUDED.value`,
-        [platform, account, breakdown.map((r) => r.takenOn), breakdown.map((r) => r.kind), breakdown.map((r) => r.key), breakdown.map((r) => String(r.value))]);
+         SELECT $1, $2, value->>'takenOn', value->>'kind', value->>'key', value->>'value' FROM json_each($3) WHERE true
+         ON CONFLICT (platform, account, taken_on, kind, key) DO UPDATE SET value = excluded.value`,
+        [platform, account, breakdown.map((r) => ({ takenOn: r.takenOn, kind: r.kind, key: r.key, value: String(r.value) }))]);
     }
     await c.query(`INSERT INTO an_import(platform, account, file_name, rows, ok) VALUES($1, $2, $3, $4, true)`, [platform, account, info.fileName, rows]);
   });
@@ -68,9 +64,9 @@ export async function getSummary(platform: string, account: string, days: number
   const span = Math.max(0, Math.trunc(Number(days) || 0));
 
   const dailyRows = (await query<{ d: string; metric: string; value: string }>(
-    `SELECT ${DAY("day")} AS d, metric, value FROM an_daily
+    `SELECT day AS d, metric, value FROM an_daily
      WHERE platform = $1 AND account = $2
-       AND ($3::int = 0 OR day > (SELECT max(day) FROM an_daily WHERE platform = $1 AND account = $2) - $3::int)
+       AND ($3 = 0 OR day > date((SELECT max(day) FROM an_daily WHERE platform = $1 AND account = $2), '-' || $3 || ' days'))
      ORDER BY day, metric`, [...who, span])).rows;
   const byDay = new Map<string, Record<string, string | number>>();
   for (const r of dailyRows) {
@@ -79,12 +75,10 @@ export async function getSummary(platform: string, account: string, days: number
   }
 
   const posts = (await query(
-    `SELECT * FROM (
-       SELECT DISTINCT ON (post_id) post_id, title, url, ${DAY("posted_on")} AS posted_on, views, likes, comments, shares
+    `SELECT post_id, title, url, posted_on, views, likes, comments, shares
        FROM an_post_snapshot
        WHERE platform = $1 AND account = $2
          AND taken_on = (SELECT max(taken_on) FROM an_post_snapshot WHERE platform = $1 AND account = $2)
-       ORDER BY post_id, taken_on DESC) latest
      ORDER BY views DESC, post_id`, who)).rows.map((r) => ({
     id: r.post_id, title: r.title, url: r.url, postedOn: r.posted_on,
     views: Number(r.views), likes: Number(r.likes), comments: Number(r.comments), shares: Number(r.shares),
@@ -97,14 +91,14 @@ export async function getSummary(platform: string, account: string, days: number
      ORDER BY key`, [...who, kind])).rows.map((r) => ({ key: r.key, value: Number(r.value) }));
   const activity = (await latestOf("active_hour")).map((r) => ({ day: r.key.slice(0, 10), hour: Number(r.key.slice(11)), value: r.value }));
 
-  const importQuery = (onlyOk: boolean) => query<{ ok: boolean; error: string | null; at: Date }>(
+  const importQuery = (onlyOk: boolean) => query<{ ok: number; error: string | null; at: string }>(
     `SELECT ok, error, imported_at AS at FROM an_import WHERE platform = $1 AND account = $2 ${onlyOk ? "AND ok" : ""} ORDER BY imported_at DESC, id DESC LIMIT 1`, who);
   const last = (await importQuery(false)).rows[0];
   const lastOk = last?.ok ? last : (await importQuery(true)).rows[0];
 
   return {
-    updatedAt: lastOk ? lastOk.at.toISOString() : null,
-    lastImport: last ? { at: last.at.toISOString(), ok: last.ok, ...(last.error ? { error: last.error } : {}) } : null,
+    updatedAt: lastOk ? new Date(lastOk.at).toISOString() : null,
+    lastImport: last ? { at: new Date(last.at).toISOString(), ok: Boolean(last.ok), ...(last.error ? { error: last.error } : {}) } : null,
     days: [...byDay.values()], posts, activity, gender: await latestOf("gender"), territory: await latestOf("territory"),
   };
 }

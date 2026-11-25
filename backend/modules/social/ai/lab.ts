@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { spawn } from "node:child_process";
-import { ROOT, getDb, saveDb, log } from "../../../infrastructure/store.js";
+import { DATA_DIR, getDb, saveDb, log } from "../../../infrastructure/store.js";
 import { id, nowIso } from "../../../infrastructure/util.js";
 import { MEDIA_DIR, saveMediaBuffer } from "../../../infrastructure/media.js";
 import * as javis from "./javis.js";
@@ -13,7 +13,7 @@ import { askWebChat, makeWebMedia, resolveTextPurpose } from "./webchat/run.js";
  * AI Research (tìm + đọc nguồn rồi viết bài), Hồ sơ doanh nghiệp, Video Lab
  * (phân tích video bằng rea-video chạy trên máy, rồi AI viết kịch bản làm lại / dựng lại).
  */
-export const LAB_DIR = path.join(ROOT, "data", "lab");
+export const LAB_DIR = path.join(DATA_DIR, "lab");
 const BIZ_KEYS = ["name", "industry", "products", "audience", "usp", "tone", "avoid"];
 const EXE = process.platform === "win32" ? ".exe" : "";
 
