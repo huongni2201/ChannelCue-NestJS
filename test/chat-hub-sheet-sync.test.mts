@@ -260,6 +260,34 @@ test('n8n: ba bản hàm hash (W2 và hai node của W1) giống hệt nhau, n�
   assert.notEqual(hash(row()), hash(row({ noiDung: 'khác' })));
 });
 
+// Chạy một node Code của W1 với $input/$ giả. refs: tên node → items (thiếu = node chưa chạy).
+async function runW1(name: string, input: any[], refs: Record<string, any[]>) {
+  const { readFileSync } = await import('node:fs');
+  const code = JSON.parse(readFileSync('backend/ops/n8n/sheet-to-backend.json', 'utf8')).nodes.find((n: any) => n.name === name).parameters.jsCode;
+  const $ = (n: string) => ({ isExecuted: n in refs, all: () => { if (!(n in refs)) throw new Error('unexecuted ' + n); return refs[n]; } });
+  return new Function('$input', '$', code)({ all: () => input }, $);
+}
+
+test('n8n W1: dòng không có file mới (Tính khoá R2 không chạy) vẫn gom và gửi được', async () => {
+  const split = [{ json: { platform: 'tiktok', fileId: '', row: { row_number: 2, ...row({ id: 'sheet-abcdefgh' }) } } }];
+  const out = await runW1('Gom theo dòng', split, { 'Tách file Drive': split });
+  assert.equal(out.length, 1);
+  assert.equal(out[0].json.body.row.mediaR2, base + 'a.mp4');
+});
+
+test('n8n W1: backend không trả lời → báo lỗi, không ghi hash (để quét lại gửi lại), giữ updatedAt cũ', async () => {
+  const r0 = { row_number: 2, ...row({ id: 'sheet-abcdefgh', updatedAt: 'cu' }) };
+  const sent = [{ json: { row_number: 2, body: { platform: 'tiktok', row: { ...r0, updatedAt: 'moi' } } } }];
+  const refs = { 'Gom theo dòng': sent, 'Tách file Drive': [{ json: { row: r0 } }] };
+  const [down] = await runW1('Tính hash', [{ json: { error: 'ECONNREFUSED' } }], refs);
+  assert.equal(down.json.syncHash, '');
+  assert.equal(down.json.updatedAt, 'cu');
+  assert.match(down.json.ketQua, /không gọi được backend/);
+  const [bad] = await runW1('Tính hash', [{ json: { loi: 'Thiếu kênh' } }], refs);   // backend từ chối: ghi hash để khỏi gửi lại mãi
+  assert.notEqual(bad.json.syncHash, '');
+  assert.equal(bad.json.ketQua, 'LỖI: Thiếu kênh');
+});
+
 test('erp: bài "Lịch đăng bài" không vào kho tri thức của bot (bản đã lỡ nạp thì gỡ)', async () => {
   const { Erp } = await import('../dist/backend/modules/chat-hub/domain/erp.mjs');
   const calls: string[] = [];
