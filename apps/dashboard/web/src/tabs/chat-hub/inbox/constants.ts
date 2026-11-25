@@ -1,20 +1,19 @@
-import type { Conversation, Message, Viewer } from "../types";
+import type { Conversation, Message } from "../types";
 
-export type FilterId = "all" | "unread" | "human" | "mine" | "unassigned" | "done";
+export type FilterId = "all" | "unread" | "human" | "unassigned" | "done";
 
 /** Each filter is a predicate over a conversation; the list applies the selected one. */
-export const FILTERS: { id: FilterId; label: string; matches: (c: Conversation, viewer: Viewer) => boolean; staffOnly?: boolean }[] = [
+export const FILTERS: { id: FilterId; label: string; matches: (c: Conversation) => boolean }[] = [
   { id: "all", label: "Tất cả", matches: () => true },
   { id: "unread", label: "Chưa đọc", matches: (c) => c.unread_count > 0 },
   { id: "human", label: "Đang trả lời tay", matches: (c) => !!c.humanActive },
-  { id: "mine", label: "Của tôi", matches: (c, viewer) => c.assignee === viewer.id, staffOnly: true },
   { id: "unassigned", label: "Chưa giao", matches: (c) => !c.assignee },
   { id: "done", label: "Đã xong", matches: () => true },
 ];
 
 /** The "done" filter shows resolved chats; every other filter hides them. */
-export const matchesFilter = (c: Conversation, filterId: FilterId, viewer: Viewer) =>
-  (filterId === "done" ? !!c.resolved : !c.resolved) && FILTERS.find((f) => f.id === filterId)!.matches(c, viewer);
+export const matchesFilter = (c: Conversation, filterId: FilterId) =>
+  (filterId === "done" ? !!c.resolved : !c.resolved) && FILTERS.find((f) => f.id === filterId)!.matches(c);
 
 export const ROLE_LABELS: Record<Message["role"], string> = { khach: "", bot: "🤖 Bot", nhan_vien: "👤", loi: "⚠ Chưa gửi tới khách", ghi_chu: "📝 Ghi chú nội bộ" };
 

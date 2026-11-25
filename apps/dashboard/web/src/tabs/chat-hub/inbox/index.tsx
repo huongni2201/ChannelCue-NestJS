@@ -8,8 +8,9 @@ import { ConversationView, type RunAction } from "./conversation-view";
 import { useConversation } from "./use-conversation";
 import { useConversationList } from "./use-conversation-list";
 
-export function InboxPage() {
-  const { viewer, tick, selectedConversation: selectedKey, selectConversation } = useApp();
+/** `className` overrides the default box (sized for the Dashboard's padded page area). */
+export function InboxPage({ className }: { className?: string } = {}) {
+  const { tick, selectedConversation: selectedKey, selectConversation } = useApp();
   const list = useConversationList();
   const [filter, setFilter] = useState<FilterId>("all");
   const [tagFilter, setTagFilter] = useState("");
@@ -27,8 +28,8 @@ export function InboxPage() {
   useEffect(() => { if (tick) (selectedRef.current ? load(selectedRef.current, true) : list.reload()); }, [tick, load, list.reload]);
 
   const visible = useMemo(
-    () => list.conversations.filter((c) => (!tagFilter || parseTagIds(c.tags).includes(tagFilter)) && matchesFilter(c, filter, viewer)),
-    [list.conversations, tagFilter, filter, viewer]);
+    () => list.conversations.filter((c) => (!tagFilter || parseTagIds(c.tags).includes(tagFilter)) && matchesFilter(c, filter)),
+    [list.conversations, tagFilter, filter]);
 
   const run: RunAction = async (action, message, keepScroll = false) => {
     try { await action(); if (selectedKey) await load(selectedKey, keepScroll); if (message) toast(message); } catch (e) { toast((e as Error).message); }
@@ -36,7 +37,7 @@ export function InboxPage() {
 
   const chat = conversation.conversation;
   return (
-    <section className="grid h-[calc(100vh-12rem)] min-h-[480px] overflow-hidden rounded-xl border md:grid-cols-[340px_1fr]">
+    <section className={cn("grid h-[calc(100vh-12rem)] min-h-[480px] overflow-hidden rounded-xl border md:grid-cols-[340px_1fr]", className)}>
       <ConversationList conversations={visible} totalCount={list.conversations.length} search={list.search} onSearch={list.setSearch}
         filter={filter} onFilter={setFilter} tagFilter={tagFilter} onTagFilter={setTagFilter}
         selectedKey={selectedKey} onSelect={selectConversation} hiddenOnMobile={!!chat} />

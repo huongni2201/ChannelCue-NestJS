@@ -1,7 +1,6 @@
 import { All, Controller, Inject, Post } from "@nestjs/common";
 import crypto from "node:crypto";
 import { foldText } from "../../lib/text.mjs";
-import { hashPassword } from "../../lib/password.mjs";
 import { DEPARTMENTS } from "../../domain/permissions.mjs";
 import type { AppServices } from "../../bootstrap.mjs";
 import { Access, RawHandler, SERVICES } from "../nest/support.mjs";
@@ -12,22 +11,21 @@ export class StaffController {
   constructor(@Inject(SERVICES) private readonly svc: AppServices) {}
 
   @Post("api/staff")
-  @Access("owner-only")
+  @Access("public")
   @RawHandler()
   async postApiStaff(ctx: RequestContext) {
-    const { config, patchConfig, inbox, sessions } = this.svc;
+    const { config, patchConfig, inbox } = this.svc;
 
     const m = JSON.parse((await ctx.readBody(4096)).toString() || "{}");
     const staffList = [...(config.get().staff || [])];
-    const newPassword = () => crypto.randomBytes(7).toString("base64url");
     if (m.action === "add") {
       const name = String(m.name || "").trim().slice(0, 40);
       if (!name) return ctx.json(400, { loi: "Nhập tên nhân viên." });
       if (staffList.length >= 30) return ctx.json(400, { loi: "Tối đa 30 nhân viên." });
-      const password = newPassword(), id = "nv" + crypto.randomBytes(4).toString("hex");
+      const id = "nv" + crypto.randomBytes(4).toString("hex");
       const department = DEPARTMENTS[m.department] ? m.department : "";
-      patchConfig({ staff: [...staffList, { id, name, department, passwordHash: hashPassword(password) }] });
-      return ctx.json(200, { id, name, department, password });
+      patchConfig({ staff: [...staffList, { id, name, department }] });
+      return ctx.json(200, { id, name, department });
     }
     const index = staffList.findIndex((x) => x.id === m.id);
     if (m.action === "auto-assign") { patchConfig({ autoAssign: !!m.enabled }); return ctx.json(200, {}); }
@@ -38,11 +36,6 @@ export class StaffController {
       staffList[index] = { ...staffList[index], department: m.department || "" }; patchConfig({ staff: staffList });
       return ctx.json(200, {});
     }
-    if (m.action === "reset-password") {
-      const password = newPassword(); staffList[index] = { ...staffList[index], passwordHash: hashPassword(password) }; patchConfig({ staff: staffList });
-      sessions.destroyByStaff(m.id);   // đăng xuất máy cũ
-      return ctx.json(200, { password });
-    }
     if (m.action === "remove") {
       staffList.splice(index, 1); patchConfig({ staff: staffList });
       await inbox.db.exec("UPDATE conversations SET assignee = NULL WHERE assignee = $1", [m.id]);   // cuộc của người đó về "Chưa giao"
@@ -52,10 +45,10 @@ export class StaffController {
   }
 
   @All("api/customers")
-  @Access("owner-only")
+  @Access("public")
   @RawHandler()
   async anyApiCustomers(ctx: RequestContext) {
-    const { config, patchConfig, inbox, sessions } = this.svc;
+    const { config, inbox } = this.svc;
 
     const { res, url } = ctx;
     const query = foldText(url.searchParams.get("search") || "").trim(), filter = String(url.searchParams.get("tag") || ""), hasPhone = url.searchParams.get("withPhone") === "1";

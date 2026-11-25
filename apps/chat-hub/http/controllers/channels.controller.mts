@@ -8,7 +8,7 @@ export class ChannelsController {
   constructor(@Inject(SERVICES) private readonly svc: AppServices) {}
 
   @Post("api/zalo/qr")
-  @Access("owner-only")
+  @Access("public")
   @RawHandler()
   async postApiZaloQr(ctx: RequestContext) {
     const { zaloAccounts, zaloPersonal } = this.svc;
@@ -18,7 +18,7 @@ export class ChannelsController {
   }
 
   @Post("api/zalo/disconnect")
-  @Access("owner-only")
+  @Access("public")
   @RawHandler()
   async postApiZaloDisconnect(ctx: RequestContext) {
     const { zaloAccounts, zaloPersonal } = this.svc;

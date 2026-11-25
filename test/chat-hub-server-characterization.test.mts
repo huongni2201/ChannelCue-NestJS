@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { createHmac, randomBytes, scryptSync } from 'node:crypto';
+import { createHmac } from 'node:crypto';
 import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { fork } from 'node:child_process';
 import os from 'node:os';
@@ -7,25 +7,18 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { withTestDb, voiSchema } from './helpers/db.mts';
 
-const OWNER_PASSWORD = 'test-pass';
-const STAFF_PASSWORD = 'staff-pass';
 const FB_SECRET = 'fb-secret';
-
-function hashStaffPassword(password: string) {
-  const salt = randomBytes(12).toString('hex');
-  return `${salt}:${scryptSync(password, salt, 32).toString('hex')}`;
-}
 
 /** Chạy dist/server.mjs trong tiến trình con với dữ liệu tạm và schema test, nghe cổng ngẫu nhiên. */
 async function startKenhServer(schema: string) {
   const dataDir = mkdtempSync(path.join(os.tmpdir(), 'kenh-char-'));
   writeFileSync(path.join(dataDir, 'cau-hinh.json'), JSON.stringify({
-    staff: [{ id: 'n1', name: 'A', department: 'ban-hang', passwordHash: hashStaffPassword(STAFF_PASSWORD) }],
+    staff: [{ id: 'n1', name: 'A', department: 'ban-hang' }],
     facebook: { appSecret: FB_SECRET, pages: [] },
     zaloOA: { oaSecretKey: 'oa-secret', appId: 'app1' },
   }));
   return voiSchema(schema, async () => {
-    const env = { ...process.env, REVID_GOP: '1', KHONG_DUONG_HAM: '1', KENH_DATA: dataDir, MAT_KHAU: OWNER_PASSWORD };
+    const env = { ...process.env, REVID_GOP: '1', KHONG_DUONG_HAM: '1', KENH_DATA: dataDir };
     for (const k of ['REVIDAPI_KEY', 'TU_VAN_HANH', 'KENH_BANG_DIR']) delete env[k];
     const child = fork(path.join(import.meta.dirname, 'helpers/chat-hub-server-child.mts'), { env, execArgv: [] });
     const port = await new Promise<number>((ok, fail) => {
@@ -46,45 +39,19 @@ async function startKenhServer(schema: string) {
 const post = (url: string, body: unknown, headers: Record<string, string> = {}) =>
   fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: typeof body === 'string' ? body : JSON.stringify(body) });
 
-async function login(base: string, password: string, headers: Record<string, string> = {}) {
-  const r = await post(base + '/api/login', { password }, headers);
-  return { status: r.status, cookie: (r.headers.get('set-cookie') || '').split(';')[0], body: await r.json().catch(() => ({})) };
-}
-
-test('Kênh Chat server giữ hành vi route, đăng nhập, quyền và webhook', withTestDb(async (schema) => {
+test('Kênh Chat server giữ hành vi route, không đăng nhập, chặn đường hầm và webhook', withTestDb(async (schema) => {
   const { base, close } = await startKenhServer(schema);
   try {
-    // Route /api cần đăng nhập
-    for (const [method, p] of [
-      ['GET', '/api/status'], ['GET', '/api/config'], ['POST', '/api/config'], ['GET', '/api/inbox'],
-      ['POST', '/api/inbox/send'], ['GET', '/api/erp/doi'], ['POST', '/api/erp/ghi'], ['POST', '/api/documents'],
-      ['GET', '/api/journal'], ['GET', '/api/stats'], ['POST', '/api/zalo/qr'],
-      ['POST', '/api/logout'], ['GET', '/api/khong-co'],
-    ] as const) {
-      const r = await fetch(base + p, { method });
-      assert.equal(r.status, 401, `${method} ${p}`);
-      assert.deepEqual(await r.json(), { loi: 'Chưa đăng nhập.' }, `${method} ${p}`);
-    }
-    assert.equal((await fetch(base + '/khong-co')).status, 404);
-
-    // Đăng nhập chủ
-    assert.deepEqual((await login(base, 'sai-mat-khau')).body, { loi: 'Sai mật khẩu.' });
-    const owner = await login(base, OWNER_PASSWORD);
-    assert.equal(owner.status, 200);
-    assert.match(owner.cookie, /^phien=/);
-    { const r = await fetch(base + '/api/status', { headers: { cookie: owner.cookie } }); assert.equal(r.status, 200, await r.clone().text()); }
-    const unknown = await fetch(base + '/api/khong-co', { headers: { cookie: owner.cookie } });
+    // Không còn đăng nhập: chạy trên máy này là dùng được mọi route
+    for (const p of ['/api/status', '/api/customers', '/api/inbox', '/api/erp/doi', '/api/journal', '/api/stats']) assert.equal((await fetch(base + p)).status, 200, p);
+    const unknown = await fetch(base + '/api/khong-co');
     assert.equal(unknown.status, 404);
     assert.deepEqual(await unknown.json(), { loi: 'Không có đường dẫn này.' });
+    assert.equal((await fetch(base + '/khong-co')).status, 404);
+    for (const p of ['/api/login', '/api/logout']) assert.equal((await post(base + p, {})).status, 404, p);
 
-    // Nhân viên chỉ dùng Hộp thư
-    const staff = await login(base, STAFF_PASSWORD);
-    assert.equal(staff.status, 200);
-    const forbidden = await fetch(base + '/api/config', { headers: { cookie: staff.cookie } });
-    assert.equal(forbidden.status, 403);
-    assert.deepEqual(await forbidden.json(), { loi: 'Tài khoản nhân viên chỉ dùng Hộp thư.' });
-    assert.equal((await fetch(base + '/api/inbox', { headers: { cookie: staff.cookie } })).status, 200);
-    assert.equal((await fetch(base + '/api/status', { headers: { cookie: staff.cookie } })).status, 200);
+    // Qua đường hầm (Internet) chỉ còn webhook và widget: API và trang quản trị không lộ
+    for (const p of ['/api/status', '/api/customers', '/api/inbox']) assert.equal((await fetch(base + p, { headers: { 'x-forwarded-for': '1.2.3.4' } })).status, 404, 'tunnel ' + p);
 
     // Webhook sai chữ ký
     assert.equal((await post(base + '/webhook/facebook', {})).status, 403);
@@ -118,22 +85,10 @@ test('Kênh Chat server giữ hành vi route, đăng nhập, quyền và webhook
   }
 }));
 
-test('sai mật khẩu 10 lần thì lần 11 trả 429', withTestDb(async (schema) => {
+test('các route GET chính đọc được, bí mật bị che trong cấu hình', withTestDb(async (schema) => {
   const { base, close } = await startKenhServer(schema);
   try {
-    for (let i = 0; i < 10; i++) assert.equal((await login(base, 'sai')).status, 401);
-    assert.equal((await login(base, 'sai')).status, 429);
-    assert.equal((await login(base, OWNER_PASSWORD)).status, 429);   // bị chặn theo IP, kể cả khi đúng
-  } finally {
-    await close();
-  }
-}));
-
-test('chủ đọc được các route GET chính và đăng xuất xoá phiên', withTestDb(async (schema) => {
-  const { base, close } = await startKenhServer(schema);
-  try {
-    const { cookie } = await login(base, OWNER_PASSWORD);
-    const get = (p: string) => fetch(base + p, { headers: { cookie } });
+    const get = (p: string) => fetch(base + p);
     for (const p of ['/api/inbox', '/api/customers', '/api/learning', '/api/journal', '/api/erp/toi', '/api/erp/dem', '/api/erp/doi']) {
       assert.equal((await get(p)).status, 200, p);
     }
@@ -146,10 +101,6 @@ test('chủ đọc được các route GET chính và đăng xuất xoá phiên'
     assert.equal(status.config.password, undefined);
     assert.equal(status.config.staff[0].name, 'A');
     assert.equal(status.config.staff[0].passwordHash, undefined);
-    // Đăng xuất
-    const out = await fetch(base + '/api/logout', { method: 'POST', headers: { cookie } });
-    assert.equal(out.status, 200);
-    assert.equal((await get('/api/status')).status, 401);
   } finally {
     await close();
   }

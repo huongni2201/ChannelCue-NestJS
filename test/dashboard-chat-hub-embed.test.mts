@@ -18,5 +18,5 @@ test('Chat Hub never injects REVIDAPI_KEY into served HTML', () => {
 
 test('embedded apps get no HTML rewrite shim; Chat Hub sets its own API prefix', () => {
   assert.doesNotMatch(read('src/embedded-apps.ts'), /__gop|shimJs/);
-  assert.match(read('apps/chat-hub/web/src/api/client.ts'), /baseURL: location\.pathname\.match\(/);
+  assert.match(read('apps/dashboard/web/src/staff/main.tsx'), /setApiBase\(location\.pathname\.match\(/);
 });

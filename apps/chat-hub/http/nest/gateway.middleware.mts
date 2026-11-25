@@ -7,7 +7,7 @@ import { OPEN_PATH, SERVICES } from "./support.mjs";
 const httpLog = createLogger("http");
 
 /**
- * Everything that runs before routing: CORS for the dashboard, then (except open routes) the Zalo verification file, the tunnel check and the session lookup.
+ * Everything that runs before routing: CORS for the dashboard, then (except open routes) the Zalo verification file and the tunnel check (Internet requests get nothing but the open routes).
  */
 @Injectable()
 export class GatewayMiddleware implements NestMiddleware {
@@ -24,7 +24,7 @@ export class GatewayMiddleware implements NestMiddleware {
       else if (req.method !== "GET" || durationMs > 1000) httpLog.info(`${req.method} ${path} → ${status} (${durationMs}ms)`);
       else httpLog.debug(`${req.method} ${path} → ${status} (${durationMs}ms)`);
     });
-    const { config, sessions, DASHBOARD_ORIGINS, zaloVerifyFile, zaloVerifyMeta } = this.svc;
+    const { DASHBOARD_ORIGINS, zaloVerifyFile, zaloVerifyMeta } = this.svc;
     const origin = req.headers.origin;
     if (origin && DASHBOARD_ORIGINS.has(origin) && path.startsWith("/api/")) {
       res.setHeader("Access-Control-Allow-Origin", origin);
@@ -41,7 +41,8 @@ export class GatewayMiddleware implements NestMiddleware {
       if (meta) { res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }); return res.end(`<!doctype html><html><head>${meta}</head><body></body></html>`); }
       res.writeHead(404); return res.end();
     }
-    req.session = sessions.resolve(req, (id) => (config.get().staff || []).find((x) => x.id === id));
+    // Không còn đăng nhập hay phân vai: ai tới được đây (không qua đường hầm) đều là chủ máy.
+    req.session = { vai: "chu" };
     next();
   }
 }

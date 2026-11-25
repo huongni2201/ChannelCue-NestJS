@@ -24,7 +24,6 @@ import { ZaloOA } from "./channels/zalo-oa.mjs";
 import { FacebookPage } from "./channels/facebook-page.mjs";
 import { Telegram } from "./channels/telegram.mjs";
 import { WebChat } from "./channels/web-chat.mjs";
-import { SessionStore, LoginThrottle } from "./http/auth.mjs";
 import { createTunnelState, startQuickTunnel } from "./tunnel/cloudflared.mjs";
 
 // Dựng và nối mọi service của Kênh Chat; thứ tự khởi tạo giữ y như bản server.mts cũ.
@@ -127,9 +126,6 @@ export async function bootstrap() {
   channels.startAll();
 
 
-  // Phiên đăng nhập + chặn dò mật khẩu (module http/auth).
-  const sessions = new SessionStore(path.join(DATA, ".phien.json"));
-  const throttle = new LoginThrottle();
   const DIST_DIR = import.meta.dirname;
 
   // Địa chỉ nhân viên mở được trang Hộp thư: mạng nội bộ (khi bot nghe 0.0.0.0).
@@ -174,7 +170,7 @@ export async function bootstrap() {
   if (!process.env.REVID_GOP) for (const s of ["SIGINT", "SIGTERM"]) process.on(s, () => process.exit(0));
   startQuickTunnel({ state: tunnel, config, dataDir: DATA, appDir: APP_DIR, port: PORT });
 
-  return { APP_DIR, DATA, PORT, config, getConfig, patchConfig, HOST, journal, logEvent, reportError, db, knowledgeBase, inbox, replyEngine, erp, aiStaff, DASHBOARD_ORIGINS, LICENSE_STATE, checkLicense, ZALO_ACCOUNT_IDS, channels, channelDeps, zaloAccounts, zaloPersonal, zaloOA, recentSends, facebookPage, telegram, webChat, browserPool, postChannels, WEB_RATE, staffUrls, listPostChannels, zaloVerifyMeta, zaloVerifyFile, readUiFile, sessions, throttle, DIST_DIR, CONFIG_FILE, tunnel };
+  return { APP_DIR, DATA, PORT, config, getConfig, patchConfig, HOST, journal, logEvent, reportError, db, knowledgeBase, inbox, replyEngine, erp, aiStaff, DASHBOARD_ORIGINS, LICENSE_STATE, checkLicense, ZALO_ACCOUNT_IDS, channels, channelDeps, zaloAccounts, zaloPersonal, zaloOA, recentSends, facebookPage, telegram, webChat, browserPool, postChannels, WEB_RATE, staffUrls, listPostChannels, zaloVerifyMeta, zaloVerifyFile, readUiFile, DIST_DIR, CONFIG_FILE, tunnel };
 }
 
 export type AppServices = Awaited<ReturnType<typeof bootstrap>>;

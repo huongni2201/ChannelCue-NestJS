@@ -20,7 +20,7 @@ interface Props {
 }
 
 export function ConversationList({ conversations, totalCount, search, onSearch, filter, onFilter, tagFilter, onTagFilter, selectedKey, onSelect, hiddenOnMobile }: Props) {
-  const { viewer, staff, tags, bell } = useApp();
+  const { staff, tags, bell } = useApp();
   const pill = (active: boolean) => cn("rounded-full border px-2.5 py-0.5 text-[13px]", active && "border-primary bg-primary-soft font-semibold text-primary");
 
   return (
@@ -29,7 +29,7 @@ export function ConversationList({ conversations, totalCount, search, onSearch, 
         <h1 className="text-[21px] font-bold tracking-tight">Hộp thư</h1>
         <Input value={search} onChange={(e) => onSearch(e.target.value)} placeholder="Tìm tên khách hoặc nội dung…" aria-label="Tìm cuộc chat" />
         <div className="mt-2.5 flex flex-wrap items-center gap-1.5" role="group" aria-label="Lọc">
-          {FILTERS.filter((f) => !f.staffOnly || viewer.vai === "nv").map((f) =>
+          {FILTERS.map((f) =>
             <button key={f.id} aria-pressed={filter === f.id} onClick={() => onFilter(f.id)} className={pill(filter === f.id)}>{f.label}</button>)}
           <Select value={tagFilter} onChange={(e) => onTagFilter(e.target.value)} aria-label="Lọc theo thẻ" className="w-auto rounded-full px-1.5 py-0.5 text-[13px]">
             <option value="">Mọi thẻ</option>{tags.map((tag) => <option key={tag.id} value={tag.id}>{tag.name}</option>)}
@@ -47,7 +47,7 @@ export function ConversationList({ conversations, totalCount, search, onSearch, 
                 <div className="truncate text-sm font-semibold">{conversationName(c)}</div>
                 <TagChips ids={parseTagIds(c.tags)} tags={tags} className="mt-0.5" />
                 <div className={cn("truncate text-[13px]", c.unread_count ? "font-semibold" : "text-muted-foreground")}>{c.humanActive ? "✋ " : ""}{c.last_message}</div>
-                {c.assignee && viewer.vai === "chu" && <div className="text-[11px] text-muted-foreground">👤 {staffName(staff, c.assignee)}</div>}
+                {c.assignee && <div className="text-[11px] text-muted-foreground">👤 {staffName(staff, c.assignee)}</div>}
               </div>
               <div className="text-right text-[11px] tabular-nums text-muted-foreground">
                 <WaitingLabel conversation={c} />{formatShortTime(c.updated_at)}

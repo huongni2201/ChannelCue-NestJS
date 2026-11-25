@@ -1,14 +1,12 @@
 import { type DynamicModule, type MiddlewareConsumer, Module, type NestModule, RequestMethod } from "@nestjs/common";
-import { APP_FILTER, APP_GUARD } from "@nestjs/core";
+import { APP_FILTER } from "@nestjs/core";
 import type { AppServices } from "../../bootstrap.mjs";
-import { AccessGuard } from "./access.guard.mjs";
 import { ErrorsFilter } from "./errors.filter.mjs";
 import { GatewayMiddleware } from "./gateway.middleware.mjs";
 import { SERVICES } from "./support.mjs";
 import { WebhooksController } from "../controllers/webhooks.controller.mjs";
 import { WebWidgetController } from "../controllers/web-widget.controller.mjs";
 import { StaticController } from "../controllers/static.controller.mjs";
-import { AuthController } from "../controllers/auth.controller.mjs";
 import { StatusController } from "../controllers/status.controller.mjs";
 import { ErpController } from "../controllers/erp.controller.mjs";
 import { PostChannelsController } from "../controllers/post-channels.controller.mjs";
@@ -26,12 +24,11 @@ export class AppModule implements NestModule {
     return {
       module: AppModule,
       // The fallback controller must stay last: it answers whatever the others did not.
-      controllers: [WebhooksController, WebWidgetController, StaticController, AuthController, StatusController, ErpController,
+      controllers: [WebhooksController, WebWidgetController, StaticController, StatusController, ErpController,
         PostChannelsController, SheetSyncController, SettingsController, ChannelsController, DocumentsController, InboxController,
         StaffController, FallbackController],
       providers: [
         { provide: SERVICES, useValue: svc },
-        { provide: APP_GUARD, useClass: AccessGuard },
         { provide: APP_FILTER, useClass: ErrorsFilter },
       ],
     };

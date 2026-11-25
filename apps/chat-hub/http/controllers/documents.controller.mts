@@ -10,7 +10,7 @@ export class DocumentsController {
   constructor(@Inject(SERVICES) private readonly svc: AppServices) {}
 
   @Post("api/documents/pdf")
-  @Access("owner-only")
+  @Access("public")
   @RawHandler()
   async postApiDocumentsPdf(ctx: RequestContext) {
     const { config, knowledgeBase, inbox, replyEngine } = this.svc;
@@ -29,7 +29,7 @@ export class DocumentsController {
   }
 
   @Post("api/documents/office")
-  @Access("owner-only")
+  @Access("public")
   @RawHandler()
   async postApiDocumentsOffice(ctx: RequestContext) {
     const { config, knowledgeBase, inbox, replyEngine } = this.svc;
@@ -48,7 +48,7 @@ export class DocumentsController {
   }
 
   @Post("api/documents")
-  @Access("owner-only")
+  @Access("public")
   @RawHandler()
   async postApiDocuments(ctx: RequestContext) {
     const { config, knowledgeBase, inbox, replyEngine } = this.svc;
@@ -67,7 +67,7 @@ export class DocumentsController {
   }
 
   @Post("api/documents/delete")
-  @Access("owner-only")
+  @Access("public")
   @RawHandler()
   async postApiDocumentsDelete(ctx: RequestContext) {
     const { config, knowledgeBase, inbox, replyEngine } = this.svc;
@@ -75,7 +75,7 @@ export class DocumentsController {
   }
 
   @Post("api/bot-test")
-  @Access("owner-only")
+  @Access("public")
   @RawHandler()
   async postApiBotTest(ctx: RequestContext) {
     const { config, knowledgeBase, inbox, replyEngine } = this.svc;

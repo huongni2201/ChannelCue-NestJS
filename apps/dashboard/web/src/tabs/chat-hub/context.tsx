@@ -1,5 +1,5 @@
-// Chat Hub pages rendered natively in the Dashboard. The backend stays the chat-hub app, reached through
-// the /chat-hub proxy in src/embedded-apps.ts; it shares the session cookie ("phien") with its own admin page.
+// Chat Hub pages, shared by the Dashboard tabs and the staff page (admin.html). The backend stays the chat-hub app,
+// reached through the /chat-hub proxy in src/embedded-apps.ts; both entries use the same session cookie ("phien").
 import axios from "axios";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { Badge } from "@/components/ui/badge";
@@ -7,9 +7,11 @@ import { toast } from "@/components/ui/toast";
 import { createStore } from "@/lib/store";
 import { beep } from "./beep";
 import { configToDraft, draftToConfigPayload, type Draft, type DraftFlagKey, type DraftTextKey } from "./draft";
-import type { AppStatus, CannedReply, Conversation, ConversationDetail, CustomerList, CustomerTag, LearningQueues, Staff, StaffCredential, StaffStats, Viewer } from "./types";
+import type { AppStatus, CannedReply, Conversation, ConversationDetail, CustomerList, CustomerTag, LearningQueues, Staff, StaffStats } from "./types";
 
 const http = axios.create({ baseURL: "/chat-hub", validateStatus: () => true });
+/** The staff page may be served by chat-hub on its own port (no /chat-hub prefix); call before rendering. */
+export const setApiBase = (base: string) => { http.defaults.baseURL = base; };
 
 export class ApiError extends Error {
   constructor(message: string, readonly status: number) { super(message); }
@@ -17,7 +19,6 @@ export class ApiError extends Error {
 
 async function request<T>(url: string, body?: unknown): Promise<T> {
   const res = await http.request({ url, method: body === undefined ? "GET" : "POST", data: body });
-  if (res.status === 401) throw new ApiError("Chưa đăng nhập Kênh Chat.", 401);
   if (res.status >= 400) throw new ApiError(res.data?.loi || "Lỗi " + res.status, res.status);
   return res.data as T;
 }
@@ -56,14 +57,13 @@ export const api = {
   staff: {
     setAutoAssign: (on: boolean) => request("/api/staff", { action: "auto-assign", enabled: on }),
     setBotSilentWhenAssigned: (on: boolean) => request("/api/staff", { action: "bot-silent", enabled: on }),
-    add: (name: string) => request<StaffCredential>("/api/staff", { action: "add", name }),
-    resetPassword: (id: string) => request<StaffCredential>("/api/staff", { action: "reset-password", id }),
+    add: (name: string) => request("/api/staff", { action: "add", name }),
     remove: (id: string) => request("/api/staff", { action: "remove", id }),
   },
   tagsAndTemplates: { save: (payload: unknown) => request("/api/tags-templates", payload) },
   customers: {
     list: (filter: CustomerFilter) => request<CustomerList>("/api/customers?" + customerQuery(filter)),
-    csvUrl: (filter: CustomerFilter) => "/chat-hub/api/customers?csv=1&" + customerQuery(filter),
+    csvUrl: (filter: CustomerFilter) => (http.defaults.baseURL ?? "") + "/api/customers?csv=1&" + customerQuery(filter),
   },
 };
 
@@ -92,10 +92,10 @@ interface ChatHubValue {
   textField: (key: DraftTextKey) => { value: string; onChange: (event: { target: { value: string } }) => void };
   flagField: (key: DraftFlagKey) => { checked: boolean; onChange: (event: { target: { checked: boolean } }) => void };
   saveConfig: () => Promise<void>;
+  setBotEnabled: (enabled: boolean) => Promise<void>;
   staff: Staff[];
   tags: CustomerTag[];
   templates: CannedReply[];
-  viewer: Viewer;
   /** Increments on every background refresh (only when the provider polls) so the inbox can reload itself. */
   tick: number;
   selectedConversation: string | null;
@@ -115,7 +115,11 @@ const Ctx = createContext<ChatHubValue | null>(null);
 export const useApp = () => useContext(Ctx)!;
 
 /** Loads /api/status once and keeps the settings draft; shows a login hint when the chat-hub session is missing. */
-export function ChatHubProvider({ children, poll = false }: { children: ReactNode; poll?: boolean }) {
+export function ChatHubProvider({ children, poll = false, onOpenInbox = () => { location.hash = "chat-hub"; } }: {
+  children: ReactNode; poll?: boolean;
+  /** Where "open conversation" goes (default: the Dashboard's inbox tab). */
+  onOpenInbox?: () => void;
+}) {
   const [status, setStatus] = useState<AppStatus | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
@@ -132,7 +136,7 @@ export function ChatHubProvider({ children, poll = false }: { children: ReactNod
     const unread = next.unreadTotal || 0;
     if (previousUnread.current !== null && unread > previousUnread.current && bellRef.current) beep();
     previousUnread.current = unread;
-    if (resetForm && next.viewer?.vai !== "nv") setDraft(configToDraft(next.config));
+    if (resetForm) setDraft(configToDraft(next.config));
     return next;
   }, []);
   useEffect(() => { reloadStatus(true).catch((e) => setError(e)); }, [reloadStatus]);
@@ -152,36 +156,33 @@ export function ChatHubProvider({ children, poll = false }: { children: ReactNod
   const setField = useCallback(<K extends keyof Draft>(key: K, value: Draft[K]) => setDraft((d) => d && { ...d, [key]: value }), []);
 
   if (error) return (
-    <div className="p-6 text-sm">
-      {error.status === 401
-        ? <>Cần đăng nhập Kênh Chat. <a className="text-primary underline" href="/chat-hub/admin" target="_blank" rel="noreferrer">Mở trang đăng nhập</a>, rồi tải lại tab này.</>
-        : error.message}
-    </div>
+    <div className="p-6 text-sm">{error.message}</div>
   );
   if (!status) return <div className="p-6 text-sm text-muted-foreground">Đang tải…</div>;
+
+  const persistConfig = async (next: Draft, message: (warning?: string) => string) => {
+    try {
+      const r = await api.config.save(draftToConfigPayload(next, status.config));
+      await reloadStatus(true);
+      toast(message(r.canhBao));
+    } catch (e) { toast((e as Error).message); }
+  };
 
   const value: ChatHubValue = {
     status, reloadStatus, draft, setField,
     staff: status.staff || status.config?.staff || [],
     tags: status.tags || status.config?.tags || [],
     templates: status.templates || status.config?.templates || [],
-    viewer: status.viewer || { vai: "chu" },
     tick, selectedConversation, selectConversation: selected.set,
-    openConversation: (key) => { selected.set(key); location.hash = "chat-hub"; },
+    openConversation: (key) => { selected.set(key); onOpenInbox(); },
     bell: {
       enabled: bellEnabled,
       toggle: () => { const next = !bellEnabled; setBellEnabled(next); try { localStorage.setItem(BELL_KEY, next ? "1" : "0"); } catch { /* storage blocked */ } if (next) beep(); },
     },
     textField: (key) => ({ value: draft?.[key] ?? "", onChange: (e) => setField(key, e.target.value) }),
     flagField: (key) => ({ checked: !!draft?.[key], onChange: (e) => setField(key, e.target.checked) }),
-    saveConfig: async () => {
-      if (!draft) return;
-      try {
-        const r = await api.config.save(draftToConfigPayload(draft, status.config));
-        await reloadStatus(true);
-        toast(r.canhBao ? "Đã lưu — " + r.canhBao : "Đã lưu");
-      } catch (e) { toast((e as Error).message); }
-    },
+    saveConfig: async () => { if (draft) await persistConfig(draft, (warning) => (warning ? "Đã lưu — " + warning : "Đã lưu")); },
+    setBotEnabled: async (enabled) => { if (draft) await persistConfig({ ...draft, enabled }, () => (enabled ? "Bot đã bật" : "Bot đã tắt — tin vẫn về hộp thư")); },
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

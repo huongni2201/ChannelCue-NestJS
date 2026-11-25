@@ -4,8 +4,6 @@
 export interface CustomerTag { id: string; name: string; color: string; keywords?: string /* auto-tag keywords */ }
 export interface CannedReply { shortcut: string; text: string }
 export interface Staff { id: string; name: string }
-/** Who is logged in. `vai` is the session shape shared with the company dashboard: "chu" = shop owner, "nv" = staff member. */
-export interface Viewer { vai: "chu" | "nv"; ten?: string; id?: string }
 export interface FacebookPage { id: string; name: string; token: string }
 
 export interface BotConfig {
@@ -24,7 +22,7 @@ export interface BotConfig {
 }
 
 export interface AppStatus {
-  staff?: Staff[]; tags?: CustomerTag[]; templates?: CannedReply[]; viewer?: Viewer; unreadTotal: number;
+  staff?: Staff[]; tags?: CustomerTag[]; templates?: CannedReply[]; unreadTotal: number;
   config: BotConfig & { staff?: Staff[]; tags?: CustomerTag[]; templates?: CannedReply[] };
   webhook: { origin?: string; error?: string; zaloOA: string; facebook: string; woocommerce: string };
   oaError?: string; apiError?: string;
@@ -50,4 +48,3 @@ export interface StaffStats {
   byStaff: Record<string, { conversations: number; resolved: number }>;
   tagCounts: Record<string, number>; unanswered: number;
 }
-export interface StaffCredential { name: string; password: string }

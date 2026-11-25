@@ -38,3 +38,10 @@ Khác:
 Mỗi bước: build dashboard (`npm --prefix apps/dashboard/web run build`), chạy `test/dashboard-routes.test.mts`, thử tab trong trình duyệt.
 
 Video-studio: chưa làm (còn UI cũ `web/studio.js` song song `ui/src`).
+
+## Bước 6 — một project, không đăng nhập, không phân vai ✅
+
+- `apps/chat-hub/web` đã xoá. `apps/dashboard/web` là project web duy nhất, build ra hai tệp từ cùng mã nguồn: `index.html` (dashboard) và `apps/chat-hub/admin.html` (`--mode staff`, vào `src/staff/`). `/chat-hub/admin` vẫn mở được cho ai muốn trang Kênh Chat riêng.
+- Bỏ đăng nhập, mật khẩu, vai chủ/nhân viên: backend chat-hub không còn `auth.controller`, `SessionStore`, `LoginThrottle`, `AccessGuard`, `lib/password`; mọi request không qua đường hầm là chủ máy (`GatewayMiddleware`). Trang Nhân viên chỉ còn là danh sách người phụ trách để giao cuộc chat.
+- **An toàn**: vẫn chặn Internet. Qua đường hầm Cloudflare chỉ webhook và widget (`OPEN_PATH`) được trả lời, mọi `/api/*` và trang quản trị trả 404 (có test). Nếu chat-hub chạy riêng với `HOST=0.0.0.0` thì ai trong mạng LAN cũng vào được, không còn mật khẩu chặn.
+- Chưa dọn: `domain/permissions.mts` (phân quyền theo bộ phận cho bảng quản lý `/board`) và `passwordHash` cũ còn trong `cau-hinh.json` (không dùng nữa).

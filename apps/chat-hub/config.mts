@@ -35,7 +35,6 @@ export const DEFAULT_CONFIG = {
   facebook: { verifyToken: crypto.randomBytes(12).toString("hex"), pages: [] },
   telegram: { token: "", replyInGroups: false, mentionName: "" },
   web: { name: "Tư vấn", color: "#2f9e44", greeting: "Dạ em chào anh/chị, em có thể giúp gì ạ?" },
-  password: "",
 };
 
 function maskSecret(s) { return s ? "••••" + String(s).slice(-4) : ""; }
@@ -60,8 +59,7 @@ export class ConfigStore {
     const stored = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : {};
     const CH: Record<string, any> = { ...DEFAULT_CONFIG, ...stored };
     if (env.REVIDAPI_KEY && !CH.apiKey) CH.apiKey = env.REVIDAPI_KEY;
-    if (env.MAT_KHAU) CH.password = env.MAT_KHAU;
-    if (!CH.password) CH.password = crypto.randomBytes(9).toString("base64url");
+    delete CH.password;   // bản cũ có mật khẩu đăng nhập; giờ không dùng nữa
     if (!CH.woocommerce?.secret) CH.woocommerce = { secret: crypto.randomBytes(18).toString("base64url") };
     if (!CH.sheetSecret) CH.sheetSecret = crypto.randomBytes(18).toString("base64url");
     if (!CH.ownerCode) CH.ownerCode = "CHU-" + crypto.randomBytes(4).toString("hex").toUpperCase().slice(0, 6);

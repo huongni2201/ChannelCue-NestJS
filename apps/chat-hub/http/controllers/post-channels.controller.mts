@@ -11,7 +11,7 @@ export class PostChannelsController {
   constructor(@Inject(SERVICES) private readonly svc: AppServices) {}
 
   @Post("api/post-channels")
-  @Access("owner-only")
+  @Access("public")
   @RawHandler()
   async postApiKenhDang(ctx: RequestContext) {
     const { config, patchConfig, browserPool, postChannels } = this.svc;

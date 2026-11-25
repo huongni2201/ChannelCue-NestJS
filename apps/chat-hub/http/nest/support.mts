@@ -5,10 +5,10 @@ import { RequestContext } from "../context.mjs";
 export const SERVICES = Symbol("SERVICES");
 
 /**
- * open: webhooks and the web widget, answered before any tunnel/session check.
- * public: after the tunnel check, session optional.  any-session: owner or staff.  owner-only: owner.
+ * open: webhooks and the web widget, answered before the tunnel check (reachable from the Internet).
+ * public: every other route; the tunnel check already kept Internet requests out, so there is no login.
  */
-export type AccessLevel = "open" | "public" | "any-session" | "owner-only";
+export type AccessLevel = "open" | "public";
 export const ACCESS_KEY = "kenh:access";
 export const Access = (level: AccessLevel) => SetMetadata(ACCESS_KEY, level);
 

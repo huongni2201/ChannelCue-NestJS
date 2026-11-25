@@ -10,7 +10,7 @@ export class SettingsController {
   constructor(@Inject(SERVICES) private readonly svc: AppServices) {}
 
   @Post("api/config")
-  @Access("owner-only")
+  @Access("public")
   @RawHandler()
   async postApiConfig(ctx: RequestContext) {
     const { config, patchConfig, inbox, zaloOA, facebookPage } = this.svc;
@@ -56,7 +56,7 @@ export class SettingsController {
   }
 
   @Post("api/tags-templates")
-  @Access("owner-only")
+  @Access("public")
   @RawHandler()
   async postApiTagsTemplates(ctx: RequestContext) {
     const { config, patchConfig, inbox, zaloOA, facebookPage } = this.svc;

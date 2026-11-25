@@ -9,18 +9,13 @@ export class StatusController {
   constructor(@Inject(SERVICES) private readonly svc: AppServices) {}
 
   @All("api/status")
-  @Access("any-session")
+  @Access("public")
   @RawHandler()
   async anyApiStatus(ctx: RequestContext) {
     const { PORT, config, journal, knowledgeBase, inbox, replyEngine, ZALO_ACCOUNT_IDS, zaloAccounts, zaloPersonal, zaloOA, facebookPage, telegram, staffUrls, listPostChannels, tunnel, domainSetup } = this.svc;
 
-    const session = ctx.session!;
-    const staffId = session.vai === "nv" ? session.id : null;
     const cfg = config.get();
     const channels = { zalo: zaloPersonal.status, zalo2: zaloAccounts.zalo2.status, zalo3: zaloAccounts.zalo3.status, zaloOA: zaloOA.status, facebook: facebookPage.status, telegram: telegram.status };
-    if (staffId) {
-      return ctx.json(200, { viewer: session, unreadTotal: await inbox.totalUnread(staffId), staff: (cfg.staff || []).map(({ id, name }) => ({ id, name })), tags: cfg.tags, templates: cfg.templates, channels });
-    }
     return ctx.json(200, {
       config: publicConfig(cfg),
       channels,
@@ -29,12 +24,12 @@ export class StatusController {
       qr: zaloPersonal.qr, qrByAccount: Object.fromEntries(ZALO_ACCOUNT_IDS.map((k) => [k, zaloAccounts[k].qr])), documents: await knowledgeBase.list(), unreadTotal: await inbox.totalUnread(),
       webhook: { origin: tunnel.origin, error: tunnel.error || "", facebook: "/webhook/facebook", zaloOA: "/webhook/zalo-oa", woocommerce: "/webhook/woocommerce" },
      
-      viewer: session, staffUrls: staffUrls(),
+      staffUrls: staffUrls(),
     });
   }
 
   @All("api/journal")
-  @Access("owner-only")
+  @Access("public")
   @RawHandler()
   async anyApiJournal(ctx: RequestContext) {
     const { PORT, config, journal, knowledgeBase, inbox, replyEngine, ZALO_ACCOUNT_IDS, zaloAccounts, zaloPersonal, zaloOA, facebookPage, telegram, staffUrls, listPostChannels, tunnel, domainSetup } = this.svc;
@@ -43,7 +38,7 @@ export class StatusController {
   }
 
   @All("api/stats")
-  @Access("owner-only")
+  @Access("public")
   @RawHandler()
   async anyApiStats(ctx: RequestContext) {
     const { PORT, config, journal, knowledgeBase, inbox, replyEngine, ZALO_ACCOUNT_IDS, zaloAccounts, zaloPersonal, zaloOA, facebookPage, telegram, staffUrls, listPostChannels, tunnel, domainSetup } = this.svc;

@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "./context";
 import { useApp } from "./context";
-import type { StaffCredential, StaffStats } from "./types";
+import type { StaffStats } from "./types";
 import { formatDuration, staffName } from "./format";
-import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Checkbox, Input, Select } from "@/components/ui/input";
@@ -15,7 +14,6 @@ import { TagChip } from "./tag-chip";
 export function StaffPage() {
   const { status, staff, tags, reloadStatus } = useApp();
   const [newName, setNewName] = useState("");
-  const [credential, setCredential] = useState<StaffCredential | null>(null);
   const [days, setDays] = useState("7");
   const [stats, setStats] = useState<StaffStats | null>(null);
 
@@ -29,7 +27,7 @@ export function StaffPage() {
   const addresses = status.staffUrls || [];
 
   return (
-    <PageShell title="Nhân viên" description="Mỗi nhân viên có mật khẩu riêng, chỉ thấy Hộp thư: cuộc được giao cho mình và cuộc chưa giao ai. Không xem được khoá API, tài liệu hay cài đặt bot.">
+    <PageShell title="Nhân viên" description="Danh sách người phụ trách để giao cuộc chat. Không có đăng nhập hay phân quyền: ai mở được trang này đều dùng được mọi thứ.">
       <Card className="mt-4">
         <Checkbox checked={!!config.autoAssign} onChange={(e) => run(() => api.staff.setAutoAssign(e.target.checked), () => toast(e.target.checked ? "Đã bật tự chia" : "Đã tắt tự chia"))}>Tự chia khách mới cho nhân viên đang ít việc nhất (24 giờ qua)</Checkbox>
         <p className="mt-1.5 text-[13px] text-muted-foreground">Tắt thì khách mới nằm ở "Chưa giao" — ai trả lời trước thì nhận cuộc đó.</p>
@@ -37,16 +35,14 @@ export function StaffPage() {
       <Card className="mt-3">
         <div className="flex flex-wrap items-center gap-2">
           <Input className="w-auto flex-1" placeholder="Tên nhân viên, vd. Lan" aria-label="Tên nhân viên" maxLength={40} value={newName} onChange={(e) => setNewName(e.target.value)} />
-          <Button variant="default" onClick={() => run(() => api.staff.add(newName), (created) => { setNewName(""); setCredential(created); })}>Thêm</Button>
+          <Button variant="default" onClick={() => run(() => api.staff.add(newName), () => setNewName(""))}>Thêm</Button>
         </div>
-        {credential && <Alert variant="error">Mật khẩu của <b>{credential.name}</b>: <code className="select-all">{credential.password}</code> — chép gửi nhân viên ngay, trang này chỉ hiện một lần.</Alert>}
         <Table className="mt-2.5">
           <tbody>
             {staff.map((member) => (
               <tr key={member.id}>
                 <Td>👤 {member.name}</Td>
                 <Td className="whitespace-nowrap text-right">
-                  <Button size="sm" onClick={() => run(() => api.staff.resetPassword(member.id), setCredential)}>Cấp mật khẩu mới</Button>{" "}
                   <Button size="sm" onClick={() => confirm(`Xoá ${staffName(staff, member.id)}? Cuộc của người này về "Chưa giao".`) && run(() => api.staff.remove(member.id), () => toast("Đã xoá"))}>Xoá</Button>
                 </Td>
               </tr>

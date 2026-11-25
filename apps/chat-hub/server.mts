@@ -19,5 +19,4 @@ const server = app.getHttpServer();
 export { server };
 if (!process.env.REVID_GOP) server.listen(PORT, HOST, () => {
   console.log(`ChannelCue · Kênh Chat chạy ở cổng ${PORT}`);
-  if (!process.env.MAT_KHAU) console.log(`Mật khẩu trang quản trị nằm trong ${CONFIG_FILE} (trường password).`);
 });

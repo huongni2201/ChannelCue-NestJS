@@ -74,7 +74,7 @@ export class ErpController {
   constructor(@Inject(SERVICES) private readonly svc: AppServices) { this.h = createHelpers(svc); }
 
   @All(["api/erp/doi","api/erp/ghi","api/erp/dem","api/erp/toi"])
-  @Access("any-session")
+  @Access("public")
   @RawHandler()
   anyApiErpDoi(ctx: RequestContext) {
     const { config, patchConfig, reportError, erp, tunnel } = this.svc;
@@ -82,7 +82,7 @@ export class ErpController {
   }
 
   @All("api/erp/{*path}")
-  @Access("owner-only")
+  @Access("public")
   @RawHandler()
   anyApiErpWildcard(ctx: RequestContext) {
     const { config, patchConfig, reportError, erp, tunnel } = this.svc;
