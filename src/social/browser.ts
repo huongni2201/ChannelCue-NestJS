@@ -45,8 +45,9 @@ export const jitter = (min, max) => sleep(min + Math.random() * (max - min));
  *
  * `actAs` = Page id to act as (sets i_user). `headless` defaults to true for
  * background jobs; the profile is still reused, only the window is invisible.
+ * `locale` = ngôn ngữ trình duyệt (mặc định vi-VN).
  */
-export async function openSession(account, { actAs = "", headless = true } = {}) {
+export async function openSession(account, { actAs = "", headless = true, locale = "vi-VN" } = {}) {
   if (!browserExecutable()) throw new Error("không tìm thấy Chrome/Chromium trên máy");
 
   const profileId = account?.extra?.profileId;
@@ -58,7 +59,7 @@ export async function openSession(account, { actAs = "", headless = true } = {})
         headless,
         executablePath: browserExecutable(),
         args: [...STEALTH_ARGS, "--start-maximized"],
-        locale: "vi-VN",
+        locale,
         timezoneId: "Asia/Saigon",
         userAgent: headless ? account.userAgent || realUserAgent() : undefined,
         viewport: null,
@@ -99,7 +100,7 @@ export async function openSession(account, { actAs = "", headless = true } = {})
   });
   const context = await browser.newContext({
     userAgent: account.userAgent || (headless ? realUserAgent() : undefined),
-    locale: "vi-VN",
+    locale,
     timezoneId: "Asia/Saigon",
     viewport: { width: 1280, height: 900 },
     proxy: parseProxy(account.proxy),

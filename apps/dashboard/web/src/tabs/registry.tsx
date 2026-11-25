@@ -29,6 +29,8 @@ import { WriteTab } from "./javis/write";
 import { OutreachTab } from "./customer-care";
 import { OrchestratorTab } from "./orchestrator";
 import { InboxComments, InboxMessages } from "./inbox";
+import { TikTokAnalyticsTab } from "./analytics/tiktok";
+import { FacebookAnalyticsTab } from "./analytics/facebook";
 
 // Page key -> how it is shown: a React `component`, or an `embed` (iframe of another app on the same server).
 // Every key in nav.ts must have an entry here.
@@ -71,6 +73,8 @@ export const PAGES: Record<string, PageDef> = {
   engage: { component: EngageTab },
   "inbox:message": { component: InboxMessages },
   "inbox:comment": { component: InboxComments },
+  "an-tiktok": { component: TikTokAnalyticsTab },
+  "an-facebook": { component: FacebookAnalyticsTab },
   "chat-hub": { embed: KENH_CHAT },
   "video-studio": { embed: { src: "/video-studio/" } },
 };
