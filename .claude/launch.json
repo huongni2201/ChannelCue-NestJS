@@ -17,13 +17,9 @@
       "runtimeExecutable": "npm",
       "runtimeArgs": [
         "--prefix",
-        "apps/video-studio/ui",
+        "apps/dashboard/web",
         "run",
-        "dev",
-        "--",
-        "--port",
-        "5174",
-        "--strictPort"
+        "dev:studio"
       ],
       "port": 5174
     }

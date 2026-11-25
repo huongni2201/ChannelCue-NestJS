@@ -45,3 +45,10 @@ Video-studio: chưa làm (còn UI cũ `web/studio.js` song song `ui/src`).
 - Bỏ đăng nhập, mật khẩu, vai chủ/nhân viên: backend chat-hub không còn `auth.controller`, `SessionStore`, `LoginThrottle`, `AccessGuard`, `lib/password`; mọi request không qua đường hầm là chủ máy (`GatewayMiddleware`). Trang Nhân viên chỉ còn là danh sách người phụ trách để giao cuộc chat.
 - **An toàn**: vẫn chặn Internet. Qua đường hầm Cloudflare chỉ webhook và widget (`OPEN_PATH`) được trả lời, mọi `/api/*` và trang quản trị trả 404 (có test). Nếu chat-hub chạy riêng với `HOST=0.0.0.0` thì ai trong mạng LAN cũng vào được, không còn mật khẩu chặn.
 - Chưa dọn: `domain/permissions.mts` (phân quyền theo bộ phận cho bảng quản lý `/board`) và `passwordHash` cũ còn trong `cau-hinh.json` (không dùng nữa).
+
+## Bước 7 — gộp luôn giao diện Dựng video ✅
+
+- `apps/video-studio/ui` chuyển vào `apps/dashboard/web/src/studio/` (entry `studio.html`, `npm run build -- --mode studio` ghi ra `apps/video-studio/web/studio.*`). Giữ nguyên CSS riêng của nó, chưa viết lại bằng Tailwind.
+- Web giờ chỉ còn **một** project: `apps/dashboard/web` (3 bản build: dashboard, Kênh Chat, Dựng video). `npm --prefix apps/dashboard/web run dev:studio` để chạy riêng giao diện Dựng video (cổng 5174).
+- `apps/video-studio/web/studio.js` là tệp build (đã commit), không phải mã cũ chạy song song.
+- Chưa gộp: tab Dựng video vẫn là iframe `/video-studio/`; các gói npm backend (`apps/chat-hub`, `apps/video-studio`, `apps/extension`) vẫn có `package.json` và `package-lock.json` riêng.

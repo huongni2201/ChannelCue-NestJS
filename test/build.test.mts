@@ -43,7 +43,7 @@ test('cookie parsing and template rendering work after compilation', () => {
 
 test('the dashboard shell and the Video Studio page are built, and Chat Hub has its widget script', () => {
   assert.match(readFileSync(path.join(ROOT, 'apps/dashboard/index.html'), 'utf8'), /id="root"/);
-  // studio.html is the Vite build of apps/video-studio/ui: its module script and stylesheet must exist next to it.
+  // studio.html is the Vite build (--mode studio) of apps/dashboard/web: its module script and stylesheet must exist next to it.
   const studio = readFileSync(path.join(ROOT, 'apps/video-studio/web/studio.html'), 'utf8');
   for (const asset of ['studio.js', 'studio.css']) {
     assert.ok(studio.includes(`./${asset}`), `studio.html does not reference ${asset}`);

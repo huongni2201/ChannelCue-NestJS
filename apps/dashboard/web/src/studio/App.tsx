@@ -10,7 +10,7 @@ import { Research } from "./research";
 import { CreateVideo } from "./create-video";
 import { EditVideo } from "./edit-video";
 import { useJob, type Watched } from "./use-job";
-import channelCueMark from "../../../../assets/brand/channelcue-mark.svg?inline";
+import channelCueMark from "../../../../../assets/brand/channelcue-mark.svg?inline";
 
 const TABS: { id: StudioTab; label: string; icon: IconName }[] = [
   { id: "research", label: "Nghiên cứu thị trường", icon: "search" },

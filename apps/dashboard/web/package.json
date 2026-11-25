@@ -2,10 +2,11 @@
   "name": "channelcue-dashboard-web",
   "private": true,
   "type": "module",
-  "description": "Giao diện dashboard chính (Vite + React + Tailwind + shadcn/ui). `npm run build` ghi ra ../index.html (dashboard) và ../../chat-hub/admin.html (trang Kênh Chat cho nhân viên), mỗi cái một tệp đã commit nên bộ cài không cần build giao diện.",
+  "description": "Giao diện dashboard chính (Vite + React + Tailwind + shadcn/ui), project web duy nhất của ChannelCue. `npm run build` ghi ra ../index.html (dashboard), ../../chat-hub/admin.html (Kênh Chat) và ../../video-studio/web/studio.* (Dựng video); các tệp này được commit nên bộ cài không cần build giao diện.",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build && vite build --mode staff",
+    "dev:studio": "vite --mode studio --port 5174 --strictPort",
+    "build": "tsc --noEmit && vite build && vite build --mode staff && vite build --mode studio",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

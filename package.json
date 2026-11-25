@@ -8,7 +8,7 @@
     "build": "tsc -p tsconfig.json && npm --prefix apps/chat-hub run build && npm --prefix apps/video-studio run build",
     "typecheck": "tsc -p tsconfig.check.json && tsc -p apps/chat-hub/tsconfig.check.json && tsc -p apps/chat-hub/tsconfig.widget.json --noEmit && tsc -p apps/video-studio/tsconfig.server.json --noEmit",
     "build:dashboard": "npm --prefix apps/dashboard/web ci && npm --prefix apps/dashboard/web run build",
-    "build:web": "npm --prefix apps/dashboard/web run build && npm --prefix apps/video-studio/ui run build && npm run build:extension",
+    "build:web": "npm --prefix apps/dashboard/web run build && npm run build:extension",
     "build:extension": "npm --prefix apps/extension run build",
     "dev": "npm run build && node --env-file-if-exists=.env --enable-source-maps --watch-path=dist --watch-path=apps/chat-hub/dist --watch-path=apps/video-studio/dist dist/server.js",
     "start": "node --env-file-if-exists=.env --enable-source-maps dist/server.js",
