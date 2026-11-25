@@ -1,8 +1,7 @@
-// @ts-nocheck — nợ kiểu: tệp này viết kiểu JS (gần 50 chỗ DOM/any trong page.evaluate). Gỡ dòng này khi gõ kiểu xong; typecheck vẫn kiểm các tệp khác.
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
-import { chromium } from "playwright-core";
+import { chromium, type Browser, type BrowserContext, type Page } from "playwright-core";
 import { DATA_DIR, getDb, saveDb } from "../../../infrastructure/store.js";
 import { getPacks } from "../platforms/ops.js";
 import {
@@ -137,10 +136,10 @@ export async function checkFacebookSession(account, { headless = true } = {}) {
 }
 
 /** Read the platform's cookies out of an open context. */
-async function liveJar(context, domain) {
+async function liveJar(context: BrowserContext, domain: string) {
   const cookies = await context.cookies().catch(() => []);
   const bare = String(domain || "").replace(/^\./, "");
-  const jar = {};
+  const jar: Record<string, string> = {};
   for (const c of cookies) {
     const dom = String(c.domain || "").replace(/^\./, "");
     if (bare && !(dom === bare || dom.endsWith(`.${bare}`))) continue;
@@ -174,8 +173,8 @@ const COOKIE_DOMAINS = { facebook: ".facebook.com", tiktok: ".tiktok.com", zalo:
 const cookieDomain = (platform) => COOKIE_DOMAINS[platform] || getPacks({ customOps: getDb().customOps })[platform]?.cookieDomain || ".facebook.com";
 
 /** Load a cookie jar into a context, scoped to the account's platform domain. */
-async function seedCookies(context, jar, domain = ".facebook.com") {
-  const cookies = [];
+async function seedCookies(context: BrowserContext, jar, domain = ".facebook.com") {
+  const cookies: Parameters<BrowserContext["addCookies"]>[0][number][] = [];
   for (const [name, value] of Object.entries(jar)) {
     if (value === undefined || value === null) continue;
     // __Host-* bị Chromium từ chối nếu có Domain: đặt theo url (ChatGPT/Gemini có loại cookie này).
@@ -186,13 +185,13 @@ async function seedCookies(context, jar, domain = ".facebook.com") {
       ...where,
       secure: true,
       httpOnly: ["xs", "fr", "datr", "sb", "presence"].includes(name),
-      sameSite: "None",
+      sameSite: "None" as const,
     });
   }
   if (cookies.length) await context.addCookies(cookies);
 }
 
-function wrapSession({ context, page, browser, profileId, owned }) {
+function wrapSession({ context, page, browser, profileId, owned }: { context: BrowserContext; page: Page; browser?: Browser; profileId?: string; owned: boolean }) {
   return {
     page,
     context,
@@ -400,7 +399,7 @@ export async function createPost(account, where, { text = "", media = [], link =
  * Reel (trang cá nhân hoặc Page): facebook.com/reels/create → tải 1 video → mô tả
  * → Tiếp → Đăng. Nhóm không có Reel.
  */
-export async function createReel(account, where, { text = "", media = [], dryRun = false, headless = true } = {}) {
+export async function createReel(account, where, { text = "", media = [] as any[], dryRun = false, headless = true } = {}) {
   if (where.type === "group") throw new Error("Facebook không cho đăng Reel vào nhóm — chọn trang cá nhân hoặc Page, hoặc đổi sang Chữ + video");
   const video = media.find((m) => /^video\//.test(m.type || ""));
   if (!video) throw new Error("Reel cần một tệp video");
@@ -445,7 +444,7 @@ export async function createReel(account, where, { text = "", media = [], dryRun
  * Tin (Story) của trang cá nhân hoặc Page: facebook.com/stories/create → tải 1
  * ảnh/video → (thêm chữ) → Chia sẻ lên tin. Tin tự mất sau 24 giờ.
  */
-export async function createStory(account, where, { text = "", media = [], dryRun = false, headless = true } = {}) {
+export async function createStory(account, where, { text = "", media = [] as any[], dryRun = false, headless = true } = {}) {
   if (where.type === "group") throw new Error("Facebook không cho đăng Tin vào nhóm — chọn trang cá nhân hoặc Page");
   const file = media.find((m) => /^(image|video)\//.test(m.type || ""));
   if (!file) throw new Error("Tin cần một ảnh hoặc video");
@@ -554,16 +553,16 @@ async function collectFeed(page, limit, linkRe) {
     for (let i = 0; i < 8 && seen.size < limit; i++) {
       const batch = await page.evaluate((reSrc) => {
         const re = new RegExp(reSrc);
-        const out = [];
-        for (const art of document.querySelectorAll('[role="feed"] > div, div[role="article"]')) {
+        const out: { url: string; text: string; author: string; imgAlt: string; image: string }[] = [];
+        for (const art of document.querySelectorAll<HTMLElement>('[role="feed"] > div, div[role="article"]')) {
           if (art.closest('div[role="article"][aria-label^="Bình luận"], div[role="article"][aria-label^="Comment"]')) continue;
-          const a = [...art.querySelectorAll("a[href]")].map((x) => x.href).find((h) => re.test(h));
+          const a = [...art.querySelectorAll<HTMLAnchorElement>("a[href]")].map((x) => x.href).find((h) => re.test(h));
           if (!a) continue;
           const url = /permalink\.php|story\.php/.test(a) ? a.replace(/&__.*$/, "").replace(/&comment_id=.*$/, "") : a.split("?")[0].replace(/\/$/, "");
-          const msg = art.querySelector('[data-ad-rendering-role="story_message"], [data-ad-preview="message"], [data-ad-comet-preview="message"]');
+          const msg = art.querySelector<HTMLElement>('[data-ad-rendering-role="story_message"], [data-ad-preview="message"], [data-ad-comet-preview="message"]');
           const text = (msg?.innerText || "").replace(/\n?Xem thêm$/, "").slice(0, 1500);
-          const author = art.querySelector('[data-ad-rendering-role="profile_name"]')?.innerText || "";
-          const imgAlt = [...art.querySelectorAll("img[alt]")].map((i) => i.alt).filter((t) => t.length > 15 && !/ảnh đại diện|profile/i.test(t)).slice(0, 2).join(" | ");
+          const author = art.querySelector<HTMLElement>('[data-ad-rendering-role="profile_name"]')?.innerText || "";
+          const imgAlt = [...art.querySelectorAll<HTMLImageElement>("img[alt]")].map((i) => i.alt).filter((t) => t.length > 15 && !/ảnh đại diện|profile/i.test(t)).slice(0, 2).join(" | ");
           const image = [...art.querySelectorAll("img")].find((i) => i.naturalWidth > 200)?.src || "";
           out.push({ url, text, author, imgAlt, image });
         }
@@ -593,15 +592,15 @@ export async function readPostComments(account, postUrl, { actAs = "", headless 
       await jitter(1500, 2500);
     }
     const items = await page.evaluate(() => [...document.querySelectorAll('div[role="article"][aria-label]')]
-      .filter((a) => /^(Bình luận|Comment|Phản hồi|Reply)/i.test(a.getAttribute("aria-label")))
+      .filter((a) => /^(Bình luận|Comment|Phản hồi|Reply)/i.test(a.getAttribute("aria-label") || ""))
       .map((a) => {
-        const label = a.getAttribute("aria-label");
+        const label = a.getAttribute("aria-label") || "";
         const author = label.replace(/^(Bình luận|Comment|Phản hồi|Reply)(\s+(của|dưới tên|bởi|by|from))?\s*/i, "")
           .replace(/\s+(\d+\s*(giây|phút|giờ|ngày|tuần|tháng|năm|[smhdwy])\b.*|vào .*|Vừa xong.*)$/i, "").trim();
-        const own = [...a.querySelectorAll('div[dir="auto"]')].filter((d) => d.closest('[role="article"]') === a && !d.querySelector('div[dir="auto"]'));
+        const own = [...a.querySelectorAll<HTMLElement>('div[dir="auto"]')].filter((d) => d.closest('[role="article"]') === a && !d.querySelector('div[dir="auto"]'));
         const text = [...new Set(own.map((d) => d.innerText.trim()).filter(Boolean))].join("\n");
         const img = [...a.querySelectorAll("img")].find((i) => i.closest('[role="article"]') === a && i.naturalWidth > 100)?.src || "";
-        const link = [...a.querySelectorAll('a[href*="comment_id="]')].find((x) => x.closest('[role="article"]') === a)?.href || "";
+        const link = [...a.querySelectorAll<HTMLAnchorElement>('a[href*="comment_id="]')].find((x) => x.closest('[role="article"]') === a)?.href || "";
         return { author, text, img, link, reply: /^(Phản hồi|Reply)/i.test(label) };
       }));
     const seen = new Set();
@@ -628,7 +627,7 @@ export const REACTIONS = { like: /^(Thích|Like)$/i, love: /^(Yêu thích|Love)$
 export async function engagePost(account, postUrl, { reaction = "", comment = "", image = "", actAs = "", dryRun = false, headless = true } = {}) {
   const s = await openSession(account, { actAs, headless });
   const { page } = s;
-  const out = { ok: true, reacted: false, already: false, commented: false, dryRun };
+  const out: { ok: boolean; reacted: boolean; already: boolean; commented: boolean; dryRun: boolean; image?: boolean; shot?: string } = { ok: true, reacted: false, already: false, commented: false, dryRun };
   try {
     await page.goto(postUrl, { waitUntil: "domcontentloaded" });
     await assertLoggedIn(page);
@@ -703,14 +702,14 @@ export async function findMyGroupPosts(account, groupId, { headless = true, pend
     await dismissPopups(page);
     const out = await page.evaluate((reSrc) => {
       const re = new RegExp(reSrc);
-      const seen = new Set(), list = [];
-      for (const a of document.querySelectorAll("a[href]")) {
+      const seen = new Set(), list: { url: string; text: string }[] = [];
+      for (const a of document.querySelectorAll<HTMLAnchorElement>("a[href]")) {
         if (!re.test(a.href)) continue;
         const url = a.href.split("?")[0].replace(/\/$/, "");
         if (seen.has(url)) continue;
         seen.add(url);
         const art = a.closest('div[role="article"]') || a.closest('[role="feed"] > div');
-        const msg = art?.querySelector('[data-ad-rendering-role="story_message"], [data-ad-preview="message"], [dir="auto"]');
+        const msg = art?.querySelector<HTMLElement>('[data-ad-rendering-role="story_message"], [data-ad-preview="message"], [dir="auto"]');
         list.push({ url, text: (msg?.innerText || "").slice(0, 300) });
       }
       const empty = /chưa có|no posts|không có bài viết|nothing to show/i.test(document.body.innerText.slice(0, 20000));
@@ -783,10 +782,10 @@ export async function replyToComment(account, commentUrl, text, { dryRun = false
  * Bump my own post: optionally delete my previous bump comment (matched by its
  * text), then add a new comment. Returns { ok, deleted, commented, shot? }.
  */
-export async function bumpPost(account, postUrl, { text, deleteText = "", dryRun = false, headless = true } = {}) {
+export async function bumpPost(account, postUrl, { text, deleteText = "", dryRun = false, headless = true }: { text?: string; deleteText?: string; dryRun?: boolean; headless?: boolean } = {}) {
   const s = await openSession(account, { headless });
   const { page } = s;
-  const out = { ok: true, deleted: false, found: false, commented: false, dryRun };
+  const out: { ok: boolean; deleted: boolean; found: boolean; commented: boolean; dryRun: boolean; shot?: string } = { ok: true, deleted: false, found: false, commented: false, dryRun };
   try {
     await page.goto(postUrl, { waitUntil: "domcontentloaded" });
     await assertLoggedIn(page);
@@ -844,13 +843,13 @@ export async function searchGroups(account, q, { headless = true, limit = 30 } =
     const seen = new Map();
     for (let i = 0; i < 5 && seen.size < limit; i++) {
       const batch = await page.evaluate(() => {
-        const out = [];
-        for (const a of document.querySelectorAll('[role="feed"] a[href*="/groups/"], [role="main"] a[href*="/groups/"]')) {
+        const out: { id: string; name: string; url: string; meta: string }[] = [];
+        for (const a of document.querySelectorAll<HTMLAnchorElement>('[role="feed"] a[href*="/groups/"], [role="main"] a[href*="/groups/"]')) {
           const m = a.href.match(/\/groups\/([^/?#]+)\/?(\?|$|#)/);
           if (!m || ["feed", "discover", "joins", "create"].includes(m[1])) continue;
           const name = (a.innerText || "").trim();
           if (!name || name.length < 3) continue;
-          const card = a.closest('[role="article"]') || a.parentElement?.parentElement?.parentElement?.parentElement;
+          const card = a.closest<HTMLElement>('[role="article"]') || a.parentElement?.parentElement?.parentElement?.parentElement;
           const meta = (card?.innerText || "").replace(name, "").split("\n").map((x) => x.trim()).filter((x) => /thành viên|members|bài viết|posts|Công khai|Riêng tư|Public|Private/i.test(x)).slice(0, 2).join(" · ");
           out.push({ id: m[1], name, url: `https://www.facebook.com/groups/${m[1]}`, meta });
         }
@@ -870,7 +869,7 @@ export async function searchGroups(account, q, { headless = true, limit = 30 } =
  * Trạng thái nút tham gia nhóm, đọc từ nhãn các nút trên trang nhóm.
  * Tách riêng để kiểm thử không cần trình duyệt.
  */
-export function joinStateFromLabels(labels = []) {
+export function joinStateFromLabels(labels: unknown[] = []) {
   const t = labels.map((x) => String(x || "").trim()).filter(Boolean);
   if (t.some((x) => /^(Đã tham gia|Joined)$/i.test(x))) return "joined";
   if (t.some((x) => /^(Hủy yêu cầu|Huỷ yêu cầu|Cancel request|Đã gửi yêu cầu|Requested)\b/i.test(x))) return "pending";
@@ -889,7 +888,7 @@ export async function joinGroup(account, groupUrl, { dryRun = false, headless = 
   const url = /^https?:\/\//.test(String(groupUrl)) ? String(groupUrl) : `https://www.facebook.com/groups/${groupUrl}`;
   const s = await openSession(account, { headless });
   const { page } = s;
-  const labels = async () => page.locator('[role="button"], button').evaluateAll((els) => els.slice(0, 200).map((e) => (e.getAttribute("aria-label") || e.innerText || "").trim().split("\n")[0]));
+  const labels = async () => page.locator('[role="button"], button').evaluateAll((els: HTMLElement[]) => els.slice(0, 200).map((e) => (e.getAttribute("aria-label") || e.innerText || "").trim().split("\n")[0]));
   try {
     await page.goto(url, { waitUntil: "domcontentloaded" });
     await assertLoggedIn(page);
@@ -898,7 +897,7 @@ export async function joinGroup(account, groupUrl, { dryRun = false, headless = 
     const before = joinStateFromLabels(await labels());
     if (before === "joined" || before === "pending") return { state: before, already: true };
     if (before === "unknown") {
-      const err = new Error("không thấy nút Tham gia nhóm (link sai, nhóm bị ẩn hoặc tài khoản bị chặn)");
+      const err: Error & { shot?: string } = new Error("không thấy nút Tham gia nhóm (link sai, nhóm bị ẩn hoặc tài khoản bị chặn)");
       err.shot = await s.shot("join-khong-thay-nut");
       throw err;
     }
@@ -908,7 +907,7 @@ export async function joinGroup(account, groupUrl, { dryRun = false, headless = 
     await btn.click({ timeout: 8000 });
     await jitter(2500, 4000);
     const blocked = await page.getByText(/tạm thời bị chặn|temporarily blocked|can't use this feature|không thể dùng tính năng này|đã bị hạn chế/i).first().isVisible().catch(() => false);
-    if (blocked) { const err = new Error("Facebook tạm thời chặn tham gia nhóm"); err.shot = await s.shot("join-bi-chan"); throw err; }
+    if (blocked) { const err: Error & { shot?: string } = new Error("Facebook tạm thời chặn tham gia nhóm"); err.shot = await s.shot("join-bi-chan"); throw err; }
     // Hộp câu hỏi thành viên.
     const dialog = page.getByRole("dialog").filter({ hasText: /câu hỏi|questions|trả lời|answer/i }).first();
     let questions = false;
@@ -921,7 +920,7 @@ export async function joinGroup(account, groupUrl, { dryRun = false, headless = 
     const after = joinStateFromLabels(await labels());
     if (after === "joined" || after === "pending") return { state: after, questions };
     if (questions) return { state: "questions", questions };
-    const err = new Error("đã bấm Tham gia nhưng chưa thấy xác nhận");
+    const err: Error & { shot?: string } = new Error("đã bấm Tham gia nhưng chưa thấy xác nhận");
     err.shot = await s.shot("join-chua-xac-nhan");
     throw err;
   } finally {

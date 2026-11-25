@@ -21,6 +21,7 @@
     "backend/modules/social/queue/task-queue.ts",
     "backend/modules/social/ai/webchat/*.ts",
     "backend/modules/social/social/rotation-text.ts",
+    "backend/modules/social/social/browser.ts",
     "backend/modules/chat-hub/lib/http.mts",
     "backend/modules/video-studio/*.mts"
   ]
