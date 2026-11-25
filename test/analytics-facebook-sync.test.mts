@@ -122,3 +122,22 @@ test('sync Facebook: không truyền firstRun thì tự suy: chưa có dữ li�
   const span = (g: ReturnType<typeof graph>) => { const c = g.calls.find((x) => /\/p1\/insights$/.test(x.url))!; return (Number(c.params.until) - Number(c.params.since)) / 86400; };
   assert.deepEqual([span(first), span(second)], [89, 14]);
 }));
+
+test('sync Facebook: cả 7 metric lỗi 100 (Page id sai) thì lỗi nêu đúng thông báo của Graph, không đổ cho quyền read_insights', withTestDb(async () => {
+  const bad = err(100, '(#100) Unsupported get request. Object with ID does not exist');
+  const insights = Object.fromEntries(['page_media_view', 'page_total_media_view_unique', 'page_post_engagements', 'page_follows', 'page_daily_follows_unique', 'page_daily_unfollows_unique', 'page_video_views'].map((m) => [m, bad]));
+  await assert.rejects(syncFacebook(page, { fetcher: graph({ insights }).fetcher, now: NOW, firstRun: true }),
+    (e: Error & { retryable?: boolean }) => /Unsupported get request/.test(e.message) && e.retryable === false && !e.message.includes(TOKEN));
+  assert.equal(await dailyCount(), 0);
+}));
+
+test('sync Facebook: theo paging.next thì không gắn thêm access_token (URL next đã có sẵn)', withTestDb(async () => {
+  const posts = { ...fixture('posts.json'), paging: { next: 'https://graph.facebook.com/v27.0/p1/posts?after=abc&access_token=SOMETOKEN' } };
+  const { fetcher, calls } = graph({ posts });
+  await syncFacebook(page, { fetcher, now: NOW, firstRun: true });
+  const follow = calls.find((c) => c.url.includes('after=abc'))!;
+  assert.ok(follow, 'phải gọi trang kế tiếp');
+  assert.ok(!('access_token' in follow.params), 'token bị gắn hai lần');
+  const first = calls.find((c) => /\/p1\/posts$/.test(c.url))!;
+  assert.equal(first.params.access_token, TOKEN, 'lần gọi đầu vẫn phải có token');
+}));

@@ -45,6 +45,10 @@ export async function syncFacebook(
       throw fail(`Facebook báo lỗi ${e.code}: ${e.message}`);
     }
     const { daily, warnings } = parsePageInsights({ data: items }, errors);
+    // Mọi metric đều bị từ chối (ví dụ Page id sai hoặc đã xoá): nêu đúng thông báo của Graph, đừng đổ cho quyền read_insights.
+    if (!daily.length && Object.keys(errors).length) {
+      throw fail(`Facebook từ chối mọi metric của Page ${page.id}: ${Object.values(errors)[0]}`, false);
+    }
     assertHasData(daily);
 
     // Bài viết: lỗi ở đây chỉ thành cảnh báo, số liệu Page vẫn có giá trị.
@@ -54,7 +58,8 @@ export async function syncFacebook(
     let params: Record<string, string | number> = { fields: POST_FIELDS, limit: 50 };
     for (let n = 0; url && n < MAX_POST_PAGES && !seen.has(url); n++) {
       seen.add(url);
-      const res = await get(url, params);
+      // URL `paging.next` đã mang sẵn access_token: không gắn thêm lần nữa.
+      const res = n === 0 ? await get(url, params) : await fetcher(url, {});
       const e = graphError(res);
       if (e) { warnings.push(`Bài viết: ${hide(String(e.message))}`); break; }
       postsData.push(...(res.data?.data ?? []));

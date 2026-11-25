@@ -12,7 +12,7 @@ export function listFacebookPages(file: string = defaultFile()): FacebookPage[] 
     const pages = JSON.parse(fs.readFileSync(file, "utf8"))?.facebook?.pages;
     return (Array.isArray(pages) ? pages : [])
       .filter((p) => p?.id && p?.token)
-      .map((p) => ({ id: String(p.id), name: String(p.ten || p.id), token: String(p.token) }));
+      .map((p) => ({ id: String(p.id), name: String(p.name || p.ten || p.id), token: String(p.token) }));
   } catch {
     return [];
   }
