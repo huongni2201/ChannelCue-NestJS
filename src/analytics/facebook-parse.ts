@@ -65,3 +65,10 @@ export function assertHasData(daily: ParsedBundle["daily"]): void {
       { retryable: false });
   }
 }
+
+/** Che token trong thông báo lỗi (Graph và axios hay đưa nguyên URL có `access_token=` vào message). */
+export function redact(text: string, secrets: string[] = []): string {
+  let out = String(text ?? "").replace(/access_token=[^&\s"')]+/gi, "access_token=[đã ẩn]");
+  for (const secret of secrets) if (secret && secret.length >= 8) out = out.split(secret).join("[đã ẩn]");
+  return out;
+}
