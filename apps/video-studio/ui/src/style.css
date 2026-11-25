@@ -117,10 +117,9 @@ code {
   position: sticky;
   top: 0;
   z-index: 20;
-  background: rgb(255 255 255 / 0.88);
+  background: rgb(243 246 244 / 0.92);
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
-  border-bottom: 1px solid var(--border);
   padding: 0 20px;
 }
 @media (min-width: 768px) {
@@ -131,6 +130,14 @@ code {
 
 .studioHeaderInner {
   width: 100%;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  column-gap: 20px;
+}
+.studioHeaderInner > *,
+.studioNavRow > * {
+  min-width: 0;
 }
 
 /* Brand row shown only in standalone mode (hidden when embedded in Dashboard iframe) */
@@ -139,8 +146,7 @@ code {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 12px 0 8px;
-  border-bottom: 1px solid var(--border);
+  padding: 10px 0;
 }
 
 .studioBrand {
@@ -171,27 +177,28 @@ code {
   color: var(--foreground);
 }
 .studioBrandSub {
-  margin: 0;
-  font-size: 11.5px;
-  color: var(--muted-foreground);
+  display: none;
 }
 
 /* Unified Sub-nav row: Tabs left, Status + Jobs right */
 .studioNavRow {
+  flex: 1;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  min-height: 46px;
+  min-height: 56px;
 }
 
 .studioTabs {
   display: flex;
   flex-wrap: nowrap;
-  gap: 4px;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--muted);
   overflow-x: auto;
   scrollbar-width: none;
-  margin-bottom: -1px;
 }
 .studioTabs::-webkit-scrollbar {
   display: none;
@@ -203,28 +210,24 @@ code {
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  min-height: 46px;
-  padding: 0 12px;
+  min-height: 36px;
+  padding: 0 13px;
+  border-radius: 8px;
   color: var(--muted-foreground);
   text-decoration: none;
   font-size: 13px;
   font-weight: 500;
   white-space: nowrap;
-  transition: color 150ms ease;
+  transition: color 150ms ease, background-color 150ms ease;
 }
 .studioTab:hover {
   color: var(--foreground);
 }
 .studioTab[aria-current="page"] {
-  color: var(--accent);
+  background: var(--card);
+  color: var(--foreground);
   font-weight: 600;
-}
-/* Forced-colors safe active indicator using border-block-end on pseudo-element */
-.studioTab[aria-current="page"]::after {
-  content: "";
-  position: absolute;
-  inset: auto 0 0;
-  border-block-end: 2px solid var(--primary);
+  box-shadow: var(--shadow-sm);
 }
 
 .studioTabBadge {
@@ -251,13 +254,14 @@ code {
 .studioStatusPill {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   border-radius: 999px;
   border: 1px solid var(--border);
   background: var(--card);
   color: var(--muted-foreground);
-  padding: 3px 10px;
-  font-size: 12px;
+  padding: 6px 12px;
+  min-height: 34px;
+  font-size: 12.5px;
   font-weight: 500;
   max-width: 340px;
   min-width: 0;
@@ -278,8 +282,8 @@ code {
   color: var(--destructive);
 }
 .studioStatusDot {
-  width: 6px;
-  height: 6px;
+  width: 8px;
+  height: 8px;
   border-radius: 999px;
   flex: none;
   background: var(--success);
@@ -1039,55 +1043,121 @@ code {
   padding: 0;
   list-style: none;
   display: grid;
-  grid-template-columns: repeat(4, minmax(150px, 1fr));
-  gap: 8px;
-  overflow-x: auto;
+  gap: 2px;
 }
 .stepBtn {
   width: 100%;
   display: flex;
   align-items: center;
-  gap: 9px;
-  border: 1px solid var(--border);
+  gap: 10px;
+  min-height: 44px;
+  border: 0;
   border-radius: var(--radius-md);
-  background: var(--card);
+  background: transparent;
   color: var(--muted-foreground);
-  padding: 9px 12px;
+  padding: 8px;
   font-family: inherit;
   font-size: 13px;
   font-weight: 500;
+  line-height: 1.3;
   text-align: left;
-  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+  transition: background-color 150ms ease, color 150ms ease;
 }
 .stepBtn:hover {
   background: var(--muted-soft);
   color: var(--foreground);
 }
 .stepBtn[aria-current="step"] {
-  border-color: var(--primary);
   background: var(--primary-soft);
   color: var(--accent);
   font-weight: 600;
 }
 .stepNum {
-  width: 22px;
-  height: 22px;
+  width: 26px;
+  height: 26px;
   border-radius: 999px;
   display: grid;
   place-items: center;
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 700;
   flex: none;
-  background: var(--muted);
+  border: 1.5px solid var(--input);
+  background: var(--card);
   color: var(--muted-foreground);
 }
 .stepBtn[aria-current="step"] .stepNum {
+  border-color: var(--primary);
   background: var(--primary);
   color: var(--primary-foreground);
 }
 .stepBtn.isDone .stepNum {
+  border-color: var(--primary);
   background: var(--primary-soft);
   color: var(--primary);
+}
+
+/* Bench: step rail | work area (| sticky preview on steps 2-4) */
+.createBench {
+  display: grid;
+  grid-template-columns: 296px minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+.createRail {
+  position: sticky;
+  top: 70px;
+  max-height: calc(100vh - 86px);
+  overflow-y: auto;
+  scrollbar-width: thin;
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.createMain {
+  min-width: 0;
+}
+.railCard {
+  display: grid;
+  gap: 12px;
+  padding: 14px;
+}
+.stepText {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+.stepCap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--muted-foreground);
+}
+.capDot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--success);
+  flex: none;
+}
+.capDot.isOff {
+  background: var(--input);
+}
+.railBar {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--muted);
+  overflow: hidden;
+}
+.railBar > i {
+  display: block;
+  height: 100%;
+  background: var(--primary);
+  transition: width 400ms ease;
+}
+@media (prefers-reduced-motion: reduce) {
+  .railBar > i { transition: none; }
 }
 
 .capabilityStrip {
@@ -1098,7 +1168,7 @@ code {
 
 .createStep1Grid {
   display: grid;
-  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.95fr);
+  grid-template-columns: minmax(0, 1fr);
   gap: 14px;
   align-items: start;
 }
@@ -1224,7 +1294,7 @@ code {
 /* Split Layout (Create Steps 2-4 & Edit) */
 .studioSplit {
   display: grid;
-  grid-template-columns: minmax(0, 1.35fr) minmax(300px, 370px);
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 330px);
   gap: 14px;
   align-items: start;
 }
@@ -1233,7 +1303,7 @@ code {
 }
 .previewSticky {
   position: sticky;
-  top: 66px;
+  top: 70px;
 }
 
 .sceneList {
@@ -1618,6 +1688,40 @@ code {
 /* ============================================================================
    RESPONSIVE BREAKPOINTS (375px / 768px / 1024px / 1440px)
    ============================================================================ */
+@media (max-width: 1180px) {
+  .studioSplit {
+    grid-template-columns: 1fr;
+  }
+  .previewSticky {
+    position: static;
+  }
+}
+@media (max-width: 860px) {
+  .createBench {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .createRail {
+    display: contents;
+  }
+  .createMain {
+    order: 1;
+  }
+  .railCard + .railCard {
+    order: 2;
+  }
+  .stepList {
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    overflow-x: auto;
+  }
+  .stepBtn {
+    flex-direction: column;
+    justify-content: center;
+    gap: 4px;
+    text-align: center;
+    font-size: 11.5px;
+  }
+}
 @media (max-width: 960px) {
   .researchResultsGrid,
   .createStep1Grid,
@@ -1642,9 +1746,6 @@ code {
 }
 
 @media (max-width: 640px) {
-  .stepList {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
   .refVideoItem {
     grid-template-columns: 52px minmax(0, 1fr);
   }
@@ -1670,56 +1771,39 @@ code {
 }
 
 .flowSelectorGrid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--muted);
 }
 .flowCard {
-  width: 100%;
-  text-align: left;
-  background: var(--card);
-  color: var(--foreground);
-  border: 1.5px solid var(--border);
-  border-radius: 12px;
-  padding: 13px 14px;
-  display: grid;
-  gap: 6px;
-  align-content: start;
-  font-family: inherit;
-  transition: background-color 150ms ease, border-color 150ms ease, box-shadow 150ms ease;
-}
-.flowCard:hover {
-  background: var(--muted-soft);
-  border-color: var(--input);
-}
-.flowCard[aria-checked="true"] {
-  border-color: var(--primary);
-  background: var(--primary-soft);
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--primary) 25%, transparent);
-}
-.flowCardTop {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-.flowCardTitle {
+  flex: 1;
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  font-size: 14px;
-  font-weight: 600;
+  justify-content: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted-foreground);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition: background-color 150ms ease, color 150ms ease;
+}
+.flowCard:hover {
   color: var(--foreground);
 }
-.flowCard[aria-checked="true"] .flowCardTitle {
-  color: var(--accent);
+.flowCard[aria-checked="true"] {
+  background: var(--card);
+  color: var(--foreground);
+  font-weight: 600;
+  box-shadow: var(--shadow-sm);
 }
-.flowCardDesc {
-  font-size: 12px;
-  line-height: 1.45;
-  color: var(--muted-foreground);
-}
-
 /* Duration radio grid (10s / 15s / 30s / 60s) */
 .durationGrid {
   display: grid;
@@ -1747,7 +1831,8 @@ code {
   background: var(--primary-soft);
 }
 .durationVal {
-  font-size: 15px;
+  font-size: 18px;
+  line-height: 1.2;
   font-weight: 700;
   color: var(--foreground);
 }
@@ -1846,9 +1931,6 @@ code {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 6px;
-}
-.grid3x3 {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 .grid4x4Cell {
   position: relative;
@@ -2015,7 +2097,6 @@ code {
 }
 
 @media (max-width: 960px) {
-  .flowSelectorGrid,
   .sheetGridWrap,
   .phaseGrid,
   .dualMediaGrid {
@@ -2030,8 +2111,6 @@ code {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding-top: 10px;
-  border-top: 1px solid var(--border, rgba(127, 127, 127, 0.25));
 }
 
 .pipeList {
@@ -2046,12 +2125,21 @@ code {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 2px 8px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border);
+}
+.pipeItem:last-child {
+  border-bottom: 0;
+}
+.pipeItem .ccBtn {
+  margin-left: auto;
 }
 
 .pipeName {
-  flex: 1 1 220px;
-  font-weight: 600;
+  flex: 1 1 100%;
+  font-weight: 500;
+  font-size: 12.5px;
 }
 
 .pipeErr {

@@ -12,8 +12,8 @@ const FLOW_TYPES: { id: CreateVideoType; title: string; badge: string; desc: str
   {
     id: "product",
     title: "Video tạo sản phẩm",
-    badge: "Storyboard 3×3 / 4×4",
-    desc: "Bắt buộc có ảnh mẫu → AI lên content, tạo storyboard 3×3 (9 cảnh cho 10/15s) hoặc 4×4 (16 cảnh cho 30s · 2 bảng = 32 cảnh cho 60s).",
+    badge: "Storyboard 3×3 / 4×4 / 5×5",
+    desc: "Bắt buộc có ảnh mẫu → AI lên content, tạo storyboard 3×3 (9 cảnh cho 10/15s) 4×4 (16 cảnh cho 30s) hoặc 5×5 (25 cảnh cho 60s).",
     icon: "grid",
   },
   {
@@ -25,18 +25,18 @@ const FLOW_TYPES: { id: CreateVideoType; title: string; badge: string; desc: str
   },
 ];
 
-const PRODUCT_DURATIONS: { sec: ProductDuration; grid: 3 | 4; sheets: 1 | 2; scenesPerSheet: 9 | 16; scenes: 9 | 16 | 32; hint: string }[] = [
+const PRODUCT_DURATIONS: { sec: ProductDuration; grid: 3 | 4 | 5; sheets: 1 | 2; scenesPerSheet: 9 | 16 | 25; scenes: 9 | 16 | 25 | 32; hint: string }[] = [
   { sec: 10, grid: 3, sheets: 1, scenesPerSheet: 9, scenes: 9, hint: "1 bảng 3×3 · 9 cảnh" },
   { sec: 15, grid: 3, sheets: 1, scenesPerSheet: 9, scenes: 9, hint: "1 bảng 3×3 · 9 cảnh" },
   { sec: 30, grid: 4, sheets: 1, scenesPerSheet: 16, scenes: 16, hint: "1 bảng 4×4 · 16 cảnh" },
-  { sec: 60, grid: 4, sheets: 2, scenesPerSheet: 16, scenes: 32, hint: "2 bảng 4×4 · 32 cảnh" },
+  { sec: 60, grid: 5, sheets: 1, scenesPerSheet: 25, scenes: 25, hint: "1 bảng 5×5 · 25 cảnh" },
 ];
 
 function productSpec(duration: ProductDuration) {
   const row = PRODUCT_DURATIONS.find((d) => d.sec === duration) || PRODUCT_DURATIONS[2];
   return {
     ...row,
-    gridLabel: row.grid === 3 ? "3×3" : "4×4",
+    gridLabel: `${row.grid}×${row.grid}`,
   };
 }
 
@@ -61,6 +61,7 @@ interface Props {
   draft: CreateDraft;
   setDraft: Dispatch<SetStateAction<CreateDraft>>;
   capabilities?: Capabilities;
+  scriptBrowserAi?: BrowserAiStatus;
   imageBrowserAi?: BrowserAiStatus;
   videoBrowserAi?: BrowserAiStatus;
   watched: Watched | null;
@@ -181,7 +182,7 @@ function buildLocalLongScenes(draft: CreateDraft, refIds: string[]): StoryboardS
 }
 
 export function CreateVideo({
-  draft, setDraft: setDraftProp, capabilities, imageBrowserAi, videoBrowserAi, watched, finished, jobLog, jobMessage,
+  draft, setDraft: setDraftProp, capabilities, scriptBrowserAi, imageBrowserAi, videoBrowserAi, watched, finished, jobLog, jobMessage,
   onStartJob, onJobError, onOpenInEdit,
 }: Props) {
   // Pipeline chạy qua nhiều await: các bước đọc bản nháp mới nhất qua ref (cập nhật ngay khi setDraft), không đọc `draft` cũ của lần render.
@@ -234,18 +235,21 @@ export function CreateVideo({
   const allProductVideosReady = draft.storyboardSheets.slice(0, expectedSheets).filter((sh) => sh.videoStatus === "ready" && sh.videoFileName).length === expectedSheets;
   const productTilesReady = draft.scenes.filter((s) => !!s.mediaFileName).length;
 
+  const capScript = { text: canAiScript ? scriptBrowserAi?.providerLabel || "Browser AI" : "Nhập tay", off: !canAiScript };
+  const capImage = { text: canAiImage ? imageBrowserAi?.providerLabel || "Browser AI" : "Chưa cấu hình", off: !canAiImage };
+  const capVideo = { text: canAiVideo ? videoBrowserAi?.providerLabel || "Browser AI" : "Chưa cấu hình", off: !canAiVideo };
   const steps = isProduct
     ? [
-        { id: 1 as const, label: "Ảnh mẫu & content" },
-        { id: 2 as const, label: `Storyboard (${expectedProductScenes} cảnh)` },
-        { id: 3 as const, label: expectedSheets === 2 ? `2 bảng ảnh ${gridLabel}` : `Ảnh storyboard ${gridLabel}` },
-        { id: 4 as const, label: "Xem trước & xuất" },
+        { id: 1 as const, label: "Ảnh mẫu & content", caps: [capScript] },
+        { id: 2 as const, label: `Storyboard (${expectedProductScenes} cảnh)`, caps: [capScript] },
+        { id: 3 as const, label: expectedSheets === 2 ? `2 bảng ảnh ${gridLabel}` : `Ảnh storyboard ${gridLabel}`, caps: [capImage] },
+        { id: 4 as const, label: "Xem trước & xuất", caps: [capVideo] },
       ]
     : [
-        { id: 1 as const, label: "Kịch bản & ảnh mẫu" },
-        { id: 2 as const, label: "Tạo các scene" },
-        { id: 3 as const, label: "Tạo ảnh → Tạo video" },
-        { id: 4 as const, label: "Ghép & edit video dài" },
+        { id: 1 as const, label: "Kịch bản & ảnh mẫu", caps: [capScript] },
+        { id: 2 as const, label: "Tạo các scene", caps: [capScript] },
+        { id: 3 as const, label: "Tạo ảnh → Tạo video", caps: [capImage, capVideo] },
+        { id: 4 as const, label: "Ghép & edit video dài", caps: [] as { text: string; off: boolean }[] },
       ];
 
   const patchDraft = (patch: Partial<CreateDraft>) => setDraft((d) => ({ ...d, ...patch }));
@@ -657,7 +661,7 @@ export function CreateVideo({
     }
   }
 
-  // Bước 4 (sản phẩm): đưa prompt video của các cảnh trong bảng + ảnh storyboard (3×3 / 4×4) cho AI video đã chọn.
+  // Bước 4 (sản phẩm): đưa prompt video của các cảnh trong bảng + ảnh storyboard (3×3 / 4×4 / 5×5) cho AI video đã chọn.
   async function generateSheetVideo(sheetIndex: 0 | 1): Promise<string> {
     const draft = draftRef.current;
     const spec = productSpec(draft.productDuration);
@@ -693,7 +697,7 @@ export function CreateVideo({
 
   /** Chạy lần lượt từng bảng; bỏ qua bảng đã xong trừ khi `redo`. Dừng ở bảng lỗi đầu tiên. */
   async function runSheets(kind: "image" | "video", redo: boolean): Promise<string> {
-    const n = draftRef.current.productDuration === 60 ? 2 : 1;
+    const n = productSpec(draftRef.current.productDuration).sheets;
     for (let idx = 0; idx < n; idx++) {
       if (cancelBatchRef.current) return "Đã dừng";
       const sh = draftRef.current.storyboardSheets[idx];
@@ -1025,40 +1029,38 @@ export function CreateVideo({
   const visibleProductStart = activeSheetTab * scenesPerSheet;
   const visibleProductScenes = draft.scenes.slice(visibleProductStart, visibleProductStart + scenesPerSheet);
 
+  const pipeDoneCount = PIPE_STEPS.filter((st) => pipeDone(st.id, draft)).length;
+
   return (
-    <div className="pageStack">
+    <div className="createBench">
       {/* Shared hidden file inputs */}
       <input ref={productInputRef} type="file" multiple accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime,video/webm" hidden onChange={(e) => void handleUploadFiles(e, false)} />
       <input ref={sheetUploadRef} type="file" accept="image/png,image/webp,image/jpeg" hidden onChange={(e) => void handleUploadSheet(e)} />
 
-      {/* TOP FLOW SELECTOR + STEPPER */}
-      <Card>
-        <fieldset className="ccFieldset">
-          <legend className="fieldLabel">Chọn luồng tạo video</legend>
-          <div className="flowSelectorGrid" role="radiogroup" aria-label="Loại video muốn tạo">
-            {FLOW_TYPES.map((flow) => (
-              <button
-                key={flow.id}
-                type="button"
-                role="radio"
-                aria-checked={draft.createType === flow.id}
-                className="flowCard"
-                onClick={() => switchFlowType(flow.id)}
-              >
-                <div className="flowCardTop">
-                  <span className="flowCardTitle">
-                    <Icon name={flow.icon} size={15} />
-                    {flow.title}
-                  </span>
-                  <Badge variant={draft.createType === flow.id ? "info" : "default"}>{flow.badge}</Badge>
-                </div>
-                <span className="flowCardDesc">{flow.desc}</span>
-              </button>
-            ))}
-          </div>
-        </fieldset>
+      {/* RAIL: FLOW + STEPS + AI STATUS + AUTO PIPELINE */}
+      <aside className="createRail" aria-label="Tiến độ dự án">
+        <Card className="railCard">
+          <fieldset className="ccFieldset">
+            <legend className="fieldLabel">Loại video</legend>
+            <div className="flowSelectorGrid" role="radiogroup" aria-label="Loại video muốn tạo">
+              {FLOW_TYPES.map((flow) => (
+                <button
+                  key={flow.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={draft.createType === flow.id}
+                  className="flowCard"
+                  title={`${flow.badge}. ${flow.desc}`}
+                  onClick={() => switchFlowType(flow.id)}
+                >
+                  <Icon name={flow.icon} size={14} />
+                  {flow.title.replace("Video tạo ", "")}
+                </button>
+              ))}
+            </div>
+          </fieldset>
 
-        <nav aria-label="Các bước tạo video">
+          <nav aria-label="Các bước tạo video">
             <ol className="stepList">
               {steps.map((st) => {
                 const active = draft.step === st.id;
@@ -1074,46 +1076,36 @@ export function CreateVideo({
                       <span className="stepNum" aria-hidden="true">
                         {done ? <Icon name="check" size={13} /> : st.id}
                       </span>
-                      <span>{st.label}</span>
+                      <span className="stepText">
+                        <span>{st.label}</span>
+                        {st.caps.map((c, i) => (
+                          <small key={i} className="stepCap">
+                            <span className={cn("capDot", c.off && "isOff")} aria-hidden="true" />
+                            {c.text}
+                          </small>
+                        ))}
+                      </span>
                     </button>
                   </li>
                 );
               })}
             </ol>
-        </nav>
-
-        <div className="capabilityStrip">
-          <Badge variant={canAiScript ? "ok" : "warn"}>
-            {canAiScript ? "AI content & storyboard: Sẵn sàng" : "AI kịch bản: Nhập tay"}
-          </Badge>
-          <Badge variant={canAiImage ? "ok" : "warn"}>
-            {canAiImage
-              ? `Ảnh AI (${imageBrowserAi?.providerLabel || "Browser AI web"}): Sẵn sàng`
-              : "Ảnh AI: Chưa cấu hình Browser AI web"}
-          </Badge>
-          <Badge variant={canAiVideo ? "ok" : "warn"}>
-            {canAiVideo
-              ? `Video AI (${videoBrowserAi?.providerLabel || "Browser AI web"}): Sẵn sàng`
-              : "Video AI: Chưa cấu hình Browser AI web"}
-          </Badge>
-        </div>
+          </nav>
+        </Card>
 
         {isProduct && (
-          <div className="pipePanel">
+          <Card className="railCard">
             <div className="phaseHead">
-              <span className="fieldLabel">Chạy tự động từ đầu đến cuối</span>
-              <div className="ccActions">
-                {pipeRun && (
-                  <Button variant="destructive" size="sm" onClick={stopPipeline}>
-                    <Icon name="square" size={13} />
-                    Dừng sau bước này
-                  </Button>
-                )}
-                <Button variant="default" size="sm" disabled={pipeBusy || isExporting} onClick={() => void runPipeline("content", false)}>
-                  <Icon name="play" size={14} />
-                  {pipeRun ? "Đang chạy…" : "Chạy tự động"}
+              <span className="fieldLabel">Chạy tự động</span>
+              {pipeRun && (
+                <Button variant="destructive" size="sm" onClick={stopPipeline}>
+                  <Icon name="square" size={13} />
+                  Dừng sau bước này
                 </Button>
-              </div>
+              )}
+            </div>
+            <div className="railBar" role="progressbar" aria-label="Tiến độ chạy tự động" aria-valuemin={0} aria-valuemax={PIPE_STEPS.length} aria-valuenow={pipeDoneCount}>
+              <i style={{ width: `${(pipeDoneCount / PIPE_STEPS.length) * 100}%` }} />
             </div>
             <ol className="pipeList">
               {PIPE_STEPS.map((st, i) => {
@@ -1127,7 +1119,7 @@ export function CreateVideo({
                       {err ? "Lỗi" : running ? "Đang chạy…" : done ? "Xong" : "Chờ"}
                     </Badge>
                     <Button
-                      variant="outline"
+                      variant="ghost"
                       size="sm"
                       disabled={pipeBusy || isExporting}
                       title="Chạy lại bước này rồi chạy tiếp các bước sau"
@@ -1140,11 +1132,16 @@ export function CreateVideo({
                 );
               })}
             </ol>
-          </div>
+            <Button variant="default" disabled={pipeBusy || isExporting} onClick={() => void runPipeline("content", false)}>
+              <Icon name="play" size={14} />
+              {pipeRun ? "Đang chạy…" : "Chạy từ đầu đến cuối"}
+            </Button>
+          </Card>
         )}
+      </aside>
 
+      <div className="createMain pageStack">
         {notice.text && <Alert variant={notice.error ? "error" : "info"}>{notice.text}</Alert>}
-      </Card>
 
       {/* FLOW 1 (PRODUCT) & FLOW 2 (LONG): STEP 1 */}
       {draft.step === 1 && (
@@ -1740,7 +1737,7 @@ export function CreateVideo({
                           )}
                         </div>
 
-                        <div className={cn("grid4x4", expectedGrid === 3 && "grid3x3")} role="group" aria-label={`${scenesPerSheet} cảnh cắt từ Bảng ${sheetIndex + 1}`}>
+                        <div className="grid4x4" style={{ gridTemplateColumns: `repeat(${expectedGrid}, minmax(0, 1fr))` }} role="group" aria-label={`${scenesPerSheet} cảnh cắt từ Bảng ${sheetIndex + 1}`}>
                           {sheetScenes.map((sc, tileIdx) => {
                             const globalNo = sheetIndex * scenesPerSheet + tileIdx + 1;
                             const active = selectedScene?.id === sc.id;
@@ -2201,6 +2198,7 @@ export function CreateVideo({
           </aside>
         </div>
       )}
+      </div>
     </div>
   );
 }

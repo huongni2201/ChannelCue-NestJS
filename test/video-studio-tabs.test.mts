@@ -158,8 +158,8 @@ test('Video Studio exposes direct tab URLs, capabilities, asset upload, and scri
   });
   assert.equal(noRefSb.status, 400);
 
-  // 7. Product video storyboard: 10/15s -> 1 sheet 3x3 (9 scenes), 30s -> 1 sheet 4x4 (16 scenes), 60s -> 2 sheets 4x4 (32 scenes)
-  for (const [dur, expectedGrid, expectedSheets, expectedCount] of [[10, 3, 1, 9], [15, 3, 1, 9], [30, 4, 1, 16], [60, 4, 2, 32]] as const) {
+  // 7. Product video storyboard: 10/15s -> 1 sheet 3x3 (9 scenes), 30s -> 1 sheet 4x4 (16 scenes), 60s -> 1 sheet 5x5 (25 scenes)
+  for (const [dur, expectedGrid, expectedSheets, expectedCount] of [[10, 3, 1, 9], [15, 3, 1, 9], [30, 4, 1, 16], [60, 5, 1, 25]] as const) {
     const prodSbRes = await fetch(`${base}/create/storyboard`, {
       method: 'POST',
       headers: { ...ownHeaders, 'content-type': 'application/json' },
@@ -183,11 +183,6 @@ test('Video Studio exposes direct tab URLs, capabilities, asset upload, and scri
     assert.equal(prodSb.scenes.length, expectedCount, `scenes.length for ${dur}s`);
     assert.equal(prodSb.scenes[0].sheetIndex, 0);
     assert.equal(prodSb.scenes[expectedGrid * expectedGrid - 1].tileIndex, expectedGrid * expectedGrid - 1);
-    if (dur === 60) {
-      assert.equal(prodSb.scenes[15].sheetIndex, 0);
-      assert.equal(prodSb.scenes[16].sheetIndex, 1);
-      assert.equal(prodSb.scenes[31].tileIndex, 15);
-    }
   }
 
   // 8. 4x4 Storyboard sheet generation via Browser AI Web + real ffmpeg slicing into 16 tiles + Long video 2-phase (ref->Browser AI image->5-10s video)

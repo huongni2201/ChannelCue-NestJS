@@ -200,7 +200,7 @@ function sliceGrid(
   inputImagePath: string,
   outDir: string,
   prefix: string,
-  gridSize: 3 | 4 = 4,
+  gridSize: 3 | 4 | 5 = 4,
   trimBorder = false,
 ): { index: number; row: number; col: number; fileName: string }[] {
   const { bin, prefixArgs } = resolveFfmpegCommand();

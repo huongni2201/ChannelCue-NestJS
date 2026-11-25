@@ -9,34 +9,39 @@ import {
   checkSearchQuery, respond, sendUiFile, state, capabilities, callAiJson, sliceGrid,
 } from './service.mjs';
 
+type GridSize = 3 | 4 | 5;
+const gridLabelOf = (n: GridSize) => `${n}×${n}`;
+const gridCodeOf = (n: GridSize) => `${n}x${n}`;
+
 function productStoryboardSpec(duration: number): {
-  gridSize: 3 | 4;
+  gridSize: GridSize;
   sheetCount: 1 | 2;
-  scenesPerSheet: 9 | 16;
-  expectedScenes: 9 | 16 | 32;
-  gridLabel: '3×3' | '4×4';
-  gridCode: '3x3' | '4x4';
+  scenesPerSheet: 9 | 16 | 25;
+  expectedScenes: 9 | 16 | 25 | 32;
+  gridLabel: string;
+  gridCode: string;
 } {
-  const gridSize: 3 | 4 = duration <= 15 ? 3 : 4;
-  const sheetCount: 1 | 2 = duration === 60 ? 2 : 1;
-  const scenesPerSheet = (gridSize * gridSize) as 9 | 16;
-  const expectedScenes = (sheetCount * scenesPerSheet) as 9 | 16 | 32;
+  const gridSize: GridSize = duration <= 15 ? 3 : duration === 60 ? 5 : 4;
+  const sheetCount: 1 | 2 = 1;
+  const scenesPerSheet = (gridSize * gridSize) as 9 | 16 | 25;
+  const expectedScenes = (sheetCount * scenesPerSheet) as 9 | 16 | 25 | 32;
   return {
     gridSize,
     sheetCount,
     scenesPerSheet,
     expectedScenes,
-    gridLabel: gridSize === 3 ? '3×3' : '4×4',
-    gridCode: gridSize === 3 ? '3x3' : '4x4',
+    gridLabel: gridLabelOf(gridSize),
+    gridCode: gridCodeOf(gridSize),
   };
 }
 
-function resolveGridSize(t: Record<string, any>, scenesLen = 0): 3 | 4 {
+function resolveGridSize(t: Record<string, any>, scenesLen = 0): GridSize {
   const explicit = Number(t.gridSize);
-  if (explicit === 3 || explicit === 4) return explicit;
+  if (explicit === 3 || explicit === 4 || explicit === 5) return explicit;
   const dur = Number(t.targetDuration);
   if (dur === 10 || dur === 15) return 3;
-  if (dur === 30 || dur === 60) return 4;
+  if (dur === 60) return 5;
+  if (dur === 30) return 4;
   if (scenesLen > 0 && scenesLen <= 9) return 3;
   return 4;
 }
@@ -496,8 +501,8 @@ export class VideoController {
       const rawScenesInput = Array.isArray(t.scenes) ? t.scenes : [];
       const gridSize = resolveGridSize(t, rawScenesInput.length);
       const panelCount = gridSize * gridSize;
-      const gridLabel = gridSize === 3 ? '3×3' : '4×4';
-      const gridCode = gridSize === 3 ? '3x3' : '4x4';
+      const gridLabel = gridLabelOf(gridSize);
+      const gridCode = gridCodeOf(gridSize);
 
       const webMedia = getWebMediaStatus();
       if (!webMedia.ready) {
@@ -560,7 +565,7 @@ export class VideoController {
     }
   }
 
-  // Video sản phẩm: đưa prompt video của cả bảng (kèm ảnh storyboard 3×3 / 4×4) cho AI video đã chọn ở Cài đặt, AI tự dựng clip.
+  // Video sản phẩm: đưa prompt video của cả bảng (kèm ảnh storyboard 3×3 / 4×4 / 5×5) cho AI video đã chọn ở Cài đặt, AI tự dựng clip.
   @Post("create/storyboard-video")
   @Dung()
   async createStoryboardVideo(ctx: DungContext) {
@@ -577,8 +582,8 @@ export class VideoController {
       const rawScenesInput = Array.isArray(t.scenes) ? t.scenes : [];
       const gridSize = resolveGridSize(t, rawScenesInput.length);
       const panelCount = gridSize * gridSize;
-      const gridLabel = gridSize === 3 ? '3×3' : '4×4';
-      const gridCode = gridSize === 3 ? '3x3' : '4x4';
+      const gridLabel = gridLabelOf(gridSize);
+      const gridCode = gridCodeOf(gridSize);
 
       const webVideo = getWebVideoStatus();
       if (!webVideo.ready) return respond(res, 400, { loi: webVideo.problem || 'Chưa cấu hình Browser AI web ở Cài đặt để tạo video AI' }, cors);
@@ -629,7 +634,7 @@ export class VideoController {
       const sheetIndex = Math.max(0, Math.min(1, Number(t.sheetIndex) || 0));
       const fileName = path.basename(String(t.fileName || ''));
       const gridSize = resolveGridSize(t);
-      const gridLabel = gridSize === 3 ? '3×3' : '4×4';
+      const gridLabel = gridLabelOf(gridSize);
       if (!/^[0-9a-f]{32}$/.test(projectId)) return respond(res, 400, { loi: 'Mã bản nháp không hợp lệ' }, cors);
       if (!fileName || !/\.(jpe?g|png|webp)$/i.test(fileName)) return respond(res, 400, { loi: `Cần tệp ảnh storyboard ${gridLabel} hợp lệ` }, cors);
 

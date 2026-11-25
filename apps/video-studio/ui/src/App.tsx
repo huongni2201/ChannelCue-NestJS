@@ -291,6 +291,7 @@ export function App() {
             draft={createDraft}
             setDraft={setCreateDraft}
             capabilities={machineObj?.khaNang}
+            scriptBrowserAi={machineObj?.aiTrinhDuyet}
             imageBrowserAi={machineObj?.aiAnhTrinhDuyet}
             videoBrowserAi={machineObj?.aiVideoTrinhDuyet}
             watched={createWatched}
