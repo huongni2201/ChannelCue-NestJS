@@ -5,6 +5,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { openVoice, speak } from './tts.mjs';
+import { keepTrimmed, silenceTrimArgs } from './audio-plan.mjs';
 
 interface SpecScene {
   id: string;
@@ -99,6 +100,20 @@ for (let i = 0; i < spec.scenes.length; i++) {
     const voiceName = `sb-voice-${i}.mp3`;
     const voicePath = path.join(jobDir, voiceName);
     if (await speak(voice, narration, voicePath)) {
+      const trimmedPath = path.join(jobDir, `sb-voice-${i}.trim.mp3`);
+      try {
+        const origDur = probeDuration(voicePath);
+        ffmpeg(...silenceTrimArgs(voicePath, trimmedPath));
+        const trimDur = probeDuration(trimmedPath);
+        if (keepTrimmed(origDur, trimDur)) {
+          fs.renameSync(trimmedPath, voicePath);
+        } else {
+          fs.rmSync(trimmedPath, { force: true });
+        }
+      } catch (e) {
+        fs.rmSync(trimmedPath, { force: true });
+        log(`Cảnh ${i + 1}: cắt khoảng lặng lỗi, giữ giọng gốc:`, e instanceof Error ? e.message : e);
+      }
       try {
         const d = probeDuration(voicePath);
         if (Number.isFinite(d) && d > 0.2) {
