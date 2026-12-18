@@ -6,6 +6,7 @@ import { toast } from "@/shared/ui/toast";
 import { api } from "@/dashboard/api";
 import { cn } from "@/shared/lib/utils";
 import { Avatar, ThreadView } from "./thread";
+import { AutoStepChips, CommentRulesPanel, type InboxAuto } from "./comment-rules";
 import { THREAD_FILTERS, clock, groupThreads, platformOf, preview, shortTime, threadMatches, type InboxData, type ThreadFilter } from "./model";
 
 const POLL_MS = 60_000;
@@ -52,6 +53,7 @@ function InboxTab({ kind }: { kind: "message" | "comment" }) {
         {kind === "comment" ? "Bình luận mới trên các bài app đã đăng." : "Tin nhắn Zalo/Messenger của khách."} Mỗi tài khoản được quét tối đa 10 phút/lần. Trả lời chỉ gửi khi bạn bấm, và tính vào giới hạn bình luận/ngày của Trợ lý AI.
       </p>
       {broken.map((a) => <div key={a.id} role="alert" className="mb-2 rounded-lg border border-destructive-border bg-destructive-soft px-3 py-2 text-destructive"><strong>{a.label}:</strong> {a.error}</div>)}
+      {kind === "comment" && <CommentRulesPanel />}
 
       <div className="grid h-[calc(100dvh-250px)] min-h-[520px] overflow-hidden rounded-xl border bg-card shadow-sm lg:grid-cols-[360px_1fr]">
         <aside className={cn("flex min-h-0 flex-col border-r", open && "max-lg:hidden")}>
@@ -78,24 +80,35 @@ function InboxTab({ kind }: { kind: "message" | "comment" }) {
           </div>
 
           <ul className="m-0 flex-1 list-none overflow-auto p-0">
-            {visible.map((t) => (
-              <li key={t.key}>
-                <button onClick={() => setSelected(t.key)} aria-current={t.key === selected} className={cn("grid min-h-[68px] w-full grid-cols-[44px_1fr] items-center gap-3 border-b px-3 py-2.5 text-left transition-colors hover:bg-background", t.key === selected && "bg-primary-soft hover:bg-primary-soft")}>
-                  <Avatar name={t.author} platform={t.platform} />
-                  <div className="min-w-0">
-                    <div className="flex items-baseline gap-2">
-                      <span className={cn("min-w-0 flex-1 truncate", t.unread ? "font-bold" : "font-semibold")}>{t.author}</span>
-                      <span className={cn("shrink-0 text-[11px]", t.unread ? "font-semibold text-primary" : "text-muted-foreground")}>{shortTime(t.lastAt)}</span>
+            {visible.map((t) => {
+              const autoItem = kind === "comment"
+                ? [...t.items].reverse().find((it) => Boolean((it as { auto?: InboxAuto }).auto))
+                : undefined;
+              const auto = (autoItem as { auto?: InboxAuto } | undefined)?.auto;
+              return (
+                <li key={t.key} className={cn("border-b transition-colors hover:bg-background", t.key === selected && "bg-primary-soft hover:bg-primary-soft")}>
+                  <button onClick={() => setSelected(t.key)} aria-current={t.key === selected} className="grid min-h-[68px] w-full grid-cols-[44px_1fr] items-center gap-3 px-3 py-2.5 text-left">
+                    <Avatar name={t.author} platform={t.platform} />
+                    <div className="min-w-0">
+                      <div className="flex items-baseline gap-2">
+                        <span className={cn("min-w-0 flex-1 truncate", t.unread ? "font-bold" : "font-semibold")}>{t.author}</span>
+                        <span className={cn("shrink-0 text-[11px]", t.unread ? "font-semibold text-primary" : "text-muted-foreground")}>{shortTime(t.lastAt)}</span>
+                      </div>
+                      <div className="mt-0.5 flex items-center gap-2">
+                        <span className={cn("min-w-0 flex-1 truncate text-[13px]", t.unread ? "font-semibold" : "text-muted-foreground")}>{preview(t)}</span>
+                        {t.unread > 0 && <b className="grid h-[18px] min-w-[18px] shrink-0 place-items-center rounded-full bg-destructive px-1.5 text-[11px] leading-none text-white" aria-label={`${t.unread} tin mới`}>{t.unread}</b>}
+                      </div>
+                      {!account && <div className="mt-0.5 flex items-center gap-1 text-[11px] text-muted-foreground"><i className="size-1.5 shrink-0 rounded-full" style={{ background: platformOf(t.platform).color }} aria-hidden /><span className="truncate">{platformOf(t.platform).name} · {labelOf(t.accountId)}</span></div>}
                     </div>
-                    <div className="mt-0.5 flex items-center gap-2">
-                      <span className={cn("min-w-0 flex-1 truncate text-[13px]", t.unread ? "font-semibold" : "text-muted-foreground")}>{preview(t)}</span>
-                      {t.unread > 0 && <b className="grid h-[18px] min-w-[18px] shrink-0 place-items-center rounded-full bg-destructive px-1.5 text-[11px] leading-none text-white" aria-label={`${t.unread} tin mới`}>{t.unread}</b>}
+                  </button>
+                  {auto && auto.steps.length > 0 && (
+                    <div className="px-3 pb-2.5 pl-[68px]">
+                      <AutoStepChips auto={auto} />
                     </div>
-                    {!account && <div className="mt-0.5 flex items-center gap-1 text-[11px] text-muted-foreground"><i className="size-1.5 shrink-0 rounded-full" style={{ background: platformOf(t.platform).color }} aria-hidden /><span className="truncate">{platformOf(t.platform).name} · {labelOf(t.accountId)}</span></div>}
-                  </div>
-                </button>
-              </li>
-            ))}
+                  )}
+                </li>
+              );
+            })}
             {data && !visible.length && <li className="p-6 text-center text-muted-foreground">{threads.length ? "Không có cuộc nào khớp bộ lọc." : "Chưa có tin nào."}</li>}
             {!data && <li className="p-6 text-center text-muted-foreground">Đang tải…</li>}
           </ul>

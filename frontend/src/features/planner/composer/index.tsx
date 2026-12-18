@@ -3,7 +3,7 @@ import { useApp } from "@/dashboard/app-context";
 import { useArmed } from "@/shared/ui/action-button";
 import { Button } from "@/shared/ui/button";
 import { Segmented } from "@/shared/ui/choice";
-import { Input, Switch } from "@/shared/ui/input";
+import { Input, Select, Switch, Textarea } from "@/shared/ui/input";
 import { toast } from "@/shared/ui/toast";
 import { api } from "@/dashboard/api";
 import { composerRequest, type ComposerPreset } from "@/features/planner/open-composer";
@@ -65,6 +65,8 @@ function Composer({ request, existing, onReset }: { request: ComposerPreset; exi
   const [armedDelete, setArmedDelete] = useArmed();
   const [busy, setBusy] = useState(false);
   const [aiRewrite, setAiRewrite] = useState(!!existing?.aiRewrite);
+  const [firstCommentText, setFirstCommentText] = useState(existing?.firstComment?.text || "");
+  const [firstCommentDelay, setFirstCommentDelay] = useState(String(existing?.firstComment?.delaySec || 60));
 
   const comment = scope === "comment";
   const effectiveFormat: PostFormat = comment ? "status" : format;
@@ -94,9 +96,12 @@ function Composer({ request, existing, onReset }: { request: ComposerPreset; exi
   // Editing a scheduled post goes back to the calendar it came from; a new post starts a blank form.
   const finish = async (message: string) => { toast(message); await reload(); if (existing) navigateTo("calendar"); else onReset(); };
   const save = async (mode: "draft" | "now" | "sched") => {
+    const fcText = firstCommentText.trim();
     const body: Record<string, unknown> = {
       kind: comment ? "comment" : "post", aiRewrite: scope === "group" && aiRewrite, format: effectiveFormat, link, background: format === "background" ? background : 0, content,
-      media: comment || ["status", "link", "background"].includes(format) ? [] : media, postUrl, targets: pickedList,
+      media: comment || ["status", "link", "background"].includes(format) ? [] : media, postUrl,
+      firstComment: comment || !fcText ? null : { text: fcText, delaySec: Number(firstCommentDelay) || 60 },
+      targets: pickedList,
     };
     if (mode === "draft") Object.assign(body, { scheduledAt: at ? new Date(at).toISOString() : null, status: "draft" });
     if (mode === "now") Object.assign(body, { scheduledAt: new Date().toISOString(), status: "scheduled" });
@@ -163,6 +168,35 @@ function Composer({ request, existing, onReset }: { request: ComposerPreset; exi
             )}
             {!comment && format === "link" && <Block label="Liên kết xem trước"><Input aria-label="Liên kết" value={link} onChange={(e) => setLink(e.target.value.trim())} placeholder="https://…" /></Block>}
             {showFile && <Block label="Tệp đính kèm"><MediaField media={media} setMedia={setMedia} multiple={format !== "reel" && format !== "story"} accept={wantsVideo ? "video/*" : format === "story" ? "image/*,video/*" : "image/*"} hint={wantsVideo ? "Thêm video" : format === "story" ? "Một ảnh hoặc video" : "Thêm một hoặc nhiều ảnh"} /></Block>}
+            {!comment && (
+              <Block
+                label="Bình luận đầu (link Affiliate)"
+                aside={
+                  <Select
+                    aria-label="Thời gian chờ bình luận đầu"
+                    className="min-h-7 w-auto py-1 text-xs text-foreground"
+                    value={firstCommentDelay}
+                    onChange={(e) => setFirstCommentDelay(e.target.value)}
+                  >
+                    <option value="30">30 giây</option>
+                    <option value="60">1 phút</option>
+                    <option value="120">2 phút</option>
+                    {!["30", "60", "120"].includes(firstCommentDelay) && (
+                      <option value={firstCommentDelay}>{firstCommentDelay} giây</option>
+                    )}
+                  </Select>
+                }
+              >
+                <Textarea
+                  rows={2}
+                  className="min-h-[68px]"
+                  aria-label="Bình luận đầu (link Affiliate)"
+                  value={firstCommentText}
+                  onChange={(e) => setFirstCommentText(e.target.value)}
+                  placeholder="Tự động bình luận dưới bài sau khi đăng (vd: Link mua: https://…)"
+                />
+              </Block>
+            )}
 
             {existing?.results && (
               <Block label={<>Kết quả đăng <span className="ml-1 rounded-full bg-muted px-2 py-0.5 text-xs font-normal">{STATUS_LABEL[existing.status] || existing.status}</span></>}>

@@ -16,9 +16,11 @@ export const GROUP_BLOCKED_FORMATS: PostFormat[] = ["reel", "story"];
 
 export interface Media { name: string; type: string; dataUrl: string }
 export interface Target { accountId: string; type: TargetType; targetId: string; targetName: string; picture: string }
-export interface PostResult { status?: string; at?: string; error?: string; shot?: string }
+export interface FirstComment { text: string; delaySec: number }
+export interface PostResult { status?: string; at?: string; error?: string; shot?: string; firstComment?: { status?: string; at?: string; error?: string } }
 export interface Post {
   id: string; kind: PostKind; aiRewrite?: boolean; format: PostFormat; link: string; background: number; content: string; media: Media[]; postUrl: string;
+  firstComment?: FirstComment | null;
   scheduledAt?: string | null; status: string; targets: Record<string, any>[]; results?: Record<string, PostResult>;
 }
 
