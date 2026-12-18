@@ -12,10 +12,6 @@ test('Dashboard chat-hub tab is native React, not an iframe', () => {
   assert.doesNotMatch(registry, /\/chat-hub\/admin|\/board\//);
 });
 
-test('Chat Hub never injects REVIDAPI_KEY into served HTML', () => {
-  assert.doesNotMatch(read('backend/modules/chat-hub/http/controllers/static.controller.mts'), /REVIDAPI_KEY/);
-});
-
 test('no request forwarding between HTTP servers; Chat Hub API calls carry the /chat-hub prefix', () => {
   assert.equal(existsSync(path.join(root, 'backend/src/embedded-apps.ts')), false);
   assert.match(read('frontend/src/features/chat-hub/api.ts'), /baseURL: "\/chat-hub"/);

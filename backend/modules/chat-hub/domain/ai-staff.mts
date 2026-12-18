@@ -1,3 +1,5 @@
+type ReadRecords = import("./erp.mjs").Erp["readAll"];
+import { asError } from "../../../infrastructure/errors.js";
 import { http, jsonBody } from "../lib/http.mjs";
 /**
  * Nhân viên AI: mỗi bộ phận có một "người" trong Nhân sự (id ai-<bộ phận>). Chủ giao việc cho họ ở trang Công việc
@@ -17,41 +19,41 @@ export const AI_STAFF = [
   { id: "ai-dieu-hanh", ma: "AI-DH", ten: "AI Điều hành", boPhan: "dieuHanh", chucVu: "Trợ lý điều hành (AI)",
     quyen: { ten: "Điều hành", an: [], doc: ["erp/*", "crm/*", "nhansu/*", "vanhanh/*"], ghi: ["vanhanh/congViec", "vanhanh/taiLieu"] } },
 ];
-const aiPermissions = (ai) => ai.quyen || DEPARTMENTS[ai.boPhan];
-const day = (t) => new Date(t).toISOString().slice(0, 10);
+const aiPermissions = (ai: Record<string, any>) => ai.quyen || DEPARTMENTS[ai.boPhan];
+const day = (t: number) => new Date(t).toISOString().slice(0, 10);
 // Giám sát: không giới hạn số bậc, nhưng mỗi mục tiêu gốc có ngân sách lượt gọi AI (kể cả lượt duyệt); hết thì cả chuỗi dừng, phần còn lại thành đề xuất chờ chủ giao.
 const BUDGET = Number(process.env.AI_NGAN_SACH) || 40;
 // Kết quả của các phòng được AI Điều hành duyệt; sai thì trả về làm lại tối đa từng này lần.
 const MAX_REWORKS = 1;
-const wordSet = (x) => new Set(String(x || "").toLowerCase().normalize("NFC").split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 1));
-const similarity = (a, b) => { const A = wordSet(a), B = wordSet(b); let c = 0; for (const w of A) if (B.has(w)) c++; return c / Math.max(1, Math.min(A.size, B.size)); };
+const wordSet = (x: unknown) => new Set(String(x || "").toLowerCase().normalize("NFC").split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 1));
+const similarity = (a: string, b: string) => { const A = wordSet(a), B = wordSet(b); let c = 0; for (const w of A) if (B.has(w)) c++; return c / Math.max(1, Math.min(A.size, B.size)); };
 
 // Ngữ cảnh theo bộ phận: số liệu đã gom sẵn, không đổ 36.000 phiếu kho cho model.
-const CONTEXT_BUILDERS = {
-  async kho(doc, today) {
+const CONTEXT_BUILDERS: Record<string, (doc: ReadRecords, today: string) => Promise<string>> = {
+  async kho(doc: ReadRecords, today: string) {
     const since = day(Date.parse(today) - 30 * 864e5);
-    const sold = {};
+    const sold: Record<string, number> = {};
     for (const p of await doc(ERP, "phieuKho")) if (p.loai === "ban" && p.ngay >= since) sold[p.spId] = (sold[p.spId] || 0) - p.sl;
     const sp = await doc(ERP, "sanPham"), lowStock = sp.filter((s) => s.ton < (s.tonMin ?? 0));
     return `Tổng: ${sp.length} mã, ${sp.reduce((a, s) => a + (s.ton || 0), 0)} cái tồn; dưới tồn tối thiểu: ${lowStock.map((s) => `${s.ma} ${s.ton}/${s.tonMin}`).join(", ") || "không"}.\n`
       + "Hàng hoá (mã | tên | tồn | tồn tối thiểu | giá vốn | đã bán 30 ngày):\n" + sp
       .map((s) => `${s.ma} | ${s.ten} | ${s.ton} | ${s.tonMin ?? 0} | ${s.giaVon ?? "?"} | ${sold[s.id] || 0}`).join("\n");
   },
-  async banHang(doc) {
+  async banHang(doc: ReadRecords) {
     const pendingOrders = (await doc(ERP, "donHang")).filter((d) => d.trangThai === "cho");
     const products = await doc(ERP, "sanPham");
     const openChats = (await doc(OPS_DB, "hoiThoai")).filter((h) => h.tt !== "xong").sort((a, b) => b.sua - a.sua);
     return `Đơn chờ duyệt từ chatbot (${pendingOrders.length}):\n` + pendingOrders.map((d) => `${d.so} | ${d.ngay} | ${d.tenKhach} ${d.sdt || ""} | `
-        + d.dong.map((x) => { const sp = products.find((s) => s.id === x.spId); return `${x.ten} x${x.sl} giá ${x.gia} (tồn ${sp?.ton ?? "?"})`; }).join(", ")
+        + d.dong.map((x: { spId: string; ten: string; sl: number; gia: number }) => { const sp = products.find((s) => s.id === x.spId); return `${x.ten} x${x.sl} giá ${x.gia} (tồn ${sp?.ton ?? "?"})`; }).join(", ")
         + ` | ship ${d.phiShip || 0} | ${d.ghiChu || ""}`).join("\n")
-      + `\n\nHội thoại khách chưa xong (${openChats.length}):\n` + openChats.map((h) => `[${h.kenh}] ${h.ten}: ` + h.tin.map((t) => `${t.tu}: ${t.chu}`).join(" / ")).join("\n")
+      + `\n\nHội thoại khách chưa xong (${openChats.length}):\n` + openChats.map((h) => `[${h.kenh}] ${h.ten}: ` + h.tin.map((t: { tu: string; chu: string }) => `${t.tu}: ${t.chu}`).join(" / ")).join("\n")
       + "\n\nHàng hoá (mã | tên | giá bán | tồn):\n" + products.map((s) => `${s.ma} | ${s.ten} | ${s.giaBan} | ${s.ton}`).join("\n");
   },
-  async keToan(doc, today) {
-    const since = day(Date.parse(today) - 30 * 864e5), byCategory = {};
+  async keToan(doc: ReadRecords, today: string) {
+    const since = day(Date.parse(today) - 30 * 864e5), byCategory: Record<string, number> = {};
     for (const t of await doc(ERP, "thuChi")) if (t.ngay >= since) { const k = `${t.loai} · ${t.hangMuc}`; byCategory[k] = (byCategory[k] || 0) + t.soTien; }
-    const total = (d) => d.dong.reduce((a, x) => a + x.sl * x.gia, 0) - (d.giam || 0) + (d.phiShip || 0);
-    const debts = {};
+    const total = (d: Record<string, any>) => d.dong.reduce((a: number, x: {sl: number; gia: number}) => a + x.sl * x.gia, 0) - (d.giam || 0) + (d.phiShip || 0);
+    const debts: Record<string, {tien: number; don: number; cu: string}> = {};
     for (const d of await doc(ERP, "donHang")) if (d.trangThai === "xong" && total(d) > (d.daThu || 0)) {
       const k = d.tenKhach || d.lienHeId; debts[k] = debts[k] || { tien: 0, don: 0, cu: d.ngay }; debts[k].tien += total(d) - (d.daThu || 0); debts[k].don++; if (d.ngay < debts[k].cu) debts[k].cu = d.ngay;
     }
@@ -60,20 +62,20 @@ const CONTEXT_BUILDERS = {
       + `\n\nCông nợ khách (${debtors.length} khách, tổng ${debtors.reduce((a, [, v]) => a + v.tien, 0)}). Từng khách (khách | còn nợ | số đơn | đơn nợ cũ nhất):\n`
       + debtors.map(([k, v]) => `${k} | ${v.tien} | ${v.don} | ${v.cu}`).join("\n");
   },
-  async marketing(doc) {
+  async marketing(doc: ReadRecords) {
     const chats = (await doc(OPS_DB, "hoiThoai")).sort((a, b) => b.sua - a.sua);
     return "Hàng hoá (mã | tên | nhóm | giá bán | tồn):\n" + (await doc(ERP, "sanPham")).map((s) => `${s.ma} | ${s.ten} | ${s.nhom} | ${s.giaBan} | ${s.ton}`).join("\n")
-      + `\n\nKhách nhắn gần đây:\n` + chats.map((h) => `${h.ten}: ` + h.tin.filter((t) => t.tu === "khach").map((t) => t.chu).join(" / ")).join("\n")
+      + `\n\nKhách nhắn gần đây:\n` + chats.map((h) => `${h.ten}: ` + h.tin.filter((t: { tu: string }) => t.tu === "khach").map((t: { chu: string }) => t.chu).join(" / ")).join("\n")
       + `\n\nSố khách trong CRM: ${(await doc("revidapi-crm", "lienHe")).length}`;
   },
-  async dieuHanh(doc, today, ...rest) {
+  async dieuHanh(doc: ReadRecords, today: string, ...rest) {
     // Mỗi phòng cắt bớt cho vừa ngữ cảnh; dòng "Tổng" đứng đầu nên không mất, và ghi rõ đã cắt để AI không lấy phần thấy được làm tổng.
     const humanStaff = (await doc(HR_DB, "nhanVien")).filter((n) => !n.nghi && !n.id.startsWith("ai-")).map((n) => `${n.id} | ${n.ten} | ${n.phongBan} | ${n.chucVu || ""}`).join("\n");
     return (await Promise.all(["kho", "banHang", "keToan", "marketing", "nhanSu"].map(async (dept) => `### ${DEPARTMENTS[dept].ten}\n` + await CONTEXT_BUILDERS[dept](doc, today, ...rest)))).join("\n\n")
       + `\n\n### Nhân viên người (id | tên | phòng | chức vụ)\n${humanStaff}`;
   },
-  async nhanSu(doc, today) {
-    const month = today.slice(0, 7), attendance = {};
+  async nhanSu(doc: ReadRecords, today: string) {
+    const month = today.slice(0, 7), attendance: Record<string, Record<string, number>> = {};
     for (const c of await doc(HR_DB, "chamCong")) if (c.ngay.startsWith(month)) {
       const o = attendance[c.nvId] = attendance[c.nvId] || { di: 0, nua: 0, phep: 0, vang: 0, muon: 0, tangCa: 0 }; o[c.tt]++; o.tangCa += c.tangCa || 0;
     }
@@ -98,8 +100,17 @@ Tài liệu (taiLieu): "thuMuc" chọn đúng MỘT trong: Báo cáo, Kho, Bán 
 Chỉ tạo mục trong taoMoi khi việc được giao yêu cầu. Đề nghị chi tiền phải có số tiền tính từ số liệu.`;
 
 export class AiStaff {
-  constructor({ erp, getConfig, logEvent, reportError }) {
-    Object.assign(this, { erp, getConfig, logEvent, reportError });
+  readonly erp: import("./erp.mjs").Erp;
+  readonly getConfig: () => Record<string, any>;
+  readonly logEvent: (event: Record<string, unknown>) => void;
+  readonly reportError: (channel: string, error: string) => void;
+  running: Set<string>;
+
+  constructor({ erp, getConfig, logEvent, reportError }: Pick<AiStaff, "erp" | "getConfig" | "logEvent" | "reportError">) {
+    this.erp = erp;
+    this.getConfig = getConfig;
+    this.logEvent = logEvent;
+    this.reportError = reportError;
     this.running = new Set();
   }
 
@@ -130,7 +141,7 @@ export class AiStaff {
   }
 
   /** Trừ một lượt vào ngân sách của mục tiêu gốc; false nếu đã hết. */
-  async spendBudget(task) {
+  async spendBudget(task: Record<string, any>) {
     return this.erp.db.transaction(async () => {
       const id = task.goc || task.id;
       const root = await this.erp.readOne(OPS_DB, "congViec", id);
@@ -142,10 +153,10 @@ export class AiStaff {
     });
   }
 
-  async runTask(ai, task) {
+  async runTask(ai: Record<string, any>, task: Record<string, any>) {
     this.running.add(task.id);
     const perms = aiPermissions(ai), source = "ai:" + ai.id;
-    const saveTask = async (sua) => { const v = { ...await this.erp.readOne(OPS_DB, "congViec", task.id), ...sua }; await this.erp.writeMany([{ db: OPS_DB, kho: "congViec", id: task.id, v }], source); return v; };
+    const saveTask = async (sua: Record<string, any>) => { const v = { ...await this.erp.readOne(OPS_DB, "congViec", task.id), ...sua }; await this.erp.writeMany([{ db: OPS_DB, kho: "congViec", id: task.id, v }], source); return v; };
     const timestamp = new Date().toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" });
     try {
       if (!await this.spendBudget(task)) {
@@ -154,7 +165,7 @@ export class AiStaff {
         return;
       }
       await saveTask({ tt: "dang-lam", batDau: Date.now() });
-      const doc = async (db, kho) => (canRead(perms, db, kho) ? (await this.erp.readAll(db, kho)).map((x) => redactForView(perms, x)) : []);
+      const doc = async (db: string, kho: string) => (canRead(perms, db, kho) ? (await this.erp.readAll(db, kho)).map((x) => redactForView(perms, x)) : []);
       const today = day(Date.now());
       const creatableKinds = ["congViec", "donDuyet", "taiLieu"].filter((k) => perms.ghi.includes("vanhanh/" + k));
       const context = `Hôm nay ${today}. Bạn là ${ai.ten}, bộ phận ${perms.ten}. Bộ phận bạn CHỈ được tạo: ${creatableKinds.join(", ")}.`
@@ -163,9 +174,9 @@ export class AiStaff {
       // Mọi thứ AI tạo đi qua đúng bộ lọc quyền của bộ phận đó.
       const humanStaffIds = new Set((await this.erp.readAll(HR_DB, "nhanVien")).filter((n) => !n.nghi && !n.id.startsWith("ai-")).map((n) => n.id));
       // Tổ tiên trong chuỗi: dùng để chặn vòng (A nhờ B, B nhờ lại A cùng một việc).
-      const ancestors = []; for (let x = task; x; x = x.tuViec && await this.erp.readOne(OPS_DB, "congViec", x.tuViec)) { ancestors.push(x); if (ancestors.length > 500) break; }
+      const ancestors: Record<string, any>[] = []; for (let x = task; x; x = x.tuViec && await this.erp.readOne(OPS_DB, "congViec", x.tuViec)) { ancestors.push(x); if (ancestors.length > 500) break; }
       const documents = await this.erp.readAll(OPS_DB, "taiLieu");
-      const proposed = (Array.isArray(result.taoMoi) ? result.taoMoi : []).map((m, i) => buildRecord(m, ai, task, i, humanStaffIds, ancestors, documents)).filter(Boolean);
+      const proposed = (Array.isArray(result.taoMoi) ? result.taoMoi : []).map((m: Record<string, any>, i: number) => buildRecord(m, ai, task, i, humanStaffIds, ancestors, documents)).filter(Boolean);
       const { duoc: allowed, bo: blocked } = await filterWrites(perms, proposed, async (db, kho, id) => await this.erp.readOne(db, kho, id));
       if (allowed.length) await this.erp.writeMany(allowed, source);
       const verdict = await this.review(ai, task, result, context);
@@ -175,19 +186,25 @@ export class AiStaff {
         return;
       }
       const staffRecords = await this.erp.readAll(HR_DB, "nhanVien");
-      const aiName = (id) => AI_STAFF.find((a) => a.id === id)?.ten || (id && staffRecords.find(n => n.id === id)?.ten);
-      const createdSummary = allowed.map((d) => `${{ congViec: "việc", donDuyet: "đơn duyệt", taiLieu: "tài liệu" }[d.kho]} "${d.v.ten || d.v.lyDo}"` + (aiName(d.v.nguoiId) ? ` → ${aiName(d.v.nguoiId)}` : ""));
+      const aiName = (id: string) => AI_STAFF.find((a) => a.id === id)?.ten || (id && staffRecords.find(n => n.id === id)?.ten);
+      const labels: Record<string, string> = { congViec: "việc", donDuyet: "đơn duyệt", taiLieu: "tài liệu" };
+      const createdSummary = allowed.flatMap(({ kho, v }) => {
+        if (!v) return [];
+        const assignee = aiName(v.nguoiId);
+        return [`${labels[kho] ?? kho} "${v.ten || v.lyDo}"` + (assignee ? " → " + assignee : "")];
+      });
       await saveTask({ tt: "cho-duyet", moTa: `${task.moTa ? task.moTa + "\n\n" : ""}— ${ai.ten} · ${timestamp}\n${String(result.baoCao || "").trim()}`
         + (createdSummary.length ? `\n\nĐã tạo: ${createdSummary.join("; ")}` : "") + (verdict ? `\n\n${verdict.dat ? "✓ AI Điều hành đã duyệt" : "⚠ AI Điều hành chưa đạt sau khi làm lại"}: ${verdict.lyDo}` : "") + (blocked ? `\n⚠ ${blocked} mục ngoài quyền bộ phận ${perms.ten} đã bị chặn, KHÔNG được lưu.` : "") });
       this.reportError?.("ai", `${ai.ten} xong "${task.ten}"`);
-    } catch (e) {
+    } catch (caught) {
+      const e = asError(caught);
       await saveTask({ tt: "cho-duyet", moTa: `${task.moTa ? task.moTa + "\n\n" : ""}— ${ai.ten} · ${timestamp}\nKhông làm được: ${e.message}` });
       this.logEvent?.({ kenh: "ai", vao: task.ten, loi: e.message });
     } finally { this.running.delete(task.id); setImmediate(() => this.runRound().catch(e => this.reportError?.("ai", e.message))); }
   }
 
   /** AI Điều hành kiểm kết quả của phòng khác dựa trên đúng dữ liệu phòng đó đã thấy. Không duyệt việc của chính nó. */
-  async review(ai, task, result, context) {
+  async review(ai: Record<string, any>, task: Record<string, any>, result: Record<string, any>, context: string) {
     if (ai.id === "ai-dieu-hanh" || !await this.spendBudget(task)) return null;
     try {
       const j = await this.callAi(context, `Bạn là AI Điều hành, đang DUYỆT kết quả của ${ai.ten} cho việc "${task.ten}".\n${task.moTa || ""}\n\nKết quả nộp:\n${JSON.stringify(result)}\n\n`
@@ -196,9 +213,9 @@ export class AiStaff {
     } catch { return null; }
   }
 
-  async callAi(context, task, noInstructions, ai) {
+  async callAi(context: string, task: string, noInstructions: boolean, ai?: Record<string, any>) {
     const config = this.getConfig(), own = ai ? await this.erp.readOne(HR_DB, "nhanVien", ai.id) || {} : {};   // model + nhiệm vụ riêng chủ đặt ở Văn phòng 3D
-    const system = noInstructions ? "Bạn là người duyệt kết quả, chỉ trả JSON." : INSTRUCTIONS + (own.aiNhiemVu ? `\n\nNHIỆM VỤ RIÊNG chủ giao cho ${own.ten || ai.ten}:\n${own.aiNhiemVu}` : "");
+    const system = noInstructions ? "Bạn là người duyệt kết quả, chỉ trả JSON." : INSTRUCTIONS + (own.aiNhiemVu ? `\n\nNHIỆM VỤ RIÊNG chủ giao cho ${own.ten || ai?.ten}:\n${own.aiNhiemVu}` : "");
     if (!config.apiKey) throw new Error("Chưa nhập khoá API RevidAPI trong Kênh Chat.");
     let error;
     for (const model of [...new Set([own.aiModel, config.model, config.fallbackModel])].filter(Boolean)) {
@@ -217,14 +234,14 @@ export class AiStaff {
 }
 
 const DOC_FOLDER = ["Báo cáo", "Kho", "Bán hàng", "Kế toán", "Khách hàng", "Nhân sự", "Thị trường", "Quy trình"];
-const key = (x) => String(x || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/gi, "d").toLowerCase().replace(/[^a-z0-9]+/g, "");
+const key = (x: unknown) => String(x || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/gi, "d").toLowerCase().replace(/[^a-z0-9]+/g, "");
 /** AI hay đặt thư mục kiểu "BaoCaoThiTruong", "Kho/Kiểm kê": quy về danh sách cố định, không khớp thì "Báo cáo". */
-const DOC_KEYWORDS = [["Kho", /kho|kiemke|nguyenlieu|tonkho/], ["Kế toán", /ketoan|congno|doichieu|thuchi|chiphi/], ["Khách hàng", /khach|crm/], ["Bán hàng", /banhang|donhang|giaban|sanpham/],
+const DOC_KEYWORDS: [string, RegExp][] = [["Kho", /kho|kiemke|nguyenlieu|tonkho/], ["Kế toán", /ketoan|congno|doichieu|thuchi|chiphi/], ["Khách hàng", /khach|crm/], ["Bán hàng", /banhang|donhang|giaban|sanpham/],
   ["Nhân sự", /nhansu|chamcong|luong/], ["Thị trường", /thitruong|doithu|mangxahoi|binhluan/], ["Quy trình", /quytrinh|sop|chinhsach/]];
-const resolveDocFolder = (x) => { const k = key(x); return DOC_FOLDER.find((t) => k === key(t)) || DOC_KEYWORDS.find(([, r]) => r.test(k))?.[0] || "Báo cáo"; };
+const resolveDocFolder = (x: unknown) => { const k = key(x); return DOC_FOLDER.find((t) => k === key(t)) || DOC_KEYWORDS.find(([, r]) => r.test(k))?.[0] || "Báo cáo"; };
 
-function buildRecord(m, ai, task, i, humanStaffIds = new Set(), ancestors = [], documents = []) {
-  const id = `ai-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}-${i}`, now = Date.now(), s = (x) => String(x ?? "");
+function buildRecord(m: Record<string, any>, ai: Record<string, any>, task: Record<string, any>, i: number, humanStaffIds = new Set(), ancestors: Record<string, any>[] = [], documents: Record<string, any>[] = []) {
+  const id = `ai-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}-${i}`, now = Date.now(), s = (x: unknown) => String(x ?? "");
   if (m?.kho === "congViec") {
     const depth = (task.chuoi || 0) + 1, delegate = AI_STAFF.find((a) => a.id === m.giaoCho && a.id !== ai.id && a.id !== "ai-dieu-hanh");
     const isLoop = delegate && ancestors.some((x) => x.nguoiId === delegate.id && similarity(x.ten, m.ten) >= 0.5);

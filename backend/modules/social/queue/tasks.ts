@@ -1,3 +1,4 @@
+import { asError } from "../../../infrastructure/errors.js";
 /**
  * Hàng đợi công việc thống nhất + một vòng lặp nền duy nhất.
  *
@@ -47,12 +48,12 @@ export const TICK_MS = 10_000;
  *                     lastError:string|null, lastMs:number|null}>}
  */
 const tickers = new Map();
-let loopTimer = null;
+let loopTimer: NodeJS.Timeout | null = null;
 let loopTicks = 0;
-let loopStartedAt = null;
+let loopStartedAt: string | null = null;
 
 /** Tên ticker → mô tả tiếng Việt để /api/tasks/stats đọc được dễ hiểu. */
-const TICKER_LABELS = {
+const TICKER_LABELS: Record<string, string> = {
   publisher: "Đăng bài theo lịch",
   campaigns: "Chiến dịch bình luận",
   marketing: "Radar khách + quét nhóm",
@@ -70,7 +71,7 @@ const TICKER_LABELS = {
  * @param {number} everyMs     nhịp riêng, tối thiểu TICK_MS
  * @param {Function} fn        hàm được gọi; được phép async, lỗi không làm chết vòng lặp
  */
-export function registerTicker(name, everyMs, fn) {
+export function registerTicker(name: string, everyMs: number, fn: () => unknown) {
   if (typeof fn !== "function") throw new Error(`ticker "${name}": fn phải là hàm`);
   const period = Math.max(TICK_MS, Math.floor(Number(everyMs) || TICK_MS));
   const prev = tickers.get(name);
@@ -90,7 +91,7 @@ export function registerTicker(name, everyMs, fn) {
   return { name, everyMs: period };
 }
 
-export function unregisterTicker(name) {
+export function unregisterTicker(name: string) {
   return tickers.delete(name);
 }
 
@@ -109,7 +110,7 @@ function runDueTickers() {
     t.nextAt = now + t.everyMs;
     t.running = true;
     const startedAt = Date.now();
-    const done = (ok, err) => {
+    const done = (ok: boolean, err?: Error) => {
       t.running = false;
       t.runs += 1;
       t.lastRunAt = nowIso();
@@ -123,13 +124,14 @@ function runDueTickers() {
     let out;
     try {
       out = t.fn();
-    } catch (err) {
+    } catch (caught) {
+      const err = asError(caught);
       done(false, err);
       taskLog.error(`Ticker ${name} lỗi: ${err.message}`, errorMeta(err));
       continue;
     }
     if (out && typeof out.then === "function") {
-      out.then(() => done(true), (err) => {
+      out.then(() => done(true), (err: Error) => {
         done(false, err);
         taskLog.error(`Ticker ${name} lỗi: ${err?.message || err}`, errorMeta(err));
       });
@@ -149,7 +151,8 @@ export function start({ tickMs = TICK_MS } = {}) {
   loopTimer = setInterval(() => {
     try {
       runDueTickers();
-    } catch (err) {
+    } catch (caught) {
+      const err = asError(caught);
       // Không bao giờ để một lỗi bất ngờ giết vòng lặp: mất vòng lặp là mất toàn
       // bộ tác vụ nền của app mà không ai biết.
       taskLog.error(`Vòng lặp nền lỗi: ${err.message}`, errorMeta(err));
@@ -178,7 +181,7 @@ export function isRunning() {
 }
 
 export function tickerStats() {
-  const rows = [];
+  const rows: { name: string; label: string; everyMs: number; running: boolean; runs: number; fails: number; lastRunAt: string | null; lastError: string | null; lastMs: number; nextInMs: number }[] = [];
   for (const [name, t] of tickers) {
     rows.push({
       name,

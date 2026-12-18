@@ -1,3 +1,4 @@
+import { asError } from "../../../infrastructure/errors.js";
 import { getDb, saveDb, log } from "../../../infrastructure/store.js";
 import { id, nowIso, delay } from "../../../infrastructure/util.js";
 import * as tasks from "./tasks.js";
@@ -5,18 +6,26 @@ import { getOp } from "../platforms/ops.js";
 import { listAccounts, getAccount } from "../accounts/accounts.js";
 import { runOp } from "./runner.js";
 
-let schedulerTimer = null;
+let schedulerTimer: boolean | null = null;
 // Trạng thái "đang chạy" nằm ở job.status (lưu trong DB), không giữ trong RAM.
 
 export function listJobs() {
   return getDb().jobs;
 }
 
-export function getJob(jobId) {
+export function getJob(jobId: string) {
   return getDb().jobs.find((j) => j.id === jobId) || null;
 }
 
-export function createJob({ name, platform, opId, accountIds, paramSets, schedule, stopOnError = false }) {
+export function createJob({ name, platform, opId, accountIds, paramSets, schedule, stopOnError = false }: {
+  name?: string;
+  platform: string;
+  opId: string;
+  accountIds?: string[];
+  paramSets?: Record<string, unknown>[];
+  schedule?: Record<string, any>;
+  stopOnError?: boolean;
+}) {
   const d = getDb();
   const op = getOp(platform, opId, { customOps: d.customOps });
   if (!op) throw new Error(`không có op "${opId}" cho ${platform}`);
@@ -47,7 +56,7 @@ export function createJob({ name, platform, opId, accountIds, paramSets, schedul
   return job;
 }
 
-export function updateJob(jobId, patch = {}) {
+export function updateJob(jobId: string, patch: Record<string, unknown> = {}) {
   const job = getJob(jobId);
   if (!job) throw new Error("không tìm thấy job");
   for (const key of ["name", "accountIds", "paramSets", "schedule", "stopOnError"]) {
@@ -57,7 +66,7 @@ export function updateJob(jobId, patch = {}) {
   return job;
 }
 
-export function deleteJob(jobId) {
+export function deleteJob(jobId: string) {
   const d = getDb();
   const idx = d.jobs.findIndex((j) => j.id === jobId);
   if (idx === -1) throw new Error("không tìm thấy job");
@@ -67,7 +76,7 @@ export function deleteJob(jobId) {
 }
 
 /** Run all account × paramSet combinations sequentially. */
-export async function runJob(jobId, { source = "manual" } = {}) {
+export async function runJob(jobId: string, { source = "manual" } = {}) {
   const job = getJob(jobId);
   if (!job) throw new Error("không tìm thấy job");
   if (job.status === "running") return { skipped: true, reason: "job đang chạy" };
@@ -75,7 +84,7 @@ export async function runJob(jobId, { source = "manual" } = {}) {
   const d = getDb();
   job.status = "running";
   job.lastRunAt = nowIso();
-  const summary = { jobId, at: job.lastRunAt, total: 0, ok: 0, fail: 0, results: [] };
+  const summary: { jobId: string; at: string; total: number; ok: number; fail: number; results: Record<string, unknown>[]; error?: string } = { jobId, at: job.lastRunAt, total: 0, ok: 0, fail: 0, results: [] };
   saveDb();
 
   try {
@@ -97,7 +106,8 @@ export async function runJob(jobId, { source = "manual" } = {}) {
         if (d.settings.runDelayMs > 0) await delay(Number(d.settings.runDelayMs));
       }
     }
-  } catch (err) {
+  } catch (caught) {
+    const err = asError(caught);
     summary.error = err.message;
     log("error", `Job "${job.name}" lỗi: ${err.message}`, { jobId });
   } finally {
@@ -138,7 +148,7 @@ export function stopScheduler() {
   schedulerTimer = null;
 }
 
-export function isJobRunning(jobId) {
+export function isJobRunning(jobId: string) {
   return getJob(jobId)?.status === "running";
 }
 
@@ -160,8 +170,9 @@ export function isJobRunning(jobId) {
  * @param {string} [t.notBefore]
  * @param {string|null} [t.refOf]
  */
-export async function enqueueOp(t = {}) {
+export async function enqueueOp(t: Partial<import("./task-queue.js").EnqueueInput> & { opId?: string; params?: object } = {}) {
   const d = getDb();
+  if (!t.platform || !t.opId || !t.accountId) throw new Error("Thiếu platform, opId hoặc accountId");
   const op = getOp(t.platform, t.opId, { customOps: d.customOps });
   if (!op) throw new Error(`không có op "${t.opId}" cho ${t.platform}`);
   if (!getAccount(t.accountId)) throw new Error("account không tồn tại: " + t.accountId);
@@ -182,7 +193,7 @@ export async function enqueueOp(t = {}) {
 // tasks.js không phải import ngược runner/ops — tránh vòng import tròn.
 tasks.registerHandler("op", async (task) => {
   const { opId, params } = task.payload || {};
-  if (!opId) return { ok: false, error: "việc thiếu payload.opId", retryable: false };
+  if (typeof opId !== "string" || !opId || !task.accountId) return { ok: false, error: "việc thiếu payload.opId", retryable: false };
   const rec = await runOp({
     accountId: task.accountId,
     opId,
@@ -195,16 +206,17 @@ tasks.registerHandler("op", async (task) => {
     result: { runId: rec.id, status: rec.status, error: rec.error || rec.statusText || null },
     error: rec.ok ? null : rec.error || rec.statusText || `HTTP ${rec.status || "?"}`,
     // Lỗi mạng/hạn mức thì thử lại có ích; 4xx vì sai tham số thì không.
-    retryable: !(rec.status >= 400 && rec.status < 500 && rec.status !== 429),
+    retryable: !(rec.status !== undefined && rec.status >= 400 && rec.status < 500 && rec.status !== 429),
   };
 });
 
-export function accountsForPlatform(platform) {
+export function accountsForPlatform(platform: string) {
   return listAccounts({ platform });
 }
 // Job tới hạn do ticker xếp vào hàng đợi bền; handler chạy nó.
 tasks.registerHandler("job.run", async (task) => {
-  const s = await runJob(task.refOf, { source: task.payload?.source || "scheduler" });
-  if (s.skipped) return { ok: true, result: { skipped: true, reason: s.reason } };
+  if (!task.refOf) throw new Error("Thiếu jobId");
+  const s = await runJob(task.refOf, { source: String(task.payload?.source || "scheduler") });
+  if ("skipped" in s) return { ok: true, result: { skipped: true, reason: s.reason } };
   return { ok: !s.error, error: s.error || null, result: { total: s.total, ok: s.ok, fail: s.fail } };
 });

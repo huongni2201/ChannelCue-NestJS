@@ -1,5 +1,6 @@
 import { useApp } from "../context";
 import { Chip } from "@/shared/ui/choice";
+import { Icon } from "@/shared/ui/icons";
 import { Input, Select } from "@/shared/ui/input";
 import { TagChips } from "../tag-chip";
 import { conversationName, formatShortTime, staffName } from "../format";
@@ -26,28 +27,31 @@ export function ConversationList({ conversations, totalCount, search, onSearch, 
   return (
     <div className={cn("flex min-h-0 flex-col border-r bg-card", hiddenOnMobile && "max-md:hidden")}>
       <div className="px-3.5 pb-2.5 pt-4">
-        <h1 className="text-[21px] font-bold tracking-tight">Hộp thư</h1>
+        <h1 className="mb-2 text-[19px] font-bold tracking-tight">Hộp thư</h1>
         <Input value={search} onChange={(e) => onSearch(e.target.value)} placeholder="Tìm tên khách hoặc nội dung…" aria-label="Tìm cuộc chat" />
         <div className="mt-2.5 flex flex-wrap items-center gap-1.5" role="group" aria-label="Lọc">
           {FILTERS.map((f) =>
             <Chip key={f.id} active={filter === f.id} onClick={() => onFilter(f.id)}>{f.label}</Chip>)}
-          <Select value={tagFilter} onChange={(e) => onTagFilter(e.target.value)} aria-label="Lọc theo thẻ" className="min-h-8 w-auto rounded-full px-2 py-1 text-[13px]">
+          <Select value={tagFilter} onChange={(e) => onTagFilter(e.target.value)} aria-label="Lọc theo thẻ" className="min-h-8 w-auto rounded-full px-2.5 py-1 text-[13px]">
             <option value="">Mọi thẻ</option>{tags.map((tag) => <option key={tag.id} value={tag.id}>{tag.name}</option>)}
           </Select>
-          <Chip active={bell.enabled} onClick={bell.toggle} title="Kêu một tiếng khi có tin khách mới">🔔 Báo tin</Chip>
+          <Chip active={bell.enabled} onClick={bell.toggle} title="Kêu một tiếng khi có tin khách mới"><Icon name="bell" size={13} />Báo tin</Chip>
         </div>
       </div>
       <ul className="m-0 flex-1 list-none overflow-auto p-0">
         {conversations.map((c) => (
           <li key={c.key}>
             <button onClick={() => onSelect(c.key)} aria-current={c.key === selectedKey}
-              className={cn("grid w-full grid-cols-[38px_1fr_auto] items-center gap-2.5 border-b px-3.5 py-[11px] text-left hover:bg-background", c.key === selectedKey && "bg-primary-soft")}>
+              className={cn("grid w-full cursor-pointer grid-cols-[38px_1fr_auto] items-center gap-2.5 border-b border-border/80 px-3.5 py-[11px] text-left transition-colors duration-150 hover:bg-muted-soft", c.key === selectedKey && "bg-primary-soft hover:bg-primary-soft")}>
               <ConversationAvatar conversation={c} />
               <div className="min-w-0">
                 <div className="truncate text-sm font-semibold">{conversationName(c)}</div>
                 <TagChips ids={parseTagIds(c.tags)} tags={tags} className="mt-0.5" />
-                <div className={cn("truncate text-[13px]", c.unread_count ? "font-semibold" : "text-muted-foreground")}>{c.humanActive ? "✋ " : ""}{c.last_message}</div>
-                {c.assignee && <div className="text-[11px] text-muted-foreground">👤 {staffName(staff, c.assignee)}</div>}
+                <div className={cn("flex items-center gap-1 truncate text-[13px]", c.unread_count ? "font-semibold" : "text-muted-foreground")}>
+                  {c.humanActive && <Icon name="hand" size={12} className="shrink-0 text-primary" />}
+                  <span className="truncate">{c.last_message}</span>
+                </div>
+                {c.assignee && <div className="mt-0.5 inline-flex items-center gap-1 text-[11px] text-muted-foreground"><Icon name="user" size={11} />{staffName(staff, c.assignee)}</div>}
               </div>
               <div className="text-right text-[11px] tabular-nums text-muted-foreground">
                 <WaitingLabel conversation={c} />{formatShortTime(c.updated_at)}

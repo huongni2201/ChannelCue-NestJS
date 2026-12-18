@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Badge } from "@/shared/ui/badge";
 import { Button, buttonVariants } from "@/shared/ui/button";
 import { Card } from "@/shared/ui/card";
+import { Icon } from "@/shared/ui/icons";
 import { Input, Select, Textarea } from "@/shared/ui/input";
 import { toast } from "@/shared/ui/toast";
 import { useApp } from "@/dashboard/app-context";
@@ -37,7 +38,7 @@ export function WriteTab() {
         <Select value={skillId} onChange={(e) => selectedSkill.set(e.target.value)}>{brain.skills.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</Select>
         <Textarea rows={3} value={topic} onChange={(e) => setTopic(e.target.value)} placeholder="Chủ đề, ví dụ: Ra mắt khoá học dựng video AI cho người mới" />
         <Input value={extra} onChange={(e) => setExtra(e.target.value)} placeholder="Yêu cầu thêm (không bắt buộc)" />
-        <div><Button variant="default" size="sm" disabled={busy} onClick={write}>✦ Viết bằng AI</Button></div>
+        <div><Button variant="default" size="sm" disabled={busy} onClick={write}><Icon name="sparkle" size={14} />Viết bằng AI</Button></div>
       </Card>
       <Studio />
       <div className="grid gap-3">
@@ -109,7 +110,7 @@ function Studio() {
           <Select className="w-auto" value={aspect} onChange={(e) => setAspect(e.target.value)}>{ASPECTS.map((r) => <option key={r}>{r}</option>)}</Select>
         </div>
         <Textarea rows={3} value={prompt} onChange={(e) => setPrompt(e.target.value)} placeholder="Mô tả, ví dụ: cốc cà phê sữa đá trên bàn gỗ, ánh nắng sáng, ảnh sản phẩm" />
-        <div className="flex items-center gap-2"><Button variant="default" size="sm" disabled={busy} onClick={create}>✦ Tạo</Button><span className="text-muted-foreground">{kind === "video" ? "Video có thể mất vài phút và cần gói của nhà cung cấp hỗ trợ tạo video." : "Mỗi lượt mất khoảng 30–90 giây."}</span></div>
+        <div className="flex items-center gap-2"><Button variant="default" size="sm" disabled={busy} onClick={create}><Icon name="sparkle" size={14} />Tạo</Button><span className="text-muted-foreground">{kind === "video" ? "Video có thể mất vài phút và cần gói của nhà cung cấp hỗ trợ tạo video." : "Mỗi lượt mất khoảng 30–90 giây."}</span></div>
       </Card>
       <div className="grid gap-3 md:grid-cols-2">
         {jobs.map((j) => (

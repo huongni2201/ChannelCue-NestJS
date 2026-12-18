@@ -149,8 +149,8 @@ test('post-channels: nối Buffer lưu khoá + các channel, publish gửi video
 });
 
 test('post-channels: Buffer thiếu khoá / khoá sai / TikTok không có video / status trả link', async () => {
+  assert.equal((await setup().call({ loai: 'buffer' })).body.loi, 'Cần khoá API Buffer.');
   const { call, postChannels } = setup({ dangBai: { bufferKey: 'BK', buffer: [{ id: 'c1', ten: 'tt', service: 'tiktok' }] } });
-  assert.equal((await call({ loai: 'buffer' })).body.loi, 'Cần khoá API Buffer.');
   assert.deepEqual(await postChannels.find('bf:c1').publish({ noiDung: 'x' }), { loi: 'TikTok bắt buộc có video — dán link video cho bài này' });
   const original = http.post;
   try {

@@ -10,7 +10,7 @@ import { dashboardKeyAtPath } from "../../../../shared/nav.js";
 const DASHBOARD_FILE = path.join(FRONTEND_BUILD, "index.html");
 const HTML = "text/html; charset=utf-8";
 
-export function serveStatic(req, res, pathname) {
+export function serveStatic(req: import("node:http").IncomingMessage, res: import("node:http").ServerResponse, pathname: string) {
   // icon nhỏ để trình duyệt không báo 404 mỗi lần mở dashboard
   if (pathname === "/favicon.ico") {
     res.writeHead(204, { "cache-control": "max-age=86400" });
@@ -39,13 +39,13 @@ export function serveStatic(req, res, pathname) {
   return send(res, 404, "not found");
 }
 
-function sendFile(res, file, contentType) {
+function sendFile(res: import("node:http").ServerResponse, file: string, contentType: string) {
   res.writeHead(200, { "content-type": contentType });
   return fs.createReadStream(file).pipe(res);
 }
 
 // File sinh ra lúc chạy: ảnh chụp màn hình, file lab, media. Trả true nếu pathname thuộc nhóm này.
-export function serveGeneratedFile(res, pathname) {
+export function serveGeneratedFile(res: import("node:http").ServerResponse, pathname: string) {
   const shot = pathname.match(/^\/shots\/([\w.-]+\.png)$/);
   if (shot) {
     const full = path.join(DATA_DIR, "shots", shot[1]);

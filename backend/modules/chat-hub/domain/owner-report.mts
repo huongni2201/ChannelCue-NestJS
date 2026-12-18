@@ -1,21 +1,22 @@
+import { asError } from "../../../infrastructure/errors.js";
 import fs from "node:fs";
 import { foldText } from "../lib/text.mjs";
 // Báo cáo sáng / tối gửi chủ qua kênh đã nối (ownerChannel). Ghép từ dữ liệu sẵn có, không gọi AI nên không tốn credit.
 const HR_DB = "revidapi-nhansu", OPS_DB = "revidapi-vanhanh";
 const day = (t = Date.now()) => new Date(t - new Date(t).getTimezoneOffset() * 60000).toISOString().slice(0, 10);
-const formatDayMonth = (d) => d.split("-").reverse().slice(0, 2).join("/");
+const formatDayMonth = (d: string) => d.split("-").reverse().slice(0, 2).join("/");
 
-export async function buildReport(erp, period, timestamp = Date.now()) {
+export async function buildReport(erp: import("./erp.mjs").Erp, period: string, timestamp = Date.now()) {
   const today = day(timestamp), tomorrow = day(timestamp + 864e5), startOfDay = new Date(today + "T00:00:00").getTime();
   const staffNames = new Map((await erp.readAll(HR_DB, "nhanVien")).map((n) => [n.id, n.ten]));
-  const name = (id) => staffNames.get(id) || "chưa giao";
+  const name = (id: string) => staffNames.get(id) || "chưa giao";
   const tasks = await erp.readAll(OPS_DB, "congViec"), openTasks = tasks.filter((v) => v.tt !== "xong");
   const overdue = openTasks.filter((v) => v.han && v.han < today), dueToday = openTasks.filter((v) => v.han === today), dueTomorrow = openTasks.filter((v) => v.han === tomorrow);
   const awaitingApproval = tasks.filter((v) => v.tt === "cho-duyet"), unassigned = openTasks.filter((v) => !v.nguoiId && v.tuViec);
   const pendingOrders = (await erp.readAll(OPS_DB, "donDuyet")).filter((d) => d.tt === "cho");
   const meetings = (await erp.readAll(OPS_DB, "lichHop")).filter((h) => h.ngay === (period === "sang" ? today : tomorrow)).sort((a, b) => (a.gio || "").localeCompare(b.gio || ""));
   const doneToday = tasks.filter((v) => v.tt === "xong" && (v.xong || 0) >= startOfDay);
-  const list = (a, n = 5) => a.slice(0, n).map((v) => `• ${v.ten} — ${name(v.nguoiId)}${v.han ? " (hạn " + formatDayMonth(v.han) + ")" : ""}`).join("\n") + (a.length > n ? `\n• …và ${a.length - n} việc nữa` : "");
+  const list = (a: Record<string, any>[], n = 5) => a.slice(0, n).map((v) => `• ${v.ten} — ${name(v.nguoiId)}${v.han ? " (hạn " + formatDayMonth(v.han) + ")" : ""}`).join("\n") + (a.length > n ? `\n• …và ${a.length - n} việc nữa` : "");
   const parts = [period === "sang" ? `☀️ Báo cáo sáng ${formatDayMonth(today)}` : `🌙 Tổng kết ngày ${formatDayMonth(today)}`];
   if (period === "toi") parts.push(`Hôm nay xong ${doneToday.length} việc.` + (doneToday.length ? "\n" + list(doneToday) : ""));
   if (overdue.length) parts.push(`⚠ ${overdue.length} việc quá hạn:\n${list(overdue)}`);
@@ -29,20 +30,26 @@ export async function buildReport(erp, period, timestamp = Date.now()) {
 }
 
 // Mỗi phút xem giờ máy; tới giờ thì gửi, mỗi buổi chỉ một lần một ngày. Giờ đổi bằng BAO_SANG / BAO_TOI ("07:30", "21:00", "tat").
-export function scheduleOwnerReport({ erp, getConfig, sendVia, reportError, remindedStore }) {
-  const hour = { sang: process.env.BAO_SANG || "07:30", toi: process.env.BAO_TOI || "21:00" };
-  const sentKeys = new Set();
+export function scheduleOwnerReport({ erp, getConfig, sendVia, reportError, remindedStore }: {
+  erp: import("./erp.mjs").Erp;
+  getConfig: () => Record<string, any>;
+  sendVia: (channel: string, id: string, text: string, kind?: string) => Promise<unknown>;
+  reportError: (channel: string, error: string) => void;
+  remindedStore: ReturnType<typeof import("./reminded.mjs").openReminded>;
+}) {
+  const hour: Record<string, string> = { sang: process.env.BAO_SANG || "07:30", toi: process.env.BAO_TOI || "21:00" };
+  const sentKeys = new Set<string>();
   // Bộ nhớ đệm các việc đã nhắc: nạp từ DB ở lượt đầu, ghi thêm khóa mới sau mỗi lượt.
-  const remindedOwner = new Set(), remindedStaff = new Set(), savedKeys = { chu: new Set(), nv: new Set() };
+  const remindedOwner = new Set<string>(), remindedStaff = new Set<string>(), savedKeys = { chu: new Set<string>(), nv: new Set<string>() };
   let loaded = false;
   const persistReminders = async () => {
-    for (const [kind, keys] of [["chu", remindedOwner], ["nv", remindedStaff]]) {
+    for (const [kind, keys] of [["chu", remindedOwner], ["nv", remindedStaff]] as const) {
       for (const k of keys) if (!savedKeys[kind].has(k)) { await remindedStore.add(kind, k); savedKeys[kind].add(k); }
     }
   };
   const tick = async () => {
     if (!loaded) {
-      for (const [kind, keys] of [["chu", remindedOwner], ["nv", remindedStaff]]) for (const k of await remindedStore.all(kind)) { keys.add(k); savedKeys[kind].add(k); }
+      for (const [kind, keys] of [["chu", remindedOwner], ["nv", remindedStaff]] as const) for (const k of await remindedStore.all(kind)) { keys.add(k); savedKeys[kind].add(k); }
       loaded = true;
     }
     const d = new Date(), nowTime = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
@@ -52,18 +59,18 @@ export function scheduleOwnerReport({ erp, getConfig, sendVia, reportError, remi
       const ownerChannel = getConfig().ownerChannel;
       if (!ownerChannel?.channel) continue;
       sentKeys.add(key);
-      try { await sendVia(ownerChannel.channel, ownerChannel.contactId, await buildReport(erp, period)); } catch (e) { reportError("bao-cao", "Không gửi được báo cáo " + period + ": " + e.message); }
+      try { await sendVia(ownerChannel.channel, ownerChannel.contactId, await buildReport(erp, period)); } catch (caught) { const e = asError(caught); reportError("bao-cao", "Không gửi được báo cáo " + period + ": " + e.message); }
     }
     // Nhắc hạn: từ giờ NHAC_HAN (mặc định 09:00) trở đi, việc nào hạn ngày mai mà chưa nhắc thì gom gửi.
     const ownerChannel = getConfig().ownerChannel, reminderHour = process.env.NHAC_HAN || "09:00";
     if (ownerChannel?.channel && reminderHour !== "tat" && nowTime >= reminderHour) {
       const message = await remindDueSoon(erp, Date.now(), remindedOwner);
-      if (message) try { await sendVia(ownerChannel.channel, ownerChannel.contactId, message); } catch (e) { reportError("bao-cao", "Không gửi được nhắc hạn: " + e.message); }
+      if (message) try { await sendVia(ownerChannel.channel, ownerChannel.contactId, message); } catch (caught) { const e = asError(caught); reportError("bao-cao", "Không gửi được nhắc hạn: " + e.message); }
     }
     // Nhân viên đã nối kênh (#toi <mã NV>) nhận nhắc riêng việc của mình.
-    if (reminderHour !== "tat" && nowTime >= reminderHour) for (const [staffId, k] of Object.entries(getConfig().staffChannels || {})) {
+    if (reminderHour !== "tat" && nowTime >= reminderHour) for (const [staffId, k] of Object.entries<{channel: string; contactId: string}>(getConfig().staffChannels || {})) {
       const message = await remindDueSoon(erp, Date.now(), remindedStaff, staffId);
-      if (message) try { await sendVia(k.channel, k.contactId, message + "\n\nXong gõ: #xong <mã>"); } catch (e) { reportError("bao-cao", "Không gửi được nhắc cho nhân viên: " + e.message); }
+      if (message) try { await sendVia(k.channel, k.contactId, message + "\n\nXong gõ: #xong <mã>"); } catch (caught) { const e = asError(caught); reportError("bao-cao", "Không gửi được nhắc cho nhân viên: " + e.message); }
     }
     await persistReminders();
   };
@@ -71,12 +78,12 @@ export function scheduleOwnerReport({ erp, getConfig, sendVia, reportError, remi
 }
 
 // Chủ giao việc ngay trong chat: "#viec Tên việc @Lan 30/10", "#xong 3f2a", "#ds". Trả câu trả lời, hoặc null nếu không phải lệnh.
-const shortId = (id) => String(id).slice(-4);
-export async function parseTaskCommand(erp, text, timestamp = Date.now(), onlyStaffId = null) {
+const shortId = (id: string) => String(id).slice(-4);
+export async function parseTaskCommand(erp: import("./erp.mjs").Erp, text: string, timestamp = Date.now(), onlyStaffId: string | null = null) {
   const t = text.trim(), m = /^#(viec|việc|xong|ds)\b\s*([\s\S]*)$/i.exec(t);
   if (!m) return null;
   const command = foldText(m[1]), rest = m[2].trim();
-  const staffList = await erp.readAll(HR_DB, "nhanVien"), name = (id) => staffList.find((n) => n.id === id)?.ten || "chưa giao";
+  const staffList = await erp.readAll(HR_DB, "nhanVien"), name = (id: string) => staffList.find((n) => n.id === id)?.ten || "chưa giao";
   const openTasks = (await erp.readAll(OPS_DB, "congViec")).filter((v) => v.tt !== "xong" && (!onlyStaffId || v.nguoiId === onlyStaffId));
   if (onlyStaffId && command === "viec") return "Chỉ chủ mới giao việc qua chat. Anh/chị dùng #ds và #xong <mã>.";
   if (command === "ds") {
@@ -93,7 +100,7 @@ export async function parseTaskCommand(erp, text, timestamp = Date.now(), onlySt
     return { tra: `Đã đánh dấu xong: ${v.ten}.`, viec: v };
   }
   // #viec
-  let taskName = rest, dueDate = "", person = null;
+  let taskName = rest, dueDate = "", person: {id: string; ten: string} | null = null;
   const h = /\s(\d{1,2})\/(\d{1,2})(?:\/(\d{4}))?\s*$/.exec(" " + taskName);
   if (h) {
     const year = h[3] || String(new Date(timestamp).getFullYear());
@@ -118,7 +125,7 @@ export async function parseTaskCommand(erp, text, timestamp = Date.now(), onlySt
 }
 
 // Nhắc việc còn ~24 giờ tới hạn (hạn = cuối ngày ghi trong "han"). Mỗi việc nhắc một lần; gom chung một tin.
-export async function remindDueSoon(erp, timestamp = Date.now(), remindedOwner = new Set(), onlyStaffId = null) {
+export async function remindDueSoon(erp: import("./erp.mjs").Erp, timestamp = Date.now(), remindedOwner = new Set<string>(), onlyStaffId: string | null = null) {
   const tomorrow = day(timestamp + 864e5);
   const staffList = new Map((await erp.readAll(HR_DB, "nhanVien")).map((n) => [n.id, n.ten]));
   const needsAttention = (await erp.readAll(OPS_DB, "congViec")).filter((v) => v.tt !== "xong" && v.han === tomorrow && !remindedOwner.has(v.id + v.han) && (!onlyStaffId || v.nguoiId === onlyStaffId));

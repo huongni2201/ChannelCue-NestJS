@@ -15,7 +15,7 @@ async function harvestGraphql({ maxPosts = 30, keywords = [], requirePhone = fal
   try {
     ops = await relay("OPS", {}, 4000);
   } catch (err) {
-    return { skipped: `không liên lạc được net-hook (${err.message})` };
+    return { skipped: `không liên lạc được net-hook (${(err instanceof Error ? err.message : String(err))})` };
   }
   if (!Array.isArray(ops) || ops.length === 0) {
     return { skipped: "chưa học được operation nào — cuộn feed Facebook một lần rồi quét lại" };
@@ -30,7 +30,7 @@ async function harvestGraphql({ maxPosts = 30, keywords = [], requirePhone = fal
     };
   }
 
-  const collected = [];
+  const collected: ReturnType<typeof parse.extractPosts> = [];
   let cursor = null;
   let pages = 0;
   let lastError = null;
@@ -45,7 +45,7 @@ async function harvestGraphql({ maxPosts = 30, keywords = [], requirePhone = fal
         30000,
       );
     } catch (err) {
-      lastError = err.message;
+      lastError = (err instanceof Error ? err.message : String(err));
       break;
     }
     if (!r || !r.ok) {
@@ -73,7 +73,7 @@ async function harvestGraphql({ maxPosts = 30, keywords = [], requirePhone = fal
 
   let posts = collected.slice(0, maxPosts);
   if (keywords?.length) {
-    const kws = keywords.map((k) => String(k).toLowerCase().trim()).filter(Boolean);
+    const kws: string[] = keywords.map((k: string) => String(k).toLowerCase().trim()).filter(Boolean);
     posts = posts.filter((p) => kws.some((k) => `${p.text} ${p.author}`.toLowerCase().includes(k)));
   }
   if (requirePhone) posts = posts.filter((p) => p.phones.length > 0);
@@ -159,7 +159,7 @@ async function domHarvest({
 
   let posts = [...collected.values()].slice(0, maxPosts);
   if (keywords?.length) {
-    const kws = keywords.map((k) => String(k).toLowerCase().trim()).filter(Boolean);
+    const kws: string[] = keywords.map((k: string) => String(k).toLowerCase().trim()).filter(Boolean);
     posts = posts.filter((p) => kws.some((k) => `${p.text} ${p.author}`.toLowerCase().includes(k)));
   }
   if (requirePhone) posts = posts.filter((p) => p.phones.length > 0);

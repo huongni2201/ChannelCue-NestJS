@@ -59,7 +59,6 @@ export async function planCommentAction(item: CommentItem): Promise<Task | null>
     platform: "facebook",
     payload: {
       itemId,
-      ruleId: action.ruleId,
       accountId: item.accountId,
       actAs: rule?.actAs || "",
       ...action,

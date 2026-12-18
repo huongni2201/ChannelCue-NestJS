@@ -40,19 +40,19 @@ export const DEFAULT_CONFIG = {
   web: { name: "Tư vấn", color: "#2f9e44", greeting: "Dạ em chào anh/chị, em có thể giúp gì ạ?" },
 };
 
-function maskSecret(s) { return s ? "••••" + String(s).slice(-4) : ""; }
-export function publicConfig(CH) {
+function maskSecret(s: unknown) { return s ? "••••" + String(s).slice(-4) : ""; }
+export function publicConfig(CH: Record<string, any>) {
   return {
-    ...CH, password: undefined, apiKey: maskSecret(CH.apiKey), staff: (CH.staff || []).map(({ id, name, department }) => ({ id, name, department })),
+    ...CH, password: undefined, apiKey: maskSecret(CH.apiKey), staff: (CH.staff || []).map(({ id, name, department }: { id: string; name?: string; department: unknown }) => ({ id, name, department })),
     zaloOA: { ...CH.zaloOA, secretKey: maskSecret(CH.zaloOA?.secretKey), oaSecretKey: maskSecret(CH.zaloOA?.oaSecretKey), accessToken: maskSecret(CH.zaloOA?.accessToken), refreshToken: maskSecret(CH.zaloOA?.refreshToken) },
-    facebook: { ...CH.facebook, appSecret: maskSecret(CH.facebook?.appSecret), pages: (CH.facebook?.pages || []).map((t) => ({ ...t, token: maskSecret(t.token) })) },
+    facebook: { ...CH.facebook, appSecret: maskSecret(CH.facebook?.appSecret), pages: (CH.facebook?.pages || []).map((t: { token: string }) => ({ ...t, token: maskSecret(t.token) })) },
     telegram: { ...CH.telegram, token: maskSecret(CH.telegram?.token) },
     dangBai: undefined,   // token kênh đăng chỉ đi qua /api/post-channels (đã bỏ bí mật)
     web: { ...DEFAULT_CONFIG.web, ...CH.web },
   };
 }
 // Ô nào khách để nguyên "••••xxxx" thì giữ giá trị cũ.
-export const keepIfMasked = (incoming, current) => (typeof incoming === "string" && incoming.startsWith("••••") ? current : incoming);
+export const keepIfMasked = <T, U>(incoming: T, current: U): T | U => (typeof incoming === "string" && incoming.startsWith("••••") ? current : incoming);
 
 /** Cấu hình nằm trong cau-hinh.json (chmod 0600, ghi atomic). Tên tệp giữ nguyên; khóa bên trong là tiếng Anh. */
 export class ConfigStore {
@@ -61,10 +61,10 @@ export class ConfigStore {
   constructor(private readonly file: string, env: NodeJS.ProcessEnv) {
     const stored = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : {};
     const CH: Record<string, any> = { ...DEFAULT_CONFIG, ...stored };
-    if (env.REVIDAPI_KEY && !CH.apiKey) CH.apiKey = env.REVIDAPI_KEY;
+    if (env.BUFFER_API_KEY) CH.dangBai = { ...CH.dangBai, bufferKey: env.BUFFER_API_KEY };   // .env thắng giá trị đã lưu
     delete CH.password;   // bản cũ có mật khẩu đăng nhập; giờ không dùng nữa
     if (!CH.woocommerce?.secret) CH.woocommerce = { secret: crypto.randomBytes(18).toString("base64url") };
-    if (env.SHEET_SECRET) CH.sheetSecret = env.SHEET_SECRET;   // cùng giá trị với n8n (chung .env)
+    if (env.SHEET_SECRET) CH.sheetSecret = env.SHEET_SECRET;
     if (!CH.sheetSecret) CH.sheetSecret = crypto.randomBytes(18).toString("base64url");
     if (!CH.ownerCode) CH.ownerCode = "CHU-" + crypto.randomBytes(4).toString("hex").toUpperCase().slice(0, 6);
     this.cfg = CH;

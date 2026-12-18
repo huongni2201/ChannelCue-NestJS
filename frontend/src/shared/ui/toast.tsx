@@ -10,10 +10,18 @@ export function Toaster() {
   const [visible, setVisible] = useState(false);
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>;
-    show = (text) => { setMessage(text); setVisible(true); clearTimeout(timer); timer = setTimeout(() => setVisible(false), 2400); };
+    show = (text) => { setMessage(text); setVisible(true); clearTimeout(timer); timer = setTimeout(() => setVisible(false), 2600); };
     return () => clearTimeout(timer);
   }, []);
   return (
-    <div role="status" className={cn("pointer-events-none fixed bottom-[18px] left-1/2 z-50 -translate-x-1/2 rounded-lg bg-foreground px-4 py-2 text-sm text-card transition-opacity motion-reduce:transition-none", visible ? "opacity-100" : "opacity-0")}>{message}</div>
+    <div
+      role="status"
+      className={cn(
+        "pointer-events-none fixed bottom-5 left-1/2 z-50 -translate-x-1/2 rounded-xl border border-foreground/10 bg-foreground px-4 py-2.5 text-[13px] font-medium text-card shadow-lg transition-opacity duration-200 motion-reduce:transition-none",
+        visible ? "opacity-100" : "opacity-0",
+      )}
+    >
+      {message}
+    </div>
   );
 }

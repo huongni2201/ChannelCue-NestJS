@@ -49,14 +49,14 @@ async function commentsGraphql({ maxComments = 60 }: any = {}) {
   try {
     ops = await relay("OPS", {}, 4000);
   } catch (err) {
-    return { skipped: `không liên lạc được net-hook (${err.message})` };
+    return { skipped: `không liên lạc được net-hook (${(err instanceof Error ? err.message : String(err))})` };
   }
   if (!Array.isArray(ops) || ops.length === 0) {
     return { skipped: "chưa học được operation nào — mở bình luận của bài rồi quét lại" };
   }
 
-  const collected = [];
-  const push = (list) => {
+  const collected: ReturnType<typeof parse.extractComments> = [];
+  const push = (list: typeof collected) => {
     for (const c of list) {
       const k = `${c.author}|${c.text.slice(0, 100)}`;
       if (collected.some((x) => `${x.author}|${x.text.slice(0, 100)}` === k)) continue;

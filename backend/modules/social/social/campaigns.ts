@@ -1,3 +1,4 @@
+import { asError } from "../../../infrastructure/errors.js";
 import fs from "node:fs";
 import path from "node:path";
 import { BACKEND_DIR, getDb, saveDb, log } from "../../../infrastructure/store.js";
@@ -16,15 +17,15 @@ import { getCareMode, enqueueAgentAction } from "./customer-care.js";
  *  - duyet:   AI soạn rồi đưa vào hàng chờ duyệt, Duyệt mới đăng
  *  - tay:     theo ô Chạy thử của chiến dịch như trước
  */
-export function campaignHow(c) {
+export function campaignHow(c: Record<string, any>) {
   const mode = getCareMode();
   if (mode === "tu-dong") return "live";
   if (mode === "duyet") return "queue";
   return c.dryRun ? "dry" : "live";
 }
 
-const words = (t) => new Set(norm(t).split(/\W+/).filter((w) => w.length > 2));
-function overlap(a, b) { const A = words(a), B = words(b); if (!A.size || !B.size) return 0; let n = 0; for (const w of A) if (B.has(w)) n++; return n / Math.min(A.size, B.size); }
+const words = (t: string) => new Set(norm(t).split(/\W+/).filter((w) => w.length > 2));
+function overlap(a: string, b: string) { const A = words(a), B = words(b); if (!A.size || !B.size) return 0; let n = 0; for (const w of A) if (B.has(w)) n++; return n / Math.min(A.size, B.size); }
 
 export const DEFAULT_AI_PROMPT = fs.readFileSync(path.join(BACKEND_DIR, "modules", "social", "comment-prompt.txt"), "utf8").trim();
 
@@ -47,12 +48,12 @@ function db() {
 }
 
 
-function clean(input, prev = {}) {
+function clean(input: Record<string, any>, prev: {dryRun?: boolean; id?: string} = {}) {
   const pick = fieldPicker(input, prev);
   const c = {
     name: String(pick("name", "")).trim() || "Chiến dịch",
     accountId: String(pick("accountId", "")),
-    groups: (pick("groups", []) || []).map((g) => ({ id: String(g.id), name: String(g.name || "") })).filter((g) => g.id),
+    groups: (pick("groups", []) || []).map((g: { id: string; name: string }) => ({ id: String(g.id), name: String(g.name || "") })).filter((g: { id: string }) => g.id),
     keywords: list(pick("keywords", [])),
     comments: list(pick("comments", [])),
     intervalMin: Math.max(MIN_INTERVAL, Number(pick("intervalMin", 30)) || 30),
@@ -76,39 +77,39 @@ function clean(input, prev = {}) {
 }
 
 export function listCampaigns() {
-  return db().campaigns.map((c) => ({ ...c, done: undefined, doneCount: Object.keys(c.done || {}).length, running: running.has(c.id), how: campaignHow(c) }));
+  return db().campaigns.map((c: Record<string, any>) => ({ ...c, done: undefined, doneCount: Object.keys(c.done || {}).length, running: running.has(c.id), how: campaignHow(c) }));
 }
-export function createCampaign(input) {
+export function createCampaign(input: Record<string, any>) {
   const c = { id: id("camp"), ...clean(input), createdAt: nowIso(), lastRunAt: null, done: {}, history: [] };
   db().campaigns.push(c);
   saveDb();
   return c;
 }
-export function updateCampaign(cid, patch) {
-  const c = db().campaigns.find((x) => x.id === cid);
+export function updateCampaign(cid: string, patch: Record<string, any>) {
+  const c = db().campaigns.find((x: { id: string }) => x.id === cid);
   if (!c) throw new Error("không tìm thấy chiến dịch");
   Object.assign(c, clean(patch, c));
   saveDb();
   return c;
 }
-export function deleteCampaign(cid) {
+export function deleteCampaign(cid: string) {
   const d = db();
-  d.campaigns = d.campaigns.filter((x) => x.id !== cid);
+  d.campaigns = d.campaigns.filter((x: { id: string }) => x.id !== cid);
   saveDb();
   return { ok: true };
 }
 
-function todayCount(c) {
+function todayCount(c: Record<string, any>) {
   const day = new Date().toDateString();
-  return (c.history || []).filter((h) => (h.status === "ok" || h.status === "dry" || h.status === "queued") && new Date(h.at).toDateString() === day).length;
+  return (c.history || []).filter((h: { status: string; at: string }) => (h.status === "ok" || h.status === "dry" || h.status === "queued") && new Date(h.at).toDateString() === day).length;
 }
 
-function record(c, entry) {
+function record(c: Record<string, any>, entry: Record<string, any>) {
   c.history = [{ at: nowIso(), ...entry }, ...(c.history || [])].slice(0, 200);
   saveDb();
 }
 
-async function runCampaign(c) {
+async function runCampaign(c: Record<string, any>) {
   const account = getDb().accounts.find((a) => a.id === c.accountId);
   if (!account) {
     // Tài khoản bị xoá: tắt chiến dịch luôn, không thì vòng 60s báo lỗi mãi (loi.log 174 dòng).
@@ -132,12 +133,13 @@ async function runCampaign(c) {
     let posts;
     try {
       posts = await readGroupFeed(account, g.id, { limit: 15, actAs: c.actAs[0] || "", headless: getDb().settings.browserHeadless !== false });
-    } catch (err) {
+    } catch (caught) {
+      const err = asError(caught);
       record(c, { status: "failed", group: g.name, error: `đọc nhóm lỗi: ${err.message}` });
       if (err.fatal) return;
       continue;
     }
-    const hits = posts.filter((p) => !c.done?.[p.url] && (dry || !alreadyCommented(p.url)) && (!kws.length || kws.some((k) => norm(p.text).includes(k))));
+    const hits = posts.filter((p) => !c.done?.[p.url] && (dry || !alreadyCommented(p.url)) && (!kws.length || kws.some((k: string) => norm(p.text).includes(k))));
     record(c, { status: "scan", group: g.name, note: `đọc ${posts.length} bài, ${hits.length} bài khớp` });
     for (const p of hits) {
       if (todayCount(c) >= c.dailyLimit) break;
@@ -145,22 +147,22 @@ async function runCampaign(c) {
         try {
           checkAccount(account.id);
           if (auto) (await import("../ai/agent.js")).checkQuota("comments", 1);
-        } catch (err) { record(c, { status: "skip", group: g.name, note: err.message }); return; }
+        } catch (caught) { const err = asError(caught); record(c, { status: "skip", group: g.name, note: err.message }); return; }
       }
-      let text;
+      let text = "";
       if (c.aiMode) {
         const input = [p.author && `Người đăng: ${p.author}`, p.text && `Nội dung: ${p.text}`, p.imgAlt && `Mô tả ảnh: ${p.imgAlt}`].filter(Boolean).join("\n");
         if (!String(p.text || p.imgAlt || "").trim()) { record(c, { status: "skip", group: g.name, url: p.url, note: "bài không có chữ hay mô tả ảnh" }); continue; }
-        const recent = (c.history || []).filter((h) => h.text).slice(0, 8).map((h) => h.text);
+        const recent = (c.history || []).filter((h: { text: string }) => h.text).slice(0, 8).map((h: { text: string }) => h.text);
         const sys = c.aiPrompt + (recent.length ? `\n\nCÁC BÌNH LUẬN GẦN ĐÂY (KHÔNG lặp lại cách mở đầu, ý hay câu CTA):\n- ${recent.join("\n- ")}` : "");
         try {
           for (let k = 0; k < 2; k++) {
             const r = await askWebChatMessages([{ role: "system", content: sys }, { role: "user", content: input.slice(0, 4000) }], { purpose: resolveTextPurpose("write"), timeoutMs: 180_000 });
             text = r.text.trim().replace(/^["“]|["”]$/g, "");
             if (!text) throw new Error("AI trả về rỗng");
-            if (!recent.some((t) => overlap(t, text) > 0.6)) break;
+            if (!recent.some((t: string) => overlap(t, text) > 0.6)) break;
           }
-        } catch (err) { record(c, { status: "failed", group: g.name, url: p.url, error: `AI lỗi: ${err.message}` }); continue; }
+        } catch (caught) { const err = asError(caught); record(c, { status: "failed", group: g.name, url: p.url, error: `AI lỗi: ${err.message}` }); continue; }
       } else text = spin(c.comments[Math.floor(Math.random() * c.comments.length)]);
       const actAs = c.actAs[Math.floor(Math.random() * c.actAs.length)] || "";
       const img = c.images.length && Math.random() * 100 < c.imageRate ? c.images[Math.floor(Math.random() * c.images.length)] : "";
@@ -180,7 +182,8 @@ async function runCampaign(c) {
           if (auto) (await import("../ai/agent.js")).useQuota("comments", 1);
         }
         record(c, { status: dry ? "dry" : "ok", group: g.name, url: p.url, text, actAs, image: img, snippet });
-      } catch (err) {
+      } catch (caught) {
+        const err = asError(caught);
         record(c, { status: "failed", group: g.name, url: p.url, error: err.message });
         if (noteFailure(account.id, err)) { c.active = false; saveDb(); log("warn", `Chiến dịch ${c.name}: Facebook chặn, đã tắt chiến dịch và cho tài khoản nghỉ 24 giờ`); return; }
         if (err.fatal) return;
@@ -190,7 +193,7 @@ async function runCampaign(c) {
 }
 
 /** Đăng một bình luận chiến dịch đã được duyệt trong hàng chờ. */
-export async function postCampaignComment(a = {}) {
+export async function postCampaignComment(a: Record<string, string> = {}) {
   const account = getDb().accounts.find((x) => x.id === a.accountId);
   if (!account) throw new Error("tài khoản của chiến dịch không còn");
   if (!/^https:\/\/(www|m|web)\.facebook\.com\//.test(String(a.url || ""))) throw new Error("link bài không hợp lệ");
@@ -198,10 +201,11 @@ export async function postCampaignComment(a = {}) {
   checkAccount(account.id);
   if (alreadyCommented(a.url)) throw new Error("bài này đã được bình luận rồi");
   const img = a.image ? path.join(MEDIA_DIR, path.basename(a.image)) : "";
-  const c = db().campaigns.find((x) => x.id === a.campaignId);
+  const c = db().campaigns.find((x: { id: string }) => x.id === a.campaignId);
   try {
     await engagePost(account, a.url, { comment: a.text, actAs: a.actAs || "", image: img, reaction: a.reaction || "", dryRun: false, headless: getDb().settings.browserHeadless !== false });
-  } catch (err) {
+  } catch (caught) {
+    const err = asError(caught);
     if (c) record(c, { status: "failed", group: a.group, url: a.url, error: err.message });
     noteFailure(account.id, err);
     throw err;
@@ -211,8 +215,8 @@ export async function postCampaignComment(a = {}) {
   return { ok: true, url: a.url };
 }
 
-export function runCampaignNow(cid) {
-  const c = db().campaigns.find((x) => x.id === cid);
+export function runCampaignNow(cid: string) {
+  const c = db().campaigns.find((x: { id: string }) => x.id === cid);
   if (!c) throw new Error("không tìm thấy chiến dịch");
   if (running.has(cid)) return { queued: true };
   running.add(cid);
@@ -220,6 +224,7 @@ export function runCampaignNow(cid) {
     runCampaign(c)
       .catch((err) => { record(c, { status: "failed", error: err.message }); log("error", `Chiến dịch ${c.name}: ${err.message}`); })
       .finally(() => running.delete(cid)),
+    c.accountId,
   );
   return { queued: true };
 }

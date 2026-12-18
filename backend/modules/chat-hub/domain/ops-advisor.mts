@@ -1,3 +1,4 @@
+import { asError } from "../../../infrastructure/errors.js";
 // Công ty tự chạy: chủ vắng mặt, vẫn có việc mới, có người nhận, có người duyệt.
 // Bật bằng TU_VAN_HANH=1. Trần: TU_VAN_HANH_GIO (giờ chạy) và TU_VAN_HANH_TRAN (tổng lượt gọi AI).
 // Chỉ tự duyệt việc rủi ro thấp; việc dính tiền/khách/hợp đồng/lương vẫn chờ chủ.
@@ -9,7 +10,7 @@ import path from "node:path";
 
 const HR_DB = "revidapi-nhansu", OPS_DB = "revidapi-vanhanh";
 const RISKS = /tiền|chi phí|chi tiêu|thanh toán|chuyển khoản|lương|thưởng|phạt|hợp đồng|gửi khách|nhắn khách|gọi khách|giá bán|giảm giá|khuyến mãi|xoá|xóa|sa thải|tuyển|đặt hàng nhà cung cấp|mua /i;
-const day = (t) => new Date(t).toISOString().slice(0, 10);
+const day = (t: number) => new Date(t).toISOString().slice(0, 10);
 
 // Công ty mẫu: tiệm bánh nhỏ, 4 người thật + 6 AI (AI do ai-staff.mts tự thêm).
 const SAMPLE_PEOPLE = [
@@ -27,8 +28,18 @@ const GOALS = [
 ];
 
 export class OpsAdvisor {
-  constructor({ erp, reportError }) {
-    Object.assign(this, { erp, reportError });
+  readonly erp: import("./erp.mjs").Erp;
+  readonly reportError: (channel: string, error: string) => void;
+  startedAt: number;
+  maxHours: number;
+  maxAiCalls: number;
+  goalRounds: Record<string, number>;
+  stopped?: boolean;
+  researching?: Promise<unknown> | null;
+
+  constructor({ erp, reportError }: Pick<OpsAdvisor, "erp" | "reportError">) {
+    this.erp = erp;
+    this.reportError = reportError;
     this.startedAt = Date.now();
     this.maxHours = Number(process.env.TU_VAN_HANH_GIO) || 2;
     this.maxAiCalls = Number(process.env.TU_VAN_HANH_TRAN) || 150;
@@ -55,12 +66,12 @@ export class OpsAdvisor {
     await simulateSales(this.erp);
     // Báo cáo thị trường không bao giờ tự duyệt: chủ đọc rồi mới chia việc.
     if (!this.researching) {
-      let key = ""; try { key = JSON.parse(fs.readFileSync(path.join(process.env.KENH_DATA || "", "cau-hinh.json"))).khoa; } catch {}
+      let key = ""; try { key = JSON.parse(fs.readFileSync(path.join(process.env.KENH_DATA || "", "cau-hinh.json"), "utf8")).khoa; } catch {}
       this.researching = runMarketResearch({ erp: this.erp, apiKey: key, report: this.reportError, intervalMinutes: Number(process.env.THI_TRUONG_PHUT) || 60 })
         .catch((e) => this.reportError?.("thi-truong", e.message)).finally(() => { this.researching = null; });
     }
-    const tasks = await this.erp.readAll(OPS_DB, "congViec"), updates = [], timestamp = Date.now();
-    const isAi = (id) => AI_STAFF.some((a) => a.id === id);
+    const tasks = await this.erp.readAll(OPS_DB, "congViec"), updates: Record<string, any>[] = [], timestamp = Date.now();
+    const isAi = (id: string) => AI_STAFF.some((a) => a.id === id);
     for (const v of tasks) {
       if (v.tt === "cho-duyet" && isAi(v.nguoiId)) {
         // Xét tên việc, không xét bài báo cáo (báo cáo nào cũng nhắc tiền); việc đã sinh đơn đề nghị chi luôn chờ chủ.
@@ -83,6 +94,6 @@ export class OpsAdvisor {
   async run() {
     await this.init();
     await this.tick();
-    return setInterval(async () => { try { await this.tick(); } catch (e) { this.reportError?.("tu-van-hanh", e.message); } }, 60e3);
+    return setInterval(async () => { try { await this.tick(); } catch (caught) { const e = asError(caught); this.reportError?.("tu-van-hanh", e.message); } }, 60e3);
   }
 }

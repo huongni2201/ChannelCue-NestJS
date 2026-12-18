@@ -1,3 +1,4 @@
+import { asError } from "../../../../infrastructure/errors.js";
 import { All, Inject, Post } from "@nestjs/common";
 import crypto from "node:crypto";
 import type { AppServices } from "../../bootstrap.mjs";
@@ -38,7 +39,7 @@ export class WebhooksController {
     if (!/^\{/.test(body.toString().trim())) { res.writeHead(200); return res.end("ok"); }   // Woo "ping" lúc tạo webhook (form, không ký JSON)
     if (received.length !== expected.length || !crypto.timingSafeEqual(Buffer.from(received), Buffer.from(expected))) { res.writeHead(403); return res.end("sai chu ky"); }
     try { const order = await erp.receiveWooOrder(JSON.parse(body.toString())); res.writeHead(200); return res.end(order ? "ok " + order.so : "bo qua"); }
-    catch (e) { reportError("woocommerce", e.message); res.writeHead(400); return res.end("loi"); }
+    catch (caught) { const e = asError(caught); reportError("woocommerce", e.message); res.writeHead(400); return res.end("loi"); }
   }
 
   @Post("webhook/google-sheet")
@@ -53,7 +54,7 @@ export class WebhooksController {
       if (given.length !== expected.length || !crypto.timingSafeEqual(given, expected)) return ctx.json(403, { loi: "sai mã" });
       if (!/^[A-Za-z0-9_-]{20,}#\d+$/.test(String(key || ""))) return ctx.json(400, { loi: "thiếu khoá Sheet" });
       return ctx.json(200, { so: await erp.importCsv(String(csv || ""), kind, key) });
-    } catch (e) { reportError("google-sheet", e.message); return ctx.json(400, { loi: e.message }); }
+    } catch (caught) { const e = asError(caught); reportError("google-sheet", e.message); return ctx.json(400, { loi: e.message }); }
   }
 
   @All("webhook/zalo-oa")

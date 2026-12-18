@@ -1,3 +1,4 @@
+import { asError } from "../../../infrastructure/errors.js";
 import { http } from "../lib/http.mjs";
 // Nghiên cứu thị trường: gom dữ liệu thật từ mạng xã hội qua API RevidAPI (5 credit/lượt), rút gọn thành chữ,
 // giao AI Marketing phân tích. Báo cáo luôn chờ chủ duyệt; duyệt xong thì AI Điều hành chia việc cho các phòng.
@@ -10,9 +11,9 @@ const SEARCH_KEYWORDS = (process.env.THI_TRUONG_TU_KHOA || "bánh kem sinh nhậ
 const COMPETITORS = (process.env.THI_TRUONG_DOI_THU || "thuhuongbakery98|coco.homebaked").split("|").filter(Boolean);
 // Bình luận đang hỏi mua: đánh dấu để Bán hàng lọc ra khách tiềm năng.
 const BUYING_INTENT = /giá|bao nhiêu|bn\b|địa chỉ|ở đâu|chỗ nào|ship|giao|inbox|\bib\b|đặt|order|còn không|có quán|bên .* k/i;
-const commentLine = (t, thich) => `- ${BUYING_INTENT.test(t) ? "[HỎI MUA] " : ""}[${thich ?? 0} thích] ${(t || "").replace(/\s+/g, " ").slice(0, 140)}`;
+const commentLine = (t: string, thich: number) => `- ${BUYING_INTENT.test(t) ? "[HỎI MUA] " : ""}[${thich ?? 0} thích] ${(t || "").replace(/\s+/g, " ").slice(0, 140)}`;
 
-async function callApi(key, path, body) {
+async function callApi(key: string, path: string, body: Record<string, any>) {
   const r = await http.post("https://revidapi.com" + path, body, { headers: { authorization: "Bearer " + key }, timeout: 60e3 });
   if (r.status >= 400) throw new Error(`${path} HTTP ${r.status}`);
   const j = r.data;
@@ -20,56 +21,56 @@ async function callApi(key, path, body) {
 }
 
 /** Một đợt gom: ~3 lượt tìm TikTok + bình luận 4 video nhiều tương tác + hashtag đang lên + TikTok Shop ≈ 9 lượt. */
-export async function gatherMarketData(key) {
-  const sections = [], usage = { calls: 0 };
-  const g = async (d, t) => { usage.calls++; return callApi(key, d, t); };
-  const video = [];
+export async function gatherMarketData(key: string) {
+  const sections: string[] = [], usage = { calls: 0 };
+  const g = async (d: string, t: Record<string, any>) => { usage.calls++; return callApi(key, d, t); };
+  const video: Record<string, any>[] = [];
   for (const k of SEARCH_KEYWORDS) {
     try {
       const d = await g("/v1/tiktok/search", { keyword: k });
-      const list = (d.search_item_list || []).map((x) => x.aweme_info).filter(Boolean);
-      sections.push(`## TikTok tìm "${k}" (${list.length} video)\n` + list.slice(0, 8).map((a) => `- @${a.author?.unique_id} | ${a.statistics?.play_count} xem | ${a.statistics?.comment_count} bình luận | ${(a.desc || "").replace(/\s+/g, " ").slice(0, 110)}`).join("\n"));
+      const list = (d.search_item_list || []).map((x: Record<string, any>) => x.aweme_info).filter(Boolean);
+      sections.push(`## TikTok tìm "${k}" (${list.length} video)\n` + list.slice(0, 8).map((a: Record<string, any>) => `- @${a.author?.unique_id} | ${a.statistics?.play_count} xem | ${a.statistics?.comment_count} bình luận | ${(a.desc || "").replace(/\s+/g, " ").slice(0, 110)}`).join("\n"));
       video.push(...list);
-    } catch (e) { sections.push(`## TikTok "${k}": lỗi ${e.message}`); }
+    } catch (caught) { const e = asError(caught); sections.push(`## TikTok "${k}": lỗi ${e.message}`); }
   }
   const top = [...new Map(video.map((a) => [a.aweme_id, a])).values()].sort((a, b) => (b.statistics?.comment_count || 0) - (a.statistics?.comment_count || 0)).slice(0, 4);
   for (const a of top) {
     try {
       const d = await g("/v1/tiktok/comments", { aweme_id: a.aweme_id });
-      sections.push(`## Bình luận video @${a.author?.unique_id} (${a.statistics?.play_count} xem): ${(a.desc || "").slice(0, 60)}\n` + (d.comments || []).slice(0, 20).map((c) => commentLine(c.text, c.digg_count)).join("\n"));
-    } catch (e) { sections.push(`## Bình luận ${a.aweme_id}: lỗi ${e.message}`); }
+      sections.push(`## Bình luận video @${a.author?.unique_id} (${a.statistics?.play_count} xem): ${(a.desc || "").slice(0, 60)}\n` + (d.comments || []).slice(0, 20).map((c: {text: string; digg_count: number}) => commentLine(c.text, c.digg_count)).join("\n"));
+    } catch (caught) { const e = asError(caught); sections.push(`## Bình luận ${a.aweme_id}: lỗi ${e.message}`); }
   }
   // Theo dõi kênh đối thủ: 2 bài mới nhất mỗi kênh + bình luận khách để lại.
   for (const u of COMPETITORS) {
     try {
       const k = await g("/v1/tiktok/channel", { username: u });
       const posts = (k.items || []).slice(0, 2);
-      sections.push(`## Kênh đối thủ @${u} (${k.count ?? posts.length} bài gần đây)\n` + (k.items || []).slice(0, 6).map((b) => `- ${(b.title || "").replace(/\s+/g, " ").slice(0, 110)}`).join("\n"));
+      sections.push(`## Kênh đối thủ @${u} (${k.count ?? posts.length} bài gần đây)\n` + (k.items || []).slice(0, 6).map((b: { title: string }) => `- ${(b.title || "").replace(/\s+/g, " ").slice(0, 110)}`).join("\n"));
       for (const b of posts) {
         const id = (b.url || "").match(/\/(?:video|photo)\/(\d+)/)?.[1]; if (!id) continue;
         const d = await g("/v1/tiktok/comments", { aweme_id: id });
-        sections.push(`## Bình luận bài @${u}: ${(b.title || "").slice(0, 60)}\n` + (d.comments || []).slice(0, 15).map((c) => commentLine(c.text, c.digg_count)).join("\n"));
+        sections.push(`## Bình luận bài @${u}: ${(b.title || "").slice(0, 60)}\n` + (d.comments || []).slice(0, 15).map((c: {text: string; digg_count: number}) => commentLine(c.text, c.digg_count)).join("\n"));
       }
-    } catch (e) { sections.push(`## Đối thủ @${u}: lỗi ${e.message}`); }
+    } catch (caught) { const e = asError(caught); sections.push(`## Đối thủ @${u}: lỗi ${e.message}`); }
   }
   try {
     const d = await g("/v1/instagram/search", { keyword: "bánh kem hà nội" });
-    const list = (d.data?.items || []).sort((a, b) => (b.comment_count || 0) - (a.comment_count || 0));
-    sections.push(`## Instagram "bánh kem hà nội" (${list.length} bài)\n` + list.slice(0, 8).map((a) => `- @${a.user?.username} | ${a.comment_count ?? 0} bình luận | ${(a.caption?.text || "").replace(/\s+/g, " ").slice(0, 100)}`).join("\n"));
+    const list = (d.data?.items || []).sort((a: { comment_count: number }, b: { comment_count: number }) => (b.comment_count || 0) - (a.comment_count || 0));
+    sections.push(`## Instagram "bánh kem hà nội" (${list.length} bài)\n` + list.slice(0, 8).map((a: Record<string, any>) => `- @${a.user?.username} | ${a.comment_count ?? 0} bình luận | ${(a.caption?.text || "").replace(/\s+/g, " ").slice(0, 100)}`).join("\n"));
     for (const a of list.slice(0, 2)) {
       const c = await g("/v1/instagram/comments", { code: a.code });
-      sections.push(`## Bình luận Instagram @${a.user?.username}\n` + (c.data?.items || []).filter((x) => !x.is_created_by_media_owner).slice(0, 15).map((x) => commentLine(x.text, x.comment_like_count)).join("\n"));
+      sections.push(`## Bình luận Instagram @${a.user?.username}\n` + (c.data?.items || []).filter((x: { is_created_by_media_owner: boolean }) => !x.is_created_by_media_owner).slice(0, 15).map((x: { text: string; comment_like_count: number }) => commentLine(x.text, x.comment_like_count)).join("\n"));
     }
-  } catch (e) { sections.push(`## Instagram: lỗi ${e.message}`); }
+  } catch (caught) { const e = asError(caught); sections.push(`## Instagram: lỗi ${e.message}`); }
   try {
     const d = await g("/v1/tiktok/ads/hashtags", { period: 7 });
-    sections.push("## Hashtag đang lên ở Việt Nam 7 ngày (toàn TikTok, không riêng ngành bánh — chỉ dùng nếu bắt trend được)\n" + (d.items || []).slice(0, 15).map((h) => `- #${h.hashtagName} | ${h.publishCnt} bài`).join("\n"));
-  } catch (e) { sections.push(`## Hashtag: lỗi ${e.message}`); }
+    sections.push("## Hashtag đang lên ở Việt Nam 7 ngày (toàn TikTok, không riêng ngành bánh — chỉ dùng nếu bắt trend được)\n" + (d.items || []).slice(0, 15).map((h: { hashtagName: string; publishCnt: number }) => `- #${h.hashtagName} | ${h.publishCnt} bài`).join("\n"));
+  } catch (caught) { const e = asError(caught); sections.push(`## Hashtag: lỗi ${e.message}`); }
   try {
     const d = await g("/v1/tiktokshop/search", { keyword: "bánh ngọt" });
     const list = d.data?.products || d.products || [];
-    sections.push("## TikTok Shop \"bánh ngọt\"\n" + list.slice(0, 10).map((p) => `- ${(p.title || "").slice(0, 80)} | giá ${p.product_price_info?.sale_price_format || "?"}đ | đã bán ${p.sold_info?.sold_count ?? "?"} | ${p.seller_info?.shop_name || ""}`).join("\n"));
-  } catch (e) { sections.push(`## TikTok Shop: lỗi ${e.message}`); }
+    sections.push("## TikTok Shop \"bánh ngọt\"\n" + list.slice(0, 10).map((p: Record<string, any>) => `- ${(p.title || "").slice(0, 80)} | giá ${p.product_price_info?.sale_price_format || "?"}đ | đã bán ${p.sold_info?.sold_count ?? "?"} | ${p.seller_info?.shop_name || ""}`).join("\n"));
+  } catch (caught) { const e = asError(caught); sections.push(`## TikTok Shop: lỗi ${e.message}`); }
   return { text: sections.join("\n\n"), calls: usage.calls };
 }
 
@@ -82,8 +83,8 @@ const ANALYSIS_BRIEF = `Phân tích dữ liệu thị trường bên dưới (l�
 Chỉ dùng dữ liệu có ở đây, không bịa. Không tạo congViec trong lượt này — chủ duyệt báo cáo xong mới chia việc.`;
 
 /** Nhịp nghiên cứu: gom dữ liệu → việc cho AI Marketing. Báo cáo đã được chủ duyệt → việc cho AI Điều hành chia phòng. */
-export async function runMarketResearch({ erp, apiKey: key, report, intervalMinutes: minutes }) {
-  const tasks = await erp.readAll(OPS_DB, "congViec"), timestamp = Date.now(), updates = [];
+export async function runMarketResearch({ erp, apiKey: key, report, intervalMinutes: minutes }: { erp: import("./erp.mjs").Erp; apiKey: string; report?: (channel: string, error: string) => void; intervalMinutes: number }) {
+  const tasks = await erp.readAll(OPS_DB, "congViec"), timestamp = Date.now(), updates: Record<string, any>[] = [];
   for (const v of tasks) if (v.thiTruong && v.tt === "xong" && !v.daChia) {
     updates.push({ ...v, daChia: timestamp });
     updates.push({ id: `tt-chia-${timestamp.toString(36)}`, duAnId: "", ten: "Chia việc theo báo cáo thị trường chủ đã duyệt", nguoiId: "ai-dieu-hanh", tt: "can-lam", uuTien: "cao", tao: timestamp, aiNganSach: 10,
@@ -93,7 +94,7 @@ export async function runMarketResearch({ erp, apiKey: key, report, intervalMinu
   const last = Math.max(0, ...tasks.filter((v) => v.thiTruong).map((v) => v.tao || 0));
   if (timestamp - last >= minutes * 60e3 && key) {
     const { text, calls } = await gatherMarketData(key);
-    const since = new Date(timestamp - 30 * 864e5).toISOString().slice(0, 10), sold = {};
+    const since = new Date(timestamp - 30 * 864e5).toISOString().slice(0, 10), sold: Record<string, {sl: number; tien: number}> = {};
     for (const d of await erp.readAll("revidapi-erp", "donHang")) if (d.trangThai === "xong" && d.ngay >= since) for (const x of d.dong) { const o = sold[x.spId] = sold[x.spId] || { sl: 0, tien: 0 }; o.sl += x.sl; o.tien += x.sl * x.gia; }
     const shopSales = "## Số bán của tiệm 30 ngày (mã | tên | giá bán | đã bán | doanh thu)\n" + (await erp.readAll("revidapi-erp", "sanPham")).filter((s) => s.giaBan)
       .map((s) => `${s.ma} | ${s.ten} | ${s.giaBan} | ${sold[s.id]?.sl || 0} | ${sold[s.id]?.tien || 0}`).join("\n");

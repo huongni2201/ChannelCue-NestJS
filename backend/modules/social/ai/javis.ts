@@ -1,3 +1,4 @@
+import { asError } from "../../../infrastructure/errors.js";
 import { getDb, saveDb, log } from "../../../infrastructure/store.js";
 import { id, nowIso } from "../../../infrastructure/util.js";
 import { agentSettings, checkQuota, useQuota } from "./agent.js";
@@ -29,12 +30,12 @@ function db() {
 
 export function brain() {
   const b = db().brain;
-  return { notes: b.notes, skills: [...SKILLS.map((s) => ({ ...s, builtin: true })), ...b.skills], chatbot: b.chatbot, brief: agentSettings().brief, model: agentSettings().model, writes: b.writes.slice(0, 30) };
+  return { notes: b.notes, skills: [...SKILLS.map((s) => ({ ...s, builtin: true })), ...b.skills], chatbot: b.chatbot, brief: agentSettings().brief, writes: b.writes.slice(0, 30) };
 }
 
 export function context() {
   const b = db().brain;
-  const parts = [];
+  const parts: string[] = [];
   if (agentSettings().brief) parts.push(agentSettings().brief);
   const biz = b.business || {};
   const BIZ = [["name", "Doanh nghiệp"], ["industry", "Ngành"], ["products", "Sản phẩm/dịch vụ"], ["audience", "Khách hàng"], ["usp", "Điểm khác biệt"], ["tone", "Giọng thương hiệu"], ["avoid", "Tránh nói"]];
@@ -45,34 +46,34 @@ export function context() {
   return parts.join("\n\n").slice(0, 8000);
 }
 
-export function saveNote({ id: nid, title, content }) {
+export function saveNote({ id: nid, title, content }: { id: string; title: string; content: unknown }) {
   const b = db().brain;
   title = String(title || "").trim().slice(0, 120);
   content = String(content || "").trim().slice(0, 6000);
   if (!title || !content) throw new Error("cần tiêu đề và nội dung");
-  let n = nid && b.notes.find((x) => x.id === nid);
+  let n = nid && b.notes.find((x: { id: string }) => x.id === nid);
   if (n) Object.assign(n, { title, content, at: nowIso() });
   else b.notes.unshift((n = { id: id("note"), title, content, at: nowIso() }));
   saveDb();
   return n;
 }
-export function deleteNote(nid) { const b = db().brain; b.notes = b.notes.filter((x) => x.id !== nid); saveDb(); return { ok: true }; }
+export function deleteNote(nid: string) { const b = db().brain; b.notes = b.notes.filter((x: { id: string }) => x.id !== nid); saveDb(); return { ok: true }; }
 
-export function saveSkill({ id: sid, name, desc, prompt }) {
+export function saveSkill({ id: sid, name, desc, prompt }: { id: string; name?: string; desc: string; prompt: string }) {
   const b = db().brain;
   name = String(name || "").trim().slice(0, 80);
   prompt = String(prompt || "").trim().slice(0, 3000);
   if (!name || !prompt) throw new Error("cần tên và hướng dẫn cho kỹ năng");
   if (SKILLS.some((x) => x.id === sid)) throw new Error("kỹ năng có sẵn không sửa được — hãy tạo bản mới");
-  let s = sid && b.skills.find((x) => x.id === sid);
+  let s = sid && b.skills.find((x: { id: string }) => x.id === sid);
   if (s) Object.assign(s, { name, desc: String(desc || ""), prompt });
   else b.skills.push((s = { id: id("sk"), name, desc: String(desc || ""), prompt }));
   saveDb();
   return s;
 }
-export function deleteSkill(sid) { const b = db().brain; b.skills = b.skills.filter((x) => x.id !== sid); saveDb(); return { ok: true }; }
+export function deleteSkill(sid: string) { const b = db().brain; b.skills = b.skills.filter((x: { id: string }) => x.id !== sid); saveDb(); return { ok: true }; }
 
-export function saveChatbot(patch) {
+export function saveChatbot(patch: Record<string, any>) {
   const c = db().brain.chatbot;
   if (patch.autoSuggest !== undefined) c.autoSuggest = !!patch.autoSuggest;
   if (patch.persona !== undefined) c.persona = String(patch.persona).slice(0, 1000);
@@ -80,14 +81,14 @@ export function saveChatbot(patch) {
   return c;
 }
 
-export async function ai(messages) {
+export async function ai(messages: import("./webchat/run.js").ChatMessage[]) {
   checkQuota(null, 0, 0);
   const r = await askWebChatMessages(messages, { purpose: resolveTextPurpose("write"), timeoutMs: 180_000 });
   useQuota(null, 0, 0);
   return { text: r.text, credits: 0, provider: r.provider };
 }
 
-export async function write({ skillId, topic, extra }) {
+export async function write({ skillId, topic, extra }: { skillId: string; topic: string; extra?: string }) {
   topic = String(topic || "").trim();
   if (!topic) throw new Error("nhập chủ đề cần viết");
   const sk = brain().skills.find((s) => s.id === skillId) || SKILLS[0];
@@ -104,8 +105,8 @@ export async function write({ skillId, topic, extra }) {
   return w;
 }
 
-export async function chatTest({ messages }) {
-  const msgs = (Array.isArray(messages) ? messages : []).slice(-12).map((m) => ({ role: m.role === "assistant" ? "assistant" : "user", content: String(m.content || "").slice(0, 2000) }));
+export async function chatTest({ messages }: { messages: {role: string; content: string}[] }) {
+  const msgs: import("./webchat/run.js").ChatMessage[] = (Array.isArray(messages) ? messages : []).slice(-12).map((m) => ({ role: m.role === "assistant" ? "assistant" : "user", content: String(m.content || "").slice(0, 2000) }));
   if (!msgs.length) throw new Error("chưa có tin nhắn");
   const ctx = context();
   const { text, credits } = await ai([{ role: "system", content: `Bạn là chatbot chăm sóc khách hàng, trả lời tiếng Việt 1–3 câu, chỉ dựa vào thông tin doanh nghiệp; không biết thì mời khách để lại câu hỏi cho nhân viên.${ctx ? "\n\nThông tin doanh nghiệp:\n" + ctx : ""}` }, ...msgs]);
@@ -114,9 +115,9 @@ export async function chatTest({ messages }) {
 
 /* ------------------------------ Remarketing ------------------------------ */
 
-const custKey = (it) => `${it.accountId}:${it.threadId || it.author || it.key}`;
+const custKey = (it: Record<string, any>) => `${it.accountId}:${it.threadId || it.author || it.key}`;
 
-export function audience({ days = 0, platform = "" } = {}) {
+export function audience({ days = 0 as number | string, platform = "" } = {}) {
   const d = db();
   const map = new Map();
   for (const it of d.inbox || []) {
@@ -137,16 +138,16 @@ export function audience({ days = 0, platform = "" } = {}) {
     .sort((a, b) => Date.parse(b.lastAt) - Date.parse(a.lastAt));
 }
 
-const fill = (tpl, c) => tpl.replace(/\{ten\}/gi, c.name.split(" ").slice(-1)[0] || c.name).replace(/\{tin_cu\}/gi, c.lastText.slice(0, 80));
+const fill = (tpl: string, c: Record<string, any>) => tpl.replace(/\{ten\}/gi, c.name.split(" ").slice(-1)[0] || c.name).replace(/\{tin_cu\}/gi, c.lastText.slice(0, 80));
 
-export async function preview({ keys, template, useAi }) {
+export async function preview({ keys, template, useAi }: { keys: string[]; template: string; useAi?: boolean }) {
   const list = audience().filter((c) => keys.includes(c.key)).slice(0, 3);
-  const out = [];
+  const out: {key: string; name: string; text: string}[] = [];
   for (const c of list) out.push({ key: c.key, name: c.name, text: useAi ? await personalize(c, template) : fill(template, c) });
   return out;
 }
 
-async function personalize(c, template) {
+async function personalize(c: Record<string, any>, template: string) {
   const { text } = await ai([
     { role: "system", content: `Viết lại tin nhắn chăm sóc lại khách cho tự nhiên, cá nhân hoá theo tin cũ của khách. Tiếng Việt, 2–3 câu, không spam, không bịa ưu đãi.${context() ? "\nThông tin doanh nghiệp:\n" + context() : ""}` },
     { role: "user", content: `Tên khách: ${c.name}\nTin cũ của khách: ${c.lastText}\nMẫu tin: ${fill(template, c)}` },
@@ -156,20 +157,20 @@ async function personalize(c, template) {
 
 export function runs() { return db().remarketing.runs.slice(0, 20); }
 
-export function startRun({ keys, template, useAi, gapSec = 45 }) {
+export function startRun({ keys, template, useAi, gapSec = 45 }: { keys: string[]; template: string; useAi?: boolean; gapSec?: number }) {
   template = String(template || "").trim();
   if (!template) throw new Error("nhập mẫu tin nhắn");
   const targets = audience().filter((c) => (keys || []).includes(c.key));
   if (!targets.length) throw new Error("chưa chọn khách nào");
   if (targets.length > 50) throw new Error("tối đa 50 khách mỗi lượt để tránh bị khoá tài khoản");
-  const run = { id: id("rm"), status: "running", total: targets.length, sent: 0, failed: 0, template, useAi: !!useAi, at: nowIso(), log: [] };
+  const run = { id: id("rm"), status: "running", total: targets.length, sent: 0, failed: 0, template, useAi: !!useAi, at: nowIso(), log: [] as {name: string; ok: boolean; text?: string; error?: string}[] };
   db().remarketing.runs.unshift(run);
   saveDb();
   (async () => {
     for (const c of targets) {
       if (run.status !== "running") break;
       try {
-        const it = db().inbox.find((x) => x.id === c.itemId);
+        const it = db().inbox.find((x: { id: string }) => x.id === c.itemId);
         if (!it) throw new Error("không còn tin gốc");
         const text = useAi ? await personalize(c, template) : fill(template, c);
         await sendToItem(it, text);
@@ -177,7 +178,8 @@ export function startRun({ keys, template, useAi, gapSec = 45 }) {
         run.sent++;
         run.log.push({ name: c.name, ok: true, text });
         import("./studio.js").then((m) => m.emit("remarketing.sent", { name: c.name, text })).catch(() => {});
-      } catch (e) {
+      } catch (caught) {
+        const e = asError(caught);
         run.failed++;
         run.log.push({ name: c.name, ok: false, error: e.message });
       }
@@ -190,4 +192,4 @@ export function startRun({ keys, template, useAi, gapSec = 45 }) {
   })();
   return run;
 }
-export function stopRun(rid) { const r = db().remarketing.runs.find((x) => x.id === rid); if (r && r.status === "running") r.status = "stopped"; saveDb(); return r; }
+export function stopRun(rid: string) { const r = db().remarketing.runs.find((x: { id: string }) => x.id === rid); if (r && r.status === "running") r.status = "stopped"; saveDb(); return r; }

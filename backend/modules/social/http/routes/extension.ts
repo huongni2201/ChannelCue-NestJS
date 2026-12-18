@@ -49,7 +49,7 @@ route("POST", /^\/api\/bridge\/result$/, async (req) => {
   const task = completeTask(body.taskId, body.result || { ok: false, error: "empty result" });
   if (!task) return { ok: false, error: "task không tồn tại" };
   // Việc gửi tin nhắn: extension chỉ báo kết quả, server tự cập nhật bản ghi.
-  let item = null;
+  let item: {id: string; status: string} | null = null;
   if (task.kind === "dm" && task.dm?.ref) {
     item = outreach.applyDmResult(task.dm.ref, task.result || {});
   }
@@ -58,12 +58,12 @@ route("POST", /^\/api\/bridge\/result$/, async (req) => {
 });
 
 // Nhóm extension lấy được → gộp vào danh sách nhóm đã tham gia của tài khoản.
-export function mergeScannedGroups(accountId, result) {
+export function mergeScannedGroups(accountId: string, result: Record<string, any>) {
   const account = getDb().accounts?.find((a) => a.id === accountId);
   const got = Array.isArray(result?.groups) ? result.groups : [];
   if (!account || !result?.ok || !got.length) return 0;
   const cache = account.groupsCache || { groups: [], hasMore: false, at: null };
-  const byId = new Map((cache.groups || []).map((g) => [String(g.id), g]));
+  const byId = new Map<string, Record<string, any>>((cache.groups || []).map((g: { id: string }) => [String(g.id), g]));
   for (const g of got) {
     const gid = String(g.groupId || g.id || "").trim();
     if (!/^[\w.-]{2,}$/.test(gid)) continue;
@@ -77,12 +77,12 @@ export function mergeScannedGroups(accountId, result) {
 // Dashboard giao việc cho extension: chạy trong Chrome bằng phiên Facebook đang đăng nhập.
 const FB_URL = /^https:\/\/(www\.|m\.|web\.)?facebook\.com\/.+/;
 
-export function cleanScanRequest(body = {}) {
+export function cleanScanRequest(body: {action?: string; options?: Record<string, unknown>; accountId?: string} = {}) {
   const action = String(body.action || "");
   const o = body.options || {};
   const accountId = body.accountId ? String(body.accountId) : null;
   if (accountId && !getAccount(accountId)) throw new Error("tài khoản không tồn tại");
-  const n = (v, d, lo, hi) => Math.min(hi, Math.max(lo, Number.isFinite(+v) && v !== "" && v != null ? Math.round(+v) : d));
+  const n = (v: unknown, d: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, Number.isFinite(Number(v)) && v !== "" && v != null ? Math.round(Number(v)) : d));
   if (action === "feed") {
     const groupId = String(o.groupId || "").trim().replace(/^.*\/groups\/([^/?#]+).*$/, "$1");
     if (!/^[\w.-]{2,}$/.test(groupId)) throw new Error("hãy chọn nhóm hoặc dán link nhóm cần quét");
@@ -96,7 +96,7 @@ export function cleanScanRequest(body = {}) {
   }
   if (action === "groups") {
     if (!accountId) throw new Error("hãy chọn tài khoản để lưu danh sách nhóm");
-    return { action, accountId, options: { max: n(o.max, 300, 10, 1000) } };
+    return { action, accountId, options: { max: n(o.max, 1000, 10, 2000) } };
   }
   if (action === "bump") {
     const url = String(o.url || "").trim();
@@ -119,7 +119,7 @@ route("POST", /^\/api\/extension\/run$/, async (req) => {
 route("GET", /^\/api\/extension\/run$/, async () => ({ ok: true, tasks: bridge.listScanTasks(20), connection: bridge.connection() }));
 
 route("GET", /^\/api\/extension\/run\/([\w-]+)$/, async (_req, [taskId]) => {
-  const t = bridge.listScanTasks(30).find((x) => x.id === taskId);
+  const t = bridge.listScanTasks(30).find((x: { id: string }) => x.id === taskId);
   if (!t) throw new Error("không tìm thấy việc");
   return { ok: true, task: t };
 });
@@ -153,7 +153,8 @@ route("POST", /^\/api\/extension\/sync$/, async (req) => {
 
   if (mode === "upsert") {
     // Cùng một phiên đăng nhập → cập nhật, không tạo bản ghi thứ hai.
-    const idKey = { facebook: "c_user", tiktok: "uid_tt", zalo: "zpw_uid" }[platform];
+    const cookieKeys: Record<string, string> = { facebook: "c_user", tiktok: "uid_tt", zalo: "zpw_uid" };
+    const idKey = cookieKeys[platform];
     const same =
       idKey &&
       jar[idKey] &&

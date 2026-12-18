@@ -9,7 +9,20 @@ import { appendRun, tailRuns } from "../../../infrastructure/state-store.js";
 export { tailRuns };
 
 /** Execute one op for one account. Updates account health/stats/cookies. */
-export async function runOp({ accountId, opId, params = {}, source = "ui", jobId = null, saveCookies = true, mode = "server" }) {
+type OperationResult = {
+  ok: boolean; error?: string | null; id?: string; accountLabel?: string;
+  status?: number; statusText?: string; response?: {body: string; headers: unknown};
+  validation?: boolean; referenceOnly?: boolean; captureNeeded?: boolean;
+};
+export async function runOp({ accountId, opId, params = {}, source = "ui", jobId = null, saveCookies = true, mode = "server" }: {
+  accountId: string;
+  opId: string;
+  params?: Record<string, any>;
+  source?: string;
+  jobId?: string | null;
+  saveCookies?: boolean;
+  mode?: string;
+}): Promise<OperationResult> {
   const account = getAccount(accountId);
   if (!account) throw new Error("không tìm thấy account");
   const d = getDb();
@@ -47,7 +60,7 @@ export async function runOp({ accountId, opId, params = {}, source = "ui", jobId
   account.stats.runs += 1;
   if (result.ok) account.stats.ok += 1;
   else account.stats.fail += 1;
-  if (saveCookies && result.nextCookies) { account.cookies = { ...result.nextCookies }; delete account.cookies.i_user; }
+  if (saveCookies && "nextCookies" in result && result.nextCookies) { account.cookies = { ...result.nextCookies }; delete account.cookies.i_user; }
   saveDb();
 
   const record = {
@@ -84,7 +97,7 @@ export async function runStats() {
  * The request keeps the page cookies, TLS fingerprint and IP, which is what
  * Facebook/TikTok anti-automation checks look at.
  */
-export async function executeInBrowser({ account, op, params, settings }) {
+export async function executeInBrowser({ account, op, params, settings }: { account: Record<string, any>; op: Record<string, any>; params: Record<string, any>; settings: Record<string, any> }) {
   const prepared = prepareRequest({ account, op, params, settings, includeCookieHeader: false });
   if (Buffer.isBuffer(prepared.body)) {
     return {
@@ -94,7 +107,7 @@ export async function executeInBrowser({ account, op, params, settings }) {
       request: { method: prepared.method, url: prepared.url, headers: {}, bodyPreview: "[multipart]" },
     };
   }
-  const headers = {};
+  const headers: Record<string, string> = {};
   for (const [k, v] of Object.entries(prepared.headers)) {
     if (k === "cookie" || k === "host" || k === "content-length") continue;
     headers[k] = String(v);

@@ -7,12 +7,13 @@
 export const TAKEOVER_MINUTES = 120;
 const RETENTION_DAYS = 90;
 
-const parseTags = (s) => { try { return JSON.parse(s || "[]"); } catch { return []; } };
+const parseTags = (s: string) => { try { return JSON.parse(s || "[]"); } catch { return []; } };
 
 export class Inbox {
-  constructor(db) {
-    this.db = db;
-  }
+  autoTags?: (text: string) => string[];
+  pickAssignee?: (load: Record<string, number>) => string | null;
+  afterRecord?: (channel: string, contactId: string, message: { role: string; text: string; name: string }) => Promise<void>;
+  constructor(readonly db: import("./erp-repository.mjs").Database) {}
 
   async pruneOld() {
     const cutoff = Date.now() - RETENTION_DAYS * 86400e3;
@@ -22,7 +23,7 @@ export class Inbox {
   }
 
   /** role: khach | bot | nhan_vien | loi (ghi chú cho chủ: tin không gửi tới khách được). Trả khoá cuộc. */
-  recordMessage(channel, contactId, { role, text, name, kind, tokens, source }) {
+  recordMessage(channel: string, contactId: string, { role, text, name, kind, tokens, source }: {role: string; text: string; name?: string | null; kind?: string; tokens?: number; source?: string }) {
     return this.db.transaction(async () => {
       const key = `${channel}:${contactId}`;
       const now = Date.now();
@@ -60,11 +61,11 @@ export class Inbox {
   }
 
   /** n tin gần nhất (cũ → mới) để làm ngữ cảnh cho AI. */
-  async recentMessages(key, n) {
+  async recentMessages(key: string, n: number) {
     return (await this.db.all("SELECT role, text FROM messages WHERE conversation_key = $1 AND role NOT IN ('loi', 'ghi_chu') ORDER BY id DESC LIMIT $2", [key, n])).reverse();
   }
 
-  async getConversation(key) { return await this.db.get("SELECT * FROM conversations WHERE key = $1", [key]); }
+  async getConversation(key: string) { return await this.db.get("SELECT * FROM conversations WHERE key = $1", [key]); }
 
   // `staffId` = id nhân viên đang xem: chỉ thấy cuộc của mình và cuộc chưa giao ai. Chủ truyền null.
   async listConversations(query = "", limit = 100, staffId = null) {
@@ -76,28 +77,28 @@ export class Inbox {
       .map((c) => ({ ...c, tags: parseTags(c.tags), humanActive: c.human_takeover_until > Date.now() }));
   }
 
-  async listMessages(key, limit = 200) {
+  async listMessages(key: string, limit = 200) {
     await this.db.exec("UPDATE conversations SET unread_count = 0 WHERE key = $1", [key]);
     return (await this.db.all("SELECT id, role, text, sent_at, tokens, source FROM messages WHERE conversation_key = $1 ORDER BY id DESC LIMIT $2", [key, limit])).reverse();
   }
 
-  async isTakenOver(key) {
+  async isTakenOver(key: string) {
     const c = await this.db.get("SELECT human_takeover_until FROM conversations WHERE key = $1", [key]);
     return !!c && c.human_takeover_until > Date.now();
   }
 
-  async takeOver(key, minutes = TAKEOVER_MINUTES) {
+  async takeOver(key: string, minutes = TAKEOVER_MINUTES) {
     await this.db.exec("UPDATE conversations SET human_takeover_until = $1 WHERE key = $2", [Date.now() + minutes * 60e3, key]);
   }
 
   // `person` = "kênh:mã người". Chat 1-1 thì trùng khoá cuộc.
-  async readMemory(person) {
+  async readMemory(person: string) {
     try {
       const r = await this.db.get("SELECT memory FROM customer_memory WHERE person = $1", [person]);
       return JSON.parse(r?.memory || "{}");
     } catch { return {}; }
   }
-  saveMemory(person, extra) {
+  saveMemory(person: string, extra: Record<string, unknown>) {
     return this.db.transaction(async () => {
       const merged = { ...await this.readMemory(person) };
       for (const [k, v] of Object.entries(extra || {})) {
@@ -111,7 +112,7 @@ export class Inbox {
   }
 
   // ---- Bot tự học: status = 'cho' (chờ chủ duyệt) | 'duyet' (đưa vào tài liệu) | 'thieu' (tài liệu chưa có)
-  async saveLesson(question, answer, status, key) {
+  async saveLesson(question: string, answer: string, status: string, key: string) {
     question = String(question || "").trim().slice(0, 600); answer = String(answer || "").trim().slice(0, 2000);
     if (question.length < 4) return;
     await this.db.transaction(async () => {
@@ -120,17 +121,17 @@ export class Inbox {
       else await this.db.exec("INSERT INTO learned_answers (question, answer, status, conversation_key, created_at) VALUES ($1, $2, $3, $4, $5)", [question, answer, status, key ?? null, Date.now()]);
     });
   }
-  async listLessons(status) { return await this.db.all("SELECT id, question, answer, status, conversation_key, created_at FROM learned_answers WHERE status = $1 ORDER BY created_at DESC LIMIT 300", [status]); }
-  async editLesson(id, { question, answer, status }) {
+  async listLessons(status: string) { return await this.db.all("SELECT id, question, answer, status, conversation_key, created_at FROM learned_answers WHERE status = $1 ORDER BY created_at DESC LIMIT 300", [status]); }
+  async editLesson(id: number, { question, answer, status }: { question: string; answer: string; status: string }) {
     if (status === "xoa") return await this.db.exec("DELETE FROM learned_answers WHERE id = $1", [id]);
     await this.db.exec("UPDATE learned_answers SET question = coalesce($1, question), answer = coalesce($2, answer), status = coalesce($3, status), created_at = $4 WHERE id = $5", [question ?? null, answer ?? null, status ?? null, Date.now(), id]);
   }
 
   // Ghi chú nội bộ: chỉ người trong shop thấy, không gửi khách, không vào ngữ cảnh AI, không đổi tin cuối.
-  async addNote(key, text, source) {
+  async addNote(key: string, text: string, source: string) {
     await this.db.exec("INSERT INTO messages (conversation_key, role, text, sent_at, source) VALUES ($1, 'ghi_chu', $2, $3, $4)", [key, String(text).slice(0, 2000), Date.now(), source ?? null]);
   }
-  async setTags(key, tagIds) { await this.db.exec("UPDATE conversations SET tags = $1 WHERE key = $2", [JSON.stringify(tagIds), key]); }
+  async setTags(key: string, tagIds: string[]) { await this.db.exec("UPDATE conversations SET tags = $1 WHERE key = $2", [JSON.stringify(tagIds), key]); }
   // Danh sách khách (trang Khách hàng, xuất CSV): mỗi người một dòng — người có ghi nhớ (kể cả thành viên
   // nhóm Zalo) + cuộc 1-1 chưa có ghi nhớ. Không tính cuộc nhóm, không tính khung Thử bot.
   async customers() {
@@ -141,14 +142,14 @@ export class Inbox {
       SELECT c.key, '{}', c.updated_at, c.name, c.tags, c.assignee, c.kind FROM conversations c
         WHERE c.channel != 'thu' AND coalesce(c.kind, '') != 'nhom' AND c.key NOT IN (SELECT person FROM customer_memory)
       ORDER BY updated_at DESC`)).map((r) => {
-      let memory = {}; try { memory = JSON.parse(r.memory || "{}"); } catch {}
+      let memory: Record<string, string> = {}; try { memory = JSON.parse(r.memory || "{}"); } catch {}
       const i = r.key.indexOf(":");
       return { key: r.key, channel: r.key.slice(0, i), contactId: r.key.slice(i + 1), name: memory["Tên"] || r.name || "", memory,
         tags: parseTags(r.tags), assignee: r.assignee, updatedAt: r.updated_at, hasConversation: r.kind != null };
     });
   }
-  async setDone(key, resolved) { await this.db.exec("UPDATE conversations SET resolved = $1 WHERE key = $2", [resolved ? 1 : 0, key]); }
-  async removeTag(id) {
+  async setDone(key: string, resolved: boolean) { await this.db.exec("UPDATE conversations SET resolved = $1 WHERE key = $2", [resolved ? 1 : 0, key]); }
+  async removeTag(id: string) {
     // Một câu UPDATE thay vì đọc rồi ghi từng cuộc; LIKE chỉ lọc sơ để khỏi parse mọi hàng.
     await this.db.exec(`UPDATE conversations SET tags = (SELECT coalesce(json_group_array(value), '[]') FROM json_each(tags) WHERE value <> $1)
       WHERE tags LIKE $2`, [id, `%"${id}"%`]);
@@ -157,14 +158,14 @@ export class Inbox {
   // Thống kê `day` ngày qua: theo người gửi tay (nguon) — số tin, số cuộc, thời gian trả lời trung bình
   // (từ tin khách đầu tiên chưa ai trả lời tới tin nhân viên kế tiếp); theo thẻ — số cuộc.
   async getStats(day = 7) {
-    const cutoff = Date.now() - day * 86400e3, person = {}, pending = {};
+    const cutoff = Date.now() - day * 86400e3, person: Record<string, { messages: number; conversations: Set<string>; totalMs: number; replies: number }> = {}, pending: Record<string, number> = {};
     for (const t of await this.db.all("SELECT conversation_key, role, sent_at, source FROM messages WHERE sent_at > $1 AND role IN ('khach', 'nhan_vien') AND conversation_key NOT LIKE 'thu:%' ORDER BY id", [cutoff])) {
       if (t.role === "khach") { pending[t.conversation_key] ??= t.sent_at; continue; }
       const n = (person[t.source || "Chủ shop"] ??= { messages: 0, conversations: new Set(), totalMs: 0, replies: 0 });
       n.messages++; n.conversations.add(t.conversation_key);
       if (pending[t.conversation_key]) { n.totalMs += t.sent_at - pending[t.conversation_key]; n.replies++; delete pending[t.conversation_key]; }
     }
-    const tagCounts = {};
+    const tagCounts: Record<string, number> = {};
     for (const c of await this.db.all("SELECT tags FROM conversations WHERE updated_at > $1 AND channel != 'thu'", [cutoff])) for (const id of parseTags(c.tags)) tagCounts[id] = (tagCounts[id] || 0) + 1;
     const byStaff = Object.fromEntries((await this.db.all("SELECT assignee, count(*) AS n, sum(resolved) AS resolved FROM conversations WHERE updated_at > $1 AND assignee IS NOT NULL GROUP BY assignee", [cutoff])).map((r) => [r.assignee, { conversations: r.n, resolved: r.resolved }]));
     return {
@@ -173,16 +174,16 @@ export class Inbox {
     };
   }
 
-  async assign(key, staffId) { await this.db.exec("UPDATE conversations SET assignee = $1 WHERE key = $2", [staffId || null, key]); }
+  async assign(key: string, staffId: string | null) { await this.db.exec("UPDATE conversations SET assignee = $1 WHERE key = $2", [staffId || null, key]); }
 
   // Số cuộc mỗi nhân viên phụ trách có tin trong 24 giờ qua — để chia đều.
   async loadStaff() {
     return Object.fromEntries((await this.db.all("SELECT assignee, count(*) AS n FROM conversations WHERE assignee IS NOT NULL AND updated_at > $1 GROUP BY assignee", [Date.now() - 86400e3])).map((r) => [r.assignee, r.n]));
   }
 
-  async returnToBot(key) { await this.db.exec("UPDATE conversations SET human_takeover_until = 0 WHERE key = $1", [key]); }
+  async returnToBot(key: string) { await this.db.exec("UPDATE conversations SET human_takeover_until = 0 WHERE key = $1", [key]); }
 
   async totalUnread(staffId = null) {
-    return (await this.db.get("SELECT coalesce(sum(unread_count), 0) AS n FROM conversations WHERE channel != 'thu' AND ($1::text IS NULL OR assignee IS NULL OR assignee = $2)", [staffId, staffId])).n;
+    return (await this.db.get("SELECT coalesce(sum(unread_count), 0) AS n FROM conversations WHERE channel != 'thu' AND ($1::text IS NULL OR assignee IS NULL OR assignee = $2)", [staffId, staffId]))?.n ?? 0;
   }
 }

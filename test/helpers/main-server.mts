@@ -19,7 +19,7 @@ export async function startMainServer(schema: string, chatHubConfig: object = {}
   const port = await freePort();
   return voiSchema(schema, async () => {
     const env = { ...process.env, KHONG_DUONG_HAM: '1', KENH_DATA: dataDir, PORT: String(port) };
-    for (const k of ['REVIDAPI_KEY', 'TU_VAN_HANH', 'KENH_BANG_DIR']) delete env[k];
+    for (const k of ['BUFFER_API_KEY', 'TU_VAN_HANH', 'KENH_BANG_DIR']) delete env[k];
     const child = fork(path.join(import.meta.dirname, '../../dist/backend/server.js'), { env, execArgv: [], silent: true });
     let output = '';
     child.stdout!.on('data', (b) => { output += b; });

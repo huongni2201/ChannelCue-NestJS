@@ -24,7 +24,7 @@ if (!fs.existsSync(FILE)) {
   if (!learned.length) process.exit(0);
 }
 
-const normalize = (s) => stripDiacritics(String(s).toLowerCase()).replace(/\s+/g, " ");
+const normalize = (s: string) => stripDiacritics(String(s).toLowerCase()).replace(/\s+/g, " ");
 let passed = 0, total = 0;
 for (const line of fs.readFileSync(FILE, "utf8").split("\n")) {
   if (!line.trim() || line.startsWith("#")) continue;

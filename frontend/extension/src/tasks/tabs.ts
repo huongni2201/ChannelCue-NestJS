@@ -6,7 +6,8 @@ export async function activeTab() {
   return tab || null;
 }
 
-export async function sendToTab(tabId, message, file = "content.js") {
+export async function sendToTab(tabId: number | undefined, message: unknown, file = "content.js") {
+  if (tabId == null) throw new Error("Tab không còn khả dụng.");
   try {
     const reply = await chrome.tabs.sendMessage(tabId, message);
     if (reply !== undefined) return reply;
@@ -29,7 +30,7 @@ export function waitTabComplete(tabId: number, timeoutMs = 20000) {
       clearTimeout(timer);
       resolve(true);
     };
-    const listener = (id, info) => {
+    const listener = (id: number, info: {status?: string}) => {
       if (id === tabId && info.status === "complete") finish();
     };
     chrome.tabs.onUpdated.addListener(listener);

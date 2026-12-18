@@ -1,3 +1,4 @@
+import type { Database } from "./erp-repository.mjs";
 // Kho tài liệu và tìm kiếm toàn văn tiếng Việt với SQLite FTS5.
 import fs from "node:fs";
 import path from "node:path";
@@ -12,13 +13,13 @@ export const MAX_CHARS = 2400;
 const STOPWORDS = new Set(("la cua va co cho voi nhung cac mot nay do thi ma de duoc khong "
   + "toi ban anh chi em minh oi a nhe nha the nao gi sao ko k vay ha shop ad admin").split(" "));
 
-export function tokenize(s) {
+export function tokenize(s: string) {
   return stripDiacritics(String(s || "").toLowerCase()).split(/[^a-z0-9]+/).filter((t) => t.length > 1 && !STOPWORDS.has(t));
 }
 
-function splitIntoPassages(text) {
+function splitIntoPassages(text: string) {
   const clean = text.replace(/\r/g, "").replace(/[ \t]{3,}/g, "  ").replace(/\n{3,}/g, "\n\n").trim();
-  const passages = [];
+  const passages: string[] = [];
   for (let i = 0; i < clean.length; i += PASSAGE_LENGTH - CHUNK_OVERLAP) {
     let passage = clean.slice(i, i + PASSAGE_LENGTH);
     // Cắt ở cuối câu gần nhất để đoạn không đứt giữa chữ.
@@ -30,23 +31,23 @@ function splitIntoPassages(text) {
   return passages;
 }
 
-export function openKnowledgeBase(dataDir) {
+export function openKnowledgeBase(dataDir: string) {
   fs.mkdirSync(dataDir, { recursive: true });
   return openDatabase();
 }
 
-function indexText(text) { return tokenize(text).join(" "); }
+function indexText(text: string) { return tokenize(text).join(" "); }
 
 export class KnowledgeBase {
-  constructor(db) { this.db = db; }
+  constructor(readonly db: Database) {}
 
   async list() {
     const rows = await this.db.all(`SELECT t.name, length(t.content) AS chars,
       (SELECT count(*) FROM document_chunks d WHERE d.document_name=t.name) AS chunks FROM documents t ORDER BY t.saved_at DESC`);
-    return rows.map(r => ({ ...r, kb: Math.ceil(r.chars / 1024) }));
+    return rows.map(r => ({ ...r, name: r.name, chars: r.chars, kb: Math.ceil(r.chars / 1024) }));
   }
 
-  async save(name, text) {
+  async save(name: string, text: string) {
     const baseName = path.basename(String(name || "tai-lieu")).replace(/[^\p{L}\p{N}._-]+/gu, "-").slice(0, 80);
     const fileName = /\.(txt|md|csv)$/i.test(baseName) ? baseName : baseName + ".txt";
     await this.db.transaction(async () => {
@@ -59,9 +60,9 @@ export class KnowledgeBase {
     return fileName;
   }
 
-  async remove(name) { await this.db.exec("DELETE FROM documents WHERE name=$1", [name]); }
+  async remove(name: string) { await this.db.exec("DELETE FROM documents WHERE name=$1", [name]); }
 
-  async search(question, extra = []) {
+  async search(question: string, extra: string[] = []) {
     const terms = [...new Set([...tokenize(question), ...extra.flatMap(tokenize)])].slice(0, 40);
     if (!terms.length) return [];
     const rows = await this.db.all(`SELECT c.content, c.document_name FROM document_chunks_fts f JOIN document_chunks c ON c.id = f.rowid
@@ -71,7 +72,7 @@ export class KnowledgeBase {
       const matches = terms.filter((x) => rowTokens.has(x));
       return matches.length >= Math.min(2, terms.length) || matches.some((x) => x.length >= 5);
     }).slice(0, MAX_PASSAGES);
-    const results = [];
+    const results: { source: string; text: string }[] = [];
     let remaining = MAX_CHARS;
     for (const row of matched) {
       if (remaining <= 100) break;

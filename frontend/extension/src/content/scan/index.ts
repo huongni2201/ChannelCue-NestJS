@@ -52,7 +52,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         case "SCAN_COMMENTS":
           return sendResponse({ ok: true, result: await comments(msg.options || {}) });
         case "SCAN_GROUPS":
-          return sendResponse({ ok: true, result: groups(msg.options || {}) });
+          return sendResponse({ ok: true, result: await groups(msg.options || {}) });
         case "SCAN_BUMP":
           return sendResponse({ ok: true, result: await bump(msg.options || {}) });
         case "SCAN_PHONES": {
@@ -69,7 +69,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
               result: {
                 ready: !!ping?.ready,
                 learned: ops?.length || 0,
-                ops: (ops || []).map((o) => ({
+                ops: (ops || []).map((o: Record<string, unknown>) => ({
                   friendlyName: o.friendlyName,
                   docId: o.docId,
                   count: o.count,
@@ -81,7 +81,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
               },
             });
           } catch (err) {
-            return sendResponse({ ok: false, error: err.message });
+            return sendResponse({ ok: false, error: (err instanceof Error ? err.message : String(err)) });
           }
         }
         case "DM_STATUS":
@@ -96,14 +96,14 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
             });
             return sendResponse({ ok: true, result });
           } catch (err) {
-            return sendResponse({ ok: false, error: err.message });
+            return sendResponse({ ok: false, error: (err instanceof Error ? err.message : String(err)) });
           }
         }
         default:
           return false;
       }
     } catch (err) {
-      sendResponse({ ok: false, error: err.message });
+      sendResponse({ ok: false, error: (err instanceof Error ? err.message : String(err)) });
     }
   })();
   return true;

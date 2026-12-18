@@ -1,10 +1,13 @@
+import type { IncomingMessage, ServerResponse } from "node:http";
 import { flushDb } from "../../../infrastructure/store.js";
 import { createLogger, errorMeta } from "../../../infrastructure/logger.js";
 
 const httpLog = createLogger("http");
 
-const routes = [];
-export function route(method, pattern, handler) {
+type Handler = (req: IncomingMessage & {url: string}, params: string[], url: URL) => unknown;
+type Route = {method: string; pattern: RegExp; handler: Handler};
+const routes: Route[] = [];
+export function route(method: string, pattern: RegExp, handler: Handler) {
   // Chặn ngay lúc nạp module: hai route cùng method + cùng regex thì bản thứ hai
   // không bao giờ chạy (dispatch dừng ở match đầu). Đây chính là lỗi từng làm
   // /api/extension/sync và /api/custom-ops âm thầm mất phần chống trùng.
@@ -18,7 +21,7 @@ export function route(method, pattern, handler) {
   routes.push({ method, pattern, handler });
 }
 
-export function send(res, status, body, headers = {}) {
+export function send(res: ServerResponse, status: number, body: unknown, headers: Record<string, string> = {}) {
   const isJson = typeof body === "object" && !Buffer.isBuffer(body);
   res.writeHead(status, {
     "content-type": isJson ? "application/json; charset=utf-8" : "text/plain; charset=utf-8",
@@ -37,11 +40,11 @@ export function allowedOrigins() {
   return new Set([EXTENSION_ORIGIN, ...["127.0.0.1", "localhost"].flatMap((h) => [`http://${h}:${port}`, `http://${h}:5173`]), ...extra]);
 }
 
-export function isAllowedOrigin(origin) {
+export function isAllowedOrigin(origin: string) {
   return allowedOrigins().has(origin);
 }
 
-export function cors(req, res) {
+export function cors(req: IncomingMessage, res: ServerResponse) {
   const origin = req.headers.origin || "";
   if (isAllowedOrigin(origin)) {
     res.setHeader("access-control-allow-origin", origin);
@@ -51,9 +54,9 @@ export function cors(req, res) {
   }
 }
 
-export async function readJson(req, limit = 64 * 1024 * 1024) {
+export async function readJson(req: IncomingMessage, limit = 64 * 1024 * 1024) {
   let size = 0;
-  const chunks = [];
+  const chunks: Buffer[] = [];
   for await (const chunk of req) {
     size += chunk.length;
     if (size > limit) throw new Error("body quá lớn");
@@ -69,7 +72,7 @@ export async function readJson(req, limit = 64 * 1024 * 1024) {
 }
 
 // Chạy handler của route, rồi gửi kết quả: { status, body, headers } hoặc giá trị bất kỳ (200).
-function runRoute(route, match, req, res, pathname, url) {
+function runRoute(route: Route, match: RegExpMatchArray, req: IncomingMessage & {url: string}, res: ServerResponse, pathname: string, url: URL) {
   const started = Date.now();
   Promise.resolve()
     .then(() => route.handler(req, match.slice(1), url))
@@ -78,8 +81,8 @@ function runRoute(route, match, req, res, pathname, url) {
       const durationMs = Date.now() - started;
       let status = 200;
       if (result && typeof result === "object" && "status" in result && "body" in result) {
-        status = result.status;
-        send(res, result.status, result.body, result.headers || {});
+        status = Number(result.status);
+        send(res, status, result.body, "headers" in result ? result.headers as Record<string,string> : {});
       } else {
         send(res, 200, result ?? { ok: true });
       }
@@ -98,12 +101,13 @@ function runRoute(route, match, req, res, pathname, url) {
 }
 
 /** Tìm route khớp rồi chạy; trả true nếu có route nhận request. */
-export function dispatch(req, res, pathname, url) {
+export function dispatch(req: IncomingMessage, res: ServerResponse, pathname: string, url: URL) {
+  if (!req.url) return false;
   for (const r of routes) {
     if (r.method !== req.method) continue;
     const match = pathname.match(r.pattern);
     if (!match) continue;
-    runRoute(r, match, req, res, pathname, url);
+    runRoute(r, match, req as IncomingMessage & {url: string}, res, pathname, url);
     return true;
   }
   return false;

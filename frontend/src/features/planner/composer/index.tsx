@@ -325,7 +325,7 @@ function Composer({ request, existing, onReset }: { request: ComposerPreset; exi
                 {["failed", "partial"].includes(existing.status) && <Button size="sm" className="mt-2" onClick={() => run(() => api("POST", `/api/posts/${existing.id}/publish`, { onlyFailed: true }), "Đã đưa lại vào hàng chờ")}>Thử lại chỗ bị lỗi</Button>}
               </Block>
             )}
-            <p className="m-0 text-[13px] text-muted-foreground">Bài được đăng bằng trình duyệt thật chạy ngầm, dùng cookie của tài khoản. Mỗi nơi cách nhau 20–45 giây.</p>
+            <p className="m-0 text-[13px] text-muted-foreground">Bài được đăng bằng trình duyệt thật chạy ngầm, dùng cookie của tài khoản. Mỗi nơi cách nhau 30–60 giây.</p>
           </>
         }
         preview={

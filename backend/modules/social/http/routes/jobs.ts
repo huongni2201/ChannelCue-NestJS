@@ -15,7 +15,7 @@ route("POST", /^\/api\/run$/, async (req) => {
 route("POST", /^\/api\/run\/bulk$/, async (req) => {
   const body = await readJson(req);
   const { opId, params = {}, accountIds = [], stopOnError = false } = body;
-  const results = [];
+  const results: { accountId: string; ok: boolean; status?: number; error: string | null; runId?: string }[] = [];
   for (const accountId of accountIds) {
     const rec = await runOp({ accountId, opId, params, source: "ui", mode: body.mode === "browser" ? "browser" : "server" });
     results.push({ accountId, ok: rec.ok, status: rec.status, error: rec.error || null, runId: rec.id });

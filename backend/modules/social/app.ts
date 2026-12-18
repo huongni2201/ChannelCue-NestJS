@@ -40,11 +40,11 @@ export async function dashboardState() {
   };
 }
 
-export function denyForwardedRequest(req, res) {
+export function denyForwardedRequest(req: import("node:http").IncomingMessage, res: import("node:http").ServerResponse) {
   const viaTunnel = !!(req.headers["cf-connecting-ip"] || req.headers["x-real-ip"] || req.headers["x-forwarded-for"]);
   // Kiểm trên đường đã chuẩn hoá: handleRequest dùng new URL(), nên "/chat-hub/%2e%2e/api/x" thành "/api/x".
-  const pathname = new URL(req.url, "http://127.0.0.1").pathname;
-  const deny = (msg) => { res.writeHead(403, { "Content-Type": "text/plain; charset=utf-8" }); res.end(msg); return true; };
+  const pathname = new URL(req.url || "/", "http://127.0.0.1").pathname;
+  const deny = (msg: string) => { res.writeHead(403, { "Content-Type": "text/plain; charset=utf-8" }); res.end(msg); return true; };
   if (viaTunnel) {
     return /^\/(chat-hub\/|webhook\/|board\/|board$|web-widget\.js|zalo_verifier)/.test(pathname) ? false : deny("Chỉ mở trên máy này.");
   }
@@ -53,12 +53,12 @@ export function denyForwardedRequest(req, res) {
   if (!/^(127\.0\.0\.1|localhost|\[::1\])$/.test(host)) return deny("Host không hợp lệ.");
   // Chống CSRF: trang web lạ không được gửi lệnh ghi vào API local.
   const origin = req.headers.origin;
-  if (origin && !/^(GET|HEAD|OPTIONS)$/.test(req.method) && !isAllowedOrigin(origin)) return deny("Origin không được phép.");
+  if (origin && !/^(GET|HEAD|OPTIONS)$/.test(req.method || "") && !isAllowedOrigin(origin || "")) return deny("Origin không được phép.");
   return false;
 }
 
-export function handleRequest(req, res) {
-  const url = new URL(req.url, "http://127.0.0.1");
+export function handleRequest(req: import("node:http").IncomingMessage, res: import("node:http").ServerResponse) {
+  const url = new URL(req.url || "/", "http://127.0.0.1");
   const pathname = url.pathname;
   cors(req, res);
   if (req.method === "OPTIONS") {

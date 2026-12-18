@@ -1,0 +1,146 @@
+import type { Change, ErpRepository } from "./erp-repository.mjs";
+import { http } from "../lib/http.mjs";
+import fs from "node:fs";
+import path from "node:path";
+import crypto from "node:crypto";
+import { stripDiacritics } from "../lib/text.mjs";
+
+export class ErpSync {
+  constructor(private readonly records: ErpRepository, private readonly log: (kind: string, text: string) => void,
+    private readonly makeId: () => string) {}
+
+  // ---------- Google Sheet (link công khai) ----------
+  /** Kéo CSV từ Google Sheet đã chia sẻ "Bất kỳ ai có đường liên kết" → bảng sản phẩm hoặc khách hàng. */
+  async importSheet(link: string, kind: string) {
+    const m = /\/spreadsheets\/d\/([A-Za-z0-9_-]{20,})/.exec(link || "");
+    const gid = /[#&?]gid=(\d+)/.exec(link || "")?.[1] || "0";
+    const csvUrl = m ? `https://docs.google.com/spreadsheets/d/${m[1]}/export?format=csv&gid=${gid}` : String(link);
+    if (!/^https:\/\//.test(csvUrl)) throw new Error("Cần link Google Sheet.");   // không nhận file: — body từ web không được đọc tệp trên máy
+    const text = await http.get(csvUrl, { timeout: 20000, responseType: "text" }).then((r) => {
+        if (r.status >= 400) throw new Error(`Google trả HTTP ${r.status} — sheet đã chia sẻ “Bất kỳ ai có đường liên kết” chưa?`);
+        const t: string = r.data; if (/^\s*</.test(t)) throw new Error("Sheet chưa mở công khai (Google trả trang đăng nhập)."); return t;
+      });
+    return await this.importCsv(text, kind, (m ? m[1] : csvUrl) + "#" + gid);
+  }
+
+  /** `the`: khoá của Sheet nguồn. Có thì dòng nào trước đây từ Sheet đó mà nay không còn trên Sheet sẽ bị xoá theo. */
+  async importCsv(text: string, kind: string, sourceKey = "") {
+    // Bảng thật hay bỏ trống dòng/cột đầu, tiêu đề không ở dòng 1, ô nhóm gộp: tự dò dòng tiêu đề và điền xuống.
+    const rawRows = readCsv(text).filter((r) => r.some((x) => x.trim()));
+    if (rawRows.length < 2) throw new Error("Sheet trống.");
+    const normalizeHeader = (h: string) => stripDiacritics(String(h).toLowerCase()).replace(/[^a-z0-9]/g, "");
+    const KNOWN_HEADERS = ["ma", "masp", "sku", "mahang", "ten", "tensp", "tensanpham", "tenhang", "giaban", "gia", "price", "ban", "giavon", "von", "cost", "nhap", "gianhap",
+      "ton", "tonkho", "soluong", "sl", "dvt", "donvi", "nhom", "danhmuc", "loai", "hoten", "tenkhach", "khachhang", "sdt", "dienthoai", "sodienthoai", "phone", "email", "congty"];
+    let headerIndex = 0, bestScore = -1;
+    rawRows.slice(0, 10).forEach((r, i) => { const matched = r.filter((h) => KNOWN_HEADERS.includes(normalizeHeader(h))).length; if (matched > bestScore) { bestScore = matched; headerIndex = i; } });
+    const head = rawRows[headerIndex].map(normalizeHeader);
+    const rows = [rawRows[headerIndex], ...rawRows.slice(headerIndex + 1)];
+    const column = (...name: string[]) => head.findIndex((h) => name.includes(h));
+    const isNumber = (x: unknown) => /^[\d.,\s-]+$/.test(String(x).trim());
+    // cột chữ (đa số ô không phải số) — dùng khi bảng không có cột "Tên"
+    const textColumn = head.map((_, j) => j).filter((j) => { const o = rows.slice(1).map((r) => (r[j] || "").trim()).filter(Boolean); return o.length && o.filter((x) => !isNumber(x)).length > o.length / 2; });
+    const previous: Record<number, string> = {};
+    for (const r of rows.slice(1)) for (const j of textColumn.slice(0, 1)) { if ((r[j] || "").trim()) previous[j] = r[j]; else if (r.some((x, k) => k > j && x.trim())) r[j] = previous[j] || ""; }
+    const now = Date.now(), changes: Change[] = [];
+    if (kind === "sanPham") {
+      const list = await this.records.readAll("revidapi-erp", "sanPham");
+      const c = { ma: column("ma", "masp", "sku", "mahang"), ten: column("ten", "tensp", "tensanpham", "tenhang"), gia: column("giaban", "gia", "price", "ban", "giabanle"), von: column("giavon", "von", "cost", "nhap", "gianhap"),
+        ton: column("ton", "tonkho", "soluong", "sl"), dvt: column("dvt", "donvi", "donvitinh"), nhom: column("nhom", "danhmuc", "loai") };
+      // không có cột Tên: ghép các cột chữ nằm trước cột giá (VD "Kling" + "Standard 826 cre"); cột chữ đầu tiên làm nhóm
+      const priceBoundary = Math.min(...[c.gia, c.von].filter((x) => x >= 0), head.length);
+      const joinColumns = c.ten < 0 ? textColumn.filter((j) => j < priceBoundary && j !== c.ma) : [];
+      if (c.ten < 0 && c.ma < 0 && !joinColumns.length) throw new Error("Không tìm thấy cột tên hàng. Dòng tiêu đề cần có “Tên” hoặc “Mã”.");
+      if (c.nhom < 0 && joinColumns.length > 1) c.nhom = joinColumns[0];
+      for (const r of rows.slice(1)) {
+        const code = (r[c.ma] || "").trim(), name = (c.ten >= 0 ? r[c.ten] || "" : joinColumns.map((j) => (r[j] || "").trim()).filter(Boolean).reduce((a, x) => a && stripDiacritics(x.toLowerCase()).replace(/\W/g, "").startsWith(stripDiacritics(a.toLowerCase()).replace(/\W/g, "")) ? x : (a ? a + " " : "") + x, "")).trim();
+        if (c.ten < 0 && joinColumns.length > 1 && !(r[joinColumns[joinColumns.length - 1]] || "").trim()) continue;   // dòng chỉ có tên nhóm / dòng tổng
+        if (c.ten < 0 && ![c.gia, c.von].some((i) => i >= 0 && (r[i] || "").trim())) continue;
+        if (changes.some((d) => d.v?.ten === name)) continue;
+        if (!code && !name) continue;
+        const existing = list.find((s) => (code && s.ma === code) || (!code && s.ten === name));
+        const toInt = (i: number, fallback: number) => (i >= 0 && r[i]?.trim() ? Math.round(Number(r[i].replace(/\s/g, "").replace(/\.(?=\d{3}(\D|$))/g, "").replace(",", ".").replace(/[^\d.-]/g, ""))) || 0 : fallback);
+        const v = { id: existing?.id || this.makeId(), ma: code || existing?.ma || "SP" + (list.length + changes.length + 1), ten: name || existing?.ten, dvt: (c.dvt >= 0 && r[c.dvt]) || existing?.dvt || "cái",
+          nhom: (c.nhom >= 0 && r[c.nhom]) || existing?.nhom || "Chung", giaVon: toInt(c.von, existing?.giaVon || 0), giaBan: toInt(c.gia, existing?.giaBan || 0), ton: toInt(c.ton, existing?.ton || 0), tonMin: existing?.tonMin ?? 5, tao: existing?.tao || now, sua: now, ...(sourceKey ? { nguonSheet: sourceKey } : existing?.nguonSheet ? { nguonSheet: existing.nguonSheet } : {}) };
+        changes.push({ db: "revidapi-erp", kho: "sanPham", id: v.id, v });
+        if (!existing) list.push(v);   // dòng sau cùng mã trong lần nhập này cập nhật bản vừa tạo, không đẻ mã trùng
+      }
+    } else if (kind === "lienHe") {
+      const list = await this.records.readAll("revidapi-crm", "lienHe");
+      const c = { ten: column("ten", "hoten", "tenkhach", "khachhang"), sdt: column("sdt", "dienthoai", "sodienthoai", "phone"), email: column("email", "mail"), ct: column("congty", "company", "donvi") };
+      if (c.ten < 0) throw new Error("Sheet cần cột “Tên”.");
+      for (const r of rows.slice(1)) {
+        const name = (r[c.ten] || "").trim(); if (!name) continue;
+        const phone = (r[c.sdt] || "").replace(/\D/g, "");
+        const existing = list.find((l) => (phone && l.sdt === phone) || l.ten === name);
+        const v = { id: existing?.id || this.makeId(), ten: name, sdt: phone || existing?.sdt || "", email: (r[c.email] || existing?.email || "").trim(), congTy: (r[c.ct] || existing?.congTy || "").trim(),
+          nhan: existing?.nhan || ["Từ Google Sheet"], ghiChu: existing?.ghiChu || "", tao: existing?.tao || now, sua: now, ...(sourceKey ? { nguonSheet: sourceKey } : existing?.nguonSheet ? { nguonSheet: existing.nguonSheet } : {}) };
+        changes.push({ db: "revidapi-crm", kho: "lienHe", id: v.id, v });
+        if (!existing) list.push(v);
+      }
+    } else throw new Error("Loại phải là sanPham hoặc lienHe.");
+    let removed = 0;
+    if (sourceKey && changes.length) {
+      const [db, store] = kind === "sanPham" ? ["revidapi-erp", "sanPham"] : ["revidapi-crm", "lienHe"];
+      const kept = new Set(changes.map((d) => d.id));
+      for (const x of await this.records.readAll(db, store)) if (x?.nguonSheet === sourceKey && !kept.has(x.id)) { changes.push({ db, kho: store, id: x.id, v: null }); removed++; }
+    }
+    if (removed) this.log("sheet", `Google Sheet: xoá ${removed} dòng không còn trên Sheet`);
+    for (let i = 0; i < changes.length; i += 2000) await this.records.writeMany(changes.slice(i, i + 2000), "google-sheet");
+    return changes.length - removed;
+  }
+
+  /** CSV của một bảng để dán vào Google Sheet / Excel. */
+  async exportCsv(db: string, store: string) {
+    const list = await this.records.readAll(db, store);
+    if (!list.length) return "";
+    const columns = [...new Set(list.flatMap((x) => Object.keys(x)))].filter((k) => k !== "tin");
+    const csvCell = (v: unknown) => { const s = v == null ? "" : typeof v === "object" ? JSON.stringify(v) : String(v); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+    return "\uFEFF" + [columns.join(","), ...list.map((x) => columns.map((k) => csvCell(x[k])).join(","))].join("\n");
+  }
+
+  // ---------- Google Drive (thư mục đồng bộ trên máy) ----------
+  /** Đọc mọi .txt/.md/.csv trong thư mục Drive → Tài liệu nội bộ (bot + bảng quản lý cùng thấy). */
+  async scanFolder(folder: string) {
+    if (!folder || !fs.existsSync(folder)) throw new Error("Không thấy thư mục: " + folder);
+    const list = await this.records.readAll("revidapi-vanhanh", "taiLieu");
+    const changes: Change[] = [];
+    const walk = (d: string, depth = 0) => {
+      for (const name of fs.readdirSync(d)) {
+        if (name.startsWith(".")) continue;
+        const p = path.join(d, name), st = fs.statSync(p);
+        if (st.isDirectory()) { if (depth < 3) walk(p, depth + 1); continue; }
+        if (!/\.(txt|md|csv)$/i.test(name) || st.size > 2e6) continue;
+        const id = "drive-" + crypto.createHash("sha1").update(path.relative(folder, p)).digest("hex").slice(0, 16);
+        const existing = list.find((x) => x.id === id);
+        if (existing && existing.sua >= st.mtimeMs) continue;
+        changes.push({ db: "revidapi-vanhanh", kho: "taiLieu", id, v: { id, thuMuc: "Drive/" + (path.relative(folder, d) || "Gốc"), ten: name.replace(/\.(txt|md|csv)$/i, ""), noiDung: fs.readFileSync(p, "utf8"), sua: Math.round(st.mtimeMs) } });
+      }
+    };
+    walk(folder);
+    if (changes.length) await this.records.writeMany(changes, "google-drive");
+    return changes.length;
+  }
+}
+
+/** Thư mục Google Drive cho máy tính (Drive for desktop) trên macOS/Windows. */
+export function findDriveFolder() {
+  const cloudStorageDir = path.join(process.env.HOME || process.env.USERPROFILE || "", "Library", "CloudStorage");
+  try { for (const entry of fs.readdirSync(cloudStorageDir)) if (entry.startsWith("GoogleDrive-")) return path.join(cloudStorageDir, entry, "My Drive"); } catch { /* không có */ }
+  for (const candidate of ["G:\\My Drive", "G:\\Drive của tôi"]) if (fs.existsSync(candidate)) return candidate;
+  return "";
+}
+
+function readCsv(s: string) {
+  const rows: string[][] = []; let row: string[] = [], cell = "", inQuotes = false;
+  s = s.replace(/^\uFEFF/, "");
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (inQuotes) { if (c === '"') { if (s[i + 1] === '"') { cell += '"'; i++; } else inQuotes = false; } else cell += c; }
+    else if (c === '"') inQuotes = true;
+    else if (c === ",") { row.push(cell); cell = ""; }
+    else if (c === "\n" || c === "\r") { if (c === "\r" && s[i + 1] === "\n") i++; row.push(cell); cell = ""; if (row.some((x) => x !== "")) rows.push(row); row = []; }
+    else cell += c;
+  }
+  row.push(cell); if (row.some((x) => x !== "")) rows.push(row);
+  return rows;
+}

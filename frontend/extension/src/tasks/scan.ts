@@ -7,9 +7,9 @@ import { waitTabComplete } from "./tabs.ts";
 
 /* ------------------------------ chọn tab -------------------------------- */
 
-function isFacebookTab(tab) {
+function isFacebookTab(tab: chrome.tabs.Tab) {
   try {
-    return new URL(tab.url).hostname.endsWith("facebook.com");
+    return new URL(tab.url || "").hostname.endsWith("facebook.com");
   } catch {
     return false;
   }
@@ -28,7 +28,8 @@ export async function findScanTab({ preferActive = true }: any = {}) {
 }
 
 /** Gửi message vào tab; nếu content script chưa nạp thì inject scan.js rồi thử lại. */
-export async function callScan(tabId, type, options = {}) {
+export async function callScan(tabId: number | undefined, type: string, options = {}) {
+  if (tabId == null) throw new Error("Tab không còn khả dụng.");
   try {
     return await chrome.tabs.sendMessage(tabId, { type, options });
   } catch {
@@ -39,7 +40,7 @@ export async function callScan(tabId, type, options = {}) {
 
 /* --------------------------- đẩy lead về server -------------------------- */
 
-export async function pushLeads({ serverUrl, groupId, source, leads, stats }) {
+export async function pushLeads({ serverUrl, groupId, source, leads, stats }: {serverUrl: string; groupId?: string | null; source: string; leads: unknown[]; stats?: object}) {
   const res = await fetch(`${serverUrl}/api/extension/leads`, {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -62,8 +63,8 @@ export async function pushLeads({ serverUrl, groupId, source, leads, stats }) {
 export async function scanFeed({ serverUrl, groupId, keywords = [], maxPosts = 30, scrollRounds = 3, requirePhone = false, tabId }: any = {}) {
   await assertCap("readPosts", 1);
 
-  let tab = tabId ? await chrome.tabs.get(tabId) : await findScanTab();
-  if (!tab) {
+  let tab: chrome.tabs.Tab | null = tabId ? await chrome.tabs.get(Number(tabId)) : await findScanTab();
+  if (tab?.id == null) {
     throw new Error("Không có tab Facebook nào đang mở. Mở nhóm cần quét rồi thử lại.");
   }
 
@@ -75,6 +76,7 @@ export async function scanFeed({ serverUrl, groupId, keywords = [], maxPosts = 3
       await chrome.tabs.update(tab.id, { url: want, active: false });
       await waitTabComplete(tab.id, 25000);
       tab = await chrome.tabs.get(tab.id);
+      if (tab?.id == null) throw new Error("Tab đã đóng.");
     }
   }
 
@@ -84,7 +86,7 @@ export async function scanFeed({ serverUrl, groupId, keywords = [], maxPosts = 3
 
   // Lọc lead có SĐT, kèm ngữ cảnh nhóm.
   const gid = groupId || result.page?.groupId || (tab.url || "").match(/groups\/(\d+)/)?.[1] || null;
-  const leads = (result.posts || []).map((p) => ({
+  const leads = (result.posts || []).map((p: Record<string, any>) => ({
     author: p.author,
     text: p.text,
     postUrl: p.postUrl,
@@ -104,7 +106,7 @@ export async function scanFeed({ serverUrl, groupId, keywords = [], maxPosts = 3
       source: "extension-feed",
       leads,
       stats: { scanned: result.scanned, kept: result.kept, withPhone: result.withPhone },
-    }).catch((err) => ({ error: `Quét xong nhưng không lưu được dữ liệu khách. ${err.message}` }));
+    }).catch((err) => ({ error: `Quét xong nhưng không lưu được dữ liệu khách. ${(err instanceof Error ? err.message : String(err))}` }));
   }
 
   return {
@@ -167,35 +169,37 @@ export async function scanComments({ serverUrl, maxComments = 60, expand = 2, ta
       source: "extension-comments",
       leads,
       stats: { comments: result.count, expandClicks: result.expandClicks },
-    }).catch((err) => ({ error: `Quét xong nhưng không lưu được dữ liệu khách. ${err.message}` }));
+    }).catch((err) => ({ error: `Quét xong nhưng không lưu được dữ liệu khách. ${(err instanceof Error ? err.message : String(err))}` }));
   }
 
   return { ok: !pushed?.error, error: pushed?.error, tabId: tab.id, postUrl: result.postUrl, count: result.count, leads, pushed, caps: await capStatus() };
 }
 
 /** Lấy tab quét; có url (việc dashboard giao) thì mở bài đó trước. */
-async function openInScanTab(tabId, url) {
-  let tab = tabId ? await chrome.tabs.get(tabId) : await findScanTab();
+async function openInScanTab(tabId?: number, url?: string) {
+  let tab: chrome.tabs.Tab | null = tabId ? await chrome.tabs.get(Number(tabId)) : await findScanTab();
   if (!tab && url) tab = await chrome.tabs.create({ url, active: false });
-  if (!tab) throw new Error("Không có tab Facebook nào đang mở.");
+  if (tab?.id == null) throw new Error("Không có tab Facebook nào đang mở.");
   if (url && tab.url !== url) {
     await chrome.tabs.update(tab.id, { url, active: false });
     await waitTabComplete(tab.id, 25000);
     await new Promise((r) => setTimeout(r, 2500));
     tab = await chrome.tabs.get(tab.id);
+    if (tab?.id == null) throw new Error("Tab đã đóng.");
   }
   return tab;
 }
 
 /** Lấy danh sách nhóm đã tham gia. */
-export async function harvestGroups({ tabId, max = 300 }: any = {}) {
-  let tab = tabId ? await chrome.tabs.get(tabId) : await findScanTab();
-  if (!tab) throw new Error("Không có tab Facebook nào đang mở.");
+export async function harvestGroups({ tabId, max = 1000 }: any = {}) {
+  let tab: chrome.tabs.Tab | null = tabId ? await chrome.tabs.get(Number(tabId)) : await findScanTab();
+  if (tab?.id == null) throw new Error("Không có tab Facebook nào đang mở.");
   if (!/\/groups\/joins/.test(tab.url || "")) {
     await chrome.tabs.update(tab.id, { url: "https://www.facebook.com/groups/joins/?nav_source=navbar", active: false });
     await waitTabComplete(tab.id, 25000);
     await new Promise((r) => setTimeout(r, 2500));
     tab = await chrome.tabs.get(tab.id);
+    if (tab?.id == null) throw new Error("Tab đã đóng.");
   }
   const reply = await callScan(tab.id, "SCAN_GROUPS", { max });
   if (!reply?.ok) throw new Error(reply?.error || "scan.js không phản hồi");

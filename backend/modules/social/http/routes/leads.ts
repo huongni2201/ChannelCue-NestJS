@@ -41,7 +41,7 @@ route("POST", /^\/api\/outreach\/draft$/, async (req) => outreach.draftBatch(awa
 
 route("POST", /^\/api\/outreach\/preview$/, async (req) => {
   const body = await readJson(req);
-  const lead = body.lead || getDb().leads?.find((l) => l.id === body.leadId) || {};
+  const lead = body.lead || getDb().leads?.find((l: { id: string }) => l.id === body.leadId) || {};
   return { ok: true, variants: outreach.previewTemplate(body.template, lead, Number(body.n) || 3) };
 });
 

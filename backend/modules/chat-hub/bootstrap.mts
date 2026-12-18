@@ -1,3 +1,4 @@
+import { asError } from "../../infrastructure/errors.js";
 import { http } from "./lib/http.mjs";
 import fs from "node:fs";
 import os from "node:os";
@@ -16,7 +17,6 @@ import { scheduleOwnerReport } from "./domain/owner-report.mjs";
 import { OpsAdvisor } from "./domain/ops-advisor.mjs";
 import { schedulePosts } from "./domain/post-scheduler.mjs";
 import { createPostChannels } from "./domain/post-channels.mjs";
-import { startSheetPush } from "./domain/sheet-push.mjs";
 import { createBrowserPool } from "./lib/browser.mjs";
 import { ConfigStore } from "./config.mjs";
 import { ChannelRegistry } from "./channels/registry.mjs";
@@ -39,14 +39,14 @@ export async function bootstrap() {
   const CONFIG_FILE = path.join(DATA, "cau-hinh.json");
   const config = new ConfigStore(CONFIG_FILE, process.env);
   const getConfig = () => config.get();
-  const patchConfig = (extra) => config.patch(extra);
+  const patchConfig = (extra: Record<string, any>) => config.patch(extra);
   // Nghe 0.0.0.0 để nhân viên trong mạng nội bộ mở Hộp thư (có mật khẩu); đặt HOST=127.0.0.1 để chỉ máy này mở được.
   const HOST = process.env.HOST || "0.0.0.0";
 
   // Nhật ký nằm trong bảng nhat_ky; trước khi mở DB chỉ in ra console. Nhật ký hỏng không được làm hỏng bot.
-  let journal = null;
-  const logEvent = (o) => { journal?.write(o).catch(() => {}); };
-  const reportError = (channel, error) => { console.error(`[${channel}] ${error}`); logEvent({ kenh: channel, loi: error }); };
+  let journal: ReturnType<typeof openJournal> | null = null;
+  const logEvent = (o: Record<string, any>) => { journal?.write(o).catch(() => {}); };
+  const reportError = (channel: string, error: string) => { console.error(`[${channel}] ${error}`); logEvent({ kenh: channel, loi: error }); };
 
   const db = await openKnowledgeBase(DATA);
   journal = openJournal(db);
@@ -105,25 +105,24 @@ export async function bootstrap() {
   replyEngine.sendVia = async (channel, contactId, text, kind) => channels.require(channel).send(contactId, text, kind);
   scheduleOwnerReport({ erp, getConfig, sendVia: replyEngine.sendVia, reportError, remindedStore: openReminded(db) });
   // Kênh đăng qua trình duyệt (FB cá nhân, TikTok, YouTube): ghi trạng thái đăng nhập vào cấu hình khi cookie đổi.
-  const browserPool = createBrowserPool({ folder: path.join(DATA, "trinh-duyet"), reportError, onLoginChange: (id, dn) => {
+  const browserPool = createBrowserPool({ folder: path.join(DATA, "trinh-duyet"), reportError, onLoginChange: (id: string, dn) => {
     const d = getConfig().dangBai || {};
-    patchConfig({ dangBai: { ...d, trinhDuyet: (d.trinhDuyet || []).map((t) => t.id === id ? { ...t, dn } : t) } });
+    patchConfig({ dangBai: { ...d, trinhDuyet: (d.trinhDuyet || []).map((t: { id: string }) => t.id === id ? { ...t, dn } : t) } });
   } });
   const postChannels = createPostChannels({ getConfig, patchConfig, browserPool });
   const listPostChannels = () => postChannels.list();
-  schedulePosts({ erp, getConfig, patchConfig, reportError, listChannels: listPostChannels, browserPool, postChannels });
-  startSheetPush({ erp, getConfig, patchConfig, reportError, postChannels });   // Lịch đăng bài → n8n → Google Sheet
+  const postScheduler = schedulePosts({ erp, getConfig, patchConfig, reportError, listChannels: listPostChannels, browserPool, postChannels });
   const WEB_RATE = new Map();   // ip → số tin trong phút này
   // Chia cuộc mới cho nhân viên ít việc nhất (24 giờ qua). Tắt chia tự động thì cuộc nằm ở "Chưa giao".
   // Từ khoá so không dấu, không phân biệt hoa thường: "si" khớp "sỉ", "SỈ".
   inbox.autoTags = (text) => {
     const c = " " + foldText(text).replace(/[^a-z0-9]+/g, " ") + " ";
-    return (config.get().tags || []).filter((t) => (t.keywords || "").split(",").map((x) => foldText(x).replace(/[^a-z0-9]+/g, " ").trim()).filter(Boolean)
-      .some((x) => c.includes(" " + x + " "))).map((t) => t.id);
+    return (config.get().tags || []).filter((t: { keywords: string }) => (t.keywords || "").split(",").map((x: string) => foldText(x).replace(/[^a-z0-9]+/g, " ").trim()).filter(Boolean)
+      .some((x: string) => c.includes(" " + x + " "))).map((t: {id: string}) => t.id);
   };
   inbox.pickAssignee = (tai) => {
     const list = config.get().autoAssign ? (config.get().staff || []) : [];
-    return list.length ? list.reduce((a, b) => ((tai[b.id] || 0) < (tai[a.id] || 0) ? b : a)).id : null;
+    return list.length ? list.reduce((a: { id: string }, b: { id: string }) => ((tai[b.id] || 0) < (tai[a.id] || 0) ? b : a)).id : null;
   };
   channels.startAll();
   let dripBusy = false;
@@ -138,7 +137,7 @@ export async function bootstrap() {
 
   // Địa chỉ nhân viên mở được trang Hộp thư: mạng nội bộ (khi bot nghe 0.0.0.0).
   function staffUrls() {
-    const list = [];
+    const list: string[] = [];
     if (HOST === "0.0.0.0") for (const ip of Object.values(os.networkInterfaces()).flat())
       if (ip && ip.family === "IPv4" && !ip.internal) list.push(`http://${ip.address}:${PORT}`);
     return list;
@@ -153,18 +152,19 @@ export async function bootstrap() {
     const ma = m && /content\s*=\s*["']([A-Za-z0-9_-]{8,200})["']/i.exec(m[0]);
     return ma ? `<meta name="zalo-platform-site-verification" content="${ma[1]}" />` : "";
   }
-  function zaloVerifyFile(p) {
+  function zaloVerifyFile(p: string) {
     const name = String(config.get().zaloOA?.verifyFileName || "").trim().replace(/^\/+/, "");
     if (!name || !/^[A-Za-z0-9_.-]{1,100}\.html?$/.test(name) || p !== "/" + name) return null;
     const s = String(config.get().zaloOA?.verifyContent || "").trim();
     return s.includes("<") ? s : `<!doctype html><html><head>${zaloVerifyMeta()}</head><body></body></html>`;
   }
 
-  async function readUiFile(file, res, cors = {}) {
+  async function readUiFile(file: string, res: import("node:http").ServerResponse, cors = {}) {
     try {
       return await fs.promises.readFile(file, "utf8");
-    } catch (e) {
-      if (!["ENOENT", "ENOTDIR"].includes(e.code)) throw e;
+    } catch (caught) {
+      const e = asError(caught);
+      if (!["ENOENT", "ENOTDIR"].includes(e.code || "")) throw e;
       res.writeHead(503, { ...cors, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
       res.end(JSON.stringify({ loi: "Thiếu tệp giao diện Kênh Chat." }));
       return null;
@@ -181,10 +181,11 @@ export async function bootstrap() {
   const stop = async () => {
     for (const channel of channels.all()) try { channel.stop?.(); } catch { /* kênh đã dừng */ }
     stopQuickTunnel(tunnel);
+    postScheduler.stop();
     await db.close();
   };
 
-  return { stop, APP_DIR, FRONTEND_BUILD, DATA, PORT, config, getConfig, patchConfig, HOST, journal, logEvent, reportError, db, knowledgeBase, inbox, replyEngine, erp, aiStaff, DASHBOARD_ORIGINS, LICENSE_STATE, checkLicense, ZALO_ACCOUNT_IDS, channels, channelDeps, zaloAccounts, zaloPersonal, zaloOA, recentSends, facebookPage, telegram, webChat, browserPool, postChannels, WEB_RATE, staffUrls, listPostChannels, zaloVerifyMeta, zaloVerifyFile, readUiFile, DIST_DIR, CONFIG_FILE, tunnel };
+  return { stop, APP_DIR, FRONTEND_BUILD, DATA, PORT, config, getConfig, patchConfig, HOST, journal, logEvent, reportError, db, knowledgeBase, inbox, replyEngine, erp, aiStaff, DASHBOARD_ORIGINS, LICENSE_STATE, checkLicense, ZALO_ACCOUNT_IDS, channels, channelDeps, zaloAccounts, zaloPersonal, zaloOA, recentSends, facebookPage, telegram, webChat, browserPool, postChannels, postScheduler, WEB_RATE, staffUrls, listPostChannels, zaloVerifyMeta, zaloVerifyFile, readUiFile, DIST_DIR, CONFIG_FILE, tunnel };
 }
 
 export type AppServices = Awaited<ReturnType<typeof bootstrap>>;

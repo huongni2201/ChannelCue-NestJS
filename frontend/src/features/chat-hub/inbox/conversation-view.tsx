@@ -2,6 +2,7 @@ import type { RefObject } from "react";
 import { api } from "../api";
 import { useApp } from "../context";
 import { Button } from "@/shared/ui/button";
+import { Icon } from "@/shared/ui/icons";
 import { Textarea } from "@/shared/ui/input";
 import { formatShortTime } from "../format";
 import type { Conversation, Message } from "../types";
@@ -47,7 +48,7 @@ export function ConversationView({ conversation: c, messages, messagesEl, memory
         })}
       </div>
       <details className="border-b bg-card px-[18px] py-2">
-        <summary className="cursor-pointer text-[13px] text-muted-foreground">🧠 Ghi nhớ về khách <span>{memory.summary}</span></summary>
+        <summary className="flex cursor-pointer items-center gap-1.5 text-[13px] font-medium text-muted-foreground"><Icon name="brain" size={14} className="text-primary" />Ghi nhớ về khách <span className="font-normal">{memory.summary}</span></summary>
         <p className="my-1.5 text-[13px] text-muted-foreground">Bot tự ghi SĐT, email, tên, địa chỉ khi khách nhắn và dùng ở mọi lượt sau. Mỗi dòng <code>Mục: nội dung</code>.</p>
         <Textarea ref={memory.inputRef} className="min-h-[70px]" value={memory.text} onChange={(e) => memory.setText(e.target.value)} placeholder={MEMORY_PLACEHOLDER} />
         <div className="mt-1.5"><Button size="sm" onClick={() => { memory.inputRef.current?.blur(); run(() => api.inbox.saveMemory(c.key, parseMemory(memory.text)), "Đã lưu ghi nhớ"); }}>Lưu ghi nhớ</Button></div>

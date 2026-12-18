@@ -5,18 +5,18 @@ import { cn } from "@/shared/lib/utils";
 export function Chip({ active, className, type = "button", ...p }: ComponentProps<"button"> & { active?: boolean }) {
   return (
     <button type={type} aria-pressed={active} className={cn(
-      "inline-flex min-h-8 items-center gap-1.5 whitespace-nowrap rounded-full border bg-card px-3 py-1 text-[13px] transition-colors hover:bg-muted",
-      active && "border-primary bg-primary-soft font-semibold text-accent", className)} {...p} />
+      "inline-flex min-h-8 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border border-border bg-card px-3 py-1 text-[13px] font-medium text-muted-foreground transition-colors duration-150 hover:border-input hover:bg-muted-soft hover:text-foreground",
+      active && "border-primary/60 bg-primary-soft font-semibold text-accent hover:border-primary/70 hover:bg-primary-soft hover:text-accent", className)} {...p} />
   );
 }
 
 /** Thanh chuyển chế độ xem: khay xám, mục đang chọn nổi lên nền trắng. */
 export function Segmented<T extends string>({ options, value, onChange, label, className }: { options: readonly (readonly [T, ReactNode])[]; value: T; onChange: (v: T) => void; label?: string; className?: string }) {
   return (
-    <div role="tablist" aria-label={label} className={cn("inline-flex flex-wrap gap-0.5 rounded-[10px] bg-muted p-[3px]", className)}>
+    <div role="tablist" aria-label={label} className={cn("inline-flex flex-wrap gap-0.5 rounded-[10px] border border-border/60 bg-muted p-[3px]", className)}>
       {options.map(([k, text]) => (
         <button key={k} type="button" role="tab" aria-selected={k === value} onClick={() => onChange(k)}
-          className={cn("rounded-lg px-3 py-1 text-[13px] font-medium text-muted-foreground transition-colors", k === value && "bg-card text-foreground shadow-sm")}>{text}</button>
+          className={cn("cursor-pointer rounded-lg px-3 py-1 text-[13px] font-medium text-muted-foreground transition-colors duration-150 hover:text-foreground", k === value && "bg-card font-semibold text-foreground shadow-xs")}>{text}</button>
       ))}
     </div>
   );

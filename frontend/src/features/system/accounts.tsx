@@ -9,7 +9,7 @@ import { toast } from "@/shared/ui/toast";
 import { api } from "@/dashboard/api";
 import type { Account } from "@/dashboard/types";
 import { cn } from "@/shared/lib/utils";
-import { STATUS_PILL, accountDialog, isoDateTime, maskProxy, shortPlatform } from "@/dashboard/accounts";
+import { STATUS_PILL, accountDialog, browserLogin, isoDateTime, maskProxy, shortPlatform } from "@/dashboard/accounts";
 
 interface Risk { platform: string; noProxy?: boolean; proxy?: string; accounts: { label: string }[] }
 
@@ -41,16 +41,7 @@ export function AccountsTab() {
   const login = async (a: Account) => {
     setLoggingIn(a.id);
     try {
-      const r = await api<{ id: string; message?: string }>("POST", "/api/login-sessions", { accountId: a.id });
-      toast(r.message || "Đã mở cửa sổ đăng nhập");
-      const end = Date.now() + 11 * 60_000;
-      for (;;) {
-        await new Promise((ok) => setTimeout(ok, 2000));
-        const s = await api<{ status: string; message?: string }>("GET", `/api/login-sessions/${r.id}`);
-        if (s.status === "done") { toast(s.message || "Đăng nhập thành công"); break; }
-        if (["error", "timeout", "cancelled", "closed"].includes(s.status)) { toast(s.message || "Đăng nhập thất bại"); break; }
-        if (Date.now() > end) { toast("Hết thời gian chờ"); break; }
-      }
+      toast((await browserLogin({ accountId: a.id }, toast)).message);
     } catch (e) { toast((e as Error).message); }
     setLoggingIn(null);
     await reload();

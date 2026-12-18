@@ -49,7 +49,7 @@ class DashboardController {
 class SocialRuntime {
   constructor(@Inject(AppLifecycle) lifecycle: AppLifecycle) {
     lifecycle.register('social', {
-      start: () => boot(),
+      start: async () => { await boot(); },
       stop: async () => { shutdown(); await saveDbNow(); },
     }, { critical: true });
   }

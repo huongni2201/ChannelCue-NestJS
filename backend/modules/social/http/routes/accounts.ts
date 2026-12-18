@@ -90,7 +90,7 @@ route("GET", /^\/api\/accounts\/([\w-]+)\/group-feed\/(\d+)$/, async (req, [acco
   if (hit && (hit.promise || (q.get("fresh") !== "1" && Date.now() - hit.at < 300_000))) {
     return { posts: hit.posts || (await hit.promise), cachedAt: hit.at ? new Date(hit.at).toISOString() : null };
   }
-  const entry = { promise: readGroupFeed(account, gid, { limit: 15, actAs, headless: headless() }) };
+  const entry: {promise?: ReturnType<typeof readGroupFeed>; posts?: Awaited<ReturnType<typeof readGroupFeed>>; at?: number} = { promise: readGroupFeed(account, gid, { limit: 15, actAs, headless: headless() }) };
   feedCache.set(key, entry);
   try {
     entry.posts = await entry.promise;
@@ -113,14 +113,14 @@ route("GET", /^\/api\/accounts\/([\w-]+)\/post-comments$/, async (req, [accountI
   return { comments: await readPostComments(account, url, { actAs: q.get("actAs") || "", headless: headless() }) };
 });
 
-route("GET", /^\/api\/guard$/, async () => { const g = await import("../../accounts/guard.js"); const d = getDb(); return { caps: g.caps(), accounts: d.accounts.map((a) => ({ id: a.id, label: a.label, blockedUntil: a.blockedUntil || null, last24h: (d.actionLog || []).filter((x) => x.accountId === a.id && Date.now() - Date.parse(x.at) < 86400000).length })) }; });
+route("GET", /^\/api\/guard$/, async () => { const g = await import("../../accounts/guard.js"); const d = getDb(); return { caps: g.caps(), accounts: d.accounts.map((a) => ({ id: a.id, label: a.label, blockedUntil: a.blockedUntil || null, last24h: (d.actionLog || []).filter((x: { accountId: string; at: string }) => x.accountId === a.id && Date.now() - Date.parse(x.at) < 86400000).length })) }; });
 route("POST", /^\/api\/guard\/([\w-]+)\/unblock$/, async (_r, [aid]) => (await import("../../accounts/guard.js")).clearBlock(aid));
 
 // Accounts that share an IP: no proxy, or the same proxy on several accounts of one platform.
 route("GET", /^\/api\/accounts\/risk$/, async () => {
-  const groups = {};
+  const groups: Record<string, {id: string; label: string}[]> = {};
   for (const a of getDb().accounts) (groups[`${a.platform}|${a.proxy || ""}`] ||= []).push(a);
-  const warnings = [];
+  const warnings: {platform: string; proxy: string; noProxy: boolean; accounts: {id: string; label: string}[]}[] = [];
   for (const [key, list] of Object.entries(groups)) {
     const [platform, proxy] = key.split("|");
     if (list.length < 2) continue;

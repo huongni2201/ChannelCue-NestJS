@@ -33,26 +33,42 @@ export function Topbar({ activeKey, badges, care, queued, go, onCompose, onRefre
   };
 
   return (
-    <header className="shrink-0 border-b bg-card/80 px-5 pt-4 backdrop-blur md:px-7">
+    <header className="shrink-0 border-b border-border/90 bg-card/85 px-5 pt-3.5 backdrop-blur-md md:px-7">
       <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2">
         <div className="mr-auto min-w-0">
-          <div className="text-xs font-medium text-muted-foreground">{hub.name}</div>
-          <h1 className="truncate text-xl font-semibold tracking-tight">{TITLES[activeKey] ?? activeKey}</h1>
+          <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{hub.name}</div>
+          <h1 className="truncate text-[19px] font-bold tracking-tight text-foreground">{TITLES[activeKey] ?? activeKey}</h1>
         </div>
         <div className="flex items-center gap-2 max-md:order-last max-md:w-full max-md:overflow-x-auto">
-          <span className="text-xs text-muted-foreground max-xl:hidden">Chế độ</span>
-          <div role="radiogroup" aria-label="Chế độ chăm sóc" className="inline-flex gap-0.5 rounded-lg bg-muted p-[3px]">
+          <span className="text-xs font-medium text-muted-foreground max-xl:hidden">Chế độ</span>
+          <div role="radiogroup" aria-label="Chế độ chăm sóc" className="inline-flex gap-0.5 rounded-[10px] border border-border/70 bg-muted p-[3px]">
             {CARE.map(([mode, label, hint]) => (
-              <button key={mode} role="radio" aria-checked={mode === care.mode} title={hint} onClick={() => pick(mode, hint)}
-                className={cn("min-h-8 whitespace-nowrap rounded-md px-3 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground", mode === care.mode && (mode === "tu-dong" ? "bg-primary text-primary-foreground hover:text-primary-foreground" : "bg-card text-foreground shadow-sm"))}>{label}</button>
+              <button
+                key={mode}
+                role="radio"
+                aria-checked={mode === care.mode}
+                title={hint}
+                onClick={() => pick(mode, hint)}
+                className={cn(
+                  "min-h-7 cursor-pointer whitespace-nowrap rounded-md px-3 text-xs font-medium text-muted-foreground transition-colors duration-150 hover:text-foreground",
+                  mode === care.mode && (mode === "tu-dong" ? "bg-primary font-semibold text-primary-foreground shadow-xs hover:text-primary-foreground" : "bg-card font-semibold text-foreground shadow-xs"),
+                )}
+              >
+                {label}
+              </button>
             ))}
           </div>
         </div>
-        <span className={cn("inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium", queued ? "border-transparent bg-warning-soft text-warning" : "bg-card text-muted-foreground")}>
-          <span className={cn("size-1.5 rounded-full", queued ? "bg-warning" : "bg-success")} aria-hidden="true" />{queued ? `${queued} chờ extension` : "Cục bộ"}
+        <span className={cn("inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium", queued ? "border-warning-border bg-warning-soft text-warning" : "border-border bg-muted-soft text-muted-foreground")}>
+          <span className={cn("size-1.5 rounded-full", queued ? "bg-warning" : "bg-success")} aria-hidden="true" />
+          {queued ? `${queued} chờ extension` : "Cục bộ"}
         </span>
-        <Button variant="ghost" size="sm" onClick={onRefresh} aria-label="Làm mới dữ liệu" title="Làm mới"><Icon name="refresh" size={15} /><span className="max-sm:hidden">Làm mới</span></Button>
-        <Button variant="default" size="sm" onClick={onCompose}><Icon name="plus" size={15} />Tạo bài</Button>
+        <Button variant="ghost" size="sm" onClick={onRefresh} aria-label="Làm mới dữ liệu" title="Làm mới">
+          <Icon name="refresh" size={15} /><span className="max-sm:hidden">Làm mới</span>
+        </Button>
+        <Button variant="default" size="sm" onClick={onCompose}>
+          <Icon name="plus" size={15} />Tạo bài
+        </Button>
       </div>
 
       {hub.tabs.length > 1 && (
@@ -61,8 +77,16 @@ export function Topbar({ activeKey, badges, care, queued, go, onCompose, onRefre
             const on = t === tab;
             const n = keysOf(t).reduce((s, k) => s + (badges[k] ?? 0), 0);
             return (
-              <button key={t.key} role="tab" aria-selected={on} onClick={() => go(t.key)}
-                className={cn("inline-flex min-h-10 items-center gap-1.5 whitespace-nowrap border-b-2 border-transparent px-3 text-[13px] font-medium text-muted-foreground transition-colors hover:text-foreground", on && "border-primary text-accent hover:text-accent")}>
+              <button
+                key={t.key}
+                role="tab"
+                aria-selected={on}
+                onClick={() => go(t.key)}
+                className={cn(
+                  "inline-flex min-h-10 cursor-pointer items-center gap-1.5 whitespace-nowrap border-b-2 border-transparent px-3 text-[13px] font-medium text-muted-foreground transition-colors duration-150 hover:text-foreground",
+                  on && "border-primary font-semibold text-accent hover:text-accent",
+                )}
+              >
                 {t.label}{badge(n)}
               </button>
             );
@@ -71,10 +95,17 @@ export function Topbar({ activeKey, badges, care, queued, go, onCompose, onRefre
       )}
 
       {views.length > 0 && (
-        <div className="flex flex-wrap gap-1.5 border-t py-2.5">
+        <div className="flex flex-wrap gap-1.5 border-t border-border/70 py-2.5">
           {views.map(([key, label]) => (
-            <button key={key} onClick={() => go(key)} aria-pressed={key === activeKey}
-              className={cn("inline-flex min-h-8 items-center gap-1.5 rounded-full border px-3 text-[13px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground", key === activeKey && "border-primary bg-primary-soft font-semibold text-accent hover:bg-primary-soft hover:text-accent")}>
+            <button
+              key={key}
+              onClick={() => go(key)}
+              aria-pressed={key === activeKey}
+              className={cn(
+                "inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-full border border-border bg-card px-3 text-[13px] font-medium text-muted-foreground transition-colors duration-150 hover:bg-muted-soft hover:text-foreground",
+                key === activeKey && "border-primary/60 bg-primary-soft font-semibold text-accent hover:bg-primary-soft hover:text-accent",
+              )}
+            >
               {label}{badge(badges[key] ?? 0)}
             </button>
           ))}

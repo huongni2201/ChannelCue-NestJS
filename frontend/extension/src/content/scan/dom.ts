@@ -1,15 +1,15 @@
 import { allPhones, intentScore } from "../../shared/lead-text.ts";
 
-export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-export const norm = (s) =>
+export const norm = (s: unknown) =>
   String(s || "")
     .replace(/\u00a0/g, " ")
     .replace(/[ \t]+/g, " ")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
 
-export function absolutize(href) {
+export function absolutize(href: string | null) {
   if (!href) return null;
   try {
     return new URL(href, location.origin).toString();
@@ -19,7 +19,7 @@ export function absolutize(href) {
 }
 
 /** Link vĩnh viễn của một bài viết (ít phụ thuộc class nhất). */
-export function findPermalink(root) {
+export function findPermalink(root: Element) {
   const sels = [
     'a[href*="/posts/"]',
     'a[href*="/permalink/"]',
@@ -27,7 +27,7 @@ export function findPermalink(root) {
     'a[href*="/photo/"]',
   ];
   for (const sel of sels) {
-    for (const a of root.querySelectorAll(sel)) {
+    for (const a of root.querySelectorAll<HTMLElement>(sel)) {
       const url = absolutize(a.getAttribute("href"));
       if (!url) continue;
       if (/\/groups\/\d+\/(posts|permalink)\//.test(url) || /story_fbid=/.test(url) || /\/permalink\.php/.test(url)) {
@@ -39,7 +39,7 @@ export function findPermalink(root) {
 }
 
 /** Tên tác giả: ưu tiên tiêu đề bài, loại bỏ đuôi "· Theo dõi". */
-export function findAuthor(root) {
+export function findAuthor(root: Element) {
   const sels = [
     'h2 a[role="link"]',
     'h3 a[role="link"]',
@@ -62,7 +62,7 @@ export function findAuthor(root) {
 }
 
 /** Toàn bộ text hiển thị của khối (bài hoặc bình luận). */
-export function blockText(root, { max = 4000 }: any = {}) {
+export function blockText(root: Element, { max = 4000 }: any = {}) {
   const parts = [];
   const seen = new Set();
   const sels = [
@@ -72,7 +72,7 @@ export function blockText(root, { max = 4000 }: any = {}) {
     'span[dir="auto"]',
   ];
   for (const sel of sels) {
-    for (const el of root.querySelectorAll(sel)) {
+    for (const el of root.querySelectorAll<HTMLElement>(sel)) {
       const t = norm(el.innerText || el.textContent);
       if (!t || t.length < 2) continue;
       if (/^(Thích|Trả lời|Chia sẻ|Like|Reply|Share|Xem thêm|See more)$/i.test(t)) continue;
@@ -87,7 +87,7 @@ export function blockText(root, { max = 4000 }: any = {}) {
   return norm(parts.join("\n")).slice(0, max);
 }
 
-export function blockImages(root) {
+export function blockImages(root: Element) {
   const alts = [];
   for (const img of root.querySelectorAll("img[alt]")) {
     const alt = norm(img.getAttribute("alt"));
@@ -111,7 +111,7 @@ export function postBlocks({ within = document }: any = {}) {
   return top;
 }
 
-export function readPostEl(el, idx) {
+export function readPostEl(el: HTMLElement, idx: number) {
   const text = blockText(el);
   const phones = allPhones(`${text} ${blockImages(el).join(" ")}`);
   const { buy, sell, kind } = intentScore(text);

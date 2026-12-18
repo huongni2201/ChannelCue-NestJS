@@ -39,18 +39,24 @@ const KEEP_DONE = 30;
 function prune() {
   const bridge = bridgeState();
   const now = Date.now();
-  const live = bridge.tasks.filter((t) => {
+  const live = bridge.tasks.filter((t: { status: string; createdAt: string; kind: string }) => {
     if (t.status !== "pending" && t.status !== "dispatched") return false;
     const ts = Date.parse(t.createdAt) || 0;
     return ts >= now - (t.kind === "dm" ? DM_TTL_MS : t.kind === "scan" ? SCAN_TTL_MS : TASK_TTL_MS);
   });
   const done = bridge.tasks
-    .filter((t) => t.status === "done" || t.status === "failed")
+    .filter((t: { status: string }) => t.status === "done" || t.status === "failed")
     .slice(-KEEP_DONE);
   bridge.tasks = [...done, ...live];
 }
 
-export function enqueueBrowserTask({ account, op, params, request, kind = "run" }) {
+export function enqueueBrowserTask({ account, op, params, request, kind = "run" }: {
+  account: Record<string, any>;
+  op: Record<string, any>;
+  params: Record<string, any>;
+  request: Record<string, any>;
+  kind?: string;
+}) {
   const bridge = bridgeState();
   prune();
   const task = {
@@ -80,7 +86,16 @@ export function enqueueBrowserTask({ account, op, params, request, kind = "run" 
  * còn `ref` giữ id bản ghi nghiệp vụ (outreach) để khi có kết quả trả về thì
  * server cập nhật đúng dòng — không cần extension biết gì về nghiệp vụ.
  */
-export function enqueueDmTask({ platform = "facebook", accountId = null, accountLabel = "", ref = null, userId, threadId, text, author = "" }) {
+export function enqueueDmTask({ platform = "facebook", accountId = null as string | null, accountLabel = "", ref = null, userId, threadId, text, author = "" }: {
+  platform?: string;
+  accountId?: string | null;
+  accountLabel?: string;
+  ref?: string | null | null;
+  userId?: string;
+  threadId?: string | null;
+  text: string;
+  author?: string;
+}) {
   const bridge = bridgeState();
   prune();
   const task = {
@@ -110,7 +125,7 @@ export function enqueueDmTask({ platform = "facebook", accountId = null, account
   return task;
 }
 
-export function enqueueScanTask({ action, options = {}, accountId = null, accountLabel = "" }) {
+export function enqueueScanTask({ action, options = {}, accountId = null as string | null, accountLabel = "" }: { action: string; options?: Record<string, any>; accountId?: string | null; accountLabel?: string }) {
   if (!SCAN_ACTIONS.includes(action)) throw new Error("việc quét không hợp lệ");
   const bridge = bridgeState();
   prune();
@@ -126,17 +141,17 @@ export function enqueueScanTask({ action, options = {}, accountId = null, accoun
 
 export function listScanTasks(limit = 20) {
   prune();
-  return bridgeState().tasks.filter((t) => t.kind === "scan").slice(-limit).reverse().map((t) => ({
+  return bridgeState().tasks.filter((t: { kind: string }) => t.kind === "scan").slice(-limit).reverse().map((t: Record<string, any>) => ({
     id: t.id, action: t.action, accountId: t.accountId, options: t.options, status: t.status,
     createdAt: t.createdAt, finishedAt: t.finishedAt || null, result: t.result,
   }));
 }
 
-export function takeNextTask(platform, kind = null) {
+export function takeNextTask(platform: string | undefined, kind: string | null = null) {
   const bridge = bridgeState();
   prune();
   const task = bridge.tasks.find(
-    (t) =>
+    (t: { status: string; platform: string; kind: string }) =>
       t.status === "pending" &&
       (!platform || t.platform === platform) &&
       // Extension đời cũ hỏi theo platform, không có kind: không giao việc quét cho nó.
@@ -149,9 +164,9 @@ export function takeNextTask(platform, kind = null) {
   return task;
 }
 
-export function completeTask(taskId, result) {
+export function completeTask(taskId: string, result: Record<string, any>) {
   const bridge = bridgeState();
-  const task = bridge.tasks.find((t) => t.id === taskId);
+  const task = bridge.tasks.find((t: { id: string }) => t.id === taskId);
   if (!task) return null;
   task.status = "done";
   task.result = result;
@@ -164,14 +179,14 @@ export function completeTask(taskId, result) {
   return task;
 }
 
-export function getTask(taskId) {
-  return bridgeState().tasks.find((t) => t.id === taskId) || null;
+export function getTask(taskId: string) {
+  return bridgeState().tasks.find((t: { id: string }) => t.id === taskId) || null;
 }
 
 /** Wait for a task to be completed, polling in-process state. */
-export async function waitForTask(taskId, timeoutMs = 45_000) {
+export async function waitForTask(taskId: string, timeoutMs = 45_000) {
   const deadline = Date.now() + timeoutMs;
-  let task = null;
+  let task: Record<string, any> | null = null;
   while (Date.now() < deadline) {
     task = getTask(taskId);
     if (task && task.status === "done") return task;
@@ -194,9 +209,9 @@ export function bridgeStats() {
   const bridge = bridgeState();
   prune();
   return {
-    pending: bridge.tasks.filter((t) => t.status === "pending").length,
-    dispatched: bridge.tasks.filter((t) => t.status === "dispatched").length,
-    queued: bridge.tasks.filter((t) => t.status === "pending" || t.status === "dispatched").length,
+    pending: bridge.tasks.filter((t: { status: string }) => t.status === "pending").length,
+    dispatched: bridge.tasks.filter((t: { status: string }) => t.status === "dispatched").length,
+    queued: bridge.tasks.filter((t: { status: string }) => t.status === "pending" || t.status === "dispatched").length,
     lastSeenAt: bridge.lastSeenAt || null,
   };
 }
@@ -211,7 +226,7 @@ const STALE_MS = 25_000;
  * Ghi nhận extension vừa gọi `GET /api/bridge/next`.
  * `platform` có thể là "facebook"/"tiktok"/"zalo" hoặc null khi chỉ hỏi việc DM.
  */
-export function touch(platform = null) {
+export function touch(platform: string | null = null) {
   const bridge = bridgeState();
   bridge.lastSeenAt = nowIso();
   if (platform) {

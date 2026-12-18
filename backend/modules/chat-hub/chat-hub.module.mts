@@ -11,7 +11,6 @@ import { StatusController } from "./http/controllers/status.controller.mjs";
 import { ErpController } from "./http/controllers/erp.controller.mjs";
 import { PostChannelsController } from "./http/controllers/post-channels.controller.mjs";
 import { SettingsController } from "./http/controllers/settings.controller.mjs";
-import { SheetSyncController } from "./http/controllers/sheet-sync.controller.mjs";
 import { ChannelsController } from "./http/controllers/channels.controller.mjs";
 import { DocumentsController } from "./http/controllers/documents.controller.mjs";
 import { InboxController } from "./http/controllers/inbox.controller.mjs";
@@ -21,7 +20,7 @@ import { FallbackController, PublicFallbackController } from "./http/controllers
 
 // Fallback phải đứng cuối: nó trả lời mọi thứ các controller trên không nhận.
 const CONTROLLERS = [WebhooksController, WebWidgetController, StaticController, BoardController, StatusController, ErpController,
-  PostChannelsController, SheetSyncController, SettingsController, ChannelsController, DocumentsController, InboxController,
+  PostChannelsController, SettingsController, ChannelsController, DocumentsController, InboxController,
   StaffController, ReportsController, FallbackController, PublicFallbackController];
 
 /**

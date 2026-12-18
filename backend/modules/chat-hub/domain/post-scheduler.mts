@@ -1,16 +1,27 @@
+import type { Change } from "./erp-repository.mjs";
 import { http, jsonBody } from "../lib/http.mjs";
 import { createPostChannels } from "./post-channels.mjs";
 // Đăng bài đã duyệt ở trang "Lịch đăng bài" lên Fanpage / kênh Telegram / web WordPress đúng giờ hẹn.
 // Bài nằm trong taiLieu (thư mục "Lịch đăng bài"), noiDung là JSON. Chỉ đăng bài tt="duyet" và luc đã tới.
-import { FOLDER } from "./sheet-sync.mjs";
+import { POST_FOLDER } from "./post-calendar.mjs";
+type ChannelResult = { id?: string; cho?: boolean; loi?: string };
 const OPS_DB = "revidapi-vanhanh", MAX_WAIT = 6 * 3600e3;   // bài Buffer chờ quá lâu thì dừng hỏi
 
-const TONE_GUIDE = { facebook: "Fanpage: 60-120 chữ, thân thiện, câu đầu gây chú ý, kết bằng câu hỏi, 3 hashtag.", instagram: "Instagram: 40-90 chữ, xuống dòng thoáng, 5-8 hashtag cuối bài.",
+const TONE_GUIDE: Record<string, string> = { facebook: "Fanpage: 60-120 chữ, thân thiện, câu đầu gây chú ý, kết bằng câu hỏi, 3 hashtag.", instagram: "Instagram: 40-90 chữ, xuống dòng thoáng, 5-8 hashtag cuối bài.",
   threads: "Threads: dưới 450 ký tự, như trò chuyện, tối đa 1 hashtag.", telegram: "Telegram: 40-80 chữ, gạch đầu dòng, không hashtag.", wordpress: "Blog SEO 400-700 chữ, dòng đầu là tiêu đề.",
   fbcn: "Facebook cá nhân: 40-100 chữ, giọng người thật kể chuyện, không văn quảng cáo, tối đa 2 hashtag.", tiktok: "TikTok: chú thích dưới 150 chữ, câu đầu móc tò mò, 3-5 hashtag xu hướng.",
   youtube: "YouTube: dòng đầu là tiêu đề dưới 90 ký tự có từ khoá, sau đó mô tả 80-150 chữ, 3 hashtag cuối." };
 
-export function schedulePosts({ erp, getConfig, patchConfig, reportError, listChannels, browserPool, postChannels = createPostChannels({ getConfig, patchConfig, browserPool }), startTimers = true }) {
+export function schedulePosts({ erp, getConfig, patchConfig, reportError, listChannels, browserPool, postChannels = createPostChannels({ getConfig, patchConfig, browserPool }), startTimers = true }: {
+  erp: import("./erp.mjs").Erp;
+  getConfig: () => Record<string, any>;
+  patchConfig: (patch: Record<string, unknown>) => void;
+  reportError: (channel: string, error: string) => void;
+  listChannels: () => import("./post-channels.mjs").PostChannelInfo[];
+  browserPool: ReturnType<typeof import("../lib/browser.mjs").createBrowserPool>;
+  postChannels?: ReturnType<typeof import("./post-channels.mjs").createPostChannels>;
+  startTimers?: boolean;
+}) {
   let isTicking = false, lastRenewAt = 0, lastPlanAt = 0, isPlanning = false;
   // Token Threads dài hạn sống 60 ngày: còn dưới 20 ngày thì tự gia hạn, mỗi 6 giờ xem một lần.
   async function renewThreadsTokens() {
@@ -18,7 +29,7 @@ export function schedulePosts({ erp, getConfig, patchConfig, reportError, listCh
     lastRenewAt = Date.now();
     const posting = getConfig().dangBai || {}, accounts = posting.threads || [];
     let changed = false;
-    const renewed = await Promise.all(accounts.map(async (k) => {
+    const renewed = await Promise.all(accounts.map(async (k: { het: number; token: string; ten: string }) => {
       if ((k.het || 0) - Date.now() > 20 * 864e5) return k;
       const d = await http.get("https://graph.threads.net/refresh_access_token", { params: { grant_type: "th_refresh_token", access_token: k.token }, timeout: 20e3 }).then(jsonBody, (e) => ({ error: { message: e.message } }));
       if (!d.access_token) { reportError?.("dang-bai", `Gia hạn token Threads ${k.ten} lỗi: ${d.error?.message || "?"}`); return k; }
@@ -33,16 +44,10 @@ export function schedulePosts({ erp, getConfig, patchConfig, reportError, listCh
       await renewThreadsTokens().catch((e) => reportError?.("dang-bai", e.message));
       const pages = getConfig().facebook?.pages || [];
       // Đến hạn đăng (duyệt + tới giờ), hoặc đã gửi Buffer và còn kênh đang chờ kết quả (chỉ hỏi lại, không đăng thêm).
-      const due = (await erp.readAll(OPS_DB, "taiLieu")).filter((t) => t.thuMuc === FOLDER).flatMap((t) => {
-        try {
-          const b = JSON.parse(t.noiDung), publishing = b.tt === "duyet" && b.luc <= Date.now();
-          return publishing || (b.tt !== "huy" && Object.values(b.ketQua || {}).some((v: any) => v.cho)) ? [{ t, b, publishing }] : [];
-        } catch { return []; }
-      });
-      if (!due.length) return;
-      for (const { t } of due) {
-        // Đọc lại ngay trước khi đăng: chủ có thể vừa huỷ/sửa (từ Sheet hay bảng) trong lúc vòng này đang đăng bài khác.
+      posts: for (const t of await erp.duePosts(Date.now())) {
+        // Đọc lại ngay trước khi đăng: chủ có thể vừa huỷ/sửa trong lúc vòng này đang đăng bài khác.
         const fresh = await erp.readOne(OPS_DB, "taiLieu", t.id);
+        if (fresh?.thuMuc !== POST_FOLDER) continue;
         let b; try { b = JSON.parse(fresh?.noiDung); } catch { continue; }
         const publishing = b.tt === "duyet" && b.luc <= Date.now();
         if (!publishing && (b.tt === "huy" || !Object.values(b.ketQua || {}).some((v: any) => v.cho))) continue;
@@ -52,14 +57,21 @@ export function schedulePosts({ erp, getConfig, patchConfig, reportError, listCh
         const results = { ...(b.ketQua || {}) };
         // Ghi lại: đọc bản mới nhất và chỉ chép kênh vừa đổi, giữ nguyên mọi sửa của chủ trong lúc đăng (nhất là huỷ).
         const save = async (keys: string[], final: boolean) => {
-          const latest = await erp.readOne(OPS_DB, "taiLieu", t.id) || fresh;
-          const lb = JSON.parse(latest.noiDung), merged = { ...(lb.ketQua || {}), ...Object.fromEntries(keys.map((k) => [k, results[k]])) };
-          const error = Object.entries(merged).filter(([, v]: [string, any]) => v.loi).map(([k, v]: [string, any]) => `${postChannels.find(k)?.name || k}: ${v.loi}`).join("; ");
-          const state = error ? "loi" : Object.values(merged).some((v: any) => v.cho) ? "cho" : "da-dang";
-          // Bản giữa chừng chỉ chép ketQua, giữ tt: app tắt lúc này thì nhịp sau còn "duyet" để đăng nốt kênh chưa lên.
-          const result = final ? { ...lb, ketQua: merged, tt: lb.tt === "huy" ? "huy" : state, loi: error, fbId: Object.values(merged).find((v: any) => v.id)?.id || "" } : { ...lb, ketQua: merged };
-          await erp.writeMany([{ db: OPS_DB, kho: "taiLieu", id: t.id, v: { ...latest, noiDung: JSON.stringify(result), sua: Date.now() } }], "dang-bai");
-          return { error, state };
+          let error = "", state = "";
+          const saved = await erp.updatePost(t.id, latest => {
+            const merged: Record<string, ChannelResult> = { ...latest.ketQua };
+            for (const key of keys) merged[key] = results[key];
+            const values = Object.values(merged);
+            error = Object.entries(merged)
+              .filter(([, result]) => result?.loi)
+              .map(([key, result]) => (postChannels.find(key)?.name || key) + ": " + result.loi)
+              .join("; ");
+            state = latest.tt === "huy" ? "huy" : error ? "loi" : values.some(result => result?.cho) ? "cho" : "da-dang";
+            // Ghi id ngay để không đăng trùng khi khởi động lại. Chốt trạng thái sau kênh cuối.
+            if (!final) return { ...latest, ketQua: merged };
+            return { ...latest, ketQua: merged, tt: state, loi: error, fbId: values.find(result => result?.id)?.id || "" };
+          });
+          return saved && state !== "huy" ? { error, state } : null;
         };
         for (const channelId of chosen) {
           const target = postChannels.find(channelId), prev = results[channelId];
@@ -72,12 +84,14 @@ export function schedulePosts({ erp, getConfig, patchConfig, reportError, listCh
           const text = b.banRieng?.[channelId]?.trim() || b.noiDung, media = b.mediaRieng?.[channelId] ?? b.media;
           const r = target ? await target.publish({ ...b, noiDung: text, media }) : { loi: "Kênh chưa nối hoặc đã gỡ" };
           results[channelId] = r.cho ? { ...r, desde: Date.now() } : r;
-          if (r.id) await save([channelId], false);   // đã lên kênh: ghi id ngay, đừng đợi hết vòng
+          if (r.id && !(await save([channelId], false))) continue posts;
         }
         const changedKeys = Object.keys(results).filter((k) => JSON.stringify(results[k]) !== JSON.stringify(b.ketQua?.[k]));
         if (!changedKeys.length) continue;
-        const { error, state } = await save(changedKeys, true);
-        if (publishing || state !== "cho") reportError?.("dang-bai", `${error ? "Lỗi đăng" : "Đã đăng"} "${t.ten}" lên ${chosen.length} kênh${error ? ": " + error : ""}`);
+        const saved = await save(changedKeys, true);
+        if (!saved) continue;
+        const { error, state } = saved;
+        if (publishing || state !== "cho") reportError?.("dang-bai", `${error ? "Lỗi đăng" : "Đã đăng"} "${fresh.ten}" lên ${chosen.length} kênh${error ? ": " + error : ""}`);
       }
     } finally { isTicking = false; }
   }
@@ -89,10 +103,10 @@ export function schedulePosts({ erp, getConfig, patchConfig, reportError, listCh
     if (!config.apiKey) throw new Error("Chưa nhập khoá API RevidAPI trong Kênh Chat.");
     isPlanning = true; lastPlanAt = Date.now();
     try {
-      const docs = await erp.readAll(OPS_DB, "taiLieu"), posts = docs.filter((t) => t.thuMuc === FOLDER).flatMap((t) => { try { return [JSON.parse(t.noiDung)]; } catch { return []; } });
+      const docs = await erp.planningDocuments(), posts = docs.filter((t) => t.thuMuc === POST_FOLDER).flatMap((t) => { try { return [JSON.parse(t.noiDung)]; } catch { return []; } });
       const dayCount = Math.min(30, Math.max(1, +cf.soNgay || 7)), everyDay = Math.min(3, Math.max(1, +cf.moiNgay || 1));
       const [hh, mm] = String(cf.gio || "19:00").split(":").map(Number), today = new Date(); today.setHours(0, 0, 0, 0);
-      const emptySlots = [];
+      const emptySlots: number[] = [];
       for (let i = 1; i <= dayCount; i++) {
         const d = new Date(today.getTime() + i * 864e5), existingCount = posts.filter((b) => new Date(b.luc).toDateString() === d.toDateString()).length;
         for (let j = existingCount; j < everyDay; j++) emptySlots.push(new Date(d.getFullYear(), d.getMonth(), d.getDate(), hh || 19, mm || 0).getTime() + j * 3 * 3600e3);
@@ -101,7 +115,7 @@ export function schedulePosts({ erp, getConfig, patchConfig, reportError, listCh
       const targetChannels = (listChannels?.() || []).filter((k) => !cf.kenh?.length || cf.kenh.includes(k.ma));
       if (!targetChannels.length) throw new Error("Chưa có kênh đăng nào để AI lên lịch.");
       const productLines = (await erp.readAll("revidapi-erp", "sanPham")).filter((x) => x.giaBan).slice(0, 30).map((x) => `${x.ten} – ${x.giaBan}đ`).join("\n");
-      const marketDoc = docs.filter((t) => t.thuMuc === "Thị trường").sort((a, b) => b.sua - a.sua)[0];
+      const marketDoc = docs.find((t) => t.thuMuc === "Thị trường");
       const recentIdeas = posts.sort((a, b) => b.luc - a.luc).slice(0, 12).map((b) => "- " + String(b.yTuong || b.noiDung).split("\n")[0].slice(0, 80)).join("\n");
       const r = await http.post(config.apiBaseUrl + "/v1/chat/completions", {
         model: cf.model || config.model, response_format: { type: "json_object" }, messages: [
@@ -111,17 +125,17 @@ Mỗi bài viết riêng một bản cho từng kênh theo giọng của kênh �
       const j = jsonBody(r);
       if (r.status >= 400) throw new Error(j.error?.message || j.detail || "HTTP " + r.status);
       const text = j.choices?.[0]?.message?.content || "", generated = JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1)).bai || [];
-      const records = [], createdAt = Date.now();
-      generated.slice(0, emptySlots.length).forEach((x, i) => {
+      const records: Change[] = [], createdAt = Date.now();
+      generated.slice(0, emptySlots.length).forEach((x: Record<string, any>, i: number) => {
         const perChannel = Object.fromEntries(Object.entries(x.ban || {}).filter(([channelId, v]) => targetChannels.some((k) => k.ma === channelId) && String(v).trim()).map(([channelId, v]) => [channelId, String(v).trim()]));
         const channelIds = Object.keys(perChannel); if (!channelIds.length) return;
         const content = perChannel[channelIds[0]], id = `ai-bai-${createdAt.toString(36)}-${i}`;
-        records.push({ db: OPS_DB, kho: "taiLieu", id, v: { id, thuMuc: FOLDER, ten: content.split("\n")[0].slice(0, 60), sua: createdAt, noiDung: JSON.stringify({
+        records.push({ db: OPS_DB, kho: "taiLieu", id, v: { id, thuMuc: POST_FOLDER, ten: content.split("\n")[0].slice(0, 60), sua: createdAt, noiDung: JSON.stringify({
           luc: emptySlots[i], yTuong: String(x.yTuong || ""), noiDung: content, banRieng: Object.fromEntries(channelIds.slice(1).map((m) => [m, perChannel[m]])), moTaAnh: String(x.moTaAnh || ""),
           kenh: channelIds, tt: cf.tuDuyet ? "duyet" : "nhap", ai: true, tao: createdAt }) } });
       });
       if (records.length && !cf.tuDuyet) {
-        const id = `ai-viec-lich-${createdAt.toString(36)}`, d = (t) => new Date(t).toLocaleDateString("vi-VN");
+        const id = `ai-viec-lich-${createdAt.toString(36)}`, d = (t: number) => new Date(t).toLocaleDateString("vi-VN");
         records.push({ db: OPS_DB, kho: "congViec", id, v: { id, ten: `Duyệt ${records.length} bài AI lên lịch (${d(emptySlots[0])}–${d(emptySlots[records.length - 1])})`, moTa: "Mở Lịch đăng bài, xem lại nội dung và ảnh, bấm Duyệt. Bài chưa duyệt sẽ không đăng.",
           nguoiId: "", uuTien: "vua", han: new Date(emptySlots[0] - 864e5 / 2).toISOString().slice(0, 10), tt: "can-lam", tao: createdAt } });
       }
@@ -131,11 +145,16 @@ Mỗi bài viết riêng một bản cho từng kênh theo giọng của kênh �
       return count;
     } finally { isPlanning = false; }
   }
-  schedulePosts.tick = tick;
-  schedulePosts.lapNgay = () => planSchedule(true);
-  if (!startTimers) return;
-  tick().catch(e => reportError?.("dang-bai", e.message));
-  setInterval(() => planSchedule().catch((e) => reportError?.("dang-bai", "AI lên lịch lỗi: " + e.message)), 3600e3).unref();
-  setTimeout(() => planSchedule().catch(() => {}), 30e3).unref();
-  return setInterval(() => tick().catch((e) => reportError?.("dang-bai", e.message)), 60e3).unref();
+  const timers: NodeJS.Timeout[] = [];
+  if (startTimers) {
+    const run = () => tick().catch(e => reportError?.("dang-bai", e.message));
+    const plan = () => planSchedule().catch(e => reportError?.("dang-bai", "AI lên lịch lỗi: " + e.message));
+    void run();
+    timers.push(setInterval(plan, 3600e3).unref(), setTimeout(plan, 30e3).unref(), setInterval(run, 60e3).unref());
+  }
+  return {
+    tick,
+    lapNgay: () => planSchedule(true),
+    stop: () => timers.forEach(timer => clearTimeout(timer)),
+  };
 }

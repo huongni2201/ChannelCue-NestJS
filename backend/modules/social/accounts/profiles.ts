@@ -17,19 +17,19 @@ import { DATA_DIR, getDb } from "../../../infrastructure/store.js";
 const PROFILE_ROOT = path.join(DATA_DIR, "profiles");
 
 /** Absolute profile directory for a profile id. Sanitised — never escapes PROFILE_ROOT. */
-export function profileDir(profileId) {
+export function profileDir(profileId: string) {
   const safe = String(profileId || "").replace(/[^\w.-]/g, "_");
   if (!safe) throw new Error("profileId không hợp lệ");
   return path.join(PROFILE_ROOT, safe);
 }
 
-export function ensureProfile(profileId) {
+export function ensureProfile(profileId: string) {
   const dir = profileDir(profileId);
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   return dir;
 }
 
-export function hasProfile(profileId) {
+export function hasProfile(profileId: string) {
   try {
     return fs.existsSync(profileDir(profileId));
   } catch {
@@ -37,7 +37,7 @@ export function hasProfile(profileId) {
   }
 }
 
-export function removeProfile(profileId) {
+export function removeProfile(profileId: string) {
   try {
     fs.rmSync(profileDir(profileId), { recursive: true, force: true });
     return true;
@@ -48,9 +48,9 @@ export function removeProfile(profileId) {
 
 /** Profile directories currently open in a browser. One process per profile at a time. */
 const inUse = new Set();
-export const lockProfile = (profileId) => (inUse.has(profileId) ? false : (inUse.add(profileId), true));
-export const unlockProfile = (profileId) => inUse.delete(profileId);
-export const profileInUse = (profileId) => inUse.has(profileId);
+export const lockProfile = (profileId: string) => (inUse.has(profileId) ? false : (inUse.add(profileId), true));
+export const unlockProfile = (profileId: string) => inUse.delete(profileId);
+export const profileInUse = (profileId: string) => inUse.has(profileId);
 
 /* ------------------------------------------------------------------ */
 /* Browser binaries                                                    */
@@ -136,7 +136,7 @@ export function browserExecutable() {
   return realChromePath() || bundledChromiumPath();
 }
 
-let _version;
+let _version: string | undefined;
 /** Installed Chrome major version, used to build a matching UA when headless. */
 export function chromeVersion() {
   if (_version !== undefined) return _version;
@@ -217,7 +217,7 @@ export function stealthScript() {
 }
 
 /** Install the stealth script on a context. Safe to call once per context. */
-export async function applyStealth(context) {
+export async function applyStealth(context: import("playwright-core").BrowserContext) {
   await context.addInitScript(stealthScript).catch(() => {});
 }
 
@@ -238,7 +238,7 @@ export function launchOptions({ headless = true, proxy, userAgent }: { headless?
 }
 
 /** Describe a profile for the UI. */
-export function profileInfo(profileId) {
+export function profileInfo(profileId: string) {
   const dir = profileDir(profileId);
   let bytes = 0;
   try {

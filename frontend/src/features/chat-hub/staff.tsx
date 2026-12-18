@@ -5,6 +5,7 @@ import type { BotReport, StaffStats } from "./types";
 import { formatDuration, staffName } from "./format";
 import { Button } from "@/shared/ui/button";
 import { Card } from "@/shared/ui/card";
+import { Icon } from "@/shared/ui/icons";
 import { Checkbox, Input, Select } from "@/shared/ui/input";
 import { Table, Td, Th } from "@/shared/ui/table";
 import { toast } from "@/shared/ui/toast";
@@ -45,7 +46,7 @@ export function StaffPage() {
           <tbody>
             {staff.map((member) => (
               <tr key={member.id}>
-                <Td>👤 {member.name}</Td>
+                <Td><span className="inline-flex items-center gap-1.5 font-medium"><Icon name="user" size={14} className="text-muted-foreground" />{member.name}</span></Td>
                 <Td className="whitespace-nowrap text-right">
                   <Button size="sm" onClick={() => confirm(`Xoá ${staffName(staff, member.id)}? Cuộc của người này về "Chưa giao".`) && run(() => api.staff.remove(member.id), () => toast("Đã xoá"))}>Xoá</Button>
                 </Td>
@@ -88,7 +89,7 @@ export function StaffPage() {
                 {[...stats.people].sort((a, b) => b.messages - a.messages).map((person) => {
                   const member = staff.find((candidate) => candidate.name === person.name);
                   const assigned = member && stats.byStaff[member.id];
-                  return <tr key={person.name}><Td>👤 {person.name}</Td><Td className="tabular-nums">{person.messages}</Td><Td className="tabular-nums">{person.conversations}</Td><Td className="tabular-nums">{formatDuration(person.avgReplySeconds)}</Td><Td className="tabular-nums">{assigned ? assigned.resolved + "/" + assigned.conversations : "—"}</Td></tr>;
+                  return <tr key={person.name}><Td><span className="inline-flex items-center gap-1.5 font-medium"><Icon name="user" size={14} className="text-muted-foreground" />{person.name}</span></Td><Td className="tabular-nums">{person.messages}</Td><Td className="tabular-nums">{person.conversations}</Td><Td className="tabular-nums">{formatDuration(person.avgReplySeconds)}</Td><Td className="tabular-nums">{assigned ? assigned.resolved + "/" + assigned.conversations : "—"}</Td></tr>;
                 })}
                 {!stats.people.length && <tr><Td colSpan={5} className="text-[13px] text-muted-foreground">Chưa ai trả lời tay trong khoảng này.</Td></tr>}
               </tbody>

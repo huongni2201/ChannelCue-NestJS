@@ -14,14 +14,14 @@ declare global {
   window.__revidapiInstalled = true;
 
   const RECORD_LIMIT = 200;
-  const records = [];
+  const records: CapturedRequest[] = [];
   let recording = false;
 
   const now = () => new Date().toISOString();
-  const trunc = (s, n = 4000) => (typeof s === "string" && s.length > n ? `${s.slice(0, n)}…` : s);
+  const trunc = (s: string, n = 4000) => (typeof s === "string" && s.length > n ? `${s.slice(0, n)}…` : s);
 
-  function headersToObject(h) {
-    const out = {};
+  function headersToObject(h?: HeadersInit) {
+    const out: Record<string,string> = {};
     try {
       if (!h) return out;
       if (typeof h.forEach === "function" && !Array.isArray(h)) {
@@ -39,7 +39,7 @@ declare global {
     return out;
   }
 
-  function pushRecord(entry) {
+  function pushRecord(entry: CapturedRequest) {
     if (!recording) return;
     records.push(entry);
     if (records.length > RECORD_LIMIT) records.splice(0, records.length - RECORD_LIMIT);
@@ -59,7 +59,6 @@ declare global {
         bodyPreview = "[non-serialisable body]";
       }
     }
-    if (bodyPreview instanceof FormData || bodyPreview instanceof Blob) bodyPreview = `[${bodyPreview.constructor.name}]`;
     const started = performance.now();
     const response = await origFetch.call(this, input, init);
     if (recording) {
@@ -90,9 +89,9 @@ declare global {
   const OrigOpen = XMLHttpRequest.prototype.open;
   const OrigSend = XMLHttpRequest.prototype.send;
   const OrigSetHeader = XMLHttpRequest.prototype.setRequestHeader;
-  XMLHttpRequest.prototype.open = function (method, url, ...rest) {
+  XMLHttpRequest.prototype.open = function (this: XMLHttpRequest, method: string, url: string | URL, ...rest: unknown[]) {
     this.__rev = { method: String(method || "GET").toUpperCase(), url: String(url), headers: {} };
-    return OrigOpen.call(this, method, url, ...rest);
+    return Reflect.apply(OrigOpen, this, [method, url, ...rest]);
   };
   XMLHttpRequest.prototype.setRequestHeader = function (name, value) {
     if (this.__rev) this.__rev.headers[name] = value;
@@ -152,7 +151,7 @@ declare global {
     return out;
   }
 
-  async function runFetch({ url, method = "GET", headers = {}, body = null, timeoutMs = 30000 }) {
+  async function runFetch({ url, method = "GET", headers = {}, body = null, timeoutMs = 30000 }: {url: string; method?: string; headers?: HeadersInit; body?: BodyInit | null; timeoutMs?: number}) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     const started = performance.now();
@@ -165,7 +164,7 @@ declare global {
         signal: controller.signal,
       });
       const text = await resp.text();
-      const respHeaders = {};
+      const respHeaders: Record<string,string> = {};
       resp.headers.forEach((v, k) => {
         if (k.toLowerCase() !== "set-cookie") respHeaders[k] = v;
       });
@@ -178,7 +177,7 @@ declare global {
         durationMs: Math.round(performance.now() - started),
       };
     } catch (err) {
-      return { ok: false, error: err.name === "AbortError" ? `timeout ${timeoutMs}ms` : err.message, durationMs: Math.round(performance.now() - started) };
+      return { ok: false, error: err instanceof Error && err.name === "AbortError" ? `timeout ${timeoutMs}ms` : (err instanceof Error ? err.message : String(err)), durationMs: Math.round(performance.now() - started) };
     } finally {
       clearTimeout(timer);
     }
@@ -222,7 +221,7 @@ declare global {
             return false;
         }
       } catch (err) {
-        sendResponse({ ok: false, error: err.message });
+        sendResponse({ ok: false, error: (err instanceof Error ? err.message : String(err)) });
       }
     })();
     return true;
