@@ -10,6 +10,7 @@ import { resumeEngagements } from "../social/engage.js";
 import { releaseStale } from "../social/outreach.js";
 import { startHealth } from "../accounts/health.js";
 import { startEvergreen } from "../social/evergreen.js";
+import { startCompetitors } from "../social/competitors.js";
 import * as tasks from "./tasks.js";
 import "../analytics/index.js";   // đăng ký việc và lịch lấy số liệu phân tích
 
@@ -158,6 +159,7 @@ export async function boot({ quiet = false } = {}) {
   guard("engagements", () => resumeEngagements());
   guard("health", () => startHealth());
   guard("evergreen", () => startEvergreen());
+  guard("competitors", () => startCompetitors());
 
   // Hàng đợi công việc: bộ thực thi chạy trên CÙNG vòng lặp nền ở trên, mỗi nhịp
   // nhặt tối đa vài việc. Đây là "worker" thật — không phải một interval riêng.
