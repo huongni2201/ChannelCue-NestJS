@@ -7,7 +7,7 @@ import { sleep } from "./dom.ts";
 const MAIN_SEL = '[role="main"]';
 const COMPOSER_SEL = 'div[contenteditable="true"][role="textbox"]';
 
-async function waitFor(fn, timeoutMs = 15000, step = 150) {
+async function waitFor<T>(fn: () => T, timeoutMs = 15000, step = 150) {
   const until = Date.now() + timeoutMs;
   for (;;) {
     let v = null;
@@ -29,12 +29,12 @@ function isMessenger() {
 
 function findComposer() {
   const root = document.querySelector(MAIN_SEL) || document.body;
-  const all = Array.from(root.querySelectorAll(COMPOSER_SEL));
+  const all = Array.from(root.querySelectorAll<HTMLElement>(COMPOSER_SEL));
   return all.find((el) => el.getClientRects().length > 0) || null;
 }
 
 /** Text hiện có trong ô soạn tin, đã chuẩn hoá khoảng trắng. */
-function composerText(el) {
+function composerText(el: HTMLElement) {
   return String(el?.innerText ?? el?.textContent ?? "")
     .replace(/\s+/g, " ")
     .trim();
@@ -43,7 +43,7 @@ function composerText(el) {
 /* --------------------------- xác minh người nhận ------------------------- */
 
 /** Bỏ dấu tiếng Việt + hạ chữ thường để so tên không phân biệt hoa/thường. */
-function foldName(s) {
+function foldName(s: string) {
   return String(s || "")
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
@@ -114,7 +114,7 @@ function verifyRecipient({ expect = null, expectName = null }: any = {}) {
   return { ok: true, title };
 }
 
-function selectAllIn(el) {
+function selectAllIn(el: HTMLElement) {
   const sel = window.getSelection();
   if (!sel) return;
   const range = document.createRange();
@@ -128,12 +128,12 @@ function selectAllIn(el) {
  * execCommand("insertText") phát sinh beforeinput đúng chuẩn; nếu trình duyệt
  * chặn thì chèn text node rồi tự phát beforeinput/input.
  */
-function typeInto(el, txt) {
+function typeInto(el: HTMLElement, txt: string) {
   el.focus();
   selectAllIn(el);
   if (composerText(el)) {
     try {
-      document.execCommand("delete", false, null);
+      document.execCommand("delete", false);
     } catch {
       el.textContent = "";
     }
@@ -160,7 +160,7 @@ function typeInto(el, txt) {
   return composerText(el);
 }
 
-function pressEnter(el) {
+function pressEnter(el: HTMLElement) {
   const base = {
     key: "Enter",
     code: "Enter",

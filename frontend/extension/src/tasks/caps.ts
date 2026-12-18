@@ -6,7 +6,7 @@ export const DAILY_CAPS = {
   groupJoins: 10,
 };
 
-const CAP_LABELS = {
+const CAP_LABELS: Record<string, string> = {
   readPosts: "Đọc bài",
   readComments: "Đọc bình luận",
   bumps: "Đẩy bài",
@@ -26,7 +26,7 @@ export async function getCaps() {
   return { date: caps.date, readPosts: 0, readComments: 0, bumps: 0, groupJoins: 0, ...caps };
 }
 
-export async function bumpUsage(field, amount = 1) {
+export async function bumpUsage(field: keyof typeof DAILY_CAPS, amount = 1) {
   const caps = await getCaps();
   caps[field] = (caps[field] || 0) + amount;
   await chrome.storage.local.set({ caps });
@@ -35,7 +35,7 @@ export async function bumpUsage(field, amount = 1) {
 
 export async function capStatus() {
   const caps = await getCaps();
-  const out = { date: caps.date, fields: [] };
+  const out = { date: caps.date, fields: [] as {field: string; label: string; used: number; limit: number; left: number}[] };
   for (const [field, limit] of Object.entries(DAILY_CAPS)) {
     const used = caps[field] || 0;
     out.fields.push({ field, label: CAP_LABELS[field], used, limit, left: Math.max(0, limit - used) });
@@ -43,7 +43,7 @@ export async function capStatus() {
   return out;
 }
 
-export async function assertCap(field, amount = 1) {
+export async function assertCap(field: keyof typeof DAILY_CAPS, amount = 1) {
   const caps = await getCaps();
   const used = caps[field] || 0;
   const limit = DAILY_CAPS[field];

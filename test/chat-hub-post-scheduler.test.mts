@@ -8,14 +8,20 @@ function setup(post: Record<string, unknown>, channels: Record<string, any>) {
   const doc = { id: 'd1', thuMuc: 'Lịch đăng bài', ten: 'bài', sua: 1, noiDung: JSON.stringify(post) };
   const store = { docs: [doc], writes: 0 };
   const erp = {
-    readAll: async () => store.docs,
+    duePosts: async () => store.docs,
+    updatePost: async (id: string, merge: (body: object) => object) => {
+      const current = store.docs.find(d => d.id === id);
+      if (!current || current.thuMuc !== 'Lịch đăng bài') return false;
+      current.noiDung = JSON.stringify(merge(JSON.parse(current.noiDung)));
+      store.writes++;
+      return true;
+    },
     readOne: async (_db: string, _kho: string, id: string) => store.docs.find((d) => d.id === id) ?? null,
-    writeMany: async (changes: any[]) => { store.writes++; for (const c of changes) store.docs = store.docs.map((d) => (d.id === c.id ? c.v : d)); },
   };
-  schedulePosts({ erp, getConfig: () => ({ facebook: { pages: [] }, dangBai: {} }), patchConfig: () => {}, reportError: () => {}, postChannels: { find: (ma: string) => channels[ma], list: () => [] }, startTimers: false } as never);
+  const scheduler = schedulePosts({ erp, getConfig: () => ({ facebook: { pages: [] }, dangBai: {} }), patchConfig: () => {}, reportError: () => {}, postChannels: { find: (ma: string) => channels[ma], list: () => [] }, startTimers: false } as never);
   const state = () => JSON.parse(store.docs[0].noiDung);
   const edit = (patch: Record<string, unknown>) => { store.docs = [{ ...store.docs[0], noiDung: JSON.stringify({ ...state(), ...patch }) }]; };
-  return { tick: (schedulePosts as any).tick as () => Promise<void>, state, edit, store };
+  return { tick: scheduler.tick, state, edit, store };
 }
 const due = (extra: object = {}) => ({ tt: 'duyet', luc: Date.now() - 1000, noiDung: 'hi', kenh: ['bf:c1'], ...extra });
 
@@ -74,7 +80,7 @@ test('scheduler: chờ Buffer quá 6 giờ thì dừng hỏi, ghi lỗi nhưng g
   assert.equal(state().tt, 'loi');
 });
 
-test('scheduler: hỏi lại mà chưa có gì mới thì không ghi lại bài (không làm ồn Sheet mỗi phút)', async () => {
+test('scheduler: hỏi lại mà chưa có gì mới thì không ghi lại bài', async () => {
   const bf = { name: 'tt', publish: async () => ({ id: 'p1', cho: true }), status: async () => ({ id: 'p1', cho: true }) };
   const { tick, store } = setup(due(), { 'bf:c1': bf });
   await tick();
@@ -111,4 +117,13 @@ test('scheduler: app tắt giữa hai kênh → kênh đã lên vẫn có id, tt
   await tick();
   assert.deepEqual(posted, ['a', 'b']);
   assert.equal(state().tt, 'da-dang');
+});
+
+test('scheduler: xóa giữa lúc đăng không tạo lại bài và không đăng tiếp kênh khác', async () => {
+  let calls = 0;
+  const channel = { publish: async () => { calls++; store.docs = []; return { id: 'sent' }; } };
+  const { tick, store } = setup(due({ kenh: ['a', 'b'] }), { a: channel, b: channel });
+  await tick();
+  assert.equal(store.writes, 0);
+  assert.equal(calls, 1);
 });

@@ -1,3 +1,4 @@
+type BoardRow = { id: string; kind: string; who: string; at: string; status: string; [key: string]: unknown };
 import { getDb } from "../../../infrastructure/store.js";
 import { listInbox } from "./inbox.js";
 
@@ -23,7 +24,7 @@ export const WHO = {
   schedule: { key: "schedule", label: "Lịch tự động", short: "Lịch" },
 };
 
-const STATUS_LABEL = {
+const STATUS_LABEL: Record<string, string> = {
   draft: "Nháp",
   review: "Chờ duyệt",
   scheduled: "Đã hẹn giờ",
@@ -49,7 +50,7 @@ const STATUS_LABEL = {
 };
 
 /** Trạng thái còn "đang treo" — tức là còn việc phải làm, đáng đưa lên bảng. */
-const LIVE = {
+const LIVE: Record<string, Set<string>> = {
   post: new Set(["draft", "review", "scheduled", "publishing"]),
   comment: new Set(["draft", "review", "scheduled", "publishing"]),
   campaign: new Set(["active"]),
@@ -60,7 +61,7 @@ const LIVE = {
   inbox: new Set(["open", "new"]),
 };
 
-const short = (s, n = 90) => {
+const short = (s: unknown, n = 90) => {
   const t = String(s || "").replace(/\s+/g, " ").trim();
   return t.length > n ? `${t.slice(0, n - 1)}…` : t;
 };
@@ -68,28 +69,28 @@ const short = (s, n = 90) => {
 const accIndex = () => {
   const d = getDb();
   const byId = new Map((d.accounts || []).map((a) => [a.id, a]));
-  return (accountId) => {
+  return (accountId: string) => {
     const a = byId.get(accountId);
     return a ? { label: a.label || a.id, platform: a.platform || "" } : { label: "", platform: "" };
   };
 };
 
-const stamp = (v) => {
+const stamp = (v: string) => {
   const t = Date.parse(v || "");
   return Number.isNaN(t) ? 0 : t;
 };
 
 /* --------------------------- từng nguồn việc ---------------------------- */
 
-function fromPosts(acc) {
-  const rows = [];
+function fromPosts(acc: ReturnType<typeof accIndex>) {
+  const rows: BoardRow[] = [];
   for (const p of getDb().posts || []) {
     const live = LIVE[p.kind] || LIVE.post;
     // Bài đã đăng xong thì chỉ giữ lại nếu còn nơi chưa đăng (partial).
     const unfinished = p.status === "partial";
     if (!live.has(p.status) && !unfinished) continue;
     const who = p.source === "agent" ? "ai" : p.scheduledAt ? "schedule" : "human";
-    const names = (p.targets || []).map((t) => t.targetName || t.type).filter(Boolean);
+    const names = (p.targets || []).map((t: { targetName: string; type: string }) => t.targetName || t.type).filter(Boolean);
     rows.push({
       id: p.id,
       kind: p.kind === "comment" ? "comment" : "post",
@@ -109,8 +110,8 @@ function fromPosts(acc) {
   return rows;
 }
 
-function fromCampaigns(acc) {
-  const rows = [];
+function fromCampaigns(acc: ReturnType<typeof accIndex>) {
+  const rows: BoardRow[] = [];
   for (const c of getDb().campaigns || []) {
     if (!LIVE.campaign.has(c.status)) continue;
     rows.push({
@@ -132,8 +133,8 @@ function fromCampaigns(acc) {
   return rows;
 }
 
-function fromEngagements(acc) {
-  const rows = [];
+function fromEngagements(acc: ReturnType<typeof accIndex>) {
+  const rows: BoardRow[] = [];
   for (const j of getDb().engagements || []) {
     if (!LIVE.engagement.has(j.status)) continue;
     rows.push({
@@ -155,8 +156,8 @@ function fromEngagements(acc) {
   return rows;
 }
 
-function fromOutreach(acc) {
-  const rows = [];
+function fromOutreach(acc: ReturnType<typeof accIndex>) {
+  const rows: BoardRow[] = [];
   for (const it of getDb().outreach?.items || []) {
     if (!LIVE.outreach.has(it.status)) continue;
     rows.push({
@@ -178,8 +179,8 @@ function fromOutreach(acc) {
   return rows;
 }
 
-function fromAgentRuns(acc) {
-  const rows = [];
+function fromAgentRuns(acc: ReturnType<typeof accIndex>) {
+  const rows: BoardRow[] = [];
   for (const r of (getDb().agentRuns || []).slice(0, 20)) {
     if (!LIVE.agentRun.has(r.status)) continue;
     const step = (r.steps || []).at?.(-1);
@@ -202,8 +203,8 @@ function fromAgentRuns(acc) {
   return rows;
 }
 
-function fromJobs(acc) {
-  const rows = [];
+function fromJobs(acc: ReturnType<typeof accIndex>) {
+  const rows: BoardRow[] = [];
   for (const j of getDb().jobs || []) {
     if (!LIVE.job.has(j.status)) continue;
     const every = j.schedule?.type === "interval" ? `mỗi ${j.schedule.everyMinutes ?? "?"} phút` : "";
@@ -226,9 +227,9 @@ function fromJobs(acc) {
   return rows;
 }
 
-function fromInbox(acc) {
-  const rows = [];
-  let items = [];
+function fromInbox(acc: ReturnType<typeof accIndex>) {
+  const rows: BoardRow[] = [];
+  let items: Record<string, string>[] = [];
   try {
     // listInbox trả { items, accounts, unread } — không phải mảng.
     const box = listInbox({});
@@ -290,8 +291,8 @@ export function board({ who = "", kind = "", limit = 200 } = {}) {
     return stamp(b.at) - stamp(a.at);
   });
 
-  const counts = { human: 0, ai: 0, schedule: 0, total: rows.length, live: 0 };
-  const byKind = {};
+  const counts: Record<string, number> = { human: 0, ai: 0, schedule: 0, total: rows.length, live: 0 };
+  const byKind: Record<string, number> = {};
   for (const r of rows) {
     counts[r.who] = (counts[r.who] || 0) + 1;
     if (live.has(r.status)) counts.live += 1;
@@ -303,7 +304,7 @@ export function board({ who = "", kind = "", limit = 200 } = {}) {
 /** Việc sắp tới gần nhất — để hiện một dòng "tiếp theo" trên đầu trang. */
 export function nextUp() {
   const now = Date.now();
-  const cands = [];
+  const cands: {id: string; what: string; at: string; inMs: number; kind?: string}[] = [];
   for (const p of getDb().posts || []) {
     if (p.status !== "scheduled" || !p.scheduledAt) continue;
     const t = stamp(p.scheduledAt);

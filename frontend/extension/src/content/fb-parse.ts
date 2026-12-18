@@ -8,12 +8,12 @@ import { allPhones as normPhones, intentScore } from "../shared/lead-text.ts";
 
 /* --------------------------- duyệt cây JSON ----------------------------- */
 
-export function walk(root, visit, { maxDepth = 40, maxNodes = 300000 }: any = {}) {
-  const stack = [[root, 0]];
+export function walk(root: unknown, visit: (node: Record<string, any>, depth: number) => void, { maxDepth = 40, maxNodes = 300000 }: any = {}) {
+  const stack: [unknown, number][] = [[root, 0]];
   let seen = 0;
   const visited = new Set();
   while (stack.length) {
-    const [node, depth] = stack.pop();
+    const [node, depth] = stack.pop()!;
     if (!node || typeof node !== "object") continue;
     if (depth > maxDepth) continue;
     if (visited.has(node)) continue;
@@ -34,7 +34,7 @@ export function walk(root, visit, { maxDepth = 40, maxNodes = 300000 }: any = {}
     } else {
       const keys = Object.keys(node);
       for (let i = keys.length - 1; i >= 0; i -= 1) {
-        const v = node[keys[i]];
+        const v = (node as Record<string, unknown>)[keys[i]];
         if (v && typeof v === "object") stack.push([v, depth + 1]);
       }
     }
@@ -44,7 +44,7 @@ export function walk(root, visit, { maxDepth = 40, maxNodes = 300000 }: any = {}
 
 /* ------------------------------ bài viết ------------------------------- */
 
-function textOfMessage(m) {
+function textOfMessage(m: string | Record<string, any>) {
   if (!m) return "";
   if (typeof m === "string") return m;
   if (typeof m.text === "string") return m.text;
@@ -53,7 +53,7 @@ function textOfMessage(m) {
 }
 
 /** Trả về true nếu object này là một Story (bài viết) của FB. */
-export function looksLikeStory(o) {
+export function looksLikeStory(o: Record<string, any>) {
   if (!o || typeof o !== "object" || Array.isArray(o)) return false;
   const fromComet = textOfMessage(o?.comet_sections?.content?.story?.message);
   const direct = textOfMessage(o.message);
@@ -72,7 +72,7 @@ export function looksLikeStory(o) {
 }
 
 /** Bỏ các tham số tracking FB hay gắn vào link (__cft__, __tn__, __xts__...). */
-function cleanUrl(u) {
+function cleanUrl(u: string) {
   if (typeof u !== "string") return null;
   let s = u.split("#")[0];
   s = s.replace(/([?&])__cft__[^&]*/g, "$1");
@@ -84,7 +84,7 @@ function cleanUrl(u) {
   return s;
 }
 
-function pickUrl(o) {
+function pickUrl(o: Record<string, any>) {
   const cands = [
     o?.permalink_url,
     o?.wwwURL,
@@ -99,7 +99,7 @@ function pickUrl(o) {
   return cands.length ? cleanUrl(cands[0]) : null;
 }
 
-function pickAuthor(o) {
+function pickAuthor(o: Record<string, any>) {
   const story = o?.comet_sections?.content?.story;
   const cands = [
     o?.actors?.[0]?.name,
@@ -114,7 +114,7 @@ function pickAuthor(o) {
  * Bóc link hồ sơ (profile URL) của tác giả — cần cho việc mở Messenger.
  * FB trả về rất nhiều biến thể; ta thử lần lượt rồi mới chuẩn hoá.
  */
-export function pickAuthorUrl(o) {
+export function pickAuthorUrl(o: Record<string, any>) {
   if (!o || typeof o !== "object") return null;
   const story = o?.comet_sections?.content?.story;
   const titleStory = o?.comet_sections?.title?.story;
@@ -163,7 +163,7 @@ export function pickAuthorUrl(o) {
   return null;
 }
 
-function pickCommentCount(o) {
+function pickCommentCount(o: Record<string, any>) {
   const c =
     o?.feedback?.comment_count?.total_count ??
     o?.comment_count?.total_count ??
@@ -176,8 +176,8 @@ function pickCommentCount(o) {
  * Bóc danh sách bài viết từ JSON GraphQL của feed nhóm.
  * @returns {Array<{author,text,postUrl,phones,intent,commentCount,creationTime}>}
  */
-export function extractPosts(data, { withPhones = true }: any = {}) {
-  const out = [];
+export function extractPosts(data: unknown, { withPhones = true }: any = {}) {
+  const out: Record<string, any>[] = [];
   const seenUrl = new Set();
   const seenKey = new Set();
 
@@ -213,7 +213,7 @@ export function extractPosts(data, { withPhones = true }: any = {}) {
 
 /* ------------------------------ bình luận ------------------------------ */
 
-export function looksLikeComment(o) {
+export function looksLikeComment(o: Record<string, any>) {
   if (!o || typeof o !== "object" || Array.isArray(o)) return false;
   const body = o?.body || o?.preferred_body || o?.comet_sections?.content?.story?.message;
   const t = textOfMessage(body);
@@ -222,8 +222,8 @@ export function looksLikeComment(o) {
 }
 
 /** Bóc bình luận từ JSON GraphQL của comments/feedback. */
-export function extractComments(data) {
-  const out = [];
+export function extractComments(data: unknown) {
+  const out: {author: string; authorUrl: string | null; text: string; phones: string[]; inComments: boolean}[] = [];
   const seen = new Set();
   walk(data, (node) => {
     if (!looksLikeComment(node)) return;
@@ -244,8 +244,8 @@ export function extractComments(data) {
 /* ------------------------------- cursor -------------------------------- */
 
 /** Tìm mọi page_info trong JSON để lấy cursor phân trang. */
-export function extractPageInfo(data) {
-  const found = [];
+export function extractPageInfo(data: unknown) {
+  const found: {endCursor: string | null; hasNextPage: boolean}[] = [];
   walk(data, (node) => {
     const pi = node?.page_info;
     if (pi && typeof pi === "object" && (pi.end_cursor || pi.has_next_page !== undefined)) {
@@ -261,8 +261,8 @@ export function extractPageInfo(data) {
 /* ----------------------------- nhóm (group) ---------------------------- */
 
 /** Bóc danh sách nhóm từ JSON tìm kiếm/lời mời của FB. */
-export function extractGroups(data) {
-  const out = [];
+export function extractGroups(data: unknown) {
+  const out: {groupId: string; name: string; memberCount: number | null; privacy: string | null; url: string}[] = [];
   const seen = new Set();
   walk(data, (node) => {
     const id = node?.id || node?.group_id;

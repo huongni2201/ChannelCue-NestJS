@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readdirSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
@@ -50,3 +50,22 @@ test('openStore dùng pool chung và closeStore không đóng pool', withTestDb(
   await closeStore();
   assert.equal((await query('SELECT 1 AS x')).rows[0].x, 1);
 }));
+
+test('nâng cấp từ 001 lập lịch cho dữ liệu cũ, giữ nguyên tài liệu và dấu xóa', withTestDb(async () => {
+  await query(readFileSync(new URL('../backend/migrations/001-init.sql', import.meta.url), 'utf8'));
+  await query("CREATE TABLE schema_migrations(version integer PRIMARY KEY, name text); INSERT INTO schema_migrations VALUES(1,'001-init.sql')");
+  const values = [
+    JSON.stringify({ thuMuc: 'Lịch đăng bài', noiDung: '{"tt":"duyet","luc":123}' }),
+    JSON.stringify({ thuMuc: 'Lịch đăng bài', noiDung: '{"tt":"cho","ketQua":{"a":{"cho":true}}}' }),
+    JSON.stringify({ thuMuc: 'Lịch đăng bài', noiDung: 'không hợp lệ' }),
+    JSON.stringify({ thuMuc: 'Khác', noiDung: 'văn bản' }),
+    null,
+  ];
+  for (const [i, v] of values.entries()) {
+    await query("INSERT INTO erp(db,kho,id,v,seq) VALUES ('revidapi-vanhanh','taiLieu',$1,$2,$3)", [String(i), v, i]);
+  }
+  await runMigrations();
+  assert.deepEqual((await query('SELECT id, due FROM erp_calendar ORDER BY id')).rows.map(r => [r.id, r.due]), [['0', 123], ['1', 0]]);
+  assert.deepEqual((await query('SELECT v FROM erp ORDER BY seq')).rows.map(r => r.v), values);
+  assert.deepEqual(await runMigrations(), []);
+}, { migrate: false }));

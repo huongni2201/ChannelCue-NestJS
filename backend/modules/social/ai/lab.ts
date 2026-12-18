@@ -5,6 +5,7 @@ import { spawn } from "node:child_process";
 import { DATA_DIR, getDb, saveDb, log } from "../../../infrastructure/store.js";
 import { id, nowIso } from "../../../infrastructure/util.js";
 import { MEDIA_DIR, saveMediaBuffer } from "../../../infrastructure/media.js";
+import { buildVideoGenerationPrompt, withVideoDirectorSystemPrompt } from "../../../infrastructure/video-prompt.js";
 import * as javis from "./javis.js";
 import { isTransientStatusText } from "./webchat/common.js";
 import { askWebChat, makeWebMedia, resolveTextPurpose } from "./webchat/run.js";
@@ -28,7 +29,7 @@ function db() {
 }
 
 /* ---------------- công cụ máy ---------------- */
-function binOf(pkg, name) {
+function binOf(pkg: string, name: string) {
   try {
     const p = (awaitImport(pkg) || "").toString();
     if (p && fs.existsSync(p)) return p;
@@ -41,7 +42,7 @@ function binOf(pkg, name) {
 }
 // ffmpeg-static / ffprobe-static (cài qua npm) là đường chuẩn cho máy khách.
 const req = (await import("node:module")).createRequire(import.meta.url);
-function awaitImport(pkg) {
+function awaitImport(pkg: string) {
   const m = req(pkg);
   return typeof m === "string" ? m : m.path;
 }
@@ -66,7 +67,7 @@ function toolPath() {
   return [shim, ...dirs, process.env.PATH].join(path.delimiter);
 }
 
-function run(cmd, args, { cwd, timeout = 30 * 60_000 } = {}) {
+function run(cmd: string, args: string[], { cwd, timeout = 30 * 60_000 }: {cwd?: string; timeout?: number} = {}) {
   return new Promise((resolve, reject) => {
     const p = spawn(cmd, args, { cwd, env: { ...process.env, PATH: toolPath() }, windowsHide: true });
     let out = "", err = "";
@@ -84,7 +85,7 @@ export function status() {
 
 /* ---------------- hồ sơ doanh nghiệp ---------------- */
 export function getBusiness() { return db().brain.business; }
-export function saveBusiness(body) {
+export function saveBusiness(body: Record<string, any>) {
   const d = db();
   for (const k of BIZ_KEYS) if (k in body) d.brain.business[k] = String(body[k] || "").trim().slice(0, 1500);
   d.brain.business.at = nowIso();
@@ -94,11 +95,11 @@ export function saveBusiness(body) {
 
 /* ---------------- AI Research ---------------- */
 export function listResearch() { return db().lab.research.slice().reverse(); }
-export function deleteResearch(rid) {
-  const d = db(); d.lab.research = d.lab.research.filter((r) => r.id !== rid); saveDb(); return { ok: true };
+export function deleteResearch(rid: string) {
+  const d = db(); d.lab.research = d.lab.research.filter((r: { id: string }) => r.id !== rid); saveDb(); return { ok: true };
 }
 
-export function startResearch({ topic, goal }) {
+export function startResearch({ topic, goal }: { topic: string; goal: string }) {
   topic = String(topic || "").trim().slice(0, 300);
   if (!topic) throw new Error("nhập chủ đề cần nghiên cứu");
   const d = db();
@@ -106,11 +107,11 @@ export function startResearch({ topic, goal }) {
   d.lab.research.push(r);
   if (d.lab.research.length > 50) d.lab.research.shift();
   saveDb();
-  doResearch(r).catch((e) => { r.status = "error"; r.error = e.message; saveDb(); log("warn", `nghiên cứu lỗi: ${e.message}`); });
+  doResearch(r).catch((e) => { r.status = "error"; Object.assign(r, {error: e.message}); saveDb(); log("warn", `nghiên cứu lỗi: ${e.message}`); });
   return r;
 }
 
-async function doResearch(r) {
+async function doResearch(r: Record<string, any>) {
   r.step = "AI trình duyệt đang nghiên cứu & tổng hợp…"; saveDb();
   const prompt = [
     "Bạn là chuyên viên nghiên cứu nội dung mạng xã hội cho doanh nghiệp Việt Nam. Hãy dùng khả năng tìm kiếm web (nếu có) và kiến thức cập nhật, không bịa số liệu.",
@@ -132,16 +133,16 @@ async function doResearch(r) {
 
 /* ---------------- Video Lab ---------------- */
 export function listVideos() { return db().lab.videos.slice().reverse(); }
-const findVideo = (vid) => { const v = db().lab.videos.find((x) => x.id === vid); if (!v) throw new Error("không thấy video"); return v; };
+const findVideo = (vid: string) => { const v = db().lab.videos.find((x: { id: string }) => x.id === vid); if (!v) throw new Error("không thấy video"); return v; };
 
-export function deleteVideo(vid) {
+export function deleteVideo(vid: string) {
   const d = db(); const v = findVideo(vid);
-  d.lab.videos = d.lab.videos.filter((x) => x !== v); saveDb();
+  d.lab.videos = d.lab.videos.filter((x: Record<string, any>) => x !== v); saveDb();
   if (/^lv_[\w-]+$/.test(v.id)) fs.rmSync(path.join(LAB_DIR, v.id), { recursive: true, force: true });
   return { ok: true };
 }
 
-export function addVideo({ dataUrl, name }) {
+export function addVideo({ dataUrl, name }: { dataUrl: string; name?: string }) {
   if (!dataUrl) throw new Error("hãy chọn tệp video từ máy để phân tích");
   const v = { id: id("lv"), source: String(name || "tệp tải lên").slice(0, 120), status: "running", step: "Đang chuẩn bị video…", at: nowIso(), credits: 0 };
   const dir = path.join(LAB_DIR, v.id);
@@ -150,11 +151,11 @@ export function addVideo({ dataUrl, name }) {
   if (!m) throw new Error("tệp phải là video");
   fs.writeFileSync(path.join(dir, "src.mp4"), Buffer.from(m[1], "base64"));
   db().lab.videos.push(v); saveDb();
-  analyze(v, dir).catch((e) => { v.status = "error"; v.error = e.message; v.step = ""; saveDb(); log("warn", `video lab lỗi: ${e.message}`); });
+  analyze(v, dir).catch((e) => { v.status = "error"; Object.assign(v, {error: e.message}); v.step = ""; saveDb(); log("warn", `video lab lỗi: ${e.message}`); });
   return v;
 }
 
-async function analyze(v, dir) {
+async function analyze(v: Record<string, any>, dir: string) {
   const src = path.join(dir, "src.mp4");
   const rea = reaBin();
   if (!rea) throw new Error("ChannelCue chưa tìm thấy bộ phân tích rea-video trên máy");
@@ -172,21 +173,21 @@ async function analyze(v, dir) {
 }
 
 /** AI đọc bản phân tích + hồ sơ doanh nghiệp → kịch bản làm lại cho chủ đề mới. */
-export async function remakeScript(vid, { topic }) {
+export async function remakeScript(vid: string, { topic }: { topic: string }) {
   const v = findVideo(vid);
   if (v.status !== "done") throw new Error("video chưa phân tích xong");
   topic = String(topic || "").trim().slice(0, 400);
   if (!topic) throw new Error("nhập chủ đề/sản phẩm cho video mới");
   const { text, credits } = await javis.ai([
-    { role: "system", content: "Bạn là đạo diễn video ngắn. Học CẤU TRÚC và NHỊP của video mẫu, không chép hình, nhân vật, câu chữ. Chỉ nói điều đúng với doanh nghiệp.\n\n" + (javis.context() || "") },
+    { role: "system", content: withVideoDirectorSystemPrompt("Bạn là đạo diễn video ngắn. Học CẤU TRÚC và NHỊP của video mẫu, không chép hình, nhân vật, câu chữ. Chỉ nói điều đúng với doanh nghiệp.\n\n" + (javis.context() || "")) },
     { role: "user", content: `Bản phân tích video mẫu:\n${v.summary.slice(0, 12000)}\n\nChủ đề video mới: ${topic}\n\nTrả về DUY NHẤT JSON: {"hook":"câu mở 3 giây","caption":"caption đăng kèm, có hashtag","shots":[{"duration":4,"text":"chữ/lời trên màn hình","prompt":"mô tả hình bằng tiếng Anh cho AI tạo video, dọc 9:16"}]}. Số cảnh 3-6, mỗi cảnh 3-8 giây, giữ nhịp như mẫu.` },
   ]);
   const m = text.match(/\{[\s\S]*\}/);
   let plan;
-  try { plan = JSON.parse(m[0]); } catch { throw new Error("AI trả kịch bản sai định dạng, bấm lại"); }
+  try { plan = JSON.parse(m?.[0] ?? ""); } catch { throw new Error("AI trả kịch bản sai định dạng, bấm lại"); }
   // KHÔNG ép thời lượng ở đây: bảng giá thật quyết định (kling-3.0-video có 3s, đa số 5/10/15s).
   // Render sẽ hỏi models.priceVideo và dùng đúng giá trị có thật.
-  plan.shots = (plan.shots || []).slice(0, 6).map((s) => ({ duration: Number(s.duration) || null, text: String(s.text || ""), prompt: String(s.prompt || "") })).filter((s) => s.prompt);
+  plan.shots = (plan.shots || []).slice(0, 6).map((s: Record<string, any>) => ({ duration: Number(s.duration) || null, text: String(s.text || ""), prompt: String(s.prompt || "") })).filter((s: Record<string, any>) => s.prompt);
   if (!plan.shots.length) throw new Error("kịch bản không có cảnh nào, bấm lại");
   v.remake = { topic, ...plan, credits, at: nowIso() };
   v.credits += credits;
@@ -195,7 +196,7 @@ export async function remakeScript(vid, { topic }) {
 }
 
 /** Dựng thật: mỗi cảnh một lượt video AI qua trình duyệt rồi nối bằng ffmpeg. */
-export function renderRemake(vid) {
+export function renderRemake(vid: string) {
   const v = findVideo(vid);
   if (!v.remake?.shots?.length) throw new Error("chưa có kịch bản");
   if (v.render?.status === "running") throw new Error("đang dựng rồi");
@@ -203,13 +204,13 @@ export function renderRemake(vid) {
   saveDb();
   (async () => {
     const dir = path.join(LAB_DIR, v.id);
-    const parts = [];
+    const parts: string[] = [];
     for (const [i, s] of v.remake.shots.entries()) {
       v.render.step = `Tạo cảnh ${i + 1}/${v.remake.shots.length} bằng AI trình duyệt…`; saveDb();
       const dur = Math.max(5, Math.min(10, Math.round(Number(s.duration) || 5)));
       const r = await makeWebMedia(
         "video",
-        `Hãy tạo một video ngắn khoảng ${dur} giây, tỉ lệ khung hình 9:16. Chỉ tạo video, không cần giải thích.\n\n${s.prompt}`,
+        buildVideoGenerationPrompt(s.prompt, { duration: dur, aspectRatio: "9:16", mode: "single" }),
       );
       const saved = saveMediaBuffer(r.buf, r.type);
       v.render.model = r.provider;
@@ -228,9 +229,9 @@ export function renderRemake(vid) {
   return v;
 }
 
-const TYPES = { ".html": "text/html; charset=utf-8", ".md": "text/plain; charset=utf-8", ".json": "application/json", ".jpg": "image/jpeg", ".png": "image/png", ".mp4": "video/mp4", ".wav": "audio/wav", ".mp3": "audio/mpeg", ".css": "text/css", ".js": "text/javascript" };
+const TYPES: Record<string, string> = { ".html": "text/html; charset=utf-8", ".md": "text/plain; charset=utf-8", ".json": "application/json", ".jpg": "image/jpeg", ".png": "image/png", ".mp4": "video/mp4", ".wav": "audio/wav", ".mp3": "audio/mpeg", ".css": "text/css", ".js": "text/javascript" };
 /** Đường dẫn tệp kết quả an toàn cho /lab/<id>/<tệp>. */
-export function labFile(vid, rel) {
+export function labFile(vid: string, rel: string) {
   if (!/^lv_[\w-]+$/.test(vid)) return null;
   const base = path.join(LAB_DIR, vid, "out");
   const full = path.resolve(base, decodeURIComponent(rel || "report.html"));

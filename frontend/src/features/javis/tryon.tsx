@@ -4,6 +4,7 @@ import { Badge } from "@/shared/ui/badge";
 import { Button, buttonVariants } from "@/shared/ui/button";
 import { Card } from "@/shared/ui/card";
 import { Dialog } from "@/shared/ui/dialog";
+import { Icon } from "@/shared/ui/icons";
 import { Checkbox, Input, Textarea } from "@/shared/ui/input";
 import { toast } from "@/shared/ui/toast";
 import { api } from "@/dashboard/api";
@@ -276,17 +277,20 @@ export function TryOnTab() {
     return libraryItems.filter((it) => it.kind === libraryFilter);
   }, [libraryItems, libraryFilter]);
 
+
+  const missing = [
+    !modelUrl && "ảnh người mẫu",
+    !outfitUrl && "ảnh trang phục",
+    !status?.ready && "tài khoản AI",
+  ].filter(Boolean) as string[];
+  const canRun = !submitting && !hasActive && missing.length === 0;
+
   return (
-    <div className="grid items-start gap-4 lg:grid-cols-[340px_minmax(0,1fr)_290px]">
-      {/* Cột trái: Thiết lập đầu vào */}
-      <div className="grid gap-3.5">
-        <Card className="grid gap-3">
-          <div>
-            <div className="text-[13px] font-semibold">
-              Ảnh người mẫu &amp; trang phục <span className="text-destructive">*</span>
-            </div>
-            <p className="mt-0.5 text-xs text-muted-foreground">Giữ nguyên khuôn mặt &amp; dáng</p>
-          </div>
+    <div className="grid items-start gap-4 lg:grid-cols-[340px_minmax(0,1fr)] xl:grid-cols-[340px_minmax(0,1fr)_300px]">
+      {/* Cột trái: thiết lập đầu vào */}
+      <div className="grid min-w-0 gap-3.5">
+        <Card className="grid grid-cols-[minmax(0,1fr)] gap-3.5">
+          <StepHeader n={1} title="Ảnh đầu vào" hint="Giữ nguyên khuôn mặt & dáng người mẫu" />
 
           <div className="relative grid grid-cols-2 gap-2.5">
             <ImageSlot
@@ -311,31 +315,38 @@ export function TryOnTab() {
               type="button"
               onClick={swapImages}
               title="Đổi vị trí người mẫu và trang phục"
-              className="absolute left-1/2 top-[44%] z-10 grid size-7 -translate-x-1/2 -translate-y-1/2 cursor-pointer place-items-center rounded-full border bg-card text-xs font-semibold text-muted-foreground shadow-sm transition-colors hover:border-primary hover:text-foreground"
+              aria-label="Đổi vị trí người mẫu và trang phục"
+              className="absolute left-1/2 top-[42%] z-10 grid size-8 -translate-x-1/2 -translate-y-1/2 cursor-pointer place-items-center rounded-full border bg-card text-muted-foreground shadow-sm transition-colors hover:border-primary hover:bg-primary-soft hover:text-accent"
             >
-              ⇄
+              <Icon name="swap" size={14} />
             </button>
           </div>
 
-          <div className="grid gap-1">
-            <div className="flex items-center justify-between text-xs">
+          <label className="grid gap-1">
+            <span className="flex items-center justify-between text-xs">
               <span className="font-medium">Ghi chú thêm</span>
               <span className="text-muted-foreground">Tuỳ chọn</span>
-            </div>
+            </span>
             <Input
               value={note}
               onChange={(e) => setNote(e.target.value)}
-              placeholder="VD: Giữ nguyên giày trắng, vừa vặn dáng người..."
+              placeholder="VD: Giữ nguyên giày trắng"
             />
-          </div>
+          </label>
 
-          <div className="grid gap-1.5">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-medium">Prompt tuỳ chỉnh</span>
+          <div className="grid gap-2 rounded-lg border bg-muted/30 p-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <div className="text-xs font-medium">Prompt tuỳ chỉnh</div>
+                <div className="truncate text-[11px] text-muted-foreground">
+                  {showCustomPrompt ? "Đang dùng prompt riêng" : "Đang dùng prompt mặc định"}
+                </div>
+              </div>
               <Button
                 type="button"
                 size="sm"
                 variant={showCustomPrompt ? "default" : "outline"}
+                aria-pressed={showCustomPrompt}
                 onClick={() => {
                   const next = !showCustomPrompt;
                   setShowCustomPrompt(next);
@@ -355,12 +366,7 @@ export function TryOnTab() {
                   className="text-xs"
                 />
                 <div className="flex justify-end">
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="ghost"
-                    onClick={() => setCustomPrompt(defaultPrompt)}
-                  >
+                  <Button type="button" size="sm" variant="ghost" onClick={() => setCustomPrompt(defaultPrompt)}>
                     Đặt lại mặc định
                   </Button>
                 </div>
@@ -370,38 +376,35 @@ export function TryOnTab() {
         </Card>
 
         {/* Nguồn tài khoản AI */}
-        <Card className="grid gap-2.5">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[13px] font-semibold">
-              Nguồn tài khoản AI <span className="text-destructive">*</span>
-            </span>
-            <Badge variant={status?.ready ? "ok" : "warn"}>{providerTitle}</Badge>
-          </div>
+        <Card className="grid grid-cols-[minmax(0,1fr)] gap-3">
+          <StepHeader
+            n={2}
+            title="Nguồn tài khoản AI"
+            aside={<Badge variant={status?.ready ? "ok" : "warn"}>{providerTitle}</Badge>}
+          />
 
-          <div className="rounded-xl border border-foreground/15 bg-muted/40 p-2.5">
-            <div className="flex items-center justify-between gap-2">
-              <div className="min-w-0">
-                <div className="truncate text-[13px] font-semibold">
-                  {status?.provider ? `Tài khoản ${providerTitle}` : "Chưa chọn công cụ AI web"}
-                </div>
-                <div className="mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground">
-                  <span
-                    className={cn(
-                      "inline-block size-2 rounded-full",
-                      status?.ready ? "bg-emerald-500" : "bg-amber-500",
-                    )}
-                  />
-                  <span className="truncate">
-                    {status?.ready
-                      ? `${status.accountCount} TK sẵn sàng`
-                      : status?.problem || "Vào Cài đặt để chọn Muse / Gemini / ChatGPT"}
-                  </span>
-                </div>
+          <div className="flex items-center gap-2.5 rounded-lg border bg-muted/30 p-2.5">
+            <span
+              className={cn(
+                "grid size-9 shrink-0 place-items-center rounded-lg",
+                status?.ready ? "bg-primary-soft text-primary" : "bg-warning-soft text-warning",
+              )}
+            >
+              <Icon name={status?.ready ? "check" : "ai"} size={16} />
+            </span>
+            <div className="min-w-0 flex-1">
+              <div className="truncate text-[13px] font-semibold">
+                {status?.provider ? `Tài khoản ${providerTitle}` : "Chưa chọn công cụ AI web"}
               </div>
-              <Button type="button" size="sm" variant="outline" onClick={() => navigateTo("settings")}>
-                Đổi tool
-              </Button>
+              <div className="truncate text-xs text-muted-foreground">
+                {status?.ready
+                  ? `${status.accountCount} tài khoản sẵn sàng`
+                  : status?.problem || "Chọn Muse / Gemini / ChatGPT trong Cài đặt"}
+              </div>
             </div>
+            <Button type="button" size="sm" variant="outline" className="shrink-0" onClick={() => navigateTo("settings")}>
+              Đổi tool
+            </Button>
           </div>
 
           {!status?.ready && (
@@ -417,30 +420,41 @@ export function TryOnTab() {
         </Card>
 
         {/* Tỷ lệ khung hình */}
-        <Card className="grid gap-2.5">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[13px] font-semibold">Tỷ lệ khung hình</span>
-            <span className="text-xs text-muted-foreground">{activeAspectInfo.label} · {activeAspectInfo.hint}</span>
-          </div>
+        <Card className="grid grid-cols-[minmax(0,1fr)] gap-3">
+          <StepHeader
+            n={3}
+            title="Tỷ lệ khung hình"
+            aside={<span className="text-xs text-muted-foreground">{activeAspectInfo.hint}</span>}
+          />
 
           <div className="grid grid-cols-4 gap-1.5">
             {ASPECTS.map((a) => {
               const active = aspectRatio === a.id;
+              const w = a.ratio >= 1 ? 20 : Math.round(20 * a.ratio);
+              const h = a.ratio >= 1 ? Math.round(20 / a.ratio) : 20;
               return (
                 <button
                   key={a.id}
                   type="button"
+                  aria-pressed={active}
+                  title={a.hint}
                   onClick={() => {
                     setAspectRatio(a.id);
                     if (autoAspect && modelRatio && modelRatio !== a.id) setAutoAspect(false);
                   }}
                   className={cn(
-                    "cursor-pointer rounded-lg border px-2 py-1.5 text-xs font-medium transition-colors",
+                    "flex cursor-pointer flex-col items-center gap-1 rounded-lg border px-1 py-2 text-xs font-medium transition-colors",
                     active
-                      ? "border-primary bg-primary text-primary-foreground shadow-xs"
+                      ? "border-primary bg-primary-soft text-accent ring-1 ring-primary"
                       : "border-input bg-card text-foreground hover:bg-muted",
                   )}
                 >
+                  <span className="grid size-5 place-items-center">
+                    <span
+                      className={cn("rounded-[3px] border-[1.5px]", active ? "border-primary" : "border-muted-foreground/60")}
+                      style={{ width: w, height: h }}
+                    />
+                  </span>
                   {a.label}
                 </button>
               );
@@ -459,62 +473,80 @@ export function TryOnTab() {
           </Checkbox>
         </Card>
 
-        <Button
-          type="button"
-          variant="default"
-          className="h-10 w-full text-sm font-semibold"
-          disabled={submitting || hasActive || !modelUrl || !outfitUrl || !status?.ready}
-          onClick={() => runTryOn()}
-        >
-          {hasActive ? "Đang xử lý trên AI web…" : submitting ? "Đang gửi yêu cầu…" : "✦ Thay đổi trang phục"}
-        </Button>
+        <div className="grid gap-1.5">
+          <Button
+            type="button"
+            variant="default"
+            className="h-11 w-full text-sm shadow-md"
+            disabled={!canRun}
+            onClick={() => runTryOn()}
+          >
+            <Icon name="ai" size={16} />
+            {hasActive ? "Đang xử lý trên AI web…" : submitting ? "Đang gửi yêu cầu…" : "Thay đổi trang phục"}
+          </Button>
+          {!hasActive && !submitting && missing.length > 0 && (
+            <p className="text-center text-[11px] text-muted-foreground">Còn thiếu: {missing.join(", ")}</p>
+          )}
+        </div>
       </div>
 
-      {/* Cột giữa: Kết quả & tiến trình */}
-      <Card className="grid min-h-[540px] content-start gap-3">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-2.5">
+      {/* Cột giữa: kết quả & tiến trình */}
+      <Card className="grid min-h-[540px] content-start gap-3.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-3">
           <div className="flex flex-wrap items-center gap-2">
             <h3 className="m-0 text-sm font-semibold">Kết quả &amp; tiến trình</h3>
-            <Badge variant="default">Khung {activeJob?.aspectRatio || aspectRatio}</Badge>
-            {activeJob?.provider && (
-              <Badge variant="ok">{PROVIDER_NAME[activeJob.provider] ?? activeJob.provider}</Badge>
-            )}
+            <Badge>Khung {activeJob?.aspectRatio || aspectRatio}</Badge>
+            {activeJob?.provider && <Badge variant="ok">{PROVIDER_NAME[activeJob.provider] ?? activeJob.provider}</Badge>}
           </div>
-          {activeJob?.status === "done" && activeJob.url && (
-            <div className="flex items-center gap-1.5">
-              <Button type="button" size="sm" variant="outline" onClick={() => setLightboxUrl(activeJob.url!)}>
-                Xem lớn
-              </Button>
-              <a className={buttonVariants({ size: "sm", variant: "outline" })} href={activeJob.url} download>
-                Tải về
-              </a>
-            </div>
-          )}
         </div>
 
         {!activeJob && (
-          <div className="grid min-h-[420px] place-items-center text-center">
-            <div className="max-w-sm space-y-2 text-muted-foreground">
-              <div className="text-3xl">👗</div>
-              <div className="text-sm font-medium text-foreground">Chưa có kết quả thay trang phục</div>
-              <p className="text-xs leading-relaxed">
-                Chọn <strong>Ảnh người mẫu (#1)</strong> và <strong>Ảnh trang phục (#2)</strong> ở cột bên trái,
-                sau đó bấm <strong>Thay đổi trang phục</strong>. Công cụ AI web (Muse, Gemini, ChatGPT) có thể đổi bất cứ lúc nào trong <strong>Cài đặt</strong>.
-              </p>
+          <div className="grid min-h-[420px] place-items-center px-2 text-center">
+            <div className="grid max-w-md justify-items-center gap-4">
+              <span className="grid size-16 place-items-center rounded-2xl bg-primary-soft text-primary">
+                <Icon name="try-on" size={30} />
+              </span>
+              <div>
+                <div className="text-[15px] font-semibold">Chưa có kết quả thay trang phục</div>
+                <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                  Ghép trang phục lên người mẫu bằng AI web. Công cụ (Muse, Gemini, ChatGPT) đổi được bất cứ lúc nào trong Cài đặt.
+                </p>
+              </div>
+              <ol className="m-0 grid w-full list-none gap-2 p-0 text-left text-xs sm:grid-cols-3">
+                {[
+                  ["Chọn ảnh", "Người mẫu (#1) và trang phục (#2)"],
+                  ["Chọn AI & khung", "Tài khoản AI và tỷ lệ ảnh"],
+                  ["Bấm Thay đổi", "Chờ khoảng 30–90 giây"],
+                ].map(([t, d], i) => (
+                  <li key={t} className="rounded-lg border bg-muted/30 p-2.5">
+                    <span className="mb-1.5 grid size-5 place-items-center rounded-full bg-primary-soft text-[11px] font-bold text-accent">
+                      {i + 1}
+                    </span>
+                    <div className="font-medium">{t}</div>
+                    <div className="mt-0.5 text-[11px] text-muted-foreground">{d}</div>
+                  </li>
+                ))}
+              </ol>
             </div>
           </div>
         )}
 
         {activeJob && (activeJob.status === "queued" || activeJob.status === "running") && (
-          <div className="grid min-h-[420px] content-center justify-items-center gap-4 py-8 text-center">
+          <div className="grid min-h-[420px] content-center justify-items-center gap-5 py-8 text-center" role="status" aria-live="polite">
             <div className="flex items-center gap-3">
-              <img src={activeJob.modelUrl} alt="Người mẫu" className="h-32 w-24 rounded-xl border object-cover shadow-xs" />
-              <span className="text-lg font-semibold text-muted-foreground">+</span>
-              <img src={activeJob.outfitUrl} alt="Trang phục" className="h-32 w-24 rounded-xl border object-cover shadow-xs" />
+              <img src={activeJob.modelUrl} alt="Người mẫu" className="h-36 w-28 rounded-xl border object-cover shadow-sm" />
+              <span className="grid size-8 place-items-center rounded-full bg-primary-soft text-accent">
+                <Icon name="plus" size={16} />
+              </span>
+              <img src={activeJob.outfitUrl} alt="Trang phục" className="h-36 w-28 rounded-xl border object-cover shadow-sm" />
             </div>
-            <div className="flex items-center gap-2 text-sm font-medium">
-              <span className="inline-block size-3 animate-ping rounded-full bg-primary" />
-              <span>Đang ghép trang phục bằng {PROVIDER_NAME[activeJob.provider || ""] ?? "AI web"}…</span>
+            <div className="grid w-full max-w-xs gap-2">
+              <div className="h-1.5 overflow-hidden rounded-full bg-muted">
+                <div className="h-full w-1/2 animate-pulse rounded-full bg-primary motion-reduce:animate-none" />
+              </div>
+              <div className="text-sm font-medium">
+                Đang ghép trang phục bằng {PROVIDER_NAME[activeJob.provider || ""] ?? "AI web"}…
+              </div>
             </div>
             <p className="max-w-md text-xs text-muted-foreground">
               Trình duyệt tự động đang gửi 2 ảnh tham chiếu lên {PROVIDER_NAME[activeJob.provider || ""] ?? "AI web"} và chờ ảnh kết quả. Thường mất khoảng 30–90 giây.
@@ -541,33 +573,36 @@ export function TryOnTab() {
                   customPrompt: activeJob.customPrompt,
                 })}
               >
-                Thử lại
+                <Icon name="refresh" size={14} /> Thử lại
               </Button>
               <Button type="button" size="sm" variant="outline" onClick={() => navigateTo("settings")}>
                 Đổi công cụ AI trong Cài đặt
               </Button>
               <Button type="button" size="sm" variant="ghost" onClick={() => deleteJob(activeJob.id)}>
-                Xoá lượt lỗi
+                <Icon name="trash" size={14} /> Xoá lượt lỗi
               </Button>
             </div>
           </div>
         )}
 
         {activeJob && activeJob.status === "done" && activeJob.url && (
-          <div className="grid justify-items-center gap-3">
-            <div className="relative flex w-full justify-center rounded-xl bg-muted/30 p-3">
+          <div className="grid justify-items-center gap-3.5">
+            <div className="flex w-full justify-center rounded-xl bg-muted/40 p-3">
               <img
                 src={activeJob.url}
                 alt="Kết quả thay trang phục"
                 onClick={() => setLightboxUrl(activeJob.url!)}
-                className="max-h-[540px] w-auto cursor-zoom-in rounded-xl object-contain shadow-md"
+                className="max-h-[560px] w-auto max-w-full cursor-zoom-in rounded-lg object-contain shadow-md"
               />
             </div>
 
             <div className="flex flex-wrap items-center justify-center gap-2">
               <Button type="button" size="sm" variant="outline" onClick={() => setLightboxUrl(activeJob.url!)}>
-                Xem lớn
+                <Icon name="expand" size={14} /> Xem lớn
               </Button>
+              <a className={buttonVariants({ size: "sm", variant: "outline" })} href={activeJob.url} download>
+                <Icon name="download" size={14} /> Tải về
+              </a>
               <Button
                 type="button"
                 size="sm"
@@ -581,7 +616,7 @@ export function TryOnTab() {
                   customPrompt: activeJob.customPrompt,
                 })}
               >
-                Tạo lại
+                <Icon name="refresh" size={14} /> Tạo lại
               </Button>
               <Button
                 type="button"
@@ -592,7 +627,10 @@ export function TryOnTab() {
                   toast("Đã đặt ảnh kết quả làm Người mẫu (#1)");
                 }}
               >
-                Dùng làm người mẫu
+                <Icon name="users" size={14} /> Dùng làm người mẫu
+              </Button>
+              <Button type="button" size="sm" variant="ghost" onClick={() => loadInputsFromJob(activeJob)}>
+                <Icon name="history" size={14} /> Nạp lại ảnh gốc
               </Button>
               <Button
                 type="button"
@@ -606,18 +644,15 @@ export function TryOnTab() {
                   }
                 }}
               >
-                Đăng bài với ảnh này
-              </Button>
-              <Button type="button" size="sm" variant="ghost" onClick={() => loadInputsFromJob(activeJob)}>
-                Nạp lại ảnh gốc
+                <Icon name="post" size={14} /> Đăng bài với ảnh này
               </Button>
             </div>
 
-            <div className="flex w-full items-center justify-between gap-2 rounded-lg bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
-              <div className="flex items-center gap-2">
-                <img src={activeJob.modelUrl} alt="" className="size-8 rounded object-cover" />
-                <span>+</span>
-                <img src={activeJob.outfitUrl} alt="" className="size-8 rounded object-cover" />
+            <div className="flex w-full items-center justify-between gap-2 rounded-lg border bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
+              <div className="flex min-w-0 items-center gap-2">
+                <img src={activeJob.modelUrl} alt="" className="size-8 shrink-0 rounded object-cover" />
+                <Icon name="plus" size={12} className="shrink-0" />
+                <img src={activeJob.outfitUrl} alt="" className="size-8 shrink-0 rounded object-cover" />
                 <span className="line-clamp-1">{activeJob.note || "Giữ nguyên khuôn mặt & dáng người mẫu"}</span>
               </div>
               <span className="shrink-0">{relativeTime(activeJob.doneAt || activeJob.createdAt)}</span>
@@ -626,10 +661,12 @@ export function TryOnTab() {
         )}
       </Card>
 
-      {/* Cột phải: Lịch sử */}
-      <Card className="grid max-h-[760px] content-start gap-2.5 overflow-hidden">
-        <div className="flex items-center justify-between border-b pb-2">
-          <h3 className="m-0 text-[13px] font-semibold">Lịch sử</h3>
+      {/* Cột phải: lịch sử */}
+      <Card className="grid max-h-[760px] content-start gap-2.5 overflow-hidden lg:col-span-2 xl:col-span-1">
+        <div className="flex items-center justify-between border-b pb-2.5">
+          <h3 className="m-0 flex items-center gap-1.5 text-[13px] font-semibold">
+            <Icon name="history" size={15} className="text-muted-foreground" /> Lịch sử
+          </h3>
           <span className="text-xs text-muted-foreground">{jobs.length} lượt</span>
         </div>
 
@@ -640,16 +677,25 @@ export function TryOnTab() {
             return (
               <div
                 key={j.id}
+                role="button"
+                tabIndex={0}
+                aria-pressed={isSelected}
                 onClick={() => setSelectedId(j.id)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    setSelectedId(j.id);
+                  }
+                }}
                 className={cn(
                   "group flex cursor-pointer items-start gap-2.5 rounded-xl border p-2 transition-colors",
-                  isSelected ? "border-primary bg-primary/5" : "border-border hover:bg-muted/50",
+                  isSelected ? "border-primary bg-primary-soft/50 ring-1 ring-primary" : "border-border hover:bg-muted/50",
                 )}
               >
                 <div className="relative size-14 shrink-0 overflow-hidden rounded-lg bg-muted">
                   {thumb && <img src={thumb} alt="" className="size-full object-cover" />}
                   {(j.status === "running" || j.status === "queued") && (
-                    <div className="absolute inset-0 grid place-items-center bg-background/60 text-[10px] font-semibold">
+                    <div className="absolute inset-0 grid place-items-center bg-background/70 text-[10px] font-semibold">
                       Đang tạo
                     </div>
                   )}
@@ -658,37 +704,38 @@ export function TryOnTab() {
                   <div className="line-clamp-1 text-xs font-semibold">
                     {j.note || j.customPrompt || "Thay đổi trang phục"}
                   </div>
-                  <div className="mt-0.5 line-clamp-1 text-[11px] text-muted-foreground">
-                    {j.prompt}
-                  </div>
                   <div className="mt-1.5 flex flex-wrap items-center gap-1">
-                    <Badge variant={j.status === "error" ? "error" : j.status === "done" ? "ok" : "default"}>
-                      {j.status === "done" ? "Thay đồ" : j.status === "error" ? "Lỗi" : "Đang chạy"}
+                    <Badge variant={j.status === "error" ? "error" : j.status === "done" ? "ok" : "info"}>
+                      {j.status === "done" ? "Hoàn tất" : j.status === "error" ? "Lỗi" : "Đang chạy"}
                     </Badge>
                     <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
                       {j.aspectRatio}
                     </span>
-                    <span className="text-[10px] text-muted-foreground">{relativeTime(j.createdAt)}</span>
                   </div>
+                  <div className="mt-1 text-[10px] text-muted-foreground">{relativeTime(j.createdAt)}</div>
                 </div>
                 {j.status !== "running" && (
                   <button
                     type="button"
                     title="Xoá"
+                    aria-label="Xoá mục lịch sử"
                     onClick={(e) => {
                       e.stopPropagation();
                       deleteJob(j.id);
                     }}
-                    className="cursor-pointer rounded p-1 text-xs text-muted-foreground opacity-0 transition-opacity hover:bg-muted hover:text-destructive group-hover:opacity-100"
+                    className="cursor-pointer rounded-md p-1.5 text-muted-foreground opacity-60 transition-opacity hover:bg-destructive-soft hover:text-destructive focus-visible:opacity-100 group-hover:opacity-100"
                   >
-                    ✕
+                    <Icon name="trash" size={14} />
                   </button>
                 )}
               </div>
             );
           })}
           {!jobs.length && (
-            <div className="py-10 text-center text-xs text-muted-foreground">
+            <div className="grid justify-items-center gap-2 py-8 text-center text-xs text-muted-foreground">
+              <span className="grid size-10 place-items-center rounded-xl bg-muted">
+                <Icon name="history" size={18} />
+              </span>
               Chưa có lịch sử thay trang phục nào.
             </div>
           )}
@@ -703,7 +750,7 @@ export function TryOnTab() {
               Chọn từ thư viện — {libraryFor === "model" ? "Người mẫu (#1)" : "Trang phục (#2)"}
             </h3>
             <Button type="button" size="sm" variant="ghost" onClick={() => setLibraryFor(null)}>
-              Đóng
+              <Icon name="close" size={14} /> Đóng
             </Button>
           </div>
           <div className="flex flex-wrap gap-1.5">
@@ -719,6 +766,7 @@ export function TryOnTab() {
                 type="button"
                 size="sm"
                 variant={libraryFilter === k ? "default" : "outline"}
+                aria-pressed={libraryFilter === k}
                 onClick={() => setLibraryFilter(k)}
               >
                 {label}
@@ -761,11 +809,11 @@ export function TryOnTab() {
             <div className="flex gap-2">
               {lightboxUrl && (
                 <a className={buttonVariants({ size: "sm", variant: "default" })} href={lightboxUrl} download>
-                  Tải về
+                  <Icon name="download" size={14} /> Tải về
                 </a>
               )}
               <Button type="button" size="sm" variant="ghost" onClick={() => setLightboxUrl("")}>
-                Đóng
+                <Icon name="close" size={14} /> Đóng
               </Button>
             </div>
           </div>
@@ -776,6 +824,19 @@ export function TryOnTab() {
           )}
         </div>
       </Dialog>
+    </div>
+  );
+}
+
+function StepHeader({ n, title, hint, aside }: { n: number; title: string; hint?: string; aside?: React.ReactNode }) {
+  return (
+    <div className="flex items-start gap-2.5">
+      <span className="grid size-6 shrink-0 place-items-center rounded-full bg-primary-soft text-xs font-bold text-accent">{n}</span>
+      <div className="min-w-0 flex-1">
+        <div className="text-[13px] font-semibold leading-6">{title}</div>
+        {hint && <p className="m-0 text-xs text-muted-foreground">{hint}</p>}
+      </div>
+      {aside && <div className="shrink-0 leading-6">{aside}</div>}
     </div>
   );
 }
@@ -798,32 +859,51 @@ function ImageSlot({
   onClear: () => void;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
+  const [over, setOver] = useState(false);
+  const pick = () => inputRef.current?.click();
   return (
-    <div className="grid gap-1.5 rounded-xl border bg-muted/20 p-2">
+    <div className="grid min-w-0 gap-1.5 rounded-xl border bg-muted/20 p-2">
       <div className="flex items-center justify-between gap-1">
         <span className="truncate text-xs font-medium">{label}</span>
-        <span className="rounded-full bg-foreground px-1.5 py-0.5 text-[10px] font-semibold text-background">
-          {badge}
-        </span>
+        <span className="rounded-full bg-foreground px-1.5 py-0.5 text-[10px] font-semibold text-background">{badge}</span>
       </div>
 
       <div
-        onClick={() => inputRef.current?.click()}
-        onDragOver={(e) => e.preventDefault()}
+        role="button"
+        tabIndex={0}
+        aria-label={url ? `Đổi ảnh ${label}` : `Tải ảnh ${label}`}
+        onClick={pick}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            pick();
+          }
+        }}
+        onDragOver={(e) => {
+          e.preventDefault();
+          setOver(true);
+        }}
+        onDragLeave={() => setOver(false)}
         onDrop={(e) => {
           e.preventDefault();
+          setOver(false);
           onUpload(e.dataTransfer.files?.[0]);
         }}
         className={cn(
-          "relative grid aspect-[3/4] cursor-pointer place-items-center overflow-hidden rounded-lg border border-dashed bg-card transition-colors hover:border-primary",
+          "relative grid aspect-[3/4] cursor-pointer place-items-center overflow-hidden rounded-lg border border-dashed bg-card transition-colors hover:border-primary hover:bg-primary-soft/40",
           url && "border-solid",
+          over && "border-primary bg-primary-soft/60",
         )}
       >
         {url ? (
           <img src={url} alt={label} className="size-full object-cover" />
         ) : (
-          <div className="px-2 text-center text-[11px] text-muted-foreground">
-            {uploading ? "Đang tải lên…" : "Bấm hoặc kéo thả ảnh"}
+          <div className="grid justify-items-center gap-1.5 px-2 text-center text-[11px] text-muted-foreground">
+            <span className="grid size-9 place-items-center rounded-full bg-muted text-foreground/70">
+              <Icon name={uploading ? "refresh" : "upload"} size={16} className={uploading ? "animate-spin motion-reduce:animate-none" : undefined} />
+            </span>
+            <span className="font-medium text-foreground">{uploading ? "Đang tải lên…" : "Tải ảnh lên"}</span>
+            {!uploading && <span>hoặc kéo thả vào đây</span>}
           </div>
         )}
         <input
@@ -831,6 +911,7 @@ function ImageSlot({
           type="file"
           accept="image/png,image/jpeg,image/webp"
           className="hidden"
+          onClick={(e) => e.stopPropagation()}
           onChange={(e) => {
             onUpload(e.target.files?.[0]);
             e.target.value = "";
@@ -839,19 +920,20 @@ function ImageSlot({
       </div>
 
       <div className="flex items-center gap-1">
-        <Button type="button" size="sm" variant="outline" className="h-7 flex-1 px-2 text-[11px]" onClick={onOpenLibrary}>
-          Thư viện
+        <Button type="button" size="sm" variant="outline" className="h-8 flex-1 px-2 text-xs" onClick={onOpenLibrary}>
+          <Icon name="image" size={13} /> Thư viện
         </Button>
         <Button
           type="button"
           size="sm"
           variant="ghost"
-          className="h-7 px-2 text-[11px] text-destructive hover:text-destructive"
+          className="h-8 px-2 text-destructive hover:bg-destructive-soft hover:text-destructive"
           disabled={!url}
           onClick={onClear}
           title="Xoá ảnh"
+          aria-label={`Xoá ảnh ${label}`}
         >
-          🗑
+          <Icon name="trash" size={14} />
         </Button>
       </div>
     </div>

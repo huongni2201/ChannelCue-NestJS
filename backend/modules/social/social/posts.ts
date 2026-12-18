@@ -22,17 +22,17 @@ function db() {
   return d;
 }
 
-function clean(input, prev = {}) {
+function clean(input: Record<string, any>, prev: Record<string, any> = {}) {
   const kind = input.kind ?? prev.kind ?? "post";
   if (!KINDS.has(kind)) throw new Error("kind không hợp lệ");
   const content = String(input.content ?? prev.content ?? "").trim();
   const media = Array.isArray(input.media) ? input.media : prev.media || [];
   if (!content && !media.length && !input.link && !prev.link) throw new Error("bài viết đang trống");
-  const size = media.reduce((n, m) => n + String(m.dataUrl || "").length * 0.75, 0);
+  const size = media.reduce((n: number, m: { dataUrl: string }) => n + String(m.dataUrl || "").length * 0.75, 0);
   if (size > MAX_MEDIA_BYTES) throw new Error("ảnh đính kèm quá lớn (tối đa ~40MB tổng)");
 
   const TYPES = new Set(["profile", "page", "group", "instagram"]);
-  const targets = (Array.isArray(input.targets) ? input.targets : prev.targets || []).map((t) => {
+  const targets = (Array.isArray(input.targets) ? input.targets : prev.targets || []).map((t: { type: string; groupId: string; accountId: string; targetId: string; targetName: string; groupName: string; picture: string }) => {
     const type = TYPES.has(t.type) ? t.type : t.groupId ? "group" : "profile";
     return {
       accountId: String(t.accountId || ""),
@@ -45,9 +45,9 @@ function clean(input, prev = {}) {
       groupName: type === "group" ? String(t.targetName || t.groupName || "") : "",
     };
   });
-  if (!targets.length || targets.some((t) => !t.accountId)) throw new Error("chưa chọn kênh để đăng");
+  if (!targets.length || targets.some((t: { accountId: string }) => !t.accountId)) throw new Error("chưa chọn kênh để đăng");
   const accounts = new Set(getDb().accounts.map((a) => a.id));
-  if (targets.some((t) => !accounts.has(t.accountId))) throw new Error("kênh không tồn tại");
+  if (targets.some((t: { accountId: string }) => !accounts.has(t.accountId))) throw new Error("kênh không tồn tại");
 
   const format = input.format ?? prev.format ?? (media.length ? "photo" : "status");
   if (!FORMATS.has(format)) throw new Error("loại bài không hợp lệ");
@@ -71,7 +71,7 @@ function clean(input, prev = {}) {
   if (!STATUSES.has(status)) throw new Error("status không hợp lệ");
   if (status === "scheduled" && !scheduledAt) throw new Error("chưa chọn giờ hẹn");
 
-  const aiRewrite = kind === "post" && !!(input.aiRewrite ?? prev.aiRewrite) && targets.some((t) => t.type === "group");
+  const aiRewrite = kind === "post" && !!(input.aiRewrite ?? prev.aiRewrite) && targets.some((t: { type: string }) => t.type === "group");
   if (aiRewrite) { const problem = aiProblem(); if (problem) throw new Error(`viết lại bằng AI: ${problem}`); }
 
   return {
@@ -81,7 +81,7 @@ function clean(input, prev = {}) {
     link: format === "link" ? link : "",
     background: kind === "comment" ? 0 : background,
     content,
-    media: media.map((m) => ({ name: String(m.name || "anh"), type: String(m.type || ""), dataUrl: String(m.dataUrl || "") })),
+    media: media.map((m: { name: string; type: string; dataUrl: string }) => ({ name: String(m.name || "anh"), type: String(m.type || ""), dataUrl: String(m.dataUrl || "") })),
     targets,
     postUrl: kind === "comment" ? postUrl : "",
     scheduledAt: scheduledAt ? new Date(scheduledAt).toISOString() : null,
@@ -90,19 +90,19 @@ function clean(input, prev = {}) {
   };
 }
 
-export function listPosts({ from, to } = {}) {
+export function listPosts({ from, to }: {from?: string | null; to?: string | null} = {}) {
   const lo = from ? Date.parse(from) : -Infinity;
   const hi = to ? Date.parse(to) : Infinity;
   return db()
-    .posts.filter((p) => {
+    .posts.filter((p: { scheduledAt: string }) => {
       if (!p.scheduledAt) return true;
       const t = Date.parse(p.scheduledAt);
       return t >= lo && t < hi;
     })
-    .sort((a, b) => String(a.scheduledAt || "").localeCompare(String(b.scheduledAt || "")));
+    .sort((a: { scheduledAt: string }, b: { scheduledAt: string }) => String(a.scheduledAt || "").localeCompare(String(b.scheduledAt || "")));
 }
 
-export function createPost(input) {
+export function createPost(input: Record<string, any>) {
   const post = { id: id("post"), ...clean(input), createdAt: nowIso(), updatedAt: nowIso() };
   db().posts.push(post);
   saveDb();
@@ -110,9 +110,9 @@ export function createPost(input) {
   return post;
 }
 
-export function updatePost(postId, patch) {
+export function updatePost(postId: string, patch: Record<string, any>) {
   const d = db();
-  const post = d.posts.find((p) => p.id === postId);
+  const post = d.posts.find((p: { id: string }) => p.id === postId);
   if (!post) throw new Error("không tìm thấy bài viết");
   if (post.status === "publishing") throw new Error("bài đang được đăng, đợi xong rồi sửa");
   const next = clean(patch, post);
@@ -124,10 +124,10 @@ export function updatePost(postId, patch) {
   return post;
 }
 
-export function deletePost(postId) {
+export function deletePost(postId: string) {
   const d = db();
   const before = d.posts.length;
-  d.posts = d.posts.filter((p) => p.id !== postId);
+  d.posts = d.posts.filter((p: { id: string }) => p.id !== postId);
   if (d.posts.length === before) throw new Error("không tìm thấy bài viết");
   saveDb();
   return { ok: true };

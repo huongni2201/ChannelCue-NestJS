@@ -29,7 +29,7 @@ const SELL_WORDS = [
   "nhận order", "đại lý", "phân phối", "tuyển đại lý", "giá sỉ", "combo giá",
 ];
 
-export function intentScore(text) {
+export function intentScore(text: string) {
   const t = String(text || "").toLowerCase();
   let buy = 0;
   let sell = 0;

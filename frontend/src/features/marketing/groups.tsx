@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import { Card } from "@/shared/ui/card";
+import { Icon } from "@/shared/ui/icons";
 import { Field, Input, Select, Textarea } from "@/shared/ui/input";
 import { Table, Td, Th } from "@/shared/ui/table";
 import { api } from "@/dashboard/api";
@@ -110,7 +111,7 @@ function JobCard({ job: j, onJoined }: { job: ScanJob; onJoined: () => void }) {
           <tbody>{j.items.map((p, i) => (
             <tr key={i}>
               <Td>{p.group}</Td>
-              <Td>{p.author}{p.phone && <div className="text-muted-foreground">☎ {p.phone}</div>}</Td>
+              <Td>{p.author}{p.phone && <div className="mt-0.5 inline-flex items-center gap-1 text-xs text-muted-foreground"><Icon name="phone" size={12} />{p.phone}</div>}</Td>
               <Td className="max-w-[420px] whitespace-pre-wrap break-words">{p.text}</Td>
               <Td>{p.hit.map((h) => <span key={h} className="mr-1 rounded-full bg-muted px-2 py-0.5 text-xs">{h}</span>)}</Td>
               <Td><a className="text-primary" href={p.url} target="_blank" rel="noopener noreferrer">mở bài</a></Td>

@@ -5,14 +5,14 @@ import { ensureMessengerTab } from "./messenger.ts";
 import { bumpPost, harvestGroups, scanComments, scanFeed } from "./scan.ts";
 import { sendToTab, tabsForPlatform } from "./tabs.ts";
 
-const TASK_PLATFORM_MATCH = (task) => platformFromUrl(task.request?.url || "");
+const TASK_PLATFORM_MATCH = (task: Record<string, any>) => platformFromUrl(task.request?.url || "");
 
 /**
  * Pull queued "run in browser" tasks and execute them inside the matching tab.
  * Returns how many tasks were completed.
  */
 // Việc dashboard giao: quét nhóm / bình luận / lấy nhóm / úp bài, chạy bằng phiên đang đăng nhập.
-async function runScanTask(task) {
+async function runScanTask(task: Record<string, any>) {
   let result;
   try {
     const { serverUrl } = await getSettings();
@@ -25,7 +25,7 @@ async function runScanTask(task) {
     result = { ok: result?.ok !== false, ...result };
     delete result.tabId;
   } catch (err) {
-    result = { ok: false, error: err.message };
+    result = { ok: false, error: (err instanceof Error ? err.message : String(err)) };
   }
   await api("POST", "/api/bridge/result", { taskId: task.id, result }).catch(() => {});
 }
@@ -81,7 +81,7 @@ export async function pollBridge({ max = 5 }: any = {}) {
     } catch (err) {
       await api("POST", "/api/bridge/result", {
         taskId: task.id,
-        result: { ok: false, error: `Không chạy được trong tab: ${err.message}` },
+        result: { ok: false, error: `Không chạy được trong tab: ${(err instanceof Error ? err.message : String(err))}` },
       });
       done += 1;
     }
@@ -96,7 +96,7 @@ export async function pollBridge({ max = 5 }: any = {}) {
  * Kết quả luôn được báo về server kể cả khi lỗi, để server không treo tin ở
  * trạng thái "đang gửi".
  */
-async function runDmTask(task) {
+async function runDmTask(task: Record<string, any>) {
   const dm = task.dm || {};
   let result;
   try {
@@ -112,7 +112,7 @@ async function runDmTask(task) {
         ? { ok: false, sent: false, error: reply.error || "không gửi được" }
         : reply?.result || { ok: false, sent: false, error: "content script không phản hồi" };
   } catch (err) {
-    result = { ok: false, sent: false, error: err.message };
+    result = { ok: false, sent: false, error: (err instanceof Error ? err.message : String(err)) };
   }
   try {
     await api("POST", "/api/bridge/result", { taskId: task.id, result });
@@ -131,7 +131,7 @@ async function preferredBridgePlatform() {
   for (const [key, p] of Object.entries(PLATFORMS)) {
     const has = tabs.some((t) => {
       try {
-        const host = new URL(t.url).hostname.replace(/^www\./, "");
+        const host = new URL(t.url || "").hostname.replace(/^www\./, "");
         return p.hosts.some((h) => host === h || host.endsWith(`.${h}`));
       } catch {
         return false;

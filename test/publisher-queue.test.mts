@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { query } from '../dist/backend/infrastructure/db.js';
 import { listTasks, drain, getTask, registerHandler } from '../dist/backend/modules/social/queue/task-queue.js';
-import { queuePost, queueState, tick } from '../dist/backend/modules/social/social/publisher.js';
+import { queuePost, queueState, tick, enqueueTask, maxConcurrentBrowsers } from '../dist/backend/modules/social/social/publisher.js';
 import { withTestDb } from './helpers/db.mts';
 
 const livePosts = () => listTasks({ kind: 'post.publish', live: true });
@@ -56,3 +56,76 @@ test('queueState đếm việc đang chờ và đang chạy', withTestDb(async (
   assert.equal(s.busy, true);
   assert.equal(s.waiting, 1);
 }));
+
+test('enqueueTask: chạy song song tối đa 4 tài khoản khác nhau, tuần tự trong cùng 1 tài khoản', withTestDb(async () => {
+  assert.equal(maxConcurrentBrowsers(), 4);
+
+  let active = 0;
+  let maxActive = 0;
+  const activePerAcc = new Map<string, number>();
+  let sameAccOverlap = false;
+  const done: Promise<void>[] = [];
+
+  const run = (accId: string, ms: number) =>
+    new Promise<void>((resolve) => {
+      enqueueTask(async () => {
+        active += 1;
+        maxActive = Math.max(maxActive, active);
+        const cur = (activePerAcc.get(accId) || 0) + 1;
+        activePerAcc.set(accId, cur);
+        if (cur > 1) sameAccOverlap = true;
+        await new Promise((r) => setTimeout(r, ms));
+        activePerAcc.set(accId, (activePerAcc.get(accId) || 1) - 1);
+        active -= 1;
+        resolve();
+      }, accId);
+    });
+
+  // 5 tài khoản khác nhau + 2 việc cùng tài khoản acc_1
+  done.push(run('acc_1', 45), run('acc_1', 45), run('acc_2', 45), run('acc_3', 45), run('acc_4', 45), run('acc_5', 45));
+  await Promise.all(done);
+
+  assert.equal(sameAccOverlap, false, 'cùng 1 tài khoản không được chạy song song');
+  assert.equal(maxActive, 4, 'không vượt quá giới hạn mặc định 4 tài khoản song song');
+}));
+
+test('drain với concurrency > 1: chạy song song các bài của tài khoản khác nhau', withTestDb(async () => {
+  let active = 0;
+  let maxActive = 0;
+  const activePerAcc = new Map<string, number>();
+  let sameAccOverlap = false;
+  registerHandler('post.publish', async (task) => {
+    active += 1;
+    maxActive = Math.max(maxActive, active);
+    const acc = task.accountId || 'none';
+    const cur = (activePerAcc.get(acc) || 0) + 1;
+    activePerAcc.set(acc, cur);
+    if (cur > 1) sameAccOverlap = true;
+    await new Promise((r) => setTimeout(r, 35));
+    activePerAcc.set(acc, (activePerAcc.get(acc) || 1) - 1);
+    active -= 1;
+    return { ok: true };
+  });
+  await queuePost('pa1', { accountId: 'acc_a' });
+  await queuePost('pa2', { accountId: 'acc_a' });
+  await queuePost('pb1', { accountId: 'acc_b' });
+  await queuePost('pc1', { accountId: 'acc_c' });
+  const out = await drain({ max: 4, concurrency: 4 });
+  assert.equal(out.ran, 4);
+  assert.equal(sameAccOverlap, false, 'hai bài của acc_a không được chạy cùng lúc');
+  assert.equal(maxActive, 3, 'ba tài khoản khác nhau (acc_a, acc_b, acc_c) chạy song song');
+}));
+
+test('enqueueTask: bài A+B và bài B không dùng phiên B đồng thời', async () => {
+  const order: string[] = [];
+  const run = (keys: string[], label: string) => new Promise<void>(resolve => {
+    enqueueTask(async () => {
+      order.push(label + '+');
+      await new Promise(done => setImmediate(done));
+      order.push(label + '-');
+      resolve();
+    }, keys);
+  });
+  await Promise.all([run(['A', 'B'], 'ab'), run(['B'], 'b')]);
+  assert.deepEqual(order, ['ab+', 'ab-', 'b+', 'b-']);
+});

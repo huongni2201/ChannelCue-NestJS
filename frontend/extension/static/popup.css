@@ -5,9 +5,9 @@
   --border: #2b3831;
   --text: #e8f0ec;
   --muted: #99aba3;
-  --accent: #238636;
-  --accent-fg: #4cc36b;
-  --ok: #4cc36b;
+  --accent: #157f3d;
+  --accent-fg: #4ade80;
+  --ok: #4ade80;
   --err: #ef4444;
   --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
 }
@@ -54,7 +54,7 @@ button {
 }
 button:hover { background: #26352d; }
 button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-button.primary:hover { background: #1c6d2c; }
+button.primary:hover { background: #116530; }
 button.ghost { background: transparent; color: var(--muted); }
 button.ghost:hover { color: var(--text); }
 button.sm { font-size: 11.5px; padding: 4px 8px; }

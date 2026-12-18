@@ -52,7 +52,7 @@ export const COMMENT_OPS = [
 ];
 
 /** Chọn operation đã học khớp mẫu ưu tiên (mới học nhất trước). */
-export function pickOp(list, patterns) {
+export function pickOp(list: {docId: string; friendlyName: string; at: number; variables: unknown}[], patterns: RegExp[]) {
   for (const re of patterns) {
     const hits = list.filter((o) => o && o.docId && re.test(o.friendlyName));
     if (hits.length) return hits.sort((a, b) => (b.at || 0) - (a.at || 0))[0];
@@ -65,19 +65,19 @@ export function pickOp(list, patterns) {
  * Chỉ đụng khoá đúng tên, không đoán bừa.
  */
 export function patchVars(template: any, { groupId, count, cursor }: any = {}) {
-  let changed = [];
+  let changed: string[] = [];
   let clone;
   try {
     clone = JSON.parse(JSON.stringify(template || {}));
   } catch {
     return { vars: template, changed };
   }
-  const walkVars = (node) => {
+  const walkVars = (node: Record<string, unknown>) => {
     if (!node || typeof node !== "object") return;
     for (const k of Object.keys(node)) {
       const v = node[k];
       if (v && typeof v === "object") {
-        walkVars(v);
+        walkVars(v as Record<string, unknown>);
         continue;
       }
       if (typeof v === "number" && count && /^(count|first|pageSize|limit)$/i.test(k)) {

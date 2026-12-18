@@ -8,22 +8,33 @@ import type { Channel } from "./channel.mjs";
 export class Telegram implements Channel {
   readonly id = "telegram";
 
-  constructor({ replyEngine, inbox, getConfig, reportError }) {
-    Object.assign(this, { replyEngine, inbox, getConfig, reportError });
+  readonly replyEngine: import("../domain/reply-engine.mjs").ReplyEngine;
+  readonly inbox: import("../domain/inbox.mjs").Inbox;
+  readonly getConfig: () => Record<string, any>;
+  readonly reportError: (channel: string, error: string) => void;
+  offset: number;
+  running: boolean;
+  status: string;
+
+  constructor({ replyEngine, inbox, getConfig, reportError }: Pick<Telegram, "replyEngine" | "inbox" | "getConfig" | "reportError">) {
+    this.replyEngine = replyEngine;
+    this.inbox = inbox;
+    this.getConfig = getConfig;
+    this.reportError = reportError;
     this.offset = 0;
     this.running = false;
     this.status = "chưa nối";
   }
 
-  async send(contactId, text) {
+  async send(contactId: string, text: string) {
     const token = this.getConfig().telegram?.token;
     if (!token) throw new Error("Telegram chưa kết nối.");
     await this._sendAll(token, contactId, text);
   }
 
-  async _sendAll(token, contactId, fullText, reply) {
+  async _sendAll(token: string, contactId: string, fullText: string, reply?: unknown) {
     const { text, images } = extractImages(fullText);
-    const callTelegram = async (command, body) => {
+    const callTelegram = async (command: string, body: Record<string, any>) => {
       const r = await http.post(`https://api.telegram.org/bot${token}/${command}`, { chat_id: contactId, reply_to_message_id: reply, ...body });
       const j = jsonBody(r);
       if (!j.ok) throw new Error("Telegram: " + (j.description || r.status));
@@ -57,7 +68,7 @@ export class Telegram implements Channel {
             await this.inbox.recordMessage("telegram", m.chat.id, { role: "khach", text: `${name}: ${m.photo ? "[ảnh] " : ""}${messageText}`, name: m.chat.title, kind: "nhom" });
             continue;
           }
-          const images = [];
+          const images: string[] = [];
           if (m.photo?.length) {
             const photoSize = [...m.photo].reverse().find((p) => Math.max(p.width, p.height) <= 1280) || m.photo[0];
             const f = await http.get(`https://api.telegram.org/bot${token}/getFile`, { params: { file_id: photoSize.file_id } }).then(jsonBody, () => ({}));

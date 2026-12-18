@@ -2,6 +2,7 @@ import { All, Controller, Get, Post, UseFilters } from '@nestjs/common';
 import fs from 'node:fs';
 import path from 'node:path';
 import { randomBytes } from 'node:crypto';
+import { buildVideoGenerationPrompt, withVideoDirectorSystemPrompt } from '../../infrastructure/video-prompt.js';
 import { getWebChatStatus, getWebMediaStatus, getWebVideoStatus, makeWebChatMedia, researchMarket } from './trend-research.mjs';
 import { Dung, ErrorsFilter, type DungContext } from './gateway.mjs';
 import {
@@ -346,11 +347,13 @@ export class VideoController {
         const sb = productStoryboardSpec(duration);
         const { gridSize, sheetCount, scenesPerSheet, expectedScenes, gridCode } = sb;
         const perScene = Number((duration / expectedScenes).toFixed(2));
-        const systemPrompt = `Bạn là đạo diễn storyboard video sản phẩm theo lưới ảnh ${gridCode}. `
+        const systemPrompt = withVideoDirectorSystemPrompt(
+          `Bạn là đạo diễn storyboard video sản phẩm theo lưới ảnh ${gridCode}. `
           + `Hãy tạo ĐÚNG ${expectedScenes} cảnh liên tiếp (${sheetCount === 2 ? `2 bảng storyboard ${gridCode}: Bảng 1 gồm cảnh 1-${scenesPerSheet}, Bảng 2 gồm cảnh ${scenesPerSheet + 1}-${expectedScenes}` : `1 bảng storyboard ${gridCode} gồm cảnh 1-${scenesPerSheet}`}) cho video thời lượng ${duration} giây. `
           + `Mọi cảnh phải bám sát ngoại hình sản phẩm trong ảnh mẫu, đa dạng góc quay (cận chất liệu, góc nghiêng, bối cảnh sử dụng, bàn tay tương tác, chi tiết nổi bật, gói hàng/CTA). `
           + `Trả về DUY NHẤT JSON {"scenes":[{"duration":${perScene},"narration":"lời thoại ngắn vừa nhịp (có thể rỗng ở các cảnh chuyển nhanh nếu video 10-15s)","visualPrompt":"mô tả cực kỳ cụ thể bằng tiếng Anh hoặc Việt cho 1 ô trong lưới storyboard ${gridCode}, giữ đúng sản phẩm mẫu","motionPrompt":"prompt VIDEO cho cảnh này bằng tiếng Anh: chuyển động máy quay + hành động của sản phẩm/bàn tay trong ${perScene} giây, 1-2 câu, nối mạch với cảnh trước/sau"}]}. `
-          + `Phải trả ĐÚNG ${expectedScenes} phần tử trong mảng scenes.`;
+          + `Phải trả ĐÚNG ${expectedScenes} phần tử trong mảng scenes.`
+        );
         const userPrompt = [
           `Sản phẩm: ${topic.slice(0, 200)}`,
           `Định dạng: ${t.format || '9:16'} · Thời lượng mục tiêu: ${duration} giây · Số bảng ${gridCode}: ${sheetCount} · Tổng số cảnh bắt buộc: ${expectedScenes} (~${perScene}s/cảnh)`,
@@ -386,10 +389,12 @@ export class VideoController {
         const duration = Math.min(600, Math.max(30, Number(t.targetDuration) || 90));
         const sceneDuration = Math.max(5, Math.min(10, Math.round(Number(t.sceneDuration) || 6)));
         const targetCount = Math.max(3, Math.min(60, Number(t.sceneCount) || Math.round(duration / sceneDuration)));
-        const systemPrompt = 'Bạn là đạo diễn sản xuất video dài bằng AI theo quy trình từng phân cảnh (scene). '
+        const systemPrompt = withVideoDirectorSystemPrompt(
+          'Bạn là đạo diễn sản xuất video dài bằng AI theo quy trình từng phân cảnh (scene). '
           + 'Mỗi scene sẽ được tạo 1 ảnh keyframe từ ảnh tham chiếu + mô tả phân cảnh, sau đó biến ảnh đó thành 1 video ngắn 5 đến 10 giây rồi ghép lại. '
           + `Hãy chia kịch bản thành khoảng ${targetCount} scene mạch lạc (mỗi scene dài từ 5 đến 10 giây, tổng xấp xỉ ${duration} giây). `
-          + 'Trả về DUY NHẤT JSON {"scenes":[{"duration":6,"narration":"lời thoại vừa đọc trong 5-10 giây","visualPrompt":"mô tả chi tiết khung hình tĩnh keyframe đầu cảnh, nhất quán nhân vật/sản phẩm/bối cảnh với ảnh tham chiếu","motionPrompt":"mô tả chuyển động camera và hành động trong 5-10 giây","suggestedAssets":["tên tệp ảnh tham chiếu phù hợp"]}]}.';
+          + 'Trả về DUY NHẤT JSON {"scenes":[{"duration":6,"narration":"lời thoại vừa đọc trong 5-10 giây","visualPrompt":"mô tả chi tiết khung hình tĩnh keyframe đầu cảnh, nhất quán nhân vật/sản phẩm/bối cảnh với ảnh tham chiếu","motionPrompt":"mô tả chuyển động camera và hành động trong 5-10 giây","suggestedAssets":["tên tệp ảnh tham chiếu phù hợp"]}]}.'
+        );
         const userPrompt = [
           `Chủ đề video dài: ${topic.slice(0, 200)}`,
           `Định dạng: ${t.format || '16:9'} · Tổng thời lượng: ~${duration} giây · Thời lượng mỗi scene: 5–10 giây (mục tiêu ${sceneDuration}s/scene, khoảng ${targetCount} scene)`,
@@ -417,9 +422,11 @@ export class VideoController {
       }
 
       const duration = Math.min(180, Math.max(15, Number(t.targetDuration) || 35));
-      const systemPrompt = 'Bạn chia kịch bản thành storyboard theo từng cảnh cho video bán hàng. '
+      const systemPrompt = withVideoDirectorSystemPrompt(
+        'Bạn chia kịch bản thành storyboard theo từng cảnh cho video bán hàng. '
         + 'Trả về DUY NHẤT JSON {"scenes":[{"duration":4,"narration":"lời thoại đọc","visualPrompt":"mô tả hình ảnh/cảnh quay cụ thể","suggestedAsset":"tên tệp tư liệu khớp hoặc chuỗi rỗng"}]}. '
-        + 'Tạo 4-9 cảnh sao cho tổng duration xấp xỉ thời lượng mục tiêu.';
+        + 'Tạo 4-9 cảnh sao cho tổng duration xấp xỉ thời lượng mục tiêu.'
+      );
       const userPrompt = [
         `Chủ đề: ${topic.slice(0, 200)}`,
         `Định dạng: ${t.format || '9:16'} · Thời lượng mục tiêu: ${duration} giây`,
@@ -568,12 +575,19 @@ export class VideoController {
         return `Shot ${i + 1} (${span}, row ${Math.floor(i / gridSize) + 1} col ${(i % gridSize) + 1}): ${motion || look}${motion && look ? ` — frame: ${look}` : ''}`;
       });
       const total = Math.round(clock);
-      const prompt = [
-        `Hãy tạo MỘT video quảng cáo sản phẩm${topic ? ` "${topic}"` : ''} dài khoảng ${total} giây, tỉ lệ khung hình ${format}. Chỉ tạo video, không cần giải thích.`,
-        `Ảnh đính kèm là storyboard lưới ${gridCode} (${panelCount} khung, đọc từ trái sang phải, từ trên xuống dưới). Video phải đi lần lượt qua đúng ${rawScenes.length} shot theo thứ tự, giữ nguyên sản phẩm, màu sắc, bố cục và ánh sáng của từng khung. Chuyển shot liền mạch, không hiện lưới storyboard, không chèn chữ, logo hay watermark.`,
+      const contentPrompt = [
+        `Video quảng cáo sản phẩm${topic ? ` "${topic}"` : ''} dài khoảng ${total} giây, tỉ lệ ${format}.`,
+        `Ảnh đính kèm là storyboard lưới ${gridCode} (${panelCount} khung, đọc từ trái sang phải, từ trên xuống dưới). Video phải đi lần lượt qua đúng ${rawScenes.length} shot theo thứ tự, giữ nguyên sản phẩm, màu sắc, bố cục và ánh sáng của từng khung.`,
         'Chi tiết từng shot:',
         ...shots,
       ].join('\n');
+      const prompt = buildVideoGenerationPrompt(contentPrompt, {
+        duration: total,
+        aspectRatio: format,
+        mode: 'storyboard-grid',
+        hasReferenceImage: true,
+        targetModel: webVideo.provider,
+      });
 
       const generated = await makeWebChatMedia('video', prompt, { files: [sheetPath] });
       const ext = /webm/i.test(generated.type) ? 'webm' : /quicktime|mov/i.test(generated.type) ? 'mov' : 'mp4';
@@ -672,12 +686,17 @@ export class VideoController {
         const imageFileName = typeof t.imageFileName === 'string' && t.imageFileName ? path.basename(t.imageFileName) : '';
         const imageFullPath = imageFileName ? path.join(dir, imageFileName) : '';
         const hasSceneImage = !!(imageFullPath && fs.existsSync(imageFullPath) && /\.(jpe?g|png|webp)$/i.test(imageFullPath));
-        const videoPrompt = [
-          `Hãy tạo một video ngắn khoảng ${requestedDuration} giây, tỉ lệ khung hình ${format}. Chỉ tạo video, không cần giải thích.`,
-          hasSceneImage ? 'Bắt đầu từ đúng khung hình ảnh đính kèm, giữ nguyên nhân vật, sản phẩm, ánh sáng và bố cục.' : '',
+        const contentPrompt = [
           motionPrompt ? `Chuyển động camera & hành động: ${motionPrompt}` : '',
           prompt ? `Mô tả bối cảnh: ${prompt}` : '',
         ].filter(Boolean).join('\n');
+        const videoPrompt = buildVideoGenerationPrompt(contentPrompt, {
+          duration: requestedDuration,
+          aspectRatio: format,
+          mode: hasSceneImage ? 'image-to-video' : 'single',
+          hasReferenceImage: hasSceneImage,
+          targetModel: webVideo.provider,
+        });
 
         const generated = await makeWebChatMedia('video', videoPrompt, {
           files: hasSceneImage ? [imageFullPath] : undefined,
@@ -743,6 +762,7 @@ export class VideoController {
         language: String(t.language || 'vi'),
         musicVolume: Math.min(1, Math.max(0, Number(t.musicVolume) || 0.25)),
         includeSubtitles: t.includeSubtitles !== false,
+        voiceover: t.voiceover === true,
         logoFile: resolveAsset(t.logoFileName),
         scenes,
       }, null, 2));
@@ -760,4 +780,3 @@ export class VideoController {
   @Dung()
   notFound(ctx: DungContext) { return respond(ctx.res, 404, { loi: 'Không có' }, ctx.cors); }
 }
-        voiceover: t.voiceover === true,

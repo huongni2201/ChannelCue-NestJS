@@ -17,7 +17,7 @@ export function aiProblem(purpose: Purpose = "rewrite"): string {
  * Viết lại nội dung bài cho từng nơi (`keys`) một bản riêng qua web chat AI, lưu vào `post.rewrites[key]`.
  * Không ném: bản lỗi hoặc thiếu cấu hình thì nơi đó đăng bản gốc (xem `postText` ở rotation-text.ts).
  */
-export async function rewritePost(post, keys: string[]) {
+export async function rewritePost(post: Record<string, any>, keys: string[]) {
   const todo = keys.filter((k) => post.rewrites?.[k]?.status !== "ok");
   if (!todo.length) return;
   const problem = aiProblem();

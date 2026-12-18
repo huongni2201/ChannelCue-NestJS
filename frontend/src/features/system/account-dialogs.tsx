@@ -8,7 +8,7 @@ import { Field, Input, Select, Textarea } from "@/shared/ui/input";
 import { toast } from "@/shared/ui/toast";
 import { api } from "@/dashboard/api";
 import { JobDialog } from "./jobs";
-import { STATUS_TEXT, accountDialog, isoDateTime, maskProxy, shortPlatform } from "@/dashboard/accounts";
+import { STATUS_TEXT, accountDialog, browserLogin, isoDateTime, maskProxy, shortPlatform } from "@/dashboard/accounts";
 
 export function AccountDialogsHost() {
   const dialog = accountDialog.use();
@@ -35,9 +35,17 @@ const Actions = ({ onClose, onSave, saveLabel }: { onClose: () => void; onSave: 
 function AddAccount({ onClose }: { onClose: () => void }) {
   const { state, reload } = useApp();
   const platforms = state?.platforms ?? [];
+  const [mode, setMode] = useState<"browser" | "cookie">("browser");
   const [form, setForm] = useState({ platform: platforms[0]?.platform ?? "", label: "", cookies: "", proxy: "" });
   const save = async () => {
     try {
+      if (mode === "browser") {
+        // Chrome mở xong thì đóng hộp thoại, chờ đăng nhập chạy nền rồi tải lại danh sách.
+        const done = browserLogin({ platform: form.platform, label: form.label.trim() || undefined, proxy: form.proxy.trim() || undefined }, (m) => { toast(m); onClose(); });
+        const r = await done;
+        toast(r.message); await reload();
+        return;
+      }
       await api("POST", "/api/accounts", { platform: form.platform, label: form.label.trim() || undefined, cookies: form.cookies.trim(), proxy: form.proxy.trim() || undefined });
       toast("Đã thêm tài khoản"); onClose(); await reload();
     } catch (e) { toast((e as Error).message); }
@@ -45,14 +53,19 @@ function AddAccount({ onClose }: { onClose: () => void }) {
   return (
     <div>
       <Header title="Thêm tài khoản" onClose={onClose} />
-      <Field label="Nền tảng"><Select value={form.platform} onChange={(e) => setForm({ ...form, platform: e.target.value })}>{platforms.map((p) => <option key={p.platform} value={p.platform}>{p.label} ({(p.requiredCookies ?? []).join(", ")})</option>)}</Select></Field>
+      <div className="mt-2"><Segmented label="Cách thêm" value={mode} onChange={setMode} options={[["browser", "Đăng nhập bằng trình duyệt"], ["cookie", "Dán cookie"]]} /></div>
+      <Field label="Nền tảng"><Select value={form.platform} onChange={(e) => setForm({ ...form, platform: e.target.value })}>{platforms.map((p) => <option key={p.platform} value={p.platform}>{mode === "cookie" ? `${p.label} (${(p.requiredCookies ?? []).join(", ")})` : p.label}</option>)}</Select></Field>
       <Field label="Tên gợi nhớ"><Input value={form.label} onChange={(e) => setForm({ ...form, label: e.target.value })} placeholder="vd: Acc bán hàng 1" /></Field>
-      <Field label="Cookie">
-        <Textarea value={form.cookies} onChange={(e) => setForm({ ...form, cookies: e.target.value })} placeholder="c_user=1000...; xs=...; datr=..." />
-        <div className="mt-1 text-xs text-muted-foreground">Dán cookie dạng “a=1; b=2” hoặc JSON {"{a:1}"}. Với Facebook cần c_user + xs; TikTok cần sessionid; Zalo cần zpsid.</div>
-      </Field>
+      {mode === "cookie" ? (
+        <Field label="Cookie">
+          <Textarea value={form.cookies} onChange={(e) => setForm({ ...form, cookies: e.target.value })} placeholder="c_user=1000...; xs=...; datr=..." />
+          <div className="mt-1 text-xs text-muted-foreground">Dán cookie dạng “a=1; b=2” hoặc JSON {"{a:1}"}. Với Facebook cần c_user + xs; TikTok cần sessionid; Zalo cần zpsid.</div>
+        </Field>
+      ) : (
+        <div className="mt-3 text-xs text-muted-foreground">Bấm “Mở Chrome” → cửa sổ Chrome riêng hiện ra → tự đăng nhập (Gemini, ChatGPT, Muse, Facebook… đều được, kể cả 2FA). Xong, hệ thống tự lưu tài khoản và hồ sơ Chrome để dùng lại.</div>
+      )}
       <Field label="Proxy (tuỳ chọn)"><Input value={form.proxy} onChange={(e) => setForm({ ...form, proxy: e.target.value })} placeholder="http://user:pass@host:port" /></Field>
-      <Actions onClose={onClose} onSave={save} saveLabel="Thêm" />
+      <Actions onClose={onClose} onSave={save} saveLabel={mode === "browser" ? "Mở Chrome" : "Thêm"} />
     </div>
   );
 }

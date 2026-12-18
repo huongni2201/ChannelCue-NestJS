@@ -1,3 +1,4 @@
+import { asError } from "../../../infrastructure/errors.js";
 import fs from "node:fs";
 import { imageDataUri, extractImages, downloadImage } from "../lib/web-content.mjs";
 import { SentTracker } from "./sent-tracker.mjs";
@@ -6,9 +7,26 @@ import type { Channel } from "./channel.mjs";
 
 // ---------------- Zalo cá nhân (zca-js, không chính thức) ----------------
 export class ZaloPersonal implements Channel {
-  constructor({ id, sessionFile, replyEngine, inbox, getConfig, reportError }) {
+  readonly id: string;
+  readonly sessionFile: string;
+  readonly replyEngine: import("../domain/reply-engine.mjs").ReplyEngine;
+  readonly inbox: import("../domain/inbox.mjs").Inbox;
+  readonly getConfig: () => Record<string, any>;
+  readonly reportError: (channel: string, error: string) => void;
+  status: string;
+  qr: string | null;
+  sentTracker: SentTracker;
+  botSentAt: Map<string, number>;
+  api: Awaited<ReturnType<import("zca-js").Zalo["login"]>> | null;
+
+  constructor({ id, sessionFile, replyEngine, inbox, getConfig, reportError }: Pick<ZaloPersonal, "id" | "sessionFile" | "replyEngine" | "inbox" | "getConfig" | "reportError">) {
     // id: "zalo", "zalo2", "zalo3" — mỗi tài khoản một kênh riêng, trả lời đúng tài khoản nhận tin.
-    Object.assign(this, { id, sessionFile, replyEngine, inbox, getConfig, reportError });
+    this.id = id;
+    this.sessionFile = sessionFile;
+    this.replyEngine = replyEngine;
+    this.inbox = inbox;
+    this.getConfig = getConfig;
+    this.reportError = reportError;
     this.status = "chưa nối";
     this.qr = null;
     this.api = null;
@@ -30,7 +48,7 @@ export class ZaloPersonal implements Channel {
       this._attachListeners(await new Zalo({ selfListen: true }).login(credentials));
     } catch (e) {
       this.status = "mất phiên — quét QR lại";
-      this.reportError(this.id, "Không mở lại được phiên: " + (e?.message || e));
+      this.reportError(this.id, "Không mở lại được phiên: " + asError(e).message);
     }
   }
 
@@ -53,18 +71,19 @@ export class ZaloPersonal implements Channel {
         fs.writeFileSync(this.sessionFile, JSON.stringify(ev.data), { mode: 0o600 });
       }
     }).then((api) => this._attachListeners(api)).catch((e) => {
-      this.status = "lỗi đăng nhập: " + (e?.message || e); this.qr = null;
+      this.status = "lỗi đăng nhập: " + asError(e).message; this.qr = null;
     });
   }
 
-  async send(contactId, text, kind) {
+  async send(contactId: string, text: string, kind: string) {
     if (!this.api) throw new Error("Zalo chưa kết nối.");
     const { ThreadType } = await this._client();
     await this._sendAll(contactId, text, kind === "nhom" ? ThreadType.Group : ThreadType.User);
   }
 
   // Gửi chữ, rồi từng ảnh mà câu trả lời có link (.jpg/.png…) — Zalo nhận ảnh dạng tệp đính kèm.
-  async _sendAll(contactId, text, type, quote) {
+  async _sendAll(contactId: string, text: string, type: import("zca-js").ThreadType, quote?: import("zca-js").SendMessageQuote) {
+    if (!this.api) throw new Error("Zalo chưa kết nối.");
     const { text: compactText, images } = extractImages(text);
     if (compactText) { this.sentTracker.add(contactId, compactText); await this.api.sendMessage({ msg: compactText, quote }, contactId, type); }
     for (const u of images) {
@@ -74,7 +93,7 @@ export class ZaloPersonal implements Channel {
     }
   }
 
-  async _attachListeners(api) {
+  async _attachListeners(api: NonNullable<ZaloPersonal["api"]>) {
     const { ThreadType } = await this._client();
     this.api = api;
     this.qr = null;
@@ -91,13 +110,13 @@ export class ZaloPersonal implements Channel {
         // Chữ thường là string; ảnh (chat.photo) và link (chat.recommended) là object — trước đây
         // bị bỏ qua im lặng nên khách gửi ảnh/link không bao giờ được trả lời.
         const c = msg.data?.content;
-        let text = "", images = [];
+        let text = "", images: string[] = [];
         if (typeof c === "string") text = c;
         else if (c && typeof c === "object" && (c.href || c.thumb)) {
           const messageType = String(msg.data.msgType || "");
           if (/photo|image/i.test(messageType)) {
-            text = [c.title, c.description].find((x) => x && typeof x === "string" && !/^https?:/.test(x)) || "";
-            if (!msg.isSelf) { const dataUri = await imageDataUri(c.href || c.thumb, { keepLink: true }); if (dataUri) images = [dataUri]; }
+            text = [c.title, c.description].find((x): x is string => typeof x === "string" && !!x && !/^https?:/.test(x)) || "";
+            if (!msg.isSelf) { const dataUri = await imageDataUri(String(c.href || c.thumb || ""), { keepLink: true }); if (dataUri) images = [dataUri]; }
           } else if (c.href) text = [c.title, c.href].filter((x) => x && typeof x === "string").join(" ");
         }
         if (!text && !images.length && !(msg.isSelf && c && typeof c === "object")) return;
@@ -128,15 +147,15 @@ export class ZaloPersonal implements Channel {
         if (answer) {
           this.botSentAt.set(msg.threadId, Date.now());
           await this._sendAll(msg.threadId, answer, msg.type, isGroup ? msg.data : undefined)
-            .catch((e) => reportSendFailure(this.inbox, this.reportError, this.id, msg.threadId, "Zalo: " + (e?.message || e)));
+            .catch((e) => reportSendFailure(this.inbox, this.reportError, this.id, msg.threadId, "Zalo: " + asError(e).message));
         }
-      } catch (e) { this.reportError(this.id, "Lỗi xử lý tin: " + (e?.message || e)); }
+      } catch (e) { this.reportError(this.id, "Lỗi xử lý tin: " + asError(e).message); }
     });
     api.listener.on("closed", () => {
       this.status = "mất kết nối (có thể do mở Zalo Web) — đang nối lại";
       setTimeout(() => this.start(), 30000);
     });
-    api.listener.on("error", (e) => this.reportError(this.id, "Listener lỗi: " + (e?.message || e)));
+    api.listener.on("error", (e) => this.reportError(this.id, "Listener lỗi: " + asError(e).message));
     api.listener.start();
   }
 

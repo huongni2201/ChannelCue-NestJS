@@ -1,15 +1,16 @@
+import { asError } from "../../../infrastructure/errors.js";
 import { getDb, saveDb, log, healOrphans } from "../../../infrastructure/store.js";
 import { id, nowIso, parseCookies, maskSecret } from "../../../infrastructure/util.js";
 import { http } from "../../../infrastructure/http.js";
 import { getPacks, getOp } from "../platforms/ops.js";
 import { executeOp, maskAccount, prepareRequest } from "../platforms/executor.js";
 import { requestViaProxy } from "../platforms/proxy.js";
-import { checkFacebookSession, openAiSession } from "../social/browser.js";
+import { checkFacebookSession, openAiSession, scrollJoinedGroups } from "../social/browser.js";
 import { PROVIDERS, readAiSettings } from "../ai/webchat/settings.js";
 import { driverFor } from "../ai/webchat/index.js";
 import { RateLimitError } from "../ai/webchat/types.js";
 
-export function listAccounts({ platform } = {}) {
+export function listAccounts({ platform }: {platform?: string | null} = {}) {
   const d = getDb();
   return d.accounts
     .filter((a) => !platform || a.platform === platform)
@@ -36,11 +37,11 @@ export function listAccounts({ platform } = {}) {
     }));
 }
 
-export function getAccount(id) {
+export function getAccount(id: string) {
   return getDb().accounts.find((a) => a.id === id) || null;
 }
 
-export function createAccount({ platform, label, cookies, proxy, userAgent, note, docIds, extra }) {
+export function createAccount({ platform, label, cookies, proxy, userAgent, note, docIds, extra }: {platform: string; label?: string; cookies: unknown; proxy?: string; userAgent?: string; note?: string; docIds?: object; extra?: object}) {
   const packs = getPacks({ customOps: getDb().customOps });
   const pack = packs[platform];
   if (!pack) throw new Error(`platform không hỗ trợ: ${platform}`);
@@ -72,7 +73,7 @@ export function createAccount({ platform, label, cookies, proxy, userAgent, note
   return maskAccount(account);
 }
 
-export function updateAccount(accountId, patch = {}) {
+export function updateAccount(accountId: string, patch: Record<string, unknown> = {}) {
   const account = getAccount(accountId);
   if (!account) throw new Error("không tìm thấy account");
   if (patch.cookies !== undefined) {
@@ -90,7 +91,7 @@ export function updateAccount(accountId, patch = {}) {
   return maskAccount(account);
 }
 
-export async function deleteAccount(accountId) {
+export async function deleteAccount(accountId: string) {
   const d = getDb();
   const idx = d.accounts.findIndex((a) => a.id === accountId);
   if (idx === -1) throw new Error("không tìm thấy account");
@@ -108,7 +109,7 @@ export async function deleteAccount(accountId) {
   return { id: removed.id };
 }
 
-export function accountSecrets(account) {
+export function accountSecrets(account: Record<string, any>) {
   const cookies = account.cookies || {};
   const extra = Object.fromEntries(
     Object.entries(account.extra || {}).map(([k, v]) => [k, typeof v === "string" ? `${v.slice(0, 4)}…${v.slice(-2)}` : "[object]"]),
@@ -121,7 +122,7 @@ export function accountSecrets(account) {
 }
 
 /** Run the platform's account.check op and persist the result. */
-export async function checkAccount(accountId) {
+export async function checkAccount(accountId: string) {
   const account = getAccount(accountId);
   if (!account) throw new Error("không tìm thấy account");
   // Facebook: mở bằng Playwright với cookie đã đồng bộ; không có Chrome/lỗi mở trình duyệt thì quay về kiểm tra HTTP.
@@ -143,7 +144,8 @@ export async function checkAccount(accountId) {
     try {
       const s = await openAiSession(account, { headless: readAiSettings(getDb().settings).headless });
       try { await driverFor(account.platform).newChat(await s.newPage()); } finally { await s.close().catch(() => {}); }
-    } catch (err) {
+    } catch (caught) {
+      const err = asError(caught);
       verdict = err instanceof RateLimitError ? "blocked" : "expired"; error = err.message;
       // Cookie chép từ trình duyệt khác thường bị Google/OpenAI từ chối ngay; hồ sơ Chrome riêng thì không.
       if (verdict === "expired" && !account.extra?.profileId) error += " — cookie chép từ trình duyệt khác không dùng được, bấm «Đăng nhập» để đăng nhập trong Chrome riêng của kênh";
@@ -159,7 +161,7 @@ export async function checkAccount(accountId) {
   if (!op) throw new Error(`platform ${account.platform} không có op kiểm tra`);
 
   const d = getDb();
-  const result = await executeOp({ account, op, params: {}, settings: d.settings });
+  const result: {ok: boolean; nextCookies: object; verdict?: string; status?: number; statusText?: string; error?: string; body?: string} = await executeOp({ account, op, params: {}, settings: d.settings });
   account.cookies = { ...result.nextCookies }; delete account.cookies.i_user;
   account.lastCheckedAt = nowIso();
   // A blocked request says nothing about the session — don't flag it "bad".
@@ -171,17 +173,17 @@ export async function checkAccount(accountId) {
 }
 
 /** Bulk import: accept a JSON array or newline-separated cookie strings. */
-export function bulkImport({ platform, labelPrefix, cookiesText, proxy }) {
-  let entries = [];
+export function bulkImport({ platform, labelPrefix, cookiesText, proxy }: { platform: string; labelPrefix?: string; cookiesText: string; proxy?: string }) {
+  let entries: Record<string, string>[] = [];
   const text = String(cookiesText || "").trim();
   if (!text) throw new Error("không có dữ liệu");
   if (text.startsWith("[")) {
     const parsed = JSON.parse(text);
-    entries = parsed.map((e) => (typeof e === "string" ? { cookies: e } : e));
+    entries = parsed.map((e: Record<string, any>) => (typeof e === "string" ? { cookies: e } : e));
   } else {
     entries = text.split(/\n+/).filter(Boolean).map((line) => ({ cookies: line.trim() }));
   }
-  const created = [];
+  const created: ReturnType<typeof createAccount>[] = [];
   entries.forEach((entry, idx) => {
     try {
       created.push(
@@ -193,7 +195,8 @@ export function bulkImport({ platform, labelPrefix, cookiesText, proxy }) {
           userAgent: entry.userAgent || "",
         }),
       );
-    } catch (err) {
+    } catch (caught) {
+      const err = asError(caught);
       log("warn", `Bỏ qua dòng ${idx + 1}: ${err.message}`);
     }
   });
@@ -204,7 +207,7 @@ export function bulkImport({ platform, labelPrefix, cookiesText, proxy }) {
  * Only the first page (~20) is embedded in the HTML; later pages need the
  * GraphQL doc_id, so hasMore tells the caller the list is partial.
  */
-export async function listJoinedGroups(accountId, { actAs = "" } = {}) {
+export async function listJoinedGroups(accountId: string, { actAs = "" } = {}) {
   const real = getAccount(accountId);
   const jar = real ? { ...real.cookies } : {};
   if (actAs) jar.i_user = String(actAs); else delete jar.i_user;
@@ -232,17 +235,29 @@ export async function listJoinedGroups(accountId, { actAs = "" } = {}) {
   const tail = html.slice(html.indexOf("tab_groups_list"));
   const hasMore = /"has_next_page":true/.test(tail.slice(0, tail.indexOf("page_info") + 300));
   const out = { groups: [...groups.values()], hasMore, at: nowIso() };
+  // Trang đầu chưa đủ → mở trình duyệt (Playwright) cuộn lấy hết. Lỗi thì giữ ~20 nhóm đầu và báo.
+  let browserError = "";
+  if (hasMore) {
+    try {
+      const all = await scrollJoinedGroups(real, { headless: d.settings.browserHeadless !== false, actAs });
+      for (const g of all) groups.set(g.id, { ...g, ...groups.get(g.id), name: groups.get(g.id)?.name || g.name });
+      out.groups = [...groups.values()];
+      out.hasMore = false;
+    } catch (caught) { const e = asError(caught); browserError = `Chỉ lấy được ${out.groups.length} nhóm đầu, mở trình duyệt để lấy đủ bị lỗi: ${e.message}`; }
+  }
   // Cache so the composer can list groups without hitting Facebook each time.
-  if (actAs) { real.pageGroupsCache = { ...(real.pageGroupsCache || {}), [actAs]: out }; saveDb(); return out; }
-  real.groupsCache = out;
+  const prev = actAs ? real.pageGroupsCache?.[actAs] : real.groupsCache;
+  // Lấy đủ bị lỗi mà cache cũ nhiều nhóm hơn (từ lần trước/extension) → giữ cache cũ, đừng ghi đè bằng ~20 nhóm.
+  if (browserError && (prev?.groups?.length || 0) > out.groups.length) return { ...prev, error: browserError };
+  if (actAs) real.pageGroupsCache = { ...(real.pageGroupsCache || {}), [actAs]: out }; else real.groupsCache = out;
   saveDb();
-  return out;
+  return browserError ? { ...out, error: browserError } : out;
 }
 
 // Facebook hay chuyển sang web./m. kèm _rdc=1 (kiểm tra tên miền): chưa phải hết phiên, đi tiếp để thấy đích thật.
 const DOMAIN_CHECK_REDIRECT = /^https:\/\/(www|web|m)\.facebook\.com\/[^?#]*\?.*\b_rdc=1\b/;
 
-async function fbGet(account, { url, method, headers }) {
+async function fbGet(account: Record<string, any>, { url, method, headers }: { url: string; method: string; headers: Record<string, string> }) {
   for (let hop = 0; ; hop++) {
     let status, html, location;
     if (account.proxy) {
@@ -262,7 +277,7 @@ async function fbGet(account, { url, method, headers }) {
 }
 
 /** Chỉ kết luận "hết phiên" khi Facebook thật sự đưa về đăng nhập/checkpoint; chuyển hướng khác thì nói rõ đích. */
-function fbStatusError(status, location) {
+function fbStatusError(status: number, location: string) {
   if (status >= 300 && status < 400) {
     if (/\/(login|checkpoint|recover)/.test(location)) throw new Error(`Hết phiên: Facebook đưa về ${location}`);
     throw new Error(`Facebook chuyển hướng tới ${location || "(không rõ)"} — chưa chắc hết phiên, bấm Check để kiểm tra bằng trình duyệt`);
@@ -270,7 +285,7 @@ function fbStatusError(status, location) {
   if (status !== 200) throw new Error(`Facebook trả HTTP ${status}`);
 }
 
-async function fetchFbHtml(account, pageUrl) {
+async function fetchFbHtml(account: Record<string, any>, pageUrl: string) {
   const d = getDb();
   const base = getOp("facebook", "account.check", { customOps: d.customOps });
   const { url, method, headers } = prepareRequest({ account, op: { ...base, url: pageUrl }, settings: d.settings });
@@ -286,7 +301,7 @@ const JSTR = '("(?:[^"\\\\]|\\\\.)*")';
  * switcher embedded in /pages/. The cookie session may currently be "acting as"
  * a Page (i_user cookie); that Page is included too.
  */
-export async function listManagedPages(accountId) {
+export async function listManagedPages(accountId: string) {
   const account = getAccount(accountId);
   if (!account) throw new Error("không tìm thấy account");
   if (account.platform !== "facebook") throw new Error("chỉ hỗ trợ Facebook");
@@ -316,7 +331,7 @@ export async function listManagedPages(accountId) {
 }
 
 /** Everything a Facebook account can publish to: profile, pages, groups. */
-export async function listDestinations(accountId, { cached = false } = {}) {
+export async function listDestinations(accountId: string, { cached = false } = {}) {
   const account = getAccount(accountId);
   if (!account) throw new Error("không tìm thấy account");
   if (account.platform !== "facebook") {

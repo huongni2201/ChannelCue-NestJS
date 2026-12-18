@@ -327,7 +327,7 @@ export const OPERATIONS = [
 const BY_ID = new Map(OPERATIONS.map((o) => [o.id, o]));
 
 /** Lấy mô tả một thao tác (hoặc null). */
-export function getOperation(action) {
+export function getOperation(action: string) {
   return BY_ID.get(String(action || "")) || null;
 }
 
@@ -341,7 +341,7 @@ export const OPERATION_IDS = OPERATIONS.map((o) => o.id);
 const ID_KEYS = ["user_id", "userId", "uid"];
 const ID_RE = /^\d{5,25}$/;
 
-function exactIdFromRaw(raw) {
+function exactIdFromRaw(raw: string) {
   if (typeof raw !== "string" || !raw) return "";
   for (const key of ID_KEYS) {
     const m = raw.match(new RegExp(`"${key}"\\s*:\\s*"?(\\d{5,25})"?`));
@@ -362,9 +362,9 @@ function exactIdFromRaw(raw) {
  * chữ số vượt Number.MAX_SAFE_INTEGER, nếu đưa object đã parse sẵn thì vài chữ số
  * cuối đã bị làm tròn và userId trả về sẽ lệch.
  */
-export function isValidSession(input) {
+export function isValidSession(input: unknown) {
   const rawText = typeof input === "string" ? input : "";
-  const body = typeof input === "string" ? safeJson(input, null) : input;
+  const body = (typeof input === "string" ? safeJson(input, null) : input) as Record<string, any> | null;
   if (!body || typeof body !== "object" || Array.isArray(body)) {
     return { ok: false, userId: "", username: "", reason: "phản hồi không phải JSON object (có thể bị chặn hoặc hết phiên)" };
   }
@@ -420,7 +420,7 @@ const VIDEO_ID_RE = /^\d{6,25}$/;
  * ("https://www.tiktok.com/@name?lang=vi") → "name".
  * Trả "" cho mọi thứ không phải handle (link video, domain khác, chuỗi rỗng…).
  */
-export function normHandle(value) {
+export function normHandle(value: unknown) {
   let s = String(value ?? "").trim();
   if (!s) return "";
 
@@ -455,13 +455,13 @@ export function normHandle(value) {
 }
 
 /** URL hồ sơ chuẩn; "" nếu handle không hợp lệ. */
-export function profileUrl(handle) {
+export function profileUrl(handle: string) {
   const h = normHandle(handle);
   return h ? `https://www.tiktok.com/@${h}` : "";
 }
 
 /** URL video chuẩn; "" nếu handle hoặc video id không hợp lệ. */
-export function videoUrl(username, videoId) {
+export function videoUrl(username: string, videoId: string) {
   const h = normHandle(username);
   const vid = String(videoId ?? "").trim();
   if (!h || !VIDEO_ID_RE.test(vid)) return "";
@@ -470,21 +470,21 @@ export function videoUrl(username, videoId) {
 
 /* ═══════════════════════════ 5. Bóc dữ liệu trang ═══════════════════════════ */
 
-const num = (v) => {
+const num = (v: unknown) => {
   const n = Number(v);
   return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
 };
-const str = (v) => (typeof v === "string" ? v.trim() : v === undefined || v === null ? "" : String(v).trim());
+const str = (v: unknown) => (typeof v === "string" ? v.trim() : v === undefined || v === null ? "" : String(v).trim());
 
 /** 12.345 — định dạng số kiểu Việt Nam (tự làm, không phụ thuộc ICU/locale). */
-export function formatCount(v) {
+export function formatCount(v: unknown) {
   const n = Number(v);
   if (!Number.isFinite(n)) return "0";
   return Math.floor(n).toLocaleString("en-US").replace(/,/g, ".");
 }
 
 /** Độ dài video: 95 → "1:35". 0/không hợp lệ → "". */
-export function clockText(seconds) {
+export function clockText(seconds: number) {
   const total = Math.round(Number(seconds) || 0);
   if (total <= 0) return "";
   const m = Math.floor(total / 60);
@@ -496,7 +496,7 @@ const REHYDRATION_ID = "__UNIVERSAL_DATA_FOR_REHYDRATION__";
 
 /** Tìm <script id="__UNIVERSAL_DATA_FOR_REHYDRATION__" …>…</script> — chịu được
  *  thứ tự attribute và cả trường hợp TikTok đặt id sau type. */
-function findRehydrationScript(html) {
+function findRehydrationScript(html: string) {
   const src = String(html || "");
   const strict = new RegExp(`<script\\b[^>]*\\bid=["']${REHYDRATION_ID}["'][^>]*>([\\s\\S]*?)</script>`, "i");
   const loose = new RegExp(`<script\\b[^>]*${REHYDRATION_ID}[^>]*>([\\s\\S]*?)</script>`, "i");
@@ -504,7 +504,7 @@ function findRehydrationScript(html) {
   return m ? m[1] : "";
 }
 
-function parseJsonLoose(text) {
+function parseJsonLoose(text: string) {
   const first = safeJson(text, null);
   if (first !== null) return first;
   // Một số bản trang escape HTML trong blob — thử giải mã rồi parse lại.
@@ -527,7 +527,7 @@ function parseJsonLoose(text) {
  *       "stats":{…}}}}}
  * Nhưng `stats` có bản nằm trong `user`, có bản nằm cạnh `userInfo`, nên đọc cả hai.
  */
-export function parseProfileHtml(html) {
+export function parseProfileHtml(html: string) {
   const src = String(html || "");
   if (!src.trim()) return { ok: false, reason: "HTML rỗng — chưa tải được trang hồ sơ" };
 
@@ -578,8 +578,8 @@ export function parseProfileHtml(html) {
  * Chuẩn hoá danh sách video (itemList) thành mảng phẳng, dễ hiển thị.
  * Nhận object, JSON string, hoặc mảng thô; trả [] với dữ liệu rác.
  */
-export function parseVideoList(input) {
-  const body = typeof input === "string" ? safeJson(input, null) : input;
+export function parseVideoList(input: unknown) {
+  const body = (typeof input === "string" ? safeJson(input, null) : input) as Record<string, any> | null;
   if (!body) return [];
   const list = Array.isArray(body)
     ? body
@@ -653,7 +653,7 @@ const WRITE_ACTIONS = new Set([
 ]);
 
 /** Thao tác này thuộc nhóm nhịp nào ("read" | "write" | "publish"). */
-export function kindOfAction(action) {
+export function kindOfAction(action: string) {
   const id = String(action || "").trim();
   if (PUBLISH_ACTIONS.has(id)) return "publish";
   if (WRITE_ACTIONS.has(id)) return "write";
@@ -675,12 +675,12 @@ export function resetRateState() {
   rateState.clear();
 }
 
-const isoOf = (ms) => new Date(ms).toISOString();
-const dayKeyOf = (now) => new Date(now).toISOString().slice(0, 10);
+const isoOf = (ms: number) => new Date(ms).toISOString();
+const dayKeyOf = (now: number) => new Date(now).toISOString().slice(0, 10);
 const MS_DAY = 86_400_000;
-const nextDayMs = (now) => Math.ceil((Math.floor(now / MS_DAY) + 1) * MS_DAY - now);
+const nextDayMs = (now: number) => Math.ceil((Math.floor(now / MS_DAY) + 1) * MS_DAY - now);
 
-function stateFor(accountId, now) {
+function stateFor(accountId: string, now: number) {
   const key = String(accountId || "");
   let s = rateState.get(key);
   if (!s) {
@@ -696,7 +696,7 @@ function stateFor(accountId, now) {
 
 /** Jitter tất định theo (account, action, lần hoạt động trước) — để test không phụ
  *  thuộc Math.random mà nhịp vẫn không đều nhau giữa các lượt. */
-export function jitterFor(accountId, action, seed = 0) {
+export function jitterFor(accountId: string, action: string, seed = 0) {
   const spec = RATE_LIMITS[kindOfAction(action)];
   let h = 2166136261;
   const text = `${accountId}|${action}|${seed}`;
@@ -712,7 +712,7 @@ export function jitterFor(accountId, action, seed = 0) {
  *   checkRate("acc_1", { action: "video.like", now: 1_700_000_000_000 })
  * → { allowed, kind, waitMs, reason, remainingToday, cap, nextAllowedAt }
  */
-export function checkRate(accountId, { action = "read", now = Date.now() } = {}) {
+export function checkRate(accountId: string, { action = "read", now = Date.now() } = {}) {
   const kind = kindOfAction(action);
   const spec = RATE_LIMITS[kind];
   const s = stateFor(accountId, now);
@@ -760,7 +760,7 @@ export function checkRate(accountId, { action = "read", now = Date.now() } = {})
  * Ghi nhận ĐÃ làm một thao tác (sau khi chạy xong, dù thành công hay không).
  * Luôn gọi checkRate() trước; hàm này chỉ ghi sổ.
  */
-export function noteAction(accountId, { action = "read", now = Date.now() } = {}) {
+export function noteAction(accountId: string, { action = "read", now = Date.now() } = {}) {
   const kind = kindOfAction(action);
   const spec = RATE_LIMITS[kind];
   const s = stateFor(accountId, now);
@@ -781,15 +781,15 @@ export function noteAction(accountId, { action = "read", now = Date.now() } = {}
 }
 
 /** Còn bị chặn tới lúc nào? ISO string, hoặc null nếu được làm ngay. */
-export function blockedUntil(accountId, { action = "read", now = Date.now() } = {}) {
+export function blockedUntil(accountId: string, { action = "read", now = Date.now() } = {}) {
   const r = checkRate(accountId, { action, now });
   return r.allowed ? null : r.nextAllowedAt;
 }
 
 /** Ảnh chụp trạng thái nhịp của một kênh — để UI hiển thị "còn N lượt hôm nay". */
-export function rateSnapshot(accountId, now = Date.now()) {
+export function rateSnapshot(accountId: string, now = Date.now()) {
   const s = stateFor(accountId, now);
-  const out = {};
+  const out: Record<string, Record<string, unknown>> = {};
   for (const spec of Object.values(RATE_LIMITS)) {
     out[spec.kind] = {
       usedToday: s.counts[spec.kind] || 0,
@@ -804,7 +804,7 @@ export function rateSnapshot(accountId, now = Date.now()) {
 /* ══════════════════════════ 7. Mô tả kế hoạch (cho agent) ══════════════════════════ */
 
 /** Khoảng thời gian bằng tiếng Việt: 80_000 → "1 phút 20 giây". */
-export function durationText(ms) {
+export function durationText(ms: number) {
   const total = Math.max(0, Math.round(Number(ms) || 0));
   const sec = Math.round(total / 1000);
   if (sec < 60) return `${sec} giây`;
@@ -813,7 +813,7 @@ export function durationText(ms) {
   return r ? `${m} phút ${r} giây` : `${m} phút`;
 }
 
-const ACTION_VERBS = {
+const ACTION_VERBS: Record<string, string> = {
   "account.check": "kiểm tra phiên đăng nhập",
   "account.profile": "tải hồ sơ kênh",
   "account.stats": "đọc thống kê kênh",

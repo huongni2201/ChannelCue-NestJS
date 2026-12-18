@@ -86,15 +86,21 @@ frontend/
 2. `frontend/src/app/routing/registry.tsx`: thêm `key: { component: MyTab }` vào `PAGES`.
 3. `npm test` (`dashboard-nav.test.mts` bắt khoá nav thiếu trang; `dashboard-routes.test.mts` kiểm URL không trùng).
 
+## Đăng bài và khóa tài khoản
+
+Social giữ một tác vụ cho mỗi bài. Khi nhận việc, hàng đợi đọc danh sách đích hiện tại và khóa tất cả tài khoản trong cùng giao dịch SQLite. Mỗi lượt có một mã riêng. Cứ 5 phút, tác vụ gia hạn khóa 15 phút. Trigger trong `002-lock-owner.sql` giải phóng khóa theo mã khi kết thúc hoặc thu hồi việc.
+
+Kênh Chat dùng `ErpRepository` cho giao dịch và con trỏ đồng bộ, `ErpSync` cho CSV, Sheets và Drive. Bảng `erp_calendar` do trigger cập nhật từ tài liệu gốc. Scheduler truy vấn theo hạn, gọi kênh bên ngoài giao dịch, sau đó đọc lại và ghi kết quả trong một giao dịch ngắn. Bài đã xóa hoặc chuyển thư mục được bỏ qua.
+
 ## Kiểm tra và test
 
-- `npm run typecheck` kiểm kiểu chặt các mô-đun lõi, `modules/chat-hub/lib/http.mts` và video-studio (`tsconfig.check.json`) cùng widget; `build:frontend` kiểm kiểu frontend.
+- `npm run typecheck` dùng chung danh sách tệp với bản build backend và kiểm tra thêm widget. Các lệnh build frontend và extension kiểm tra riêng từng phần.
 - `npm test` = typecheck + build + build:web + toàn bộ `test/*.test.mts` (không cần dịch vụ ngoài; mỗi test dùng một file SQLite tạm).
 - Test nằm chung ở `test/`, đặt tên theo khu vực (`chat-hub-*`, `dashboard-*`, `video-studio-*`, `analytics-*`…). Mã thuần của frontend (không React, không alias `@/`, import có đuôi `.ts`) test được trực tiếp, xem `studio-storyboard.test.mts`.
 
 ## Nợ kỹ thuật đã biết (ưu tiên giảm dần)
 
-1. `backend/modules/social/social/browser.ts` đang `@ts-nocheck` (gần 50 chỗ DOM/`any` trong `page.evaluate`). `tsconfig.check.json` tắt `noImplicitAny` và `useUnknownInCatchVariables` cho phần lõi cũ; bật lại từng tệp khi gõ kiểu xong.
+1. Backend, dashboard, widget và extension bật `strict`, bao gồm `noImplicitAny` và `useUnknownInCatchVariables`. Các dữ liệu JSON ngoài hệ thống và một số bản ghi Social vẫn có kiểu mở. Khi thêm trường, khai báo kiểu cụ thể và kiểm tra giá trị ở nơi tiếp nhận.
 2. Trang "Tạo video" đã tách (`features/video-studio/create-video.tsx` 42 dòng; `create/` gồm 8 hook và 11 component). `step-source.tsx` có 142 dòng, `use-product-generation.ts` có 60 dòng. Các luồng tạo storyboard, viết kịch bản, tạo ảnh và video cho bảng đã tách thành workflow thuần với dependency được tiêm qua tham số trong `create/storyboard-workflow.ts` và `create/generation-workflows.ts`, có test `test/studio-storyboard-workflow.test.mts` và `test/studio-generation-workflows.test.mts`. Các hook chỉ nối state. Luồng video dài cũng đã tách theo mẫu này sang `create/long-workflow.ts`, với `use-long-pipeline.ts` nối state. Test `studio-create-render.test.mts` giữ nguyên HTML 14 tình huống và các hành động sửa bản nháp: chạy lại sau mỗi lần sửa; chỉ cập nhật snapshot (`UPDATE_SNAPSHOT=1`) khi cố ý đổi giao diện.
 3. Nguồn sự thật của tab nằm ở ba chỗ (`shared/nav.ts`, `TITLES`, `app/routing/registry.tsx`) và được test đối chiếu; có thể gộp thành một bảng khai báo.
 4. Hai bộ ô UI: `shared/ui` (dashboard) và `features/video-studio/components/ui.tsx` + `features/video-studio/style.css` (Dựng video; style.css toàn là class riêng, không reset toàn cục). Chuyển studio sang `shared/ui` khi viết lại bằng Tailwind.

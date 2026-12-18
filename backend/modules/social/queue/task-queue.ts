@@ -1,6 +1,7 @@
 import { query, tx } from '../../../infrastructure/db.js';
 import { createLogger, errorMeta } from '../../../infrastructure/logger.js';
-import { lockAccount, unlockAccount, LOCK_LEASE_MS } from './account-locks.js';
+import { lockAccount, startHeartbeat, LOCK_LEASE_MS } from './account-locks.js';
+import { randomUUID } from 'node:crypto';
 import { id } from '../../../infrastructure/util.js';
 
 const qLog = createLogger('task-queue');
@@ -112,76 +113,77 @@ export async function stats() {
 
 /* ------------------------------ Bộ thực thi ------------------------------ */
 
-const handlers = new Map<string, (task: Task) => Promise<unknown>>();
-export function registerHandler(kind: string, fn: (task: Task) => Promise<unknown>) {
+const handlers = new Map<string, (task: Claim) => Promise<unknown>>();
+export function registerHandler(kind: string, fn: (task: Claim) => Promise<unknown>) {
   if (typeof fn !== 'function') throw new Error(`handler "${kind}": fn phải là hàm`);
   handlers.set(String(kind), fn);
   return { kind: String(kind) };
 }
 export const handlerNames = () => [...handlers.keys()].sort();
 
-/** Nhận việc kế tiếp: ưu tiên nhỏ trước, rồi tới hạn trước, rồi tạo trước; bỏ qua account đang bị khóa. */
-export async function claimNext(): Promise<Task | null> {
-  const { rows } = await query(
-    `UPDATE cc_tasks SET status='running', attempts=attempts+1, started_at=now(), finished_at=NULL, blocked_reason=NULL,
-       locked_by=$1, locked_until=now_plus($2)
-     WHERE id = (SELECT t.id FROM cc_tasks t
-       WHERE t.status IN ('queued','blocked') AND t.not_before <= now()
-         AND (t.account_id IS NULL OR NOT EXISTS (SELECT 1 FROM cc_account_locks l WHERE l.account_id = t.account_id AND l.locked_until > now()))
-       ORDER BY t.priority, t.not_before, t.seq LIMIT 1)
-     RETURNING *`, [String(process.pid), LOCK_LEASE_MS]);
-  if (!rows.length) return null;
-  const task = rowToTask(rows[0]);
-  if (task.accountId) {
-    const got = await lockAccount(task.accountId, { taskId: task.id, what: task.what });
-    if (!got.ok) { // hai việc cùng account đua nhau: trả việc này về hàng đợi
-      await query(`UPDATE cc_tasks SET status='queued', attempts=attempts-1, locked_by=NULL, locked_until=NULL WHERE id=$1`, [task.id]);
-      return null;
+type Claim = Task & { owner: string; accounts: string[] };
+const accountResolvers = new Map<string, (task: Task) => string[]>();
+
+export function registerTaskAccounts(kind: string, resolve: (task: Task) => string[]) {
+  accountResolvers.set(kind, resolve);
+}
+
+/** Chọn và khóa toàn bộ tài khoản trong cùng giao dịch, kể cả bài đã sửa sau khi xếp lịch. */
+export async function claimNext(): Promise<Claim | null> {
+  return tx(async () => {
+    const busy = new Set((await query<{ account_id: string }>(
+      'SELECT account_id FROM cc_account_locks WHERE locked_until > now()'
+    )).rows.map(row => row.account_id));
+    for (let offset = 0; ; offset += 32) {
+      const { rows } = await query(
+        "SELECT * FROM cc_tasks WHERE status IN ('queued','blocked') AND not_before <= now() ORDER BY priority, not_before, seq LIMIT 32 OFFSET $1",
+        [offset]);
+      for (const row of rows) {
+        const task = rowToTask(row);
+        const resolved = accountResolvers.get(task.kind)?.(task) ?? [];
+        const accounts = [...new Set([...resolved, ...(task.accountId ? [task.accountId] : [])])];
+        if (accounts.some(key => busy.has(key))) continue;
+        const owner = randomUUID();
+        for (const account of accounts) {
+          const lock = await lockAccount(account, { owner, taskId: task.id, what: task.what });
+          if (!lock.ok) throw new Error(lock.reason);
+        }
+        const updated = await query(
+          "UPDATE cc_tasks SET status='running', attempts=attempts+1, started_at=now(), finished_at=NULL, blocked_reason=NULL, locked_by=$2, locked_until=now_plus($3) WHERE id=$1 RETURNING *",
+          [task.id, owner, LOCK_LEASE_MS]);
+        return { ...rowToTask(updated.rows[0]), owner, accounts };
+      }
+      if (rows.length < 32) return null;
     }
-  }
-  return task;
+  });
 }
 
 /** Ghi kết quả. Lỗi thì thử lại có giãn cách; hết lượt thì `dead` (không tự hồi sinh). */
-export async function finishTask(taskId: string, { ok, result = null, error = null, retryable = true }:
-  { ok: boolean; result?: unknown; error?: string | null; retryable?: boolean }): Promise<Task | null> {
-  const task = await getTask(taskId);
-  if (!task) return null;
-  const res = result == null ? null : JSON.stringify(result);
-  let sql: string;
-  let params: unknown[];
-  if (ok) {
-    sql = `UPDATE cc_tasks SET status='done', result=$2, error=NULL, finished_at=now(), locked_by=NULL, locked_until=NULL WHERE id=$1 AND status='running' RETURNING *`;
-    params = [taskId, res];
-  } else {
-    const msg = String(error || 'lỗi không rõ');
-    if (retryable && task.attempts < task.maxAttempts) {
-      const wait = RETRY_BACKOFF_MS[Math.min(task.attempts, RETRY_BACKOFF_MS.length - 1)];
-      sql = `UPDATE cc_tasks SET status='queued', result=$2, error=$3, finished_at=NULL, locked_by=NULL, locked_until=NULL,
-             not_before=now_plus($4) WHERE id=$1 AND status='running' RETURNING *`;
-      params = [taskId, res, msg, wait];
-    } else {
-      sql = `UPDATE cc_tasks SET status=$4, result=$2, error=$3, finished_at=now(), locked_by=NULL, locked_until=NULL WHERE id=$1 AND status='running' RETURNING *`;
-      params = [taskId, res, msg, task.attempts >= task.maxAttempts ? 'dead' : 'failed'];
-    }
-  }
-  // Chỉ ghi đè việc còn `running`: việc đã bị huỷ giữa chừng giữ nguyên, và không được mở khóa account của việc khác.
-  const { rows } = await query(sql, params);
-  if (!rows.length) return task;
-  if (task.accountId) await unlockAccount(task.accountId);
-  return rowToTask(rows[0]);
+type Outcome = { ok: boolean; result?: unknown; error?: string | null; retryable?: boolean };
+
+export async function finishTask(claim: Claim, outcome: Outcome): Promise<Task | null> {
+  const { id, owner, attempts, maxAttempts } = claim;
+  const { ok, result, error, retryable = true } = outcome;
+  const retry = !ok && retryable && attempts < maxAttempts;
+  const status = ok ? 'done' : retry ? 'queued' : attempts >= maxAttempts ? 'dead' : 'failed';
+  const wait = RETRY_BACKOFF_MS[Math.min(attempts, RETRY_BACKOFF_MS.length - 1)];
+  const { rows } = await query(
+    `UPDATE cc_tasks SET status=$3, result=$4, error=$5, locked_by=NULL, locked_until=NULL,
+       finished_at=CASE WHEN $3='queued' THEN NULL ELSE now() END,
+       not_before=CASE WHEN $3='queued' THEN now_plus($6) ELSE not_before END
+     WHERE id=$1 AND locked_by=$2 AND status='running' RETURNING *`,
+    [id, owner, status, result == null ? null : JSON.stringify(result), ok ? null : String(error || 'lỗi không rõ'), wait]);
+  return rows.length ? rowToTask(rows[0]) : getTask(id);
 }
 
 /** Tạm hoãn (hạn mức, kênh bận): vẫn sống, sẽ được nhặt lại sau. */
-export async function blockTask(taskId: string, { reason, retryAfterMs = 60_000 }: { reason?: string; retryAfterMs?: number } = {}): Promise<Task | null> {
+export async function blockTask(claim: Claim, { reason, retryAfterMs = 60_000 }: { reason?: string; retryAfterMs?: number } = {}): Promise<Task | null> {
   const { rows } = await query(
     `UPDATE cc_tasks SET status='blocked', blocked_reason=$2, locked_by=NULL, locked_until=NULL,
-       not_before=now_plus($3) WHERE id=$1 RETURNING *`,
-    [taskId, String(reason || 'tạm hoãn'), Math.max(1000, Number(retryAfterMs) || 60_000)]);
+       not_before=now_plus($3) WHERE id=$1 AND locked_by=$4 AND status='running' RETURNING *`,
+    [claim.id, String(reason || 'tạm hoãn'), Math.max(1000, Number(retryAfterMs) || 60_000), claim.owner]);
   if (!rows.length) return null;
-  const task = rowToTask(rows[0]);
-  if (task.accountId) await unlockAccount(task.accountId);
-  return task;
+  return rowToTask(rows[0]);
 }
 
 export async function cancelTask(taskId: string, { reason = 'người dùng huỷ' }: { reason?: string } = {}):
@@ -193,7 +195,6 @@ export async function cancelTask(taskId: string, { reason = 'người dùng hu�
     [taskId, String(reason)]);
   if (rows.length) {
     const task = rowToTask(rows[0]);
-    if (task.accountId) await unlockAccount(task.accountId);
     return { ok: true, task };
   }
   const task = await getTask(taskId);
@@ -201,43 +202,98 @@ export async function cancelTask(taskId: string, { reason = 'người dùng hu�
   return { ok: false, reason: `việc đã kết thúc (${task.status}), không huỷ được`, task };
 }
 
-/** Chạy tối đa `max` việc, lần lượt. Loại việc không có handler bị đánh `dead` (lỗi lập trình, không phải lỗi tạm). */
-export async function drain({ max = 5 }: { max?: number } = {}) {
+async function executeTask(task: Claim) {
+  const stop = startHeartbeat(task.owner);
+  try {
+    return await runHandler(task);
+  } finally {
+    stop();
+  }
+}
+
+async function runHandler(task: Claim): Promise<Record<string, unknown>> {
+  const started = Date.now();
+  const handler = handlers.get(task.kind);
+  if (!handler) {
+    const error = `chưa có bộ xử lý cho loại việc "${task.kind}"`;
+    await query(`UPDATE cc_tasks SET status='dead', error=$2, finished_at=now(), locked_by=NULL, locked_until=NULL WHERE id=$1 AND locked_by=$3`, [task.id, error, task.owner]);
+    qLog.error(`Việc ${task.id} (${task.kind}) dead: ${error}`, { taskId: task.id, kind: task.kind, accountId: task.accountId });
+    return { id: task.id, kind: task.kind, ok: false, error };
+  }
+  qLog.debug(`Bắt đầu việc ${task.id} (${task.kind})`, { taskId: task.id, what: task.what, accountId: task.accountId, attempts: task.attempts });
+  try {
+    const out = (await handler(task)) as { ok?: boolean; result?: unknown; error?: string | null; retryable?: boolean } | null | undefined;
+    const ok = out?.ok !== false;
+    const saved = await finishTask(task, {
+      ok, result: out?.result ?? out ?? null, error: out?.error ?? (ok ? null : 'handler trả ok:false'), retryable: out?.retryable !== false,
+    });
+    const durationMs = Date.now() - started;
+    if (ok) qLog.debug(`Xong việc ${task.id} (${task.kind}) trong ${durationMs}ms`, { taskId: task.id, status: saved?.status });
+    else qLog.warn(`Việc ${task.id} (${task.kind}) thất bại (${saved?.status}) sau ${durationMs}ms: ${saved?.error}`, { taskId: task.id, attempts: task.attempts });
+    return { id: task.id, kind: task.kind, ok, status: saved?.status };
+  } catch (err) {
+    const e = err as Error & { retryable?: boolean };
+    const saved = await finishTask(task, { ok: false, error: e.message, retryable: e.retryable !== false });
+    const durationMs = Date.now() - started;
+    qLog.error(`Việc "${task.what}" (${task.kind}) lỗi sau ${durationMs}ms: ${e.message}`, errorMeta(e, { taskId: task.id, status: saved?.status, attempts: task.attempts }));
+    return { id: task.id, kind: task.kind, ok: false, status: saved?.status, error: e.message };
+  }
+}
+
+/** Chạy tối đa `max` việc (tối đa `concurrency` việc song song trên các tài khoản khác nhau). */
+export async function drain({ max = 5, concurrency = 1 }: { max?: number; concurrency?: number } = {}) {
   const results: Record<string, unknown>[] = [];
   const budget = Math.max(1, Math.trunc(Number(max) || 1));
-  for (let i = 0; i < budget; i += 1) {
+  const workers = Math.max(1, Math.min(budget, Math.trunc(Number(concurrency) || 1)));
+  const inFlight = new Set<Promise<void>>();
+  let claimed = 0;
+  while (claimed < budget) {
+    if (inFlight.size >= workers) await Promise.race(inFlight);
     const task = await claimNext();
-    if (!task) break;
-    const started = Date.now();
-    const handler = handlers.get(task.kind);
-    if (!handler) {
-      const error = `chưa có bộ xử lý cho loại việc "${task.kind}"`;
-      if (task.accountId) await unlockAccount(task.accountId);
-      await query(`UPDATE cc_tasks SET status='dead', error=$2, finished_at=now(), locked_by=NULL, locked_until=NULL WHERE id=$1`, [task.id, error]);
-      qLog.error(`Việc ${task.id} (${task.kind}) dead: ${error}`, { taskId: task.id, kind: task.kind, accountId: task.accountId });
-      results.push({ id: task.id, kind: task.kind, ok: false, error });
-      continue;
+    if (!task) {
+      if (inFlight.size > 0) {
+        await Promise.race(inFlight);
+        continue;
+      }
+      break;
     }
-    qLog.debug(`Bắt đầu việc ${task.id} (${task.kind})`, { taskId: task.id, what: task.what, accountId: task.accountId, attempts: task.attempts });
-    try {
-      const out = (await handler(task)) as { ok?: boolean; result?: unknown; error?: string | null; retryable?: boolean } | null | undefined;
-      const ok = out?.ok !== false;
-      const saved = await finishTask(task.id, {
-        ok, result: out?.result ?? out ?? null, error: out?.error ?? (ok ? null : 'handler trả ok:false'), retryable: out?.retryable !== false,
-      });
-      const durationMs = Date.now() - started;
-      if (ok) qLog.debug(`Xong việc ${task.id} (${task.kind}) trong ${durationMs}ms`, { taskId: task.id, status: saved?.status });
-      else qLog.warn(`Việc ${task.id} (${task.kind}) thất bại (${saved?.status}) sau ${durationMs}ms: ${saved?.error}`, { taskId: task.id, attempts: task.attempts });
-      results.push({ id: task.id, kind: task.kind, ok, status: saved?.status });
-    } catch (err) {
-      const e = err as Error & { retryable?: boolean };
-      const saved = await finishTask(task.id, { ok: false, error: e.message, retryable: e.retryable !== false });
-      const durationMs = Date.now() - started;
-      qLog.error(`Việc "${task.what}" (${task.kind}) lỗi sau ${durationMs}ms: ${e.message}`, errorMeta(e, { taskId: task.id, status: saved?.status, attempts: task.attempts }));
-      results.push({ id: task.id, kind: task.kind, ok: false, status: saved?.status, error: e.message });
-    }
+    claimed += 1;
+    const p = executeTask(task)
+      .then((r) => { results.push(r); })
+      .finally(() => { inFlight.delete(p); });
+    inFlight.add(p);
   }
+  if (inFlight.size) await Promise.all(inFlight);
   return { ran: results.length, results };
+}
+
+let activePumped = 0;
+let pumping = false;
+
+/**
+ * Nhặt và chạy nền tối đa `concurrency` việc song song (mỗi tài khoản tối đa 1 việc do cc_account_locks).
+ * Trả về ngay sau khi đã khởi chạy để vòng lặp nền không bị chặn khi có việc chạy dài.
+ */
+export async function pump({ concurrency = 1 }: { concurrency?: number | (() => number) } = {}) {
+  if (pumping) return { started: 0, active: activePumped };
+  pumping = true;
+  let started = 0;
+  try {
+    const resolveLimit = () => Math.max(1, Math.trunc(Number(typeof concurrency === 'function' ? concurrency() : concurrency) || 1));
+    while (activePumped < resolveLimit()) {
+      const task = await claimNext();
+      if (!task) break;
+      activePumped += 1;
+      started += 1;
+      executeTask(task).finally(() => {
+        activePumped -= 1;
+        void pump({ concurrency });
+      });
+    }
+  } finally {
+    pumping = false;
+  }
+  return { started, active: activePumped };
 }
 
 /**
@@ -255,7 +311,6 @@ export async function recoverStale({ all = false }: { all?: boolean } = {}): Pro
 
 export async function clearQueue({ keepLive = false }: { keepLive?: boolean } = {}) {
   const removed = await query(`DELETE FROM cc_tasks ${keepLive ? `WHERE status NOT IN ${LIVE}` : ''}`);
-  await query('DELETE FROM cc_account_locks');
   const left = await query('SELECT count(*)::int AS n FROM cc_tasks');
   return { removed: removed.rowCount ?? 0, left: left.rows[0].n as number };
 }

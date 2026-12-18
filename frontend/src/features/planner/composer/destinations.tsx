@@ -36,6 +36,7 @@ export function useDestinations(accountId: string) {
   return { data, error, reload: () => { cache.delete(accountId); setNonce((n) => n + 1); } };
 }
 
+const PAGE_SIZE = 50;
 type Row = Dest & { type: TargetType; sub: string };
 const nameOf = { page: "trang", profile: "trang", group: "nhóm", comment: "trang" } as const;
 
@@ -50,6 +51,8 @@ export function DestinationPicker({ picked, onToggle, onPickMany, accountId, set
   const { state } = useApp();
   const accounts = (state?.accounts ?? []).filter((a) => a.platform === "facebook");
   const [query, setQuery] = useState("");
+  const [page, setPage] = useState(0);
+  useEffect(() => setPage(0), [query, accountId, scope]); // đổi bộ lọc thì về trang đầu
   const { data, error, reload } = useDestinations(accountId);
   const account = accounts.find((a) => a.id === accountId);
   const isGroup = scope === "group";
@@ -61,7 +64,10 @@ export function DestinationPicker({ picked, onToggle, onPickMany, accountId, set
   const pageRows: Row[] = (data?.pages ?? []).map((x) => ({ ...x, type: "page", sub: "Trang bạn quản lý" }));
   const rows: Row[] = !data || !account ? [] : scope === "group" ? data.groups.map((x): Row => ({ ...x, type: "group", sub: "Nhóm đã tham gia" }))
     : scope === "profile" ? profileRow : scope === "page" ? pageRows : [...profileRow, ...pageRows];
-  const items = filterGroups(rows, query);
+  const items = filterGroups(rows, query); // lọc trên TOÀN BỘ nhóm; chỉ phần hiển thị mới chia trang
+  const pages = Math.max(1, Math.ceil(items.length / PAGE_SIZE));
+  const pageNo = Math.min(page, pages - 1);
+  const shown = isGroup ? items.slice(pageNo * PAGE_SIZE, (pageNo + 1) * PAGE_SIZE) : items;
   const showSearch = scope !== "profile" && (isGroup || rows.length > 6);
   const toTarget = (x: Row): Target => ({ accountId, type: x.type, targetId: x.type === "profile" ? "" : String(x.id), targetName: x.type === "profile" ? "" : x.name, picture: x.picture || "" });
   const countFor = (id: string) => [...picked.values()].filter((t) => t.accountId === id).length;
@@ -69,7 +75,7 @@ export function DestinationPicker({ picked, onToggle, onPickMany, accountId, set
   const fetchLabel = isGroup ? "Lấy nhóm" : "Tải lại";
   const notes = [...new Set(data?.errors ?? [])];
   const fetchBtn = (primary: boolean, label = fetchLabel) => (
-    <Button size="sm" variant={primary ? "default" : "outline"} disabled={loading} onClick={reload} title="Đọc lại danh sách từ Facebook" aria-busy={loading}>
+    <Button size="sm" variant={primary ? "default" : "outline"} disabled={loading} onClick={reload} title={isGroup ? "Mở trình duyệt cuộn trang nhóm để lấy đủ — có thể mất 1–2 phút" : "Đọc lại danh sách từ Facebook"} aria-busy={loading}>
       <Icon name="refresh" size={14} className={cn(loading && "animate-spin motion-reduce:animate-none")} />{loading ? "Đang lấy…" : label}
     </Button>
   );
@@ -120,7 +126,7 @@ export function DestinationPicker({ picked, onToggle, onPickMany, accountId, set
 
       <div className={cn("grid gap-1.5 overflow-auto sm:grid-cols-2", isGroup ? "max-h-72" : "max-h-60 lg:grid-cols-3")}>
         {loading && Array.from({ length: isGroup ? 6 : 3 }, (_, i) => <div key={i} className="h-[50px] animate-pulse rounded-lg bg-muted motion-reduce:animate-none" />)}
-        {items.map((x) => {
+        {shown.map((x) => {
           const t = toTarget(x);
           return (
             <label key={x.id || "me"} className="flex cursor-pointer items-center gap-2.5 rounded-lg border px-2.5 py-1.5 transition-colors hover:bg-muted has-[:checked]:border-primary has-[:checked]:bg-primary-soft has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-primary">
@@ -131,6 +137,14 @@ export function DestinationPicker({ picked, onToggle, onPickMany, accountId, set
           );
         })}
       </div>
+
+      {isGroup && pages > 1 && (
+        <div className="flex items-center justify-center gap-2 text-[13px] text-muted-foreground">
+          <Button size="sm" variant="outline" disabled={pageNo === 0} onClick={() => setPage(pageNo - 1)}>Trước</Button>
+          <span aria-live="polite">Trang {pageNo + 1}/{pages} · {pageNo * PAGE_SIZE + 1}–{Math.min(items.length, (pageNo + 1) * PAGE_SIZE)} trong {items.length} nhóm</span>
+          <Button size="sm" variant="outline" disabled={pageNo >= pages - 1} onClick={() => setPage(pageNo + 1)}>Sau</Button>
+        </div>
+      )}
 
       {data && !items.length && (query
         ? <div className="py-4 text-center text-muted-foreground">Không có kết quả cho “{query}”.</div>

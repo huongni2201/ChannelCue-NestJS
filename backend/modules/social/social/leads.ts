@@ -1,3 +1,4 @@
+import { asError } from "../../../infrastructure/errors.js";
 import { getDb, saveDb, log } from "../../../infrastructure/store.js";
 import { id, nowIso } from "../../../infrastructure/util.js";
 import { readGroupFeed, readPostComments } from "./browser.js";
@@ -9,7 +10,7 @@ import { getAccount } from "../accounts/accounts.js";
 const VN_PHONE = /(?:\+84|84|0)(?:3|5|7|8|9)\d{8}\b/g;
 
 /** Chuẩn hoá SĐT VN về dạng 0xxxxxxxxx, loại số trùng kiểu 09xx... và 849xx. */
-function normPhones(text) {
+function normPhones(text: string) {
   const out = new Set();
   for (const raw of String(text || "").match(VN_PHONE) || []) {
     let d = raw.replace(/\D/g, "");
@@ -23,7 +24,7 @@ function normPhones(text) {
  * Chuẩn hoá link hồ sơ khách. Chỉ nhận link facebook/instagram/tiktok hợp lệ;
  * loại link bài viết, ảnh, video, và các link rác mà GraphQL hay trả kèm.
  */
-function normProfileUrl(u) {
+function normProfileUrl(u: string) {
   if (typeof u !== "string") return null;
   const s = u.trim();
   if (!/^https?:\/\//i.test(s)) return null;
@@ -54,7 +55,7 @@ function normProfileUrl(u) {
   return `https://${parsed.hostname}${parsed.pathname}${parsed.search}`.split("#")[0];
 }
 
-function matches(post, keywords) {  if (!keywords?.length) return true;
+function matches(post: Record<string, any>, keywords: string[]) {  if (!keywords?.length) return true;
   const hay = `${post.text || ""} ${post.author || ""}`.toLowerCase();
   return keywords.some((k) => hay.includes(k.toLowerCase().trim()));
 }
@@ -63,7 +64,7 @@ function matches(post, keywords) {  if (!keywords?.length) return true;
  * Quét một nhóm: đọc feed → lọc từ khoá → (tuỳ chọn) đọc bình luận tìm SĐT → lưu lead.
  * input: { accountId, groupId, keywords?: string[], readComments?: boolean, limit?: number }
  */
-export async function scanGroup(input) {
+export async function scanGroup(input: Record<string, any>) {
   const db = getDb();
   const account = getAccount(input.accountId);
   if (!account) throw new Error("không tìm thấy account");
@@ -90,7 +91,7 @@ export async function scanGroup(input) {
   try {
     const posts = await readGroupFeed(account, input.groupId, { limit: input.limit || 20, headless: true });
     scan.scanned = posts.length;
-    const seenUrl = new Set(db.leads.map((l) => l.postUrl));
+    const seenUrl = new Set(db.leads.map((l: { postUrl: string }) => l.postUrl));
     let found = 0;
     let fresh = 0;
 
@@ -98,7 +99,7 @@ export async function scanGroup(input) {
       if (!matches(p, input.keywords)) continue;
       found++;
       let phones = normPhones(`${p.text} ${p.imgAlt || ""}`);
-      let commentTexts = [];
+      let commentTexts: string[] = [];
       if (input.readComments && phones.length === 0) {
         try {
           const cs = await readPostComments(account, p.url, { limit: 30 });
@@ -126,7 +127,7 @@ export async function scanGroup(input) {
         fresh++;
       } else {
         // cập nhật SĐT cho lead cũ nếu lần này bắt được thêm
-        const old = db.leads.find((l) => l.postUrl === p.url);
+        const old = db.leads.find((l: { postUrl: string }) => l.postUrl === p.url);
         if (old) { old.phones ??= []; for (const ph of phones) if (!old.phones.includes(ph)) old.phones.push(ph); }
       }
     }
@@ -137,35 +138,36 @@ export async function scanGroup(input) {
     saveDb();
     log("info", `Săn khách nhóm ${input.groupId}: quét ${scan.scanned} bài, khớp ${found}, lead mới ${fresh}`);
     return scan;
-  } catch (err) {
+  } catch (caught) {
+    const err = asError(caught);
     scan.status = "error";
-    scan.error = err.message;
+    Object.assign(scan, {error: err.message});
     saveDb();
     log("error", `Săn khách lỗi: ${err.message}`);
     throw err;
   }
 }
 
-export function listLeads({ status, q } = {}) {
+export function listLeads({ status, q }: {status?: string | null; q?: string | null} = {}) {
   const db = getDb();
-  let out = (db.leads || []).map((l) => {
+  let out = (db.leads || []).map((l: { phones: string[]; phone: string; author: string; status: string }) => {
     // lead từ radar cũ (fbaimkt-style) có schema khác — chuẩn hoá về schema mới
     if (!Array.isArray(l.phones)) l.phones = l.phone ? [l.phone] : [];
     l.author = String(l.author || "").replace(/\s*[·\n].*$/s, "").replace(/\s+Theo dõi.*$/s, "").trim();
     l.status ??= "new";
     return l;
   });
-  if (status) out = out.filter((l) => l.status === status);
+  if (status) out = out.filter((l: { status: string }) => l.status === status);
   if (q) {
     const s = q.toLowerCase();
-    out = out.filter((l) => `${l.author} ${l.text} ${l.phones.join(" ")}`.toLowerCase().includes(s));
+    out = out.filter((l: { author: string; text: string; phones: string[] }) => `${l.author} ${l.text} ${l.phones.join(" ")}`.toLowerCase().includes(s));
   }
   return out.slice(0, 300);
 }
 
-export function updateLead(leadId, patch) {
+export function updateLead(leadId: string, patch: Record<string, any>) {
   const db = getDb();
-  const lead = (db.leads || []).find((l) => l.id === leadId);
+  const lead = (db.leads || []).find((l: { id: string }) => l.id === leadId);
   if (!lead) throw new Error("không tìm thấy lead");
   if (!["new", "contacted", "saved", "ignored"].includes(patch.status)) delete patch.status;
   Object.assign(lead, patch);
@@ -173,9 +175,9 @@ export function updateLead(leadId, patch) {
   return lead;
 }
 
-export function deleteLead(leadId) {
+export function deleteLead(leadId: string) {
   const db = getDb();
-  db.leads = (db.leads || []).filter((l) => l.id !== leadId);
+  db.leads = (db.leads || []).filter((l: { id: string }) => l.id !== leadId);
   saveDb();
   return { deleted: true };
 }
@@ -188,7 +190,7 @@ export function listScans() {
  * Nhận lead do EXTENSION đẩy về (extension quét ngay trong tab đang đăng nhập
  * nên không cần Playwright). Dedupe theo postUrl, gộp SĐT mới vào lead cũ.
  */
-export function ingestLeads(input = {}) {
+export function ingestLeads(input: {leads?: Record<string, any>[]; stats?: Record<string, number>; groupId?: string; source?: string} = {}) {
   const db = getDb();
   db.leads ??= [];
   db.leadScans ??= [];
@@ -268,6 +270,6 @@ export function leadsCsv() {
       l.inComments ? "có" : "", l.status, (l.text || "").replace(/\s+/g, " ").slice(0, 200), l.postUrl,
     ]);
   }
-  const esc = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  const esc = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
   return "\uFEFF" + rows.map((r) => r.map(esc).join(",")).join("\r\n");
 }

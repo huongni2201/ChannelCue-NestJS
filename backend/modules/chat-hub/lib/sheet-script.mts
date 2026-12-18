@@ -1,6 +1,6 @@
 // Mã Apps Script khách dán vào Sheet riêng tư (Tiện ích mở rộng → Apps Script), chạy hàm install một lần.
 // Khóa JSON gửi lên (ma, loai, khoa, csv) là giao thức với máy chủ, giữ nguyên.
-export function buildSheetScript(target, secret, kind) {
+export function buildSheetScript(target: string, secret: string, kind: string) {
   return `const TARGET = ${JSON.stringify(target)}, SECRET = ${JSON.stringify(secret)}, KIND = ${JSON.stringify(kind)};
 const TAB = ""; // để trống = tab đầu tiên; muốn tab khác thì ghi đúng tên tab
 

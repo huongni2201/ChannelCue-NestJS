@@ -49,8 +49,8 @@ export async function runAutoScan(providedSettings?: any) {
         });
       }
     } catch (err) {
-      out.push({ groupId, ok: false, error: err.message });
-      if (/hạn mức/.test(err.message)) break; // chạm trần thì dừng cả vòng
+      out.push({ groupId, ok: false, error: (err instanceof Error ? err.message : String(err)) });
+      if (/hạn mức/.test((err instanceof Error ? err.message : String(err)))) break; // chạm trần thì dừng cả vòng
     }
   }
   await chrome.storage.local.set({ lastAutoScanAt: new Date().toISOString(), lastAutoScan: out });

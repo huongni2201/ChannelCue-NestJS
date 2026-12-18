@@ -14,7 +14,7 @@ export const ACCESS_KEY = "kenh:access";
 export const Access = (level: AccessLevel) => SetMetadata(ACCESS_KEY, level);
 
 /** Paths served before the tunnel/session gate. Keep in sync with the `open` controllers. */
-export const OPEN_PATH = /^\/(webhook\/(facebook|woocommerce|google-sheet|zalo-oa)|api\/sheet-sync\/posts|web\/.*)$/;
+export const OPEN_PATH = /^\/(webhook\/(facebook|woocommerce|google-sheet|zalo-oa)|web\/.*)$/;
 
 /**
  * Controller of Chat Hub: mounted under /chat-hub, plus the given extra mount points (use "" for the public root
@@ -34,6 +34,6 @@ export function RawHandler(): MethodDecorator {
     const handler = descriptor.value;
     Req()(target, key as string, 0);
     Res()(target, key as string, 1);
-    descriptor.value = function (req, res) { return handler.call(this, new RequestContext(req, res)); };
+    descriptor.value = function (req: import("node:http").IncomingMessage, res: import("node:http").ServerResponse) { return handler.call(this, new RequestContext(req, res)); };
   };
 }

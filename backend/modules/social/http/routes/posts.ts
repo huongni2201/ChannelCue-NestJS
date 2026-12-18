@@ -35,7 +35,7 @@ route("POST", /^\/api\/test-post$/, async (req) => {
 });
 
 route("POST", /^\/api\/posts\/([\w-]+)\/approve$/, async (_req, [postId]) => {
-  const post = (getDb().posts || []).find((p) => p.id === postId);
+  const post = (getDb().posts || []).find((p: { id: string }) => p.id === postId);
   if (!post) throw new Error("không tìm thấy bài viết");
   if (post.status !== "review") throw new Error("bài này không ở trạng thái chờ duyệt");
   const late = !post.scheduledAt || Date.parse(post.scheduledAt) < Date.now();

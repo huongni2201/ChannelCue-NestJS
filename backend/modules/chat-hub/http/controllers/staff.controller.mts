@@ -55,12 +55,12 @@ export class StaffController {
     const customers = (await inbox.customers()).filter((k) => (!filter || k.tags.includes(filter)) && (!hasPhone || k.memory["SĐT"])
       && (!query || foldText([k.name, k.contactId, ...Object.values(k.memory)].join(" ")).includes(query)));
     if (url.searchParams.get("csv") !== "1") return ctx.json(200, { total: customers.length, customers: customers.slice(0, 500) });
-    const csvCell = (v) => { let s = String(v ?? ""); if (/^[=+\-@]/.test(s)) s = "'" + s; return /[",\n\r;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
-    const tagName = (id) => config.get().tags.find((t) => t.id === id)?.name;
+    const csvCell = (v: Record<string, any>) => { let s = String(v ?? ""); if (/^[=+\-@]/.test(s)) s = "'" + s; return /[",\n\r;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+    const tagName = (id: string) => config.get().tags.find((t: { id: string }) => t.id === id)?.name;
     const MAIN_FIELDS = ["Tên", "SĐT", "Email", "Địa chỉ"];
     const rows = customers.map((k) => [k.name, k.memory["SĐT"], k.memory["Email"], k.memory["Địa chỉ"],
       Object.entries(k.memory).filter(([x]) => !MAIN_FIELDS.includes(x)).map(([x, v]) => `${x}: ${v}`).join("; "),
-      k.channel, k.contactId, k.tags.map(tagName).filter(Boolean).join("; "), (config.get().staff || []).find((x) => x.id === k.assignee)?.name || "",
+      k.channel, k.contactId, k.tags.map(tagName).filter(Boolean).join("; "), (config.get().staff || []).find((x: { id: string }) => x.id === k.assignee)?.name || "",
       new Date(k.updatedAt).toLocaleString("vi-VN")].map(csvCell).join(","));
     const csv = "\ufeff" + ["Tên,SĐT,Email,Địa chỉ,Thông tin khác,Kênh,Mã trên kênh,Thẻ,Phụ trách,Nhắn lần cuối", ...rows].join("\r\n");
     res.writeHead(200, { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="khach-hang-${new Date().toISOString().slice(0, 10)}.csv"` });

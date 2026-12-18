@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useApp } from "@/dashboard/app-context";
 import { Button, buttonVariants } from "@/shared/ui/button";
 import { Card } from "@/shared/ui/card";
+import { Icon } from "@/shared/ui/icons";
 import { Input, Select } from "@/shared/ui/input";
 import { toast } from "@/shared/ui/toast";
 import { api } from "@/dashboard/api";
@@ -110,9 +111,9 @@ export function OutreachTab() {
             {fb.length ? fb.map((a) => <option key={a.id} value={a.id}>{a.label}</option>) : <option value="">— chưa có tài khoản Facebook —</option>}
           </Select>
           <Input className="w-[90px]" type="number" min={1} max={100} value={limit || settings.perRun} title="Số tin soạn mỗi lượt" onChange={(e) => setLimit(Number(e.target.value))} />
-          <Button variant="default" disabled={drafting} onClick={draft}>{drafting ? "Đang soạn…" : "✎ Soạn tin cho lead mới"}</Button>
-          <Button onClick={approveAll}>✓ Duyệt tất cả nháp</Button>
-          <a className={`${buttonVariants({ variant: "outline" })} ml-auto`} href="/api/outreach/export.csv" download>⇩ Xuất CSV</a>
+          <Button variant="default" disabled={drafting} onClick={draft}><Icon name="edit" size={14} />{drafting ? "Đang soạn…" : "Soạn tin cho lead mới"}</Button>
+          <Button onClick={approveAll}><Icon name="check" size={14} />Duyệt tất cả nháp</Button>
+          <a className={`${buttonVariants({ variant: "outline" })} ml-auto`} href="/api/outreach/export.csv" download><Icon name="download" size={14} />Xuất CSV</a>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Input className="max-w-[340px] flex-1" placeholder="Tìm theo tên, SĐT, nội dung, nhóm…" value={query} onChange={(e) => setQuery(e.target.value)} />
@@ -120,7 +121,7 @@ export function OutreachTab() {
             <option value="">Tất cả trạng thái</option>
             {STATUS_ORDER.map((s) => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}
           </Select>
-          <Button onClick={() => void load()}>↻ Tải lại</Button>
+          <Button onClick={() => void load()}><Icon name="refresh" size={14} />Tải lại</Button>
         </div>
         <p className="m-0 text-xs text-muted-foreground">Mẫu tin hiện tại tạo được <b>{fmtVariants(stats.variantCount || 0)}</b> câu khác nhau — gần như không khách nào nhận trùng câu của khách khác, nên không bị Facebook coi là spam hàng loạt.</p>
       </Card>

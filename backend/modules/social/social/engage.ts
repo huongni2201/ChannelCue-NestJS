@@ -1,3 +1,4 @@
+import { asError } from "../../../infrastructure/errors.js";
 import { getDb, saveDb, log } from "../../../infrastructure/store.js";
 import { id, nowIso, splitLines as list } from "../../../infrastructure/util.js";
 import { engagePost, spin, jitter } from "./browser.js";
@@ -16,7 +17,7 @@ function db() { const d = getDb(); d.engagements ||= []; return d; }
 
 export function listJobs() { return db().engagements.slice(0, 50); }
 
-export function createJob(input) {
+export function createJob(input: Record<string, any>) {
   const accounts = getDb().accounts;
   const accountIds = list(input.accountIds).filter((a) => accounts.some((x) => x.id === a && x.platform === "facebook"));
   const urls = [...new Set(list(input.urls).filter((u) => /^https?:\/\/([\w-]+\.)?facebook\.com\//i.test(u)))];
@@ -25,7 +26,7 @@ export function createJob(input) {
   if (!accountIds.length) throw new Error("chưa chọn tài khoản Facebook");
   if (!urls.length) throw new Error("chưa có link bài viết Facebook hợp lệ");
   if (!reaction && !comments.length) throw new Error("chọn cảm xúc hoặc nhập bình luận");
-  const items = [];
+  const items: {accountId: string; url: string; status: string}[] = [];
   for (const url of urls) for (const accountId of accountIds) items.push({ accountId, url, status: "pending" });
   if (items.length > MAX_ITEMS) throw new Error(`tối đa ${MAX_ITEMS} lượt mỗi lần (đang là ${items.length})`);
   if (!input.dryRun && items.length > 20 && input.confirmLive !== true) throw new Error(`${items.length} lượt chạy thật — cần xác nhận`);
@@ -33,29 +34,29 @@ export function createJob(input) {
   db().engagements.unshift(job);
   db().engagements = db().engagements.slice(0, 50);
   saveDb();
-  enqueueTask(() => runJob(job.id));
+  enqueueTask(() => runJob(job.id), job.accountIds?.[0]);
   return job;
 }
 
-export function stopJob(jid) {
-  const j = db().engagements.find((x) => x.id === jid);
+export function stopJob(jid: string) {
+  const j = db().engagements.find((x: { id: string }) => x.id === jid);
   if (!j) throw new Error("không tìm thấy lượt tương tác");
   stopFlags.add(jid);
   if (j.status === "queued") { j.status = "stopped"; saveDb(); }
   return j;
 }
 
-export function deleteJob(jid) {
+export function deleteJob(jid: string) {
   const d = db();
-  const j = d.engagements.find((x) => x.id === jid);
+  const j = d.engagements.find((x: { id: string }) => x.id === jid);
   if (j?.status === "running") throw new Error("đang chạy, hãy dừng trước");
-  d.engagements = d.engagements.filter((x) => x.id !== jid);
+  d.engagements = d.engagements.filter((x: { id: string }) => x.id !== jid);
   saveDb();
   return { ok: true };
 }
 
-async function runJob(jid) {
-  const j = db().engagements.find((x) => x.id === jid);
+async function runJob(jid: string) {
+  const j = db().engagements.find((x: { id: string }) => x.id === jid);
   if (!j || j.status === "stopped") return;
   j.status = "running"; saveDb();
   const headless = getDb().settings.browserHeadless !== false;
@@ -67,8 +68,9 @@ async function runJob(jid) {
     const text = j.comments.length ? spin(j.comments[Math.floor(Math.random() * j.comments.length)]) : "";
     if (!j.dryRun) {
       if (text && alreadyCommented(it.url)) { Object.assign(it, { status: "skip", at: nowIso(), error: "bài này đã được bình luận trước đó" }); saveDb(); continue; }
-      try { checkAccount(account.id); } catch (err) {
-        j.items.filter((x) => x.accountId === it.accountId && x.status === "pending").forEach((x) => Object.assign(x, { status: "skip", at: nowIso(), error: err.message }));
+      try { checkAccount(account.id); } catch (caught) {
+        const err = asError(caught);
+        j.items.filter((x: { accountId: string; status: string }) => x.accountId === it.accountId && x.status === "pending").forEach((x: Record<string, any>) => Object.assign(x, { status: "skip", at: nowIso(), error: err.message }));
         saveDb(); continue;
       }
     }
@@ -77,11 +79,12 @@ async function runJob(jid) {
       const r = await engagePost(account, it.url, { reaction: j.reaction, comment: text, dryRun: j.dryRun, headless });
       if (!j.dryRun) recordAction(account.id, it.url, { comment: !!text });
       Object.assign(it, { status: j.dryRun ? "dry" : "ok", at: nowIso(), text, already: r.already, shot: r.shot ? String(r.shot).split("/data/")[1] || "" : "" });
-    } catch (err) {
+    } catch (caught) {
+      const err = asError(caught);
       Object.assign(it, { status: "failed", at: nowIso(), text, error: err.message, shot: err.shot ? String(err.shot).split("/data/")[1] || "" : "" });
       log("error", `Tương tác ${it.url}: ${err.message}`);
       const blocked = noteFailure(it.accountId, err);
-      if (err.fatal || blocked) j.items.filter((x) => x.accountId === it.accountId && x.status === "pending").forEach((x) => Object.assign(x, { status: "failed", error: blocked ? "Facebook chặn, tài khoản nghỉ 24 giờ" : "tài khoản lỗi đăng nhập" }));
+      if (err.fatal || blocked) j.items.filter((x: { accountId: string; status: string }) => x.accountId === it.accountId && x.status === "pending").forEach((x: Record<string, any>) => Object.assign(x, { status: "failed", error: blocked ? "Facebook chặn, tài khoản nghỉ 24 giờ" : "tài khoản lỗi đăng nhập" }));
     }
     saveDb();
     if (i < j.items.length - 1 && !stopFlags.has(jid)) await jitter(20_000, 45_000);
@@ -93,9 +96,9 @@ async function runJob(jid) {
 
 export function resumeEngagements() {
   for (const j of db().engagements) if (["running", "queued"].includes(j.status)) {
-    j.items.forEach((it) => { if (it.status === "running") it.status = "pending"; });
+    j.items.forEach((it: { status: string }) => { if (it.status === "running") it.status = "pending"; });
     j.status = "queued";
-    enqueueTask(() => runJob(j.id));
+    enqueueTask(() => runJob(j.id), j.accountIds?.[0]);
   }
   saveDb();
 }

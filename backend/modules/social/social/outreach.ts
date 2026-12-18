@@ -1,3 +1,5 @@
+import { asError } from "../../../infrastructure/errors.js";
+type DraftOptions = { rng?: () => number; template?: string; intent?: string; context?: { page?: string } };
 /**
  * Nhắn tin chăm khách (Lead Outreach) — bản rút gọn của "lead-outreach" (fbaimkt).
  *
@@ -96,9 +98,9 @@ export const INTENT_SIGNS = {
  * Đoán ý định chính của bài viết. Trả về { intent, score, matched }.
  * Điểm = số cụm khớp (cụm dài được ưu tiên hơn vì đã bao gồm cụm ngắn).
  */
-export function detectIntent(text) {
+export function detectIntent(text: string) {
   const t = ` ${String(text || "").toLowerCase().replace(/\s+/g, " ")} `;
-  let best = { intent: "other", score: 0, matched: [] };
+  let best = { intent: "other", score: 0, matched: [] as string[] };
   for (const [intent, phrases] of Object.entries(INTENT_SIGNS)) {
     const matched = phrases.filter((p) => t.includes(` ${p}`));
     // Cụm dài đáng tin hơn: cộng thêm độ dài làm trọng số nhẹ.
@@ -129,7 +131,7 @@ export const DEFAULT_TEMPLATES = [
 ];
 
 /** Mẫu riêng cho từng ý định — chọn câu giữa cho khớp với bài viết. */
-export const INTENT_TEMPLATES = {
+export const INTENT_TEMPLATES: Record<string, string[]> = {
   // Bài đang cần mua -> chào như người bán, xác nhận đúng nhu cầu
   buy: [
     "{Chào|Hi|Alo} {{author|bạn}} ạ, em {thấy|đọc} bài {cần|đang tìm} mua{#if group} trong nhóm {{group}}{/if}. " +
@@ -230,12 +232,12 @@ export const BUILTIN_TEMPLATES = [
  * Nếu người dùng đã đặt mẫu riêng (templateOverride / customTemplates) thì
  * CHỈ dùng mẫu của họ — họ chủ động thì mình không trộn mẫu mặc định vào.
  */
-export function allTemplates(settings = null) {
+export function allTemplates(settings: {templateOverride?: string; customTemplates?: string[]} | null = null): string[] {
   const st = settings || getSettings();
   const own = [st.templateOverride, ...(st.customTemplates || [])].filter(
     (x) => typeof x === "string" && x.trim(),
   );
-  return own.length ? own : BUILTIN_TEMPLATES;
+  return own.length ? own.filter((x): x is string => !!x) : BUILTIN_TEMPLATES;
 }
 
 export function getSettings() {
@@ -273,13 +275,13 @@ export function saveSettings(patch = {}) {
 /* --------------------------------- soạn tin -------------------------------- */
 
 /** Rút gọn nội dung bài viết để làm ngữ cảnh cho mẫu tin. */
-function snippet(text, n = 140) {
+function snippet(text: string, n = 140) {
   const s = String(text || "").replace(/\s+/g, " ").trim();
   return s.length > n ? `${s.slice(0, n).trim()}…` : s;
 }
 
 /** Tên gọi khi xưng hô: "Nguyễn Văn A" -> giữ nguyên; rỗng -> "bạn". */
-function authorName(lead) {
+function authorName(lead: Record<string, any>) {
   const a = String(lead?.author || "")
     .replace(/[·•]/g, " ")
     .replace(/Theo dõi/gi, "")
@@ -287,7 +289,7 @@ function authorName(lead) {
   return a.split(/\s+/).slice(0, 4).join(" ") || "";
 }
 
-export function buildContext(lead, extra = {}) {
+export function buildContext(lead: Record<string, any>, extra: {page?: string} = {}) {
   return {
     author: authorName(lead),
     phone: (lead?.phones || [])[0] || "",
@@ -302,7 +304,7 @@ export function buildContext(lead, extra = {}) {
 }
 
 /** Bỏ các khối {#if x}…{/if} mà x rỗng, để biết mẫu có dùng biến nào thật sự. */
-function stripFalseBlocks(tpl, ctx) {
+function stripFalseBlocks(tpl: string, ctx: Record<string,string>) {
   let out = String(tpl);
   const re = /\{#if ([A-Za-z_$][\w$]*)\}([\s\S]*?)\{\/if\}/g;
   for (let i = 0; i < 10 && re.test(out); i += 1) {
@@ -316,7 +318,7 @@ function stripFalseBlocks(tpl, ctx) {
  *  - Biến không có fallback (vd {{phone}}) mà ctx rỗng -> loại.
  *  - Khối {#if} đã bị cắt nếu rỗng, nên {{group}} trong đó không bị tính oan.
  */
-export function templateFits(tpl, ctx) {
+export function templateFits(tpl: string, ctx: Record<string,string>) {
   const body = stripFalseBlocks(tpl, ctx);
   for (const m of body.matchAll(/\{\{([A-Za-z_$][\w$]*)(\|[^}]*)?\}\}/g)) {
     if (m[2] !== undefined) continue; // có fallback -> luôn dùng được
@@ -334,9 +336,9 @@ export function templateFits(tpl, ctx) {
  *  3. Mẫu chung.
  *  4. Mẫu người dùng tự thêm.
  */
-export function chooseTemplate(settings = getSettings(), ctx = {}, opts = {}) {
+export function chooseTemplate(settings = getSettings(), ctx: Record<string, string> = {}, opts: DraftOptions = {}) {
   const rng = typeof opts.rng === "function" ? opts.rng : Math.random;
-  const pick = (arr) => arr[Math.floor(rng() * arr.length) % arr.length];
+  const pick = (arr: string[]) => arr[Math.floor(rng() * arr.length) % arr.length];
 
   if (opts.template) {
     return templateFits(opts.template, ctx) ? opts.template : null;
@@ -353,7 +355,7 @@ export function chooseTemplate(settings = getSettings(), ctx = {}, opts = {}) {
     if (usable.length) return pick(usable);
   }
 
-  const fits = (arr) => arr.filter((t) => templateFits(t, ctx));
+  const fits = (arr: string[]) => arr.filter((t) => templateFits(t, ctx));
 
   // SĐT: chỉ dùng khi có số, vì mẫu này nhắc tới số cụ thể.
   if (ctx.phone) {
@@ -373,7 +375,7 @@ export function chooseTemplate(settings = getSettings(), ctx = {}, opts = {}) {
 }
 
 /** Soạn 1 tin cho 1 lead bằng template + spin. */
-export function draftFromTemplate(lead, settings = getSettings(), opts = {}) {
+export function draftFromTemplate(lead: Record<string, any>, settings = getSettings(), opts: DraftOptions = {}) {
   const ctx = buildContext(lead, opts.context);
   const tpl = opts.template || chooseTemplate(settings, ctx, opts) || DEFAULT_TEMPLATES[0];
   const text = render(tpl, ctx, { maxLength: MAX_LEN, rng: opts.rng });
@@ -382,7 +384,7 @@ export function draftFromTemplate(lead, settings = getSettings(), opts = {}) {
 }
 
 /** Xem trước N phương án cho 1 lead (không ghi vào db). */
-export function previewTemplate(template, lead, n = 3, opts = {}) {
+export function previewTemplate(template: string, lead: Record<string, any>, n = 3, opts: DraftOptions = {}) {
   const ctx = buildContext(lead, opts.context);
   const settings = getSettings();
   const tpl = template || chooseTemplate(settings, ctx, opts) || DEFAULT_TEMPLATES[0];
@@ -401,7 +403,7 @@ const AI_SYSTEM = [
   "- Chỉ trả về nội dung tin nhắn, không giải thích, không đặt trong ngoặc kép.",
 ].join("\n");
 
-function aiUserPrompt(settings, ctx) {
+function aiUserPrompt(settings: Record<string, any>, ctx: Record<string,string>) {
   const base = settings.aiPrompt?.trim();
   if (base) return render(base, ctx, { maxLength: 1500 });
   return [
@@ -419,11 +421,11 @@ function aiUserPrompt(settings, ctx) {
  * Soạn tin bằng AI trình duyệt đã cấu hình trong Cài đặt.
  * Trả { text, model } hoặc ném lỗi để nơi gọi fallback về template.
  */
-export async function draftFromAi(lead, settings = getSettings(), opts = {}) {
+export async function draftFromAi(lead: Record<string, any>, settings = getSettings(), opts: DraftOptions = {}) {
   if (!settings.useAi) throw new Error("chưa bật AI");
   const { askWebChatMessages, resolveTextPurpose } = await import("../ai/webchat/run.js");
   const ctx = buildContext(lead, opts.context);
-  const messages = [
+  const messages: import("../ai/webchat/run.js").ChatMessage[] = [
     { role: "system", content: AI_SYSTEM },
     { role: "user", content: aiUserPrompt(settings, ctx) },
   ];
@@ -438,7 +440,7 @@ export async function draftFromAi(lead, settings = getSettings(), opts = {}) {
 
 const STATUSES = ["draft", "approved", "sending", "sent", "failed", "skipped"];
 
-function itemFromLead(lead, draft, extra = {}) {
+function itemFromLead(lead: Record<string, any>, draft: Record<string, any>, extra: {accountId?: string} = {}) {
   return {
     id: id("dm"),
     leadId: lead?.id || null,
@@ -470,33 +472,34 @@ function itemFromLead(lead, draft, extra = {}) {
  * input: { leadIds?: string[], limit?: number, accountId?: string, useAi?: boolean }
  * Trả { created, skipped, items }.
  */
-export async function draftBatch(input = {}) {
+export async function draftBatch(input: {limit?: number; leadIds?: string[]; useAi?: boolean; accountId?: string} = {}) {
   const d = db();
   const settings = getSettings();
   const limit = Math.max(1, Math.min(Math.floor(Number(input.limit) || 10), 100));
 
   // Lead nguồn: ưu tiên danh sách chỉ định, không thì lấy lead mới nhất.
   let leads = Array.isArray(input.leadIds) && input.leadIds.length
-    ? (d.leads || []).filter((l) => input.leadIds.includes(l.id))
+    ? (d.leads || []).filter((l: { id: string }) => input.leadIds?.includes(l.id))
     : (d.leads || []).slice(0, limit * 3);
 
-  if (settings.requirePhone) leads = leads.filter((l) => (l.phones || []).length);
+  if (settings.requirePhone) leads = leads.filter((l: { phones: string[] }) => (l.phones || []).length);
 
   // Không soạn cho lead đã có tin đang chờ/gửi/đã gửi.
   const busy = new Set(
-    d.outreach.items.filter((it) => ["draft", "approved", "sending", "sent"].includes(it.status)).map((it) => it.leadId),
+    d.outreach.items.filter((it: { status: string }) => ["draft", "approved", "sending", "sent"].includes(it.status)).map((it: { leadId: string }) => it.leadId),
   );
-  leads = leads.filter((l) => l?.id && !busy.has(l.id));
+  leads = leads.filter((l: { id: string }) => l?.id && !busy.has(l.id));
 
-  const created = [];
-  const skipped = [];
+  const created: ReturnType<typeof itemFromLead>[] = [];
+  const skipped: {leadId: string; reason: string}[] = [];
   for (const lead of leads) {
     if (created.length >= limit) break;
     let draft;
     if (input.useAi ?? settings.useAi) {
       try {
         draft = await draftFromAi(lead, settings);
-      } catch (err) {
+      } catch (caught) {
+        const err = asError(caught);
         log("warn", `soạn tin AI thất bại, dùng mẫu: ${err.message}`);
         draft = draftFromTemplate(lead, settings);
       }
@@ -518,26 +521,26 @@ export async function draftBatch(input = {}) {
   return { created: created.length, skipped: skipped.length, items: created, reasons: skipped };
 }
 
-export function listItems({ status, q, limit = 100 } = {}) {
+export function listItems({ status, q, limit = 100 }: {status?: string | null; q?: string | null; limit?: number | string | null} = {}) {
   const items = db().outreach.items || [];
   let out = items;
-  if (status && STATUSES.includes(status)) out = out.filter((x) => x.status === status);
+  if (status && STATUSES.includes(status)) out = out.filter((x: { status: string }) => x.status === status);
   if (q) {
     const s = String(q).toLowerCase();
-    out = out.filter((x) =>
+    out = out.filter((x: { author: string; phone: string; text: string; groupName: string; snippet: string }) =>
       [x.author, x.phone, x.text, x.groupName, x.snippet].some((v) => String(v || "").toLowerCase().includes(s)),
     );
   }
   return out.slice(0, Math.max(1, Math.min(Number(limit) || 100, 500)));
 }
 
-export function getItem(itemId) {
-  return (db().outreach.items || []).find((x) => x.id === itemId) || null;
+export function getItem(itemId: string) {
+  return (db().outreach.items || []).find((x: { id: string }) => x.id === itemId) || null;
 }
 
-export function updateItem(itemId, patch = {}) {
+export function updateItem(itemId: string, patch: Record<string, string> = {}) {
   const d = db();
-  const it = d.outreach.items.find((x) => x.id === itemId);
+  const it = d.outreach.items.find((x: { id: string }) => x.id === itemId);
   if (!it) throw new Error("không tìm thấy tin nhắn");
   if (typeof patch.text === "string") it.text = patch.text.slice(0, MAX_LEN);
   if (typeof patch.accountId === "string") it.accountId = patch.accountId;
@@ -548,10 +551,10 @@ export function updateItem(itemId, patch = {}) {
 }
 
 /** Duyệt để cho phép gửi. */
-export function approve(ids) {
+export function approve(ids: string[]) {
   const d = db();
   const list = Array.isArray(ids) ? ids : [ids];
-  const out = [];
+  const out: Record<string, unknown>[] = [];
   for (const it of d.outreach.items) {
     if (!list.includes(it.id)) continue;
     if (!["draft", "failed"].includes(it.status)) continue;
@@ -563,10 +566,10 @@ export function approve(ids) {
   return out;
 }
 
-export function skip(ids) {
+export function skip(ids: string[]) {
   const d = db();
   const list = Array.isArray(ids) ? ids : [ids];
-  const out = [];
+  const out: Record<string, unknown>[] = [];
   for (const it of d.outreach.items) {
     if (!list.includes(it.id)) continue;
     if (it.status === "sent") continue;
@@ -577,10 +580,10 @@ export function skip(ids) {
   return out;
 }
 
-export function remove(itemId) {
+export function remove(itemId: string) {
   const d = db();
   const before = d.outreach.items.length;
-  d.outreach.items = d.outreach.items.filter((x) => x.id !== itemId);
+  d.outreach.items = d.outreach.items.filter((x: { id: string }) => x.id !== itemId);
   saveDb();
   return before !== d.outreach.items.length;
 }
@@ -589,7 +592,7 @@ export function remove(itemId) {
 export function clear({ statuses = ["skipped", "sent", "failed"] } = {}) {
   const d = db();
   const before = d.outreach.items.length;
-  d.outreach.items = d.outreach.items.filter((x) => !statuses.includes(x.status));
+  d.outreach.items = d.outreach.items.filter((x: { status: string }) => !statuses.includes(x.status));
   saveDb();
   return before - d.outreach.items.length;
 }
@@ -604,8 +607,8 @@ export function claimSendable({ accountId = null, limit = null } = {}) {
   const d = db();
   const settings = getSettings();
   let max = Math.max(1, Math.min(Math.floor(Number(limit) || settings.perRun || DM_LIMITS.perRun), 50));
-  const picked = [];
-  const blocked = [];
+  const picked: Record<string, unknown>[] = [];
+  const blocked: {id: string; reason: string}[] = [];
 
   // Cắt lượt chạy đúng bằng phần hạn mức còn lại, để không vượt trần giữa đường.
   if (accountId) {
@@ -631,7 +634,8 @@ export function claimSendable({ accountId = null, limit = null } = {}) {
     if (acc) {
       try {
         checkAccount(acc, Date.now(), { kind: "dm", hourly: settings.hourly, daily: settings.daily });
-      } catch (err) {
+      } catch (caught) {
+        const err = asError(caught);
         blocked.push({ id: it.id, reason: err.message });
         break; // hết hạn mức thì dừng cả lượt
       }
@@ -645,9 +649,9 @@ export function claimSendable({ accountId = null, limit = null } = {}) {
   return { items: picked, blocked };
 }
 
-export function markSent(itemId, { threadUrl = "" } = {}) {
+export function markSent(itemId: string, { threadUrl = "" } = {}) {
   const d = db();
-  const it = d.outreach.items.find((x) => x.id === itemId);
+  const it = d.outreach.items.find((x: { id: string }) => x.id === itemId);
   if (!it) throw new Error("không tìm thấy tin nhắn");
   it.status = "sent";
   it.sentAt = nowIso();
@@ -659,12 +663,12 @@ export function markSent(itemId, { threadUrl = "" } = {}) {
   return it;
 }
 
-export function markFailed(itemId, err) {
+export function markFailed(itemId: string, err: unknown) {
   const d = db();
-  const it = d.outreach.items.find((x) => x.id === itemId);
+  const it = d.outreach.items.find((x: { id: string }) => x.id === itemId);
   if (!it) return null;
   it.status = "failed";
-  it.error = String(err?.message || err || "lỗi không rõ").slice(0, 500);
+  it.error = String((err instanceof Error ? err.message : err) || "lỗi không rõ").slice(0, 500);
   delete it.sendingAt;
   if (it.accountId) noteFailure(it.accountId, it.error);
   saveDb();
@@ -694,9 +698,9 @@ export function releaseStale({ olderThanMs = 5 * 60_000 } = {}) {
 export function stats() {
   const d = db();
   const items = d.outreach.items || [];
-  const by = Object.fromEntries(STATUSES.map((s) => [s, items.filter((x) => x.status === s).length]));
+  const by = Object.fromEntries(STATUSES.map((s) => [s, items.filter((x: { status: string }) => x.status === s).length]));
   const sentToday = items.filter(
-    (x) => x.status === "sent" && x.sentAt && Date.now() - Date.parse(x.sentAt) < 86400_000,
+    (x: { status: string; sentAt: string }) => x.status === "sent" && x.sentAt && Date.now() - Date.parse(x.sentAt) < 86400_000,
   ).length;
   const settings = getSettings();
   return {
@@ -721,7 +725,7 @@ export function stats() {
  * (`facebook.com/ten.rieng`) trong `/messages/t/<x>`. Ưu tiên id số vì ổn định
  * hơn khi người dùng đổi username.
  */
-export function dmTarget(item) {
+export function dmTarget(item: Record<string, any>) {
   const url = String(item?.profileUrl || item?.threadUrl || "");
   const numeric = url.match(/profile\.php\?id=(\d+)/)?.[1] || url.match(/\/messages\/t\/(\d+)/)?.[1];
   if (numeric) return { userId: numeric, threadId: numeric };
@@ -729,7 +733,7 @@ export function dmTarget(item) {
   if (vanity && !["messages", "profile.php", "groups", "watch", "photo"].includes(vanity)) {
     return { userId: vanity, threadId: null };
   }
-  const lead = (db().leads || []).find((l) => l.id === item?.leadId);
+  const lead = (db().leads || []).find((l: { id: string }) => l.id === item?.leadId);
   const leadNumeric = String(lead?.authorUrl || "").match(/profile\.php\?id=(\d+)/)?.[1];
   if (leadNumeric) return { userId: leadNumeric, threadId: leadNumeric };
   return { userId: null, threadId: null };
@@ -742,9 +746,9 @@ export function dmTarget(item) {
  * người dùng cần biết ngay kết quả. Vẫn đi qua đúng `quota`/`checkAccount` nên
  * không lách được hạn mức.
  */
-export async function queueSend(itemId, { accountId = null } = {}) {
+export async function queueSend(itemId: string, { accountId = null } = {}) {
   const d = db();
-  const it = d.outreach.items.find((x) => x.id === itemId);
+  const it = d.outreach.items.find((x: { id: string }) => x.id === itemId);
   if (!it) throw new Error("không tìm thấy tin nhắn");
   if (it.status === "sent") throw new Error("tin này đã gửi rồi");
   if (it.status === "sending") throw new Error("tin này đang được gửi");
@@ -792,12 +796,12 @@ export async function queueSend(itemId, { accountId = null } = {}) {
  * Nhận kết quả từ extension cho một việc gửi tin và cập nhật đúng bản ghi.
  * Trả về bản ghi đã cập nhật (hoặc null nếu không khớp việc nào).
  */
-export function applyDmResult(ref, result = {}) {
+export function applyDmResult(ref: string | null, result: {ok?: boolean; sent?: boolean; error?: string} = {}) {
   if (!ref) return null;
   const ok = result?.ok !== false && result?.sent !== false;
   if (!ok) return markFailed(ref, result?.error || "extension không gửi được");
   const d = db();
-  const it = d.outreach.items.find((x) => x.id === ref);
+  const it = d.outreach.items.find((x: { id: string }) => x.id === ref);
   if (!it) return null;
   const target = dmTarget(it);
   return markSent(ref, {
@@ -806,9 +810,9 @@ export function applyDmResult(ref, result = {}) {
 }
 
 export function outreachCsv() {
-  const esc = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  const esc = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
   const head = ["Tên", "SĐT", "Nhóm", "Nội dung tin", "Trạng thái", "Nguồn", "Soạn lúc", "Gửi lúc", "Lỗi"];
-  const rows = (db().outreach.items || []).map((x) =>
+  const rows = (db().outreach.items || []).map((x: { author: string; phone: string; groupName: string; text: string; status: string; source: string; draftedAt: string; sentAt: string; error: string }) =>
     [x.author, x.phone, x.groupName, x.text, x.status, x.source, x.draftedAt, x.sentAt, x.error].map(esc).join(","),
   );
   return `\ufeff${[head.map(esc).join(","), ...rows].join("\n")}`;

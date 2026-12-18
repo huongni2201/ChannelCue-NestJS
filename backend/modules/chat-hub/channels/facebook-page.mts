@@ -1,3 +1,4 @@
+import { asError } from "../../../infrastructure/errors.js";
 import { http, jsonBody } from "../lib/http.mjs";
 import { FACEBOOK_GRAPH } from "../lib/facebook-graph.mjs";
 import crypto from "node:crypto";
@@ -9,30 +10,39 @@ import type { WebhookChannel } from "./channel.mjs";
 export class FacebookPage implements WebhookChannel {
   readonly id = "fb";
 
-  constructor({ replyEngine, inbox, getConfig, reportError }) {
-    Object.assign(this, { replyEngine, inbox, getConfig, reportError });
+  readonly replyEngine: import("../domain/reply-engine.mjs").ReplyEngine;
+  readonly inbox: import("../domain/inbox.mjs").Inbox;
+  readonly getConfig: () => Record<string, any>;
+  readonly reportError: (channel: string, error: string) => void;
+  customerNames: Map<string, string>;
+
+  constructor({ replyEngine, inbox, getConfig, reportError }: Pick<FacebookPage, "replyEngine" | "inbox" | "getConfig" | "reportError">) {
+    this.replyEngine = replyEngine;
+    this.inbox = inbox;
+    this.getConfig = getConfig;
+    this.reportError = reportError;
     this.customerNames = new Map();   // psid -> tên khách (đỡ gọi Graph nhiều lần)
   }
 
   get status() { return (this.getConfig().facebook?.pages || []).length ? "đang chạy" : "chưa nối"; }
 
-  verifyWebhook(q) {
+  verifyWebhook(q: URLSearchParams) {
     const facebookConfig = this.getConfig().facebook || {};
     return q.get("hub.mode") === "subscribe" && q.get("hub.verify_token") === facebookConfig.verifyToken ? q.get("hub.challenge") : null;
   }
 
-  verifySignature(body, signature) {
+  verifySignature(body: Buffer, signature: unknown) {
     const appSecret = this.getConfig().facebook?.appSecret;
     if (!appSecret) return false;   // chưa nhập App Secret thì không kiểm được → từ chối, không nhận tin giả
     const expected = "sha256=" + crypto.createHmac("sha256", appSecret).update(body).digest("hex");
-    return signature && signature.length === expected.length && crypto.timingSafeEqual(Buffer.from(signature), Buffer.from(expected));
+    return typeof signature === "string" && signature.length === expected.length && crypto.timingSafeEqual(Buffer.from(signature), Buffer.from(expected));
   }
 
-  findConfiguredPage(pageId) { return (this.getConfig().facebook?.pages || []).find((t) => String(t.id) === String(pageId)); }
+  findConfiguredPage(pageId: string) { return (this.getConfig().facebook?.pages || []).find((t: { id: string }) => String(t.id) === String(pageId)); }
 
   // Kiểm token đúng Trang và đăng ký Trang vào webhook của app (subscribed_apps). Thiếu bước
   // đăng ký này Facebook không gửi tin nào về dù Callback URL đã xác minh — lỗi hay gặp nhất.
-  async findPage(t) {
+  async findPage(t: Record<string, any>) {
     try {
       const me = jsonBody(await http.get(FACEBOOK_GRAPH + "me", { params: { fields: "id,name", access_token: t.token } }));
       if (me.error) return `Trang ${t.ten || t.id}: token không dùng được — ${me.error.message}`;
@@ -40,10 +50,10 @@ export class FacebookPage implements WebhookChannel {
       const subscription = jsonBody(await http.post(`${FACEBOOK_GRAPH}${t.id}/subscribed_apps`, null, { params: { subscribed_fields: "messages,messaging_postbacks,message_echoes", access_token: t.token } }));
       if (!subscription.success) return `Trang ${me.name}: chưa đăng ký nhận tin được — ${subscription.error?.message || "không rõ"}. Token cần quyền pages_messaging và pages_manage_metadata.`;
       return null;
-    } catch (e) { return `Trang ${t.ten || t.id}: không gọi được Facebook — ${e.message}`; }
+    } catch (caught) { const e = asError(caught); return `Trang ${t.ten || t.id}: không gọi được Facebook — ${e.message}`; }
   }
 
-  async fetchCustomerName(page, psid) {
+  async fetchCustomerName(page: Record<string, any>, psid: string) {
     if (this.customerNames.has(psid)) return this.customerNames.get(psid);
     try {
       const j = jsonBody(await http.get(`${FACEBOOK_GRAPH}${psid}`, { params: { fields: "name", access_token: page.token } }));
@@ -52,17 +62,17 @@ export class FacebookPage implements WebhookChannel {
     return null;
   }
 
-  async send(contactId, fullText) {
+  async send(contactId: string, fullText: string) {
     const { text, images } = extractImages(fullText);
     if (text) await this._sendRaw(contactId, { text: text.slice(0, 2000) });
     for (const url of images) await this._sendRaw(contactId, { attachment: { type: "image", payload: { url, is_reusable: false } } });
   }
 
-  async _sendRaw(contactId, message) {
+  async _sendRaw(contactId: string, message: Record<string, any>) {
     const [pageId, psid] = String(contactId).split(":");
     const page = this.findConfiguredPage(pageId);
     if (!page) throw new Error("Không còn Trang " + pageId + " trong cấu hình.");
-    const post = (extra) => http.post(`${FACEBOOK_GRAPH}${page.id}/messages`,
+    const post = (extra: Record<string, any>) => http.post(`${FACEBOOK_GRAPH}${page.id}/messages`,
       { recipient: { id: psid }, message, ...extra }, { params: { access_token: page.token } },
     ).then((r) => ({ ok: r.status < 400, j: jsonBody(r) }));
     // Trong 24 giờ kể từ tin cuối của khách: gửi thường. Quá 24 giờ Meta chỉ cho gửi kèm thẻ
@@ -79,7 +89,7 @@ export class FacebookPage implements WebhookChannel {
     }
   }
 
-  async handleWebhook(body) {
+  async handleWebhook(body: Record<string, any>) {
     for (const e of body?.entry || []) {
       const page = this.findConfiguredPage(e.id);
       if (!page) continue;
@@ -88,9 +98,9 @@ export class FacebookPage implements WebhookChannel {
         // Khách bấm "Bắt đầu" / nút menu: coi tiêu đề nút là tin nhắn.
         if (m.postback && !m.message) m.message = { text: m.postback.title || m.postback.payload, mid: "pb:" + m.timestamp + ":" + m.sender?.id };
         const attachments = m.message?.attachments || [];
-        const text = [m.message?.text, ...attachments.filter((a) => a.type === "fallback").map((a) => a.payload?.url)]
+        const text = [m.message?.text, ...attachments.filter((a: { type: string }) => a.type === "fallback").map((a: Record<string, any>) => a.payload?.url)]
           .filter(Boolean).join(" ");
-        const hasImages = attachments.some((a) => a.type === "image" && a.payload?.url && !a.payload?.sticker_id);
+        const hasImages = attachments.some((a: Record<string, any>) => a.type === "image" && a.payload?.url && !a.payload?.sticker_id);
         if (!text && !hasImages) continue;
         if (m.message.is_echo) {
           // Tin Trang gửi đi. Không có app_id = nhân viên trả lời trong Meta Business Suite.
@@ -99,8 +109,8 @@ export class FacebookPage implements WebhookChannel {
         }
         const contactId = `${e.id}:${m.sender.id}`;
         const name = await this.fetchCustomerName(page, m.sender.id);
-        const images = [];
-        for (const a of attachments.filter((x) => x.type === "image" && x.payload?.url && !x.payload?.sticker_id).slice(0, 2)) {
+        const images: string[] = [];
+        for (const a of attachments.filter((x: Record<string, any>) => x.type === "image" && x.payload?.url && !x.payload?.sticker_id).slice(0, 2)) {
           const dataUri = await imageDataUri(a.payload.url, { keepLink: true }); if (dataUri) images.push(dataUri);
         }
         const answer = await this.replyEngine.reply("fb", contactId, text, { messageId: "fb:" + m.message.mid, conversationName: name ? `${name} · ${page.name || "Fanpage"}` : null, images });

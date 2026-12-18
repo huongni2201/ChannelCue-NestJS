@@ -13,13 +13,13 @@ const IMAGE_EXTENSIONS = /\.(?:jpe?g|png|webp|gif)(?:\?[^\s]*)?$/i;
 const MAX_IMAGE_BYTES = 1_500_000;
 
 // Không cho khách dùng bot để gọi vào mạng nội bộ của máy/VPS (127.0.0.1, 192.168.x, 10.x…).
-export function isInternalIp(ip) {
+export function isInternalIp(ip: string) {
   if (net.isIPv6(ip)) return /^(::1?|fc|fd|fe80|::ffff:(127|10|192\.168|169\.254|172\.(1[6-9]|2\d|3[01]))\.)/i.test(ip);
   const [a, b] = ip.split(".").map(Number);
   return a === 127 || a === 10 || a === 0 || (a === 169 && b === 254) || (a === 192 && b === 168) || (a === 172 && b >= 16 && b <= 31) || (a === 100 && b >= 64 && b <= 127);
 }
 
-export async function isSafeUrl(url) {
+export async function isSafeUrl(url: string) {
   try {
     const u = new URL(url);
     if (!/^https?:$/.test(u.protocol)) return false;
@@ -29,7 +29,7 @@ export async function isSafeUrl(url) {
 }
 
 // Tải tối đa `maxBytes` byte; quá thì cắt (trang HTML) hoặc bỏ (ảnh).
-async function fetchLimited(url, { maxBytes, timeoutMs = 8000, headers = {} } = {}) {
+async function fetchLimited(url: string, { maxBytes, timeoutMs = 8000, headers = {} }: {maxBytes: number; timeoutMs?: number; headers?: Record<string,string>}) {
   let target = url;
   for (let i = 0; i < 4; i++) {   // tự theo chuyển hướng để kiểm từng chặng
     if (!(await isSafeUrl(target))) throw new Error("địa chỉ không hợp lệ");
@@ -41,7 +41,7 @@ async function fetchLimited(url, { maxBytes, timeoutMs = 8000, headers = {} } = 
     const contentType = String(r.headers["content-type"] || "");
     if (r.status >= 300 && r.status < 400 && r.headers.location) { stream.destroy(); target = new URL(String(r.headers.location), target).href; continue; }
     if (r.status >= 400) { stream.destroy(); throw new Error("HTTP " + r.status); }
-    const parts = []; let size = 0;
+    const parts: Uint8Array[] = []; let size = 0;
     for await (const chunk of stream) {
       parts.push(chunk); size += chunk.length;
       if (size > maxBytes) { stream.destroy(); return { buf: Buffer.concat(parts), contentType, truncated: true, url: target }; }
@@ -51,15 +51,15 @@ async function fetchLimited(url, { maxBytes, timeoutMs = 8000, headers = {} } = 
   throw new Error("chuyển hướng quá nhiều");
 }
 
-const decodeEntities = (s) => String(s || "").replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'")
+const decodeEntities = (s: string) => String(s || "").replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'")
   .replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&nbsp;/g, " ").replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(+n));
-const meta = (html, name) => {
+const meta = (html: string, name: string) => {
   const m = new RegExp(`<meta[^>]+(?:property|name|itemprop)=["']${name}["'][^>]*>`, "i").exec(html);
   return m ? decodeEntities(/content=["']([^"']*)["']/i.exec(m[0])?.[1] || "").trim() : "";
 };
 
 /** Đọc một link: trả đoạn chữ ngắn mô tả trang, hoặc null nếu không đọc được. */
-export async function readLink(url) {
+export async function readLink(url: string) {
   try {
     const r = await fetchLimited(url, { maxBytes: 600_000 });
     if (/^image\//.test(r.contentType)) return { url, isImage: true };
@@ -77,9 +77,9 @@ export async function readLink(url) {
 }
 
 /** Thêm nội dung các link (tối đa 2) vào tin của khách. Link là ảnh thì trả về để AI nhìn. */
-export async function expandLinks(text) {
+export async function expandLinks(text: string) {
   const links = [...new Set(String(text || "").match(LINK_PATTERN) || [])].slice(0, 2);
-  const extra = []; const images = [];
+  const extra: string[] = []; const images: string[] = [];
   for (const page of await Promise.all(links.map(readLink))) {
     if (!page) continue;
     if (page.isImage) { images.push(page.url); continue; }
@@ -94,7 +94,7 @@ export async function expandLinks(text) {
  * Tải ảnh thành data URI cho AI. Quá lớn: trả link gốc nếu `keepLink` (CDN công khai của
  * Zalo/Fanpage), còn không thì null. Link có bí mật (Telegram) thì đừng bật `keepLink`.
  */
-export async function imageDataUri(url, { headers, keepLink = false } = {}) {
+export async function imageDataUri(url: string, { headers, keepLink = false }: {headers?: Record<string,string>; keepLink?: boolean} = {}) {
   try {
     const r = await fetchLimited(url, { maxBytes: MAX_IMAGE_BYTES, timeoutMs: 15000, headers });
     if (r.truncated) return keepLink && /^https:/.test(url) ? url : null;
@@ -110,8 +110,8 @@ export async function imageDataUri(url, { headers, keepLink = false } = {}) {
 }
 
 /** Tách link ảnh trong câu trả lời của bot: { text (bỏ các dòng chỉ là link ảnh), images: [url] }. */
-export function extractImages(text) {
-  const images = [];
+export function extractImages(text: string) {
+  const images: string[] = [];
   for (const u of String(text || "").match(LINK_PATTERN) || []) if (IMAGE_EXTENSIONS.test(u) && !images.includes(u)) images.push(u);
   if (!images.length) return { text, images };
   // Bỏ link ảnh khỏi chữ; dòng chỉ còn "Ảnh:" / "-" sau khi bỏ thì bỏ cả dòng.
@@ -123,11 +123,11 @@ export function extractImages(text) {
 }
 
 /** Tải ảnh để bot gửi đi (≤ 5 MB): { buf, contentType, name } hoặc null. */
-export async function downloadImage(url) {
+export async function downloadImage(url: string) {
   try {
     const r = await fetchLimited(url, { maxBytes: 5_000_000, timeoutMs: 15000 });
     if (r.truncated || !r.buf.length) return null;
     const extension = (/\.(jpe?g|png|webp|gif)/i.exec(new URL(r.url).pathname)?.[1] || "jpg").toLowerCase();
-    return { buf: r.buf, contentType: r.contentType.split(";")[0] || "image/" + extension, name: "anh." + extension };
+    return { buf: r.buf, contentType: r.contentType.split(";")[0] || "image/" + extension, name: `anh.${extension}` as const };
   } catch { return null; }
 }

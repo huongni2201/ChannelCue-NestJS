@@ -22,10 +22,10 @@ export function WebhooksTab() {
   const toggle = (e: string) => { const n = new Set(selected); if (!n.delete(e)) n.add(e); setPicked(n); };
   return (
     <div className="grid gap-3.5">
-      <p className="text-muted-foreground">Gửi sự kiện sang n8n, Zapier, Google Sheet… bằng một lệnh POST JSON tới địa chỉ bạn nhập.</p>
+      <p className="text-muted-foreground">Gửi sự kiện sang Zapier, Google Sheet… bằng một lệnh POST JSON tới địa chỉ bạn nhập.</p>
       <Card className="grid gap-2">
         <h3 className="m-0 text-[13px] font-semibold">Thêm webhook</h3>
-        <Input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://n8n.cua-ban.com/webhook/..." />
+        <Input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://example.com/webhook/..." />
         <div className="flex flex-wrap gap-4">
           {data.events.map((e) => <label key={e} className="flex items-center gap-1.5"><input type="checkbox" className="accent-primary" checked={selected.has(e)} onChange={() => toggle(e)} /> {EVENT_NAME[e] || e}</label>)}
         </div>

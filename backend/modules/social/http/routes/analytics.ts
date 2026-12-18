@@ -5,8 +5,8 @@ import { listFacebookPages, publicPages } from "../../analytics/facebook-pages.j
 import { listTasks } from "../../queue/task-queue.js";
 
 // Routes /api/analytics: số liệu phân tích theo nền tảng (TikTok, Facebook).
-const params = (req) => new URL(req.url, "http://x").searchParams;
-const need = (account) => { if (!account) throw new Error("Thiếu account"); return account; };
+const params = (req: import("node:http").IncomingMessage) => new URL(req.url || "/", "http://x").searchParams;
+const need = (account: string | null) => { if (!account) throw new Error("Thiếu account"); return account; };
 
 route("GET", /^\/api\/analytics\/tiktok$/, async (req) => {
   const q = params(req);
@@ -17,7 +17,7 @@ route("POST", /^\/api\/analytics\/tiktok\/sync$/, async (req) => {
   const task = await requestSync(need(String((await readJson(req)).account || "")));
   return { taskId: task.id, status: task.status };
 });
-const slim = (task) => (task ? { id: task.id, status: task.status, error: task.error, attempts: task.attempts, queuedAt: task.queuedAt, finishedAt: task.finishedAt } : null);
+const slim = (task: Record<string, any>) => (task ? { id: task.id, status: task.status, error: task.error, attempts: task.attempts, queuedAt: task.queuedAt, finishedAt: task.finishedAt } : null);
 route("GET", /^\/api\/analytics\/tiktok\/status$/, async (req) => {
   const [task] = await listTasks({ kind: TIKTOK_SYNC_KIND, accountId: need(params(req).get("account")), limit: 1 });
   return { task: slim(task) };

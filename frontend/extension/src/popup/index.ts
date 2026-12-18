@@ -1,18 +1,19 @@
-const $ = (s) => document.querySelector(s);
-let ctx = { platform: null, info: null, settings: null };
+const $ = (s: string) => document.querySelector<HTMLInputElement>(s)!;
+let ctx: {platform: string | null; info: {label: string; loggedIn: boolean; cookieCount: number; missing?: string[]} | null; settings: unknown} = { platform: null, info: null, settings: null };
+let toastTimer: number | undefined;
 let recording = false;
-let pollTimer = null;
-let records = [];
+let pollTimer: number | null = null;
+let records: CapturedRequest[] = [];
 
-function toast(msg, bad = false) {
+function toast(msg: string, bad = false) {
   const el = $("#toast");
   el.textContent = msg;
   el.className = `toast show ${bad ? "bad" : ""}`;
-  clearTimeout(el._t);
-  el._t = setTimeout(() => (el.className = "toast"), 3200);
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => (el.className = "toast"), 3200);
 }
 
-async function bg(type, payload = {}) {
+async function bg(type: string, payload = {}) {
   const res = await chrome.runtime.sendMessage({ type, ...payload });
   if (!res) throw new Error("extension không phản hồi");
   if (!res.ok) throw new Error(res.error || "lỗi không xác định");
@@ -26,7 +27,7 @@ async function refresh() {
     ctx = await bg("GET_CONTEXT");
   } catch (err) {
     $("#platform-name").textContent = "Không xác định";
-    toast(err.message, true);
+    toast((err instanceof Error ? err.message : String(err)), true);
     return;
   }
   const info = ctx.info;
@@ -72,7 +73,7 @@ $("#btn-sync").onclick = async () => {
     toast(r.updated ? `Đã cập nhật ${r.account?.label}` : `Đã thêm ${r.account?.label}`, false);
     await refresh();
   } catch (err) {
-    toast(err.message, true);
+    toast((err instanceof Error ? err.message : String(err)), true);
   } finally {
     btn.disabled = false;
     btn.textContent = original;
@@ -82,11 +83,11 @@ $("#btn-sync").onclick = async () => {
 $("#btn-sync-all").onclick = async () => {
   try {
     const res = await bg("SYNC_ALL", {});
-    const ok = (res.results || []).filter((r) => !r.error).length;
+    const ok = (res.results || []).filter((r: {error?: string}) => !r.error).length;
     toast(`Đồng bộ ${ok}/${res.results.length} nền tảng đang đăng nhập`);
     await refresh();
   } catch (err) {
-    toast(err.message, true);
+    toast((err instanceof Error ? err.message : String(err)), true);
   }
 };
 
@@ -128,7 +129,7 @@ async function pollRecords() {
     records = res.records || [];
     renderRecords();
   } catch (err) {
-    console.warn(err.message);
+    console.warn((err instanceof Error ? err.message : String(err)));
   }
 }
 
@@ -147,12 +148,12 @@ $("#btn-record").onclick = async () => {
       recording = false;
       $("#btn-record").textContent = "● Bắt đầu ghi";
       $("#record-status").textContent = `Đã dừng. Bắt được ${res.count ?? records.length} request.`;
-      clearInterval(pollTimer);
+      if (pollTimer !== null) clearInterval(pollTimer);
       pollTimer = null;
       await pollRecords();
     }
   } catch (err) {
-    toast(err.message, true);
+    toast((err instanceof Error ? err.message : String(err)), true);
   }
 };
 
@@ -162,15 +163,15 @@ $("#btn-clear-records").onclick = async () => {
     records = [];
     renderRecords();
   } catch (err) {
-    toast(err.message, true);
+    toast((err instanceof Error ? err.message : String(err)), true);
   }
 };
 
 /** Turn a captured request into an op manifest with {{param}} placeholders. */
-function buildOp(record) {
+function buildOp(record: CapturedRequest) {
   const url = new URL(record.url);
   const params = [];
-  const vars = {};
+  const vars: Record<string,string> = {};
   let urlTemplate = `${url.origin}${url.pathname}`;
   const search = [];
   for (const [k, v] of url.searchParams) {
@@ -241,7 +242,7 @@ function buildOp(record) {
     }
   }
 
-  const keepHeaders = {};
+  const keepHeaders: Record<string,string> = {};
   for (const [k, v] of Object.entries(reqHeaders)) {
     const lower = k.toLowerCase();
     if (["cookie", "content-length", "host", "origin", "referer"].includes(lower)) continue;
@@ -275,7 +276,7 @@ $("#btn-save-records").onclick = async () => {
       await bg("SAVE_CUSTOM_OP", { op: buildOp(record) });
       saved += 1;
     } catch (err) {
-      toast(`Lỗi lưu: ${err.message}`, true);
+      toast(`Lỗi lưu: ${(err instanceof Error ? err.message : String(err))}`, true);
     }
   }
   toast(`Đã lưu ${saved} op vào dashboard`);
@@ -293,7 +294,7 @@ $("#btn-poll-bridge").onclick = async () => {
     const res = await bg("POLL_BRIDGE", { max: 5 });
     toast(res.done ? `Đã chạy ${res.done} tác vụ` : "Không có tác vụ nào đang chờ");
   } catch (err) {
-    toast(err.message, true);
+    toast((err instanceof Error ? err.message : String(err)), true);
   } finally {
     btn.disabled = false;
     btn.textContent = original;
@@ -305,7 +306,7 @@ $("#btn-options").onclick = () => chrome.runtime.openOptionsPage();
 
 /* =============================== SĂN KHÁCH =============================== */
 
-const SCAN_PAGE_LABEL = {
+const SCAN_PAGE_LABEL: Record<string,string> = {
   group: "nhóm",
   post: "bài viết",
   home: "trang chủ",
@@ -336,7 +337,7 @@ async function refreshCaps() {
     el.classList.remove("hidden");
     el.innerHTML = caps.fields
       .map(
-        (f) =>
+        (f: Record<string, string | number>) =>
           `<div class="cap ${f.left === 0 ? "full" : ""}"><span>${f.label}</span><span>${f.used}/${f.limit}</span></div>`
       )
       .join("");
@@ -345,7 +346,7 @@ async function refreshCaps() {
   }
 }
 
-function setScanStatus(text) {
+function setScanStatus(text: string) {
   $("#scan-status").textContent = text;
 }
 
@@ -371,17 +372,17 @@ async function refreshRelay() {
   const learn = n
     ? `<b>đã học ${n} operation</b>`
     : `<span class="dim">chưa học operation nào (dùng DOM)</span>`;
-  const top = ops.slice(0, 2).map((o) => escapeHtml(o.name || o.friendlyName || o)).join(", ");
+  const top = ops.slice(0, 2).map((o: Record<string, unknown>) => escapeHtml(o.name || o.friendlyName || o)).join(", ");
   el.innerHTML =
     `GraphQL: ${learn} · ${tok}` +
     (top ? `<br><span class="dim">${top}${n > 2 ? ` +${n - 2}` : ""}</span>` : "");
 }
 
-function escapeHtml(s) {
-  return String(s).replace(/[<>&"]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;" })[c]);
+function escapeHtml(s: unknown) {
+  return String(s).replace(/[<>&"]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;" })[c] ?? c);
 }
 
-function renderScanLeads(leads, { title = "", stats = null }: any = {}) {
+function renderScanLeads(leads: {phones: string[]; author: string; text: string}[], { title = "", stats = null }: any = {}) {
   const el = $("#scan-result");
   el.classList.remove("hidden");
   const head = stats
@@ -411,7 +412,7 @@ $("#btn-scan-feed").onclick = async () => {
   try {
     const keywords = $("#scan-keywords").value
       .split(",")
-      .map((s) => s.trim())
+      .map((s: string) => s.trim())
       .filter(Boolean);
     const res = await bg("SCAN_FEED", {
       options: {
@@ -435,8 +436,8 @@ $("#btn-scan-feed").onclick = async () => {
     await refreshCaps();
     await refreshRelay();
   } catch (err) {
-    setScanStatus(`Lỗi: ${err.message}`);
-    toast(err.message, true);
+    setScanStatus(`Lỗi: ${(err instanceof Error ? err.message : String(err))}`);
+    toast((err instanceof Error ? err.message : String(err)), true);
   } finally {
     btn.disabled = false;
     btn.textContent = original;
@@ -461,8 +462,8 @@ $("#btn-scan-comments").onclick = async () => {
     await refreshCaps();
     await refreshRelay();
   } catch (err) {
-    setScanStatus(`Lỗi: ${err.message}`);
-    toast(err.message, true);
+    setScanStatus(`Lỗi: ${(err instanceof Error ? err.message : String(err))}`);
+    toast((err instanceof Error ? err.message : String(err)), true);
   } finally {
     btn.disabled = false;
     btn.textContent = original;
@@ -476,7 +477,7 @@ $("#btn-scan-groups").onclick = async () => {
   btn.textContent = "Đang lấy danh sách…";
   setScanStatus("Mở trang nhóm đã tham gia và đọc danh sách…");
   try {
-    const res = await bg("SCAN_GROUPS_NOW", { options: { max: 400 } });
+    const res = await bg("SCAN_GROUPS_NOW", { options: { max: 1000 } });
     const r = res.result || {};
     const el = $("#scan-result");
     el.classList.remove("hidden");
@@ -485,14 +486,14 @@ $("#btn-scan-groups").onclick = async () => {
       (r.groups || [])
         .slice(0, 60)
         .map(
-          (g) =>
+          (g: {groupId: string; name?: string}) =>
             `<div class="lead"><span class="phone">${g.groupId}</span> <span class="who">${(g.name || "").slice(0, 50)}</span></div>`
         )
         .join("");
     setScanStatus(`Lấy được ${r.count ?? 0} nhóm. Bấm "Quét nhóm" với ID để săn khách.`);
   } catch (err) {
-    setScanStatus(`Lỗi: ${err.message}`);
-    toast(err.message, true);
+    setScanStatus(`Lỗi: ${(err instanceof Error ? err.message : String(err))}`);
+    toast((err instanceof Error ? err.message : String(err)), true);
   } finally {
     btn.disabled = false;
     btn.textContent = original;
@@ -513,7 +514,7 @@ $("#btn-bump").onclick = async () => {
     await refreshCaps();
     await refreshRelay();
   } catch (err) {
-    toast(err.message, true);
+    toast((err instanceof Error ? err.message : String(err)), true);
   } finally {
     btn.disabled = false;
     btn.textContent = original;

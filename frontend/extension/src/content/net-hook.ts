@@ -32,7 +32,7 @@ declare global {
   /** friendlyName → response JSON gần nhất (để lấy cursor/edges) */
   const responses = new Map();
 
-  function rememberOp({ friendlyName, docId, variables }) {
+  function rememberOp({ friendlyName, docId, variables }: {friendlyName: string; docId: string; variables: unknown}) {
     if (!friendlyName || !docId) return;
     if (!/^\d{10,32}$/.test(String(docId))) return;
     const prev = ops.get(friendlyName);
@@ -47,7 +47,7 @@ declare global {
   }
 
   /** Tách friendlyName / docId / variables từ body của request GraphQL. */
-  function parseGraphQLBody(body) {
+  function parseGraphQLBody(body: unknown) {
     if (!body) return null;
     let text = "";
     if (typeof body === "string") text = body;
@@ -85,7 +85,7 @@ declare global {
 
   /** Lấy token từ module nội bộ Facebook (nếu truy cập được) hoặc từ DOM. */
   function pageTokens() {
-    const out = { dtsg: null, lsd: null, userId: null, jazoest: null };
+    const out: Record<string, string | null> = { dtsg: null, lsd: null, userId: null, jazoest: null };
 
     // 1) Đường chuẩn: require() của Facebook.
     try {
@@ -158,7 +158,7 @@ declare global {
    * Gọi một operation GraphQL đã học (hoặc chỉ định doc_id cụ thể).
    * @param {{friendlyName?:string, docId?:string, variables?:object, timeoutMs?:number}} req
    */
-  async function callGraphQL({ friendlyName, docId, variables, timeoutMs = 25000 }) {
+  async function callGraphQL({ friendlyName, docId, variables, timeoutMs = 25000 }: {friendlyName?: string; docId?: string; variables?: unknown; timeoutMs?: number}) {
     const known = friendlyName ? ops.get(friendlyName) : null;
     const useDocId = docId || known?.docId;
     if (!useDocId) {
@@ -215,11 +215,11 @@ declare global {
       }
       if (!res.ok) return { ok: false, status: res.status, error: `HTTP ${res.status}`, raw: text.slice(0, 400) };
       if (json?.errors?.length) {
-        return { ok: false, errors: json.errors.map((e) => e?.message || String(e)), data: json.data ?? null };
+        return { ok: false, errors: json.errors.map((e: {message?: string}) => e?.message || String(e)), data: json.data ?? null };
       }
       return { ok: true, status: res.status, data: json?.data ?? json, friendlyName, docId: useDocId };
     } catch (err) {
-      return { ok: false, error: err.name === "AbortError" ? `timeout ${timeoutMs}ms` : err.message };
+      return { ok: false, error: err instanceof Error && err.name === "AbortError" ? `timeout ${timeoutMs}ms` : (err instanceof Error ? err.message : String(err)) };
     } finally {
       clearTimeout(timer);
     }
@@ -233,7 +233,7 @@ declare global {
     const body = init?.body;
     const method = String(init?.method || (input instanceof Request ? input.method : "GET")).toUpperCase();
 
-    const response = await origFetch.apply(this, arguments);
+    const response = await Reflect.apply(origFetch, this, arguments);
 
     if (isGql && method === "POST" && body) {
       try {
@@ -245,7 +245,7 @@ declare global {
             response
               .clone()
               .text()
-              .then((t) => {
+              .then((t: string) => {
                 try {
                   const j = JSON.parse(t.split("\n")[0]);
                   responses.set(parsed.friendlyName, { at: Date.now(), data: j?.data ?? j });
@@ -268,9 +268,9 @@ declare global {
 
   const OrigOpen = XMLHttpRequest.prototype.open;
   const OrigSend = XMLHttpRequest.prototype.send;
-  XMLHttpRequest.prototype.open = function (method, url, ...rest) {
+  XMLHttpRequest.prototype.open = function (this: XMLHttpRequest, method: string, url: string | URL, ...rest: unknown[]) {
     this.__rvMeta = { method: String(method || "GET").toUpperCase(), url: String(url) };
-    return OrigOpen.call(this, method, url, ...rest);
+    return Reflect.apply(OrigOpen, this, [method, url, ...rest]);
   };
   XMLHttpRequest.prototype.send = function (body) {
     const meta = this.__rvMeta;
@@ -289,7 +289,7 @@ declare global {
 
   const CHANNEL = "__rvRelay";
 
-  function reply(id, payload) {
+  function reply(id: unknown, payload: object) {
     window.postMessage({ __rvChannel: CHANNEL, id, ...payload }, window.location.origin);
   }
 
@@ -324,7 +324,7 @@ declare global {
           return reply(msg.id, { ok: false, error: `net-hook: lệnh lạ ${msg.cmd}` });
       }
     } catch (err) {
-      reply(msg.id, { ok: false, error: err.message });
+      reply(msg.id, { ok: false, error: (err instanceof Error ? err.message : String(err)) });
     }
   });
 

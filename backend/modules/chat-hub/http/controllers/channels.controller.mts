@@ -14,7 +14,7 @@ export class ChannelsController {
     const { zaloAccounts, zaloPersonal } = this.svc;
 
     const { url } = ctx;
-    await (zaloAccounts[url.searchParams.get("account")] || zaloPersonal).scanQr(); return ctx.json(200, {});
+    await (zaloAccounts[url.searchParams.get("account") ?? ""] || zaloPersonal).scanQr(); return ctx.json(200, {});
   }
 
   @Post("api/zalo/disconnect")
@@ -24,6 +24,6 @@ export class ChannelsController {
     const { zaloAccounts, zaloPersonal } = this.svc;
 
     const { url } = ctx;
-    (zaloAccounts[url.searchParams.get("account")] || zaloPersonal).stop(); return ctx.json(200, {});
+    (zaloAccounts[url.searchParams.get("account") ?? ""] || zaloPersonal).stop(); return ctx.json(200, {});
   }
 }

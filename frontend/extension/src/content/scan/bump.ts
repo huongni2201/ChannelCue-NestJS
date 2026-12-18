@@ -1,15 +1,15 @@
 import { norm, sleep } from "./dom.ts";
 
 /** Random hoá spin-text: "Chào {anh|chị} ạ" → "Chào anh ạ". */
-function spin(text) {
+function spin(text: string) {
   return String(text || "").replace(/\{([^{}]*)\}/g, (_m, group) => {
     const opts = group.split("|");
     return opts[Math.floor(Math.random() * opts.length)];
   });
 }
 
-function findVisible(sel) {
-  for (const el of document.querySelectorAll(sel)) {
+function findVisible(sel: string) {
+  for (const el of document.querySelectorAll<HTMLElement>(sel)) {
     const r = el.getBoundingClientRect();
     if (r.width > 40 && r.height > 4) return el;
   }

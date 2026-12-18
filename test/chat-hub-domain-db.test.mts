@@ -159,11 +159,46 @@ test('schedulePosts / scheduleOwnerReport khởi động với dữ liệu rỗn
   const { scheduleOwnerReport } = await import('../dist/backend/modules/chat-hub/domain/owner-report.mjs');
   const { openReminded } = await import('../dist/backend/modules/chat-hub/domain/reminded.mjs');
   const erp = new Erp(db, { log: () => {} });
-  const timer = schedulePosts({ erp, getConfig: () => ({}), patchConfig: () => {}, reportError: () => {}, listChannels: () => [], browserPool: null });
+  const scheduler = schedulePosts({ erp, getConfig: () => ({}), patchConfig: () => {}, reportError: () => {}, listChannels: () => [], browserPool: null });
   await new Promise((r) => setTimeout(r, 100));
-  clearInterval(timer);
+  scheduler.stop();
   const reminded = openReminded(db);
   await reminded.add('chu', 'k1');
   assert.deepEqual(await reminded.all('chu'), ['k1']);
   scheduleOwnerReport({ erp, getConfig: () => ({}), sendVia: async () => {}, reportError: () => {}, remindedStore: reminded });
+}));
+
+test('erp: bài "Lịch đăng bài" không vào kho tri thức của bot (bản đã lỡ nạp thì gỡ)', async () => {
+  const calls: string[] = [];
+  const erp = new Erp(null, { knowledgeBase: { save: async (n: string) => { calls.push('save ' + n); }, remove: async (n: string) => { calls.push('remove ' + n); } } });
+  await erp.syncDocument({ v: { id: 'post-1', thuMuc: 'Lịch đăng bài', ten: 't', noiDung: '{}' } });
+  await erp.syncDocument({ v: { id: 'tl1', thuMuc: 'Thị trường', ten: 'x', noiDung: 'y' } });
+  assert.deepEqual(calls, ['remove noi-bo-post-1.md', 'save noi-bo-tl1.md']);
+});
+
+test('ERP: chỉ lấy bài đến hạn và kênh đang chờ, không phục hồi bản đã xóa', withDb(async db => {
+  const erp = new Erp(db);
+  const doc = (id: string, body: unknown, folder = 'Lịch đăng bài') => ({
+    db: 'revidapi-vanhanh', kho: 'taiLieu', id,
+    v: { id, thuMuc: folder, noiDung: JSON.stringify(body), sua: 1 },
+  });
+  const due = { tt: 'duyet', luc: 100 };
+  const waiting = { ketQua: { a: { cho: true } } };
+  await erp.writeMany([
+    doc('due', due), doc('wait', { ...waiting, tt: 'loi' }),
+    doc('cancel', { ...waiting, tt: 'huy' }), doc('future', { ...due, luc: 500 }),
+    doc('other', due, 'Thị trường'), doc('draft', { tt: 'nhap' }),
+    { ...doc('invalid', {}), v: { thuMuc: 'Lịch đăng bài', noiDung: 'not JSON' } },
+  ]);
+  assert.deepEqual((await erp.duePosts(100)).map(r => r.id), ['wait', 'due']);
+  assert.equal((await erp.planningDocuments()).length, 6);
+  const plan = await db.all('EXPLAIN QUERY PLAN SELECT id FROM erp_calendar WHERE due <= 100 ORDER BY due, id');
+  assert.match(JSON.stringify(plan), /erp_calendar_due/);
+  await erp.updatePost('wait', b => ({ ...b, ketQua: {}, tt: 'da-dang' }));
+  await erp.writeMany([{ ...doc('due', due), v: null }]);
+  const seq = await erp.currentSeq();
+  assert.equal(await erp.updatePost('due', () => due), false);
+  assert.equal(await erp.currentSeq(), seq);
+  assert.equal(await erp.readOne('revidapi-vanhanh', 'taiLieu', 'due'), null);
+  assert.deepEqual(await erp.duePosts(100), []);
 }));

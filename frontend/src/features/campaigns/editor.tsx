@@ -132,7 +132,7 @@ function Form({ campaign: c, preset, lookups, onClose, onSaved }: { campaign?: C
       <Field label="Tên"><Input value={name} onChange={(e) => setName(e.target.value)} placeholder="VD: Bình luận bài hỏi mua API" /></Field>
       <Field label="Tài khoản"><Select value={accountId} onChange={(e) => pickAccount(e.target.value)}>{fbs.map((a) => <option key={a.id} value={a.id}>{a.label}</option>)}</Select></Field>
 
-      <div className={section}>Bình luận với tư cách (chọn nhiều = mỗi bình luận lấy ngẫu nhiên một danh tính, như WF n8n)
+      <div className={section}>Bình luận với tư cách (chọn nhiều = mỗi bình luận lấy ngẫu nhiên một danh tính)
         <div className="mt-1 grid max-h-36 gap-1 overflow-auto sm:grid-cols-2">
           {identities.map((x) => (
             <label key={x.id} className={choice}>

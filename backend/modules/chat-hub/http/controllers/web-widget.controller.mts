@@ -26,8 +26,8 @@ export class WebWidgetController {
       res.writeHead(200, { ...cors, "Content-Type": "application/javascript; charset=utf-8", "Cache-Control": "max-age=300" });
       return res.end(`window.__KC=${JSON.stringify({ ten: w.name, mau: w.color, chao: w.greeting }).replace(/</g, "\\u003c")};\n` + script);
     }
-    const respond = (status, json) => { res.writeHead(status, { ...cors, "Content-Type": "application/json" }); res.end(JSON.stringify(json)); };
-    const isValid = (contactId) => /^[a-z0-9]{16,40}$/.test(String(contactId || ""));
+    const respond = (status: number, json: unknown) => { res.writeHead(status, { ...cors, "Content-Type": "application/json" }); res.end(JSON.stringify(json)); };
+    const isValid = (contactId: string | null): contactId is string => /^[a-z0-9]{16,40}$/.test(String(contactId || ""));
     if (p === "/web/tin" && req.method === "GET") {
       const contactId = url.searchParams.get("ma");
       if (!isValid(contactId)) return respond(400, { loi: "sai mã" });

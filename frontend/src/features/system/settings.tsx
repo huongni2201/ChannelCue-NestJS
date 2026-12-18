@@ -10,6 +10,7 @@ import { AiSettingsCards } from "./ai-settings";
 const NUMBER_FIELDS = [
   ["runDelayMs", "Delay giữa các lần chạy (ms)", 1500, { min: 0, step: 100 }], ["requestTimeoutMs", "Timeout request (ms)", 30000, { min: 1000, step: 1000 }],
   ["maxLogs", "Số log giữ lại", 500, { min: 50, step: 50 }], ["accountHourlyCap", "Mỗi tài khoản tối đa / giờ", 6, { min: 1, max: 30 }], ["accountDailyCap", "Mỗi tài khoản tối đa / 24 giờ", 25, { min: 1, max: 100 }],
+  ["maxConcurrentBrowsers", "Tài khoản chạy song song tối đa", 4, { min: 1, max: 10 }],
 ] as const;
 
 export function SettingsTab() {
@@ -22,7 +23,7 @@ export function SettingsTab() {
       setValues(Object.fromEntries(NUMBER_FIELDS.map(([k, , def]) => [k, String(settings[k] ?? def)])));
       setLogLevel(String(settings.logLevel || "info"));
     }
-  }, [settings?.runDelayMs, settings?.requestTimeoutMs, settings?.maxLogs, settings?.accountHourlyCap, settings?.accountDailyCap, settings?.logLevel]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [settings?.runDelayMs, settings?.requestTimeoutMs, settings?.maxLogs, settings?.accountHourlyCap, settings?.accountDailyCap, settings?.maxConcurrentBrowsers, settings?.logLevel]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const patch = async (body: object, ok: string) => { try { await api("PATCH", "/api/settings", body); toast(ok); await reload(); return true; } catch (e) { toast((e as Error).message); return false; } };
   return (

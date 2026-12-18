@@ -25,7 +25,7 @@ const TIKTOK_META = new Map(TIKTOK_OPERATIONS.map((o) => [o.id, o]));
  * SlardarWAF cho IP máy chủ, nên op không chạy được dù không cần chữ ký. Cờ này
  * chỉ để markRunnable() nói đúng nguyên nhân, không đổi cách dispatch.
  */
-function tt(id, wire) {
+function tt(id: string, wire: Record<string, any>) {
   const meta = TIKTOK_META.get(id);
   if (!meta) throw new Error(`[ops] thiếu mô tả TikTok cho op "${id}" trong src/platforms/tiktok.js`);
   return {
@@ -525,10 +525,10 @@ const HTTP_METHODS = new Set(["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD"]);
  *  (single braces) and sometimes an opaque URL `{opaque: ...}`. Normalise them
  *  to the runtime's `{{param}}` convention so both manifest generations run the
  *  same code path. */
-function normalizeOp(op) {
+function normalizeOp(op: Record<string, any>) {
   const params = Array.isArray(op.params) ? op.params : [];
   const names = params.map((p) => p.name).filter(Boolean);
-  const hasParam = (n) => names.includes(n);
+  const hasParam = (n: string) => names.includes(n);
   const fieldsParam = () =>
     params.find((p) => p.name === "fields") || {
       name: "fields",
@@ -549,7 +549,7 @@ function normalizeOp(op) {
   // `{name}` single-brace placeholders for declared parameters.
   url = url.replace(/(?<!\{)\{([A-Za-z_][\w]*)\}(?!\})/g, (m, name) => (hasParam(name) ? `{{${name}}}` : m));
 
-  const out = { ...op, url, params: addParam.length ? [...params, ...addParam] : params };
+  const out: Record<string, any> = { ...op, url, params: addParam.length ? [...params, ...addParam] : params };
   // Body JSON built from declared params for ops that only document the wire.
   if (!out.bodyTemplate && ["POST", "PUT", "PATCH"].includes(String(out.method || "").toUpperCase()) && out.wire === "json") {
     out.bodyFromParams = true;
@@ -562,7 +562,7 @@ function normalizeOp(op) {
 /** Ops that document a browser-only / multi-step / websocket flow cannot be
  *  dispatched from the server as a single HTTP request. Keep them in the
  *  catalogue (they are the reverse-engineering record) but flag them. */
-function markRunnable(op) {
+function markRunnable(op: Record<string, any>) {
   const method = String(op.method || "").toUpperCase();
   const url = String(op.url || "");
   const problems: string[] = [];
@@ -585,7 +585,7 @@ function markRunnable(op) {
   return { ...op, runnable: true };
 }
 
-export function listPlatforms(opts) {
+export function listPlatforms(opts = {}) {
   return Object.values(getPacks(opts)).map((p) => ({
     platform: p.platform,
     label: p.label,
@@ -599,13 +599,13 @@ export function listPlatforms(opts) {
   }));
 }
 
-export function getOp(platform, opId, opts = {}) {
+export function getOp(platform: string, opId: string, opts = {}) {
   const pack = getPacks(opts)[platform];
   if (!pack) return null;
   return pack.ops.find((o) => o.id === opId) || null;
 }
 
-export function validateParams(op, params = {}) {
+export function validateParams(op: Record<string, any>, params: Record<string, unknown> = {}) {
   const errors: string[] = [];
   for (const p of op.params || []) {
     const val = params[p.name];

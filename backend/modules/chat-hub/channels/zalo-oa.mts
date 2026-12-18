@@ -6,14 +6,14 @@ import type { WebhookChannel } from "./channel.mjs";
 import { http, jsonBody } from "../lib/http.mjs";
 
 // Lỗi Zalo OA hay gặp, dịch ra việc chủ cần làm.
-const OA_ERRORS = {
+const OA_ERRORS: Record<string, string> = {
   "-213": "người này chưa quan tâm (follow) OA.",
   "-230": "người này không nhắn OA trong 7 ngày qua — Zalo chỉ cho trả lời trong 7 ngày.",
   "-224": "OA chưa mua gói dịch vụ nên Zalo không cho gửi tin tư vấn qua API. Mua gói ở zalo.cloud/oa/pricing (thường là gói Nâng cao trở lên); trong lúc chờ, trả lời tay ở oa.zalo.me — tin khách vẫn về Hộp thư.",
 };
 // Các lỗi này đúng cho cả OA, không riêng một khách → tạm ngừng gọi AI để đỡ tốn token.
 const OA_WIDE_ERRORS = new Set([-224]);
-const OA_TOKEN_ERRORS = {
+const OA_TOKEN_ERRORS: Record<string, string> = {
   "Invalid secret key": "Secret key sai. Lấy ở developers.zalo.me → ứng dụng → Thiết lập chung → Khóa bí mật của ứng dụng (không phải \"OA Secret Key\" ở trang Webhook).",
   "Invalid refresh token.": "Refresh token sai hoặc đã dùng rồi (mỗi refresh token chỉ dùng được một lần). Tạo mới ở API Explorer: chọn đúng ứng dụng, loại OA Access Token.",
 };
@@ -25,8 +25,22 @@ const OA_TOKEN_ERRORS = {
 export class ZaloOA implements WebhookChannel {
   readonly id = "zalo-oa";
 
-  constructor({ replyEngine, inbox, getConfig, patchConfig, reportError }) {
-    Object.assign(this, { replyEngine, inbox, getConfig, patchConfig, reportError });
+  readonly replyEngine: import("../domain/reply-engine.mjs").ReplyEngine;
+  readonly inbox: import("../domain/inbox.mjs").Inbox;
+  readonly getConfig: () => Record<string, any>;
+  readonly patchConfig: (patch: Record<string, unknown>) => void;
+  readonly reportError: (channel: string, error: string) => void;
+  sentTracker: SentTracker;
+  customerNames: Map<string, string | null>;
+  tokenError?: string;
+  blocked: { error: string, at: number } | null;
+
+  constructor({ replyEngine, inbox, getConfig, patchConfig, reportError }: Pick<ZaloOA, "replyEngine" | "inbox" | "getConfig" | "patchConfig" | "reportError">) {
+    this.replyEngine = replyEngine;
+    this.inbox = inbox;
+    this.getConfig = getConfig;
+    this.patchConfig = patchConfig;
+    this.reportError = reportError;
     this.sentTracker = new SentTracker();
     this.customerNames = new Map();   // user_id -> tên khách
     this.blocked = null;     // { error, at } khi Zalo chặn gửi cả OA (vd -224 chưa mua gói)
@@ -35,13 +49,13 @@ export class ZaloOA implements WebhookChannel {
 
   // Zalo ký webhook: X-ZEvent-Signature = "mac=" + sha256(appId + thân gốc + timestamp + OA Secret Key).
   // Khoá này ở trang Webhook của ứng dụng, khác "Khóa bí mật của ứng dụng".
-  verifySignature(body, signature) {
+  verifySignature(body: Buffer, signature: unknown) {
     const oa = this.getConfig().zaloOA || {};
     if (!oa.oaSecretKey) return false;   // chưa nhập thì không kiểm được → từ chối; trang quản trị có cảnh báo
     let ts = "";
     try { ts = String(JSON.parse(body.toString() || "{}").timestamp ?? ""); } catch { return false; }
     const expected = "mac=" + crypto.createHash("sha256").update(String(oa.appId || "") + body.toString() + ts + oa.oaSecretKey).digest("hex");
-    return !!signature && signature.length === expected.length && crypto.timingSafeEqual(Buffer.from(signature), Buffer.from(expected));
+    return typeof signature === "string" && signature.length === expected.length && crypto.timingSafeEqual(Buffer.from(signature), Buffer.from(expected));
   }
 
   get status() {
@@ -52,9 +66,9 @@ export class ZaloOA implements WebhookChannel {
 
   // Bị chặn cả OA thì 6 giờ thử gửi lại một lần (chủ có thể vừa mua gói).
   isBlocked() { return this.blocked && Date.now() - this.blocked.at < 6 * 3600e3; }
-  get error() { return this.tokenError || (this.isBlocked() ? this.blocked.error : ""); }
+  get error() { return this.tokenError || (this.isBlocked() ? this.blocked?.error : ""); }
 
-  async fetchCustomerName(contactId) {
+  async fetchCustomerName(contactId: string) {
     if (this.customerNames.has(contactId)) return this.customerNames.get(contactId);
     let name = null;
     try {
@@ -87,14 +101,14 @@ export class ZaloOA implements WebhookChannel {
     this.patchConfig({ zaloOA: { ...oa, accessToken: j.access_token, refreshToken: j.refresh_token || oa.refreshToken, refreshedAt: Date.now() } });
   }
 
-  async send(contactId, fullText) {
+  async send(contactId: string, fullText: string) {
     const { text, images } = extractImages(fullText);
     if (text) await this._sendRaw(contactId, { text: text.slice(0, 2000) }, text);
     // Ảnh: tin dạng template media, Zalo tự tải từ link công khai.
     for (const url of images) await this._sendRaw(contactId, { attachment: { type: "template", payload: { template_type: "media", elements: [{ media_type: "image", url }] } } });
   }
 
-  async _sendRaw(contactId, message, text) {
+  async _sendRaw(contactId: string, message: Record<string, any>, text?: string) {
     const oa = this.getConfig().zaloOA || {};
     if (text) this.sentTracker.add(contactId, text);
     const post = () => http.post("https://openapi.zalo.me/v3.0/oa/message/cs",
@@ -114,7 +128,7 @@ export class ZaloOA implements WebhookChannel {
     if (j.error) throw new Error(OA_ERRORS[j.error] ? `Zalo OA (${j.error}): ${OA_ERRORS[j.error]}` : `Zalo OA (${j.error}): ${j.message || "lỗi không rõ"}`);
   }
 
-  async handleWebhook(body) {
+  async handleWebhook(body: Record<string, any>) {
     const text = body?.message?.text;
     if (body?.event_name === "oa_send_text") {
       // OA gửi đi: do chương trình, hoặc nhân viên trả lời trong trang quản lý OA.
@@ -123,12 +137,12 @@ export class ZaloOA implements WebhookChannel {
       return;
     }
     // Ảnh và link khách gửi tới OA là sự kiện riêng — trước đây chỉ nhận user_send_text.
-    let images = [], incomingText = text || "";
+    let images: string[] = [], incomingText = text || "";
     const attachments = body?.message?.attachments || [];
     if (body?.event_name === "user_send_image") {
       for (const a of attachments.slice(0, 2)) { const dataUri = a?.payload?.url && await imageDataUri(a.payload.url, { keepLink: true }); if (dataUri) images.push(dataUri); }
     } else if (body?.event_name === "user_send_link") {
-      incomingText = [incomingText, ...attachments.map((a) => a?.payload?.url)].filter(Boolean).join(" ");
+      incomingText = [incomingText, ...attachments.map((a: Record<string, any>) => a?.payload?.url)].filter(Boolean).join(" ");
     } else if (body?.event_name !== "user_send_text") return;
     if (!incomingText && !images.length) return;
     const contactId = body.sender?.id;

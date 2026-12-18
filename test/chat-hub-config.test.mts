@@ -24,13 +24,14 @@ test('ConfigStore sinh bí mật còn thiếu, ghi chmod 0600 và giữ ổn đ�
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
-test('ConfigStore áp biến môi trường REVIDAPI_KEY và bỏ mật khẩu cũ trong tệp', () => {
+test('ConfigStore áp BUFFER_API_KEY (thắng giá trị đã lưu, giữ cấu hình đăng bài khác) và bỏ mật khẩu cũ trong tệp', () => {
   const { dir, file } = tempFile();
   try {
-    writeFileSync(file, JSON.stringify({ password: 'cu' }));
-    const cfg = new ConfigStore(file, { REVIDAPI_KEY: 'k1' }).get();
+    writeFileSync(file, JSON.stringify({ password: 'cu', dangBai: { bufferKey: 'cu', buffer: [{ id: 'c1' }] } }));
+    const cfg = new ConfigStore(file, { BUFFER_API_KEY: 'k1' }).get();
     assert.equal(cfg.password, undefined);
-    assert.equal(cfg.apiKey, 'k1');
+    assert.equal(cfg.dangBai.bufferKey, 'k1');
+    assert.deepEqual(cfg.dangBai.buffer, [{ id: 'c1' }]);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 

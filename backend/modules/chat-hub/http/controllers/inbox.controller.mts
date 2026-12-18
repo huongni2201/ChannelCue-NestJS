@@ -1,3 +1,4 @@
+import { asError } from "../../../../infrastructure/errors.js";
 import { All, Inject, Post } from "@nestjs/common";
 import type { AppServices } from "../../bootstrap.mjs";
 import { ChatHubController, Access, RawHandler, SERVICES } from "../nest/support.mjs";
@@ -47,7 +48,8 @@ export class InboxController {
     for (const [k, t] of recentSends) if (Date.now() - t > 60000) recentSends.delete(k);
     try {
       await channel.send(c.contact_id, content, c.kind);
-    } catch (e) {
+    } catch (caught) {
+      const e = asError(caught);
       recentSends.delete(sendKey);
       return ctx.json(400, { loi: "Chưa gửi được: " + e.message });
     }
@@ -91,8 +93,8 @@ export class InboxController {
     const c = await inbox.getConversation(String(m.key || ""));
     if (!c) return ctx.json(404, { loi: "Không có cuộc chat này." });
     if (p.endsWith("/tags")) {
-      const ids = [...new Set((m.tags || []).map(String))];
-      if (ids.some((id) => !config.get().tags.some((t) => t.id === id))) return ctx.json(400, { loi: "Thẻ đã bị xoá — tải lại trang." });
+      const ids = [...new Set<string>((m.tags || []).map(String))];
+      if (ids.some((id) => !config.get().tags.some((t: { id: string }) => t.id === id))) return ctx.json(400, { loi: "Thẻ đã bị xoá — tải lại trang." });
       await inbox.setTags(c.key, ids);
     }
     else if (p.endsWith("/resolved")) await inbox.setDone(c.key, !!m.resolved);
@@ -114,7 +116,7 @@ export class InboxController {
     const c = await inbox.getConversation(String(key || ""));
     if (!c) return ctx.json(404, { loi: "Không có cuộc chat này." });
     const targetId = staffId ? String(staffId) : null;
-    if (targetId && !(config.get().staff || []).some((x) => x.id === targetId)) return ctx.json(400, { loi: "Không có nhân viên này." });
+    if (targetId && !(config.get().staff || []).some((x: { id: string }) => x.id === targetId)) return ctx.json(400, { loi: "Không có nhân viên này." });
     await inbox.assign(c.key, targetId);
     return ctx.json(200, {});
   }

@@ -27,7 +27,7 @@ test('dedupeKey đang sống trả cùng id; sau khi xong thì tạo mới', wit
   const b = await mk({ dedupeKey: 'post:1' });
   assert.equal(a.id, b.id);
   const claimed = await claimNext();
-  await finishTask(claimed!.id, { ok: true });
+  await finishTask(claimed!, { ok: true });
   const c = await mk({ dedupeKey: 'post:1' });
   assert.notEqual(c.id, a.id);
 }));
@@ -63,22 +63,22 @@ test('việc có notBefore trong tương lai chưa được nhận', withTestDb(
 
 test('finishTask lỗi retryable: về queued có notBefore tương lai; hết lượt thì dead', withTestDb(async () => {
   const t = await mk({ maxAttempts: 2, accountId: 'a' });
-  await claimNext();
-  const r1 = await finishTask(t.id, { ok: false, error: 'lỗi mạng' });
+  const attempt1 = await claimNext();
+  const r1 = await finishTask(attempt1!, { ok: false, error: 'lỗi mạng' });
   assert.equal(r1?.status, 'queued');
   assert.ok(Date.parse(r1!.notBefore!) > Date.now());
   assert.equal(await isAccountLocked('a'), false);
   await query('UPDATE cc_tasks SET not_before = now()');
-  await claimNext();
-  const r2 = await finishTask(t.id, { ok: false, error: 'lại lỗi' });
+  const attempt2 = await claimNext();
+  const r2 = await finishTask(attempt2!, { ok: false, error: 'lại lỗi' });
   assert.equal(r2?.status, 'dead');
   assert.equal(r2?.error, 'lại lỗi');
 }));
 
 test('finishTask ok:false retryable:false thì failed', withTestDb(async () => {
   const t = await mk();
-  await claimNext();
-  assert.equal((await finishTask(t.id, { ok: false, error: 'sai tham số', retryable: false }))?.status, 'failed');
+  const claim = await claimNext();
+  assert.equal((await finishTask(claim!, { ok: false, error: 'sai tham số', retryable: false }))?.status, 'failed');
 }));
 
 test('recoverStale({ all }) đưa việc running về queued, mở khóa account; việc done không đổi', withTestDb(async () => {
@@ -86,7 +86,7 @@ test('recoverStale({ all }) đưa việc running về queued, mở khóa account
   const done = await mk();
   await claimNext();
   const second = await claimNext();
-  await finishTask(second!.id, { ok: true });
+  await finishTask(second!, { ok: true });
   assert.equal(await recoverStale({ all: true }), 1);
   assert.equal((await getTask(run.id))?.status, 'queued');
   assert.equal((await getTask(done.id))?.status, 'done');
@@ -117,8 +117,8 @@ test('drain gọi handler, ghi done; loại không có handler thì dead', withT
 test('cancelTask việc đã done trả ok:false; việc sống thì cancelled', withTestDb(async () => {
   const a = await mk();
   const b = await mk();
-  await claimNext();
-  await finishTask(a.id, { ok: true });
+  const claim = await claimNext();
+  await finishTask(claim!, { ok: true });
   assert.equal((await cancelTask(a.id)).ok, false);
   assert.equal((await cancelTask(b.id)).task?.status, 'cancelled');
   await assert.rejects(cancelTask('khong-co'), /không tìm thấy việc/);
@@ -139,20 +139,54 @@ test('queueCounts trả số việc theo trạng thái cho /api/health', withTes
   await mk();
   const t = await mk({ maxAttempts: 1 });
   await claimNext();
-  await claimNext();
-  await finishTask(t.id, { ok: false, error: 'x' });
+  const claim = await claimNext();
+  await finishTask(claim!, { ok: false, error: 'x' });
   const c = await queueCounts();
   assert.deepEqual(c, { queued: 0, running: 1, blocked: 0, dead: 1 });
 }));
 
 test('việc đã huỷ giữa chừng không sống lại khi handler xong/lỗi, và không mở khóa account của việc khác', withTestDb(async () => {
   const a = await mk({ accountId: 'x', maxAttempts: 3 });
-  await claimNext();
+  const claim = await claimNext();
   assert.equal((await cancelTask(a.id)).ok, true);
   const b = await mk({ accountId: 'x' });
   assert.equal((await claimNext())?.id, b.id);
-  assert.equal((await finishTask(a.id, { ok: false, error: 'muộn' }))?.status, 'cancelled');
-  assert.equal((await finishTask(a.id, { ok: true }))?.status, 'cancelled');
+  assert.equal((await finishTask(claim!, { ok: false, error: 'muộn' }))?.status, 'cancelled');
+  assert.equal((await finishTask(claim!, { ok: true }))?.status, 'cancelled');
   assert.equal(await isAccountLocked('x'), true);
   assert.equal((await getTask(a.id))?.status, 'cancelled');
+}));
+
+test('bài A+B chặn bài B, cho phép C, gia hạn và giải phóng cả hai khóa', withTestDb(async () => {
+  const { registerTaskAccounts } = await import('../dist/backend/modules/social/queue/task-queue.js');
+  const { renewLease } = await import('../dist/backend/modules/social/queue/account-locks.js');
+  registerTaskAccounts('multi', () => ['A', 'B', 'A']);
+  const ab = await enqueue({ kind: 'multi', what: 'A+B', accountId: 'A' });
+  const b = await mk({ accountId: 'B' });
+  const c = await mk({ accountId: 'C' });
+  const claim = await claimNext();
+  assert.equal(claim?.id, ab.id);
+  assert.deepEqual(claim!.accounts, ['A', 'B']);
+  assert.equal((await claimNext())?.id, c.id);
+  assert.equal(await claimNext(), null);
+  await query("UPDATE cc_account_locks SET locked_until=now_plus(5000)");
+  await query("UPDATE cc_tasks SET locked_until=now_plus(5000)");
+  await renewLease(claim!.owner);
+  assert.equal((await query("SELECT * FROM cc_account_locks WHERE locked_until > now_plus(60000)")).rows.length, 2);
+  assert.equal((await query("SELECT * FROM cc_tasks WHERE locked_until > now_plus(60000)")).rows.length, 1);
+  await finishTask(claim!, { ok: true });
+  assert.equal(await isAccountLocked('A'), false);
+  assert.equal((await claimNext())?.id, b.id);
+}));
+
+test('kết quả muộn không ghi đè lượt chạy mới của cùng việc', withTestDb(async () => {
+  const task = await mk({ accountId: 'x' });
+  const first = await claimNext();
+  await query("UPDATE cc_tasks SET locked_until=now_plus(-1000)");
+  await recoverStale();
+  const next = await claimNext();
+  assert.equal(next?.id, task.id);
+  await finishTask(first!, { ok: true });
+  assert.equal((await getTask(task.id))?.status, 'running');
+  assert.equal(await isAccountLocked('x'), true);
 }));

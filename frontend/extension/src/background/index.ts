@@ -54,7 +54,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
             try {
               out.push(await syncPlatform(platform, { label: msg.label }));
             } catch (err) {
-              out.push({ platform, error: err.message });
+              out.push({ platform, error: (err instanceof Error ? err.message : String(err)) });
             }
           }
           return sendResponse({ ok: true, results: out });
@@ -161,7 +161,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       }
     } catch (err) {
       log.error(`onMessage(${msg?.type}) failed`, err);
-      sendResponse({ ok: false, error: err.message });
+      sendResponse({ ok: false, error: (err instanceof Error ? err.message : String(err)) });
     }
   })();
   return true; // async response

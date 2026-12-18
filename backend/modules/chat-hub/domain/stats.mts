@@ -1,12 +1,12 @@
 // Số liệu như tiệm bánh thật: 60 ngày lịch sử (đơn, phiếu kho, thu chi, khách, chấm công) rồi đơn mới đổ về mỗi phút.
 // Sinh bằng hạt cố định nên chạy lại ra đúng bộ số cũ. Chỉ gieo khi kho chưa có sản phẩm.
 const ERP = "revidapi-erp", CRM = "revidapi-crm", HR_DB = "revidapi-nhansu", OPS_DB = "revidapi-vanhanh";
-const day = (t) => new Date(t).toISOString().slice(0, 10);
+const day = (t: number) => new Date(t).toISOString().slice(0, 10);
 
-function rng(h) { return () => { h = (h + 0x6d2b79f5) | 0; let t = Math.imul(h ^ (h >>> 15), 1 | h); t ^= t + Math.imul(t ^ (t >>> 7), 61 | t); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+function rng(h: number) { return () => { h = (h + 0x6d2b79f5) | 0; let t = Math.imul(h ^ (h >>> 15), 1 | h); t ^= t + Math.imul(t ^ (t >>> 7), 61 | t); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 
 // mã, tên, nhóm, giá vốn, giá bán, bán TB/ngày, tồn min
-const PRODUCTS = [
+const PRODUCTS: [string, string, string, number, number, number, number][] = [
   ["BM01", "Bánh mì bơ tỏi", "Bánh mì", 9000, 25000, 14, 20],
   ["BM02", "Bánh mì hoa cúc", "Bánh mì", 38000, 95000, 4, 6],
   ["BN01", "Croissant bơ", "Bánh ngọt", 14000, 35000, 10, 15],
@@ -22,19 +22,19 @@ const PRODUCTS = [
 ];
 const LAST_NAMES = ["Nguyễn", "Trần", "Lê", "Phạm", "Hoàng", "Vũ", "Đặng", "Bùi", "Đỗ", "Phan"];
 const FIRST_NAMES = ["Lan", "Hương", "Minh", "Tú", "Ngọc", "Hải", "Thảo", "Dũng", "Linh", "Trang", "Quân", "Vy", "Nam", "Mai", "Khoa"];
-const WHOLESALE_CUSTOMERS = [["Cà phê Góc Phố", 4], ["Văn phòng Sao Mai", 3], ["Trường mầm non Hoa Sen", 2]]; // khách sỉ, trả cuối tháng
+const WHOLESALE_CUSTOMERS: [string, number][] = [["Cà phê Góc Phố", 4], ["Văn phòng Sao Mai", 3], ["Trường mầm non Hoa Sen", 2]]; // khách sỉ, trả cuối tháng
 
-export async function seedDemoData(erp, reportError) {
+export async function seedDemoData(erp: import("./erp.mjs").Erp, reportError: (channel: string, error: string) => void) {
   if ((await erp.readAll(ERP, "sanPham")).length) return false;
-  const r = rng(20261024), timestamp = Date.now(), today = Date.parse(day(timestamp)), records = [];
-  const put = (db, kho, v) => records.push({ db, kho, id: v.id, v });
+  const r = rng(20261024), timestamp = Date.now(), today = Date.parse(day(timestamp)), records: import("./erp-repository.mjs").Change[] = [];
+  const put = (db: string, kho: string, v: Record<string, any>) => records.push({ db, kho, id: v.id, v });
   const sp = PRODUCTS.map(([ma, name, nhom, giaVon, giaBan, tb, tonMin], i) => ({ id: `sp-${ma}`, ma, ten: name, dvt: nhom === "Nguyên liệu" ? "thùng" : "cái", nhom, giaVon, giaBan, ton: 0, tonMin, tao: timestamp, sua: timestamp, _tb: tb }));
-  const customers = [];
+  const customers: {id: string; ten: string; sdt: string; [key: string]: unknown}[] = [];
   for (let i = 0; i < 48; i++) customers.push({ id: `kh-${i}`, ten: `${LAST_NAMES[i % 10]} ${FIRST_NAMES[(i * 7) % 15]}`, email: "", sdt: `09${String(10000000 + Math.floor(r() * 89999999))}`, congTy: "", nhan: [i < 12 ? "quen" : "le"], ghiChu: "", tao: timestamp, sua: timestamp });
   WHOLESALE_CUSTOMERS.forEach(([t], i) => customers.push({ id: `kh-si-${i}`, ten: t, email: "", sdt: "", congTy: t, nhan: ["si"], ghiChu: "Trả cuối tháng", tao: timestamp, sua: timestamp }));
   let orderSeq = 1, stockSeq = 1;
-  const pk = (d, kind, s, sl, gia, ghiChu) => { s.ton += sl; put(ERP, "phieuKho", { id: `pk-${stockSeq++}`, ngay: d, loai: kind, spId: s.id, sl, gia, tonSau: s.ton, ghiChu, tao: timestamp }); };
-  const tc = (d, kind, soTien, hangMuc, ghiChu, donId) => put(ERP, "thuChi", { id: `tc-${records.length}`, ngay: d, loai: kind, soTien: Math.round(soTien), hangMuc, ghiChu, donId, tao: timestamp });
+  const pk = (d: string, kind: string, s: Record<string, any>, sl: number, gia: number, ghiChu: string) => { s.ton += sl; put(ERP, "phieuKho", { id: `pk-${stockSeq++}`, ngay: d, loai: kind, spId: s.id, sl, gia, tonSau: s.ton, ghiChu, tao: timestamp }); };
+  const tc = (d: string, kind: string, soTien: number, hangMuc: string, ghiChu: string, donId?: string) => put(ERP, "thuChi", { id: `tc-${records.length}`, ngay: d, loai: kind, soTien: Math.round(soTien), hangMuc, ghiChu, donId, tao: timestamp });
   for (const s of sp) if (s._tb) pk(day(today - 61 * 864e5), "nhap", s, Math.ceil(s._tb * 3), s.giaVon, "Tồn đầu kỳ");
   for (let n = 60; n >= 1; n--) {
     const t = today - n * 864e5, d = day(t), weekday = new Date(t).getUTCDay(), weekendFactor = weekday === 0 || weekday === 6 ? 1.35 : 1;
@@ -43,7 +43,7 @@ export async function seedDemoData(erp, reportError) {
     for (const s of sp) if (s._tb && s.nhom !== "Nguyên liệu") { const can = Math.ceil(s._tb * weekendFactor * trend * 1.1) - Math.max(0, s.ton - s.tonMin); if (can > 0) pk(d, "nhap", s, can, s.giaVon, "Ra lò sáng"); }
     const orderCount = Math.round((18 + r() * 10) * weekendFactor * trend);
     for (let k = 0; k < orderCount; k++) {
-      const dong = [], m = 1 + Math.floor(r() * 3);
+      const dong: {spId: string; ten: string; gia: number; giaVon: number; sl: number}[] = [], m = 1 + Math.floor(r() * 3);
       for (let j = 0; j < m; j++) {
         const s = sp[Math.floor(r() * 11)]; if (r() > s._tb / 14 + 0.15 || s.ton <= 0) continue;
         const sl = Math.min(s.ton, s.nhom === "Bánh kem" ? 1 : 1 + Math.floor(r() * 3)); dong.push({ spId: s.id, ten: s.ten, sl, gia: s.giaBan, giaVon: s.giaVon });
@@ -54,7 +54,7 @@ export async function seedDemoData(erp, reportError) {
       const don = { id: `dh-${orderSeq}`, so: `DH${String(orderSeq++).padStart(5, "0")}`, ngay: d, lienHeId: customer.id, tenKhach: customer.ten, sdt: customer.sdt, dong, giam, phiShip: ship,
         thanhToan: online || r() < 0.4 ? "chuyen-khoan" : "tien-mat", daThu: total, trangThai: r() < 0.02 ? "huy" : "xong", ghiChu: online ? "Đơn Facebook" : "", tao: t };
       put(ERP, "donHang", don);
-      if (don.trangThai === "xong") { for (const x of dong) pk(d, "ban", sp.find((s) => s.id === x.spId), -x.sl, x.gia, don.so); tc(d, "thu", total, "Bán hàng", don.so, don.id); }
+      if (don.trangThai === "xong") { for (const x of dong) pk(d, "ban", sp.find((s) => s.id === x.spId)!, -x.sl, x.gia, don.so); tc(d, "thu", total, "Bán hàng", don.so, don.id); }
     }
     // Khách sỉ: giao sáng, ghi nợ.
     WHOLESALE_CUSTOMERS.forEach(([, sl], i) => { if (weekday === 0 || r() < 0.2) return; const s = sp[2], s2 = sp[0];
@@ -62,7 +62,7 @@ export async function seedDemoData(erp, reportError) {
       pk(d, "nhap", s, sl * 3, s.giaVon, "Ra lò đơn sỉ"); pk(d, "nhap", s2, sl * 2, s2.giaVon, "Ra lò đơn sỉ");
       const total = dong.reduce((a, x) => a + x.sl * x.gia, 0), daTra = n > 30;
       const don = { id: `dh-${orderSeq}`, so: `DH${String(orderSeq++).padStart(5, "0")}`, ngay: d, lienHeId: `kh-si-${i}`, tenKhach: WHOLESALE_CUSTOMERS[i][0], sdt: "", dong, giam: 0, phiShip: 0, thanhToan: "cong-no", daThu: daTra || (i === 0 && n > 12) ? total : 0, trangThai: "xong", ghiChu: "Giao sỉ buổi sáng", tao: t };
-      put(ERP, "donHang", don); for (const x of dong) pk(d, "ban", sp.find((q) => q.id === x.spId), -x.sl, x.gia, don.so);
+      put(ERP, "donHang", don); for (const x of dong) pk(d, "ban", sp.find((q) => q.id === x.spId)!, -x.sl, x.gia, don.so);
       if (don.daThu) tc(d, "thu", total, "Thu công nợ sỉ", don.so, don.id);
     });
     // Bánh thừa cuối ngày huỷ.
@@ -77,7 +77,7 @@ export async function seedDemoData(erp, reportError) {
   }
   // Bơ Anchor đang dưới mức tối thiểu sau đợt dùng cuối tháng: tiêu 1 thùng mỗi tuần.
   pk(day(today - 864e5), "xuat-huy", sp[11], -Math.max(0, sp[11].ton - 1), sp[11].giaVon, "Xuất dùng sản xuất");
-  for (const s of sp) { delete s._tb; put(ERP, "sanPham", s); }
+  for (const { _tb, ...s } of sp) { put(ERP, "sanPham", s); }
   for (const k of customers) put(CRM, "lienHe", k);
   for (let i = 0; i < records.length; i += 500) await erp.writeMany(records.slice(i, i + 500), "so-lieu");
   reportError?.("so-lieu", `Đã gieo số liệu 60 ngày: ${records.length} bản ghi`);
@@ -88,11 +88,11 @@ const SAMPLE_QUESTIONS = ["Bánh kem 20cm còn không shop, mai lấy được k
   "Đặt 30 croissant cho công ty sáng thứ 6 được không?", "Hôm qua mua su kem bị chảy kem, shop xem lại giúp", "Shop mở cửa đến mấy giờ?", "Tiramisu ly giá bao nhiêu?"];
 
 /** Một phút trong ngày làm việc: có khách mua tại quầy, thỉnh thoảng có đơn Facebook chờ duyệt và khách nhắn hỏi. */
-export async function simulateSales(erp) {
-  const r = Math.random, timestamp = Date.now(), d = day(timestamp), records = [];
+export async function simulateSales(erp: import("./erp.mjs").Erp) {
+  const r = Math.random, timestamp = Date.now(), d = day(timestamp), records: import("./erp-repository.mjs").Change[] = [];
   const sp = await erp.readAll(ERP, "sanPham"), customers = (await erp.readAll(CRM, "lienHe")).filter((k) => !k.id.startsWith("kh-si"));
   if (!sp.length) return;
-  const count = (await erp.readAll(ERP, "donHang")).length + 1, pick = (a) => a[Math.floor(r() * a.length)];
+  const count = (await erp.readAll(ERP, "donHang")).length + 1, pick = <T,>(a: T[]) => a[Math.floor(r() * a.length)];
   const customer = pick(customers), s = pick(sp.filter((x) => x.giaBan && x.ton > 0));
   if (s && r() < 0.7) {
     const sl = Math.min(s.ton, 1 + Math.floor(r() * 2)), dong = [{ spId: s.id, ten: s.ten, sl, gia: s.giaBan, giaVon: s.giaVon }], cho = r() < 0.25;

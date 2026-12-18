@@ -12,7 +12,7 @@ export class StatusController {
   @Access("public")
   @RawHandler()
   async anyApiStatus(ctx: RequestContext) {
-    const { PORT, config, journal, knowledgeBase, inbox, replyEngine, ZALO_ACCOUNT_IDS, zaloAccounts, zaloPersonal, zaloOA, facebookPage, telegram, staffUrls, listPostChannels, tunnel, domainSetup } = this.svc;
+    const { PORT, config, journal, knowledgeBase, inbox, replyEngine, ZALO_ACCOUNT_IDS, zaloAccounts, zaloPersonal, zaloOA, facebookPage, telegram, staffUrls, listPostChannels, tunnel } = this.svc;
 
     const cfg = config.get();
     const channels = { zalo: zaloPersonal.status, zalo2: zaloAccounts.zalo2.status, zalo3: zaloAccounts.zalo3.status, zaloOA: zaloOA.status, facebook: facebookPage.status, telegram: telegram.status };
@@ -32,7 +32,7 @@ export class StatusController {
   @Access("public")
   @RawHandler()
   async anyApiJournal(ctx: RequestContext) {
-    const { PORT, config, journal, knowledgeBase, inbox, replyEngine, ZALO_ACCOUNT_IDS, zaloAccounts, zaloPersonal, zaloOA, facebookPage, telegram, staffUrls, listPostChannels, tunnel, domainSetup } = this.svc;
+    const { PORT, config, journal, knowledgeBase, inbox, replyEngine, ZALO_ACCOUNT_IDS, zaloAccounts, zaloPersonal, zaloOA, facebookPage, telegram, staffUrls, listPostChannels, tunnel } = this.svc;
 
   return ctx.json(200, await journal.recent(100));
   }
@@ -41,7 +41,7 @@ export class StatusController {
   @Access("public")
   @RawHandler()
   async anyApiStats(ctx: RequestContext) {
-    const { PORT, config, journal, knowledgeBase, inbox, replyEngine, ZALO_ACCOUNT_IDS, zaloAccounts, zaloPersonal, zaloOA, facebookPage, telegram, staffUrls, listPostChannels, tunnel, domainSetup } = this.svc;
+    const { PORT, config, journal, knowledgeBase, inbox, replyEngine, ZALO_ACCOUNT_IDS, zaloAccounts, zaloPersonal, zaloOA, facebookPage, telegram, staffUrls, listPostChannels, tunnel } = this.svc;
 
     const { url } = ctx;
   return ctx.json(200, await inbox.getStats(Math.min(90, Math.max(1, Number(url.searchParams.get("days")) || 7))));

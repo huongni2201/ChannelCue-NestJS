@@ -16,7 +16,7 @@ const httpLog = createLogger("chat-hub:http");
 export class GatewayMiddleware implements NestMiddleware {
   constructor(@Inject(SERVICES) private readonly svc: AppServices, @Inject(AppLifecycle) private readonly lifecycle: AppLifecycle) {}
 
-  use(req, res, next) {
+  use(req: import("node:http").IncomingMessage, res: import("node:http").ServerResponse, next: () => void) {
     const started = Date.now();
     const full = new URL(req.url || "/", "http://x").pathname;
     // Các handler và OPEN_PATH quy ước đường dẫn không có tiền tố /chat-hub.
@@ -48,7 +48,7 @@ export class GatewayMiddleware implements NestMiddleware {
       res.writeHead(404); return res.end();
     }
     // Không còn đăng nhập hay phân vai: ai tới được đây (không qua đường hầm) đều là chủ máy.
-    req.session = { vai: "chu" };
+    Object.assign(req, { session: { vai: "chu" } });
     next();
   }
 }

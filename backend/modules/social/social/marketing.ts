@@ -1,3 +1,16 @@
+import { asError } from "../../../infrastructure/errors.js";
+type GroupDestination = {id: string; name?: string; url?: string};
+
+type GroupJob = {
+  id: string; kind: "search" | "scan"; accountId: string; q: string; status: string; at: string;
+  items: Record<string, unknown>[]; groups?: string[]; progress?: number; error?: string; errors?: string[];
+};
+
+type RotationEntry = {
+  at: string; variant: number; text: string; ai?: string; note?: string; status?: string;
+  url?: string; error?: string; postUrl?: string; shot?: string; engaged?: object;
+};
+
 import fs from "node:fs";
 import path from "node:path";
 import { getDb, saveDb, log } from "../../../infrastructure/store.js";
@@ -38,18 +51,18 @@ function db() {
   d.groupScans ||= [];
   return d;
 }
-const account = (aid) => getDb().accounts.find((a) => a.id === aid);
-const num = (v, def, min, max) => { const n = Number(v); return Number.isFinite(n) ? Math.min(max, Math.max(min, Math.round(n))) : def; };
-const pushHist = (o, entry, max = 200) => { o.history = [{ at: nowIso(), ...entry }, ...(o.history || [])].slice(0, max); };
+const account = (aid: string) => getDb().accounts.find((a) => a.id === aid);
+const num = (v: unknown, def: number, min: number, max: number) => { const n = Number(v); return Number.isFinite(n) ? Math.min(max, Math.max(min, Math.round(n))) : def; };
+const pushHist = (o: Record<string, any>, entry: Record<string, any>, max = 200) => { o.history = [{ at: nowIso(), ...entry }, ...(o.history || [])].slice(0, max); };
 
-function queueOnce(key, fn) {
+function queueOnce(key: string, fn: () => Promise<unknown>, accountId?: string) {
   if (running.has(key)) return { queued: true, already: true };
   running.add(key);
-  enqueueTask(() => fn().catch((err) => log("error", `[marketing] ${key}: ${err.message}`)).finally(() => running.delete(key)));
+  enqueueTask(() => fn().catch((err) => log("error", `[marketing] ${key}: ${err.message}`)).finally(() => running.delete(key)), accountId);
   return { queued: true };
 }
 
-function toMedia(url) {
+function toMedia(url: string) {
   const file = path.join(MEDIA_DIR, path.basename(String(url)));
   if (!fs.existsSync(file)) return null;
   const ext = path.extname(file).slice(1).toLowerCase();
@@ -59,17 +72,17 @@ function toMedia(url) {
 
 /* ───────────────────────── group approval memory ───────────────────────── */
 
-export function groupApproval(acc, gid) {
+export function groupApproval(acc: Record<string, any>, gid: string) {
   return acc?.groupMeta?.[gid]?.approval || "unknown";
 }
-function setApproval(acc, gid, approval, why) {
+function setApproval(acc: Record<string, any>, gid: string, approval: string, why: string) {
   acc.groupMeta ||= {};
   acc.groupMeta[gid] = { ...(acc.groupMeta[gid] || {}), approval, why, at: nowIso() };
   saveDb();
 }
 
 /** Check several groups for "posts need approval" (queued, read-only). */
-export function checkApprovals(accountId, groupIds) {
+export function checkApprovals(accountId: string, groupIds: string[]) {
   const acc = account(accountId);
   if (!acc) throw new Error("không tìm thấy tài khoản");
   const ids = list(groupIds).slice(0, 40);
@@ -79,7 +92,8 @@ export function checkApprovals(accountId, groupIds) {
       try {
         const r = await checkGroupApproval(acc, gid, { headless: headless() });
         if (r.approval === "required" || groupApproval(acc, gid) === "unknown") setApproval(acc, gid, r.approval, r.why);
-      } catch (err) {
+      } catch (caught) {
+        const err = asError(caught);
         if (err.fatal) return;
       }
       await sleep(2000 + Math.random() * 3000);
@@ -89,13 +103,13 @@ export function checkApprovals(accountId, groupIds) {
 
 /* ───────────────────────────── 1. rotations ───────────────────────────── */
 
-function cleanRotation(input, prev = {}) {
+function cleanRotation(input: Record<string, any>, prev: {variants?: string[]} = {}) {
   const pick = fieldPicker(input, prev);
-  const groups = (pick("groups", []) || []).map((g) => ({ id: String(g.id || "").trim(), name: String(g.name || g.id || "").trim() })).filter((g) => g.id);
+  const groups = (pick("groups", []) || []).map((g: { id: string; name: string }) => ({ id: String(g.id || "").trim(), name: String(g.name || g.id || "").trim() })).filter((g: { id: string }) => g.id);
   const r = {
     name: String(pick("name", "") || "").trim() || `Đăng nhóm ${new Date().toLocaleDateString("vi-VN")}`,
     accountId: String(pick("accountId", "")),
-    groups: [...new Map(groups.map((g) => [g.id, g])).values()],
+    groups: [...new Map(groups.map((g: { id: string }) => [g.id, g])).values()],
     variants: (Array.isArray(input.variants) ? input.variants : prev.variants || []).map((x) => String(x).trim()).filter(Boolean).slice(0, 4),
     images: list(pick("images", [])).slice(0, 10),
     link: String(pick("link", "") || "").trim(),
@@ -127,21 +141,21 @@ function cleanRotation(input, prev = {}) {
   return r;
 }
 
-function rotationView(r) {
-  const res = Object.values(r.results || {});
-  const count = (s) => res.filter((x) => x.status === s).length;
-  const left = r.groups.filter((g) => !r.results?.[g.id]).length;
+function rotationView(r: Record<string, any>) {
+  const res = Object.values<{status: string}>(r.results || {});
+  const count = (s: string) => res.filter((x) => x.status === s).length;
+  const left = r.groups.filter((g: { id: string }) => !r.results?.[g.id]).length;
   const avg = (r.gapMin + r.gapMax) / 2;
   const eta = r.status === "running" && left ? new Date(Math.max(Date.now(), Date.parse(r.nextAt || 0) || Date.now()) + (left - 1) * avg * 1000 + left * 45_000).toISOString() : null;
-  const rw = Object.entries(r.rewrites || {}).filter(([gid]) => r.groups.some((g) => g.id === gid)).map(([, x]) => x.status);
+  const rw = Object.entries<{status: string}>(r.rewrites || {}).filter(([gid]) => r.groups.some((g: { id: string }) => g.id === gid)).map(([, x]) => x.status);
   return { ...r, stats: { total: r.groups.length, ok: count("ok"), pending: count("pending"), skipped: count("skipped"), failed: count("failed"), dry: count("dry"), left, rewritten: rw.filter((s) => s === "ok").length, rewriteFailed: rw.filter((s) => s === "failed").length }, eta, running: running.has(`rot:${r.id}`) };
 }
 
 export const listRotations = () => db().rotations.map(rotationView);
 
-export function saveRotation(input) {
+export function saveRotation(input: Record<string, any>) {
   const d = db();
-  const prev = input.id ? d.rotations.find((x) => x.id === input.id) : null;
+  const prev = input.id ? d.rotations.find((x: { id: string }) => x.id === input.id) : null;
   if (prev && prev.status === "running") throw new Error("đang chạy — tạm dừng trước khi sửa");
   if (prev && prev.status === "rewriting") throw new Error("đang viết lại bằng AI — tạm dừng trước khi sửa");
   const r = cleanRotation(input, prev || {});
@@ -152,9 +166,9 @@ export function saveRotation(input) {
   return rotationView(prev || d.rotations[0]);
 }
 
-export function deleteRotation(rid) {
+export function deleteRotation(rid: string) {
   const d = db();
-  d.rotations = d.rotations.filter((x) => x.id !== rid);
+  d.rotations = d.rotations.filter((x: { id: string }) => x.id !== rid);
   saveDb();
   return { ok: true };
 }
@@ -162,17 +176,17 @@ export function deleteRotation(rid) {
 /* ───────── viết lại bằng web chat AI (chạy ngoài hàng đợi publisher để không chặn các việc đăng khác) ───────── */
 
 const rewriting = new Set();
-const startTime = (r) => { const t = Date.parse(r.startAt || ""); return new Date(Number.isFinite(t) && t > Date.now() ? t : Date.now()).toISOString(); };
+const startTime = (r: Record<string, any>) => { const t = Date.parse(r.startAt || ""); return new Date(Number.isFinite(t) && t > Date.now() ? t : Date.now()).toISOString(); };
 
 /** Thiết lập AI đã đủ để chạy: có nhà cung cấp và ít nhất một tài khoản AI cùng loại. Ném lỗi tiếng Việt nếu thiếu. */
 function aiReady() {
   const ai = readAiSettings(getDb().settings);
   if (!ai.provider) throw new Error("chưa chọn nhà cung cấp AI ở Cài đặt");
   if (!aiAccounts(ai.provider).length) throw new Error("chưa có tài khoản AI nào thuộc nhà cung cấp đã chọn (thêm ở Thêm kênh)");
-  return { ai };
+  return { ai: { ...ai, provider: ai.provider } };
 }
 
-function startRewrite(r, mode) {
+function startRewrite(r: Record<string, any>, mode: "failed" | "missing") {
   const key = `rw:${r.id}`;
   if (rewriting.has(key)) return;
   rewriting.add(key);
@@ -181,19 +195,19 @@ function startRewrite(r, mode) {
     .then((clean) => {
       rewriting.delete(key);
       // Người dùng tạm dừng rồi chạy tiếp lúc lượt cũ còn đang đóng trình duyệt: startRewrite đã bị bỏ qua, phải viết tiếp phần còn thiếu thay vì đăng bản gốc.
-      const unposted = r.groups.filter((g) => !r.results?.[g.id]);
+      const unposted = r.groups.filter((g: { id: string }) => !r.results?.[g.id]);
       if (clean && r.status === "rewriting" && db().rotations.includes(r) && groupsToRewrite(unposted, r.rewrites, "missing").length) return startRewrite(r, "missing");
       finishRewrite(r);
     })
     .catch((err) => log("error", `[marketing] ${key}: ${err.message}`));
 }
 
-async function rewriteRotation(r, mode) {
+async function rewriteRotation(r: Record<string, any>, mode: "failed" | "missing") {
   const { ai } = aiReady();
-  const pending = r.groups.filter((g) => !r.results?.[g.id]);
+  const pending = r.groups.filter((g: { id: string }) => !r.results?.[g.id]);
   const variantOf = new Map();
   const jobs = groupsToRewrite(pending, r.rewrites, mode).map((gid) => {
-    const v = r.groups.findIndex((g) => g.id === gid) % r.variants.length;
+    const v = r.groups.findIndex((g: { id: string }) => g.id === gid) % r.variants.length;
     variantOf.set(gid, v + 1);
     return { key: gid, text: spin(r.variants[v]) };
   });
@@ -213,24 +227,24 @@ async function rewriteRotation(r, mode) {
   });
 }
 
-function finishRewrite(r) {
+function finishRewrite(r: Record<string, any>) {
   if (r.status !== "rewriting") { saveDb(); return; } // người dùng đã tạm dừng/xoá
   const back = r.afterRewrite || "running";
   r.status = back;
   if (back === "running") r.nextAt = startTime(r);
-  const ids = new Set(r.groups.map((g) => g.id));
-  const all = Object.entries(r.rewrites || {}).filter(([gid]) => ids.has(gid)).map(([, x]) => x.status);
+  const ids = new Set(r.groups.map((g: { id: string }) => g.id));
+  const all = Object.entries<{status: string}>(r.rewrites || {}).filter(([gid]) => ids.has(gid)).map(([, x]) => x.status);
   pushHist(r, { status: "info", note: `đã viết lại ${all.filter((s) => s === "ok").length}/${r.groups.length} bản, ${all.filter((s) => s === "failed").length} lỗi sẽ đăng bản gốc` });
   saveDb();
   if (back === "running") tick();
 }
 
-export function controlRotation(rid, action) {
-  const r = db().rotations.find((x) => x.id === rid);
+export function controlRotation(rid: string, action: string) {
+  const r = db().rotations.find((x: { id: string }) => x.id === rid);
   if (!r) throw new Error("không tìm thấy lượt đăng");
   if (r.status === "rewriting" && action !== "pause") throw new Error("đang viết lại bằng AI — tạm dừng trước");
   if (action === "start") {
-    const pending = r.groups.filter((g) => !r.results?.[g.id]);
+    const pending = r.groups.filter((g: { id: string }) => !r.results?.[g.id]);
     if (!pending.length) throw new Error("đã đăng hết các nhóm — bấm Đăng lại để chạy từ đầu");
     if (r.aiRewrite && groupsToRewrite(pending, r.rewrites, "missing").length) {
       aiReady(); // lỗi cấu hình báo ngay, lượt đăng giữ nguyên trạng thái
@@ -242,14 +256,14 @@ export function controlRotation(rid, action) {
     }
   } else if (action === "rewrite") {
     if (!r.aiRewrite) throw new Error("lượt đăng này không bật viết lại bằng AI");
-    if (!groupsToRewrite(r.groups.filter((g) => !r.results?.[g.id]), r.rewrites, "failed").length) throw new Error("không có bản viết lại nào bị lỗi");
+    if (!groupsToRewrite(r.groups.filter((g: { id: string }) => !r.results?.[g.id]), r.rewrites, "failed").length) throw new Error("không có bản viết lại nào bị lỗi");
     aiReady();
     r.afterRewrite = r.status;
     r.status = "rewriting";
   } else if (action === "pause") r.status = "paused";
   else if (action === "reset") { r.status = "draft"; r.results = {}; r.rewrites = {}; r.nextAt = null; }
   else if (action === "retry") {
-    for (const [gid, x] of Object.entries(r.results || {})) if (x.status === "failed") delete r.results[gid];
+    for (const [gid, x] of Object.entries<{status: string}>(r.results || {})) if (x.status === "failed") delete r.results[gid];
     r.status = "running"; r.nextAt = nowIso();
   } else throw new Error("thao tác không hợp lệ");
   pushHist(r, { status: "info", note: { start: "bắt đầu chạy", pause: "tạm dừng", reset: "đặt lại từ đầu", retry: "chạy lại các nhóm lỗi", rewrite: "viết lại các bản AI lỗi" }[action] });
@@ -259,7 +273,7 @@ export function controlRotation(rid, action) {
   return rotationView(r);
 }
 
-async function rotationStep(r) {
+async function rotationStep(r: Record<string, any>) {
   const acc = account(r.accountId);
   if (!acc) { r.status = "paused"; pushHist(r, { status: "failed", error: "tài khoản đã bị xoá" }); saveDb(); return; }
   if (acc.blockedUntil && Date.parse(acc.blockedUntil) > Date.now()) {
@@ -271,7 +285,7 @@ async function rotationStep(r) {
   // Skip known approval groups without spending a browser run on them.
   let g;
   for (;;) {
-    g = r.groups.find((x) => !r.results?.[x.id]);
+    g = r.groups.find((x: { id: string }) => !r.results?.[x.id]);
     if (!g) break;
     if (r.skipApproval && groupApproval(acc, g.id) === "required") {
       r.results[g.id] = { status: "skipped", at: nowIso(), note: "nhóm cần duyệt bài" };
@@ -291,7 +305,7 @@ async function rotationStep(r) {
   const usedRewrite = text !== spun && rw?.status === "ok";
   const media = fmt === "photo" || fmt === "video" ? r.images.map(toMedia).filter(Boolean) : [];
   if ((fmt === "photo" || fmt === "video") && !media.length) throw new Error("tệp ảnh/video của bài đã bị xoá khỏi máy — sửa lượt đăng và tải lại");
-  const entry = { at: nowIso(), variant: usedRewrite && rw.variant ? rw.variant : vIndex + 1, text: text.slice(0, 300) };
+  const entry: RotationEntry = { at: nowIso(), variant: usedRewrite && rw.variant ? rw.variant : vIndex + 1, text: text.slice(0, 300) };
   if (usedRewrite) entry.ai = rw.provider;
   else if (r.aiRewrite) entry.note = "AI lỗi, đăng bản gốc";
   try {
@@ -304,7 +318,8 @@ async function rotationStep(r) {
       Object.assign(entry, { status: "ok", url: res.url });
       if (groupApproval(acc, g.id) !== "required") setApproval(acc, g.id, "instant", "bài đăng lên ngay");
     }
-  } catch (err) {
+  } catch (caught) {
+    const err = asError(caught);
     Object.assign(entry, { status: "failed", error: err.message, shot: err.shot });
     if (noteFailure(acc.id, err)) {
       r.status = "paused";
@@ -332,14 +347,15 @@ async function rotationStep(r) {
       if (comment) recordAction(acc.id, postUrl, { comment: true });
       entry.engaged = { liked: !!e.reacted || !!e.already, commented: !!e.commented };
       pushHist(r, { status: "ok", group: g.name, url: postUrl, note: [r.autoLike && "đã thích", comment && "đã bình luận đầu"].filter(Boolean).join(", ") });
-    } catch (err) {
+    } catch (caught) {
+      const err = asError(caught);
       noteFailure(acc.id, err);
       pushHist(r, { status: "warn", group: g.name, note: `đăng được nhưng thích/bình luận lỗi: ${err.message}` });
     }
     saveDb();
   }
 
-  const left = r.groups.some((x) => !r.results?.[x.id]);
+  const left = r.groups.some((x: { id: string }) => !r.results?.[x.id]);
   if (!left) { r.status = "done"; r.nextAt = null; pushHist(r, { status: "info", note: "đã chạy hết các nhóm" }); }
   else r.nextAt = new Date(Date.now() + (r.gapMin + Math.random() * (r.gapMax - r.gapMin)) * 1000).toISOString();
   saveDb();
@@ -357,18 +373,18 @@ Viết sẵn câu trả lời ngắn (1-2 câu, thân thiện, tự nhiên, ti�
 Trả về DUY NHẤT JSON: {"items":[{"i":<số thứ tự>,"score":<0-100>,"reason":"<lý do ngắn>","reply":"<câu trả lời hoặc rỗng>"}]}`;
 
 const PHONE_RE = /(?:\+?84|0)(?:[\s.-]?\d){8,10}/g;
-const findPhone = (t) => (String(t).match(PHONE_RE) || []).map((x) => x.replace(/[\s.-]/g, "")).find((x) => x.replace(/^\+?84/, "0").length >= 10 && x.replace(/^\+?84/, "0").length <= 11) || "";
+const findPhone = (t: string) => (String(t).match(PHONE_RE) || []).map((x) => x.replace(/[\s.-]/g, "")).find((x) => x.replace(/^\+?84/, "0").length >= 10 && x.replace(/^\+?84/, "0").length <= 11) || "";
 
-function cleanRadar(input, prev = {}) {
+function cleanRadar(input: Record<string, any>, prev = {}) {
   const pick = fieldPicker(input, prev);
   const posts = (Array.isArray(pick("posts", [])) ? pick("posts", []) : list(pick("posts", "")).map((url) => ({ url })))
-    .map((p) => (typeof p === "string" ? { url: p } : p))
-    .map((p) => ({ url: String(p.url || "").trim(), title: String(p.title || "").trim() }))
-    .filter((p) => /^https?:\/\/(www\.|m\.)?facebook\.com\//.test(p.url));
+    .map((p: Record<string, any>) => (typeof p === "string" ? { url: p } : p))
+    .map((p: { url: string; title: string }) => ({ url: String(p.url || "").trim(), title: String(p.title || "").trim() }))
+    .filter((p: { url: string }) => /^https?:\/\/(www\.|m\.)?facebook\.com\//.test(p.url));
   const r = {
     name: String(pick("name", "") || "").trim() || "Radar bình luận",
     accountId: String(pick("accountId", "")),
-    posts: [...new Map(posts.map((p) => [p.url, p])).values()].slice(0, 30),
+    posts: [...new Map(posts.map((p: { url: string }) => [p.url, p])).values()].slice(0, 30),
     // Trang cá nhân / fanpage: mỗi lượt quét tự lấy N bài mới nhất rồi đọc bình luận.
     sources: [...new Set(list(Array.isArray(pick("sources", [])) ? pick("sources", []).join("\n") : pick("sources", ""))
       .map((u) => String(u).trim()).filter((u) => /^https?:\/\/(www\.|m\.)?facebook\.com\/.+/.test(u) && !/\/(posts|permalink|videos|reel)\b|story_fbid=/.test(u)))].slice(0, 5),
@@ -391,32 +407,32 @@ function cleanRadar(input, prev = {}) {
   return r;
 }
 
-const radarView = (r) => ({ ...r, seen: undefined, seenCount: Object.keys(r.seen || {}).length, leadsNew: db().leads.filter((l) => l.radarId === r.id && l.status === "new").length, running: running.has(`radar:${r.id}`) });
+const radarView = (r: Record<string, any>) => ({ ...r, seen: undefined, seenCount: Object.keys(r.seen || {}).length, leadsNew: db().leads.filter((l: { radarId: string; status: string }) => l.radarId === r.id && l.status === "new").length, running: running.has(`radar:${r.id}`) });
 export const listRadars = () => db().radars.map(radarView);
 
-export function saveRadar(input) {
+export function saveRadar(input: Record<string, any>) {
   const d = db();
-  const prev = input.id ? d.radars.find((x) => x.id === input.id) : null;
+  const prev = input.id ? d.radars.find((x: { id: string }) => x.id === input.id) : null;
   const r = cleanRadar(input, prev || {});
   if (prev) Object.assign(prev, r);
   else d.radars.unshift({ id: id("rad"), createdAt: nowIso(), seen: {}, history: [], ...r });
   saveDb();
   return radarView(prev || d.radars[0]);
 }
-export function deleteRadar(rid) {
+export function deleteRadar(rid: string) {
   const d = db();
-  d.radars = d.radars.filter((x) => x.id !== rid);
+  d.radars = d.radars.filter((x: { id: string }) => x.id !== rid);
   saveDb();
   return { ok: true };
 }
 
-function parseJson(text) {
+function parseJson(text: string) {
   const m = String(text).match(/\{[\s\S]*\}/);
   if (!m) throw new Error("AI không trả JSON");
   return JSON.parse(m[0]);
 }
 
-async function runRadar(r) {
+async function runRadar(r: Record<string, any>) {
   const acc = account(r.accountId);
   if (!acc) throw new Error("tài khoản đã bị xoá");
   const ai = webTextStatus("write");
@@ -425,12 +441,13 @@ async function runRadar(r) {
   r.seen ||= {};
   saveDb();
   let found = 0, read = 0, credits = 0;
-  const auto = [];
+  const auto: {url: string; title: string; auto: boolean}[] = [];
   for (const src of r.sources || []) {
     try {
       const got = await readTimelinePosts(acc, src, { limit: r.latestN || 5, headless: headless(), actAs: r.actAs || "" });
       for (const p of got) auto.push({ url: p.url, title: (p.text || "").slice(0, 80), auto: true });
-    } catch (err) {
+    } catch (caught) {
+      const err = asError(caught);
       pushHist(r, { status: "failed", url: src, error: `đọc bài mới của trang lỗi: ${err.message}` });
       if (err.fatal) { saveDb(); return; }
     }
@@ -440,7 +457,8 @@ async function runRadar(r) {
     let comments;
     try {
       comments = await readPostComments(acc, p.url, { headless: headless(), limit: 60, actAs: r.actAs || "" });
-    } catch (err) {
+    } catch (caught) {
+      const err = asError(caught);
       pushHist(r, { status: "failed", url: p.url, error: `đọc bình luận lỗi: ${err.message}` });
       if (err.fatal) break;
       continue;
@@ -450,12 +468,13 @@ async function runRadar(r) {
     for (const c of fresh) r.seen[c.link || `${c.author}|${c.text.slice(0, 80)}`] = nowIso();
     if (!fresh.length) continue;
     const batch = fresh.slice(0, 40);
-    let items = [];
+    let items: {i: number; score: number; reason?: string; reply?: string}[] = [];
     try {
       const input = batch.map((c, i) => `${i + 1}. ${c.author || "?"}: ${c.text.slice(0, 400)}`).join("\n");
       const res = await askWebChatMessages([{ role: "system", content: RADAR_PROMPT.replace("{product}", r.product) }, { role: "user", content: input }], { purpose: resolveTextPurpose("write"), timeoutMs: 180_000 });
       items = parseJson(res.text).items || [];
-    } catch (err) {
+    } catch (caught) {
+      const err = asError(caught);
       for (const c of batch) delete r.seen[c.link || `${c.author}|${c.text.slice(0, 80)}`];
       pushHist(r, { status: "failed", url: p.url, error: `AI lỗi: ${err.message}` });
       continue;
@@ -471,30 +490,30 @@ async function runRadar(r) {
     }
   }
   db().leads = db().leads.slice(0, 2000);
-  const keys = Object.entries(r.seen).sort((a, b) => (a[1] < b[1] ? 1 : -1)).slice(0, 5000);
+  const keys = Object.entries<string>(r.seen).sort((a, b) => (a[1] < b[1] ? 1 : -1)).slice(0, 5000);
   r.seen = Object.fromEntries(keys);
   pushHist(r, { status: "ok", note: `${auto.length ? `${auto.length} bài mới từ trang · ` : ""}đọc ${read} bình luận, thêm ${found} khách tiềm năng`, credits });
   saveDb();
 }
 
-export function runRadarNow(rid) {
-  const r = db().radars.find((x) => x.id === rid);
+export function runRadarNow(rid: string) {
+  const r = db().radars.find((x: { id: string }) => x.id === rid);
   if (!r) throw new Error("không tìm thấy radar");
-  return queueOnce(`radar:${rid}`, () => runRadar(r).catch((err) => { pushHist(r, { status: "failed", error: err.message }); saveDb(); }));
+  return queueOnce(`radar:${rid}`, () => runRadar(r).catch((err) => { pushHist(r, { status: "failed", error: err.message }); saveDb(); }), r.accountId);
 }
 
 export function listLeads({ status = "" } = {}) {
   // db.leads dùng chung với leads.js: lead của radar có score/reason, lead của bộ
   // quét group thì không. Chuẩn hoá để giao diện không phải đoán.
-  const radars = Object.fromEntries(db().radars.map((r) => [r.id, r.name]));
+  const radars = Object.fromEntries(db().radars.map((r: { id: string; name: string }) => [r.id, r.name]));
   return db()
-    .leads.filter((l) => !status || (l.status || "new") === status)
+    .leads.filter((l: { status: string }) => !status || (l.status || "new") === status)
     .slice(0, 500)
-    .map((l) => ({ ...l, status: l.status || "new", radarName: radars[l.radarId] || "", score: Number.isFinite(Number(l.score)) ? Number(l.score) : null }));
+    .map((l: { status: string; radarId: string; score: number }) => ({ ...l, status: l.status || "new", radarName: radars[l.radarId] || "", score: Number.isFinite(Number(l.score)) ? Number(l.score) : null }));
 }
 
-export function updateLead(lid, patch) {
-  const l = db().leads.find((x) => x.id === lid);
+export function updateLead(lid: string, patch: Record<string, any>) {
+  const l = db().leads.find((x: { id: string }) => x.id === lid);
   if (!l) throw new Error("không tìm thấy khách");
   if (patch.status && ["new", "saved", "skipped", "sent"].includes(patch.status)) l.status = patch.status;
   if (patch.reply !== undefined) l.reply = String(patch.reply).slice(0, 1000);
@@ -503,10 +522,10 @@ export function updateLead(lid, patch) {
   return l;
 }
 
-export async function rewriteLead(lid) {
-  const l = db().leads.find((x) => x.id === lid);
+export async function rewriteLead(lid: string) {
+  const l = db().leads.find((x: { id: string }) => x.id === lid);
   if (!l) throw new Error("không tìm thấy khách");
-  const r = db().radars.find((x) => x.id === l.radarId);
+  const r = db().radars.find((x: { id: string }) => x.id === l.radarId);
   const res = await askWebChatMessages([
     { role: "system", content: `Viết lại câu trả lời bình luận Facebook cho người bán "${r?.product || ""}". 1-2 câu, tự nhiên, khác câu cũ, tiếng Việt. Chỉ trả câu trả lời.` },
     { role: "user", content: `Bình luận của khách: ${l.text}\nCâu cũ: ${l.reply}` },
@@ -516,8 +535,8 @@ export async function rewriteLead(lid) {
   return { ...l, credits: 0, provider: res.provider };
 }
 
-export function sendLeadReply(lid, { dryRun = false } = {}) {
-  const l = db().leads.find((x) => x.id === lid);
+export function sendLeadReply(lid: string, { dryRun = false } = {}) {
+  const l = db().leads.find((x: { id: string }) => x.id === lid);
   if (!l) throw new Error("không tìm thấy khách");
   if (!l.commentUrl) throw new Error("bình luận này không có link riêng — mở bài để trả lời tay");
   if (!l.reply.trim()) throw new Error("chưa có câu trả lời");
@@ -532,7 +551,8 @@ export function sendLeadReply(lid, { dryRun = false } = {}) {
       if (dryRun) l.lastDry = { at: nowIso(), shot: res.shot };
       else { l.status = "sent"; l.sentAt = nowIso(); recordAction(acc.id, l.commentUrl); }
       delete l.error;
-    } catch (err) {
+    } catch (caught) {
+      const err = asError(caught);
       l.error = err.message;
       noteFailure(acc.id, err);
     } finally {
@@ -547,10 +567,10 @@ export function sendLeadReply(lid, { dryRun = false } = {}) {
 const bumpCap = () => num(getDb().settings.bumpDailyCap, 30, 1, 200);
 const bumpsToday = () => {
   const day = new Date().toDateString();
-  return db().bumps.reduce((n, b) => n + (b.history || []).filter((h) => (h.status === "ok") && new Date(h.at).toDateString() === day).length, 0);
+  return db().bumps.reduce((n: number, b: Record<string, any>) => n + (b.history || []).filter((h: { status: string; at: string }) => (h.status === "ok") && new Date(h.at).toDateString() === day).length, 0);
 };
 
-function cleanBump(input, prev = {}) {
+function cleanBump(input: Record<string, any>, prev = {}) {
   const pick = fieldPicker(input, prev);
   const times = list(pick("times", [])).flatMap((t) => String(t).split(/[,;\s]+/)).filter(Boolean).map((t) => t.trim().replace(/^(\d{1,2})\s*[hH]$/, "$1:00").replace(/^(\d{1,2})\s*[hH.:]\s*(\d{2})$/, "$1:$2")).filter((t) => /^([01]?\d|2[0-3]):[0-5]\d$/.test(t)).map((t) => t.padStart(5, "0"));
   const b = {
@@ -571,12 +591,12 @@ function cleanBump(input, prev = {}) {
   return b;
 }
 
-const bumpView = (b) => ({ ...b, running: running.has(`bump:${b.id}`) });
+const bumpView = (b: Record<string, any>) => ({ ...b, running: running.has(`bump:${b.id}`) });
 export const listBumps = () => ({ items: db().bumps.map(bumpView), today: bumpsToday(), cap: bumpCap() });
 
-export function saveBump(input) {
+export function saveBump(input: Record<string, any>) {
   const d = db();
-  const prev = input.id ? d.bumps.find((x) => x.id === input.id) : null;
+  const prev = input.id ? d.bumps.find((x: { id: string }) => x.id === input.id) : null;
   const b = cleanBump(input, prev || {});
   if (prev) Object.assign(prev, b);
   else d.bumps.unshift({ id: id("bump"), createdAt: nowIso(), history: [], lastSlot: "", ...b });
@@ -584,71 +604,72 @@ export function saveBump(input) {
   saveDb();
   return bumpView(prev || d.bumps[0]);
 }
-export function deleteBump(bid) {
+export function deleteBump(bid: string) {
   const d = db();
-  d.bumps = d.bumps.filter((x) => x.id !== bid);
+  d.bumps = d.bumps.filter((x: { id: string }) => x.id !== bid);
   saveDb();
   return { ok: true };
 }
 
-async function runBump(b, slot = "") {
+async function runBump(b: Record<string, any>, slot = "") {
   const acc = account(b.accountId);
   if (!acc) throw new Error("tài khoản đã bị xoá");
   if (!b.dryRun) {
     if (bumpsToday() >= bumpCap()) { pushHist(b, { status: "skip", note: `đã đủ ${bumpCap()} lượt úp hôm nay` }); saveDb(); return; }
-    try { checkAccount(acc.id); } catch (err) { pushHist(b, { status: "skip", note: err.message }); saveDb(); return; }
+    try { checkAccount(acc.id); } catch (caught) { const err = asError(caught); pushHist(b, { status: "skip", note: err.message }); saveDb(); return; }
   }
-  const used = (b.history || []).filter((h) => h.text).slice(0, Math.max(0, b.comments.length - 1)).map((h) => h.template);
-  const pool = b.comments.map((c, i) => ({ c, i })).filter((x) => !used.includes(x.i));
-  const pickT = (pool.length ? pool : b.comments.map((c, i) => ({ c, i })))[Math.floor(Math.random() * (pool.length || b.comments.length))];
+  const used = (b.history || []).filter((h: { text: string }) => h.text).slice(0, Math.max(0, b.comments.length - 1)).map((h: { template: string }) => h.template);
+  const pool = b.comments.map((c: string, i: number) => ({ c, i })).filter((x: { i: number }) => !used.includes(x.i));
+  const pickT = (pool.length ? pool : b.comments.map((c: string, i: number) => ({ c, i })))[Math.floor(Math.random() * (pool.length || b.comments.length))];
   const text = spin(pickT.c);
   try {
     const res = await bumpPost(acc, b.postUrl, { text, deleteText: b.deleteOld ? b.lastComment || "" : "", dryRun: b.dryRun, headless: headless() });
     if (!b.dryRun) { b.lastComment = text; recordAction(acc.id, b.postUrl); }
     pushHist(b, { status: b.dryRun ? "dry" : "ok", slot, text, template: pickT.i, deleted: res.deleted, foundOld: res.found, shot: res.shot });
-  } catch (err) {
+  } catch (caught) {
+    const err = asError(caught);
     pushHist(b, { status: "failed", slot, error: err.message, shot: err.shot });
     if (noteFailure(acc.id, err)) { b.active = false; log("warn", `Úp bài ${b.label}: Facebook chặn, đã tắt và cho tài khoản nghỉ 24 giờ`); }
   }
   saveDb();
 }
 
-export function runBumpNow(bid) {
-  const b = db().bumps.find((x) => x.id === bid);
+export function runBumpNow(bid: string) {
+  const b = db().bumps.find((x: { id: string }) => x.id === bid);
   if (!b) throw new Error("không tìm thấy lịch úp");
-  return queueOnce(`bump:${bid}`, () => runBump(b, "chạy tay"));
+  return queueOnce(`bump:${bid}`, () => runBump(b, "chạy tay"), b.accountId);
 }
 
 /* ───────────────────────── 4. group search + keyword scan ───────────────────────── */
 
-export function startGroupSearch(accountId, q) {
+export function startGroupSearch(accountId: string, q: string) {
   const acc = account(accountId);
   if (!acc) throw new Error("chưa chọn tài khoản");
   q = String(q || "").trim();
   if (q.length < 2) throw new Error("nhập từ khoá tìm nhóm");
-  const job = { id: id("gs"), kind: "search", accountId, q, status: "running", at: nowIso(), items: [] };
+  const job: GroupJob = { id: id("gs"), kind: "search", accountId, q, status: "running", at: nowIso(), items: [] };
   db().groupScans.unshift(job);
   db().groupScans = db().groupScans.slice(0, 30);
   saveDb();
   enqueueTask(async () => {
     try {
-      const joined = new Set((acc.groupsCache?.groups || []).map((g) => String(g.id)));
+      const joined = new Set((acc.groupsCache?.groups || []).map((g: { id: string }) => String(g.id)));
       job.items = (await searchGroups(acc, q, { headless: headless() })).map((g) => ({ ...g, joined: joined.has(String(g.id)), approval: groupApproval(acc, g.id) }));
       job.status = "done";
-    } catch (err) { job.status = "failed"; job.error = err.message; }
+    } catch (caught) { const err = asError(caught); job.status = "failed"; job.error = err.message; }
     saveDb();
-  });
+  }, accountId);
   return job;
 }
 
-export function startKeywordScan(accountId, groups, keywords) {
+export function startKeywordScan(accountId: string, groups: GroupDestination[], keywords: string[] = []) {
   const acc = account(accountId);
   if (!acc) throw new Error("chưa chọn tài khoản");
   const gs = (groups || []).map((g) => ({ id: String(g.id), name: String(g.name || g.id) })).filter((g) => g.id).slice(0, 20);
   const kws = list(keywords);
   if (!gs.length) throw new Error("chưa chọn nhóm");
   if (!kws.length) throw new Error("nhập ít nhất một từ khoá (vd: cần mua, báo giá)");
-  const job = { id: id("gs"), kind: "scan", accountId, q: kws.join(", "), groups: gs.map((g) => g.name), status: "running", at: nowIso(), items: [], progress: 0 };
+  const job: GroupJob = { id: id("gs"), kind: "scan", accountId, q: kws.join(", "), groups: gs.map((g) => g.name), status: "running", at: nowIso(), items: [], progress: 0 };
   db().groupScans.unshift(job);
   db().groupScans = db().groupScans.slice(0, 30);
   saveDb();
@@ -663,17 +684,18 @@ export function startKeywordScan(accountId, groups, keywords) {
             const hit = kws.filter((k, i) => t.includes(nk[i]));
             if (hit.length) job.items.push({ group: g.name, url: p.url, author: p.author, text: String(p.text || "").slice(0, 400), hit, phone: findPhone(p.text) });
           }
-        } catch (err) {
+        } catch (caught) {
+          const err = asError(caught);
           job.errors = [...(job.errors || []), `${g.name}: ${err.message}`];
           if (err.fatal) break;
         }
-        job.progress++;
+        job.progress = (job.progress ?? 0) + 1;
         saveDb();
       }
       job.status = "done";
-    } catch (err) { job.status = "failed"; job.error = err.message; }
+    } catch (caught) { const err = asError(caught); job.status = "failed"; job.error = err.message; }
     saveDb();
-  });
+  }, accountId);
   return job;
 }
 
@@ -684,12 +706,12 @@ export const listGroupScans = () => db().groupScans;
 export const JOIN_DAILY = 10;
 
 /** Số nhóm tài khoản đã xin vào trong 24 giờ qua (giữ trần riêng, FB khoá nhanh nếu vào ồ ạt). */
-export function joinsToday(acc, now = Date.now()) {
-  return (acc.joinLog || []).filter((t) => now - Date.parse(t) < 86400_000).length;
+export function joinsToday(acc: Record<string, any>, now = Date.now()) {
+  return (acc.joinLog || []).filter((t: string) => now - Date.parse(t) < 86400_000).length;
 }
 
 /** Ghi trạng thái nhóm vào mọi lượt săn nhóm + groupsCache để thẻ hiện đúng. */
-export function markGroup(acc, gid, state, extra = {}) {
+export function markGroup(acc: Record<string, any>, gid: string, state: string, extra = {}) {
   gid = String(gid);
   for (const j of db().groupScans) {
     if (j.kind !== "search" || j.accountId !== acc.id) continue;
@@ -698,8 +720,8 @@ export function markGroup(acc, gid, state, extra = {}) {
   if (state === "joined") {
     acc.groupsCache ||= { groups: [] };
     acc.groupsCache.groups ||= [];
-    if (!acc.groupsCache.groups.some((g) => String(g.id) === gid)) {
-      const src = db().groupScans.flatMap((j) => j.items || []).find((g) => String(g.id) === gid);
+    if (!acc.groupsCache.groups.some((g: { id: string }) => String(g.id) === gid)) {
+      const src = db().groupScans.flatMap((j: Record<string, any>) => j.items || []).find((g: { id: string }) => String(g.id) === gid);
       acc.groupsCache.groups.push({ id: gid, name: src?.name || gid, url: src?.url || `https://www.facebook.com/groups/${gid}` });
     }
   }
@@ -710,7 +732,7 @@ export function markGroup(acc, gid, state, extra = {}) {
  * Xin vào một hay nhiều nhóm. Chạy nền, cách nhau 40–90 giây, tối đa JOIN_DAILY/ngày
  * mỗi tài khoản. dryRun: chỉ mở trang kiểm có nút, không bấm.
  */
-export function joinGroups(accountId, groups, { dryRun = false } = {}) {
+export function joinGroups(accountId: string, groups: GroupDestination[], { dryRun = false } = {}) {
   const acc = account(accountId);
   if (!acc) throw new Error("chưa chọn tài khoản");
   const gs = (Array.isArray(groups) ? groups : [groups]).map((g) => (typeof g === "object" ? g : { id: g }))
@@ -731,7 +753,8 @@ export function joinGroups(accountId, groups, { dryRun = false } = {}) {
         if (!dryRun && !res.already) { acc.joinLog = [nowIso(), ...(acc.joinLog || [])].slice(0, 100); recordAction(acc.id, `join:${g.id}`, { kind: "join" }); }
         markGroup(acc, g.id, res.state, { joinError: "" });
         log("info", `Tham gia nhóm ${g.id}: ${res.state}${dryRun ? " (thử)" : ""}`);
-      } catch (err) {
+      } catch (caught) {
+        const err = asError(caught);
         markGroup(acc, g.id, "failed", { joinError: err.message.slice(0, 200) });
         if (noteFailure(acc.id, err)) { log("warn", "Tham gia nhóm: Facebook chặn, dừng và cho tài khoản nghỉ 24 giờ"); break; }
       }
@@ -752,7 +775,7 @@ function tick() {
   for (const r of d.rotations) {
     if (r.status === "rewriting" && !rewriting.has(`rw:${r.id}`)) startRewrite(r, "missing"); // khởi động lại giữa chừng: chỉ viết nhóm còn thiếu
     if (r.status !== "running") continue;
-    if (Date.parse(r.nextAt || 0) <= now) queueOnce(`rot:${r.id}`, () => rotationStep(r));
+    if (Date.parse(r.nextAt || 0) <= now) queueOnce(`rot:${r.id}`, () => rotationStep(r), r.accountId);
   }
   for (const r of d.radars) {
     if (!r.active) continue;
@@ -770,7 +793,7 @@ function tick() {
       if (now >= due.getTime() && now - due.getTime() < 20 * 60_000 && b.lastSlot !== key && t >= slot) {
         b.lastSlot = key;
         saveDb();
-        queueOnce(`bump:${b.id}`, () => runBump(b, slot));
+        queueOnce(`bump:${b.id}`, () => runBump(b, slot), b.accountId);
         break;
       }
     }
@@ -783,9 +806,9 @@ function tick() {
 export function marketingBadges() {
   const d = db();
   return {
-    rotate: d.rotations.filter((r) => r.status === "running").length,
-    leads: d.leads.filter((l) => l.status === "new").length,
-    bump: d.bumps.filter((b) => b.active).length,
+    rotate: d.rotations.filter((r: { status: string }) => r.status === "running").length,
+    leads: d.leads.filter((l: { status: string }) => l.status === "new").length,
+    bump: d.bumps.filter((b: { active: boolean }) => b.active).length,
   };
 }
 
@@ -793,6 +816,6 @@ export function startMarketing() {
   // Nhịp do src/queue/tasks.js giữ. Rotations bị gián đoạn lúc khởi động lại vẫn giữ
   // nextAt nên tự chạy tiếp ở nhịp kế tiếp.
   tasks.registerTicker("marketing", 15_000, () => {
-    try { tick(); } catch (err) { log("error", `[marketing] tick: ${err.message}`); }
+    try { tick(); } catch (caught) { const err = asError(caught); log("error", `[marketing] tick: ${err.message}`); }
   });
 }

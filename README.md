@@ -239,7 +239,7 @@ Mỗi tài khoản có trường `proxy` dạng `http://user:pass@host:port` (h�
 npm test
 ```
 
-`npm test` kiểm tra kiểu, build cả ba phần và chạy các ca kiểm tra cục bộ. Kiểm tra kiểu bao phủ các mô-đun tiện ích, phần truy cập cơ sở dữ liệu của Social, widget chat và backend Dựng video. Router Social, các module Kênh Chat còn lại và giao diện cũ được biên dịch với `noCheck` trong lần chuyển đổi này. Remotion tiếp tục dùng các tệp TypeScript hiện có.
+`npm test` kiểm tra kiểu, build cả ba phần và chạy các ca kiểm tra cục bộ. TypeScript bật `strict` cho toàn bộ backend trong `tsconfig.json`, mã dùng chung và widget chat. Frontend và extension có cấu hình riêng.
 
 Khi sửa backend, chạy `npm run build` để tạo lại các tệp chạy. Khi sửa giao diện, chạy `npm run build:frontend` (ghi `frontend/build/`, đã commit) và `npm run dev:frontend` để xem trực tiếp trong lúc sửa (cổng 5173, gọi API ở 8788). Lệnh `npm run dev` theo dõi đầu ra đã build. Các URL JavaScript trong HTML vẫn trỏ tới tệp đã biên dịch. Repo dùng gói JavaScript đóng sẵn của giao diện nghiên cứu Dựng video.
 

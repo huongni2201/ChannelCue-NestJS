@@ -27,13 +27,13 @@ const POLL_MS = 1500;
  * auxiliary ones (fr / presence / tt_csrf…) can lag a few seconds behind and
  * must not keep the user waiting.
  */
-const CORE_COOKIES = {
+const CORE_COOKIES: Record<string, string[]> = {
   facebook: ["c_user", "xs"],
   tiktok: ["sessionid"],
   zalo: ["zpsid"],
 };
 
-function coreCookiesFor(platform) {
+function coreCookiesFor(platform: string) {
   if (CORE_COOKIES[platform]) return CORE_COOKIES[platform];
   const packs = getPacks({ customOps: getDb().customOps });
   return (packs[platform]?.requiredCookies || []).slice(0, 2);
@@ -65,14 +65,14 @@ export function listLoginSessions() {
   }));
 }
 
-export function getLoginSession(sessionId) {
+export function getLoginSession(sessionId: string) {
   const s = SESSIONS.get(sessionId);
   if (!s) return null;
   const { browser, context, ...rest } = s;
   return rest;
 }
 
-export async function cancelLoginSession(sessionId) {
+export async function cancelLoginSession(sessionId: string) {
   const s = SESSIONS.get(sessionId);
   if (!s) throw new Error("không tìm thấy phiên đăng nhập");
   s.cancelled = true;
@@ -91,7 +91,7 @@ export async function startLoginSession({ platform, label = "", proxy = "", acco
   if (accountId && !existing) throw new Error("không tìm thấy account");
   if (existing) { platform = existing.platform; label = existing.label; proxy = proxy || existing.proxy || ""; }
   const packs = getPacks({ customOps: getDb().customOps });
-  const pack = packs[platform];
+  const pack = platform && packs[platform];
   if (!pack) throw new Error(`platform không hỗ trợ: ${platform}`);
 
   const sessionId = id("login");
@@ -126,7 +126,7 @@ export async function startLoginSession({ platform, label = "", proxy = "", acco
   return { id: session.id, status: session.status, message: "Đã mở cửa sổ Chrome. Hãy đăng nhập trong cửa sổ đó." };
 }
 
-async function runLogin(session, pack) {
+async function runLogin(session: Record<string, any>, pack: Record<string, any>) {
   try {
     await runLoginInner(session, pack);
   } finally {
@@ -136,7 +136,7 @@ async function runLogin(session, pack) {
   }
 }
 
-async function runLoginInner(session, pack) {
+async function runLoginInner(session: Record<string, any>, pack: Record<string, any>) {
   const { platform, profileId, proxy } = session;
   ensureProfile(profileId);
   const dir = profileDir(profileId);
@@ -185,7 +185,7 @@ async function runLoginInner(session, pack) {
     const authJar = platform === "muse" ? { ...jarFrom(cookies, ".meta.ai"), ...jar } : jar;
     session.cookiesFound = Object.keys(authJar).length;
     // Cookie phiên có thể bị tách thành name.0 / name.1 (ChatGPT) — coi tiền tố là có.
-    const missing = required.filter((c) => !authJar[c] && !Object.keys(authJar).some((k) => k.startsWith(`${c}.`)));
+    const missing = required.filter((c: string) => !authJar[c] && !Object.keys(authJar).some((k) => k.startsWith(`${c}.`)));
     const museSignedIn = platform === "muse" && missing.length > 0 && Object.keys(authJar).length > 0 && await isMuseSignedInPage(context);
 
     if (required.length === 0 || missing.length === 0 || museSignedIn) {
@@ -211,7 +211,7 @@ async function runLoginInner(session, pack) {
       userAgent = await p.evaluate(() => navigator.userAgent).catch(() => "");
 
       // Zalo: thư viện chat cần imei (localStorage z_uuid) + cookie zpw_sek của chat.zalo.me.
-      const extra = { profileId, loginMode: "profile" };
+      const extra: {profileId: string; loginMode: string; imei?: string} = { profileId, loginMode: "profile" };
       if (platform === "zalo") {
         try {
           if (!/chat\.zalo\.me/.test(p.url())) await p.goto("https://chat.zalo.me/", { waitUntil: "domcontentloaded", timeout: 30000 });
@@ -253,9 +253,9 @@ async function runLoginInner(session, pack) {
 }
 
 /** Keep cookies belonging to the platform's domain. */
-function jarFrom(cookies, cookieDomain) {
+function jarFrom(cookies: {name:string; value:string; domain:string}[], cookieDomain: string) {
   const bare = String(cookieDomain || "").replace(/^\./, "");
-  const jar = {};
+  const jar: Record<string, string> = {};
   for (const c of cookies) {
     const dom = String(c.domain || "").replace(/^\./, "");
     if (bare && !(dom === bare || dom.endsWith(`.${bare}`))) continue;
@@ -265,7 +265,7 @@ function jarFrom(cookies, cookieDomain) {
 }
 
 /** Kiểm tra trang Muse đã vào giao diện chat thật (hết màn đăng nhập OIDC / native-auth-access-pane) hay chưa. */
-async function isMuseSignedInPage(context) {
+async function isMuseSignedInPage(context: import("playwright-core").BrowserContext) {
   for (const p of context.pages()) {
     const url = p.url();
     if (!/^https:\/\/(?:www\.)?(?:muse|meta)\.ai\//i.test(url)) continue;
@@ -287,7 +287,7 @@ async function isMuseSignedInPage(context) {
   return false;
 }
 
-function parseProxy(p) {
+function parseProxy(p: string) {
   if (!p) return undefined;
   try {
     const u = new URL(p.includes("://") ? p : `http://${p}`);

@@ -59,7 +59,7 @@ export async function syncFacebook(
     for (let n = 0; url && n < MAX_POST_PAGES && !seen.has(url); n++) {
       seen.add(url);
       // URL `paging.next` đã mang sẵn access_token: không gắn thêm lần nữa.
-      const res = n === 0 ? await get(url, params) : await fetcher(url, {});
+      const res: Awaited<ReturnType<typeof fetcher>> = n === 0 ? await get(url, params) : await fetcher(url, {});
       const e = graphError(res);
       if (e) { warnings.push(`Bài viết: ${hide(String(e.message))}`); break; }
       postsData.push(...(res.data?.data ?? []));

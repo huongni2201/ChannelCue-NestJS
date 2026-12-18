@@ -45,6 +45,9 @@ test('Kênh Chat dưới /chat-hub giữ hành vi route, không đăng nhập, c
     assert.equal(await ping.text(), 'ok');
     assert.equal((await post(base + '/webhook/woocommerce', { id: 1 })).status, 403);
     assert.equal((await post(base + '/webhook/google-sheet', { ma: 'sai', csv: '' })).status, 403);
+    // ERP vẫn nhận webhook, còn API ghi bài từ Sheet đã ngừng hoạt động.
+    assert.equal((await post(chat + '/api/sheet-sync/posts', {})).status, 404);
+    assert.equal((await post(chat + '/api/post-channels', { sheetSync: { webhook: 'https://example.com' } })).status, 400);
     // Webhook ở đường tunnel đi qua cổng chung
     assert.equal((await post(base + '/webhook/facebook', fbBody, { 'x-hub-signature-256': fbSig, 'x-forwarded-for': '1.2.3.4' })).status, 200);
     // Route webhook không có thật vẫn thuộc Kênh Chat: 404 trống, không rơi xuống trang SPA của dashboard

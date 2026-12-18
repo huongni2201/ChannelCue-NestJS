@@ -1,5 +1,6 @@
+import { asError } from "../../../infrastructure/errors.js";
 import { getDb, saveDb, log } from "../../../infrastructure/store.js";
-import { startPublisher, tick as publishTick, queueState } from "../social/publisher.js";
+import { startPublisher, tick as publishTick, queueState, maxConcurrentBrowsers } from "../social/publisher.js";
 import { startCampaigns } from "../social/campaigns.js";
 import { startInbox } from "../social/inbox.js";
 import { startCare } from "../social/customer-care.js";
@@ -26,10 +27,10 @@ import "../analytics/index.js";   // đăng ký việc và lịch lấy số li�
  */
 
 const state = {
-  startedAt: null,
+  startedAt: null as string | null,
   booted: false,
   parts: {},
-  lastTickAt: null,
+  lastTickAt: null as string | null,
 };
 
 /** Các khoá trạng thái sẽ được đưa vào /api/health để nhìn thấy scheduler còn sống. */
@@ -38,15 +39,15 @@ async function snapshotParts() {
   const posts = db.posts || [];
   return {
     publisher: {
-      pending: posts.filter((p) => p.status === "scheduled").length,
-      publishing: posts.filter((p) => p.status === "publishing").length,
+      pending: posts.filter((p: { status: string }) => p.status === "scheduled").length,
+      publishing: posts.filter((p: { status: string }) => p.status === "publishing").length,
       queue: await queueState(),
     },
-    campaigns: { active: (db.campaigns || []).filter((c) => c.status === "active").length },
+    campaigns: { active: (db.campaigns || []).filter((c: { status: string }) => c.status === "active").length },
     inbox: { items: (db.inbox || []).length },
-    agent: { running: (db.agentRuns || []).filter((r) => r.status === "running").length },
+    agent: { running: (db.agentRuns || []).filter((r: { status: string }) => r.status === "running").length },
     jobs: { interval: (db.jobs || []).filter((j) => j.schedule?.type === "interval").length },
-    engagements: { live: (db.engagements || []).filter((j) => ["queued", "running"].includes(j.status)).length },
+    engagements: { live: (db.engagements || []).filter((j: { status: string }) => ["queued", "running"].includes(j.status)).length },
     // Sức khoẻ vòng lặp nền + hàng đợi: nếu loop chết thì mọi thứ ở trên đứng im.
     tasks: await (async () => {
       const st = await tasks.stats();
@@ -111,7 +112,8 @@ function recover() {
   let released = 0;
   try {
     released = releaseStale({ olderThanMs: 0 });
-  } catch (err) {
+  } catch (caught) {
+    const err = asError(caught);
     log("error", `Không gỡ được tin nhắn kẹt: ${err.message}`);
   }
 
@@ -132,12 +134,13 @@ export async function boot({ quiet = false } = {}) {
   if (requeued) log("info", `Đã đưa ${requeued} việc đang chạy dở về hàng đợi`);
 
   // 1) Đăng bài theo lịch — cần chạy sớm nhất vì đây là cam kết với người dùng.
-  const parts = {};
-  const guard = (name, fn) => {
+  const parts: Record<string, string> = {};
+  const guard = (name: string, fn: () => unknown) => {
     try {
       fn();
       parts[name] = "ok";
-    } catch (err) {
+    } catch (caught) {
+      const err = asError(caught);
       parts[name] = `lỗi: ${err.message}`;
       log("error", `Bật ${name} thất bại: ${err.message}`);
     }
@@ -158,7 +161,7 @@ export async function boot({ quiet = false } = {}) {
   // Hàng đợi công việc: bộ thực thi chạy trên CÙNG vòng lặp nền ở trên, mỗi nhịp
   // nhặt tối đa vài việc. Đây là "worker" thật — không phải một interval riêng.
   guard("queue", () => {
-    tasks.registerTicker("queue", tasks.TICK_MS, () => tasks.drain({ max: 3 }));
+    tasks.registerTicker("queue", tasks.TICK_MS, () => tasks.pump({ concurrency: maxConcurrentBrowsers }));
     tasks.start();
   });
 
@@ -177,7 +180,7 @@ export async function boot({ quiet = false } = {}) {
     );
   }
 
-  return { ok: failed.length === 0, recovered: rec.restored, released: rec.released, parts, ...(await status()) };
+  return { ok: failed.length === 0, recovered: rec.restored, released: rec.released, ...(await status()) };
 }
 
 /** Tắt êm: dừng vòng lặp, ghi sạch đĩa. Dùng trong SIGTERM/SIGINT. */

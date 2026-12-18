@@ -1,6 +1,6 @@
 import { PLATFORMS } from "../platforms/registry.ts";
 
-const $ = (s) => document.querySelector(s);
+const $ = (s: string) => document.querySelector<HTMLInputElement>(s)!;
 const DEFAULTS = { serverUrl: "http://127.0.0.1:8788" };
 
 async function getSettings() {
@@ -8,7 +8,7 @@ async function getSettings() {
   return { ...DEFAULTS, ...(settings || {}) };
 }
 
-async function setStatus(text, kind = "") {
+async function setStatus(text: string, kind = "") {
   const el = $("#status");
   el.textContent = text;
   el.className = `status ${kind}`;
@@ -37,7 +37,7 @@ $("#btn-test").onclick = async () => {
     if (!result?.ok) throw new Error(result?.error || "Tiện ích không phản hồi");
     setStatus(`Đã kết nối ${result.info.name} tại ${result.settings.serverUrl}`, "ok");
   } catch (err) {
-    setStatus(`Không kết nối được: ${err.message} — chạy "npm start" trong thư mục app.`, "err");
+    setStatus(`Không kết nối được: ${(err instanceof Error ? err.message : String(err))} — chạy "npm start" trong thư mục app.`, "err");
   }
 };
 

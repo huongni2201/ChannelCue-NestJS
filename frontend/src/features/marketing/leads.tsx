@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import { Card } from "@/shared/ui/card";
+import { Icon } from "@/shared/ui/icons";
 import { Textarea } from "@/shared/ui/input";
 import { toast } from "@/shared/ui/toast";
 import { refreshBadges } from "@/dashboard/badge-events";
@@ -71,7 +72,7 @@ function LeadCard({ lead: l, onChange }: { lead: Lead; onChange: () => Promise<v
       <blockquote className="m-0 whitespace-pre-wrap break-words border-l-[3px] pl-3">{l.text}</blockquote>
       <div className="text-[13px]">
         {l.reason?.trim() && <><span className="text-muted-foreground">AI:</span> {l.reason.trim()} · </>}
-        {l.phone && <><Button size="sm" variant="ghost" onClick={copyPhone}>☎ {l.phone}</Button> · </>}
+        {l.phone && <><Button size="sm" variant="ghost" onClick={copyPhone}><Icon name="phone" size={13} />{l.phone}</Button> · </>}
         <a className="text-primary" href={l.commentUrl || l.postUrl} target="_blank" rel="noopener noreferrer">mở bình luận</a>
       </div>
       {l.status !== "sent" ? <Textarea rows={2} className="min-h-0" value={reply} onChange={(e) => setReply(e.target.value)} placeholder="Câu trả lời…" /> : <div className="text-muted-foreground">Đã trả lời lúc {fmt(l.sentAt)}: {l.reply}</div>}

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useApp } from "../context";
 import { toast } from "@/shared/ui/toast";
+import { Icon } from "@/shared/ui/icons";
 import { cn } from "@/shared/lib/utils";
 import { matchesFilter, parseTagIds, type FilterId } from "./constants";
 import { ConversationList } from "./conversation-list";
@@ -46,9 +47,11 @@ export function InboxPage({ className }: { className?: string } = {}) {
           <ConversationView conversation={chat} messages={conversation.messages} messagesEl={conversation.messagesEl} memory={conversation.memory}
             run={run} onBack={() => { closeConversation(); reloadList(); }} onSent={() => load(chat.key)} />
         ) : (
-          <div className="m-auto max-w-[340px] p-5 text-center text-muted-foreground">
-            <p className="m-0 text-[28px]" aria-hidden>💬</p>
-            <p>Chọn một cuộc chat để xem. Tin của khách trên Zalo, Fanpage, Telegram đều về đây — bot trả lời tự động, bạn vào trả lời tay bất cứ lúc nào.</p>
+          <div className="m-auto max-w-[340px] p-6 text-center text-muted-foreground">
+            <div className="mx-auto mb-3 grid size-12 place-items-center rounded-2xl bg-primary-soft text-primary">
+              <Icon name="message" size={24} />
+            </div>
+            <p className="text-[13px] leading-relaxed">Chọn một cuộc chat để xem. Tin của khách trên Zalo, Fanpage, Telegram đều về đây — bot trả lời tự động, bạn vào trả lời tay bất cứ lúc nào.</p>
           </div>
         )}
       </div>

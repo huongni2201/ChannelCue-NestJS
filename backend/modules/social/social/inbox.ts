@@ -1,3 +1,5 @@
+import type { BrowserAccount } from "./browser.js";
+import { asError } from "../../../infrastructure/errors.js";
 import { getDb, saveDb, log } from "../../../infrastructure/store.js";
 import { id, nowIso } from "../../../infrastructure/util.js";
 import * as tasks from "../queue/tasks.js";
@@ -26,12 +28,12 @@ function db() {
   d.inboxState ||= {};
   return d;
 }
-const st = (accId) => (db().inboxState[accId] ||= {});
+const st = (accId: string) => (db().inboxState[accId] ||= {});
 const nextGap = () => MIN_GAP + Math.random() * JITTER;
 
-function addItem(item) {
+function addItem(item: Record<string, any>) {
   const d = db();
-  if (d.inbox.some((x) => x.key === item.key)) return false;
+  if (d.inbox.some((x: { key: string }) => x.key === item.key)) return false;
   d.inbox.unshift({ id: id("inb"), status: "new", createdAt: nowIso(), ...item });
   if (d.inbox.length > MAX_ITEMS) d.inbox.length = MAX_ITEMS;
   saveDb();
@@ -43,18 +45,18 @@ function addItem(item) {
   return true;
 }
 
-export function listInbox({ platform, status, accountId } = {}) {
+export function listInbox({ platform, status, accountId }: {platform?: string | null; status?: string | null; accountId?: string | null} = {}) {
   const d = db();
-  const items = d.inbox.filter((x) => (!platform || x.platform === platform) && (!status || x.status === status) && (!accountId || x.accountId === accountId)).slice(0, 300);
+  const items = d.inbox.filter((x: { platform: string; status: string; accountId: string }) => (!platform || x.platform === platform) && (!status || x.status === status) && (!accountId || x.accountId === accountId)).slice(0, 300);
   const accounts = d.accounts.filter((a) => a.platform === "facebook" || a.platform === "zalo").map((a) => {
     const s = d.inboxState[a.id] || {};
     return { id: a.id, platform: a.platform, label: a.label || a.pagesCache?.profile?.name || a.id, lastPollAt: s.lastPollAt || null, nextAt: s.nextAt || null, error: s.error || "", live: zalo.get(a.id)?.status || "" };
   });
-  return { items, accounts, unread: d.inbox.filter((x) => x.status === "new").length };
+  return { items, accounts, unread: d.inbox.filter((x: { status: string }) => x.status === "new").length };
 }
 
-export function updateItem(itemId, patch) {
-  const it = db().inbox.find((x) => x.id === itemId);
+export function updateItem(itemId: string, patch: Record<string, any>) {
+  const it = db().inbox.find((x: { id: string }) => x.id === itemId);
   if (!it) throw new Error("không tìm thấy tin");
   if (patch.status && ["new", "read", "replied", "ignored"].includes(patch.status)) it.status = patch.status;
   saveDb();
@@ -63,10 +65,10 @@ export function updateItem(itemId, patch) {
 
 /* ------------------------------ Facebook ------------------------------ */
 
-function fbPostUrls(accId) {
-  const urls = new Set();
+function fbPostUrls(accId: string) {
+  const urls = new Set<string>();
   for (const p of db().posts || []) {
-    for (const [k, r] of Object.entries(p.results || {})) {
+    for (const [k, r] of Object.entries<{status: string; url?: string}>(p.results || {})) {
       if (k.startsWith(accId + ":") && r?.status === "ok" && r.url) urls.add(r.url);
     }
   }
@@ -81,7 +83,7 @@ function fbPostUrls(accId) {
  */
 const E2EE_NOTE = /mã hóa đầu cuối|mã hoá đầu cuối|end-to-end encrypted/i;
 const RECENT = /^(vừa xong|just now|\d+\s*(phút|giờ|m|h|min|mins|hr|hrs)\b)/i;
-export function parseThreadRow(href, raw) {
+export function parseThreadRow(href: string, raw: string) {
   const tid = (href.match(/\/messages\/(?:e2ee\/)?t\/(\d+)/) || [])[1];
   if (!tid) return null;
   const parts = String(raw || "").split(/\n+/).map((x) => x.trim()).filter((x) => x && x !== "·" && !/^(Đang hoạt động|Active now)$/i.test(x));
@@ -94,11 +96,11 @@ export function parseThreadRow(href, raw) {
   return { tid, e2ee: /\/e2ee\//.test(href), name, text: text.slice(0, 2000) };
 }
 
-async function pollMessenger(acc, s) {
+async function pollMessenger(acc: BrowserAccount, s: Awaited<ReturnType<typeof openSession>>) {
   await s.page.goto("https://www.facebook.com/messages/t/", { waitUntil: "domcontentloaded" });
   if (/\/(login|checkpoint)/.test(s.page.url())) throw new Error("phiên Facebook hết hạn");
   await jitter(6000, 9000);
-  const rows = await s.page.evaluate(() => [...document.querySelectorAll('a[href*="/messages/t/"], a[href*="/messages/e2ee/t/"]')].map((a) => ({ href: a.getAttribute("href") || "", raw: a.innerText || "" })));
+  const rows = await s.page.evaluate(() => [...document.querySelectorAll<HTMLAnchorElement>('a[href*="/messages/t/"], a[href*="/messages/e2ee/t/"]')].map((a) => ({ href: a.getAttribute("href") || "", raw: a.innerText || "" })));
   let added = 0;
   for (const r of rows.slice(0, 30)) {
     const m = parseThreadRow(r.href, r.raw);
@@ -109,24 +111,24 @@ async function pollMessenger(acc, s) {
   return added;
 }
 
-async function pollFacebook(acc) {
+async function pollFacebook(acc: BrowserAccount) {
   const urls = fbPostUrls(acc.id);
   const self = acc.cookies?.c_user || "";
   const s = await openSession(acc, { headless: true });
   let added = 0;
   try {
-    try { added += await pollMessenger(acc, s); } catch (e) { if (/hết hạn/.test(e.message)) throw e; log("error", `Messenger ${acc.label || acc.id}: ${e.message}`); }
+    try { added += await pollMessenger(acc, s); } catch (caught) { const e = asError(caught); if (/hết hạn/.test(e.message)) throw e; log("error", `Messenger ${acc.label || acc.id}: ${e.message}`); }
     for (const url of urls) {
       await s.page.goto(url, { waitUntil: "domcontentloaded" });
       if (/\/(login|checkpoint)/.test(s.page.url())) throw new Error("phiên Facebook hết hạn");
       await jitter(3000, 5000);
       for (let i = 0; i < 3; i++) { await s.page.mouse.wheel(0, 1200).catch(() => {}); await jitter(1200, 2200); }
       const rows = await s.page.evaluate(() => {
-        const out = [];
+        const out: Record<string, string>[] = [];
         for (const el of document.querySelectorAll('div[role="article"][aria-label]')) {
           const label = el.getAttribute("aria-label") || "";
           if (!/^(Bình luận|Phản hồi|Comment|Reply)/i.test(label)) continue;
-          const as = [...el.querySelectorAll("a[href]")];
+          const as = [...el.querySelectorAll<HTMLAnchorElement>("a[href]")];
           const link = as.find((a) => /comment_id=\d+/.test(a.href)) || as.find((a) => /comment_id=/.test(a.href));
           const author = as.find((a) => /comment_id=/.test(a.href) && !/comment_id=\d+/.test(a.href) && a.textContent.trim())?.textContent.trim() || label.replace(/^(Bình luận|Phản hồi|Comment|Reply)\s*(dưới tên|của|by)?\s*/i, "").split(/\s+(vào|lúc|\d)/)[0];
           const authorHref = as[0]?.href || "";
@@ -150,7 +152,7 @@ async function pollFacebook(acc) {
 }
 
 /** Reply under the comment ("Trả lời"); falls back to a top-level comment. */
-export async function replyFacebook(acc, it, text, { dryRun = false } = {}) {
+export async function replyFacebook(acc: BrowserAccount, it: Record<string, any>, text: string, { dryRun = false } = {}) {
   const s = await openSession(acc, { headless: true });
   const { page } = s;
   try {
@@ -158,7 +160,7 @@ export async function replyFacebook(acc, it, text, { dryRun = false } = {}) {
     if (/\/(login|checkpoint)/.test(page.url())) throw new Error("phiên Facebook hết hạn");
     await jitter(3000, 5000);
     const art = page.locator('div[role="article"][aria-label]').filter({ hasText: it.text.split("\n")[0].slice(0, 60) }).first();
-    let box = null;
+    let box: ReturnType<typeof page.locator> | null = null;
     if (await art.isVisible().catch(() => false)) {
       const btn = art.getByRole("button", { name: /^(Trả lời|Phản hồi|Reply)$/i }).first();
       if (await btn.isVisible().catch(() => false)) {
@@ -181,7 +183,7 @@ export async function replyFacebook(acc, it, text, { dryRun = false } = {}) {
 }
 
 /** Gửi tin vào đúng đoạn chat Messenger của khách. */
-export async function replyMessenger(acc, it, text, { dryRun = false } = {}) {
+export async function replyMessenger(acc: BrowserAccount, it: Record<string, any>, text: string, { dryRun = false } = {}) {
   const s = await openSession(acc, { headless: true });
   const { page } = s;
   try {
@@ -210,12 +212,12 @@ export async function replyMessenger(acc, it, text, { dryRun = false } = {}) {
 
 /* -------------------------------- Zalo -------------------------------- */
 
-function zaloText(c) {
+function zaloText(c: string | Record<string, any>) {
   if (typeof c === "string") return c;
   return c?.title || c?.description || c?.href || "[tệp đính kèm]";
 }
 
-function onZaloMessage(acc, m) {
+function onZaloMessage(acc: BrowserAccount, m: Record<string, any>) {
   if (m.isSelf) return;
   const d = m.data || {};
   addItem({
@@ -225,7 +227,7 @@ function onZaloMessage(acc, m) {
   });
 }
 
-async function connectZalo(acc) {
+async function connectZalo(acc: BrowserAccount) {
   const s = st(acc.id);
   s.lastPollAt = nowIso();
   s.nextAt = new Date(Date.now() + nextGap()).toISOString();
@@ -240,7 +242,7 @@ async function connectZalo(acc) {
   api.listener.on("connected", () => { entry.status = "trực tuyến"; try { api.listener.requestOldMessages(0); } catch {} });
   api.listener.on("message", (m) => onZaloMessage(acc, m));
   api.listener.on("old_messages", (list) => list.forEach((m) => onZaloMessage(acc, m)));
-  api.listener.on("error", (e) => { entry.status = "lỗi"; st(acc.id).error = String(e?.message || e).slice(0, 200); });
+  api.listener.on("error", (e) => { entry.status = "lỗi"; st(acc.id).error = String(e instanceof Error ? e.message : e).slice(0, 200); });
   api.listener.on("closed", () => { entry.status = "ngắt"; zalo.delete(acc.id); });
   api.listener.start({ retryOnClose: false });
   s.error = "";
@@ -249,14 +251,14 @@ async function connectZalo(acc) {
 
 /* ------------------------------- polling ------------------------------- */
 
-async function pollAccount(acc, { manual = false } = {}) {
+async function pollAccount(acc: BrowserAccount, { manual = false } = {}) {
   const s = st(acc.id);
   if (manual && s.lastPollAt && Date.now() - Date.parse(s.lastPollAt) < MIN_GAP) {
     throw new Error(`vừa quét lúc ${new Date(s.lastPollAt).toLocaleTimeString("vi-VN")} — mỗi tài khoản tối đa 10 phút/lần`);
   }
   if (acc.platform === "zalo") {
     if (zalo.has(acc.id)) return 0;
-    try { await connectZalo(acc); } catch (e) { s.error = e.message; saveDb(); throw e; }
+    try { await connectZalo(acc); } catch (caught) { const e = asError(caught); s.error = e.message; saveDb(); throw e; }
     return 0;
   }
   s.lastPollAt = nowIso();
@@ -268,20 +270,21 @@ async function pollAccount(acc, { manual = false } = {}) {
     saveDb();
     if (n) log("info", `Hộp thư: ${n} bình luận mới (${acc.label || acc.id})`);
     return n;
-  } catch (e) {
+  } catch (caught) {
+    const e = asError(caught);
     s.error = e.message;
     saveDb();
     throw e;
   }
 }
 
-export async function refreshAccount(accId) {
+export async function refreshAccount(accId: string) {
   const acc = db().accounts.find((a) => a.id === accId);
   if (!acc) throw new Error("không tìm thấy tài khoản");
   if (busy) return { added: 0, note: "App đang tự quét hộp thư, tin mới sẽ tự hiện sau khoảng 1 phút." };
   const s0 = st(acc.id);
   if (acc.platform !== "zalo" && s0.lastPollAt && Date.now() - Date.parse(s0.lastPollAt) < MIN_GAP) {
-    const t = (x) => new Date(x).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" });
+    const t = (x: string | number) => new Date(x).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" });
     return { added: 0, note: `Vừa quét lúc ${t(s0.lastPollAt)}${s0.nextAt ? `, app tự quét tiếp lúc ${t(s0.nextAt)}` : ""}. Tin mới sẽ tự hiện, không cần bấm.` };
   }
   busy = true;
@@ -320,14 +323,14 @@ export function startInbox() {
 // Gợi ý chạy qua web chat AI (mở trình duyệt, chậm, nặng): xếp hàng từng việc một để nhiều tin về cùng lúc không mở nhiều cửa sổ.
 let suggestQueue: Promise<unknown> = Promise.resolve();
 
-export function suggestReply(itemId) {
+export function suggestReply(itemId: string) {
   const run = suggestQueue.then(() => suggestNow(itemId));
   suggestQueue = run.catch(() => {});
   return run;
 }
 
-async function suggestNow(itemId) {
-  const it = db().inbox.find((x) => x.id === itemId);
+async function suggestNow(itemId: string) {
+  const it = db().inbox.find((x: { id: string }) => x.id === itemId);
   if (!it) throw new Error("không tìm thấy tin");
   const brief = (await import("../ai/javis.js")).context();
   const where = it.kind === "comment" ? "bình luận Facebook" : it.platform === "zalo" ? "tin nhắn Zalo" : "tin nhắn Messenger";
@@ -341,7 +344,7 @@ async function suggestNow(itemId) {
 }
 
 /** Gửi 1 tin tới khách của item (dùng chung cho trả lời + remarketing). */
-export async function sendToItem(it, text) {
+export async function sendToItem(it: Record<string, any>, text: string) {
   const acc = db().accounts.find((a) => a.id === it.accountId);
   if (!acc) throw new Error("tài khoản đã bị xoá");
   checkQuota("comments", 1);
@@ -365,8 +368,8 @@ export async function sendToItem(it, text) {
   useQuota("comments", 1);
 }
 
-export async function sendReply(itemId, text) {
-  const it = db().inbox.find((x) => x.id === itemId);
+export async function sendReply(itemId: string, text: string) {
+  const it = db().inbox.find((x: { id: string }) => x.id === itemId);
   if (!it) throw new Error("không tìm thấy tin");
   text = String(text || "").trim();
   if (!text) throw new Error("nội dung trả lời đang trống");

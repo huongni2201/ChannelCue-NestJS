@@ -2,6 +2,7 @@ import { useApp } from "../context";
 import { api } from "../api";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
+import { Icon } from "@/shared/ui/icons";
 import { Select } from "@/shared/ui/input";
 import { channelName } from "../channels";
 import { conversationName, staffName } from "../format";
@@ -22,17 +23,23 @@ export function ConversationHeader({ conversation: c, onBack, run }: { conversat
         <div className="text-[13px] text-muted-foreground">{channelName(c.channel) + (c.kind === "nhom" ? " · nhóm" : "")}</div>
       </div>
       <div className="ml-auto flex flex-wrap items-center gap-2 text-[13px]">
-        <Badge variant={humanActive ? "default" : "ok"}>{humanActive ? `✋ Bạn đang trả lời · bot nghỉ ${Math.max(1, Math.round((c.human_takeover_until - Date.now()) / 60000))} phút` : "🤖 Bot đang trả lời"}</Badge>
+        <Badge variant={humanActive ? "default" : "ok"}>
+          <Icon name={humanActive ? "hand" : "bot"} size={13} />
+          {humanActive ? `Bạn đang trả lời · bot nghỉ ${Math.max(1, Math.round((c.human_takeover_until - Date.now()) / 60000))} phút` : "Bot đang trả lời"}
+        </Badge>
         {staff.length > 0 && (
-          <Select className="w-auto px-1.5 py-1" aria-label="Giao cuộc cho" value={c.assignee || ""}
+          <Select className="w-auto px-2 py-1" aria-label="Giao cuộc cho" value={c.assignee || ""}
             onChange={(e) => run(() => api.inbox.assign(c.key, e.target.value || null), e.target.value ? "Đã giao cho " + staffName(staff, e.target.value) : "Đã bỏ giao")}>
             <option value="">Chưa giao</option>
-            {staff.map((member) => <option key={member.id} value={member.id}>👤 {member.name}</option>)}
+            {staff.map((member) => <option key={member.id} value={member.id}>{member.name}</option>)}
             {c.assignee && !staff.some((member) => member.id === c.assignee) && <option value={c.assignee}>nhân viên đã xoá</option>}
           </Select>
         )}
         <Button size="sm" onClick={() => run(() => api.inbox.setHumanTakeover(c.key, !humanActive), "")}>{humanActive ? "Trả lại cho bot" : "Tôi trả lời"}</Button>
-        <Button size="sm" onClick={() => run(() => api.inbox.setResolved(c.key, !c.resolved), c.resolved ? "Đã mở lại" : "Đã xong — khách nhắn lại sẽ tự mở")}>{c.resolved ? "↺ Mở lại" : "✓ Xong"}</Button>
+        <Button size="sm" onClick={() => run(() => api.inbox.setResolved(c.key, !c.resolved), c.resolved ? "Đã mở lại" : "Đã xong — khách nhắn lại sẽ tự mở")}>
+          <Icon name={c.resolved ? "refresh" : "check"} size={14} />
+          {c.resolved ? "Mở lại" : "Xong"}
+        </Button>
       </div>
     </div>
   );

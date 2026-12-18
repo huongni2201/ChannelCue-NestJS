@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useApp } from "@/dashboard/app-context";
 import { Button, buttonVariants } from "@/shared/ui/button";
+import { Icon } from "@/shared/ui/icons";
 import { Textarea } from "@/shared/ui/input";
 import { toast } from "@/shared/ui/toast";
 import { cn } from "@/shared/lib/utils";
@@ -58,10 +59,10 @@ export function OutreachCard({ item: it, ...h }: { item: OutreachItem } & Handle
         </>
       )}
       <div className="flex flex-wrap items-center gap-1.5">
-        {st === "draft" && <Button variant="default" onClick={h.approve}>✓ Duyệt</Button>}
-        {st === "approved" && <Button variant="default" onClick={h.send}>➤ Gửi ngay</Button>}
-        {st === "failed" && <Button variant="default" onClick={h.approve}>↻ Thử lại</Button>}
-        {!editing && st !== "sent" && <Button onClick={() => setEditing(true)}>✎ Sửa</Button>}
+        {st === "draft" && <Button variant="default" onClick={h.approve}><Icon name="check" size={14} />Duyệt</Button>}
+        {st === "approved" && <Button variant="default" onClick={h.send}><Icon name="send" size={14} />Gửi ngay</Button>}
+        {st === "failed" && <Button variant="default" onClick={h.approve}><Icon name="refresh" size={14} />Thử lại</Button>}
+        {!editing && st !== "sent" && <Button onClick={() => setEditing(true)}><Icon name="edit" size={14} />Sửa</Button>}
         {it.profileUrl && <a className={linkBtn} href={it.profileUrl} target="_blank" rel="noopener noreferrer">Trang cá nhân ↗</a>}
         {it.postUrl && <a className={linkBtn} href={it.postUrl} target="_blank" rel="noopener noreferrer">Bài gốc ↗</a>}
         {it.threadUrl && <a className={linkBtn} href={it.threadUrl} target="_blank" rel="noopener noreferrer">Hội thoại ↗</a>}

@@ -1,3 +1,4 @@
+import { asError } from "../../../infrastructure/errors.js";
 import crypto from "node:crypto";
 import { cookieHeader, mergeSetCookie, parseCookies, renderTemplate, truncate } from "../../../infrastructure/util.js";
 import { createLogger, errorMeta, sanitizeUrl } from "../../../infrastructure/logger.js";
@@ -30,7 +31,7 @@ export const ZALO_DEFAULT_SERVICES = {
  * (UTF-8; md5 fallback when the key is not exactly 32 bytes). Output is base64.
  * Matches encodeAES() recovered from the n8n Zalo SDK (`zalo-api` bundled lib).
  */
-export function encodeZaloParams(secretKey, payload) {
+export function encodeZaloParams(secretKey: string, payload: Record<string, any>) {
   const plaintext = JSON.stringify(payload ?? {});
   let keyBytes = Buffer.from(String(secretKey), "utf8");
   if (keyBytes.length !== 32) keyBytes = crypto.createHash("md5").update(keyBytes).digest();
@@ -45,7 +46,7 @@ export function encodeZaloParams(secretKey, payload) {
  * like "string | number | boolean | object" are treated as "leave as-is" so an
  * ID that looks numeric is never silently turned into a number.
  */
-function coerceParam(value, type = "string") {
+function coerceParam(value: unknown, type = "string") {
   if (value === undefined || value === null || value === "") return undefined;
   const raw = String(type || "").toLowerCase().trim();
   const isUnion = raw.includes("|");
@@ -73,7 +74,7 @@ const DEFAULT_UA =
   "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
 // Tên miền được nhận cookie của từng nền tảng (khớp chính nó hoặc tên miền con).
-const COOKIE_DOMAINS = {
+const COOKIE_DOMAINS: Record<string, string[]> = {
   facebook: ["facebook.com", "messenger.com"],
   tiktok: ["tiktok.com"],
   zalo: ["zalo.me"],
@@ -82,14 +83,14 @@ const COOKIE_DOMAINS = {
   muse: ["muse.ai", "meta.ai"],
 };
 
-export function ownsHost(platform, host) {
+export function ownsHost(platform: string, host: string) {
   if (!host) return false;
   if (COOKIE_DOMAINS[platform]) return COOKIE_DOMAINS[platform].some((d) => host === d || host.endsWith("." + d));
   // Nền tảng thêm bằng file JSON: chỉ đúng các host manifest khai báo.
   return (getPacks()[platform]?.hosts || []).includes(host);
 }
 
-function hostOf(url) {
+function hostOf(url: string) {
   try {
     return new URL(url).hostname;
   } catch {
@@ -97,7 +98,7 @@ function hostOf(url) {
   }
 }
 
-function originFor(url) {
+function originFor(url: string) {
   try {
     return new URL(url).origin;
   } catch {
@@ -107,9 +108,10 @@ function originFor(url) {
 
 const enc = new TextEncoder();
 
-function buildMultipart(fields = {}, files = []) {
+type Upload = { field: string; filename: string; contentType: string; base64: string };
+function buildMultipart(fields: Record<string, string> = {}, files: Upload[] = []) {
   const boundary = `----RevidAPI${Date.now().toString(16)}${Math.random().toString(16).slice(2)}`;
-  const chunks = [];
+  const chunks: Uint8Array[] = [];
   for (const [name, value] of Object.entries(fields)) {
     if (value === undefined || value === null) continue;
     chunks.push(enc.encode(`--${boundary}\r\nContent-Disposition: form-data; name="${name}"\r\n\r\n${value}\r\n`));
@@ -127,7 +129,14 @@ function buildMultipart(fields = {}, files = []) {
  * Build the final request (URL, method, headers, body) for an op without
  * sending it. Used by both the local executor and the browser bridge.
  */
-export function prepareRequest({ account, op, params = {}, settings = {}, extraHeaders = {}, includeCookieHeader = true }) {
+export function prepareRequest({ account, op, params = {}, settings = {} as { zaloServiceMap?: Record<string, string>; requestTimeoutMs?: number }, extraHeaders = {}, includeCookieHeader = true }: {
+  account: Record<string, any>;
+  op: Record<string, any>;
+  params?: Record<string, any>;
+  settings?: Record<string, any>;
+  extraHeaders?: Record<string, any>;
+  includeCookieHeader?: boolean;
+}) {
   // Apply manifest defaults for anything the caller left empty.
   const withDefaults = { ...params };
   for (const p of op.params || []) {
@@ -142,7 +151,7 @@ export function prepareRequest({ account, op, params = {}, settings = {}, extraH
   const cookiesObj = parseCookies(cookies);
   const userAgent = account.userAgent || DEFAULT_UA;
 
-  const vars = {
+  const vars: Record<string, any> = {
     ...params,
     cookie: cookiesObj,
     cookies: cookiesObj,
@@ -160,7 +169,7 @@ export function prepareRequest({ account, op, params = {}, settings = {}, extraH
   let rawUrl = op.url || "";
   if (rawUrl.includes("{svc:")) {
     const serviceMap = { ...ZALO_DEFAULT_SERVICES, ...(settings.zaloServiceMap || {}), ...(extra.serviceMap || {}) };
-    rawUrl = rawUrl.replace(/\{svc:([\w.-]+)\}/g, (_, key) => {
+    rawUrl = rawUrl.replace(/\{svc:([\w.-]+)\}/g, (_: string, key: string) => {
       const host = serviceMap[key];
       if (!host) {
         throw new Error(`Chưa biết host cho service "${key}". Cập nhật map trong Tài khoản → Sửa → extra.serviceMap.`);
@@ -186,9 +195,9 @@ export function prepareRequest({ account, op, params = {}, settings = {}, extraH
   }
   const method = (op.method || "GET").toUpperCase();
 
-  const headers = {};
+  const headers: Record<string, string> = {};
   for (const [k, v] of Object.entries(op.headers || {})) {
-    headers[k.toLowerCase()] = renderTemplate(v, vars, { strict: false });
+    headers[k.toLowerCase()] = String(renderTemplate(v, vars, { strict: false }));
   }
   headers["user-agent"] ||= userAgent;
   headers["accept-language"] ||= "vi-VN,vi;q=0.9,en;q=0.8";
@@ -212,11 +221,11 @@ export function prepareRequest({ account, op, params = {}, settings = {}, extraH
   const cookieStr = ownHost ? cookieHeader(cookiesObj) : "";
   if (cookieStr && includeCookieHeader) headers["cookie"] = cookieStr;
 
-  let body = null;
-  let files = null;
+  let body: string | Buffer | Uint8Array | null = null;
+  let files: Upload[] | null = null;
   if (method !== "GET" && method !== "HEAD") {
-    if (op.bodyType === "multipart" || (op.params || []).some((p) => p.type === "file" && params[p.name])) {
-      const fields = {};
+    if (op.bodyType === "multipart" || (op.params || []).some((p: { type: string; name: string }) => p.type === "file" && params[p.name])) {
+      const fields: Record<string, string> = {};
       files = [];
       for (const p of op.params || []) {
         const val = params[p.name];
@@ -243,7 +252,7 @@ export function prepareRequest({ account, op, params = {}, settings = {}, extraH
           "Zalo cần secretKey của phiên đăng nhập. Thêm ở Tài khoản → Sửa → Extra (zaloSecretKey), hoặc chuyển sang chế độ \"Chạy trong trình duyệt\"."
         );
       }
-      const payload = {};
+      const payload: Record<string, unknown> = {};
       for (const p of op.params || []) {
         const val = coerceParam(params[p.name], p.type);
         if (val !== undefined) payload[p.name] = val;
@@ -257,7 +266,7 @@ export function prepareRequest({ account, op, params = {}, settings = {}, extraH
       if (!headers["origin"]) headers["origin"] = "https://chat.zalo.me";
       if (!headers["referer"]) headers["referer"] = "https://chat.zalo.me/";
     } else if (op.bodyFromParams) {
-      const payload = {};
+      const payload: Record<string, unknown> = {};
       for (const p of op.params || []) {
         const val = params[p.name];
         if (val === undefined || val === null || val === "") continue;
@@ -288,7 +297,13 @@ const DOMAIN_CHECK_REDIRECT = /^https:\/\/(www|web|m)\.facebook\.com\/[^?#]*\?.*
  * Execute one operation manifest against a signed-in account.
  * Returns the network result and the refreshed cookie jar (never mutates the account).
  */
-export async function executeOp({ account, op, params = {}, settings = {}, extraHeaders = {} }) {
+export async function executeOp({ account, op, params = {}, settings = {} as { zaloServiceMap?: Record<string, string>; requestTimeoutMs?: number }, extraHeaders = {} }: {
+  account: Record<string, any>;
+  op: Record<string, any>;
+  params?: Record<string, any>;
+  settings?: Record<string, any>;
+  extraHeaders?: Record<string, any>;
+}) {
   const prepared = prepareRequest({ account, op, params, settings, extraHeaders });
   const { url, method, headers, cookies } = prepared;
   const body = prepared.body;
@@ -296,10 +311,10 @@ export async function executeOp({ account, op, params = {}, settings = {}, extra
   const started = Date.now();
   let status = 0;
   let statusText = "";
-  let respHeaders = {};
+  let respHeaders: Record<string, unknown> = {};
   let bodyText = "";
 
-  const send = async (target) => {
+  const send = async (target: string) => {
     if (account.proxy) {
       const resp = await requestViaProxy(account.proxy, { url: target, method, headers, body, timeoutMs });
       status = resp.status;
@@ -313,7 +328,7 @@ export async function executeOp({ account, op, params = {}, settings = {}, extra
       });
       status = resp.status;
       statusText = resp.statusText;
-      respHeaders = resp.headers.toJSON();
+      respHeaders = typeof resp.headers.toJSON === "function" ? resp.headers.toJSON() : resp.headers;
       bodyText = Buffer.from(resp.data).toString("utf8");
     }
   };
@@ -328,19 +343,21 @@ export async function executeOp({ account, op, params = {}, settings = {}, extra
       if (!next) break;
       await send(next);
     }
-  } catch (err) {
+  } catch (caught) {
+    const err = asError(caught);
     const durationMs = Date.now() - started;
     const errorMsg = err.code === "ECONNABORTED" || err.code === "ETIMEDOUT" ? `timeout sau ${timeoutMs}ms` : err.message;
     execLog.warn(`Lỗi kết nối ${method} ${sanitizeUrl(url)}: ${errorMsg}`, errorMeta(err, { platform: account.platform, accountId: account.id, opId: op.id, durationMs }));
     return {
       ok: false,
+      status: 0, statusText: errorMsg, body: "", headers: {}, request: undefined,
       error: errorMsg,
       durationMs,
       nextCookies: cookies,
     };
   }
 
-  const nextCookies = mergeSetCookie(cookies, respHeaders["set-cookie"]);
+  const nextCookies = mergeSetCookie(cookies, respHeaders["set-cookie"] as string | string[] | undefined);
 
   const expect = op.expect || {};
   let ok = status >= 200 && status < 400;
@@ -403,7 +420,7 @@ export async function executeOp({ account, op, params = {}, settings = {}, extra
   };
 }
 
-export function maskAccount(account) {
+export function maskAccount(account: Record<string, any>): Record<string, any> {
   if (!account) return account;
   return {
     ...account,

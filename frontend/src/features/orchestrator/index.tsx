@@ -4,13 +4,14 @@ import { Alert } from "@/shared/ui/alert";
 import { Button } from "@/shared/ui/button";
 import { Card } from "@/shared/ui/card";
 import { Chip } from "@/shared/ui/choice";
+import { Icon, type IconName } from "@/shared/ui/icons";
 import { toast } from "@/shared/ui/toast";
 import { api } from "@/dashboard/api";
 import { ALL_KEYS } from "@shared/nav";
 import { cn } from "@/shared/lib/utils";
 
-const WHO: Record<string, { label: string; icon: string }> = { human: { label: "Người điều phối", icon: "👤" }, ai: { label: "Trợ lý AI", icon: "✦" }, schedule: { label: "Lịch tự động", icon: "⏱" } };
-const KIND_ICON: Record<string, string> = { post: "✎", comment: "💬", campaign: "◎", engagement: "♥", outreach: "✉", agentRun: "✦", job: "⟳", inbox: "📥" };
+const WHO: Record<string, { label: string; icon: IconName }> = { human: { label: "Người điều phối", icon: "user" }, ai: { label: "Trợ lý AI", icon: "sparkle" }, schedule: { label: "Lịch tự động", icon: "clock" } };
+const KIND_ICON: Record<string, IconName> = { post: "edit", comment: "message", campaign: "target", engagement: "heart", outreach: "mail", agentRun: "sparkle", job: "refresh", inbox: "inbox" };
 const LIVE = new Set(["publishing", "running", "sending", "queued", "active", "approved"]);
 const FILTERS: [string, string][] = [["", "Tất cả"], ["human", "Người"], ["ai", "AI"], ["schedule", "Lịch"]];
 const REFRESH_MS = 5000;
@@ -67,13 +68,13 @@ export function OrchestratorTab() {
     <div className="grid gap-3.5">
       <div className="flex items-start gap-3">
         <p className="text-muted-foreground">Mọi việc đang treo trong hệ thống — gộp từ bài hẹn giờ, chiến dịch, tương tác, chăm khách, lượt chạy AI, job tự động và hộp thư. Mỗi dòng gắn nhãn <b>ai</b> khởi xướng.</p>
-        <Button size="sm" className="ml-auto shrink-0" onClick={() => { void load().then(() => toast("Đã làm mới")); }}>↻ Làm mới</Button>
+        <Button size="sm" className="ml-auto shrink-0" onClick={() => { void load().then(() => toast("Đã làm mới")); }}><Icon name="refresh" size={14} />Làm mới</Button>
       </div>
       <div className="grid grid-cols-2 gap-2.5 md:grid-cols-5">
         {stats.map(([label, n, color]) => <Card key={label}><div className="text-xs text-muted-foreground">{label}</div><div className={cn("text-[26px] font-semibold", color)}>{n || 0}</div></Card>)}
       </div>
       <Card className="flex items-center gap-3">
-        <span>{next ? "⏭" : "✓"}</span>
+        <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-primary-soft text-primary"><Icon name={next ? "skip" : "check"} size={16} /></span>
         {next ? <><div><b>Tiếp theo:</b> {next.what}</div><span className="ml-auto text-muted-foreground">{fmt(next.at)} · {rel(next.at)}</span></> : <div className="text-muted-foreground">Không có việc nào đang hẹn giờ. Hàng đợi trống.</div>}
       </Card>
       <QueueBlock stats={queue} />
@@ -92,7 +93,7 @@ function RowView({ row: r }: { row: Row }) {
   const page = r.href ? pageOf(r.href) : "";
   const body = (
     <>
-      <div title={who.label} className="grid size-8 flex-none place-items-center rounded-lg bg-muted">{KIND_ICON[r.kind] || "•"}</div>
+      <div title={who.label} className="grid size-8 flex-none place-items-center rounded-lg bg-muted text-muted-foreground"><Icon name={KIND_ICON[r.kind] ?? "activity"} size={15} /></div>
       <div className="min-w-0 flex-1">
         <div className="flex gap-2"><b className="truncate">{r.title || "(không tiêu đề)"}</b><span className="text-xs text-muted-foreground">{r.kindLabel}</span></div>
         <div className="text-xs text-muted-foreground">{r.detail}{r.detail && r.account?.label ? " · " : ""}{r.account?.label}</div>
@@ -128,7 +129,7 @@ function QueueBlock({ stats }: { stats: QueueStats | null }) {
       </div>
       <div className="flex flex-wrap gap-3 text-xs">
         {([["human", "Người"], ["ai", "AI"], ["schedule", "Lịch"]] as const).map(([k, label]) => <span key={k}>{label}: <b>{by[k] || 0}</b></span>)}
-        {!!stats.lockedAccounts && <span>🔒 {stats.lockedAccounts} kênh đang bận</span>}
+        {!!stats.lockedAccounts && <span className="inline-flex items-center gap-1"><Icon name="lock" size={13} className="text-warning" />{stats.lockedAccounts} kênh đang bận</span>}
         <span className="text-muted-foreground">{tickers.length} bộ nền · {tickers.length - failing.length} chạy tốt</span>
       </div>
       {failing.length > 0 && <Alert variant="warning">{failing.length} bộ nền đang lỗi: {failing.map((t) => t.label || t.name).join(", ")}. Việc của bộ đó sẽ không tự chạy.</Alert>}

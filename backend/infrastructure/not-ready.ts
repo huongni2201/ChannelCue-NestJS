@@ -2,7 +2,7 @@
 export type ModuleName = "chat-hub" | "video-studio";
 
 /** Trả 503 (JSON, hoặc trang HTML khi trình duyệt mở) cho route của module chưa khởi động xong hoặc khởi động lỗi. */
-export function respondNotReady(req, res, name: ModuleName) {
+export function respondNotReady(req: import("node:http").IncomingMessage, res: import("node:http").ServerResponse, name: ModuleName) {
   const label = name === "chat-hub" ? "Kênh Chat đa nền tảng" : "Dựng video";
   if (req.method !== "GET" || !req.headers.accept?.includes("text/html")) {
     res.writeHead(503, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });

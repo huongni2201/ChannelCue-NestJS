@@ -14,9 +14,9 @@ export function Dialog({ open, onClose, className, children }: { open: boolean; 
       ref={ref}
       onClose={onClose}
       onMouseDown={(e) => { if (e.target === ref.current) onClose(); }}
-      className={cn("m-auto max-h-[92vh] w-[min(94vw,720px)] rounded-2xl border bg-card p-0 text-card-foreground shadow-2xl backdrop:bg-foreground/40 backdrop:backdrop-blur-[2px]", className)}
+      className={cn("m-auto max-h-[92vh] w-[min(94vw,720px)] rounded-2xl border border-border/90 bg-card p-0 text-card-foreground shadow-lg backdrop:bg-foreground/35 backdrop:backdrop-blur-xs", className)}
     >
-      {open && <div className="p-5">{children}</div>}
+      {open && <div className="p-5 md:p-6">{children}</div>}
     </dialog>
   );
 }

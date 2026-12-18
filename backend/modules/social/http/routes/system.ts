@@ -14,6 +14,7 @@ route("PATCH", /^\/api\/settings$/, async (req) => {
   if (body.logLevel !== undefined) d.settings.logLevel = setLogLevel(body.logLevel);
   if (body.accountHourlyCap !== undefined) d.settings.accountHourlyCap = Math.min(30, Math.max(1, Number(body.accountHourlyCap) || 6));
   if (body.accountDailyCap !== undefined) d.settings.accountDailyCap = Math.min(100, Math.max(1, Number(body.accountDailyCap) || 25));
+  if (body.maxConcurrentBrowsers !== undefined) d.settings.maxConcurrentBrowsers = Math.min(10, Math.max(1, Math.floor(Number(body.maxConcurrentBrowsers) || 4)));
   applyAiPatch(d.settings, body);
   saveDb();
   log("info", "Đã cập nhật cài đặt", { logLevel: d.settings.logLevel }, "system");

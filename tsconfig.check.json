@@ -1,27 +1,6 @@
 {
   "extends": "./tsconfig.json",
   "compilerOptions": {
-    "noCheck": false,
-    "noEmit": true,
-    "strict": true,
-    "noImplicitAny": false,
-    "useUnknownInCatchVariables": false
-  },
-  "include": [
-    "backend/infrastructure/lifecycle.ts",
-    "backend/infrastructure/not-ready.ts",
-    "backend/infrastructure/runtime.ts",
-    "backend/infrastructure/util.ts",
-    "backend/infrastructure/spin.ts",
-    "backend/infrastructure/state-store.ts",
-    "backend/infrastructure/db.ts",
-    "backend/infrastructure/http.ts",
-    "backend/infrastructure/migrate.ts",
-    "backend/modules/social/queue/account-locks.ts",
-    "backend/modules/social/queue/task-queue.ts",
-    "backend/modules/social/ai/webchat/*.ts",
-    "backend/modules/social/social/rotation-text.ts",
-    "backend/modules/chat-hub/lib/http.mts",
-    "backend/modules/video-studio/*.mts"
-  ]
+    "noEmit": true
+  }
 }
