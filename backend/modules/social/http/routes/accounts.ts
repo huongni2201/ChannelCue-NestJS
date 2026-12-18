@@ -5,6 +5,7 @@ import { id } from "../../../../infrastructure/util.js";
 import { startLoginSession, listLoginSessions, getLoginSession, cancelLoginSession } from "../../accounts/login.js";
 import { profileInfo, removeProfile } from "../../accounts/profiles.js";
 import { readGroupFeed, readPostComments } from "../../social/browser.js";
+import { healthSummary, checkHealth } from "../../accounts/health.js";
 
 // Routes /api: accounts. Thứ tự đăng ký trong từng module giữ nguyên như bản cũ (dispatch dừng ở match đầu tiên).
 // Direct login (method 2): a real Chrome window with a dedicated persistent
@@ -129,3 +130,16 @@ route("GET", /^\/api\/accounts\/risk$/, async () => {
 });
 
 route("POST", /^\/api\/accounts\/([\w-]+)\/check$/, async (_req, [accountId]) => checkAccount(accountId));
+
+route("GET", /^\/api\/accounts\/health$/, async () => ({ accounts: healthSummary() }));
+
+route("POST", /^\/api\/accounts\/([\w-]+)\/health$/, async (_req, [accountId]) => {
+  const account = getAccount(accountId);
+  if (!account) return { status: 404, body: { error: "không tìm thấy tài khoản" } };
+  try {
+    return await checkHealth(accountId);
+  } catch (err: any) {
+    if (err?.skipped) return { status: 409, body: { error: err.message } };
+    throw err;
+  }
+});

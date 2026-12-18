@@ -7,6 +7,7 @@ import { openAddChannel } from "@/dashboard/add-channel";
 import { StatusPill } from "./accounts";
 import { STATUS_TEXT, accountDialog, shortPlatform } from "@/dashboard/accounts";
 import { levelBadge } from "./logs";
+import { HealthCard } from "./health-card";
 
 export function OverviewTab() {
   const { state, packs } = useApp();
@@ -15,6 +16,7 @@ export function OverviewTab() {
   const row = "flex items-center gap-2 border-b py-1.5 last:border-b-0";
   return (
     <div className="grid gap-3.5">
+      <HealthCard />
       <div className="grid grid-cols-3 gap-3">
         {([[accounts.length, "Kênh"], [opCount, "Tính năng"], [state?.stats?.total ?? 0, "Lần chạy gần đây"]] as const).map(([n, label]) => (
           <Card key={label} className="p-3.5 md:p-4"><div className="text-2xl font-semibold tracking-tight">{n}</div><div className="text-xs text-muted-foreground">{label}</div></Card>
