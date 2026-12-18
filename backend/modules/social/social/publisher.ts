@@ -5,6 +5,7 @@ import { createPost as browserPost, createReel, createStory, createComment, jitt
 import { checkAccount, recordAction, noteFailure } from "../accounts/guard.js";
 import { rewritePost } from "./post-rewrite.js";
 import { postText } from "./rotation-text.js";
+import { firstCommentTask } from "./first-comment.js";
 
 /**
  * Publishes due posts. One browser job at a time (FB dislikes parallel sessions
@@ -72,6 +73,10 @@ export async function publishPost(postId, { onlyFailed = false } = {}) {
     try {
       const r = await publishTarget(post, t);
       post.results[k] = { status: r.pending ? "pending" : "ok", at: nowIso(), url: r.url || "" };
+      const fc = firstCommentTask(post, t, post.results[k]);
+      if (fc) {
+        await tasks.enqueue(fc).catch((e) => log("error", `Xếp bình luận đầu ${post.id}: ${e.message}`));
+      }
       log("info", `Đã đăng lên ${t.targetName || t.type}${r.pending ? " (chờ duyệt)" : ""}`);
     } catch (err) {
       const skip = err.limit === true;

@@ -1,6 +1,7 @@
 import { getDb, saveDb, log } from "../../../infrastructure/store.js";
 import { id, nowIso } from "../../../infrastructure/util.js";
 import { aiProblem } from "./post-rewrite.js";
+import { normalizeFirstComment } from "./first-comment.js";
 
 /**
  * Scheduled posts and comments (the calendar's data).
@@ -73,6 +74,9 @@ function clean(input, prev = {}) {
 
   const aiRewrite = kind === "post" && !!(input.aiRewrite ?? prev.aiRewrite) && targets.some((t) => t.type === "group");
   if (aiRewrite) { const problem = aiProblem(); if (problem) throw new Error(`viết lại bằng AI: ${problem}`); }
+  const firstComment = kind === "comment"
+    ? null
+    : normalizeFirstComment(input.firstComment !== undefined ? input.firstComment : prev.firstComment);
 
   return {
     kind,
@@ -84,6 +88,7 @@ function clean(input, prev = {}) {
     media: media.map((m) => ({ name: String(m.name || "anh"), type: String(m.type || ""), dataUrl: String(m.dataUrl || "") })),
     targets,
     postUrl: kind === "comment" ? postUrl : "",
+    firstComment,
     scheduledAt: scheduledAt ? new Date(scheduledAt).toISOString() : null,
     status,
     source: input.source ?? prev.source ?? "user",
