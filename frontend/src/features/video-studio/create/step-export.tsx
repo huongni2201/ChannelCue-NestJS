@@ -136,6 +136,14 @@ export function StepExport({ c }: { c: CreateController }) {
         Hiển thị phụ đề từ lời thoại từng cảnh
       </Switch>
 
+      <Switch
+        checked={draft.voiceover === true}
+        onChange={(on) => patchDraft({ voiceover: on })}
+        description="Cảnh dài đúng bằng giọng đọc. Cần mạng: lời thoại được gửi tới dịch vụ giọng đọc Edge của Microsoft."
+      >
+        Đọc lời thoại bằng giọng AI
+      </Switch>
+
       <div className="stepFooter">
         <Button variant="outline" onClick={() => patchDraft({ step: 3 })}>
           <Icon name="arrowLeft" size={15} />

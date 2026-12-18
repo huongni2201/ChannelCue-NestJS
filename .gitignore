@@ -13,3 +13,4 @@ dist/
 desktop/node_modules/
 desktop/stage/
 desktop/dist/
+backend/modules/video-studio/public/

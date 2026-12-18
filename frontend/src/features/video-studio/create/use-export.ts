@@ -56,6 +56,7 @@ export function useExport(s: ReturnType<typeof useCreateState>) {
         language: draft.language,
         musicVolume: draft.musicVolume / 100,
         includeSubtitles: draft.includeSubtitles,
+        voiceover: draft.voiceover === true,
         logoFileName: logo?.fileName || "",
         scenes: segments,
       });

@@ -6,7 +6,7 @@ import { getWebChatStatus, getWebMediaStatus, getWebVideoStatus, makeWebChatMedi
 import { Dung, ErrorsFilter, type DungContext } from './gateway.mjs';
 import {
   OUTPUT_DIR, PRODUCTS_DIR, jobs, queue, processes, runNext,
-  checkSearchQuery, respond, state, capabilities, callAiJson, sliceGrid,
+  checkSearchQuery, respond, state, capabilities, callAiJson, sliceGrid, scriptSchema, scenesSchema,
 } from './service.mjs';
 
 type GridSize = 3 | 4 | 5;
@@ -298,7 +298,7 @@ export class VideoController {
         t.existingScript ? `Kịch bản có sẵn cần biên tập lại:\n${String(t.existingScript).slice(0, 6000)}` : '',
         `Định dạng: ${t.format || '9:16'} · Thời lượng mục tiêu: khoảng ${duration} giây · Ngôn ngữ: ${lang === 'en' ? 'Tiếng Anh' : 'Tiếng Việt'}`,
       ].filter(Boolean).join('\n');
-      const parsed = await callAiJson(systemPrompt, userPrompt, refImages);
+      const parsed = await callAiJson(systemPrompt, userPrompt, refImages, scriptSchema);
       return respond(res, 200, {
         hook: String(parsed.hook || '').trim(),
         body: String(parsed.body || '').trim(),
@@ -362,7 +362,7 @@ export class VideoController {
           cta ? `Lời kêu gọi hành động (CTA):\n${cta}` : '',
           assets.length ? `Ảnh mẫu sản phẩm: ${assets.map((a: any) => a.name).join(', ')}` : '',
         ].filter(Boolean).join('\n\n');
-        const parsed = await callAiJson(systemPrompt, userPrompt, refImages);
+        const parsed = await callAiJson(systemPrompt, userPrompt, refImages, scenesSchema);
         const rawScenes = Array.isArray(parsed.scenes) ? parsed.scenes : [];
         const scenes = Array.from({ length: expectedScenes }, (_, idx) => {
           const s = rawScenes[idx] || {};
@@ -401,7 +401,7 @@ export class VideoController {
           cta ? `Kết thúc / CTA:\n${cta}` : '',
           assets.length ? `Danh sách ảnh tham chiếu đã tải lên: ${assets.map((a: any) => `${a.name} (${a.kind})`).join(', ')}` : 'Chưa có ảnh tham chiếu tải lên.',
         ].filter(Boolean).join('\n\n');
-        const parsed = await callAiJson(systemPrompt, userPrompt, refImages);
+        const parsed = await callAiJson(systemPrompt, userPrompt, refImages, scenesSchema);
         const rawScenes = Array.isArray(parsed.scenes) ? parsed.scenes : [];
         const scenes = rawScenes.slice(0, 60).map((s: any, idx: number) => ({
           id: randomBytes(6).toString('hex'),
@@ -431,7 +431,7 @@ export class VideoController {
         cta ? `Lời kêu gọi hành động (CTA):\n${cta}` : '',
         assets.length ? `Tư liệu doanh nghiệp đã tải lên: ${assets.map((a: any) => `${a.name} (${a.kind})`).join(', ')}` : 'Chưa có tư liệu tải lên.',
       ].filter(Boolean).join('\n\n');
-      const parsed = await callAiJson(systemPrompt, userPrompt);
+      const parsed = await callAiJson(systemPrompt, userPrompt, [], scenesSchema);
       const rawScenes = Array.isArray(parsed.scenes) ? parsed.scenes : [];
       const scenes = rawScenes.slice(0, 20).map((s: any, idx: number) => ({
         id: randomBytes(6).toString('hex'),
@@ -760,3 +760,4 @@ export class VideoController {
   @Dung()
   notFound(ctx: DungContext) { return respond(ctx.res, 404, { loi: 'Không có' }, ctx.cors); }
 }
+        voiceover: t.voiceover === true,

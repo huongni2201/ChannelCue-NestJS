@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
+import { openVoice, speak } from './tts.mjs';
 
 interface SpecScene {
   id: string;
@@ -24,6 +25,8 @@ interface RenderSpec {
   language?: string;
   musicVolume?: number;
   includeSubtitles: boolean;
+  /** Đọc lời thoại bằng giọng TTS và lấy thời lượng thật của giọng làm nhịp cho cảnh. */
+  voiceover?: boolean;
   logoFile?: string;
   scenes: SpecScene[];
 }
@@ -35,23 +38,38 @@ const spec: RenderSpec = JSON.parse(fs.readFileSync(arg.spec, 'utf8'));
 const REMOTION = path.join(path.dirname(createRequire(import.meta.url).resolve('@remotion/cli/package.json')), 'remotion-cli.js');
 const log = (...x: unknown[]) => console.log(`[${new Date().toISOString().slice(11, 19)}]`, ...x);
 
-const probeDuration = (f: string) => Number(execFileSync(process.execPath, [REMOTION, 'ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', f]).toString().trim());
+// Remotion tự chuyển về thư mục gốc dự án, nên đường dẫn đưa cho nó phải tuyệt đối.
+const probeDuration = (f: string) => Number(execFileSync(process.execPath, [REMOTION, 'ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', path.resolve(f)]).toString().trim());
 const ffmpeg = (...a: string[]) => execFileSync(process.execPath, [REMOTION, 'ffmpeg', '-y', '-v', 'error', ...a]);
 
-fs.mkdirSync('public/assets', { recursive: true });
-for (const f of fs.readdirSync('public/assets')) {
-  if (f.startsWith('sb-')) fs.rmSync(path.join('public/assets', f), { force: true });
+// Mỗi việc dựng có thư mục riêng public/jobs/<id>/ (tư liệu + props) nên không đụng nhau và không để rác dùng chung.
+const jobId = path.basename(arg.ra, '.mp4');
+const jobRel = `jobs/${jobId}`;
+const jobDir = path.join('public', jobRel);
+const STALE_JOB_MS = 24 * 3600_000;
+fs.mkdirSync(jobDir, { recursive: true });
+// Việc cũ bị dừng/lỗi giữ lại để soi; quá 24 giờ thì dọn.
+for (const d of fs.readdirSync('public/jobs')) {
+  const full = path.join('public/jobs', d);
+  if (d !== jobId && Date.now() - fs.statSync(full).mtimeMs > STALE_JOB_MS) fs.rmSync(full, { recursive: true, force: true });
 }
 
 let logoRel = '';
 if (spec.logoFile && fs.existsSync(spec.logoFile)) {
-  const ext = path.extname(spec.logoFile) || '.png';
-  const dest = `public/assets/sb-logo${ext}`;
-  fs.copyFileSync(spec.logoFile, dest);
-  logoRel = dest.replace(/^public\//, '');
+  const name = `sb-logo${path.extname(spec.logoFile) || '.png'}`;
+  fs.copyFileSync(spec.logoFile, path.join(jobDir, name));
+  logoRel = `${jobRel}/${name}`;
 }
 
 log(`Chuẩn bị ${spec.scenes.length} cảnh (${spec.format})`);
+
+const VOICE_TAIL_SECONDS = 0.12;
+const MAX_SCENE_SECONDS = 60;
+let voice: Awaited<ReturnType<typeof openVoice>> | undefined;
+if (spec.voiceover) {
+  try { voice = await openVoice(spec.language); }
+  catch (e) { log('Không mở được giọng đọc, dùng thời lượng ước lượng:', e instanceof Error ? e.message : e); }
+}
 
 const renderedScenes: { loi: string; nguon: string; hinh: string; am: string; giay: number; clipGiay?: number }[] = [];
 for (let i = 0; i < spec.scenes.length; i++) {
@@ -60,10 +78,10 @@ for (let i = 0; i < spec.scenes.length; i++) {
   let hinh = '';
   let clipGiay: number | undefined;
   if (sc.mediaFile && fs.existsSync(sc.mediaFile)) {
-    const ext = path.extname(sc.mediaFile) || (sc.mediaType === 'video' ? '.mp4' : '.png');
-    const dest = `public/assets/sb-media-${i}${ext}`;
+    const name = `sb-media-${i}${path.extname(sc.mediaFile) || (sc.mediaType === 'video' ? '.mp4' : '.png')}`;
+    const dest = path.join(jobDir, name);
     fs.copyFileSync(sc.mediaFile, dest);
-    hinh = dest.replace(/^public\//, '');
+    hinh = `${jobRel}/${name}`;
     nguon = sc.mediaType === 'video' ? 'clip' : 'anh';
     if (nguon === 'clip') {
       try {
@@ -72,19 +90,37 @@ for (let i = 0; i < spec.scenes.length; i++) {
       } catch { /* ignore */ }
     }
   }
-  const giay = sc.fitClip && clipGiay ? clipGiay : Math.max(0.4, Math.min(30, Number(sc.duration) || 3));
   const narration = (sc.narration || '').trim();
+  let giay = sc.fitClip && clipGiay ? clipGiay : Math.max(0.4, Math.min(30, Number(sc.duration) || 3));
+  let am = '';
+  // Âm thanh trước: cảnh kéo dài đúng bằng giọng đọc (clip AI ngắn hơn thì để Reup lặp, dài hơn thì giữ nguyên clip).
+  if (voice && narration) {
+    const voiceName = `sb-voice-${i}.mp3`;
+    const voicePath = path.join(jobDir, voiceName);
+    if (await speak(voice, narration, voicePath)) {
+      try {
+        const d = probeDuration(voicePath);
+        if (Number.isFinite(d) && d > 0.2) {
+          am = `${jobRel}/${voiceName}`;
+          giay = Math.min(MAX_SCENE_SECONDS, Math.max(Number((d + VOICE_TAIL_SECONDS).toFixed(2)), sc.fitClip && clipGiay ? clipGiay : 0));
+        }
+      } catch { /* giữ thời lượng ước lượng */ }
+    }
+    if (!am) log(`Cảnh ${i + 1}: không tạo được giọng đọc, dùng ${giay}s ước lượng`);
+  }
   renderedScenes.push({
     loi: narration,
     nguon,
     hinh,
-    am: '',
+    am,
     giay,
     ...(clipGiay ? { clipGiay } : {}),
   });
 }
+voice?.close();
 
-fs.writeFileSync('props.json', JSON.stringify({
+const propsFile = path.join(jobDir, 'props.json');
+fs.writeFileSync(propsFile, JSON.stringify({
   canh: renderedScenes,
   dinhDang: spec.format || '9:16',
   chenPhuDe: spec.includeSubtitles !== false,
@@ -103,7 +139,7 @@ const chromePath = [
 log('Render storyboard', outPath);
 execFileSync(
   process.execPath,
-  [REMOTION, 'render', 'src/index.ts', 'Reup', outPath, '--props=props.json', '--concurrency=4', ...(chromePath ? [`--browser-executable=${chromePath}`] : [])],
+  [REMOTION, 'render', 'src/index.ts', 'Reup', outPath, `--props=${path.resolve(propsFile)}`, `--public-dir=${path.resolve('public')}`, '--concurrency=4', ...(chromePath ? [`--browser-executable=${chromePath}`] : [])],
   { stdio: ['ignore', 'ignore', 'inherit'] },
 );
 
@@ -111,4 +147,5 @@ const tmpPath = outPath.replace(/\.mp4$/, '') + '.chuan.mp4';
 ffmpeg('-i', outPath, '-vf', 'scale=out_range=tv:out_color_matrix=bt709,format=yuv420p', '-c:v', 'libx264', '-profile:v', 'high', '-crf', '20', '-color_range', 'tv', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', tmpPath);
 fs.renameSync(tmpPath, outPath);
 fs.rmSync(arg.spec, { force: true });
+fs.rmSync(jobDir, { recursive: true, force: true });
 log(`Xong ${outPath}: ${probeDuration(outPath).toFixed(1)}s`);

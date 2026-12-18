@@ -207,7 +207,7 @@ Ngoài manifest tĩnh, mọi op lưu qua extension recorder được ghi vào SQ
 
 ## 5. Proxy / nhiều IP
 
-Mỗi tài khoản có trường `proxy` dạng `http://user:pass@host:port` (hỗ trợ cả `https://` proxy qua CONNECT). Đã kiểm thử với proxy HTTP và HTTPS. Không hỗ trợ SOCKS5.
+Mỗi tài khoản có trường `proxy` dạng `http://user:pass@host:port` (hỗ trợ cả `https://` proxy qua CONNECT) hoặc `socks5://user:pass@host:port` (`socks5h://` cũng được; tên miền luôn do proxy phân giải). Đã kiểm thử HTTP, HTTPS và SOCKS5 (HTTP qua đường hầm SOCKS5, có/không user-pass). Trình duyệt Chrome của Playwright không hỗ trợ SOCKS5 có user-pass: dùng SOCKS5 không mật khẩu (whitelist IP) cho phần đăng nhập bằng Chrome.
 
 ## 6. Bảo mật & pháp lý
 

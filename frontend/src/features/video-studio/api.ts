@@ -163,6 +163,8 @@ export interface CreateDraft {
   voiceSpeed: number;
   musicVolume: number;
   includeSubtitles: boolean;
+  /** Đọc lời thoại bằng giọng TTS và lấy thời lượng giọng làm nhịp cho cảnh. */
+  voiceover: boolean;
   scriptHook: string;
   scriptBody: string;
   scriptCta: string;

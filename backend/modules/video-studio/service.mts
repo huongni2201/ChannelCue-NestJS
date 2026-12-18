@@ -1,5 +1,6 @@
 // Cầu nối Video Studio chạy cục bộ (127.0.0.1): nghiên cứu xu hướng, tạo storyboard/ảnh/video qua Browser AI và render MP4 cục bộ.
 import http from 'node:http';
+import { z } from 'zod';
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync, spawn } from 'node:child_process';
@@ -24,7 +25,7 @@ const ALLOWED_ORIGINS = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
 
 export const state = { isRunning: false };
 const jobs = new Map();       // id → { trangThai, nhatKy[], tep, loi, cheDo, taoLuc, moTa }
-const queue: { id: string; thamSo: { specFile: string } }[] = [];             // render-storyboard.mjs dùng chung public/ nên chạy lần lượt
+const queue: { id: string; thamSo: { specFile: string } }[] = [];             // mỗi việc có public/jobs/<id>/ riêng; vẫn chạy lần lượt vì Remotion đã dùng hết CPU
 const processes = new Map();  // id → tiến trình dựng đang chạy, để nút Dừng giết được
 
 function capabilities() {
@@ -156,7 +157,7 @@ function extractJsonObject(text: string) {
   throw new Error('AI không trả về dữ liệu JSON hợp lệ');
 }
 
-async function callAiJson(systemPrompt: string, userPrompt: string, imageFiles: string[] = []) {
+async function askAiJson(systemPrompt: string, userPrompt: string, imageFiles: string[] = []) {
   const validImages = imageFiles.filter((f) => f && fs.existsSync(f)).slice(0, 4);
   const geminiKey = process.env.GEMINI_API_KEY?.trim();
   if (geminiKey) {
@@ -181,6 +182,39 @@ async function callAiJson(systemPrompt: string, userPrompt: string, imageFiles: 
   if (webReply?.text) return extractJsonObject(webReply.text);
   throw new Error('Chưa cấu hình AI trình duyệt ở Cài đặt (hoặc đặt GEMINI_API_KEY)');
 }
+
+/**
+ * Hỏi AI lấy JSON. Có `schema` thì kiểm tra cấu trúc; sai thì hỏi lại đúng 1 lần kèm lý do để AI tự sửa.
+ * (Mỗi lần hỏi lại là thêm một lượt Browser AI, nên chỉ thử lại một lần.)
+ */
+async function callAiJson(systemPrompt: string, userPrompt: string, imageFiles: string[] = [], schema?: z.ZodTypeAny): Promise<Record<string, any>> {
+  const first = await askAiJson(systemPrompt, userPrompt, imageFiles);
+  if (!schema) return first;
+  const ok = schema.safeParse(first);
+  if (ok.success) return ok.data;
+  const describe = (e: z.ZodError) => e.issues.map((i) => `${i.path.join('.') || '(gốc)'}: ${i.message}`).join('; ');
+  const issues = describe(ok.error);
+  const second = await askAiJson(
+    systemPrompt,
+    `${userPrompt}\n\nJSON bạn trả trước đó chưa đúng cấu trúc (${issues}). JSON cũ:\n${JSON.stringify(first).slice(0, 6000)}\nHãy trả lại DUY NHẤT một JSON đầy đủ, đúng cấu trúc đã yêu cầu.`,
+    imageFiles,
+  );
+  const again = schema.safeParse(second);
+  if (again.success) return again.data;
+  throw new Error(`AI trả JSON sai cấu trúc: ${describe(again.error)}`);
+}
+
+/** Văn bản AI có thể trả dạng chuỗi hoặc mảng dòng. */
+const textField = z.union([z.string(), z.array(z.string()).transform((lines) => lines.join('\n'))]).nullish().transform((v) => v ?? '');
+
+export const scriptSchema = z.object({ hook: textField, body: textField, cta: textField })
+  .refine((s) => s.hook.trim() || s.body.trim(), 'thiếu hook hoặc body');
+
+export const scenesSchema = z.object({
+  scenes: z.array(z.object({ narration: z.string().nullish(), visualPrompt: z.string().nullish() }).passthrough())
+    .min(1, 'scenes cần ít nhất 1 cảnh')
+    .refine((a) => a.some((s) => s.narration?.trim() || s.visualPrompt?.trim()), 'mọi cảnh đều thiếu narration và visualPrompt'),
+}).passthrough();
 
 function resolveFfmpegCommand(): { bin: string; prefixArgs: string[] } {
   try {
@@ -251,13 +285,13 @@ function runNext() {
   const args = [path.join(import.meta.dirname, 'render-storyboard.mjs'), '--spec', String(params.specFile), '--ra', file];
   const child = spawn(process.execPath, args, { cwd: APP_DIR, env: { ...process.env }, detached: true });
   processes.set(id, child);
-  const appendLog = (b) => { for (const d of b.toString().split('\n')) if (d.trim() && !/^\s+at /.test(d)) job.nhatKy.push(d); job.nhatKy = job.nhatKy.slice(-60); };
+  const appendLog = (b: Buffer | string) => { for (const d of b.toString().split('\n')) if (d.trim() && !/^\s+at /.test(d)) job.nhatKy.push(d); job.nhatKy = job.nhatKy.slice(-60); };
   child.stdout.on('data', appendLog); child.stderr.on('data', appendLog);
   child.on('close', (exitCode) => {
     processes.delete(id);
     if (job.trangThai === 'da-dung') { state.isRunning = false; return runNext(); }
     if (exitCode === 0 && fs.existsSync(file)) { job.trangThai = 'xong'; job.tep = `/files/${id}.mp4`; }
-    else { job.trangThai = 'loi'; job.loi = job.nhatKy.filter((d) => /lỗi|Error/i.test(d)).pop() || `Dừng với mã ${exitCode}`; }
+    else { job.trangThai = 'loi'; job.loi = job.nhatKy.filter((d: string) => /lỗi|Error/i.test(d)).pop() || `Dừng với mã ${exitCode}`; }
     state.isRunning = false; runNext();
   });
 }
@@ -274,7 +308,7 @@ function checkSearchQuery(t: Record<string, unknown>) {
   return '';
 }
 
-const respond = (res, status, json, cors) => { res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', ...cors }); res.end(JSON.stringify(json)); };
+const respond = (res: import("node:http").ServerResponse, status: number, json: unknown, cors: Record<string, string>) => { res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', ...cors }); res.end(JSON.stringify(json)); };
 
 export {
   PORT, APP_DIR, OUTPUT_DIR, PRODUCTS_DIR, ALLOWED_ORIGINS, jobs, queue, processes, runNext,

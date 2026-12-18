@@ -56,6 +56,7 @@ function initialCreateDraft(): CreateDraft {
     voiceSpeed: 1.05,
     musicVolume: 25,
     includeSubtitles: true,
+    voiceover: false,
     scriptHook: "",
     scriptBody: "",
     scriptCta: "",
