@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { call, type Job } from "../api";
+import { call, uploadCreateAsset, type Job } from "../api";
 import { productSpec } from "../storyboard";
 import type { useCreateState } from "./use-create-state";
 
@@ -22,6 +22,38 @@ export function useExport(s: ReturnType<typeof useCreateState>) {
   const [hookVariants, setHookVariants] = useState<HookVariantDraft[]>([]);
   const [variantJobs, setVariantJobs] = useState<VariantJobState[]>([]);
   const [variantError, setVariantError] = useState("");
+  const [musicFileName, setMusicFileName] = useState("");
+  const [musicLabel, setMusicLabel] = useState("");
+  const [musicError, setMusicError] = useState("");
+
+  async function uploadMusicFile(file: File | null): Promise<string> {
+    if (!file) return "";
+    if (!/\.(mp3|m4a)$/i.test(file.name)) {
+      const msg = "Chỉ hỗ trợ nhạc nền định dạng MP3 hoặc M4A";
+      setMusicError(msg);
+      return msg;
+    }
+    setMusicError("");
+    setBusyAction("upload-music");
+    try {
+      const up = await uploadCreateAsset(draftRef.current.projectId, file);
+      setMusicFileName(up.fileName);
+      setMusicLabel(up.ten || file.name);
+      return "";
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : "Tải nhạc nền lỗi";
+      setMusicError(msg);
+      return msg;
+    } finally {
+      setBusyAction("");
+    }
+  }
+
+  function clearMusicFile() {
+    setMusicFileName("");
+    setMusicLabel("");
+    setMusicError("");
+  }
 
   function buildExportPayload() {
     const draft = draftRef.current;
@@ -70,6 +102,7 @@ export function useExport(s: ReturnType<typeof useCreateState>) {
         includeSubtitles: draft.includeSubtitles,
         voiceover: draft.voiceover === true,
         logoFileName: logo?.fileName || "",
+        ...(musicFileName ? { musicFileName } : {}),
         scenes: segments,
       },
     } as const;
@@ -184,5 +217,10 @@ export function useExport(s: ReturnType<typeof useCreateState>) {
     updateHookVariant,
     startExportVariants,
     finishVariantJob,
+    musicFileName,
+    musicLabel,
+    musicError,
+    uploadMusicFile,
+    clearMusicFile,
   };
 }

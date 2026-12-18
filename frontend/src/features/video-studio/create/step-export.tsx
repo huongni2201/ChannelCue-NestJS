@@ -45,6 +45,7 @@ export function StepExport({ c }: { c: CreateController }) {
     totalDuration, longVideosReady, allProductVideosReady, patchDraft, generateSheetVideo, runSheets, pipeBusy, startExport, stopExport,
     aspectClass, draft, videoBrowserAi, jobLog, jobMessage, onOpenInEdit,
     hookCount, setHookCount, hookVariants, variantJobs, variantError, generateHookVariants, updateHookVariant, startExportVariants, finishVariantJob,
+    musicFileName, musicLabel, musicError, uploadMusicFile, clearMusicFile,
   } = c;
   return (
     <Card>
@@ -161,8 +162,30 @@ export function StepExport({ c }: { c: CreateController }) {
             </label>
           )}
           <label className="ccField">
-            Nhạc nền (%)
-            <input type="number" min={0} max={100} value={draft.musicVolume} onChange={(e) => patchDraft({ musicVolume: Number(e.target.value) })} />
+            Nhạc nền (MP3 / M4A)
+            <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+              <input
+                type="file"
+                accept=".mp3,.m4a,audio/mpeg,audio/mp4"
+                disabled={busyAction === "upload-music"}
+                onChange={(e) => {
+                  const file = e.target.files?.[0] || null;
+                  e.target.value = "";
+                  void uploadMusicFile(file);
+                }}
+              />
+              {musicFileName && (
+                <>
+                  <span className="ccMuted">{musicLabel || musicFileName}</span>
+                  <Button variant="ghost" size="sm" onClick={clearMusicFile}>Bỏ nhạc</Button>
+                </>
+              )}
+            </div>
+            {musicError && <small style={{ color: "var(--cc-danger, #dc2626)" }}>{musicError}</small>}
+          </label>
+          <label className="ccField">
+            Âm lượng nhạc nền ({draft.musicVolume}%)
+            <input type="range" min={0} max={100} value={draft.musicVolume} onChange={(e) => patchDraft({ musicVolume: Number(e.target.value) })} />
           </label>
         </div>
       </div>

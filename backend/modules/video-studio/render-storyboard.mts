@@ -5,7 +5,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { openVoice, speak } from './tts.mjs';
-import { keepTrimmed, silenceTrimArgs } from './audio-plan.mjs';
+import { finalMixArgs, keepTrimmed, sfxCues, silenceTrimArgs } from './audio-plan.mjs';
 
 interface SpecScene {
   id: string;
@@ -29,6 +29,7 @@ interface RenderSpec {
   /** Đọc lời thoại bằng giọng TTS và lấy thời lượng thật của giọng làm nhịp cho cảnh. */
   voiceover?: boolean;
   logoFile?: string;
+  musicFile?: string;
   hookText?: string;
   scenes: SpecScene[];
 }
@@ -161,7 +162,15 @@ execFileSync(
 );
 
 const tmpPath = outPath.replace(/\.mp4$/, '') + '.chuan.mp4';
-ffmpeg('-i', outPath, '-vf', 'scale=out_range=tv:out_color_matrix=bt709,format=yuv420p', '-c:v', 'libx264', '-profile:v', 'high', '-crf', '20', '-color_range', 'tv', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', tmpPath);
+const pauseSec = typeof spec.pauseSeconds === 'number' ? spec.pauseSeconds : 0.25;
+const transitionSec = spec.transitionStyle === 'none' ? 0 : 1 / 3;
+const whooshPath = path.resolve('public', 'sfx', 'whoosh.mp3');
+const sfx = fs.existsSync(whooshPath)
+  ? sfxCues(renderedScenes, pauseSec, transitionSec).map((at) => ({ file: whooshPath, at }))
+  : [];
+const music = spec.musicFile && fs.existsSync(spec.musicFile) ? spec.musicFile : undefined;
+const musicVolume = typeof spec.musicVolume === 'number' ? spec.musicVolume : 0.25;
+ffmpeg(...finalMixArgs({ video: outPath, out: tmpPath, music, musicVolume, sfx }));
 fs.renameSync(tmpPath, outPath);
 fs.rmSync(arg.spec, { force: true });
 fs.rmSync(jobDir, { recursive: true, force: true });

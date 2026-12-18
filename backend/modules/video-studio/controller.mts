@@ -58,6 +58,8 @@ const ASSET_CONTENT_TYPES: Record<string, string> = {
   '.mov': 'video/quicktime',
   '.m4v': 'video/mp4',
   '.webm': 'video/webm',
+  '.mp3': 'audio/mpeg',
+  '.m4a': 'audio/mp4',
 };
 
 async function readJsonBody(req: any, limit = 65536) {
@@ -107,6 +109,7 @@ function buildRenderSpec(t: Record<string, any>, projectId: string) {
       includeSubtitles: t.includeSubtitles !== false,
       voiceover: t.voiceover === true,
       logoFile: resolveAsset(t.logoFileName),
+      musicFile: resolveAsset(t.musicFileName),
       ...(hookText ? { hookText } : {}),
       scenes,
     },
@@ -237,7 +240,7 @@ export class VideoController {
     const cleanName = decodeURIComponent(match[2]).replace(/[^\p{L}\p{N}._ -]/gu, '_');
     const ext = path.extname(cleanName).toLowerCase();
     if (cleanName.startsWith('.') || !Object.hasOwn(ASSET_CONTENT_TYPES, ext)) {
-      return respond(res, 400, { loi: 'Chỉ nhận ảnh (JPG, PNG, WEBP) hoặc video (MP4, MOV, WEBM)' }, cors);
+      return respond(res, 400, { loi: 'Chỉ nhận ảnh (JPG, PNG, WEBP), video (MP4, MOV, WEBM) hoặc nhạc nền (MP3, M4A)' }, cors);
     }
     const dir = path.join(PRODUCTS_DIR, projectId);
     fs.mkdirSync(dir, { recursive: true });
@@ -256,7 +259,7 @@ export class VideoController {
     }
     await new Promise((done) => w.end(done));
     fs.renameSync(tmpFile, path.join(dir, storedName));
-    const kind = /^\.(mp4|mov|m4v|webm)$/i.test(ext) ? 'video' : 'image';
+    const kind = /^\.(mp4|mov|m4v|webm)$/i.test(ext) ? 'video' : /^\.(mp3|m4a)$/i.test(ext) ? 'audio' : 'image';
     return respond(res, 200, {
       ok: true,
       ten: cleanName,
