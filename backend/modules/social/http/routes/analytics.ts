@@ -1,5 +1,6 @@
 import { route, readJson } from "../router.js";
 import { getSummary } from "../../analytics/store.js";
+import { bestTime } from "../../analytics/best-time.js";
 import { requestFacebookSync, requestSync, FACEBOOK_SYNC_KIND, TIKTOK_SYNC_KIND } from "../../analytics/index.js";
 import { listFacebookPages, publicPages } from "../../analytics/facebook-pages.js";
 import { listTasks } from "../../queue/task-queue.js";
@@ -37,4 +38,9 @@ route("POST", /^\/api\/analytics\/facebook\/sync$/, async (req) => {
 route("GET", /^\/api\/analytics\/facebook\/status$/, async (req) => {
   const [task] = await listTasks({ kind: FACEBOOK_SYNC_KIND, accountId: need(params(req).get("page")), limit: 1 });
   return { task: slim(task) };
+});
+
+route("GET", /^\/api\/analytics\/best-time$/, async (req) => {
+  const q = params(req);
+  return bestTime(q.get("platform") || "", q.get("account") || "");
 });

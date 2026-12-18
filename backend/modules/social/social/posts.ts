@@ -12,6 +12,32 @@ import { normalizeFirstComment } from "./first-comment.js";
  *
  * Publishing is done by publisher.js (real browser), which fills post.results.
  */
+export interface Post {
+  id: string;
+  kind?: string;
+  aiRewrite?: boolean;
+  format?: string;
+  link?: string;
+  background?: number;
+  content?: string;
+  media?: { name: string; type: string; dataUrl: string }[];
+  targets?: { accountId: string; type?: string; targetId?: string; targetName?: string; picture?: string; groupId?: string; groupName?: string }[];
+  postUrl?: string;
+  scheduledAt?: string | null;
+  publishedAt?: string;
+  status: string;
+  source?: string;
+  category?: string;
+  evergreen?: boolean;
+  recycledFrom?: string;
+  lastRecycledAt?: string;
+  results?: Record<string, any>;
+  rewrites?: Record<string, any>;
+  createdAt?: string;
+  updatedAt?: string;
+  [k: string]: any;
+}
+
 const KINDS = new Set(["post", "comment"]);
 const FORMATS = new Set(["status", "photo", "video", "link", "background", "reel", "story"]);
 const STATUSES = new Set(["draft", "review", "scheduled", "publishing", "published", "partial", "failed"]);
@@ -72,7 +98,10 @@ function clean(input, prev = {}) {
   if (!STATUSES.has(status)) throw new Error("status không hợp lệ");
   if (status === "scheduled" && !scheduledAt) throw new Error("chưa chọn giờ hẹn");
 
-  const aiRewrite = kind === "post" && !!(input.aiRewrite ?? prev.aiRewrite) && targets.some((t) => t.type === "group");
+  const category = String(input.category ?? prev.category ?? "").trim();
+  const evergreen = kind === "post" && !!(input.evergreen ?? prev.evergreen);
+  const recycledFrom = String(input.recycledFrom ?? prev.recycledFrom ?? "").trim();
+  const aiRewrite = kind === "post" && !!(input.aiRewrite ?? prev.aiRewrite) && (targets.some((t) => t.type === "group") || !!recycledFrom);
   if (aiRewrite) { const problem = aiProblem(); if (problem) throw new Error(`viết lại bằng AI: ${problem}`); }
   const firstComment = kind === "comment"
     ? null
@@ -91,6 +120,9 @@ function clean(input, prev = {}) {
     firstComment,
     scheduledAt: scheduledAt ? new Date(scheduledAt).toISOString() : null,
     status,
+    category,
+    evergreen,
+    ...(recycledFrom ? { recycledFrom } : {}),
     source: input.source ?? prev.source ?? "user",
   };
 }

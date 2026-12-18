@@ -1,6 +1,7 @@
 import { route, readJson } from "../router.js";
 import * as leads from "../../social/leads.js";
 import * as mk from "../../social/marketing.js";
+import * as comp from "../../social/competitors.js";
 
 // Routes /api: marketing. Thứ tự đăng ký trong từng module giữ nguyên như bản cũ (dispatch dừng ở match đầu tiên).
 // Cùng một hàng đợi browser với publisher → mỗi lúc chỉ một thao tác trình duyệt.
@@ -29,3 +30,9 @@ route("POST", /^\/api\/mk\/keywordscan$/, async (req) => { const b = await readJ
 route("POST", /^\/api\/mk\/groups\/join$/, async (req) => { const b = await readJson(req); return mk.joinGroups(b.accountId, b.groups, { dryRun: !!b.dryRun }); });
 
 route("GET", /^\/api\/mk\/badges$/, async () => mk.marketingBadges());
+
+route("GET", /^\/api\/competitors$/, async () => comp.listCompetitors());
+route("POST", /^\/api\/competitors$/, async (req) => comp.addCompetitor(await readJson(req)));
+route("DELETE", /^\/api\/competitors\/([\w-]+)$/, async (_req, [x]) => comp.deleteCompetitor(x));
+route("POST", /^\/api\/competitors\/([\w-]+)\/scan$/, async (_req, [x]) => comp.scanCompetitor(x));
+route("POST", /^\/api\/competitors\/remake$/, async (req) => comp.remakeCompetitorPost(await readJson(req)));

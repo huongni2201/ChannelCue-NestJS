@@ -7,6 +7,7 @@ import { toast } from "@/shared/ui/toast";
 import { api } from "@/dashboard/api";
 import { openComposerOnCalendar } from "@/features/planner/open-composer";
 import { JobBadge, time, usePollWhile } from "./job-status";
+import { CompetitorsSection } from "./competitors";
 
 interface Research { id: string; topic: string; status: string; at?: string; credits?: number; step?: string; error?: string; report?: string; sources?: { url: string; title: string }[]; post?: string }
 
@@ -46,6 +47,7 @@ export function ResearchTab() {
         </Card>
       ))}
       {!list.length && <div className="py-6 text-center text-muted-foreground">Chưa có nghiên cứu nào.</div>}
+      <CompetitorsSection />
     </div>
   );
 }

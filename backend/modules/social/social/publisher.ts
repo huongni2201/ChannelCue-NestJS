@@ -65,7 +65,7 @@ export async function publishPost(postId, { onlyFailed = false } = {}) {
   saveDb();
   const todo = post.targets.filter((t) => !onlyFailed || !["ok", "pending"].includes(post.results[tKey(t)]?.status));
   // Mỗi nhóm một bản viết lại bằng AI, xong hết mới bắt đầu đăng (chạy trong hàng đợi trình duyệt này).
-  if (post.aiRewrite && post.kind !== "comment") await rewritePost(post, todo.filter((t) => t.type === "group").map(tKey));
+  if (post.aiRewrite && post.kind !== "comment") await rewritePost(post, (post.recycledFrom ? todo : todo.filter((t) => t.type === "group")).map(tKey));
   for (const [i, t] of todo.entries()) {
     const k = tKey(t);
     post.results[k] = { status: "running", at: nowIso() };
