@@ -779,6 +779,113 @@ export async function replyToComment(account, commentUrl, text, { dryRun = false
   }
 }
 
+export const HIDE_COMMENT_LABEL = /^(Ẩn bình luận|Hide comment)$/i;
+export const PRIVATE_REPLY_LABEL = /^(Nhắn tin|Gửi tin nhắn|Message|Send message)$/i;
+export const COMMENT_MENU_LABEL = /(Chỉnh sửa hoặc xóa|Chỉnh sửa hoặc xoá|Hành động|More|Thêm)/i;
+
+async function locateCommentArticle(page, commentUrl) {
+  const cid = (String(commentUrl).match(/comment_id=(\d+)/) || [])[1] || "";
+  let art = cid ? page.locator(`div[role="article"][aria-label]:has(a[href*="comment_id=${cid}"])`).last() : null;
+  if (!art || !(await art.count())) art = cid ? page.locator(`div[role="article"]:has(a[href*="comment_id=${cid}"])`).last() : null;
+  if (!art || !(await art.count())) art = page.locator('div[role="article"][aria-label]').last();
+  if (!(await art.count())) throw new Error("không tìm thấy bình luận (có thể đã bị xoá)");
+  return art;
+}
+
+/** Ẩn một bình luận trên bài viết Facebook. */
+export async function hideComment(account, commentUrl, { actAs = "", dryRun = false, headless = true } = {}) {
+  const s = await openSession(account, { headless, actAs });
+  const { page } = s;
+  try {
+    await page.goto(commentUrl, { waitUntil: "domcontentloaded" });
+    await assertLoggedIn(page);
+    await jitter(3500, 5000);
+    await dismissPopups(page);
+    const art = await locateCommentArticle(page, commentUrl);
+    await art.hover().catch(() => {});
+    await jitter(500, 1000);
+    const menu = art.getByRole("button", { name: COMMENT_MENU_LABEL }).first();
+    if (!(await menu.isVisible().catch(() => false))) {
+      throw Object.assign(new Error("không thấy nút Ẩn bình luận"), { shot: await s.shot("hide-no-menu") });
+    }
+    await menu.click({ timeout: 6000 });
+    await jitter(500, 1000);
+    const item = page.getByRole("menuitem", { name: HIDE_COMMENT_LABEL }).first();
+    if (!(await item.isVisible().catch(() => false))) {
+      throw Object.assign(new Error("không thấy nút Ẩn bình luận"), { shot: await s.shot("hide-no-item") });
+    }
+    if (dryRun) {
+      const shot = await s.shot("dryrun-hide");
+      await page.keyboard.press("Escape").catch(() => {});
+      return { ok: true, dryRun: true, shot };
+    }
+    await item.click({ timeout: 6000 });
+    await jitter(1500, 2500);
+    const blocked = await page.getByText(/tạm thời bị chặn|temporarily blocked|can't use this feature|không thể dùng tính năng này/i).first().isVisible().catch(() => false);
+    if (blocked) throw new Error("Facebook tạm thời bị chặn ẩn bình luận");
+    return { ok: true };
+  } catch (err) {
+    if (!err.shot) err.shot = await s.shot("hide-error");
+    throw err;
+  } finally {
+    await s.close();
+  }
+}
+
+/** Nhắn riêng cho tác giả từ bình luận (Private Reply). */
+export async function privateReplyComment(account, commentUrl, text, { actAs = "", dryRun = false, headless = true } = {}) {
+  const s = await openSession(account, { headless, actAs });
+  const { page } = s;
+  try {
+    await page.goto(commentUrl, { waitUntil: "domcontentloaded" });
+    await assertLoggedIn(page);
+    await jitter(3500, 5000);
+    await dismissPopups(page);
+    const art = await locateCommentArticle(page, commentUrl);
+    let trigger = art.getByRole("button", { name: PRIVATE_REPLY_LABEL }).first();
+    if (!(await trigger.isVisible().catch(() => false))) {
+      await art.hover().catch(() => {});
+      await jitter(500, 1000);
+      const menu = art.getByRole("button", { name: COMMENT_MENU_LABEL }).first();
+      if (await menu.isVisible().catch(() => false)) {
+        await menu.click({ timeout: 6000 });
+        await jitter(500, 1000);
+        trigger = page.getByRole("menuitem", { name: PRIVATE_REPLY_LABEL }).first();
+      }
+    }
+    if (!(await trigger.isVisible().catch(() => false))) {
+      throw Object.assign(new Error("không thấy nút nhắn riêng"), { shot: await s.shot("dm-no-button") });
+    }
+    await trigger.click({ timeout: 6000 });
+    await jitter(1000, 1800);
+    const box = page.locator('[role="dialog"] [contenteditable="true"][role="textbox"], [contenteditable="true"][aria-label*="Tin nhắn" i], [contenteditable="true"][aria-label*="Message" i]').last();
+    if (!(await box.waitFor({ timeout: 10000 }).then(() => true, () => false))) {
+      throw Object.assign(new Error("không thấy ô nhập tin nhắn"), { shot: await s.shot("dm-no-box") });
+    }
+    await box.click();
+    const lines = String(text || "").split("\n");
+    for (let i = 0; i < lines.length; i++) {
+      if (lines[i]) await page.keyboard.type(lines[i], { delay: 25 + Math.random() * 40 });
+      if (i < lines.length - 1) await page.keyboard.press("Shift+Enter");
+    }
+    if (dryRun) {
+      const shot = await s.shot("dryrun-dm");
+      await page.keyboard.press("Escape").catch(() => {});
+      return { ok: true, dryRun: true, shot };
+    }
+    await page.keyboard.press("Enter");
+    await jitter(2500, 4000);
+    const blocked = await page.getByText(/tạm thời bị chặn|temporarily blocked|can't use this feature|không thể dùng tính năng này/i).first().isVisible().catch(() => false);
+    if (blocked) throw new Error("Facebook tạm thời bị chặn gửi tin nhắn");
+    return { ok: true };
+  } catch (err) {
+    if (!err.shot) err.shot = await s.shot("dm-error");
+    throw err;
+  } finally {
+    await s.close();
+  }
+}
+
 /**
  * Bump my own post: optionally delete my previous bump comment (matched by its
  * text), then add a new comment. Returns { ok, deleted, commented, shot? }.
