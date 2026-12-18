@@ -170,7 +170,7 @@ const sfx = fs.existsSync(whooshPath)
   : [];
 const music = spec.musicFile && fs.existsSync(spec.musicFile) ? spec.musicFile : undefined;
 const musicVolume = typeof spec.musicVolume === 'number' ? spec.musicVolume : 0.25;
-ffmpeg(...finalMixArgs({ video: outPath, out: tmpPath, music, musicVolume, sfx }));
+ffmpeg(...finalMixArgs({ video: outPath, out: tmpPath, music, musicVolume, sfx, hasVoice: renderedScenes.some((sc) => !!sc.am) }));
 fs.renameSync(tmpPath, outPath);
 fs.rmSync(arg.spec, { force: true });
 fs.rmSync(jobDir, { recursive: true, force: true });

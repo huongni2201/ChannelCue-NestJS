@@ -38,3 +38,12 @@ test('finalMixArgs: sfx → adelay theo mili giây', () => {
       .includes('adelay=1920|1920'),
   );
 });
+
+test('finalMixArgs: không có giọng → không dùng [0:a], nhạc làm mốc và cắt theo video', () => {
+  const a = finalMixArgs({ video: 'v.mp4', out: 'o.mp4', music: 'm.mp3', musicVolume: 0.25, hasVoice: false });
+  const s = a.join(' ');
+  assert.equal(s.includes('[0:a]'), false);
+  assert.equal(s.includes('sidechaincompress'), false);
+  assert.ok(a.includes('-shortest'));
+  assert.ok(s.includes('amix=inputs=1:duration=longest'));
+});

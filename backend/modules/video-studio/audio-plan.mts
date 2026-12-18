@@ -54,11 +54,14 @@ export interface FinalMixOptions {
   music?: string;
   musicVolume: number;
   sfx?: { file: string; at: number }[];
+  /** false khi video không có lời đọc (không có luồng âm thanh gốc để làm nền cho ducking). */
+  hasVoice?: boolean;
 }
 
 export function finalMixArgs(o: FinalMixOptions): string[] {
   const sfxList = (o.sfx || []).filter((item) => item.file && Number.isFinite(item.at));
   const hasMusic = !!o.music;
+  const hasVoice = o.hasVoice !== false;
   if (!hasMusic && !sfxList.length) {
     return ['-i', o.video, ...VIDEO_ENCODE_ARGS, ...AUDIO_ENCODE_ARGS, o.out];
   }
@@ -72,11 +75,16 @@ export function finalMixArgs(o: FinalMixOptions): string[] {
     const musicIdx = nextInput++;
     const vol = Math.min(1, Math.max(0, Number.isFinite(o.musicVolume) ? o.musicVolume : 0.25));
     inputArgs.push('-stream_loop', '-1', '-i', o.music);
-    filters.push('[0:a]asplit=2[voice][sc]');
-    filters.push(`[${musicIdx}:a]volume=${vol}[bg]`);
-    filters.push('[bg][sc]sidechaincompress=threshold=0.03:ratio=6:attack=20:release=250[ducked]');
-    mixLabels.push('[voice]', '[ducked]');
-  } else {
+    if (hasVoice) {
+      filters.push('[0:a]asplit=2[voice][sc]');
+      filters.push(`[${musicIdx}:a]volume=${vol}[bg]`);
+      filters.push('[bg][sc]sidechaincompress=threshold=0.03:ratio=6:attack=20:release=250[ducked]');
+      mixLabels.push('[voice]', '[ducked]');
+    } else {
+      filters.push(`[${musicIdx}:a]volume=${vol}[bg]`);
+      mixLabels.push('[bg]');
+    }
+  } else if (hasVoice) {
     mixLabels.push('[0:a]');
   }
 
@@ -88,7 +96,7 @@ export function finalMixArgs(o: FinalMixOptions): string[] {
     mixLabels.push(`[sfx${i}]`);
   }
 
-  filters.push(`${mixLabels.join('')}amix=inputs=${mixLabels.length}:duration=first:normalize=0[aout]`);
+  filters.push(`${mixLabels.join('')}amix=inputs=${mixLabels.length}:duration=${hasVoice ? 'first' : 'longest'}:normalize=0[aout]`);
 
   return [
     ...inputArgs,
@@ -98,6 +106,8 @@ export function finalMixArgs(o: FinalMixOptions): string[] {
     '0:v:0',
     '-map',
     '[aout]',
+    // Nhạc lặp vô hạn mà không có giọng làm mốc: lấy độ dài video làm chuẩn.
+    ...(hasMusic && !hasVoice ? ['-shortest'] : []),
     ...VIDEO_ENCODE_ARGS,
     ...AUDIO_ENCODE_ARGS,
     o.out,
