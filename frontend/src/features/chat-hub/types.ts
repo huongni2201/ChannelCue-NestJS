@@ -48,3 +48,10 @@ export interface StaffStats {
   byStaff: Record<string, { conversations: number; resolved: number }>;
   tagCounts: Record<string, number>; unanswered: number;
 }
+export interface BotReport {
+  conversations: number;
+  botOnly: number;
+  botOnlyRate: number;
+  avgFirstReplySec: number | null;
+  byStaff: { role: string; replies: number }[];
+}
