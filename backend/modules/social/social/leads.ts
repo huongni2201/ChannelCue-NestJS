@@ -9,8 +9,8 @@ import { getAccount } from "../accounts/accounts.js";
 const VN_PHONE = /(?:\+84|84|0)(?:3|5|7|8|9)\d{8}\b/g;
 
 /** Chuẩn hoá SĐT VN về dạng 0xxxxxxxxx, loại số trùng kiểu 09xx... và 849xx. */
-function normPhones(text) {
-  const out = new Set();
+export function normPhones(text: unknown): string[] {
+  const out = new Set<string>();
   for (const raw of String(text || "").match(VN_PHONE) || []) {
     let d = raw.replace(/\D/g, "");
     if (d.startsWith("84")) d = "0" + d.slice(2);
