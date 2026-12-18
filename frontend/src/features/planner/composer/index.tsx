@@ -28,6 +28,19 @@ const ADAPT_PLATFORMS: readonly (readonly [AdaptPlatform, string])[] = [
   ["reels", "Reels"],
   ["youtube", "YouTube"],
 ];
+const DEFAULT_BEST_HOURS = [11, 19, 21];
+function nextBestSlot(hours: number[], now: Date): Date {
+  const sorted = [...new Set(hours.filter((h) => Number.isInteger(h) && h >= 0 && h <= 23))].sort((a, b) => a - b);
+  const list = sorted.length ? sorted : DEFAULT_BEST_HOURS;
+  const minMs = now.getTime() + 15 * 60_000;
+  for (let dayOffset = 0; dayOffset <= 2; dayOffset++) {
+    for (const h of list) {
+      const candidate = new Date(now.getFullYear(), now.getMonth(), now.getDate() + dayOffset, h, 0, 0, 0);
+      if (candidate.getTime() >= minMs) return candidate;
+    }
+  }
+  return new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, list[0], 0, 0, 0);
+}
 
 export const InstagramPage = () => <OtherPlatformForm platform="instagram" />;
 export const TikTokPage = () => <OtherPlatformForm platform="tiktok" />;
@@ -76,11 +89,29 @@ function Composer({ request, existing, onReset }: { request: ComposerPreset; exi
   const [adaptPlatforms, setAdaptPlatforms] = useState<AdaptPlatform[]>(["facebook", "tiktok"]);
   const [adapting, setAdapting] = useState(false);
   const [adapted, setAdapted] = useState<Partial<Record<AdaptPlatform, string>> | null>(null);
+  const [best, setBest] = useState<{ hours: number[]; source: "data" | "default" }>({ hours: DEFAULT_BEST_HOURS, source: "default" });
 
   const comment = scope === "comment";
   const effectiveFormat: PostFormat = comment ? "status" : format;
   const formats = scope === "group" ? FORMATS.filter(([v]) => !GROUP_BLOCKED_FORMATS.includes(v)) : FORMATS;
   const pickedList = [...picked.values()];
+  const bestAccount = pickedList.find((t) => t.type === "page")?.targetId || accountId || "";
+  useEffect(() => {
+    let alive = true;
+    api<{ hours: number[]; source: "data" | "default" }>(
+      "GET",
+      `/api/analytics/best-time?platform=facebook&account=${encodeURIComponent(bestAccount)}`,
+    )
+      .then((res) => {
+        if (alive && Array.isArray(res?.hours) && res.hours.length) {
+          setBest({ hours: res.hours, source: res.source === "data" ? "data" : "default" });
+        }
+      })
+      .catch(() => {
+        if (alive) setBest({ hours: DEFAULT_BEST_HOURS, source: "default" });
+      });
+    return () => { alive = false; };
+  }, [bestAccount]);
   const wantsVideo = effectiveFormat === "video" || effectiveFormat === "reel";
   const showFile = !comment && !["status", "link", "background"].includes(effectiveFormat);
 
@@ -254,6 +285,13 @@ function Composer({ request, existing, onReset }: { request: ComposerPreset; exi
       />
 
       <ScheduleBar at={at} setAt={setAt}>
+        <Chip
+          title="Đặt vào giờ vàng gần nhất"
+          onClick={() => setAt(toLocalInput(nextBestSlot(best.hours, new Date())))}
+        >
+          Giờ vàng: {best.hours.map((h) => `${h}h`).join(" · ")}
+          {best.source === "default" ? " (chưa có số liệu)" : ""}
+        </Chip>
         {existing && <Button size="sm" className="text-destructive" onClick={() => (armedDelete ? void run(() => api("DELETE", `/api/posts/${existing.id}`), "Đã xoá bài") : setArmedDelete(true))}>{armedDelete ? "Bấm lần nữa để xoá" : "Xoá"}</Button>}
         {existing?.status === "review" && <Button size="sm" variant="default" onClick={() => run(() => api("POST", `/api/posts/${existing.id}/approve`), "Đã duyệt, bài sẽ đăng đúng giờ hẹn")}>Duyệt bài</Button>}
         <Button size="sm" disabled={busy} onClick={() => save("draft")}>Lưu nháp</Button>
