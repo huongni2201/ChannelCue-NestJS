@@ -760,4 +760,3 @@ export class VideoController {
   @Dung()
   notFound(ctx: DungContext) { return respond(ctx.res, 404, { loi: 'Không có' }, ctx.cors); }
 }
-        voiceover: t.voiceover === true,
