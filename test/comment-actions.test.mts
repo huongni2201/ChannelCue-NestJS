@@ -14,6 +14,7 @@ const { listTasks, handlerNames } = await import('../dist/backend/modules/social
 const { saveRule } = await import('../dist/backend/modules/social/social/comment-rules.js');
 const { HIDE_COMMENT_LABEL, PRIVATE_REPLY_LABEL } = await import('../dist/backend/modules/social/social/browser.js');
 const { planCommentAction, runCommentAction } = await import('../dist/backend/modules/social/social/comment-actions.js');
+const { pollGap, watchedPostUrls } = await import('../dist/backend/modules/social/social/inbox.js');
 
 function seedAccount(id: string) {
   const db = store.getDb();
@@ -183,6 +184,76 @@ test('planCommentAction hai lần cùng item → một việc sống', withTestD
     const live = await listTasks({ kind: 'comment.auto', live: true });
     assert.equal(live.length, 1);
     assert.ok(handlerNames().includes('comment.auto'));
+  } finally {
+    await store.flushDb();
+  }
+}));
+
+test('pollGap: có luật bật → 4–6 phút; không → 10–15 phút', withTestDb(async () => {
+  await store.initializeStore();
+  try {
+    seedAccount('a1');
+    seedAccount('a2');
+    saveRule({ accountId: 'a1', keywords: ['link'], dm: 'x' });
+    saveRule({ accountId: 'a2', keywords: ['link'], dm: 'x', active: false });
+    assert.equal(pollGap('a1', () => 0), 4 * 60_000);
+    assert.equal(pollGap('a1', () => 1), 6 * 60_000);
+    assert.equal(pollGap('a2', () => 0), 10 * 60_000);
+    assert.equal(pollGap('a2', () => 1), 15 * 60_000);
+  } finally {
+    await store.flushDb();
+  }
+}));
+
+test('watchedPostUrls gộp bài app đăng và bài trong luật, không trùng, tối đa 15', withTestDb(async () => {
+  await store.initializeStore();
+  try {
+    seedAccount('a1');
+    seedAccount('a2');
+    const db = store.getDb();
+    db.posts = [
+      {
+        id: 'p1',
+        results: {
+          'a1:page:pg1': { status: 'ok', url: 'https://www.facebook.com/page/posts/101' },
+          'a1:page:pg2': { status: 'pending', url: 'https://www.facebook.com/page/posts/999' },
+          'a2:page:pg3': { status: 'ok', url: 'https://www.facebook.com/page/posts/202' },
+        },
+      },
+    ];
+    saveRule({
+      accountId: 'a1',
+      keywords: ['link'],
+      dm: 'x',
+      postUrls: [
+        'https://www.facebook.com/page/posts/101?ref=share',
+        'https://www.facebook.com/page/posts/102',
+      ],
+    });
+    saveRule({
+      accountId: 'a1',
+      keywords: ['gia'],
+      dm: 'y',
+      active: false,
+      postUrls: ['https://www.facebook.com/page/posts/103'],
+    });
+    saveRule({
+      accountId: 'a2',
+      keywords: ['link'],
+      dm: 'z',
+      postUrls: ['https://www.facebook.com/page/posts/204'],
+    });
+
+    const urls = watchedPostUrls('a1');
+    assert.deepEqual(urls, [
+      'https://www.facebook.com/page/posts/101',
+      'https://www.facebook.com/page/posts/102',
+    ]);
+
+    // Tối đa 15 URL
+    const many = Array.from({ length: 20 }, (_, i) => `https://www.facebook.com/page/posts/${300 + i}`);
+    saveRule({ accountId: 'a1', keywords: ['mua'], dm: 'z', postUrls: many });
+    assert.equal(watchedPostUrls('a1').length, 15);
   } finally {
     await store.flushDb();
   }
