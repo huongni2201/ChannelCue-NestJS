@@ -1,11 +1,25 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
-import {
+import { rmSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { after, test } from 'node:test';
+import { withTestDb } from './helpers/db.mts';
+import type { CommentItem, CommentRule } from '../dist/backend/modules/social/social/comment-rules.js';
+
+const dataDir = path.join(os.tmpdir(), `cc-comment-rules-test-${process.pid}`);
+process.env.REVID_DATA_DIR = dataDir;
+after(() => rmSync(dataDir, { recursive: true, force: true }));
+
+const store = await import('../dist/backend/infrastructure/store.js');
+const {
   matchKeyword,
   matchRule,
-  type CommentItem,
-  type CommentRule,
-} from '../dist/backend/modules/social/social/comment-rules.js';
+  normalizeRule,
+  listRules,
+  saveRule,
+  deleteRule,
+  hasActiveRules,
+} = await import('../dist/backend/modules/social/social/comment-rules.js');
 
 const rule: CommentRule = {
   id: 'r1',
@@ -84,3 +98,50 @@ test('cùng luật + tác giả + bài trong 24 giờ → null', () => {
   const later = matchRule([rule], item('link'), recent, Date.parse('2026-12-20T00:31:00.000Z'));
   assert.ok(later);
 });
+
+test('normalizeRule: mặc định dry, active, cắt khoảng trắng, bỏ từ khóa rỗng', () => {
+  const r = normalizeRule({ accountId: 'a1', keywords: [' link ', ''], replies: ['ok'], dm: 'x' }, '2026-12-19T00:00:00.000Z');
+  assert.deepEqual([r.mode, r.active, r.keywords, r.createdAt], ['dry', true, ['link'], '2026-12-19T00:00:00.000Z']);
+});
+
+test('normalizeRule: không từ khóa và không hidePhone → lỗi', () => {
+  assert.throws(() => normalizeRule({ accountId: 'a1', keywords: [], hidePhone: false }), /ít nhất 1 từ khoá/);
+});
+
+test('normalizeRule: có từ khóa nhưng không reply và không dm → lỗi', () => {
+  assert.throws(() => normalizeRule({ accountId: 'a1', keywords: ['link'] }), /câu trả lời hoặc tin nhắn/);
+});
+
+test('normalizeRule: dm dài quá 1000 ký tự → lỗi', () => {
+  assert.throws(() => normalizeRule({ accountId: 'a1', keywords: ['link'], dm: 'x'.repeat(1001) }), /1000/);
+});
+
+test('CRUD luật: saveRule tạo mới, cập nhật giữ createdAt, kiểm tra tài khoản, hasActiveRules, deleteRule', withTestDb(async () => {
+  await store.initializeStore();
+  try {
+    const db = store.getDb();
+    db.accounts = [{ id: 'a1', platform: 'facebook', label: 'FB 1' }];
+
+    assert.throws(() => saveRule({ accountId: 'missing', keywords: ['link'], dm: 'x' }), /tài khoản/);
+    assert.equal(hasActiveRules('a1'), false);
+
+    const created = saveRule({ accountId: 'a1', actAs: 'p1', keywords: [' link ', ''], replies: ['ok'], dm: 'x' });
+    assert.equal(created.mode, 'dry');
+    assert.equal(created.active, true);
+    assert.equal(listRules().length, 1);
+    assert.equal(hasActiveRules('a1'), true);
+
+    const updated = saveRule({ ...created, mode: 'live', active: false, createdAt: '1999-01-01T00:00:00.000Z' });
+    assert.equal(updated.id, created.id);
+    assert.equal(updated.createdAt, created.createdAt);
+    assert.equal(updated.mode, 'live');
+    assert.equal(updated.active, false);
+    assert.equal(listRules().length, 1);
+    assert.equal(hasActiveRules('a1'), false);
+
+    assert.deepEqual(deleteRule(created.id), { ok: true });
+    assert.equal(listRules().length, 0);
+  } finally {
+    await store.flushDb();
+  }
+}));

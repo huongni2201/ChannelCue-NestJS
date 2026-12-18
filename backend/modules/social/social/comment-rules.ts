@@ -1,4 +1,6 @@
 import { render } from "../../../infrastructure/spin.js";
+import { getDb, saveDb } from "../../../infrastructure/store.js";
+import { id, nowIso, splitLines } from "../../../infrastructure/util.js";
 import { postKey } from "../accounts/guard.js";
 import { normPhones } from "./leads.js";
 
@@ -112,4 +114,77 @@ export function matchRule(
   }
 
   return null;
+}
+
+function splitKeywords(v: unknown): string[] {
+  return (Array.isArray(v) ? v : String(v || "").split(/[,\n]+/))
+    .map((x) => String(x || "").trim())
+    .filter(Boolean);
+}
+
+/** Chuẩn hoá và kiểm tra hợp lệ một luật xử lý bình luận. */
+export function normalizeRule(input: Record<string, unknown>, now?: string): CommentRule {
+  const src = input && typeof input === "object" ? input : {};
+  const accountId = String(src.accountId || "").trim();
+  if (!accountId) throw new Error("thiếu tài khoản");
+  const keywords = splitKeywords(src.keywords);
+  const replies = splitLines(src.replies);
+  const dm = String(src.dm ?? "").trim();
+  const hidePhone = Boolean(src.hidePhone);
+  if (!keywords.length && !hidePhone) throw new Error("cần ít nhất 1 từ khoá hoặc bật ẩn SĐT");
+  if (keywords.length && !replies.length && !dm) throw new Error("cần câu trả lời hoặc tin nhắn riêng");
+  if (dm.length > 1000) throw new Error("tin nhắn riêng tối đa 1000 ký tự");
+  const createdAt = typeof src.createdAt === "string" && src.createdAt.trim() ? src.createdAt.trim() : (now || nowIso());
+  return {
+    id: typeof src.id === "string" && src.id.trim() ? src.id.trim() : id("crule"),
+    accountId,
+    actAs: String(src.actAs || "").trim(),
+    keywords,
+    replies,
+    dm,
+    hidePhone,
+    postUrls: splitLines(src.postUrls),
+    mode: src.mode === "live" ? "live" : "dry",
+    active: src.active === undefined ? true : Boolean(src.active),
+    createdAt,
+  };
+}
+
+function db() {
+  const d = getDb();
+  d.commentRules ||= [];
+  return d;
+}
+
+export function listRules(): CommentRule[] {
+  return [...(db().commentRules as CommentRule[])];
+}
+
+export function saveRule(input: Record<string, unknown>): CommentRule {
+  const d = db();
+  const rawId = typeof input?.id === "string" ? input.id.trim() : "";
+  const existing = rawId ? (d.commentRules as CommentRule[]).find((r) => r.id === rawId) : undefined;
+  const merged = existing
+    ? { ...existing, ...input, id: existing.id, createdAt: existing.createdAt }
+    : { ...input };
+  const rule = normalizeRule(merged);
+  if (!(d.accounts || []).some((a: { id: string }) => a.id === rule.accountId)) {
+    throw new Error("không tìm thấy tài khoản");
+  }
+  if (existing) Object.assign(existing, rule);
+  else d.commentRules.unshift(rule);
+  saveDb();
+  return rule;
+}
+
+export function deleteRule(ruleId: string): { ok: true } {
+  const d = db();
+  const before = d.commentRules.length;
+  d.commentRules = (d.commentRules as CommentRule[]).filter((r) => r.id !== ruleId);
+  if (d.commentRules.length !== before) saveDb();
+  return { ok: true };
+}
+
+export function hasActiveRules(accountId: string): boolean {
+  return (db().commentRules as CommentRule[]).some((r) => r.active && r.accountId === accountId);
 }
