@@ -11,6 +11,7 @@ import { releaseStale } from "../social/outreach.js";
 import { startHealth } from "../accounts/health.js";
 import * as tasks from "./tasks.js";
 import "../analytics/index.js";   // đăng ký việc và lịch lấy số liệu phân tích
+import "../social/comment-actions.js";   // đăng ký handler tự xử lý bình luận
 
 /**
  * Bộ khởi động tác vụ nền.

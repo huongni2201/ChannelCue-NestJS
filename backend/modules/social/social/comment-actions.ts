@@ -1,0 +1,189 @@
+import { getDb, saveDb, log } from "../../../infrastructure/store.js";
+import { nowIso } from "../../../infrastructure/util.js";
+import { checkAccount, recordAction, noteFailure, isBlockError } from "../accounts/guard.js";
+import { enqueue, registerHandler, type Task } from "../queue/task-queue.js";
+import { hideComment, privateReplyComment, replyToComment } from "./browser.js";
+import { listRules, matchRule, type CommentAction, type CommentItem } from "./comment-rules.js";
+import { ingestLeads } from "./leads.js";
+
+const LOG_KEEP_MS = 3 * 86400_000;
+const DELAY_MIN_MS = 20_000;
+const DELAY_SPAN_MS = 70_000;
+
+export type StepResult = {
+  step: "hide" | "reply" | "dm";
+  status: "ok" | "dry" | "skipped" | "failed";
+  error?: string;
+  shot?: string;
+};
+
+export interface ActionDeps {
+  hide: typeof hideComment;
+  reply: typeof replyToComment;
+  dm: typeof privateReplyComment;
+}
+
+export type CommentActionPayload = {
+  itemId: string;
+  ruleId: string;
+  accountId: string;
+  actAs: string;
+} & CommentAction;
+
+const defaultDeps: ActionDeps = {
+  hide: hideComment,
+  reply: replyToComment,
+  dm: privateReplyComment,
+};
+
+/** So khớp một bình luận mới với luật đang bật và xếp việc `comment.auto` vào hàng đợi. */
+export async function planCommentAction(item: CommentItem): Promise<Task | null> {
+  const d = getDb();
+  const rules = listRules();
+  const recent = Array.isArray(d.commentAutoLog) ? d.commentAutoLog : [];
+  const action = matchRule(rules, item, recent);
+  if (!action) return null;
+
+  const rule = rules.find((r) => r.id === action.ruleId);
+  const itemId =
+    (item as CommentItem & { id?: string }).id ||
+    (d.inbox || []).find((x: { key?: string; id?: string }) => x.key === item.key)?.id ||
+    item.key;
+  const notBefore = new Date(Date.now() + DELAY_MIN_MS + Math.random() * DELAY_SPAN_MS).toISOString();
+
+  return enqueue({
+    kind: "comment.auto",
+    what: `Tự xử lý bình luận của ${item.author || "khách"}`,
+    createdBy: "schedule",
+    accountId: item.accountId,
+    platform: "facebook",
+    payload: {
+      itemId,
+      ruleId: action.ruleId,
+      accountId: item.accountId,
+      actAs: rule?.actAs || "",
+      ...action,
+    },
+    dedupeKey: `comment.auto:${item.key}`,
+    notBefore,
+    maxAttempts: 1,
+  });
+}
+
+/** Chạy lần lượt các bước hide → reply → dm theo hạn mức an toàn và lưu kết quả lên mục hộp thư. */
+export async function runCommentAction(
+  payload: CommentActionPayload,
+  deps: ActionDeps = defaultDeps,
+): Promise<StepResult[]> {
+  const d = getDb();
+  const account = (d.accounts || []).find((a: { id: string }) => a.id === payload.accountId);
+  if (!account) throw new Error("không tìm thấy tài khoản");
+  const item = (d.inbox || []).find(
+    (x: { id?: string; key?: string }) => x.id === payload.itemId || x.key === payload.itemId,
+  );
+  if (!item) throw new Error("không tìm thấy bình luận trong hộp thư");
+
+  const commentUrl = item.url || item.postUrl || "";
+  const opts = { actAs: payload.actAs || "", dryRun: Boolean(payload.dryRun), headless: true };
+
+  type PlannedStep = {
+    step: "hide" | "reply" | "dm";
+    checkOpts: { kind: string; hourly?: number; daily?: number };
+    kind: string;
+    run: () => Promise<{ ok: boolean; dryRun?: boolean; shot?: string }>;
+  };
+
+  const plan: PlannedStep[] = [];
+  if (payload.hide) {
+    plan.push({
+      step: "hide",
+      checkOpts: { kind: "hide", hourly: 30, daily: 200 },
+      kind: "hide",
+      run: () => deps.hide(account, commentUrl, opts),
+    });
+  }
+  if (String(payload.reply || "").trim()) {
+    plan.push({
+      step: "reply",
+      checkOpts: { kind: "comment" },
+      kind: "comment",
+      run: () => deps.reply(account, commentUrl, payload.reply, opts),
+    });
+  }
+  if (String(payload.dm || "").trim()) {
+    plan.push({
+      step: "dm",
+      checkOpts: { kind: "dm" },
+      kind: "dm",
+      run: () => deps.dm(account, commentUrl, payload.dm, opts),
+    });
+  }
+
+  const steps: StepResult[] = [];
+  for (const s of plan) {
+    try {
+      checkAccount(payload.accountId, Date.now(), s.checkOpts);
+    } catch (err: any) {
+      if (err?.limit) {
+        steps.push({ step: s.step, status: "skipped", error: err.message });
+        continue;
+      }
+      throw err;
+    }
+    try {
+      const res = await s.run();
+      if (!payload.dryRun) recordAction(payload.accountId, commentUrl, { kind: s.kind });
+      steps.push({
+        step: s.step,
+        status: payload.dryRun ? "dry" : "ok",
+        ...(res?.shot ? { shot: res.shot } : {}),
+      });
+    } catch (err: any) {
+      noteFailure(payload.accountId, err);
+      steps.push({
+        step: s.step,
+        status: "failed",
+        error: err?.message || String(err),
+        ...(err?.shot ? { shot: err.shot } : {}),
+      });
+      if (isBlockError(err)) break;
+    }
+  }
+
+  const at = nowIso();
+  item.auto = { ruleId: payload.ruleId, steps, at };
+  d.commentAutoLog ||= [];
+  const cutoff = Date.now() - LOG_KEEP_MS;
+  // Chạy thử không ghi nhật ký chống trùng, để khi bật chạy thật vẫn xử lý các bình luận đó.
+  if (!payload.dryRun) {
+    d.commentAutoLog.push({
+      ruleId: payload.ruleId,
+      author: item.author || "",
+      postUrl: item.postUrl || item.url || "",
+      at,
+    });
+  }
+  d.commentAutoLog = d.commentAutoLog.filter((x: { at?: string }) => {
+    const t = Date.parse(x?.at || "");
+    return Number.isFinite(t) && t >= cutoff;
+  });
+  saveDb();
+
+  if (Array.isArray(payload.phones) && payload.phones.length > 0) {
+    ingestLeads({
+      source: "comment-rule",
+      leads: [{
+        accountId: payload.accountId,
+        author: item.author || "",
+        text: item.text || "",
+        phones: payload.phones,
+        postUrl: item.url || item.postUrl || "",
+      }],
+    });
+  }
+
+  log("info", `Tự xử lý bình luận ${item.author || item.id}: ${steps.map((s) => `${s.step}=${s.status}`).join(", ")}`);
+  return steps;
+}
+
+registerHandler("comment.auto", (t) => runCommentAction(t.payload as unknown as CommentActionPayload));

@@ -4,7 +4,8 @@ import * as tasks from "../queue/tasks.js";
 import { openSession, createComment, jitter } from "./browser.js";
 import { checkQuota, useQuota } from "../ai/agent.js";
 import { askWebChat } from "../ai/webchat/run.js";
-import { checkAccount, recordAction, noteFailure } from "../accounts/guard.js";
+import { checkAccount, recordAction, noteFailure, postKey } from "../accounts/guard.js";
+import { hasActiveRules, listRules } from "./comment-rules.js";
 
 /**
  * Unified inbox: Zalo messages (zca-js) + Facebook Messenger threads + Facebook
@@ -15,6 +16,8 @@ import { checkAccount, recordAction, noteFailure } from "../accounts/guard.js";
  */
 const MIN_GAP = 10 * 60_000;
 const JITTER = 5 * 60_000;
+const FAST_MIN_GAP = 4 * 60_000;
+const FAST_JITTER = 2 * 60_000;
 const MAX_ITEMS = 2000;
 let timer = null;
 let busy = false;
@@ -27,19 +30,31 @@ function db() {
   return d;
 }
 const st = (accId) => (db().inboxState[accId] ||= {});
-const nextGap = () => MIN_GAP + Math.random() * JITTER;
+
+export function pollGap(accountId: string, rng: () => number = Math.random): number {
+  return hasActiveRules(accountId)
+    ? FAST_MIN_GAP + rng() * FAST_JITTER
+    : MIN_GAP + rng() * JITTER;
+}
 
 function addItem(item) {
   const d = db();
   if (d.inbox.some((x) => x.key === item.key)) return false;
-  d.inbox.unshift({ id: id("inb"), status: "new", createdAt: nowIso(), ...item });
+  const createdAt = item.createdAt || item.at || nowIso();
+  const entry = { id: id("inb"), status: "new", ...item, createdAt };
+  d.inbox.unshift(entry);
   if (d.inbox.length > MAX_ITEMS) d.inbox.length = MAX_ITEMS;
   saveDb();
-  if (d.brain?.chatbot?.autoSuggest && item.platform && d.inbox[0]) {
-    const nid = d.inbox[0].id;
+  if (d.brain?.chatbot?.autoSuggest && entry.platform) {
+    const nid = entry.id;
     setTimeout(() => suggestReply(nid).catch((e) => log("error", `Tự gợi ý: ${e.message}`)), 2000);
   }
-  import("../ai/studio.js").then((m) => m.emit("inbox.new", { platform: item.platform, author: item.author, text: item.text })).catch(() => {});
+  import("../ai/studio.js").then((m) => m.emit("inbox.new", { platform: entry.platform, author: entry.author, text: entry.text })).catch(() => {});
+  if (entry.platform === "facebook" && entry.kind === "comment" && !entry.fromSelf) {
+    import("./comment-actions.js")
+      .then((m) => m.planCommentAction(entry))
+      .catch((e) => log("error", `Tự xử lý bình luận: ${e.message}`));
+  }
   return true;
 }
 
@@ -71,6 +86,37 @@ function fbPostUrls(accId) {
     }
   }
   return [...urls].slice(-10); // newest 10 at most
+}
+
+export function watchedPostUrls(accountId: string): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  const push = (raw: string) => {
+    const u = String(raw || "").trim();
+    if (!u) return;
+    const k = postKey(u) || u;
+    if (seen.has(k)) return;
+    seen.add(k);
+    out.push(u);
+  };
+  for (const u of fbPostUrls(accountId)) push(u);
+  for (const rule of listRules()) {
+    if (!rule.active || rule.accountId !== accountId) continue;
+    for (const u of rule.postUrls || []) push(u);
+  }
+  return out.slice(0, 15);
+}
+
+function selfNames(acc: any): Set<string> {
+  const names = new Set<string>();
+  const add = (v: unknown) => {
+    const s = String(v || "").trim().toLowerCase();
+    if (s) names.add(s);
+  };
+  add(acc?.label);
+  add(acc?.pagesCache?.profile?.name);
+  for (const p of acc?.pagesCache?.pages || []) add(p?.name);
+  return names;
 }
 
 /**
@@ -110,8 +156,9 @@ async function pollMessenger(acc, s) {
 }
 
 async function pollFacebook(acc) {
-  const urls = fbPostUrls(acc.id);
+  const urls = watchedPostUrls(acc.id);
   const self = acc.cookies?.c_user || "";
+  const ownNames = selfNames(acc);
   const s = await openSession(acc, { headless: true });
   let added = 0;
   try {
@@ -140,7 +187,21 @@ async function pollFacebook(acc) {
         if (self && new RegExp(`[?&]id=${self}(&|$)|/${self}(/|\\?|$)`).test(r.authorHref)) continue;
         const cid = (r.href.match(/comment_id=(\d+)/) || [])[1];
         const key = `fb:${acc.id}:${cid || Buffer.from(r.author + "|" + r.text).toString("base64").slice(0, 60)}`;
-        if (addItem({ key, platform: "facebook", accountId: acc.id, kind: "comment", author: r.author, text: r.text, url: r.href || url, postUrl: url, at: nowIso() })) added++;
+        const at = nowIso();
+        const fromSelf = ownNames.has(String(r.author || "").trim().toLowerCase());
+        if (addItem({
+          key,
+          platform: "facebook",
+          accountId: acc.id,
+          kind: "comment",
+          author: r.author,
+          text: r.text,
+          url: r.href || url,
+          postUrl: url,
+          at,
+          createdAt: at,
+          ...(fromSelf ? { fromSelf: true } : {}),
+        })) added++;
       }
     }
   } finally {
@@ -228,7 +289,7 @@ function onZaloMessage(acc, m) {
 async function connectZalo(acc) {
   const s = st(acc.id);
   s.lastPollAt = nowIso();
-  s.nextAt = new Date(Date.now() + nextGap()).toISOString();
+  s.nextAt = new Date(Date.now() + pollGap(acc.id)).toISOString();
   const imei = acc.extra?.imei || acc.extra?.z_uuid;
   if (!imei) throw new Error("tài khoản Zalo chưa đăng nhập đủ — xoá tài khoản này rồi thêm lại bằng nút Đăng nhập trực tiếp (Chrome)");
   if (!acc.cookies?.zpw_sek) throw new Error("cookie Zalo thiếu zpw_sek — đồng bộ lại từ chat.zalo.me");
@@ -260,7 +321,7 @@ async function pollAccount(acc, { manual = false } = {}) {
     return 0;
   }
   s.lastPollAt = nowIso();
-  s.nextAt = new Date(Date.now() + nextGap()).toISOString();
+  s.nextAt = new Date(Date.now() + pollGap(acc.id)).toISOString();
   saveDb();
   try {
     const n = await pollFacebook(acc);
