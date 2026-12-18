@@ -8,6 +8,7 @@ import { startAgent } from "../ai/agent.js";
 import { startScheduler as startJobScheduler, stopScheduler as stopJobScheduler } from "./jobs.js";
 import { resumeEngagements } from "../social/engage.js";
 import { releaseStale } from "../social/outreach.js";
+import { startHealth } from "../accounts/health.js";
 import * as tasks from "./tasks.js";
 import "../analytics/index.js";   // đăng ký việc và lịch lấy số liệu phân tích
 
@@ -154,6 +155,7 @@ export async function boot({ quiet = false } = {}) {
   guard("agent", () => startAgent());
   guard("jobs", () => startJobScheduler());
   guard("engagements", () => resumeEngagements());
+  guard("health", () => startHealth());
 
   // Hàng đợi công việc: bộ thực thi chạy trên CÙNG vòng lặp nền ở trên, mỗi nhịp
   // nhặt tối đa vài việc. Đây là "worker" thật — không phải một interval riêng.
