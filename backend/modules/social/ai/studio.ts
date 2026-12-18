@@ -38,7 +38,7 @@ export function create({ kind = "image", prompt, aspect_ratio }) {
 export function remove(sid) { const d = db(); d.studio = d.studio.filter((x) => x.id !== sid || x.status === "running"); saveDb(); return { ok: true }; }
 
 /* ------------------------------- webhook ------------------------------- */
-export const EVENTS = ["inbox.new", "remarketing.sent", "studio.done"];
+export const EVENTS = ["inbox.new", "remarketing.sent", "studio.done", "competitor.viral"];
 export const hooks = () => db().hooks;
 export function saveHook({ id: hid, url, events, active = true }) {
   if (!/^https?:\/\//.test(url || "")) throw new Error("URL phải bắt đầu bằng http:// hoặc https://");

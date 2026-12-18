@@ -5,6 +5,7 @@ import os from "node:os";
 import { chromium } from "playwright-core";
 import { DATA_DIR, getDb, saveDb } from "../../../infrastructure/store.js";
 import { getPacks } from "../platforms/ops.js";
+import { parseCount } from "./competitors.js";
 import {
   browserExecutable,
   realUserAgent,
@@ -565,11 +566,23 @@ async function collectFeed(page, limit, linkRe) {
           const author = art.querySelector('[data-ad-rendering-role="profile_name"]')?.innerText || "";
           const imgAlt = [...art.querySelectorAll("img[alt]")].map((i) => i.alt).filter((t) => t.length > 15 && !/ảnh đại diện|profile/i.test(t)).slice(0, 2).join(" | ");
           const image = [...art.querySelectorAll("img")].find((i) => i.naturalWidth > 200)?.src || "";
-          out.push({ url, text, author, imgAlt, image });
+          const reactEl = [...art.querySelectorAll("[aria-label]")].find((el) => /(Tất cả cảm xúc|All reactions)/i.test(el.getAttribute("aria-label") || ""));
+          let reactionsRaw = "";
+          if (reactEl) {
+            const own = (reactEl.textContent || "").trim();
+            const near = (reactEl.nextElementSibling?.textContent || reactEl.parentElement?.textContent || "").trim();
+            reactionsRaw = /\d/.test(own) ? own : /\d/.test(near) ? near : (reactEl.getAttribute("aria-label") || "");
+          }
+          out.push({ url, text, author, imgAlt, image, reactionsRaw });
         }
         return out;
       }, linkRe);
-      for (const p of batch) if (!seen.has(p.url)) seen.set(p.url, p);
+      for (const p of batch) {
+        if (!seen.has(p.url)) {
+          const { reactionsRaw, ...rest } = p;
+          seen.set(p.url, { ...rest, reactions: parseCount(reactionsRaw) });
+        }
+      }
       await page.mouse.wheel(0, 2200);
       await jitter(1500, 2500);
     }
