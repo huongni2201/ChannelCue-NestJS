@@ -1,6 +1,6 @@
 // Kênh Chat API. The backend stays the chat-hub app, reached through the /chat-hub proxy in backend/src/embedded-apps.ts.
 import { createHttp, ApiError } from "@/shared/lib/http";
-import type { AppStatus, Conversation, ConversationDetail, CustomerList, LearningQueues, StaffStats } from "./types";
+import type { AppStatus, BotReport, Conversation, ConversationDetail, CustomerList, LearningQueues, StaffStats } from "./types";
 
 export { ApiError };
 
@@ -43,6 +43,7 @@ export const api = {
     remove: (name: string) => http.call("/api/documents/delete", { name }),
   },
   stats: { get: (days: string) => http.call<StaffStats>("/api/stats?days=" + days) },
+  reports: { bot: (days: string) => http.call<BotReport>("/api/reports/bot?days=" + days) },
   staff: {
     setAutoAssign: (on: boolean) => http.call("/api/staff", { action: "auto-assign", enabled: on }),
     setBotSilentWhenAssigned: (on: boolean) => http.call("/api/staff", { action: "bot-silent", enabled: on }),

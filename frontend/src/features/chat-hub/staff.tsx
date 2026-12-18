@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "./api";
 import { useApp } from "./context";
-import type { StaffStats } from "./types";
+import type { BotReport, StaffStats } from "./types";
 import { formatDuration, staffName } from "./format";
 import { Button } from "@/shared/ui/button";
 import { Card } from "@/shared/ui/card";
@@ -16,8 +16,12 @@ export function StaffPage() {
   const [newName, setNewName] = useState("");
   const [days, setDays] = useState("7");
   const [stats, setStats] = useState<StaffStats | null>(null);
+  const [bot, setBot] = useState<BotReport | null>(null);
 
-  const loadStats = useCallback(() => { api.stats.get(days).then(setStats).catch(() => {}); }, [days]);
+  const loadStats = useCallback(() => {
+    api.stats.get(days).then(setStats).catch(() => {});
+    api.reports.bot(days).then(setBot).catch(() => {});
+  }, [days]);
   useEffect(loadStats, [loadStats]);
 
   const run = async <T,>(action: () => Promise<T>, onDone?: (result: T) => void) => {
@@ -53,6 +57,22 @@ export function StaffPage() {
       </Card>
       <Card className="mt-3">
         <Checkbox checked={!!config.botSilentWhenAssigned} onChange={(e) => run(() => api.staff.setBotSilentWhenAssigned(e.target.checked), () => toast("Đã lưu"))}>Bot im ở cuộc đã giao nhân viên (chỉ trả lời cuộc chưa giao)</Checkbox>
+      </Card>
+      <Card className="mt-3">
+        <div className="flex flex-wrap items-center justify-between gap-2"><b>Hiệu suất bot</b></div>
+        {bot ? (
+          <div className="mt-1.5">
+            <p className="m-0 text-sm font-semibold">
+              Bot tự xử lý {Math.round(bot.botOnlyRate * 100)}% · Phản hồi đầu trung bình {formatDuration(bot.avgFirstReplySec)} · {days} ngày
+            </p>
+            <p className="mt-1 mb-0 text-[13px] text-muted-foreground">
+              {bot.botOnly}/{bot.conversations} cuộc chat bot tự xử lý
+              {bot.byStaff.length > 0 && ` · ${bot.byStaff.map((s) => `${s.role === "bot" ? "Bot" : "Nhân viên"}: ${s.replies} tin`).join(" · ")}`}
+            </p>
+          </div>
+        ) : (
+          <p className="mt-1.5 mb-0 text-[13px] text-muted-foreground">Đang tải…</p>
+        )}
       </Card>
       <Card className="mt-3">
         <div className="flex flex-wrap items-center justify-between gap-2"><b>Thống kê</b>

@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
+import { Card } from "@/shared/ui/card";
 import { Chip, Segmented } from "@/shared/ui/choice";
+import { Table, Td, Th } from "@/shared/ui/table";
 import { toast } from "@/shared/ui/toast";
 import { api } from "@/dashboard/api";
 import { cn } from "@/shared/lib/utils";
@@ -10,6 +12,82 @@ import { AutoStepChips, CommentRulesPanel, type InboxAuto } from "./comment-rule
 import { THREAD_FILTERS, clock, groupThreads, platformOf, preview, shortTime, threadMatches, type InboxData, type ThreadFilter } from "./model";
 
 const POLL_MS = 60_000;
+
+interface PostFunnelRow {
+  postUrl: string;
+  title: string;
+  comments: number;
+  replied: number;
+  dms: number;
+  phones: number;
+}
+
+function PostFunnelPanel() {
+  const [rows, setRows] = useState<PostFunnelRow[] | null>(null);
+  const [days, setDays] = useState(30);
+
+  const load = useCallback(async (d: number) => {
+    try {
+      setRows(await api<PostFunnelRow[]>("GET", `/api/inbox/post-report?days=${d}`));
+    } catch (e) {
+      toast((e as Error).message);
+      setRows((prev) => prev ?? []);
+    }
+  }, []);
+
+  useEffect(() => { void load(days); }, [days, load]);
+
+  return (
+    <Card className="mb-3 grid gap-2.5">
+      <div className="flex flex-wrap items-center gap-2">
+        <div>
+          <h3 className="m-0 text-sm font-semibold">Bài nào ra khách</h3>
+          <p className="m-0 text-xs text-muted-foreground">Số bình luận, trả lời tự động, tin nhắn và SĐT thu được theo từng bài trong {days} ngày.</p>
+        </div>
+        <div className="ml-auto flex gap-1.5" role="group" aria-label="Khoảng thời gian báo cáo">
+          {[7, 30, 90].map((d) => (
+            <Chip key={d} active={days === d} onClick={() => setDays(d)}>{d} ngày</Chip>
+          ))}
+        </div>
+      </div>
+
+      {rows === null ? (
+        <div className="text-xs text-muted-foreground">Đang tải…</div>
+      ) : rows.length === 0 ? (
+        <div className="text-xs text-muted-foreground">Chưa có bài đăng nào.</div>
+      ) : (
+        <div className="max-h-[260px] overflow-auto rounded-lg border">
+          <Table>
+            <thead>
+              <tr>
+                <Th>Bài</Th>
+                <Th className="text-right">Bình luận</Th>
+                <Th className="text-right">Đã trả lời</Th>
+                <Th className="text-right">Đã nhắn</Th>
+                <Th className="text-right">SĐT</Th>
+                <Th className="text-right">Link</Th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr key={r.postUrl} className="hover:bg-muted/30">
+                  <Td className="max-w-[320px] truncate" title={r.title || r.postUrl}>{r.title || r.postUrl}</Td>
+                  <Td className="text-right tabular-nums">{r.comments}</Td>
+                  <Td className="text-right tabular-nums">{r.replied}</Td>
+                  <Td className="text-right tabular-nums">{r.dms}</Td>
+                  <Td className="text-right font-semibold tabular-nums">{r.phones}</Td>
+                  <Td className="text-right whitespace-nowrap">
+                    <a href={r.postUrl} target="_blank" rel="noopener noreferrer" className="text-primary underline hover:opacity-80">Mở bài</a>
+                  </Td>
+                </tr>
+              ))}
+            </tbody>
+          </Table>
+        </div>
+      )}
+    </Card>
+  );
+}
 
 export const InboxMessages = () => <InboxTab kind="message" />;
 export const InboxComments = () => <InboxTab kind="comment" />;
@@ -54,6 +132,7 @@ function InboxTab({ kind }: { kind: "message" | "comment" }) {
       </p>
       {broken.map((a) => <div key={a.id} role="alert" className="mb-2 rounded-lg border border-destructive-border bg-destructive-soft px-3 py-2 text-destructive"><strong>{a.label}:</strong> {a.error}</div>)}
       {kind === "comment" && <CommentRulesPanel />}
+      {kind === "comment" && <PostFunnelPanel />}
 
       <div className="grid h-[calc(100dvh-250px)] min-h-[520px] overflow-hidden rounded-xl border bg-card shadow-sm lg:grid-cols-[360px_1fr]">
         <aside className={cn("flex min-h-0 flex-col border-r", open && "max-lg:hidden")}>
