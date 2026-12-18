@@ -29,6 +29,8 @@ const ADAPT_PLATFORMS: readonly (readonly [AdaptPlatform, string])[] = [
   ["youtube", "YouTube"],
 ];
 const DEFAULT_BEST_HOURS = [11, 19, 21];
+const CATEGORIES = ["Mẹo hay", "Review", "Hài hước", "Bán hàng"] as const;
+type EvergreenPost = Post & { category?: string; evergreen?: boolean; recycledFrom?: string };
 function nextBestSlot(hours: number[], now: Date): Date {
   const sorted = [...new Set(hours.filter((h) => Number.isInteger(h) && h >= 0 && h <= 23))].sort((a, b) => a - b);
   const list = sorted.length ? sorted : DEFAULT_BEST_HOURS;
@@ -85,6 +87,8 @@ function Composer({ request, existing, onReset }: { request: ComposerPreset; exi
   const [armedDelete, setArmedDelete] = useArmed();
   const [busy, setBusy] = useState(false);
   const [aiRewrite, setAiRewrite] = useState(!!existing?.aiRewrite);
+  const [category, setCategory] = useState((existing as EvergreenPost | undefined)?.category || "");
+  const [evergreen, setEvergreen] = useState(!!(existing as EvergreenPost | undefined)?.evergreen);
   const [adaptOpen, setAdaptOpen] = useState(false);
   const [adaptPlatforms, setAdaptPlatforms] = useState<AdaptPlatform[]>(["facebook", "tiktok"]);
   const [adapting, setAdapting] = useState(false);
@@ -139,6 +143,7 @@ function Composer({ request, existing, onReset }: { request: ComposerPreset; exi
     const body: Record<string, unknown> = {
       kind: comment ? "comment" : "post", aiRewrite: scope === "group" && aiRewrite, format: effectiveFormat, link, background: format === "background" ? background : 0, content,
       media: comment || ["status", "link", "background"].includes(format) ? [] : media, postUrl, targets: pickedList,
+      category: comment ? "" : category, evergreen: !comment && evergreen,
     };
     if (mode === "draft") Object.assign(body, { scheduledAt: at ? new Date(at).toISOString() : null, status: "draft" });
     if (mode === "now") Object.assign(body, { scheduledAt: new Date().toISOString(), status: "scheduled" });
@@ -251,6 +256,19 @@ function Composer({ request, existing, onReset }: { request: ComposerPreset; exi
               <div className="rounded-lg border p-3">
                 <Switch checked={aiRewrite} onChange={setAiRewrite}>Viết lại nội dung mỗi nhóm một bản bằng AI (tránh bị coi là spam)</Switch>
                 {aiRewrite && <p className="mb-0 mt-2 text-xs text-muted-foreground">Nhà cung cấp AI và số tab chọn ở Cài đặt. Viết lại xong mới bắt đầu đăng, mỗi bản mất 10–60 giây; bản nào lỗi thì đăng bản gốc.</p>}
+              </div>
+            )}
+            {!comment && (
+              <div className="grid gap-3 rounded-lg border p-3">
+                <div className="grid gap-1.5">
+                  <span className="text-[13px] font-semibold">Chủ đề</span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {CATEGORIES.map((c) => (
+                      <Chip key={c} active={category === c} onClick={() => setCategory((prev) => (prev === c ? "" : c))}>{c}</Chip>
+                    ))}
+                  </div>
+                </div>
+                <Switch checked={evergreen} onChange={setEvergreen}>Cho vào kho Evergreen</Switch>
               </div>
             )}
             {!comment && format === "link" && <Block label="Liên kết xem trước"><Input aria-label="Liên kết" value={link} onChange={(e) => setLink(e.target.value.trim())} placeholder="https://…" /></Block>}

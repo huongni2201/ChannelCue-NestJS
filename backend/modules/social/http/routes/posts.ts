@@ -4,6 +4,7 @@ import { getDb } from "../../../../infrastructure/store.js";
 import { getAccount } from "../../accounts/accounts.js";
 import { listPosts, createPost, updatePost, deletePost } from "../../social/posts.js";
 import { adaptPost, PLATFORM_RULES, type AdaptPlatform } from "../../social/post-adapt.js";
+import { listEvergreenSlots, createEvergreenSlot, deleteEvergreenSlot } from "../../social/evergreen.js";
 import { queuePost, queueState, tick as publishTick } from "../../social/publisher.js";
 import { createPost as browserPost } from "../../social/browser.js";
 
@@ -58,3 +59,7 @@ route("PATCH", /^\/api\/posts\/([\w-]+)$/, async (req, [postId]) => {
 });
 
 route("DELETE", /^\/api\/posts\/([\w-]+)$/, async (_req, [postId]) => deletePost(postId));
+
+route("GET", /^\/api\/evergreen\/slots$/, async () => listEvergreenSlots());
+route("POST", /^\/api\/evergreen\/slots$/, async (req) => createEvergreenSlot(await readJson(req)));
+route("DELETE", /^\/api\/evergreen\/slots\/([\w-]+)$/, async (_req, [slotId]) => deleteEvergreenSlot(slotId));
