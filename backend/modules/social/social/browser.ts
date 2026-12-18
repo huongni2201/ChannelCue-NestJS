@@ -5,7 +5,7 @@ import os from "node:os";
 import { chromium } from "playwright-core";
 import { DATA_DIR, getDb, saveDb } from "../../../infrastructure/store.js";
 import { getPacks } from "../platforms/ops.js";
-import { parseCount } from "./competitors.js";
+import { parseCount } from "./parse-count.js";
 import {
   browserExecutable,
   realUserAgent,
