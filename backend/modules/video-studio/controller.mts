@@ -10,6 +10,7 @@ import {
 } from './service.mjs';
 import { assertProductUrl, downloadProductImages, fetchProductInfo, type ProductInfo } from './product-url.mjs';
 import { ALL_ANGLES, ANGLES, angleSystemPrompt, angleUserPrompt, anglesSchema, type Angle } from './angles.mjs';
+import { clampVariantCount, hooksSchema, withHook, type SpecSceneInput } from './hook-variants.mjs';
 
 type GridSize = 3 | 4 | 5;
 const gridLabelOf = (n: GridSize) => `${n}×${n}`;
@@ -67,6 +68,49 @@ async function readJsonBody(req: any, limit = 65536) {
   }
   try { return JSON.parse(body || '{}'); }
   catch { throw Object.assign(new Error('JSON hỏng'), { status: 400 }); }
+}
+
+function buildRenderSpec(t: Record<string, any>, projectId: string) {
+  const createType = ['product', 'long', 'standard'].includes(String(t.createType)) ? String(t.createType) : 'standard';
+  const format = ['9:16', '1:1', '16:9'].includes(t.format) ? t.format : '9:16';
+  const transitionStyle = ['auto', 'fade', 'slide', 'wipe', 'none'].includes(String(t.transitionStyle)) ? String(t.transitionStyle) : 'auto';
+  if (!Array.isArray(t.scenes) || !t.scenes.length || t.scenes.length > 64) {
+    throw Object.assign(new Error('Storyboard cần từ 1 đến 64 cảnh'), { status: 400 });
+  }
+  const dir = path.join(PRODUCTS_DIR, projectId);
+  fs.mkdirSync(dir, { recursive: true });
+  const resolveAsset = (fileName?: string) => {
+    if (!fileName || typeof fileName !== 'string') return undefined;
+    const safe = path.basename(fileName);
+    const full = path.join(dir, safe);
+    return fs.existsSync(full) ? full : undefined;
+  };
+  const scenes = t.scenes.map((s: any, idx: number) => ({
+    id: String(s?.id || `scene-${idx}`),
+    duration: Math.max(0.4, Math.min(30, Number(s?.duration) || 3)),
+    narration: String(s?.narration || '').slice(0, 600),
+    mediaType: s?.mediaType === 'video' ? 'video' : s?.mediaType === 'image' ? 'image' : 'none',
+    mediaFile: resolveAsset(s?.mediaFileName),
+    fitClip: s?.fitClip === true,
+  }));
+  const hookText = typeof t.hookText === 'string' && t.hookText.trim() ? t.hookText.trim().slice(0, 40) : undefined;
+  return {
+    dir,
+    spec: {
+      projectId,
+      createType,
+      format,
+      transitionStyle,
+      pauseSeconds: createType === 'product' || createType === 'long' ? 0 : 0.25,
+      language: String(t.language || 'vi'),
+      musicVolume: Math.min(1, Math.max(0, Number(t.musicVolume) || 0.25)),
+      includeSubtitles: t.includeSubtitles !== false,
+      voiceover: t.voiceover === true,
+      logoFile: resolveAsset(t.logoFileName),
+      ...(hookText ? { hookText } : {}),
+      scenes,
+    },
+  };
 }
 
 /** Video Studio HTTP controller — thuần cục bộ + Browser AI (không dùng RevidAPI). */
@@ -774,6 +818,83 @@ export class VideoController {
     }
   }
 
+  @Post("create/hook-variants")
+  @Dung()
+  async createHookVariants(ctx: DungContext) {
+    const { req, res, cors, fromOwnPage } = ctx;
+    if (!fromOwnPage) return respond(res, 403, { loi: 'Mở Video Studio trên máy để tạo biến thể hook' }, cors);
+    try {
+      const t = await readJsonBody(req, 65536);
+      const topic = String(t.topic || '').trim();
+      const body = String(t.body || '').trim();
+      const cta = String(t.cta || '').trim();
+      if (!topic && !body) return respond(res, 400, { loi: 'Nhập chủ đề hoặc nội dung chính trước khi tạo biến thể hook' }, cors);
+      const count = clampVariantCount(t.count);
+      const systemPrompt =
+        'Bạn là chuyên gia viết câu mở (hook) 3 giây đầu cho video bán hàng ngắn tiếng Việt. '
+        + `Hãy tạo đúng ${count} biến thể hook khác nhau hoàn toàn về góc tiếp cận cho cùng một thân bài. `
+        + 'Trả về DUY NHẤT JSON dạng {"hooks":[{"text":"lời thoại đọc trong 3 giây đầu","title":"chữ in đậm hiển thị trên màn hình, tối đa 40 ký tự"}]}. '
+        + 'Không chèn markdown hay emoji dư thừa.';
+      const userPrompt = [
+        topic ? `Chủ đề / sản phẩm: ${topic.slice(0, 200)}` : '',
+        body ? `Nội dung chính:\n${body.slice(0, 3000)}` : '',
+        cta ? `CTA:\n${cta.slice(0, 500)}` : '',
+        `Số lượng biến thể hook cần tạo: ${count}`,
+      ].filter(Boolean).join('\n\n');
+      const parsed = await callAiJson(systemPrompt, userPrompt, [], hooksSchema);
+      const hooks = (parsed.hooks as { text: string; title: string }[]).slice(0, count).map((h) => ({
+        text: String(h.text || '').trim(),
+        title: String(h.title || '').trim().slice(0, 40),
+      }));
+      return respond(res, 200, { hooks }, cors);
+    } catch (e: any) {
+      return respond(res, e?.status || 502, { loi: e instanceof Error ? e.message : 'Không tạo được biến thể hook' }, cors);
+    }
+  }
+
+  @Post("create/render-variants")
+  @Dung()
+  async renderVariants(ctx: DungContext) {
+    const { req, res, cors, fromOwnPage } = ctx;
+    if (!fromOwnPage) return respond(res, 403, { loi: 'Mở Video Studio trên máy để xuất các bản hook' }, cors);
+    try {
+      const t = await readJsonBody(req, 262144);
+      const projectId = String(t.projectId || '');
+      if (!/^[0-9a-f]{32}$/.test(projectId)) return respond(res, 400, { loi: 'Mã bản nháp không hợp lệ' }, cors);
+      const parsedHooks = hooksSchema.safeParse({ hooks: t.hooks });
+      if (!parsedHooks.success) return respond(res, 400, { loi: 'Danh sách hook không hợp lệ (mỗi tiêu đề tối đa 40 ký tự)' }, cors);
+      const hooks = parsedHooks.data.hooks.slice(0, 10);
+      const baseScenes = (Array.isArray(t.scenes) ? t.scenes : []) as SpecSceneInput[];
+      if (!baseScenes.length || baseScenes.length > 64) {
+        return respond(res, 400, { loi: 'Storyboard cần từ 1 đến 64 cảnh' }, cors);
+      }
+      const createType = ['product', 'long', 'standard'].includes(String(t.createType)) ? String(t.createType) : 'standard';
+      const modeLabel = createType === 'product' ? 'video-san-pham' : createType === 'long' ? 'video-dai' : 'tao-video';
+      const ids: string[] = [];
+      for (let i = 0; i < hooks.length; i++) {
+        const hook = hooks[i];
+        const variantScenes = withHook(baseScenes, hook);
+        const { dir, spec } = buildRenderSpec({ ...t, scenes: variantScenes, hookText: hook.title }, projectId);
+        const id = randomBytes(16).toString('hex');
+        const specFile = path.join(dir, `.spec-${id}.json`);
+        fs.writeFileSync(specFile, JSON.stringify(spec, null, 2));
+        jobs.set(id, {
+          trangThai: 'cho',
+          nhatKy: [],
+          cheDo: modeLabel,
+          taoLuc: Date.now(),
+          moTa: `hook-${i + 1} · ${hook.title}`.slice(0, 80),
+        });
+        queue.push({ id, thamSo: { specFile } });
+        ids.push(id);
+      }
+      runNext();
+      return respond(res, 200, { ids }, cors);
+    } catch (e: any) {
+      return respond(res, e?.status || 500, { loi: e instanceof Error ? e.message : 'Không xếp được lệnh xuất các bản hook' }, cors);
+    }
+  }
+
   @Post("create/render")
   @Dung()
   async renderStoryboard(ctx: DungContext) {
@@ -783,44 +904,12 @@ export class VideoController {
       const t = await readJsonBody(req, 262144);
       const projectId = String(t.projectId || '');
       if (!/^[0-9a-f]{32}$/.test(projectId)) return respond(res, 400, { loi: 'Mã bản nháp không hợp lệ' }, cors);
-      const createType = ['product', 'long', 'standard'].includes(String(t.createType)) ? String(t.createType) : 'standard';
-      const format = ['9:16', '1:1', '16:9'].includes(t.format) ? t.format : '9:16';
-      const transitionStyle = ['auto', 'fade', 'slide', 'wipe', 'none'].includes(String(t.transitionStyle)) ? String(t.transitionStyle) : 'auto';
-      if (!Array.isArray(t.scenes) || !t.scenes.length || t.scenes.length > 64) {
-        return respond(res, 400, { loi: 'Storyboard cần từ 1 đến 64 cảnh' }, cors);
-      }
-      const dir = path.join(PRODUCTS_DIR, projectId);
-      fs.mkdirSync(dir, { recursive: true });
-      const resolveAsset = (fileName?: string) => {
-        if (!fileName || typeof fileName !== 'string') return undefined;
-        const safe = path.basename(fileName);
-        const full = path.join(dir, safe);
-        return fs.existsSync(full) ? full : undefined;
-      };
-      const scenes = t.scenes.map((s: any, idx: number) => ({
-        id: String(s?.id || `scene-${idx}`),
-        duration: Math.max(0.4, Math.min(30, Number(s?.duration) || 3)),
-        narration: String(s?.narration || '').slice(0, 600),
-        mediaType: s?.mediaType === 'video' ? 'video' : s?.mediaType === 'image' ? 'image' : 'none',
-        mediaFile: resolveAsset(s?.mediaFileName),
-        fitClip: s?.fitClip === true,
-      }));
+      const { dir, spec } = buildRenderSpec(t, projectId);
       const id = randomBytes(16).toString('hex');
       const specFile = path.join(dir, `.spec-${id}.json`);
-      fs.writeFileSync(specFile, JSON.stringify({
-        projectId,
-        createType,
-        format,
-        transitionStyle,
-        pauseSeconds: createType === 'product' || createType === 'long' ? 0 : 0.25,
-        language: String(t.language || 'vi'),
-        musicVolume: Math.min(1, Math.max(0, Number(t.musicVolume) || 0.25)),
-        includeSubtitles: t.includeSubtitles !== false,
-        logoFile: resolveAsset(t.logoFileName),
-        scenes,
-      }, null, 2));
-      const modeLabel = createType === 'product' ? 'video-san-pham' : createType === 'long' ? 'video-dai' : 'tao-video';
-      jobs.set(id, { trangThai: 'cho', nhatKy: [], cheDo: modeLabel, taoLuc: Date.now(), moTa: String(t.topic || `Storyboard (${scenes.length} cảnh)`).slice(0, 80) });
+      fs.writeFileSync(specFile, JSON.stringify(spec, null, 2));
+      const modeLabel = spec.createType === 'product' ? 'video-san-pham' : spec.createType === 'long' ? 'video-dai' : 'tao-video';
+      jobs.set(id, { trangThai: 'cho', nhatKy: [], cheDo: modeLabel, taoLuc: Date.now(), moTa: String(t.topic || `Storyboard (${spec.scenes.length} cảnh)`).slice(0, 80) });
       queue.push({ id, thamSo: { specFile } });
       runNext();
       return respond(res, 200, { id, truoc: queue.length - 1 }, cors);

@@ -28,6 +28,7 @@ interface RenderSpec {
   /** Đọc lời thoại bằng giọng TTS và lấy thời lượng thật của giọng làm nhịp cho cảnh. */
   voiceover?: boolean;
   logoFile?: string;
+  hookText?: string;
   scenes: SpecScene[];
 }
 
@@ -127,6 +128,7 @@ fs.writeFileSync(propsFile, JSON.stringify({
   logo: logoRel || undefined,
   nghiGiay: typeof spec.pauseSeconds === 'number' ? spec.pauseSeconds : 0.25,
   kieuChuyen: spec.transitionStyle || 'auto',
+  ...(spec.hookText ? { hookText: spec.hookText } : {}),
 }, null, 2));
 
 const outPath = arg.ra;
