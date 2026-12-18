@@ -1,6 +1,66 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { dueFollowUps, normalizeDripRules, type ConvState, type DripRule } from '../dist/backend/modules/chat-hub/domain/drip.mjs';
+import { withTestDb, voiSchema } from './helpers/db.mts';
+import {
+  dueFollowUps,
+  loadConvStates,
+  normalizeDripRules,
+  runDrip,
+  type ConvState,
+  type DripRule,
+} from '../dist/backend/modules/chat-hub/domain/drip.mjs';
+
+const { openDatabase } = await import('../dist/backend/modules/chat-hub/database.mjs');
+const { Inbox } = await import('../dist/backend/modules/chat-hub/domain/inbox.mjs');
+const { DEFAULT_CONFIG } = await import('../dist/backend/modules/chat-hub/config.mjs');
+
+type Db = Awaited<ReturnType<typeof openDatabase>>;
+
+const withDb = (fn: (db: Db, inbox: InstanceType<typeof Inbox>) => Promise<void>) =>
+  withTestDb(async (schema) => {
+    await voiSchema(schema, async () => {
+      const db = await openDatabase();
+      const inbox = new Inbox(db);
+      try { await fn(db, inbox); } finally { await db.close(); }
+    });
+  });
+
+async function seedConversation(
+  db: Db,
+  o: {
+    key: string;
+    tags?: string[];
+    customerAgoMin?: number;
+    outboundAgoMin?: number;
+    updatedAgoMin?: number;
+    resolved?: boolean;
+    takeoverUntil?: number;
+    now?: number;
+  },
+) {
+  const base = o.now ?? Date.now();
+  const sep = o.key.indexOf(':');
+  const channel = o.key.slice(0, sep);
+  const contactId = o.key.slice(sep + 1);
+  const updatedAt = base - (o.updatedAgoMin ?? o.outboundAgoMin ?? o.customerAgoMin ?? 0) * 60_000;
+  await db.exec(
+    `INSERT INTO conversations (key, channel, contact_id, tags, resolved, human_takeover_until, updated_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+    [o.key, channel, contactId, JSON.stringify(o.tags ?? []), o.resolved ? 1 : 0, o.takeoverUntil ?? 0, updatedAt],
+  );
+  if (o.customerAgoMin != null) {
+    await db.exec(
+      `INSERT INTO messages (conversation_key, role, text, sent_at) VALUES ($1, 'khach', 'Xin giá ạ', $2)`,
+      [o.key, base - o.customerAgoMin * 60_000],
+    );
+  }
+  if (o.outboundAgoMin != null) {
+    await db.exec(
+      `INSERT INTO messages (conversation_key, role, text, sent_at) VALUES ($1, 'bot', 'Giá 100k ạ', $2)`,
+      [o.key, base - o.outboundAgoMin * 60_000],
+    );
+  }
+}
 
 const now = Date.parse('2026-12-19T12:00:00Z');
 const min = 60_000;
@@ -55,3 +115,89 @@ test('normalizeDripRules kẹp và lọc', () => {
     [['a', 30, true], ['c', 4320, false]],
   );
 });
+
+test('runDrip: gửi, ghi drip_sent và tin bot source=drip; vòng sau không gửi lại', withDb(async (db, inbox) => {
+  const sent: [string, string][] = [];
+  const channels = { require: () => ({ send: async (c: string, t: string) => { sent.push([c, t]); } }) };
+  await seedConversation(db, { key: 'zalo:1', tags: ['hoi-gia'], customerAgoMin: 200, outboundAgoMin: 150, now });
+  const cfg = () => ({ drip: [{ id: 'r1', tagId: 'hoi-gia', afterMinutes: 120, text: 'Nhắc', active: true }] });
+  assert.deepEqual(await runDrip({ db, inbox, channels, getConfig: cfg, now, pause: async () => {} }), { sent: 1, failed: 0 });
+  assert.deepEqual(await runDrip({ db, inbox, channels, getConfig: cfg, now, pause: async () => {} }), { sent: 0, failed: 0 });
+  assert.deepEqual(sent, [['1', 'Nhắc']]);
+
+  const row = await db.get('SELECT sent_at, attempts, error FROM drip_sent WHERE conversation_key = $1 AND rule_id = $2', ['zalo:1', 'r1']);
+  assert.equal(row.sent_at, now);
+  assert.equal(row.error, null);
+  const msgs = await inbox.listMessages('zalo:1');
+  const dripMsg = msgs.find((m: { source?: string }) => m.source === 'drip');
+  assert.ok(dripMsg);
+  assert.equal(dripMsg.role, 'bot');
+  assert.equal(dripMsg.text, 'Nhắc');
+}));
+
+test('kênh lỗi: attempts tăng, sau 3 lần thì thôi', withDb(async (db, inbox) => {
+  let calls = 0;
+  const channels = {
+    require: () => ({
+      send: async () => {
+        calls++;
+        throw new Error('Zalo mất phiên');
+      },
+    }),
+  };
+  await seedConversation(db, { key: 'zalo:2', tags: ['hoi-gia'], customerAgoMin: 200, outboundAgoMin: 150, now });
+  const cfg = () => ({ drip: [{ id: 'r1', tagId: 'hoi-gia', afterMinutes: 120, text: 'Nhắc', active: true }] });
+
+  assert.deepEqual(await runDrip({ db, inbox, channels, getConfig: cfg, now, pause: async () => {} }), { sent: 0, failed: 1 });
+  assert.deepEqual(await runDrip({ db, inbox, channels, getConfig: cfg, now, pause: async () => {} }), { sent: 0, failed: 1 });
+  assert.deepEqual(await runDrip({ db, inbox, channels, getConfig: cfg, now, pause: async () => {} }), { sent: 0, failed: 1 });
+  assert.deepEqual(await runDrip({ db, inbox, channels, getConfig: cfg, now, pause: async () => {} }), { sent: 0, failed: 0 });
+  assert.equal(calls, 3);
+
+  const row = await db.get('SELECT sent_at, attempts, error FROM drip_sent WHERE conversation_key = $1 AND rule_id = $2', ['zalo:2', 'r1']);
+  assert.equal(row.sent_at, null);
+  assert.equal(row.attempts, 3);
+  assert.match(row.error, /Zalo mất phiên/);
+}));
+
+test('runDrip: tối đa 20 tin mỗi vòng và loadConvStates bỏ kênh thu / cuộc quá 4 ngày', withDb(async (db, inbox) => {
+  const sent: string[] = [];
+  let pauses = 0;
+  const channels = { require: () => ({ send: async (c: string) => { sent.push(c); } }) };
+  for (let i = 1; i <= 22; i++) {
+    await seedConversation(db, { key: `zalo:c${i}`, tags: ['hoi-gia'], customerAgoMin: 200, outboundAgoMin: 150, now });
+  }
+  await seedConversation(db, { key: 'thu:demo', tags: ['hoi-gia'], customerAgoMin: 200, outboundAgoMin: 150, now });
+  await seedConversation(db, { key: 'zalo:old', tags: ['hoi-gia'], customerAgoMin: 6 * 24 * 60, outboundAgoMin: 5 * 24 * 60, updatedAgoMin: 5 * 24 * 60, now });
+
+  const states = await loadConvStates(db, now - 4 * 86400e3);
+  assert.equal(states.length, 22);
+
+  const cfg = () => ({ drip: [{ id: 'r1', tagId: 'hoi-gia', afterMinutes: 120, text: 'Nhắc', active: true }] });
+  assert.deepEqual(await runDrip({ db, inbox, channels, getConfig: cfg, now, pause: async () => { pauses++; } }), { sent: 20, failed: 0 });
+  assert.equal(pauses, 19);
+  assert.deepEqual(await runDrip({ db, inbox, channels, getConfig: cfg, now, pause: async () => { pauses++; } }), { sent: 2, failed: 0 });
+  assert.equal(sent.length, 22);
+}));
+
+test('runDrip: lỗi lần đầu rồi lần sau gửi được thì ghi sent_at và xóa error; DEFAULT_CONFIG.drip mặc định []', withDb(async (db, inbox) => {
+  assert.deepEqual(DEFAULT_CONFIG.drip, []);
+  let failOnce = true;
+  const channels = {
+    require: () => ({
+      send: async () => {
+        if (failOnce) { failOnce = false; throw new Error('mất mạng tạm'); }
+      },
+    }),
+  };
+  await seedConversation(db, { key: 'zalo:3', tags: ['hoi-gia'], customerAgoMin: 200, outboundAgoMin: 150, now });
+  const cfg = () => ({ drip: [{ id: 'r1', tagId: 'hoi-gia', afterMinutes: 120, text: 'Nhắc', active: true }] });
+  assert.deepEqual(await runDrip({ db, inbox, channels, getConfig: cfg, now, pause: async () => {} }), { sent: 0, failed: 1 });
+  assert.deepEqual(await runDrip({ db, inbox, channels, getConfig: cfg, now, pause: async () => {} }), { sent: 1, failed: 0 });
+  assert.deepEqual(await runDrip({ db, inbox, channels, getConfig: cfg, now, pause: async () => {} }), { sent: 0, failed: 0 });
+
+  const row = await db.get('SELECT sent_at, attempts, error FROM drip_sent WHERE conversation_key = $1 AND rule_id = $2', ['zalo:3', 'r1']);
+  assert.equal(row.sent_at, now);
+  assert.equal(row.attempts, 2);
+  assert.equal(row.error, null);
+}));

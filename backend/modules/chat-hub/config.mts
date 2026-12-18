@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
+import type { DripRule } from "./domain/drip.mjs";
 
 export const DEFAULT_CONFIG = {
   enabled: true,
@@ -25,6 +26,8 @@ export const DEFAULT_CONFIG = {
     { shortcut: "sdt", text: "Anh/chị cho em xin số điện thoại và địa chỉ nhận hàng để em lên đơn ạ." },
     { shortcut: "camon", text: "Dạ em cảm ơn anh/chị đã ủng hộ shop ạ!" },
   ],
+  // Luật nhắc lại khách im lặng theo thẻ [{id, tagId, afterMinutes, text, active}].
+  drip: [] as DripRule[],
   // Câu bot không trả lời được → hỏi chủ qua Zalo/Telegram cá nhân (ownerChannel), chủ gõ "#số nội dung" để trả khách.
   askOwnerWhenUnsure: false,
   waitingReply: "",

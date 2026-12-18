@@ -5,6 +5,7 @@ import path from "node:path";
 import { KnowledgeBase, openKnowledgeBase } from "./domain/knowledge-base.mjs";
 import { foldText } from "./lib/text.mjs";
 import { Inbox } from "./domain/inbox.mjs";
+import { runDrip } from "./domain/drip.mjs";
 import { openJournal } from "./domain/journal.mjs";
 import { openTickets } from "./domain/tickets.mjs";
 import { openReminded } from "./domain/reminded.mjs";
@@ -125,6 +126,12 @@ export async function bootstrap() {
     return list.length ? list.reduce((a, b) => ((tai[b.id] || 0) < (tai[a.id] || 0) ? b : a)).id : null;
   };
   channels.startAll();
+  let dripBusy = false;
+  setInterval(() => {
+    if (dripBusy) return;
+    dripBusy = true;
+    runDrip({ db, inbox, channels, getConfig }).catch((e) => reportError("drip", e.message)).finally(() => { dripBusy = false; });
+  }, 5 * 60e3).unref();
 
 
   const DIST_DIR = import.meta.dirname;
