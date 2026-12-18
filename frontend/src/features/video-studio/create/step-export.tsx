@@ -1,12 +1,52 @@
+import { useMemo } from "react";
 import { Icon } from "../components/icons";
 import { Alert, Button, Card, cn, LinkButton, SectionHeader, Switch } from "../components/ui";
-import { rel, type TransitionStyle } from "../api";
+import { rel, type Job, type TransitionStyle } from "../api";
 import { TRANSITIONS } from "../storyboard";
+import { useJob } from "../use-job";
 import { statusBadge } from "./status-badge";
 import type { CreateController } from "./use-create-video";
+import type { VariantJobState } from "./use-export";
+
+function HookVariantJobRow({ item, onFinish }: { item: VariantJobState; onFinish: (id: string, job: Job) => void }) {
+  const watched = useMemo(() => ({ id: item.id, prefixLog: [] }), [item.id]);
+  const log = useJob(item.job ? null : watched, (job) => onFinish(item.id, job));
+  const label = `hook-${item.index + 1}`;
+  const lastLine = log.split("\n").filter(Boolean).at(-1) || "";
+  return (
+    <div className="sourceBanner" style={{ padding: "10px 12px" }}>
+      <div>
+        <span className="sourceBannerTitle">{label} · {item.title}</span>
+        <p className="ccMuted">
+          {item.job?.trangThai === "xong"
+            ? "Đã xuất xong"
+            : item.job?.trangThai === "loi"
+              ? `Lỗi: ${item.job.loi || "xuất thất bại"}`
+              : item.job?.trangThai === "da-dung"
+                ? "Đã dừng"
+                : lastLine || "Đang chờ / dựng video…"}
+        </p>
+      </div>
+      {item.job?.tep && (
+        <div className="ccActions">
+          <LinkButton variant="outline" size="sm" href={rel(item.job.tep)} download={`${label}.mp4`}>
+            <Icon name="download" size={14} />
+            Tải {label}.mp4
+          </LinkButton>
+        </div>
+      )}
+    </div>
+  );
+}
 
 export function StepExport({ c }: { c: CreateController }) {
-  const { busyAction, cancelBatchRef, canAiVideo, isExporting, isProduct, isLong, gridLabel, scenesPerSheet, expectedSheets, totalDuration, longVideosReady, allProductVideosReady, patchDraft, generateSheetVideo, runSheets, pipeBusy, startExport, stopExport, aspectClass, draft, videoBrowserAi, jobLog, jobMessage, onOpenInEdit } = c;
+  const {
+    busyAction, cancelBatchRef, canAiScript, canAiVideo, isExporting, isProduct, isLong, gridLabel, scenesPerSheet, expectedSheets,
+    totalDuration, longVideosReady, allProductVideosReady, patchDraft, generateSheetVideo, runSheets, pipeBusy, startExport, stopExport,
+    aspectClass, draft, videoBrowserAi, jobLog, jobMessage, onOpenInEdit,
+    hookCount, setHookCount, hookVariants, variantJobs, variantError, generateHookVariants, updateHookVariant, startExportVariants, finishVariantJob,
+    musicFileName, musicLabel, musicError, uploadMusicFile, clearMusicFile,
+  } = c;
   return (
     <Card>
       <SectionHeader
@@ -122,8 +162,30 @@ export function StepExport({ c }: { c: CreateController }) {
             </label>
           )}
           <label className="ccField">
-            Nhạc nền (%)
-            <input type="number" min={0} max={100} value={draft.musicVolume} onChange={(e) => patchDraft({ musicVolume: Number(e.target.value) })} />
+            Nhạc nền (MP3 / M4A)
+            <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+              <input
+                type="file"
+                accept=".mp3,.m4a,audio/mpeg,audio/mp4"
+                disabled={busyAction === "upload-music"}
+                onChange={(e) => {
+                  const file = e.target.files?.[0] || null;
+                  e.target.value = "";
+                  void uploadMusicFile(file);
+                }}
+              />
+              {musicFileName && (
+                <>
+                  <span className="ccMuted">{musicLabel || musicFileName}</span>
+                  <Button variant="ghost" size="sm" onClick={clearMusicFile}>Bỏ nhạc</Button>
+                </>
+              )}
+            </div>
+            {musicError && <small style={{ color: "var(--cc-danger, #dc2626)" }}>{musicError}</small>}
+          </label>
+          <label className="ccField">
+            Âm lượng nhạc nền ({draft.musicVolume}%)
+            <input type="range" min={0} max={100} value={draft.musicVolume} onChange={(e) => patchDraft({ musicVolume: Number(e.target.value) })} />
           </label>
         </div>
       </div>
@@ -169,6 +231,75 @@ export function StepExport({ c }: { c: CreateController }) {
         </Alert>
       )}
       {jobLog && <pre className="logBox" ref={(el) => { if (el) el.scrollTop = el.scrollHeight; }}>{jobLog}</pre>}
+
+      {draft.scenes.length > 0 && (
+        <div className="finishBlock">
+          <strong className="ccH3">Nhân bản theo nhiều hook mở đầu (Batch Hook)</strong>
+          <p className="ccMuted">Giữ nguyên thân bài và tạo nhiều biến thể khác nhau ở 3 giây đầu để thử nghiệm.</p>
+          <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+            <select
+              aria-label="Số bản hook"
+              value={hookCount}
+              onChange={(e) => setHookCount(Number(e.target.value) as 3 | 5 | 10)}
+            >
+              <option value={3}>3 bản</option>
+              <option value={5}>5 bản</option>
+              <option value={10}>10 bản</option>
+            </select>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={!canAiScript || busyAction === "hook-variants" || pipeBusy}
+              onClick={() => void generateHookVariants(hookCount)}
+            >
+              <Icon name="sparkles" size={14} />
+              {busyAction === "hook-variants" ? "Đang tạo hook…" : `Tạo ${hookCount} bản hook`}
+            </Button>
+          </div>
+          {variantError && <Alert variant="error">{variantError}</Alert>}
+          {hookVariants.length > 0 && (
+            <div style={{ display: "grid", gap: 8, marginTop: 10 }}>
+              {hookVariants.map((h, idx) => (
+                <div key={idx} className="fieldGrid2" style={{ alignItems: "start" }}>
+                  <label className="ccField">
+                    hook-{idx + 1} · Chữ trên màn hình (≤ 40 ký tự)
+                    <input
+                      value={h.title}
+                      maxLength={40}
+                      onChange={(e) => updateHookVariant(idx, { title: e.target.value })}
+                    />
+                  </label>
+                  <label className="ccField">
+                    Lời thoại 3 giây đầu
+                    <input
+                      value={h.text}
+                      onChange={(e) => updateHookVariant(idx, { text: e.target.value })}
+                    />
+                  </label>
+                </div>
+              ))}
+              <div>
+                <Button
+                  variant="default"
+                  size="sm"
+                  disabled={busyAction === "render-variants" || isExporting || pipeBusy || (isProduct && !allProductVideosReady)}
+                  onClick={() => void startExportVariants()}
+                >
+                  <Icon name="play" size={14} />
+                  {busyAction === "render-variants" ? "Đang xếp hàng…" : `Xuất ${hookVariants.length} video`}
+                </Button>
+              </div>
+            </div>
+          )}
+          {variantJobs.length > 0 && (
+            <div style={{ display: "grid", gap: 8, marginTop: 10 }}>
+              {variantJobs.map((item) => (
+                <HookVariantJobRow key={item.id} item={item} onFinish={finishVariantJob} />
+              ))}
+            </div>
+          )}
+        </div>
+      )}
 
       {draft.exportedFile && (
         <div className="sourceBanner">

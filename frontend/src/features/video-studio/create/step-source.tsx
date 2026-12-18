@@ -1,13 +1,17 @@
-import { Card, SectionHeader, cn } from "../components/ui";
+import { Button, Card, SectionHeader, cn } from "../components/ui";
 import type { CreateDraft } from "../api";
 import { FORMATS } from "../storyboard";
 import type { CreateController } from "./use-create-video";
+import { ANGLE_LABELS } from "./use-product-generation";
 import { SourceAssets } from "./source-assets";
 import { SourceDuration } from "./source-duration";
 import { SourceScript } from "./source-script";
 
 export function StepSource({ c }: { c: CreateController }) {
-  const { isProduct, patchDraft, toggleReportChip, draft } = c;
+  const {
+    isProduct, patchDraft, toggleReportChip, draft,
+    busyAction, productUrl, setProductUrl, productUrlError, angleScripts, fetchFromProductUrl, applyAngleScript,
+  } = c;
   return (
     <div className="createStep1Grid">
       <Card>
@@ -19,6 +23,46 @@ export function StepSource({ c }: { c: CreateController }) {
               : "Tải các ảnh tham chiếu (nhân vật, sản phẩm, bối cảnh) để AI tạo ảnh từng scene đồng nhất trước khi tạo video 5–10s."
           }
         />
+
+        {isProduct && (
+          <div className="fieldGroup" style={{ marginBottom: 12 }}>
+            <label className="ccField">
+              Dán link sản phẩm
+              <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                <input
+                  type="url"
+                  value={productUrl}
+                  onChange={(e) => setProductUrl(e.target.value)}
+                  placeholder="https://shopee.vn/... (Shopee, TikTok Shop, Lazada, Tiki)"
+                  style={{ flex: 1 }}
+                />
+                <Button variant="outline" size="sm" disabled={busyAction === "from-url"} onClick={fetchFromProductUrl}>
+                  {busyAction === "from-url" ? "Đang đọc…" : "Lấy thông tin"}
+                </Button>
+              </div>
+            </label>
+            {productUrlError && (
+              <p className="ccMuted" role="alert" style={{ color: "var(--cc-danger, #dc2626)", marginTop: 4 }}>
+                {productUrlError}
+              </p>
+            )}
+            {angleScripts.length > 0 && (
+              <div className="modeGrid" style={{ marginTop: 10 }}>
+                {angleScripts.map((sc) => (
+                  <button
+                    key={sc.angle}
+                    type="button"
+                    className="modeCard"
+                    onClick={() => applyAngleScript(sc)}
+                  >
+                    <span className="modeCardTitle">{ANGLE_LABELS[sc.angle] || sc.angle}</span>
+                    <span className="modeCardHint">{sc.hook}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
 
         <SourceAssets c={c} />
 

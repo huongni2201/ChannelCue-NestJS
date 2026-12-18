@@ -26,6 +26,7 @@ export type Props = {
   logo?: string;
   nghiGiay?: number;
   kieuChuyen?: 'auto' | 'fade' | 'slide' | 'wipe' | 'none';
+  hookText?: string;
 };
 
 const FPS = 30;
@@ -139,7 +140,37 @@ function Subtitle({ loi, giay }: { loi: string; giay: number }) {
   );
 }
 
-export const Reup = ({ canh, chenPhuDe = true, logo, nghiGiay, kieuChuyen = 'auto' }: Props) => {
+function HookBanner({ text }: { text: string }) {
+  const f = useCurrentFrame();
+  const { fps, height } = useVideoConfig();
+  const pop = spring({ frame: f, fps, config: { damping: 12, stiffness: 200 } });
+  const fontSize = Math.round((height <= 720 ? 44 : 60) * 1.4);
+  return (
+    <AbsoluteFill style={{ pointerEvents: 'none', justifyContent: 'flex-start', alignItems: 'center', paddingTop: Math.round(height * 0.2), paddingInline: 48 }}>
+      <div
+        style={{
+          fontFamily: FONT,
+          fontWeight: 900,
+          fontSize,
+          lineHeight: 1.08,
+          textAlign: 'center',
+          textTransform: 'uppercase',
+          letterSpacing: -1,
+          color: '#FFE135',
+          WebkitTextStroke: '10px #000',
+          paintOrder: 'stroke fill',
+          textShadow: '0 8px 0 rgba(0,0,0,.6)',
+          transform: `scale(${0.65 + pop * 0.35})`,
+          opacity: pop,
+        }}
+      >
+        {text}
+      </div>
+    </AbsoluteFill>
+  );
+}
+
+export const Reup = ({ canh, chenPhuDe = true, logo, nghiGiay, kieuChuyen = 'auto', hookText }: Props) => {
   const pause = nghiGiay ?? DEFAULT_PAUSE_SECONDS;
   let frameOffset = 0;
   return (
@@ -175,6 +206,11 @@ export const Reup = ({ canh, chenPhuDe = true, logo, nghiGiay, kieuChuyen = 'aut
           </Sequence>
         );
       })}
+      {hookText?.trim() ? (
+        <Sequence from={0} durationInFrames={90}>
+          <HookBanner text={hookText.trim()} />
+        </Sequence>
+      ) : null}
       {logo ? (
         <AbsoluteFill style={{ pointerEvents: 'none', padding: 28, alignItems: 'flex-end', justifyContent: 'flex-start' }}>
           <Img src={staticFile(logo)} style={{ maxWidth: 110, maxHeight: 72, objectFit: 'contain', filter: 'drop-shadow(0 2px 8px rgba(0,0,0,0.45))' }} />
