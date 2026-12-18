@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useApp } from "@/dashboard/app-context";
 import { useArmed } from "@/shared/ui/action-button";
 import { Button } from "@/shared/ui/button";
-import { Segmented } from "@/shared/ui/choice";
+import { Chip, Segmented } from "@/shared/ui/choice";
 import { Input, Switch } from "@/shared/ui/input";
 import { toast } from "@/shared/ui/toast";
 import { api } from "@/dashboard/api";
@@ -21,6 +21,13 @@ import { Preview } from "./preview";
 import { ScheduleBar } from "./schedule-bar";
 
 const identity = (t: Target): Target => (t.type === "page" ? t : { accountId: t.accountId, type: "profile", targetId: "", targetName: "", picture: "" });
+type AdaptPlatform = "facebook" | "tiktok" | "reels" | "youtube";
+const ADAPT_PLATFORMS: readonly (readonly [AdaptPlatform, string])[] = [
+  ["facebook", "Facebook"],
+  ["tiktok", "TikTok"],
+  ["reels", "Reels"],
+  ["youtube", "YouTube"],
+];
 
 export const InstagramPage = () => <OtherPlatformForm platform="instagram" />;
 export const TikTokPage = () => <OtherPlatformForm platform="tiktok" />;
@@ -65,6 +72,10 @@ function Composer({ request, existing, onReset }: { request: ComposerPreset; exi
   const [armedDelete, setArmedDelete] = useArmed();
   const [busy, setBusy] = useState(false);
   const [aiRewrite, setAiRewrite] = useState(!!existing?.aiRewrite);
+  const [adaptOpen, setAdaptOpen] = useState(false);
+  const [adaptPlatforms, setAdaptPlatforms] = useState<AdaptPlatform[]>(["facebook", "tiktok"]);
+  const [adapting, setAdapting] = useState(false);
+  const [adapted, setAdapted] = useState<Partial<Record<AdaptPlatform, string>> | null>(null);
 
   const comment = scope === "comment";
   const effectiveFormat: PostFormat = comment ? "status" : format;
@@ -113,6 +124,20 @@ function Composer({ request, existing, onReset }: { request: ComposerPreset; exi
     setBusy(false);
   };
   const run = async (fn: () => Promise<unknown>, message: string) => { try { await fn(); await finish(message); } catch (e) { toast((e as Error).message); } };
+  const toggleAdaptPlatform = (p: AdaptPlatform) =>
+    setAdaptPlatforms((prev) => (prev.includes(p) ? prev.filter((x) => x !== p) : [...prev, p]));
+  const runAdapt = async () => {
+    if (!content.trim()) return toast("Nhập ý tưởng vào ô nội dung trước");
+    if (!adaptPlatforms.length) return toast("Chọn ít nhất một nền tảng");
+    setAdapting(true);
+    try {
+      const res = await api<Partial<Record<AdaptPlatform, string>>>("POST", "/api/posts/adapt", { idea: content, platforms: adaptPlatforms });
+      setAdapted(res);
+    } catch (e) {
+      toast((e as Error).message);
+    }
+    setAdapting(false);
+  };
 
   return (
     <div className="grid gap-3">
@@ -154,7 +179,43 @@ function Composer({ request, existing, onReset }: { request: ComposerPreset; exi
               </Block>
             )}
 
-            <Block label={comment ? "Nội dung bình luận" : "Nội dung"}><ContentBox value={content} onChange={setContent} placeholder={comment ? "Viết bình luận…" : "Bạn muốn chia sẻ điều gì?"} /></Block>
+            <Block
+              label={comment ? "Nội dung bình luận" : "Nội dung"}
+              aside={!comment ? (
+                <Button size="sm" variant="ghost" onClick={() => setAdaptOpen((v) => !v)}>
+                  Viết cho từng nền tảng
+                </Button>
+              ) : undefined}
+            >
+              <ContentBox value={content} onChange={setContent} placeholder={comment ? "Viết bình luận…" : "Bạn muốn chia sẻ điều gì?"} />
+              {!comment && adaptOpen && (
+                <div className="mt-2 grid gap-2 rounded-lg border bg-card p-3">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {ADAPT_PLATFORMS.map(([p, label]) => (
+                      <Chip key={p} active={adaptPlatforms.includes(p)} onClick={() => toggleAdaptPlatform(p)}>{label}</Chip>
+                    ))}
+                    <Button size="sm" variant="default" className="ml-auto" disabled={adapting} onClick={runAdapt}>
+                      {adapting ? "Đang viết…" : "Tạo bản viết"}
+                    </Button>
+                  </div>
+                  {adapted && (
+                    <div className="grid gap-2">
+                      {ADAPT_PLATFORMS.filter(([p]) => typeof adapted[p] === "string").map(([p, label]) => (
+                        <div key={p} className="grid gap-1.5 rounded-lg border p-2.5 text-[13px]">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-semibold">{label}</span>
+                            <Button size="sm" variant="ghost" onClick={() => { setContent(adapted[p] || ""); toast(`Đã dùng bản ${label}`); }}>
+                              Dùng bản này
+                            </Button>
+                          </div>
+                          <p className="m-0 whitespace-pre-wrap text-muted-foreground">{adapted[p]}</p>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+            </Block>
             {scope === "group" && (
               <div className="rounded-lg border p-3">
                 <Switch checked={aiRewrite} onChange={setAiRewrite}>Viết lại nội dung mỗi nhóm một bản bằng AI (tránh bị coi là spam)</Switch>

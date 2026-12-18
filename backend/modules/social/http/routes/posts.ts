@@ -3,6 +3,7 @@ import path from "node:path";
 import { getDb } from "../../../../infrastructure/store.js";
 import { getAccount } from "../../accounts/accounts.js";
 import { listPosts, createPost, updatePost, deletePost } from "../../social/posts.js";
+import { adaptPost, PLATFORM_RULES, type AdaptPlatform } from "../../social/post-adapt.js";
 import { queuePost, queueState, tick as publishTick } from "../../social/publisher.js";
 import { createPost as browserPost } from "../../social/browser.js";
 
@@ -40,6 +41,14 @@ route("POST", /^\/api\/posts\/([\w-]+)\/approve$/, async (_req, [postId]) => {
   if (post.status !== "review") throw new Error("bài này không ở trạng thái chờ duyệt");
   const late = !post.scheduledAt || Date.parse(post.scheduledAt) < Date.now();
   return updatePost(postId, { status: "scheduled", scheduledAt: late ? new Date(Date.now() + 60_000).toISOString() : post.scheduledAt });
+});
+
+route("POST", /^\/api\/posts\/adapt$/, async (req) => {
+  const body = await readJson(req);
+  const idea = typeof body.idea === "string" ? body.idea : "";
+  const rawPlatforms = Array.isArray(body.platforms) ? body.platforms : [];
+  const platforms = rawPlatforms.filter((p: unknown): p is AdaptPlatform => typeof p === "string" && p in PLATFORM_RULES);
+  return adaptPost(idea, platforms);
 });
 
 route("PATCH", /^\/api\/posts\/([\w-]+)$/, async (req, [postId]) => {
