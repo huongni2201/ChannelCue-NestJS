@@ -8,6 +8,7 @@ import {
   OUTPUT_DIR, PRODUCTS_DIR, jobs, queue, processes, runNext,
   checkSearchQuery, respond, state, capabilities, callAiJson, sliceGrid, scriptSchema, scenesSchema,
 } from './service.mjs';
+import { assertProductUrl, downloadProductImages, fetchProductInfo } from './product-url.mjs';
 
 type GridSize = 3 | 4 | 5;
 const gridLabelOf = (n: GridSize) => `${n}×${n}`;
@@ -240,6 +241,26 @@ export class VideoController {
     }
     res.writeHead(200, { ...cors, 'Content-Type': contentType, 'Content-Length': size, 'Accept-Ranges': 'bytes', 'Cache-Control': 'no-store' });
     return fs.createReadStream(full).pipe(res);
+  }
+
+  @Post("create/from-url")
+  @Dung()
+  async createFromUrl(ctx: DungContext) {
+    const { req, res, cors, fromOwnPage } = ctx;
+    if (!fromOwnPage) return respond(res, 403, { loi: 'Mở Video Studio trên máy để đọc link sản phẩm' }, cors);
+    try {
+      const t = await readJsonBody(req, 16384);
+      const rawUrl = String(t.url || '').trim();
+      assertProductUrl(rawUrl);
+      const product = await fetchProductInfo(rawUrl);
+      const projectId = randomBytes(16).toString('hex');
+      const dir = path.join(PRODUCTS_DIR, projectId);
+      fs.mkdirSync(dir, { recursive: true });
+      const referenceFileNames = await downloadProductImages(product.images, dir);
+      return respond(res, 200, { projectId, product, referenceFileNames }, cors);
+    } catch (e: any) {
+      return respond(res, e?.status || 502, { loi: e instanceof Error ? e.message : 'Không đọc được trang sản phẩm, hãy tải ảnh lên tay' }, cors);
+    }
   }
 
   @Post("create/script")
