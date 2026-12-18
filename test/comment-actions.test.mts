@@ -106,7 +106,7 @@ test('runCommentAction: thứ tự hide → reply → dm, truyền dryRun và ac
     assert.deepEqual((store.getDb().actionLog || []).length, 0);
     assert.equal(it.auto.ruleId, 'r1');
     assert.equal(it.auto.steps.length, 3);
-    assert.equal(store.getDb().commentAutoLog.length, 1);
+    assert.equal(store.getDb().commentAutoLog.length, 0);
   } finally {
     await store.flushDb();
   }

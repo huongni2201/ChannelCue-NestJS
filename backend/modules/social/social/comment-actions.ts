@@ -154,12 +154,15 @@ export async function runCommentAction(
   item.auto = { ruleId: payload.ruleId, steps, at };
   d.commentAutoLog ||= [];
   const cutoff = Date.now() - LOG_KEEP_MS;
-  d.commentAutoLog.push({
-    ruleId: payload.ruleId,
-    author: item.author || "",
-    postUrl: item.postUrl || item.url || "",
-    at,
-  });
+  // Chạy thử không ghi nhật ký chống trùng, để khi bật chạy thật vẫn xử lý các bình luận đó.
+  if (!payload.dryRun) {
+    d.commentAutoLog.push({
+      ruleId: payload.ruleId,
+      author: item.author || "",
+      postUrl: item.postUrl || item.url || "",
+      at,
+    });
+  }
   d.commentAutoLog = d.commentAutoLog.filter((x: { at?: string }) => {
     const t = Date.parse(x?.at || "");
     return Number.isFinite(t) && t >= cutoff;
