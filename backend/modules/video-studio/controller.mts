@@ -8,7 +8,8 @@ import {
   OUTPUT_DIR, PRODUCTS_DIR, jobs, queue, processes, runNext,
   checkSearchQuery, respond, state, capabilities, callAiJson, sliceGrid, scriptSchema, scenesSchema,
 } from './service.mjs';
-import { assertProductUrl, downloadProductImages, fetchProductInfo } from './product-url.mjs';
+import { assertProductUrl, downloadProductImages, fetchProductInfo, type ProductInfo } from './product-url.mjs';
+import { ALL_ANGLES, ANGLES, angleSystemPrompt, angleUserPrompt, anglesSchema, type Angle } from './angles.mjs';
 
 type GridSize = 3 | 4 | 5;
 const gridLabelOf = (n: GridSize) => `${n}×${n}`;
@@ -260,6 +261,57 @@ export class VideoController {
       return respond(res, 200, { projectId, product, referenceFileNames }, cors);
     } catch (e: any) {
       return respond(res, e?.status || 502, { loi: e instanceof Error ? e.message : 'Không đọc được trang sản phẩm, hãy tải ảnh lên tay' }, cors);
+    }
+  }
+
+  @Post("create/script-angles")
+  @Dung()
+  async createScriptAngles(ctx: DungContext) {
+    const { req, res, cors, fromOwnPage } = ctx;
+    if (!fromOwnPage) return respond(res, 403, { loi: 'Mở Video Studio trên máy để tạo kịch bản theo góc' }, cors);
+    try {
+      const t = await readJsonBody(req, 65536);
+      const rawProduct = t.product && typeof t.product === 'object' ? t.product : null;
+      const title = String(rawProduct?.title || '').trim();
+      if (!title) return respond(res, 400, { loi: 'Thiếu thông tin sản phẩm' }, cors);
+      const product: ProductInfo = {
+        url: String(rawProduct.url || ''),
+        title,
+        price: typeof rawProduct.price === 'number' && Number.isFinite(rawProduct.price) ? rawProduct.price : null,
+        currency: String(rawProduct.currency || 'VND'),
+        description: String(rawProduct.description || ''),
+        images: Array.isArray(rawProduct.images) ? rawProduct.images.filter((x: unknown) => typeof x === 'string') : [],
+        rating: typeof rawProduct.rating === 'number' && Number.isFinite(rawProduct.rating) ? rawProduct.rating : null,
+        reviewCount: typeof rawProduct.reviewCount === 'number' && Number.isFinite(rawProduct.reviewCount) ? rawProduct.reviewCount : null,
+      };
+      const requestedAngles = Array.isArray(t.angles)
+        ? t.angles.filter((a: unknown): a is Angle => typeof a === 'string' && Object.hasOwn(ANGLES, a))
+        : [];
+      const angles: Angle[] = requestedAngles.length ? requestedAngles : ALL_ANGLES;
+      const productDurations = [10, 15, 30, 60];
+      const duration = productDurations.includes(Number(t.targetDuration)) ? Number(t.targetDuration) : 30;
+      const projectId = /^[0-9a-f]{32}$/.test(String(t.projectId || '')) ? String(t.projectId) : '';
+      const dir = projectId ? path.join(PRODUCTS_DIR, projectId) : '';
+      let refImages: string[] = [];
+      if (dir && fs.existsSync(dir)) {
+        const names = Array.isArray(t.referenceFileNames) && t.referenceFileNames.length
+          ? t.referenceFileNames.filter((f: unknown): f is string => typeof f === 'string' && !!f)
+          : fs.readdirSync(dir).sort();
+        refImages = names
+          .map((f: string) => path.join(dir, path.basename(f)))
+          .filter((p: string) => fs.existsSync(p) && /\.(jpe?g|png|webp)$/i.test(p))
+          .slice(0, 4);
+      }
+      const parsed = await callAiJson(angleSystemPrompt(), angleUserPrompt(product, angles, duration), refImages, anglesSchema);
+      const scripts = (parsed.scripts as { angle: Angle; hook: string; body: string; cta: string }[]).map((s) => ({
+        angle: s.angle,
+        hook: String(s.hook || '').trim(),
+        body: String(s.body || '').trim(),
+        cta: String(s.cta || '').trim(),
+      }));
+      return respond(res, 200, { scripts }, cors);
+    } catch (e: any) {
+      return respond(res, e?.status || 502, { loi: e instanceof Error ? e.message : 'Không tạo được kịch bản theo góc' }, cors);
     }
   }
 
