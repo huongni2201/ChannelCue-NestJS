@@ -19,6 +19,7 @@ export function InboxPage({ className }: { className?: string } = {}) {
   selectedRef.current = selectedKey;
 
   const { reload: reloadList } = list;
+  useEffect(() => { if (list.error) toast(list.error); }, [list.error]);
   const closeConversation = useCallback(() => selectConversation(null), [selectConversation]);
   const onUnavailable = useCallback(() => { closeConversation(); reloadList(); }, [closeConversation, reloadList]);
   const conversation = useConversation({ onLoaded: reloadList, onUnavailable });

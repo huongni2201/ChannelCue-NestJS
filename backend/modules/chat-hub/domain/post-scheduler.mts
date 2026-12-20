@@ -1,4 +1,5 @@
 import type { Change } from "./erp-repository.mjs";
+import { recordAiUsage } from "../../../infrastructure/ai-usage.js";
 import { http, jsonBody } from "../lib/http.mjs";
 import { createPostChannels } from "./post-channels.mjs";
 // Đăng bài đã duyệt ở trang "Lịch đăng bài" lên Fanpage / kênh Telegram / web WordPress đúng giờ hẹn.
@@ -117,6 +118,7 @@ export function schedulePosts({ erp, getConfig, patchConfig, reportError, listCh
       const productLines = (await erp.readAll("revidapi-erp", "sanPham")).filter((x) => x.giaBan).slice(0, 30).map((x) => `${x.ten} – ${x.giaBan}đ`).join("\n");
       const marketDoc = docs.find((t) => t.thuMuc === "Thị trường");
       const recentIdeas = posts.sort((a, b) => b.luc - a.luc).slice(0, 12).map((b) => "- " + String(b.yTuong || b.noiDung).split("\n")[0].slice(0, 80)).join("\n");
+      await recordAiUsage("post-scheduler", "RevidAPI", String(config.model || ""), "api_calls", 1);
       const r = await http.post(config.apiBaseUrl + "/v1/chat/completions", {
         model: cf.model || config.model, response_format: { type: "json_object" }, messages: [
           { role: "system", content: `Bạn là người lên lịch nội dung cho cửa hàng nhỏ. Viết ${emptySlots.length} bài khác chủ đề nhau (sản phẩm, mẹo, câu chuyện cửa hàng, cảm ơn khách, dịp lễ trong tuần). Chỉ dùng sản phẩm và giá có trong danh sách, không bịa ưu đãi.
@@ -124,6 +126,7 @@ Mỗi bài viết riêng một bản cho từng kênh theo giọng của kênh �
           { role: "user", content: `Kênh:\n${targetChannels.map((k) => `${k.ma} (${k.loai}): ${k.prompt || TONE_GUIDE[k.loai] || ""}`).join("\n")}\n\nChủ đề chủ đặt: ${cf.chuDe || "tuỳ bạn"}\n\nSản phẩm:\n${productLines || "(chưa có)"}\n\n${marketDoc ? "Thị trường gần nhất:\n" + marketDoc.noiDung.slice(0, 1500) + "\n\n" : ""}Bài gần đây (đừng lặp ý):\n${recentIdeas || "(chưa có)"}` }] }, { timeout: 300e3, headers: { authorization: "Bearer " + config.apiKey } });
       const j = jsonBody(r);
       if (r.status >= 400) throw new Error(j.error?.message || j.detail || "HTTP " + r.status);
+      if (j.usage) await recordAiUsage("post-scheduler", "RevidAPI", String(config.model || ""), "tokens", Number(j.usage.prompt_tokens || 0) + Number(j.usage.completion_tokens || 0));
       const text = j.choices?.[0]?.message?.content || "", generated = JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1)).bai || [];
       const records: Change[] = [], createdAt = Date.now();
       generated.slice(0, emptySlots.length).forEach((x: Record<string, any>, i: number) => {

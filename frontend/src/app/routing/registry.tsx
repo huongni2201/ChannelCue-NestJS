@@ -7,6 +7,8 @@ import { AccountsTab } from "@/features/system/accounts";
 import { JobsTab } from "@/features/system/jobs";
 import { LogsTab } from "@/features/system/logs";
 import { OpsTab } from "@/features/system/ops";
+import { AlertsTab } from "@/features/system/alerts";
+import { AiUsageTab } from "@/features/system/ai-usage";
 import { OverviewTab } from "@/features/system/overview";
 import { SettingsTab } from "@/features/system/settings";
 import { ApprovalsTab } from "@/features/approvals/index";
@@ -29,7 +31,7 @@ import { TryOnTab } from "@/features/javis/tryon";
 import { OutreachTab } from "@/features/customer-care";
 import { OrchestratorTab } from "@/features/orchestrator/index";
 import { InboxComments, InboxMessages } from "@/features/social-inbox/index";
-import { ChatHubInboxTab, ChatHubBotTesterTab, ChatHubConnectionsTab, ChatHubCustomersTab, ChatHubStaffTab, ChatHubTagsTemplatesTab, ChatHubDocumentsTab, ChatHubLearningTab, ChatHubReplySettingsTab } from "@/features/chat-hub";
+import { BusinessProfileTab, ChatHubInboxTab, ChatHubBotTesterTab, ChatHubConnectionsTab, ChatHubCustomersTab, ChatHubStaffTab, ChatHubTagsTemplatesTab, ChatHubDocumentsTab, ChatHubLearningTab, ChatHubReplySettingsTab } from "@/features/chat-hub";
 import { TikTokAnalyticsTab } from "@/features/analytics/tiktok";
 import { FacebookAnalyticsTab } from "@/features/analytics/facebook";
 
@@ -44,6 +46,9 @@ export const PAGES: Record<string, PageDef> = {
   "customer-care": { component: OutreachTab },
   duyet: { component: ApprovalsTab },
   overview: { component: OverviewTab },
+  alerts: { component: AlertsTab },
+  "ai-usage": { component: AiUsageTab },
+  "business-profile": { component: BusinessProfileTab },
   accounts: { component: AccountsTab },
   ops: { component: OpsTab },
   jobs: { component: JobsTab },
@@ -59,7 +64,7 @@ export const PAGES: Record<string, PageDef> = {
   "mk-radar": { component: RadarTab },
   "mk-leads": { component: LeadsTab },
   "mk-groups": { component: GroupsTab },
-  "lab-biz": { component: BusinessTab },
+  "lab-biz": { component: BusinessProfileTab },
   "lab-research": { component: ResearchTab },
   "jv-brain": { component: BrainTab },
   "jv-chatbot": { component: ChatbotTab },

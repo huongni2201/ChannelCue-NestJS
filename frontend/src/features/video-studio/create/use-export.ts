@@ -166,11 +166,10 @@ export function useExport(s: ReturnType<typeof useCreateState>) {
       setVariantError(built.error);
       return built.error;
     }
-    const cleanHooks = hookVariants
-      .map((h) => ({ text: h.text.trim(), title: h.title.trim().slice(0, 40) }))
-      .filter((h) => h.text && h.title);
-    if (!cleanHooks.length) {
-      const msg = "Cần ít nhất 1 biến thể hook hợp lệ trước khi xuất.";
+    const cleanHooks = hookVariants.map(h => ({ text: h.text.trim(), title: h.title.trim() }));
+    const invalid = cleanHooks.findIndex(h => !h.text || !h.title || h.title.length > 40);
+    if (!cleanHooks.length || invalid >= 0) {
+      const msg = invalid >= 0 ? `Bản ${invalid + 1} cần lời thoại và tiêu đề tối đa 40 ký tự.` : "Chưa có bản hook để xuất.";
       setVariantError(msg);
       return msg;
     }

@@ -6,7 +6,7 @@ import * as boot from "./queue/boot.js";
 import { listAccounts } from "./accounts/accounts.js";
 import { runStats, bridgeStats } from "./queue/runner.js";
 import { listJobs, isJobRunning } from "./queue/jobs.js";
-import { listPosts } from "./social/posts.js";
+import { compactPosts, listPosts } from "./social/posts.js";
 import { cors, send, dispatch, isAllowedOrigin } from "./http/router.js";
 import { serveStatic, serveGeneratedFile } from "./http/static.js";
 import { createLogger } from "../../infrastructure/logger.js";
@@ -22,7 +22,7 @@ export async function dashboardHealth(apps: Record<string, { ok: boolean }>) {
   return { ok, name: "ChannelCue", at: nowIso(), pid: process.pid, tasks: await boot.status(), queue: await tasks.queueCounts(), apps };
 }
 
-export async function dashboardState() {
+export async function dashboardState(compact = false) {
   const d = getDb();
   const platforms = listPlatforms({ customOps: d.customOps });
   const accounts = listAccounts();
@@ -36,7 +36,7 @@ export async function dashboardState() {
     stats: await runStats(),
     bridge: bridgeStats(),
     logs: tailLogs(60),
-    posts: listPosts(),
+    posts: compact ? compactPosts(listPosts()) : listPosts(),
   };
 }
 

@@ -1,13 +1,14 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useApp } from "@/dashboard/app-context";
-import { api } from "@/dashboard/api";
+import { useRemote } from "@/shared/lib/use-remote";
+import { api, get } from "@/dashboard/api";
 import { Button } from "@/shared/ui/button";
 import { Segmented } from "@/shared/ui/choice";
 import { Input, Select } from "@/shared/ui/input";
 import { toast } from "@/shared/ui/toast";
 import { openComposer } from "@/features/planner/open-composer";
 import { cn } from "@/shared/lib/utils";
-import { useDestinations } from "./composer/destinations";
+import { useDestinations } from "./composer/use-destinations";
 import { PostChip } from "./post-chip";
 import { addDays, sameDay, startOfDay, startOfWeek, type Post } from "./post-model";
 
@@ -27,7 +28,7 @@ interface EvergreenSlot {
 function EvergreenPanel({ onClose }: { onClose: () => void }) {
   const { state } = useApp();
   const fbAccounts = (state?.accounts ?? []).filter((a) => a.platform === "facebook");
-  const [slots, setSlots] = useState<EvergreenSlot[]>([]);
+
   const [accountId, setAccountId] = useState(fbAccounts[0]?.id || "");
   const [targetVal, setTargetVal] = useState("profile:");
   const [hoursText, setHoursText] = useState("11, 19, 21");
@@ -35,10 +36,9 @@ function EvergreenPanel({ onClose }: { onClose: () => void }) {
   const [saving, setSaving] = useState(false);
   const { data: dests } = useDestinations(accountId);
 
-  const loadSlots = () => {
-    api<EvergreenSlot[]>("GET", "/api/evergreen/slots").then(setSlots).catch((e: Error) => toast(e.message));
-  };
-  useEffect(() => { loadSlots(); }, []);
+  const readSlots = useCallback((signal: AbortSignal) => get<EvergreenSlot[]>("/api/evergreen/slots", signal), []);
+  const { data: slots = [], error: slotsError, reload: loadSlots, replace } = useRemote(readSlots);
+  useEffect(() => { if (slotsError) toast(slotsError); }, [slotsError]);
 
   useEffect(() => {
     if (!accountId && fbAccounts[0]?.id) setAccountId(fbAccounts[0].id);
@@ -103,7 +103,7 @@ function EvergreenPanel({ onClose }: { onClose: () => void }) {
   const removeSlot = async (id: string) => {
     try {
       await api("DELETE", `/api/evergreen/slots/${id}`);
-      setSlots((prev) => prev.filter((s) => s.id !== id));
+      replace(slots.filter(s => s.id !== id));
       toast("Đã xoá khung giờ");
     } catch (e) {
       toast((e as Error).message);
@@ -154,13 +154,13 @@ function EvergreenPanel({ onClose }: { onClose: () => void }) {
 export function CalendarTab() {
   const { state } = useApp();
   const posts = (state?.posts ?? []) as EvergreenPost[];
-  const [view, setView] = useState<"week" | "month">("week");
+  const [view, setView] = useState<"list" | "week" | "month">(() => window.innerWidth < 1024 ? "list" : "week");
   const [anchor, setAnchor] = useState(() => startOfDay(new Date()));
   const [showEvergreen, setShowEvergreen] = useState(false);
   const scroller = useRef<HTMLDivElement>(null);
-  const isWeek = view === "week";
+  const isWeek = view !== "month";
   // Start the week view near the working day instead of midnight.
-  useEffect(() => { if (isWeek && scroller.current) scroller.current.scrollTop = 7 * HOUR_PX; }, [isWeek]);
+  useEffect(() => { if (scroller.current) scroller.current.scrollTop = view === "week" ? 7 * HOUR_PX : 0; }, [view, anchor]);
 
   const start = isWeek ? startOfWeek(anchor) : startOfWeek(new Date(anchor.getFullYear(), anchor.getMonth(), 1));
   const end = addDays(start, isWeek ? 7 : 42);
@@ -191,18 +191,38 @@ export function CalendarTab() {
   return (
     <div>
       <div className="mb-3 flex flex-wrap items-center gap-2">
-        <Segmented label="Kiểu xem lịch" value={view} onChange={setView} options={[["week", "Tuần"], ["month", "Tháng"]]} />
-        <Button size="sm" variant="ghost" aria-label="Trước" onClick={() => move(-1)}>‹</Button>
-        <Button size="sm" variant="ghost" onClick={() => move(0)}>Hôm nay</Button>
-        <Button size="sm" variant="ghost" aria-label="Sau" onClick={() => move(1)}>›</Button>
+        <Segmented label="Kiểu xem lịch" value={view} onChange={setView} options={[["list", "Danh sách"], ["week", "Tuần"], ["month", "Tháng"]]} />
+        <div className="flex items-center gap-1">
+          <Button size="sm" variant="ghost" aria-label="Trước" onClick={() => move(-1)}>‹</Button>
+          <Button size="sm" variant="ghost" onClick={() => move(0)}>Hôm nay</Button>
+          <Button size="sm" variant="ghost" aria-label="Sau" onClick={() => move(1)}>›</Button>
+        </div>
         <h2 className="m-0 text-base font-semibold">{title}</h2>
         <Button size="sm" variant={showEvergreen ? "default" : "ghost"} className="ml-auto" onClick={() => setShowEvergreen((v) => !v)}>Kho Evergreen</Button>
         <span className="text-muted-foreground">{inRange.length} bài trong {isWeek ? "tuần" : "tháng"}</span>
       </div>
       {showEvergreen && <EvergreenPanel onClose={() => setShowEvergreen(false)} />}
-      <div className="grid gap-3 lg:grid-cols-[1fr_220px]">
-        <div ref={scroller} className="max-h-[calc(100vh-260px)] min-h-[360px] overflow-auto rounded-xl border bg-card">
-          {isWeek ? (
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1fr)_220px]">
+        <div ref={scroller} className={cn("overflow-auto rounded-xl border bg-card", view !== "list" && "max-h-[calc(100vh-260px)] min-h-[360px]")}>
+          {view === "list" ? (
+            <div className="divide-y">
+              {Array.from({ length: 7 }, (_, i) => {
+                const day = addDays(start, i);
+                const here = inRange.filter(p => sameDay(new Date(p.scheduledAt!), day))
+                  .sort((a, b) => Date.parse(a.scheduledAt!) - Date.parse(b.scheduledAt!));
+                const slot = new Date(Math.max(at(day, 9).getTime(), Math.ceil((Date.now() + 60_000) / 900_000) * 900_000));
+                return (
+                  <section key={i} className={cn("grid grid-cols-1 gap-2 p-3", sameDay(day, today) && "bg-primary-soft")}>
+                    <div className="flex items-center justify-between">
+                      <h3 className="text-sm font-semibold">{sameDay(day, today) ? "Hôm nay" : DAYS[i]} · {day.getDate()}/{day.getMonth() + 1}</h3>
+                      {sameDay(slot, day) && <Button size="sm" variant="ghost" onClick={() => pickSlot(slot)}>+ Hẹn giờ</Button>}
+                    </div>
+                    {here.length ? here.map(renderChip) : <span className="text-xs text-muted-foreground">Chưa có bài</span>}
+                  </section>
+                );
+              })}
+            </div>
+          ) : isWeek ? (
             <div className="grid min-w-[760px] grid-cols-[56px_repeat(7,1fr)]">
               <div className="sticky top-0 z-10 border-b bg-card" />
               {DAYS.map((d, i) => { const day = addDays(start, i); return <div key={d} className={cn("sticky top-0 z-10 border-b border-l bg-card py-1.5 text-center text-xs text-muted-foreground", sameDay(day, today) && "text-primary")}>{d}<b className="block text-base text-foreground">{day.getDate()}</b></div>; })}

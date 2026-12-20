@@ -3,7 +3,8 @@ import { Button } from "@/shared/ui/button";
 import { Card } from "@/shared/ui/card";
 import { Input, Select, Textarea, Checkbox } from "@/shared/ui/input";
 import { toast } from "@/shared/ui/toast";
-import { api } from "@/dashboard/api";
+import { api, get } from "@/dashboard/api";
+import { useRemote } from "@/shared/lib/use-remote";
 import { cn } from "@/shared/lib/utils";
 
 const TOOL_LABEL: Record<string, string> = {
@@ -34,25 +35,14 @@ interface Task { id: string; goal: string; everyMin: number; lastRunAt?: string 
 const errMsg = (e: unknown) => toast((e as Error).message);
 
 export function AgentTab() {
-  const [status, setStatus] = useState<AgentStatus | null>(null);
-  const [runs, setRuns] = useState<Run[] | null>(null);
-  const [tasks, setTasks] = useState<Task[]>([]);
   const [goal, setGoal] = useState("");
-
-  const loadStatus = useCallback(async () => { setStatus(await api<AgentStatus>("GET", "/api/agent")); }, []);
-  const loadRuns = useCallback(async () => { setRuns(await api<Run[]>("GET", "/api/agent/runs")); }, []);
-  const loadTasks = useCallback(async () => { setTasks(await api<Task[]>("GET", "/api/agent/tasks")); }, []);
-
-  useEffect(() => {
-    loadStatus().catch(errMsg); loadRuns().catch(errMsg); loadTasks().catch(errMsg);
-  }, [loadStatus, loadRuns, loadTasks]);
-
-  // Refresh while a run is going; stops on unmount.
-  useEffect(() => {
-    if (!runs?.some((r) => r.status === "running")) return;
-    const t = setTimeout(() => { loadRuns().catch(() => {}); loadStatus().catch(() => {}); }, POLL_MS);
-    return () => clearTimeout(t);
-  }, [runs, loadRuns, loadStatus]);
+  const readRuns = useCallback((signal: AbortSignal) => get<Run[]>("/api/agent/runs", signal), []);
+  const readStatus = useCallback((signal: AbortSignal) => get<AgentStatus>("/api/agent", signal), []);
+  const readTasks = useCallback((signal: AbortSignal) => get<Task[]>("/api/agent/tasks", signal), []);
+  const { data: runs, error: runsError, reload: loadRuns } = useRemote(readRuns, runs => runs?.some(r => r.status === "running") ? POLL_MS : undefined);
+  const { data: status, error: statusError, reload: loadStatus } = useRemote(readStatus, runs?.some(r => r.status === "running") ? POLL_MS : undefined);
+  const { data: tasks = [], error: tasksError, reload: loadTasks } = useRemote(readTasks);
+  const error = statusError || runsError || tasksError;
 
   const patch = async (body: object, done?: string) => {
     try { await api("PATCH", "/api/agent", body); if (done) toast(done); await loadStatus(); } catch (e) { errMsg(e); }
@@ -63,9 +53,10 @@ export function AgentTab() {
   };
   const runAction = async (fn: () => Promise<unknown>) => { try { await fn(); await loadRuns(); } catch (e) { errMsg(e); } };
 
-  if (!status) return null;
+  if (!status) return <p role="status">{error ?? "Đang tải…"} {error && <Button onClick={loadStatus}>Thử lại</Button>}</p>;
   return (
     <div className="grid gap-3.5">
+      {error && <p role="alert">{error} <Button onClick={() => void Promise.all([loadStatus(), loadRuns(), loadTasks()])}>Thử lại</Button></p>}
       <div className="grid gap-1.5">
         <Checkbox checked={status.enabled} onChange={(e) => { void patch({ enabled: e.target.checked }).then(() => loadRuns()); }}><b>{status.enabled ? "Trợ lý đang bật" : "Trợ lý đang tắt"}</b></Checkbox>
         <Checkbox checked={status.requireApproval} onChange={(e) => patch({ requireApproval: e.target.checked }, e.target.checked ? "Bài của trợ lý sẽ chờ duyệt trong Lịch" : "Trợ lý tự đăng không cần duyệt")}>Bài do trợ lý soạn phải chờ tôi duyệt</Checkbox>

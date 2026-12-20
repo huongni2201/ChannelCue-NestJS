@@ -14,7 +14,7 @@ const CARE: [CareMode, string, string][] = [
 interface Props {
   activeKey: string;
   badges: Record<string, number>;
-  care: { mode: CareMode; setMode: (m: CareMode) => Promise<string> };
+  care: { error?: string; reload: () => Promise<void>; saving: boolean; mode?: CareMode; setMode: (m: CareMode) => Promise<string> };
   queued: number;
   go: (key: string) => void;
   onCompose: () => void;
@@ -41,11 +41,13 @@ export function Topbar({ activeKey, badges, care, queued, go, onCompose, onRefre
         </div>
         <div className="flex items-center gap-2 max-md:order-last max-md:w-full max-md:overflow-x-auto">
           <span className="text-xs font-medium text-muted-foreground max-xl:hidden">Chế độ</span>
+          {care.error && <button type="button" className="text-xs text-destructive underline" onClick={() => void care.reload()}>Tải lại chế độ</button>}
           <div role="radiogroup" aria-label="Chế độ chăm sóc" className="inline-flex gap-0.5 rounded-[10px] border border-border/70 bg-muted p-[3px]">
             {CARE.map(([mode, label, hint]) => (
               <button
                 key={mode}
                 role="radio"
+                disabled={care.saving}
                 aria-checked={mode === care.mode}
                 title={hint}
                 onClick={() => pick(mode, hint)}
@@ -59,20 +61,20 @@ export function Topbar({ activeKey, badges, care, queued, go, onCompose, onRefre
             ))}
           </div>
         </div>
-        <span className={cn("inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium", queued ? "border-warning-border bg-warning-soft text-warning" : "border-border bg-muted-soft text-muted-foreground")}>
+        <span className={cn("hidden md:inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium", queued ? "border-warning-border bg-warning-soft text-warning" : "border-border bg-muted-soft text-muted-foreground")}>
           <span className={cn("size-1.5 rounded-full", queued ? "bg-warning" : "bg-success")} aria-hidden="true" />
           {queued ? `${queued} chờ extension` : "Cục bộ"}
         </span>
         <Button variant="ghost" size="sm" onClick={onRefresh} aria-label="Làm mới dữ liệu" title="Làm mới">
           <Icon name="refresh" size={15} /><span className="max-sm:hidden">Làm mới</span>
         </Button>
-        <Button variant="default" size="sm" onClick={onCompose}>
+        {["today", "post"].includes(hub.id) && <Button variant="default" size="sm" onClick={onCompose}>
           <Icon name="plus" size={15} />Tạo bài
-        </Button>
+        </Button>}
       </div>
 
       {hub.tabs.length > 1 && (
-        <div role="tablist" aria-label={hub.name} className="-mb-px flex gap-1 overflow-x-auto">
+        <div role="tablist" aria-label={hub.name} className="-mb-px hidden gap-1 overflow-x-auto md:flex">
           {hub.tabs.map((t) => {
             const on = t === tab;
             const n = keysOf(t).reduce((s, k) => s + (badges[k] ?? 0), 0);
@@ -95,7 +97,7 @@ export function Topbar({ activeKey, badges, care, queued, go, onCompose, onRefre
       )}
 
       {views.length > 0 && (
-        <div className="flex flex-wrap gap-1.5 border-t border-border/70 py-2.5">
+        <div className="hidden flex-wrap gap-1.5 border-t md:flex border-border/70 py-2.5">
           {views.map(([key, label]) => (
             <button
               key={key}

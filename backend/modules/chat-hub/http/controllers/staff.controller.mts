@@ -1,5 +1,6 @@
 import { All, Inject, Post } from "@nestjs/common";
 import crypto from "node:crypto";
+import { CRM_STAGES, isCrmStage, parseCrmChange } from "../../domain/crm.mjs";
 import { foldText } from "../../lib/text.mjs";
 import { DEPARTMENTS } from "../../domain/permissions.mjs";
 import type { AppServices } from "../../bootstrap.mjs";
@@ -44,6 +45,23 @@ export class StaffController {
     return ctx.json(400, { loi: "Việc không hợp lệ." });
   }
 
+  @Post("api/customers/crm")
+  @Access("public")
+  @RawHandler()
+  async updateCrm(ctx: RequestContext) {
+    let input: unknown;
+    try { input = JSON.parse((await ctx.readBody(10000)).toString()); }
+    catch { return ctx.json(400, { loi: "Dữ liệu CRM không hợp lệ." }); }
+    const change = parseCrmChange(input);
+    if (!change) return ctx.json(400, { loi: "Giai đoạn hoặc ghi chú không hợp lệ." });
+    const { inbox } = this.svc;
+    if (!(await inbox.customers()).some(customer => customer.key === change.key)) return ctx.json(404, { loi: "Không tìm thấy khách." });
+    await inbox.db.exec(`INSERT INTO crm_customer (customer_key, stage, note, updated_at) VALUES ($1, $2, $3, $4)
+      ON CONFLICT(customer_key) DO UPDATE SET stage = excluded.stage, note = excluded.note, updated_at = excluded.updated_at`,
+      [change.key, change.stage, change.note, Date.now()]);
+    return ctx.json(200, { ok: true });
+  }
+
   @All("api/customers")
   @Access("public")
   @RawHandler()
@@ -54,15 +72,19 @@ export class StaffController {
     const query = foldText(url.searchParams.get("search") || "").trim(), filter = String(url.searchParams.get("tag") || ""), hasPhone = url.searchParams.get("withPhone") === "1";
     const customers = (await inbox.customers()).filter((k) => (!filter || k.tags.includes(filter)) && (!hasPhone || k.memory["SĐT"])
       && (!query || foldText([k.name, k.contactId, ...Object.values(k.memory)].join(" ")).includes(query)));
-    if (url.searchParams.get("csv") !== "1") return ctx.json(200, { total: customers.length, customers: customers.slice(0, 500) });
+    const requestedStage = url.searchParams.get("stage");
+    if (requestedStage && !isCrmStage(requestedStage)) return ctx.json(400, { loi: "Giai đoạn không hợp lệ." });
+    const counts = Object.fromEntries(CRM_STAGES.map(stage => [stage, customers.filter(customer => customer.stage === stage).length]));
+    const selected = requestedStage ? customers.filter(customer => customer.stage === requestedStage) : customers;
+    if (url.searchParams.get("csv") !== "1") return ctx.json(200, { total: selected.length, customers: selected.slice(0, 500), counts });
     const csvCell = (v: Record<string, any>) => { let s = String(v ?? ""); if (/^[=+\-@]/.test(s)) s = "'" + s; return /[",\n\r;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
     const tagName = (id: string) => config.get().tags.find((t: { id: string }) => t.id === id)?.name;
     const MAIN_FIELDS = ["Tên", "SĐT", "Email", "Địa chỉ"];
-    const rows = customers.map((k) => [k.name, k.memory["SĐT"], k.memory["Email"], k.memory["Địa chỉ"],
+    const rows = selected.map((k) => [k.name, k.memory["SĐT"], k.memory["Email"], k.memory["Địa chỉ"],
       Object.entries(k.memory).filter(([x]) => !MAIN_FIELDS.includes(x)).map(([x, v]) => `${x}: ${v}`).join("; "),
       k.channel, k.contactId, k.tags.map(tagName).filter(Boolean).join("; "), (config.get().staff || []).find((x: { id: string }) => x.id === k.assignee)?.name || "",
-      new Date(k.updatedAt).toLocaleString("vi-VN")].map(csvCell).join(","));
-    const csv = "\ufeff" + ["Tên,SĐT,Email,Địa chỉ,Thông tin khác,Kênh,Mã trên kênh,Thẻ,Phụ trách,Nhắn lần cuối", ...rows].join("\r\n");
+      new Date(k.updatedAt).toLocaleString("vi-VN"), k.stage, k.crmNote].map(csvCell).join(","));
+    const csv = "\ufeff" + ["Tên,SĐT,Email,Địa chỉ,Thông tin khác,Kênh,Mã trên kênh,Thẻ,Phụ trách,Nhắn lần cuối,Giai đoạn,Ghi chú CRM", ...rows].join("\r\n");
     res.writeHead(200, { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="khach-hang-${new Date().toISOString().slice(0, 10)}.csv"` });
     return res.end(csv);
   }

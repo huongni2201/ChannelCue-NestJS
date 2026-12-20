@@ -1,0 +1,61 @@
+import assert from "node:assert/strict";
+import { chromium } from "playwright-core";
+
+const browser = await chromium.launch({channel:"chrome",headless:true});
+try {
+  const page = await browser.newPage({viewport:{width:1366,height:800}});
+  page.setDefaultTimeout(5000);
+  const errors: string[] = [];
+  page.on("pageerror", e => errors.push(e.message));
+  let rates: unknown[] = [];
+  let stage = "new", note = "", budget = {tokens:100,api_calls:0,browser_tasks:0};
+  await page.route("**/*", async route => {
+    const req=route.request(), url=new URL(req.url());
+    if(req.resourceType()==="document") return route.fulfill({path:"frontend/build/index.html",contentType:"text/html"});
+    if(url.pathname==="/chat-hub/api/customers/crm"){ const data=req.postDataJSON(); stage=data.stage; note=data.note; return route.fulfill({json:{ok:true}}); }
+    if(url.pathname==="/chat-hub/api/customers"){ const filter=url.searchParams.get("stage"); const rows=filter&&filter!==stage?[]:[{key:"zalo:x",name:"Khách mẫu",channel:"zalo",stage,crmNote:note,memory:{},tags:[],updatedAt:Date.now(),hasConversation:true}]; return route.fulfill({json:{total:rows.length,customers:rows,counts:{new:stage==="new"?1:0,qualified:0,proposal:stage==="proposal"?1:0,won:0,lost:0}}}); }
+    if(url.pathname==="/api/ai-usage/rates"){rates=req.postDataJSON(); return route.fulfill({json:{rates}});}
+    if(url.pathname==="/api/ai-usage/budget"){budget=req.postDataJSON();return route.fulfill({json:{budget}});}
+    const json=url.pathname==="/api/state"?{accounts:[{id:"fb",label:"Page mẫu",platform:"facebook",health:{status:"checkpoint",note:"Cần xác minh"}}],jobs:[],settings:{},platforms:[],stats:{},bridge:{queued:0},logs:[],posts:[]}:
+      url.pathname==="/api/alerts/status"?{apps:{social:{ok:true},"video-studio":{ok:false}}}:
+      url.pathname==="/api/ai-usage"?{totals:[{source:"chat-hub",provider:"RevidAPI",model:"demo",unit:"tokens",quantity:150,events:1}],daily:[],dailyBudget:budget,rates,today:{tokens:150,api_calls:1,browser_tasks:0},agent:{today:{credits:1},limits:{creditsPerDay:300}}}:
+      url.pathname==="/chat-hub/api/status"?{config:{zalo:{},zaloOA:{},telegram:{},facebook:{},businessProfile:{name:"Gỗ",industry:"Nội thất",searchKeywords:["bàn"],competitors:[],products:"Bàn mẫu"}},channels:{zalo:"chưa nối"}}:
+      url.pathname==="/api/inbox"?{items:[],accounts:[]}:
+      url.pathname==="/api/cham-soc"?{mode:"duyet",pending:0}:
+      {};
+    return route.fulfill({json});
+  });
+  await page.goto("http://localhost/inbox/customers");
+  await page.getByText("Khách mẫu",{exact:true}).waitFor();
+  await page.getByRole("button",{name:"Khách mới",exact:true}).click();
+  const dialog=page.getByRole("dialog");
+  await dialog.getByLabel("Giai đoạn").selectOption("proposal");
+  await dialog.getByLabel("Ghi chú bán hàng").fill("Đã gửi báo giá");
+  await dialog.getByRole("button",{name:"Lưu",exact:true}).click();
+  await dialog.waitFor({state:"hidden"});
+  await page.getByText("Đã gửi báo giá",{exact:true}).waitFor();
+  assert.equal(stage,"proposal");
+  await page.goto("http://localhost/today/alerts");
+  await page.getByText("Cần xác minh",{exact:true}).waitFor();
+  await page.getByText("AI đạt ngưỡng cảnh báo",{exact:true}).waitFor();
+  await page.getByText("Module video-studio",{exact:true}).waitFor();
+  await page.goto("http://localhost/ai/usage");
+  await page.getByLabel("Token được báo cáo",{exact:true}).fill("200");
+  await page.getByRole("button",{name:"Lưu ngưỡng"}).click();
+  await page.getByText("Đã lưu ngưỡng cảnh báo").waitFor();
+  assert.equal(budget.tokens,200);
+  await page.getByLabel("Đơn vị tính RevidAPI demo").selectOption("tokens");
+  await page.getByLabel("Đơn giá VND RevidAPI demo").fill("1000");
+  await page.getByRole("button",{name:"Lưu đơn giá"}).click();
+  await page.getByText("Đã lưu đơn giá").waitFor();
+  await page.getByText("150 ₫",{exact:true}).waitFor();
+  await page.goto("http://localhost/ai/brand");
+  await page.locator("fieldset textarea").nth(2).waitFor();
+  assert.equal(await page.locator("fieldset textarea").nth(2).inputValue(),"Bàn mẫu");
+  await page.setViewportSize({width:390,height:800});
+  await page.goto("http://localhost/today/alerts");
+  await page.getByText("Cần xác minh",{exact:true}).waitFor();
+  assert.equal(await page.evaluate(()=>document.body.scrollWidth),390);
+  assert.deepEqual(errors,[]);
+  console.log("Passed CRM stage update, alert center, AI budget, shared profile and mobile layout");
+} finally { await browser.close(); }

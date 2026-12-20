@@ -5,6 +5,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
+import { query } from "../../dist/backend/infrastructure/db.js";
 import { voiSchema } from './db.mts';
 
 const freePort = () => new Promise<number>((ok) => {
@@ -18,8 +19,10 @@ export async function startMainServer(schema: string, chatHubConfig: object = {}
   writeFileSync(path.join(dataDir, 'cau-hinh.json'), JSON.stringify(chatHubConfig));
   const port = await freePort();
   return voiSchema(schema, async () => {
-    const env = { ...process.env, KHONG_DUONG_HAM: '1', KENH_DATA: dataDir, PORT: String(port) };
-    for (const k of ['BUFFER_API_KEY', 'TU_VAN_HANH', 'KENH_BANG_DIR']) delete env[k];
+    const dbFile = path.join(dataDir, "test.db");
+    await query("VACUUM INTO $1", [dbFile]);
+    const env = { ...process.env, REVID_DATA_DIR: dataDir, CHANNELCUE_DB: dbFile, KHONG_DUONG_HAM: '1', KENH_DATA: dataDir, VIDEO_STUDIO_DATA: path.join(dataDir,"video-studio"), PORT: String(port) };
+    for (const k of ['BUFFER_API_KEY', 'TU_VAN_HANH', 'KENH_BANG_DIR', 'GEMINI_API_KEY', 'REVIDAPI_KEY']) delete env[k];
     const child = fork(path.join(import.meta.dirname, '../../dist/backend/server.js'), { env, execArgv: [], silent: true });
     let output = '';
     child.stdout!.on('data', (b) => { output += b; });
@@ -42,7 +45,14 @@ export async function startMainServer(schema: string, chatHubConfig: object = {}
       port,
       output: () => output,
       close: async () => {
-        if (!exited) { child.kill(); await new Promise((ok) => child.once('exit', ok)); }
+        if (!exited) {
+          const done = new Promise(resolve => child.once('exit', resolve));
+          if (child.connected) child.send('channelcue:shutdown');
+          let timer: ReturnType<typeof setTimeout>;
+          await Promise.race([done, new Promise(resolve => { timer = setTimeout(resolve, 10000); })]);
+          clearTimeout(timer!);
+          if (!exited) { child.kill(); await done; }
+        }
         rmSync(dataDir, { recursive: true, force: true });
       },
     };

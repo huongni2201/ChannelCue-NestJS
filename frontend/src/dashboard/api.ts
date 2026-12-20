@@ -1,4 +1,3 @@
-import axios from "axios";
 import { createHttp, type Method } from "../shared/lib/http";
 
 const social = createHttp({ errorField: "error" });
@@ -7,4 +6,5 @@ const social = createHttp({ errorField: "error" });
 export const api = <T = any>(method: Method, path: string, body?: unknown): Promise<T> => social.json<T>(method, path, body);
 
 /** Same-origin binary download (media attachments). */
-export const apiBlob = async (url: string): Promise<Blob> => (await axios.get<Blob>(url, { responseType: "blob" })).data;
+export const apiBlob = social.blob;
+export const get = social.get;

@@ -46,7 +46,7 @@ export class ErpRepository {
 
   async currentSeq() { return (await this.db.get("SELECT n FROM erp_dem WHERE k = 'seq'"))?.n || 0; }
 
-  async readAll(db: string, store: string) {
+  async readAll<T = any>(db: string, store: string): Promise<T[]> {
     return (await this.db.all("SELECT v FROM erp WHERE db = $1 AND kho = $2 AND v IS NOT NULL", [db, store])).map((r) => JSON.parse(r.v));
   }
   async readOne(db: string, store: string, id: string) {

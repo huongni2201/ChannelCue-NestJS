@@ -265,6 +265,7 @@ export function StepExport({ c }: { c: CreateController }) {
                     hook-{idx + 1} · Chữ trên màn hình (≤ 40 ký tự)
                     <input
                       value={h.title}
+                      aria-invalid={!h.title.trim()}
                       maxLength={40}
                       onChange={(e) => updateHookVariant(idx, { title: e.target.value })}
                     />
@@ -273,16 +274,18 @@ export function StepExport({ c }: { c: CreateController }) {
                     Lời thoại 3 giây đầu
                     <input
                       value={h.text}
+                      aria-invalid={!h.text.trim()}
                       onChange={(e) => updateHookVariant(idx, { text: e.target.value })}
                     />
                   </label>
                 </div>
               ))}
+              {hookVariants.some(h => !h.text.trim() || !h.title.trim()) && <Alert variant="error">Điền đủ chữ trên màn hình và lời thoại cho từng bản trước khi xuất.</Alert>}
               <div>
                 <Button
                   variant="default"
                   size="sm"
-                  disabled={busyAction === "render-variants" || isExporting || pipeBusy || (isProduct && !allProductVideosReady)}
+                  disabled={hookVariants.some(h => !h.text.trim() || !h.title.trim()) || busyAction === "render-variants" || isExporting || pipeBusy || (isProduct && !allProductVideosReady)}
                   onClick={() => void startExportVariants()}
                 >
                   <Icon name="play" size={14} />

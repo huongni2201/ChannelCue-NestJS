@@ -15,7 +15,7 @@ import { askWebChat, makeWebMedia, resolveTextPurpose } from "./webchat/run.js";
  * (phân tích video bằng rea-video chạy trên máy, rồi AI viết kịch bản làm lại / dựng lại).
  */
 export const LAB_DIR = path.join(DATA_DIR, "lab");
-const BIZ_KEYS = ["name", "industry", "products", "audience", "usp", "tone", "avoid"];
+import { readBusinessProfile, updateBusinessBrand } from "../../chat-hub/public-api.mjs";
 const EXE = process.platform === "win32" ? ".exe" : "";
 
 function db() {
@@ -84,14 +84,11 @@ export function status() {
 }
 
 /* ---------------- hồ sơ doanh nghiệp ---------------- */
-export function getBusiness() { return db().brain.business; }
-export function saveBusiness(body: Record<string, any>) {
-  const d = db();
-  for (const k of BIZ_KEYS) if (k in body) d.brain.business[k] = String(body[k] || "").trim().slice(0, 1500);
-  d.brain.business.at = nowIso();
-  saveDb();
-  return d.brain.business;
+export function getBusiness() {
+  const profile = readBusinessProfile();
+  return profile === undefined ? db().brain.business : profile ?? {};
 }
+export function saveBusiness(body: unknown) { return updateBusinessBrand(body); }
 
 /* ---------------- AI Research ---------------- */
 export function listResearch() { return db().lab.research.slice().reverse(); }

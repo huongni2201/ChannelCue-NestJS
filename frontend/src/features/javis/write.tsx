@@ -6,7 +6,8 @@ import { Icon } from "@/shared/ui/icons";
 import { Input, Select, Textarea } from "@/shared/ui/input";
 import { toast } from "@/shared/ui/toast";
 import { useApp } from "@/dashboard/app-context";
-import { api } from "@/dashboard/api";
+import { api, get } from "@/dashboard/api";
+import { useRemote } from "@/shared/lib/use-remote";
 import { openComposerOnCalendar, urlsToMedia } from "@/features/planner/open-composer";
 import { createStore } from "@/shared/lib/store";
 import { attempt, time, useBrain, type WriteRecord } from "./brain-data";
@@ -72,7 +73,8 @@ const PROVIDER_NAME: Record<string, string> = { chatgpt: "ChatGPT", gemini: "Gem
 function Studio() {
   const picked = pickedImages.use();
   const { state } = useApp();
-  const [jobs, setJobs] = useState<Job[]>([]);
+  const readJobs = useCallback((signal: AbortSignal) => get<Job[]>("/api/studio", signal), []);
+  const { data: jobs = [], error, reload: loadJobs } = useRemote(readJobs, jobs => jobs?.some(j => j.status === "running") ? POLL_MS : undefined);
   const [kind, setKind] = useState<"image" | "video">("image");
   const provider = (kind === "video"
     ? (state?.settings?.aiUse?.video?.provider ?? state?.settings?.aiUse?.media?.provider)
@@ -81,14 +83,9 @@ function Studio() {
   const [prompt, setPrompt] = useState("");
   const [busy, setBusy] = useState(false);
 
-  const loadJobs = useCallback(async () => { setJobs(await api<Job[]>("GET", "/api/studio")); }, []);
-  useEffect(() => { loadJobs().catch((e) => toast(e.message)); }, [loadJobs]);
-  useEffect(() => {
-    if (!jobs.some((j) => j.status === "running")) return;
-    const t = setTimeout(() => loadJobs().catch(() => {}), POLL_MS);
-    return () => clearTimeout(t);
-  }, [jobs, loadJobs]);
 
+
+  useEffect(() => { if (error) toast(error); }, [error]);
   const changeKind = (k: "image" | "video") => { setKind(k); setAspect(k === "video" ? "9:16" : "1:1"); };
   const create = async () => {
     setBusy(true);

@@ -4,9 +4,10 @@ import { Button, buttonVariants } from "@/shared/ui/button";
 import { Card } from "@/shared/ui/card";
 import { Input } from "@/shared/ui/input";
 import { toast } from "@/shared/ui/toast";
-import { api } from "@/dashboard/api";
+import { api, get } from "@/dashboard/api";
+import { useRemote } from "@/shared/lib/use-remote";
 import { openComposerOnCalendar, urlsToMedia } from "@/features/planner/open-composer";
-import { JobBadge, time, usePollWhile } from "./job-status";
+import { JobBadge, time } from "./job-status";
 
 interface Remake { topic?: string; hook?: string; caption?: string; shots: { duration: number; text: string; prompt: string }[] }
 interface LabVideo {
@@ -16,15 +17,14 @@ interface LabVideo {
 const readDataUrl = (f: File) => new Promise<string>((ok) => { const r = new FileReader(); r.onload = () => ok(r.result as string); r.readAsDataURL(f); });
 
 export function VideoLabTab() {
-  const [list, setList] = useState<LabVideo[] | null>(null);
-  const [reaMissing, setReaMissing] = useState(false);
+
   const [topics, setTopics] = useState<Record<string, string>>({});
-  const load = useCallback(async () => {
-    const [videos, status] = await Promise.all([api<LabVideo[]>("GET", "/api/lab/videos"), api<{ reaVideo?: boolean }>("GET", "/api/lab/status").catch(() => ({} as { reaVideo?: boolean }))]);
-    setList(videos); setReaMissing(status.reaVideo === false);
-  }, []);
-  useEffect(() => { load().catch((e) => toast(e.message)); }, [load]);
-  usePollWhile(!!list?.some((v) => v.status === "running" || v.render?.status === "running"), () => void load().catch(() => {}));
+  const read = useCallback((signal: AbortSignal) => get<LabVideo[]>("/api/lab/videos", signal), []);
+  const readStatus = useCallback((signal: AbortSignal) => get<{ reaVideo?: boolean }>("/api/lab/status", signal), []);
+  const { data: list, error, reload: load } = useRemote(read, rows => rows?.some(v => v.status === "running" || v.render?.status === "running") ? 5000 : undefined);
+  const { data: status } = useRemote(readStatus);
+  const reaMissing = status?.reaVideo === false;
+  useEffect(() => { if (error) toast(error); }, [error]);
 
   const upload = async (file?: File) => {
     if (!file) return;

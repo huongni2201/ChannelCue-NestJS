@@ -1,30 +1,29 @@
 import { asError } from "../../../infrastructure/errors.js";
-import { http, jsonBody } from "../lib/http.mjs";
-// Bộ não chung cho mọi kênh: nhận (kênh, cuộc, chữ) → trả lời bằng RevidAPI.
-//
-// Giữ token thấp, vì mỗi tin nhắn của khách hàng là một lượt tính tiền:
-// - Lịch sử chỉ lấy MAX_HISTORY tin gần nhất trong hộp thư, mỗi tin cắt MAX_CHARS_PER_MESSAGE ký tự.
-// - Tài liệu chỉ gửi vài đoạn khớp nhất (knowledge-base.mjs), không gửi cả file.
-// - Tìm không ra đoạn nào thì mới nhờ model viết thêm từ khoá đồng nghĩa (~60 token)
-//   rồi tìm lại: "ship ra Hà Nội" vẫn tìm thấy "giao hàng các tỉnh".
-// - Trả lời giới hạn max_tokens; chỉ dẫn hệ thống ngắn và cố định để cổng cache được.
+import { callReplyApi, askReplyModel } from "./reply-model.mjs";
 import { parseTaskCommand } from "./owner-report.mjs";
 import { stripDiacritics } from "../lib/text.mjs";
 import { expandLinks, imageDataUri } from "../lib/web-content.mjs";
+import { DEFAULT_HOLD_REPLY, extractCustomerFacts, findQuickAnswer, isTruncatedAnswer, isWithinHours, splitMemoryNote } from "./reply-rules.mjs";
+export { isTruncatedAnswer, stripThinking } from "./reply-rules.mjs";
 
 const MAX_HISTORY = 6;
+
 const MAX_CHARS_PER_MESSAGE = 500;
-const MAX_SEARCH_CHARS = 1500;   // phần dùng để tìm tài liệu
-const MAX_AI_INPUT_CHARS = 3800;    // tin + nội dung link đã đọc
+
+const MAX_SEARCH_CHARS = 1500;
+   // phần dùng để tìm tài liệu
 const MAX_IMAGES_PER_MESSAGE = 2;
-const MIN_REPLY_GAP_MS = 3000;           // một cuộc tối đa 1 lượt / 3 giây
-const RECENT_IMAGE_MS = 120_000;         // ảnh vừa gửi gắn vào câu hỏi ngay sau
+
+const MIN_REPLY_GAP_MS = 3000;
+           // một cuộc tối đa 1 lượt / 3 giây
+const RECENT_IMAGE_MS = 120_000;
+         // ảnh vừa gửi gắn vào câu hỏi ngay sau
 const ANSWER_CACHE_MS = 6 * 3600e3;
+
 const SEEN_MESSAGE_MS = 600_000;
 
-// Nhờ model ghi thêm điều mới biết về khách: dòng [[NHO: Khoá=giá trị; ...]] — tách ra, không gửi khách.
-const MEMORY_NOTE = /\[\[NHO:([\s\S]*?)\]\]/;
 const ADMITS_UNKNOWN = /chưa có thông tin|không có thông tin|chưa rõ|để em (?:kiểm tra|báo)/iu;
+
 const QUESTION_PATTERN = /\?|(?<!\p{L})(?:không|ko|k|chưa|gì|nào|sao|bao nhiêu|bao lâu|mấy|đâu|có .+ ko)(?!\p{L})/iu;
 
 export class ReplyEngine {
@@ -71,16 +70,7 @@ export class ReplyEngine {
   // Mọi lượt AI đi qua /v1/kenh-chat/* của RevidAPI: cách dựng prompt, chống bịa, mở rộng
   // từ khoá nằm trên máy chủ RevidAPI. Máy này chỉ gửi tin nhắn + vài đoạn tài liệu đã tìm sẵn.
   async callApi(config: Record<string, any>, path: string, body: Record<string, any>, timeoutMs: number) {
-    const r = await http.post(config.apiBaseUrl.replace(/\/$/, "") + "/v1/kenh-chat/" + path, body, {
-      headers: { Authorization: "Bearer " + config.apiKey },
-      timeout: timeoutMs,
-    });
-    const j = jsonBody(r);
-    if (r.status >= 400) { const e = new Error(j?.error?.message || `HTTP ${r.status}`); throw Object.assign(e, { status: r.status }); }
-    return {
-      text: stripThinking(j?.choices?.[0]?.message?.content),
-      tokens: Number(j?.usage?.prompt_tokens || 0) + Number(j?.usage?.completion_tokens || 0),
-    };
+    return callReplyApi(config, path, body, timeoutMs);
   }
 
   // Tìm đoạn tài liệu; ít kết quả thì nhờ máy chủ viết thêm từ khoá đồng nghĩa rồi tìm lại.
@@ -193,7 +183,7 @@ export class ReplyEngine {
     const searchText = isTruncatedAnswer(incomingText) && previous ? `${previous.replace(/https?:\/\/\S+|\[\d ảnh\]/g, " ").slice(0, 300)} ${incomingText}` : incomingText;
     // Câu hỏi chung, không ảnh/link, không phụ thuộc câu trước → dùng lại câu trả lời cũ, 0 token.
     const cacheKey = !images.length && !linked.images.length && linked.text === text && !isTruncatedAnswer(incomingText)
-      ? stripDiacritics(incomingText.toLowerCase()).replace(/[^a-z0-9]+/g, " ").trim() + "|" + (await this.knowledgeBase.list()).map((d) => d.name + d.chars).join(",") + "|" + (await this.erp?.catalogVersion() || 0)
+      ? stripDiacritics(incomingText.toLowerCase()).replace(/[^a-z0-9]+/g, " ").trim() + "|" + (await this.knowledgeBase.list()).map((d) => d.name + d.chars).join(",") + "|" + (await this.erp?.catalogVersion() || 0) + "|" + JSON.stringify(this.getConfig().businessProfile ?? null)
       : null;
     return { linkedText: linked.text, incomingText, searchText, cacheKey };
   }
@@ -225,18 +215,7 @@ export class ReplyEngine {
   // Khách chờ tối đa ~12 giây: nguồn đôi khi trễ 30 giây+. Quá hạn thì thử một lần bằng
   // model dự phòng do chủ bot chọn (Cách trả lời → Nâng cao).
   async askModel(turn: Record<string, any>) {
-    const { config, images, senderName, channel, memory, history, passages, hasKnowledge, linkedText } = turn;
-    const body = (model: string) => ({
-      cau: linkedText.slice(0, MAX_AI_INPUT_CHARS), anh: images.length ? images : undefined, doan: passages.map((d: { text: string }) => d.text), co_tai_lieu: hasKnowledge, vai_tro: config.persona, lich_su: history,
-      ten_nguoi: senderName || undefined, ghi_nho: memory, kenh: channel, model, max_tokens: Math.max(config.maxOutputTokens || 800, 600),
-    });
-    try {
-      return await this.callApi(config, "tra-loi", body(config.model), (config.timeoutSeconds || 12) * 1000);
-    } catch (caught) {
-      const e = asError(caught);
-      if (e.status || !config.fallbackModel || config.fallbackModel === config.model) throw e;
-      return await this.callApi(config, "tra-loi", body(config.fallbackModel), 30000);
-    }
+    return askReplyModel(turn as Parameters<typeof askReplyModel>[0], (...args) => this.callApi(...args));
   }
 
   // Gọi AI rồi ghi kết quả: nhớ thêm về khách, báo chỗ tài liệu thiếu, đệm câu trả lời, ghi tin bot.
@@ -337,81 +316,4 @@ export class ReplyEngine {
     await this.inbox.recordMessage(channel, contactId.join(":"), { role: "bot", text, ...extra });
     return text;
   }
-}
-
-const DEFAULT_HOLD_REPLY = "Dạ câu này em xin phép kiểm tra lại rồi báo anh/chị ngay ạ.";
-
-function findQuickAnswer(quickReplies: {when: string; reply: string}[], text: string) {
-  const normalized = stripDiacritics(text.toLowerCase()).replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
-  for (const quick of quickReplies || []) {
-    const keywords = String(quick.when || "").split("|").map((x) => stripDiacritics(x.toLowerCase()).trim()).filter(Boolean);
-    if (keywords.some((t) => normalized === t || normalized.includes(t))) return quick.reply;
-  }
-  return null;
-}
-
-// Tự ghi SĐT, email, tên tự xưng, địa chỉ khi khách nhắn. Khoá là khoá dữ liệu (tiếng Việt) lưu trong customer_memory.
-function extractCustomerFacts(text: string) {
-  const facts: Record<string, string> = {};
-  const phone = /(?:\+?84|0)(?:[\s.-]?\d){9}\b/.exec(text); if (phone) facts["SĐT"] = phone[0].replace(/[\s.-]/g, "");
-  const email = /[\w.+-]+@[\w-]+\.[\w.]+/.exec(text); if (email) facts["Email"] = email[0];
-  const name = /(?:tên (?:em|anh|chị|mình|tôi) là|(?:em|anh|chị|mình|tôi) tên(?: là)?)\s+([\p{L} ]{2,30}?)(?=[,.!?\n]|$)/iu.exec(text);
-  if (name) facts["Tên"] = name[1].trim();
-  const addressMatch = /(?:địa chỉ(?: (?:em|anh|chị|mình|của \S+))?(?: là)?|giao (?:về|tới|đến|cho \S+ ở)|ship (?:về|tới|đến)|nhà (?:em|anh|chị|mình) ở)[:\s]+([^\n]{6,160})/i.exec(text);
-  if (addressMatch) {
-    const address = addressMatch[1].replace(/[\s,.!]*(?:nhé|nha|nhá|ạ|nhe|đó|nhen|với|giúp (?:em|mình)|luôn)?[\s.!?]*$/iu, "").trim();
-    // Chỉ nhận khi giống địa chỉ thật (có số nhà hoặc đơn vị hành chính) và không phải câu hỏi
-    // ("giao về đâu em nhớ không") — nếu không sẽ ghi đè địa chỉ đúng đã lưu.
-    const isQuestion = /\?|(?<!\p{L})(?:đâu|gì|nào|không|ko|chưa|nhớ)(?!\p{L})/iu.test(address);
-    const looksLikeAddress = /\d|(?<!\p{L})(?:đường|phố|phường|xã|quận|huyện|tp|thành phố|tỉnh|thôn|ấp|ngõ|hẻm|kiệt)(?!\p{L})/iu.test(address);
-    if (address.length >= 6 && !isQuestion && looksLikeAddress) facts["Địa chỉ"] = address;
-  }
-  return facts;
-}
-
-// Tách dòng [[NHO: Khoá=giá trị; ...]] khỏi câu trả lời: { text (đã bỏ dòng ghi nhớ), facts }.
-function splitMemoryNote(answer: string) {
-  const note = MEMORY_NOTE.exec(answer);
-  const text = answer.replace(/\[\[NHO:[\s\S]*?(?:\]\]|$)/g, "").trim();
-  const facts: Record<string, string> = {};
-  if (note) {
-    for (const pair of note[1].split(";")) {
-      const [rawKey, ...rawValue] = pair.split("="); const factKey = rawKey?.trim(), factValue = rawValue.join("=").trim();
-      if (factKey && factValue && factKey.length <= 30 && !/^(?:không|chưa|n\/a|null|-)$/i.test(factValue)) facts[factKey] = factValue;
-    }
-  }
-  return { text, facts };
-}
-
-// "08:00-22:00" theo giờ Việt Nam; trống = cả ngày.
-function isWithinHours(hours: string) {
-  const m = /^(\d\d):(\d\d)-(\d\d):(\d\d)$/.exec(String(hours || "").trim());
-  if (!m) return true;
-  const vnNow = new Date(Date.now() + 7 * 3600e3);
-  const minutes = vnNow.getUTCHours() * 60 + vnNow.getUTCMinutes();
-  const start = +m[1] * 60 + +m[2], end = +m[3] * 60 + +m[4];
-  return start <= end ? minutes >= start && minutes < end : minutes >= start || minutes < end;
-}
-
-// Câu ngắn hoặc chỉ trỏ ("cái này", "mẫu đó", "còn ko") — nghĩa nằm ở tin trước.
-export function isTruncatedAnswer(text: string) {
-  const t = String(text || "").trim();
-  return t.length < 18 || /(?<!\p{L})(?:cái (?:này|đó|kia)|mẫu (?:này|đó|kia)|nó|loại (?:này|đó)|sp này)(?!\p{L})/iu.test(t);
-}
-
-// Một số model ghi lời tự nghĩ vào câu trả lời ("Người dùng hỏi phí ship - tôi sẽ trả lời ngắn gọn",
-// "I'll keep it brief"). Bỏ các đoạn đầu kiểu đó, không bao giờ gửi cho khách.
-export function stripThinking(text: string) {
-  let s = String(text || "").replace(/<think>[\s\S]*?(?:<\/think>|$)/g, "").trim();
-  const THINKING_PREFIX = /^(?:(?:người dùng|khách(?: hàng)?|user|the user)\s+(?:hỏi|muốn|đang|vừa|is|wants|asked|asks)|(?:tôi|mình|em) (?:sẽ|cần|nên) (?:trả lời|viết|giữ|kiểm tra)|i(?:'ll| will| should| need to| must)\b|let me\b|okay[,.]|ok[,.] |so the user\b|i'm going to\b)/iu;
-  for (let i = 0; i < 3; i++) {
-    const [head, ...rest] = s.split(/\n+/);
-    if (!rest.length || !THINKING_PREFIX.test(head.trim())) break;
-    s = rest.join("\n").trim();
-  }
-  // Câu tự nghĩ dính liền đầu đoạn: "I'll keep it brief. Dạ, ..." → cắt tới câu đầu tiên.
-  s = s.replace(/^(?:(?:[Nn]gười dùng|[Tt]he user|[Uu]ser)[^.\n]{0,160}?[.\n]\s*|[Ii](?:'ll| will| should)[^.\n]{0,120}[.]\s*)+(?=\p{Lu})/u, "");
-  // Zalo/FB hiện chữ thường: bỏ dấu markdown model hay chèn (**đậm**, # tiêu đề, `mã`).
-  s = s.replace(/\*\*([^*]+)\*\*/g, "$1").replace(/__([^_]+)__/g, "$1").replace(/^#{1,6}\s+/gm, "").replace(/`([^`]+)`/g, "$1");
-  return s.trim();
 }

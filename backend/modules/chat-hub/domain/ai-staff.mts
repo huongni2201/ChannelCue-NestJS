@@ -1,5 +1,6 @@
-type ReadRecords = import("./erp.mjs").Erp["readAll"];
+type ReadRecords = (db: string, store: string) => Promise<Record<string, any>[]>;
 import { asError } from "../../../infrastructure/errors.js";
+import { recordAiUsage } from "../../../infrastructure/ai-usage.js";
 import { http, jsonBody } from "../lib/http.mjs";
 /**
  * Nhân viên AI: mỗi bộ phận có một "người" trong Nhân sự (id ai-<bộ phận>). Chủ giao việc cho họ ở trang Công việc
@@ -165,7 +166,7 @@ export class AiStaff {
         return;
       }
       await saveTask({ tt: "dang-lam", batDau: Date.now() });
-      const doc = async (db: string, kho: string) => (canRead(perms, db, kho) ? (await this.erp.readAll(db, kho)).map((x) => redactForView(perms, x)) : []);
+      const doc = async (db: string, kho: string): Promise<Record<string, any>[]> => (canRead(perms, db, kho) ? (await this.erp.readAll<Record<string, any>>(db, kho)).map((x) => redactForView(perms, x) as Record<string, any>) : []);
       const today = day(Date.now());
       const creatableKinds = ["congViec", "donDuyet", "taiLieu"].filter((k) => perms.ghi.includes("vanhanh/" + k));
       const context = `Hôm nay ${today}. Bạn là ${ai.ten}, bộ phận ${perms.ten}. Bộ phận bạn CHỈ được tạo: ${creatableKinds.join(", ")}.`
@@ -220,12 +221,14 @@ export class AiStaff {
     let error;
     for (const model of [...new Set([own.aiModel, config.model, config.fallbackModel])].filter(Boolean)) {
       try {
+        await recordAiUsage("ai-staff", "RevidAPI", String(model), "api_calls", 1);
         const r = await http.post(config.apiBaseUrl + "/v1/chat/completions", { model, response_format: { type: "json_object" }, messages: [
             { role: "system", content: system }, { role: "user", content: context + "\n\n" + task }] },
           { timeout: 180e3, headers: { authorization: "Bearer " + config.apiKey } });
         const j = jsonBody(r);
         if (r.status >= 400) throw new Error(j.error?.message || j.detail || "HTTP " + r.status);
-        const text = j.choices?.[0]?.message?.content || "";
+          if (j.usage) await recordAiUsage("ai-staff", "RevidAPI", String(model), "tokens", Number(j.usage.prompt_tokens || 0) + Number(j.usage.completion_tokens || 0));
+          const text = j.choices?.[0]?.message?.content || "";
         return JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1));
       } catch (e) { error = e; }
     }

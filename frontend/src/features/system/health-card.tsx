@@ -1,24 +1,13 @@
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
 import { api } from "@/dashboard/api";
 import { useApp } from "@/dashboard/app-context";
 import { Button } from "@/shared/ui/button";
 import { Card } from "@/shared/ui/card";
 import { toast } from "@/shared/ui/toast";
 
-type HealthStatus = "ok" | "expired" | "checkpoint" | "resting" | "error";
+import type { Account } from "@/dashboard/types";
 
-interface Health {
-  status: HealthStatus;
-  note: string;
-  checkedAt: string;
-  nextAt: string;
-}
-
-interface AccountHealth {
-  id: string;
-  label: string;
-  health: Health | null;
-}
+type Health = NonNullable<Account["health"]>;
 
 function formatTime(iso?: string): string {
   if (!iso) return "—";
@@ -28,39 +17,11 @@ function formatTime(iso?: string): string {
 }
 
 export function HealthCard() {
-  const { state, reload } = useApp();
-  const [items, setItems] = useState<AccountHealth[]>([]);
+  const { state, reload, error } = useApp();
   const [checking, setChecking] = useState<Record<string, boolean>>({});
+  const items = (state?.accounts ?? []).filter((a) => a.platform === "facebook");
 
-  const fbKey = (state?.accounts ?? [])
-    .filter((a) => a.platform === "facebook")
-    .map((a) => a.id)
-    .join(",");
-
-  const load = useCallback(async () => {
-    try {
-      const r = await api<{ accounts: AccountHealth[] }>("GET", "/api/accounts/health");
-      setItems(r.accounts ?? []);
-    } catch {
-      setItems([]);
-    }
-  }, []);
-
-  useEffect(() => {
-    let cancelled = false;
-    api<{ accounts: AccountHealth[] }>("GET", "/api/accounts/health")
-      .then((r) => {
-        if (!cancelled) setItems(r.accounts ?? []);
-      })
-      .catch(() => {
-        if (!cancelled) setItems([]);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [fbKey]);
-
-  const recheck = async (item: AccountHealth) => {
+  const recheck = async (item: Account) => {
     setChecking((prev) => ({ ...prev, [item.id]: true }));
     try {
       const h = await api<Health>("POST", `/api/accounts/${item.id}/health`);
@@ -73,11 +34,14 @@ export function HealthCard() {
         delete next[item.id];
         return next;
       });
-      await load();
-      void reload();
+      await reload();
     }
   };
 
+  if (error) return <Card role="alert" className="flex items-center justify-between gap-2 text-destructive">
+    Không cập nhật được trạng thái tài khoản.
+    <Button size="sm" onClick={() => void reload()}>Thử lại</Button>
+  </Card>;
   if (!items.length) return null;
 
   const issues = items.filter((a) => a.health && a.health.status !== "ok");
@@ -113,7 +77,7 @@ export function HealthCard() {
     );
   }
 
-  const checked = items.filter((a) => a.health !== null);
+  const checked = items.filter((a) => a.health != null);
   if (!checked.length) {
     const first = items[0];
     return (
@@ -139,7 +103,7 @@ export function HealthCard() {
   const countText = checked.length === items.length ? `${items.length}` : `${checked.length}/${items.length}`;
   return (
     <Card className="border-primary/30 bg-primary-soft px-4 py-2.5 text-sm font-medium text-success">
-      {countText} tài khoản đều ổn · kiểm lúc {formatTime(latestIso)}
+      {countText} tài khoản Facebook hoạt động bình thường · Cập nhật lúc {formatTime(latestIso)}
     </Card>
   );
 }

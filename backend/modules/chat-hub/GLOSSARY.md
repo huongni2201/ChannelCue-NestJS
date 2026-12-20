@@ -98,6 +98,6 @@ Chỉ còn URL mới (query: `key`, `search`, `days`, `tag`, `withPhone`, `accou
 
 - Tên biến cục bộ trong thân hàm đã dịch theo nghĩa; ba loại giữ nguyên: khóa dữ liệu (xem các bảng trên),
   chuỗi hiển thị, và tên 1–2 chữ cái (`d`, `k`, `x`, `ds2`…).
-- Vài tên chuyên ngành trong `domain/stats.mts` (dữ liệu mẫu), `domain/market.mts` (nghiên cứu thị trường) và
+- Vài tên chuyên ngành trong `backend/demo/seed.mts` (dữ liệu mẫu), `domain/market.mts` (nghiên cứu thị trường) và
   `domain/erp.mts` (cột CSV) chưa dịch vì mỗi tên gắn với một cột/khóa dữ liệu tiếng Việt cụ thể.
 - Cấu trúc `{ khoaDuLieu: tenBienMoi }` trong tham số destructure là cố ý: giữ khóa JSON, đổi tên biến.

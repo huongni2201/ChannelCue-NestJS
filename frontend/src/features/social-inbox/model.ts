@@ -22,7 +22,8 @@ export function groupThreads(items: InboxItem[]): Thread[] {
   const byKey = new Map<string, InboxItem[]>();
   for (const it of items) {
     const key = `${it.accountId}|${it.author || "Ẩn danh"}`;
-    byKey.set(key, [...(byKey.get(key) ?? []), it]);
+    const list = byKey.get(key);
+    if (list) list.push(it); else byKey.set(key, [it]);
   }
   return [...byKey].map(([key, list]) => {
     const sorted = list.sort((a, b) => ms(a.at) - ms(b.at));

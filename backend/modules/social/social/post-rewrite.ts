@@ -26,6 +26,7 @@ export async function rewritePost(post: Record<string, any>, keys: string[]) {
   const provider = ai.provider as Provider;
   post.rewrites ||= {};
   await rewriteMany(todo.map((key) => ({ key, text: post.content })), {
+    provider,
     driver: driverFor(provider),
     open: async () => openBalanced(provider),
     tabs: aiCapacity(provider),

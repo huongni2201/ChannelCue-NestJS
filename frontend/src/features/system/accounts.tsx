@@ -39,6 +39,7 @@ export function AccountsTab() {
   };
   // Mở cửa sổ Chrome riêng của kênh để tự đăng nhập; xong thì server cập nhật cookie, ở đây chỉ chờ kết quả.
   const login = async (a: Account) => {
+    if (loggingIn) return;
     setLoggingIn(a.id);
     try {
       toast((await browserLogin({ accountId: a.id }, toast)).message);
@@ -78,7 +79,7 @@ export function AccountsTab() {
                 <Td className="font-mono text-muted-foreground">{(a.cookieNames ?? []).length} keys</Td>
                 <Td className="font-mono text-muted-foreground">{a.proxy ? maskProxy(a.proxy) : "—"}</Td>
                 <Td className="font-mono text-muted-foreground">{a.lastUsedAt ? isoDateTime(a.lastUsedAt) : "—"}</Td>
-                <Td className="whitespace-nowrap"><Button size="sm" variant="default" disabled={loggingIn === a.id} onClick={() => login(a)}>{loggingIn === a.id ? "Đang chờ…" : "Đăng nhập"}</Button> <Button size="sm" disabled={checking === a.id} onClick={() => check(a)}>{checking === a.id ? "…" : "Check"}</Button> <Button size="sm" onClick={() => accountDialog.set({ kind: "edit", id: a.id })}>Sửa</Button> <Button size="sm" className="text-destructive" onClick={() => remove(a)}>Xoá</Button></Td>
+                <Td className="whitespace-nowrap"><Button size="sm" variant="default" disabled={loggingIn !== null} onClick={() => login(a)}>{loggingIn === a.id ? "Đang chờ…" : "Đăng nhập"}</Button> <Button size="sm" disabled={checking === a.id} onClick={() => check(a)}>{checking === a.id ? "…" : "Check"}</Button> <Button size="sm" onClick={() => accountDialog.set({ kind: "edit", id: a.id })}>Sửa</Button> <Button size="sm" className="text-destructive" onClick={() => remove(a)}>Xoá</Button></Td>
               </tr>
             ))}</tbody>
           </Table>

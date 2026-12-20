@@ -46,6 +46,8 @@ npm run desktop             # chạy thử vỏ Electron trên mã nguồn hiệ
 
 Bản cài chưa ký số nên Windows SmartScreen sẽ cảnh báo; chưa có tự cập nhật.
 
+Phiên bản 1.5.0 bổ sung CRM, trung tâm cảnh báo, hồ sơ doanh nghiệp thống nhất, quản lý mức sử dụng AI và sao lưu/khôi phục. Sao lưu qua menu khay hoặc tắt server rồi chạy `npm run backup -- create <thư-mục-mới>`. Khi khôi phục, ứng dụng giữ dữ liệu trước đó; cần kiểm tra bản sao và cấu hình đường dẫn máy đích.
+
 ### Bước 3. Cài extension Chrome
 
 Xem mục **Tải extension Chrome** bên dưới. Sau đó mở Facebook, bấm biểu tượng ChannelCue để gửi cookie sang dashboard.
@@ -257,7 +259,7 @@ Khi sửa backend, chạy `npm run build` để tạo lại các tệp chạy. K
 3. Mở `chrome://extensions`, bật **Developer mode**.
 4. Bấm **Load unpacked**, chọn thư mục chứa `manifest.json`. Nếu đang dùng bản RevidAPI Social cũ, tắt bản cũ trước khi bật bản ChannelCue.
 5. Mở cài đặt tiện ích và bấm **Kiểm tra kết nối**. Nếu dashboard dùng cổng khác 8788, nhập địa chỉ tương ứng.
-6. Bản 1.5.0 thêm quyền cho ChatGPT, Gemini (`*.google.com`) và Muse (`meta.ai`) để đồng bộ cookie tài khoản AI: gỡ bản cũ rồi nạp lại để Chrome nhận quyền mới.
+6. Extension 1.5.0 hỗ trợ đồng bộ phiên ChatGPT và Muse. Gemini cần đăng nhập trực tiếp qua cửa sổ riêng trong dashboard. Khi nâng extension, nạp lại để Chrome dùng phiên bản mới.
 
 ## Giấy phép
 

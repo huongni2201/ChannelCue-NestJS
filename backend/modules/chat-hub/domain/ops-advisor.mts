@@ -1,12 +1,16 @@
+import type { ChatHubConfig, Task } from "../types.mjs";
+import path from "node:path";
 import { asError } from "../../../infrastructure/errors.js";
 // Công ty tự chạy: chủ vắng mặt, vẫn có việc mới, có người nhận, có người duyệt.
 // Bật bằng TU_VAN_HANH=1. Trần: TU_VAN_HANH_GIO (giờ chạy) và TU_VAN_HANH_TRAN (tổng lượt gọi AI).
 // Chỉ tự duyệt việc rủi ro thấp; việc dính tiền/khách/hợp đồng/lương vẫn chờ chủ.
 import { AI_STAFF } from "./ai-staff.mjs";
-import { seedDemoData, simulateSales } from "./stats.mjs";
+import { seedDemoData } from "../../../demo/seed.mjs";
+import { simulateSales } from "../../../demo/simulator.mjs";
+import { DEMO_PROFILE } from "../../../demo/profile.mjs";
+import { defaultDbFile } from "../../../infrastructure/db.js";
 import { runMarketResearch } from "./market.mjs";
-import fs from "node:fs";
-import path from "node:path";
+import { normalizeBusinessProfile, type BusinessProfile } from "./business-profile.mjs";
 
 const HR_DB = "revidapi-nhansu", OPS_DB = "revidapi-vanhanh";
 const RISKS = /tiền|chi phí|chi tiêu|thanh toán|chuyển khoản|lương|thưởng|phạt|hợp đồng|gửi khách|nhắn khách|gọi khách|giá bán|giảm giá|khuyến mãi|xoá|xóa|sa thải|tuyển|đặt hàng nhà cung cấp|mua /i;
@@ -19,13 +23,13 @@ const SAMPLE_PEOPLE = [
   ["nv-ban", "NV03", "Ngô Gia Bảo", "Bán hàng", "Bán hàng"],
   ["nv-giao", "NV04", "Đỗ Quang Huy", "Giao hàng", "Bán hàng"],
 ];
-// Phòng nào xong việc thì nghỉ; chỉ Marketing và Bán hàng (tìm khách) được giao mục tiêu mới liên tục.
-const GOALS = [
-  ["ai-marketing", "Lên lịch nội dung Facebook/TikTok 7 ngày: ưu tiên bánh ít ngọt, mẫu đẹp, giá ghi rõ; dựa trên số bán 30 ngày và báo cáo thị trường mới nhất."],
+// Phòng nào xong việc thì nghỉ; chỉ Marketing và Bán hàng (tìm khách) được giao mục tiêu mới liên tục. Thiếu hồ sơ doanh nghiệp thì không sinh mục tiêu.
+const goalsFor = (p: BusinessProfile | null) => p ? [
+  ["ai-marketing", `Lên lịch nội dung Facebook/TikTok 7 ngày cho ${p.name} (${p.industry}): giá ghi rõ; dựa trên số bán 30 ngày và báo cáo thị trường mới nhất.`],
   ["ai-ban-hang", "Lập danh sách khách tiềm năng từ báo cáo thị trường mới nhất (bình luận hỏi giá/địa chỉ/ship), soạn câu trả lời mẫu cho từng người. Người thật gửi sau khi chủ duyệt."],
-  ["ai-marketing", "So giá và mẫu bánh của tiệm với đối thủ trong tài liệu thư mục Thị trường; đề xuất 3 combo/mẫu mới kèm giá vốn và giá đề xuất."],
-  ["ai-ban-hang", "Rà khách cũ 60 ngày: ai lâu không mua, ai mua sinh nhật năm ngoái; soạn kịch bản chăm sóc lại. Chỉ là bản nháp chờ chủ."],
-];
+  ["ai-marketing", "So giá và mẫu sản phẩm của cửa hàng với đối thủ trong tài liệu thư mục Thị trường; đề xuất 3 combo/mẫu mới kèm giá vốn và giá đề xuất."],
+  ["ai-ban-hang", "Rà khách cũ 60 ngày: ai lâu không mua, ai hay mua theo dịp; soạn kịch bản chăm sóc lại. Chỉ là bản nháp chờ chủ."],
+] : [];
 
 export class OpsAdvisor {
   readonly erp: import("./erp.mjs").Erp;
@@ -37,18 +41,36 @@ export class OpsAdvisor {
   stopped?: boolean;
   researching?: Promise<unknown> | null;
 
-  constructor({ erp, reportError }: Pick<OpsAdvisor, "erp" | "reportError">) {
+  readonly getConfig: () => ChatHubConfig;
+  /** Chỉ chế độ demo (TU_VAN_HANH_DEMO=1, nên dùng DB riêng) mới được gieo và giả lập số liệu; chạy thật không đụng đơn/kho. */
+  readonly demo: boolean;
+
+  constructor({ erp, reportError, getConfig, demo }: Pick<OpsAdvisor, "erp" | "reportError" | "getConfig"> & { demo?: boolean }) {
     this.erp = erp;
     this.reportError = reportError;
+    this.getConfig = getConfig;
+    this.demo = demo ?? this.demoAllowed();
     this.startedAt = Date.now();
     this.maxHours = Number(process.env.TU_VAN_HANH_GIO) || 2;
     this.maxAiCalls = Number(process.env.TU_VAN_HANH_TRAN) || 150;
     this.goalRounds = {};
   }
 
+  /** Cờ TU_VAN_HANH_DEMO=1 chỉ có hiệu lực khi file SQLite có "demo" trong tên (CHANNELCUE_DB=...demo.db): không bao giờ gieo dữ liệu giả vào DB chính. */
+  private demoAllowed() {
+    if (process.env.TU_VAN_HANH_DEMO !== "1") return false;
+    if (/demo/i.test(path.basename(defaultDbFile()))) return true;
+    this.reportError?.("tu-van-hanh", `Bỏ qua TU_VAN_HANH_DEMO: DB hiện tại (${path.basename(defaultDbFile())}) không phải DB demo. Đặt CHANNELCUE_DB tới file có chữ "demo" trong tên.`);
+    return false;
+  }
+
+  /** Hồ sơ khai trong cấu hình; chế độ demo mới được dùng hồ sơ mẫu. */
+  private profile() { return normalizeBusinessProfile(this.getConfig().businessProfile) ?? (this.demo ? DEMO_PROFILE : null); }
+
   async aiUsage() { return (await this.erp.readAll(OPS_DB, "congViec")).reduce((s, v) => s + (v.aiDung || 0), 0); }
 
   async init() {
+    if (!this.demo) return;
     await seedDemoData(this.erp, this.reportError);
     if ((await this.erp.readAll(HR_DB, "nhanVien")).some((n) => n.id === "nv-chu")) return;
     await this.erp.writeMany(SAMPLE_PEOPLE.map(([id, ma, name, jobTitle, department]) => ({ db: HR_DB, kho: "nhanVien", id, v: {
@@ -63,14 +85,14 @@ export class OpsAdvisor {
       if (!this.stopped) { this.stopped = true; this.reportError?.("tu-van-hanh", `Dừng: chạy ${hoursRunning.toFixed(2)} giờ, ${aiCalls} lượt AI (trần ${this.maxHours} giờ / ${this.maxAiCalls} lượt)`); }
       return;
     }
-    await simulateSales(this.erp);
+    if (this.demo) await simulateSales(this.erp);
+    const profile = this.profile(), GOALS = goalsFor(profile);
     // Báo cáo thị trường không bao giờ tự duyệt: chủ đọc rồi mới chia việc.
     if (!this.researching) {
-      let key = ""; try { key = JSON.parse(fs.readFileSync(path.join(process.env.KENH_DATA || "", "cau-hinh.json"), "utf8")).khoa; } catch {}
-      this.researching = runMarketResearch({ erp: this.erp, apiKey: key, report: this.reportError, intervalMinutes: Number(process.env.THI_TRUONG_PHUT) || 60 })
+      this.researching = runMarketResearch({ erp: this.erp, apiKey: this.getConfig().apiKey, profile, report: this.reportError, intervalMinutes: Number(process.env.THI_TRUONG_PHUT) || 60 })
         .catch((e) => this.reportError?.("thi-truong", e.message)).finally(() => { this.researching = null; });
     }
-    const tasks = await this.erp.readAll(OPS_DB, "congViec"), updates: Record<string, any>[] = [], timestamp = Date.now();
+    const tasks = await this.erp.readAll(OPS_DB, "congViec"), updates: Task[] = [], timestamp = Date.now();
     const isAi = (id: string) => AI_STAFF.some((a) => a.id === id);
     for (const v of tasks) {
       if (v.tt === "cho-duyet" && isAi(v.nguoiId)) {

@@ -23,6 +23,7 @@ export function listAccounts({ platform }: {platform?: string | null} = {}) {
       userAgent: a.userAgent || "",
       status: a.status || "unknown",
       statusText: a.statusText || "",
+      health: a.platform === "facebook" ? a.health ?? null : undefined,
       cookieNames: Object.keys(a.cookies || {}),
       createdAt: a.createdAt,
       lastUsedAt: a.lastUsedAt || null,

@@ -5,36 +5,12 @@ import { Alert } from "@/shared/ui/alert";
 import { Button } from "@/shared/ui/button";
 import { Icon } from "@/shared/ui/icons";
 import { Input } from "@/shared/ui/input";
-import { api } from "@/dashboard/api";
+import { useDestinations, type Dest } from "./use-destinations";
 import { openAddChannel } from "@/dashboard/add-channel";
 import { filterGroups, pickRandom } from "@/shared/lib/group-filter";
 import { cn } from "@/shared/lib/utils";
 import { Picture } from "../picture";
 import { targetKey, type FbScope, type Target, type TargetType } from "../post-model";
-
-interface Dest { id: string; name: string; picture?: string }
-export interface Destinations { profile?: Dest; pages: Dest[]; groups: Dest[]; instagram: Dest[]; errors?: string[] }
-
-// Destinations per account are slow to read (live Facebook), so they are cached for the session.
-const cache = new Map<string, Destinations>();
-
-export function useDestinations(accountId: string) {
-  const [data, setData] = useState<Destinations | null>(cache.get(accountId) ?? null);
-  const [error, setError] = useState("");
-  const [nonce, setNonce] = useState(0);
-  useEffect(() => {
-    if (!accountId) return;
-    let live = true;
-    const fresh = nonce > 0;
-    if (!fresh && cache.has(accountId)) { setData(cache.get(accountId)!); setError(""); return; }
-    setData(null); setError("");
-    api<Destinations>("GET", `/api/accounts/${accountId}/destinations${fresh ? "" : "?cached=1"}`)
-      .then((raw) => { const d: Destinations = { ...raw, pages: raw.pages ?? [], groups: raw.groups ?? [], instagram: raw.instagram ?? [] }; cache.set(accountId, d); if (live) setData(d); })
-      .catch((e: Error) => { if (live) setError(e.message); });
-    return () => { live = false; };
-  }, [accountId, nonce]);
-  return { data, error, reload: () => { cache.delete(accountId); setNonce((n) => n + 1); } };
-}
 
 const PAGE_SIZE = 50;
 type Row = Dest & { type: TargetType; sub: string };
@@ -53,7 +29,7 @@ export function DestinationPicker({ picked, onToggle, onPickMany, accountId, set
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(0);
   useEffect(() => setPage(0), [query, accountId, scope]); // đổi bộ lọc thì về trang đầu
-  const { data, error, reload } = useDestinations(accountId);
+  const { data, error, reload, loading } = useDestinations(accountId);
   const account = accounts.find((a) => a.id === accountId);
   const isGroup = scope === "group";
   useEffect(() => setQuery(""), [scope]); // a filter typed for groups must not hide Pages
@@ -71,7 +47,6 @@ export function DestinationPicker({ picked, onToggle, onPickMany, accountId, set
   const showSearch = scope !== "profile" && (isGroup || rows.length > 6);
   const toTarget = (x: Row): Target => ({ accountId, type: x.type, targetId: x.type === "profile" ? "" : String(x.id), targetName: x.type === "profile" ? "" : x.name, picture: x.picture || "" });
   const countFor = (id: string) => [...picked.values()].filter((t) => t.accountId === id).length;
-  const loading = !data && !error;
   const fetchLabel = isGroup ? "Lấy nhóm" : "Tải lại";
   const notes = [...new Set(data?.errors ?? [])];
   const fetchBtn = (primary: boolean, label = fetchLabel) => (

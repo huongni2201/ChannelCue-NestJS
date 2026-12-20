@@ -14,6 +14,11 @@ route("GET", /^\/api\/posts$/, async (req) => {
   return listPosts({ from: q.get("from"), to: q.get("to") });
 });
 
+route("GET", /^\/api\/posts\/([\w-]+)$/, async (_req,[id]) => {
+  const post = (getDb().posts || []).find((p: {id:string}) => p.id === id);
+  return post ?? { status:404, body:{error:"Không tìm thấy bài đăng"} };
+});
+
 route("POST", /^\/api\/posts$/, async (req) => {
   const post = createPost(await readJson(req));
   setTimeout(publishTick, 500);

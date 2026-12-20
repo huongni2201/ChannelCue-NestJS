@@ -4,6 +4,10 @@ import { keepIfMasked } from "../../config.mjs";
 import type { AppServices } from "../../bootstrap.mjs";
 import { ChatHubController, Access, RawHandler, SERVICES } from "../nest/support.mjs";
 import type { RequestContext } from "../context.mjs";
+import { normalizeDripRules } from "../../domain/drip.mjs";
+import { parseProfileChange } from "../../domain/business-profile.mjs";
+
+const MAX_DRIP_RULES = 20;
 
 @ChatHubController()
 export class SettingsController {
@@ -69,7 +73,26 @@ export class SettingsController {
     const templates = (m.templates || []).slice(0, 100).map((x: { shortcut: string; text: string }) => ({ shortcut: String(x.shortcut || "").trim().replace(/\s+/g, "-").slice(0, 20), text: String(x.text || "").trim().slice(0, 2000) }))
       .filter((x: { shortcut: string; text: string }) => x.shortcut && x.text);
     for (const old of config.get().tags) if (!tags.some((t: { id: string }) => t.id === old.id)) await inbox.removeTag(old.id);   // thẻ bị xoá → gỡ khỏi các cuộc
-    patchConfig({ tags, templates });
-    return ctx.json(200, { tags, templates });
+    // Luật nhắc chỉ ghi khi client gửi `drip` (bản cũ không gửi thì giữ nguyên); luật trỏ tới thẻ không còn thì bỏ.
+    const drip = Array.isArray(m.drip)
+      ? normalizeDripRules(m.drip).filter((r, i, all) => tags.some((t: { id: string }) => t.id === r.tagId) && all.findIndex((x) => x.id === r.id) === i).slice(0, MAX_DRIP_RULES)
+      : config.get().drip;
+    patchConfig({ tags, templates, drip });
+    return ctx.json(200, { tags, templates, drip });
+  }
+
+  @Post("api/business-profile")
+  @Access("public")
+  @RawHandler()
+  async postApiBusinessProfile(ctx: RequestContext) {
+    const body = await ctx.readBody(2e4);
+    let input: unknown;
+    try { input = JSON.parse(body.toString()); }
+    catch { return ctx.json(400, { loi: "Dữ liệu hồ sơ không hợp lệ." }); }
+    const parsed = parseProfileChange(input);
+    const businessProfile = parsed && input && typeof input === "object" ? { ...this.svc.config.get().businessProfile, ...parsed, ...Object.fromEntries(["products","audience","usp","tone","avoid"].filter(key => key in input && !(key in parsed)).map(key => [key, ""])) } : parsed;
+    if (businessProfile === undefined) return ctx.json(400, { loi: "Kiểm tra tên, ngành hàng và danh sách từ khoá, đối thủ (tối đa 10 mục mỗi loại)." });
+    this.svc.patchConfig({ businessProfile, businessProfileDraft: null, businessProfileVersion: 1 });
+    return ctx.json(200, { businessProfile });
   }
 }

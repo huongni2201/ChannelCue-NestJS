@@ -5,7 +5,8 @@ import { Button } from "@/shared/ui/button";
 import { Card } from "@/shared/ui/card";
 import { Input } from "@/shared/ui/input";
 import { toast } from "@/shared/ui/toast";
-import { api } from "@/dashboard/api";
+import { api, get } from "@/dashboard/api";
+import { useRemote } from "@/shared/lib/use-remote";
 import { cn } from "@/shared/lib/utils";
 import { filterGroups, pickRandom } from "@/shared/lib/group-filter";
 import { useArmed } from "@/shared/ui/action-button";
@@ -26,13 +27,9 @@ export function useAccountName() {
 
 /** GET `path`, reload every `ms` while mounted. `error` is the last failure (data keeps its last value). */
 export function usePolled<T>(path: string, ms = 20_000) {
-  const [data, setData] = useState<T | null>(null);
-  const [error, setError] = useState("");
-  const reload = useCallback(async () => {
-    try { setData(await api<T>("GET", path)); setError(""); } catch (e) { setError((e as Error).message); }
-  }, [path]);
-  useEffect(() => { void reload(); const t = setInterval(reload, ms); return () => clearInterval(t); }, [reload, ms]);
-  return { data, error, reload };
+  const load = useCallback((signal: AbortSignal) => get<T>(path, signal), [path]);
+  const { data, error, reload } = useRemote(load, ms);
+  return { data: data ?? null, error: error ?? "", reload };
 }
 
 /** Run an API call; success → optional toast, failure → error toast. Returns the result, or null on failure. */

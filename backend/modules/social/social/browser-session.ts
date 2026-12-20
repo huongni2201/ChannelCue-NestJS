@@ -1,0 +1,252 @@
+import fs from "node:fs";
+import path from "node:path";
+import { chromium, type BrowserContext, type Page, type Browser } from "playwright-core";
+import { DATA_DIR, getDb, saveDb } from "../../../infrastructure/store.js";
+import { getPacks } from "../platforms/ops.js";
+import {
+  browserExecutable,
+  realUserAgent,
+  stealthScript,
+  STEALTH_ARGS,
+  profileDir,
+  hasProfile,
+  lockProfile,
+  unlockProfile,
+} from "../accounts/profiles.js";
+
+/**
+ * Real-browser driver for Facebook: loads an account's cookies into a fresh
+ * Chromium context and clicks through the UI like a person. Used for things
+ * the cookie/GraphQL path can't do without captured doc_ids (posting into
+ * groups, profile, Pages; commenting; reading group feeds).
+ */
+
+export interface BrowserAccount {
+  id: string;
+  platform: string;
+  label?: string;
+  cookies?: Record<string, string>;
+  proxy?: string;
+  userAgent?: string;
+  extra?: {profileId?: string; loginMode?: string; imei?: string; z_uuid?: string};
+}
+
+type MediaFile = {type?: string; name?: string; dataUrl?: string};
+type Destination = {type: string; targetId: string};
+
+function parseProxy(p?: string) {
+  if (!p) return undefined;
+  try {
+    const u = new URL(p.includes("://") ? p : `http://${p}`);
+    return { server: `${u.protocol}//${u.host}`, username: decodeURIComponent(u.username) || undefined, password: decodeURIComponent(u.password) || undefined };
+  } catch {
+    return undefined;
+  }
+}
+
+export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+export const jitter = (min: number, max: number) => sleep(min + Math.random() * (max - min));
+
+/**
+ * Open a browser session for an account.
+ *
+ * If the account was captured by direct login it has a persistent profile; we
+ * reopen that same profile so the fingerprint (UA, GPU, fonts, caches) is the
+ * one that logged in. Otherwise we fall back to a throwaway context seeded with
+ * the account's cookies.
+ *
+ * `actAs` = Page id to act as (sets i_user). `headless` defaults to true for
+ * background jobs; the profile is still reused, only the window is invisible.
+ * `locale` = ngôn ngữ trình duyệt (mặc định vi-VN).
+ */
+export async function openSession(account: BrowserAccount, { actAs = "", headless = true, locale = "vi-VN" } = {}) {
+  if (!browserExecutable()) throw new Error("không tìm thấy Chrome/Chromium trên máy");
+
+  const profileId = account?.extra?.profileId;
+  const useProfile = profileId && hasProfile(profileId) && lockProfile(profileId);
+
+  if (useProfile) {
+    const context = await chromium
+      .launchPersistentContext(profileDir(profileId), {
+        headless,
+        executablePath: browserExecutable(),
+        args: [...STEALTH_ARGS, "--start-maximized"],
+        locale,
+        timezoneId: "Asia/Saigon",
+        userAgent: headless ? account.userAgent || realUserAgent() : undefined,
+        viewport: null,
+        proxy: parseProxy(account.proxy),
+        ignoreDefaultArgs: ["--enable-automation"],
+      })
+      .catch(async (err) => {
+        unlockProfile(profileId);
+        throw err;
+      });
+
+    await context.addInitScript(stealthScript).catch(() => {});
+
+    // The profile is the source of truth: Facebook rotates cookies there, so
+    // pull the live jar back into the database instead of overwriting the
+    // profile with a possibly stale copy.
+    const live = await liveJar(context, cookieDomain(account.platform));
+    if (Object.keys(live).length) syncAccountCookies(account, live);
+
+    const jar: Record<string, string> = { ...(account.cookies || {}) };
+    if (actAs) jar.i_user = actAs;
+    else delete jar.i_user;
+    if (!Object.keys(live).length) await seedCookies(context, jar, cookieDomain(account.platform)).catch(() => {});
+    else if (account.platform === "facebook") {
+      await context.clearCookies({ name: "i_user" }).catch(() => {});
+      if (actAs) await seedCookies(context, { i_user: actAs }, COOKIE_DOMAINS.facebook).catch(() => {});
+    }
+    const page = context.pages()[0] || (await context.newPage());
+    page.setDefaultTimeout(25000);
+    return wrapSession({ context, page, profileId, owned: true });
+  }
+
+  const browser = await chromium.launch({
+    headless,
+    executablePath: browserExecutable(),
+    args: STEALTH_ARGS,
+    ignoreDefaultArgs: ["--enable-automation"],
+  });
+  const context = await browser.newContext({
+    userAgent: account.userAgent || (headless ? realUserAgent() : undefined),
+    locale,
+    timezoneId: "Asia/Saigon",
+    viewport: { width: 1280, height: 900 },
+    proxy: parseProxy(account.proxy),
+  });
+  await context.addInitScript(stealthScript).catch(() => {});
+  const jar: Record<string, string> = { ...(account.cookies || {}) };
+  if (actAs) jar.i_user = actAs;
+  else delete jar.i_user; // act as the person, not whatever Page was last selected
+  await seedCookies(context, jar, cookieDomain(account.platform)).catch(async (err) => { await browser.close().catch(() => {}); throw err; });
+  const page = await context.newPage();
+  page.setDefaultTimeout(22000);
+  return wrapSession({ context, page, browser, owned: false });
+}
+
+/**
+ * Kiểm tra phiên Facebook bằng chính trình duyệt Playwright (nạp cookie → mở /me), thay cho request thô từ Node
+ * vốn hay bị Facebook chuyển hướng/chặn rồi báo "hết phiên" oan. Trả cookie sống trong trình duyệt để lưu lại.
+ */
+export async function checkFacebookSession(account: BrowserAccount, { headless = true } = {}) {
+  const s = await openSession(account, { headless });
+  try {
+    await s.page.goto("https://www.facebook.com/me", { waitUntil: "domcontentloaded", timeout: 30000 });
+    await s.page.waitForLoadState("networkidle", { timeout: 8000 }).catch(() => {});
+    const url = s.page.url();
+    const cookies = await liveJar(s.context, COOKIE_DOMAINS.facebook);
+    const loginForm = await s.page.locator('input[name="pass"], form[action*="/login"]').first().isVisible().catch(() => false);
+    if (/\/checkpoint/.test(url)) return { ok: false, verdict: "expired", url, cookies, error: "Tài khoản bị checkpoint (Facebook yêu cầu xác minh)" };
+    if (/\/(login|recover)/.test(url) || loginForm || !cookies.c_user) return { ok: false, verdict: "expired", url, cookies, error: `Hết phiên: trình duyệt bị đưa về trang đăng nhập (${url})` };
+    return { ok: true, verdict: "ok", url, cookies };
+  } finally {
+    await s.close();
+  }
+}
+
+/** Read the platform's cookies out of an open context. */
+async function liveJar(context: BrowserContext, domain: string) {
+  const cookies = await context.cookies().catch(() => []);
+  const bare = String(domain || "").replace(/^\./, "");
+  const jar: Record<string, string> = {};
+  for (const c of cookies) {
+    const dom = String(c.domain || "").replace(/^\./, "");
+    if (bare && !(dom === bare || dom.endsWith(`.${bare}`))) continue;
+    jar[c.name] = c.value;
+  }
+  return jar;
+}
+
+/** Persist the profile's live cookies so server-side checks stay in sync. */
+function syncAccountCookies(account: BrowserAccount, jar: Record<string, string>) {
+  try {
+    const d = getDb();
+    const row = d.accounts.find((a) => a.id === account.id);
+    if (!row) return;
+    const next = { ...jar };
+    delete next.i_user; // acting-as-Page is per call (actAs), never stored
+    if (account.extra?.loginMode === "profile" && row.cookies?.i_user) next.i_user = row.cookies.i_user;
+    const changed = Object.keys(next).length !== Object.keys(row.cookies || {}).length ||
+      Object.entries(next).some(([k, v]) => (row.cookies || {})[k] !== v);
+    if (!changed) return;
+    row.cookies = next;
+    row.updatedAt = new Date().toISOString();
+    saveDb();
+    Object.assign(account, { cookies: next });
+  } catch {}
+}
+
+const COOKIE_DOMAINS: Record<string, string> = { facebook: ".facebook.com", tiktok: ".tiktok.com", zalo: ".zalo.me" };
+
+/** Miền cookie của nền tảng: bảng cố định, không có thì lấy từ pack (ChatGPT/Gemini/Muse…). */
+const cookieDomain = (platform: string) => COOKIE_DOMAINS[platform] || getPacks({ customOps: getDb().customOps })[platform]?.cookieDomain || ".facebook.com";
+
+/** Load a cookie jar into a context, scoped to the account's platform domain. */
+async function seedCookies(context: BrowserContext, jar: Record<string, string>, domain = ".facebook.com") {
+  const cookies: Array<Parameters<BrowserContext["addCookies"]>[0][number]> = [];
+  for (const [name, value] of Object.entries(jar)) {
+    if (value === undefined || value === null) continue;
+    // __Host-* bị Chromium từ chối nếu có Domain: đặt theo url (ChatGPT/Gemini có loại cookie này).
+    const where = name.startsWith("__Host-") ? { url: `https://${domain.replace(/^\./, "")}/` } : { domain, path: "/" };
+    cookies.push({
+      name,
+      value: String(value),
+      ...where,
+      secure: true,
+      httpOnly: ["xs", "fr", "datr", "sb", "presence"].includes(name),
+      sameSite: "None",
+    });
+  }
+  if (cookies.length) await context.addCookies(cookies);
+}
+
+function wrapSession({ context, page, browser, profileId }: {context: BrowserContext; page: Page; browser?: Browser; profileId?: string; owned: boolean}) {
+  return {
+    page,
+    context,
+    profileId: profileId || null,
+    async close() {
+      await context.close().catch(() => {});
+      if (browser) await browser.close().catch(() => {});
+      if (profileId) unlockProfile(profileId);
+    },
+    async shot(name: string) {
+      const dir = path.join(DATA_DIR, "shots");
+      fs.mkdirSync(dir, { recursive: true });
+      const file = path.join(dir, `${Date.now()}-${name}.png`);
+      await page.screenshot({ path: file }).catch(() => {});
+      return file;
+    },
+  };
+}
+
+/**
+ * Phiên cho bước viết lại bằng web chat AI: một trình duyệt, nhiều tab dùng chung context
+ * (một profile chỉ mở được một phiên, nên không mở thêm phiên cho mỗi tab).
+ */
+export async function openAiSession(account: BrowserAccount, { headless = true } = {}) {
+  const s = await openSession(account, { headless });
+  return {
+    async newPage() {
+      const page = await s.context.newPage();
+      page.setDefaultTimeout(30000);
+      return page;
+    },
+    close: () => s.close(),
+  };
+}
+
+export async function assertLoggedIn(page: Page) {
+  const url = page.url();
+  if (/\/(login|checkpoint)/.test(url)) throw Object.assign(new Error(url.includes("checkpoint") ? "tài khoản bị checkpoint" : "phiên đăng nhập đã hết, cần cập nhật cookie"), { fatal: true });
+}
+
+export async function dismissPopups(page: Page) {
+  for (const name of [/^(Không phải bây giờ|Not now)$/i]) {
+    const b = page.getByRole("button", { name }).first();
+    if (await b.isVisible().catch(() => false)) await b.click().catch(() => {});
+  }
+}

@@ -45,11 +45,12 @@ export function SettingsTab() {
         </Card>
         <Card className="grid content-start gap-2">
           <h3 className="m-0 text-[13px] font-semibold">Kết nối & bảo mật</h3>
-          <p className="m-0">Server chỉ lắng nghe trên <code>127.0.0.1</code> và dữ liệu nằm ở <code>data/db.json</code> (quyền 600).</p>
+          <p className="m-0">Server chỉ lắng nghe trên <code>127.0.0.1</code> và dữ liệu nằm ở <code>SQLite (channelcue.db)</code> (quyền 600).</p>
           <p className="m-0">Extension đồng bộ cookie qua <code>POST /api/extension/sync</code>. CORS chỉ mở cho <code>chrome-extension://</code> và localhost.</p>
           <div className="mt-1 flex gap-2"><a className={buttonVariants()} href="/api/state" target="_blank" rel="noreferrer">Xem state JSON</a><a className={buttonVariants()} href="/api/ops" target="_blank" rel="noreferrer">Xem ops JSON</a></div>
         </Card>
       </div>
+      <Card className="grid gap-2"><h3 className="font-semibold">Sao lưu và khôi phục</h3><p className="text-sm text-muted-foreground">Trong ứng dụng desktop, mở menu khay ChannelCue và chọn Sao lưu dữ liệu hoặc Khôi phục dữ liệu. Backend sẽ dừng trước khi sao lưu/khôi phục, rồi được mở lại. Bản sao chứa cấu hình, phiên đăng nhập và dữ liệu khách hàng. Giữ trong thư mục riêng.</p><p className="text-sm text-muted-foreground">Khi chạy từ mã nguồn, tắt server rồi dùng lệnh node dist/backend/backup-cli.js create, verify hoặc restore kèm đường dẫn thư mục.</p></Card>
     </div>
   );
 }

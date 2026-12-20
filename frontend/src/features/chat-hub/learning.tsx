@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { useRemote } from "@/shared/lib/use-remote";
 import { api } from "./api";
 import { useApp } from "./context";
 import type { LearnedEntry, LearningQueues } from "./types";
@@ -37,13 +38,12 @@ const QUEUES: { title: string; key: keyof LearningQueues; approved: boolean }[] 
 
 export function LearningPage() {
   const { reloadStatus } = useApp();
-  const [queues, setQueues] = useState<LearningQueues | null>(null);
-  const load = useCallback(() => { api.learning.list().then(setQueues).catch(() => {}); }, []);
-  useEffect(load, [load]);
+  const { data: queues, error, reload: load } = useRemote(api.learning.list);
   const refresh = () => { load(); reloadStatus(); };
 
   return (
     <PageShell title="Bot tự học" description={<>Mỗi khi bạn trả lời tay một câu khách hỏi, cặp hỏi–đáp nằm ở đây chờ duyệt. Câu khách hỏi mà tài liệu chưa có cũng được ghi lại — điền câu trả lời rồi duyệt, lần sau bot tự trả lời đúng. Mọi câu đã duyệt gom vào tài liệu <code>hoi-dap-da-hoc.txt</code>.</>}>
+      {error && <p role="alert">{error} <button onClick={load}>Thử lại</button></p>}
       {QUEUES.map(({ title, key, approved }) => {
         const entries = queues?.[key];
         return (

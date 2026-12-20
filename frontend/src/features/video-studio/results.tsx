@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react";
-import { call, rel, type QueueJob, type Results } from "./api";
+import { useCallback } from "react";
+import { useRemote } from "@/shared/lib/use-remote";
+import { read, rel, type QueueJob, type Results } from "./api";
 import { Icon } from "./components/icons";
 import { Badge, Button, Card, LinkButton, SectionHeader, type BadgeVariant } from "./components/ui";
 
@@ -21,31 +22,14 @@ const STATUS_VARIANT: Record<string, BadgeVariant> = {
 
 /** Queue status + newest rendered videos. `reload` changes whenever a build starts or finishes. */
 export function ResultList({ folder, reload, onEditExported }: { folder: string; reload: number; onEditExported?: (fileName: string) => void }) {
-  const [items, setItems] = useState<Results["ds"]>([]);
-  const [queueJobs, setQueueJobs] = useState<QueueJob[]>([]);
-
-  useEffect(() => {
-    let active = true;
-    const load = () => {
-      call<Results>("results")
-        .then((r) => {
-          if (!active) return;
-          setItems(r.ds || []);
-          setQueueJobs(r.viec || []);
-        })
-        .catch(() => {
-          if (!active) return;
-          setItems([]);
-          setQueueJobs([]);
-        });
-    };
-    load();
-    const timer = setInterval(load, 5000);
-    return () => { active = false; clearInterval(timer); };
-  }, [reload]);
+  const load = useCallback((signal: AbortSignal) => read<Results>("results", signal), [reload]);
+  const { data, error, reload: retry } = useRemote(load, 5000);
+  const items = data?.ds ?? [];
+  const queueJobs = data?.viec ?? [];
 
   return (
     <div className="pageStack">
+      {error && <p role="alert">{error} <button onClick={retry}>Thử lại</button></p>}
       <Card>
         <SectionHeader
           as="h3"

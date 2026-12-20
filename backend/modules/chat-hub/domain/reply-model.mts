@@ -1,0 +1,52 @@
+import { recordAiUsage } from "../../../infrastructure/ai-usage.js";
+import { asError } from "../../../infrastructure/errors.js";
+import { http, jsonBody } from "../lib/http.mjs";
+import { stripThinking } from "./reply-rules.mjs";
+
+const MAX_AI_INPUT_CHARS = 3800;
+interface ModelTurn {
+  config: Record<string, any>;
+  images: string[];
+  senderName?: string | null;
+  channel: string;
+  memory: unknown;
+  history: unknown;
+  passages: { text: string }[];
+  hasKnowledge: boolean;
+  linkedText: string;
+}
+
+export async function callReplyApi(config: Record<string, any>, path: string, body: Record<string, any>, timeoutMs: number) {
+  const model = String(body.model || config.model || "");
+  await recordAiUsage("chat-hub", "RevidAPI", model, "api_calls", 1);
+  const r = await http.post(config.apiBaseUrl.replace(/\/$/, "") + "/v1/kenh-chat/" + path, body, {
+    headers: { Authorization: "Bearer " + config.apiKey },
+    timeout: timeoutMs,
+  });
+  const j = jsonBody(r);
+  if (r.status >= 400) { const e = new Error(j?.error?.message || `HTTP ${r.status}`); throw Object.assign(e, { status: r.status }); }
+  const tokens = Number(j?.usage?.prompt_tokens || 0) + Number(j?.usage?.completion_tokens || 0);
+  if (j?.usage) await recordAiUsage("chat-hub", "RevidAPI", model, "tokens", tokens);
+  return {
+    text: stripThinking(j?.choices?.[0]?.message?.content),
+    tokens: Number(j?.usage?.prompt_tokens || 0) + Number(j?.usage?.completion_tokens || 0),
+  };
+}
+
+export async function askReplyModel(turn: ModelTurn, callApi: typeof callReplyApi) {
+  const { config, images, senderName, channel, memory, history, passages, hasKnowledge, linkedText } = turn;
+  const profile = config.businessProfile;
+  const brand = profile ? [profile.name, profile.industry, profile.products, profile.tone, profile.avoid].filter(Boolean).join("\n").slice(0, 1200) : "";
+  const persona = brand ? String(config.persona || "") + "\nHồ sơ doanh nghiệp:\n" + brand : config.persona;
+  const body = (model: string) => ({
+    cau: linkedText.slice(0, MAX_AI_INPUT_CHARS), anh: images.length ? images : undefined, doan: passages.map((d: { text: string }) => d.text), co_tai_lieu: hasKnowledge, vai_tro: persona, lich_su: history,
+    ten_nguoi: senderName || undefined, ghi_nho: memory, kenh: channel, model, max_tokens: Math.max(config.maxOutputTokens || 800, 600),
+  });
+  try {
+    return await callApi(config, "tra-loi", body(config.model), (config.timeoutSeconds || 12) * 1000);
+  } catch (caught) {
+    const e = asError(caught);
+    if (e.status || !config.fallbackModel || config.fallbackModel === config.model) throw e;
+    return await callApi(config, "tra-loi", body(config.fallbackModel), 30000);
+  }
+}

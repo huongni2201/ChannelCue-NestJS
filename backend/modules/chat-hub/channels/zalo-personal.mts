@@ -15,6 +15,8 @@ export class ZaloPersonal implements Channel {
   readonly reportError: (channel: string, error: string) => void;
   status: string;
   qr: string | null;
+  private generation = 0;
+  private reconnectTimer?: ReturnType<typeof setTimeout>;
   sentTracker: SentTracker;
   botSentAt: Map<string, number>;
   api: Awaited<ReturnType<import("zca-js").Zalo["login"]>> | null;
@@ -42,22 +44,31 @@ export class ZaloPersonal implements Channel {
   // Khởi động lại sau khi máy/VPS bật lại: dùng phiên đã lưu, không cần quét lại.
   async start() {
     if (!fs.existsSync(this.sessionFile)) return;
+    const generation = ++this.generation;
     try {
       const { Zalo } = await this._client();
       const credentials = JSON.parse(fs.readFileSync(this.sessionFile, "utf8"));
-      this._attachListeners(await new Zalo({ selfListen: true }).login(credentials));
+      await this._attachListeners(await new Zalo({ selfListen: true }).login(credentials), generation);
     } catch (e) {
+      if (generation !== this.generation) return;
       this.status = "mất phiên — quét QR lại";
       this.reportError(this.id, "Không mở lại được phiên: " + asError(e).message);
     }
   }
 
   async scanQr() {
+    const generation = ++this.generation;
+    clearTimeout(this.reconnectTimer);
+    const old = this.api;
+    this.api = null;
+    try { old?.listener.stop(); } catch { /* đã dừng */ }
     const { Zalo, QrEvent } = await this._client();
+    if (generation !== this.generation) return;
     this.qr = null;
     this.status = "đang chờ quét QR";
     // selfListen: nghe cả tin chính tài khoản này gửi → biết nhân viên trả lời trên điện thoại.
     new Zalo({ selfListen: true }).loginQR({}, (ev) => {
+      if (generation !== this.generation) return;
       if (ev.type === QrEvent.QRCodeGenerated) {
         const img = ev.data.image || "";
         this.qr = img.startsWith("data:") ? img : "data:image/png;base64," + img;
@@ -70,7 +81,8 @@ export class ZaloPersonal implements Channel {
       } else if (ev.type === QrEvent.GotLoginInfo) {
         fs.writeFileSync(this.sessionFile, JSON.stringify(ev.data), { mode: 0o600 });
       }
-    }).then((api) => this._attachListeners(api)).catch((e) => {
+    }).then((api) => this._attachListeners(api, generation)).catch((e) => {
+      if (generation !== this.generation) return;
       this.status = "lỗi đăng nhập: " + asError(e).message; this.qr = null;
     });
   }
@@ -93,8 +105,9 @@ export class ZaloPersonal implements Channel {
     }
   }
 
-  async _attachListeners(api: NonNullable<ZaloPersonal["api"]>) {
+  async _attachListeners(api: NonNullable<ZaloPersonal["api"]>, generation = this.generation) {
     const { ThreadType } = await this._client();
+    if (generation !== this.generation) { try { api.listener.stop(); } catch { /* listener chưa chạy */ } return; }
     this.api = api;
     this.qr = null;
     this.status = "đang chạy";
@@ -106,6 +119,7 @@ export class ZaloPersonal implements Channel {
     } catch { /* phiên vẫn chạy, chỉ là không lưu được để mở lại */ }
 
     api.listener.on("message", async (msg) => {
+      if (generation !== this.generation || this.api !== api) return;
       try {
         // Chữ thường là string; ảnh (chat.photo) và link (chat.recommended) là object — trước đây
         // bị bỏ qua im lặng nên khách gửi ảnh/link không bao giờ được trả lời.
@@ -144,7 +158,7 @@ export class ZaloPersonal implements Channel {
         const answer = await this.replyEngine.reply(this.id, msg.threadId, text, {
           messageId: this.id + ":" + msg.data.msgId, senderName: isGroup ? msg.data.dName : null,
           conversationName: isGroup ? null : msg.data.dName, kind, senderId: isGroup ? msg.data.uidFrom : null, images });
-        if (answer) {
+        if (answer && generation === this.generation && this.api === api) {
           this.botSentAt.set(msg.threadId, Date.now());
           await this._sendAll(msg.threadId, answer, msg.type, isGroup ? msg.data : undefined)
             .catch((e) => reportSendFailure(this.inbox, this.reportError, this.id, msg.threadId, "Zalo: " + asError(e).message));
@@ -152,14 +166,19 @@ export class ZaloPersonal implements Channel {
       } catch (e) { this.reportError(this.id, "Lỗi xử lý tin: " + asError(e).message); }
     });
     api.listener.on("closed", () => {
+      if (generation !== this.generation || this.api !== api) return;
       this.status = "mất kết nối (có thể do mở Zalo Web) — đang nối lại";
-      setTimeout(() => this.start(), 30000);
+      clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = setTimeout(() => { if (generation === this.generation) void this.start(); }, 30000);
     });
     api.listener.on("error", (e) => this.reportError(this.id, "Listener lỗi: " + asError(e).message));
     api.listener.start();
   }
 
   stop() {
+    this.generation++;
+    clearTimeout(this.reconnectTimer);
+    this.qr = null;
     try { this.api?.listener?.stop(); } catch { /* đã dừng */ }
     this.api = null;
     if (fs.existsSync(this.sessionFile)) fs.unlinkSync(this.sessionFile);

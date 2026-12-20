@@ -68,7 +68,7 @@ export function normalizeDripRules(v: unknown): DripRule[] {
     if (!item || typeof item !== "object") continue;
     const raw = item as Record<string, unknown>;
     const tagId = String(raw.tagId ?? "").trim();
-    const text = String(raw.text ?? "").trim();
+    const text = String(raw.text ?? "").trim().slice(0, 1000);
     if (!tagId || !text) continue;
     const parsed = Number(raw.afterMinutes);
     const afterMinutes = Math.min(MAX_MINUTES, Math.max(MIN_MINUTES, Number.isFinite(parsed) ? Math.round(parsed) : MIN_MINUTES));
@@ -106,14 +106,14 @@ export function dueFollowUps(convs: ConvState[], rules: DripRule[], sent: Set<st
   return due;
 }
 
-export async function loadConvStates(db: Database, since: number): Promise<ConvState[]> {
+export async function loadConvStates(db: Database, since: number, key?: string): Promise<ConvState[]> {
   const rows = await db.all(
     `SELECT c.key, c.channel, c.contact_id, c.tags, c.resolved, c.human_takeover_until,
         (SELECT max(m.sent_at) FROM messages m WHERE m.conversation_key = c.key AND m.role = 'khach') AS last_customer_at,
         (SELECT max(m.sent_at) FROM messages m WHERE m.conversation_key = c.key AND m.role IN ('bot', 'nhan_vien')) AS last_outbound_at
       FROM conversations c
-      WHERE c.channel != 'thu' AND c.updated_at >= $1`,
-    [since],
+      WHERE c.channel != 'thu' AND c.updated_at >= $1${key ? " AND c.key = $2" : ""}`,
+    key ? [since, key] : [since],
   );
   return rows.map((r) => ({
     key: String(r.key),
@@ -140,7 +140,7 @@ export async function runDrip(o: {
   if (!rules.length) return { sent: 0, failed: 0 };
 
   const sentRows = await o.db.all(
-    "SELECT conversation_key, rule_id FROM drip_sent WHERE sent_at IS NOT NULL OR attempts >= $1",
+    "SELECT conversation_key, rule_id FROM drip_sent WHERE sending = 1 OR sent_at IS NOT NULL OR attempts >= $1",
     [MAX_ATTEMPTS],
   );
   const sentSet = new Set<string>(sentRows.map((r) => `${r.conversation_key}|${r.rule_id}`));
@@ -152,28 +152,46 @@ export async function runDrip(o: {
   let failed = 0;
 
   for (let i = 0; i < due.length; i++) {
+    const candidate = due[i];
     if (i > 0) await pause();
-    const item = due[i];
+    // Đọc lại cả lượt đầu vì cấu hình và hội thoại có thể đổi kể từ khi lấy danh sách.
+    const at = o.now ?? Date.now();
+    const fresh = await loadConvStates(o.db, at - LOOKBACK_MS, candidate.key);
+    const item = dueFollowUps(fresh, normalizeDripRules(o.getConfig()?.drip), sentSet, at).find(d => d.ruleId === candidate.ruleId);
+    if (!item) continue;
+    // Nếu mất kết nối DB sau khi gửi, giữ sending để đối soát.
+    const claim = await o.db.get(
+      `INSERT INTO drip_sent (conversation_key, rule_id, attempts, sending)
+       VALUES ($1, $2, 1, 1)
+       ON CONFLICT(conversation_key, rule_id) DO UPDATE
+       SET attempts = attempts + 1, sending = 1, error = NULL
+       WHERE sent_at IS NULL AND sending = 0 AND attempts < $3
+       RETURNING attempts`,
+      [item.key, item.ruleId, MAX_ATTEMPTS],
+    );
+    if (!claim) continue;
+    const owner = [item.key, item.ruleId, claim.attempts];
     try {
       await o.channels.require(item.channel).send(item.contactId, item.text);
+    } catch (err) {
+      const msg = (err instanceof Error ? err.message : String(err)).slice(0, 500);
       await o.db.exec(
-        `INSERT INTO drip_sent (conversation_key, rule_id, sent_at, attempts, error)
-          VALUES ($1, $2, $3, 1, NULL)
-          ON CONFLICT(conversation_key, rule_id) DO UPDATE SET sent_at = excluded.sent_at, attempts = drip_sent.attempts + 1, error = NULL`,
-        [item.key, item.ruleId, now],
-      );
-      await o.inbox.recordMessage(item.channel, item.contactId, { role: "bot", text: item.text, source: "drip" });
-      sent++;
-    } catch (err: any) {
-      const msg = String(err?.message || err).slice(0, 500);
-      await o.db.exec(
-        `INSERT INTO drip_sent (conversation_key, rule_id, sent_at, attempts, error)
-          VALUES ($1, $2, NULL, 1, $3)
-          ON CONFLICT(conversation_key, rule_id) DO UPDATE SET attempts = drip_sent.attempts + 1, error = excluded.error`,
-        [item.key, item.ruleId, msg],
+        `UPDATE drip_sent SET sending = 0, error = $4
+         WHERE conversation_key = $1 AND rule_id = $2 AND attempts = $3 AND sending = 1`,
+        [...owner, msg],
       );
       failed++;
+      continue;
     }
+    const saved = await o.db.get(
+      `UPDATE drip_sent SET sending = 0, sent_at = $4
+       WHERE conversation_key = $1 AND rule_id = $2 AND attempts = $3 AND sending = 1
+       RETURNING sent_at`,
+      [...owner, o.now ?? Date.now()],
+    );
+    if (!saved) throw new Error("Không xác nhận được lượt nhắc đã gửi");
+    await o.inbox.recordMessage(item.channel, item.contactId, { role: "bot", text: item.text, source: "drip" });
+    sent++;
   }
 
   return { sent, failed };

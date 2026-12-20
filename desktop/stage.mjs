@@ -1,6 +1,6 @@
 // Dựng thư mục `stage/` cho electron-builder: bản chạy của backend (không có devDependencies) + Node 26.
 // Cần đã chạy `npm run build` và `npm run build:web` ở thư mục gốc.
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -11,28 +11,43 @@ const need = ["dist/backend/server.js", "frontend/build/index.html", "frontend/a
 for (const f of need) if (!fs.existsSync(path.join(root, f))) throw new Error(`Thiếu ${f}. Chạy npm run build && npm run build:web ở thư mục gốc trước.`);
 if (process.versions.node.split(".")[0] !== "26") throw new Error(`Cần Node 26 để đóng gói (đang ${process.version}): bản cài dùng đúng Node này.`);
 
+if (stage !== path.resolve(root,"desktop/stage")) throw new Error("Đường dẫn stage không hợp lệ.");
 fs.rmSync(stage, { recursive: true, force: true });
 fs.mkdirSync(app, { recursive: true });
 
-// Dữ liệu chạy của video-studio và chat-hub nằm trong thư mục người dùng, không đóng gói.
-const skip = new Set(["node_modules", ".git"].map((n) => n));
-const runtimeData = ["video-studio/output", "video-studio/products", "video-studio/preview", "video-studio/store", "video-studio/tmp", "video-studio/khoa", "video-studio/lich.json", "chat-hub/data"]
-  .map((p) => path.join(root, "backend", "modules", p));
-const copy = (from, to, filter) => fs.cpSync(path.join(root, from), path.join(app, to ?? from), { recursive: true, filter });
-
-copy("dist");
-copy("backend", "backend", (src) => !skip.has(path.basename(src)) && !runtimeData.includes(src));
-copy("frontend/build");
-copy("frontend/assets");
-copy("shared");
+// Chỉ các đầu ra biên dịch và tài nguyên runtime được phép vào bộ cài.
+const copy = (from, to = from, filter) => { fs.mkdirSync(path.dirname(path.join(app,to)),{recursive:true}); fs.cpSync(path.join(root, from), path.join(app, to), { recursive: true, filter }); };
+const compiled = src => {
+  if (fs.statSync(src).isDirectory()) return true;
+  const rel = path.relative(path.join(root,"dist"),src).replace(/\.map$/,"");
+  if (rel.replaceAll("\\","/") === "backend/modules/chat-hub/client/web-widget.js") return true;
+  const source = rel.replace(/\.mjs$/,".mts").replace(/\.js$/,".ts");
+  return source !== rel && fs.existsSync(path.join(root,source));
+};
+copy("dist/backend", "dist/backend", compiled);
+copy("dist/shared", "dist/shared", compiled);
+copy("backend/migrations", "backend/migrations", src => fs.statSync(src).isDirectory() || /\.sql$/.test(src));
+copy("backend/ops", "backend/ops", src => fs.statSync(src).isDirectory() || /\.json$/.test(src));
+copy("backend/modules/social/comment-prompt.txt");
+copy("backend/modules/video-studio/src", "backend/modules/video-studio/src", src => fs.statSync(src).isDirectory() || /\.(?:ts|tsx|css|json)$/.test(src));
+copy("backend/modules/video-studio/tsconfig.json");
+fs.writeFileSync(path.join(app,"backend/modules/video-studio/props.json"), JSON.stringify({canh:[{loi:"",nguon:"nen",hinh:"",giay:1}],dinhDang:"9:16",chenPhuDe:false}));
+fs.mkdirSync(path.join(app,"frontend/build"),{recursive:true});
+fs.mkdirSync(path.join(app,"frontend/assets"),{recursive:true});
+copy("frontend/build/index.html");
+copy("frontend/assets/channelcue-extension.zip");
 copy("package.json");
 copy("package-lock.json");
 
 console.log("Chép node_modules…");
-fs.cpSync(path.join(root, "node_modules"), path.join(app, "node_modules"), { recursive: true });
+if (process.platform === "win32") {
+  const result = spawnSync("robocopy", [path.join(root,"node_modules"), path.join(app,"node_modules"),
+    "/E","/MT:32","/R:1","/W:1","/NFL","/NDL","/NJH","/NJS","/NP","/XD",".cue-*",".cache"], {stdio:"inherit",windowsHide:true});
+  if (result.error || result.status === null || result.status >= 8) throw result.error || new Error("Robocopy lỗi " + result.status);
+} else fs.cpSync(path.join(root, "node_modules"), path.join(app, "node_modules"), { recursive: true, filter: src => !path.basename(src).startsWith(".cue-") });
 console.log("Bỏ devDependencies…");
 // --ignore-scripts: giữ nguyên các binary đã tải (ffmpeg, remotion compositor), không chạy lại bước cài.
-execFileSync(process.platform === "win32" ? "npm.cmd" : "npm", ["prune", "--omit=dev", "--ignore-scripts", "--no-audit", "--no-fund"], { cwd: app, stdio: "inherit", shell: process.platform === "win32" });
+execFileSync(process.platform === "win32" ? "npm.cmd" : "npm", ["prune", "--omit=dev", "--offline", "--ignore-scripts", "--no-audit", "--no-fund"], { cwd: app, stdio: "inherit", shell: process.platform === "win32" });
 
 const nodeDir = path.join(stage, "node");
 fs.mkdirSync(nodeDir, { recursive: true });

@@ -201,3 +201,34 @@ test('runDrip: lỗi lần đầu rồi lần sau gửi được thì ghi sent_a
   assert.equal(row.attempts, 2);
   assert.equal(row.error, null);
 }));
+
+test('đã gửi nhưng ghi xác nhận lỗi: lượt sau giữ lại để đối soát', withDb(async (db, inbox) => {
+  await seedConversation(db, { key: 'zalo:1', tags: ['t'], customerAgoMin: 200, outboundAgoMin: 150, now });
+  let calls = 0;
+  const channels = { require: () => ({ send: async () => { calls++; } }) };
+  const getConfig = () => ({ drip: [{ id: 'r', tagId: 't', text: 'Nhắc' }] });
+  await db.exec("CREATE TRIGGER fail_receipt BEFORE UPDATE OF sent_at ON drip_sent BEGIN SELECT RAISE(ABORT, 'receipt failed'); END;");
+  await assert.rejects(runDrip({ db, inbox, channels, getConfig, now }), /receipt failed/);
+  await db.exec('DROP TRIGGER fail_receipt');
+  await runDrip({ db, inbox, channels, getConfig, now });
+  assert.equal(calls, 1);
+  assert.equal((await db.get('SELECT sending FROM drip_sent')).sending, 1);
+}));
+
+test('hai lượt nhắc song song chỉ một lượt nhận quyền gửi', withDb(async (db, inbox) => {
+  await seedConversation(db, { key: 'zalo:1', tags: ['t'], customerAgoMin: 200, outboundAgoMin: 150, now });
+  let calls = 0;
+  const channels = { require: () => ({ send: async () => { calls++; } }) };
+  const getConfig = () => ({ drip: [{ id: 'r', tagId: 't', text: 'Nhắc' }] });
+  await Promise.all([1, 2].map(() => runDrip({ db, inbox, channels, getConfig, now })));
+  assert.equal(calls, 1);
+}));
+
+test("runDrip đọc lại luật trước cả tin đầu tiên", withDb(async (db, inbox) => {
+  await seedConversation(db, { key: 'zalo:1', tags: ['hoi-gia'], customerAgoMin: 200, outboundAgoMin: 150, now });
+  let reads = 0, sends = 0;
+  const channels = { require: () => ({ send: async () => { sends++; } }) };
+  const getConfig = () => ({ drip: [{ id: 'r1', tagId: 'hoi-gia', afterMinutes: 120, text: 'Nhắc', active: ++reads === 1 }] });
+  assert.deepEqual(await runDrip({ db, inbox, channels, getConfig, now, pause: async () => {} }), { sent: 0, failed: 0 });
+  assert.equal(sends, 0);
+}));

@@ -3,7 +3,8 @@ import { Button } from "@/shared/ui/button";
 import { Card } from "@/shared/ui/card";
 import { Input, Select } from "@/shared/ui/input";
 import { toast } from "@/shared/ui/toast";
-import { api } from "@/dashboard/api";
+import { api, get } from "@/dashboard/api";
+import { useRemote } from "@/shared/lib/use-remote";
 import { cn } from "@/shared/lib/utils";
 import { CampaignEditor, type Campaign } from "@/features/campaigns";
 
@@ -13,21 +14,17 @@ const RUNNING_RECHECK_MS = 5000;
 
 /** Per-group "comment on new posts automatically": shows the campaign for this account+group, or a quick form to create one. */
 export function AutoCommentBox({ accountId, group }: { accountId: string; group: { id: string; name: string } }) {
-  const [campaign, setCampaign] = useState<Campaign | null | undefined>(undefined);
-  const [error, setError] = useState("");
+
   const [interval, setIntervalMin] = useState("30");
   const [limit, setLimit] = useState("10");
   const [keywords, setKeywords] = useState("");
   const [editor, setEditor] = useState<{ campaign?: Campaign; preset?: Partial<Campaign> } | null>(null);
 
-  const load = useCallback(async () => {
-    try {
-      const list = await api<(Campaign & { lastRunAt?: string })[]>("GET", "/api/campaigns");
-      setCampaign(list.find((x) => x.accountId === accountId && x.groups.some((y) => y.id === group.id)) ?? null); setError("");
-    } catch (e) { setError((e as Error).message); }
+  const read = useCallback(async (signal: AbortSignal) => {
+    const list = await get<Campaign[]>("/api/campaigns", signal);
+    return list.find(x => x.accountId === accountId && x.groups.some(y => y.id === group.id)) ?? null;
   }, [accountId, group.id]);
-  useEffect(() => { setCampaign(undefined); void load(); }, [load]);
-  useEffect(() => { if (!campaign?.running) return; const t = setTimeout(load, RUNNING_RECHECK_MS); return () => clearTimeout(t); }, [campaign, load]);
+  const { data: campaign, error, reload: load } = useRemote(read, campaign => campaign?.running ? RUNNING_RECHECK_MS : undefined);
 
   const preset = (): Partial<Campaign> => ({
     name: `Bình luận AI · ${group.name}`, accountId, groups: [{ id: group.id, name: group.name }], aiMode: true,
@@ -46,7 +43,7 @@ export function AutoCommentBox({ accountId, group }: { accountId: string; group:
     setTimeout(load, after);
   };
 
-  if (error) return <Card className="text-destructive">{error}</Card>;
+  if (error) return <Card className="text-destructive">{error} <Button onClick={load}>Thử lại</Button></Card>;
   if (campaign === undefined) return <Card className="text-muted-foreground">Đang tải chế độ tự bình luận…</Card>;
 
   const editorDialog = editor && <CampaignEditor campaign={editor.campaign} preset={editor.preset} onClose={() => setEditor(null)} onSaved={() => { setEditor(null); void load(); }} />;

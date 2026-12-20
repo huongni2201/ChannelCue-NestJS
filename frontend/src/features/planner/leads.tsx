@@ -4,7 +4,8 @@ import { Card } from "@/shared/ui/card";
 import { Checkbox, Input, Select } from "@/shared/ui/input";
 import { Table, Td, Th } from "@/shared/ui/table";
 import { toast } from "@/shared/ui/toast";
-import { api } from "@/dashboard/api";
+import { api, get } from "@/dashboard/api";
+import { useRemote } from "@/shared/lib/use-remote";
 
 interface Lead { id: string; at: string; author?: string; phones?: string[]; postUrl?: string; text?: string; intent?: string; source?: string; scanId?: string; accountId?: string; status: string }
 interface Scan { at: string; source?: string; accountId?: string; groupId?: string; scanned?: number; found?: number; newLeads?: number; status?: string; error?: string }
@@ -17,17 +18,17 @@ const muted = <span className="text-muted-foreground">—</span>;
 
 /** Group Facebook lead hunting: scan a group for keywords/phones, keep leads, export CSV. */
 export function HuntTab() {
-  const [data, setData] = useState<Data | null>(null);
-  const load = useCallback(async () => {
+
+  const read = useCallback(async (signal: AbortSignal) => {
     const [leads, scans, accounts, ext] = await Promise.all([
-      api<Lead[]>("GET", "/api/leads").catch(() => []), api<Scan[]>("GET", "/api/lead-scans").catch(() => []),
-      api<Data["accounts"]>("GET", "/api/accounts").catch(() => []), api<Data["ext"]>("GET", "/api/extension/status").catch(() => null),
+      get<Lead[]>("/api/leads", signal), get<Scan[]>("/api/lead-scans", signal),
+      get<Data["accounts"]>("/api/accounts", signal), get<Data["ext"]>("/api/extension/status", signal).catch(() => null),
     ]);
-    setData({ leads, scans, accounts, ext });
+    return { leads, scans, accounts, ext };
   }, []);
-  useEffect(() => { void load(); }, [load]);
+  const { data, error, reload: load } = useRemote(read);
   const groupNames = useGroupNames(data?.accounts.find((a) => a.platform === "facebook")?.id);
-  if (!data) return null;
+  if (!data) return <p role="status">{error ?? "Đang tải…"} {error && <Button onClick={load}>Thử lại</Button>}</p>;
 
   const { leads, scans, ext } = data;
   const fb = data.accounts.filter((a) => a.platform === "facebook");
@@ -86,13 +87,12 @@ export function HuntTab() {
 
 /** Group id → name for the history table (cached group list of the first Facebook account). */
 function useGroupNames(accountId?: string) {
-  const [names, setNames] = useState<Record<string, string>>({});
-  useEffect(() => {
-    if (!accountId) return;
-    api<{ groups?: { id: string; name: string }[] }>("GET", `/api/accounts/${accountId}/groups?cached=1`)
-      .then((r) => setNames(Object.fromEntries((r.groups ?? []).map((g) => [g.id, g.name])))).catch(() => {});
+  const read = useCallback(async (signal: AbortSignal) => {
+    if (!accountId) return {};
+    const r = await get<{ groups?: { id: string; name: string }[] }>("/api/accounts/" + encodeURIComponent(accountId) + "/groups?cached=1", signal);
+    return Object.fromEntries((r.groups ?? []).map(g => [g.id, g.name]));
   }, [accountId]);
-  return names;
+  return useRemote(read).data ?? {};
 }
 
 function LeadRow({ lead: l, onDeleted }: { lead: Lead; onDeleted: () => Promise<void> }) {

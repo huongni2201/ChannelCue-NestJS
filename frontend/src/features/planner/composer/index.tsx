@@ -1,11 +1,16 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { get } from "@/dashboard/api";
+import { useRemote } from "@/shared/lib/use-remote";
 import { useApp } from "@/dashboard/app-context";
 import { useArmed } from "@/shared/ui/action-button";
 import { Button } from "@/shared/ui/button";
 import { Chip, Segmented } from "@/shared/ui/choice";
 import { Input, Select, Switch, Textarea } from "@/shared/ui/input";
 import { toast } from "@/shared/ui/toast";
-import { api } from "@/dashboard/api";
+import { AdaptPanel } from "./adapt-panel";
+import { BestTime } from "./best-time";
+import { postsApi } from "./api";
+import { postRequest, type SaveMode } from "./post-request";
 import { composerRequest, type ComposerPreset } from "@/features/planner/open-composer";
 import { navigateTo } from "@/dashboard/navigation";
 import { cn } from "@/shared/lib/utils";
@@ -21,28 +26,8 @@ import { Preview } from "./preview";
 import { ScheduleBar } from "./schedule-bar";
 
 const identity = (t: Target): Target => (t.type === "page" ? t : { accountId: t.accountId, type: "profile", targetId: "", targetName: "", picture: "" });
-type AdaptPlatform = "facebook" | "tiktok" | "reels" | "youtube";
-const ADAPT_PLATFORMS: readonly (readonly [AdaptPlatform, string])[] = [
-  ["facebook", "Facebook"],
-  ["tiktok", "TikTok"],
-  ["reels", "Reels"],
-  ["youtube", "YouTube"],
-];
-const DEFAULT_BEST_HOURS = [11, 19, 21];
 const CATEGORIES = ["Mẹo hay", "Review", "Hài hước", "Bán hàng"] as const;
 type EvergreenPost = Post & { category?: string; evergreen?: boolean; recycledFrom?: string };
-function nextBestSlot(hours: number[], now: Date): Date {
-  const sorted = [...new Set(hours.filter((h) => Number.isInteger(h) && h >= 0 && h <= 23))].sort((a, b) => a - b);
-  const list = sorted.length ? sorted : DEFAULT_BEST_HOURS;
-  const minMs = now.getTime() + 15 * 60_000;
-  for (let dayOffset = 0; dayOffset <= 2; dayOffset++) {
-    for (const h of list) {
-      const candidate = new Date(now.getFullYear(), now.getMonth(), now.getDate() + dayOffset, h, 0, 0, 0);
-      if (candidate.getTime() >= minMs) return candidate;
-    }
-  }
-  return new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, list[0], 0, 0, 0);
-}
 
 export const InstagramPage = () => <OtherPlatformForm platform="instagram" />;
 export const TikTokPage = () => <OtherPlatformForm platform="tiktok" />;
@@ -51,14 +36,24 @@ export const YouTubePage = () => <OtherPlatformForm platform="youtube" />;
 /** The Facebook tab. A preset left in `composerRequest` (from the calendar, AI writer…) seeds a fresh form. */
 export function FacebookPage() {
   const request = composerRequest.use();
-  const { state } = useApp();
+  const { state, error, reload } = useApp();
   const [seed, setSeed] = useState(() => ({ preset: composerRequest.get() ?? ({} as ComposerPreset), n: 0 }));
   useEffect(() => {
     if (!request) return;
     setSeed((s) => (s.preset === request ? s : { preset: request, n: s.n + 1 }));
     composerRequest.set(null);
   }, [request]);
-  const existing = seed.preset.postId ? (state?.posts as Post[] | undefined)?.find((p) => p.id === seed.preset.postId) : undefined;
+  const readPost = useCallback((signal: AbortSignal) => seed.preset.postId
+    ? get<Post>("/api/posts/" + encodeURIComponent(seed.preset.postId), signal)
+    : Promise.resolve(undefined), [seed.preset.postId, seed.n]);
+  const { data: existing, loading: loadingPost, error: postError, reload: reloadPost } = useRemote(readPost);
+  if (seed.preset.postId && loadingPost) return <p role="status">Đang tải bài cần sửa…</p>;
+  if (!state) return error
+    ? <Button onClick={() => void reload()}>Tải lại dữ liệu soạn bài</Button>
+    : <p role="status">Đang tải dữ liệu soạn bài…</p>;
+  if (seed.preset.postId && !existing) return (
+    <div role="alert">{postError || "Không tìm thấy bài cần sửa."} <Button onClick={reloadPost}>Thử lại</Button> <Button onClick={() => navigateTo("calendar")}>Về lịch đăng</Button></div>
+  );
   return <Composer key={seed.n} request={seed.preset} existing={existing} onReset={() => setSeed((s) => ({ preset: {}, n: s.n + 1 }))} />;
 }
 
@@ -92,32 +87,12 @@ function Composer({ request, existing, onReset }: { request: ComposerPreset; exi
   const [category, setCategory] = useState((existing as EvergreenPost | undefined)?.category || "");
   const [evergreen, setEvergreen] = useState(!!(existing as EvergreenPost | undefined)?.evergreen);
   const [adaptOpen, setAdaptOpen] = useState(false);
-  const [adaptPlatforms, setAdaptPlatforms] = useState<AdaptPlatform[]>(["facebook", "tiktok"]);
-  const [adapting, setAdapting] = useState(false);
-  const [adapted, setAdapted] = useState<Partial<Record<AdaptPlatform, string>> | null>(null);
-  const [best, setBest] = useState<{ hours: number[]; source: "data" | "default" }>({ hours: DEFAULT_BEST_HOURS, source: "default" });
 
   const comment = scope === "comment";
   const effectiveFormat: PostFormat = comment ? "status" : format;
   const formats = scope === "group" ? FORMATS.filter(([v]) => !GROUP_BLOCKED_FORMATS.includes(v)) : FORMATS;
   const pickedList = [...picked.values()];
   const bestAccount = pickedList.find((t) => t.type === "page")?.targetId || accountId || "";
-  useEffect(() => {
-    let alive = true;
-    api<{ hours: number[]; source: "data" | "default" }>(
-      "GET",
-      `/api/analytics/best-time?platform=facebook&account=${encodeURIComponent(bestAccount)}`,
-    )
-      .then((res) => {
-        if (alive && Array.isArray(res?.hours) && res.hours.length) {
-          setBest({ hours: res.hours, source: res.source === "data" ? "data" : "default" });
-        }
-      })
-      .catch(() => {
-        if (alive) setBest({ hours: DEFAULT_BEST_HOURS, source: "default" });
-      });
-    return () => { alive = false; };
-  }, [bestAccount]);
   const wantsVideo = effectiveFormat === "video" || effectiveFormat === "reel";
   const showFile = !comment && !["status", "link", "background"].includes(effectiveFormat);
 
@@ -141,44 +116,23 @@ function Composer({ request, existing, onReset }: { request: ComposerPreset; exi
 
   // Editing a scheduled post goes back to the calendar it came from; a new post starts a blank form.
   const finish = async (message: string) => { toast(message); await reload(); if (existing) navigateTo("calendar"); else onReset(); };
-  const save = async (mode: "draft" | "now" | "sched") => {
-    const fcText = firstCommentText.trim();
-    const body: Record<string, unknown> = {
-      kind: comment ? "comment" : "post", aiRewrite: scope === "group" && aiRewrite, format: effectiveFormat, link, background: format === "background" ? background : 0, content,
-      media: comment || ["status", "link", "background"].includes(format) ? [] : media, postUrl,
-      firstComment: comment || !fcText ? null : { text: fcText, delaySec: Number(firstCommentDelay) || 60 },
-      targets: pickedList,
-      category: comment ? "" : category, evergreen: !comment && evergreen,
-    };
-    if (mode === "draft") Object.assign(body, { scheduledAt: at ? new Date(at).toISOString() : null, status: "draft" });
-    if (mode === "now") Object.assign(body, { scheduledAt: new Date().toISOString(), status: "scheduled" });
-    if (mode === "sched") {
-      if (!at) return toast("Chọn thời gian đăng trước");
-      if (new Date(at) < new Date()) return toast("Thời gian đăng đã qua");
-      Object.assign(body, { scheduledAt: new Date(at).toISOString(), status: "scheduled" });
-    }
+  const run = async (fn: () => Promise<unknown>, message: string) => {
+    if (busy) return;
     setBusy(true);
     try {
-      if (existing) await api("PATCH", `/api/posts/${existing.id}`, body); else await api("POST", "/api/posts", body);
-      await finish(mode === "draft" ? "Đã lưu nháp" : mode === "now" ? "Đã đưa vào hàng chờ đăng" : "Đã hẹn giờ");
-    } catch (e) { toast((e as Error).message); }
-    setBusy(false);
-  };
-  const run = async (fn: () => Promise<unknown>, message: string) => { try { await fn(); await finish(message); } catch (e) { toast((e as Error).message); } };
-  const toggleAdaptPlatform = (p: AdaptPlatform) =>
-    setAdaptPlatforms((prev) => (prev.includes(p) ? prev.filter((x) => x !== p) : [...prev, p]));
-  const runAdapt = async () => {
-    if (!content.trim()) return toast("Nhập ý tưởng vào ô nội dung trước");
-    if (!adaptPlatforms.length) return toast("Chọn ít nhất một nền tảng");
-    setAdapting(true);
-    try {
-      const res = await api<Partial<Record<AdaptPlatform, string>>>("POST", "/api/posts/adapt", { idea: content, platforms: adaptPlatforms });
-      setAdapted(res);
-    } catch (e) {
-      toast((e as Error).message);
+      await fn();
+      await finish(message);
+    } catch (error) {
+      toast(error instanceof Error ? error.message : "Không lưu được bài đăng");
+    } finally {
+      setBusy(false);
     }
-    setAdapting(false);
   };
+
+  const save = (mode: SaveMode) => run(() => postsApi.save(existing?.id, postRequest({
+    scope, format, aiRewrite, link, background, content, media, postUrl,
+    firstCommentText, firstCommentDelay, targets: pickedList, category, evergreen, at,
+  }, mode)), mode === "draft" ? "Đã lưu nháp" : mode === "now" ? "Đã đưa vào hàng chờ đăng" : "Đã hẹn giờ");
 
   return (
     <div className="grid gap-3">
@@ -229,33 +183,7 @@ function Composer({ request, existing, onReset }: { request: ComposerPreset; exi
               ) : undefined}
             >
               <ContentBox value={content} onChange={setContent} placeholder={comment ? "Viết bình luận…" : "Bạn muốn chia sẻ điều gì?"} />
-              {!comment && adaptOpen && (
-                <div className="mt-2 grid gap-2 rounded-lg border bg-card p-3">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {ADAPT_PLATFORMS.map(([p, label]) => (
-                      <Chip key={p} active={adaptPlatforms.includes(p)} onClick={() => toggleAdaptPlatform(p)}>{label}</Chip>
-                    ))}
-                    <Button size="sm" variant="default" className="ml-auto" disabled={adapting} onClick={runAdapt}>
-                      {adapting ? "Đang viết…" : "Tạo bản viết"}
-                    </Button>
-                  </div>
-                  {adapted && (
-                    <div className="grid gap-2">
-                      {ADAPT_PLATFORMS.filter(([p]) => typeof adapted[p] === "string").map(([p, label]) => (
-                        <div key={p} className="grid gap-1.5 rounded-lg border p-2.5 text-[13px]">
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="font-semibold">{label}</span>
-                            <Button size="sm" variant="ghost" onClick={() => { setContent(adapted[p] || ""); toast(`Đã dùng bản ${label}`); }}>
-                              Dùng bản này
-                            </Button>
-                          </div>
-                          <p className="m-0 whitespace-pre-wrap text-muted-foreground">{adapted[p]}</p>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              )}
+              <AdaptPanel open={!comment && adaptOpen} content={content} setContent={setContent} />
             </Block>
             {scope === "group" && (
               <div className="rounded-lg border p-3">
@@ -322,7 +250,7 @@ function Composer({ request, existing, onReset }: { request: ComposerPreset; exi
                     );
                   })}
                 </div>
-                {["failed", "partial"].includes(existing.status) && <Button size="sm" className="mt-2" onClick={() => run(() => api("POST", `/api/posts/${existing.id}/publish`, { onlyFailed: true }), "Đã đưa lại vào hàng chờ")}>Thử lại chỗ bị lỗi</Button>}
+                {["failed", "partial"].includes(existing.status) && <Button size="sm" disabled={busy} className="mt-2" onClick={() => run(() => postsApi.retry(existing.id), "Đã đưa lại vào hàng chờ")}>Thử lại chỗ bị lỗi</Button>}
               </Block>
             )}
             <p className="m-0 text-[13px] text-muted-foreground">Bài được đăng bằng trình duyệt thật chạy ngầm, dùng cookie của tài khoản. Mỗi nơi cách nhau 30–60 giây.</p>
@@ -337,15 +265,9 @@ function Composer({ request, existing, onReset }: { request: ComposerPreset; exi
       />
 
       <ScheduleBar at={at} setAt={setAt}>
-        <Chip
-          title="Đặt vào giờ vàng gần nhất"
-          onClick={() => setAt(toLocalInput(nextBestSlot(best.hours, new Date())))}
-        >
-          Giờ vàng: {best.hours.map((h) => `${h}h`).join(" · ")}
-          {best.source === "default" ? " (chưa có số liệu)" : ""}
-        </Chip>
-        {existing && <Button size="sm" className="text-destructive" onClick={() => (armedDelete ? void run(() => api("DELETE", `/api/posts/${existing.id}`), "Đã xoá bài") : setArmedDelete(true))}>{armedDelete ? "Bấm lần nữa để xoá" : "Xoá"}</Button>}
-        {existing?.status === "review" && <Button size="sm" variant="default" onClick={() => run(() => api("POST", `/api/posts/${existing.id}/approve`), "Đã duyệt, bài sẽ đăng đúng giờ hẹn")}>Duyệt bài</Button>}
+        <BestTime account={bestAccount} setAt={setAt} />
+        {existing && <Button size="sm" disabled={busy} className="text-destructive" onClick={() => (armedDelete ? void run(() => postsApi.remove(existing.id), "Đã xoá bài") : setArmedDelete(true))}>{armedDelete ? "Bấm lần nữa để xoá" : "Xoá"}</Button>}
+        {existing?.status === "review" && <Button size="sm" disabled={busy} variant="default" onClick={() => run(() => postsApi.approve(existing.id), "Đã duyệt, bài sẽ đăng đúng giờ hẹn")}>Duyệt bài</Button>}
         <Button size="sm" disabled={busy} onClick={() => save("draft")}>Lưu nháp</Button>
         <Button size="sm" disabled={busy} onClick={() => save("now")}>Đăng ngay</Button>
         <Button size="sm" variant="default" disabled={busy} onClick={() => save("sched")}>Hẹn giờ</Button>

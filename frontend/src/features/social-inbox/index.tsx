@@ -1,115 +1,37 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useContext, useMemo, useState } from "react";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
-import { Card } from "@/shared/ui/card";
 import { Chip, Segmented } from "@/shared/ui/choice";
-import { Table, Td, Th } from "@/shared/ui/table";
 import { toast } from "@/shared/ui/toast";
 import { api } from "@/dashboard/api";
 import { cn } from "@/shared/lib/utils";
 import { Avatar, ThreadView } from "./thread";
 import { AutoStepChips, CommentRulesPanel, type InboxAuto } from "./comment-rules";
-import { THREAD_FILTERS, clock, groupThreads, platformOf, preview, shortTime, threadMatches, type InboxData, type ThreadFilter } from "./model";
-
-const POLL_MS = 60_000;
-
-interface PostFunnelRow {
-  postUrl: string;
-  title: string;
-  comments: number;
-  replied: number;
-  dms: number;
-  phones: number;
-}
-
-function PostFunnelPanel() {
-  const [rows, setRows] = useState<PostFunnelRow[] | null>(null);
-  const [days, setDays] = useState(30);
-
-  const load = useCallback(async (d: number) => {
-    try {
-      setRows(await api<PostFunnelRow[]>("GET", `/api/inbox/post-report?days=${d}`));
-    } catch (e) {
-      toast((e as Error).message);
-      setRows((prev) => prev ?? []);
-    }
-  }, []);
-
-  useEffect(() => { void load(days); }, [days, load]);
-
-  return (
-    <Card className="mb-3 grid gap-2.5">
-      <div className="flex flex-wrap items-center gap-2">
-        <div>
-          <h3 className="m-0 text-sm font-semibold">Bài nào ra khách</h3>
-          <p className="m-0 text-xs text-muted-foreground">Số bình luận, trả lời tự động, tin nhắn và SĐT thu được theo từng bài trong {days} ngày.</p>
-        </div>
-        <div className="ml-auto flex gap-1.5" role="group" aria-label="Khoảng thời gian báo cáo">
-          {[7, 30, 90].map((d) => (
-            <Chip key={d} active={days === d} onClick={() => setDays(d)}>{d} ngày</Chip>
-          ))}
-        </div>
-      </div>
-
-      {rows === null ? (
-        <div className="text-xs text-muted-foreground">Đang tải…</div>
-      ) : rows.length === 0 ? (
-        <div className="text-xs text-muted-foreground">Chưa có bài đăng nào.</div>
-      ) : (
-        <div className="max-h-[260px] overflow-auto rounded-lg border">
-          <Table>
-            <thead>
-              <tr>
-                <Th>Bài</Th>
-                <Th className="text-right">Bình luận</Th>
-                <Th className="text-right">Đã trả lời</Th>
-                <Th className="text-right">Đã nhắn</Th>
-                <Th className="text-right">SĐT</Th>
-                <Th className="text-right">Link</Th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((r) => (
-                <tr key={r.postUrl} className="hover:bg-muted/30">
-                  <Td className="max-w-[320px] truncate" title={r.title || r.postUrl}>{r.title || r.postUrl}</Td>
-                  <Td className="text-right tabular-nums">{r.comments}</Td>
-                  <Td className="text-right tabular-nums">{r.replied}</Td>
-                  <Td className="text-right tabular-nums">{r.dms}</Td>
-                  <Td className="text-right font-semibold tabular-nums">{r.phones}</Td>
-                  <Td className="text-right whitespace-nowrap">
-                    <a href={r.postUrl} target="_blank" rel="noopener noreferrer" className="text-primary underline hover:opacity-80">Mở bài</a>
-                  </Td>
-                </tr>
-              ))}
-            </tbody>
-          </Table>
-        </div>
-      )}
-    </Card>
-  );
-}
+import { THREAD_FILTERS, clock, groupThreads, platformOf, preview, shortTime, threadMatches, type ThreadFilter } from "./model";
+import { InboxContext } from "./inbox-source";
+import { PostFunnelPanel } from "./post-funnel";
 
 export const InboxMessages = () => <InboxTab kind="message" />;
 export const InboxComments = () => <InboxTab kind="comment" />;
 
 function InboxTab({ kind }: { kind: "message" | "comment" }) {
-  const [data, setData] = useState<InboxData | null>(null);
+  const { data, error, reload } = useContext(InboxContext);
+  const [refreshing, setRefreshing] = useState<string[]>([]);
   const [platform, setPlatform] = useState(""); // "" = every platform
   const [account, setAccount] = useState("");   // "" = every account of the platform
   const [filter, setFilter] = useState<ThreadFilter>("");
   const [selected, setSelected] = useState<string | null>(null);
 
-  const load = useCallback(async () => { setData(await api<InboxData>("GET", "/api/inbox")); }, []);
-  const loadSafe = useCallback(() => load().catch((e) => toast(e.message)), [load]);
-  useEffect(() => { void loadSafe(); const t = setInterval(() => load().catch(() => {}), POLL_MS); return () => clearInterval(t); }, [load, loadSafe]);
-
   const refreshAccount = async (id: string) => {
+    if (refreshing.includes(id)) return;
+    setRefreshing(ids => [...ids, id]);
     try {
       toast("Đang quét… có thể mất 1–2 phút");
       const r = await api<{ note?: string; added: number }>("POST", `/api/inbox/refresh/${id}`);
       toast(r.note ?? `Xong: ${r.added} tin mới`);
-      await load();
+      await reload();
     } catch (e) { toast((e as Error).message); }
+    finally { setRefreshing(ids => ids.filter(item => item !== id)); }
   };
 
   const accounts = data?.accounts ?? [];
@@ -130,6 +52,7 @@ function InboxTab({ kind }: { kind: "message" | "comment" }) {
       <p className="mb-3 text-muted-foreground">
         {kind === "comment" ? "Bình luận mới trên các bài app đã đăng." : "Tin nhắn Zalo/Messenger của khách."} Mỗi tài khoản được quét tối đa 10 phút/lần. Trả lời chỉ gửi khi bạn bấm, và tính vào giới hạn bình luận/ngày của Trợ lý AI.
       </p>
+      {error && <div role="alert" className="mb-2 text-destructive">{error} <Button size="sm" onClick={() => void reload()}>Thử lại</Button></div>}
       {broken.map((a) => <div key={a.id} role="alert" className="mb-2 rounded-lg border border-destructive-border bg-destructive-soft px-3 py-2 text-destructive"><strong>{a.label}:</strong> {a.error}</div>)}
       {kind === "comment" && <CommentRulesPanel />}
       {kind === "comment" && <PostFunnelPanel />}
@@ -189,7 +112,7 @@ function InboxTab({ kind }: { kind: "message" | "comment" }) {
               );
             })}
             {data && !visible.length && <li className="p-6 text-center text-muted-foreground">{threads.length ? "Không có cuộc nào khớp bộ lọc." : "Chưa có tin nào."}</li>}
-            {!data && <li className="p-6 text-center text-muted-foreground">Đang tải…</li>}
+            {!data && !error && <li className="p-6 text-center text-muted-foreground">Đang tải…</li>}
           </ul>
 
           <details className="border-t text-[13px]">
@@ -201,7 +124,9 @@ function InboxTab({ kind }: { kind: "message" | "comment" }) {
                     <div className="truncate font-semibold" title={a.label}>{a.label} {a.live && <Badge variant="info">{a.live}</Badge>}</div>
                     <div className="text-xs text-muted-foreground">Quét: {clock(a.lastPollAt)} · tới: {clock(a.nextAt)}</div>
                   </div>
-                  <Button size="sm" onClick={() => refreshAccount(a.id)}>Làm mới</Button>
+                  <Button size="sm" disabled={refreshing.includes(a.id)} onClick={() => refreshAccount(a.id)}>
+                    {refreshing.includes(a.id) ? "Đang quét…" : "Làm mới"}
+                  </Button>
                 </div>
               ))}
               {!platformAccounts.length && <div className="text-muted-foreground">Chưa có tài khoản Facebook/Zalo.</div>}
@@ -210,7 +135,7 @@ function InboxTab({ kind }: { kind: "message" | "comment" }) {
         </aside>
 
         <section className={cn("flex min-h-0 flex-col", !open && "max-lg:hidden")}>
-          {open ? <ThreadView thread={open} accountLabel={labelOf(open.accountId)} onBack={() => setSelected(null)} onChange={loadSafe} /> : (
+          {open ? <ThreadView thread={open} accountLabel={labelOf(open.accountId)} onBack={() => setSelected(null)} onChange={reload} /> : (
             <div className="m-auto max-w-[340px] p-6 text-center text-muted-foreground">
               <p className="m-0 text-[28px]" aria-hidden>💬</p>
               <p>Chọn một cuộc chat bên trái để xem và trả lời. Dùng chip nền tảng để biết tin đến từ Facebook hay Zalo.</p>

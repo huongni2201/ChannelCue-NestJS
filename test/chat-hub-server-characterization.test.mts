@@ -106,3 +106,67 @@ test('các route GET chính đọc được, bí mật bị che trong cấu hìn
     await close();
   }
 }));
+
+test('hồ sơ doanh nghiệp: từ chối dữ liệu thiếu, giữ bản đã lưu đến khi xoá rõ ràng', withTestDb(async schema => {
+  const { chat, close } = await startKenhServer(schema);
+  try {
+    const path = chat + '/api/business-profile';
+    const read = async () => (await (await fetch(chat + '/api/status')).json()).config.businessProfile;
+    const profile = { name: 'Gỗ', industry: 'Nội thất', searchKeywords: ['bàn'], competitors: [] };
+    assert.equal((await post(path, profile)).status, 200);
+    for (const input of ['{', {}, { searchKeywords: [] }, { ...profile, name: '', industry: '' }]) {
+      assert.equal((await post(path, input)).status, 400);
+      assert.deepEqual(await read(), profile);
+    }
+    assert.equal((await post(path, { remove: true })).status, 200);
+    assert.equal(await read(), null);
+  } finally {
+    await close();
+  }
+}));
+
+test('CRM, hồ sơ dùng chung và báo cáo AI qua API thật với dữ liệu giả', withTestDb(async schema => {
+  const { query } = await import('../dist/backend/infrastructure/db.js');
+  const { recordAiUsage } = await import('../dist/backend/infrastructure/ai-usage.js');
+  await query("INSERT INTO conversations(key,channel,contact_id,name,kind,updated_at) VALUES($1,$2,$3,$4,$5,$6)", ['zalo:demo','zalo','demo','Khách mẫu','ca_nhan',Date.now()]);
+  await recordAiUsage('test','fake','m','tokens',123);
+  await recordAiUsage('test','fake','m','api_calls',1);
+  await recordAiUsage('test','fake','m','tokens',7);
+  const { base, chat, close } = await startKenhServer(schema);
+  try {
+    const crm = chat + '/api/customers/crm';
+    assert.equal((await post(crm, {key:'zalo:demo',stage:'wrong',note:''})).status,400);
+    assert.equal((await post(crm, {key:'zalo:missing',stage:'won',note:''})).status,404);
+    assert.equal((await post(crm, {key:'zalo:demo',stage:'proposal',note:'Đã gửi báo giá'})).status,200);
+    const list = await (await fetch(chat+'/api/customers?stage=proposal')).json();
+    assert.equal(list.total,1);
+    assert.equal(list.counts.proposal,1);
+    assert.equal(list.customers[0].crmNote,'Đã gửi báo giá');
+    assert.equal((await (await fetch(chat+'/api/customers?stage=new')).json()).total,0);
+    const csv = await (await fetch(chat+'/api/customers?stage=proposal&csv=1')).text();
+    assert.match(csv,/proposal/);
+
+    const profile = { name:'Gỗ', industry:'Nội thất',searchKeywords:['bàn'],competitors:[],products:'Bàn mẫu' };
+    assert.equal((await post(chat+'/api/business-profile',profile)).status,200);
+    assert.equal((await (await fetch(base+'/api/business')).json()).products,'Bàn mẫu');
+    assert.equal((await fetch(base+'/api/business',{method:'PATCH', headers:{'Content-Type':'application/json'},body:JSON.stringify({tone:'Thân thiện'})})).status,200);
+    const status = await (await fetch(chat+'/api/status')).json();
+    assert.deepEqual(status.config.businessProfile,{...profile,tone:'Thân thiện'});
+    assert.equal((await post(chat+'/api/business-profile',{remove:true})).status,200);
+    assert.deepEqual(await (await fetch(base+'/api/business')).json(),{});
+
+    const report = await (await fetch(base+'/api/ai-usage?days=7')).json();
+    assert.equal(report.totals.find(r => r.source==='test' && r.unit==='tokens').quantity,130);
+    assert.equal(report.totals.find(r => r.source==='test' && r.unit==='api_calls').quantity,1);
+    assert.ok(report.agent.limits.creditsPerDay >= 0);
+    assert.equal(report.today.tokens,130);
+    assert.equal((await fetch(base+'/api/ai-usage/budget',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({tokens:-1,api_calls:0,browser_tasks:0})})).status,400);
+    assert.equal((await fetch(base+'/api/ai-usage/budget',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({tokens:100,api_calls:20,browser_tasks:3})})).status,200);
+    assert.equal((await (await fetch(base+'/api/ai-usage?days=7')).json()).dailyBudget.tokens,100);
+    const rates = [{provider:"fake",model:"m",unit:"tokens",vnd:1000}];
+    assert.equal((await fetch(base+'/api/ai-usage/rates',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify([...rates,...rates])})).status,400);
+    assert.equal((await fetch(base+'/api/ai-usage/rates',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify(rates)})).status,200);
+    assert.deepEqual((await (await fetch(base+'/api/ai-usage?days=7')).json()).rates,rates);
+    assert.equal((await fetch(base+'/api/alerts/status')).status,200);
+  } finally { await close(); }
+}));

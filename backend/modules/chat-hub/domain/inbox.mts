@@ -4,6 +4,8 @@
 // (mặc định 120), tự trả lại cho bot khi hết hạn. Nhân viên trả lời ngay trên điện
 // thoại (Zalo, Messenger) cũng được nhận ra và tính là tiếp quản.
 
+import { isCrmStage } from "./crm.mjs";
+
 export const TAKEOVER_MINUTES = 120;
 const RETENTION_DAYS = 90;
 
@@ -19,7 +21,7 @@ export class Inbox {
     const cutoff = Date.now() - RETENTION_DAYS * 86400e3;
     await this.db.exec("DELETE FROM messages WHERE sent_at < $1", [cutoff]);
     // Cuộc đã gắn thẻ giữ lại (không còn tin) để danh sách khách cho remarketing không mất nhóm.
-    await this.db.exec("DELETE FROM conversations WHERE updated_at < $1 AND tags = '[]'", [cutoff]);
+    await this.db.exec("DELETE FROM conversations WHERE updated_at < $1 AND tags = '[]' AND key NOT IN (SELECT customer_key FROM crm_customer)", [cutoff]);
   }
 
   /** role: khach | bot | nhan_vien | loi (ghi chú cho chủ: tin không gửi tới khách được). Trả khoá cuộc. */
@@ -135,6 +137,8 @@ export class Inbox {
   // Danh sách khách (trang Khách hàng, xuất CSV): mỗi người một dòng — người có ghi nhớ (kể cả thành viên
   // nhóm Zalo) + cuộc 1-1 chưa có ghi nhớ. Không tính cuộc nhóm, không tính khung Thử bot.
   async customers() {
+    const rows = await this.db.all("SELECT customer_key, stage, note, updated_at FROM crm_customer");
+    const crm = new Map(rows.map(row => [row.customer_key, row]));
     return (await this.db.all(`
       SELECT n.person AS key, n.memory, max(n.updated_at, coalesce(c.updated_at, 0)) AS updated_at, c.name, c.tags, c.assignee, c.kind FROM customer_memory n LEFT JOIN conversations c ON c.key = n.person
         WHERE n.person NOT LIKE 'thu:%'
@@ -144,7 +148,9 @@ export class Inbox {
       ORDER BY updated_at DESC`)).map((r) => {
       let memory: Record<string, string> = {}; try { memory = JSON.parse(r.memory || "{}"); } catch {}
       const i = r.key.indexOf(":");
-      return { key: r.key, channel: r.key.slice(0, i), contactId: r.key.slice(i + 1), name: memory["Tên"] || r.name || "", memory,
+      const record = crm.get(r.key);
+      const stage = isCrmStage(record?.stage) ? record.stage : "new";
+      return { stage, crmNote: String(record?.note ?? ""), crmUpdatedAt: record?.updated_at ?? null, key: r.key, channel: r.key.slice(0, i), contactId: r.key.slice(i + 1), name: memory["Tên"] || r.name || "", memory,
         tags: parseTags(r.tags), assignee: r.assignee, updatedAt: r.updated_at, hasConversation: r.kind != null };
     });
   }

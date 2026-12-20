@@ -75,6 +75,7 @@ export function getLoginSession(sessionId: string) {
 export async function cancelLoginSession(sessionId: string) {
   const s = SESSIONS.get(sessionId);
   if (!s) throw new Error("không tìm thấy phiên đăng nhập");
+  if (["done", "error", "timeout", "closed", "cancelled"].includes(s.status)) return { id: s.id, status: s.status };
   s.cancelled = true;
   s.status = "cancelled";
   s.message = "Đã huỷ";
@@ -118,6 +119,7 @@ export async function startLoginSession({ platform, label = "", proxy = "", acco
 
   // Fire and forget — the HTTP request returns right away.
   runLogin(session, pack).catch((err) => {
+    if (session.cancelled) return;
     session.status = "error";
     session.message = err.message;
     log("warn", `Đăng nhập trực tiếp thất bại: ${err.message}`, { platform });
@@ -147,10 +149,13 @@ async function runLoginInner(session: Record<string, any>, pack: Record<string, 
     args: [...launchOptions({ headless: false }).args, "--start-maximized"],
   });
   session.context = context;
+  if (session.cancelled) return;
   await applyStealth(context);
+  if (session.cancelled) return;
 
   const page = context.pages()[0] || (await context.newPage());
   page.setDefaultTimeout(30000);
+  if (session.cancelled) return;
   session.status = "waiting";
   session.message = "Đang chờ đăng nhập… hãy đăng nhập trong cửa sổ Chrome vừa mở.";
   await page.goto(pack.loginUrl, { waitUntil: "domcontentloaded" }).catch(() => {});
@@ -226,6 +231,7 @@ async function runLoginInner(session: Record<string, any>, pack: Record<string, 
       }
       const names2 = Object.keys(jar);
 
+      if (session.cancelled) return;
       const cookies = names2.map((k) => `${k}=${jar[k]}`).join("; ");
       const account = session.reloginId
         ? updateAccount(session.reloginId, { cookies, proxy, userAgent, extra })

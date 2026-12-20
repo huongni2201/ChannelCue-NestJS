@@ -2,7 +2,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Card } from "@/shared/ui/card";
 import { Table, Td, Th } from "@/shared/ui/table";
 import { toast } from "@/shared/ui/toast";
-import { api } from "@/dashboard/api";
+import { useRemote } from "@/shared/lib/use-remote";
+import { api, get } from "@/dashboard/api";
 import { cn } from "@/shared/lib/utils";
 import { engagementRate } from "./metrics";
 import type { Summary, SyncStatus } from "./types";
@@ -25,22 +26,15 @@ export const selectClass = "h-9 rounded-lg border border-input bg-card px-2.5 te
  * Lấy gấp đôi khoảng đang xem để so với kỳ trước.
  */
 export function useAnalyticsSource({ base, idParam, id, range, doneText }: { base: string; idParam: string; id: string; range: number; doneText: string }) {
-  const [summary, setSummary] = useState<Summary | null>(null);
-  const [error, setError] = useState("");
+
   // Việc đang chờ: nhớ cả id lúc bấm, để đổi tài khoản/Page giữa chừng vẫn hỏi đúng việc.
   const [sync, setSync] = useState<{ taskId: string; id: string } | null>(null);
 
   // Phản hồi tới trễ của lựa chọn cũ (đổi nhanh) không được ghi đè lựa chọn hiện tại.
-  const latestRequest = useRef(0);
-  const load = useCallback(async () => {
-    if (!id) return;
-    const mine = ++latestRequest.current;
-    try {
-      const data = await api<Summary>("GET", `${base}?${idParam}=${encodeURIComponent(id)}&days=${range ? range * 2 : 0}`);
-      if (mine === latestRequest.current) { setSummary(data); setError(""); }
-    } catch (e) { if (mine === latestRequest.current) setError((e as Error).message); }
-  }, [base, idParam, id, range]);
-  useEffect(() => { setSummary(null); void load(); }, [load]);
+  const read = useCallback((signal: AbortSignal) => id
+    ? get<Summary>(base + "?" + idParam + "=" + encodeURIComponent(id) + "&days=" + (range ? range * 2 : 0), signal)
+    : Promise.resolve(null), [base, idParam, id, range]);
+  const { data: summary = null, error = "", reload: load } = useRemote(read);
 
   // Hỏi trạng thái việc tới khi xong rồi nạp lại. Việc không còn là việc mới nhất (đã bị dọn hoặc có việc mới hơn) cũng coi là xong, để nút không kẹt.
   useEffect(() => {

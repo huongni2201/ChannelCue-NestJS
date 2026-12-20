@@ -1,6 +1,8 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import type { DripRule } from "./domain/drip.mjs";
+import { normalizeBusinessProfile } from "./domain/business-profile.mjs";
+import type { ChatHubConfig } from "./types.mjs";
 
 export const DEFAULT_CONFIG = {
   enabled: true,
@@ -43,7 +45,7 @@ export const DEFAULT_CONFIG = {
 function maskSecret(s: unknown) { return s ? "••••" + String(s).slice(-4) : ""; }
 export function publicConfig(CH: Record<string, any>) {
   return {
-    ...CH, password: undefined, apiKey: maskSecret(CH.apiKey), staff: (CH.staff || []).map(({ id, name, department }: { id: string; name?: string; department: unknown }) => ({ id, name, department })),
+    ...CH, businessProfile: normalizeBusinessProfile(CH.businessProfile), password: undefined, apiKey: maskSecret(CH.apiKey), staff: (CH.staff || []).map(({ id, name, department }: { id: string; name?: string; department: unknown }) => ({ id, name, department })),
     zaloOA: { ...CH.zaloOA, secretKey: maskSecret(CH.zaloOA?.secretKey), oaSecretKey: maskSecret(CH.zaloOA?.oaSecretKey), accessToken: maskSecret(CH.zaloOA?.accessToken), refreshToken: maskSecret(CH.zaloOA?.refreshToken) },
     facebook: { ...CH.facebook, appSecret: maskSecret(CH.facebook?.appSecret), pages: (CH.facebook?.pages || []).map((t: { token: string }) => ({ ...t, token: maskSecret(t.token) })) },
     telegram: { ...CH.telegram, token: maskSecret(CH.telegram?.token) },
@@ -56,11 +58,11 @@ export const keepIfMasked = <T, U>(incoming: T, current: U): T | U => (typeof in
 
 /** Cấu hình nằm trong cau-hinh.json (chmod 0600, ghi atomic). Tên tệp giữ nguyên; khóa bên trong là tiếng Anh. */
 export class ConfigStore {
-  private cfg: Record<string, any>;
+  private cfg: ChatHubConfig;
 
   constructor(private readonly file: string, env: NodeJS.ProcessEnv) {
     const stored = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : {};
-    const CH: Record<string, any> = { ...DEFAULT_CONFIG, ...stored };
+    const CH: ChatHubConfig = { ...DEFAULT_CONFIG, ...stored };
     if (env.BUFFER_API_KEY) CH.dangBai = { ...CH.dangBai, bufferKey: env.BUFFER_API_KEY };   // .env thắng giá trị đã lưu
     delete CH.password;   // bản cũ có mật khẩu đăng nhập; giờ không dùng nữa
     if (!CH.woocommerce?.secret) CH.woocommerce = { secret: crypto.randomBytes(18).toString("base64url") };
@@ -71,12 +73,13 @@ export class ConfigStore {
     this.patch({});
   }
 
-  get(): Record<string, any> { return this.cfg; }
+  get(): ChatHubConfig { return this.cfg; }
 
   patch(partial: Record<string, unknown>): void {
-    this.cfg = { ...this.cfg, ...partial };
+    const next = { ...this.cfg, ...partial };
     const tmp = this.file + ".tmp";
-    fs.writeFileSync(tmp, JSON.stringify(this.cfg, null, 2), { mode: 0o600 });
+    fs.writeFileSync(tmp, JSON.stringify(next, null, 2), { mode: 0o600 });
     fs.renameSync(tmp, this.file);
+    this.cfg = next;
   }
 }

@@ -8,7 +8,7 @@ import { openAddChannel } from "@/dashboard/add-channel";
 import { cn } from "@/shared/lib/utils";
 import { Picture } from "../picture";
 import type { Media, Platform } from "../post-model";
-import { useDestinations } from "./destinations";
+import { useDestinations } from "./use-destinations";
 import { Block, Body, Chips, ContentBox, MediaField } from "./fields";
 import { ScheduleBar } from "./schedule-bar";
 

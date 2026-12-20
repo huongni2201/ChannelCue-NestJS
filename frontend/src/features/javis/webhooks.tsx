@@ -3,7 +3,8 @@ import { Button } from "@/shared/ui/button";
 import { Card } from "@/shared/ui/card";
 import { Input } from "@/shared/ui/input";
 import { toast } from "@/shared/ui/toast";
-import { api } from "@/dashboard/api";
+import { api, get } from "@/dashboard/api";
+import { useRemote } from "@/shared/lib/use-remote";
 import { attempt, time } from "./brain-data";
 import { useArmed } from "@/shared/ui/action-button";
 
@@ -11,12 +12,12 @@ const EVENT_NAME: Record<string, string> = { "inbox.new": "Có tin nhắn/bình 
 interface Hook { id: string; url: string; events: string[]; lastAt?: string; lastStatus?: string | number }
 
 export function WebhooksTab() {
-  const [data, setData] = useState<{ events: string[]; hooks: Hook[] } | null>(null);
+
   const [url, setUrl] = useState("");
   const [picked, setPicked] = useState<Set<string> | null>(null); // null = all events (the default)
-  const load = useCallback(async () => { setData(await api("GET", "/api/hooks")); }, []);
-  useEffect(() => { load().catch((e) => toast(e.message)); }, [load]);
-  if (!data) return null;
+  const read = useCallback((signal: AbortSignal) => get<{ events: string[]; hooks: Hook[] }>("/api/hooks", signal), []);
+  const { data, error, reload: load } = useRemote(read);
+  if (!data) return <p role="status">{error ?? "Đang tải…"} {error && <Button onClick={load}>Thử lại</Button>}</p>;
 
   const selected = picked ?? new Set(data.events);
   const toggle = (e: string) => { const n = new Set(selected); if (!n.delete(e)) n.add(e); setPicked(n); };

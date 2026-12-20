@@ -157,6 +157,8 @@ function extractJsonObject(text: string) {
   throw new Error('AI không trả về dữ liệu JSON hợp lệ');
 }
 
+import { recordAiUsage } from "../../infrastructure/ai-usage.js";
+
 async function askAiJson(systemPrompt: string, userPrompt: string, imageFiles: string[] = []) {
   const validImages = imageFiles.filter((f) => f && fs.existsSync(f)).slice(0, 4);
   const geminiKey = process.env.GEMINI_API_KEY?.trim();
@@ -167,6 +169,7 @@ async function askAiJson(systemPrompt: string, userPrompt: string, imageFiles: s
           ...validImages.map((f) => ({ type: 'image_url', image_url: { url: imageToDataUrl(f) } })),
         ]
       : userPrompt;
+    await recordAiUsage('video-studio', 'Gemini API', 'gemini-3.8-flash', 'api_calls', 1);
     const { status, data } = await api.post('https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', {
       model: 'gemini-3.8-flash',
       response_format: { type: 'json_object' },
@@ -176,6 +179,7 @@ async function askAiJson(systemPrompt: string, userPrompt: string, imageFiles: s
       ],
     }, { headers: { Authorization: `Bearer ${geminiKey}` }, timeout: 120_000 });
     if (status >= 300) throw new Error(`Gemini API lỗi HTTP ${status}`);
+    if (data?.usage) await recordAiUsage('video-studio','Gemini API','gemini-3.8-flash','tokens',Number(data.usage.prompt_tokens || 0)+Number(data.usage.completion_tokens || 0));
     return extractJsonObject(String(data?.choices?.[0]?.message?.content || ''));
   }
   const webReply = await askWebChatPrompt(`${systemPrompt}\n\n${userPrompt}\n\nChỉ trả về DUY NHẤT một JSON object hợp lệ, không kèm giải thích.`, { timeoutMs: 180_000, files: validImages });

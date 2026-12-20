@@ -4,21 +4,21 @@ import { MiniMarkdown } from "@/shared/ui/mini-markdown";
 import { Card } from "@/shared/ui/card";
 import { Input } from "@/shared/ui/input";
 import { toast } from "@/shared/ui/toast";
-import { api } from "@/dashboard/api";
+import { api, get } from "@/dashboard/api";
+import { useRemote } from "@/shared/lib/use-remote";
 import { openComposerOnCalendar } from "@/features/planner/open-composer";
-import { JobBadge, time, usePollWhile } from "./job-status";
+import { JobBadge, time } from "./job-status";
 import { CompetitorsSection } from "./competitors";
 
 interface Research { id: string; topic: string; status: string; at?: string; credits?: number; step?: string; error?: string; report?: string; sources?: { url: string; title: string }[]; post?: string }
 
 export function ResearchTab() {
-  const [list, setList] = useState<Research[] | null>(null);
+
   const [topic, setTopic] = useState("");
   const [goal, setGoal] = useState("");
-  const load = useCallback(async () => { setList(await api<Research[]>("GET", "/api/research")); }, []);
-  useEffect(() => { load().catch((e) => toast(e.message)); }, [load]);
-  usePollWhile(!!list?.some((r) => r.status === "running"), () => void load().catch(() => {}));
-  if (!list) return null;
+  const read = useCallback((signal: AbortSignal) => get<Research[]>("/api/research", signal), []);
+  const { data: list, error, reload: load } = useRemote(read, rows => rows?.some(r => r.status === "running") ? 5000 : undefined);
+  if (!list) return <p role="status">{error ?? "Đang tải…"} {error && <button onClick={load}>Thử lại</button>}</p>;
 
   return (
     <div className="grid gap-3.5">

@@ -5,7 +5,8 @@ import { Card } from "@/shared/ui/card";
 import { Checkbox, Input, Select, Textarea } from "@/shared/ui/input";
 import { Table, Td, Th } from "@/shared/ui/table";
 import { toast } from "@/shared/ui/toast";
-import { api } from "@/dashboard/api";
+import { api, get } from "@/dashboard/api";
+import { useRemote } from "@/shared/lib/use-remote";
 import { createStore } from "@/shared/lib/store";
 import { attempt, time } from "./brain-data";
 import { useArmed } from "@/shared/ui/action-button";
@@ -22,22 +23,19 @@ export function RemarketingTab() {
   const selected = selection.use();
   const [filter, setFilter] = useState({ days: "0", platform: "" });
   const [applied, setApplied] = useState(filter);
-  const [audience, setAudience] = useState<Customer[] | null>(null);
-  const [runs, setRuns] = useState<Run[]>([]);
+
   const [template, setTemplate] = useState(DEFAULT_TEMPLATE);
   const [useAi, setUseAi] = useState(false);
   const [preview, setPreview] = useState<{ name: string; text: string }[]>([]);
   const [armed, setArmed] = useArmed(); // sending needs a second click
 
-  const load = useCallback(async () => {
-    const [aud, rs] = await Promise.all([
-      api<Customer[]>("GET", `/api/remarketing/audience?days=${applied.days}&platform=${applied.platform}`),
-      api<Run[]>("GET", "/api/remarketing/runs"),
-    ]);
-    setAudience(aud); setRuns(rs);
-    selection.set((s) => s.filter((k) => aud.some((c) => c.key === k))); // drop customers no longer in the list
-  }, [applied]);
-  useEffect(() => { load().catch((e) => toast(e.message)); const t = setInterval(() => load().catch(() => {}), REFRESH_MS); return () => clearInterval(t); }, [load]);
+  const readAudience = useCallback((signal: AbortSignal) => get<Customer[]>("/api/remarketing/audience?" + new URLSearchParams(applied), signal), [applied]);
+  const readRuns = useCallback((signal: AbortSignal) => get<Run[]>("/api/remarketing/runs", signal), []);
+  const { data: audience, error, reload: reloadAudience } = useRemote(readAudience, REFRESH_MS);
+  const { data: runs = [], reload: reloadRuns } = useRemote(readRuns, REFRESH_MS);
+  const load = () => Promise.all([reloadAudience(), reloadRuns()]);
+  useEffect(() => { if (audience) selection.set(s => s.filter(k => audience.some(c => c.key === k))); }, [audience]);
+  useEffect(() => { if (error) toast(error); }, [error]);
   useEffect(() => setArmed(false), [selected.length]);
 
   const toggle = (key: string) => selection.set((s) => (s.includes(key) ? s.filter((k) => k !== key) : [...s, key]));

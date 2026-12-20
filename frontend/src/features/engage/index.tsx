@@ -6,7 +6,8 @@ import { Card, cardClass } from "@/shared/ui/card";
 import { Chip } from "@/shared/ui/choice";
 import { Textarea } from "@/shared/ui/input";
 import { toast } from "@/shared/ui/toast";
-import { api } from "@/dashboard/api";
+import { api, get } from "@/dashboard/api";
+import { useRemote } from "@/shared/lib/use-remote";
 import { cn } from "@/shared/lib/utils";
 import { useArmed } from "@/shared/ui/action-button";
 
@@ -30,21 +31,13 @@ export function EngageTab() {
   const [reaction, setReaction] = useState("like");
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
-  const [jobs, setJobs] = useState<Job[] | null>(null);
+  const readJobs = useCallback((signal: AbortSignal) => get<Job[]>("/api/engage", signal), []);
+  const { data: jobs, error, reload: loadJobs } = useRemote(readJobs, jobs => jobs?.some(isActive) ? POLL_MS : undefined);
 
   // A single Facebook account is preselected, as before.
   useEffect(() => { if (accounts.length === 1) setPicked(new Set([accounts[0].id])); }, [accounts.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const loadJobs = useCallback(async () => {
-    try { setJobs(await api<Job[]>("GET", "/api/engage")); } catch (e) { toast((e as Error).message); }
-  }, []);
-  useEffect(() => { void loadJobs(); }, [loadJobs]);
-  // Poll only while something is still queued/running; stops on unmount.
-  useEffect(() => {
-    if (!jobs?.some(isActive)) return;
-    const t = setTimeout(loadJobs, POLL_MS);
-    return () => clearTimeout(t);
-  }, [jobs, loadJobs]);
+
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -61,6 +54,7 @@ export function EngageTab() {
 
   return (
     <div>
+      {error && <p role="alert">{error} <Button onClick={loadJobs}>Thử lại</Button></p>}
       <p className="mb-4 max-w-[62ch] text-muted-foreground">Thả cảm xúc và bình luận vào một loạt bài bằng nhiều tài khoản. Dán link bài, chọn việc cần làm, chọn tài khoản.</p>
       <form onSubmit={submit} className={cn(cardClass, "grid gap-6 p-5 md:grid-cols-[3fr_2fr]")}>
         <div className="flex flex-col gap-2">

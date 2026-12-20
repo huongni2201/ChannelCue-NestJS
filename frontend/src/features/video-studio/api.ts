@@ -5,6 +5,8 @@ import { createHttp } from "@/shared/lib/http";
 const PREFIX = "/video-studio";
 const http = createHttp({ baseURL: PREFIX, errorField: "loi", fallbackError: (status) => `Lỗi ${status}` });
 
+export const read = http.get;
+
 export const call = <T>(path: string, body?: unknown): Promise<T> => http.call<T>(path, body);
 
 export const uploadCreateAsset = (projectId: string, file: File) =>

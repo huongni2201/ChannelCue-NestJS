@@ -1,4 +1,4 @@
-// Số liệu như tiệm bánh thật: 60 ngày lịch sử (đơn, phiếu kho, thu chi, khách, chấm công) rồi đơn mới đổ về mỗi phút.
+// Dữ liệu demo (chỉ chạy khi TU_VAN_HANH_DEMO=1). Số liệu như tiệm bánh thật: 60 ngày lịch sử (đơn, phiếu kho, thu chi, khách, chấm công) rồi đơn mới đổ về mỗi phút.
 // Sinh bằng hạt cố định nên chạy lại ra đúng bộ số cũ. Chỉ gieo khi kho chưa có sản phẩm.
 const ERP = "revidapi-erp", CRM = "revidapi-crm", HR_DB = "revidapi-nhansu", OPS_DB = "revidapi-vanhanh";
 const day = (t: number) => new Date(t).toISOString().slice(0, 10);
@@ -24,9 +24,9 @@ const LAST_NAMES = ["Nguyễn", "Trần", "Lê", "Phạm", "Hoàng", "Vũ", "Đ�
 const FIRST_NAMES = ["Lan", "Hương", "Minh", "Tú", "Ngọc", "Hải", "Thảo", "Dũng", "Linh", "Trang", "Quân", "Vy", "Nam", "Mai", "Khoa"];
 const WHOLESALE_CUSTOMERS: [string, number][] = [["Cà phê Góc Phố", 4], ["Văn phòng Sao Mai", 3], ["Trường mầm non Hoa Sen", 2]]; // khách sỉ, trả cuối tháng
 
-export async function seedDemoData(erp: import("./erp.mjs").Erp, reportError: (channel: string, error: string) => void) {
+export async function seedDemoData(erp: import("../modules/chat-hub/domain/erp.mjs").Erp, reportError: (channel: string, error: string) => void) {
   if ((await erp.readAll(ERP, "sanPham")).length) return false;
-  const r = rng(20261024), timestamp = Date.now(), today = Date.parse(day(timestamp)), records: import("./erp-repository.mjs").Change[] = [];
+  const r = rng(20261024), timestamp = Date.now(), today = Date.parse(day(timestamp)), records: import("../modules/chat-hub/domain/erp-repository.mjs").Change[] = [];
   const put = (db: string, kho: string, v: Record<string, any>) => records.push({ db, kho, id: v.id, v });
   const sp = PRODUCTS.map(([ma, name, nhom, giaVon, giaBan, tb, tonMin], i) => ({ id: `sp-${ma}`, ma, ten: name, dvt: nhom === "Nguyên liệu" ? "thùng" : "cái", nhom, giaVon, giaBan, ton: 0, tonMin, tao: timestamp, sua: timestamp, _tb: tb }));
   const customers: {id: string; ten: string; sdt: string; [key: string]: unknown}[] = [];
@@ -82,30 +82,4 @@ export async function seedDemoData(erp: import("./erp.mjs").Erp, reportError: (c
   for (let i = 0; i < records.length; i += 500) await erp.writeMany(records.slice(i, i + 500), "so-lieu");
   reportError?.("so-lieu", `Đã gieo số liệu 60 ngày: ${records.length} bản ghi`);
   return true;
-}
-
-const SAMPLE_QUESTIONS = ["Bánh kem 20cm còn không shop, mai lấy được không?", "Ship về Cầu Giấy bao lâu ạ?", "Có bánh không đường cho người tiểu đường không?",
-  "Đặt 30 croissant cho công ty sáng thứ 6 được không?", "Hôm qua mua su kem bị chảy kem, shop xem lại giúp", "Shop mở cửa đến mấy giờ?", "Tiramisu ly giá bao nhiêu?"];
-
-/** Một phút trong ngày làm việc: có khách mua tại quầy, thỉnh thoảng có đơn Facebook chờ duyệt và khách nhắn hỏi. */
-export async function simulateSales(erp: import("./erp.mjs").Erp) {
-  const r = Math.random, timestamp = Date.now(), d = day(timestamp), records: import("./erp-repository.mjs").Change[] = [];
-  const sp = await erp.readAll(ERP, "sanPham"), customers = (await erp.readAll(CRM, "lienHe")).filter((k) => !k.id.startsWith("kh-si"));
-  if (!sp.length) return;
-  const count = (await erp.readAll(ERP, "donHang")).length + 1, pick = <T,>(a: T[]) => a[Math.floor(r() * a.length)];
-  const customer = pick(customers), s = pick(sp.filter((x) => x.giaBan && x.ton > 0));
-  if (s && r() < 0.7) {
-    const sl = Math.min(s.ton, 1 + Math.floor(r() * 2)), dong = [{ spId: s.id, ten: s.ten, sl, gia: s.giaBan, giaVon: s.giaVon }], cho = r() < 0.25;
-    const total = sl * s.giaBan + (cho ? 20000 : 0), id = `dh-${timestamp.toString(36)}`;
-    records.push({ db: ERP, kho: "donHang", id, v: { id, so: `DH${String(count).padStart(5, "0")}`, ngay: d, lienHeId: customer.id, tenKhach: customer.ten, sdt: customer.sdt, dong, giam: 0, phiShip: cho ? 20000 : 0,
-      thanhToan: cho ? "chuyen-khoan" : "tien-mat", daThu: cho ? 0 : total, trangThai: cho ? "cho" : "xong", ghiChu: cho ? "Đơn chatbot Facebook, chờ xác nhận" : "", tao: timestamp } });
-    if (!cho) {
-      const ns = { ...s, ton: s.ton - sl, sua: timestamp };
-      records.push({ db: ERP, kho: "sanPham", id: s.id, v: ns });
-      records.push({ db: ERP, kho: "phieuKho", id: `pk-${id}`, v: { id: `pk-${id}`, ngay: d, loai: "ban", spId: s.id, sl: -sl, gia: s.giaBan, tonSau: ns.ton, ghiChu: id, tao: timestamp } });
-      records.push({ db: ERP, kho: "thuChi", id: `tc-${id}`, v: { id: `tc-${id}`, ngay: d, loai: "thu", soTien: total, hangMuc: "Bán hàng", ghiChu: id, donId: id, tao: timestamp } });
-    }
-  }
-  if (r() < 0.15) { const id = `ht-${timestamp.toString(36)}`; records.push({ db: OPS_DB, kho: "hoiThoai", id, v: { id, kenh: "facebook", ten: customer.ten, tin: [{ tu: "khach", chu: pick(SAMPLE_QUESTIONS), luc: timestamp }], tt: "moi", tao: timestamp, sua: timestamp } }); }
-  if (records.length) await erp.writeMany(records, "ban-hang");
 }

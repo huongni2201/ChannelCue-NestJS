@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "@/shared/ui/toast";
-import { api } from "@/dashboard/api";
+import { api, get } from "@/dashboard/api";
+import { useRemote } from "@/shared/lib/use-remote";
 
 export interface Note { id: string; title: string; content: string; at?: string }
 export interface Skill { id: string; name: string; desc?: string; prompt: string; builtin?: boolean }
@@ -11,10 +12,10 @@ export const time = (t?: string) => (t ? new Date(t).toLocaleString("vi-VN") : "
 
 /** GET /api/brain (notes, skills, written posts, chatbot settings), reloadable. null until loaded. */
 export function useBrain() {
-  const [brain, setBrain] = useState<Brain | null>(null);
-  const reload = useCallback(async () => { setBrain(await api<Brain>("GET", "/api/brain")); }, []);
-  useEffect(() => { reload().catch((e) => toast(e.message)); }, [reload]);
-  return { brain, reload };
+  const load = useCallback((signal: AbortSignal) => get<Brain>("/api/brain", signal), []);
+  const { data, reload, error } = useRemote(load);
+  useEffect(() => { if (error) toast(error); }, [error]);
+  return { brain: data ?? null, reload };
 }
 
 /** Run an async action, report errors as a toast. Returns whether it succeeded. */

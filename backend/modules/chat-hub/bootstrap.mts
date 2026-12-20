@@ -18,6 +18,8 @@ import { OpsAdvisor } from "./domain/ops-advisor.mjs";
 import { schedulePosts } from "./domain/post-scheduler.mjs";
 import { createPostChannels } from "./domain/post-channels.mjs";
 import { createBrowserPool } from "./lib/browser.mjs";
+import { migrateBusinessProfile, bindBusinessProfile, unbindBusinessProfile } from "./public-api.mjs";
+import { getDb } from "../../infrastructure/store.js";
 import { ConfigStore } from "./config.mjs";
 import { ChannelRegistry } from "./channels/registry.mjs";
 import { ZaloPersonal } from "./channels/zalo-personal.mjs";
@@ -38,6 +40,7 @@ export async function bootstrap() {
 
   const CONFIG_FILE = path.join(DATA, "cau-hinh.json");
   const config = new ConfigStore(CONFIG_FILE, process.env);
+  migrateBusinessProfile(config, getDb().brain?.business);
   const getConfig = () => config.get();
   const patchConfig = (extra: Record<string, any>) => config.patch(extra);
   // Nghe 0.0.0.0 để nhân viên trong mạng nội bộ mở Hộp thư (có mật khẩu); đặt HOST=127.0.0.1 để chỉ máy này mở được.
@@ -62,7 +65,7 @@ export async function bootstrap() {
   // Thư mục Google Drive trên máy: quét 5 phút một lần, tệp mới/sửa vào Tài liệu nội bộ.
   // Google Sheet đã nhập: kéo lại cùng vòng 5 phút, sửa trên Sheet thì app tự theo.
   setInterval(async () => {
-    if (config.get().driveFolder) try { await erp.scanFolder(config.get().driveFolder); } catch { /* ổ Drive chưa mở */ }
+    const folder = config.get().driveFolder; if (folder) try { await erp.scanFolder(folder); } catch { /* ổ Drive chưa mở */ }
     for (const sh of config.get().sheets || []) erp.importSheet(sh.link, sh.loai).then(() => { sh.loi = ""; }, (e) => { sh.loi = e.message; });
   }, 5 * 60e3).unref();
   // Nhân viên AI nhận việc được giao ở trang Công việc, quét 15 giây một lần.
@@ -72,7 +75,7 @@ export async function bootstrap() {
   { const writeMany = erp.writeMany.bind(erp); erp.writeMany = async (changes, source) => { const result = await writeMany(changes, source); if (changes.some((d) => d.kho === "congViec")) setImmediate(() => aiStaff.runRound().catch(e => reportError("ai", e.message))); return result; }; }
   await aiStaff.runRound();
   setInterval(() => aiStaff.runRound().catch(e => reportError("ai", e.message)), 15e3).unref();
-  if (process.env.TU_VAN_HANH === "1") await new OpsAdvisor({ erp, reportError }).run();
+  if (process.env.TU_VAN_HANH === "1") await new OpsAdvisor({ erp, reportError, getConfig }).run();
   // Bảng quản lý chạy ở cổng khác trên máy này → cho phép gọi /api có kèm phiên.
   const DASHBOARD_ORIGINS = new Set((process.env.KENH_BANG || "http://localhost:3011,http://127.0.0.1:3011,http://localhost:5173").split(",").map((s) => s.trim()));
   // Bảng do chính máy này phát ở /board/ cũng là nguồn tin cậy.
@@ -117,7 +120,7 @@ export async function bootstrap() {
   // Từ khoá so không dấu, không phân biệt hoa thường: "si" khớp "sỉ", "SỈ".
   inbox.autoTags = (text) => {
     const c = " " + foldText(text).replace(/[^a-z0-9]+/g, " ") + " ";
-    return (config.get().tags || []).filter((t: { keywords: string }) => (t.keywords || "").split(",").map((x: string) => foldText(x).replace(/[^a-z0-9]+/g, " ").trim()).filter(Boolean)
+    return (config.get().tags || []).filter((t: { keywords?: string }) => (t.keywords || "").split(",").map((x: string) => foldText(x).replace(/[^a-z0-9]+/g, " ").trim()).filter(Boolean)
       .some((x: string) => c.includes(" " + x + " "))).map((t: {id: string}) => t.id);
   };
   inbox.pickAssignee = (tai) => {
@@ -179,12 +182,14 @@ export async function bootstrap() {
 
   // Tắt gọn khi ứng dụng dừng: ngắt kênh chat, đóng tunnel và kết nối DB. Timer đã unref nên không giữ tiến trình.
   const stop = async () => {
+    unbindBusinessProfile(config);
     for (const channel of channels.all()) try { channel.stop?.(); } catch { /* kênh đã dừng */ }
     stopQuickTunnel(tunnel);
     postScheduler.stop();
     await db.close();
   };
 
+  bindBusinessProfile(config);
   return { stop, APP_DIR, FRONTEND_BUILD, DATA, PORT, config, getConfig, patchConfig, HOST, journal, logEvent, reportError, db, knowledgeBase, inbox, replyEngine, erp, aiStaff, DASHBOARD_ORIGINS, LICENSE_STATE, checkLicense, ZALO_ACCOUNT_IDS, channels, channelDeps, zaloAccounts, zaloPersonal, zaloOA, recentSends, facebookPage, telegram, webChat, browserPool, postChannels, postScheduler, WEB_RATE, staffUrls, listPostChannels, zaloVerifyMeta, zaloVerifyFile, readUiFile, DIST_DIR, CONFIG_FILE, tunnel };
 }
 

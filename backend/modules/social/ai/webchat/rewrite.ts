@@ -1,9 +1,11 @@
+import { recordAiUsage } from "../../../../infrastructure/ai-usage.js";
 import type { Page } from "playwright-core";
 import { buildPrompt, keepsFacts, rewriteProblem } from "./prompt.js";
 import { RateLimitError, type RewriteJob, type RewriteOutcome, type WebChatDriver, type WebChatSession } from "./types.js";
 
 export interface RewriteOptions {
   driver: WebChatDriver;
+  provider?: string;
   /** Mở MỘT phiên trình duyệt; các tab dùng chung context nên không vướng khoá profile. */
   open: () => Promise<WebChatSession>;
   tabs: number;
@@ -47,6 +49,7 @@ export async function rewriteMany(jobs: RewriteJob[], opts: RewriteOptions): Pro
       const job = jobs[next++];
       try {
         await opts.driver.newChat(page);
+        if (opts.provider) await recordAiUsage("post-rewrite", opts.provider, "", "browser_tasks", 1);
         await opts.driver.send(page, buildPrompt(job.text));
         const reply = (await opts.driver.readReply(page)).trim();
         const problem = rewriteProblem(job.text, reply);

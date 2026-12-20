@@ -1,9 +1,10 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { ActionButton } from "@/shared/ui/action-button";
 import { Card } from "@/shared/ui/card";
 import { Field, Input, Textarea } from "@/shared/ui/input";
 import { toast } from "@/shared/ui/toast";
-import { api } from "@/dashboard/api";
+import { useRemote } from "@/shared/lib/use-remote";
+import { api, get } from "@/dashboard/api";
 
 const FIELDS: [key: string, label: string, multiline: boolean, placeholder: string][] = [
   ["name", "Tên doanh nghiệp / thương hiệu", false, "Ví dụ: Tiệm bánh Mây"],
@@ -17,11 +18,12 @@ const FIELDS: [key: string, label: string, multiline: boolean, placeholder: stri
 type Business = Record<string, string> & { at?: string };
 
 export function BusinessTab() {
-  const [saved, setSaved] = useState<Business | null>(null);
+
   const [form, setForm] = useState<Business>({});
-  const load = async () => { const b = await api<Business>("GET", "/api/business"); setSaved(b); setForm(b); };
-  useEffect(() => { load().catch((e) => toast(e.message)); }, []);
-  if (!saved) return null;
+  const read = useCallback((signal: AbortSignal) => get<Business>("/api/business", signal), []);
+  const { data: saved, error, reload: load } = useRemote(read);
+  useEffect(() => { if (saved) setForm(saved); }, [saved]);
+  if (!saved) return <p role="status">{error ?? "Đang tải…"} {error && <button onClick={load}>Thử lại</button>}</p>;
 
   return (
     <div>

@@ -1,4 +1,5 @@
 import type { ComponentType } from "react";
+import { BusinessProfileCard } from "./business-profile-card";
 import { BotTesterPage } from "./bot-tester";
 import { ConnectionsPage } from "./connections";
 import { ChatHubProvider } from "./context";
@@ -12,6 +13,7 @@ import { TagsTemplatesPage } from "./tags-templates";
 
 const tab = (Page: ComponentType, poll = false) => () => <ChatHubProvider poll={poll}><Page /></ChatHubProvider>;
 
+export const BusinessProfileTab = tab(BusinessProfileCard);
 export const ChatHubInboxTab = tab(InboxPage, true);
 
 export const ChatHubConnectionsTab = tab(ConnectionsPage);

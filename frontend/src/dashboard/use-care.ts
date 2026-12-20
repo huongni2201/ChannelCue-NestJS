@@ -1,35 +1,28 @@
-import { useCallback, useEffect, useState } from "react";
-import { api } from "@/dashboard/api";
-import { REFRESH_EVENT, careChanged } from "@/dashboard/badge-events";
-import type { CareMode } from "@/dashboard/types";
+import { useRef, useState } from "react";
+import type { CareMode } from "./types";
+import { careChanged } from "./badge-events";
+import { useDashboardSource } from "./use-dashboard-source";
+import { readCare, saveCare } from "./queries";
 
-const POLL_MS = 30_000;
-
-/** Care mode (who answers customers) and the count of drafts waiting for approval. */
 export function useCare() {
-  const [mode, setModeState] = useState<CareMode>("duyet");
-  const [pending, setPending] = useState(0);
+  const { data, replace, error, reload } = useDashboardSource(readCare);
+  const [saving, setSaving] = useState(false);
+  const pendingWrite = useRef(false);
 
-  const refresh = useCallback(async () => {
+  const setMode = async (next: CareMode) => {
+    if (pendingWrite.current) throw new Error("Đang lưu chế độ chăm sóc");
+    pendingWrite.current = true;
+    setSaving(true);
     try {
-      const r = await api<{ mode: CareMode; pending: number }>("GET", "/api/cham-soc");
-      setModeState(r.mode); setPending(r.pending);
-    } catch { /* keep last values */ }
-  }, []);
-  useEffect(() => {
-    void refresh();
-    const t = setInterval(refresh, POLL_MS);
-    window.addEventListener(REFRESH_EVENT, refresh);
-    return () => { clearInterval(t); window.removeEventListener(REFRESH_EVENT, refresh); };
-  }, [refresh]);
+      const saved = await saveCare(next);
+      replace(saved);
+      careChanged();
+      return saved.label;
+    } finally {
+      pendingWrite.current = false;
+      setSaving(false);
+    }
+  };
 
-  /** Returns the server's label for the new mode; throws on API error. */
-  const setMode = useCallback(async (next: CareMode) => {
-    const r = await api<{ mode: CareMode; label: string }>("POST", "/api/cham-soc", { mode: next });
-    setModeState(r.mode);
-    careChanged();
-    return r.label;
-  }, []);
-
-  return { mode, pending, setMode, refresh };
+  return { mode: data?.mode, pending: data?.pending ?? 0, saving: saving || !data, setMode, error, reload };
 }

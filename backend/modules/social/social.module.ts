@@ -18,10 +18,14 @@ class StatusController {
     return health;
   }
 
+  @Get('alerts/status')
+  @Header('Cache-Control', 'no-store')
+  alertsStatus() { return { apps: this.lifecycle.status() }; }
+
   @Get('state')
   @Header('Cache-Control', 'no-store')
-  state() {
-    return dashboardState();
+  state(@Query("compact") compact?: string) {
+    return dashboardState(compact === "1");
   }
 
   @Get('runs')

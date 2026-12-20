@@ -4,7 +4,8 @@ import { Button } from "@/shared/ui/button";
 import { Card } from "@/shared/ui/card";
 import { Checkbox, Input, Select, Textarea } from "@/shared/ui/input";
 import { toast } from "@/shared/ui/toast";
-import { api } from "@/dashboard/api";
+import { api, get } from "@/dashboard/api";
+import { useRemote } from "@/shared/lib/use-remote";
 
 export interface CommentRule {
   id: string;
@@ -144,10 +145,9 @@ const ruleToForm = (r: CommentRule): RuleForm => ({
 
 /** Quản lý luật tự trả lời, nhắn riêng kèm link và ẩn bình luận có SĐT. */
 export function CommentRulesPanel() {
-  const [rules, setRules] = useState<CommentRule[]>([]);
-  const [accounts, setAccounts] = useState<AccountOption[]>([]);
+
   const [pagesByAccount, setPagesByAccount] = useState<Record<string, PageOption[]>>({});
-  const [loading, setLoading] = useState(true);
+
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState<RuleForm | null>(null);
 
@@ -161,24 +161,20 @@ export function CommentRulesPanel() {
     }
   }, []);
 
-  const load = useCallback(async () => {
-    try {
-      const [ruleList, accList] = await Promise.all([
-        api<CommentRule[]>("GET", "/api/comment-rules"),
-        api<AccountOption[]>("GET", "/api/accounts?platform=facebook"),
-      ]);
-      setRules(ruleList);
-      setAccounts(accList);
-      const needPages = new Set(ruleList.filter((r) => r.actAs).map((r) => r.accountId));
-      for (const accId of needPages) void loadPages(accId);
-    } catch (e) {
-      toast((e as Error).message);
-    } finally {
-      setLoading(false);
-    }
-  }, [loadPages]);
-
-  useEffect(() => { void load(); }, [load]);
+  const read = useCallback(async (signal: AbortSignal) => {
+    const [rules, accounts] = await Promise.all([
+      get<CommentRule[]>("/api/comment-rules", signal),
+      get<AccountOption[]>("/api/accounts?platform=facebook", signal),
+    ]);
+    return { rules, accounts };
+  }, []);
+  const { data, loading, error, reload: load } = useRemote(read);
+  const rules = data?.rules ?? [];
+  const accounts = data?.accounts ?? [];
+  useEffect(() => {
+    for (const id of new Set((data?.rules ?? []).filter(r => r.actAs).map(r => r.accountId))) void loadPages(id);
+  }, [data, loadPages]);
+  useEffect(() => { if (error) toast(error); }, [error]);
 
   const formAccountId = form?.accountId || "";
   useEffect(() => {

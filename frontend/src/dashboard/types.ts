@@ -8,6 +8,7 @@ export interface Account {
   pageCount?: number;
   groupCount?: number;
   statusText?: string;
+  health?: { status: "ok" | "expired" | "checkpoint" | "resting" | "error"; note: string; checkedAt: string; nextAt: string } | null;
   note?: string;
   proxy?: string;
   cookieNames?: string[];

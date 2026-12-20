@@ -5,7 +5,8 @@ import { Card } from "@/shared/ui/card";
 import { Icon } from "@/shared/ui/icons";
 import { Input, Select } from "@/shared/ui/input";
 import { toast } from "@/shared/ui/toast";
-import { api } from "@/dashboard/api";
+import { useRemote } from "@/shared/lib/use-remote";
+import { api, get } from "@/dashboard/api";
 import { OutreachCard } from "./item-card";
 import { OutreachSettingsPanel } from "./settings";
 import { STATUS_LABEL, STATUS_ORDER, type OutreachData } from "./types";
@@ -19,23 +20,22 @@ export function OutreachTab() {
   const fb = (state?.accounts ?? []).filter((a) => a.platform === "facebook");
   const [status, setStatus] = useState("");
   const [query, setQuery] = useState("");
-  const [data, setData] = useState<OutreachData | null | undefined>(undefined); // undefined = loading, null = failed
+
   const [accountId, setAccountId] = useState("");
   const [limit, setLimit] = useState(0);
   const [drafting, setDrafting] = useState(false);
   const alive = useRef(true);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []); // reset on mount: StrictMode remounts effects
 
-  const load = useCallback(async () => {
+  const read = useCallback(async (signal: AbortSignal) => {
+    if (query) await new Promise(resolve => setTimeout(resolve, 320));
+    signal.throwIfAborted();
     const qs = new URLSearchParams();
     if (status) qs.set("status", status);
     if (query.trim()) qs.set("q", query.trim());
-    const d = await api<OutreachData>("GET", `/api/outreach${qs.size ? `?${qs}` : ""}`).catch(() => null);
-    if (alive.current) setData(d);
-    return d;
+    return get<OutreachData>("/api/outreach?" + qs, signal);
   }, [status, query]);
-  // Search is debounced; the status filter reloads immediately (same effect, delay 0 vs 320 ms).
-  useEffect(() => { const t = setTimeout(() => void load(), query ? 320 : 0); return () => clearTimeout(t); }, [load, query]);
+  const { data, error, reload: load } = useRemote(read);
   useEffect(() => { if (!accountId && fb[0]) setAccountId(fb[0].id); }, [fb, accountId]);
   useEffect(() => { if (data && !limit) setLimit(data.settings.perRun); }, [data, limit]);
 
@@ -82,8 +82,8 @@ export function OutreachTab() {
     } catch (e) { toast(`Không gửi được: ${(e as Error).message}`); await load(); }
   };
 
-  if (data === undefined) return null;
-  if (data === null) return <Card><p className="m-0 text-muted-foreground">Không đọc được dữ liệu. Kiểm tra server còn chạy không.</p></Card>;
+  if (!data && !error) return <p role="status">Đang tải…</p>;
+  if (!data) return <Card role="alert">{error} <Button onClick={load}>Thử lại</Button></Card>;
   const { items, stats, settings } = data;
   const pct = settings.daily ? Math.min(100, Math.round(((settings.daily - stats.leftToday) / settings.daily) * 100)) : 0;
   const kpis: [number, string][] = [[stats.total || 0, "tin trong hàng đợi"], [stats.draft || 0, "chờ duyệt"], [stats.approved || 0, "sẵn sàng gửi"], [stats.sent || 0, "đã gửi"]];

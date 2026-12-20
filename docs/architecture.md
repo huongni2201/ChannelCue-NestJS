@@ -1,5 +1,7 @@
 # Kiến trúc ChannelCue
 
+Xem [quy tắc làm việc theo thư mục](../AGENTS.md) trước khi thay đổi mã và [hướng dẫn kiểm thử](../test/AGENTS.md) để chọn cách xác nhận.
+
 Một repo, một `package.json`. Ba thư mục cấp một, mỗi thư mục có một vai trò:
 
 | Thư mục | Vai trò | Biên dịch / build |
@@ -19,7 +21,8 @@ backend/
   modules/
     social/          API Social: http/ (router, routes/), accounts/, platforms/ (ops), social/, queue/, ai/, analytics/, social.module.ts
     chat-hub/        Kênh Chat: channels/ (Zalo, Facebook, Telegram, Web), domain/ (hộp thư, bot, ERP), http/ (controllers Nest), chat-hub.module.mts
-    video-studio/    Dựng video: controller + service + Remotion (src/), video-studio.module.mts
+    video-studio/    Dựng video: controllers/, create-helpers.mts, service.mts, Remotion (src/), video-studio.module.mts
+  demo/              Hồ sơ mẫu, dữ liệu khởi tạo và giả lập bán hàng dành cho demo
   infrastructure/    runtime (PORT), store/SQLite/db/migrate, logger, AppLifecycle (khởi động/tắt module), trang 503 "chưa sẵn sàng"
   migrations/        SQL, tự chạy khi khởi động
   ops/               manifest thao tác theo nền tảng (JSON)
@@ -49,7 +52,7 @@ Tất cả đi qua một listener. Controller đăng ký theo thứ tự import 
 | Thao tác (op) cho một nền tảng | Thêm object vào mảng `ops` trong `backend/ops/<nền tảng>.json` (không cần code). |
 | Kênh chat mới | Cài đặt `Channel` (`modules/chat-hub/channels/channel.mts`), `register()` ở `bootstrap.mts`. |
 | Endpoint của chat-hub | Controller (`@ChatHubController()`) trong `modules/chat-hub/http/controllers/`, thêm vào `CONTROLLERS` ở `chat-hub.module.mts` (trước các controller fallback). Route cần gọi từ Internet phải khớp `OPEN_PATH` (`http/nest/support.mts`). |
-| Endpoint của video-studio | Method trong `modules/video-studio/controller.mts` (`@Dung()`), đứng trước `notFound`. |
+| Endpoint của video-studio | Chọn controller theo chức năng trong `modules/video-studio/controllers/`. Đăng ký controller mới trước `VideoNotFoundController` trong `video-studio.module.mts`. |
 | Module nghiệp vụ mới | Tạo `modules/<tên>/<tên>.module.ts`, đăng ký `lifecycle.register(...)` nếu cần nền chạy, thêm vào `imports` của `app.module.ts` trước `SocialModule`. |
 | Bảng/cột mới | File SQL mới `backend/migrations/NNN-ten.sql`. |
 
@@ -105,3 +108,52 @@ Kênh Chat dùng `ErpRepository` cho giao dịch và con trỏ đồng bộ, `Er
 3. Nguồn sự thật của tab nằm ở ba chỗ (`shared/nav.ts`, `TITLES`, `app/routing/registry.tsx`) và được test đối chiếu; có thể gộp thành một bảng khai báo.
 4. Hai bộ ô UI: `shared/ui` (dashboard) và `features/video-studio/components/ui.tsx` + `features/video-studio/style.css` (Dựng video; style.css toàn là class riêng, không reset toàn cục). Chuyển studio sang `shared/ui` khi viết lại bằng Tailwind.
 5. Tên trường dữ liệu của chat-hub/ERP bằng tiếng Việt (`khach`, `nhan_vien`, `loi`…) — là hợp đồng API, xem `backend/modules/chat-hub/GLOSSARY.md`; đổi tên cần migration.
+
+## Xác nhận tin nhắc và trạng thái dashboard
+
+Migration `005-drip-delivery.sql` giữ nguyên lịch sử và thêm `drip_sent.sending`. Worker nhận quyền gửi bằng một câu lệnh có điều kiện theo cặp hội thoại và luật. Khi kênh báo lỗi, worker trả quyền và thử lại tối đa ba lần tính cả lần đầu. Sau khi kênh xác nhận, worker ghi `sent_at` trước khi ghi lịch sử chat. Nếu máy dừng giữa chừng hoặc ghi xác nhận thất bại, hàng còn `sending = 1` sẽ không tự gửi lại. Cần đối chiếu với lịch sử trên kênh trước khi quyết định xử lý thủ công.
+
+Dashboard lấy trạng thái Facebook từ `accounts[].health` trong `GET /api/state`. Nút làm mới đọc trạng thái đã lưu. Nút kiểm lại gọi API kiểm tra tài khoản rồi tải lại dashboard.
+
+Hồ sơ ở `/setup/business-profile`. API `POST /chat-hub/api/business-profile` nhận đủ tên, ngành và hai mảng từ khoá, đối thủ (tối đa 10 mục mỗi mảng). Chỉ yêu cầu riêng `{"remove":true}` mới xoá hồ sơ.
+
+Sau khi build giao diện, chạy `node test/dashboard-smoke.mts` bằng Chrome đã cài. Bài kiểm tra dùng dữ liệu giả, chặn toàn bộ yêu cầu mạng của trang.
+
+## Dữ liệu frontend và các màn hình lớn
+
+- `frontend/src/shared/lib/http.ts` dùng chung cho Social, Chat Hub và Video Studio. Từng dịch vụ giữ tiền tố và tên trường lỗi riêng. `ApiError.status` bằng 0 khi kết nối thất bại. Yêu cầu đã huỷ không hiển thị lỗi mạng.
+- `useRemote` trong `frontend/src/shared/lib/use-remote.ts` quản lý một nguồn đọc cho mỗi lần dùng hook. Khi đổi hàm tải, hook bỏ dữ liệu cũ và huỷ yêu cầu trước. Tải nền không chồng lượt. Lỗi tạm thời giữ bản đã tải của cùng nguồn. Lệnh ghi do tính năng quản lý và không được tự động thử lại.
+- `dashboard/queries.ts` tách dữ liệu tổng quan, danh mục và chế độ chăm sóc. `AppProvider` đọc trạng thái mỗi 4 giây. `useDashboardSource` cập nhật các bộ đếm và hộp thư mỗi 30 giây hoặc khi nhận sự kiện làm mới. `features/social-inbox/inbox-source.tsx` chia sẻ danh sách với thanh điều hướng. Quét tài khoản là thao tác riêng.
+- `features/javis/tryon.tsx` ghép các thành phần trong `tryon/`. API, tỷ lệ ảnh, thư viện, lịch sử và kết quả có tệp riêng. Chỉ cập nhật lịch sử mỗi 5 giây khi có tác vụ đang đợi hoặc đang chạy.
+- `features/planner/composer/` tách API, dựng dữ liệu bài đăng, chọn giờ, nơi đăng và viết theo nền tảng. Đổi tài khoản dùng dữ liệu đã lưu. Chỉ nút tải lại nơi đăng mới yêu cầu quét trực tiếp.
+
+### Các nguồn dữ liệu và module Social
+
+- Các màn hình marketing, chiến dịch, trợ lý, tác vụ, phòng thí nghiệm, phân tích và hàng đợi kết quả dùng `useRemote` cho dữ liệu đọc. Tác vụ gửi hoặc khởi tạo vẫn được thực hiện riêng theo thao tác người dùng.
+- `platforms/tiktok.ts` xuất danh mục thao tác, kế hoạch và các hàm từ `tiktok-data.ts` (phiên, URL, phân tích phản hồi) và `tiktok-rate.ts` (nhịp và hạn mức).
+- `social/browser-session.ts` sở hữu vòng đời phiên trình duyệt, cookie và kiểm tra đăng nhập. Các thao tác Facebook dùng phiên qua module này. `social/browser-groups.ts` phụ trách tìm, đọc và tham gia nhóm.
+- `ai/webchat/media.ts` xử lý chờ và tải ảnh/video; `reply-status.ts` nhận diện phản hồi tạm. Các driver giữ hợp đồng import từ `common.ts`.
+
+### Marketing, chăm khách và trợ lý
+
+- `social/marketing.ts` đăng ký nhịp chạy và tổng hợp bộ đếm. Các file `marketing-approvals.ts`, `marketing-rotations.ts`, `marketing-radar.ts`, `marketing-leads.ts`, `marketing-bumps.ts` và `marketing-groups.ts` sở hữu nghiệp vụ tương ứng. `marketing-shared.ts` dùng chung trạng thái và quyền đưa việc vào hàng đợi. Khi thay đổi chiến dịch xoay vòng, chạy ngay nhịp xoay vòng; radar và bump vẫn được xử lý theo nhịp scheduler.
+- `outreach-settings.ts` lưu cấu hình, ý định và mẫu tin. `outreach-drafting.ts` tạo bản nháp và gọi AI. `outreach.ts` quản lý hàng đợi, duyệt và gửi.
+- `ai/agent-state.ts` sở hữu cấu hình, hạn mức và cờ dừng; `agent-tools.ts` triển khai thao tác; `agent.ts` điều phối lượt chạy và lịch.
+- `chat-hub/domain/reply-model.mts` dựng yêu cầu model và fallback; `reply-rules.mts` chứa quy tắc xử lý chữ, bộ nhớ, giờ hoạt động; ReplyEngine điều phối một lượt trả lời.
+- Frontend dùng `pollUntil` cho các phiên đăng nhập và QR. Mỗi lượt chỉ có một yêu cầu đọc đang chạy và tự dừng khi hết hạn, hoàn tất hoặc bị huỷ. Đóng form thêm kênh dừng theo dõi giao diện, cửa sổ đăng nhập server vẫn có vòng đời riêng. Zalo cá nhân dùng số thế hệ đăng nhập nhằm bỏ qua QR, phiên và reconnect từ lượt cũ.
+
+## CRM, trung tâm cảnh báo và mức sử dụng AI
+
+- Migration `006-crm-ai-usage.sql` thêm CRM theo khóa khách hàng hiện có, độc lập với trạng thái cuộc hội thoại. Giai đoạn gồm khách mới, đã tư vấn, báo giá, chốt đơn, không thành công. Khách có CRM được giữ khi dọn hội thoại cũ. API khách hàng trả số lượng theo giai đoạn, hỗ trợ lọc và xuất CSV có ghi chú. Không tự gộp người ở các nền tảng khác nhau.
+- Hồ sơ doanh nghiệp chuẩn nằm trong ConfigStore của Chat Hub. Cấu hình Social thương hiệu cũ được nhập một lần lúc bootstrap, ưu tiên hồ sơ đang lưu. Dữ liệu cũ thiếu tên/ngành được giữ thành bản nháp. Hai đường dẫn UI trước đây cùng mở một form. Social đọc/ghi qua public API Chat Hub.
+- Trung tâm cảnh báo tổng hợp tài khoản, module, Chat Hub, render, hàng đợi và ngưỡng AI. Các nguồn lỗi riêng hiển thị trạng thái không tải được.
+- `ai_usage_events` ghi số token do provider báo cáo, lượt gọi API và lượt bắt đầu tác vụ AI trình duyệt. Các đơn vị tách riêng và không phải hóa đơn. Báo cáo từ ngày triển khai, không suy diễn chi phí tiền thật. Ngưỡng ngày là cảnh báo, hạn mức credit Agent dùng cơ chế quota hiện có. Kiểm thử bằng `node test/product-smoke.mts` sau build.
+Đơn giá tùy chọn theo nhà cung cấp/model, một loại đơn vị mỗi cặp để tránh cộng trùng. Tiền ước tính VND dùng số token tổng trên 1.000 hoặc giá trên mỗi lượt, áp dụng đơn giá hiện hành cho khoảng xem. Không có đơn giá mặc định.
+
+## Sao lưu, khôi phục và phát hành
+
+- Desktop cung cấp menu khay Sao lưu dữ liệu và Khôi phục dữ liệu. Backend nhận IPC shutdown, dừng module và ghi trạng thái SQLite; thao tác dữ liệu chỉ chạy khi backend đã thoát thành công. Nếu dùng server ngoài, đóng server trước khi dùng CLI.
+- CLI `npm run backup -- create <thư mục mới>` tạo một thư mục bao gồm snapshot SQLite nhất quán, media, profiles, lab, shots, .env trong thư mục Social, dữ liệu Chat Hub và dữ liệu Video Studio được quản lý. Log và thư mục dựng tạm không nằm trong bản sao. Bản sao chứa thông tin đăng nhập, giữ riêng tư. Dùng `npm run backup -- verify <thư mục>` kiểm tra SHA-256, cấu trúc và SQLite, rồi `npm run backup -- restore <thư mục>` khi server dừng. Khi khôi phục, dữ liệu trước đó giữ với hậu tố `.cc-before-...`. Nếu đường dẫn trong .env của bản sao khác máy đích, khôi phục bị từ chối để tránh mở nhầm DB. Nếu thao tác bị dừng bất thường hoặc hoàn tác chưa đầy đủ, marker `.maintenance` chặn khởi động để đối chiếu dữ liệu cũ trước khi tiếp tục.
+- Dashboard polling gọi `/api/state?compact=1` bỏ payload đính kèm. Khi mở bài cần sửa, frontend lấy đầy đủ qua `GET /api/posts/:id`. API state cũ vẫn trả nguyên dữ liệu.
+- `desktop/stage.mjs` chọn đầu ra biên dịch khớp nguồn và tài nguyên runtime cần thiết, thay cho chép toàn bộ dist hoặc backend. Chỉ dùng Node 26. Bộ cài không đưa dữ liệu runtime, log và ảnh kiểm thử vào gói.
+- E2E chạy với `npm run test:e2e` sau build, gồm Chrome với fixture và một server thật dùng DB tạm. Extension kiểm tra service worker, popup, options và mất/kết nối lại server bằng `npm run test:extension:e2e` với `CHANNELCUE_CHROMIUM` trỏ Chromium hỗ trợ load extension. Bộ desktop đã đóng gói kiểm qua `npm run test:desktop:e2e`.

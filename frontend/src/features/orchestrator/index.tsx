@@ -6,7 +6,8 @@ import { Card } from "@/shared/ui/card";
 import { Chip } from "@/shared/ui/choice";
 import { Icon, type IconName } from "@/shared/ui/icons";
 import { toast } from "@/shared/ui/toast";
-import { api } from "@/dashboard/api";
+import { api, get } from "@/dashboard/api";
+import { useRemote } from "@/shared/lib/use-remote";
 import { ALL_KEYS } from "@shared/nav";
 import { cn } from "@/shared/lib/utils";
 
@@ -42,23 +43,15 @@ const pageOf = (href: string) => { const k = href.replace("#", ""); return ALL_K
 
 export function OrchestratorTab() {
   const [filter, setFilter] = useState("");
-  const [data, setData] = useState<Data | null>(null);
-  const [error, setError] = useState("");
-  const [next, setNext] = useState<{ what: string; at?: string } | null>(null);
-  const [queue, setQueue] = useState<QueueStats | null>(null);
+  const readBoard = useCallback((signal: AbortSignal) => get<Data>("/api/orchestrator" + (filter ? "?who=" + encodeURIComponent(filter) : ""), signal), [filter]);
+  const readNext = useCallback((signal: AbortSignal) => get<{ next?: { what: string; at?: string } }>("/api/orchestrator/next", signal), []);
+  const readQueue = useCallback((signal: AbortSignal) => get<QueueStats>("/api/tasks/stats", signal), []);
+  const { data, error, reload: load } = useRemote(readBoard, REFRESH_MS);
+  const { data: nextResult } = useRemote(readNext, REFRESH_MS);
+  const { data: queue } = useRemote(readQueue, REFRESH_MS);
+  const next = nextResult?.next ?? null;
 
-  const latest = useRef(0); // only the newest request may write state (a slow reply for an old filter is dropped)
-  const load = useCallback(async () => {
-    const mine = ++latest.current;
-    try { const d = await api<Data>("GET", `/api/orchestrator${filter ? `?who=${encodeURIComponent(filter)}` : ""}`); if (mine !== latest.current) return; setData(d); setError(""); }
-    catch (e) { if (mine === latest.current) setError((e as Error).message); return; }
-    // Both are optional: the page still shows without them.
-    api<{ next?: { what: string; at?: string } }>("GET", "/api/orchestrator/next").then((r) => setNext(r.next ?? null)).catch(() => setNext(null));
-    api<QueueStats>("GET", "/api/tasks/stats").then(setQueue).catch(() => setQueue(null));
-  }, [filter]);
-  useEffect(() => { void load(); const t = setInterval(load, REFRESH_MS); return () => clearInterval(t); }, [load]);
-
-  if (error) return <Alert variant="error">Không tải được bảng điều phối: {error}</Alert>;
+  if (error) return <Alert variant="error">Không tải được bảng điều phối: {error} <Button onClick={load}>Thử lại</Button></Alert>;
   if (!data) return null;
   const c = data.counts ?? {};
   const rows = data.rows ?? [];
@@ -77,7 +70,7 @@ export function OrchestratorTab() {
         <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-primary-soft text-primary"><Icon name={next ? "skip" : "check"} size={16} /></span>
         {next ? <><div><b>Tiếp theo:</b> {next.what}</div><span className="ml-auto text-muted-foreground">{fmt(next.at)} · {rel(next.at)}</span></> : <div className="text-muted-foreground">Không có việc nào đang hẹn giờ. Hàng đợi trống.</div>}
       </Card>
-      <QueueBlock stats={queue} />
+      <QueueBlock stats={queue ?? null} />
       <div className="flex flex-wrap gap-1.5">
         {FILTERS.map(([k, label]) => <Chip key={k} active={k === filter} onClick={() => setFilter(k)}>{label} <b>{(k ? c[k] : c.total) || 0}</b></Chip>)}
       </div>

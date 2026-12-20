@@ -5,7 +5,8 @@ import { Alert } from "@/shared/ui/alert";
 import { Button } from "@/shared/ui/button";
 import { Card } from "@/shared/ui/card";
 import { toast } from "@/shared/ui/toast";
-import { api } from "@/dashboard/api";
+import { api, get } from "@/dashboard/api";
+import { useRemote } from "@/shared/lib/use-remote";
 import { cn } from "@/shared/lib/utils";
 import { CampaignEditor } from "./editor";
 import type { Campaign } from "./types";
@@ -24,22 +25,13 @@ interface Guard { caps: { hourly: number; daily: number }; accounts: { id: strin
 
 export function CampaignsTab() {
   const { state } = useApp();
-  const [list, setList] = useState<Campaign[] | null>(null);
-  const [error, setError] = useState("");
-  const [guard, setGuard] = useState<Guard | null>(null);
   const [editing, setEditing] = useState<Campaign | "new" | null>(null);
+  const readList = useCallback((signal: AbortSignal) => get<Campaign[]>("/api/campaigns", signal), []);
+  const readGuard = useCallback((signal: AbortSignal) => get<Guard>("/api/guard", signal), []);
+  const { data: list, error, reload: reloadList } = useRemote(readList, editing ? undefined : REFRESH_MS);
+  const { data: guard, reload: reloadGuard } = useRemote(readGuard, editing ? undefined : REFRESH_MS);
+  const load = () => Promise.all([reloadList(), reloadGuard()]);
 
-  const load = useCallback(async () => {
-    try { setList(await api<Campaign[]>("GET", "/api/campaigns")); setError(""); } catch (e) { setError((e as Error).message); return; }
-    api<Guard>("GET", "/api/guard").then(setGuard).catch(() => {});
-  }, []);
-  useEffect(() => { void load(); }, [load]);
-  // Auto-refresh, paused while the editor is open so it never reloads under the user's hands.
-  useEffect(() => {
-    if (editing) return;
-    const t = setInterval(load, REFRESH_MS);
-    return () => clearInterval(t);
-  }, [editing, load]);
 
   const act = async (fn: () => Promise<unknown>, done?: string) => {
     try { await fn(); if (done) toast(done); await load(); } catch (e) { toast((e as Error).message); }
@@ -50,9 +42,10 @@ export function CampaignsTab() {
     setEditing(target);
   };
 
-  if (error) return <Alert variant="error">{error}</Alert>;
+  if (error && !list) return <Alert variant="error">{error} <Button onClick={load}>Thử lại</Button></Alert>;
   return (
     <div>
+      {error && <Alert variant="error">{error} <Button onClick={load}>Thử lại</Button></Alert>}
       <div className="mb-3 flex items-start gap-3">
         <p className="text-muted-foreground">Tự đọc bài mới trong nhóm, bài nào có từ khoá thì vào bình luận. Mỗi bài chỉ bình luận một lần, có giới hạn mỗi ngày.</p>
         <Button variant="default" size="sm" className="ml-auto shrink-0" onClick={() => openEditor("new")}>＋ Chiến dịch mới</Button>

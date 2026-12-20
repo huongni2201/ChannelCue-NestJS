@@ -127,6 +127,13 @@ function clean(input: Record<string, any>, prev: Record<string, any> = {}) {
   };
 }
 
+export function compactPosts(posts: Post[]) {
+  return posts.map(post => ({
+    ...post,
+    media: (post.media ?? []).map(({ name, type }) => ({ name, type })),
+  }));
+}
+
 export function listPosts({ from, to }: {from?: string | null; to?: string | null} = {}) {
   const lo = from ? Date.parse(from) : -Infinity;
   const hi = to ? Date.parse(to) : Infinity;

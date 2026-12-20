@@ -1,6 +1,6 @@
 // Kênh Chat API. The backend stays the chat-hub app, reached through the /chat-hub proxy in backend/src/embedded-apps.ts.
 import { createHttp, ApiError } from "@/shared/lib/http";
-import type { AppStatus, BotReport, Conversation, ConversationDetail, CustomerList, LearningQueues, StaffStats } from "./types";
+import type { BusinessProfile, AppStatus, BotReport, Conversation, ConversationDetail, CustomerList, LearningQueues, StaffStats } from "./types";
 
 export { ApiError };
 
@@ -13,11 +13,11 @@ async function uploadFile(url: string, file: File) {
 }
 
 export const api = {
-  status: { get: () => http.call<AppStatus>("/api/status") },
+  status: { get: (signal?: AbortSignal) => http.get<AppStatus>("/api/status", signal) },
   config: { save: (payload: unknown) => http.call<{ canhBao?: string }>("/api/config", payload) },
   inbox: {
-    list: (search: string) => http.call<Conversation[]>("/api/inbox?search=" + encodeURIComponent(search)),
-    messages: (key: string) => http.call<ConversationDetail>("/api/inbox/messages?key=" + encodeURIComponent(key)),
+    list: (search: string, signal?: AbortSignal) => http.get<Conversation[]>("/api/inbox?search=" + encodeURIComponent(search), signal),
+    messages: (key: string, signal?: AbortSignal) => http.get<ConversationDetail>("/api/inbox/messages?key=" + encodeURIComponent(key), signal),
     send: (key: string, text: string) => http.call("/api/inbox/send", { key, text }),
     addNote: (key: string, text: string) => http.call("/api/inbox/note", { key, text }),
     assign: (key: string, staffId: string | null) => http.call("/api/inbox/assign", { key, staffId }),
@@ -32,7 +32,7 @@ export const api = {
   },
   botTest: { ask: (text: string) => http.call<{ reply: string; sources: string[] }>("/api/bot-test", { text }) },
   learning: {
-    list: () => http.call<LearningQueues>("/api/learning"),
+    list: (signal?: AbortSignal) => http.get<LearningQueues>("/api/learning", signal),
     review: (entry: { id: string; question: string; answer: string }, action: "approve" | "discard") =>
       http.call("/api/learning/review", { id: entry.id, question: entry.question, answer: entry.answer, status: action === "approve" ? "duyet" : "xoa" }),
   },
@@ -42,8 +42,8 @@ export const api = {
     uploadOffice: (file: File) => uploadFile("/api/documents/office", file),
     remove: (name: string) => http.call("/api/documents/delete", { name }),
   },
-  stats: { get: (days: string) => http.call<StaffStats>("/api/stats?days=" + days) },
-  reports: { bot: (days: string) => http.call<BotReport>("/api/reports/bot?days=" + days) },
+  stats: { get: (days: string, signal?: AbortSignal) => http.get<StaffStats>("/api/stats?days=" + days, signal) },
+  reports: { bot: (days: string, signal?: AbortSignal) => http.get<BotReport>("/api/reports/bot?days=" + days, signal) },
   staff: {
     setAutoAssign: (on: boolean) => http.call("/api/staff", { action: "auto-assign", enabled: on }),
     setBotSilentWhenAssigned: (on: boolean) => http.call("/api/staff", { action: "bot-silent", enabled: on }),
@@ -51,12 +51,17 @@ export const api = {
     remove: (id: string) => http.call("/api/staff", { action: "remove", id }),
   },
   tagsAndTemplates: { save: (payload: unknown) => http.call("/api/tags-templates", payload) },
+  businessProfile: {
+    save: (payload: BusinessProfile) => http.call("/api/business-profile", payload),
+    remove: () => http.call("/api/business-profile", { remove: true }),
+  },
   customers: {
-    list: (filter: CustomerFilter) => http.call<CustomerList>("/api/customers?" + customerQuery(filter)),
+    saveCrm: (key: string, stage: import("./types").CrmStage, note: string) => http.call("/api/customers/crm", { key, stage, note }),
+    list: (filter: CustomerFilter, signal?: AbortSignal) => http.get<CustomerList>("/api/customers?" + customerQuery(filter), signal),
     csvUrl: (filter: CustomerFilter) => http.baseURL + "/api/customers?csv=1&" + customerQuery(filter),
   },
 };
 
-export interface CustomerFilter { search: string; tagId: string; withPhone: boolean }
-const customerQuery = ({ search, tagId, withPhone }: CustomerFilter) =>
-  `search=${encodeURIComponent(search.trim())}&tag=${encodeURIComponent(tagId)}&withPhone=${withPhone ? 1 : ""}`;
+export interface CustomerFilter { search: string; tagId: string; withPhone: boolean; stage?: string }
+const customerQuery = ({ search, tagId, withPhone, stage }: CustomerFilter) =>
+  `search=${encodeURIComponent(search.trim())}&tag=${encodeURIComponent(tagId)}&withPhone=${withPhone ? 1 : ""}&stage=${encodeURIComponent(stage ?? "")}`;

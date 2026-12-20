@@ -1,0 +1,30 @@
+# Social — tài khoản, queue và đăng bài
+
+## Mở rộng chức năng
+
+- Route mới đặt ở `http/routes/`, đăng ký qua `http/routes/index.ts`. Kiểm tra method, đường dẫn trùng, phản hồi lỗi và trường hợp route không tồn tại.
+- Tra manifest trong `backend/ops/` trước khi thêm thao tác nền tảng. Phân biệt thao tác có mô tả với thao tác thực sự chạy được. Test tham số bắt buộc, mã hóa và phản hồi thiếu trường bằng dữ liệu giả.
+- Dùng API công khai của Chat Hub cho Page đã nối. Giữ token trong backend. Khi đổi tài khoản hoặc ngắt kết nối, kiểm tra cache và tác vụ chờ có còn trỏ đến tài khoản cũ không.
+
+## Quyền xử lý tác vụ
+
+1. Khi nhận bài đăng, tính lại danh sách đích hiện tại. Đăng ký bộ xác định tài khoản cho loại việc mới có nhiều đích. Khóa toàn bộ tài khoản cần thiết trong cùng giao dịch với nhận việc.
+2. Dùng mã chủ sở hữu riêng cho từng lượt. Gia hạn khóa trong lúc chạy. Chỉ chủ còn hiệu lực được hoàn tất hoặc giải phóng khóa. Lượt cũ kết thúc muộn phải giữ nguyên kết quả của lượt mới.
+3. Phân biệt chờ hạn mức, lỗi có thể thử lại, lỗi dứt điểm và hủy. Khi một số đích đã thành công, đối chiếu kết quả từng đích trước khi chạy lại. Với timeout chưa rõ kết quả đăng, kiểm tra trạng thái bên ngoài qua cơ chế sẵn có trước khi gửi lại.
+4. Khi đổi cách khôi phục việc, kiểm tra tình huống ứng dụng dừng giữa chừng và việc còn heartbeat. Giữ nhất quán giữa `cc_tasks`, `cc_account_locks` và trigger giải phóng khóa.
+
+## Kiểm chứng
+
+Dùng [hướng dẫn test](../../../test/AGENTS.md) với `task-queue.test.mts` và `publisher-queue.test.mts`. Thử hai việc cùng tài khoản, hai tài khoản độc lập, hủy khi đang chờ và hoàn tất muộn. Kiểm tra số lần gọi kênh giả cùng trạng thái DB.
+
+## Trình duyệt và TikTok
+
+- Giữ quản lý phiên, cookie và khóa profile trong `social/browser-session.ts`; thao tác tìm và tham gia nhóm thuộc `social/browser-groups.ts`. Các hàm từ `social/browser.ts` giữ hợp đồng import hiện có.
+- `platforms/tiktok-data.ts` xử lý dữ liệu phiên và phản hồi, `platforms/tiktok-rate.ts` sở hữu trạng thái nhịp. Dùng duy nhất bộ trạng thái nhịp đó qua `platforms/tiktok.ts`.
+- Trong `ai/webchat/`, dùng `media.ts` cho chờ và tải media và `reply-status.ts` cho nhận diện phản hồi tạm.
+
+## Marketing, Outreach và Agent
+
+- Marketing dùng một bộ trạng thái và hàng đợi trong `marketing-shared.ts`. Vòng quay, radar, leads, bump và nhóm ở các file cùng tên. Entry point `marketing.ts` đăng ký scheduler.
+- Outreach tách cấu hình, mẫu tin và soạn nháp khỏi hàng đợi gửi. Quản lý quyền gửi và kết quả trong `outreach.ts`.
+- Agent giữ hạn mức và cờ dừng ở `agent-state.ts`; tool ở `agent-tools.ts`; lịch và lượt chạy ở `agent.ts`.

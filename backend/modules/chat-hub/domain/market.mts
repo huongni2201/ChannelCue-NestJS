@@ -1,19 +1,20 @@
+import { recordAiUsage } from "../../../infrastructure/ai-usage.js";
 import { asError } from "../../../infrastructure/errors.js";
+import type { Task } from "../types.mjs";
 import { http } from "../lib/http.mjs";
+import type { BusinessProfile } from "./business-profile.mjs";
 // Nghiên cứu thị trường: gom dữ liệu thật từ mạng xã hội qua API RevidAPI (5 credit/lượt), rút gọn thành chữ,
 // giao AI Marketing phân tích. Báo cáo luôn chờ chủ duyệt; duyệt xong thì AI Điều hành chia việc cho các phòng.
 // Không tự đăng bình luận: AI chỉ soạn câu trả lời mẫu, người thật đăng sau khi chủ duyệt.
 const OPS_DB = "revidapi-vanhanh";
 export const MARKET_REPORT_TITLE = "Nghiên cứu thị trường";
 
-const SEARCH_KEYWORDS = (process.env.THI_TRUONG_TU_KHOA || "bánh kem sinh nhật hà nội|bánh kem ít ngọt|tiệm bánh mới mở hà nội").split("|");
-
-const COMPETITORS = (process.env.THI_TRUONG_DOI_THU || "thuhuongbakery98|coco.homebaked").split("|").filter(Boolean);
 // Bình luận đang hỏi mua: đánh dấu để Bán hàng lọc ra khách tiềm năng.
 const BUYING_INTENT = /giá|bao nhiêu|bn\b|địa chỉ|ở đâu|chỗ nào|ship|giao|inbox|\bib\b|đặt|order|còn không|có quán|bên .* k/i;
 const commentLine = (t: string, thich: number) => `- ${BUYING_INTENT.test(t) ? "[HỎI MUA] " : ""}[${thich ?? 0} thích] ${(t || "").replace(/\s+/g, " ").slice(0, 140)}`;
 
 async function callApi(key: string, path: string, body: Record<string, any>) {
+  await recordAiUsage("market", "RevidAPI", "", "api_calls", 1);
   const r = await http.post("https://revidapi.com" + path, body, { headers: { authorization: "Bearer " + key }, timeout: 60e3 });
   if (r.status >= 400) throw new Error(`${path} HTTP ${r.status}`);
   const j = r.data;
@@ -21,11 +22,11 @@ async function callApi(key: string, path: string, body: Record<string, any>) {
 }
 
 /** Một đợt gom: ~3 lượt tìm TikTok + bình luận 4 video nhiều tương tác + hashtag đang lên + TikTok Shop ≈ 9 lượt. */
-export async function gatherMarketData(key: string) {
+export async function gatherMarketData(key: string, profile: BusinessProfile) {
   const sections: string[] = [], usage = { calls: 0 };
   const g = async (d: string, t: Record<string, any>) => { usage.calls++; return callApi(key, d, t); };
   const video: Record<string, any>[] = [];
-  for (const k of SEARCH_KEYWORDS) {
+  for (const k of profile.searchKeywords) {
     try {
       const d = await g("/v1/tiktok/search", { keyword: k });
       const list = (d.search_item_list || []).map((x: Record<string, any>) => x.aweme_info).filter(Boolean);
@@ -41,7 +42,7 @@ export async function gatherMarketData(key: string) {
     } catch (caught) { const e = asError(caught); sections.push(`## Bình luận ${a.aweme_id}: lỗi ${e.message}`); }
   }
   // Theo dõi kênh đối thủ: 2 bài mới nhất mỗi kênh + bình luận khách để lại.
-  for (const u of COMPETITORS) {
+  for (const u of profile.competitors) {
     try {
       const k = await g("/v1/tiktok/channel", { username: u });
       const posts = (k.items || []).slice(0, 2);
@@ -53,10 +54,11 @@ export async function gatherMarketData(key: string) {
       }
     } catch (caught) { const e = asError(caught); sections.push(`## Đối thủ @${u}: lỗi ${e.message}`); }
   }
+  const igKeyword = profile.searchKeywords[0];
   try {
-    const d = await g("/v1/instagram/search", { keyword: "bánh kem hà nội" });
+    const d = await g("/v1/instagram/search", { keyword: igKeyword });
     const list = (d.data?.items || []).sort((a: { comment_count: number }, b: { comment_count: number }) => (b.comment_count || 0) - (a.comment_count || 0));
-    sections.push(`## Instagram "bánh kem hà nội" (${list.length} bài)\n` + list.slice(0, 8).map((a: Record<string, any>) => `- @${a.user?.username} | ${a.comment_count ?? 0} bình luận | ${(a.caption?.text || "").replace(/\s+/g, " ").slice(0, 100)}`).join("\n"));
+    sections.push(`## Instagram "${igKeyword}" (${list.length} bài)\n` + list.slice(0, 8).map((a: Record<string, any>) => `- @${a.user?.username} | ${a.comment_count ?? 0} bình luận | ${(a.caption?.text || "").replace(/\s+/g, " ").slice(0, 100)}`).join("\n"));
     for (const a of list.slice(0, 2)) {
       const c = await g("/v1/instagram/comments", { code: a.code });
       sections.push(`## Bình luận Instagram @${a.user?.username}\n` + (c.data?.items || []).filter((x: { is_created_by_media_owner: boolean }) => !x.is_created_by_media_owner).slice(0, 15).map((x: { text: string; comment_like_count: number }) => commentLine(x.text, x.comment_like_count)).join("\n"));
@@ -64,44 +66,49 @@ export async function gatherMarketData(key: string) {
   } catch (caught) { const e = asError(caught); sections.push(`## Instagram: lỗi ${e.message}`); }
   try {
     const d = await g("/v1/tiktok/ads/hashtags", { period: 7 });
-    sections.push("## Hashtag đang lên ở Việt Nam 7 ngày (toàn TikTok, không riêng ngành bánh — chỉ dùng nếu bắt trend được)\n" + (d.items || []).slice(0, 15).map((h: { hashtagName: string; publishCnt: number }) => `- #${h.hashtagName} | ${h.publishCnt} bài`).join("\n"));
+    sections.push(`## Hashtag đang lên ở Việt Nam 7 ngày (toàn TikTok, không riêng ngành ${profile.industry} — chỉ dùng nếu bắt trend được)\n` + (d.items || []).slice(0, 15).map((h: { hashtagName: string; publishCnt: number }) => `- #${h.hashtagName} | ${h.publishCnt} bài`).join("\n"));
   } catch (caught) { const e = asError(caught); sections.push(`## Hashtag: lỗi ${e.message}`); }
   try {
-    const d = await g("/v1/tiktokshop/search", { keyword: "bánh ngọt" });
+    const d = await g("/v1/tiktokshop/search", { keyword: profile.industry });
     const list = d.data?.products || d.products || [];
-    sections.push("## TikTok Shop \"bánh ngọt\"\n" + list.slice(0, 10).map((p: Record<string, any>) => `- ${(p.title || "").slice(0, 80)} | giá ${p.product_price_info?.sale_price_format || "?"}đ | đã bán ${p.sold_info?.sold_count ?? "?"} | ${p.seller_info?.shop_name || ""}`).join("\n"));
+    sections.push(`## TikTok Shop "${profile.industry}"\n` + list.slice(0, 10).map((p: Record<string, any>) => `- ${(p.title || "").slice(0, 80)} | giá ${p.product_price_info?.sale_price_format || "?"}đ | đã bán ${p.sold_info?.sold_count ?? "?"} | ${p.seller_info?.shop_name || ""}`).join("\n"));
   } catch (caught) { const e = asError(caught); sections.push(`## TikTok Shop: lỗi ${e.message}`); }
   return { text: sections.join("\n\n"), calls: usage.calls };
 }
 
-const ANALYSIS_BRIEF = `Phân tích dữ liệu thị trường bên dưới (lấy thật từ mạng xã hội hôm nay) cho tiệm bánh Mây, đối chiếu với số bán của tiệm. Báo cáo gồm:
+const analysisBrief = (profile: BusinessProfile) => `Phân tích dữ liệu thị trường bên dưới (lấy thật từ mạng xã hội hôm nay) cho ${profile.name} (ngành ${profile.industry}), đối chiếu với số bán của cửa hàng. Báo cáo gồm:
 1. Nhu cầu khách: khách khen gì, chê gì, hỏi gì nhiều nhất (dẫn đúng bình luận).
 2. Xu hướng và đối thủ: tiệm nào đang hút tương tác, vì sao, giá họ đang bán.
 3. Khách tiềm năng: mọi bình luận gắn [HỎI MUA] và câu tương tự (ghi nền tảng + kênh + câu bình luận), kể cả khách đang hỏi ở kênh đối thủ.
-4. 5 bình luận mẫu tiệm có thể đăng dưới video liên quan — lịch sự, không chê đối thủ, không spam. Chỉ là bản nháp chờ chủ duyệt.
+4. 5 bình luận mẫu cửa hàng có thể đăng dưới video liên quan — lịch sự, không chê đối thủ, không spam. Chỉ là bản nháp chờ chủ duyệt.
 5. Đề xuất việc cụ thể cho từng phòng (bán hàng, kho/sản xuất, marketing, kế toán) kèm con số.
 Chỉ dùng dữ liệu có ở đây, không bịa. Không tạo congViec trong lượt này — chủ duyệt báo cáo xong mới chia việc.`;
 
 /** Nhịp nghiên cứu: gom dữ liệu → việc cho AI Marketing. Báo cáo đã được chủ duyệt → việc cho AI Điều hành chia phòng. */
-export async function runMarketResearch({ erp, apiKey: key, report, intervalMinutes: minutes }: { erp: import("./erp.mjs").Erp; apiKey: string; report?: (channel: string, error: string) => void; intervalMinutes: number }) {
-  const tasks = await erp.readAll(OPS_DB, "congViec"), timestamp = Date.now(), updates: Record<string, any>[] = [];
+export async function runMarketResearch({ erp, apiKey: key, report, intervalMinutes: minutes, profile }: { erp: import("./erp.mjs").Erp; apiKey: string; profile?: BusinessProfile | null; report?: (channel: string, error: string) => void; intervalMinutes: number }) {
+  const tasks = await erp.readAll<Task>(OPS_DB, "congViec"), timestamp = Date.now(), updates: Task[] = [];
   for (const v of tasks) if (v.thiTruong && v.tt === "xong" && !v.daChia) {
     updates.push({ ...v, daChia: timestamp });
-    updates.push({ id: `tt-chia-${timestamp.toString(36)}`, duAnId: "", ten: "Chia việc theo báo cáo thị trường chủ đã duyệt", nguoiId: "ai-dieu-hanh", tt: "can-lam", uuTien: "cao", tao: timestamp, aiNganSach: 10,
+    updates.push({ id: `tt-chia-${v.id}`, duAnId: "", ten: "Chia việc theo báo cáo thị trường chủ đã duyệt", nguoiId: "ai-dieu-hanh", tt: "can-lam", uuTien: "cao", tao: timestamp, aiNganSach: 10,
       han: new Date(timestamp + 2 * 864e5).toISOString().slice(0, 10),
       moTa: `Chủ đã duyệt báo cáo dưới đây. Chia thành việc cụ thể cho từng phòng AI (giaoCho), mỗi việc có con số và hạn. Bình luận mẫu thì giao Bán hàng chuẩn bị, người thật đăng.\n\n${v.moTa}` });
   }
+  if (updates.length) {
+    await erp.writeMany(updates.map((v) => ({ db: OPS_DB, kho: "congViec", id: v.id, v })), "thi-truong");
+    updates.length = 0;
+  }
   const last = Math.max(0, ...tasks.filter((v) => v.thiTruong).map((v) => v.tao || 0));
-  if (timestamp - last >= minutes * 60e3 && key) {
-    const { text, calls } = await gatherMarketData(key);
+  // Chưa khai hồ sơ doanh nghiệp (ngành + từ khoá) thì không gọi API: tránh tốn credit và báo cáo sai ngành.
+  if (timestamp - last >= minutes * 60e3 && key && profile?.searchKeywords.length) {
+    const { text, calls } = await gatherMarketData(key, profile);
     const since = new Date(timestamp - 30 * 864e5).toISOString().slice(0, 10), sold: Record<string, {sl: number; tien: number}> = {};
     for (const d of await erp.readAll("revidapi-erp", "donHang")) if (d.trangThai === "xong" && d.ngay >= since) for (const x of d.dong) { const o = sold[x.spId] = sold[x.spId] || { sl: 0, tien: 0 }; o.sl += x.sl; o.tien += x.sl * x.gia; }
-    const shopSales = "## Số bán của tiệm 30 ngày (mã | tên | giá bán | đã bán | doanh thu)\n" + (await erp.readAll("revidapi-erp", "sanPham")).filter((s) => s.giaBan)
+    const shopSales = "## Số bán 30 ngày (mã | tên | giá bán | đã bán | doanh thu)\n" + (await erp.readAll("revidapi-erp", "sanPham")).filter((s) => s.giaBan)
       .map((s) => `${s.ma} | ${s.ten} | ${s.giaBan} | ${sold[s.id]?.sl || 0} | ${sold[s.id]?.tien || 0}`).join("\n");
     const id = `tt-${timestamp.toString(36)}`, hour = new Date(timestamp).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" });
     await erp.writeMany([{ db: OPS_DB, kho: "taiLieu", id: `tl-${id}`, v: { id: `tl-${id}`, thuMuc: "Thị trường", ten: `Dữ liệu mạng xã hội ${hour}`, noiDung: text, sua: timestamp } }], "thi-truong");
     updates.push({ id, duAnId: "", ten: `${MARKET_REPORT_TITLE} ${hour}`, nguoiId: "ai-marketing", tt: "can-lam", uuTien: "cao", tao: timestamp, aiNganSach: 4, thiTruong: true, luotThiTruong: calls,
-      han: new Date(timestamp + 864e5).toISOString().slice(0, 10), moTa: `${ANALYSIS_BRIEF}\n\n---\n${shopSales}\n\n${text}` });
+      han: new Date(timestamp + 864e5).toISOString().slice(0, 10), moTa: `${analysisBrief(profile)}\n\n---\n${shopSales}\n\n${text}` });
     report?.("thi-truong", `Đã gom dữ liệu thị trường: ${calls} lượt API`);
   }
   if (updates.length) await erp.writeMany(updates.map((v) => ({ db: OPS_DB, kho: "congViec", id: v.id, v })), "thi-truong");

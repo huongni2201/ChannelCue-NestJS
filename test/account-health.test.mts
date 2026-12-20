@@ -88,6 +88,10 @@ test('checkHealth: lỗi mạng hoặc timeout ghi error, không đổi thành e
     assert.equal(h.checkedAt, new Date(now).toISOString());
     assert.equal(h.nextAt, new Date(now + 6.5 * 3600_000).toISOString());
     assert.deepEqual(db.accounts[0].health, h);
+    const { listAccounts } = await import('../dist/backend/modules/social/accounts/accounts.js');
+    assert.deepEqual(listAccounts()[0].health, h);
+    await checkHealth('fb1', now + 1000, { checker: async () => ({ ok: false, url: 'https://www.facebook.com/checkpoint/123' }) });
+    assert.equal(listAccounts()[0].health?.status, 'checkpoint');
     assert.equal(await isAccountLocked('fb1'), false);
   } finally {
     await store.flushDb();

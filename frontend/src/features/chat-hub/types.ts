@@ -3,6 +3,8 @@
 
 export interface CustomerTag { id: string; name: string; color: string; keywords?: string /* auto-tag keywords */ }
 export interface CannedReply { shortcut: string; text: string }
+export interface DripRule { id: string; tagId: string; afterMinutes: number; text: string; active: boolean }
+export interface BusinessProfile { name: string; industry: string; searchKeywords: string[]; competitors: string[]; products?: string; audience?: string; usp?: string; tone?: string; avoid?: string }
 export interface Staff { id: string; name: string }
 export interface FacebookPage { id: string; name: string; token: string }
 
@@ -19,6 +21,9 @@ export interface BotConfig {
   telegram: { token: string; replyInGroups: boolean; mentionName: string };
   web?: { name?: string; color?: string; greeting?: string };
   woocommerce?: { secret?: string };
+  drip?: DripRule[];
+  businessProfile?: BusinessProfile | null;
+  businessProfileDraft?: Partial<BusinessProfile> | null;
 }
 
 export interface AppStatus {
@@ -41,8 +46,9 @@ export interface Message { id?: number; role: "khach" | "bot" | "nhan_vien" | "l
 export interface ConversationDetail { conversation?: Conversation; messages: Message[]; memory?: Record<string, string> }
 export interface LearnedEntry { id: string; question: string; answer: string }
 export interface LearningQueues { cho: LearnedEntry[]; thieu: LearnedEntry[]; duyet: LearnedEntry[] }
-export interface CustomerRow { key: string; channel: string; name?: string; memory: Record<string, string>; tags: string[]; updatedAt: number; hasConversation: boolean }
-export interface CustomerList { total: number; customers: CustomerRow[] }
+export type CrmStage = "new" | "qualified" | "proposal" | "won" | "lost";
+export interface CustomerRow { stage?: CrmStage; crmNote?: string; key: string; channel: string; name?: string; memory: Record<string, string>; tags: string[]; updatedAt: number; hasConversation: boolean }
+export interface CustomerList { total: number; customers: CustomerRow[]; counts?: Record<CrmStage, number> }
 export interface StaffStats {
   people: { name: string; messages: number; conversations: number; avgReplySeconds: number | null }[];
   byStaff: Record<string, { conversations: number; resolved: number }>;

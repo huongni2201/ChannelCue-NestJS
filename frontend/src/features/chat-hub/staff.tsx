@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { useRemote } from "@/shared/lib/use-remote";
 import { api } from "./api";
 import { useApp } from "./context";
 import type { BotReport, StaffStats } from "./types";
@@ -16,14 +17,11 @@ export function StaffPage() {
   const { status, staff, tags, reloadStatus } = useApp();
   const [newName, setNewName] = useState("");
   const [days, setDays] = useState("7");
-  const [stats, setStats] = useState<StaffStats | null>(null);
-  const [bot, setBot] = useState<BotReport | null>(null);
-
-  const loadStats = useCallback(() => {
-    api.stats.get(days).then(setStats).catch(() => {});
-    api.reports.bot(days).then(setBot).catch(() => {});
-  }, [days]);
-  useEffect(loadStats, [loadStats]);
+  const readStats = useCallback((signal: AbortSignal) => api.stats.get(days, signal), [days]);
+  const readBot = useCallback((signal: AbortSignal) => api.reports.bot(days, signal), [days]);
+  const { data: stats, error: statsError, reload: reloadStats } = useRemote(readStats);
+  const { data: bot, error: botError, reload: reloadBot } = useRemote(readBot);
+  const loadStats = () => Promise.all([reloadStats(), reloadBot()]);
 
   const run = async <T,>(action: () => Promise<T>, onDone?: (result: T) => void) => {
     try { const result = await action(); await reloadStatus(false); onDone?.(result); } catch (e) { toast((e as Error).message); }
@@ -33,6 +31,7 @@ export function StaffPage() {
 
   return (
     <PageShell title="Nhân viên" description="Danh sách người phụ trách để giao cuộc chat. Không có đăng nhập hay phân quyền: ai mở được trang này đều dùng được mọi thứ.">
+      {(statsError || botError) && <p role="alert">{statsError || botError} <Button onClick={loadStats}>Thử lại</Button></p>}
       <Card className="mt-4">
         <Checkbox checked={!!config.autoAssign} onChange={(e) => run(() => api.staff.setAutoAssign(e.target.checked), () => toast(e.target.checked ? "Đã bật tự chia" : "Đã tắt tự chia"))}>Tự chia khách mới cho nhân viên đang ít việc nhất (24 giờ qua)</Checkbox>
         <p className="mt-1.5 text-[13px] text-muted-foreground">Tắt thì khách mới nằm ở "Chưa giao" — ai trả lời trước thì nhận cuộc đó.</p>

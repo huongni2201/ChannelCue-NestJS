@@ -78,6 +78,8 @@ export function webTryOnStatus(): WebChatStatus {
 }
 
 /** Mở một tab chat mới ở nhà cung cấp đã chọn (tài khoản rảnh nhất), chạy `fn`, rồi trả tab. */
+import { recordAiUsage } from "../../../../infrastructure/ai-usage.js";
+
 async function inChat<T>(purpose: Purpose, fn: (driver: WebChatDriver, page: Page, provider: Provider) => Promise<T>): Promise<T> {
   const problem = aiProblem(purpose);
   if (problem) throw new Error(problem);
@@ -90,6 +92,7 @@ async function inChat<T>(purpose: Purpose, fn: (driver: WebChatDriver, page: Pag
     const driver = driverFor(provider);
     const page = await session.newPage();
     await driver.newChat(page);
+    await recordAiUsage(String(purpose), provider, "", "browser_tasks", 1);
     const out = await fn(driver, page, provider);
     wcLog.debug(`Hoàn thành phiên AI ${provider} trong ${Date.now() - started}ms`, { purpose });
     return out;

@@ -1,3 +1,5 @@
+import { aiUsageReport, todayAiUsage, parseUsageBudget, parseUsageRates } from "../../../../infrastructure/ai-usage.js";
+import { agentSettings, usage } from "../../ai/agent-state.js";
 import { route, readJson } from "../router.js";
 import { getDb, saveDb, log, tailLogs } from "../../../../infrastructure/store.js";
 import { setLogLevel } from "../../../../infrastructure/logger.js";
@@ -24,4 +26,25 @@ route("PATCH", /^\/api\/settings$/, async (req) => {
 route("GET", /^\/api\/logs$/, async (req) => {
   const url = new URL(req.url, "http://x");
   return tailLogs(Math.min(500, Number(url.searchParams.get("limit") || 100)));
+});
+
+route("GET", /^\/api\/ai-usage$/, async (req) => {
+  const days = Math.min(90, Math.max(1, Math.floor(Number(new URL(req.url, "http://x").searchParams.get("days")) || 7)));
+  return { ...await aiUsageReport(days), dailyBudget: parseUsageBudget(getDb().settings.aiUsageBudget) ?? { tokens: 0, api_calls: 0, browser_tasks: 0 }, today: await todayAiUsage(), rates: parseUsageRates(getDb().settings.aiUsageRates) ?? [], agent: { today: usage(), limits: agentSettings().limits } };
+});
+
+route("PATCH", /^\/api\/ai-usage\/budget$/, async req => {
+  const budget = parseUsageBudget(await readJson(req));
+  if (!budget) return { status: 400, body: { error: "Nhập các ngưỡng nguyên không âm." } };
+  getDb().settings.aiUsageBudget = budget;
+  saveDb();
+  return { budget };
+});
+
+route("PATCH", /^\/api\/ai-usage\/rates$/, async req => {
+  const rates = parseUsageRates(await readJson(req));
+  if (!rates) return { status: 400, body: { error: "Đơn giá không hợp lệ hoặc trùng nhà cung cấp và model." } };
+  getDb().settings.aiUsageRates = rates;
+  saveDb();
+  return { rates };
 });

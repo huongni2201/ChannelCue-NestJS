@@ -3,6 +3,7 @@ import { Button } from "@/shared/ui/button";
 import { Card } from "@/shared/ui/card";
 import { Checkbox, Field, Input, Select, Textarea } from "@/shared/ui/input";
 import { PageShell } from "./page-shell";
+import { navigateTo } from "@/dashboard/navigation";
 
 const MODELS: [value: string, label: string][] = [
   ["deepseek-v4-flash", "deepseek-v4-flash — rẻ nhất, đủ cho tư vấn"], ["deepseek-v4.1-flash", "deepseek-v4.1-flash"],
@@ -43,6 +44,7 @@ export function ReplySettingsPage() {
         </details>
         <div className="mt-3"><Button variant="default" onClick={saveConfig}>Lưu</Button></div>
       </Card>
+      <Button className="mt-3" variant="outline" onClick={() => navigateTo("business-profile")}>Mở hồ sơ doanh nghiệp</Button>
     </PageShell>
   );
 }

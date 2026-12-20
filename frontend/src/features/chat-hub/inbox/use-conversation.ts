@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { api } from "../api";
 import { toast } from "@/shared/ui/toast";
 import type { Conversation, Message } from "../types";
@@ -24,11 +24,17 @@ export function useConversation({ onLoaded, onUnavailable }: Options) {
   const messagesEl = useRef<HTMLDivElement>(null);
   const stickToBottom = useRef(true);
 
+  const request = useRef<AbortController | null>(null);
+  useEffect(() => () => request.current?.abort(), []);
   const load = useCallback(async (key: string, keepScroll = false) => {
+    request.current?.abort();
+    const controller = new AbortController();
+    request.current = controller;
     let data;
-    try { data = await api.inbox.messages(key); }
-    catch (e) { toast((e as Error).message); setConversation(null); onUnavailable(); return; }
+    try { data = await api.inbox.messages(key, controller.signal); }
+    catch (e) { if (controller.signal.aborted) return; toast((e as Error).message); setConversation(null); onUnavailable(); return; }
 
+    if (controller.signal.aborted) return;
     const lines = Object.entries(data.memory || {}).map(([field, value]) => `${field}: ${value}`);
     setMemorySummary(lines.length ? "· " + lines.slice(0, 3).join(" · ") : EMPTY_MEMORY_SUMMARY);
     // Do not overwrite what the user is typing in the memory box during background refreshes.
@@ -42,7 +48,7 @@ export function useConversation({ onLoaded, onUnavailable }: Options) {
     onLoaded();
   }, [onLoaded, onUnavailable]);
 
-  const clear = useCallback(() => setConversation(null), []);
+  const clear = useCallback(() => { request.current?.abort(); setConversation(null); }, []);
 
   useLayoutEffect(() => { if (stickToBottom.current && messagesEl.current) messagesEl.current.scrollTop = messagesEl.current.scrollHeight; }, [messages]);
 

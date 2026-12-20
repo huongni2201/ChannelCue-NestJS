@@ -1,7 +1,9 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import { api } from "@/dashboard/api";
-import type { AppState, Packs } from "@/dashboard/types";
+import { createContext, useCallback, useContext, useMemo, type ReactNode } from "react";
+import { useRemote } from "@/shared/lib/use-remote";
+import { readDashboard, readPacks } from "./queries";
+import type { AppState, Packs } from "./types";
 
+const EMPTY_PACKS: Packs = {};
 const POLL_MS = 4000;
 
 interface AppCtx {
@@ -21,28 +23,19 @@ export function useApp() {
 }
 
 export function AppProvider({ children }: { children: ReactNode }) {
-  const [state, setState] = useState<AppState | null>(null);
-  const [packs, setPacks] = useState<Packs>({});
-  const [error, setError] = useState<string | null>(null);
-
+  const { data: state = null, error: stateError, reload: reloadState } = useRemote(readDashboard, POLL_MS);
+  const { data: packs = EMPTY_PACKS, error: packsError, reload: reloadPacks } = useRemote(readPacks);
+  const error = stateError ?? null;
   const reload = useCallback(async () => {
-    try {
-      const [st, ops] = await Promise.all([api<AppState>("GET", "/api/state"), api<Packs>("GET", "/api/ops")]);
-      setState(st); setPacks(ops); setError(null);
-    } catch (e) { setError((e as Error).message); }
-  }, []);
-
-  useEffect(() => {
-    void reload();
-    let busy = false;   // a slow server must not pile up overlapping polls
-    const timer = setInterval(async () => {
-      if (busy) return;
-      busy = true;
-      try { setState(await api<AppState>("GET", "/api/state")); setError(null); } catch (e) { setError((e as Error).message); } finally { busy = false; }
-    }, POLL_MS);
-    return () => clearInterval(timer);
-  }, [reload]);
+    await Promise.all([reloadState(), reloadPacks()]);
+  }, [reloadState, reloadPacks]);
 
   const value = useMemo(() => ({ state, packs, error, reload }), [state, packs, error, reload]);
-  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+  return <Ctx.Provider value={value}>
+    {packsError && <div role="alert" className="flex items-center justify-center gap-3 bg-warning-soft p-2 text-sm">
+      Không tải được danh sách tính năng.
+      <button className="font-medium underline" onClick={() => void reloadPacks()}>Thử lại</button>
+    </div>}
+    {children}
+  </Ctx.Provider>;
 }

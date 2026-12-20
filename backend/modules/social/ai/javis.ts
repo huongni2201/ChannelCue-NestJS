@@ -1,6 +1,7 @@
 import { asError } from "../../../infrastructure/errors.js";
 import { getDb, saveDb, log } from "../../../infrastructure/store.js";
 import { id, nowIso } from "../../../infrastructure/util.js";
+import { readBusinessProfile } from "../../chat-hub/public-api.mjs";
 import { agentSettings, checkQuota, useQuota } from "./agent.js";
 import { sendToItem } from "../social/inbox.js";
 import { askWebChat, askWebChatMessages, resolveTextPurpose } from "./webchat/run.js";
@@ -37,7 +38,7 @@ export function context() {
   const b = db().brain;
   const parts: string[] = [];
   if (agentSettings().brief) parts.push(agentSettings().brief);
-  const biz = b.business || {};
+  const biz: Record<string, unknown> = { ...(readBusinessProfile() ?? {}) };
   const BIZ = [["name", "Doanh nghiệp"], ["industry", "Ngành"], ["products", "Sản phẩm/dịch vụ"], ["audience", "Khách hàng"], ["usp", "Điểm khác biệt"], ["tone", "Giọng thương hiệu"], ["avoid", "Tránh nói"]];
   const bl = BIZ.filter(([k]) => biz[k]).map(([k, t]) => `${t}: ${biz[k]}`);
   if (bl.length) parts.push("# Hồ sơ doanh nghiệp\n" + bl.join("\n"));

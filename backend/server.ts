@@ -2,7 +2,7 @@ import 'reflect-metadata';
 import { NestFactory } from '@nestjs/core';
 import { ExpressAdapter, type NestExpressApplication } from '@nestjs/platform-express';
 import type { NextFunction, Request, Response } from 'express';
-import { initializeStore } from './infrastructure/store.js';
+import { initializeStore, saveDbNow } from './infrastructure/store.js';
 import { closeStore } from './infrastructure/state-store.js';
 import { initDb, closeDb } from './infrastructure/db.js';
 import { runMigrations } from './infrastructure/migrate.js';
@@ -26,6 +26,7 @@ async function close(signal = 'shutdown') {
       await app.get(AppLifecycle).stopAll();
       await app.close();
     }
+    await saveDbNow();
     await closeStore();
     await closeDb();
     log.info('Máy chủ đã tắt sạch');
@@ -60,6 +61,7 @@ try {
   log.info(`HTTP server sẵn sàng tại http://127.0.0.1:${PORT}`);
   process.once('SIGTERM', () => void close('SIGTERM'));
   process.once('SIGINT', () => void close('SIGINT'));
+  process.on('message', message => { if (message === 'channelcue:shutdown') void close('desktop'); });
   // Social khởi động trước (lỗi thì dừng cả ứng dụng); Chat Hub và Video Studio lỗi chỉ hiện ở /api/health.
   await app.get(AppLifecycle).startAll();
 } catch (err) {
