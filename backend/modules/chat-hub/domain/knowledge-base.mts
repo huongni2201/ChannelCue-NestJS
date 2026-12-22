@@ -89,17 +89,19 @@ export class KnowledgeBase {
     if (!terms.length) return [];
     const rows = await this.db.all(`SELECT c.content, c.document_name, c.normalized FROM document_chunks_fts f JOIN document_chunks c ON c.id = f.rowid
       WHERE document_chunks_fts MATCH $1 ORDER BY f.rank, c.id LIMIT $2`, [terms.map((t) => `"${t}"`).join(" OR "), MAX_PASSAGES * 3]);
-    const matched = rows.filter((row) => {
+    const matched = rows.flatMap((row) => {
       const rowTokens = new Set(tokenize(row.normalized));
       const matches = terms.filter((x) => rowTokens.has(x));
-      return matches.length >= Math.min(2, terms.length) || matches.some((x) => x.length >= 5)
-        || phrases.some((p) => ` ${foldText(row.content).split(/[^a-z0-9]+/).filter(Boolean).join(" ")} `.includes(` ${p} `));
+      const content = ` ${foldText(row.content).split(/[^a-z0-9]+/).filter(Boolean).join(" ")} `;
+      // strong = đủ chắc để AI tự gửi; khớp một từ dài chỉ đủ để soạn nháp.
+      const strong = matches.length >= 2 || phrases.some((p) => content.includes(` ${p} `));
+      return strong || matches.length >= Math.min(2, terms.length) || matches.some((x) => x.length >= 5) ? [{ source: String(row.document_name), content: String(row.content), strong }] : [];
     }).slice(0, MAX_PASSAGES);
-    const results: { source: string; text: string }[] = [];
+    const results: { source: string; text: string; strong?: boolean }[] = [];
     let remaining = MAX_CHARS;
     for (const row of matched) {
       if (remaining <= 100) break;
-      results.push({ source: row.document_name, text: row.content.slice(0, remaining) });
+      results.push({ source: row.source, text: row.content.slice(0, remaining), strong: row.strong });
       remaining -= row.content.length;
     }
     return results;

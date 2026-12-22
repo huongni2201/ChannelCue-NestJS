@@ -20,6 +20,8 @@ export interface AutoReplyItem {
   threadType?: number;
   hubZalo?: boolean;
   backlog?: boolean;
+  /** false = tài liệu tìm được chỉ khớp một từ. */
+  grounded?: boolean;
 }
 
 export interface AutoReplyContext {
@@ -27,9 +29,15 @@ export interface AutoReplyContext {
   newerFromSameThread: boolean;
   /** null = Kênh Chat chưa sẵn sàng. */
   zaloHandledByChatHub: boolean | null;
+  openComplaint?: boolean;
 }
 
 const words = (s: unknown) => foldText(String(s || "")).split(/[^a-z0-9]+/).filter(Boolean).join(" ");
+
+export function needsHuman(message: unknown) {
+  const text = ` ${words(message)} `;
+  return NEEDS_HUMAN.some((phrase) => text.includes(` ${words(phrase)} `));
+}
 
 export function autoSendVerdict(item: AutoReplyItem, ctx: AutoReplyContext): { auto: boolean; reason: string } {
   const no = (reason: string) => ({ auto: false, reason });
@@ -42,9 +50,11 @@ export function autoSendVerdict(item: AutoReplyItem, ctx: AutoReplyContext): { a
   if (ctx.newerFromSameThread) return no("khách đã nhắn tin mới hơn");
   if (!(ctx.now - Date.parse(item.createdAt || item.at || "") <= MAX_AGE_MS)) return no("tin đã quá 24 giờ");
   const text = words(item.text);
-  if (NEEDS_HUMAN.some((phrase) => ` ${text} `.includes(` ${words(phrase)} `))) return no("khiếu nại hoặc mặc cả");
+  if (needsHuman(item.text)) return no("khiếu nại hoặc mặc cả");
+  if (ctx.openComplaint) return no("khách còn khiếu nại chưa xử lý");
   const list = text.split(" ");
   if (list.some((w) => GREETINGS.has(w)) && list.every((w) => GREETINGS.has(w) || FILLERS.has(w))) return { auto: true, reason: "" };
   if (!item.sources?.length) return no("chưa có trong tài liệu");
+  if (item.grounded === false) return no("tài liệu chỉ khớp một phần");
   return { auto: true, reason: "" };
 }

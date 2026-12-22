@@ -80,3 +80,11 @@ test('câu chỉ trùng từ chung chung không tính là có trong tài liệu'
   await kb.save('khuyen-mai.txt', 'Tặng voucher cho khách hàng mua nhiều vào đầu tháng.');
   for (const q of ['cái này bao nhiêu', 'mình là khách quen đây', 'shop ở đâu vậy']) assert.deepEqual(await kb.search(q), [], q);
 }));
+
+test('khớp một từ là yếu, khớp hai từ hoặc cụm đồng nghĩa là mạnh', withKb(async (kb) => {
+  await kb.save('bao-hanh.txt', 'Bảo hành đường may trong 30 ngày.');
+  await kb.save('ship.txt', 'Giao hàng toàn quốc 2-3 ngày.');
+  assert.equal((await kb.search('voucher khuyến mãi đường'))[0]?.strong, false);
+  assert.equal((await kb.search('bảo hành đường may'))[0]?.strong, true);
+  assert.equal((await kb.search('phí ship'))[0]?.strong, true);
+}));

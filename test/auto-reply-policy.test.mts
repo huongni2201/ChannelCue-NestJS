@@ -14,7 +14,7 @@ const { autoSendVerdict } = await import('../dist/backend/modules/social/social/
 const care = await import('../dist/backend/modules/social/social/customer-care.js');
 const { bindZaloPersonal } = await import('../dist/backend/modules/chat-hub/public-api.mjs');
 const { claimSend } = await import('../dist/backend/modules/social/social/send-lock.js');
-const { firstScanOf } = await import('../dist/backend/modules/social/social/inbox.js');
+const { firstScanOf, closeThread, parseThreadRow } = await import('../dist/backend/modules/social/social/inbox.js');
 
 const NOW = Date.parse('2026-12-22T10:00:00Z');
 const at = (hoursAgo: number) => new Date(NOW - hoursAgo * 3600_000).toISOString();
@@ -177,3 +177,38 @@ test('một tin chỉ một đường được gửi tại một thời điểm'
   release();
   assert.ok(claimSend('x'));
 });
+
+test('tài liệu chỉ khớp yếu → không tự gửi', () => {
+  assert.equal(verdict({ text: 'bảo hành sao', grounded: false }), false);
+});
+
+test('khiếu nại chưa xử lý giữ lại tin sau của cùng khách', withStore(async () => {
+  const sent: string[] = [];
+  seed('kn', { threadId: 't', text: 'hàng bị hỏng', createdAt: new Date(Date.now() - 60_000).toISOString() });
+  seed('hoi', { threadId: 't' });
+  await care.autoTick(fakeSend(sent));
+  assert.deepEqual(sent, []);
+}));
+
+test('chủ tài khoản đã trả lời trên điện thoại → bỏ nháp của tin trước đó, giữ tin đến sau', withStore(async () => {
+  const now = Date.now();
+  const before = seed('truoc', { threadId: 't', createdAt: new Date(now - 60_000).toISOString() });
+  const after = seed('sau', { threadId: 't', createdAt: new Date(now + 60_000).toISOString() });
+  closeThread('a1', 't', now);
+  assert.equal(before.status, 'read');
+  assert.equal(after.status, 'new');
+}));
+
+test('dòng Messenger: nhận ra tin của mình và tuổi của tin khách', () => {
+  assert.equal(parseThreadRow('/messages/t/12', 'An\nBạn: dạ vâng\n5 phút')?.own, true);
+  assert.equal(parseThreadRow('/messages/t/12', 'An\nship bao lâu\n5 giờ')?.ageMs, 5 * 3600_000);
+  assert.equal(parseThreadRow('/messages/t/12', 'An\nship bao lâu\n12 phút')?.ageMs, 12 * 60_000);
+  assert.equal(parseThreadRow('/messages/t/12', 'An\nship bao lâu\nvừa xong')?.ageMs, 0);
+});
+
+test('xóa trắng nội dung rồi duyệt → báo lỗi, không gửi bản nháp cũ', withStore(async () => {
+  const sent: string[] = [];
+  seed('a');
+  await assert.rejects(care.approvePending('ib:a', { text: '   ' }, fakeSend(sent)), /trống/);
+  assert.deepEqual(sent, []);
+}));

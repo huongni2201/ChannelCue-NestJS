@@ -49,6 +49,17 @@ export function firstScanOf(state: Record<string, unknown>, url: string) {
   return true;
 }
 
+/** Chủ tài khoản tự trả lời ngoài ChannelCue → bỏ nháp của các tin đến trước đó trong cuộc này. */
+export function closeThread(accountId: string, threadId: string, before: number) {
+  let changed = false;
+  for (const x of db().inbox) {
+    if (x.status !== "new" || x.accountId !== accountId || x.threadId !== threadId || !(Date.parse(x.createdAt) <= before)) continue;
+    x.status = "read";
+    changed = true;
+  }
+  if (changed) saveDb();
+}
+
 function addItem(item: Record<string, any>) {
   const d = db();
   if (d.inbox.some((x: { key: string }) => x.key === item.key)) return false;
@@ -139,7 +150,7 @@ function selfNames(acc: any): Set<string> {
  * lượt quét đầu không đổ cả lịch sử cũ vào hộp thư.
  */
 const E2EE_NOTE = /mã hóa đầu cuối|mã hoá đầu cuối|end-to-end encrypted/i;
-const RECENT = /^(vừa xong|just now|\d+\s*(phút|giờ|m|h|min|mins|hr|hrs)\b)/i;
+const RECENT = /^(vừa xong|just now|\d+\s*(phút|giờ|m|h|min|mins|hr|hrs)(?![\p{L}]))/iu;   // \b không nhận chữ có dấu như "giờ"
 export function parseThreadRow(href: string, raw: string) {
   const tid = (href.match(/\/messages\/(?:e2ee\/)?t\/(\d+)/) || [])[1];
   if (!tid) return null;
@@ -148,9 +159,10 @@ export function parseThreadRow(href: string, raw: string) {
   const time = [...parts].reverse().find((x) => RECENT.test(x) || /^\d+\s*(ngày|tuần|năm|d|w|y)\b/i.test(x)) || "";
   const name = parts[0];
   const text = parts.slice(1).filter((x) => x !== time && !/^(Chưa đọc|Unread)$/i.test(x)).join("\n").trim();
-  if (!text || /^(Bạn|You):/i.test(text) || E2EE_NOTE.test(text)) return null;
-  if (!RECENT.test(time)) return null;
-  return { tid, e2ee: /\/e2ee\//.test(href), name, text: text.slice(0, 2000) };
+  if (!text || E2EE_NOTE.test(text) || !RECENT.test(time)) return null;
+  const [, n = "0", unit = ""] = time.match(/^(\d+)\s*(\S+)/) || [];
+  const ageMs = Number(n) * (/^(giờ|h)/i.test(unit) ? 3600_000 : 60_000);
+  return { tid, e2ee: /\/e2ee\//.test(href), name, text: text.slice(0, 2000), own: /^(Bạn|You):/i.test(text), ageMs };
 }
 
 async function pollMessenger(acc: BrowserAccount, s: Awaited<ReturnType<typeof openSession>>) {
@@ -162,8 +174,10 @@ async function pollMessenger(acc: BrowserAccount, s: Awaited<ReturnType<typeof o
   for (const r of rows.slice(0, 30)) {
     const m = parseThreadRow(r.href, r.raw);
     if (!m) continue;
+    if (m.own) { closeThread(acc.id, m.tid, Date.now() - m.ageMs + 60_000); continue; }   // +1 phút: giờ hiển thị làm tròn
+    const at = new Date(Date.now() - m.ageMs).toISOString();
     const key = `fbm:${acc.id}:${m.tid}:${Buffer.from(m.text).toString("base64").slice(0, 60)}`;
-    if (addItem({ key, platform: "facebook", accountId: acc.id, kind: "message", threadId: m.tid, e2ee: m.e2ee, author: m.name, text: m.text, url: `https://www.facebook.com/messages/${m.e2ee ? "e2ee/" : ""}t/${m.tid}/`, at: nowIso() })) added++;
+    if (addItem({ key, platform: "facebook", accountId: acc.id, kind: "message", threadId: m.tid, e2ee: m.e2ee, author: m.name, text: m.text, url: `https://www.facebook.com/messages/${m.e2ee ? "e2ee/" : ""}t/${m.tid}/`, at })) added++;
   }
   return added;
 }
@@ -292,8 +306,8 @@ function zaloText(c: string | Record<string, any>) {
 }
 
 function onZaloMessage(acc: BrowserAccount, m: Record<string, any>) {
-  if (m.isSelf) return;
   const d = m.data || {};
+  if (m.isSelf) return closeThread(acc.id, m.threadId, d.ts ? Number(d.ts) : Date.now());
   addItem({
     key: `zl:${acc.id}:${d.msgId}`, platform: "zalo", accountId: acc.id, kind: "message",
     threadId: m.threadId, threadType: m.type ?? 0, author: d.dName || d.uidFrom, text: zaloText(d.content).slice(0, 2000),
@@ -310,7 +324,7 @@ async function connectZalo(acc: BrowserAccount) {
   if (!acc.cookies?.zpw_sek) throw new Error("cookie Zalo thiếu zpw_sek — đồng bộ lại từ chat.zalo.me");
   const { Zalo } = await import("zca-js");
   const cookie = Object.entries(acc.cookies).map(([name, value]) => ({ domain: ".zalo.me", path: "/", name, value: String(value), secure: true, httpOnly: false, hostOnly: false, session: true, sameSite: "no_restriction", storeId: "0", expirationDate: 0 }));
-  const api = await new Zalo({ selfListen: false, logging: false }).login({ imei, cookie, userAgent: acc.userAgent || "Mozilla/5.0" });
+  const api = await new Zalo({ selfListen: true, logging: false }).login({ imei, cookie, userAgent: acc.userAgent || "Mozilla/5.0" });
   const entry = { api, status: "đang kết nối" };
   zalo.set(acc.id, entry);
   api.listener.on("connected", () => { entry.status = "trực tuyến"; try { api.listener.requestOldMessages(0); } catch {} });
@@ -419,6 +433,7 @@ export async function suggestNow(itemId: string, deps = { ask: askWebChat, searc
   ].join("\n"), { purpose: "write" });
   it.suggestion = String(text).trim().replace(/^"|"$/g, "");
   it.sources = [...new Set(passages.map((p) => p.source))];
+  it.grounded = passages.some((p) => p.strong !== false);
   it.suggestedAt = nowIso();
   saveDb();
   return it;

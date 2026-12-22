@@ -16,7 +16,7 @@ import { asError } from "../../../infrastructure/errors.js";
 import { getDb, saveDb, log } from "../../../infrastructure/store.js";
 import { id, nowIso } from "../../../infrastructure/util.js";
 import { hasActiveZaloPersonal } from "../../chat-hub/public-api.mjs";
-import { autoSendVerdict } from "./auto-reply-policy.js";
+import { autoSendVerdict, needsHuman } from "./auto-reply-policy.js";
 import { claimSend } from "./send-lock.js";
 
 export const MODES = ["tay", "duyet", "tu-dong"];
@@ -101,6 +101,7 @@ function inboxVerdict(it: Record<string, any>, inbox: Record<string, any>[]) {
     now: Date.now(),
     newerFromSameThread: inbox.some((x) => x !== it && !x.fromSelf && threadOf(x) === threadOf(it) && at(x) >= at(it)),
     zaloHandledByChatHub: hasActiveZaloPersonal(),
+    openComplaint: inbox.some((x) => x !== it && x.status === "new" && !x.fromSelf && threadOf(x) === threadOf(it) && needsHuman(x.text)),
   });
 }
 
@@ -148,6 +149,8 @@ export function canAutoSend(tool: string, args: Record<string, any>) {
 /** Duyệt = làm thật. `text` cho phép sửa nội dung trước khi gửi. */
 export async function approvePending(key: string, { text }: {text?: string} = {}, deps: SendDeps = defaultSend) {
   const [k, rid] = split(key);
+  // Ô sửa bị xóa trắng thì báo lỗi, không lặng lẽ gửi bản nháp cũ.
+  if (text !== undefined && !String(text).trim()) throw new Error("nội dung đang trống — bấm Bỏ qua nếu không muốn gửi");
   const d = db();
   if (k === "ag") {
     const a = d.approvals.find((x: { id: string; status: string }) => x.id === rid && x.status === "pending");

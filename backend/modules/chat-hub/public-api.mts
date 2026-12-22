@@ -64,7 +64,7 @@ export function bindZaloPersonal(connected: () => boolean) {
 /** Kênh Chat đang giữ phiên Zalo cá nhân → module khác không tự trả lời Zalo, tránh hai bot cùng nhắn. */
 export const hasActiveZaloPersonal = (): boolean | null => zaloStatus ? zaloStatus() : null;   // null = chưa sẵn sàng
 
-export type KnowledgePassage = { source: string; text: string };
+export type KnowledgePassage = { source: string; text: string; strong?: boolean };
 type KnowledgeSearch = (question: string) => Promise<KnowledgePassage[]>;
 
 let activeSearch: KnowledgeSearch | undefined;
