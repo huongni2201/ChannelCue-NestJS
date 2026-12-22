@@ -54,11 +54,29 @@ export class KnowledgeBase {
     await this.db.transaction(async () => {
       await this.db.exec(`INSERT INTO documents(name,content,saved_at) VALUES($1,$2,$3)
         ON CONFLICT(name) DO UPDATE SET content=excluded.content,saved_at=excluded.saved_at`, [fileName, String(text), Date.now()]);
-      await this.db.exec("DELETE FROM document_chunks WHERE document_name=$1", [fileName]);
-      const chunks = splitIntoPassages(String(text || "")).map(text => ({ document_name: fileName, content: text, normalized: indexText(text) }));
-      for (let i = 0; i < chunks.length; i += 500) await insertChunks(this.db, chunks.slice(i, i + 500));
+      await this.indexDocument(fileName, String(text || ""));
     });
     return fileName;
+  }
+
+  // Tên tài liệu vào chỉ mục cùng nội dung: khách hỏi "đổi trả" vẫn tìm ra tệp "chinh-sach-doi-tra".
+  private async indexDocument(name: string, text: string) {
+    const title = indexText(name.replace(/\.(txt|md|csv)$/i, ""));
+    await this.db.exec("DELETE FROM document_chunks WHERE document_name=$1", [name]);
+    const chunks = splitIntoPassages(text).map(content => ({ document_name: name, content, normalized: `${title} ${indexText(content)}` }));
+    for (let i = 0; i < chunks.length; i += 500) await insertChunks(this.db, chunks.slice(i, i + 500));
+  }
+
+  /** Lập lại chỉ mục cho tài liệu đã lưu; không đổi nội dung hay thời điểm lưu. */
+  async reindex() {
+    const names = await this.db.all("SELECT name FROM documents");
+    for (const { name } of names) {
+      await this.db.transaction(async () => {
+        const row = await this.db.get("SELECT content FROM documents WHERE name=$1", [name]);
+        if (row) await this.indexDocument(name, row.content);
+      });
+    }
+    return names.length;
   }
 
   async remove(name: string) { await this.db.exec("DELETE FROM documents WHERE name=$1", [name]); }
@@ -69,10 +87,10 @@ export class KnowledgeBase {
     // "địa chỉ", "cửa hàng" có chữ trùng từ đệm → đoạn chứa nguyên cụm đồng nghĩa cũng là khớp.
     const phrases = synonyms.filter((p) => p.includes(" ")).map(foldText);
     if (!terms.length) return [];
-    const rows = await this.db.all(`SELECT c.content, c.document_name FROM document_chunks_fts f JOIN document_chunks c ON c.id = f.rowid
+    const rows = await this.db.all(`SELECT c.content, c.document_name, c.normalized FROM document_chunks_fts f JOIN document_chunks c ON c.id = f.rowid
       WHERE document_chunks_fts MATCH $1 ORDER BY f.rank, c.id LIMIT $2`, [terms.map((t) => `"${t}"`).join(" OR "), MAX_PASSAGES * 3]);
     const matched = rows.filter((row) => {
-      const rowTokens = new Set(tokenize(row.content));
+      const rowTokens = new Set(tokenize(row.normalized));
       const matches = terms.filter((x) => rowTokens.has(x));
       return matches.length >= Math.min(2, terms.length) || matches.some((x) => x.length >= 5)
         || phrases.some((p) => foldText(row.content).includes(p));

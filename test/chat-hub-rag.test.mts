@@ -34,3 +34,28 @@ test('tìm đúng khi khách nói khác chữ', withKb(async (kb) => assert.deep
 test('câu ngoài tài liệu trả rỗng', withKb(async (kb) => assert.deepEqual(await misses(kb, 'outside'), [])));
 test('"có" không bị hiểu là "cỡ"', () => assert.deepEqual(expandSynonyms('có bán giày không'), []));
 test('gõ không dấu vẫn mở rộng', () => assert.ok(expandSynonyms('phi ship bao nhieu').includes('giao hàng')));
+
+test('tìm được theo tên tài liệu, đoạn trả về giữ nguyên nội dung', withKb(async (kb) => {
+  await kb.save('chinh-sach-doi-tra', 'Trong 7 ngày, còn nguyên tem.');
+  const found = await kb.search('đổi trả thế nào');
+  assert.equal(found[0]?.text, 'Trong 7 ngày, còn nguyên tem.');
+}));
+
+test('reindex tài liệu cũ: tìm được theo tên, chạy lại cho cùng kết quả', withTestDb(async (schema) => {
+  await voiSchema(schema, async () => {
+    const db = await openDatabase();
+    const kb = new KnowledgeBase(db);
+    await kb.save('chinh-sach-doi-tra', 'Trong 7 ngày, còn nguyên tem.');
+    await db.exec("UPDATE documents SET saved_at = 5");
+    // Giả lập chỉ mục của bản cũ: chỉ có chữ trong đoạn, không có tên tài liệu.
+    await db.exec("DELETE FROM document_chunks");
+    await db.exec("INSERT INTO document_chunks(document_name, content, normalized) VALUES ('chinh-sach-doi-tra.txt', 'Trong 7 ngày, còn nguyên tem.', 'trong ngay nguyen tem')");
+    assert.deepEqual(await kb.search('đổi trả thế nào'), []);
+    assert.equal(await kb.reindex(), 1);
+    assert.equal(await kb.reindex(), 1);
+    assert.equal((await kb.search('đổi trả thế nào')).length, 1);
+    assert.equal((await db.get('SELECT count(*) AS n FROM document_chunks')).n, 1);
+    assert.equal((await db.get('SELECT saved_at FROM documents')).saved_at, 5);
+    await db.close();
+  });
+}));

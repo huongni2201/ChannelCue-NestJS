@@ -17,6 +17,7 @@ export const DEFAULT_CONFIG = {
   afterHoursReply: "",
   onErrorReply: "",
   quickReplies: [],
+  ragIndexVersion: 0,   // tăng khi đổi cách lập chỉ mục tài liệu → bootstrap lập lại một lần
   // Thẻ khách [{id, name, color, keywords}] và câu trả lời mẫu [{shortcut, text}] — nhân viên dùng chung, chủ shop sửa.
   tags: [
     { id: "t1", name: "Khách mới", color: "#1c7ed6" }, { id: "t2", name: "Đang tư vấn", color: "#f08c00" },
