@@ -18,7 +18,7 @@ import { OpsAdvisor } from "./domain/ops-advisor.mjs";
 import { schedulePosts } from "./domain/post-scheduler.mjs";
 import { createPostChannels } from "./domain/post-channels.mjs";
 import { createBrowserPool } from "./lib/browser.mjs";
-import { migrateBusinessProfile, bindBusinessProfile, unbindBusinessProfile } from "./public-api.mjs";
+import { migrateBusinessProfile, bindBusinessProfile, unbindBusinessProfile, bindKnowledge } from "./public-api.mjs";
 import { getDb } from "../../infrastructure/store.js";
 import { ConfigStore } from "./config.mjs";
 import { ChannelRegistry } from "./channels/registry.mjs";
@@ -187,6 +187,7 @@ export async function bootstrap() {
   // Tắt gọn khi ứng dụng dừng: ngắt kênh chat, đóng tunnel và kết nối DB. Timer đã unref nên không giữ tiến trình.
   const stop = async () => {
     unbindBusinessProfile(config);
+    unbindKnowledge();
     for (const channel of channels.all()) try { channel.stop?.(); } catch { /* kênh đã dừng */ }
     stopQuickTunnel(tunnel);
     postScheduler.stop();
@@ -194,6 +195,12 @@ export async function bootstrap() {
   };
 
   bindBusinessProfile(config);
+  // Hộp thư Social đọc chung kho với bot: giá/tồn từ bảng Kho đứng đầu, rồi đến tài liệu.
+  const unbindKnowledge = bindKnowledge(async (question) => {
+    const product = await erp.findProducts(question);
+    const passages = await knowledgeBase.search(question);
+    return [...(product ? [{ source: product.source, text: product.text }] : []), ...passages].slice(0, 4);
+  });
   return { stop, APP_DIR, FRONTEND_BUILD, DATA, PORT, config, getConfig, patchConfig, HOST, journal, logEvent, reportError, db, knowledgeBase, inbox, replyEngine, erp, aiStaff, DASHBOARD_ORIGINS, LICENSE_STATE, checkLicense, ZALO_ACCOUNT_IDS, channels, channelDeps, zaloAccounts, zaloPersonal, zaloOA, recentSends, facebookPage, telegram, webChat, browserPool, postChannels, postScheduler, WEB_RATE, staffUrls, listPostChannels, zaloVerifyMeta, zaloVerifyFile, readUiFile, DIST_DIR, CONFIG_FILE, tunnel };
 }
 

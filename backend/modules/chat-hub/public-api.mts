@@ -55,3 +55,18 @@ export function updateBusinessBrand(input: unknown) {
   activeConfig.patch({ businessProfile: profile, businessProfileDraft: null, businessProfileVersion: 1 });
   return profile;
 }
+
+export type KnowledgePassage = { source: string; text: string };
+type KnowledgeSearch = (question: string) => Promise<KnowledgePassage[]>;
+
+let activeSearch: KnowledgeSearch | undefined;
+/** Kênh Chat cấp hàm tìm tài liệu cho module khác. Trả hàm gỡ. */
+export function bindKnowledge(search: KnowledgeSearch) {
+  activeSearch = search;
+  return () => { if (activeSearch === search) activeSearch = undefined; };
+}
+
+/** null = Kênh Chat chưa sẵn sàng. Không gọi AI, không tốn phí. */
+export async function searchKnowledge(question: string): Promise<KnowledgePassage[] | null> {
+  return activeSearch ? activeSearch(question) : null;
+}
