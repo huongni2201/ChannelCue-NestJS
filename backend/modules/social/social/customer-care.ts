@@ -233,6 +233,13 @@ export async function rejectPending(key: string) {
 
 /* --------------------------- tự chăm sóc (tu-dong) -------------------------- */
 
+/** Bình luận chiến dịch chỉ tự duyệt khi chiến dịch đó bật `autoApprove`. */
+function autoApproved(key: string) {
+  const d = db();
+  const item = d.approvals.find((a: { id: string }) => `ag:${a.id}` === key);
+  return (d.campaigns || []).some((c: { id: string; autoApprove?: boolean }) => c.id === item?.args?.campaignId && c.autoApprove === true);
+}
+
 let busy = false;
 /**
  * Chỉ chạy khi chế độ "tu-dong": tự gửi câu trả lời AI đã soạn và tin chăm
@@ -244,7 +251,7 @@ export async function autoTick(deps: SendDeps = defaultSend) {
   busy = true;
   const done: {id: string; ok: boolean; error?: string}[] = [];
   try {
-    const items = listPending().filter((x) => (x.kind === "inbox" && x.auto) || x.kind === "outreach" || (x.kind === "agent" && x.title === TOOL_LABEL.campaign_comment)).slice(0, 3);
+    const items = listPending().filter((x) => (x.kind === "inbox" && x.auto) || x.kind === "outreach" || (x.kind === "agent" && x.title === TOOL_LABEL.campaign_comment && autoApproved(x.id))).slice(0, 3);
     for (const x of items) {
       // Mỗi lượt gửi mất nhiều giây: xét lại chế độ và tin ngay trước khi gửi.
       if (getCareMode() !== "tu-dong") break;

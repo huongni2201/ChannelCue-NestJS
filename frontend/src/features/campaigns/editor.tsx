@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useApp } from "@/dashboard/app-context";
+import { Alert } from "@/shared/ui/alert";
 import { Button } from "@/shared/ui/button";
 import { Dialog } from "@/shared/ui/dialog";
 import { Checkbox, Field, Input, Select, Textarea } from "@/shared/ui/input";
@@ -30,7 +31,7 @@ export function CampaignEditor({ campaign, preset, onClose, onSaved }: { campaig
 function Form({ campaign: c, preset, lookups, onClose, onSaved }: { campaign?: Campaign; preset?: CampaignPreset; lookups: Lookups; onClose: () => void; onSaved: () => void }) {
   const { state } = useApp();
   const fbs = (state?.accounts ?? []).filter((a) => a.platform === "facebook");
-  const v: Campaign = useMemo(() => c ?? ({ id: "", name: "", accountId: fbs[0]?.id ?? "", groups: [], keywords: [], comments: [], intervalMin: 480, dailyLimit: 10, active: false, dryRun: false, aiMode: true, aiPrompt: "", ...preset }), []); // eslint-disable-line react-hooks/exhaustive-deps
+  const v: Campaign = useMemo(() => c ?? ({ id: "", name: "", accountId: fbs[0]?.id ?? "", groups: [], keywords: [], comments: [], intervalMin: 480, dailyLimit: 5, active: false, dryRun: false, aiMode: true, aiPrompt: "", ...preset }), []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const [name, setName] = useState(v.name);
   const [accountId, setAccountId] = useState(v.accountId);
@@ -47,6 +48,7 @@ function Form({ campaign: c, preset, lookups, onClose, onSaved }: { campaign?: C
   const [limit, setLimit] = useState(v.dailyLimit);
   const [reaction, setReaction] = useState(v.reaction ?? "");
   const [active, setActive] = useState(v.active);
+  const [autoApprove, setAutoApprove] = useState(v.autoApprove ?? false);
   const [saving, setSaving] = useState(false);
 
   // Identities (personal profile + pages) the account can comment as.
@@ -113,7 +115,7 @@ function Form({ campaign: c, preset, lookups, onClose, onSaved }: { campaign?: C
     const body = {
       name, accountId, groups: [...picked.values()], keywords, comments, intervalMin: interval, dailyLimit: limit,
       aiMode, aiPrompt: prompt, actAs: identities.filter((x) => actAs.has(x.id)).map((x) => x.id), images: [...images], imageRate: rate,
-      dryRun: false, confirmLive: true, reaction, active,
+      dryRun: false, confirmLive: true, reaction, active, autoApprove,
     };
     try {
       if (c) await api("PATCH", `/api/campaigns/${c.id}`, body); else await api("POST", "/api/campaigns", body);
@@ -143,6 +145,8 @@ function Form({ campaign: c, preset, lookups, onClose, onSaved }: { campaign?: C
           ))}
         </div>
       </div>
+
+      {identities.length > 1 && <Alert variant="error">Tài khoản này đang quản trị Page. Comment dạo bị báo spam có thể ảnh hưởng cả Page chính, nên dùng tài khoản riêng.</Alert>}
 
       <div className={section}>Nhóm <b className="text-foreground">{picked.size ? `(${picked.size} đã chọn)` : ""}</b> <span>· nhóm mà {who?.name || "tài khoản"} đã tham gia</span>
         <Input className="mt-1" value={groupQuery} onChange={(e) => setGroupQuery(e.target.value)} placeholder="Tìm nhóm…" />
@@ -195,6 +199,7 @@ function Form({ campaign: c, preset, lookups, onClose, onSaved }: { campaign?: C
       </div>
       <Field label="Thả cảm xúc kèm theo"><Select value={reaction} onChange={(e) => setReaction(e.target.value)}>{REACTIONS.map(([k, t]) => <option key={k} value={k}>{t}</option>)}</Select></Field>
       <Checkbox className="mt-3" checked={active} onChange={(e) => setActive(e.target.checked)}>Bật tự chạy theo lịch</Checkbox>
+      <Checkbox className="mt-3" checked={autoApprove} onChange={(e) => setAutoApprove(e.target.checked)}>Đăng không cần duyệt khi chế độ là "AI tự chăm sóc" (tắt = bình luận nằm ở Chờ duyệt)</Checkbox>
 
       <div className={cn("mt-4 flex justify-end gap-2")}>
         <Button size="sm" variant="ghost" onClick={onClose}>Huỷ</Button>

@@ -17,7 +17,7 @@ export { CampaignEditor } from "./editor";
 export type { Campaign } from "./types";
 
 const HOW_LABEL: Record<string, string> = { live: " · bình luận thật", queue: " · AI soạn, chờ bạn duyệt", dry: " · chạy thử (chỉ gõ, không gửi)" };
-const HISTORY_LABEL: Record<string, string> = { ok: "Đã bình luận", dry: "Chạy thử", queued: "Chờ duyệt", failed: "Lỗi", scan: "Đã quét", skip: "Bỏ qua" };
+const HISTORY_LABEL: Record<string, string> = { ok: "Đã bình luận", dry: "Chạy thử", queued: "Chờ duyệt", failed: "Lỗi", scan: "Đã quét", skip: "Bỏ qua", skipped: "Bỏ qua" };
 const HISTORY_COLOR: Record<string, string> = { ok: "text-success", failed: "text-destructive", queued: "text-warning" };
 const REFRESH_MS = 10_000;
 

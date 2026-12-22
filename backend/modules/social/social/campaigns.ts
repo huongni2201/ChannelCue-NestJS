@@ -13,13 +13,13 @@ import { getCareMode, enqueueAgentAction } from "./customer-care.js";
 
 /**
  * Chiến dịch chạy theo chế độ chăm sóc chung của app, không theo ô "Chạy thử":
- *  - tu-dong: bình luận thật (vẫn qua guard tài khoản + hạn mức bình luận/ngày)
+ *  - tu-dong: chờ duyệt, trừ chiến dịch bật `autoApprove` (khi đó bình luận thật, vẫn qua guard + hạn mức)
  *  - duyet:   AI soạn rồi đưa vào hàng chờ duyệt, Duyệt mới đăng
  *  - tay:     theo ô Chạy thử của chiến dịch như trước
  */
 export function campaignHow(c: Record<string, any>) {
   const mode = getCareMode();
-  if (mode === "tu-dong") return "live";
+  if (mode === "tu-dong") return c.autoApprove === true ? "live" : "queue";
   if (mode === "duyet") return "queue";
   return c.dryRun ? "dry" : "live";
 }
@@ -56,9 +56,10 @@ function clean(input: Record<string, any>, prev: {dryRun?: boolean; id?: string}
     keywords: list(pick("keywords", [])),
     comments: list(pick("comments", [])),
     intervalMin: Math.max(MIN_INTERVAL, Number(pick("intervalMin", 30)) || 30),
-    dailyLimit: Math.min(50, Math.max(1, Number(pick("dailyLimit", 10)) || 10)),
+    dailyLimit: Math.min(50, Math.max(1, Number(pick("dailyLimit", 5)) || 5)),
     active: !!pick("active", false),
     dryRun: !!pick("dryRun", false),
+    autoApprove: pick("autoApprove", false) === true,
     aiMode: !!pick("aiMode", false),
     aiPrompt: String(pick("aiPrompt", "") || "").trim() || DEFAULT_AI_PROMPT,
     model: String(pick("model", "") || "").trim(),
@@ -70,6 +71,7 @@ function clean(input: Record<string, any>, prev: {dryRun?: boolean; id?: string}
   if (!getDb().accounts.some((a) => a.id === c.accountId)) throw new Error("chưa chọn tài khoản");
   if (!c.groups.length) throw new Error("chưa chọn nhóm");
   if (!c.aiMode && !c.comments.length) throw new Error("chưa có nội dung bình luận");
+  if (c.autoApprove && !(prev as { autoApprove?: boolean }).autoApprove && input.confirmLive !== true) throw new Error("đăng không cần duyệt cần xác nhận");
   const goingLive = !c.dryRun && (prev.dryRun !== false || !prev.id);
   if (goingLive && input.confirmLive !== true) throw new Error("chạy thật cần xác nhận: hãy chạy thử trước, rồi bỏ ô Chạy thử và bấm xác nhận");
   return c;
@@ -106,6 +108,14 @@ function todayCount(c: Record<string, any>) {
 function record(c: Record<string, any>, entry: Record<string, any>) {
   c.history = [{ at: nowIso(), ...entry }, ...(c.history || [])].slice(0, 200);
   saveDb();
+}
+
+/** AI trả SKIP = không giúp được bài này: ghi đã xử lý để lượt sau không hỏi lại. */
+export function skipPost(c: Record<string, any>, url: string, group: string, text: string): boolean {
+  if (!/^skip\W*$/i.test(text.trim())) return false;
+  (c.done ||= {})[url] = nowIso();
+  record(c, { status: "skipped", group, url, note: "AI thấy không giúp được bài này" });
+  return true;
 }
 
 async function runCampaign(c: Record<string, any>) {
@@ -163,6 +173,7 @@ async function runCampaign(c: Record<string, any>) {
           }
         } catch (caught) { const err = asError(caught); record(c, { status: "failed", group: g.name, url: p.url, error: `AI lỗi: ${err.message}` }); continue; }
       } else text = spin(c.comments[Math.floor(Math.random() * c.comments.length)]);
+      if (c.aiMode && skipPost(c, p.url, g.name, text)) continue;
       const actAs = c.actAs[Math.floor(Math.random() * c.actAs.length)] || "";
       const img = c.images.length && Math.random() * 100 < c.imageRate ? c.images[Math.floor(Math.random() * c.images.length)] : "";
       const snippet = String(p.text || p.imgAlt || "").slice(0, 120);
