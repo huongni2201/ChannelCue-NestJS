@@ -1,6 +1,6 @@
 import { useCallback } from "react";
 import { useRemote } from "@/shared/lib/use-remote";
-import { read, rel, type QueueJob, type Results } from "./api";
+import { read, rel, type Results } from "./api";
 import { Icon } from "./components/icons";
 import { Badge, Button, Card, LinkButton, SectionHeader, type BadgeVariant } from "./components/ui";
 

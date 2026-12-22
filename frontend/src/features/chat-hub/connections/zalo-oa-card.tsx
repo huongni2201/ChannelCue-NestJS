@@ -3,7 +3,7 @@ import { Alert } from "@/shared/ui/alert";
 import { ChannelStatusBadge } from "../channel-status-badge";
 import { Card } from "@/shared/ui/card";
 import { Field, Input, Textarea } from "@/shared/ui/input";
-import { ChannelHeader, Muted, cardClass, useWebhookBase } from "./shared";
+import { ChannelHeader, Muted, useWebhookBase } from "./shared";
 
 const fieldGrid = "grid grid-cols-[repeat(auto-fit,minmax(min(240px,100%),1fr))] gap-x-3.5";
 

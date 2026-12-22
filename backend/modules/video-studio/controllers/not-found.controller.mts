@@ -1,5 +1,4 @@
 import { All, Controller, UseFilters } from '@nestjs/common';
-import path from 'node:path';
 import { Dung, type DungContext, ErrorsFilter } from '../gateway.mjs';
 import { respond } from '../service.mjs';
 

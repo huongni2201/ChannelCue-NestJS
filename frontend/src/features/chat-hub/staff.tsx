@@ -1,8 +1,7 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { useRemote } from "@/shared/lib/use-remote";
 import { api } from "./api";
 import { useApp } from "./context";
-import type { BotReport, StaffStats } from "./types";
 import { formatDuration, staffName } from "./format";
 import { Button } from "@/shared/ui/button";
 import { Card } from "@/shared/ui/card";

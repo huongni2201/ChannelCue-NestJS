@@ -374,7 +374,7 @@ export const TOOLS: Record<string, AgentTool> = {
   tiktok_oembed: {
     desc: "Lấy thông tin công khai của một video TikTok qua oembed (không cần cookie, không cần tài khoản). Dùng để xác nhận link còn sống trước khi đăng lại.",
     args: '{"url":"https://www.tiktok.com/@ten/video/7123..."}',
-    async run({ url }: { url?: string } = {}, run = {}) {
+    async run({ url }: { url?: string } = {}, _run = {}) {
       if (!url) throw new Error("thiếu url video");
       const accounts = getDb().accounts.filter((a) => a.platform === "tiktok");
       // oembed không cần cookie, nhưng runOp cần account để ghi lịch sử.

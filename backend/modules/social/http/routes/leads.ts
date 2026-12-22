@@ -1,7 +1,5 @@
 import { route, readJson } from "../router.js";
 import { getDb } from "../../../../infrastructure/store.js";
-import * as bridge from "../../platforms/bridge.js";
-import { id } from "../../../../infrastructure/util.js";
 import * as leads from "../../social/leads.js";
 import * as outreach from "../../social/outreach.js";
 

@@ -179,7 +179,7 @@ function fromOutreach(acc: ReturnType<typeof accIndex>) {
   return rows;
 }
 
-function fromAgentRuns(acc: ReturnType<typeof accIndex>) {
+function fromAgentRuns(_acc: ReturnType<typeof accIndex>) {
   const rows: BoardRow[] = [];
   for (const r of (getDb().agentRuns || []).slice(0, 20)) {
     if (!LIVE.agentRun.has(r.status)) continue;

@@ -1,4 +1,4 @@
-import { All, Get, Inject, Post } from "@nestjs/common";
+import { Get, Inject, Post } from "@nestjs/common";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -14,7 +14,6 @@ export class StaticController {
   @Access("public")
   @RawHandler()
   async postSavePage(ctx: RequestContext) {
-    const { APP_DIR, FRONTEND_BUILD, LICENSE_STATE, checkLicense, zaloVerifyMeta, readUiFile, DIST_DIR } = this.svc;
 
     const { req, res } = ctx;
     const source = String(req.headers.origin || "");
@@ -33,7 +32,6 @@ export class StaticController {
   @Access("public")
   @RawHandler()
   async getPagesWildcard(ctx: RequestContext) {
-    const { APP_DIR, FRONTEND_BUILD, LICENSE_STATE, checkLicense, zaloVerifyMeta, readUiFile, DIST_DIR } = this.svc;
 
     const { res } = ctx;
     const p = ctx.path;

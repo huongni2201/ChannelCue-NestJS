@@ -140,7 +140,6 @@ async function domHarvest({
   const grab = () => {
     const els = postBlocks();
     for (let i = 0; i < els.length; i++) {
-      const key = i; // vị trí trong DOM; sẽ dedupe theo text
       const post = readPostEl(els[i], i);
       if (!post.text && !post.postUrl) continue;
       const dedupe = `${post.postUrl || ""}|${post.text.slice(0, 80)}`;

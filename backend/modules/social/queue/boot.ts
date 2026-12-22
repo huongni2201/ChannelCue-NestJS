@@ -1,6 +1,6 @@
 import { asError } from "../../../infrastructure/errors.js";
 import { getDb, saveDb, log } from "../../../infrastructure/store.js";
-import { startPublisher, tick as publishTick, queueState, maxConcurrentBrowsers } from "../social/publisher.js";
+import { startPublisher, queueState, maxConcurrentBrowsers } from "../social/publisher.js";
 import { startCampaigns } from "../social/campaigns.js";
 import { startInbox } from "../social/inbox.js";
 import { startCare } from "../social/customer-care.js";

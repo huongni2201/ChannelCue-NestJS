@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { useApp } from "@/dashboard/app-context";
 import { AccountAvatar } from "@/dashboard/account-avatar";
 import { Alert } from "@/shared/ui/alert";

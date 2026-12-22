@@ -19,7 +19,6 @@ import { FacebookPage, InstagramPage, TikTokPage, YouTubePage } from "@/features
 import { GroupsTab } from "@/features/marketing/groups";
 import { LeadsTab } from "@/features/marketing/leads";
 import { RadarTab } from "@/features/marketing/radar";
-import { BusinessTab } from "@/features/lab/business";
 import { ResearchTab } from "@/features/lab/research";
 import { BrainTab } from "@/features/javis/brain";
 import { ChatbotTab } from "@/features/javis/chatbot";

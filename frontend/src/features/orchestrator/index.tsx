@@ -1,12 +1,12 @@
 import { navigateTo } from "@/dashboard/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useState } from "react";
 import { Alert } from "@/shared/ui/alert";
 import { Button } from "@/shared/ui/button";
 import { Card } from "@/shared/ui/card";
 import { Chip } from "@/shared/ui/choice";
 import { Icon, type IconName } from "@/shared/ui/icons";
 import { toast } from "@/shared/ui/toast";
-import { api, get } from "@/dashboard/api";
+import { get } from "@/dashboard/api";
 import { useRemote } from "@/shared/lib/use-remote";
 import { ALL_KEYS } from "@shared/nav";
 import { cn } from "@/shared/lib/utils";

@@ -5,7 +5,7 @@ import type { useCreateState } from "./use-create-state";
 
 // Uploading product images, logos and storyboard sheets.
 export function useUploads(s: ReturnType<typeof useCreateState>) {
-  const { draftRef, setDraft, setBusyAction, setNotice, uploadSheetTargetRef, gridLabel, scenesPerSheet, updateSheet, draft } = s;
+  const { draftRef, setDraft, setBusyAction, setNotice, uploadSheetTargetRef, updateSheet, draft } = s;
 
   async function handleUploadFiles(event: ChangeEvent<HTMLInputElement>, asLogo: boolean) {
     const files = Array.from(event.target.files || []);

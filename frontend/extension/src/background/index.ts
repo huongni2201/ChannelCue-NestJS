@@ -16,7 +16,7 @@ import { cookiesFor, syncPlatform } from "./sync.ts";
 
 const log = createExtLogger("bg");
 
-chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   (async () => {
     try {
       switch (msg.type) {

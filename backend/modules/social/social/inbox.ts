@@ -23,7 +23,6 @@ const JITTER = 5 * 60_000;
 const FAST_MIN_GAP = 4 * 60_000;
 const FAST_JITTER = 2 * 60_000;
 const MAX_ITEMS = 2000;
-let timer = null;
 let busy = false;
 const zalo = new Map(); // accountId -> { api, status, error }
 

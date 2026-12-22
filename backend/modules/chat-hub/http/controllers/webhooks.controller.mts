@@ -13,7 +13,7 @@ export class WebhooksController {
   @Access("open")
   @RawHandler()
   async anyWebhookFacebook(ctx: RequestContext) {
-    const { config, reportError, erp, zaloOA, facebookPage } = this.svc;
+    const { reportError, facebookPage } = this.svc;
 
     const { req, res, url } = ctx;
     if (req.method === "GET") {
@@ -30,7 +30,7 @@ export class WebhooksController {
   @Access("open")
   @RawHandler()
   async postWebhookWoocommerce(ctx: RequestContext) {
-    const { config, reportError, erp, zaloOA, facebookPage } = this.svc;
+    const { config, reportError, erp } = this.svc;
 
     const { req, res } = ctx;
     const body = await ctx.readBody();
@@ -46,7 +46,7 @@ export class WebhooksController {
   @Access("open")
   @RawHandler()
   async postWebhookGoogleSheet(ctx: RequestContext) {
-    const { config, reportError, erp, zaloOA, facebookPage } = this.svc;
+    const { config, reportError, erp } = this.svc;
 
     try {
       const { ma: secret, loai: kind, khoa: key, csv } = JSON.parse((await ctx.readBody(2e7)).toString() || "{}");
@@ -61,7 +61,7 @@ export class WebhooksController {
   @Access("open")
   @RawHandler()
   async anyWebhookZaloOa(ctx: RequestContext) {
-    const { config, reportError, erp, zaloOA, facebookPage } = this.svc;
+    const { reportError, zaloOA } = this.svc;
 
     const { req, res } = ctx;
     const body = await ctx.readBody();

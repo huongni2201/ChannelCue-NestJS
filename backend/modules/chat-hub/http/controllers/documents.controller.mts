@@ -13,7 +13,7 @@ export class DocumentsController {
   @Access("public")
   @RawHandler()
   async postApiDocumentsPdf(ctx: RequestContext) {
-    const { config, knowledgeBase, inbox, replyEngine } = this.svc;
+    const { knowledgeBase } = this.svc;
     const { url } = ctx;
     let text;
     try {
@@ -32,7 +32,7 @@ export class DocumentsController {
   @Access("public")
   @RawHandler()
   async postApiDocumentsOffice(ctx: RequestContext) {
-    const { config, knowledgeBase, inbox, replyEngine } = this.svc;
+    const { knowledgeBase } = this.svc;
     const { url } = ctx;
     const originalName = String(url.searchParams.get("name") || "tai-lieu"), excel = /\.xlsx$/i.test(originalName);
     let text;
@@ -51,7 +51,7 @@ export class DocumentsController {
   @Access("public")
   @RawHandler()
   async postApiDocuments(ctx: RequestContext) {
-    const { config, knowledgeBase, inbox, replyEngine } = this.svc;
+    const { config, knowledgeBase } = this.svc;
     const m = JSON.parse((await ctx.readBody()).toString() || "{}");
     let text = String(m.text || "");
     // Lấy nội dung trang web qua RevidAPI (bóc sẵn chữ, không cần AI đọc trang).
@@ -70,7 +70,7 @@ export class DocumentsController {
   @Access("public")
   @RawHandler()
   async postApiDocumentsDelete(ctx: RequestContext) {
-    const { config, knowledgeBase, inbox, replyEngine } = this.svc;
+    const { knowledgeBase } = this.svc;
     await knowledgeBase.remove(JSON.parse((await ctx.readBody(4096)).toString()).name); return ctx.json(200, {});
   }
 
@@ -78,7 +78,7 @@ export class DocumentsController {
   @Access("public")
   @RawHandler()
   async postApiBotTest(ctx: RequestContext) {
-    const { config, knowledgeBase, inbox, replyEngine } = this.svc;
+    const { inbox, replyEngine } = this.svc;
     const { text } = JSON.parse((await ctx.readBody(2e4)).toString() || "{}");
     const contactId = "quan-tri-" + Date.now();   // mỗi lần thử là một cuộc mới, không lẫn lịch sử
     const reply = await replyEngine.reply("thu", contactId, text, { conversationName: "Thử bot" });

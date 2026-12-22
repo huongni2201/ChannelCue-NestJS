@@ -50,7 +50,7 @@ export function startKeywordScan(accountId: string, groups: GroupDestination[], 
           const posts = await readGroupFeed(acc, g.id, { limit: 20, headless: headless() });
           for (const p of posts) {
             const t = norm(`${p.text} ${p.imgAlt || ""}`);
-            const hit = kws.filter((k, i) => t.includes(nk[i]));
+            const hit = kws.filter((_k, i) => t.includes(nk[i]));
             if (hit.length) job.items.push({ group: g.name, url: p.url, author: p.author, text: String(p.text || "").slice(0, 400), hit, phone: findPhone(p.text) });
           }
         } catch (caught) {

@@ -15,7 +15,7 @@ export function createTunnelState(): TunnelState {
 }
 
 export function startQuickTunnel(opts: QuickTunnelOptions): void {
-  const { state, config, dataDir, appDir, port } = opts;
+  const { state, dataDir, appDir, port } = opts;
   if (state.proc || process.env.KHONG_DUONG_HAM === "1") return;
   const cfg = path.join(dataDir, "cloudflared.yml");
   fs.writeFileSync(cfg, "no-autoupdate: true\n");   // tách khỏi ~/.cloudflared/config.yml của tunnel khác

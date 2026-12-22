@@ -4,16 +4,6 @@ import path from "node:path";
 import os from "node:os";
 import type { Page } from "playwright-core";
 import { parseCount } from "./parse-count.js";
-import {
-  browserExecutable,
-  realUserAgent,
-  stealthScript,
-  STEALTH_ARGS,
-  profileDir,
-  hasProfile,
-  lockProfile,
-  unlockProfile,
-} from "../accounts/profiles.js";
 
 import { openSession, assertLoggedIn, dismissPopups, jitter, sleep, type BrowserAccount } from "./browser-session.js";
 export { openSession, openAiSession, checkFacebookSession, jitter, sleep, type BrowserAccount } from "./browser-session.js";

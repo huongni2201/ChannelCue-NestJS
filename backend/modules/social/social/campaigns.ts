@@ -38,7 +38,6 @@ export const DEFAULT_AI_PROMPT = fs.readFileSync(path.join(BACKEND_DIR, "modules
  *              intervalMin, dailyLimit, active, dryRun, lastRunAt, done:{postUrl:at}, history:[] }
  */
 const MIN_INTERVAL = 10;
-let timer = null;
 const running = new Set();
 
 function db() {

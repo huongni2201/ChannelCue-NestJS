@@ -1,5 +1,4 @@
 import { route, readJson } from "../router.js";
-import * as leads from "../../social/leads.js";
 import * as mk from "../../social/marketing.js";
 import * as comp from "../../social/competitors.js";
 

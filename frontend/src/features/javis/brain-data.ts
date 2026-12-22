@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect } from "react";
 import { toast } from "@/shared/ui/toast";
-import { api, get } from "@/dashboard/api";
+import { get } from "@/dashboard/api";
 import { useRemote } from "@/shared/lib/use-remote";
 
 export interface Note { id: string; title: string; content: string; at?: string }

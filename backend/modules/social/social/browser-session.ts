@@ -31,9 +31,6 @@ export interface BrowserAccount {
   extra?: {profileId?: string; loginMode?: string; imei?: string; z_uuid?: string};
 }
 
-type MediaFile = {type?: string; name?: string; dataUrl?: string};
-type Destination = {type: string; targetId: string};
-
 function parseProxy(p?: string) {
   if (!p) return undefined;
   try {

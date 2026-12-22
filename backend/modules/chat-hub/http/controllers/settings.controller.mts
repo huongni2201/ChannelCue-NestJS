@@ -17,7 +17,7 @@ export class SettingsController {
   @Access("public")
   @RawHandler()
   async postApiConfig(ctx: RequestContext) {
-    const { config, patchConfig, inbox, zaloOA, facebookPage } = this.svc;
+    const { config, patchConfig, zaloOA, facebookPage } = this.svc;
 
     const m = JSON.parse((await ctx.readBody(2e5)).toString() || "{}");
     const previousZaloOA = { ...config.get().zaloOA };
@@ -63,7 +63,7 @@ export class SettingsController {
   @Access("public")
   @RawHandler()
   async postApiTagsTemplates(ctx: RequestContext) {
-    const { config, patchConfig, inbox, zaloOA, facebookPage } = this.svc;
+    const { config, patchConfig, inbox } = this.svc;
 
     const m = JSON.parse((await ctx.readBody(1e5)).toString() || "{}");
     const tags = (m.tags || []).slice(0, 30).map((t: { id: string; name: string; color: string; keywords: string }) => ({

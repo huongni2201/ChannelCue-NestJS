@@ -1,11 +1,10 @@
 import { route, readJson } from "../router.js";
-import path from "node:path";
 import { getDb } from "../../../../infrastructure/store.js";
 import { getAccount } from "../../accounts/accounts.js";
 import { listPosts, createPost, updatePost, deletePost } from "../../social/posts.js";
 import { adaptPost, PLATFORM_RULES, type AdaptPlatform } from "../../social/post-adapt.js";
 import { listEvergreenSlots, createEvergreenSlot, deleteEvergreenSlot } from "../../social/evergreen.js";
-import { queuePost, queueState, tick as publishTick } from "../../social/publisher.js";
+import { publishNow, queueState, tick as publishTick } from "../../social/publisher.js";
 import { createPost as browserPost } from "../../social/browser.js";
 
 // Routes /api: posts. Thứ tự đăng ký trong từng module giữ nguyên như bản cũ (dispatch dừng ở match đầu tiên).
@@ -27,7 +26,7 @@ route("POST", /^\/api\/posts$/, async (req) => {
 
 route("POST", /^\/api\/posts\/([\w-]+)\/publish$/, async (req, [postId]) => {
   const { onlyFailed = false } = await readJson(req).catch(() => ({}));
-  return queuePost(postId, { onlyFailed });
+  return publishNow(postId, { onlyFailed });
 });
 
 route("GET", /^\/api\/queue$/, async () => queueState());

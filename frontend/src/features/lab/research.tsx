@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { ActionButton, ConfirmButton } from "@/shared/ui/action-button";
 import { MiniMarkdown } from "@/shared/ui/mini-markdown";
 import { Card } from "@/shared/ui/card";

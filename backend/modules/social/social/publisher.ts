@@ -109,7 +109,9 @@ export async function publishPost(postId: string, { onlyFailed = false } = {}) {
   const results = post.results ??= {};
   post.status = "publishing";
   saveDb();
-  const todo = post.targets.filter((t) => !onlyFailed || !["ok", "pending"].includes(results[tKey(t)]?.status));
+  // post.retryOnly: bài bị ngắt giữa chừng, việc cũ trong hàng đợi vẫn mang onlyFailed=false.
+  const skipDone = onlyFailed || post.retryOnly;
+  const todo = post.targets.filter((t) => !skipDone || !["ok", "pending"].includes(results[tKey(t)]?.status));
   // Mỗi nhóm một bản viết lại bằng AI, xong hết mới bắt đầu đăng (chạy trong hàng đợi trình duyệt này).
   if (post.aiRewrite && post.kind !== "comment") await rewritePost(post, (post.recycledFrom ? todo : todo.filter((t) => t.type === "group")).map(tKey));
   for (const [i, t] of todo.entries()) {
@@ -216,6 +218,23 @@ export async function queuePost(postId: string, opts: { accountId?: string; only
   return { queued: true };
 }
 
+/** Người dùng đã rút bài lại: về nháp/chờ duyệt, hoặc hẹn sang giờ sau. */
+function isHeld(post: ScheduledPost) {
+  if (post.status === "draft" || post.status === "review") return true;
+  return post.status === "scheduled" && Date.parse(post.scheduledAt ?? "") > Date.now();
+}
+
+/** "Đăng ngay" do người bấm: bài đang bị giữ thì thành tới hạn, để việc trong hàng đợi không bỏ qua nó. */
+export async function publishNow(postId: string, opts: { onlyFailed?: boolean } = {}) {
+  const post = findPost(postId);
+  if (post && isHeld(post)) {
+    post.status = "scheduled";
+    post.scheduledAt = nowIso();
+    saveDb();
+  }
+  return queuePost(postId, opts);
+}
+
 function postAccounts(postId: string | null) {
   const post = findPost(postId);
   return (post?.targets ?? []).map((t) => t.accountId).filter(Boolean);
@@ -231,6 +250,12 @@ tasks.registerHandler("post.publish", (task) =>
         if (postAccounts(task.refOf).some((key: string) => !accounts.includes(key))) {
           reject(new Error("Danh sách tài khoản đã thay đổi, cần nhận lại việc"));
           return;
+        }
+        // Kiểm lúc chạy chứ không lúc sửa: việc có thể đã đợi lâu, và bài bị đổi từ nhiều nơi.
+        const current = findPost(task.refOf);
+        if (current && isHeld(current)) {
+          log("info", `Bỏ qua đăng bài ${current.id}: bài đã được sửa về ${current.status} trong lúc chờ`);
+          return resolve({ ok: true, result: { status: current.status, skipped: true } });
         }
         return publishPost(task.refOf!, { onlyFailed: !!task.payload?.onlyFailed }).then(
           (post) => resolve({ ok: true, result: { status: post.status } }),

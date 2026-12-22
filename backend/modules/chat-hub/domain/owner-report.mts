@@ -1,5 +1,4 @@
 import { asError } from "../../../infrastructure/errors.js";
-import fs from "node:fs";
 import { foldText } from "../lib/text.mjs";
 // Báo cáo sáng / tối gửi chủ qua kênh đã nối (ownerChannel). Ghép từ dữ liệu sẵn có, không gọi AI nên không tốn credit.
 const HR_DB = "revidapi-nhansu", OPS_DB = "revidapi-vanhanh";

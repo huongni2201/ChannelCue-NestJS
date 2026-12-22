@@ -14,7 +14,7 @@ export class BoardController {
   @Access("public")
   @RawHandler()
   async anyBoard(ctx: RequestContext) {
-    const { APP_DIR, FRONTEND_BUILD, LICENSE_STATE, checkLicense, zaloVerifyMeta, readUiFile, DIST_DIR } = this.svc;
+    const { LICENSE_STATE, checkLicense } = this.svc;
 
     const { res } = ctx;
     const p = ctx.path;

@@ -1,5 +1,4 @@
 // Cầu nối Video Studio chạy cục bộ (127.0.0.1): nghiên cứu xu hướng, tạo storyboard/ảnh/video qua Browser AI và render MP4 cục bộ.
-import http from 'node:http';
 import { z } from 'zod';
 import fs from 'node:fs';
 import path from 'node:path';

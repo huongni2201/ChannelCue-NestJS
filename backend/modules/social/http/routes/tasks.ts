@@ -1,7 +1,6 @@
 import { route, readJson } from "../router.js";
 import * as tasks from "../../queue/tasks.js";
 import { enqueueOp } from "../../queue/jobs.js";
-import { id } from "../../../../infrastructure/util.js";
 
 // Routes /api: tasks. Thứ tự đăng ký trong từng module giữ nguyên như bản cũ (dispatch dừng ở match đầu tiên).
 // Một hàng đợi duy nhất cho MỌI việc: người bấm, AI tự quyết, lịch hẹn. Việc do

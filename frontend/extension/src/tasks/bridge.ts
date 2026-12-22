@@ -1,4 +1,4 @@
-import { PLATFORMS, platformFromUrl, urlMatchesPlatform } from "../platforms/registry.ts";
+import { PLATFORMS, platformFromUrl } from "../platforms/registry.ts";
 import { api } from "../background/server-api.ts";
 import { getSettings } from "../background/settings.ts";
 import { ensureMessengerTab } from "./messenger.ts";

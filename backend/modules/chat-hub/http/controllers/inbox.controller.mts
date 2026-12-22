@@ -12,7 +12,7 @@ export class InboxController {
   @Access("public")
   @RawHandler()
   async anyApiInbox(ctx: RequestContext) {
-    const { config, knowledgeBase, inbox, channels, recentSends } = this.svc;
+    const { inbox } = this.svc;
 
     const { url } = ctx;
     return ctx.json(200, await inbox.listConversations(String(url.searchParams.get("search") || "").slice(0, 100), 100));
@@ -22,7 +22,7 @@ export class InboxController {
   @Access("public")
   @RawHandler()
   async anyApiInboxMessages(ctx: RequestContext) {
-    const { config, knowledgeBase, inbox, channels, recentSends } = this.svc;
+    const { inbox } = this.svc;
 
     const { url } = ctx;
     const key = String(url.searchParams.get("key") || "");
@@ -33,7 +33,7 @@ export class InboxController {
   @Access("public")
   @RawHandler()
   async postApiInboxSend(ctx: RequestContext) {
-    const { config, knowledgeBase, inbox, channels, recentSends } = this.svc;
+    const { inbox, channels, recentSends } = this.svc;
 
     const { key, text } = JSON.parse((await ctx.readBody(2e4)).toString() || "{}");
     const c = await inbox.getConversation(String(key || ""));
@@ -62,7 +62,7 @@ export class InboxController {
   @Access("public")
   @RawHandler()
   async postApiInboxMemory(ctx: RequestContext) {
-    const { config, knowledgeBase, inbox, channels, recentSends } = this.svc;
+    const { inbox } = this.svc;
 
     const { key, memory } = JSON.parse((await ctx.readBody(2e4)).toString() || "{}");
     if (!await inbox.getConversation(String(key || ""))) return ctx.json(404, { loi: "Không có cuộc chat này." });
@@ -75,7 +75,7 @@ export class InboxController {
   @Access("public")
   @RawHandler()
   async postApiInboxTakeover(ctx: RequestContext) {
-    const { config, knowledgeBase, inbox, channels, recentSends } = this.svc;
+    const { inbox } = this.svc;
 
     const { key, enabled } = JSON.parse((await ctx.readBody(4096)).toString() || "{}");
     if (enabled) await inbox.takeOver(String(key)); else await inbox.returnToBot(String(key));
@@ -86,7 +86,7 @@ export class InboxController {
   @Access("public")
   @RawHandler()
   async postApiInboxTags(ctx: RequestContext) {
-    const { config, knowledgeBase, inbox, channels, recentSends } = this.svc;
+    const { config, inbox } = this.svc;
 
     const p = ctx.path;
     const m = JSON.parse((await ctx.readBody(8000)).toString() || "{}");
@@ -110,7 +110,7 @@ export class InboxController {
   @Access("public")
   @RawHandler()
   async postApiInboxAssign(ctx: RequestContext) {
-    const { config, knowledgeBase, inbox, channels, recentSends } = this.svc;
+    const { config, inbox } = this.svc;
 
     const { key, staffId } = JSON.parse((await ctx.readBody(4096)).toString() || "{}");
     const c = await inbox.getConversation(String(key || ""));
@@ -125,7 +125,7 @@ export class InboxController {
   @Access("public")
   @RawHandler()
   async anyApiLearning(ctx: RequestContext) {
-    const { config, knowledgeBase, inbox, channels, recentSends } = this.svc;
+    const { inbox } = this.svc;
 
     return ctx.json(200, { cho: await inbox.listLessons("cho"), thieu: await inbox.listLessons("thieu"), duyet: await inbox.listLessons("duyet") });
   }
@@ -134,7 +134,7 @@ export class InboxController {
   @Access("public")
   @RawHandler()
   async postApiLearningReview(ctx: RequestContext) {
-    const { config, knowledgeBase, inbox, channels, recentSends } = this.svc;
+    const { knowledgeBase, inbox } = this.svc;
 
     const { id, question, answer, status } = JSON.parse((await ctx.readBody(2e4)).toString() || "{}");
     if (!["cho", "duyet", "thieu", "xoa", undefined].includes(status)) return ctx.json(400, { loi: "Trạng thái sai." });

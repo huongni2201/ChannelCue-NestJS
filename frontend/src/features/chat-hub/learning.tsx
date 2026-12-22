@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
 import { useRemote } from "@/shared/lib/use-remote";
 import { api } from "./api";
 import { useApp } from "./context";

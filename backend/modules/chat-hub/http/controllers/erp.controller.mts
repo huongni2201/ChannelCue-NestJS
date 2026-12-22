@@ -65,7 +65,6 @@ export class ErpController {
   @Access("public")
   @RawHandler()
   anyApiErpDoi(ctx: RequestContext) {
-    const { config, patchConfig, erp, tunnel } = this.svc;
     return this.h.erpHandler(ctx);
   }
 
@@ -73,7 +72,6 @@ export class ErpController {
   @Access("public")
   @RawHandler()
   anyApiErpWildcard(ctx: RequestContext) {
-    const { config, patchConfig, erp, tunnel } = this.svc;
     return this.h.erpHandler(ctx);
   }
 }

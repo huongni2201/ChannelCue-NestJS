@@ -1,6 +1,6 @@
 // Dữ liệu demo (chỉ chạy khi TU_VAN_HANH_DEMO=1). Số liệu như tiệm bánh thật: 60 ngày lịch sử (đơn, phiếu kho, thu chi, khách, chấm công) rồi đơn mới đổ về mỗi phút.
 // Sinh bằng hạt cố định nên chạy lại ra đúng bộ số cũ. Chỉ gieo khi kho chưa có sản phẩm.
-const ERP = "revidapi-erp", CRM = "revidapi-crm", HR_DB = "revidapi-nhansu", OPS_DB = "revidapi-vanhanh";
+const ERP = "revidapi-erp", CRM = "revidapi-crm", HR_DB = "revidapi-nhansu";
 const day = (t: number) => new Date(t).toISOString().slice(0, 10);
 
 function rng(h: number) { return () => { h = (h + 0x6d2b79f5) | 0; let t = Math.imul(h ^ (h >>> 15), 1 | h); t ^= t + Math.imul(t ^ (t >>> 7), 61 | t); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
@@ -28,7 +28,7 @@ export async function seedDemoData(erp: import("../modules/chat-hub/domain/erp.m
   if ((await erp.readAll(ERP, "sanPham")).length) return false;
   const r = rng(20261024), timestamp = Date.now(), today = Date.parse(day(timestamp)), records: import("../modules/chat-hub/domain/erp-repository.mjs").Change[] = [];
   const put = (db: string, kho: string, v: Record<string, any>) => records.push({ db, kho, id: v.id, v });
-  const sp = PRODUCTS.map(([ma, name, nhom, giaVon, giaBan, tb, tonMin], i) => ({ id: `sp-${ma}`, ma, ten: name, dvt: nhom === "Nguyên liệu" ? "thùng" : "cái", nhom, giaVon, giaBan, ton: 0, tonMin, tao: timestamp, sua: timestamp, _tb: tb }));
+  const sp = PRODUCTS.map(([ma, name, nhom, giaVon, giaBan, tb, tonMin]) => ({ id: `sp-${ma}`, ma, ten: name, dvt: nhom === "Nguyên liệu" ? "thùng" : "cái", nhom, giaVon, giaBan, ton: 0, tonMin, tao: timestamp, sua: timestamp, _tb: tb }));
   const customers: {id: string; ten: string; sdt: string; [key: string]: unknown}[] = [];
   for (let i = 0; i < 48; i++) customers.push({ id: `kh-${i}`, ten: `${LAST_NAMES[i % 10]} ${FIRST_NAMES[(i * 7) % 15]}`, email: "", sdt: `09${String(10000000 + Math.floor(r() * 89999999))}`, congTy: "", nhan: [i < 12 ? "quen" : "le"], ghiChu: "", tao: timestamp, sua: timestamp });
   WHOLESALE_CUSTOMERS.forEach(([t], i) => customers.push({ id: `kh-si-${i}`, ten: t, email: "", sdt: "", congTy: t, nhan: ["si"], ghiChu: "Trả cuối tháng", tao: timestamp, sua: timestamp }));

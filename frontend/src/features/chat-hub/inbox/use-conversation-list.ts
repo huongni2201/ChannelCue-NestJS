@@ -1,7 +1,6 @@
 import { useCallback, useState } from "react";
 import { useRemote } from "@/shared/lib/use-remote";
 import { api } from "../api";
-import type { Conversation } from "../types";
 
 const SEARCH_DEBOUNCE_MS = 250;
 

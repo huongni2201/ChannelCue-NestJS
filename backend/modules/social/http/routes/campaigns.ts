@@ -17,4 +17,4 @@ route("GET", /^\/api\/cham-soc$/, async () => (await import("../../social/custom
 route("POST", /^\/api\/cham-soc$/, async (req) => (await import("../../social/customer-care.js")).setCareMode((await readJson(req)).mode));
 route("GET", /^\/api\/duyet$/, async () => { const c = await import("../../social/customer-care.js"); return { ...c.careState(), items: c.listPending() }; });
 route("POST", /^\/api\/duyet\/([\w:-]+)\/ok$/, async (req, [k]) => (await import("../../social/customer-care.js")).approvePending(k, await readJson(req).catch(() => ({}))));
-route("POST", /^\/api\/duyet\/([\w:-]+)\/bo$/, async (req, [k]) => (await import("../../social/customer-care.js")).rejectPending(k));
+route("POST", /^\/api\/duyet\/([\w:-]+)\/bo$/, async (_req, [k]) => (await import("../../social/customer-care.js")).rejectPending(k));

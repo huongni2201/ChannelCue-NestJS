@@ -1,6 +1,4 @@
 import { route, readJson } from "../router.js";
-import * as tasks from "../../queue/tasks.js";
-import { id } from "../../../../infrastructure/util.js";
 import * as agent from "../../ai/agent.js";
 
 // Routes /api: agent. Thứ tự đăng ký trong từng module giữ nguyên như bản cũ (dispatch dừng ở match đầu tiên).
