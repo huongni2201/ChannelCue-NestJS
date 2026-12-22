@@ -8,6 +8,7 @@ import { toast } from "@/shared/ui/toast";
 import { api, get } from "@/dashboard/api";
 import { useRemote } from "@/shared/lib/use-remote";
 import { cn } from "@/shared/lib/utils";
+import { useCare } from "@/dashboard/use-care";
 import { CampaignEditor } from "./editor";
 import type { Campaign } from "./types";
 import { useArmed } from "@/shared/ui/action-button";
@@ -25,6 +26,7 @@ interface Guard { caps: { hourly: number; daily: number }; accounts: { id: strin
 
 export function CampaignsTab() {
   const { state } = useApp();
+  const { mode } = useCare();
   const [editing, setEditing] = useState<Campaign | "new" | null>(null);
   const readList = useCallback((signal: AbortSignal) => get<Campaign[]>("/api/campaigns", signal), []);
   const readGuard = useCallback((signal: AbortSignal) => get<Guard>("/api/guard", signal), []);
@@ -53,7 +55,7 @@ export function CampaignsTab() {
       {list?.length === 0 && <div className="py-8 text-center text-muted-foreground">Chưa có chiến dịch nào.</div>}
       <div className="grid gap-3.5">
         {list?.map((c) => (
-          <CampaignCard key={c.id} c={c}
+          <CampaignCard key={c.id} c={c} needsApproval={mode === "tu-dong" && !c.autoApprove}
             onToggle={() => act(() => api("PATCH", `/api/campaigns/${c.id}`, { active: !c.active }))}
             onRun={() => act(() => api("POST", `/api/campaigns/${c.id}/run`), "Đã đưa vào hàng chờ, chạy ngầm vài phút")}
             onEdit={() => openEditor(c)}
@@ -78,7 +80,7 @@ export function CampaignsTab() {
   );
 }
 
-function CampaignCard({ c, onToggle, onRun, onEdit, onDelete }: { c: Campaign; onToggle: () => void; onRun: () => void; onEdit: () => void; onDelete: () => void }) {
+function CampaignCard({ c, needsApproval, onToggle, onRun, onEdit, onDelete }: { c: Campaign; needsApproval: boolean; onToggle: () => void; onRun: () => void; onEdit: () => void; onDelete: () => void }) {
   const { state } = useApp();
   const [armed, setArmed] = useArmed(); // delete needs a second click
   const account = state?.accounts.find((a) => a.id === c.accountId);
@@ -95,6 +97,7 @@ function CampaignCard({ c, onToggle, onRun, onEdit, onDelete }: { c: Campaign; o
         </div>
         <span className={cn("ml-auto rounded-full px-2.5 py-0.5 text-xs", status[1])}>{status[0]}</span>
       </header>
+      {needsApproval && <p className="m-0 text-xs text-warning">Mới đổi: bình luận của chiến dịch này chờ bạn duyệt. Muốn tự đăng, bấm Sửa và bật "Đăng không cần duyệt".</p>}
       <div className="flex flex-wrap gap-1">
         {c.keywords.length ? c.keywords.map((k) => <span key={k} className="rounded-full bg-muted px-2 py-0.5 text-xs">{k}</span>) : <span className="text-muted-foreground">Mọi bài (không lọc từ khoá)</span>}
       </div>
