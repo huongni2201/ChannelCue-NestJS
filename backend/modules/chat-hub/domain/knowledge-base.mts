@@ -2,8 +2,9 @@ import type { Database } from "./erp-repository.mjs";
 // Kho tài liệu và tìm kiếm toàn văn tiếng Việt với SQLite FTS5.
 import fs from "node:fs";
 import path from "node:path";
-import { stripDiacritics } from "../lib/text.mjs";
+import { stripDiacritics, foldText } from "../lib/text.mjs";
 import { openDatabase, insertChunks } from "../database.mjs";
+import { expandSynonyms } from "./synonyms.mjs";
 
 const PASSAGE_LENGTH = 700;
 const CHUNK_OVERLAP = 120;
@@ -63,14 +64,18 @@ export class KnowledgeBase {
   async remove(name: string) { await this.db.exec("DELETE FROM documents WHERE name=$1", [name]); }
 
   async search(question: string, extra: string[] = []) {
-    const terms = [...new Set([...tokenize(question), ...extra.flatMap(tokenize)])].slice(0, 40);
+    const synonyms = expandSynonyms(question);
+    const terms = [...new Set([...tokenize(question), ...[...synonyms, ...extra].flatMap(tokenize)])].slice(0, 40);
+    // "địa chỉ", "cửa hàng" có chữ trùng từ đệm → đoạn chứa nguyên cụm đồng nghĩa cũng là khớp.
+    const phrases = synonyms.filter((p) => p.includes(" ")).map(foldText);
     if (!terms.length) return [];
     const rows = await this.db.all(`SELECT c.content, c.document_name FROM document_chunks_fts f JOIN document_chunks c ON c.id = f.rowid
       WHERE document_chunks_fts MATCH $1 ORDER BY f.rank, c.id LIMIT $2`, [terms.map((t) => `"${t}"`).join(" OR "), MAX_PASSAGES * 3]);
     const matched = rows.filter((row) => {
       const rowTokens = new Set(tokenize(row.content));
       const matches = terms.filter((x) => rowTokens.has(x));
-      return matches.length >= Math.min(2, terms.length) || matches.some((x) => x.length >= 5);
+      return matches.length >= Math.min(2, terms.length) || matches.some((x) => x.length >= 5)
+        || phrases.some((p) => foldText(row.content).includes(p));
     }).slice(0, MAX_PASSAGES);
     const results: { source: string; text: string }[] = [];
     let remaining = MAX_CHARS;
