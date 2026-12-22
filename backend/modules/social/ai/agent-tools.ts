@@ -159,6 +159,7 @@ export const TOOLS: Record<string, AgentTool> = {
     args: '{"itemId":"ib_..","text":"nội dung"}',
     async run({ itemId, text }: { itemId?: string; text?: string } = {}) {
       if (!itemId || !text) throw new Error("cần itemId và text");
+      if (getDb().inbox.find((x: { id: string }) => x.id === itemId)?.status === "replied") throw new Error("tin này đã được trả lời");
       const it = await inbox.sendReply(itemId, text);   // sendReply tự kiểm và trừ hạn mức
       return { itemId: it.id, status: it.status, platform: it.platform };
     },

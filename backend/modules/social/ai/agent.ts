@@ -59,7 +59,7 @@ async function runLoop(run: Record<string, any>) {
     const cur = run.steps[run.steps.length - 1];
     try {
       // Chế độ chăm sóc: chỉ "AI tự chăm sóc" mới được gửi thật; còn lại vào hàng chờ duyệt.
-      const out = care.isSendAction(act.tool, act.args || {}) && care.getCareMode() !== "tu-dong"
+      const out = care.isSendAction(act.tool, act.args || {}) && (care.getCareMode() !== "tu-dong" || !care.canAutoSend(act.tool, act.args || {}))
         ? care.enqueueAgentAction(act.tool, act.args || {}, run)
         : await tool.run(act.args || {}, run);
       Object.assign(cur, { status: out && typeof out === "object" && "queued" in out && out.queued ? "queued" : "ok", result: out });

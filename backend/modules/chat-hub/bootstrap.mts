@@ -197,7 +197,7 @@ export async function bootstrap() {
 
   bindBusinessProfile(config);
   // shortcut: coi mọi Zalo của Kênh Chat là trùng với Zalo bên Social; so theo uid nếu cần chạy hai tài khoản khác nhau.
-  const unbindZaloPersonal = bindZaloPersonal(() => Object.values(zaloAccounts).some((z) => !!z.api));
+  const unbindZaloPersonal = bindZaloPersonal(() => Object.values(zaloAccounts).some((z) => !!z.api || fs.existsSync(z.sessionFile)));
   // Hộp thư Social đọc chung kho với bot: giá/tồn từ bảng Kho đứng đầu, rồi đến tài liệu.
   const unbindKnowledge = bindKnowledge(async (question) => {
     const product = await erp.findProducts(question);

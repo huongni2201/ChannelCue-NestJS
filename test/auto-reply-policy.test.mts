@@ -12,6 +12,9 @@ after(() => rmSync(dataDir, { recursive: true, force: true }));
 const store = await import('../dist/backend/infrastructure/store.js');
 const { autoSendVerdict } = await import('../dist/backend/modules/social/social/auto-reply-policy.js');
 const care = await import('../dist/backend/modules/social/social/customer-care.js');
+const { bindZaloPersonal } = await import('../dist/backend/modules/chat-hub/public-api.mjs');
+const { claimSend } = await import('../dist/backend/modules/social/social/send-lock.js');
+const { firstScanOf } = await import('../dist/backend/modules/social/social/inbox.js');
 
 const NOW = Date.parse('2026-12-22T10:00:00Z');
 const at = (hoursAgo: number) => new Date(NOW - hoursAgo * 3600_000).toISOString();
@@ -43,7 +46,8 @@ test('đã có luật xử lý, tin mới hơn, tin cũ, Zalo do Kênh Chat lo �
 
 const withStore = (fn: () => Promise<void>) => withTestDb(async () => {
   await store.initializeStore();
-  try { care.setCareMode('tu-dong'); await fn(); } finally { await store.flushDb(); }
+  const unbind = bindZaloPersonal(() => false);
+  try { care.setCareMode('tu-dong'); await fn(); } finally { unbind(); await store.flushDb(); }
 });
 
 function seed(id: string, extra: Record<string, unknown> = {}) {
@@ -98,3 +102,78 @@ test('một tin chỉ gửi một lần, kể cả bấm duyệt hai lần cùng
   await assert.rejects(care.approvePending('ib:a', {}, deps));
   assert.deepEqual(sent, ['a']);
 }));
+
+test('các cách than phiền khác nhau đều phải chờ người duyệt', () => {
+  for (const text of ['giá bao nhiêu, hàng bị lỗi rồi shop', 'áo bị rách, ship lại mất mấy ngày', 'shop giao sai hàng, đổi trả thế nào', 'trả lại tiền cho tôi, phí ship bao nhiêu', 'hoàn lại tiền giúp mình, giá 200k mà', 'chưa nhận được hàng, ship mấy ngày', 'thiếu 1 cái rồi shop', 'huy don giup minh']) assert.equal(verdict({ text }), false, text);
+});
+
+test('lời chào chỉ gồm chào và từ đệm', () => {
+  for (const text of ['chào shop', 'alo shop ơi', 'hello ad ạ']) assert.equal(verdict({ text, sources: [] }), true, text);
+  for (const text of ['hello shop giá bao nhiêu', 'chào shop hàng đâu rồi', 'alo sao chưa giao hàng', 'cháo này bao nhiêu tiền']) assert.equal(verdict({ text, sources: [] }), false, text);
+});
+
+test('Kênh Chat chưa sẵn sàng, tin của chính shop, nhóm Zalo, tin tồn cũ → không tự gửi', () => {
+  const text = 'ship tỉnh bao nhiêu';
+  assert.equal(verdict({ text }, { zaloHandledByChatHub: null }), false);
+  assert.equal(verdict({ text: 'chào shop', sources: [] }, { zaloHandledByChatHub: null }), false);
+  assert.equal(verdict({ text, fromSelf: true }), false);
+  assert.equal(verdict({ text, platform: 'zalo', threadType: 1 }), false);
+  assert.equal(verdict({ text, platform: 'zalo', hubZalo: true }), false);
+  assert.equal(verdict({ text, backlog: true }), false);
+});
+
+test('lần quét đầu của một bài là tin tồn, lần sau thì không', () => {
+  const state: Record<string, unknown> = {};
+  assert.equal(firstScanOf(state, 'u1'), true);
+  assert.equal(firstScanOf(state, 'u1'), false);
+  assert.equal(firstScanOf(state, 'u2'), true);
+});
+
+test('tin mới hoặc đổi chế độ giữa vòng → dừng gửi nháp cũ', withStore(async () => {
+  const sent: string[] = [];
+  seed('b'); seed('a');
+  const base = fakeSend(sent);
+  await care.autoTick({ sendReply: async (itemId: string) => {
+    const r = await base.sendReply(itemId);
+    seed('b2', { threadId: 'b', suggestion: '', createdAt: new Date(Date.now() + 1000).toISOString() });
+    return r;
+  } });
+  assert.deepEqual(sent, ['a']);
+}));
+
+test('đổi sang "tự tay" giữa vòng thì dừng', withStore(async () => {
+  const sent: string[] = [];
+  seed('b'); seed('a');
+  const base = fakeSend(sent);
+  await care.autoTick({ sendReply: async (itemId: string) => { care.setCareMode('tay'); return base.sendReply(itemId); } });
+  assert.deepEqual(sent, ['a']);
+}));
+
+test('hai bình luận cùng người cùng lúc → không tự gửi câu nào', withStore(async () => {
+  const sent: string[] = [];
+  const createdAt = new Date().toISOString();
+  seed('c1', { threadId: 't', createdAt }); seed('c2', { threadId: 't', createdAt });
+  await care.autoTick(fakeSend(sent));
+  assert.deepEqual(sent, []);
+}));
+
+test('đụng hạn mức thì dừng và giữ tin trong hàng chờ', withStore(async () => {
+  seed('a');
+  await care.autoTick({ sendReply: async () => { throw Object.assign(new Error('tài khoản đã đủ 6 lượt dm trong 1 giờ'), { limit: true }); } });
+  assert.ok(care.listPending().some((x) => x.id === 'ib:a'));
+}));
+
+test('trợ lý chỉ được tự trả lời tin đủ điều kiện', withStore(async () => {
+  seed('ok');
+  seed('bad', { text: 'hàng lỗi' });
+  assert.equal(care.canAutoSend('reply_message', { itemId: 'ok' }), true);
+  assert.equal(care.canAutoSend('reply_message', { itemId: 'bad' }), false);
+}));
+
+test('một tin chỉ một đường được gửi tại một thời điểm', () => {
+  const release = claimSend('x');
+  assert.ok(release);
+  assert.equal(claimSend('x'), null);
+  release();
+  assert.ok(claimSend('x'));
+});

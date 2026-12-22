@@ -2,9 +2,10 @@ import { foldText } from "../../chat-hub/lib/text.mjs";
 
 /** Chế độ "AI tự chăm sóc" chỉ tự gửi câu có căn cứ; còn lại nằm ở Chờ duyệt kèm lý do. */
 
-const NEEDS_HUMAN = ["khiếu nại", "hoàn tiền", "trả hàng", "hàng lỗi", "bị hỏng", "lừa đảo", "hủy đơn", "công an", "bớt", "giảm thêm", "gặp quản lý"];
-const GREETING = /^(chao|hi|hello|alo)( |$)/;
-const GREETING_MAX_WORDS = 5;
+// So bản bỏ dấu và bắt theo từ gốc: chặn thừa chỉ tốn một lần duyệt, chặn sót là gửi sai cho khách.
+const NEEDS_HUMAN = ["khiếu nại", "phàn nàn", "lỗi", "hỏng", "rách", "vỡ", "sai", "thiếu", "nhầm", "chưa nhận", "chưa giao", "chưa thấy", "hoàn tiền", "hoàn lại", "trả tiền", "trả lại", "trả hàng", "hủy", "lừa", "công an", "bực", "tức quá", "quá tệ", "bớt", "giảm", "mặc cả", "gặp quản lý"];
+const GREETINGS = new Set(["chao", "hi", "hello", "alo"]);
+const FILLERS = new Set(["xin", "shop", "ad", "admin", "em", "e", "anh", "a", "chi", "c", "ban", "oi", "nhe", "nha", "minh"]);
 const MAX_AGE_MS = 24 * 3600_000;
 
 export interface AutoReplyItem {
@@ -15,12 +16,17 @@ export interface AutoReplyItem {
   autoTaskAt?: string;
   createdAt?: string;
   at?: string;
+  fromSelf?: boolean;
+  threadType?: number;
+  hubZalo?: boolean;
+  backlog?: boolean;
 }
 
 export interface AutoReplyContext {
   now: number;
   newerFromSameThread: boolean;
-  zaloHandledByChatHub: boolean;
+  /** null = Kênh Chat chưa sẵn sàng. */
+  zaloHandledByChatHub: boolean | null;
 }
 
 const words = (s: unknown) => foldText(String(s || "")).split(/[^a-z0-9]+/).filter(Boolean).join(" ");
@@ -28,12 +34,17 @@ const words = (s: unknown) => foldText(String(s || "")).split(/[^a-z0-9]+/).filt
 export function autoSendVerdict(item: AutoReplyItem, ctx: AutoReplyContext): { auto: boolean; reason: string } {
   const no = (reason: string) => ({ auto: false, reason });
   if (item.auto || item.autoTaskAt) return no("luật từ khóa đã xử lý");
-  if (item.platform === "zalo" && ctx.zaloHandledByChatHub) return no("Zalo đang do Kênh Chat trả lời");
+  if (ctx.zaloHandledByChatHub === null) return no("Kênh Chat chưa sẵn sàng");
+  if (item.fromSelf) return no("tin của chính shop");
+  if (item.backlog) return no("tin có sẵn từ lần quét đầu");
+  if (item.platform === "zalo" && (ctx.zaloHandledByChatHub || item.hubZalo)) return no("Zalo đang do Kênh Chat trả lời");
+  if (item.platform === "zalo" && item.threadType === 1) return no("tin trong nhóm");
   if (ctx.newerFromSameThread) return no("khách đã nhắn tin mới hơn");
   if (!(ctx.now - Date.parse(item.createdAt || item.at || "") <= MAX_AGE_MS)) return no("tin đã quá 24 giờ");
   const text = words(item.text);
   if (NEEDS_HUMAN.some((phrase) => ` ${text} `.includes(` ${words(phrase)} `))) return no("khiếu nại hoặc mặc cả");
-  if (GREETING.test(text) && text.split(" ").length <= GREETING_MAX_WORDS) return { auto: true, reason: "" };
+  const list = text.split(" ");
+  if (list.some((w) => GREETINGS.has(w)) && list.every((w) => GREETINGS.has(w) || FILLERS.has(w))) return { auto: true, reason: "" };
   if (!item.sources?.length) return no("chưa có trong tài liệu");
   return { auto: true, reason: "" };
 }

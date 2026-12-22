@@ -17,6 +17,7 @@ import { getDb, saveDb, log } from "../../../infrastructure/store.js";
 import { id, nowIso } from "../../../infrastructure/util.js";
 import { hasActiveZaloPersonal } from "../../chat-hub/public-api.mjs";
 import { autoSendVerdict } from "./auto-reply-policy.js";
+import { claimSend } from "./send-lock.js";
 
 export const MODES = ["tay", "duyet", "tu-dong"];
 export const MODE_LABEL: Record<string, string> = { tay: "Người chăm sóc", duyet: "AI soạn, tôi duyệt", "tu-dong": "AI tự chăm sóc" };
@@ -98,7 +99,7 @@ function inboxVerdict(it: Record<string, any>, inbox: Record<string, any>[]) {
   const at = (x: Record<string, any>) => Date.parse(x.createdAt || x.at || "");
   return autoSendVerdict(it, {
     now: Date.now(),
-    newerFromSameThread: inbox.some((x) => x !== it && !x.fromSelf && threadOf(x) === threadOf(it) && at(x) > at(it)),
+    newerFromSameThread: inbox.some((x) => x !== it && !x.fromSelf && threadOf(x) === threadOf(it) && at(x) >= at(it)),
     zaloHandledByChatHub: hasActiveZaloPersonal(),
   });
 }
@@ -135,7 +136,14 @@ function split(key: string) {
 
 type SendDeps = { sendReply: (itemId: string, text: string) => Promise<{ status?: string }> };
 const defaultSend: SendDeps = { sendReply: async (itemId, text) => (await import("./inbox.js")).sendReply(itemId, text) };
-const sending = new Set<string>();   // tin đang gửi dở (mở trình duyệt mất vài giây) — chặn duyệt trùng
+
+/** Trợ lý AI chỉ được tự gửi vào hộp thư khi tin đó cũng đủ điều kiện như nháp tự gửi. */
+export function canAutoSend(tool: string, args: Record<string, any>) {
+  if (tool !== "reply_message") return true;
+  const inbox = db().inbox || [];
+  const it = inbox.find((x: { id: string }) => x.id === args.itemId);
+  return !!it && it.status === "new" && inboxVerdict(it, inbox).auto;
+}
 
 /** Duyệt = làm thật. `text` cho phép sửa nội dung trước khi gửi. */
 export async function approvePending(key: string, { text }: {text?: string} = {}, deps: SendDeps = defaultSend) {
@@ -186,14 +194,14 @@ export async function approvePending(key: string, { text }: {text?: string} = {}
   }
   const it = d.inbox.find((x: { id: string }) => x.id === rid);
   if (!it) throw new Error("không tìm thấy tin");
-  if (it.status !== "new" || sending.has(rid)) throw new Error("tin này đã được trả lời hoặc đang gửi");
-  sending.add(rid);
+  const release = it.status === "new" ? claimSend(`duyet:${rid}`) : null;
+  if (!release) throw new Error("tin này đã được trả lời hoặc đang gửi");
   try {
     // Hạn mức do sendReply trừ, không trừ thêm ở đây.
     const r = await deps.sendReply(rid, text || it.suggestion);
     return { ok: true, status: r.status };
   } finally {
-    sending.delete(rid);
+    release();
   }
 }
 
@@ -234,13 +242,16 @@ export async function autoTick(deps: SendDeps = defaultSend) {
   try {
     const items = listPending().filter((x) => (x.kind === "inbox" && x.auto) || x.kind === "outreach" || (x.kind === "agent" && x.title === TOOL_LABEL.campaign_comment)).slice(0, 3);
     for (const x of items) {
+      // Mỗi lượt gửi mất nhiều giây: xét lại chế độ và tin ngay trước khi gửi.
+      if (getCareMode() !== "tu-dong") break;
+      if (x.kind === "inbox" && !listPending().some((y) => y.id === x.id && y.auto)) continue;
       try {
         await approvePending(x.id, {}, deps);
         done.push({ id: x.id, ok: true });
       } catch (caught) {
         const err = asError(caught);
         done.push({ id: x.id, ok: false, error: err.message });
-        if (/vượt giới hạn|vượt trần|công tắc khẩn/.test(err.message)) break;
+        if ((caught as { limit?: boolean }).limit || /vượt giới hạn|vượt trần|công tắc khẩn/.test(err.message)) break;
         // Không gửi được thì gỡ khỏi vòng tự động để không lặp vô hạn.
         if (x.kind === "inbox") {
           const it = db().inbox.find((y: { id: string }) => `ib:${y.id}` === x.id);

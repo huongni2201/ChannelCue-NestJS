@@ -1,3 +1,4 @@
+import { claimSend } from "./send-lock.js";
 import { getDb, saveDb, log } from "../../../infrastructure/store.js";
 import { nowIso } from "../../../infrastructure/util.js";
 import { checkAccount, recordAction, noteFailure, isBlockError } from "../accounts/guard.js";
@@ -109,7 +110,13 @@ export async function runCommentAction(
       step: "reply",
       checkOpts: { kind: "comment" },
       kind: "comment",
-      run: () => deps.reply(account, commentUrl, payload.reply, opts),
+      // Người có thể vừa duyệt trong lúc bước ẩn đang chạy.
+      run: async () => {
+        const release = item.status === "replied" ? null : claimSend(item.id);
+        if (!release) return { ok: false, error: "tin đã được trả lời hoặc đang gửi" };
+        try { return await deps.reply(account, commentUrl, payload.reply, opts); }
+        finally { release(); }
+      },
     });
   }
   if (String(payload.dm || "").trim()) {

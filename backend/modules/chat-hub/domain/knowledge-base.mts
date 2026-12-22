@@ -11,7 +11,7 @@ const CHUNK_OVERLAP = 120;
 export const MAX_PASSAGES = 3;
 export const MAX_CHARS = 2400;
 
-const STOPWORDS = new Set(("la cua va co cho voi nhung cac mot nay do thi ma de duoc khong "
+const STOPWORDS = new Set(("nhieu khach la cua va co cho voi nhung cac mot nay do thi ma de duoc khong "
   + "toi ban anh chi em minh oi a nhe nha the nao gi sao ko k vay ha shop ad admin").split(" "));
 
 export function tokenize(s: string) {
@@ -93,7 +93,7 @@ export class KnowledgeBase {
       const rowTokens = new Set(tokenize(row.normalized));
       const matches = terms.filter((x) => rowTokens.has(x));
       return matches.length >= Math.min(2, terms.length) || matches.some((x) => x.length >= 5)
-        || phrases.some((p) => foldText(row.content).includes(p));
+        || phrases.some((p) => ` ${foldText(row.content).split(/[^a-z0-9]+/).filter(Boolean).join(" ")} `.includes(` ${p} `));
     }).slice(0, MAX_PASSAGES);
     const results: { source: string; text: string }[] = [];
     let remaining = MAX_CHARS;

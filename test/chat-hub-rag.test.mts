@@ -75,3 +75,8 @@ test('scoreCases đếm đúng, trả rỗng, tìm sai đoạn', withKb(async (k
     { question: 'giao hàng toàn quốc', kind: 'wrong' },
   ] });
 }));
+
+test('câu chỉ trùng từ chung chung không tính là có trong tài liệu', withKb(async (kb) => {
+  await kb.save('khuyen-mai.txt', 'Tặng voucher cho khách hàng mua nhiều vào đầu tháng.');
+  for (const q of ['cái này bao nhiêu', 'mình là khách quen đây', 'shop ở đâu vậy']) assert.deepEqual(await kb.search(q), [], q);
+}));
