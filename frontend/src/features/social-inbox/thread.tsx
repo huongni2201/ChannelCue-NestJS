@@ -89,6 +89,7 @@ export function ThreadView({ thread, accountLabel, onBack, onChange }: Props) {
 /** Reply box for one message: AI draft, two-step send, skip. */
 function Composer({ item, onChange }: { item: InboxItem; onChange: () => void }) {
   const [draft, setDraft] = useState(item.suggestion ?? "");
+  const [sources, setSources] = useState(item.suggestion ? item.sources : undefined); // undefined = chưa có câu AI soạn
   const [armed, setArmed] = useArmed(); // sending needs a second click
   const [busy, setBusy] = useState(false);
   const [asking, setAsking] = useState(false);
@@ -98,7 +99,7 @@ function Composer({ item, onChange }: { item: InboxItem; onChange: () => void })
     try { await fn(); if (reload) onChange(); } catch (e) { toast((e as Error).message); } finally { setBusy(false); }
   };
   // The draft comes from the browser AI (opens a chat window), so it takes a while.
-  const suggest = () => { setAsking(true); void run(async () => { setDraft((await api<InboxItem>("POST", `/api/inbox/${item.id}/suggest`)).suggestion || ""); }, false).finally(() => setAsking(false)); };
+  const suggest = () => { setAsking(true); void run(async () => { const next = await api<InboxItem>("POST", `/api/inbox/${item.id}/suggest`); setDraft(next.suggestion || ""); setSources(next.sources ?? []); }, false).finally(() => setAsking(false)); };
   const send = () => {
     if (!draft.trim()) return toast("Nội dung trả lời đang trống");
     if (!armed) return setArmed(true);
@@ -108,6 +109,7 @@ function Composer({ item, onChange }: { item: InboxItem; onChange: () => void })
 
   return (
     <div className="grid gap-2 border-t bg-card px-4 py-3">
+      {sources && <div className="break-words text-[12px] text-muted-foreground">{sources.length ? `AI soạn theo tài liệu: ${sources.join(", ")}` : "AI soạn: chưa có trong tài liệu, cần bạn xem"}</div>}
       <Textarea rows={2} className="min-h-0" aria-label="Nội dung trả lời" value={draft} onChange={(e) => { setDraft(e.target.value); setArmed(false); }} placeholder="Viết câu trả lời…" />
       <div className="flex flex-wrap gap-1.5">
         <Button size="sm" disabled={busy} onClick={suggest}>{asking ? "Đang hỏi AI trình duyệt…" : "✦ AI gợi ý"}</Button>

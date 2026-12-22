@@ -9,7 +9,7 @@ export const platformOf = (id: string) => PLATFORM[id] ?? { name: id, color: "#8
 export interface InboxAccount { id: string; label: string; platform: string; live?: string; lastPollAt?: string; nextAt?: string; error?: string }
 export interface InboxItem {
   id: string; accountId: string; platform: string; kind: "comment" | "message"; status: string; author?: string; at?: string;
-  text: string; url?: string; suggestion?: string; reply?: { at: string; text: string };
+  text: string; url?: string; suggestion?: string; sources?: string[]; reply?: { at: string; text: string };
 }
 export interface InboxData { items: InboxItem[]; accounts: InboxAccount[] }
 

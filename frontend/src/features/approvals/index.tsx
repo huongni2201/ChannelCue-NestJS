@@ -11,10 +11,10 @@ import type { CareMode } from "@/dashboard/types";
 const HINT: Record<CareMode, string> = {
   tay: "Bạn tự trả lời và đăng. AI không soạn sẵn, không gửi gì.",
   duyet: "AI soạn sẵn câu trả lời, bài, tin chăm khách. Không gì được gửi khi bạn chưa bấm Duyệt.",
-  "tu-dong": "AI tự trả lời và gửi trong giới hạn mỗi ngày ở Trợ lý AI. Bạn vẫn xem lại được ở Nhật ký.",
+  "tu-dong": "AI tự gửi câu trả lời có trong tài liệu, trong giới hạn mỗi ngày. Khiếu nại, mặc cả và câu chưa có tài liệu vẫn chờ bạn.",
 };
 const KIND: Record<string, string> = { agent: "Trợ lý AI", post: "Bài viết", outreach: "Chăm khách", inbox: "Hộp thư" };
-interface Item { id: string; kind: string; title: string; text: string; note?: string; at?: string }
+interface Item { id: string; kind: string; title: string; text: string; note?: string; at?: string; sources?: string[] }
 interface Data { items: Item[]; mode: CareMode; label: string }
 
 /** Everything the AI drafted that waits for the owner's OK before it is sent. */
@@ -74,6 +74,7 @@ function ApprovalCard({ item: it, text, onText, onDecide }: { item: Item; text: 
       <div className="flex flex-wrap items-center gap-2"><Badge variant="info">{KIND[it.kind] || it.kind}</Badge><b>{it.title}</b><span className="text-muted-foreground">{it.at ? new Date(it.at).toLocaleString("vi-VN") : ""}</span></div>
       {it.note && <div className="rounded-lg bg-warning-soft px-3 py-1.5 text-[13px]">{it.note}</div>}
       {isEditable(it) ? <Textarea rows={3} value={text} onChange={(e) => onText(e.target.value)} /> : <div className="whitespace-pre-wrap break-words">{it.text}</div>}
+      {it.kind === "inbox" && <div className="break-words text-[12px] text-muted-foreground">{it.sources?.length ? `Theo tài liệu: ${it.sources.join(", ")}` : "Chưa có trong tài liệu, cần bạn xem"}</div>}
       <div className="flex justify-end gap-1.5"><Button size="sm" variant="ghost" disabled={busy} onClick={() => act("bo")}>Bỏ qua</Button><Button size="sm" variant="default" disabled={busy} onClick={() => act("ok")}>Duyệt & gửi</Button></div>
     </Card>
   );
