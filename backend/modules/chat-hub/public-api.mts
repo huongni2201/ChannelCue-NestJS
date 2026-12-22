@@ -78,3 +78,14 @@ export function bindKnowledge(search: KnowledgeSearch) {
 export async function searchKnowledge(question: string): Promise<KnowledgePassage[] | null> {
   return activeSearch ? activeSearch(question) : null;
 }
+
+export type KnowledgeGap = { id: string; question: string };
+let activeGaps: ((days: number) => Promise<KnowledgeGap[]>) | undefined;
+/** Câu khách hỏi mà bot chưa có đáp án. Trả hàm gỡ. */
+export function bindKnowledgeGaps(list: (days: number) => Promise<KnowledgeGap[]>) {
+  activeGaps = list;
+  return () => { if (activeGaps === list) activeGaps = undefined; };
+}
+export async function listKnowledgeGaps(days: number): Promise<KnowledgeGap[]> {
+  return activeGaps ? activeGaps(days) : [];
+}

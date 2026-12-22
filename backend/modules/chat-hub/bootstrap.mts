@@ -18,7 +18,7 @@ import { OpsAdvisor } from "./domain/ops-advisor.mjs";
 import { schedulePosts } from "./domain/post-scheduler.mjs";
 import { createPostChannels } from "./domain/post-channels.mjs";
 import { createBrowserPool } from "./lib/browser.mjs";
-import { migrateBusinessProfile, bindBusinessProfile, unbindBusinessProfile, bindKnowledge, bindZaloPersonal } from "./public-api.mjs";
+import { migrateBusinessProfile, bindBusinessProfile, unbindBusinessProfile, bindKnowledge, bindZaloPersonal, bindKnowledgeGaps } from "./public-api.mjs";
 import { getDb } from "../../infrastructure/store.js";
 import { ConfigStore } from "./config.mjs";
 import { ChannelRegistry } from "./channels/registry.mjs";
@@ -188,6 +188,7 @@ export async function bootstrap() {
   const stop = async () => {
     unbindBusinessProfile(config);
     unbindKnowledge();
+    unbindGaps();
     unbindZaloPersonal();
     for (const channel of channels.all()) try { channel.stop?.(); } catch { /* kênh đã dừng */ }
     stopQuickTunnel(tunnel);
@@ -204,6 +205,9 @@ export async function bootstrap() {
     const passages = await knowledgeBase.search(question);
     return [...(product ? [{ source: product.source, text: product.text }] : []), ...passages].slice(0, 4);
   });
+  const unbindGaps = bindKnowledgeGaps(async (days) => (await inbox.listLessons("thieu"))
+    .filter((l) => Date.now() - Number(l.created_at) <= days * 86400e3)
+    .map((l) => ({ id: String(l.id), question: String(l.question) })));
   return { stop, APP_DIR, FRONTEND_BUILD, DATA, PORT, config, getConfig, patchConfig, HOST, journal, logEvent, reportError, db, knowledgeBase, inbox, replyEngine, erp, aiStaff, DASHBOARD_ORIGINS, LICENSE_STATE, checkLicense, ZALO_ACCOUNT_IDS, channels, channelDeps, zaloAccounts, zaloPersonal, zaloOA, recentSends, facebookPage, telegram, webChat, browserPool, postChannels, postScheduler, WEB_RATE, staffUrls, listPostChannels, zaloVerifyMeta, zaloVerifyFile, readUiFile, DIST_DIR, CONFIG_FILE, tunnel };
 }
 
