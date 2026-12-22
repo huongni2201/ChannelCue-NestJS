@@ -1,18 +1,23 @@
 import zlib from "node:zlib";
+import readXlsxFile from "read-excel-file/node";
 
 export async function extractPdfText(buffer: Buffer) {
   const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
-  const doc = await pdfjs.getDocument({ data: new Uint8Array(buffer), isEvalSupported: false, useSystemFonts: false }).promise;
-  const pages: string[] = [];
-  for (let i = 1; i <= doc.numPages; i++) {
-    const textContent = await (await doc.getPage(i)).getTextContent();
-    pages.push(textContent.items.map((x) => "str" in x ? x.str + (x.hasEOL ? "\n" : " ") : "").join(""));
+  const task = pdfjs.getDocument({ data: new Uint8Array(buffer), useSystemFonts: false });
+  try {
+    const doc = await task.promise;
+    const pages: string[] = [];
+    for (let i = 1; i <= doc.numPages; i++) {
+      const textContent = await (await doc.getPage(i)).getTextContent();
+      pages.push(textContent.items.map((x) => "str" in x ? x.str + (x.hasEOL ? "\n" : " ") : "").join(""));
+    }
+    return pages.join("\n\n").replace(/[ \t]{3,}/g, "  ");
+  } finally {
+    await task.destroy();
   }
-  await doc.destroy();
-  return pages.join("\n\n").replace(/[ \t]{3,}/g, "  ");
 }
 
-// Word (.docx) và Excel (.xlsx) là tệp zip chứa XML: tự mở zip bằng zlib, không cần thư viện.
+// Word (.docx) là tệp zip chứa XML: tự mở zip bằng zlib, không cần thư viện.
 export function openZip(buffer: Buffer) {
   let end = buffer.length - 22;   // vị trí bản ghi "end of central directory"
   while (end >= 0 && buffer.readUInt32LE(end) !== 0x06054b50) end--;
@@ -39,17 +44,16 @@ export function extractDocxText(buffer: Buffer) {
   return decodeXmlEntities(text(xml.replace(/<w:tbl>[\s\S]*?<\/w:tbl>/g, tableToText))).replace(/\n{3,}/g, "\n\n").trim();
 }
 
-export function extractXlsxText(buffer: Buffer) {
-  const z = openZip(buffer), sharedStrings: string[] = [];
-  const sharedXml = z.get("xl/sharedStrings.xml")?.() || "";
-  for (const si of sharedXml.match(/<si>[\s\S]*?<\/si>/g) || []) sharedStrings.push(decodeXmlEntities((si.match(/<t[^>]*>[\s\S]*?<\/t>/g) || []).map((t: string) => t.replace(/<[^>]+>/g, "")).join("")));
-  const sheetName = [...(z.get("xl/workbook.xml")?.() || "").matchAll(/<sheet [^>]*name="([^"]*)"/g)].map((m) => decodeXmlEntities(m[1]));
-  const sheetFiles = [...z.keys()].filter((k) => /^xl\/worksheets\/sheet\d+\.xml$/.test(k)).sort((a, b) => parseInt(a.match(/\d+/)) - parseInt(b.match(/\d+/)));
-  return sheetFiles.map((k, i) => {
-    const rows = (z.get(k)().match(/<row[\s\S]*?<\/row>/g) || []).map((r: string) => (r.match(/<c [\s\S]*?(?:\/>|<\/c>)/g) || []).map((c: string) => {
-      const v = c.match(/<v>([\s\S]*?)<\/v>/)?.[1] ?? c.match(/<t[^>]*>([\s\S]*?)<\/t>/)?.[1] ?? "";
-      return /t="s"/.test(c) ? sharedStrings[+v] ?? "" : decodeXmlEntities(v);
-    }).join(" | ")).filter((x: string) => x.replace(/[ |]/g, ""));
-    return `# ${sheetName[i] || "Sheet " + (i + 1)}\n` + rows.join("\n");
+// Excel dùng read-excel-file: ô công thức, ngày và ô trống tự đọc bằng regex rất dễ sai.
+export async function extractXlsxText(buffer: Buffer) {
+  const sheets = await readXlsxFile(buffer);
+  const cell = (v: unknown) => {
+    if (!(v instanceof Date)) return String(v ?? "");
+    const time = v.toISOString().slice(11, 16);
+    return v.toLocaleDateString("vi-VN", { timeZone: "UTC" }) + (time === "00:00" ? "" : ` ${time}`);
+  };
+  return sheets.map(({ sheet, data }) => {
+    const rows = data.filter((row) => row.some((v) => v !== null && v !== "")).map((row) => row.map(cell).join(" | "));
+    return `# ${sheet}\n` + rows.join("\n");
   }).join("\n\n");
 }

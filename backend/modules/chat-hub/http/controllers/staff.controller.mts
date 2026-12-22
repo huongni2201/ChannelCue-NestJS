@@ -1,3 +1,4 @@
+import { noFormula } from "../../../../infrastructure/util.js";
 import { All, Inject, Post } from "@nestjs/common";
 import crypto from "node:crypto";
 import { CRM_STAGES, isCrmStage, parseCrmChange } from "../../domain/crm.mjs";
@@ -77,7 +78,7 @@ export class StaffController {
     const counts = Object.fromEntries(CRM_STAGES.map(stage => [stage, customers.filter(customer => customer.stage === stage).length]));
     const selected = requestedStage ? customers.filter(customer => customer.stage === requestedStage) : customers;
     if (url.searchParams.get("csv") !== "1") return ctx.json(200, { total: selected.length, customers: selected.slice(0, 500), counts });
-    const csvCell = (v: Record<string, any>) => { let s = String(v ?? ""); if (/^[=+\-@]/.test(s)) s = "'" + s; return /[",\n\r;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+    const csvCell = (v: Record<string, any>) => { const s = noFormula(String(v ?? "")); return /[",\n\r;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
     const tagName = (id: string) => config.get().tags.find((t: { id: string }) => t.id === id)?.name;
     const MAIN_FIELDS = ["Tên", "SĐT", "Email", "Địa chỉ"];
     const rows = selected.map((k) => [k.name, k.memory["SĐT"], k.memory["Email"], k.memory["Địa chỉ"],

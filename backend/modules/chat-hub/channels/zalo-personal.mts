@@ -1,3 +1,4 @@
+import { readSealedJson, writeSealedJson } from "../../../infrastructure/secret-box.js";
 import { asError } from "../../../infrastructure/errors.js";
 import fs from "node:fs";
 import { imageDataUri, extractImages, downloadImage } from "../lib/web-content.mjs";
@@ -47,7 +48,7 @@ export class ZaloPersonal implements Channel {
     const generation = ++this.generation;
     try {
       const { Zalo } = await this._client();
-      const credentials = JSON.parse(fs.readFileSync(this.sessionFile, "utf8"));
+      const credentials = readSealedJson(this.sessionFile) as import("zca-js").Credentials;
       await this._attachListeners(await new Zalo({ selfListen: true }).login(credentials), generation);
     } catch (e) {
       if (generation !== this.generation) return;
@@ -79,7 +80,7 @@ export class ZaloPersonal implements Channel {
       } else if (ev.type === QrEvent.QRCodeDeclined) {
         this.status = "bị từ chối trên điện thoại"; this.qr = null;
       } else if (ev.type === QrEvent.GotLoginInfo) {
-        fs.writeFileSync(this.sessionFile, JSON.stringify(ev.data), { mode: 0o600 });
+        writeSealedJson(this.sessionFile, ev.data);
       }
     }).then((api) => this._attachListeners(api, generation)).catch((e) => {
       if (generation !== this.generation) return;
@@ -114,7 +115,7 @@ export class ZaloPersonal implements Channel {
     try {
       const ctx = api.getContext?.();
       if (ctx?.cookie && !fs.existsSync(this.sessionFile)) {
-        fs.writeFileSync(this.sessionFile, JSON.stringify({ cookie: ctx.cookie, imei: ctx.imei, userAgent: ctx.userAgent }), { mode: 0o600 });
+        writeSealedJson(this.sessionFile, { cookie: ctx.cookie, imei: ctx.imei, userAgent: ctx.userAgent });
       }
     } catch { /* phiên vẫn chạy, chỉ là không lưu được để mở lại */ }
 

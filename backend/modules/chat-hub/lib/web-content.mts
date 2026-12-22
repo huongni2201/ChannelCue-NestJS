@@ -6,19 +6,15 @@ import { http } from "./http.mjs";
 //   bot nên luôn tải ở đây chứ không đưa link đi.
 // - Ảnh bot gửi: link ảnh (.jpg/.png/.webp) mà AI chép từ tài liệu được tách ra gửi thành ảnh.
 import dns from "node:dns/promises";
-import net from "node:net";
+import { isPrivateIp as isInternalIp } from "../../../infrastructure/net-guard.js";
+
+export { isInternalIp };
 
 const LINK_PATTERN = /https?:\/\/[^\s<>"')\]]+/gi;
 const IMAGE_EXTENSIONS = /\.(?:jpe?g|png|webp|gif)(?:\?[^\s]*)?$/i;
 const MAX_IMAGE_BYTES = 1_500_000;
 
 // Không cho khách dùng bot để gọi vào mạng nội bộ của máy/VPS (127.0.0.1, 192.168.x, 10.x…).
-export function isInternalIp(ip: string) {
-  if (net.isIPv6(ip)) return /^(::1?|fc|fd|fe80|::ffff:(127|10|192\.168|169\.254|172\.(1[6-9]|2\d|3[01]))\.)/i.test(ip);
-  const [a, b] = ip.split(".").map(Number);
-  return a === 127 || a === 10 || a === 0 || (a === 169 && b === 254) || (a === 192 && b === 168) || (a === 172 && b >= 16 && b <= 31) || (a === 100 && b >= 64 && b <= 127);
-}
-
 export async function isSafeUrl(url: string) {
   try {
     const u = new URL(url);

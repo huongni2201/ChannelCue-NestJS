@@ -394,9 +394,9 @@ function renderScanLeads(leads: {phones: string[]; author: string; text: string}
     .slice(0, 25)
     .map(
       (l) => `<div class="lead">
-        <span class="phone">${l.phones.join(", ")}</span>
-        <span class="who"> · ${(l.author || "?").slice(0, 40)}</span>
-        <span class="txt">${(l.text || "").replace(/[<>&]/g, "").slice(0, 130)}…</span>
+        <span class="phone">${escapeHtml(l.phones.join(", "))}</span>
+        <span class="who"> · ${escapeHtml((l.author || "?").slice(0, 40))}</span>
+        <span class="txt">${escapeHtml((l.text || "").slice(0, 130))}…</span>
       </div>`
     )
     .join("");

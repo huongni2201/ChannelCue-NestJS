@@ -15,6 +15,9 @@ const DATA = process.env.REVID_DATA_DIR ? path.resolve(process.env.REVID_DATA_DI
 export const defaultDbFile = () => process.env.CHANNELCUE_DB || path.join(DATA, 'channelcue.db');
 
 let conn: DatabaseSync | undefined;
+let openedFile: string | undefined;
+/** Thư mục của DB đang mở (chưa mở hoặc `:memory:` thì của DB mặc định). */
+export const dbDir = () => path.dirname(openedFile && openedFile !== ':memory:' ? openedFile : defaultDbFile());
 const stmts = new Map<string, StatementSync>();
 const inTx = new AsyncLocalStorage<true>();
 let txActive = false;
@@ -68,6 +71,7 @@ export async function initDb({ file = defaultDbFile() }: { file?: string } = {})
   db.function('now_plus', (ms) => new Date(Date.now() + Number(ms)).toISOString());
   db.function('fold', (s: unknown) => (s == null ? null : String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/gi, 'd').toLowerCase()));
   conn = db;
+  openedFile = file;
   dbLog.debug('Đã mở SQLite', { file });
 }
 

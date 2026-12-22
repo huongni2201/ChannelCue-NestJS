@@ -61,7 +61,7 @@ export function parseAdaptReply<P extends AdaptPlatform = AdaptPlatform>(
 
   const shape: Record<string, z.ZodType<string>> = {};
   for (const p of list) {
-    shape[p] = z.string({ required_error: `thiếu ${p}`, invalid_type_error: `sai định dạng ${p}` })
+    shape[p] = z.string({ error: (issue) => issue.input === undefined ? `thiếu ${p}` : `sai định dạng ${p}` })
       .trim()
       .min(1, `nội dung trống cho ${p}`);
   }

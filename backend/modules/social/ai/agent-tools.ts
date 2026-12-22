@@ -119,6 +119,7 @@ export const TOOLS: Record<string, AgentTool> = {
     args: '{"urls":["https://facebook.com/..."],"accountIds":["acc_.."],"reaction":"like","comments":["..."]}',
     async run(a, run: Record<string, any>) {
       const n = (a.urls || []).length * (a.accountIds || []).length;
+      if (a.comments?.length && agentSettings().requireApproval) return { note: "chưa đăng: đang bật chờ duyệt, người dùng tự đăng bình luận", comments: a.comments, urls: a.urls };
       if (a.comments?.length) guard("comments", n);
       const j = createEngage({ ...a, dryRun: false, confirmLive: true });
       if (a.comments?.length) spend(run, 0, "comments", j.items.length);
@@ -160,6 +161,13 @@ export const TOOLS: Record<string, AgentTool> = {
     async run({ itemId, text }: { itemId?: string; text?: string } = {}) {
       if (!itemId || !text) throw new Error("cần itemId và text");
       if (getDb().inbox.find((x: { id: string }) => x.id === itemId)?.status === "replied") throw new Error("tin này đã được trả lời");
+      if (agentSettings().requireApproval) {
+        const draft = getDb().inbox.find((x: { id: string }) => x.id === itemId);
+        if (!draft) throw new Error("không tìm thấy tin");
+        draft.suggestion = text;
+        saveDb();
+        return { itemId, status: draft.status, note: "đã lưu nháp trong Hộp thư, chờ người dùng gửi" };
+      }
       const it = await inbox.sendReply(itemId, text);   // sendReply tự kiểm và trừ hạn mức
       return { itemId: it.id, status: it.status, platform: it.platform };
     },
@@ -230,6 +238,7 @@ export const TOOLS: Record<string, AgentTool> = {
     args: '{"ids":["dm_.."]}',
     async run({ ids }: { ids?: string[] } = {}, run = {}) {
       if (!Array.isArray(ids) || !ids.length) throw new Error("cần danh sách ids");
+      if (agentSettings().requireApproval) return { note: "chưa gửi: tin đang là nháp, chờ người dùng duyệt", ids };
       outreach.approve(ids);
       const out: {id: string; queued: boolean; taskId?: string | null; status?: string; error?: string}[] = [];
       for (const idm of ids.slice(0, 20)) {

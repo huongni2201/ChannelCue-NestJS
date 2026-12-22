@@ -14,6 +14,7 @@ export class Telegram implements Channel {
   readonly reportError: (channel: string, error: string) => void;
   offset: number;
   running: boolean;
+  private chats = new Map<string, Promise<void>>();
   status: string;
 
   constructor({ replyEngine, inbox, getConfig, reportError }: Pick<Telegram, "replyEngine" | "inbox" | "getConfig" | "reportError">) {
@@ -43,6 +44,43 @@ export class Telegram implements Channel {
     for (const photo of images) await callTelegram("sendPhoto", { photo });
   }
 
+  // Mỗi cuộc một chuỗi riêng: một khách chờ AI không chặn khách khác, tin trong cuộc vẫn đúng thứ tự.
+  private queueByChat(m: Record<string, any>, token: string) {
+    const chat = String(m.chat.id);
+    const next: Promise<void> = (this.chats.get(chat) ?? Promise.resolve())
+      .then(() => this.handleMessage(m, token))
+      .catch((err) => this.reportError("telegram", err.message))
+      .finally(() => { if (this.chats.get(chat) === next) this.chats.delete(chat); });
+    this.chats.set(chat, next);
+  }
+
+  private async handleMessage(m: Record<string, any>, token: string) {
+    // Ảnh: m.photo (nhiều cỡ, lấy cỡ vừa ≤ 1280px) + chú thích ở m.caption.
+    const messageText = m.text || m.caption || "";
+    if (!messageText && !m.photo?.length) return;
+    const isGroup = m.chat.type !== "private";
+    const name = [m.from?.first_name, m.from?.last_name].filter(Boolean).join(" ");
+    const telegramConfig = this.getConfig().telegram || {};
+    const isMentioned = !isGroup || (telegramConfig.replyInGroups && (messageText.includes("@") || (telegramConfig.mentionName && messageText.toLowerCase().includes(telegramConfig.mentionName.toLowerCase()))));
+    if (!isMentioned) {
+      await this.inbox.recordMessage("telegram", m.chat.id, { role: "khach", text: `${name}: ${m.photo ? "[ảnh] " : ""}${messageText}`, name: m.chat.title, kind: "nhom" });
+      return;
+    }
+    const images: string[] = [];
+    if (m.photo?.length) {
+      const photoSize = [...m.photo].reverse().find((p) => Math.max(p.width, p.height) <= 1280) || m.photo[0];
+      const f = await http.get(`https://api.telegram.org/bot${token}/getFile`, { params: { file_id: photoSize.file_id } }).then(jsonBody, () => ({}));
+      // Link tệp Telegram chứa token bot → luôn tải về đây, không bao giờ gửi link đi.
+      const dataUri = f.ok && await imageDataUri(`https://api.telegram.org/file/bot${token}/${f.result.file_path}`);
+      if (dataUri) images.push(dataUri);
+    }
+    const answer = await this.replyEngine.reply("telegram", m.chat.id, messageText, {
+      messageId: `tg:${m.chat.id}:${m.message_id}`, senderName: isGroup ? name : null,
+      conversationName: isGroup ? m.chat.title : name, kind: isGroup ? "nhom" : "rieng", senderId: isGroup ? m.from?.id : null, images });
+    if (answer) await this._sendAll(token, m.chat.id, answer, isGroup ? m.message_id : undefined)
+      .catch((err) => reportSendFailure(this.inbox, this.reportError, "telegram", m.chat.id, err.message));
+  }
+
   async start() {
     if (this.running) return;
     this.running = true;
@@ -56,31 +94,7 @@ export class Telegram implements Channel {
         for (const u of j.result) {
           this.offset = u.update_id + 1;
           const m = u.message;
-          if (!m || m.from?.is_bot) continue;
-          // Ảnh: m.photo (nhiều cỡ, lấy cỡ vừa ≤ 1280px) + chú thích ở m.caption.
-          const messageText = m.text || m.caption || "";
-          if (!messageText && !m.photo?.length) continue;
-          const isGroup = m.chat.type !== "private";
-          const name = [m.from?.first_name, m.from?.last_name].filter(Boolean).join(" ");
-          const telegramConfig = this.getConfig().telegram || {};
-          const isMentioned = !isGroup || (telegramConfig.replyInGroups && (messageText.includes("@") || (telegramConfig.mentionName && messageText.toLowerCase().includes(telegramConfig.mentionName.toLowerCase()))));
-          if (!isMentioned) {
-            await this.inbox.recordMessage("telegram", m.chat.id, { role: "khach", text: `${name}: ${m.photo ? "[ảnh] " : ""}${messageText}`, name: m.chat.title, kind: "nhom" });
-            continue;
-          }
-          const images: string[] = [];
-          if (m.photo?.length) {
-            const photoSize = [...m.photo].reverse().find((p) => Math.max(p.width, p.height) <= 1280) || m.photo[0];
-            const f = await http.get(`https://api.telegram.org/bot${token}/getFile`, { params: { file_id: photoSize.file_id } }).then(jsonBody, () => ({}));
-            // Link tệp Telegram chứa token bot → luôn tải về đây, không bao giờ gửi link đi.
-            const dataUri = f.ok && await imageDataUri(`https://api.telegram.org/file/bot${token}/${f.result.file_path}`);
-            if (dataUri) images.push(dataUri);
-          }
-          const answer = await this.replyEngine.reply("telegram", m.chat.id, messageText, {
-            messageId: `tg:${m.chat.id}:${m.message_id}`, senderName: isGroup ? name : null,
-            conversationName: isGroup ? m.chat.title : name, kind: isGroup ? "nhom" : "rieng", senderId: isGroup ? m.from?.id : null, images });
-          if (answer) await this._sendAll(token, m.chat.id, answer, isGroup ? m.message_id : undefined)
-            .catch((err) => reportSendFailure(this.inbox, this.reportError, "telegram", m.chat.id, err.message));
+          if (m && !m.from?.is_bot) this.queueByChat(m, token);
         }
       } catch {
         this.status = "mất mạng, thử lại";

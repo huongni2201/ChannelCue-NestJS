@@ -73,6 +73,11 @@ import { requestViaProxy } from "./proxy.js";
 const DEFAULT_UA =
   "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
+/** Header đưa vào kết quả chạy (được lưu vào lịch sử): giấu cookie và token. */
+export function redactHeaders(headers: Record<string, unknown>) {
+  return Object.fromEntries(Object.entries(headers).map(([k, v]) => [k, /^(set-)?cookie$|^authorization$/i.test(k) ? "***" : v]));
+}
+
 // Tên miền được nhận cookie của từng nền tảng (khớp chính nó hoặc tên miền con).
 const COOKIE_DOMAINS: Record<string, string[]> = {
   facebook: ["facebook.com", "messenger.com"],
@@ -406,15 +411,13 @@ export async function executeOp({ account, op, params = {}, settings = {} as { z
     status,
     statusText,
     durationMs: Date.now() - started,
-    headers: Object.fromEntries(Object.entries(respHeaders).map(([k, v]) => [k, Array.isArray(v) ? v : String(v)])),
+    headers: redactHeaders(Object.fromEntries(Object.entries(respHeaders).map(([k, v]) => [k, Array.isArray(v) ? v : String(v)]))),
     body: truncate(bodyText),
     nextCookies,
     request: {
       method,
       url,
-      headers: Object.fromEntries(
-        Object.entries(headers).map(([k, v]) => [k, k === "cookie" ? `${String(v).slice(0, 60)}…` : String(v)]),
-      ),
+      headers: redactHeaders(headers),
       bodyPreview: body ? truncate(typeof body === "string" ? body : `[binary ${body.length} bytes]`, 2000) : null,
     },
   };

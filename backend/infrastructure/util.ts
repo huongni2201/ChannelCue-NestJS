@@ -6,6 +6,11 @@ export function id(prefix = "id") {
   return `${prefix}_${crypto.randomBytes(8).toString("hex")}`;
 }
 
+/** Excel/Sheets chạy ô bắt đầu bằng = + - @ như công thức; thêm ' trừ khi là số. */
+export function noFormula(s: string) {
+  return /^[=+\-@\t\r]/.test(s) && !/^-?\d+([.,]\d+)?$/.test(s) ? "'" + s : s;
+}
+
 export function safeJson(text: string, fallback: unknown = null): unknown {
   try {
     return JSON.parse(text);

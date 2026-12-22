@@ -1,6 +1,6 @@
 import { asError } from "../../../infrastructure/errors.js";
 import { getDb, saveDb, log } from "../../../infrastructure/store.js";
-import { id, nowIso } from "../../../infrastructure/util.js";
+import { id, nowIso, noFormula } from "../../../infrastructure/util.js";
 import { readGroupFeed, readPostComments } from "./browser.js";
 import { getAccount } from "../accounts/accounts.js";
 
@@ -270,6 +270,6 @@ export function leadsCsv() {
       l.inComments ? "có" : "", l.status, (l.text || "").replace(/\s+/g, " ").slice(0, 200), l.postUrl,
     ]);
   }
-  const esc = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  const esc = (v: unknown) => `"${noFormula(String(v ?? "")).replace(/"/g, '""')}"`;
   return "\uFEFF" + rows.map((r) => r.map(esc).join(",")).join("\r\n");
 }

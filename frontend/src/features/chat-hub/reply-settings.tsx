@@ -29,7 +29,7 @@ export function ReplySettingsPage() {
         <Checkbox className="mt-3" {...flagField("askOwnerWhenUnsure")}>Câu bot không biết → hỏi chủ qua Zalo/Telegram, chủ trả lời là khách nhận được</Checkbox>
         <p className="mt-2 text-[13px] text-muted-foreground">
           {config.ownerChannel?.channel
-            ? <>Đang báo về: <b>{config.ownerChannel.name || config.ownerChannel.channel}</b> ({config.ownerChannel.channel}). Muốn đổi người nhận: nhắn mã <code>{config.ownerCode}</code> từ tài khoản mới tới bot.</>
+            ? <>Đang báo về: <b>{config.ownerChannel.name || config.ownerChannel.channel}</b> ({config.ownerChannel.channel}). Muốn đổi người nhận: nhắn mã <code>{config.ownerCode}</code> từ tài khoản mới tới bot. Nối nhân viên: bạn nhắn bot <code>#ma mã-nhân-viên</code> rồi gửi câu bot trả về cho người đó.</>
             : <>Chưa nối. Từ Zalo hoặc Telegram cá nhân của bạn, nhắn mã <code>{config.ownerCode}</code> tới bot (Zalo của shop hoặc bot Telegram) — bot báo "Đã nối" là xong. Trả lời khách bằng cách gõ <code>#số nội dung</code>.</>}
         </p>
         <Field label="Câu bot nói với khách trong lúc chờ chủ"><Input placeholder="Dạ câu này em xin phép kiểm tra lại rồi báo anh/chị ngay ạ." {...textField("waitingReply")} /></Field>

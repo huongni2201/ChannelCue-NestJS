@@ -38,7 +38,7 @@ export class DocumentsController {
     let text;
     try {
       const file = await ctx.readBody(60e6);
-      text = excel ? extractXlsxText(file) : extractDocxText(file);
+      text = excel ? await extractXlsxText(file) : extractDocxText(file);
     } catch {
       return ctx.json(400, { loi: "Không đọc được tệp. Chỉ nhận .docx/.xlsx — tệp .doc/.xls đời cũ hãy mở bằng Word/Excel rồi Lưu thành .docx/.xlsx." });
     }

@@ -29,9 +29,9 @@ function db() {
 }
 
 /* ---------------- công cụ máy ---------------- */
-function binOf(pkg: string, name: string) {
+function binOf(find: () => string, name: string) {
   try {
-    const p = (awaitImport(pkg) || "").toString();
+    const p = find();
     if (p && fs.existsSync(p)) return p;
   } catch {}
   for (const d of [path.join(os.homedir(), ".local", "bin"), path.join(os.homedir(), ".revidapi", "bin")]) {
@@ -40,14 +40,19 @@ function binOf(pkg: string, name: string) {
   }
   return name;
 }
-// ffmpeg-static / ffprobe-static (cài qua npm) là đường chuẩn cho máy khách.
+// Đường chuẩn cho máy khách: ffmpeg-static, và ffprobe đi kèm Remotion (gói compositor theo hệ điều hành).
 const req = (await import("node:module")).createRequire(import.meta.url);
 function awaitImport(pkg: string) {
   const m = req(pkg);
   return typeof m === "string" ? m : m.path;
 }
-export const FFMPEG = binOf("ffmpeg-static", "ffmpeg");
-export const FFPROBE = binOf("ffprobe-static", "ffprobe");
+function remotionFfprobe() {
+  const scope = path.dirname(path.dirname(req.resolve("@remotion/cli/package.json")));
+  const dir = fs.readdirSync(scope).find((d) => d.startsWith("compositor-") && fs.existsSync(path.join(scope, d, "ffprobe" + EXE)));
+  return dir ? path.join(scope, dir, "ffprobe" + EXE) : "";
+}
+export const FFMPEG = binOf(() => String(awaitImport("ffmpeg-static") || ""), "ffmpeg");
+export const FFPROBE = binOf(remotionFfprobe, "ffprobe");
 
 function reaBin() {
   const home = path.join(os.homedir(), ".revidapi", "rea-video", ".venv");
@@ -55,15 +60,15 @@ function reaBin() {
   return process.env.REA_VIDEO_BIN || (fs.existsSync(f) ? f : "");
 }
 
-function toolPath() {
+export function toolPath() {
   const dirs = [path.dirname(FFMPEG), path.dirname(FFPROBE)].filter((d) => d !== ".");
-  // rea-video gọi "ffprobe"/"ffmpeg" theo tên → đặt bản sao tên chuẩn vào một thư mục riêng.
+  // rea-video gọi "ffmpeg" theo tên → đặt bản sao tên chuẩn vào một thư mục riêng.
+  // ffprobe cần các DLL nằm cạnh nó nên không sao chép: thư mục của nó đã có trong PATH.
   const shim = path.join(LAB_DIR, "_bin");
   fs.mkdirSync(shim, { recursive: true });
-  for (const [src, name] of [[FFMPEG, "ffmpeg"], [FFPROBE, "ffprobe"]]) {
-    const dst = path.join(shim, name + EXE);
-    if (path.isAbsolute(src) && !fs.existsSync(dst)) { try { fs.copyFileSync(src, dst); fs.chmodSync(dst, 0o755); } catch {} }
-  }
+  fs.rmSync(path.join(shim, "ffprobe" + EXE), { force: true }); // bản sao 4.0 của ffprobe-static từ lần cài cũ
+  const dst = path.join(shim, "ffmpeg" + EXE);
+  if (path.isAbsolute(FFMPEG) && !fs.existsSync(dst)) { try { fs.copyFileSync(FFMPEG, dst); fs.chmodSync(dst, 0o755); } catch {} }
   return [shim, ...dirs, process.env.PATH].join(path.delimiter);
 }
 

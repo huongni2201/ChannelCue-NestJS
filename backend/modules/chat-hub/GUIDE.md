@@ -158,6 +158,6 @@ Chủ (kênh đã nối bằng mã chủ):
 - `#viec Tên việc @tên người 30/10` — tạo việc; người và hạn có thể bỏ. Người nhận đã nối chat sẽ được báo ngay.
 - `#ds` — việc đang mở, kèm mã 4 ký tự. `#xong <mã>` — đánh dấu xong.
 
-Nhân viên: nhắn bot `#toi <mã nhân viên>` (mã trên bảng Nhân sự) một lần. Sau đó `#ds` chỉ thấy việc của mình, `#xong <mã>` thì chủ được báo.
+Nhân viên nối một lần: chủ nhắn bot `#ma <mã nhân viên>` để lấy mã nối, nhân viên nhắn `#toi <mã nhân viên> <mã nối>` (không nối được từ khung chat web). Sau đó `#ds` chỉ thấy việc của mình, `#xong <mã>` thì chủ được báo.
 
 Nhắc hạn: từ 09:00 mỗi ngày, việc hạn ngày mai được nhắc một lần cho chủ và cho người được giao. Đổi giờ bằng `NHAC_HAN=08:00`, tắt bằng `NHAC_HAN=tat`. Báo cáo sáng/tối: `BAO_SANG` (07:30), `BAO_TOI` (21:00).

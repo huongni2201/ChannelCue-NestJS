@@ -1,7 +1,7 @@
 {
   "compilerOptions": {
     "target": "ES2023",
-    "module": "none",
+    "module": "esnext", "moduleDetection": "legacy",
     "lib": ["ES2023", "DOM", "DOM.Iterable"],
     "types": [],
     "strict": true,

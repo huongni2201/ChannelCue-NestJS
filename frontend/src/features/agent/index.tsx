@@ -59,7 +59,7 @@ export function AgentTab() {
       {error && <p role="alert">{error} <Button onClick={() => void Promise.all([loadStatus(), loadRuns(), loadTasks()])}>Thử lại</Button></p>}
       <div className="grid gap-1.5">
         <Checkbox checked={status.enabled} onChange={(e) => { void patch({ enabled: e.target.checked }).then(() => loadRuns()); }}><b>{status.enabled ? "Trợ lý đang bật" : "Trợ lý đang tắt"}</b></Checkbox>
-        <Checkbox checked={status.requireApproval} onChange={(e) => patch({ requireApproval: e.target.checked }, e.target.checked ? "Bài của trợ lý sẽ chờ duyệt trong Lịch" : "Trợ lý tự đăng không cần duyệt")}>Bài do trợ lý soạn phải chờ tôi duyệt</Checkbox>
+        <Checkbox checked={status.requireApproval} onChange={(e) => patch({ requireApproval: e.target.checked }, e.target.checked ? "Trợ lý chỉ soạn nháp, chờ bạn duyệt" : "Trợ lý tự đăng, tự gửi không cần duyệt")}>Bài, tin nhắn và bình luận của trợ lý phải chờ tôi duyệt</Checkbox>
         <div className="text-muted-foreground">AI trình duyệt: <b className="text-foreground">{status.aiReady ? (status.aiProvider || "Đã sẵn sàng") : "Chưa cấu hình"}</b> — đổi ở Cài đặt.</div>
         <UsageLine status={status} />
       </div>

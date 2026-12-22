@@ -1,7 +1,12 @@
 import { extractImages } from "../lib/web-content.mjs";
 import type { Channel } from "./channel.mjs";
 
+// shortcut: trần chung cả khung chat, đếm trong RAM (khởi động lại là tính lại); shop đông hơn thì đưa vào cấu hình.
+const MAX_WEB_MESSAGES_PER_DAY = 500;
+
 export class WebChat implements Channel {
+  private day = "";
+  private usedToday = 0;
   readonly id = "web";
 
   readonly replyEngine: import("../domain/reply-engine.mjs").ReplyEngine;
@@ -18,6 +23,13 @@ export class WebChat implements Channel {
     this.mailboxes = new Map();   // mã khách → [{ id, chu, anh, luc }] (hình dạng widget đọc qua /web/poll)
     this.lastMessageId = Date.now();
     this.status = "sẵn sàng";
+  }
+
+  /** Chặn script đốt tiền AI bằng nhiều IP/mã khách: đếm chung mọi tin trong ngày. */
+  allowToday(now = Date.now()) {
+    const today = new Date(now).toLocaleDateString("sv-SE");
+    if (today !== this.day) { this.day = today; this.usedToday = 0; }
+    return this.usedToday++ < MAX_WEB_MESSAGES_PER_DAY;
   }
 
   async send(contactId: string, fullText: string) {

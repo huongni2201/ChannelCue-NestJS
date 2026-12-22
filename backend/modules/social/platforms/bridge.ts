@@ -74,7 +74,7 @@ export function enqueueBrowserTask({ account, op, params, request, kind = "run" 
     result: null,
   };
   bridge.tasks.push(task);
-  saveDb();
+  saveDb("bridge");
   return task;
 }
 
@@ -121,7 +121,7 @@ export function enqueueDmTask({ platform = "facebook", accountId = null as strin
     result: null,
   };
   bridge.tasks.push(task);
-  saveDb();
+  saveDb("bridge");
   return task;
 }
 
@@ -135,7 +135,7 @@ export function enqueueScanTask({ action, options = {}, accountId = null as stri
     status: "pending", createdAt: nowIso(), dispatchedAt: null, result: null,
   };
   bridge.tasks.push(task);
-  saveDb();
+  saveDb("bridge");
   return task;
 }
 
@@ -160,7 +160,7 @@ export function takeNextTask(platform: string | undefined, kind: string | null =
   if (!task) return null;
   task.status = "dispatched";
   task.dispatchedAt = nowIso();
-  saveDb();
+  saveDb("bridge");
   return task;
 }
 
@@ -171,7 +171,7 @@ export function completeTask(taskId: string, result: Record<string, any>) {
   task.status = "done";
   task.result = result;
   task.finishedAt = nowIso();
-  saveDb();
+  saveDb("bridge");
   log(result?.ok === false ? "warn" : "info", `Browser bridge xong ${task.platform}/${task.opId || task.kind}`, {
     taskId,
     status: result?.status ?? null,
@@ -200,7 +200,7 @@ export async function waitForTask(taskId: string, timeoutMs = 45_000) {
       ok: false,
       error: `Không có phản hồi từ extension sau ${Math.round(timeoutMs / 1000)}s. Mở trình duyệt có đăng nhập ${task.platform} và bật extension.`,
     };
-    saveDb();
+    saveDb("bridge");
   }
   return task;
 }
@@ -233,7 +233,7 @@ export function touch(platform: string | null = null) {
     bridge.seen ??= {};
     bridge.seen[platform] = bridge.lastSeenAt;
   }
-  saveDb();
+  saveDb("bridge");
   return bridge.lastSeenAt;
 }
 

@@ -190,7 +190,7 @@ async function askAiJson(systemPrompt: string, userPrompt: string, imageFiles: s
  * Hỏi AI lấy JSON. Có `schema` thì kiểm tra cấu trúc; sai thì hỏi lại đúng 1 lần kèm lý do để AI tự sửa.
  * (Mỗi lần hỏi lại là thêm một lượt Browser AI, nên chỉ thử lại một lần.)
  */
-async function callAiJson(systemPrompt: string, userPrompt: string, imageFiles: string[] = [], schema?: z.ZodTypeAny): Promise<Record<string, any>> {
+async function callAiJson(systemPrompt: string, userPrompt: string, imageFiles: string[] = [], schema?: z.ZodType<Record<string, any>>): Promise<Record<string, any>> {
   const first = await askAiJson(systemPrompt, userPrompt, imageFiles);
   if (!schema) return first;
   const ok = schema.safeParse(first);

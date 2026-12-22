@@ -1,3 +1,4 @@
+import { noFormula } from "../../../infrastructure/util.js";
 import type { Change, ErpRepository } from "./erp-repository.mjs";
 import { http } from "../lib/http.mjs";
 import fs from "node:fs";
@@ -94,7 +95,7 @@ export class ErpSync {
     const list = await this.records.readAll(db, store);
     if (!list.length) return "";
     const columns = [...new Set(list.flatMap((x) => Object.keys(x)))].filter((k) => k !== "tin");
-    const csvCell = (v: unknown) => { const s = v == null ? "" : typeof v === "object" ? JSON.stringify(v) : String(v); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+    const csvCell = (v: unknown) => { const s = noFormula(v == null ? "" : typeof v === "object" ? JSON.stringify(v) : String(v)); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
     return "\uFEFF" + [columns.join(","), ...list.map((x) => columns.map((k) => csvCell(x[k])).join(","))].join("\n");
   }
 

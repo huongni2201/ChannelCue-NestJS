@@ -37,6 +37,8 @@ type TargetResult = {
   url?: string;
   error?: string;
   shot?: string;
+  /** Bị ngắt giữa lúc đăng, chưa rõ đã lên chưa: chỉ đăng lại khi người dùng bấm. */
+  unsure?: boolean;
 };
 type ScheduledPost = {
   id: string;
@@ -102,16 +104,24 @@ async function publishTarget(post: ScheduledPost, t: PostTarget): Promise<{pendi
   return r;
 }
 
+function markInterrupted(post: ScheduledPost) {
+  for (const [k, r] of Object.entries(post.results ?? {})) {
+    if (r.status !== "running") continue;
+    post.results![k] = { status: "failed", at: nowIso(), unsure: true, error: "App tắt giữa lúc đăng, chưa rõ đã lên chưa. Kiểm tra trên Facebook rồi bấm đăng lại." };
+  }
+}
+
 /** Run one post. `onlyFailed` = retry targets that didn't succeed. */
 export async function publishPost(postId: string, { onlyFailed = false } = {}) {
   const post = findPost(postId);
   if (!post) throw new Error("không tìm thấy bài viết");
+  markInterrupted(post);
   const results = post.results ??= {};
   post.status = "publishing";
   saveDb();
   // post.retryOnly: bài bị ngắt giữa chừng, việc cũ trong hàng đợi vẫn mang onlyFailed=false.
   const skipDone = onlyFailed || post.retryOnly;
-  const todo = post.targets.filter((t) => !skipDone || !["ok", "pending"].includes(results[tKey(t)]?.status));
+  const todo = post.targets.filter((t) => !results[tKey(t)]?.unsure && (!skipDone || !["ok", "pending"].includes(results[tKey(t)]?.status)));
   // Mỗi nhóm một bản viết lại bằng AI, xong hết mới bắt đầu đăng (chạy trong hàng đợi trình duyệt này).
   if (post.aiRewrite && post.kind !== "comment") await rewritePost(post, (post.recycledFrom ? todo : todo.filter((t) => t.type === "group")).map(tKey));
   for (const [i, t] of todo.entries()) {
@@ -227,6 +237,7 @@ function isHeld(post: ScheduledPost) {
 /** "Đăng ngay" do người bấm: bài đang bị giữ thì thành tới hạn, để việc trong hàng đợi không bỏ qua nó. */
 export async function publishNow(postId: string, opts: { onlyFailed?: boolean } = {}) {
   const post = findPost(postId);
+  for (const r of Object.values(post?.results ?? {})) delete r.unsure; // người dùng đã bấm đăng lại
   if (post && isHeld(post)) {
     post.status = "scheduled";
     post.scheduledAt = nowIso();
@@ -298,7 +309,7 @@ export async function tick(posts = getDb().posts || []) {
 
 export function startPublisher() {
   // Anything stuck mid-publish after a restart goes back to the queue as retry.
-  for (const p of getDb().posts || []) if (p.status === "publishing") { p.status = "scheduled"; p.retryOnly = true; }
+  for (const p of getDb().posts || []) if (p.status === "publishing") { p.status = "scheduled"; p.retryOnly = true; markInterrupted(p); }
   saveDb();
   // Nhịp do src/queue/tasks.js giữ (một vòng lặp duy nhất cho cả app).
   tasks.registerTicker("publisher", TICK_MS, tick);

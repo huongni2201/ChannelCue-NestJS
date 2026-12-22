@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import { asError } from "../../../infrastructure/errors.js";
 import { callReplyApi, askReplyModel } from "./reply-model.mjs";
 import { parseTaskCommand } from "./owner-report.mjs";
@@ -265,17 +266,28 @@ export class ReplyEngine {
   // Tin đến từ cuộc chat của chủ (hoặc mã nối chủ). Trả undefined khi KHÔNG phải tin của chủ.
   async handleOwnerMessage(channel: string, contactId: string, text: string, name?: string | null) {
     const config = this.getConfig();
-    if (config.ownerCode && text.trim().toUpperCase() === config.ownerCode && this.patchConfig) {
+    // Khung chat web ai cũng vào được: không cho nối chủ/nhân viên từ đó.
+    if (channel !== "web" && config.ownerCode && text.trim().toUpperCase() === config.ownerCode && this.patchConfig) {
       this.patchConfig({ ownerChannel: { channel, contactId: String(contactId), name: name || "", linkedAt: Date.now() } });
       return "Đã nối. Từ giờ câu khách hỏi mà bot chưa trả lời được sẽ gửi về đây kèm số #. Trả lời khách bằng cách gõ: #số nội dung";
     }
     const ownerChannel = config.ownerChannel, isOwner = ownerChannel && ownerChannel.channel === channel && ownerChannel.contactId === String(contactId);
-    // Nhân viên tự nối: "#toi NV01" (mã nhân viên trên bảng Nhân sự). Sau đó dùng #ds, #xong cho việc của mình.
-    const linkCommand = this.erp && /^#\s?t[oôố]i\s+(\S+)$/i.exec(text.trim());
+    // Chủ cấp mã nối dùng một lần cho nhân viên: "#ma NV01". Nhân viên gửi "#toi NV01 <mã>", sau đó dùng #ds, #xong.
+    const codeRequest = isOwner && this.erp && /^#\s?m[aã]\s+(\S+)$/i.exec(text.trim());
+    if (codeRequest) {
+      const employee = await this.findEmployee(codeRequest[1]);
+      if (!employee) return `Không thấy nhân viên mã ${codeRequest[1]}.`;
+      const code = crypto.randomBytes(4).toString("hex").toUpperCase();
+      this.patchConfig({ staffCodes: { ...(config.staffCodes || {}), [employee.id]: code } });
+      return `Gửi cho ${employee.ten}, dùng một lần: #toi ${employee.ma} ${code}`;
+    }
+    const linkCommand = this.erp && channel !== "web" && /^#\s?t[oôố]i\s+(\S+)(?:\s+(\S+))?$/i.exec(text.trim());
     if (linkCommand && !isOwner) {
-      const employee = (await this.erp.readAll("revidapi-nhansu", "nhanVien")).find((n) => String(n.ma || "").toUpperCase() === linkCommand[1].toUpperCase());
-      if (!employee) return `Không thấy nhân viên mã ${linkCommand[1]}. Hỏi chủ mã của mình trên bảng Nhân sự.`;
-      this.patchConfig({ staffChannels: { ...(config.staffChannels || {}), [employee.id]: { channel, contactId: String(contactId), linkedAt: Date.now() } } });
+      const employee = await this.findEmployee(linkCommand[1]);
+      const code = employee && config.staffCodes?.[employee.id];
+      if (!code || code !== linkCommand[2]?.toUpperCase()) return "Cần mã nối. Nhờ chủ shop nhắn bot: #ma <mã nhân viên>.";
+      const { [employee.id]: _used, ...staffCodes } = config.staffCodes;
+      this.patchConfig({ staffCodes, staffChannels: { ...(config.staffChannels || {}), [employee.id]: { channel, contactId: String(contactId), linkedAt: Date.now() } } });
       return `Chào ${employee.ten}. Từ giờ việc chủ giao và nhắc hạn sẽ gửi về đây. Gõ #ds xem việc của mình, #xong <mã> khi xong.`;
     }
     const staffId = !isOwner && Object.entries<{channel: string; contactId: string}>(config.staffChannels || {}).find(([, k]) => k.channel === channel && k.contactId === String(contactId))?.[0];
@@ -299,6 +311,10 @@ export class ReplyEngine {
       await this.tickets.close(ticketNo);
       return `Đã gửi cho ${ticket.customer_name || "khách"} (#${ticketNo}). Câu này đã vào mục chờ duyệt để bot học.`;
     }).catch((e) => `Chưa gửi được cho khách #${ticketNo}: ${e.message}`);
+  }
+
+  async findEmployee(staffCode: string) {
+    return (await this.erp.readAll("revidapi-nhansu", "nhanVien")).find((n) => String(n.ma || "").toUpperCase() === staffCode.toUpperCase());
   }
 
   // Sau lệnh việc: báo người được giao (chủ giao) hoặc báo chủ (nhân viên đóng việc). Lỗi gửi không chặn câu trả lời.

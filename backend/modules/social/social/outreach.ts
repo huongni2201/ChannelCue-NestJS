@@ -1,6 +1,6 @@
 import { asError } from "../../../infrastructure/errors.js";
 import { saveDb, log } from "../../../infrastructure/store.js";
-import { id, nowIso } from "../../../infrastructure/util.js";
+import { id, nowIso, noFormula } from "../../../infrastructure/util.js";
 import { variantCount } from "../../../infrastructure/spin.js";
 import { checkAccount, quota, recordAction, noteFailure } from "../accounts/guard.js";
 import { authorName, draftFromAi, draftFromTemplate, snippet } from "./outreach-drafting.js";
@@ -382,7 +382,7 @@ export function applyDmResult(ref: string | null, result: {ok?: boolean; sent?: 
 }
 
 export function outreachCsv() {
-  const esc = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  const esc = (v: unknown) => `"${noFormula(String(v ?? "")).replace(/"/g, '""')}"`;
   const head = ["Tên", "SĐT", "Nhóm", "Nội dung tin", "Trạng thái", "Nguồn", "Soạn lúc", "Gửi lúc", "Lỗi"];
   const rows = (db().outreach.items || []).map((x: { author: string; phone: string; groupName: string; text: string; status: string; source: string; draftedAt: string; sentAt: string; error: string }) =>
     [x.author, x.phone, x.groupName, x.text, x.status, x.source, x.draftedAt, x.sentAt, x.error].map(esc).join(","),

@@ -30,7 +30,7 @@ export function withHook(scenes: SpecSceneInput[], hook: HookVariant): SpecScene
   ];
 }
 
-export const hooksSchema: z.ZodType<{ hooks: HookVariant[] }, z.ZodTypeDef, unknown> = z.object({
+export const hooksSchema: z.ZodType<{ hooks: HookVariant[] }, unknown> = z.object({
   hooks: z.array(
     z.object({
       text: z.string().trim().min(1, 'thiếu lời thoại hook'),

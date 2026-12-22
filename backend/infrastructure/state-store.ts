@@ -1,4 +1,5 @@
 import { query, tx } from './db.js';
+import { seal, unseal } from './secret-box.js';
 
 // The existing schedulers mutate a shared in-memory model; initDb's exclusive SQLite lock keeps a second process out.
 type State = Record<string, unknown>;
@@ -19,11 +20,29 @@ interface RunFilters {
 type Rows = Map<string, Map<number, string>>;
 let committed: Rows = new Map();
 
-function sectionRows(value: unknown) {
+// Cookie tài khoản chỉ ở dạng rõ trong bộ nhớ; xuống DB là `sealedCookies`. Làm ở đây nên không nơi gọi nào phải biết.
+type Account = { cookies?: Record<string, string>; sealedCookies?: string; status?: string; statusText?: string };
+
+function sealAccount(account: Account | null) {
+  // Không có cookie rõ: giữ nguyên, kể cả bản mã chưa mở được (đừng ghi đè mất).
+  if (!account?.cookies || !Object.keys(account.cookies).length) return account;
+  const { cookies, sealedCookies: _old, ...rest } = account;
+  return { ...rest, cookies: {}, sealedCookies: seal(JSON.stringify(cookies)) };
+}
+
+function openAccount(account: Account | null) {
+  if (!account?.sealedCookies) return account;
+  const plain = unseal(account.sealedCookies);
+  if (plain === null) return { ...account, cookies: {}, status: 'expired', statusText: 'Cookie được mã hoá trên máy khác. Hãy dán lại cookie.' };
+  const { sealedCookies: _sealed, ...rest } = account;
+  return { ...rest, cookies: JSON.parse(plain) };
+}
+
+function sectionRows(value: unknown, section: string) {
   const rows = new Map<number, string>();
   if (Array.isArray(value)) {
     rows.set(-1, JSON.stringify({ array: true }));
-    value.forEach((entry, index) => rows.set(index, JSON.stringify(entry ?? null)));
+    value.forEach((entry, index) => rows.set(index, JSON.stringify((section === 'accounts' ? sealAccount(entry) : entry) ?? null)));
   } else {
     rows.set(-1, JSON.stringify({ value }));
   }
@@ -33,7 +52,7 @@ function sectionRows(value: unknown) {
 /** Chụp các section trong `scope` (mặc định: tất cả); section vắng mặt trong db thì không có trong kết quả. */
 function snapshot(db: State, scope: Iterable<string> = Object.keys(db)): Rows {
   const rows: Rows = new Map();
-  for (const section of scope) if (db[section] !== undefined) rows.set(section, sectionRows(db[section]));
+  for (const section of scope) if (db[section] !== undefined) rows.set(section, sectionRows(db[section], section));
   return rows;
 }
 
@@ -82,33 +101,56 @@ export async function persist(db: State, sections?: Iterable<string>) {
   }
 }
 
+// Lịch sử chạy bản cũ giữ header chứa cookie/token.
+const SECRET_HEADERS = ['$.request.headers.cookie', '$.request.headers.authorization', '$.response.headers."set-cookie"'];
+
 export async function openStore(initial: State) {
-  return tx(async (c) => {
+  let leftPlaintext = false;
+  const state = await tx(async (c) => {
     await c.query(`
       CREATE TABLE IF NOT EXISTS cc_state(section text NOT NULL, slot integer NOT NULL, payload text NOT NULL, PRIMARY KEY(section,slot));
       CREATE TABLE IF NOT EXISTS cc_runs(seq integer PRIMARY KEY AUTOINCREMENT, payload text NOT NULL);
       CREATE INDEX IF NOT EXISTS cc_runs_account ON cc_runs(json_extract(payload,'$.accountId'), seq DESC)
     `);
+    const found = SECRET_HEADERS.map((p) => `coalesce(json_extract(payload,'${p}'),'***') <> '***'`).join(' OR ');
+    const scrubbed = await c.query(`UPDATE cc_runs SET payload=json_remove(payload,${SECRET_HEADERS.map((p) => `'${p}'`).join(',')}) WHERE ${found}`);
+    leftPlaintext = scrubbed.rowCount > 0;
     const { rows } = await c.query<StateRow>('SELECT section,slot,payload FROM cc_state ORDER BY section,slot');
     let state: State = Object.create(null);
-    if (rows.length) {
-      for (const { section, slot, payload } of rows) {
-        const value = JSON.parse(payload as string);
-        if (slot === -1) {
-          const header = value as { array?: boolean; value?: unknown };
-          state[section] = header.array ? [] : header.value;
-        } else {
-          (state[section] as unknown[])[slot] = value;
-        }
-      }
-    } else {
+    if (!rows.length) {
       state = initial;
-      const rows = snapshot(state);
-      await writeChanges(rows, rows.keys());
+      const fresh = snapshot(state);
+      committed = new Map();
+      await writeChanges(fresh, fresh.keys());
+      committed = fresh;
+      return state;
     }
+    const stored: Rows = new Map();
+    for (const { section, slot, payload } of rows) {
+      if (!stored.has(section)) stored.set(section, new Map());
+      stored.get(section)!.set(slot, payload as string);
+      const value = JSON.parse(payload as string);
+      if (slot === -1) {
+        const header = value as { array?: boolean; value?: unknown };
+        state[section] = header.array ? [] : header.value;
+      } else {
+        if (section === 'accounts' && Object.keys(value?.cookies || {}).length) leftPlaintext = true;
+        (state[section] as unknown[])[slot] = section === 'accounts' ? openAccount(value) : value;
+      }
+    }
+    // So với đúng những gì đang nằm trên đĩa, để cookie còn dạng chữ thường được ghi đè bằng bản mã.
+    committed = stored;
+    const next = snapshot(state, ['accounts']);
+    await writeChanges(next, ['accounts']);
     committed = snapshot(state);
     return state;
   });
+  // Xoá dòng cũ còn nằm trong trang trống và WAL.
+  if (leftPlaintext) {
+    await query('VACUUM');
+    await query('PRAGMA wal_checkpoint(TRUNCATE)');
+  }
+  return state;
 }
 
 /** Kết nối do db.ts giữ; không có gì riêng của store phải đóng. */

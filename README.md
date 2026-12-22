@@ -48,6 +48,8 @@ Bản cài chưa ký số nên Windows SmartScreen sẽ cảnh báo; chưa có t
 
 Phiên bản 1.5.0 bổ sung CRM, trung tâm cảnh báo, hồ sơ doanh nghiệp thống nhất, quản lý mức sử dụng AI và sao lưu/khôi phục. Sao lưu qua menu khay hoặc tắt server rồi chạy `npm run backup -- create <thư-mục-mới>`. Khi khôi phục, ứng dụng giữ dữ liệu trước đó; cần kiểm tra bản sao và cấu hình đường dẫn máy đích.
 
+Cookie tài khoản và phiên Zalo cá nhân được mã hoá trên đĩa; khoá gắn với tài khoản Windows đang dùng và không nằm trong bản sao lưu, nên chuyển sang máy khác phải dán lại cookie. Muốn mang cả cookie đi, đặt `CHANNELCUE_SECRET_KEY` (giữ cùng một giá trị ở hai máy) **trước khi** thêm tài khoản.
+
 ### Bước 3. Cài extension Chrome
 
 Xem mục **Tải extension Chrome** bên dưới. Sau đó mở Facebook, bấm biểu tượng ChannelCue để gửi cookie sang dashboard.

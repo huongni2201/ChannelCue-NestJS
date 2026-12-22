@@ -81,7 +81,14 @@ export class ZaloOA implements WebhookChannel {
     return name;
   }
 
-  async refreshToken() {
+  private refreshing: Promise<void> | null = null;
+
+  // Refresh token dùng một lần: các lượt gọi cùng lúc phải chung một lần làm mới.
+  refreshToken() {
+    return this.refreshing ??= this.doRefresh().finally(() => { this.refreshing = null; });
+  }
+
+  private async doRefresh() {
     const oa = this.getConfig().zaloOA || {};
     if (!oa.appId || !oa.secretKey || !oa.refreshToken) {
       if (oa.refreshToken) this.tokenError = "Thiếu " + (!oa.appId ? "App ID" : "Secret key") + " — điền ở Kết nối kênh → Zalo OA.";

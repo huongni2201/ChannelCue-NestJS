@@ -15,7 +15,7 @@ export const ALL_ANGLES = Object.keys(ANGLES) as Angle[];
 
 const angleKeySchema = z.enum(['review', 'compare', 'pain', 'deal']);
 
-export const anglesSchema: z.ZodType<{ scripts: { angle: Angle; hook: string; body: string; cta: string }[] }, z.ZodTypeDef, unknown> = z.object({
+export const anglesSchema: z.ZodType<{ scripts: { angle: Angle; hook: string; body: string; cta: string }[] }, unknown> = z.object({
   scripts: z.array(z.object({ angle: angleKeySchema }).and(scriptSchema)).min(1, 'scripts cần ít nhất 1 kịch bản'),
 });
 
