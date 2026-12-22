@@ -15,6 +15,8 @@ import { asError } from "../../../infrastructure/errors.js";
  */
 import { getDb, saveDb, log } from "../../../infrastructure/store.js";
 import { id, nowIso } from "../../../infrastructure/util.js";
+import { hasActiveZaloPersonal } from "../../chat-hub/public-api.mjs";
+import { autoSendVerdict } from "./auto-reply-policy.js";
 
 export const MODES = ["tay", "duyet", "tu-dong"];
 export const MODE_LABEL: Record<string, string> = { tay: "Người chăm sóc", duyet: "AI soạn, tôi duyệt", "tu-dong": "AI tự chăm sóc" };
@@ -89,6 +91,18 @@ export function enqueueAgentAction(tool: string, args = {}, run: {id?: string; g
   return { queued: true, approvalId: item.id, note: `chế độ "${MODE_LABEL[getCareMode()]}": đã đưa vào hàng chờ duyệt, chưa gửi gì` };
 }
 
+// Cùng cuộc: tin nhắn theo thread; bình luận theo người bình luận trên cùng bài.
+const threadOf = (it: Record<string, any>) => `${it.accountId}|${it.threadId || `${it.author}|${it.postUrl || it.url}`}`;
+
+function inboxVerdict(it: Record<string, any>, inbox: Record<string, any>[]) {
+  const at = (x: Record<string, any>) => Date.parse(x.createdAt || x.at || "");
+  return autoSendVerdict(it, {
+    now: Date.now(),
+    newerFromSameThread: inbox.some((x) => x !== it && !x.fromSelf && threadOf(x) === threadOf(it) && at(x) > at(it)),
+    zaloHandledByChatHub: hasActiveZaloPersonal(),
+  });
+}
+
 /** Gom mọi thứ đang chờ người duyệt, mới nhất trước. */
 export function listPending() {
   const d = db();
@@ -107,7 +121,8 @@ export function listPending() {
   }
   for (const it of d.inbox || []) {
     if (it.status !== "new" || !it.suggestion) continue;
-    out.push({ id: `ib:${it.id}`, kind: "inbox", title: `${it.kind === "comment" ? "Trả lời bình luận" : "Trả lời tin nhắn"} · ${it.author || "khách"}`, text: it.suggestion, note: `Khách: ${String(it.text || "").slice(0, 120)}`, at: it.createdAt });
+    const verdict = inboxVerdict(it, d.inbox);
+    out.push({ id: `ib:${it.id}`, kind: "inbox", title: `${it.kind === "comment" ? "Trả lời bình luận" : "Trả lời tin nhắn"} · ${it.author || "khách"}`, text: it.suggestion, note: `Khách: ${String(it.text || "").slice(0, 120)}${verdict.auto ? "" : ` · Cần bạn duyệt: ${verdict.reason}`}`, auto: verdict.auto, sources: it.sources || [], at: it.createdAt });
   }
   return out.sort((x, y) => String(y.at || "").localeCompare(String(x.at || "")));
 }
@@ -118,8 +133,12 @@ function split(key: string) {
   return [m[1], m[2]];
 }
 
+type SendDeps = { sendReply: (itemId: string, text: string) => Promise<{ status?: string }> };
+const defaultSend: SendDeps = { sendReply: async (itemId, text) => (await import("./inbox.js")).sendReply(itemId, text) };
+const sending = new Set<string>();   // tin đang gửi dở (mở trình duyệt mất vài giây) — chặn duyệt trùng
+
 /** Duyệt = làm thật. `text` cho phép sửa nội dung trước khi gửi. */
-export async function approvePending(key: string, { text }: {text?: string} = {}) {
+export async function approvePending(key: string, { text }: {text?: string} = {}, deps: SendDeps = defaultSend) {
   const [k, rid] = split(key);
   const d = db();
   if (k === "ag") {
@@ -165,14 +184,17 @@ export async function approvePending(key: string, { text }: {text?: string} = {}
     const r = await outreach.queueSend(rid, {});
     return { ok: true, status: r.item?.status || "approved" };
   }
-  const inbox = await import("./inbox.js");
   const it = d.inbox.find((x: { id: string }) => x.id === rid);
   if (!it) throw new Error("không tìm thấy tin");
-  const { checkQuota, useQuota } = await import("../ai/agent.js");
-  checkQuota("comments", 1);
-  const r = await inbox.sendReply(rid, text || it.suggestion);
-  useQuota("comments", 1);
-  return { ok: true, status: r.status };
+  if (it.status !== "new" || sending.has(rid)) throw new Error("tin này đã được trả lời hoặc đang gửi");
+  sending.add(rid);
+  try {
+    // Hạn mức do sendReply trừ, không trừ thêm ở đây.
+    const r = await deps.sendReply(rid, text || it.suggestion);
+    return { ok: true, status: r.status };
+  } finally {
+    sending.delete(rid);
+  }
 }
 
 export async function rejectPending(key: string) {
@@ -205,15 +227,15 @@ let busy = false;
  * khách nháp. Mỗi vòng tối đa 3 việc, mọi lượt đi qua guard theo ngày của
  * trợ lý — hết hạn mức thì dừng, không cố.
  */
-export async function autoTick() {
+export async function autoTick(deps: SendDeps = defaultSend) {
   if (busy || getCareMode() !== "tu-dong") return { skipped: true };
   busy = true;
   const done: {id: string; ok: boolean; error?: string}[] = [];
   try {
-    const items = listPending().filter((x) => x.kind === "inbox" || x.kind === "outreach" || (x.kind === "agent" && x.title === TOOL_LABEL.campaign_comment)).slice(0, 3);
+    const items = listPending().filter((x) => (x.kind === "inbox" && x.auto) || x.kind === "outreach" || (x.kind === "agent" && x.title === TOOL_LABEL.campaign_comment)).slice(0, 3);
     for (const x of items) {
       try {
-        await approvePending(x.id);
+        await approvePending(x.id, {}, deps);
         done.push({ id: x.id, ok: true });
       } catch (caught) {
         const err = asError(caught);

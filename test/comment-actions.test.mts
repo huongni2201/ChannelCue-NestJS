@@ -258,3 +258,31 @@ test('watchedPostUrls gộp bài app đăng và bài trong luật, không trùng
     await store.flushDb();
   }
 }));
+
+test('luật đã trả lời thật → tin thành "replied", không gửi lần hai', withTestDb(async () => {
+  await store.initializeStore();
+  try {
+    seedAccount('a1');
+    const it: any = seedInboxItem('once', { status: 'new' });
+    await runCommentAction({ ...basePayload, itemId: 'once', dm: '', dryRun: false }, okDeps as any);
+    assert.equal(it.status, 'replied');
+    let replies = 0;
+    await runCommentAction({ ...basePayload, itemId: 'once', dm: '', dryRun: false }, { ...okDeps, reply: async () => { replies++; return { ok: true }; } } as any);
+    assert.equal(replies, 0);
+  } finally {
+    await store.flushDb();
+  }
+}));
+
+test('planCommentAction đánh dấu tin đã có luật xử lý', withTestDb(async () => {
+  await store.initializeStore();
+  try {
+    seedAccount('a1');
+    saveRule({ accountId: 'a1', actAs: '', keywords: ['link'], replies: ['ok'], dm: '', hidePhone: false, postUrls: [], mode: 'dry', active: true });
+    const it: any = seedInboxItem('mark', { status: 'new' });
+    assert.ok(await planCommentAction(it));
+    assert.ok(Date.parse(it.autoTaskAt));
+  } finally {
+    await store.flushDb();
+  }
+}));

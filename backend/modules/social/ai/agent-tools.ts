@@ -157,12 +157,9 @@ export const TOOLS: Record<string, AgentTool> = {
   reply_message: {
     desc: "Gửi câu trả lời vào một tin trong hộp thư (Facebook bình luận hoặc Zalo). Đây là hành động thật, gửi cho khách.",
     args: '{"itemId":"ib_..","text":"nội dung"}',
-    async run({ itemId, text }: { itemId?: string; text?: string } = {}, run = {}) {
+    async run({ itemId, text }: { itemId?: string; text?: string } = {}) {
       if (!itemId || !text) throw new Error("cần itemId và text");
-      const acc = getDb().accounts.find((a) => a.id === (getDb().inbox.find((x: { id: string }) => x.id === itemId) || {}).accountId);
-      if (acc) guard("comments", 1);
-      const it = await inbox.sendReply(itemId, text);
-      if (acc) spend(run, 0, "comments", 1);
+      const it = await inbox.sendReply(itemId, text);   // sendReply tự kiểm và trừ hạn mức
       return { itemId: it.id, status: it.status, platform: it.platform };
     },
   },

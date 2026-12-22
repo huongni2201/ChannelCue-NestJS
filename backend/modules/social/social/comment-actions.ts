@@ -51,7 +51,7 @@ export async function planCommentAction(item: CommentItem): Promise<Task | null>
     item.key;
   const notBefore = new Date(Date.now() + DELAY_MIN_MS + Math.random() * DELAY_SPAN_MS).toISOString();
 
-  return enqueue({
+  const task = await enqueue({
     kind: "comment.auto",
     what: `Tự xử lý bình luận của ${item.author || "khách"}`,
     createdBy: "schedule",
@@ -67,6 +67,9 @@ export async function planCommentAction(item: CommentItem): Promise<Task | null>
     notBefore,
     maxAttempts: 1,
   });
+  const entry = (d.inbox || []).find((x: { id?: string; key?: string }) => x.id === itemId || x.key === item.key);
+  if (entry) { entry.autoTaskAt = nowIso(); saveDb(); }
+  return task;
 }
 
 /** Chạy lần lượt các bước hide → reply → dm theo hạn mức an toàn và lưu kết quả lên mục hộp thư. */
@@ -101,7 +104,7 @@ export async function runCommentAction(
       run: () => deps.hide(account, commentUrl, opts),
     });
   }
-  if (String(payload.reply || "").trim()) {
+  if (String(payload.reply || "").trim() && item.status !== "replied") {
     plan.push({
       step: "reply",
       checkOpts: { kind: "comment" },
@@ -151,6 +154,7 @@ export async function runCommentAction(
 
   const at = nowIso();
   item.auto = { ruleId: payload.ruleId, steps, at };
+  if (steps.some((s) => s.step === "reply" && s.status === "ok")) item.status = "replied";
   d.commentAutoLog ||= [];
   const cutoff = Date.now() - LOG_KEEP_MS;
   // Chạy thử không ghi nhật ký chống trùng, để khi bật chạy thật vẫn xử lý các bình luận đó.

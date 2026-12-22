@@ -56,6 +56,14 @@ export function updateBusinessBrand(input: unknown) {
   return profile;
 }
 
+let zaloStatus: (() => boolean) | undefined;
+export function bindZaloPersonal(connected: () => boolean) {
+  zaloStatus = connected;
+  return () => { if (zaloStatus === connected) zaloStatus = undefined; };
+}
+/** Kênh Chat đang giữ phiên Zalo cá nhân → module khác không tự trả lời Zalo, tránh hai bot cùng nhắn. */
+export const hasActiveZaloPersonal = () => zaloStatus?.() ?? false;
+
 export type KnowledgePassage = { source: string; text: string };
 type KnowledgeSearch = (question: string) => Promise<KnowledgePassage[]>;
 

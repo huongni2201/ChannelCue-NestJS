@@ -18,7 +18,7 @@ import { OpsAdvisor } from "./domain/ops-advisor.mjs";
 import { schedulePosts } from "./domain/post-scheduler.mjs";
 import { createPostChannels } from "./domain/post-channels.mjs";
 import { createBrowserPool } from "./lib/browser.mjs";
-import { migrateBusinessProfile, bindBusinessProfile, unbindBusinessProfile, bindKnowledge } from "./public-api.mjs";
+import { migrateBusinessProfile, bindBusinessProfile, unbindBusinessProfile, bindKnowledge, bindZaloPersonal } from "./public-api.mjs";
 import { getDb } from "../../infrastructure/store.js";
 import { ConfigStore } from "./config.mjs";
 import { ChannelRegistry } from "./channels/registry.mjs";
@@ -188,6 +188,7 @@ export async function bootstrap() {
   const stop = async () => {
     unbindBusinessProfile(config);
     unbindKnowledge();
+    unbindZaloPersonal();
     for (const channel of channels.all()) try { channel.stop?.(); } catch { /* kênh đã dừng */ }
     stopQuickTunnel(tunnel);
     postScheduler.stop();
@@ -195,6 +196,8 @@ export async function bootstrap() {
   };
 
   bindBusinessProfile(config);
+  // shortcut: coi mọi Zalo của Kênh Chat là trùng với Zalo bên Social; so theo uid nếu cần chạy hai tài khoản khác nhau.
+  const unbindZaloPersonal = bindZaloPersonal(() => Object.values(zaloAccounts).some((z) => !!z.api));
   // Hộp thư Social đọc chung kho với bot: giá/tồn từ bảng Kho đứng đầu, rồi đến tài liệu.
   const unbindKnowledge = bindKnowledge(async (question) => {
     const product = await erp.findProducts(question);
