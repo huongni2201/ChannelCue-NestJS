@@ -184,6 +184,7 @@ export async function approvePending(key: string, { text }: {text?: string} = {}
     const late = !post.scheduledAt || Date.parse(post.scheduledAt) < Date.now();
     const patch: {status: string; scheduledAt: string; content?: string} = { status: "scheduled", scheduledAt: late ? new Date(Date.now() + 60_000).toISOString() : post.scheduledAt };
     if (text) patch.content = String(text);
+    if (late && post.source === "idea") patch.scheduledAt = await (await import("./page-plan.js")).nextFreeSlot(post);
     return { ok: true, post: updatePost(rid, patch) };
   }
   if (k === "ck") {
