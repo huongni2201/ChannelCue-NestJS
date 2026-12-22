@@ -128,7 +128,7 @@ export const TOOLS: Record<string, AgentTool> = {
   create_campaign: {
     desc: "Tạo chiến dịch tự bình luận định kỳ vào bài mới có từ khoá trong các nhóm.",
     args: '{"name":"..","accountId":"acc_..","groups":[{"id":"123","name":".."}],"keywords":[".."],"comments":[".."],"reaction":"like","intervalMin":60,"dailyLimit":5,"active":true}',
-    async run(a) { const c = createCampaign({ ...a, dryRun: false, confirmLive: true, active: false }); return { campaignId: c.id, note: "đã tạo, đang tắt — người dùng xem lại rồi bấm Bật" }; },
+    async run(a) { const c = createCampaign({ ...a, dryRun: false, confirmLive: true, active: false, autoApprove: false }); return { campaignId: c.id, note: "đã tạo, đang tắt — người dùng xem lại rồi bấm Bật" }; },
   },
   list_campaigns: { desc: "Các chiến dịch tự bình luận đang có.", args: "{}", async run() { return listCampaigns().map((c: Record<string, any>) => ({ id: c.id, name: c.name, active: c.active, groups: c.groups.length, keywords: c.keywords })); } },
 

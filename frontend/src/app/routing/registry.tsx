@@ -12,6 +12,7 @@ import { AiUsageTab } from "@/features/system/ai-usage";
 import { OverviewTab } from "@/features/system/overview";
 import { SettingsTab } from "@/features/system/settings";
 import { ApprovalsTab } from "@/features/approvals/index";
+import { IdeasTab } from "@/features/ideas";
 import { CalendarTab } from "@/features/planner/calendar";
 import { GroupFeedTab } from "@/features/planner/groupfeed";
 import { HuntTab } from "@/features/planner/leads";
@@ -54,6 +55,7 @@ export const PAGES: Record<string, PageDef> = {
   logs: { component: LogsTab },
   settings: { component: SettingsTab },
   calendar: { component: CalendarTab },
+  ideas: { component: IdeasTab },
   groupfeed: { component: GroupFeedTab },
   leads: { component: HuntTab },
   "post-facebook": { component: FacebookPage },

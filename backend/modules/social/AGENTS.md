@@ -28,3 +28,9 @@ Dùng [hướng dẫn test](../../../test/AGENTS.md) với `task-queue.test.mts`
 - Marketing dùng một bộ trạng thái và hàng đợi trong `marketing-shared.ts`. Vòng quay, radar, leads, bump và nhóm ở các file cùng tên. Entry point `marketing.ts` đăng ký scheduler.
 - Outreach tách cấu hình, mẫu tin và soạn nháp khỏi hàng đợi gửi. Quản lý quyền gửi và kết quả trong `outreach.ts`.
 - Agent giữ hạn mức và cờ dừng ở `agent-state.ts`; tool ở `agent-tools.ts`; lịch và lượt chạy ở `agent.ts`.
+
+## Ý tưởng và lịch Page
+
+- `social/ideas.ts` giữ kho ý tưởng (`getDb().ideas`); `idea-generator.ts` thu tín hiệu và gọi AI mỗi tuần; `idea-learning.ts` tổng kết theo loại; `page-plan.ts` soạn bài 7 ngày.
+- Bài `source: "idea"` luôn vào `review`. Duyệt muộn thì dời sang khung giờ trống. Hai ticker mặc định tắt.
+- Che SĐT và bỏ tên khách trước khi gửi AI. Bình luận chiến dịch chỉ tự đăng khi chế độ `tu-dong` và chiến dịch bật `autoApprove`.

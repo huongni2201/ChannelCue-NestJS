@@ -157,3 +157,9 @@ Sau khi build giao diện, chạy `node test/dashboard-smoke.mts` bằng Chrome 
 - Dashboard polling gọi `/api/state?compact=1` bỏ payload đính kèm. Khi mở bài cần sửa, frontend lấy đầy đủ qua `GET /api/posts/:id`. API state cũ vẫn trả nguyên dữ liệu.
 - `desktop/stage.mjs` chọn đầu ra biên dịch khớp nguồn và tài nguyên runtime cần thiết, thay cho chép toàn bộ dist hoặc backend. Chỉ dùng Node 26. Bộ cài không đưa dữ liệu runtime, log và ảnh kiểm thử vào gói.
 - E2E chạy với `npm run test:e2e` sau build, gồm Chrome với fixture và một server thật dùng DB tạm. Extension kiểm tra service worker, popup, options và mất/kết nối lại server bằng `npm run test:extension:e2e` với `CHANNELCUE_CHROMIUM` trỏ Chromium hỗ trợ load extension. Bộ desktop đã đóng gói kiểm qua `npm run test:desktop:e2e`.
+
+## Ý tưởng nội dung
+
+Tín hiệu (bài đối thủ, câu khách hỏi) → kho ý tưởng → người chọn → `page-plan.ts` soạn bài chờ duyệt → `publisher.ts` đăng → kết quả quay lại prompt sinh ý. Kênh Chat cấp câu chưa có đáp án qua `listKnowledgeGaps` trong `public-api.mts`.
+
+Thay đổi hành vi: ở chế độ "AI tự chăm sóc", chiến dịch bình luận cũ chuyển sang chờ duyệt cho tới khi bật "Đăng không cần duyệt".

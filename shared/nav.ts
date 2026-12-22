@@ -9,7 +9,7 @@ const t = (key: string, label: string, slug: string, views?: NavTab["views"]): N
 
 export const HUBS: Hub[] = [
   { id: "today", icon: "◈", name: "Hôm nay", tabs: [t("duyet", "Chờ duyệt", "approvals"), t("overview", "Tổng quan", "overview"), t("alerts", "Cảnh báo", "alerts"), t("orchestrator", "Đang chạy", "running"), t("jobs", "Hàng đợi", "queue"), t("logs", "Nhật ký", "logs")] },
-  { id: "post", icon: "✍", name: "Đăng bài", tabs: [t("calendar", "Lịch đăng", "calendar"), t("post-facebook", "Facebook", "facebook"), t("post-instagram", "Instagram", "instagram"), t("post-tiktok", "TikTok", "tiktok"), t("post-youtube", "YouTube", "youtube"), t("jv-write", "Viết bài bằng AI", "write"), t("lab-research", "Nghiên cứu trước khi đăng", "research"), t("jv-skills", "Mẫu bài viết", "templates")] },
+  { id: "post", icon: "✍", name: "Đăng bài", tabs: [t("ideas", "Ý tưởng", "ideas"), t("calendar", "Lịch đăng", "calendar"), t("post-facebook", "Facebook", "facebook"), t("post-instagram", "Instagram", "instagram"), t("post-tiktok", "TikTok", "tiktok"), t("post-youtube", "YouTube", "youtube"), t("jv-write", "Viết bài bằng AI", "write"), t("lab-research", "Nghiên cứu trước khi đăng", "research"), t("jv-skills", "Mẫu bài viết", "templates")] },
   { id: "video-studio", icon: "🎬", name: "Video Studio", tabs: [t("video-studio", "Dựng video", "studio")] },
   { id: "try-on", icon: "👗", name: "Thay trang phục", tabs: [t("jv-tryon", "Thay đổi trang phục", "try-on")] },
   { id: "find", icon: "⌖", name: "Tìm khách", tabs: [
@@ -55,6 +55,7 @@ export const TITLES: Record<string, string> = {
   logs: "Nhật ký",
   settings: "Cài đặt",
   calendar: "Lịch đăng",
+  ideas: "Ý tưởng nội dung",
   groupfeed: "Bài trong group",
   "customer-care": "Chăm khách — nhắn tin riêng cho từng lead",
   "jv-brain": "Bộ não", "jv-chatbot": "Chatbot", "jv-write": "Trợ lý AI đăng bài — viết bài, tạo ảnh/video", "jv-tryon": "Thay đổi trang phục — ghép trang phục lên người mẫu bằng AI web", "jv-skills": "Kỹ năng",

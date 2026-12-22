@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { withTestDb } from "./helpers/db.mts";
 import { initializeStore, getDb, flushDb } from "../dist/backend/infrastructure/store.js";
 import { addIdeas, updateIdea, listIdeas } from "../dist/backend/modules/social/social/ideas.js";
-import { fillCalendar, pickNextIdea, savePagePlan, pagePlan } from "../dist/backend/modules/social/social/page-plan.js";
+import { fillCalendar, pickNextIdea, savePagePlan, pagePlan, coveredUntil } from "../dist/backend/modules/social/social/page-plan.js";
 import { approvePending } from "../dist/backend/modules/social/social/customer-care.js";
 
 const now = new Date("2026-12-01T08:00:00");
@@ -29,6 +29,7 @@ test("tạo đủ bài review cho 7 ngày, mỗi ngày một bài, chạy lại 
   assert.equal(new Set(posts.map((p: any) => new Date(p.scheduledAt).getDate())).size, 7);
   assert.ok(posts.every((p: any) => p.status === "review" && p.source === "idea" && p.ideaId));
   assert.equal(listIdeas("used").length, 7);
+  assert.equal(new Date(coveredUntil(now)!).getDate(), 8);
   assert.equal((await fillCalendar(now, { ask })).created, 0);
   await flushDb();
 }));

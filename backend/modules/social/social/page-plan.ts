@@ -80,6 +80,20 @@ function emptyDays(t: PlanTarget, now: Date): Date[] {
     .filter((day) => !taken.has(day.toDateString()));
 }
 
+/** Ngày cuối cùng còn liền mạch có bài, tính từ mai; null = mai chưa có. */
+export function coveredUntil(now = new Date()): string | null {
+  const t = pagePlan().target;
+  if (!t) return null;
+  const empty = new Set(emptyDays(t, now).map((d) => d.toDateString()));
+  let last: Date | null = null;
+  for (let i = 1; i <= DAYS; i++) {
+    const day = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i);
+    if (empty.has(day.toDateString())) break;
+    last = day;
+  }
+  return last?.toISOString() ?? null;
+}
+
 export async function fillCalendar(now = new Date(), deps: { ask: typeof askWebChat } = { ask: askWebChat }): Promise<{ created: number; missingIdeas: number }> {
   const plan = pagePlan();
   const t = plan.target;
