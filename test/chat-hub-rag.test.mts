@@ -4,6 +4,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { withTestDb, voiSchema } from './helpers/db.mts';
 
+const { scoreCases } = await import('../dist/backend/modules/chat-hub/score-search.mjs');
 const { openDatabase } = await import('../dist/backend/modules/chat-hub/database.mjs');
 const { KnowledgeBase } = await import('../dist/backend/modules/chat-hub/domain/knowledge-base.mjs');
 const { expandSynonyms } = await import('../dist/backend/modules/chat-hub/domain/synonyms.mjs');
@@ -58,4 +59,19 @@ test('reindex tài liệu cũ: tìm được theo tên, chạy lại cho cùng k
     assert.equal((await db.get('SELECT saved_at FROM documents')).saved_at, 5);
     await db.close();
   });
+}));
+
+test('scoreCases đếm đúng, trả rỗng, tìm sai đoạn', withKb(async (kb) => {
+  await kb.save('ship.txt', 'Giao hàng toàn quốc 2-3 ngày.');
+  const result = await scoreCases((q) => kb.search(q), [
+    '# chú thích',
+    'giao hàng mấy ngày | 2-3 ngày',
+    'lãi suất trả góp | 0%',
+    'giao hàng toàn quốc | miễn phí',
+    '',
+  ]);
+  assert.deepEqual(result, { passed: 1, total: 3, misses: [
+    { question: 'lãi suất trả góp', kind: 'empty' },
+    { question: 'giao hàng toàn quốc', kind: 'wrong' },
+  ] });
 }));
