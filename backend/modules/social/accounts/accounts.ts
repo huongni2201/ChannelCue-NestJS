@@ -6,7 +6,7 @@ import { getPacks, getOp } from "../platforms/ops.js";
 import { executeOp, maskAccount, prepareRequest } from "../platforms/executor.js";
 import { requestViaProxy } from "../platforms/proxy.js";
 import { checkFacebookSession, openAiSession, scrollJoinedGroups } from "../social/browser.js";
-import { PROVIDERS, readAiSettings } from "../ai/webchat/settings.js";
+import { WEB_PROVIDERS, readAiSettings } from "../ai/webchat/settings.js";
 import { driverFor } from "../ai/webchat/index.js";
 import { RateLimitError } from "../ai/webchat/types.js";
 
@@ -140,7 +140,7 @@ export async function checkAccount(accountId: string) {
     }
   }
   // ChatGPT/Gemini/Muse không có API: mở trang chat bằng trình duyệt, vào được ô nhập là còn phiên.
-  if (PROVIDERS.includes(account.platform)) {
+  if (WEB_PROVIDERS.includes(account.platform)) {
     let verdict = "ok", error = "";
     try {
       const s = await openAiSession(account, { headless: readAiSettings(getDb().settings).headless });

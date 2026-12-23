@@ -1,7 +1,7 @@
 import { asError } from "../../../infrastructure/errors.js";
 import { getDb, saveDb, log } from "../../../infrastructure/store.js";
 import { id, nowIso, splitLines as list, fieldPicker } from "../../../infrastructure/util.js";
-import { readAiSettings } from "../ai/webchat/settings.js";
+import { isWebProvider, readAiSettings } from "../ai/webchat/settings.js";
 import { driverFor } from "../ai/webchat/index.js";
 import { rewriteMany } from "../ai/webchat/rewrite.js";
 import { aiAccounts, aiCapacity, openBalanced } from "../ai/webchat/pool.js";
@@ -94,7 +94,7 @@ const startTime = (r: Record<string, any>) => { const t = Date.parse(r.startAt |
 /** Thiết lập AI đã đủ để chạy: có nhà cung cấp và ít nhất một tài khoản AI cùng loại. Ném lỗi tiếng Việt nếu thiếu. */
 function aiReady() {
   const ai = readAiSettings(getDb().settings);
-  if (!ai.provider) throw new Error("chưa chọn nhà cung cấp AI ở Cài đặt");
+  if (!isWebProvider(ai.provider)) throw new Error("chưa chọn nhà cung cấp AI ở Cài đặt");
   if (!aiAccounts(ai.provider).length) throw new Error("chưa có tài khoản AI nào thuộc nhà cung cấp đã chọn (thêm ở Thêm kênh)");
   return { ai: { ...ai, provider: ai.provider } };
 }

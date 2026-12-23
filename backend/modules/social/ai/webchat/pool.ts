@@ -1,7 +1,7 @@
 import type { Page } from "playwright-core";
 import { getDb } from "../../../../infrastructure/store.js";
 import { openAiSession } from "../../social/browser.js";
-import { readAiSettings, type Provider } from "./settings.js";
+import { readAiSettings, type Provider, type WebProvider } from "./settings.js";
 import type { WebChatSession } from "./types.js";
 
 type Account = { id: string; platform: string; status?: string; label?: string };
@@ -18,7 +18,7 @@ export function aiAccounts(provider: Provider | ""): Account[] {
 }
 
 /** Số chat chạy được cùng lúc: số tài khoản × số tab mỗi tài khoản. */
-export const aiCapacity = (provider: Provider) => aiAccounts(provider).length * readAiSettings(getDb().settings).tabs[provider];
+export const aiCapacity = (provider: WebProvider) => aiAccounts(provider).length * readAiSettings(getDb().settings).tabs[provider];
 
 async function release(id: string, page?: Page) {
   await page?.close().catch(() => {});
@@ -37,7 +37,7 @@ async function release(id: string, page?: Page) {
  * Phiên "cân bằng tải": mỗi `newPage()` lấy tab ở tài khoản đang rảnh nhất (tối đa `tabs` tab mỗi tài khoản,
  * kể cả giữa nhiều việc chạy cùng lúc); hết chỗ thì đợi. Tài khoản không mở được bị bỏ qua, còn tài khoản khác thì chạy tiếp.
  */
-export function openBalanced(provider: Provider): WebChatSession {
+export function openBalanced(provider: WebProvider): WebChatSession {
   const ai = readAiSettings(getDb().settings);
   const held: { id: string; page: Page }[] = [];
   const dead = new Set<string>();

@@ -1,6 +1,6 @@
 import { getDb, saveDb, log } from "../../../infrastructure/store.js";
 import { nowIso } from "../../../infrastructure/util.js";
-import { readAiSettings, type Provider, type Purpose } from "../ai/webchat/settings.js";
+import { isWebProvider, readAiSettings, type Purpose } from "../ai/webchat/settings.js";
 import { driverFor } from "../ai/webchat/index.js";
 import { rewriteMany } from "../ai/webchat/rewrite.js";
 import { aiAccounts, aiCapacity, openBalanced } from "../ai/webchat/pool.js";
@@ -23,7 +23,8 @@ export async function rewritePost(post: Record<string, any>, keys: string[]) {
   const problem = aiProblem();
   if (problem) { log("warn", `Bỏ qua viết lại AI: ${problem}`); return; }
   const ai = readAiSettings(getDb().settings);
-  const provider = ai.provider as Provider;
+  const provider = ai.provider;
+  if (!isWebProvider(provider)) return;
   post.rewrites ||= {};
   await rewriteMany(todo.map((key) => ({ key, text: post.content })), {
     provider,

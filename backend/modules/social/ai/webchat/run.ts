@@ -3,7 +3,7 @@ import { createLogger, errorMeta } from "../../../../infrastructure/logger.js";
 import { aiProblem } from "../../social/post-rewrite.js";
 import { aiAccounts, openBalanced } from "./pool.js";
 import { driverFor } from "./index.js";
-import { PROVIDERS, PROVIDER_LABELS, readAiSettings, type Provider, type Purpose } from "./settings.js";
+import { PROVIDERS, PROVIDER_LABELS, isWebProvider, readAiSettings, type Provider, type Purpose } from "./settings.js";
 import type { Media, MediaKind, WebChatDriver } from "./types.js";
 import type { Page } from "playwright-core";
 
@@ -84,7 +84,8 @@ async function inChat<T>(purpose: Purpose, fn: (driver: WebChatDriver, page: Pag
   const problem = aiProblem(purpose);
   if (problem) throw new Error(problem);
   const ai = readAiSettings(getDb().settings, purpose);
-  const provider = ai.provider as Provider;
+  const provider = ai.provider;
+  if (!isWebProvider(provider)) throw new Error("nhà cung cấp đã chọn không chạy bằng trình duyệt");
   const started = Date.now();
   wcLog.debug(`Mở phiên AI ${provider}`, { purpose });
   const session = openBalanced(provider);
