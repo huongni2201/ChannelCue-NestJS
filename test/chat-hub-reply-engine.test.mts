@@ -125,14 +125,37 @@ test('reply: ghi nhớ SĐT/tên khách tự xưng; dòng [[NHO:]] của model �
   } finally { f.restore(); }
 });
 
-test('reply: câu hỏi chung có tài liệu khớp được đệm, lần hai trả luôn không gọi AI', async () => {
-  const f = mockFetch(() => ({ content: 'Giao 2-3 ngày ạ' }));
+test('reply: câu trả lời đệm chỉ dùng lại trong đúng cuộc và đúng người hỏi', async () => {
+  let n = 0;
+  const f = mockFetch(() => ({ content: `Trả lời ${++n}` }));
   try {
     const { engine } = makeEngine({}, { search: async () => [{ source: 'ship.txt', text: 'giao 2-3 ngày' }] });
-    assert.equal(await engine.reply('web', 'a', 'Phí ship bao nhiêu vậy shop?'), 'Giao 2-3 ngày ạ');
-    assert.equal(await engine.reply('web', 'b', 'Phí ship bao nhiêu vậy shop?'), 'Giao 2-3 ngày ạ');
-    assert.equal(f.calls.length, 1);
+    const ask = (contact: string, senderId?: string) => engine.reply('web', contact, 'Phí ship bao nhiêu vậy shop?', { senderId });
+    assert.equal(await ask('a'), 'Trả lời 1');
+    assert.equal(await ask('a'), 'Trả lời 1');
+    assert.equal(await ask('b'), 'Trả lời 2');
+    assert.equal(await ask('nhom', 'u1'), 'Trả lời 3');
+    assert.equal(await ask('nhom', 'u2'), 'Trả lời 4');
+    assert.equal(f.calls.length, 4);
   } finally { f.restore(); }
+});
+
+test('reply: tắt bot trong lúc AI đang nghĩ (cấu hình thay bằng đối tượng mới) thì không trả lời', async () => {
+  const { engine, config, messages } = makeEngine();
+  let current: Record<string, unknown> = config;
+  Object.assign(engine, { getConfig: () => current });
+  engine.callApi = async () => { current = { ...current, enabled: false }; return { text: 'Dạ có ạ', tokens: 1 }; };
+  assert.equal(await engine.reply('web', 'u', 'xin chào bạn'), null);
+  assert.deepEqual(messages.map((m) => m.role), ['khach']);
+});
+
+test('reply: tắt bot trong lúc tìm tài liệu thì không gửi cả câu "chờ em"', async () => {
+  const { engine, config, messages } = makeEngine();
+  let current: Record<string, unknown> = config;
+  Object.assign(engine, { getConfig: () => current });
+  engine.searchDocuments = async () => { current = { ...current, enabled: false }; return { passages: [], tokens: 0 }; };
+  assert.equal(await engine.reply('web', 'u', 'Giá bao nhiêu vậy?'), null);
+  assert.deepEqual(messages.map((m) => m.role), ['khach']);
 });
 
 test('handleOwnerMessage: mã nối chủ ghi ownerChannel; người lạ không phải chủ thì undefined', async () => {

@@ -184,20 +184,14 @@ export async function approvePending(key: string, { text }: {text?: string} = {}
     return { ok: true, result: a.result };
   }
   if (k === "po") {
-    const { updatePost } = await import("./posts.js");
-    const post = (d.posts || []).find((x: { id: string }) => x.id === rid);
-    if (!post || post.status !== "review") throw new Error("bài này không còn ở trạng thái chờ duyệt");
-    const late = !post.scheduledAt || Date.parse(post.scheduledAt) < Date.now();
-    const patch: {status: string; scheduledAt: string; content?: string} = { status: "scheduled", scheduledAt: late ? new Date(Date.now() + 60_000).toISOString() : post.scheduledAt };
-    if (text) patch.content = String(text);
-    if (late && post.source === "idea") patch.scheduledAt = await (await import("./page-plan.js")).nextFreeSlot(post);
-    return { ok: true, post: updatePost(rid, patch) };
+    const { approvePost } = await import("./posts.js");
+    return { ok: true, post: await approvePost(rid, text ? { content: String(text) } : {}) };
   }
   if (k === "ck") {
     const outreach = await import("./outreach.js");
     const it = d.outreach?.items?.find((x: { id: string }) => x.id === rid);
     if (!it) throw new Error("không tìm thấy tin chăm khách");
-    if (text) it.text = String(text);
+    if (text) outreach.updateItem(rid, { text: String(text) });
     outreach.approve([rid]);
     const r = await outreach.queueSend(rid, {});
     return { ok: true, status: r.item?.status || "approved" };

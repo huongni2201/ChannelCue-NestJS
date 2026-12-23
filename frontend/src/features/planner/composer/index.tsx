@@ -129,10 +129,11 @@ function Composer({ request, existing, onReset }: { request: ComposerPreset; exi
     }
   };
 
-  const save = (mode: SaveMode) => run(() => postsApi.save(existing?.id, postRequest({
+  const formBody = (mode: SaveMode) => postRequest({
     scope, format, aiRewrite, link, background, content, media, postUrl,
     firstCommentText, firstCommentDelay, targets: pickedList, category, evergreen, at,
-  }, mode)), mode === "draft" ? "Đã lưu nháp" : mode === "now" ? "Đã đưa vào hàng chờ đăng" : "Đã hẹn giờ");
+  }, mode);
+  const save = (mode: SaveMode) => run(() => postsApi.save(existing?.id, formBody(mode)), mode === "draft" ? "Đã lưu nháp" : mode === "now" ? "Đã đưa vào hàng chờ đăng" : "Đã hẹn giờ");
 
   return (
     <div className="grid gap-3">
@@ -267,7 +268,7 @@ function Composer({ request, existing, onReset }: { request: ComposerPreset; exi
       <ScheduleBar at={at} setAt={setAt}>
         <BestTime account={bestAccount} setAt={setAt} />
         {existing && <Button size="sm" disabled={busy} className="text-destructive" onClick={() => (armedDelete ? void run(() => postsApi.remove(existing.id), "Đã xoá bài") : setArmedDelete(true))}>{armedDelete ? "Bấm lần nữa để xoá" : "Xoá"}</Button>}
-        {existing?.status === "review" && <Button size="sm" disabled={busy} variant="default" onClick={() => run(() => postsApi.approve(existing.id), "Đã duyệt, bài sẽ đăng đúng giờ hẹn")}>Duyệt bài</Button>}
+        {existing?.status === "review" && <Button size="sm" disabled={busy} variant="default" onClick={() => run(() => postsApi.approve(existing.id, formBody("draft")), "Đã duyệt, bài đã vào lịch đăng")}>Duyệt bài</Button>}
         <Button size="sm" disabled={busy} onClick={() => save("draft")}>Lưu nháp</Button>
         <Button size="sm" disabled={busy} onClick={() => save("now")}>Đăng ngay</Button>
         <Button size="sm" variant="default" disabled={busy} onClick={() => save("sched")}>Hẹn giờ</Button>

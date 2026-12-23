@@ -39,7 +39,7 @@ Dùng [hướng dẫn test](../../../test/AGENTS.md) với `task-queue.test.mts`
 ## Ý tưởng và lịch Page
 
 - `social/ideas.ts` giữ kho ý tưởng (`getDb().ideas`); `idea-generator.ts` thu tín hiệu và gọi AI mỗi tuần; `idea-learning.ts` tổng kết theo loại; `page-plan.ts` soạn bài 7 ngày.
-- Bài `source: "idea"` luôn vào `review`. Duyệt muộn thì dời sang khung giờ trống. Hai ticker mặc định tắt.
+- Bài `source: "idea"` luôn vào `review`. Mọi màn duyệt đi qua `approvePost` (`social/posts.ts`): lưu nội dung vừa sửa cùng lúc, duyệt muộn thì dời sang khung giờ trống. Hai ticker mặc định tắt.
 - Che SĐT và bỏ tên khách trước khi gửi AI. Bình luận chiến dịch chỉ tự đăng khi chế độ `tu-dong` và chiến dịch bật `autoApprove`.
 
 ## AI qua Antigravity (`agy`)

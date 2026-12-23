@@ -1,7 +1,7 @@
 import { route, readJson } from "../router.js";
 import { getDb } from "../../../../infrastructure/store.js";
 import { getAccount } from "../../accounts/accounts.js";
-import { listPosts, createPost, updatePost, deletePost } from "../../social/posts.js";
+import { listPosts, createPost, updatePost, deletePost, approvePost } from "../../social/posts.js";
 import { adaptPost, PLATFORM_RULES, type AdaptPlatform } from "../../social/post-adapt.js";
 import { listEvergreenSlots, createEvergreenSlot, deleteEvergreenSlot } from "../../social/evergreen.js";
 import { publishNow, queueState, tick as publishTick } from "../../social/publisher.js";
@@ -40,13 +40,7 @@ route("POST", /^\/api\/test-post$/, async (req) => {
   return { ...r, shot: r.shot ? String(r.shot).split("/data/")[1] : "" };
 });
 
-route("POST", /^\/api\/posts\/([\w-]+)\/approve$/, async (_req, [postId]) => {
-  const post = (getDb().posts || []).find((p: { id: string }) => p.id === postId);
-  if (!post) throw new Error("không tìm thấy bài viết");
-  if (post.status !== "review") throw new Error("bài này không ở trạng thái chờ duyệt");
-  const late = !post.scheduledAt || Date.parse(post.scheduledAt) < Date.now();
-  return updatePost(postId, { status: "scheduled", scheduledAt: late ? new Date(Date.now() + 60_000).toISOString() : post.scheduledAt });
-});
+route("POST", /^\/api\/posts\/([\w-]+)\/approve$/, async (req, [postId]) => approvePost(postId, await readJson(req)));
 
 route("POST", /^\/api\/posts\/adapt$/, async (req) => {
   const body = await readJson(req);

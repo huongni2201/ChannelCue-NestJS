@@ -114,6 +114,7 @@ export function updateItem(itemId: string, patch: Record<string, string> = {}) {
   const d = db();
   const it = d.outreach.items.find((x: { id: string }) => x.id === itemId);
   if (!it) throw new Error("không tìm thấy tin nhắn");
+  if (it.status === "sending") throw new Error("tin này đang được gửi, đợi xong rồi sửa");
   if (typeof patch.text === "string") it.text = patch.text.slice(0, MAX_LEN);
   if (typeof patch.accountId === "string") it.accountId = patch.accountId;
   if (STATUSES.includes(patch.status)) it.status = patch.status;
@@ -372,13 +373,14 @@ export async function queueSend(itemId: string, { accountId = null } = {}) {
  * Nhận kết quả của một việc gửi tin và cập nhật đúng bản ghi.
  * Trả về bản ghi đã cập nhật (hoặc null nếu không khớp việc nào).
  */
-export function applyDmResult(ref: string | null, result: {ok?: boolean; sent?: boolean; error?: string} = {}) {
+export function applyDmResult(ref: string | null, result: {ok?: boolean; sent?: boolean; error?: string} = {}, sentText = "") {
   if (!ref) return null;
   const ok = result?.ok !== false && result?.sent !== false;
   if (!ok) return markFailed(ref, result?.error || "không gửi được");
   const d = db();
   const it = d.outreach.items.find((x: { id: string }) => x.id === ref);
   if (!it) return null;
+  if (sentText) it.text = sentText;   // lịch sử ghi đúng nội dung đã gõ cho khách
   const target = dmTarget(it);
   return markSent(ref, {
     threadUrl: target.userId ? `https://www.facebook.com/messages/t/${target.userId}` : "",

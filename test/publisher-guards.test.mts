@@ -68,3 +68,28 @@ test('đăng ngay một bài hẹn giờ sau thì vẫn chạy', withTestDb(asyn
     await store.flushDb();
   }
 }));
+
+const twice = [{ accountId: 'a1', type: 'group', targetId: '1' }, { accountId: 'a1', type: 'group', targetId: '1' }];
+
+test('lưu bài có đích trùng chỉ giữ một', withTestDb(async () => {
+  await store.initializeStore();
+  try {
+    store.getDb().accounts = [{ id: 'a1', platform: 'facebook' }] as never;
+    const { createPost } = await import('../dist/backend/modules/social/social/posts.js');
+    assert.equal(createPost({ content: 'x', targets: twice }).targets!.length, 1);
+  } finally {
+    await store.flushDb();
+  }
+}));
+
+// Đăng hai lần thì giữa hai lượt có nghỉ 30–60 giây, vượt timeout của test.
+test('bài cũ còn đích trùng chỉ đăng một lần', { timeout: 10_000 }, withTestDb(async () => {
+  await store.initializeStore();
+  try {
+    store.getDb().posts = [{ id: 'dup', status: 'scheduled', content: 'x', targets: twice }];
+    const post = await publishPost('dup');
+    assert.equal(post.status, 'failed', 'tài khoản giả nên lỗi');
+  } finally {
+    await store.flushDb();
+  }
+}));

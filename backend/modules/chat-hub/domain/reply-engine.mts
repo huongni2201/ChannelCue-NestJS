@@ -57,7 +57,7 @@ export class ReplyEngine {
     this.apiError = "";           // lỗi gần nhất từ RevidAPI (key không thuộc gói Pro…), bảng trạng thái hiển thị
     this.seenMessages = new Map();     // chống xử lý trùng một tin (webhook gửi lại)
     this.recentImages = new Map();   // khoá cuộc -> { images, at }
-    this.answerCache = new Map();    // câu hỏi chung (giá, ship, giờ mở cửa…) → câu trả lời, 6 giờ
+    this.answerCache = new Map();    // cuộc + người hỏi + câu hỏi chung (giá, ship, giờ mở cửa…) → câu trả lời, 6 giờ
   }
 
   isDuplicate(messageId?: string) {
@@ -109,7 +109,7 @@ export class ReplyEngine {
     const loggedText = [images.length ? `[${images.length} ảnh]` : "", text].filter(Boolean).join(" ");
     const key = await this.inbox.recordMessage(channel, contactId, { role: "khach", text: (senderName ? `${senderName}: ` : "") + loggedText, name: conversationName, kind });
 
-    const blocker = await this.replyBlocker(config, key);
+    const blocker = await this.replyBlocker(key);
     if (blocker === "silent") return null;
     if (blocker === "after-hours") return await this.recordBotMessage(key, config.afterHoursReply);
     const pending = this.collectBurst(key, text, images, channel === "thu" ? 0 : this.quietMs);
@@ -118,7 +118,7 @@ export class ReplyEngine {
     if (!burst) return null;   // có tin mới hơn: lượt của tin đó trả lời cả cụm
     // Trả lời lần lượt trong một cuộc, để câu sau không vượt câu trước.
     const run = (this.answering.get(key) ?? Promise.resolve()).catch(() => {}).then(async () => {
-      if ((await this.replyBlocker(config, key)) === "silent") return null;   // nhân viên vừa nhận cuộc trong lúc đợi
+      if ((await this.replyBlocker(key)) === "silent") return null;   // nhân viên vừa nhận cuộc trong lúc đợi
       return this.respond({ channel, contactId, key, config, burst, senderName, conversationName, kind, senderId });
     });
     this.answering.set(key, run);
@@ -134,6 +134,8 @@ export class ReplyEngine {
     if (quickAnswer) return await this.recordBotMessage(key, quickAnswer, { tokens: 0, source: "hỏi nhanh" });
 
     const question = await this.prepareQuestion(text, images, key);
+    // Câu trả lời dựng từ lịch sử và bộ nhớ riêng của khách: không bao giờ dùng chung giữa cuộc hay người hỏi.
+    if (question.cacheKey) question.cacheKey = [key, senderId || "", question.cacheKey].join("|");
     const cached = question.cacheKey && this.answerCache.get(question.cacheKey);
     if (cached && Date.now() - cached.at < ANSWER_CACHE_MS) return await this.recordBotMessage(key, cached.text, { tokens: 0, source: "nhớ đệm" });
 
@@ -157,7 +159,9 @@ export class ReplyEngine {
   }
 
   // null = được trả lời; "silent" = bot im (tắt, nhân viên đang trả tay, đã giao người, nằm trong danh sách bỏ qua); "after-hours" = ngoài giờ làm việc.
-  async replyBlocker(config: Record<string, any>, key: string) {
+  // Luôn đọc cấu hình hiện hành: lưu cấu hình tạo đối tượng mới, bản lấy từ đầu lượt đã cũ.
+  async replyBlocker(key: string) {
+    const config = this.getConfig();
     if (!config.enabled) return "silent";
     if (await this.inbox.isTakenOver(key)) return "silent";           // nhân viên đang trả lời tay
     if (config.botSilentWhenAssigned && (await this.inbox.getConversation(key))?.assignee) return "silent";   // cuộc đã có người phụ trách
@@ -239,7 +243,7 @@ export class ReplyEngine {
     const { key, person, memory, passages, searchTokens, hasKnowledge, incomingText, cacheKey, conversationName, senderName, kind } = turn;
     const r = await this.askModel(turn);
     // AI nghĩ mất vài giây: nhân viên có thể vừa tiếp quản hoặc bot vừa bị tắt.
-    if ((await this.replyBlocker(turn.config, key)) === "silent") return null;
+    if ((await this.replyBlocker(key)) === "silent") return null;
     const { text: answer, facts } = splitMemoryNote(r.text);
     if (Object.keys(facts).length) await this.inbox.saveMemory(person, facts);
     this.apiError = "";
@@ -257,7 +261,7 @@ export class ReplyEngine {
   async handleAiFailure(turn: Record<string, any>, e: import("../../../infrastructure/errors.js").TaskError) {
     const { config, channel, contactId, key, text } = turn;
     this.logEvent({ kenh: channel, cuoc: contactId, vao: text, loi: e.message });
-    if ((await this.replyBlocker(config, key)) === "silent") return null;
+    if ((await this.replyBlocker(key)) === "silent") return null;
     if (e.status === 403) { this.apiError = e.message; return null; }   // key không thuộc gói Pro: bot im, panel báo
     return e.status === 402 ? null : await this.recordBotMessage(key, config.onErrorReply);
   }
@@ -345,7 +349,8 @@ export class ReplyEngine {
   }
 
   async recordBotMessage(key: string, text: string, extra = {}) {
-    if (!text) return null;
+    // Chốt chặn cuối: bot có thể vừa bị tắt trong lúc tìm tài liệu hay gọi AI.
+    if (!text || (await this.replyBlocker(key)) === "silent") return null;
     const [channel, ...contactId] = key.split(":");
     await this.inbox.recordMessage(channel, contactId.join(":"), { role: "bot", text, ...extra });
     return text;

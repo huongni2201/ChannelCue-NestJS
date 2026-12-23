@@ -59,7 +59,7 @@ function clean(input: Record<string, any>, prev: Record<string, any> = {}) {
   if (size > MAX_MEDIA_BYTES) throw new Error("ảnh đính kèm quá lớn (tối đa ~40MB tổng)");
 
   const TYPES = new Set(["profile", "page", "group", "instagram"]);
-  const targets = (Array.isArray(input.targets) ? input.targets : prev.targets || []).map((t: { type: string; groupId: string; accountId: string; targetId: string; targetName: string; groupName: string; picture: string }) => {
+  const listed = (Array.isArray(input.targets) ? input.targets : prev.targets || []).map((t: { type: string; groupId: string; accountId: string; targetId: string; targetName: string; groupName: string; picture: string }) => {
     const type = TYPES.has(t.type) ? t.type : t.groupId ? "group" : "profile";
     return {
       accountId: String(t.accountId || ""),
@@ -72,6 +72,7 @@ function clean(input: Record<string, any>, prev: Record<string, any> = {}) {
       groupName: type === "group" ? String(t.targetName || t.groupName || "") : "",
     };
   });
+  const targets = [...new Map<string, any>(listed.map((t: { accountId: string; type: string; targetId: string }) => [`${t.accountId}:${t.type}:${t.targetId}`, t])).values()];
   if (!targets.length || targets.some((t: { accountId: string }) => !t.accountId)) throw new Error("chưa chọn kênh để đăng");
   const accounts = new Set(getDb().accounts.map((a) => a.id));
   if (targets.some((t: { accountId: string }) => !accounts.has(t.accountId))) throw new Error("kênh không tồn tại");
@@ -166,6 +167,26 @@ export function updatePost(postId: string, patch: Record<string, any>) {
   Object.assign(post, next, { updatedAt: nowIso() });
   saveDb();
   return post;
+}
+
+/** Duyệt bài chờ, dùng chung cho mọi màn duyệt. `patch` = nội dung vừa sửa, chỉ lưu khi duyệt được. */
+export async function approvePost(postId: string, patch: Record<string, any> = {}) {
+  const pending = () => {
+    const post = db().posts.find((p: { id: string }) => p.id === postId);
+    if (!post) throw new Error("không tìm thấy bài viết");
+    if (post.status !== "review") throw new Error("bài này không còn ở trạng thái chờ duyệt");
+    return post;
+  };
+  const post = pending();
+  let scheduledAt: string = patch.scheduledAt || post.scheduledAt;
+  if (!scheduledAt || Date.parse(scheduledAt) < Date.now()) {
+    // Duyệt muộn: bài ý tưởng dời sang khung giờ trống, bài khác đăng sau 60 giây.
+    scheduledAt = post.source === "idea"
+      ? await (await import("./page-plan.js")).nextFreeSlot({ targets: patch.targets || post.targets })
+      : new Date(Date.now() + 60_000).toISOString();
+    pending(); // trong lúc tìm khung giờ, bài có thể đã được duyệt hoặc từ chối
+  }
+  return updatePost(postId, { ...patch, status: "scheduled", scheduledAt });
 }
 
 export function deletePost(postId: string) {

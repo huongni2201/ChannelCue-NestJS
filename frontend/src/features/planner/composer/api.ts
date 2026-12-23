@@ -8,7 +8,7 @@ export const postsApi = {
     ? api<unknown>("PATCH", "/api/posts/" + encodeURIComponent(id), body)
     : api<unknown>("POST", "/api/posts", body),
   retry: (id: string) => api<unknown>("POST", "/api/posts/" + encodeURIComponent(id) + "/publish", { onlyFailed: true }),
-  approve: (id: string) => api<unknown>("POST", "/api/posts/" + encodeURIComponent(id) + "/approve"),
+  approve: (id: string, body: ReturnType<typeof postRequest>) => api<unknown>("POST", "/api/posts/" + encodeURIComponent(id) + "/approve", body),
   remove: (id: string) => api<unknown>("DELETE", "/api/posts/" + encodeURIComponent(id)),
   adapt: (idea: string, platforms: AdaptPlatform[]) =>
     api<Partial<Record<AdaptPlatform, string>>>("POST", "/api/posts/adapt", { idea, platforms }),

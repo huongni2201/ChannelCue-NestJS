@@ -154,3 +154,18 @@ test('quét tự động: tối thiểu 15 phút, tới hạn mới xếp việc
   assert.equal(tasks.runAutoScan(Date.now()), 0, 'chưa tới hạn');
   assert.throws(() => tasks.saveAutoScan({ enabled: true, groups: '' }), /ít nhất một nhóm/);
 }));
+
+test('tin đang gửi không sửa được; lịch sử ghi đúng nội dung đã đưa vào hàng gửi', withTestDb(async () => {
+  await store.initializeStore();
+  try {
+    const d = store.getDb();
+    d.outreach = { items: [{ ...dmItem(), status: 'sending', text: 'chào' }] };
+    assert.throws(() => outreach.updateItem('dm_1', { text: 'khác' }), /đang được gửi/);
+    assert.equal(d.outreach.items[0].text, 'chào');
+    d.outreach.items[0].text = 'khác';   // lọt qua đường khác (vd. lượt gửi cũ sau khi tin bị trả về hàng chờ)
+    outreach.applyDmResult('dm_1', { ok: true, sent: true }, 'chào');
+    assert.equal(d.outreach.items[0].text, 'chào');
+  } finally {
+    await store.flushDb();
+  }
+}));

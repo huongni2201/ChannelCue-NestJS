@@ -59,7 +59,7 @@ export async function executeBrowserTask(taskId: string) {
     }
   }
   const done = bridge.completeTask(task.id, result);
-  if (isDm) outreach.applyDmResult(task.dm.ref, result);
+  if (isDm) outreach.applyDmResult(task.dm.ref, result, task.dm.text);
   await io.gap();
   return done;
 }

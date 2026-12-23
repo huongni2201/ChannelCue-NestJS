@@ -6,6 +6,7 @@ import { withTestDb } from "./helpers/db.mts";
 import { initializeStore, getDb, flushDb } from "../dist/backend/infrastructure/store.js";
 import { dispatch } from "../dist/backend/modules/social/http/router.js";
 import "../dist/backend/modules/social/http/routes/campaigns.js";
+import "../dist/backend/modules/social/http/routes/posts.js";
 import { listPending, autoTick, setCareMode, canAutoSend, enqueueAgentAction, rejectPending } from "../dist/backend/modules/social/social/customer-care.js";
 import { campaignHow } from "../dist/backend/modules/social/social/campaigns.js";
 import { normPhones } from "../dist/backend/modules/social/social/leads.js";
@@ -148,3 +149,35 @@ test("chọn video nghiên cứu theo nền tảng, độ dài, thời gian", ()
   ];
   assert.deepEqual(pickCandidates(videos, { nen: ["tiktok"], doDai: "ngan", huong: "trend", khung: 7 }).map((v) => v.id), ["b"]);
 });
+
+const approveOverHttp = async (postId: string, body?: unknown) => {
+  const server = createServer((req, res) => {
+    const url = new URL(req.url!, "http://x");
+    if (!dispatch(req, res, url.pathname, url)) res.writeHead(404).end();
+  });
+  await new Promise<void>((ok) => server.listen(0, "127.0.0.1", ok));
+  try {
+    const { port } = server.address() as { port: number };
+    const res = await fetch(`http://127.0.0.1:${port}/api/posts/${postId}/approve`, { method: "POST", body: body ? JSON.stringify(body) : undefined });
+    return res.status;
+  } finally { server.close(); }
+};
+
+test("duyệt ở màn soạn bài lưu luôn nội dung vừa sửa; bài ý tưởng duyệt muộn dời sang khung giờ trống", fresh(async () => {
+  getDb().accounts = [{ id: "a1", platform: "facebook" }] as never;
+  getDb().posts = [{ id: "p1", kind: "post", status: "review", source: "idea", content: "cũ", targets: [target], scheduledAt: "2020-01-01T00:00:00.000Z" }];
+  assert.equal(await approveOverHttp("p1", { content: "mới", targets: [target], status: "draft", scheduledAt: "2020-01-01T00:00:00.000Z" }), 200);
+  const post = getDb().posts[0];
+  assert.equal(post.content, "mới");
+  assert.equal(post.status, "scheduled");
+  const at = new Date(post.scheduledAt);
+  assert.ok(at.getTime() > Date.now());
+  assert.equal(at.getMinutes(), 0, "phải rơi vào khung giờ đẹp, không phải sau 60 giây");
+}));
+
+test("duyệt với nội dung không hợp lệ thì bài vẫn chờ duyệt", fresh(async () => {
+  getDb().accounts = [{ id: "a1", platform: "facebook" }] as never;
+  getDb().posts = [{ id: "p1", kind: "post", status: "review", content: "cũ", targets: [target] }];
+  assert.notEqual(await approveOverHttp("p1", { content: "", targets: [target] }), 200);
+  assert.equal(getDb().posts[0].status, "review");
+}));

@@ -308,8 +308,10 @@ export class Orchestrator {
     if (!info) throw reject('bad_file', 'Tệp hỏng hoặc không có hình');
     await tx(async () => {
       if (!(await repo.moveJob(id, ['needs_check'], 'review', { result_asset_id: asset.id, error: '', error_code: '' }))) return;
-      await query("UPDATE video_assets SET origin = 'manual', job_id = $1, parent_id = $2, warnings = $3 WHERE id = $4",
+      // Trong lúc FFprobe chạy, việc khác có thể đã nhận video này: nhận có điều kiện, hụt thì hủy cả giao dịch.
+      const claimed = await query("UPDATE video_assets SET origin = 'manual', job_id = $1, parent_id = $2, warnings = $3 WHERE id = $4 AND job_id = ''",
         [id, job.sourceAssetId, outputWarnings(info, job.output), asset.id]);
+      if (!claimed.rowCount) throw reject('asset_taken', 'Video này vừa được việc khác nhận', 409);
     });
     return this.job(id);
   }

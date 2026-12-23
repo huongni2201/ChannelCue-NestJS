@@ -316,3 +316,14 @@ test('không bật điều phối thì /providers báo tắt và không nhận y
     assert.equal((await fetch(`${app.base}/projects/${'1'.repeat(32)}`, { headers: OWN })).status, 404);
   } finally { await app.close(); }
 });
+
+scenario('hai việc cùng chọn một video để đối chiếu thì chỉ một việc nhận được', async (s) => {
+  s.provider.impl = async (_r, hooks) => { await hooks.onSend(); throw new Error('mất mạng'); };
+  const first = await s.until((await s.submit()).body.job.id, 'needs_check');
+  const second = await s.until((await s.submit({ requestKey: 'k2', accountId: 'acc-2' })).body.job.id, 'needs_check');
+  const manual = await s.upload(s.project(), 'tu-tai.mp4', PORTRAIT);
+  const results = await Promise.all([first, second].map((j) => s.req('POST', `/requests/${j.id}/reconcile`, { assetId: manual })));
+  assert.deepEqual(results.map((r) => r.status).sort(), [200, 409]);
+  const statuses = [(await s.job(first.id)).status, (await s.job(second.id)).status].sort();
+  assert.deepEqual(statuses, ['needs_check', 'review']);
+});

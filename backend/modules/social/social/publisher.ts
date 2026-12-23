@@ -121,7 +121,8 @@ export async function publishPost(postId: string, { onlyFailed = false } = {}) {
   saveDb();
   // post.retryOnly: bài bị ngắt giữa chừng, việc cũ trong hàng đợi vẫn mang onlyFailed=false.
   const skipDone = onlyFailed || post.retryOnly;
-  const todo = post.targets.filter((t) => !results[tKey(t)]?.unsure && (!skipDone || !["ok", "pending"].includes(results[tKey(t)]?.status)));
+  // Bài lưu từ trước có thể lặp đích: mỗi nơi chỉ đăng một lần.
+  const todo = [...new Map(post.targets.map((t) => [tKey(t), t])).values()].filter((t) => !results[tKey(t)]?.unsure && (!skipDone || !["ok", "pending"].includes(results[tKey(t)]?.status)));
   // Mỗi nhóm một bản viết lại bằng AI, xong hết mới bắt đầu đăng (chạy trong hàng đợi trình duyệt này).
   if (post.aiRewrite && post.kind !== "comment") await rewritePost(post, (post.recycledFrom ? todo : todo.filter((t) => t.type === "group")).map(tKey));
   for (const [i, t] of todo.entries()) {

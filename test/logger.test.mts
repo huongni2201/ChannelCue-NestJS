@@ -48,9 +48,11 @@ test("writeLog appends to log file when logDir is configured", async () => {
     setLogDir(dir);
     setLogLevel("debug");
     writeLog("info", "file-log-check", { ok: true }, "file-test");
-    // wait a moment for async fileQueue flush
-    await new Promise((r) => setTimeout(r, 80));
-    const content = fs.readFileSync(path.join(dir, "channelcue.log"), "utf8");
+    // Ghi tệp chạy nền: chờ tới khi thấy dòng log, tối đa 5 giây (không đoán thời gian cố định).
+    const file = path.join(dir, "channelcue.log");
+    const read = () => (fs.existsSync(file) ? fs.readFileSync(file, "utf8") : "");
+    for (let i = 0; i < 500 && !read().includes("file-log-check"); i++) await new Promise((r) => setTimeout(r, 10));
+    const content = read();
     assert.match(content, /\[INFO\] \[file-test\] file-log-check/);
   } finally {
     setLogDir(null);

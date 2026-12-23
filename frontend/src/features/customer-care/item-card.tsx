@@ -41,7 +41,7 @@ export function OutreachCard({ item: it, ...h }: { item: OutreachItem } & Handle
         <span className="text-xs text-muted-foreground" title="soạn lúc">{when(it.draftedAt || it.createdAt)}</span>
       </header>
       {it.snippet && <p className="m-0 line-clamp-2 rounded-lg bg-muted px-2.5 py-1.5 text-xs" title="bài viết gốc">{it.snippet}</p>}
-      {editing ? (
+      {editing && st !== "sending" ? (
         <>
           <Textarea rows={4} className="font-mono" value={draft} onChange={(e) => setDraft(e.target.value)} />
           <div className="flex gap-1.5"><Button variant="default" onClick={save}>Lưu</Button><Button onClick={() => { setEditing(false); setDraft(it.text); }}>Huỷ</Button></div>
@@ -62,7 +62,7 @@ export function OutreachCard({ item: it, ...h }: { item: OutreachItem } & Handle
         {st === "draft" && <Button variant="default" onClick={h.approve}><Icon name="check" size={14} />Duyệt</Button>}
         {st === "approved" && <Button variant="default" onClick={h.send}><Icon name="send" size={14} />Gửi ngay</Button>}
         {st === "failed" && <Button variant="default" onClick={h.approve}><Icon name="refresh" size={14} />Thử lại</Button>}
-        {!editing && st !== "sent" && <Button onClick={() => setEditing(true)}><Icon name="edit" size={14} />Sửa</Button>}
+        {!editing && st !== "sent" && st !== "sending" && <Button onClick={() => setEditing(true)}><Icon name="edit" size={14} />Sửa</Button>}
         {it.profileUrl && <a className={linkBtn} href={it.profileUrl} target="_blank" rel="noopener noreferrer">Trang cá nhân ↗</a>}
         {it.postUrl && <a className={linkBtn} href={it.postUrl} target="_blank" rel="noopener noreferrer">Bài gốc ↗</a>}
         {it.threadUrl && <a className={linkBtn} href={it.threadUrl} target="_blank" rel="noopener noreferrer">Hội thoại ↗</a>}
