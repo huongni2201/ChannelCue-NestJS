@@ -1,6 +1,7 @@
 import { getDb, saveDb, log } from "../../../infrastructure/store.js";
 import { nowIso } from "../../../infrastructure/util.js";
 import { isWebProvider, readAiSettings, type Purpose } from "../ai/webchat/settings.js";
+import { agyPath } from "../ai/agy.js";
 import { driverFor } from "../ai/webchat/index.js";
 import { rewriteMany } from "../ai/webchat/rewrite.js";
 import { aiAccounts, aiCapacity, openBalanced } from "../ai/webchat/pool.js";
@@ -9,6 +10,7 @@ import { aiAccounts, aiCapacity, openBalanced } from "../ai/webchat/pool.js";
 export function aiProblem(purpose: Purpose = "rewrite"): string {
   const ai = readAiSettings(getDb().settings, purpose);
   if (!ai.provider) return "chưa chọn nhà cung cấp AI ở Cài đặt";
+  if (ai.provider === "agy") return agyPath() ? "" : "chưa cài Antigravity CLI (agy)";
   if (!aiAccounts(ai.provider).length) return "chưa có tài khoản AI nào thuộc nhà cung cấp đã chọn (thêm ở Thêm kênh)";
   return "";
 }

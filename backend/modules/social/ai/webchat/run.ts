@@ -3,6 +3,7 @@ import { createLogger, errorMeta } from "../../../../infrastructure/logger.js";
 import { aiProblem } from "../../social/post-rewrite.js";
 import { aiAccounts, openBalanced } from "./pool.js";
 import { driverFor } from "./index.js";
+import { AGY_MODEL, askAgy, makeAgyImage } from "../agy.js";
 import { PROVIDERS, PROVIDER_LABELS, isWebProvider, readAiSettings, type Provider, type Purpose } from "./settings.js";
 import type { Media, MediaKind, WebChatDriver } from "./types.js";
 import type { Page } from "playwright-core";
@@ -28,7 +29,7 @@ export function webChatStatus(purpose: Purpose = "research"): WebChatStatus {
     ready: !problem,
     provider: ai.provider,
     providerLabel: ai.provider ? PROVIDER_LABELS[ai.provider] : "",
-    accountLabel: n ? `${n} tài khoản, tự cân bằng tải` : "",
+    accountLabel: ai.provider === "agy" ? "đăng nhập agy trên máy" : n ? `${n} tài khoản, tự cân bằng tải` : "",
     problem,
     providers: PROVIDERS.map((id) => ({ id, label: PROVIDER_LABELS[id] })),
   };
@@ -47,11 +48,32 @@ export function resolveMediaPurpose(): Purpose {
 export function resolveVideoPurpose(): Purpose {
   const aiUse = getDb().settings?.aiUse as Record<string, { provider?: string }> | undefined;
   if (aiUse?.video !== undefined) return "video";
-  if (aiUse?.media !== undefined) return "media";
+  // agy không tạo được video: không mượn thiết lập media/research đang là agy.
+  const canVideo = (p: Purpose) => !usesAgy(p) && !aiProblem(p);
+  if (aiUse?.media !== undefined && !usesAgy("media")) return "media";
   if (!aiProblem("video")) return "video";
-  if (!aiProblem("media")) return "media";
-  if (!aiProblem("research")) return "research";
+  if (canVideo("media")) return "media";
+  if (canVideo("research")) return "research";
   return "video";
+}
+
+const usesAgy = (purpose: Purpose) => readAiSettings(getDb().settings, purpose).provider === "agy";
+
+/** Chạy một việc bằng agy: kiểm tra cấu hình, ghi mức dùng, ghi log như phiên trình duyệt. */
+async function viaAgy<T extends { tokens: number }>(purpose: Purpose, job: () => Promise<T>): Promise<T> {
+  const problem = aiProblem(purpose);
+  if (problem) throw new Error(problem);
+  const started = Date.now();
+  await recordAiUsage(purpose, "agy", AGY_MODEL, "api_calls", 1);
+  try {
+    const out = await job();
+    await recordAiUsage(purpose, "agy", AGY_MODEL, "tokens", out.tokens);
+    wcLog.debug(`Hoàn thành việc agy trong ${Date.now() - started}ms`, { purpose });
+    return out;
+  } catch (err) {
+    wcLog.error(`Việc agy lỗi sau ${Date.now() - started}ms`, errorMeta(err, { purpose }));
+    throw err;
+  }
 }
 
 export function webMediaStatus(): WebChatStatus {
@@ -125,11 +147,17 @@ export function webTextStatus(preferred: Purpose = "write"): WebChatStatus {
 }
 
 /** Gửi một lệnh tới web chat AI và trả phản hồi. */
-export const askWebChat = (prompt: string, opts?: { timeoutMs?: number; purpose?: Purpose; files?: string[] }) =>
-  inChat(opts?.purpose ?? "research", async (d, page, provider) => {
+export async function askWebChat(prompt: string, opts?: { timeoutMs?: number; purpose?: Purpose; files?: string[] }): Promise<{ text: string; provider: Provider }> {
+  const purpose = opts?.purpose ?? "research";
+  if (usesAgy(purpose)) {
+    const { text } = await viaAgy(purpose, () => askAgy(prompt, { timeoutMs: opts?.timeoutMs, files: opts?.files }));
+    return { text, provider: "agy" };
+  }
+  return inChat(purpose, async (d, page, provider) => {
     await d.send(page, prompt, { files: opts?.files });
     return { text: await d.readReply(page, opts), provider };
   });
+}
 
 /** Gửi danh sách tin nhắn (system/user/assistant) qua web chat AI. */
 export async function askWebChatMessages(
@@ -150,8 +178,15 @@ export async function askWebChatMessages(
 }
 
 /** Bảo web chat AI tạo ảnh/video (có thể kèm ảnh tham chiếu) rồi tải kết quả về. */
-export const makeWebMedia = (kind: MediaKind, prompt: string, opts?: { files?: string[]; purpose?: Purpose }) =>
-  inChat(opts?.purpose ?? (kind === "video" ? resolveVideoPurpose() : resolveMediaPurpose()), async (d, page, provider): Promise<Media & { provider: Provider }> => {
+export async function makeWebMedia(kind: MediaKind, prompt: string, opts?: { files?: string[]; purpose?: Purpose }): Promise<Media & { provider: Provider }> {
+  const purpose = opts?.purpose ?? (kind === "video" ? resolveVideoPurpose() : resolveMediaPurpose());
+  if (usesAgy(purpose)) {
+    if (kind === "video") throw new Error("agy không tạo được video, chọn nhà cung cấp khác cho việc tạo video ở Cài đặt");
+    const { buf, type } = await viaAgy(purpose, () => makeAgyImage(prompt, { files: opts?.files }));
+    return { buf, type, provider: "agy" };
+  }
+  return inChat(purpose, async (d, page, provider) => {
     await d.send(page, prompt, { files: opts?.files });
     return { ...(await d.readMedia(page, kind)), provider };
   });
+}

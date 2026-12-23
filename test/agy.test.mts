@@ -7,6 +7,10 @@ import path from 'node:path';
 import { agyDenyRules, askAgy, makeAgyImage } from '../dist/backend/modules/social/ai/agy.js';
 import { DATA_DIR, ROOT } from '../dist/backend/infrastructure/store.js';
 import { RateLimitError } from '../dist/backend/modules/social/ai/webchat/types.js';
+import { withTestDb } from './helpers/db.mts';
+import { flushDb, getDb, initializeStore } from '../dist/backend/infrastructure/store.js';
+import { makeWebMedia, resolveVideoPurpose, webTryOnStatus } from '../dist/backend/modules/social/ai/webchat/run.js';
+import { statusInfo } from '../dist/backend/modules/social/ai/tryon.js';
 
 test('agy chỉ được lưu cho research, write, media, tryon', () => {
   const s: Record<string, unknown> = {};
@@ -103,3 +107,21 @@ test('agy: chạy lần lượt, việc đầu lỗi không chặn việc sau', 
   assert.equal(a.status, 'rejected');
   assert.equal(b.status, 'fulfilled');
 });
+
+test('agy: video không rơi vào agy, thử đồ sẵn sàng không cần tài khoản', withTestDb(async () => {
+  await initializeStore();
+  const before = process.env.AGY_PATH;
+  try {
+    process.env.AGY_PATH = process.execPath;
+    getDb().settings.aiUse = { media: { provider: 'agy' }, research: { provider: 'agy' } };
+    assert.equal(resolveVideoPurpose(), 'video');
+    await assert.rejects(makeWebMedia('video', 'x', { purpose: 'media' }), /video/);
+    assert.equal(webTryOnStatus().ready, true);
+    assert.equal(statusInfo().accountCount, 1);
+    process.env.AGY_PATH = path.join(os.tmpdir(), 'khong-co-agy');
+    assert.match(webTryOnStatus().problem, /chưa cài/);
+  } finally {
+    if (before === undefined) delete process.env.AGY_PATH; else process.env.AGY_PATH = before;
+    await flushDb();
+  }
+}));
