@@ -35,7 +35,7 @@ Tệp mới `backend/modules/social/ai/agy.ts`, không phụ thuộc trình duy�
 - Tham số: `--settings <lock.json> --model gemini-4-neon-medium --disable-slash-commands --input-format stream-json --output-format stream-json --print-timeout <theo việc>`.
 - Gửi lệnh qua stdin, một dòng: `{"event":"user","message":{"content":"..."}}`, rồi đóng stdin. Không đưa lệnh vào dòng lệnh (Windows giới hạn khoảng 32.000 ký tự).
 - Đọc sự kiện `result`: `status`, `response`, `conversation_id`, `usage`.
-- Chạy lần lượt từng việc. Quá giờ thì dừng đúng tiến trình đó.
+- Chạy lần lượt từng việc. Quá giờ thì dừng cả cây tiến trình của việc đó; dọn thư mục không được thì ghi log, không bỏ kết quả.
 - Ảnh: công cụ tạo ảnh chỉ ghi `.jpg` vào `%USERPROFILE%\.gemini\antigravity-cli\brain\<conversation_id>\`. Lấy ảnh mới nhất ở đó, rồi xoá thư mục của đúng cuộc hội thoại đó.
 - Ảnh tham chiếu: ghi đường dẫn tuyệt đối vào lệnh theo đúng thứ tự, dặn đưa thẳng cho công cụ tạo ảnh.
 
@@ -99,6 +99,10 @@ Không gọi `agy` thật trong test tự động. Kiểm: danh sách `deny` và
 - Token mỗi lượt: khoảng 30.000–50.000 đầu vào, chưa kể phần đọc từ bộ đệm.
 
 ## Chưa thử, rủi ro
+
+- Luật cấm thư mục viết bằng đường dẫn Windows: chưa thử với dấu `/`, khác hoa thường, tên 8.3, khoảng trắng và dấu tiếng Việt.
+- Chưa thử khi người dùng bật máy chủ MCP hay plugin riêng; chưa biết `agy` có để lại tiến trình con không.
+- Chưa biết `agy` có dùng `GEMINI_API_KEY` trong môi trường của app (tính tiền API) thay cho lần đăng nhập không.
 
 - Chặn ghi tệp mới thử gián tiếp. Công cụ trình duyệt có sẵn (không qua MCP) chưa thử.
 - `agy` bản mới có thể thêm loại công cụ mà danh sách `deny` chưa phủ.

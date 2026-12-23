@@ -34,3 +34,8 @@ Dùng [hướng dẫn test](../../../test/AGENTS.md) với `task-queue.test.mts`
 - `social/ideas.ts` giữ kho ý tưởng (`getDb().ideas`); `idea-generator.ts` thu tín hiệu và gọi AI mỗi tuần; `idea-learning.ts` tổng kết theo loại; `page-plan.ts` soạn bài 7 ngày.
 - Bài `source: "idea"` luôn vào `review`. Duyệt muộn thì dời sang khung giờ trống. Hai ticker mặc định tắt.
 - Che SĐT và bỏ tên khách trước khi gửi AI. Bình luận chiến dịch chỉ tự đăng khi chế độ `tu-dong` và chiến dịch bật `autoApprove`.
+
+## AI qua Antigravity (`agy`)
+
+- `ai/agy.ts` luôn chạy `agy` kèm luật cấm quyền. Chỉ việc chữ có ảnh đính kèm được mở đọc tệp, trừ các thư mục nhạy cảm và thư mục dữ liệu app. Thêm biến môi trường trỏ tới nơi lưu dữ liệu thì thêm vào danh sách cấm.
+- Đổi luật cấm hoặc cách chạy tiến trình thì sửa `test/agy.test.mts` và spec `docs/superpowers/specs/2026-12-23-agy-provider-design.md`.
