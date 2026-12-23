@@ -6,13 +6,19 @@ import path from "node:path";
 import crypto from "node:crypto";
 import { stripDiacritics } from "../lib/text.mjs";
 
+// Chỉ bản ghi do Sheet tạo ra mới thuộc về Sheet (và mới bị xoá theo Sheet).
+const sheetOwner = (sourceKey: string, existing?: { nguonSheet?: string }) => {
+  const nguonSheet = sourceKey && (!existing || existing.nguonSheet) ? sourceKey : existing?.nguonSheet;
+  return nguonSheet ? { nguonSheet } : {};
+};
+
 export class ErpSync {
   constructor(private readonly records: ErpRepository, private readonly log: (kind: string, text: string) => void,
     private readonly makeId: () => string) {}
 
   // ---------- Google Sheet (link công khai) ----------
   /** Kéo CSV từ Google Sheet đã chia sẻ "Bất kỳ ai có đường liên kết" → bảng sản phẩm hoặc khách hàng. */
-  async importSheet(link: string, kind: string) {
+  async importSheet(link: string, kind: string, options?: { allowMassDelete?: boolean }) {
     const m = /\/spreadsheets\/d\/([A-Za-z0-9_-]{20,})/.exec(link || "");
     const gid = /[#&?]gid=(\d+)/.exec(link || "")?.[1] || "0";
     const csvUrl = m ? `https://docs.google.com/spreadsheets/d/${m[1]}/export?format=csv&gid=${gid}` : String(link);
@@ -21,11 +27,11 @@ export class ErpSync {
         if (r.status >= 400) throw new Error(`Google trả HTTP ${r.status} — sheet đã chia sẻ “Bất kỳ ai có đường liên kết” chưa?`);
         const t: string = r.data; if (/^\s*</.test(t)) throw new Error("Sheet chưa mở công khai (Google trả trang đăng nhập)."); return t;
       });
-    return await this.importCsv(text, kind, (m ? m[1] : csvUrl) + "#" + gid);
+    return await this.importCsv(text, kind, (m ? m[1] : csvUrl) + "#" + gid, options);
   }
 
   /** `the`: khoá của Sheet nguồn. Có thì dòng nào trước đây từ Sheet đó mà nay không còn trên Sheet sẽ bị xoá theo. */
-  async importCsv(text: string, kind: string, sourceKey = "") {
+  async importCsv(text: string, kind: string, sourceKey = "", { allowMassDelete = false } = {}) {
     // Bảng thật hay bỏ trống dòng/cột đầu, tiêu đề không ở dòng 1, ô nhóm gộp: tự dò dòng tiêu đề và điền xuống.
     const rawRows = readCsv(text).filter((r) => r.some((x) => x.trim()));
     if (rawRows.length < 2) throw new Error("Sheet trống.");
@@ -61,7 +67,7 @@ export class ErpSync {
         const existing = list.find((s) => (code && s.ma === code) || (!code && s.ten === name));
         const toInt = (i: number, fallback: number) => (i >= 0 && r[i]?.trim() ? Math.round(Number(r[i].replace(/\s/g, "").replace(/\.(?=\d{3}(\D|$))/g, "").replace(",", ".").replace(/[^\d.-]/g, ""))) || 0 : fallback);
         const v = { id: existing?.id || this.makeId(), ma: code || existing?.ma || "SP" + (list.length + changes.length + 1), ten: name || existing?.ten, dvt: (c.dvt >= 0 && r[c.dvt]) || existing?.dvt || "cái",
-          nhom: (c.nhom >= 0 && r[c.nhom]) || existing?.nhom || "Chung", giaVon: toInt(c.von, existing?.giaVon || 0), giaBan: toInt(c.gia, existing?.giaBan || 0), ton: toInt(c.ton, existing?.ton || 0), tonMin: existing?.tonMin ?? 5, tao: existing?.tao || now, sua: now, ...(sourceKey ? { nguonSheet: sourceKey } : existing?.nguonSheet ? { nguonSheet: existing.nguonSheet } : {}) };
+          nhom: (c.nhom >= 0 && r[c.nhom]) || existing?.nhom || "Chung", giaVon: toInt(c.von, existing?.giaVon || 0), giaBan: toInt(c.gia, existing?.giaBan || 0), ton: toInt(c.ton, existing?.ton || 0), tonMin: existing?.tonMin ?? 5, tao: existing?.tao || now, sua: now, ...sheetOwner(sourceKey, existing) };
         changes.push({ db: "revidapi-erp", kho: "sanPham", id: v.id, v });
         if (!existing) list.push(v);   // dòng sau cùng mã trong lần nhập này cập nhật bản vừa tạo, không đẻ mã trùng
       }
@@ -74,7 +80,7 @@ export class ErpSync {
         const phone = (r[c.sdt] || "").replace(/\D/g, "");
         const existing = list.find((l) => (phone && l.sdt === phone) || l.ten === name);
         const v = { id: existing?.id || this.makeId(), ten: name, sdt: phone || existing?.sdt || "", email: (r[c.email] || existing?.email || "").trim(), congTy: (r[c.ct] || existing?.congTy || "").trim(),
-          nhan: existing?.nhan || ["Từ Google Sheet"], ghiChu: existing?.ghiChu || "", tao: existing?.tao || now, sua: now, ...(sourceKey ? { nguonSheet: sourceKey } : existing?.nguonSheet ? { nguonSheet: existing.nguonSheet } : {}) };
+          nhan: existing?.nhan || ["Từ Google Sheet"], ghiChu: existing?.ghiChu || "", tao: existing?.tao || now, sua: now, ...sheetOwner(sourceKey, existing) };
         changes.push({ db: "revidapi-crm", kho: "lienHe", id: v.id, v });
         if (!existing) list.push(v);
       }
@@ -83,7 +89,15 @@ export class ErpSync {
     if (sourceKey && changes.length) {
       const [db, store] = kind === "sanPham" ? ["revidapi-erp", "sanPham"] : ["revidapi-crm", "lienHe"];
       const kept = new Set(changes.map((d) => d.id));
-      for (const x of await this.records.readAll(db, store)) if (x?.nguonSheet === sourceKey && !kept.has(x.id)) { changes.push({ db, kho: store, id: x.id, v: null }); removed++; }
+      const owned = (await this.records.readAll(db, store)).filter((x) => x?.nguonSheet === sourceKey);
+      // Khách tạo từ chat có lịch sử riêng: không bao giờ xoá theo Sheet.
+      const gone = owned.filter((x) => !kept.has(x.id) && !String(x.ghiChu || "").startsWith("Tự tạo từ Kênh Chat"));
+      // Mất quá nửa thường là Sheet bị lọc/xoá nhầm: vẫn ghi phần cập nhật, chờ người xác nhận mới xoá.
+      if (!allowMassDelete && gone.length > 5 && gone.length > owned.length / 2) {
+        await this.records.writeMany(changes, "google-sheet");
+        throw new Error(`Sheet thiếu ${gone.length}/${owned.length} dòng so với lần trước nên chưa xoá. Kiểm tra Sheet, nếu đúng thì bấm «Đồng ý xoá».`);
+      }
+      for (const x of gone) { changes.push({ db, kho: store, id: x.id, v: null }); removed++; }
     }
     if (removed) this.log("sheet", `Google Sheet: xoá ${removed} dòng không còn trên Sheet`);
     for (let i = 0; i < changes.length; i += 2000) await this.records.writeMany(changes.slice(i, i + 2000), "google-sheet");

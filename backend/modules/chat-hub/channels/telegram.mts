@@ -48,13 +48,15 @@ export class Telegram implements Channel {
   private queueByChat(m: Record<string, any>, token: string) {
     const chat = String(m.chat.id);
     const next: Promise<void> = (this.chats.get(chat) ?? Promise.resolve())
-      .then(() => this.handleMessage(m, token))
-      .catch((err) => this.reportError("telegram", err.message))
+      // Nhả hàng đợi ngay khi bộ trả lời đã nhận tin, để tin kế kịp gộp cùng cụm.
+      .then(() => new Promise<void>((release) => {
+        this.handleMessage(m, token, release).catch((err) => this.reportError("telegram", err.message)).finally(release);
+      }))
       .finally(() => { if (this.chats.get(chat) === next) this.chats.delete(chat); });
     this.chats.set(chat, next);
   }
 
-  private async handleMessage(m: Record<string, any>, token: string) {
+  private async handleMessage(m: Record<string, any>, token: string, onQueued?: () => void) {
     // Ảnh: m.photo (nhiều cỡ, lấy cỡ vừa ≤ 1280px) + chú thích ở m.caption.
     const messageText = m.text || m.caption || "";
     if (!messageText && !m.photo?.length) return;
@@ -76,7 +78,7 @@ export class Telegram implements Channel {
     }
     const answer = await this.replyEngine.reply("telegram", m.chat.id, messageText, {
       messageId: `tg:${m.chat.id}:${m.message_id}`, senderName: isGroup ? name : null,
-      conversationName: isGroup ? m.chat.title : name, kind: isGroup ? "nhom" : "rieng", senderId: isGroup ? m.from?.id : null, images });
+      conversationName: isGroup ? m.chat.title : name, kind: isGroup ? "nhom" : "rieng", senderId: isGroup ? m.from?.id : null, images, onQueued });
     if (answer) await this._sendAll(token, m.chat.id, answer, isGroup ? m.message_id : undefined)
       .catch((err) => reportSendFailure(this.inbox, this.reportError, "telegram", m.chat.id, err.message));
   }

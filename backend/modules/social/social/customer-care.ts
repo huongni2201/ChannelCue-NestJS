@@ -97,6 +97,8 @@ const threadOf = (it: Record<string, any>) => `${it.accountId}|${it.threadId || 
 
 function inboxVerdict(it: Record<string, any>, inbox: Record<string, any>[]) {
   const at = (x: Record<string, any>) => Date.parse(x.createdAt || x.at || "");
+  if (it.autoError) return { auto: false, reason: `gửi tự động lỗi: ${it.autoError} — kiểm tra khách đã nhận chưa rồi mới gửi lại` };
+  if (Date.parse(it.autoRetryAt || "") > Date.now()) return { auto: false, reason: "chưa gửi được, đang chờ thử lại" };
   return autoSendVerdict(it, {
     now: Date.now(),
     newerFromSameThread: inbox.some((x) => x !== it && !x.fromSelf && threadOf(x) === threadOf(it) && at(x) >= at(it)),
@@ -263,10 +265,14 @@ export async function autoTick(deps: SendDeps = defaultSend) {
         const err = asError(caught);
         done.push({ id: x.id, ok: false, error: err.message });
         if ((caught as { limit?: boolean }).limit || /vượt giới hạn|vượt trần|công tắc khẩn/.test(err.message)) break;
-        // Không gửi được thì gỡ khỏi vòng tự động để không lặp vô hạn.
+        // Chắc chắn chưa gửi thì thử lại sau; còn lại có thể đã gửi rồi → để người xem, không tự gửi lần hai.
         if (x.kind === "inbox") {
           const it = db().inbox.find((y: { id: string }) => `ib:${y.id}` === x.id);
-          if (it) { it.status = "read"; it.autoError = err.message.slice(0, 200); saveDb(); }
+          if (it) {
+            if ((caught as { notSent?: boolean }).notSent) it.autoRetryAt = new Date(Date.now() + 10 * 60_000).toISOString();
+            else it.autoError = err.message.slice(0, 200);
+            saveDb();
+          }
         }
       }
     }

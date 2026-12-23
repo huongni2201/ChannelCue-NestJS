@@ -26,6 +26,7 @@ function makeEngine(configPatch: Record<string, unknown> = {}, kb: { search?: ()
   const knowledgeBase = { search: kb.search ?? (async () => []), list: kb.list ?? (async () => []) };
   const tickets = { create: async () => ({ ticketNo: 1001 }), get: async () => null, close: async () => {} };
   const engine = new ReplyEngine({ getConfig: () => config, patchConfig: (p: object) => Object.assign(config, p), knowledgeBase, inbox, logEvent: () => {}, tickets });
+  engine.quietMs = 0;
   engine.sendVia = async (...a: unknown[]) => { sent.push(a); };
   return { engine, config, messages, lessons, sent, memories };
 }

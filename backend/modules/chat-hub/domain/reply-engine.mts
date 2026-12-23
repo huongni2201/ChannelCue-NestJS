@@ -15,8 +15,8 @@ const MAX_SEARCH_CHARS = 1500;
    // phần dùng để tìm tài liệu
 const MAX_IMAGES_PER_MESSAGE = 2;
 
-const MIN_REPLY_GAP_MS = 3000;
-           // một cuộc tối đa 1 lượt / 3 giây
+const REPLY_QUIET_MS = 3000;
+           // khách ngừng gõ chừng này mới trả lời
 const RECENT_IMAGE_MS = 120_000;
          // ảnh vừa gửi gắn vào câu hỏi ngay sau
 const ANSWER_CACHE_MS = 6 * 3600e3;
@@ -38,9 +38,10 @@ export class ReplyEngine {
   sendVia: ((channel: string, id: string, text: string, kind?: string) => Promise<unknown>) | null;
   apiError: string;
   seenMessages: Map<string, number>;
-  lastReplyAt: Map<string, number>;
+  quietMs = REPLY_QUIET_MS;
+  private readonly bursts = new Map<string, { texts: string[]; images: string[]; since: number; seq: number }>();
+  private readonly answering = new Map<string, Promise<unknown>>();
   recentImages: Map<string, { images: string[], at: number }>;
-  inFlight: Map<string, number>;
   answerCache: Map<string, { text: string, at: number }>;
 
   constructor({ getConfig, patchConfig, knowledgeBase, inbox, logEvent, tickets }: Pick<ReplyEngine, "getConfig" | "patchConfig" | "knowledgeBase" | "inbox" | "logEvent" | "tickets">) {
@@ -53,9 +54,7 @@ export class ReplyEngine {
     this.sendVia = null;          // (channel, contactId, text, kind) => Promise — bootstrap gắn, để gửi tin cho chủ/khách
     this.apiError = "";           // lỗi gần nhất từ RevidAPI (key không thuộc gói Pro…), bảng trạng thái hiển thị
     this.seenMessages = new Map();     // chống xử lý trùng một tin (webhook gửi lại)
-    this.lastReplyAt = new Map();    // chống spam
     this.recentImages = new Map();   // khoá cuộc -> { images, at }
-    this.inFlight = new Map();
     this.answerCache = new Map();    // câu hỏi chung (giá, ship, giờ mở cửa…) → câu trả lời, 6 giờ
   }
 
@@ -97,7 +96,7 @@ export class ReplyEngine {
    * Ghi tin của khách vào hộp thư, rồi trả câu trả lời (hoặc null khi không nên trả lời).
    * `contactId` là mã cuộc trong kênh (threadId Zalo, chat_id Telegram, "page:psid" Fanpage…).
    */
-  async reply(channel: string, contactId: string, text: string, { messageId, senderName, conversationName, kind, senderId, images = [] }: {messageId?: string; senderName?: string | null; conversationName?: string | null; kind?: string; senderId?: string | null; images?: string[]} = {}) {
+  async reply(channel: string, contactId: string, text: string, { messageId, senderName, conversationName, kind, senderId, images = [], onQueued }: {onQueued?: () => void; messageId?: string; senderName?: string | null; conversationName?: string | null; kind?: string; senderId?: string | null; images?: string[]} = {}) {
     const config = this.getConfig();
     text = String(text || "").trim();
     images = (images || []).filter(Boolean).slice(0, MAX_IMAGES_PER_MESSAGE);   // data URI hoặc link https của ảnh khách gửi
@@ -111,11 +110,25 @@ export class ReplyEngine {
     const blocker = await this.replyBlocker(config, key);
     if (blocker === "silent") return null;
     if (blocker === "after-hours") return await this.recordBotMessage(key, config.afterHoursReply);
-    if (!(await this.waitForTurn(key))) return null;
-    images = this.attachRecentImages(key, images);
+    const pending = this.collectBurst(key, text, images, channel === "thu" ? 0 : this.quietMs);
+    onQueued?.();
+    const burst = await pending;
+    if (!burst) return null;   // có tin mới hơn: lượt của tin đó trả lời cả cụm
+    // Trả lời lần lượt trong một cuộc, để câu sau không vượt câu trước.
+    const run = (this.answering.get(key) ?? Promise.resolve()).catch(() => {}).then(async () => {
+      if ((await this.replyBlocker(config, key)) === "silent") return null;   // nhân viên vừa nhận cuộc trong lúc đợi
+      return this.respond({ channel, contactId, key, config, burst, senderName, conversationName, kind, senderId });
+    });
+    this.answering.set(key, run);
+    return await run.finally(() => { if (this.answering.get(key) === run) this.answering.delete(key); });
+  }
+
+  private async respond({ channel, contactId, key, config, burst, senderName, conversationName, kind, senderId }: Record<string, any>) {
+    const text: string = burst.text;
+    const images = this.attachRecentImages(key, burst.images);
 
     // Câu hỏi giống câu "hỏi nhanh" đã soạn sẵn → trả ngay, 0 token.
-    const quickAnswer = images.length ? null : findQuickAnswer(config.quickReplies, text);
+    const quickAnswer = images.length || burst.count > 1 ? null : findQuickAnswer(config.quickReplies, text);
     if (quickAnswer) return await this.recordBotMessage(key, quickAnswer, { tokens: 0, source: "hỏi nhanh" });
 
     const question = await this.prepareQuestion(text, images, key);
@@ -150,18 +163,17 @@ export class ReplyEngine {
     return null;
   }
 
-  // Khách hay gửi ảnh rồi gõ ngay "cái này giá sao": tin thứ hai trước đây bị bỏ vì chống spam.
-  // Nay chờ cho đủ 3 giây rồi vẫn trả lời; chỉ bỏ khi dồn quá nhiều tin (trả false).
-  async waitForTurn(key: string) {
-    const wait = MIN_REPLY_GAP_MS - (Date.now() - (this.lastReplyAt.get(key) || 0));
-    if (wait > 0) {
-      if ((this.inFlight.get(key) || 0) >= 2) return false;
-      this.inFlight.set(key, (this.inFlight.get(key) || 0) + 1);
-      await new Promise((r) => setTimeout(r, wait));
-      this.inFlight.set(key, (this.inFlight.get(key) ?? 1) - 1);
-    }
-    this.lastReplyAt.set(key, Date.now());
-    return true;
+  // Khách hay nhắn liền vài tin: đợi ngừng gõ rồi trả lời một lần cho cả cụm (tối đa 5 nhịp đợi).
+  private async collectBurst(key: string, text: string, images: string[], quietMs: number) {
+    const burst = this.bursts.get(key) ?? { texts: [], images: [], since: Date.now(), seq: 0 };
+    this.bursts.set(key, burst);
+    burst.texts.push(text);
+    burst.images.push(...images);
+    const seq = ++burst.seq;
+    await new Promise((resolve) => setTimeout(resolve, Math.min(quietMs, Math.max(0, burst.since + quietMs * 5 - Date.now()))));
+    if (this.bursts.get(key) !== burst || burst.seq !== seq) return null;
+    this.bursts.delete(key);
+    return { text: burst.texts.filter(Boolean).join("\n"), images: burst.images.slice(-MAX_IMAGES_PER_MESSAGE), count: burst.texts.length };
   }
 
   // Tin có ảnh thì nhớ lại; tin chữ ngay sau đó (trong 2 phút) nhận ảnh vừa gửi.

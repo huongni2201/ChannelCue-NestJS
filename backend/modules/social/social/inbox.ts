@@ -439,16 +439,16 @@ export async function suggestNow(itemId: string, deps = { ask: askWebChat, searc
 }
 
 /** Gửi 1 tin tới khách của item (dùng chung cho trả lời + remarketing). */
-export async function sendToItem(it: Record<string, any>, text: string) {
+export async function sendToItem(it: Record<string, any>, text: string, { kind = "dm" } = {}) {
   const acc = db().accounts.find((a) => a.id === it.accountId);
   if (!acc) throw new Error("tài khoản đã bị xoá");
   checkQuota("comments", 1);
   // Hạn mức an toàn dùng chung với chăm khách: trả lời hộp thư cũng là nhắn tin.
-  checkAccount(acc.id, Date.now(), { kind: "dm" });
+  checkAccount(acc.id, Date.now(), { kind });
   try {
     if (it.platform === "zalo") {
       const z = zalo.get(acc.id);
-      if (!z) throw new Error("Zalo chưa kết nối — bấm Làm mới trước");
+      if (!z) throw Object.assign(new Error("Zalo chưa kết nối — bấm Làm mới trước"), { notSent: true });
       await z.api.sendMessage(text, it.threadId, it.threadType);
     } else if (it.kind === "message") {
       await replyMessenger(acc, it, text);
@@ -459,7 +459,7 @@ export async function sendToItem(it: Record<string, any>, text: string) {
     noteFailure(acc.id, err);
     throw err;
   }
-  recordAction(acc.id, it.url || it.postUrl || `inbox:${it.id}`, { kind: "dm" });
+  recordAction(acc.id, it.url || it.postUrl || `inbox:${it.id}`, { kind });
   useQuota("comments", 1);
 }
 
@@ -471,9 +471,11 @@ export async function sendReply(itemId: string, text: string) {
   const acc = db().accounts.find((a) => a.id === it.accountId);
   if (!acc) throw new Error("tài khoản đã bị xoá");
   const release = claimSend(itemId);
-  if (!release) throw new Error("tin này đang được gửi");
+  if (!release) throw Object.assign(new Error("tin này đang được gửi"), { notSent: true });
   try {
-    await sendToItem(it, text);
+    await sendToItem(it, text, { kind: "reply" });
+    delete it.autoError;
+    delete it.autoRetryAt;
     it.status = "replied";
     it.reply = { text, at: nowIso() };
     saveDb();

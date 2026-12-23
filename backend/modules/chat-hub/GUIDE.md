@@ -68,6 +68,9 @@ stk|chuyen khoan => Vietcombank 0123456789 - CONG TY ABC.
 
 Bấm **Thử bot** để hỏi thử trước khi bật cho khách thật.
 
+**Google Sheet:** cũng ở trang **Tài liệu**, dán link Sheet đã chia sẻ công khai, chọn *Hàng hoá* hoặc *Khách hàng* rồi bấm **Nối và nhập**. App kéo lại mỗi 5 phút.
+Khách tạo từ chat không bị xoá theo Sheet. Nếu Sheet bỗng thiếu quá nửa số dòng, app chờ bạn bấm **Đồng ý xoá**.
+
 ## 3. Kết nối kênh
 
 ### Zalo cá nhân (quét QR)

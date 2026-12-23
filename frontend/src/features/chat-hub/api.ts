@@ -42,6 +42,11 @@ export const api = {
     uploadOffice: (file: File) => uploadFile("/api/documents/office", file),
     remove: (name: string) => http.call("/api/documents/delete", { name }),
   },
+  sheets: {
+    list: (signal?: AbortSignal) => http.get<{ sheets: SheetLink[] }>("/api/erp/dem", signal).then((r) => r.sheets),
+    add: ({ link, loai }: SheetLink, confirmDelete: boolean) => http.call<{ so: number }>("/api/erp/sheet", { link, loai, dongY: confirmDelete }),
+    remove: ({ link, loai }: SheetLink) => http.call("/api/erp/sheet", { link, loai, go: true }),
+  },
   stats: { get: (days: string, signal?: AbortSignal) => http.get<StaffStats>("/api/stats?days=" + days, signal) },
   reports: { bot: (days: string, signal?: AbortSignal) => http.get<BotReport>("/api/reports/bot?days=" + days, signal) },
   staff: {
@@ -61,6 +66,8 @@ export const api = {
     csvUrl: (filter: CustomerFilter) => http.baseURL + "/api/customers?csv=1&" + customerQuery(filter),
   },
 };
+
+export interface SheetLink { link: string; loai: "sanPham" | "lienHe"; loi?: string }
 
 export interface CustomerFilter { search: string; tagId: string; withPhone: boolean; stage?: string }
 const customerQuery = ({ search, tagId, withPhone, stage }: CustomerFilter) =>

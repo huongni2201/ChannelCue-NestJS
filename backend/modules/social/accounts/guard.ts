@@ -10,6 +10,9 @@ import { nowIso } from "../../../infrastructure/util.js";
  */
 export const DEFAULT_HOURLY = 6;
 export const DEFAULT_DAILY = 25;
+// Trả lời người đã nhắn mình khác với chủ động đăng/nhắn: đếm riêng (kind "reply"), trần rộng hơn.
+export const REPLY_HOURLY = 20;
+export const REPLY_DAILY = 100;
 const COOLDOWN_MS = 24 * 3600_000;
 const KEEP_MS = 30 * 86400_000;
 
@@ -20,9 +23,10 @@ function state() {
   return d;
 }
 
-export function caps() {
+export function caps(kind: string | null = null) {
   const s = getDb().settings;
   const n = (v: unknown, def: number) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Math.floor(Number(v)) : def);
+  if (kind === "reply") return { hourly: n(s.accountReplyHourlyCap, REPLY_HOURLY), daily: n(s.accountReplyDailyCap, REPLY_DAILY) };
   return { hourly: n(s.accountHourlyCap, DEFAULT_HOURLY), daily: n(s.accountDailyCap, DEFAULT_DAILY) };
 }
 
@@ -38,11 +42,11 @@ export function postKey(url: string) {
  * đúng bằng phần còn lại thay vì vượt trần rồi mới báo lỗi.
  */
 export function quota(accountId: string, opts: QuotaOptions = {}, now = Date.now()) {
-  const base = caps();
+  const base = caps(opts.kind);
   const hourly = Math.max(1, Math.floor(Number(opts.hourly) || base.hourly));
   const daily = Math.max(1, Math.floor(Number(opts.daily) || base.daily));
   const kind = opts.kind || null;
-  const mine = state().actionLog.filter((x: { accountId: string; kind: string }) => x.accountId === accountId && (!kind || x.kind === kind));
+  const mine = state().actionLog.filter((x: { accountId: string; kind: string }) => x.accountId === accountId && (kind ? x.kind === kind : x.kind !== "reply"));
   const usedHour = mine.filter((x: { at: string }) => now - Date.parse(x.at) < 3600_000).length;
   const usedDay = mine.filter((x: { at: string }) => now - Date.parse(x.at) < 86400_000).length;
   const leftHour = Math.max(0, hourly - usedHour);
@@ -62,11 +66,11 @@ export function checkAccount(accountId: string, now = Date.now(), opts: QuotaOpt
   if (acc?.blockedUntil && Date.parse(acc.blockedUntil) > now) {
     throw Object.assign(new Error(`tài khoản đang tạm nghỉ tới ${new Date(acc.blockedUntil).toLocaleString("vi-VN")} vì Facebook vừa chặn`), { limit: true, blocked: true });
   }
-  const base = caps();
+  const base = caps(opts.kind);
   const hourly = Math.max(1, Math.floor(Number(opts.hourly) || base.hourly));
   const daily = Math.max(1, Math.floor(Number(opts.daily) || base.daily));
   const kind = opts.kind || null;
-  const mine = d.actionLog.filter((x: { accountId: string; kind: string }) => x.accountId === accountId && (!kind || x.kind === kind));
+  const mine = d.actionLog.filter((x: { accountId: string; kind: string }) => x.accountId === accountId && (kind ? x.kind === kind : x.kind !== "reply"));
   const lastHour = mine.filter((x: { at: string }) => now - Date.parse(x.at) < 3600_000).length;
   const lastDay = mine.filter((x: { at: string }) => now - Date.parse(x.at) < 86400_000).length;
   const label = kind ? `${kind} ` : "";

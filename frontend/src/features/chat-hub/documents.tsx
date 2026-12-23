@@ -7,6 +7,7 @@ import { Field, Input, Textarea } from "@/shared/ui/input";
 import { Table, Td, Th } from "@/shared/ui/table";
 import { toast } from "@/shared/ui/toast";
 import { PageShell } from "./page-shell";
+import { SheetCard } from "./sheet-card";
 
 /** Upload strategy per file type; the first matching entry wins. */
 const FILE_HANDLERS: { test: RegExp; handle: (file: File) => Promise<void> }[] = [
@@ -56,6 +57,7 @@ export function DocumentsPage() {
         <Field label="…hoặc đọc từ trang web"><Input placeholder="https://shop-cua-ban.vn/chinh-sach" value={url} onChange={(e) => setUrl(e.target.value)} /></Field>
         <div className="mt-3 flex flex-wrap items-center gap-2"><Button variant="default" onClick={add}>Thêm tài liệu</Button><span role="status" className="text-[13px] text-muted-foreground">{progress}</span></div>
       </Card>
+      <SheetCard />
       <Card className="mt-3.5">
         <Table>
           <thead><tr><Th>Tài liệu</Th><Th className="tabular-nums">Đoạn</Th><Th className="tabular-nums">Ký tự</Th><Th /></tr></thead>

@@ -8,6 +8,12 @@ import { ErpSync } from "./erp-sync.mjs";
 export { findDriveFolder } from "./erp-sync.mjs";
 
 const CHANNEL_LABELS: Record<string, string> = { zalo: "zalo", zalo2: "zalo", zalo3: "zalo", "zalo-oa": "zalo", fb: "facebook", telegram: "telegram", web: "web" };
+const localPhone = (p: unknown) => String(p || "").replace(/\D/g, "").replace(/^84/, "0");
+// Đơn từ chat: "mua/lấy" đơn lẻ chưa đủ, cần số điện thoại hoặc câu chốt rõ; phủ định thì bỏ.
+const ORDER_VERB = /(?<!\p{L})(chốt|chot|đặt|dat hang|lấy|lay|ship cho|gửi cho|mua)(?!\p{L})/iu;
+const ORDER_SURE = /(?<!\p{L})(?:(?:chốt|chot|đặt|dat hang|ship cho|gửi cho)(?!\p{L})|(?:lấy|lay|mua)\s+\d)/iu;
+const ORDER_NEGATED = /(?<!\p{L})(?:chưa|không|ko|chẳng|đừng|huỷ|hủy)\s+(?:\p{L}+\s+)?(?:chốt|chot|đặt|lấy|lay|mua|ship|gửi)(?!\p{L})/iu;
+const QUESTION = /\?|(?<!\p{L})(?:không|ko)\s*$/iu;
 const makeId = () => Date.now().toString(36) + crypto.randomBytes(4).toString("hex");
 const today = () => new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
 const formatMoney = (n: number) => Number(n || 0).toLocaleString("vi-VN") + "đ";
@@ -24,8 +30,8 @@ export class Erp extends ErpRepository {
     this.sync = new ErpSync(this, log, makeId);
   }
 
-  importSheet(link: string, kind: string) { return this.sync.importSheet(link, kind); }
-  importCsv(text: string, kind: string, sourceKey = "") { return this.sync.importCsv(text, kind, sourceKey); }
+  importSheet(link: string, kind: string, options?: { allowMassDelete?: boolean }) { return this.sync.importSheet(link, kind, options); }
+  importCsv(text: string, kind: string, sourceKey = "", options?: { allowMassDelete?: boolean }) { return this.sync.importCsv(text, kind, sourceKey, options); }
   exportCsv(db: string, store: string) { return this.sync.exportCsv(db, store); }
   scanFolder(folder: string) { return this.sync.scanFolder(folder); }
 
@@ -67,10 +73,11 @@ export class Erp extends ErpRepository {
       const customerName = (!isPlaceholder(name) && name) || (!isPlaceholder(existing?.ten) && existing.ten) || statedName || name || existing?.ten || "Khách " + String(contactCode).slice(-4);
       const changes: Change[] = [];
       let contactId = existing?.lienHeId || "";
-      const phone = role === "khach" && /(?<![\d\w])(?:\+?84|0)[35789](?:[\s.-]?\d){8}(?![\d\w])/.exec(text)?.[0].replace(/[\s.-]/g, "");
+      const phone = role === "khach" && /(?<![\d\w])(?:\+?84|0)[35789](?:[\s.-]?\d){8}(?![\d\w])/.exec(text)?.[0].replace(/[\s.-]/g, "").replace(/^\+?84/, "0");
       if (!contactId && role === "khach") {
         const list = await this.readAll("revidapi-crm", "lienHe");
-        const contact = (phone && list.find((l) => l.sdt === phone)) || list.find((l) => stripDiacritics(l.ten).toLowerCase() === stripDiacritics(customerName).toLowerCase());
+        // Chỉ gộp theo số điện thoại: trùng tên là chuyện thường, gộp nhầm thì không tách lại được.
+        const contact = phone && list.find((l) => localPhone(l.sdt) === phone);
         if (contact) contactId = contact.id;
         else {
           const now = Date.now(); contactId = makeId();
@@ -92,20 +99,34 @@ export class Erp extends ErpRepository {
     } catch (caught) { const e = asError(caught); this.log("loi", "Ghi tin vào Hộp chat: " + e.message); throw e; }
   }
 
-  /** Khách chốt (có SĐT/“chốt/đặt/lấy” + tên hàng) → đơn CHỜ DUYỆT. Không trừ kho, không ghi thu. */
+  /** Khách chốt (câu chốt rõ, hoặc ý mua kèm SĐT) + tên hàng → đơn CHỜ DUYỆT. Không trừ kho, không ghi thu. */
   async createPendingOrder(key: string, chatId: string, contactId: string, name: string, text: string, phone: string | false | undefined) {
-    if (!/(?<!\p{L})(chốt|chot|đặt|dat hang|lấy|lay|ship cho|gửi cho|mua)(?!\p{L})/iu.test(text)) return;
+    if (!ORDER_VERB.test(text) || ORDER_NEGATED.test(text) || (!phone && (QUESTION.test(text) || !ORDER_SURE.test(text)))) return;
+    const asked = /(\d{1,3})\s*(?:cái|chiếc|bộ|cai|chiec|bo|sp)/i.exec(text) || /(?:chốt|chot|lấy|lay|đặt|dat|mua|sl|x)\s*(\d{1,3})(?!\d)/i.exec(text);
+    const named = await this.findProducts(text, 3);
+    const existing = (await this.readAll("revidapi-erp", "donHang")).find((d) => d.trangThai === "cho" && d.ghiChu?.includes(`(${chatId})`));
+    if (existing) {
+      // Nhân viên đã sửa đơn, hoặc khách mua THÊM: để người xử lý, không ghi đè.
+      if (JSON.stringify(existing.dong) !== existing.botDong || /(?<!\p{L})thêm(?!\p{L})/iu.test(text)) return;
+      const line = existing.dong[0], sp = named?._sp[0];
+      const product = sp && sp.id !== line.spId ? { spId: sp.id, ten: sp.ten, gia: sp.giaBan, giaVon: sp.giaVon } : {};
+      const dong = [{ ...line, ...product, sl: asked ? Number(asked[1]) : line.sl }];
+      const sdt = phone || existing.sdt;
+      if (JSON.stringify(dong) === existing.botDong && sdt === existing.sdt) return;
+      await this.writeMany([{ db: "revidapi-erp", kho: "donHang", id: existing.id, v: { ...existing, dong, botDong: JSON.stringify(dong), sdt } }], "kenh-chat");
+      this.log("don", `Cập nhật đơn chờ ${existing.so}: ${name} — ${dong[0].sl} × ${dong[0].ten}`);
+      return;
+    }
     const recentText = (await this.db.all("SELECT text FROM messages WHERE conversation_key = $1 AND role = 'khach' ORDER BY id DESC LIMIT 6", [key])).map((x) => x.text).join(" ");
-    const found = await this.findProducts(recentText + " " + text, 3);
+    const found = named ?? await this.findProducts(recentText + " " + text, 3);
     if (!found) return;
-    const quantity = Number((/(\d{1,3})\s*(?:cái|chiếc|bộ|cai|chiec|bo|sp)/i.exec(text) || /(?:chốt|chot|lấy|lay|đặt|dat|mua|sl|x)\s*(\d{1,3})(?!\d)/i.exec(text))?.[1] || 1);
+    const quantity = Number(asked?.[1] || 1);
     const sp = found._sp[0];
-    const existingOrder = (await this.readAll("revidapi-erp", "donHang")).find((d) => d.trangThai === "cho" && d.ghiChu?.includes(chatId));
-    if (existingOrder) return;
     const contact = await this.readOne("revidapi-crm", "lienHe", contactId);
     const orderNo = "CHO-" + Date.now().toString().slice(-6);
     const id = makeId();
-    const order = { id, so: orderNo, ngay: today(), lienHeId: contactId, tenKhach: name, sdt: phone || contact?.sdt || "", dong: [{ spId: sp.id, ten: sp.ten, sl: quantity, gia: sp.giaBan, giaVon: sp.giaVon }],
+    const dong = [{ spId: sp.id, ten: sp.ten, sl: quantity, gia: sp.giaBan, giaVon: sp.giaVon }];
+    const order = { id, so: orderNo, ngay: today(), lienHeId: contactId, tenKhach: name, sdt: phone || contact?.sdt || "", dong, botDong: JSON.stringify(dong),
       giam: 0, phiShip: 0, thanhToan: "cong-no", daThu: 0, trangThai: "cho", ghiChu: `Bot tạo từ chat (${chatId}). Khách: "${String(text).slice(0, 120)}"`, tao: Date.now() };
     await this.writeMany([{ db: "revidapi-erp", kho: "donHang", id, v: order }], "kenh-chat");
     this.log("don", `Đơn chờ duyệt ${orderNo}: ${name} — ${quantity} × ${sp.ten}`);
