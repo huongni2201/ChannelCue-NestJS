@@ -8,6 +8,8 @@ import { toast } from "@/shared/ui/toast";
 import { api } from "@/dashboard/api";
 
 const PROVIDERS = [["chatgpt", "ChatGPT"], ["gemini", "Gemini"], ["muse", "Muse (Meta)"]] as const;
+/** agy chạy CLI trên máy: chỉ cho các việc này (khớp providerAllowed ở backend), không có tài khoản hay số tab. */
+const AGY_PURPOSES = new Set<string>(["research", "write", "media", "tryon"]);
 const DEFAULT_TABS = 4;
 const DEFAULT_ACCOUNTS = 4;
 
@@ -23,7 +25,9 @@ const PURPOSES = [
 function PurposeCard({ id, title, hint }: { id: string; title: string; hint: string }) {
   const { state, reload } = useApp();
   const s = state?.settings ?? {};
-  const saved: string = s.aiUse?.[id]?.provider ?? ((id === "video" || id === "tryon") ? s.aiUse?.media?.provider : undefined) ?? s.aiProvider ?? "";
+  const media: string | undefined = s.aiUse?.media?.provider;
+  const inherited = id === "tryon" || (id === "video" && media !== "agy") ? media : undefined;
+  const saved: string = s.aiUse?.[id]?.provider ?? inherited ?? s.aiProvider ?? "";
   const [provider, setProvider] = useState(saved);
   useEffect(() => { setProvider(saved); }, [saved]);
   const count = (state?.accounts ?? []).filter((a) => a.platform === provider).length;
@@ -37,11 +41,13 @@ function PurposeCard({ id, title, hint }: { id: string; title: string; hint: str
           <Select value={provider} onChange={(e) => setProvider(e.target.value)}>
             <option value="">— chưa chọn —</option>
             {PROVIDERS.map(([k, label]) => <option key={k} value={k}>{label}</option>)}
+            {AGY_PURPOSES.has(id) && <option value="agy">Antigravity (agy)</option>}
           </Select>
         </Field>
         <Button variant="default" onClick={save}>Lưu</Button>
       </div>
-      {provider && <p className="mt-2 text-xs text-muted-foreground">{count ? `Có ${count} tài khoản loại này, tự chạy song song và chia đều việc.` : "Chưa có tài khoản loại này (thêm ở Thêm kênh)."}</p>}
+      {provider === "agy" && <p className="mt-2 text-xs text-muted-foreground">Dùng lần đăng nhập agy trên máy. Khi viết kèm ảnh, agy được đọc tệp ngoài các thư mục nhạy cảm.</p>}
+      {provider && provider !== "agy" && <p className="mt-2 text-xs text-muted-foreground">{count ? `Có ${count} tài khoản loại này, tự chạy song song và chia đều việc.` : "Chưa có tài khoản loại này (thêm ở Thêm kênh)."}</p>}
     </Card>
   );
 }

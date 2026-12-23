@@ -263,7 +263,7 @@ export function TryOnTab() {
               </div>
               <div className="truncate text-xs text-muted-foreground">
                 {status?.ready
-                  ? `${status.accountCount} tài khoản sẵn sàng`
+                  ? status.provider === "agy" ? "Đăng nhập agy trên máy" : `${status.accountCount} tài khoản sẵn sàng`
                   : status?.problem || "Chọn Muse / Gemini / ChatGPT trong Cài đặt"}
               </div>
             </div>

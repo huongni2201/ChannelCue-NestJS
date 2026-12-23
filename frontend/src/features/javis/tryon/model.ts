@@ -12,6 +12,7 @@ export const PROVIDER_NAME: Record<string, string> = {
   chatgpt: "ChatGPT",
   gemini: "Gemini",
   muse: "Muse AI",
+  agy: "Antigravity (agy)",
 };
 
 export function closestAspect(width: number, height: number): string {

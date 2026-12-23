@@ -80,7 +80,7 @@ export function JobResult({ activeJob, aspectRatio, busy, runTryOn, deleteJob, s
             </div>
           </div>
           <p className="max-w-md text-xs text-muted-foreground">
-            Trình duyệt tự động đang gửi 2 ảnh tham chiếu lên {PROVIDER_NAME[activeJob.provider || ""] ?? "AI web"} và chờ ảnh kết quả. Thường mất khoảng 30–90 giây.
+            {activeJob.provider === "agy" ? "agy trên máy đang ghép 2 ảnh tham chiếu" : `Trình duyệt tự động đang gửi 2 ảnh tham chiếu lên ${PROVIDER_NAME[activeJob.provider || ""] ?? "AI web"}`} và chờ ảnh kết quả. Thường mất khoảng 30–90 giây.
           </p>
         </div>
       )}

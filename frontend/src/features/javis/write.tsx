@@ -68,7 +68,7 @@ function WriteCard({ w, pickedCount }: { w: WriteRecord; pickedCount: number }) 
 interface Job { id: string; kind: "image" | "video"; status: string; model?: string; createdAt?: string; url?: string; error?: string; prompt: string; mediaId?: string }
 const ASPECTS = ["1:1", "9:16", "16:9", "4:5"];
 const POLL_MS = 8000;
-const PROVIDER_NAME: Record<string, string> = { chatgpt: "ChatGPT", gemini: "Gemini", muse: "Muse (Meta)" };
+const PROVIDER_NAME: Record<string, string> = { chatgpt: "ChatGPT", gemini: "Gemini", muse: "Muse (Meta)", agy: "Antigravity (agy)" };
 
 function Studio() {
   const picked = pickedImages.use();
@@ -76,9 +76,10 @@ function Studio() {
   const readJobs = useCallback((signal: AbortSignal) => get<Job[]>("/api/studio", signal), []);
   const { data: jobs = [], error, reload: loadJobs } = useRemote(readJobs, jobs => jobs?.some(j => j.status === "running") ? POLL_MS : undefined);
   const [kind, setKind] = useState<"image" | "video">("image");
+  const media = state?.settings?.aiUse?.media?.provider;
   const provider = (kind === "video"
-    ? (state?.settings?.aiUse?.video?.provider ?? state?.settings?.aiUse?.media?.provider)
-    : state?.settings?.aiUse?.media?.provider) ?? state?.settings?.aiProvider ?? "";
+    ? (state?.settings?.aiUse?.video?.provider ?? (media === "agy" ? undefined : media))
+    : media) ?? state?.settings?.aiProvider ?? "";
   const [aspect, setAspect] = useState("1:1");
   const [prompt, setPrompt] = useState("");
   const [busy, setBusy] = useState(false);
@@ -103,7 +104,7 @@ function Studio() {
         <h3 className="m-0 text-[13px] font-semibold">Tạo ảnh / video AI</h3>
         <div className="flex flex-wrap gap-2">
           <Select className="w-auto" value={kind} onChange={(e) => changeKind(e.target.value as "image" | "video")}><option value="image">Ảnh</option><option value="video">Video</option></Select>
-          <div className="flex min-w-0 flex-1 items-center text-muted-foreground">Dùng {PROVIDER_NAME[provider] ?? "trình duyệt AI"} qua trình duyệt — đổi ở Cài đặt › Hệ thống</div>
+          <div className="flex min-w-0 flex-1 items-center text-muted-foreground">Dùng {PROVIDER_NAME[provider] ?? "trình duyệt AI"}{provider === "agy" ? " trên máy" : " qua trình duyệt"} — đổi ở Cài đặt › Hệ thống</div>
           <Select className="w-auto" value={aspect} onChange={(e) => setAspect(e.target.value)}>{ASPECTS.map((r) => <option key={r}>{r}</option>)}</Select>
         </div>
         <Textarea rows={3} value={prompt} onChange={(e) => setPrompt(e.target.value)} placeholder="Mô tả, ví dụ: cốc cà phê sữa đá trên bàn gỗ, ánh nắng sáng, ảnh sản phẩm" />

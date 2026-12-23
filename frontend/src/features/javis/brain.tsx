@@ -9,7 +9,7 @@ import { api } from "@/dashboard/api";
 import { attempt, time, useBrain, type Note } from "./brain-data";
 import { useArmed } from "@/shared/ui/action-button";
 
-const PROVIDER_NAME: Record<string, string> = { chatgpt: "ChatGPT", gemini: "Gemini", muse: "Muse (Meta)" };
+const PROVIDER_NAME: Record<string, string> = { chatgpt: "ChatGPT", gemini: "Gemini", muse: "Muse (Meta)", agy: "Antigravity (agy)" };
 
 export function BrainTab() {
   const { state } = useApp();
@@ -19,7 +19,8 @@ export function BrainTab() {
   if (!brain) return null;
   const provider = state?.settings?.aiUse?.write?.provider ?? state?.settings?.aiUse?.research?.provider ?? state?.settings?.aiProvider ?? "";
   const accountCount = provider ? (state?.accounts ?? []).filter((a) => a.platform === provider).length : 0;
-  const aiReady = Boolean(provider && accountCount > 0);
+  // agy không có tài khoản trong app.
+  const aiReady = provider === "agy" || Boolean(provider && accountCount > 0);
 
   const saveNote = async () => {
     if (await attempt(() => api("POST", "/api/brain/notes", form))) { toast("Đã lưu ghi nhớ"); setForm({ id: "", title: "", content: "" }); await reload(); }
@@ -31,7 +32,7 @@ export function BrainTab() {
           <strong>AI trình duyệt</strong> <Badge variant={aiReady ? "ok" : "warn"}>{aiReady ? `${PROVIDER_NAME[provider] ?? provider} · sẵn sàng` : "chưa cấu hình"}</Badge>
           <div className="text-muted-foreground">
             {aiReady
-              ? `Đang dùng ${PROVIDER_NAME[provider] ?? provider} (${accountCount} tài khoản). Đổi nhà cung cấp ở Thiết lập › Cài đặt.`
+              ? `Đang dùng ${PROVIDER_NAME[provider] ?? provider}${provider === "agy" ? "" : ` (${accountCount} tài khoản)`}. Đổi nhà cung cấp ở Thiết lập › Cài đặt.`
               : "Vào Thiết lập › Cài đặt để chọn nhà cung cấp AI (ChatGPT / Gemini / Muse) và thêm tài khoản."}
           </div>
         </div>
