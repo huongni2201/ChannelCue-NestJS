@@ -42,7 +42,7 @@ export function AlertsTab() {
   for (const ticker of queue.data?.tickers ?? []) if (ticker.lastError) add({ id: "ticker:"+ticker.name, title: ticker.label || ticker.name, message: String(ticker.lastError), level: "error", page: "orchestrator" });
   const failed = (queue.data?.byStatus?.failed ?? 0) + (queue.data?.byStatus?.dead ?? 0);
   if (failed) add({ id: "queue-failed", title: "Hàng đợi có lỗi", message: failed + " tác vụ thất bại", level: "warn", page: "orchestrator" });
-  if (state?.bridge.queued) add({ id: "bridge", title: "Extension", message: state.bridge.queued + " tác vụ đang chờ extension", level: "warn", page: "jobs" });
+  if (state?.bridge.queued) add({ id: "bridge", title: "Trình duyệt", message: state.bridge.queued + " việc đang chờ chạy", level: "warn", page: "jobs" });
   if (aiUsage.data?.dailyBudget && aiUsage.data.today) for (const key of (["tokens","api_calls","browser_tasks"] as const)) {
     const limit = aiUsage.data.dailyBudget[key], used = aiUsage.data.today[key];
     if (limit > 0 && used >= limit) add({ id: "budget:"+key, title: "AI đạt ngưỡng cảnh báo", message: key + ": " + used + "/" + limit, level: "warn", page: "ai-usage" });

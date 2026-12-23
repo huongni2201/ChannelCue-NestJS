@@ -13,7 +13,7 @@ export function respondNotReady(req: import("node:http").IncomingMessage, res: i
     name === "chat-hub"
       ? [
           ["Hộp thư", "Tin nhắn Zalo và bình luận Facebook về chung một chỗ, có gợi ý trả lời bằng AI.", "/inbox/message"],
-          ["Tài khoản", "Thêm Zalo / Facebook / TikTok, đồng bộ cookie từ extension.", "/setup/accounts"],
+          ["Tài khoản", "Thêm Zalo / Facebook / TikTok, đăng nhập trực tiếp trong app.", "/setup/accounts"],
           ["Chăm khách", "Soạn và gửi tin nhắn riêng cho từng khách tiềm năng.", "/inbox/care"],
         ]
       : [

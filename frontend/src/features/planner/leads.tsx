@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Button, buttonVariants } from "@/shared/ui/button";
+import { Button } from "@/shared/ui/button";
 import { Card } from "@/shared/ui/card";
 import { Checkbox, Input, Select } from "@/shared/ui/input";
 import { Table, Td, Th } from "@/shared/ui/table";
@@ -13,7 +13,7 @@ interface Data { leads: Lead[]; scans: Scan[]; accounts: { id: string; label: st
 
 const STATUS: [string, string][] = [["new", "mới"], ["contacted", "đã liên hệ"], ["saved", "đã lưu"], ["ignored", "bỏ qua"]];
 const INTENT: Record<string, string> = { buyer: "người mua", seller: "người bán", unknown: "—" };
-const sourceOf = (l: Lead) => (l.source || "").startsWith("extension") ? "extension" : l.scanId && l.accountId ? "trình duyệt" : l.source || "—";
+const sourceOf = (l: Lead) => /^(desktop|extension)/.test(l.source || "") ? "trong app" : l.scanId && l.accountId ? "trình duyệt" : l.source || "—";
 const muted = <span className="text-muted-foreground">—</span>;
 
 /** Group Facebook lead hunting: scan a group for keywords/phones, keep leads, export CSV. */
@@ -22,7 +22,7 @@ export function HuntTab() {
   const read = useCallback(async (signal: AbortSignal) => {
     const [leads, scans, accounts, ext] = await Promise.all([
       get<Lead[]>("/api/leads", signal), get<Scan[]>("/api/lead-scans", signal),
-      get<Data["accounts"]>("/api/accounts", signal), get<Data["ext"]>("/api/extension/status", signal).catch(() => null),
+      get<Data["accounts"]>("/api/accounts", signal), get<Data["ext"]>("/api/browser/status", signal).catch(() => null),
     ]);
     return { leads, scans, accounts, ext };
   }, []);
@@ -38,23 +38,13 @@ export function HuntTab() {
     <div className="grid gap-3.5">
       <Card className="grid gap-2.5">
         <h3 className="m-0 text-[15px] font-semibold">Săn khách trong nhóm Facebook</h3>
-        <p className="m-0 text-muted-foreground">Quét bài trong nhóm theo từ khoá, bắt số điện thoại Việt Nam, lưu lead và xuất CSV. Có hai cách quét: <b>qua extension</b> (dùng tab Facebook đang đăng nhập của bạn — nhanh, không mở trình duyệt ẩn) hoặc <b>qua server</b> (mở Chrome ẩn bằng profile của tài khoản đã lưu).</p>
+        <p className="m-0 text-muted-foreground">Quét bài trong nhóm theo từ khoá, bắt số điện thoại Việt Nam, lưu lead và xuất CSV. Quét chạy bằng hồ sơ trình duyệt của tài khoản. Quét tự động, quét bình luận và úp bài nằm ở Tiếp thị → Nhóm → “Quét & úp bài”.</p>
         <ScanForm fb={fb} onDone={() => setTimeout(load, 600)} />
         <div className="flex flex-wrap gap-4 text-muted-foreground">
           <span>Lead: <b className="text-foreground">{leads.length}</b></span><span>Có SĐT: <b className="text-foreground">{withPhone}</b></span>
-          <span>Từ extension: <b className="text-foreground">{leads.filter((l) => sourceOf(l) === "extension").length}</b></span><span>Lượt quét: <b className="text-foreground">{scans.length}</b></span>
+          <span>Từ quét trong app: <b className="text-foreground">{leads.filter((l) => sourceOf(l) === "trong app").length}</b></span><span>Lượt quét: <b className="text-foreground">{scans.length}</b></span>
           {ext && <span>Op đã ghi: <b className="text-foreground">{ext.customOps}</b></span>}
         </div>
-      </Card>
-      <Card className="grid gap-2">
-        <h3 className="m-0 text-[15px] font-semibold">Quét bằng extension <span className="text-xs font-normal text-muted-foreground">— nhanh nhất, dùng tab đang đăng nhập</span></h3>
-        <ol className="m-0 ml-5 list-decimal leading-relaxed text-muted-foreground">
-          <li>Cài extension: mở <code>chrome://extensions</code> → bật <i>Developer mode</i> → <i>Load unpacked</i> → chọn thư mục chứa <code>manifest.json</code> của tiện ích ChannelCue đã giải nén.</li>
-          <li>Mở nhóm Facebook cần săn khách, bấm icon extension → mục <b>Săn khách</b> → <b>Quét nhóm → đẩy lead</b>.</li>
-          <li>Extension đọc feed bằng <b>GraphQL nội bộ của Facebook</b> (tự học <code>doc_id</code> từ chính request Facebook gửi, không hard-code) nên nhanh và sâu hơn đọc DOM; nếu chưa học được thì tự rơi về đọc DOM. Muốn extension học nhanh, cứ cuộn feed nhóm một lượt rồi quét.</li>
-          <li>Lead tự chảy về bảng bên dưới. Extension có hạn mức an toàn/ngày: 1200 đọc bài · 600 đọc bình luận · 30 đẩy bài · 10 vào nhóm.</li>
-        </ol>
-        <div><a className={buttonVariants({ size: "sm" })} href="/channelcue-extension.zip" download>Tải tiện ích ChannelCue</a></div>
       </Card>
       <Card className="grid gap-2">
         <h3 className="m-0 text-[15px] font-semibold">Lead ({leads.length}) <a href="/api/leads/export.csv" className="ml-2 text-sm text-primary">⬇ CSV</a></h3>

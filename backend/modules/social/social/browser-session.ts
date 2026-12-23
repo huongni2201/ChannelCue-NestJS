@@ -13,6 +13,7 @@ import {
   lockProfile,
   unlockProfile,
 } from "../accounts/profiles.js";
+import { assertAutomation, noteFailure } from "../accounts/guard.js";
 
 /**
  * Real-browser driver for Facebook: loads an account's cookies into a fresh
@@ -59,10 +60,21 @@ export const jitter = (min: number, max: number) => sleep(min + Math.random() * 
 export async function openSession(account: BrowserAccount, { actAs = "", headless = true, locale = "vi-VN" } = {}) {
   if (!browserExecutable()) throw new Error("không tìm thấy Chrome/Chromium trên máy");
 
-  const profileId = account?.extra?.profileId;
-  const useProfile = profileId && hasProfile(profileId) && lockProfile(profileId);
+  assertAutomation(account.id);
 
-  if (useProfile) {
+  const profileId = account?.extra?.profileId;
+  const owned = !!profileId && hasProfile(profileId);
+  let useProfile = owned && lockProfile(profileId);
+  // Facebook: không mở phiên thứ hai bằng cookie chép ra (dấu vân tay khác dễ bị khoá) — chờ hồ sơ rảnh.
+  if (owned && !useProfile && account.platform === "facebook") {
+    for (let i = 0; i < 90 && !useProfile; i++) {
+      await sleep(1000);
+      useProfile = lockProfile(profileId);
+    }
+    if (!useProfile) throw Object.assign(new Error("hồ sơ trình duyệt của tài khoản đang bận, thử lại sau"), { limit: true });
+  }
+
+  if (profileId && useProfile) {
     const context = await chromium
       .launchPersistentContext(profileDir(profileId), {
         headless,
@@ -98,7 +110,7 @@ export async function openSession(account: BrowserAccount, { actAs = "", headles
     }
     const page = context.pages()[0] || (await context.newPage());
     page.setDefaultTimeout(25000);
-    return wrapSession({ context, page, profileId, owned: true });
+    return wrapSession({ context, page, profileId, accountId: account.id });
   }
 
   const browser = await chromium.launch({
@@ -121,7 +133,7 @@ export async function openSession(account: BrowserAccount, { actAs = "", headles
   await seedCookies(context, jar, cookieDomain(account.platform)).catch(async (err) => { await browser.close().catch(() => {}); throw err; });
   const page = await context.newPage();
   page.setDefaultTimeout(22000);
-  return wrapSession({ context, page, browser, owned: false });
+  return wrapSession({ context, page, browser, accountId: account.id });
 }
 
 /**
@@ -200,12 +212,14 @@ async function seedCookies(context: BrowserContext, jar: Record<string, string>,
   if (cookies.length) await context.addCookies(cookies);
 }
 
-function wrapSession({ context, page, browser, profileId }: {context: BrowserContext; page: Page; browser?: Browser; profileId?: string; owned: boolean}) {
+function wrapSession({ context, page, browser, profileId, accountId }: {context: BrowserContext; page: Page; browser?: Browser; profileId?: string; accountId: string}) {
   return {
     page,
     context,
     profileId: profileId || null,
     async close() {
+      // Nền tảng đòi xác minh → cho tài khoản nghỉ, chủ tài khoản tự xử lý.
+      if (/\/checkpoint\b/.test(page.url?.() || "")) noteFailure(accountId, new Error("checkpoint"));
       await context.close().catch(() => {});
       if (browser) await browser.close().catch(() => {});
       if (profileId) unlockProfile(profileId);

@@ -11,7 +11,7 @@
 | Tài khoản, lịch đăng, queue, phân tích mạng xã hội | [Social](backend/modules/social/AGENTS.md) |
 | AI tạo nội dung, tài nguyên và render video | [Video Studio](backend/modules/video-studio/AGENTS.md) |
 | Dashboard, điều hướng trong `shared/`, giao diện tính năng | [Frontend](frontend/AGENTS.md) |
-| Phiên trình duyệt, quyền Chrome, đóng gói tiện ích | [Extension](frontend/extension/AGENTS.md) |
+| Phiên trình duyệt, việc tự động trên Facebook (quét, nhắn tin, úp bài, ghi request) | [Social](backend/modules/social/AGENTS.md) |
 | Electron, bộ cài, thư mục dữ liệu người dùng | [Desktop](desktop/AGENTS.md) |
 | Viết, chạy, sửa hoặc đánh giá test | [Kiểm thử](test/AGENTS.md) |
 

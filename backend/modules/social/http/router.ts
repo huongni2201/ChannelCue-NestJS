@@ -10,7 +10,7 @@ const routes: Route[] = [];
 export function route(method: string, pattern: RegExp, handler: Handler) {
   // Chặn ngay lúc nạp module: hai route cùng method + cùng regex thì bản thứ hai
   // không bao giờ chạy (dispatch dừng ở match đầu). Đây chính là lỗi từng làm
-  // /api/extension/sync và /api/custom-ops âm thầm mất phần chống trùng.
+  // /api/custom-ops âm thầm mất phần chống trùng.
   const dup = routes.find((r) => r.method === method && r.pattern.source === pattern.source);
   if (dup) {
     throw new Error(
@@ -31,13 +31,12 @@ export function send(res: ServerResponse, status: number, body: unknown, headers
   res.end(isJson ? JSON.stringify(body) : body);
 }
 
-// Không có đăng nhập, nên Origin là hàng rào duy nhất: chỉ chính dashboard (cổng này + Vite dev 5173)
-// và đúng extension của ChannelCue (ID cố định nhờ "key" trong manifest). Thêm origin khác qua ALLOWED_ORIGINS.
-const EXTENSION_ORIGIN = "chrome-extension://fjideiomhmbciojnpmlhljbaembafhei";
+// Không có đăng nhập, nên Origin là hàng rào duy nhất: chỉ chính dashboard (cổng này + Vite dev 5173).
+// Thêm origin khác qua ALLOWED_ORIGINS.
 export function allowedOrigins() {
   const port = process.env.PORT || 8788;
   const extra = (process.env.ALLOWED_ORIGINS || "").split(",").map((s) => s.trim()).filter(Boolean);
-  return new Set([EXTENSION_ORIGIN, ...["127.0.0.1", "localhost"].flatMap((h) => [`http://${h}:${port}`, `http://${h}:5173`]), ...extra]);
+  return new Set([...["127.0.0.1", "localhost"].flatMap((h) => [`http://${h}:${port}`, `http://${h}:5173`]), ...extra]);
 }
 
 export function isAllowedOrigin(origin: string) {

@@ -121,7 +121,7 @@ function GroupPanel({ accountId, group }: { accountId: string; group: Group }) {
           <p className="m-0 text-muted-foreground">{feed.posts.length} bài · đọc lúc {new Date(feed.at).toLocaleTimeString("vi-VN")}</p>
           {feed.posts.map((p, i) => <FeedPostCard key={i} post={p} accountId={accountId} onReply={() => openComposer({ kind: "comment", postUrl: p.url, targets: target })} />)}
         </div>
-      ) : <p className="m-0 text-muted-foreground">Không đọc được bài nào. Có thể nhóm cần duyệt thành viên, tài khoản chưa vào nhóm, hoặc phiên Facebook đã hết (đăng nhập lại bằng extension).</p>)}
+      ) : <p className="m-0 text-muted-foreground">Không đọc được bài nào. Có thể nhóm cần duyệt thành viên, tài khoản chưa vào nhóm, hoặc phiên Facebook đã hết (đăng nhập lại kênh trong app).</p>)}
       <h3 className="m-0 text-[13px] font-semibold">Đã lên lịch cho group này <span className="font-normal text-muted-foreground">{scheduled.length}</span></h3>
       <div className="grid gap-1">{scheduled.length ? scheduled.map((p) => <PostChip key={p.id} post={p} onOpen={(postId) => openComposer({ postId })} />) : <p className="m-0 text-muted-foreground">Chưa có bài hay bình luận nào.</p>}</div>
     </div>

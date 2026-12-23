@@ -107,8 +107,8 @@ export function OverviewTab() {
       <details open={accounts.length === 0} className="order-2 rounded-xl border bg-card p-4">
         <summary className="mb-2 cursor-pointer text-sm font-semibold">Bắt đầu nhanh</summary>
         <ol className="m-0 ml-5 list-decimal space-y-1.5 text-[13px] leading-relaxed text-muted-foreground">
-          <li>Chưa có extension? <a className="font-semibold text-primary hover:text-accent hover:underline" href="/channelcue-extension.zip" download>Tải tiện ích ChannelCue</a>, giải nén rồi vào <code>chrome://extensions</code> → bật Chế độ nhà phát triển → Tải tiện ích đã giải nén.</li>
-          <li>Mở tiện ích trên Chrome → đăng nhập Facebook / TikTok / Zalo → bấm <b className="font-semibold text-foreground">Đồng bộ tài khoản</b>.</li>
+          <li>Bấm <b className="font-semibold text-foreground">Thêm kênh</b> → chọn Facebook / TikTok / Zalo → <b className="font-semibold text-foreground">Mở cửa sổ đăng nhập</b>.</li>
+          <li>Tự đăng nhập trong cửa sổ đó. Mật khẩu không được lưu.</li>
           <li>Hoặc dán cookie thủ công ở tab <b className="font-semibold text-foreground">Tài khoản</b> (Facebook/FB, TikTok, Zalo).</li>
           <li>Vào <b className="font-semibold text-foreground">Tính năng</b> → chọn platform → chọn operation → chạy với 1 tài khoản.</li>
           <li>Tạo <b className="font-semibold text-foreground">Hàng đợi</b> để chạy nhiều tài khoản / nhiều nội dung, có hẹn giờ.</li>

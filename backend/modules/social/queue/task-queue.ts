@@ -39,6 +39,11 @@ function rowToTask(r: Record<string, any>): Task {
   };
 }
 
+// Dừng khẩn cấp: boot.ts gắn hàm kiểm; không nhặt việc mới, việc đang xếp giữ nguyên.
+let paused: () => boolean = () => false;
+export const setPauseCheck = (fn: () => boolean) => { paused = fn; };
+export const isPaused = () => paused();
+
 function normPriority(p: EnqueueInput['priority']): number {
   if (typeof p === 'number' && Number.isFinite(p)) return Math.max(0, Math.min(9, Math.trunc(p)));
   if (typeof p === 'string' && p in PRIORITY) return PRIORITY[p];
@@ -280,7 +285,7 @@ export async function pump({ concurrency = 1 }: { concurrency?: number | (() => 
   let started = 0;
   try {
     const resolveLimit = () => Math.max(1, Math.trunc(Number(typeof concurrency === 'function' ? concurrency() : concurrency) || 1));
-    while (activePumped < resolveLimit()) {
+    while (!paused() && activePumped < resolveLimit()) {
       const task = await claimNext();
       if (!task) break;
       activePumped += 1;

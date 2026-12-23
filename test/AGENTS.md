@@ -11,8 +11,8 @@ Chạy từ gốc repo bằng Node theo `.nvmrc`. Đọc script trong `package.j
 | Chat Hub | Sau build chạy `node --test test/chat-hub-drip.test.mts test/chat-hub-regression.test.mts` cho luồng nhắc và vận hành |
 | Queue | Sau build chạy `node --test test/task-queue.test.mts test/publisher-queue.test.mts` |
 | Dashboard | `npm run build:frontend`, kiểm tra tương tác. Khi sửa tab chạy `node --test test/dashboard-nav.test.mts test/dashboard-routes.test.mts` sau build backend |
-| Extension | `npm run build:extension`, sau đó `node --test test/extension.test.mts` |
-| Nhiều module, hợp đồng chung hoặc chuẩn bị phát hành | `npm test` chạy typecheck, build backend, web, extension và test. Kiểm tra desktop riêng nếu có thay đổi liên quan |
+| Việc chạy trong trình duyệt (quét, gửi tin, ghi request) | `npm run build`, sau đó `node --test test/desktop-tasks.test.mts`. Thay `browserTasks.io` bằng hàm giả, không mở Facebook thật |
+| Nhiều module, hợp đồng chung hoặc chuẩn bị phát hành | `npm test` chạy typecheck, build backend, web và test. Kiểm tra desktop riêng nếu có thay đổi liên quan |
 
 `npm test` không nạp `.env` và sẽ ghi lại HTML, ZIP đang được Git theo dõi. Nếu đầu ra đã có thay đổi cần giữ hoặc môi trường trỏ đến dịch vụ thật, dùng bản sao cô lập chứa đủ thay đổi đang review, kể cả tệp mới. Tránh đặt bản sao trong thư mục được đóng gói. Ghi nhận bản mã được kiểm tra và xem lại trạng thái Git sau khi chạy.
 
@@ -26,4 +26,4 @@ Chạy từ gốc repo bằng Node theo `.nvmrc`. Đọc script trong `package.j
 
 Khi bàn giao, ghi lệnh, số test đạt, lỗi, bỏ qua và phạm vi test giả lập. Nếu tiến trình dừng giữa chừng, xác nhận kết quả cuối từ log hoặc chạy lại trước khi kết luận.
 
-- Trước phát hành, chạy `npm run test:e2e`, `npm run test:extension:e2e` và `npm run test:desktop:e2e`. Các bài thử extension/desktop dùng profile tạm. Desktop kiểm chứng sao lưu và khôi phục với bộ cài đã giải nén, không đụng profile thật. `npm run verify:release` đối chiếu tài nguyên và SHA-256.
+- Trước phát hành, chạy `npm run test:e2e` và `npm run test:desktop:e2e`. Bài thử desktop dùng profile tạm. Desktop kiểm chứng sao lưu và khôi phục với bộ cài đã giải nén, không đụng profile thật. `npm run verify:release` đối chiếu tài nguyên và SHA-256.

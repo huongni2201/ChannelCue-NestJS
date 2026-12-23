@@ -10,6 +10,7 @@ import { api } from "@/dashboard/api";
 import type { Operation } from "@/dashboard/types";
 import { cn } from "@/shared/lib/utils";
 import { selectedPlatform, shortPlatform } from "@/dashboard/accounts";
+import { Recorder } from "./recorder";
 
 interface RunRecord { ok: boolean; status?: string | number; error?: string; statusText?: string; durationMs?: number; id?: string; request?: unknown; response?: { body?: string } }
 const toBase64 = (file: File) => new Promise<string>((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1] || ""); r.onerror = no; r.readAsDataURL(file); });
@@ -38,6 +39,7 @@ export function OpsTab() {
         <Input className="min-w-0 flex-1" value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Tìm tính năng…" />
         <Badge>{ops.length} op</Badge>
       </Card>
+      <Recorder />
       <div className="grid gap-3.5 lg:grid-cols-[340px_1fr]">
         <Card className="max-h-[calc(100vh-280px)] overflow-auto p-2">
           {!pack && <div className="py-6 text-center text-muted-foreground">Chưa có platform</div>}
@@ -114,7 +116,7 @@ function OpDetail({ platform, op }: { platform: string; op: Operation }) {
       })}
       <div className="mt-3 flex flex-wrap items-center gap-3">
         <Button variant="default" disabled={running || op.referenceOnly || !accounts.length} onClick={run}>▶ Chạy</Button>
-        <label title="Gửi request từ chính tab đã đăng nhập của bạn — dùng khi nền tảng chặn IP server" className="flex items-center gap-1.5"><input type="checkbox" className="accent-primary" checked={browserMode} onChange={(e) => setBrowserMode(e.target.checked)} /> Chạy trong trình duyệt (extension)</label>
+        <label title="Gửi request từ trang đã đăng nhập trong hồ sơ của tài khoản — dùng khi nền tảng chặn request từ server" className="flex items-center gap-1.5"><input type="checkbox" className="accent-primary" checked={browserMode} onChange={(e) => setBrowserMode(e.target.checked)} /> Chạy trong trình duyệt của app</label>
         <span className="font-mono text-xs text-muted-foreground">{running ? "đang chạy…" : error}</span>
       </div>
       {result && <RunResult rec={result} />}

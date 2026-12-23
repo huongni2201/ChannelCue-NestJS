@@ -15,6 +15,7 @@ import { startCompetitors } from "../social/competitors.js";
 import { startIdeas } from "../social/idea-generator.js";
 import { startPagePlan } from "../social/page-plan.js";
 import * as tasks from "./tasks.js";
+import { startBrowserTasks } from "../social/browser-tasks.js";
 import "../analytics/index.js";   // đăng ký việc và lịch lấy số liệu phân tích
 import "../social/comment-actions.js";   // đăng ký handler tự xử lý bình luận
 
@@ -152,7 +153,9 @@ export async function boot({ quiet = false } = {}) {
     }
   };
 
+  tasks.setPauseCheck(() => getDb().settings.automationPaused === true);
   guard("publisher", () => startPublisher());
+  guard("trinh-duyet", () => startBrowserTasks());
   guard("cham-soc", () => startCare());
   guard("campaigns", () => startCampaigns());
   guard("inbox", () => startInbox());

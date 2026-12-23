@@ -8,7 +8,7 @@ import "./leads.js";
 import "./marketing.js";
 import "./orchestrator.js";
 import "./tasks.js";
-import "./extension.js";
+import "./browser.js";
 import "./javis.js";
 import "./lab.js";
 import "./studio.js";

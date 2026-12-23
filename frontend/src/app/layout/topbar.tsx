@@ -16,12 +16,14 @@ interface Props {
   badges: Record<string, number>;
   care: { error?: string; reload: () => Promise<void>; saving: boolean; mode?: CareMode; setMode: (m: CareMode) => Promise<string> };
   queued: number;
+  paused: boolean;
+  onTogglePause: () => void;
   go: (key: string) => void;
   onCompose: () => void;
   onRefresh: () => void;
 }
 
-export function Topbar({ activeKey, badges, care, queued, go, onCompose, onRefresh }: Props) {
+export function Topbar({ activeKey, badges, care, queued, paused, onTogglePause, go, onCompose, onRefresh }: Props) {
   const hub = hubOf(activeKey);
   const tab = tabOf(activeKey);
   const views = tab?.views ? viewsOf(tab) : [];
@@ -63,8 +65,12 @@ export function Topbar({ activeKey, badges, care, queued, go, onCompose, onRefre
         </div>
         <span className={cn("hidden md:inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium", queued ? "border-warning-border bg-warning-soft text-warning" : "border-border bg-muted-soft text-muted-foreground")}>
           <span className={cn("size-1.5 rounded-full", queued ? "bg-warning" : "bg-success")} aria-hidden="true" />
-          {queued ? `${queued} chờ extension` : "Cục bộ"}
+          {queued ? `${queued} việc đang chờ` : "Cục bộ"}
         </span>
+        <Button variant="destructive" size="sm" aria-pressed={paused} onClick={onTogglePause} title={paused ? "Cho phép app tự chạy lại" : "Ngừng mọi việc app tự làm trên trình duyệt: quét, đăng, bình luận, nhắn tin"}
+          className={paused ? "border-destructive bg-destructive-soft font-semibold" : undefined}>
+          {paused ? "Đang dừng khẩn cấp · Bật lại" : "Dừng khẩn cấp"}
+        </Button>
         <Button variant="ghost" size="sm" onClick={onRefresh} aria-label="Làm mới dữ liệu" title="Làm mới">
           <Icon name="refresh" size={15} /><span className="max-sm:hidden">Làm mới</span>
         </Button>

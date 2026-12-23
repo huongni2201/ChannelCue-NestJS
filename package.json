@@ -8,8 +8,7 @@
     "build": "npm run build:backend",
     "build:backend": "tsc -p tsconfig.json && tsc -p backend/modules/chat-hub/tsconfig.widget.json",
     "build:frontend": "tsc -p frontend/tsconfig.json --noEmit && vite build frontend",
-    "build:extension": "tsc -p frontend/extension/tsconfig.json --noEmit && node frontend/extension/build.mts",
-    "build:web": "npm run build:frontend && npm run build:extension",
+    "build:web": "npm run build:frontend",
     "desktop": "npm --prefix desktop run dev",
     "desktop:dist": "npm run build && npm run build:web && npm --prefix desktop run dist",
     "dev": "npm run build && node --env-file-if-exists=.env --enable-source-maps --watch-path=dist dist/backend/server.js",
@@ -18,7 +17,6 @@
     "typecheck": "tsc -p tsconfig.check.json && tsc -p backend/modules/chat-hub/tsconfig.widget.json --noEmit",
     "test:e2e": "node test/dashboard-smoke.mts && node test/frontend-state-smoke.mts && node test/connection-smoke.mts && node test/product-smoke.mts && node --test test/server-e2e.mts",
     "backup": "node --env-file-if-exists=.env dist/backend/backup-cli.js",
-    "test:extension:e2e": "node test/extension-smoke.mts",
     "test:desktop:e2e": "node test/desktop-smoke.mts",
     "verify:release": "node test/release-package.mts",
     "test": "npm run typecheck && npm run build && npm run build:web && node --test test/*.test.mts"
@@ -54,7 +52,6 @@
   "repository": "https://github.com/Revidapi-com/revidapi-social",
   "devDependencies": {
     "@tailwindcss/vite": "4.3.5",
-    "@types/chrome": "0.3.10",
     "@types/express": "^5.0.6",
     "@types/node": "^26.6.12",
     "@types/react": "19.3.4",

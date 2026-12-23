@@ -58,7 +58,7 @@ function normProfileUrl(u: string) {
   return `https://${parsed.hostname}${parsed.pathname}${parsed.search}`.split("#")[0];
 }
 
-function matches(post: Record<string, any>, keywords: string[]) {  if (!keywords?.length) return true;
+export function matches(post: Record<string, any>, keywords: string[]) {  if (!keywords?.length) return true;
   const hay = `${post.text || ""} ${post.author || ""}`.toLowerCase();
   return keywords.some((k) => hay.includes(k.toLowerCase().trim()));
 }
@@ -190,8 +190,7 @@ export function listScans() {
 }
 
 /**
- * Nhận lead do EXTENSION đẩy về (extension quét ngay trong tab đang đăng nhập
- * nên không cần Playwright). Dedupe theo postUrl, gộp SĐT mới vào lead cũ.
+ * Nhận lead từ lượt quét trong trình duyệt của app (browser-tasks.ts). Dedupe theo postUrl, gộp SĐT mới vào lead cũ.
  */
 export function ingestLeads(input: {leads?: Record<string, any>[]; stats?: Record<string, number>; groupId?: string; source?: string} = {}) {
   const db = getDb();
@@ -236,7 +235,7 @@ export function ingestLeads(input: {leads?: Record<string, any>[]; stats?: Recor
       phones,
       inComments: !!raw.inComments,
       intent: raw.intent || "unknown",
-      source: input.source || raw.source || "extension",
+      source: input.source || raw.source || "browser",
       status: "new",
     };
     db.leads.unshift(lead);
@@ -248,7 +247,7 @@ export function ingestLeads(input: {leads?: Record<string, any>[]; stats?: Recor
   const scan = {
     id: scanId,
     at: nowIso(),
-    source: input.source || "extension",
+    source: input.source || "browser",
     groupId: input.groupId || null,
     status: "done",
     scanned: input.stats?.scanned ?? incoming.length,
@@ -260,7 +259,7 @@ export function ingestLeads(input: {leads?: Record<string, any>[]; stats?: Recor
   db.leadScans.unshift(scan);
   db.leadScans = db.leadScans.slice(0, 100);
   saveDb();
-  if (created) log("info", `Extension đẩy ${created} lead mới (${input.source || "extension"})`);
+  if (created) log("info", `Thêm ${created} lead mới (${input.source || "browser"})`);
   return { ok: true, scanId, received: incoming.length, created, enriched, skipped, scan };
 }
 

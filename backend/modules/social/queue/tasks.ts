@@ -34,6 +34,7 @@ import { asError } from "../../../infrastructure/errors.js";
  */
 import { createLogger, errorMeta } from "../../../infrastructure/logger.js";
 import { nowIso } from "../../../infrastructure/util.js";
+import { isPaused } from "./task-queue.js";
 
 const taskLog = createLogger("tasks");
 
@@ -97,6 +98,7 @@ export function unregisterTicker(name: string) {
 
 /** Chạy từng ticker đã tới hạn. Không chờ ticker này xong mới tới ticker kia. */
 function runDueTickers() {
+  if (isPaused()) return;
   const now = Date.now();
   loopTicks += 1;
   for (const [name, t] of tickers) {

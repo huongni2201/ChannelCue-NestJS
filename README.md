@@ -2,9 +2,7 @@
 
 ChannelCue được phát triển từ [RevidAPI Social](https://github.com/Revidapi-com/revidapi-social).
 
-**Tiện ích ChannelCue cho Chrome** có sẵn trên dashboard. Xem [cách cài đặt](#tải-extension-chrome).
-
-Dashboard automation mạng xã hội chạy **hoàn toàn trên máy bạn** (localhost), kèm extension Chrome để lấy phiên đăng nhập từ trình duyệt của chính bạn — không cần nhập mật khẩu vào app, không qua server trung gian.
+Dashboard automation mạng xã hội chạy **hoàn toàn trên máy bạn** (localhost), đóng gói thành ứng dụng desktop. Bạn đăng nhập trong cửa sổ trình duyệt riêng của từng kênh — app không đọc mật khẩu, không qua server trung gian. Xem [ghi chú chuyển sang desktop](docs/desktop-app.html).
 
 Hỗ trợ: **Facebook · TikTok · Zalo** (kiến trúc mở, thêm nền tảng bằng 1 file JSON).
 
@@ -35,12 +33,12 @@ Test không cần dịch vụ ngoài: mỗi test tự tạo một file SQLite t�
 
 ### Bản desktop (Windows)
 
-Người dùng cuối cài file `ChannelCue-Setup-<phiên bản>.exe` (cài cho riêng người dùng, không cần quyền quản trị). Vỏ Electron trong `desktop/` khởi động backend bằng Node 26 đi kèm, mở dashboard trong cửa sổ app và để biểu tượng ở khay hệ thống; đóng cửa sổ chỉ ẩn xuống khay để lịch đăng bài vẫn chạy, thoát hẳn ở menu khay. Backend vẫn nghe `127.0.0.1:8788` nên extension Chrome nối vào như cũ. Dữ liệu (SQLite, log, media, video) nằm ở `%APPDATA%\ChannelCue\data`; muốn đặt biến môi trường thì tạo file `.env` ở đó. Cần Google Chrome cài sẵn (Playwright dùng Chrome của máy).
+Người dùng cuối cài file `ChannelCue-Setup-<phiên bản>.exe` (cài cho riêng người dùng, không cần quyền quản trị). Vỏ Electron trong `desktop/` khởi động backend bằng Node 26 đi kèm, mở dashboard trong cửa sổ app và để biểu tượng ở khay hệ thống; đóng cửa sổ chỉ ẩn xuống khay để lịch đăng bài vẫn chạy, thoát hẳn ở menu khay. Backend chỉ nghe `127.0.0.1:8788`. Dữ liệu (SQLite, log, media, video) nằm ở `%APPDATA%\ChannelCue\data`; muốn đặt biến môi trường thì tạo file `.env` ở đó. Cần Google Chrome cài sẵn (Playwright dùng Chrome của máy).
 
 ```sh
 npm ci                      # một lần, ở thư mục gốc
 npm --prefix desktop ci     # một lần, cài Electron và electron-builder
-npm run desktop:dist        # build backend + giao diện + extension, rồi tạo desktop/dist/ChannelCue-Setup-*.exe
+npm run desktop:dist        # build backend + giao diện, rồi tạo desktop/dist/ChannelCue-Setup-*.exe
 npm run desktop             # chạy thử vỏ Electron trên mã nguồn hiện tại (cần đã `npm run build`)
 ```
 
@@ -50,16 +48,15 @@ Phiên bản 1.5.0 bổ sung CRM, trung tâm cảnh báo, hồ sơ doanh nghiệ
 
 Cookie tài khoản và phiên Zalo cá nhân được mã hoá trên đĩa; khoá gắn với tài khoản Windows đang dùng và không nằm trong bản sao lưu, nên chuyển sang máy khác phải dán lại cookie. Muốn mang cả cookie đi, đặt `CHANNELCUE_SECRET_KEY` (giữ cùng một giá trị ở hai máy) **trước khi** thêm tài khoản.
 
-### Bước 3. Cài extension Chrome
+### Bước 3. Thêm kênh
 
-Xem mục **Tải extension Chrome** bên dưới. Sau đó mở Facebook, bấm biểu tượng ChannelCue để gửi cookie sang dashboard.
+Trên dashboard bấm **Thêm kênh** → chọn nền tảng → **Mở cửa sổ đăng nhập** → tự đăng nhập.
 
 ### Lỗi hay gặp
 
 | Hiện tượng | Cách sửa |
 |---|---|
 | `node` / `npm` is not recognized | Chưa cài Node, hoặc chưa mở lại CMD sau khi cài |
-| Extension báo không kết nối được | Dashboard chưa chạy — mở Terminal gõ `npm start` |
 | `EADDRINUSE 8788` | Nếu cổng đang dùng cho bản cài gốc, chạy ChannelCue trên cổng khác. |
 
 ## 1. Thành phần
@@ -79,8 +76,7 @@ ChannelCue/
 ├── frontend/                 # giao diện web (Vite + React + Tailwind + shadcn/ui)
 │   ├── src/                  # mã nguồn của dashboard (kể cả Kênh Chat và Dựng video ở features/video-studio/)
 │   ├── build/                # bản build đã commit: index.html (một tệp) — backend chỉ đọc thư mục này
-│   ├── assets/               # logo và gói extension (channelcue-extension.zip)
-│   └── extension/            # extension Chrome (TypeScript), build ra extension/dist
+│   └── assets/               # logo
 ├── shared/                   # mã dùng chung hai phía (nav.ts: bảng route của dashboard)
 ├── test/                     # test của cả backend và frontend
 ├── tsconfig.json             # build toàn bộ backend/ (modules, infrastructure) + shared sang dist/
@@ -98,14 +94,13 @@ npm start
 # → http://127.0.0.1:8788
 ```
 
-Đổi sang cổng 8792 bằng PowerShell: `$env:PORT=8792; npm start`. Trên macOS/Linux: `PORT=8792 npm start`. Server lắng nghe trên `127.0.0.1`. API không có đăng nhập, nên chỉ nhận request ghi từ dashboard (cổng này và Vite 5173) và extension ChannelCue; thêm origin khác bằng `ALLOWED_ORIGINS` (phân tách bằng dấu phẩy, ví dụ `http://localhost:3000`).
+Đổi sang cổng 8792 bằng PowerShell: `$env:PORT=8792; npm start`. Trên macOS/Linux: `PORT=8792 npm start`. Server lắng nghe trên `127.0.0.1`. API không có đăng nhập, nên chỉ nhận request ghi từ dashboard (cổng này và Vite 5173); thêm origin khác bằng `ALLOWED_ORIGINS` (phân tách bằng dấu phẩy, ví dụ `http://localhost:3000`).
 
-### Thêm tài khoản — 3 cách
+### Thêm tài khoản — 2 cách
 
 | Cách | Thao tác | Khi nào dùng |
 |---|---|---|
 | **Đăng nhập trực tiếp** | *Thêm tài khoản* → chọn nền tảng → **Mở cửa sổ đăng nhập** → đăng nhập trong cửa sổ Chrome vừa mở → app tự bắt cookie và lưu kênh | Muốn có profile Chrome bền, vân tay ổn định cho từng kênh |
-| **Extension** | Cài extension → đăng nhập web như bình thường → mở popup → **Đồng bộ tài khoản này** | Không muốn mở thêm cửa sổ; dùng đúng profile Chrome bạn đang dùng |
 | **Dán cookie / Import hàng loạt** | Dán `c_user=...; xs=...` hoặc mỗi dòng 1 chuỗi | Khi đã có sẵn cookie |
 
 #### Đăng nhập trực tiếp hoạt động thế nào
@@ -127,7 +122,7 @@ Cookie bắt buộc: **Facebook** `c_user` + `xs`, **TikTok** `sessionid`, **Zal
 { "zaloSecretKey": "<dán secretKey>", "serviceMap": { "chat": "https://tt-chat9.zing.vn" } }
 ```
 
-`zaloSecretKey` để trống thì các op Zalo chỉ chạy được bằng extension (tab đã đăng nhập, extension tự lấy key). `serviceMap` không cần khai báo nếu dùng host mặc định — chỉ ghi đè khi Zalo đổi route.
+`zaloSecretKey` để trống thì các op Zalo chỉ chạy được trong trình duyệt của app. `serviceMap` không cần khai báo nếu dùng host mặc định — chỉ ghi đè khi Zalo đổi route.
 
 ### Chạy một tính năng
 
@@ -144,19 +139,12 @@ Tab **Hàng đợi** → **Tạo job**: chọn op, nhiều tài khoản, và `pa
 - Thiết lập một lần ở **Thiết lập → Cài đặt & API key**: nhà cung cấp, tài khoản AI (thêm ở **Thêm kênh**, nên dùng “Đăng nhập trực tiếp”), chạy ẩn/hiện, đường dẫn Chrome và số tab song song cho từng loại AI (1–12, mặc định 4).
 - Rủi ro: điều khiển web AI bằng tự động hoá thường trái điều khoản, tài khoản AI có thể bị khoá; Gemini dùng đăng nhập Google nên đồng bộ cookie `.google.com` là đồng bộ cả tài khoản; ChatGPT có thể gặp Cloudflare. Selector của ba trang nằm ở `src/ai/webchat/*.ts` (hằng `SEL`) và chưa kiểm chứng với tài khoản thật.
 
-## 3. Extension Chrome
+## 3. Việc chạy trong trình duyệt của app
 
-Tải tiện ích ChannelCue từ dashboard rồi giải nén để nạp vào Chrome.
-
-Tính năng extension:
-
-- **Đồng bộ phiên**: đọc cookie qua `chrome.cookies` (không đọc mật khẩu), gửi về `127.0.0.1:8788`.
-- **Đồng bộ tất cả nền tảng** đang đăng nhập trong 1 lần bấm.
-- **Ghi request → tạo op**: bật *Bắt đầu ghi*, thao tác trên web (đăng bài, gửi tin…), popup liệt kê request bắt được kèm nút *Lưu thành op*. Request được chuyển thành manifest có placeholder `{{param}}` để chạy lại.
-- **Chạy trong trang** (`RUN_FETCH`): thực thi request bằng `fetch` của chính trang với `credentials: include`, dùng khi endpoint chặn request từ IP server.
-- Cài đặt server URL ở trang *Cài đặt extension*.
-
-> Extension **không** chạy nền tự động đăng bài. Mọi thao tác ghi (đăng/gửi) do bạn chủ động bấm.
+- **Quét & úp bài** (Tiếp thị → Nhóm): quét bài nhóm, quét bình luận, lấy nhóm đã tham gia, úp bài; bật quét nhóm tự động (tối thiểu 15 phút một lượt, chỉ chạy khi app mở).
+- **Chăm khách**: gửi tin Messenger đã duyệt bằng hồ sơ của tài khoản; app kiểm đúng người nhận trước khi gõ.
+- **Ghi request → tạo op** (Tính năng → Ghi request mới).
+- **Giữ an toàn tài khoản**: nút *Dừng khẩn cấp*; tài khoản bị chặn/checkpoint được nghỉ 24 giờ; hạn mức mỗi ngày (1200 bài đọc, 600 bình luận, 30 lượt úp) và hạn mức nhắn tin; gửi tin và úp bài chỉ chạy với kênh đã **đăng nhập trực tiếp**.
 
 ## 4. Viết thêm tính năng (manifest op)
 
@@ -185,7 +173,7 @@ Mỗi nền tảng là 1 file `backend/ops/<platform>.json`. Thêm op = thêm ob
       ],
       "expect": { "jsonError": true },
       "captureNeeded": false,
-      "notes": "doc_id lấy từ extension recorder"
+      "notes": "doc_id lấy từ mục Ghi request"
     }
   ]
 }
@@ -207,7 +195,7 @@ Trường quan trọng:
 
 Placeholder hỗ trợ: `{{ten_param}}`, `{{cookie.xs}}`, `{{account.userAgent}}`, `{{docIds.xxx}}`, và filter `|url` (URL-encode), `|json`, `|b64`, `|num`, `|bool`.
 
-Ngoài manifest tĩnh, mọi op lưu qua extension recorder được ghi vào SQLite (`customOps`) và hiện trong UI với badge **Captured**.
+Ngoài manifest tĩnh, mọi op lưu từ mục **Ghi request** được ghi vào SQLite (`customOps`) và hiện trong UI với badge **Captured**.
 
 ## 5. Proxy / nhiều IP
 
@@ -234,8 +222,11 @@ Mỗi tài khoản có trường `proxy` dạng `http://user:pass@host:port` (h�
 | `GET /api/login-sessions` · `GET /api/login-sessions/:id` | trạng thái phiên đăng nhập (`opening`→`waiting`→`done`) |
 | `POST /api/login-sessions/:id/cancel` | huỷ phiên, đóng cửa sổ |
 | `GET/DELETE /api/profiles/:id` | xem/xoá profile Chrome của kênh |
-| `POST /api/extension/sync` | extension đẩy cookie vào |
-| `POST /api/custom-ops` | lưu op từ recorder |
+| `POST /api/browser/run` · `GET /api/browser/run` | giao và xem việc quét/úp bài trong trình duyệt của app |
+| `GET/PATCH /api/auto-scan` | lịch quét nhóm tự động |
+| `POST/DELETE /api/browser/recorder` | bắt đầu/dừng ghi request; `POST …/save` lưu thành op |
+| `PATCH /api/settings {automationPaused}` | dừng khẩn cấp |
+| `POST /api/custom-ops` | lưu op tự tạo |
 
 ## 8. Kiểm thử
 
@@ -243,26 +234,17 @@ Mỗi tài khoản có trường `proxy` dạng `http://user:pass@host:port` (h�
 npm test
 ```
 
-`npm test` kiểm tra kiểu, build cả ba phần và chạy các ca kiểm tra cục bộ. TypeScript bật `strict` cho toàn bộ backend trong `tsconfig.json`, mã dùng chung và widget chat. Frontend và extension có cấu hình riêng.
+`npm test` kiểm tra kiểu, build backend và giao diện và chạy các ca kiểm tra cục bộ. TypeScript bật `strict` cho toàn bộ backend trong `tsconfig.json`, mã dùng chung và widget chat. Frontend có cấu hình riêng.
 
 Khi sửa backend, chạy `npm run build` để tạo lại các tệp chạy. Khi sửa giao diện, chạy `npm run build:frontend` (ghi `frontend/build/`, đã commit) và `npm run dev:frontend` để xem trực tiếp trong lúc sửa (cổng 5173, gọi API ở 8788). Lệnh `npm run dev` theo dõi đầu ra đã build. Các URL JavaScript trong HTML vẫn trỏ tới tệp đã biên dịch. Repo dùng gói JavaScript đóng sẵn của giao diện nghiên cứu Dựng video.
 
 ## 9. Hạn chế đã biết
 
-- Đăng nhập trực tiếp cần máy có GUI (mở được cửa sổ Chrome); chạy server không màn hình thì dùng extension hoặc dán cookie.
-- Profile Chrome chỉ mở được 1 phiên tại một thời điểm — đang chạy job của kênh đó thì không mở lại profile đó được (app tự fallback sang context tạm).
-- Endpoint các op GraphQL của Facebook/TikTok phụ thuộc `doc_id` lấy từ recorder; khi nền tảng đổi doc_id, op cần cập nhật.
+- Đăng nhập trực tiếp cần máy có GUI (mở được cửa sổ Chrome); chạy server không màn hình thì dán cookie.
+- Profile Chrome chỉ mở được 1 phiên tại một thời điểm — đang chạy job của kênh đó thì không mở lại profile đó được (Facebook: chờ hồ sơ rảnh tối đa 90 giây, không mở phiên thứ hai bằng cookie; nền tảng khác dùng context tạm).
+- Endpoint các op GraphQL của Facebook/TikTok phụ thuộc `doc_id` lấy từ mục Ghi request; khi nền tảng đổi doc_id, op cần cập nhật.
 - Hàng đợi chạy trong process server: tắt app là dừng.
 - Chưa có UI quản lý phiên bản op / rollback.
-## Tải extension Chrome
-
-1. Với dashboard đang chạy, mở [Tải tiện ích ChannelCue](http://127.0.0.1:8788/channelcue-extension.zip). Gói ZIP cũng có sẵn trong [repo](frontend/assets/channelcue-extension.zip).
-2. Giải nén ra một thư mục. (Dev: nguồn TypeScript ở [frontend/extension](frontend/extension); `npm ci` ở thư mục gốc rồi `npm run build:extension` ghi `frontend/extension/dist/` — nạp thẳng thư mục này — và sinh lại gói ZIP.)
-3. Mở `chrome://extensions`, bật **Developer mode**.
-4. Bấm **Load unpacked**, chọn thư mục chứa `manifest.json`. Nếu đang dùng bản RevidAPI Social cũ, tắt bản cũ trước khi bật bản ChannelCue.
-5. Mở cài đặt tiện ích và bấm **Kiểm tra kết nối**. Nếu dashboard dùng cổng khác 8788, nhập địa chỉ tương ứng.
-6. Extension 1.5.0 hỗ trợ đồng bộ phiên ChatGPT và Muse. Gemini cần đăng nhập trực tiếp qua cửa sổ riêng trong dashboard. Khi nâng extension, nạp lại để Chrome dùng phiên bản mới.
-
 ## Giấy phép
 
 [PolyForm Noncommercial 1.0.0](LICENSE): được clone, sửa, dùng cho cá nhân, học tập, nghiên cứu, tổ chức phi lợi nhuận.

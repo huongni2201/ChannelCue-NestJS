@@ -7,8 +7,8 @@ Một repo, một `package.json`. Ba thư mục cấp một, mỗi thư mục c�
 | Thư mục | Vai trò | Biên dịch / build |
 |---|---|---|
 | `backend/` | Máy chủ Node.js 26 (một ứng dụng NestJS, ba module nghiệp vụ) | `npm run build` → `dist/backend` (một `tsconfig.json`; widget của chat-hub có `tsconfig.widget.json` riêng vì chạy trên trình duyệt) |
-| `frontend/` | Giao diện web (Vite + React 19 + Tailwind) và extension Chrome | `npm run build:frontend` → `frontend/build/*` (đã commit); `npm run build:extension` |
-| `shared/` | Mã thuần dùng cả hai phía (hiện chỉ `nav.ts`) | Được hai bên import trực tiếp |
+| `frontend/` | Giao diện web (Vite + React 19 + Tailwind) | `npm run build:frontend` → `frontend/build/*` (đã commit) |
+| `shared/` | Mã thuần dùng cả hai phía (`nav.ts`, `lead-text.ts`) | Được hai bên import trực tiếp |
 
 Quy tắc phụ thuộc (đừng phá): `frontend` và `backend` **không import mã của nhau**. Backend chỉ *đọc* `frontend/build` và `frontend/assets`; hai phía chỉ nói chuyện qua HTTP. Mã dùng chung phải nằm trong `shared/` và không có phụ thuộc runtime (không React, không Node API).
 
@@ -74,7 +74,6 @@ frontend/
     features/video-studio/create/          trang "Tạo video": use-*.ts (state + hành động theo nhóm) và mỗi vùng giao diện một component
     shared/ui/, shared/lib/                ô UI (shadcn) và tiện ích kỹ thuật; lib/http.ts là MỘT client HTTP dùng chung (createHttp)
   build/                                   đầu ra đã commit — không sửa tay
-  extension/                               extension Chrome (TypeScript)
 ```
 
 `desktop/` (ngoài `frontend/`): vỏ Electron cho bản cài Windows. `main.cjs` chạy backend bằng Node 26 đi kèm, mở dashboard trong cửa sổ app và để biểu tượng ở khay; `stage.mjs` gom bản chạy của backend, `electron-builder.yml` + `after-pack.cjs` tạo bộ cài. Dữ liệu người dùng ở `%APPDATA%\ChannelCue\data` (qua `REVID_DATA_DIR`, `KENH_DATA`, `VIDEO_STUDIO_DATA`).
@@ -97,13 +96,13 @@ Kênh Chat dùng `ErpRepository` cho giao dịch và con trỏ đồng bộ, `Er
 
 ## Kiểm tra và test
 
-- `npm run typecheck` dùng chung danh sách tệp với bản build backend và kiểm tra thêm widget. Các lệnh build frontend và extension kiểm tra riêng từng phần.
+- `npm run typecheck` dùng chung danh sách tệp với bản build backend và kiểm tra thêm widget. Lệnh build frontend kiểm tra riêng.
 - `npm test` = typecheck + build + build:web + toàn bộ `test/*.test.mts` (không cần dịch vụ ngoài; mỗi test dùng một file SQLite tạm).
 - Test nằm chung ở `test/`, đặt tên theo khu vực (`chat-hub-*`, `dashboard-*`, `video-studio-*`, `analytics-*`…). Mã thuần của frontend (không React, không alias `@/`, import có đuôi `.ts`) test được trực tiếp, xem `studio-storyboard.test.mts`.
 
 ## Nợ kỹ thuật đã biết (ưu tiên giảm dần)
 
-1. Backend, dashboard, widget và extension bật `strict`, bao gồm `noImplicitAny` và `useUnknownInCatchVariables`. Các dữ liệu JSON ngoài hệ thống và một số bản ghi Social vẫn có kiểu mở. Khi thêm trường, khai báo kiểu cụ thể và kiểm tra giá trị ở nơi tiếp nhận.
+1. Backend, dashboard và widget bật `strict`, bao gồm `noImplicitAny` và `useUnknownInCatchVariables`. Các dữ liệu JSON ngoài hệ thống và một số bản ghi Social vẫn có kiểu mở. Khi thêm trường, khai báo kiểu cụ thể và kiểm tra giá trị ở nơi tiếp nhận.
 2. Trang "Tạo video" đã tách (`features/video-studio/create-video.tsx` 42 dòng; `create/` gồm 8 hook và 11 component). `step-source.tsx` có 142 dòng, `use-product-generation.ts` có 60 dòng. Các luồng tạo storyboard, viết kịch bản, tạo ảnh và video cho bảng đã tách thành workflow thuần với dependency được tiêm qua tham số trong `create/storyboard-workflow.ts` và `create/generation-workflows.ts`, có test `test/studio-storyboard-workflow.test.mts` và `test/studio-generation-workflows.test.mts`. Các hook chỉ nối state. Luồng video dài cũng đã tách theo mẫu này sang `create/long-workflow.ts`, với `use-long-pipeline.ts` nối state. Test `studio-create-render.test.mts` giữ nguyên HTML 14 tình huống và các hành động sửa bản nháp: chạy lại sau mỗi lần sửa; chỉ cập nhật snapshot (`UPDATE_SNAPSHOT=1`) khi cố ý đổi giao diện.
 3. Nguồn sự thật của tab nằm ở ba chỗ (`shared/nav.ts`, `TITLES`, `app/routing/registry.tsx`) và được test đối chiếu; có thể gộp thành một bảng khai báo.
 4. Hai bộ ô UI: `shared/ui` (dashboard) và `features/video-studio/components/ui.tsx` + `features/video-studio/style.css` (Dựng video; style.css toàn là class riêng, không reset toàn cục). Chuyển studio sang `shared/ui` khi viết lại bằng Tailwind.
@@ -156,7 +155,7 @@ Sau khi build giao diện, chạy `node test/dashboard-smoke.mts` bằng Chrome 
 - CLI `npm run backup -- create <thư mục mới>` tạo một thư mục bao gồm snapshot SQLite nhất quán, media, profiles, lab, shots, .env trong thư mục Social, dữ liệu Chat Hub và dữ liệu Video Studio được quản lý. Log và thư mục dựng tạm không nằm trong bản sao. Bản sao chứa thông tin đăng nhập, giữ riêng tư. Dùng `npm run backup -- verify <thư mục>` kiểm tra SHA-256, cấu trúc và SQLite, rồi `npm run backup -- restore <thư mục>` khi server dừng. Khi khôi phục, dữ liệu trước đó giữ với hậu tố `.cc-before-...`. Nếu đường dẫn trong .env của bản sao khác máy đích, khôi phục bị từ chối để tránh mở nhầm DB. Nếu thao tác bị dừng bất thường hoặc hoàn tác chưa đầy đủ, marker `.maintenance` chặn khởi động để đối chiếu dữ liệu cũ trước khi tiếp tục.
 - Dashboard polling gọi `/api/state?compact=1` bỏ payload đính kèm. Khi mở bài cần sửa, frontend lấy đầy đủ qua `GET /api/posts/:id`. API state cũ vẫn trả nguyên dữ liệu.
 - `desktop/stage.mjs` chọn đầu ra biên dịch khớp nguồn và tài nguyên runtime cần thiết, thay cho chép toàn bộ dist hoặc backend. Chỉ dùng Node 26. Bộ cài không đưa dữ liệu runtime, log và ảnh kiểm thử vào gói.
-- E2E chạy với `npm run test:e2e` sau build, gồm Chrome với fixture và một server thật dùng DB tạm. Extension kiểm tra service worker, popup, options và mất/kết nối lại server bằng `npm run test:extension:e2e` với `CHANNELCUE_CHROMIUM` trỏ Chromium hỗ trợ load extension. Bộ desktop đã đóng gói kiểm qua `npm run test:desktop:e2e`.
+- E2E chạy với `npm run test:e2e` sau build, gồm Chrome với fixture và một server thật dùng DB tạm. Bộ desktop đã đóng gói kiểm qua `npm run test:desktop:e2e`.
 
 ## Ý tưởng nội dung
 

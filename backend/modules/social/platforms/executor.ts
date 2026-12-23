@@ -390,7 +390,7 @@ export async function executeOp({ account, op, params = {}, settings = {} as { z
     } else if (status >= 400 || status === 0) {
       ok = false;
       verdict = "blocked";
-      error = `HTTP ${status}: nền tảng chặn request (không phải hết phiên) — thử chạy qua trình duyệt/extension`;
+      error = `HTTP ${status}: nền tảng chặn request (không phải hết phiên) — thử chạy trong trình duyệt của app`;
     } else if (ok) {
       verdict = "ok";
     }

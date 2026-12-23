@@ -12,7 +12,7 @@
 
 - Kiểm tra đang tải, dữ liệu rỗng, thành công, lỗi và thử lại. Chặn nhấn gửi hai lần khi đang lưu. Hiển thị lỗi gần thao tác, cung cấp nhãn cho nút chỉ có biểu tượng, kiểm tra Tab, Enter và focus sau khi đóng hộp thoại.
 - Kiểm tra màn hình hẹp và rộng, tên dài và danh sách nhiều mục. Với thay đổi nhìn thấy được, nêu rõ luồng đã thao tác thực tế.
-- Chạy `npm run build:frontend` từ gốc. Dashboard được phân phối qua `frontend/build/index.html` đã theo dõi trong Git. Xem diff nguồn và đầu ra, tránh sửa HTML đã build bằng tay. Với extension đọc [quy tắc riêng](extension/AGENTS.md).
+- Chạy `npm run build:frontend` từ gốc. Dashboard được phân phối qua `frontend/build/index.html` đã theo dõi trong Git. Xem diff nguồn và đầu ra, tránh sửa HTML đã build bằng tay.
 
 ## Dữ liệu dashboard
 

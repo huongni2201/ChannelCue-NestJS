@@ -293,12 +293,12 @@ export async function createComment(account: BrowserAccount, postUrl: string, { 
 }
 
 /** Read recent posts of a group: [{ url, text, author }]. */
-export async function readGroupFeed(account: BrowserAccount, groupId: string, { limit = 15, headless = true, actAs = "" } = {}) {
+export async function readGroupFeed(account: BrowserAccount, groupId: string, { limit = 15, headless = true, actAs = "", rounds = 8 } = {}) {
   const s = await openSession(account, { headless, actAs });
   const { page } = s;
   try {
     await page.goto(`https://www.facebook.com/groups/${groupId}?sorting_setting=CHRONOLOGICAL`, { waitUntil: "domcontentloaded" });
-    return await collectFeed(page, limit, "\\/groups\\/[^/]+\\/(posts|permalink)\\/\\d+");
+    return await collectFeed(page, limit, "\\/groups\\/[^/]+\\/(posts|permalink)\\/\\d+", rounds);
   } finally {
     await s.close();
   }
@@ -320,13 +320,13 @@ export async function readTimelinePosts(account: BrowserAccount, pageUrl: string
   }
 }
 
-async function collectFeed(page: Page, limit: number, linkRe: string) {
+async function collectFeed(page: Page, limit: number, linkRe: string, rounds = 8) {
   {
     await assertLoggedIn(page);
     await jitter(3000, 4500);
     await dismissPopups(page);
     const seen = new Map();
-    for (let i = 0; i < 8 && seen.size < limit; i++) {
+    for (let i = 0; i < rounds && seen.size < limit; i++) {
       const batch = await page.evaluate((reSrc) => {
         const re = new RegExp(reSrc);
         const out: { url: string; text: string; author: string; imgAlt: string; image: string; reactionsRaw: string }[] = [];
@@ -365,7 +365,8 @@ async function collectFeed(page: Page, limit: number, linkRe: string) {
 }
 
 /** Comments under one post (top level, as shown). */
-export async function readPostComments(account: BrowserAccount, postUrl: string, { actAs = "", headless = true, limit = 40 } = {}) {
+/** `post.text` (nếu truyền) nhận chữ của chính bài, để bắt SĐT người đăng. */
+export async function readPostComments(account: BrowserAccount, postUrl: string, { actAs = "", headless = true, limit = 40, expand = 3, post }: {actAs?: string; headless?: boolean; limit?: number; expand?: number; post?: {text: string}} = {}) {
   const s = await openSession(account, { headless, actAs });
   const { page } = s;
   try {
@@ -373,12 +374,13 @@ export async function readPostComments(account: BrowserAccount, postUrl: string,
     await assertLoggedIn(page);
     await jitter(3000, 4500);
     await dismissPopups(page);
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < expand; i++) {
       const more = page.getByRole("button", { name: /(Xem thêm bình luận|View more comments|Xem các bình luận trước|Xem tất cả)/i }).first();
       if (!(await more.isVisible().catch(() => false))) break;
       await more.click().catch(() => {});
       await jitter(1500, 2500);
     }
+    if (post) post.text = await page.locator('[data-ad-rendering-role="story_message"], [data-ad-preview="message"], [data-ad-comet-preview="message"]').first().innerText({ timeout: 3000 }).catch(() => "");
     const items = await page.evaluate(() => [...document.querySelectorAll('div[role="article"][aria-label]')]
       .filter((a) => /^(Bình luận|Comment|Phản hồi|Reply)/i.test(a.getAttribute("aria-label") || ""))
       .map((a) => {

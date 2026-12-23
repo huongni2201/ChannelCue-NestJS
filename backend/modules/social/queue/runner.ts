@@ -3,7 +3,9 @@ import { nowIso, id, truncate } from "../../../infrastructure/util.js";
 import { getOp, validateParams } from "../platforms/ops.js";
 import { getAccount } from "../accounts/accounts.js";
 import { executeOp, prepareRequest } from "../platforms/executor.js";
-import { enqueueBrowserTask, waitForTask, bridgeStats } from "../platforms/bridge.js";
+import { bridgeStats } from "../platforms/bridge.js";
+import { automationBlock } from "../accounts/guard.js";
+import type { BrowserAccount } from "../social/browser-session.js";
 
 import { appendRun, tailRuns } from "../../../infrastructure/state-store.js";
 export { tailRuns };
@@ -12,7 +14,7 @@ export { tailRuns };
 type OperationResult = {
   ok: boolean; error?: string | null; id?: string; accountLabel?: string;
   status?: number; statusText?: string; response?: {body: string; headers: unknown};
-  validation?: boolean; referenceOnly?: boolean; captureNeeded?: boolean;
+  validation?: boolean; referenceOnly?: boolean; captureNeeded?: boolean; limit?: boolean;
 };
 export async function runOp({ accountId, opId, params = {}, source = "ui", jobId = null, saveCookies = true, mode = "server" }: {
   accountId: string;
@@ -43,9 +45,15 @@ export async function runOp({ accountId, opId, params = {}, source = "ui", jobId
   }
 
   if (op.captureNeeded) {
-    const message = `op "${op.label || opId}" cần capture request từ extension trước (endpoint chưa xác định)`;
+    const message = `op "${op.label || opId}" cần ghi request trước (mục Ghi request, endpoint chưa xác định)`;
     log("warn", message, { accountId, opId });
     return { ok: false, error: message, captureNeeded: true };
+  }
+
+  const why = automationBlock(accountId);
+  if (why) {
+    log("warn", `Chạy ${account.label}/${opId} bị chặn: ${why}`, { accountId, opId });
+    return { ok: false, error: why, limit: true };
   }
 
   const run = { id: id("run"), at: nowIso(), jobId, source, accountId, platform: account.platform, accountLabel: account.label, opId, opLabel: op.label || opId, params };
@@ -93,7 +101,7 @@ export async function runStats() {
 }
 
 /**
- * Run the op inside the user's own browser tab (via the extension bridge).
+ * Run the op inside the account's own browser profile.
  * The request keeps the page cookies, TLS fingerprint and IP, which is what
  * Facebook/TikTok anti-automation checks look at.
  */
@@ -119,9 +127,8 @@ export async function executeInBrowser({ account, op, params, settings }: { acco
     body: prepared.body == null ? null : String(prepared.body),
     timeoutMs: Number(op.timeoutMs || account.timeoutMs || settings.requestTimeoutMs || 30000),
   };
-  const task = enqueueBrowserTask({ account, op, params, request });
-  const done = await waitForTask(task.id, Number(settings.browserTimeoutMs || 45_000));
-  const res = done?.result || { ok: false, error: "extension không phản hồi" };
+  const { fetchInBrowser } = await import("../social/browser-tasks.js");
+  const res = await fetchInBrowser(account as BrowserAccount, request);
   return {
     ok: Boolean(res.ok),
     status: res.status || 0,
