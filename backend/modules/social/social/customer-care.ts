@@ -74,10 +74,10 @@ const TOOL_LABEL: Record<string, string> = {
 
 function summarize(tool: string, a: Record<string, any> = {}) {
   if (tool === "engage") return `${(a.urls || []).length} bài × ${(a.accountIds || []).length} tài khoản${a.comments?.length ? ` — "${String(a.comments[0]).slice(0, 80)}"` : ""}`;
-  if (tool === "reply_message") return String(a.text || "").slice(0, 160);
+  if (tool === "reply_message") return String(a.text || "");
   if (tool === "send_outreach") return `${(a.ids || []).length} tin`;
   if (tool === "control_rotation") return `${a.action} ${a.id}`;
-  if (tool === "campaign_comment") return String(a.text || "").slice(0, 240);
+  if (tool === "campaign_comment") return String(a.text || "");
   if (tool === "join_groups") return (a.groups || []).map((g: { name: string; id: string }) => g.name || g.id).slice(0, 5).join(", ");
   return "";
 }
@@ -117,11 +117,11 @@ export function listPending() {
   }
   for (const p of d.posts || []) {
     if (p.status !== "review") continue;
-    out.push({ id: `po:${p.id}`, kind: "post", title: "Bài chờ duyệt", text: String(p.content || "").slice(0, 240), note: p.scheduledAt ? `Hẹn đăng ${p.scheduledAt}` : "Đăng ngay khi duyệt", at: p.updatedAt || p.createdAt });
+    out.push({ id: `po:${p.id}`, kind: "post", title: "Bài chờ duyệt", text: String(p.content || ""), note: p.scheduledAt ? `Hẹn đăng ${p.scheduledAt}` : "Đăng ngay khi duyệt", at: p.updatedAt || p.createdAt });
   }
   for (const it of d.outreach?.items || []) {
     if (it.status !== "draft") continue;
-    out.push({ id: `ck:${it.id}`, kind: "outreach", title: `Tin chăm khách · ${it.author || "khách"}`, text: String(it.text || "").slice(0, 240), note: it.groupName || "", at: it.draftedAt });
+    out.push({ id: `ck:${it.id}`, kind: "outreach", title: `Tin chăm khách · ${it.author || "khách"}`, text: String(it.text || ""), note: it.groupName || "", at: it.draftedAt });
   }
   for (const it of d.inbox || []) {
     if (it.status !== "new" || !it.suggestion) continue;
@@ -140,8 +140,12 @@ function split(key: string) {
 type SendDeps = { sendReply: (itemId: string, text: string) => Promise<{ status?: string }> };
 const defaultSend: SendDeps = { sendReply: async (itemId, text) => (await import("./inbox.js")).sendReply(itemId, text) };
 
+/** Ô "Tự động gửi" của Chăm sóc khách hàng: tắt thì không đường nào được tự gửi tin chăm khách. */
+const outreachAutoSend = () => db().outreach?.settings?.autoSend !== false;
+
 /** Trợ lý AI chỉ được tự gửi vào hộp thư khi tin đó cũng đủ điều kiện như nháp tự gửi. */
 export function canAutoSend(tool: string, args: Record<string, any>) {
+  if (tool === "send_outreach") return outreachAutoSend();
   if (tool !== "reply_message") return true;
   const inbox = db().inbox || [];
   const it = inbox.find((x: { id: string }) => x.id === args.itemId);
@@ -221,7 +225,7 @@ export async function rejectPending(key: string) {
   } else if (k === "po") {
     const p = (d.posts || []).find((x: { id: string }) => x.id === rid);
     if (!p) throw new Error("không tìm thấy bài viết");
-    p.status = "draft"; p.updatedAt = nowIso();
+    p.status = "draft"; p.rejected = true; p.updatedAt = nowIso();
   } else if (k === "ck") {
     (await import("./outreach.js")).skip([rid]);
   } else {
@@ -253,10 +257,11 @@ export async function autoTick(deps: SendDeps = defaultSend) {
   busy = true;
   const done: {id: string; ok: boolean; error?: string}[] = [];
   try {
-    const items = listPending().filter((x) => (x.kind === "inbox" && x.auto) || x.kind === "outreach" || (x.kind === "agent" && x.title === TOOL_LABEL.campaign_comment && autoApproved(x.id))).slice(0, 3);
+    const items = listPending().filter((x) => (x.kind === "inbox" && x.auto) || (x.kind === "outreach" && outreachAutoSend()) || (x.kind === "agent" && x.title === TOOL_LABEL.campaign_comment && autoApproved(x.id))).slice(0, 3);
     for (const x of items) {
       // Mỗi lượt gửi mất nhiều giây: xét lại chế độ và tin ngay trước khi gửi.
       if (getCareMode() !== "tu-dong") break;
+      if (x.kind === "outreach" && !outreachAutoSend()) continue;
       if (x.kind === "inbox" && !listPending().some((y) => y.id === x.id && y.auto)) continue;
       try {
         await approvePending(x.id, {}, deps);

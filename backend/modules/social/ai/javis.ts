@@ -1,3 +1,4 @@
+import { maskPhones } from "../social/leads.js";
 import { asError } from "../../../infrastructure/errors.js";
 import { getDb, saveDb, log } from "../../../infrastructure/store.js";
 import { id, nowIso } from "../../../infrastructure/util.js";
@@ -34,7 +35,8 @@ export function brain() {
   return { notes: b.notes, skills: [...SKILLS.map((s) => ({ ...s, builtin: true })), ...b.skills], chatbot: b.chatbot, brief: agentSettings().brief, writes: b.writes.slice(0, 30) };
 }
 
-export function context() {
+/** `notes: false` cho chỗ viết nội dung công khai: ghi chú nội bộ không được lọt ra ngoài. */
+export function context({ notes = true } = {}) {
   const b = db().brain;
   const parts: string[] = [];
   if (agentSettings().brief) parts.push(agentSettings().brief);
@@ -43,7 +45,7 @@ export function context() {
   const bl = BIZ.filter(([k]) => biz[k]).map(([k, t]) => `${t}: ${biz[k]}`);
   if (bl.length) parts.push("# Hồ sơ doanh nghiệp\n" + bl.join("\n"));
   if (b.chatbot.persona) parts.push("Cách xưng hô/giọng: " + b.chatbot.persona);
-  for (const n of b.notes) parts.push(`# ${n.title}\n${n.content}`);
+  for (const n of notes ? b.notes : []) parts.push(`# ${n.title}\n${n.content}`);
   return parts.join("\n\n").slice(0, 8000);
 }
 
@@ -150,10 +152,10 @@ export async function preview({ keys, template, useAi }: { keys: string[]; templ
 
 async function personalize(c: Record<string, any>, template: string) {
   const { text } = await ai([
-    { role: "system", content: `Viết lại tin nhắn chăm sóc lại khách cho tự nhiên, cá nhân hoá theo tin cũ của khách. Tiếng Việt, 2–3 câu, không spam, không bịa ưu đãi.${context() ? "\nThông tin doanh nghiệp:\n" + context() : ""}` },
-    { role: "user", content: `Tên khách: ${c.name}\nTin cũ của khách: ${c.lastText}\nMẫu tin: ${fill(template, c)}` },
+    { role: "system", content: `Viết lại tin nhắn chăm sóc lại khách cho tự nhiên, cá nhân hoá theo tin cũ của khách. Tiếng Việt, 2–3 câu, không spam, không bịa ưu đãi. Giữ nguyên chữ {ten} ở chỗ gọi tên khách.${context() ? "\nThông tin doanh nghiệp:\n" + context() : ""}` },
+    { role: "user", content: `Tin cũ của khách: ${maskPhones(c.lastText)}\nMẫu tin: ${template.replace(/\{tin_cu\}/gi, maskPhones(c.lastText).slice(0, 80))}` },
   ]);
-  return String(text).trim();
+  return fill(String(text).trim(), c);
 }
 
 export function runs() { return db().remarketing.runs.slice(0, 20); }

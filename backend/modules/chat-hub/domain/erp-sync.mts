@@ -78,7 +78,7 @@ export class ErpSync {
       for (const r of rows.slice(1)) {
         const name = (r[c.ten] || "").trim(); if (!name) continue;
         const phone = (r[c.sdt] || "").replace(/\D/g, "");
-        const existing = list.find((l) => (phone && l.sdt === phone) || l.ten === name);
+        const existing = list.find((l) => phone && l.sdt === phone) ?? list.find((l) => l.ten === name && (!phone || !l.sdt));   // cùng tên khác số là hai người
         const v = { id: existing?.id || this.makeId(), ten: name, sdt: phone || existing?.sdt || "", email: (r[c.email] || existing?.email || "").trim(), congTy: (r[c.ct] || existing?.congTy || "").trim(),
           nhan: existing?.nhan || ["Từ Google Sheet"], ghiChu: existing?.ghiChu || "", tao: existing?.tao || now, sua: now, ...sheetOwner(sourceKey, existing) };
         changes.push({ db: "revidapi-crm", kho: "lienHe", id: v.id, v });

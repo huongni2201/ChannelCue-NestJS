@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { call, randomHex, type CreateAsset, type StoryboardScene } from "../api";
-import { productSpec, defaultSheetsFor, type AiScene } from "../storyboard";
+import { productSpec, defaultSheetsFor, type AiScene, scriptKey } from "../storyboard";
 import { generateScript as runScriptWorkflow, generateStoryboardSheet as runSheetWorkflow, generateSheetVideo as runVideoWorkflow } from "./generation-workflows";
 import { generateStoryboard as runStoryboardWorkflow } from "./storyboard-workflow";
 import type { useCreateState } from "./use-create-state";
@@ -118,6 +118,8 @@ export function useProductGeneration(s: ReturnType<typeof useCreateState> & Retu
     setActiveSheetTab(0);
     patchDraft({
       scenes,
+      scenesScript: scriptKey(d),
+      exportedFile: "",
       selectedSceneId: scenes[0]?.id || "",
       storyboardSheets: isProduct ? defaultSheetsFor(d.productDuration) : d.storyboardSheets,
       step: 2,

@@ -287,6 +287,14 @@ const platformsOf = (schedule: any) => {
   return n.length ? n : Object.keys(PLATFORMS);
 };
 
+/** Video tự động được chọn phải đúng nền tảng, độ dài và khung ngày đã yêu cầu. Không rõ độ dài/ngày thì vẫn giữ. */
+export function pickCandidates<T extends { nen: string; giay: number | null; ngay: number | null; xem: number | null; xemGio: number | null; thich: number | null }>(videos: T[], schedule: any): T[] {
+  const platforms = platformsOf(schedule);
+  const days = schedule.huong === 'trend' ? Math.min(7, Number(schedule.khung) || 7) : Number(schedule.khung) || 90;
+  const inScope = videos.filter((b) => (!schedule.nen?.length || platforms.includes(b.nen)) && (b.ngay == null || Date.now() - b.ngay <= days * DAY_MS));
+  return sortByViews(filterByLength(inScope, schedule.doDai), schedule.huong);
+}
+
 export function buildResearchPrompt(schedule: any): string {
   const platforms = platformsOf(schedule);
   const platformList = platforms.map((p: string) => `${PLATFORMS[p]} (${p})`).join(', ');
@@ -528,7 +536,7 @@ export async function researchMarket(schedule: any, log: Log = () => {}): Promis
 /** Tương thích với luồng lịch tự động: dùng AI trình duyệt để tìm video & rút nỗi đau/góc nội dung. */
 export async function research(schedule: any, _apiKey: string, usedIds: Set<unknown>, log: Log = () => {}) {
   const result = await researchMarket(schedule, log);
-  const videos = result.ds.filter((b) => !usedIds.has(b.id) && !usedIds.has(b.link));
+  const videos = pickCandidates(result.ds.filter((b) => !usedIds.has(b.id) && !usedIds.has(b.link)), schedule);
   const b = schedule.chon
     ? videos.find((x) => x.id === schedule.chon || x.link === schedule.chon) || result.ds.find((x) => x.id === schedule.chon || x.link === schedule.chon)
     : videos[0];

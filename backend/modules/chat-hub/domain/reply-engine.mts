@@ -23,6 +23,8 @@ const ANSWER_CACHE_MS = 6 * 3600e3;
 
 const SEEN_MESSAGE_MS = 600_000;
 
+// Giá, giao hàng, bảo hành, khuyến mãi, tồn kho: không có nguồn thì tuyệt đối không để AI đoán.
+const NEEDS_SOURCE = /(?<!\p{L})(?:giá|bao nhiêu|phí|ship|giao hàng|bảo hành|đổi trả|hoàn tiền|khuyến mãi|giảm giá|còn hàng)(?!\p{L})/iu;
 const ADMITS_UNKNOWN = /chưa có thông tin|không có thông tin|chưa rõ|để em (?:kiểm tra|báo)/iu;
 
 const QUESTION_PATTERN = /\?|(?<!\p{L})(?:không|ko|k|chưa|gì|nào|sao|bao nhiêu|bao lâu|mấy|đâu|có .+ ko)(?!\p{L})/iu;
@@ -138,9 +140,10 @@ export class ReplyEngine {
     const { passages, tokens: searchTokens } = question.searchText ? await this.searchDocuments(config, question.searchText) : { passages: [], tokens: 0 };
     const hasKnowledge = (await this.knowledgeBase.list()).length > 0 || ((await this.erp?.listProducts())?.length || 0) > 0;
     // Tài liệu không có gì: đừng để AI đoán. Hỏi chủ, báo khách chờ.
-    if (hasKnowledge && !passages.length && QUESTION_PATTERN.test(question.incomingText)
-      && await this.reportKnowledgeGap(key, question.incomingText, conversationName || senderName, kind)) {
-      return await this.recordBotMessage(key, config.waitingReply || DEFAULT_HOLD_REPLY);
+    const needsSource = !images.length && NEEDS_SOURCE.test(question.incomingText);
+    if (!passages.length && (needsSource || (hasKnowledge && QUESTION_PATTERN.test(question.incomingText)))) {
+      const told = await this.reportKnowledgeGap(key, question.incomingText, conversationName || senderName, kind);
+      if (told || needsSource) return await this.recordBotMessage(key, config.waitingReply || DEFAULT_HOLD_REPLY);
     }
 
     const { person, memory } = await this.rememberCustomer({ channel, key, senderId, text, displayName: kind === "nhom" ? senderName : conversationName });
@@ -196,7 +199,7 @@ export class ReplyEngine {
     const searchText = isTruncatedAnswer(incomingText) && previous ? `${previous.replace(/https?:\/\/\S+|\[\d ảnh\]/g, " ").slice(0, 300)} ${incomingText}` : incomingText;
     // Câu hỏi chung, không ảnh/link, không phụ thuộc câu trước → dùng lại câu trả lời cũ, 0 token.
     const cacheKey = !images.length && !linked.images.length && linked.text === text && !isTruncatedAnswer(incomingText)
-      ? stripDiacritics(incomingText.toLowerCase()).replace(/[^a-z0-9]+/g, " ").trim() + "|" + (await this.knowledgeBase.list()).map((d) => d.name + d.chars).join(",") + "|" + (await this.erp?.catalogVersion() || 0) + "|" + JSON.stringify(this.getConfig().businessProfile ?? null)
+      ? stripDiacritics(incomingText.toLowerCase()).replace(/[^a-z0-9]+/g, " ").trim() + "|" + (await this.knowledgeBase.list()).map((d) => d.name + d.chars + d.saved_at).join(",") + "|" + (await this.erp?.catalogVersion() || 0) + "|" + JSON.stringify(this.getConfig().businessProfile ?? null)
       : null;
     return { linkedText: linked.text, incomingText, searchText, cacheKey };
   }
@@ -235,6 +238,8 @@ export class ReplyEngine {
   async answerWithAi(turn: Record<string, any>) {
     const { key, person, memory, passages, searchTokens, hasKnowledge, incomingText, cacheKey, conversationName, senderName, kind } = turn;
     const r = await this.askModel(turn);
+    // AI nghĩ mất vài giây: nhân viên có thể vừa tiếp quản hoặc bot vừa bị tắt.
+    if ((await this.replyBlocker(turn.config, key)) === "silent") return null;
     const { text: answer, facts } = splitMemoryNote(r.text);
     if (Object.keys(facts).length) await this.inbox.saveMemory(person, facts);
     this.apiError = "";
@@ -252,6 +257,7 @@ export class ReplyEngine {
   async handleAiFailure(turn: Record<string, any>, e: import("../../../infrastructure/errors.js").TaskError) {
     const { config, channel, contactId, key, text } = turn;
     this.logEvent({ kenh: channel, cuoc: contactId, vao: text, loi: e.message });
+    if ((await this.replyBlocker(config, key)) === "silent") return null;
     if (e.status === 403) { this.apiError = e.message; return null; }   // key không thuộc gói Pro: bot im, panel báo
     return e.status === 402 ? null : await this.recordBotMessage(key, config.onErrorReply);
   }

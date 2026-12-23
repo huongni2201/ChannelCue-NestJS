@@ -85,9 +85,16 @@ export async function runCommentAction(
     (x: { id?: string; key?: string }) => x.id === payload.itemId || x.key === payload.itemId,
   );
   if (!item) throw new Error("không tìm thấy bình luận trong hộp thư");
+  // Việc nằm chờ trong hàng đợi: luật có thể đã bị xoá, tắt hay chuyển về chạy thử.
+  const rule = listRules().find((r) => r.id === payload.ruleId);
+  if (!rule?.active) {
+    log("info", `Bỏ việc tự xử lý bình luận ${item.author || item.id}: luật đã xoá hoặc đã tắt`);
+    return [];
+  }
+  const dryRun = Boolean(payload.dryRun) || rule.mode !== "live";
 
   const commentUrl = item.url || item.postUrl || "";
-  const opts = { actAs: payload.actAs || "", dryRun: Boolean(payload.dryRun), headless: true };
+  const opts = { actAs: payload.actAs || "", dryRun, headless: true };
 
   type PlannedStep = {
     step: "hide" | "reply" | "dm";
@@ -141,10 +148,14 @@ export async function runCommentAction(
     }
     try {
       const res = await s.run();
-      if (!payload.dryRun) recordAction(payload.accountId, commentUrl, { kind: s.kind });
+      if (res?.ok === false) {
+        steps.push({ step: s.step, status: "failed", error: (res as { error?: string }).error || "chưa gửi được" });
+        continue;
+      }
+      if (!dryRun) recordAction(payload.accountId, commentUrl, { kind: s.kind });
       steps.push({
         step: s.step,
-        status: payload.dryRun ? "dry" : "ok",
+        status: dryRun ? "dry" : "ok",
         ...(res?.shot ? { shot: res.shot } : {}),
       });
     } catch (err: any) {
@@ -165,7 +176,7 @@ export async function runCommentAction(
   d.commentAutoLog ||= [];
   const cutoff = Date.now() - LOG_KEEP_MS;
   // Chạy thử không ghi nhật ký chống trùng, để khi bật chạy thật vẫn xử lý các bình luận đó.
-  if (!payload.dryRun) {
+  if (!dryRun) {
     d.commentAutoLog.push({
       ruleId: payload.ruleId,
       author: item.author || "",

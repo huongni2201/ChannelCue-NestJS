@@ -1,4 +1,5 @@
 import { asError } from "../../../infrastructure/errors.js";
+import { maskPhones } from "./leads.js";
 import { getDb, saveDb } from "../../../infrastructure/store.js";
 import { id, nowIso, splitLines as list, fieldPicker } from "../../../infrastructure/util.js";
 import { readPostComments, readTimelinePosts } from "./browser.js";
@@ -79,11 +80,13 @@ function parseJson(text: string) {
   return JSON.parse(m[0]);
 }
 
-async function runRadar(r: Record<string, any>) {
+const radarDeps = { readPostComments, ask: (messages: Parameters<typeof askWebChatMessages>[0]): Promise<{ text: string }> => askWebChatMessages(messages, { purpose: resolveTextPurpose("write"), timeoutMs: 180_000 }) };
+export async function runRadar(r: Record<string, any>, deps: Partial<typeof radarDeps> = {}) {
+  const io = { ...radarDeps, ...deps };
   const acc = account(r.accountId);
   if (!acc) throw new Error("tài khoản đã bị xoá");
   const ai = webTextStatus("write");
-  if (!ai.ready) throw new Error(ai.problem || "chưa cấu hình AI trình duyệt ở Cài đặt để AI lọc khách");
+  if (!deps.ask && !ai.ready) throw new Error(ai.problem || "chưa cấu hình AI trình duyệt ở Cài đặt để AI lọc khách");
   r.lastRunAt = nowIso();
   r.seen ||= {};
   saveDb();
@@ -103,7 +106,7 @@ async function runRadar(r: Record<string, any>) {
   for (const p of watch) {
     let comments;
     try {
-      comments = await readPostComments(acc, p.url, { headless: headless(), limit: 60, actAs: r.actAs || "" });
+      comments = await io.readPostComments(acc, p.url, { headless: headless(), limit: 60, actAs: r.actAs || "" });
     } catch (caught) {
       const err = asError(caught);
       pushHist(r, { status: "failed", url: p.url, error: `đọc bình luận lỗi: ${err.message}` });
@@ -112,28 +115,29 @@ async function runRadar(r: Record<string, any>) {
     }
     const fresh = comments.filter((c) => c.text && !c.reply && !r.seen[c.link || `${c.author}|${c.text.slice(0, 80)}`]);
     read += comments.length;
-    for (const c of fresh) r.seen[c.link || `${c.author}|${c.text.slice(0, 80)}`] = nowIso();
-    if (!fresh.length) continue;
-    const batch = fresh.slice(0, 40);
-    let items: {i: number; score: number; reason?: string; reply?: string}[] = [];
-    try {
-      const input = batch.map((c, i) => `${i + 1}. ${c.author || "?"}: ${c.text.slice(0, 400)}`).join("\n");
-      const res = await askWebChatMessages([{ role: "system", content: RADAR_PROMPT.replace("{product}", r.product) }, { role: "user", content: input }], { purpose: resolveTextPurpose("write"), timeoutMs: 180_000 });
-      items = parseJson(res.text).items || [];
-    } catch (caught) {
-      const err = asError(caught);
-      for (const c of batch) delete r.seen[c.link || `${c.author}|${c.text.slice(0, 80)}`];
-      pushHist(r, { status: "failed", url: p.url, error: `AI lỗi: ${err.message}` });
-      continue;
-    }
-    for (const it of items) {
-      const c = batch[Number(it.i) - 1];
-      if (!c) continue;
-      const phone = findPhone(c.text);
-      const score = Math.max(Number(it.score) || 0, phone ? 70 : 0);
-      if (score < r.minScore) continue;
-      db().leads.unshift({ id: id("lead"), radarId: r.id, accountId: r.accountId, actAs: r.actAs || "", postUrl: p.url, postTitle: p.title, commentUrl: c.link || "", author: c.author || "", text: c.text.slice(0, 1000), phone, score, reason: String(it.reason || "").slice(0, 200), reply: String(it.reply || "").trim(), status: "new", at: nowIso() });
-      found++;
+    // Chỉ đánh dấu đã đọc lô nào AI xử lý xong; lô lỗi để lượt sau quét lại.
+    for (let start = 0; start < fresh.length; start += 40) {
+      const batch = fresh.slice(start, start + 40);
+      let items: {i: number; score: number; reason?: string; reply?: string}[] = [];
+      try {
+        const input = batch.map((c, i) => `${i + 1}. ${maskPhones(c.text).slice(0, 400)}`).join("\n");
+        const res = await io.ask([{ role: "system", content: RADAR_PROMPT.replace("{product}", r.product) }, { role: "user", content: input }]);
+        items = parseJson(res.text).items || [];
+      } catch (caught) {
+        const err = asError(caught);
+        pushHist(r, { status: "failed", url: p.url, error: `AI lỗi: ${err.message}` });
+        break;
+      }
+      for (const c of batch) r.seen[c.link || `${c.author}|${c.text.slice(0, 80)}`] = nowIso();
+      for (const it of items) {
+        const c = batch[Number(it.i) - 1];
+        if (!c) continue;
+        const phone = findPhone(c.text);
+        const score = Math.max(Number(it.score) || 0, phone ? 70 : 0);
+        if (score < r.minScore) continue;
+        db().leads.unshift({ id: id("lead"), radarId: r.id, accountId: r.accountId, actAs: r.actAs || "", postUrl: p.url, postTitle: p.title, commentUrl: c.link || "", author: c.author || "", text: c.text.slice(0, 1000), phone, score, reason: String(it.reason || "").slice(0, 200), reply: String(it.reply || "").trim(), status: "new", at: nowIso() });
+        found++;
+      }
     }
   }
   db().leads = db().leads.slice(0, 2000);

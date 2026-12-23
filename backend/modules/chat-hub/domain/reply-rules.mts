@@ -8,7 +8,7 @@ export function findQuickAnswer(quickReplies: {when: string; reply: string}[], t
   const normalized = stripDiacritics(text.toLowerCase()).replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
   for (const quick of quickReplies || []) {
     const keywords = String(quick.when || "").split("|").map((x) => stripDiacritics(x.toLowerCase()).trim()).filter(Boolean);
-    if (keywords.some((t) => normalized === t || normalized.includes(t))) return quick.reply;
+    if (keywords.some((t) => ` ${normalized} `.includes(` ${t} `))) return quick.reply;   // nguyên từ: "hi" không khớp "ship"
   }
   return null;
 }

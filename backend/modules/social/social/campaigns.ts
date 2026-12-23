@@ -1,4 +1,5 @@
 import { asError } from "../../../infrastructure/errors.js";
+import { maskPhones } from "./leads.js";
 import fs from "node:fs";
 import path from "node:path";
 import { BACKEND_DIR, getDb, saveDb, log } from "../../../infrastructure/store.js";
@@ -15,19 +16,28 @@ import { getCareMode, enqueueAgentAction } from "./customer-care.js";
  * Chiến dịch chạy theo chế độ chăm sóc chung của app, không theo ô "Chạy thử":
  *  - tu-dong: chờ duyệt, trừ chiến dịch bật `autoApprove` (khi đó bình luận thật, vẫn qua guard + hạn mức)
  *  - duyet:   AI soạn rồi đưa vào hàng chờ duyệt, Duyệt mới đăng
- *  - tay:     theo ô Chạy thử của chiến dịch như trước
+ *  - tay:     ô Chạy thử thì chỉ thử, còn lại vào hàng chờ duyệt — không tự đăng
  */
 export function campaignHow(c: Record<string, any>) {
   const mode = getCareMode();
   if (mode === "tu-dong") return c.autoApprove === true ? "live" : "queue";
   if (mode === "duyet") return "queue";
-  return c.dryRun ? "dry" : "live";
+  return c.dryRun ? "dry" : "queue";
 }
 
 const words = (t: string) => new Set(norm(t).split(/\W+/).filter((w) => w.length > 2));
 function overlap(a: string, b: string) { const A = words(a), B = words(b); if (!A.size || !B.size) return 0; let n = 0; for (const w of A) if (B.has(w)) n++; return n / Math.min(A.size, B.size); }
 
 export const DEFAULT_AI_PROMPT = fs.readFileSync(path.join(BACKEND_DIR, "modules", "social", "comment-prompt.txt"), "utf8").trim();
+
+/** Lời nhắc + hồ sơ/giọng doanh nghiệp + câu gần đây (để khỏi lặp). */
+export function commentSystemPrompt(prompt: string, brief: string, recent: string[]) {
+  return [
+    prompt,
+    brief && `THÔNG TIN DOANH NGHIỆP VÀ GIỌNG VĂN (để tham khảo, vẫn theo quy tắc ở trên; không chép nguyên, không để lộ ghi chú nội bộ):\n${brief}`,
+    recent.length && `CÁC BÌNH LUẬN GẦN ĐÂY (KHÔNG lặp lại cách mở đầu, ý hay câu CTA):\n- ${recent.join("\n- ")}`,
+  ].filter(Boolean).join("\n\n");
+}
 
 /**
  * Keyword comment campaigns: every `intervalMin`, read the newest posts of each
@@ -160,10 +170,10 @@ async function runCampaign(c: Record<string, any>) {
       }
       let text = "";
       if (c.aiMode) {
-        const input = [p.author && `Người đăng: ${p.author}`, p.text && `Nội dung: ${p.text}`, p.imgAlt && `Mô tả ảnh: ${p.imgAlt}`].filter(Boolean).join("\n");
+        const input = maskPhones([p.text && `Nội dung: ${p.text}`, p.imgAlt && `Mô tả ảnh: ${p.imgAlt}`].filter(Boolean).join("\n"));
         if (!String(p.text || p.imgAlt || "").trim()) { record(c, { status: "skip", group: g.name, url: p.url, note: "bài không có chữ hay mô tả ảnh" }); continue; }
         const recent = (c.history || []).filter((h: { text: string }) => h.text).slice(0, 8).map((h: { text: string }) => h.text);
-        const sys = c.aiPrompt + (recent.length ? `\n\nCÁC BÌNH LUẬN GẦN ĐÂY (KHÔNG lặp lại cách mở đầu, ý hay câu CTA):\n- ${recent.join("\n- ")}` : "");
+        const sys = commentSystemPrompt(c.aiPrompt, (await import("../ai/javis.js")).context({ notes: false }), recent);
         try {
           for (let k = 0; k < 2; k++) {
             const r = await askWebChatMessages([{ role: "system", content: sys }, { role: "user", content: input.slice(0, 4000) }], { purpose: resolveTextPurpose("write"), timeoutMs: 180_000 });

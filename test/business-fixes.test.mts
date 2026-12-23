@@ -115,7 +115,7 @@ test('khách nhắn liền 3 tin: bot gọi AI một lần với đủ 3 tin', a
     recordMessage: async (c: string, id: string) => `${c}:${id}`, isTakenOver: async () => false, getConversation: async () => ({}),
     recentMessages: async () => [], readMemory: async () => ({}), saveMemory: async () => ({}), saveLesson: async () => {},
   };
-  const engine = new ReplyEngine({ getConfig: () => ({ enabled: true }), patchConfig: () => {}, knowledgeBase: { search: async () => [], list: async () => [] }, inbox, logEvent: () => {}, tickets: {} });
+  const engine = new ReplyEngine({ getConfig: () => ({ enabled: true }), patchConfig: () => {}, knowledgeBase: { search: async () => [{ source: 'gia.txt', text: 'giá 100k' }], list: async () => [] }, inbox, logEvent: () => {}, tickets: {} });
   engine.quietMs = 40;
   engine.answerWithAi = async (turn: Record<string, any>) => { asked.push(turn.incomingText); return 'dạ'; };
   const answers = await Promise.all(['cho hỏi', 'áo thun', 'giá sao'].map((t) => engine.reply('web', 'u1', t)));

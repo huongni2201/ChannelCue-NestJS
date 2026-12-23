@@ -49,7 +49,12 @@ export function hasReportContent(d: CreateDraft): boolean {
   return d.sourceMode === "report" && !!(d.reportBrief || d.painPoints.trim() || d.contentAngle.trim() || d.targetAudience.trim());
 }
 
+/** Kịch bản mà bộ cảnh được tạo ra từ đó. */
+export const scriptKey = (d: CreateDraft) => JSON.stringify([d.scriptHook, d.scriptBody, d.scriptCta, d.existingScript]);
+
 export function pipeDone(id: PipeId, d: CreateDraft): boolean {
+  // Đổi kịch bản sau khi tạo cảnh: mọi thứ dựng từ cảnh cũ phải làm lại. Bản nháp cũ chưa ghi khoá thì giữ nguyên.
+  if (id !== "content" && d.scenesScript && d.scenesScript !== scriptKey(d)) return false;
   const spec = productSpec(d.productDuration);
   const sheets = d.storyboardSheets.slice(0, spec.sheets);
   const need = spec.sheets;

@@ -43,9 +43,9 @@ export class KnowledgeBase {
   constructor(readonly db: Database) {}
 
   async list() {
-    const rows = await this.db.all(`SELECT t.name, length(t.content) AS chars,
+    const rows = await this.db.all(`SELECT t.name, t.saved_at, length(t.content) AS chars,
       (SELECT count(*) FROM document_chunks d WHERE d.document_name=t.name) AS chunks FROM documents t ORDER BY t.saved_at DESC`);
-    return rows.map(r => ({ ...r, name: r.name, chars: r.chars, kb: Math.ceil(r.chars / 1024) }));
+    return rows.map(r => ({ ...r, name: r.name, saved_at: r.saved_at, chars: r.chars, kb: Math.ceil(r.chars / 1024) }));
   }
 
   async save(name: string, text: string) {

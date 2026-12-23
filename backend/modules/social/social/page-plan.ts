@@ -1,4 +1,5 @@
 /** Lấp lịch 7 ngày cho một Facebook Page từ ý tưởng đã chọn. Mọi bài vào trạng thái `review`. */
+import { maskPhones } from "./leads.js";
 import { getDb, saveDb, log } from "../../../infrastructure/store.js";
 import { asError } from "../../../infrastructure/errors.js";
 import { askWebChat, resolveTextPurpose } from "../ai/webchat/run.js";
@@ -65,6 +66,7 @@ function writePrompt(idea: Idea) {
     "Viết hoàn toàn bằng lời mới, không chép câu nào. Không bịa giá, khuyến mãi hay số liệu.",
     context(),
     `Tiêu đề: ${idea.title}\nGóc viết: ${idea.angle}\nVì sao: ${idea.why}`,
+    idea.sources?.length && `Nguồn của ý tưởng (số liệu, chính sách chỉ được lấy đúng như ở đây hoặc hồ sơ trên):\n${idea.sources.map((x) => `- ${maskPhones(x.text).slice(0, 500)}`).join("\n")}`,
     "Chỉ trả về nội dung bài viết, không thêm lời dẫn hay giải thích.",
   ].filter(Boolean).join("\n\n");
 }
@@ -73,8 +75,8 @@ function writePrompt(idea: Idea) {
 function emptyDays(t: PlanTarget, now: Date): Date[] {
   const key = targetKey(t);
   const taken = new Set((getDb().posts || [])
-    .filter((p: { scheduledAt?: string; targets?: { accountId?: string; type?: string; targetId?: string }[] }) =>
-      p.scheduledAt && p.targets?.some((x) => `${x.accountId}:${x.type}:${x.targetId}` === key))
+    .filter((p: { status?: string; rejected?: boolean; scheduledAt?: string; targets?: { accountId?: string; type?: string; targetId?: string }[] }) =>
+      p.scheduledAt && !(p.status === "draft" && p.rejected) && p.targets?.some((x) => `${x.accountId}:${x.type}:${x.targetId}` === key))
     .map((p: { scheduledAt: string }) => new Date(p.scheduledAt).toDateString()));
   return Array.from({ length: DAYS }, (_, i) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + i + 1))
     .filter((day) => !taken.has(day.toDateString()));
@@ -114,6 +116,8 @@ export async function fillCalendar(now = new Date(), deps: { ask: typeof askWebC
       const idea = pickNextIdea(listIdeas("picked"), recentCategories());
       if (!idea) break;
       const reply = await deps.ask(writePrompt(idea), { purpose: resolveTextPurpose("write"), timeoutMs: 180_000 });
+      // Chủ có thể tắt lập lịch hoặc đổi Page trong lúc AI đang viết.
+      if (!pagePlan().enabled || targetKey(pagePlan().target!) !== targetKey(t)) break;
       const content = reply.text.trim();
       if (!content) throw new Error("AI trả bài trống");
       day.setHours(hour, 0, 0, 0);

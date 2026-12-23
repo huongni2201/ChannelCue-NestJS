@@ -20,6 +20,8 @@ function seedAccount(id: string) {
   const db = store.getDb();
   db.accounts ||= [];
   db.accounts.push({ id, platform: 'facebook', label: `FB ${id}`, cookies: {} });
+  // Luật mà basePayload trỏ tới: việc trong hàng đợi chỉ chạy khi luật còn bật.
+  if (id === 'a1') (db.commentRules ||= []).push({ id: 'r1', accountId: 'a1', active: true, mode: 'live', keywords: [], replies: [], postUrls: [], createdAt: new Date().toISOString() });
 }
 
 function seedInboxItem(id: string, extra: Record<string, unknown> = {}) {

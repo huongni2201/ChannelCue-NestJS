@@ -172,6 +172,7 @@ export interface CreateDraft {
   scriptCta: string;
   storyboardSheets: StoryboardSheet[];
   scenes: StoryboardScene[];
+  scenesScript?: string;
   selectedSceneId: string;
   linkDraft: LinkVideoDraft;
   exportedFile: string;

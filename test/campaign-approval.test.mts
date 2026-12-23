@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { withTestDb } from "./helpers/db.mts";
 import { initializeStore, getDb, flushDb } from "../dist/backend/infrastructure/store.js";
-import { campaignHow, skipPost, createCampaign, DEFAULT_AI_PROMPT } from "../dist/backend/modules/social/social/campaigns.js";
+import { campaignHow, commentSystemPrompt, skipPost, createCampaign, DEFAULT_AI_PROMPT } from "../dist/backend/modules/social/social/campaigns.js";
 import { autoTick, setCareMode, enqueueAgentAction } from "../dist/backend/modules/social/social/customer-care.js";
 
 test("comment dạo chờ duyệt theo mặc định; AI trả SKIP thì bỏ bài", withTestDb(async () => {
@@ -14,7 +14,7 @@ test("comment dạo chờ duyệt theo mặc định; AI trả SKIP thì bỏ b�
   assert.equal(campaignHow({ autoApprove: true }), "queue");
   setCareMode("tay");
   assert.equal(campaignHow({ dryRun: true }), "dry");
-  assert.equal(campaignHow({}), "live");
+  assert.equal(campaignHow({}), "queue");
 
   getDb().accounts = [{ id: "a1", platform: "facebook" }];
   const input = { accountId: "a1", groups: [{ id: "g" }], aiMode: true, dryRun: true };
@@ -41,3 +41,11 @@ test("autoTick không tự duyệt bình luận của chiến dịch thiếu aut
   assert.equal(getDb().approvals[0].status, "pending");
   await flushDb();
 }));
+
+test("prompt bình luận dạo kèm hồ sơ và giọng văn, giữ nguyên khi chưa khai", () => {
+  assert.equal(commentSystemPrompt("LUẬT", "", []), "LUẬT");
+  const sys = commentSystemPrompt("LUẬT", "Giọng thương hiệu: thân mật", ["câu cũ"]);
+  assert.match(sys, /^LUẬT/);
+  assert.match(sys, /Giọng thương hiệu: thân mật/);
+  assert.match(sys, /- câu cũ/);
+});
