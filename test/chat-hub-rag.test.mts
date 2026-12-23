@@ -88,3 +88,12 @@ test('khớp một từ là yếu, khớp hai từ hoặc cụm đồng nghĩa l
   assert.equal((await kb.search('bảo hành đường may'))[0]?.strong, true);
   assert.equal((await kb.search('phí ship'))[0]?.strong, true);
 }));
+
+test('chia đoạn: cắt ở cuối câu không làm mất chữ phía sau', withKb(async (kb) => {
+  // Chỗ cắt rơi ở nhiều vị trí khác nhau trong khoảng 420–700 ký tự.
+  const words = Array.from({ length: 1500 }, (_, i) => `t${i}${i % 37 === 36 || i === 80 ? '.' : ''}`);
+  await kb.save('dai.txt', words.join(' '));
+  const chunks = (await kb.db.all('SELECT content FROM document_chunks ORDER BY id')).map((r) => String(r.content));
+  const kept = new Set(chunks.join(' ').split(/[^a-z0-9]+/));
+  assert.deepEqual(words.map((w) => w.replace('.', '')).filter((w) => !kept.has(w)), []);
+}));

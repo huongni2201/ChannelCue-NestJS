@@ -61,3 +61,18 @@ test('Kênh Chat chưa sẵn sàng hoặc tìm lỗi vẫn soạn nháp', withSt
     assert.deepEqual(item.sources, []);
   } finally { unbind(); }
 }));
+
+test('có đoạn mạnh thì câu nháp bỏ đoạn yếu; chỉ có đoạn yếu thì không coi là có căn cứ', withStore(async () => {
+  seed('k4', 'ship bao nhiêu');
+  seed('k5', 'ship bao nhiêu');
+  const prompts: string[] = [];
+  const strong = { source: 'ship.txt', text: 'Toàn quốc 35.000đ', strong: true };
+  const weak = { source: 'cu.txt', text: 'CHƯA XÁC THỰC', strong: false };
+  const item = await suggestNow('k4', { ask: fakeAsk(prompts), search: async () => [strong, weak] });
+  assert.doesNotMatch(prompts[0], /CHƯA XÁC THỰC/);
+  assert.deepEqual(item.sources, ['ship.txt']);
+  assert.equal(item.grounded, true);
+  const other = await suggestNow('k5', { ask: fakeAsk(prompts), search: async () => [weak] });
+  assert.match(prompts[1], /CHƯA XÁC THỰC/);
+  assert.equal(other.grounded, false);
+}));

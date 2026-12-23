@@ -163,3 +163,21 @@ Sau khi build giao diện, chạy `node test/dashboard-smoke.mts` bằng Chrome 
 Tín hiệu (bài đối thủ, câu khách hỏi) → kho ý tưởng → người chọn → `page-plan.ts` soạn bài chờ duyệt → `publisher.ts` đăng → kết quả quay lại prompt sinh ý. Kênh Chat cấp câu chưa có đáp án qua `listKnowledgeGaps` trong `public-api.mts`.
 
 Thay đổi hành vi: ở chế độ "AI tự chăm sóc", chiến dịch bình luận cũ chuyển sang chờ duyệt cho tới khi bật "Đăng không cần duyệt".
+
+## Tìm tài liệu trên máy
+
+`KnowledgeBase.search` là cửa chung cho bot Kênh Chat và Social Inbox. Mặc định dùng FTS5. Khi bật `RAG_MODE`, `domain/hybrid-search.mts` gộp FTS với cosine chính xác trên vector trong `chunk_embeddings` bằng Reciprocal Rank Fusion, loại mã hàng mâu thuẫn, rồi chấm lại bằng cross-encoder nếu có. Câu gõ không dấu chỉ dùng FTS kèm lọc mã hàng, vì model chấm quá thấp. `rag_state.generation` tăng bằng trigger mỗi khi đoạn tài liệu thay đổi; kho chưa đồng bộ, thiếu model, lỗi hoặc quá giờ đều quay về FTS. Đề xuất và tiêu chí nghiệm thu: [kế hoạch](superpowers/plans/2026-12-23-local-hybrid-rag.md).
+
+Thư mục model (đặt ngoài thư mục cài đặt, không tự tải) gồm các tệp ONNX, `tokenizer.json`, `tokenizer_config.json` và `manifest.json`:
+
+```json
+{
+  "license": "MIT",
+  "embedding": { "model": "embed.onnx", "tokenizer": "embed-tokenizer.json", "tokenizerConfig": "embed-tokenizer_config.json", "dimensions": 384, "queryPrefix": "query: ", "passagePrefix": "passage: ", "maxTokens": 512 },
+  "reranker": { "model": "rerank.onnx", "tokenizer": "rerank-tokenizer.json", "tokenizerConfig": "rerank-tokenizer_config.json" },
+  "thresholds": { "cosine": 0.85, "rerank": 0 },
+  "files": { "embed.onnx": "<sha256>" }
+}
+```
+
+`files` phải liệt kê SHA-256 của mọi tệp được dùng. Số trong `thresholds` ở trên chỉ minh hoạ: hiệu chỉnh trên tập `tune` cho từng model; chưa có `cosine` thì hybrid không chạy. `reranker` là tuỳ chọn. `onnxruntime-node` và `@huggingface/tokenizers` đang là devDependencies nên bản cài desktop chỉ có FTS; chuyển sang dependencies khi model đạt tiêu chí.

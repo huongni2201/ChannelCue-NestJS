@@ -8,7 +8,7 @@ const { buildReport, parseTaskCommand, remindDueSoon } = await import('../dist/b
 
 type Msg = { channel: string; contactId: string; role: string; text: string };
 
-function makeEngine(configPatch: Record<string, unknown> = {}, kb: { search?: () => Promise<unknown[]>; list?: () => Promise<unknown[]> } = {}) {
+function makeEngine(configPatch: Record<string, unknown> = {}, kb: { search?: () => Promise<unknown[]>; list?: () => Promise<unknown[]>; version?: () => Promise<string>; offline?: boolean } = {}) {
   const config: Record<string, unknown> = { enabled: true, apiBaseUrl: 'http://api.test', apiKey: 'key', ...configPatch };
   const messages: Msg[] = [];
   const lessons: unknown[][] = [];
@@ -23,7 +23,7 @@ function makeEngine(configPatch: Record<string, unknown> = {}, kb: { search?: ()
     saveMemory: async (p: string, m: unknown) => { memories.push([p, m]); return m; },
     saveLesson: async (...a: unknown[]) => { lessons.push(a); },
   };
-  const knowledgeBase = { search: kb.search ?? (async () => []), list: kb.list ?? (async () => []) };
+  const knowledgeBase = { ...kb, search: kb.search ?? (async () => []), list: kb.list ?? (async () => []) };
   const tickets = { create: async () => ({ ticketNo: 1001 }), get: async () => null, close: async () => {} };
   const engine = new ReplyEngine({ getConfig: () => config, patchConfig: (p: object) => Object.assign(config, p), knowledgeBase, inbox, logEvent: () => {}, tickets });
   engine.quietMs = 0;
@@ -176,4 +176,52 @@ test('buildReport và remindDueSoon: dựng báo cáo, nhắc việc tới hạn
   const reminded = new Set<string>();
   assert.match(String(await remindDueSoon(erp, now, reminded)), /Nộp thuế/);
   assert.equal(await remindDueSoon(erp, now, reminded), null);
+});
+
+test('reply: chỉ có bằng chứng yếu thì không đưa vào AI, câu hỏi giá trả câu chờ', async () => {
+  const f = mockFetch(() => ({ content: '35.000đ ạ' }));
+  try {
+    const { engine, lessons } = makeEngine({ waitingReply: 'Để em kiểm tra ạ' }, { search: async () => [{ source: 'ship.txt', text: 'Toàn quốc 35.000đ', strong: false }] });
+    assert.equal(await engine.reply('web', 'w', 'Phí ship bao nhiêu vậy shop?'), 'Để em kiểm tra ạ');
+    assert.equal(f.calls.length, 0);
+    assert.equal(lessons.length, 1);
+  } finally { f.restore(); }
+});
+
+test('reply: đoạn yếu không lọt vào câu gửi cùng đoạn mạnh', async () => {
+  const f = mockFetch(() => ({ content: 'Dạ 2-3 ngày ạ' }));
+  try {
+    const { engine } = makeEngine({}, { search: async () => [{ source: 'ship.txt', text: 'giao 2-3 ngày', strong: true }, { source: 'khac.txt', text: 'CHƯA XÁC THỰC', strong: false }] });
+    await engine.reply('web', 'x', 'Ship bao lâu vậy shop?');
+    assert.deepEqual(f.calls[0].doan, ['giao 2-3 ngày']);
+  } finally { f.restore(); }
+});
+
+test('reply: kho đổi trong lúc AI trả lời thì không đệm câu cũ', async () => {
+  const f = mockFetch(() => ({ content: 'Giao 2-3 ngày ạ' }));
+  try {
+    let generation = 0;
+    const { engine } = makeEngine({}, { search: async () => [{ source: 'ship.txt', text: 'giao 2-3 ngày' }], version: async () => `fts:${generation}` });
+    const ask = engine.askModel.bind(engine);
+    engine.askModel = async (turn: Record<string, unknown>) => { const r = await ask(turn); generation++; return r; };
+    await engine.reply('web', 'a', 'Phí ship bao nhiêu vậy shop?');
+    assert.equal(engine.answerCache.size, 0);
+  } finally { f.restore(); }
+});
+
+test('searchDocuments: chế độ local không gọi AI mở rộng từ khoá', async () => {
+  const { engine } = makeEngine({}, { list: async () => [{ name: 'a' }], offline: true });
+  let calls = 0;
+  engine.callApi = async () => { calls++; return { text: 'x', tokens: 1 } as never; };
+  assert.deepEqual(await engine.searchDocuments({}, 'gì đó'), { passages: [], tokens: 0 });
+  assert.equal(calls, 0);
+});
+
+test('searchDocuments: chỉ có đoạn yếu vẫn mở rộng từ khoá để tìm bằng chứng mạnh', async () => {
+  const { engine } = makeEngine({}, {
+    list: async () => [{ name: 'a' }],
+    search: (async (_q: string, extra: string[] = []) => [{ source: 'a', text: extra.length ? 'mạnh' : 'yếu', strong: extra.length > 0 }]) as never,
+  });
+  engine.callApi = async () => ({ text: 'bông', tokens: 1 }) as never;
+  assert.deepEqual((await engine.searchDocuments({}, 'có cotton không')).passages.map((p) => p.text), ['mạnh']);
 });

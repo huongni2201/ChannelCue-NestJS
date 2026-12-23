@@ -4,6 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { KnowledgeBase, openKnowledgeBase } from "./domain/knowledge-base.mjs";
+import { ragFromEnv } from "./domain/hybrid-search.mjs";
 import { foldText } from "./lib/text.mjs";
 import { Inbox } from "./domain/inbox.mjs";
 import { runDrip } from "./domain/drip.mjs";
@@ -54,10 +55,13 @@ export async function bootstrap() {
   const db = await openKnowledgeBase(DATA);
   journal = openJournal(db);
   const knowledgeBase = new KnowledgeBase(db);
-  if (getConfig().ragIndexVersion < 1) {
-    try { await knowledgeBase.reindex(); patchConfig({ ragIndexVersion: 1 }); }
+  if (getConfig().ragIndexVersion < 2) {   // 2: chia đoạn không còn làm mất chữ
+    try { await knowledgeBase.reindex(); patchConfig({ ragIndexVersion: 2 }); }
     catch (e) { reportError("tai-lieu", "Lập lại chỉ mục tài liệu lỗi, lần khởi động sau thử lại: " + asError(e).message); }
   }
+  // Nạp model chạy nền; chưa xong thì tìm bằng FTS.
+  knowledgeBase.rag = ragFromEnv(db);
+  void knowledgeBase.rag?.start().catch(e => reportError("tai-lieu", asError(e).message));
   const inbox = new Inbox(db);
   await inbox.pruneOld();
   setInterval(() => inbox.pruneOld().catch(e => reportError("hop-thu", e.message)), 86400e3).unref();
@@ -193,6 +197,7 @@ export async function bootstrap() {
     for (const channel of channels.all()) try { channel.stop?.(); } catch { /* kênh đã dừng */ }
     stopQuickTunnel(tunnel);
     postScheduler.stop();
+    await knowledgeBase.rag?.close();
     await db.close();
   };
 
@@ -203,7 +208,7 @@ export async function bootstrap() {
   const unbindKnowledge = bindKnowledge(async (question) => {
     const product = await erp.findProducts(question);
     const passages = await knowledgeBase.search(question);
-    return [...(product ? [{ source: product.source, text: product.text }] : []), ...passages].slice(0, 4);
+    return [...(product ? [{ source: product.source, text: product.text, strong: true }] : []), ...passages].slice(0, 4);
   });
   const unbindGaps = bindKnowledgeGaps(async (days) => (await inbox.listLessons("thieu"))
     .filter((l) => Date.now() - Number(l.created_at) <= days * 86400e3)

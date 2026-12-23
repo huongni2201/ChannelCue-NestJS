@@ -1,4 +1,5 @@
 import type { Database } from "./erp-repository.mjs";
+import type { RagEngine } from "./hybrid-search.mjs";
 // Kho tài liệu và tìm kiếm toàn văn tiếng Việt với SQLite FTS5.
 import fs from "node:fs";
 import path from "node:path";
@@ -11,6 +12,21 @@ const CHUNK_OVERLAP = 120;
 export const MAX_PASSAGES = 3;
 export const MAX_CHARS = 2400;
 
+export type Match = { id: number; source: string; content: string; strong: boolean };
+export type Passage = { source: string; text: string; strong?: boolean };
+
+/** Tối đa MAX_PASSAGES đoạn và MAX_CHARS ký tự. */
+export function packPassages(matches: Match[]) {
+  const results: Passage[] = [];
+  let remaining = MAX_CHARS;
+  for (const row of matches.slice(0, MAX_PASSAGES)) {
+    if (remaining <= 100) break;
+    results.push({ source: row.source, text: row.content.slice(0, remaining), strong: row.strong });
+    remaining -= row.content.length;
+  }
+  return results;
+}
+
 const STOPWORDS = new Set(("nhieu khach la cua va co cho voi nhung cac mot nay do thi ma de duoc khong "
   + "toi ban anh chi em minh oi a nhe nha the nao gi sao ko k vay ha shop ad admin").split(" "));
 
@@ -21,13 +37,15 @@ export function tokenize(s: string) {
 function splitIntoPassages(text: string) {
   const clean = text.replace(/\r/g, "").replace(/[ \t]{3,}/g, "  ").replace(/\n{3,}/g, "\n\n").trim();
   const passages: string[] = [];
-  for (let i = 0; i < clean.length; i += PASSAGE_LENGTH - CHUNK_OVERLAP) {
+  for (let i = 0; i < clean.length;) {
     let passage = clean.slice(i, i + PASSAGE_LENGTH);
     // Cắt ở cuối câu gần nhất để đoạn không đứt giữa chữ.
     const last = Math.max(passage.lastIndexOf(". "), passage.lastIndexOf("\n"));
     if (i + PASSAGE_LENGTH < clean.length && last > PASSAGE_LENGTH * 0.6) passage = passage.slice(0, last + 1);
     if (passage.trim()) passages.push(passage.trim());
     if (i + PASSAGE_LENGTH >= clean.length) break;
+    // Bước theo chỗ cắt thật, không theo độ dài tối đa, để không bỏ sót phần sau chỗ cắt.
+    i += passage.length - CHUNK_OVERLAP;
   }
   return passages;
 }
@@ -40,7 +58,18 @@ export function openKnowledgeBase(dataDir: string) {
 function indexText(text: string) { return tokenize(text).join(" "); }
 
 export class KnowledgeBase {
+  /** Gắn ở bootstrap khi RAG_MODE bật tìm lai. */
+  rag?: RagEngine;
+
   constructor(readonly db: Database) {}
+
+  /** Đang tìm lai trên máy: không gọi AI ngoài để tìm. */
+  get offline() { return this.rag?.mode === "hybrid"; }
+
+  /** Đổi khi sửa kho, đổi chế độ hoặc model — dùng trong khoá đệm câu trả lời. */
+  async version() {
+    return `${this.rag?.tag ?? "fts"}:${(await this.db.get("SELECT generation FROM rag_state"))?.generation}`;
+  }
 
   async list() {
     const rows = await this.db.all(`SELECT t.name, t.saved_at, length(t.content) AS chars,
@@ -56,6 +85,7 @@ export class KnowledgeBase {
         ON CONFLICT(name) DO UPDATE SET content=excluded.content,saved_at=excluded.saved_at`, [fileName, String(text), Date.now()]);
       await this.indexDocument(fileName, String(text || ""));
     });
+    void this.rag?.sync();
     return fileName;
   }
 
@@ -76,34 +106,36 @@ export class KnowledgeBase {
         if (row) await this.indexDocument(name, row.content);
       });
     }
+    void this.rag?.sync();
     return names.length;
   }
 
-  async remove(name: string) { await this.db.exec("DELETE FROM documents WHERE name=$1", [name]); }
+  async remove(name: string) {
+    await this.db.exec("DELETE FROM documents WHERE name=$1", [name]);
+    void this.rag?.sync();
+  }
 
   async search(question: string, extra: string[] = []) {
+    const keyword = (limit: number) => this.matches(question, extra, limit);
+    return this.rag ? this.rag.search(question, keyword) : packPassages(await keyword(MAX_PASSAGES * 3));
+  }
+
+  /** Đoạn khớp từ khoá, theo hạng FTS. */
+  private async matches(question: string, extra: string[], limit: number): Promise<Match[]> {
     const synonyms = expandSynonyms(question);
     const terms = [...new Set([...tokenize(question), ...[...synonyms, ...extra].flatMap(tokenize)])].slice(0, 40);
     // "địa chỉ", "cửa hàng" có chữ trùng từ đệm → đoạn chứa nguyên cụm đồng nghĩa cũng là khớp.
     const phrases = synonyms.filter((p) => p.includes(" ")).map(foldText);
     if (!terms.length) return [];
-    const rows = await this.db.all(`SELECT c.content, c.document_name, c.normalized FROM document_chunks_fts f JOIN document_chunks c ON c.id = f.rowid
-      WHERE document_chunks_fts MATCH $1 ORDER BY f.rank, c.id LIMIT $2`, [terms.map((t) => `"${t}"`).join(" OR "), MAX_PASSAGES * 3]);
-    const matched = rows.flatMap((row) => {
+    const rows = await this.db.all(`SELECT c.id, c.content, c.document_name, c.normalized FROM document_chunks_fts f JOIN document_chunks c ON c.id = f.rowid
+      WHERE document_chunks_fts MATCH $1 ORDER BY f.rank, c.id LIMIT $2`, [terms.map((t) => `"${t}"`).join(" OR "), limit]);
+    return rows.flatMap((row) => {
       const rowTokens = new Set(tokenize(row.normalized));
       const matches = terms.filter((x) => rowTokens.has(x));
       const content = ` ${foldText(row.content).split(/[^a-z0-9]+/).filter(Boolean).join(" ")} `;
       // strong = đủ chắc để AI tự gửi; khớp một từ dài chỉ đủ để soạn nháp.
       const strong = matches.length >= 2 || phrases.some((p) => content.includes(` ${p} `));
-      return strong || matches.length >= Math.min(2, terms.length) || matches.some((x) => x.length >= 5) ? [{ source: String(row.document_name), content: String(row.content), strong }] : [];
-    }).slice(0, MAX_PASSAGES);
-    const results: { source: string; text: string; strong?: boolean }[] = [];
-    let remaining = MAX_CHARS;
-    for (const row of matched) {
-      if (remaining <= 100) break;
-      results.push({ source: row.source, text: row.content.slice(0, remaining), strong: row.strong });
-      remaining -= row.content.length;
-    }
-    return results;
+      return strong || matches.length >= Math.min(2, terms.length) || matches.some((x) => x.length >= 5) ? [{ id: Number(row.id), source: String(row.document_name), content: String(row.content), strong }] : [];
+    });
   }
 }
