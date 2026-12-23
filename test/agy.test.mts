@@ -94,6 +94,24 @@ test('agy: lấy ảnh trong brain rồi xoá đúng thư mục đó', async () 
   assert.ok(fs.existsSync(path.join(root, 'giu.txt')));
 });
 
+test('agy: xoá cả thư mục agy phụ của đúng việc này, kể cả khi việc lỗi', async () => {
+  for (const extra of [{}, { status: 'ERROR', error: 'hỏng' }]) {
+    const root = brain();
+    const conversation = (id: string, sender: string) => {
+      const dir = path.join(root, id, '.system_generated', 'messages');
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(path.join(dir, 'a.json'), JSON.stringify({ sender, recipient: id }));
+      fs.writeFileSync(path.join(dir, 'read.json'), 'null');
+      return path.join(root, id);
+    };
+    const child = conversation('22222222-2222-3333-4444-555555555555', ID);
+    const other = conversation('33333333-2222-3333-4444-555555555555', '44444444-2222-3333-4444-555555555555');
+    await askAgy('p', { run: fake(result(extra)).run, brainRoot: root }).catch(() => {});
+    assert.equal(fs.existsSync(child), false);
+    assert.equal(fs.existsSync(other), true);
+  }
+});
+
 test('agy: chạy lần lượt, việc đầu lỗi không chặn việc sau', async () => {
   let live = 0, max = 0, n = 0;
   const run = async () => {
@@ -153,8 +171,11 @@ test('agy: quá giờ thì dừng cả cây tiến trình và trả lỗi ngay',
   try {
     await assert.rejects(node(`${helper(pidFile)} setTimeout(() => {}, 20000);`, 1500), /quá giờ/);
     assert.ok(Date.now() - started < 6000, `mất ${Date.now() - started}ms`);
-    await new Promise((r) => setTimeout(r, 1000));
-    assert.equal(alive(Number(fs.readFileSync(pidFile, 'utf8'))), false);
+    // taskkill chạy nền: máy đang bận thì tiến trình con chết muộn hơn lúc agy trả lỗi.
+    const pid = Number(fs.readFileSync(pidFile, 'utf8'));
+    const killed = Date.now();
+    while (alive(pid) && Date.now() - killed < 10_000) await new Promise((r) => setTimeout(r, 100));
+    assert.equal(alive(pid), false);
   } finally { kill(pidFile); }
 });
 

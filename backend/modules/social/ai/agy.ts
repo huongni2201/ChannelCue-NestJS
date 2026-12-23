@@ -151,6 +151,18 @@ function removeDir(dir: string): void {
   }
 }
 
+/** agy mở cuộc hội thoại phụ (ví dụ để vẽ ảnh) và không tự dọn: thư mục nào nhận tin từ cuộc này thì thuộc việc này. */
+function removeSubagentDirs(root: string, parentId: string): void {
+  const sentByParent = (file: string) => {
+    try { return (JSON.parse(fs.readFileSync(file, "utf8")) as { sender?: unknown } | null)?.sender === parentId; } catch { return false; }
+  };
+  const list = (dir: string) => { try { return fs.readdirSync(dir); } catch { return []; } };
+  for (const name of list(root)) {
+    const inbox = path.join(root, name, ".system_generated", "messages");
+    if (UUID.test(name) && name !== parentId && list(inbox).some((f) => sentByParent(path.join(inbox, f)))) removeDir(path.join(root, name));
+  }
+}
+
 /** Một lượt agy trong thư mục tạm riêng; `read` lấy kết quả trước khi cuộc hội thoại bị xoá. */
 function runJob<T>(
   opts: AgyOptions & { allowRead: boolean; timeoutMs: number },
@@ -167,12 +179,13 @@ function runJob<T>(
       const input = `${JSON.stringify({ event: "user", message: { content: prompt(dir) } })}\n`;
       const result = parseResult(await (opts.run ?? runInstalled)(args, input, dir, opts.timeoutMs));
       const id = result.conversation_id ?? "";
-      const brainDir = UUID.test(id) ? path.join(opts.brainRoot ?? path.join(os.homedir(), ".gemini", "antigravity-cli", "brain"), id) : "";
+      const root = opts.brainRoot ?? path.join(os.homedir(), ".gemini", "antigravity-cli", "brain");
+      const brainDir = UUID.test(id) ? path.join(root, id) : "";
       try {
         if (result.status !== "SUCCESS") throw agyError(result.error || result.status || "không rõ");
         return read(result, brainDir);
       } finally {
-        if (brainDir) removeDir(brainDir);
+        if (brainDir) { removeSubagentDirs(root, id); removeDir(brainDir); }
       }
     } finally {
       removeDir(dir);

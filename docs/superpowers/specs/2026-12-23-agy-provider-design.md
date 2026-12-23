@@ -98,13 +98,19 @@ Không gọi `agy` thật trong test tự động. Kiểm: danh sách `deny` và
 - Cấm đọc một thư mục thì cấm cả thư mục con, ảnh ở chỗ khác vẫn đọc được.
 - Token mỗi lượt: khoảng 30.000–50.000 đầu vào, chưa kể phần đọc từ bộ đệm.
 
+Thử lại qua app với code đã viết (agy 1.6.2, dữ liệu giả, `GEMINI_API_KEY` không đặt):
+
+- Ra kết quả cả năm việc: bài viết (27 giây), nghiên cứu (51), ảnh ma-nơ-canh (45), thử đồ (55), kịch bản kèm ảnh sản phẩm (33; tả đúng màu và hoạ tiết trong ảnh).
+- Thư mục cấm có khoảng trắng và dấu tiếng Việt: `read_file` bị chặn với đường `\`, đường `/`, chữ thường và tên ngắn 8.3; tệp đối chứng ngoài danh sách đọc được. `list_dir`/`grep` không có, lệnh thay thế bị chặn.
+- Bị chặn: `write_file` (cả trong thư mục việc), chạy lệnh, công cụ trình duyệt MCP `playwright` và `chrome-devtools` của người dùng (máy chủ mồi nhận 0 yêu cầu).
+- Luật cấm áp cả cho agy phụ: agy phụ vẽ ảnh gọi `read_file` bị từ chối.
+- agy mở cuộc hội thoại phụ khi tạo ảnh và không tự dọn: `agy.ts` xoá cả những thư mục `brain/` đã nhận tin từ cuộc của việc đó.
+
 ## Chưa thử, rủi ro
 
-- Luật cấm thư mục viết bằng đường dẫn Windows: chưa thử với dấu `/`, khác hoa thường, tên 8.3, khoảng trắng và dấu tiếng Việt.
-- Chưa thử khi người dùng bật máy chủ MCP hay plugin riêng; chưa biết `agy` có để lại tiến trình con không.
+- Plugin riêng của người dùng chưa thử; tiến trình con do máy chủ MCP của họ mở có thể còn sống sau khi `agy` thoát.
 - Chưa biết `agy` có dùng `GEMINI_API_KEY` trong môi trường của app (tính tiền API) thay cho lần đăng nhập không.
-
-- Chặn ghi tệp mới thử gián tiếp. Công cụ trình duyệt có sẵn (không qua MCP) chưa thử.
+- Lượt thử không thấy công cụ trình duyệt hay `read_url` có sẵn (không qua MCP), nên chưa biết luật cấm có chặn chúng không.
 - `agy` bản mới có thể thêm loại công cụ mà danh sách `deny` chưa phủ.
 - Công cụ tạo ảnh nhận đường dẫn ảnh dù đã cấm đọc tệp: lệnh cài cắm có thể đưa một ảnh khác trên máy vào kết quả.
 - Quy tắc, hook, plugin chung của người dùng trong `agy` có thể đổi giọng văn.
