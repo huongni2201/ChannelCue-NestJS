@@ -1,10 +1,11 @@
 // Chạy Antigravity CLI (`agy`) làm nhà cung cấp AI: mỗi việc một tiến trình, lần lượt, luôn kèm luật cấm quyền.
 // agy là agent đọc được tệp và chạy được lệnh, còn prompt có nội dung của người lạ: đổi luật cấm phải sửa test và spec
 // (docs/superpowers/specs/2026-12-23-agy-provider-design.md).
-import { spawn } from "node:child_process";
+import { spawn, type ChildProcess } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { createLogger, errorMeta } from "../../../infrastructure/logger.js";
 import { DATA_DIR, ROOT } from "../../../infrastructure/store.js";
 import { RateLimitError } from "./webchat/types.js";
 
@@ -12,6 +13,9 @@ export const AGY_MODEL = "gemini-4-neon-medium";
 const TEXT_TIMEOUT_MS = 180_000;
 const IMAGE_TIMEOUT_MS = 300_000;
 const KILL_GRACE_MS = 5_000;
+/** agy đã thoát mà tiến trình con còn giữ stdout: chờ thêm chừng này rồi chốt. */
+const EXIT_GRACE_MS = 1_000;
+const agyLog = createLogger("agy");
 const IMAGE_FILE = /\.(jpe?g|png|webp)$/i;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -32,7 +36,10 @@ function sensitiveDirs(): string[] {
   const home = os.homedir();
   const own = [".ssh", ".aws", ".azure", ".gnupg", ".config", ".gemini", ".claude", "Documents", "Desktop", "Downloads", "Pictures", "OneDrive",
     "AppData/Roaming", "AppData/Local/Google", "AppData/Local/Microsoft"];
-  return [...own.map((d) => path.join(home, d)), ROOT, DATA_DIR];
+  // Các chỗ cấu hình được để dữ liệu app nằm ngoài ROOT/DATA_DIR (xem backup.ts, logger.ts).
+  const { KENH_DATA, VIDEO_STUDIO_DATA, CHANNELCUE_DB, LOG_DIR } = process.env;
+  const moved = [KENH_DATA, VIDEO_STUDIO_DATA, CHANNELCUE_DB && path.dirname(CHANNELCUE_DB), LOG_DIR].filter((d): d is string => Boolean(d));
+  return [...own.map((d) => path.join(home, d)), ROOT, DATA_DIR, ...moved.map((d) => path.resolve(d))];
 }
 
 // shortcut: danh sách cấm không phủ hết máy và agy không cho cấm tìm mạng; siết lại khi agy giới hạn được việc đọc theo thư mục.
@@ -50,31 +57,8 @@ function agyError(message: string): Error {
   return new Error(`agy lỗi: ${message}`);
 }
 
-const spawnAgy: AgyRun = (args, input, cwd, timeoutMs) => new Promise((resolve, reject) => {
-  const exe = agyPath();
-  if (!exe) { reject(new Error("chưa cài Antigravity CLI (agy)")); return; }
-  const child = spawn(exe, args, { cwd, windowsHide: true });
-  let out = "", err = "", timedOut = false;
-  const timer = setTimeout(() => { timedOut = true; child.kill(); }, timeoutMs + KILL_GRACE_MS);
-  child.stdout.setEncoding("utf8").on("data", (d: string) => { out += d; });
-  child.stderr.setEncoding("utf8").on("data", (d: string) => { err += d; });
-  child.stdin.on("error", () => {}); // agy thoát sớm: lỗi thật lấy từ stdout/stderr
-  child.on("error", (e) => { clearTimeout(timer); reject(e); });
-  child.on("close", (code) => {
-    clearTimeout(timer);
-    if (timedOut) reject(new Error("agy chạy quá giờ"));
-    else if (!out.trim()) reject(agyError(err.trim().slice(-500) || `thoát mã ${code}`));
-    else resolve(out);
-  });
-  child.stdin.end(input);
-});
-
-interface AgyResult {
-  status?: string; response?: string; error?: string; conversation_id?: string;
-  usage?: { total_tokens?: number }; denied_actions?: { action?: string }[];
-}
-
-function parseResult(stdout: string): AgyResult {
+/** Đọc dòng `result` cuối cùng trong stdout của agy, không có thì null. */
+function findResult(stdout: string): AgyResult | null {
   for (const line of stdout.split("\n").reverse()) {
     if (!line.trimStart().startsWith("{")) continue;
     try {
@@ -82,7 +66,66 @@ function parseResult(stdout: string): AgyResult {
       if (event.event === "result" && event.result) return event.result;
     } catch { /* dòng bị cắt hoặc không phải JSON */ }
   }
-  throw new Error(`agy không trả về kết quả: ${stdout.trim().slice(-300)}`);
+  return null;
+}
+
+/** Trên Windows `kill()` chỉ dừng agy, tiến trình con vẫn sống và giữ thư mục việc: phải dừng cả cây. */
+function killTree(child: ChildProcess): void {
+  if (process.platform !== "win32" || !child.pid) { child.kill("SIGKILL"); return; }
+  spawn("taskkill", ["/PID", String(child.pid), "/T", "/F"], { windowsHide: true, stdio: "ignore" }).on("error", () => child.kill());
+}
+
+/** Chạy agy; chỉ trả stdout khi có dòng `result`, không thì ném lỗi agy báo. Không bao giờ chờ quá `timeoutMs + graceMs`. */
+export function spawnAgy(exe: string, args: string[], input: string, cwd: string, timeoutMs: number, graceMs = KILL_GRACE_MS): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const child = spawn(exe, args, { cwd, windowsHide: true });
+    let out = "", err = "", settled = false;
+    let exitTimer: NodeJS.Timeout | undefined;
+    const settle = (finish: () => void) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      clearTimeout(exitTimer);
+      child.stdout.destroy();
+      child.stderr.destroy();
+      finish();
+    };
+    const finish = (failure: string) => settle(() => {
+      if (findResult(out)) { resolve(out); return; }
+      // Bỏ các dòng JSON khi dò lỗi: chúng có thể lặp lại prompt ("login", "429"...).
+      const plain = out.split("\n").filter((line) => !line.trimStart().startsWith("{")).join("\n").trim();
+      reject(agyError(err.trim().slice(-500) || plain.slice(-500) || failure));
+    });
+    const timer = setTimeout(() => {
+      killTree(child);
+      if (findResult(out)) finish("");
+      else settle(() => reject(new Error("agy chạy quá giờ")));
+    }, timeoutMs + graceMs);
+    child.stdout.setEncoding("utf8").on("data", (d: string) => { out += d; });
+    child.stderr.setEncoding("utf8").on("data", (d: string) => { err += d; });
+    child.stdin.on("error", () => {}); // agy thoát sớm: lỗi thật lấy từ stdout/stderr
+    child.on("error", (e) => settle(() => reject(e)));
+    child.on("exit", (code) => { exitTimer = setTimeout(() => finish(`thoát mã ${code}`), EXIT_GRACE_MS); });
+    child.on("close", (code) => finish(`thoát mã ${code}`));
+    child.stdin.end(input);
+  });
+}
+
+const runInstalled: AgyRun = async (args, input, cwd, timeoutMs) => {
+  const exe = agyPath();
+  if (!exe) throw new Error("chưa cài Antigravity CLI (agy)");
+  return spawnAgy(exe, args, input, cwd, timeoutMs);
+};
+
+interface AgyResult {
+  status?: string; response?: string; error?: string; conversation_id?: string;
+  usage?: { total_tokens?: number }; denied_actions?: { action?: string }[];
+}
+
+function parseResult(stdout: string): AgyResult {
+  const result = findResult(stdout);
+  if (!result) throw new Error(`agy không trả về kết quả: ${stdout.trim().slice(-300)}`);
+  return result;
 }
 
 let queue: Promise<unknown> = Promise.resolve();
@@ -99,6 +142,15 @@ function checkImages(files: string[]): string[] {
   return files.map((file) => path.resolve(file));
 }
 
+/** Dọn không được (Windows còn giữ tệp) thì chỉ ghi log: kết quả đã tốn hạn mức, không được vứt. */
+function removeDir(dir: string): void {
+  try {
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 2, retryDelay: 100 });
+  } catch (err) {
+    agyLog.warn("Không xoá được thư mục của agy", errorMeta(err, { dir }));
+  }
+}
+
 /** Một lượt agy trong thư mục tạm riêng; `read` lấy kết quả trước khi cuộc hội thoại bị xoá. */
 function runJob<T>(
   opts: AgyOptions & { allowRead: boolean; timeoutMs: number },
@@ -113,17 +165,17 @@ function runJob<T>(
       const args = ["--settings", lock, "--model", AGY_MODEL, "--disable-slash-commands",
         "--input-format", "stream-json", "--output-format", "stream-json", "--print-timeout", `${Math.ceil(opts.timeoutMs / 1000)}s`];
       const input = `${JSON.stringify({ event: "user", message: { content: prompt(dir) } })}\n`;
-      const result = parseResult(await (opts.run ?? spawnAgy)(args, input, dir, opts.timeoutMs));
+      const result = parseResult(await (opts.run ?? runInstalled)(args, input, dir, opts.timeoutMs));
       const id = result.conversation_id ?? "";
       const brainDir = UUID.test(id) ? path.join(opts.brainRoot ?? path.join(os.homedir(), ".gemini", "antigravity-cli", "brain"), id) : "";
       try {
         if (result.status !== "SUCCESS") throw agyError(result.error || result.status || "không rõ");
         return read(result, brainDir);
       } finally {
-        if (brainDir) fs.rmSync(brainDir, { recursive: true, force: true });
+        if (brainDir) removeDir(brainDir);
       }
     } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
+      removeDir(dir);
     }
   });
 }

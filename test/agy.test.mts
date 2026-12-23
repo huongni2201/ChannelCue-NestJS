@@ -4,11 +4,13 @@ import { applyAiPatch, readAiSettings } from '../dist/backend/modules/social/ai/
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { agyDenyRules, askAgy, makeAgyImage } from '../dist/backend/modules/social/ai/agy.js';
+import { agyDenyRules, askAgy, makeAgyImage, spawnAgy } from '../dist/backend/modules/social/ai/agy.js';
+import { spawn } from 'node:child_process';
 import { DATA_DIR, ROOT } from '../dist/backend/infrastructure/store.js';
 import { RateLimitError } from '../dist/backend/modules/social/ai/webchat/types.js';
 import { withTestDb } from './helpers/db.mts';
 import { flushDb, getDb, initializeStore } from '../dist/backend/infrastructure/store.js';
+import { setLogSink } from '../dist/backend/infrastructure/logger.js';
 import { makeWebMedia, resolveVideoPurpose, webTryOnStatus } from '../dist/backend/modules/social/ai/webchat/run.js';
 import { statusInfo } from '../dist/backend/modules/social/ai/tryon.js';
 
@@ -123,5 +125,78 @@ test('agy: video không rơi vào agy, thử đồ sẵn sàng không cần tài
   } finally {
     if (before === undefined) delete process.env.AGY_PATH; else process.env.AGY_PATH = before;
     await flushDb();
+    // DB tạm đóng ngay sau test này: log của test sau mà còn ghi vào kho sẽ thử lưu mãi, node không thoát.
+    setLogSink(null);
   }
 }));
+
+/** Chương trình giả cho spawnAgy: chạy `script` bằng node. */
+const node = (script: string, timeoutMs: number) => spawnAgy(process.execPath, ['-e', script], '', os.tmpdir(), timeoutMs, 300);
+/** Tiến trình con sống lâu, giữ nguyên stdout/stderr của cha; ghi pid ra `pidFile`. */
+const helper = (pidFile: string) => `const c = require('node:child_process').spawn(process.execPath, ['-e', 'setTimeout(()=>{}, 20000)'], { stdio: 'inherit', detached: true, windowsHide: true }); c.unref(); require('node:fs').writeFileSync(${JSON.stringify(pidFile)}, String(c.pid));`;
+const alive = (pid: number) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+const kill = (pidFile: string) => { try { process.kill(Number(fs.readFileSync(pidFile, 'utf8'))); } catch { /* đã thoát */ } };
+
+test('agy: đã có kết quả thì không chờ tiến trình con còn giữ stdout', async () => {
+  const pidFile = path.join(brain(), 'pid');
+  const started = Date.now();
+  try {
+    const out = await node(`${helper(pidFile)} console.log(${JSON.stringify(result())});`, 8000);
+    assert.match(out, /"SUCCESS"/);
+    assert.ok(Date.now() - started < 5000, `mất ${Date.now() - started}ms`);
+  } finally { kill(pidFile); }
+});
+
+test('agy: quá giờ thì dừng cả cây tiến trình và trả lỗi ngay', async () => {
+  const pidFile = path.join(brain(), 'pid');
+  const started = Date.now();
+  try {
+    await assert.rejects(node(`${helper(pidFile)} setTimeout(() => {}, 20000);`, 1500), /quá giờ/);
+    assert.ok(Date.now() - started < 6000, `mất ${Date.now() - started}ms`);
+    await new Promise((r) => setTimeout(r, 1000));
+    assert.equal(alive(Number(fs.readFileSync(pidFile, 'utf8'))), false);
+  } finally { kill(pidFile); }
+});
+
+test('agy: không có result thì lấy lỗi từ stderr, kể cả khi stdout đã có dòng khác', async () => {
+  const init = `console.log('{"event":"init","prompt":"please sign in"}');`;
+  await assert.rejects(node(`${init} console.error('RESOURCE_EXHAUSTED quota'); process.exitCode = 1;`, 8000), RateLimitError);
+  await assert.rejects(node(`console.log('You are not logged in. Please sign in.'); process.exitCode = 1;`, 8000), /agy login/);
+  await assert.rejects(node(`${init} process.exitCode = 3;`, 8000), /mã 3/);
+});
+
+test('agy: không dọn được thư mục vẫn trả kết quả', async () => {
+  const root = brain();
+  fs.mkdirSync(path.join(root, ID));
+  fs.writeFileSync(path.join(root, ID, 'a.jpg'), 'anh');
+  const held: ReturnType<typeof spawn>[] = [];
+  let jobDir = '';
+  const run = async (_args: string[], _input: string, cwd: string) => {
+    jobDir = cwd;
+    // Windows không xoá được thư mục đang là thư mục làm việc của một tiến trình.
+    for (const dir of [cwd, path.join(root, ID)]) held.push(spawn(process.execPath, ['-e', 'setTimeout(()=>{}, 20000)'], { cwd: dir, stdio: 'ignore' }));
+    await new Promise((r) => setTimeout(r, 300));
+    return result();
+  };
+  try {
+    assert.equal((await makeAgyImage('cốc', { run, brainRoot: root })).buf.toString(), 'anh');
+  } finally {
+    const gone = held.map((c) => new Promise((r) => c.once('exit', r)));
+    held.forEach((c) => c.kill());
+    await Promise.all(gone);
+    fs.rmSync(jobDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+});
+
+test('agy: thư mục dữ liệu đặt ở chỗ khác cũng bị cấm đọc', () => {
+  const names = ['KENH_DATA', 'VIDEO_STUDIO_DATA', 'CHANNELCUE_DB', 'LOG_DIR'] as const;
+  const before = names.map((n) => process.env[n]);
+  try {
+    const dirs = names.map(() => brain());
+    names.forEach((n, i) => { process.env[n] = n === 'CHANNELCUE_DB' ? path.join(dirs[i], 'x.db') : dirs[i]; });
+    const deny = agyDenyRules(true);
+    for (const d of dirs) assert.ok(deny.includes(`read_file(${d})`), d);
+  } finally {
+    names.forEach((n, i) => { if (before[i] === undefined) delete process.env[n]; else process.env[n] = before[i]; });
+  }
+});
