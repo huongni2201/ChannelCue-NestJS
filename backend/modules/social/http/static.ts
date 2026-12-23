@@ -17,18 +17,6 @@ export function serveStatic(req: import("node:http").IncomingMessage, res: impor
     res.end();
     return;
   }
-  // Bản extension đóng gói sẵn để tải ngay từ dashboard.
-  if (pathname === "/channelcue-extension.zip" || pathname === "/revidapi-social-extension.zip" || pathname === "/extension.zip") {
-    const zip = path.join(FRONTEND_ASSETS, "channelcue-extension.zip");
-    if (!fs.existsSync(zip)) return send(res, 404, "Chưa có gói extension. Xem mục Tải extension Chrome trong README.");
-    res.writeHead(200, {
-      "content-type": "application/zip",
-      "content-disposition": 'attachment; filename="channelcue-extension.zip"',
-      "cache-control": "no-cache",
-    });
-    fs.createReadStream(zip).pipe(res);
-    return;
-  }
   // Các đường dẫn dashboard dùng chung React shell.
   if ((req.method === "GET" || req.method === "HEAD") && (pathname === "/index.html" || dashboardKeyAtPath(pathname))) {
     if (!fs.existsSync(DASHBOARD_FILE)) return send(res, 404, "Chưa có giao diện dashboard. Chạy `npm run build:dashboard`.");

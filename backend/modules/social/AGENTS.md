@@ -23,6 +23,12 @@ Dùng [hướng dẫn test](../../../test/AGENTS.md) với `task-queue.test.mts`
 - `platforms/tiktok-data.ts` xử lý dữ liệu phiên và phản hồi, `platforms/tiktok-rate.ts` sở hữu trạng thái nhịp. Dùng duy nhất bộ trạng thái nhịp đó qua `platforms/tiktok.ts`.
 - Trong `ai/webchat/`, dùng `media.ts` cho chờ và tải media và `reply-status.ts` cho nhận diện phản hồi tạm.
 
+## Việc chạy trong trình duyệt của app
+
+- `social/browser-tasks.ts` chạy quét/úp bài/gửi tin/quét tự động và `fetch` trong hồ sơ; `social/messenger.ts` gửi Messenger; `social/recorder.ts` ghi request; `platforms/bridge.ts` chỉ giữ sổ việc.
+- Mọi phiên tự động đi qua `openSession` (chặn khi dừng khẩn cấp hoặc tài khoản đang nghỉ). Việc ghi (gửi tin, úp bài) bắt buộc hồ sơ đã đăng nhập trong app.
+- Việc dở dang khi app tắt không tự chạy lại; tin đang gửi dở chuyển sang lỗi để người dùng kiểm tra.
+
 ## Marketing, Outreach và Agent
 
 - Marketing dùng một bộ trạng thái và hàng đợi trong `marketing-shared.ts`. Vòng quay, radar, leads, bump và nhóm ở các file cùng tên. Entry point `marketing.ts` đăng ký scheduler.

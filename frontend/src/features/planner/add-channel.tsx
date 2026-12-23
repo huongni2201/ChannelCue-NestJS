@@ -6,14 +6,10 @@ import { Dialog } from "@/shared/ui/dialog";
 import { Input } from "@/shared/ui/input";
 import { toast } from "@/shared/ui/toast";
 import { addChannelOpen } from "@/dashboard/add-channel";
-import { get } from "@/dashboard/api";
-import { pollUntil } from "@/shared/lib/poll-until";
-import type { Account } from "@/dashboard/types";
 import { accountDialog, browserLogin } from "@/dashboard/accounts";
 
-const PLATFORMS: [string, string, string][] = [["facebook", "Facebook", "https://www.facebook.com/"], ["tiktok", "TikTok", "https://www.tiktok.com/login"], ["zalo", "Zalo", "https://chat.zalo.me/"], ["chatgpt", "ChatGPT (AI)", "https://chatgpt.com/"], ["gemini", "Gemini (AI)", "https://gemini.google.com/"], ["muse", "Muse (AI)", "https://muse.ai/"]];
-const AI_PLATFORMS = ["chatgpt", "gemini", "muse"]; // đợt 1: chỉ đăng nhập trực tiếp / dán cookie, chưa đồng bộ qua extension
-const EXT_WAIT_MS = 180_000, EXT_POLL_MS = 4000;
+const PLATFORMS: [string, string][] = [["facebook", "Facebook"], ["tiktok", "TikTok"], ["zalo", "Zalo"], ["chatgpt", "ChatGPT (AI)"], ["gemini", "Gemini (AI)"], ["muse", "Muse (AI)"]];
+const AI_PLATFORMS = ["chatgpt", "gemini", "muse"];
 
 export function AddChannelHost() {
   const open = addChannelOpen.use();
@@ -26,7 +22,6 @@ function AddChannel({ onClose }: { onClose: () => void }) {
   const [platform, setPlatform] = useState("facebook");
   const [label, setLabel] = useState("");
   const [proxy, setProxy] = useState("");
-  const [extWait, setExtWait] = useState<"idle" | "waiting" | "timeout">("idle");
   const [direct, setDirect] = useState<{ phase: "idle" | "opening" | "waiting" | "done" | "failed"; message: string }>({ phase: "idle", message: "" });
   const attempt = useRef<AbortController | null>(null);
   useEffect(() => () => attempt.current?.abort(), []);
@@ -39,32 +34,7 @@ function AddChannel({ onClose }: { onClose: () => void }) {
   const finish = (controller: AbortController) => {
     if (attempt.current === controller) attempt.current = null;
   };
-  const busy = extWait === "waiting" || direct.phase === "opening" || direct.phase === "waiting";
-
-  const startExtension = async () => {
-    const controller = begin();
-    if (!controller) return;
-    const known = new Set((state?.accounts ?? []).map(a => a.id));
-    const target = platform;
-    window.open(PLATFORMS.find(p => p[0] === target)![2], "_blank", "noopener");
-    setExtWait("waiting");
-    try {
-      const result = await pollUntil({
-        signal: controller.signal, intervalMs: EXT_POLL_MS, timeoutMs: EXT_WAIT_MS,
-        read: signal => get<Account[]>("/api/accounts?platform=" + encodeURIComponent(target), signal),
-        done: accounts => accounts.some(a => a.platform === target && !known.has(a.id)),
-      });
-      if (controller.signal.aborted) return;
-      const fresh = result?.find(a => a.platform === target && !known.has(a.id));
-      if (fresh) {
-        toast("Đã thêm kênh " + fresh.label);
-        await reload();
-        if (!controller.signal.aborted) onClose();
-      } else setExtWait("timeout");
-    } catch (error) {
-      if (!controller.signal.aborted) { setExtWait("timeout"); toast((error as Error).message); }
-    } finally { finish(controller); }
-  };
+  const busy = direct.phase === "opening" || direct.phase === "waiting";
 
   const startDirect = async () => {
     const controller = begin();
@@ -98,16 +68,8 @@ function AddChannel({ onClose }: { onClose: () => void }) {
           </label>
         ))}
       </div>
-      {isAi && <Alert>Tài khoản AI dùng cho bước “viết lại bài đăng nhóm”. Cần tự đăng nhập, mật khẩu không được lưu. Điều khiển web AI bằng tự động hoá thường trái điều khoản, tài khoản có thể bị khoá.{platform === "gemini" && " Gemini dùng đăng nhập Google: đồng bộ cookie .google.com là đồng bộ cả tài khoản Google — nên dùng “Đăng nhập trực tiếp” (profile riêng)."}</Alert>}
-      <div className={isAi ? "grid gap-3" : "grid gap-3 md:grid-cols-2"}>
-        {!isAi && <section className={method}>
-          <h3 className="m-0 text-[13px] font-semibold">Dùng extension ChannelCue</h3>
-          <p className="m-0 text-muted-foreground">Đăng nhập trong Chrome của bạn như bình thường. Extension thấy phiên đăng nhập và tự gửi về đây.</p>
-          <ol className="m-0 ml-4 list-decimal text-muted-foreground"><li>Cài và bật extension ChannelCue</li><li>Mở trang đăng nhập bên dưới, đăng nhập tài khoản</li><li>Quay lại đây, kênh mới sẽ tự xuất hiện</li></ol>
-          <div><Button variant="default" size="sm" disabled={busy || !state} onClick={startExtension}>Mở trang đăng nhập</Button></div>
-          {extWait === "waiting" && <div className="text-muted-foreground">Đang chờ extension gửi phiên…</div>}
-          {extWait === "timeout" && <div className="text-muted-foreground">Chưa nhận được phiên. Kiểm tra extension đã bật và đã đăng nhập xong.</div>}
-        </section>}
+      {isAi && <Alert>Tài khoản AI dùng cho bước “viết lại bài đăng nhóm”. Cần tự đăng nhập, mật khẩu không được lưu. Điều khiển web AI bằng tự động hoá thường trái điều khoản, tài khoản có thể bị khoá.{platform === "gemini" && " Gemini dùng đăng nhập Google: dán cookie .google.com là trao cả tài khoản Google — nên dùng “Đăng nhập trực tiếp” (profile riêng)."}</Alert>}
+      <div className="grid gap-3">
         <section className={method}>
           <h3 className="m-0 text-[13px] font-semibold">Đăng nhập trực tiếp</h3>
           <p className="m-0 text-muted-foreground">Mở một cửa sổ trình duyệt riêng cho kênh này (hồ sơ riêng, proxy riêng). Bạn tự đăng nhập; khi xong, cookie được lưu lại. Mật khẩu không được lưu.</p>

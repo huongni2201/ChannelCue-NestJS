@@ -7,7 +7,7 @@ import path from "node:path";
 const root = path.resolve(import.meta.dirname, "..");
 const stage = path.join(import.meta.dirname, "stage");
 const app = path.join(stage, "app");
-const need = ["dist/backend/server.js", "frontend/build/index.html", "frontend/assets/channelcue-extension.zip"];
+const need = ["dist/backend/server.js", "frontend/build/index.html"];
 for (const f of need) if (!fs.existsSync(path.join(root, f))) throw new Error(`Thiếu ${f}. Chạy npm run build && npm run build:web ở thư mục gốc trước.`);
 if (process.versions.node.split(".")[0] !== "26") throw new Error(`Cần Node 26 để đóng gói (đang ${process.version}): bản cài dùng đúng Node này.`);
 
@@ -33,9 +33,7 @@ copy("backend/modules/video-studio/src", "backend/modules/video-studio/src", src
 copy("backend/modules/video-studio/tsconfig.json");
 fs.writeFileSync(path.join(app,"backend/modules/video-studio/props.json"), JSON.stringify({canh:[{loi:"",nguon:"nen",hinh:"",giay:1}],dinhDang:"9:16",chenPhuDe:false}));
 fs.mkdirSync(path.join(app,"frontend/build"),{recursive:true});
-fs.mkdirSync(path.join(app,"frontend/assets"),{recursive:true});
 copy("frontend/build/index.html");
-copy("frontend/assets/channelcue-extension.zip");
 copy("package.json");
 copy("package-lock.json");
 

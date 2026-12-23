@@ -1,3 +1,4 @@
+import { api } from "@/dashboard/api";
 import { useEffect, useState } from "react";
 import { AppProvider, useApp } from "../dashboard/app-context";
 import { InboxProvider } from "../features/social-inbox/inbox-source";
@@ -8,7 +9,7 @@ import { AccountDialogsHost } from "../features/system/account-dialogs";
 import { AddChannelHost } from "../features/planner/add-channel";
 import { Sidebar } from "./layout/sidebar";
 import { Topbar } from "./layout/topbar";
-import { Toaster } from "../shared/ui/toast";
+import { Toaster, toast } from "../shared/ui/toast";
 import { refreshBadges } from "../dashboard/badge-events";
 import { BadgeContext, useBadges } from "../dashboard/use-badges";
 import { useCare } from "../dashboard/use-care";
@@ -43,6 +44,11 @@ function Shell() {
           badges={badges}
           care={care}
           queued={state?.bridge.queued ?? 0}
+          paused={!!state?.settings.automationPaused}
+          onTogglePause={async () => {
+            try { await api("PATCH", "/api/settings", { automationPaused: !state?.settings.automationPaused }); await reload(); }
+            catch (e) { toast((e as Error).message); }
+          }}
           go={navigateTo}
           onCompose={() => openComposer({})}
           onRefresh={() => { void reload(); refreshBadges(); }}

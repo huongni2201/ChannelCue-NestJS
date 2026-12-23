@@ -83,7 +83,7 @@ export function AccountsTab() {
               </tr>
             ))}</tbody>
           </Table>
-        ) : <div className="py-6 text-center text-muted-foreground">Chưa có tài khoản nào. Bấm “Thêm tài khoản” hoặc đồng bộ từ extension.</div>}
+        ) : <div className="py-6 text-center text-muted-foreground">Chưa có tài khoản nào. Bấm “Thêm tài khoản” để đăng nhập ngay trong app.</div>}
       </Card>
     </div>
   );

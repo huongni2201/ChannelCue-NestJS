@@ -17,7 +17,7 @@
  *   • Upload video là quy trình nhiều bước (xin token → PUT theo chunk → create),
  *     không phải một POST.
  * Vì vậy `OPERATIONS[].transport` tách rõ "http" (server tự GET bằng cookie được)
- * và "browser" (phải qua extension/Chrome của người dùng). Op nào transport
+ * và "browser" (phải chạy trong trình duyệt của app). Op nào transport
  * "browser" thì bị `ops.js` đánh `captureNeeded: true` ⇒ `runnable: false`.
  *
  * Lý do thứ ba, đo được ngày 17/11/2026 và khác hẳn chuyện chữ ký: các trang HTML
@@ -83,7 +83,7 @@ export const ENDPOINTS = {
  * nên nhãn và ghi chú không thể lệch giữa hai file.
  *
  * transport: "http"    → server tự gọi bằng cookie của kênh (GET thuần).
- *            "browser" → phải chạy trong Chrome của người dùng qua extension
+ *            "browser" → phải chạy trong trình duyệt của app
  *                        (cần chữ ký, cần DOM, hoặc nhiều bước).
  * needsSignature: request có `X-Bogus`/`msToken`/`_signature` hay không.
  */
@@ -106,7 +106,7 @@ export const OPERATIONS = [
     needsSignature: false,
     wafBlocked: true,
     notes:
-      "ĐO LẠI 17/11/2026: KHÔNG chạy được từ server. GET https://www.tiktok.com/@handle từ IP máy chủ nhận trang thử thách SlardarWAF (1.462 byte: slardarClient:\"SlardarWAF\", \"Please wait...\", _wafchallengeid) — không có <script id=\"__UNIVERSAL_DATA_FOR_REHYDRATION__\"> nên parseProfileHtml() trả ok:false. Phải chạy trong Chrome đang đăng nhập qua extension; muốn biết phiên còn sống thì dùng account.check (endpoint passport, không qua WAF).",
+      "ĐO LẠI 17/11/2026: KHÔNG chạy được từ server. GET https://www.tiktok.com/@handle từ IP máy chủ nhận trang thử thách SlardarWAF (1.462 byte: slardarClient:\"SlardarWAF\", \"Please wait...\", _wafchallengeid) — không có <script id=\"__UNIVERSAL_DATA_FOR_REHYDRATION__\"> nên parseProfileHtml() trả ok:false. Phải chạy trong trình duyệt đã đăng nhập của app; muốn biết phiên còn sống thì dùng account.check (endpoint passport, không qua WAF).",
   },
   {
     id: "account.stats",
@@ -127,7 +127,7 @@ export const OPERATIONS = [
     transport: "browser",
     needsSignature: true,
     notes:
-      "API web post/item_list bắt buộc X-Bogus + msToken do JS của TikTok tính; gọi thiếu chữ ký chỉ nhận status_code 10201 hoặc danh sách rỗng. Vì vậy phải chạy qua trình duyệt/extension và capture request đã ký. Trang hồ sơ đôi khi có sẵn vài item đầu trong blob ⇒ dùng parseVideoList() nếu blob có itemList.",
+      "API web post/item_list bắt buộc X-Bogus + msToken do JS của TikTok tính; gọi thiếu chữ ký chỉ nhận status_code 10201 hoặc danh sách rỗng. Vì vậy phải chạy qua trình duyệt của app và capture request đã ký. Trang hồ sơ đôi khi có sẵn vài item đầu trong blob ⇒ dùng parseVideoList() nếu blob có itemList.",
   },
   {
     id: "video.detail",
@@ -146,7 +146,7 @@ export const OPERATIONS = [
     transport: "browser",
     needsSignature: true,
     notes:
-      "Số liệu realtime nằm ở api/item/detail (itemId) — endpoint này cần chữ ký X-Bogus nên chỉ chạy được trong trình duyệt. Còn trang video tĩnh (video.detail) cũng không dùng được từ server vì SlardarWAF, nên muốn có số liệu thì bắt buộc qua extension.",
+      "Số liệu realtime nằm ở api/item/detail (itemId) — endpoint này cần chữ ký X-Bogus nên chỉ chạy được trong trình duyệt. Còn trang video tĩnh (video.detail) cũng không dùng được từ server vì SlardarWAF, nên muốn có số liệu thì bắt buộc chạy trong trình duyệt.",
   },
   {
     id: "video.comment",
@@ -155,7 +155,7 @@ export const OPERATIONS = [
     transport: "browser",
     needsSignature: true,
     notes:
-      "POST api/comment/publish cần chữ ký X-Bogus + cookie tt_csrf_token gửi kèm request; server gọi thẳng sẽ bị từ chối (verify/10201). Body form-urlencoded thật còn vài field do trang tự thêm ⇒ phải capture từ extension rồi xác nhận trước khi dùng. Đây là hành động GHI: giữ nhịp 35 giây/lượt, tối đa 60 lượt/ngày mỗi kênh.",
+      "POST api/comment/publish cần chữ ký X-Bogus + cookie tt_csrf_token gửi kèm request; server gọi thẳng sẽ bị từ chối (verify/10201). Body form-urlencoded thật còn vài field do trang tự thêm ⇒ phải ghi request trong app rồi xác nhận trước khi dùng. Đây là hành động GHI: giữ nhịp 35 giây/lượt, tối đa 60 lượt/ngày mỗi kênh.",
   },
   {
     id: "video.like",
@@ -193,7 +193,7 @@ export const OPERATIONS = [
     transport: "browser",
     needsSignature: true,
     notes:
-      "Upload KHÔNG phải một POST: (1) xin upload token, (2) PUT file theo chunk rồi finalize, (3) POST api/v1/video/create kèm chữ ký. Cả ba bước đều cần chữ ký do JS TikTok tính và cần file thật trong trang ⇒ chỉ chạy được qua extension/Chrome (điều khiển DOM TikTok Studio), không dispatch từ server. Cần người duyệt nội dung trước khi đăng.",
+      "Upload KHÔNG phải một POST: (1) xin upload token, (2) PUT file theo chunk rồi finalize, (3) POST api/v1/video/create kèm chữ ký. Cả ba bước đều cần chữ ký do JS TikTok tính và cần file thật trong trang ⇒ chỉ chạy được trong trình duyệt (điều khiển DOM TikTok Studio), không dispatch từ server. Cần người duyệt nội dung trước khi đăng.",
   },
   {
     id: "video.delete",
@@ -202,7 +202,7 @@ export const OPERATIONS = [
     transport: "browser",
     needsSignature: true,
     notes:
-      "Request xoá do TikTok Studio phát ra có chữ ký + tt_csrf_token; URL/body chưa được xác nhận nên phải capture từ extension rồi kiểm tra lại trước khi dùng. Không xoá được bằng HTTP thô từ server, và không có cách hoàn tác — luôn xác nhận với người dùng trước.",
+      "Request xoá do TikTok Studio phát ra có chữ ký + tt_csrf_token; URL/body chưa được xác nhận nên phải ghi request trong app rồi kiểm tra lại trước khi dùng. Không xoá được bằng HTTP thô từ server, và không có cách hoàn tác — luôn xác nhận với người dùng trước.",
   },
 
   /* -------------------------------- Social ------------------------------- */
@@ -241,7 +241,7 @@ export const OPERATIONS = [
     transport: "browser",
     needsSignature: true,
     notes:
-      "GET api/search/user/full cần chữ ký X-Bogus + msToken; JSON chỉ trả khi request do trang TikTok phát ra. Trong trình duyệt có thể đọc DOM trang /search?q= thay vì gọi API, nhưng cả hai đều phải chạy qua extension.",
+      "GET api/search/user/full cần chữ ký X-Bogus + msToken; JSON chỉ trả khi request do trang TikTok phát ra. Trong trình duyệt có thể đọc DOM trang /search?q= thay vì gọi API, nhưng cả hai đều phải chạy trong trình duyệt.",
   },
 
   /* -------------------------------- Inbox -------------------------------- */
@@ -252,7 +252,7 @@ export const OPERATIONS = [
     transport: "browser",
     needsSignature: true,
     notes:
-      "Hộp thư TikTok chạy trên WebSocket protobuf (im-api.tiktok.com), không có REST đơn giản: server không mở được phiên chat chỉ bằng cookie. Phải chạy qua trình duyệt — extension mở tab tin nhắn và đọc DOM, hoặc đăng ký conversation qua websocket của trang.",
+      "Hộp thư TikTok chạy trên WebSocket protobuf (im-api.tiktok.com), không có REST đơn giản: server không mở được phiên chat chỉ bằng cookie. Phải chạy trong trình duyệt: mở tab tin nhắn và đọc DOM, hoặc đăng ký conversation qua websocket của trang.",
   },
   {
     id: "message.send",
@@ -270,7 +270,7 @@ export const OPERATIONS = [
     transport: "browser",
     needsSignature: true,
     notes:
-      "Mở hội thoại là đăng ký conversation qua WebSocket rồi nhận khung protobuf; không có endpoint HTTP để lấy nội dung. Extension phải mở đúng tab hội thoại và đọc DOM, nên op này chỉ chạy trong trình duyệt.",
+      "Mở hội thoại là đăng ký conversation qua WebSocket rồi nhận khung protobuf; không có endpoint HTTP để lấy nội dung. Phải mở đúng tab hội thoại và đọc DOM, nên op này chỉ chạy trong trình duyệt.",
   },
 
   /* ------------------------------ Discovery ------------------------------ */
@@ -290,7 +290,7 @@ export const OPERATIONS = [
     transport: "browser",
     needsSignature: true,
     notes:
-      "GET api/search/item/full cần chữ ký X-Bogus + msToken, phân trang bằng offset; server gọi thẳng sẽ nhận danh sách rỗng. Chỉ chạy trong trình duyệt/extension, và nên giới hạn số trang mỗi lần tìm.",
+      "GET api/search/item/full cần chữ ký X-Bogus + msToken, phân trang bằng offset; server gọi thẳng sẽ nhận danh sách rỗng. Chỉ chạy trong trình duyệt, và nên giới hạn số trang mỗi lần tìm.",
   },
   {
     id: "search.hashtags",
@@ -308,7 +308,7 @@ export const OPERATIONS = [
     transport: "browser",
     needsSignature: true,
     notes:
-      "GET api/comment/list (aweme_id, cursor) cần chữ ký X-Bogus; server không gọi được. Trong trình duyệt có thể cuộn trang video và đọc DOM thay vì gọi API, nhưng vẫn phải qua extension và nên dừng sau vài trang để không bị chặn.",
+      "GET api/comment/list (aweme_id, cursor) cần chữ ký X-Bogus; server không gọi được. Trong trình duyệt có thể cuộn trang video và đọc DOM thay vì gọi API, nhưng vẫn phải chạy trong trình duyệt và nên dừng sau vài trang để không bị chặn.",
   },
 
   /* ------------------------------- Advanced ------------------------------ */
@@ -403,7 +403,7 @@ export function describePlan({ action = "read", count = 1 } = {}) {
     `Giới hạn an toàn: tối đa ${spec.dailyCap} lượt ${spec.label} mỗi ngày cho mỗi kênh.`,
   ];
   if (op?.transport === "browser") {
-    lines.push("Việc này phải chạy trong Chrome đang đăng nhập TikTok qua extension (TikTok yêu cầu chữ ký X-Bogus hoặc thao tác DOM).");
+    lines.push("Việc này phải chạy trong trình duyệt của app đã đăng nhập TikTok (TikTok yêu cầu chữ ký X-Bogus hoặc thao tác DOM).");
   }
   if (n > spec.dailyCap) {
     lines.push(`Số lượt xin làm (${n}) vượt hạn mức/ngày — hệ thống sẽ dừng ở ${spec.dailyCap} lượt và để phần còn lại sang hôm sau.`);

@@ -1,5 +1,5 @@
 // Vỏ desktop: chạy backend ChannelCue (Node 26 đi kèm) ở nền rồi mở dashboard trong cửa sổ app.
-// Backend vẫn nghe 127.0.0.1:8788 như bản `npm start`, nên extension Chrome nối vào y như cũ.
+// Backend vẫn nghe 127.0.0.1:8788 như bản `npm start`, chỉ máy này truy cập được.
 const { app, BrowserWindow, Tray, Menu, shell, dialog, nativeImage } = require("electron");
 const { spawn, execFileSync } = require("node:child_process");
 const fs = require("node:fs");

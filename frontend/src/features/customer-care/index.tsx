@@ -12,7 +12,7 @@ import { OutreachSettingsPanel } from "./settings";
 import { STATUS_LABEL, STATUS_ORDER, type OutreachData } from "./types";
 
 const SEND_POLL_MS = 2000;
-const SEND_POLL_TRIES = 20; // ~40 s: the extension opens the tab, types, sends, then reports back
+const SEND_POLL_TRIES = 45; // ~90 s: the app opens the browser, types, sends, then reports back
 const fmtVariants = (n: number) => (n >= 1_000_000 ? "trên 1 triệu" : n >= 1000 ? `${Math.round(n / 1000)} nghìn` : String(n));
 
 export function OutreachTab() {
@@ -59,13 +59,13 @@ export function OutreachTab() {
     await run(() => api("POST", "/api/outreach/approve", { ids }), `Đã duyệt ${ids.length} tin`);
   };
 
-  // Send via the extension: the server only queues it, so wait for the real result instead of claiming success.
+  // The app sends it in its own browser: the server only queues it, so wait for the real result instead of claiming success.
   const sendNow = async (id: string) => {
     const item = data?.items.find((x) => x.id === id);
     if (!item) return;
     try {
-      await api("POST", "/api/outreach/send", { id, accountId: item.accountId || null });
-      toast("Đã chuyển tin cho extension, đang gửi…");
+      await api("POST", "/api/outreach/send", { id, accountId: item.accountId || accountId || null });
+      toast("Đã xếp tin, app đang gửi…");
       await load();
       for (let i = 0; i < SEND_POLL_TRIES && alive.current; i++) {
         await new Promise((r) => setTimeout(r, SEND_POLL_MS));
@@ -76,8 +76,7 @@ export function OutreachTab() {
         if (now.status === "failed") { toast(`Gửi lỗi: ${now.error || "không rõ"}`); return void load(); }
       }
       if (!alive.current) return;
-      const ext = await api<{ connected?: boolean }>("GET", "/api/extension/status").catch(() => null);
-      toast(ext?.connected ? "Chưa thấy phản hồi từ extension. Tin vẫn ở trạng thái đang gửi — bấm Gửi lại sau ít phút." : "Extension chưa kết nối. Mở Chrome có extension rồi bấm Gửi lại — tin vẫn nằm trong hàng đợi.");
+      toast("Chưa có kết quả, tin vẫn ở trạng thái đang gửi. Xem Nhật ký và kiểm tra Messenger trước khi gửi lại.");
       await load();
     } catch (e) { toast(`Không gửi được: ${(e as Error).message}`); await load(); }
   };

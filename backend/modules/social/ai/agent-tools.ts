@@ -175,7 +175,7 @@ export const TOOLS: Record<string, AgentTool> = {
 
   /* ─────────── Săn khách + chăm khách (mọi kênh) ─────────── */
   list_leads: {
-    desc: "Danh sách khách tiềm năng đã săn được (từ quét nhóm, radar bình luận, extension). Có sẵn số điện thoại, nhóm, nội dung bài.",
+    desc: "Danh sách khách tiềm năng đã săn được (từ quét nhóm, radar bình luận, quét trong app). Có sẵn số điện thoại, nhóm, nội dung bài.",
     args: '{"status":"new|contacted|won|lost|(trống)","q":"từ khoá","limit":30}',
     async run({ status, q, limit = 30 }: { status?: string; q?: string; limit?: number } = {}) {
       const rows = leads.listLeads({ status: status || undefined, q: q || undefined });
@@ -321,7 +321,7 @@ export const TOOLS: Record<string, AgentTool> = {
         total: list.length,
         runnableCount: runnable.length,
         browserCount: browser.length,
-        note: "op 'browser' phải chạy qua extension trong Chrome đang đăng nhập TikTok; gọi sai sẽ báo lỗi chứ không âm thầm thất bại.",
+        note: "op 'browser' phải chạy trong trình duyệt của app bằng tài khoản TikTok đã đăng nhập; gọi sai sẽ báo lỗi chứ không âm thầm thất bại.",
         ops: pick,
       };
     },

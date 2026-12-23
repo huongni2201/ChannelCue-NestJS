@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
@@ -8,7 +9,6 @@ process.env.REVID_DATA_DIR = path.join(os.tmpdir(), `cc-fixes-test-${process.pid
 const { query } = await import('../dist/backend/infrastructure/db.js');
 const store = await import('../dist/backend/infrastructure/store.js');
 const util = await import('../dist/backend/infrastructure/util.js');
-const { denyForwardedRequest } = await import('../dist/backend/modules/social/app.js');
 const { ReplyEngine } = await import('../dist/backend/modules/chat-hub/domain/reply-engine.mjs');
 const { http } = await import('../dist/backend/modules/chat-hub/lib/http.mjs');
 const { Telegram } = await import('../dist/backend/modules/chat-hub/channels/telegram.mjs');
@@ -17,6 +17,7 @@ const { WebChat } = await import('../dist/backend/modules/chat-hub/channels/web-
 const { isInternalIp } = await import('../dist/backend/modules/chat-hub/lib/web-content.mjs');
 const { publishPost, publishNow } = await import('../dist/backend/modules/social/social/publisher.js');
 const bridge = await import('../dist/backend/modules/social/platforms/bridge.js');
+const browserTasks = await import('../dist/backend/modules/social/social/browser-tasks.js');
 const outreach = await import('../dist/backend/modules/social/social/outreach.js');
 const { __runTool } = await import('../dist/backend/modules/social/ai/agent-tools.js');
 
@@ -67,6 +68,9 @@ test('tin chăm khách: chưa duyệt không gửi, đã duyệt chỉ xếp hà
   await store.initializeStore();
   const d = store.getDb();
   d.bridge = { tasks: [] };
+  d.accounts = [{ id: 'fb1', platform: 'facebook', label: 'x', cookies: {}, extra: { profileId: 'p1' } }];
+  fs.mkdirSync(path.join(process.env.REVID_DATA_DIR!, 'profiles', 'p1'), { recursive: true });
+  browserTasks.io.sendDm = () => new Promise(() => {}); // không mở trình duyệt, tin nằm ở "đang gửi"
   d.outreach = { items: [{ id: 'dm_1', status: 'draft', text: 'chào', profileUrl: 'https://facebook.com/profile.php?id=1' }] };
   await assert.rejects(outreach.queueSend('dm_1'), /duyệt/);
   outreach.approve(['dm_1']);
@@ -86,29 +90,15 @@ test('app tắt giữa lúc đăng: nơi đang chạy không bị đăng lại c
   assert.equal(d.posts[0].results['a:group:1'].unsure, undefined);
 }));
 
-test('extension hỏi việc chỉ ghi phần bridge, không ghi lại cả DB', withTestDb(async () => {
+test('giao việc trình duyệt chỉ ghi phần bridge, không ghi lại cả DB', withTestDb(async () => {
   await store.initializeStore();
   await store.saveDbNow();
   store.getDb().settings.marker = 'chua-luu';
-  bridge.touch('facebook');
+  bridge.enqueueScanTask({ action: 'groups', accountId: 'fb1' });
   await store.flushDb();
   const { rows } = await query("SELECT payload FROM cc_state WHERE section='settings'");
   assert.doesNotMatch(String(rows[0]?.payload), /chua-luu/);
 }));
-
-test('GET /api/bridge/next từ trang web lạ bị chặn, extension và dashboard vẫn lấy được', () => {
-  const status = (headers: Record<string, string>) => {
-    let code = 0;
-    const res = { writeHead: (s: number) => { code = s; }, end: () => {} };
-    denyForwardedRequest({ url: '/api/bridge/next', method: 'GET', headers: { host: '127.0.0.1:8788', ...headers } } as never, res as never);
-    return code;
-  };
-  assert.equal(status({ 'sec-fetch-site': 'cross-site' }), 403);
-  assert.equal(status({ 'sec-fetch-site': 'same-site' }), 403);
-  assert.equal(status({ 'sec-fetch-site': 'none' }), 0);
-  assert.equal(status({ 'sec-fetch-site': 'cross-site', origin: 'chrome-extension://fjideiomhmbciojnpmlhljbaembafhei' }), 0);
-  assert.equal(status({}), 0);
-});
 
 test('khung chat web có trần số tin mỗi ngày, sang ngày mới tính lại', () => {
   const web = new WebChat({ replyEngine: {} as never, inbox: {} as never, reportError: () => {} });

@@ -14,7 +14,7 @@ route("PATCH", /^\/api\/leads\/([\w-]+)$/, async (req, [lid]) => leads.updateLea
 
 route("DELETE", /^\/api\/leads\/([\w-]+)$/, async (_req, [lid]) => leads.deleteLead(lid));
 
-// Nhắn tin chăm khách (Lead Outreach): lead → soạn tin → duyệt → extension gửi.
+// Nhắn tin chăm khách (Lead Outreach): lead → soạn tin → duyệt → trình duyệt của app gửi.
 route("GET", /^\/api\/outreach$/, async (req) => {
   const u = new URL(req.url, "http://x");
   return {
@@ -46,7 +46,7 @@ route("POST", /^\/api\/outreach\/preview$/, async (req) => {
 route("POST", /^\/api\/outreach\/approve$/, async (req) => ({ ok: true, items: outreach.approve((await readJson(req)).ids) }));
 route("POST", /^\/api\/outreach\/skip$/, async (req) => ({ ok: true, items: outreach.skip((await readJson(req)).ids) }));
 
-// Extension hỏi "có tin nào cần gửi không" → server cắt đúng phần hạn mức còn lại.
+// "Có tin nào cần gửi không" → server cắt đúng phần hạn mức còn lại.
 route("POST", /^\/api\/outreach\/claim$/, async (req) => {
   const body = await readJson(req);
   return { ok: true, ...outreach.claimSendable({ accountId: body.accountId || null, limit: body.limit }) };
@@ -64,7 +64,7 @@ route("POST", /^\/api\/outreach\/failed$/, async (req) => {
 
 route("POST", /^\/api\/outreach\/release$/, async () => ({ ok: true, released: outreach.releaseStale() }));
 
-// Gửi thật một tin đã duyệt: xếp vào hàng đợi bridge để extension gửi.
+// Gửi thật một tin đã duyệt: xếp việc, trình duyệt của app gửi.
 route("POST", /^\/api\/outreach\/send$/, async (req) => {
   const body = await readJson(req);
   if (!body.id) throw new Error("thiếu id tin nhắn");

@@ -18,7 +18,7 @@ const TIKTOK_META = new Map(TIKTOK_OPERATIONS.map((o) => [o.id, o]));
  *
  * captureNeeded suy ra từ `transport`: op "browser" (cần chữ ký X-Bogus/msToken,
  * cần DOM, hoặc nhiều bước) không thể dispatch bằng một HTTP request ⇒ phải
- * capture/chạy qua extension, và markRunnable() sẽ đánh referenceOnly. Nhờ suy ra
+ * capture/chạy trong trình duyệt, và markRunnable() sẽ đánh referenceOnly. Nhờ suy ra
  * mà không op nào "quên" cờ này.
  *
  * `wafBlocked` là lý do RIÊNG (đo 17/11/2026): trang HTML của TikTok trả thử thách
@@ -127,7 +127,7 @@ const BUILTIN: Record<string, OpPack> = {
           { name: "variables", label: "Variables (JSON)", type: "json", required: true, example: "{}" },
         ],
         captureNeeded: false,
-        notes: "Dùng doc_id lấy từ extension recorder hoặc từ report features-facebook.md.",
+        notes: "Dùng doc_id lấy từ mục Ghi request hoặc từ report features-facebook.md.",
       },
       {
         id: "http.request",
@@ -575,9 +575,9 @@ function markRunnable(op: Record<string, any>) {
     // server (chữ ký X-Bogus/msToken, DOM-only, nhiều bước) — nói đúng lý do đó
     // thay vì câu chung "cần capture".
     const reason = op.wafBlocked
-      ? "phải chạy trong Chrome đang đăng nhập qua extension: TikTok trả trang thử thách SlardarWAF cho IP máy chủ (đo 17/11/2026, trang 1.462 byte không có blob rehydration)"
+      ? "phải chạy trong trình duyệt đã đăng nhập của app: TikTok trả trang thử thách SlardarWAF cho IP máy chủ (đo 17/11/2026, trang 1.462 byte không có blob rehydration)"
       : op.transport === "browser"
-        ? "phải chạy trong Chrome đang đăng nhập qua extension: TikTok yêu cầu chữ ký X-Bogus/msToken hoặc thao tác DOM (xem notes)"
+        ? "phải chạy trong trình duyệt đã đăng nhập của app: TikTok yêu cầu chữ ký X-Bogus/msToken hoặc thao tác DOM (xem notes)"
         : "cần capture runtime để chốt URL/params";
     return { ...op, runnable: false, referenceOnly: true, referenceReason: reason };
   }

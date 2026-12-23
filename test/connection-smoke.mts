@@ -8,8 +8,6 @@ try {
   page.setDefaultTimeout(5000);
   let directReads = 0, directStarts = 0, qrStarts = 0, qrReads = 0;
   let qrActive = false;
-  let extensionReads = 0;
-  await page.addInitScript(() => { window.open = () => null; });
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
   await page.route('**/*', async route => {
@@ -42,12 +40,6 @@ try {
         qrByAccount: qrActive ? { zalo: 'data:image/png;base64,AA==' } : {}, documents: [], unreadTotal: 0,
       } });
     }
-    if (url.pathname === '/api/accounts' && url.searchParams.has('platform')) {
-      extensionReads++;
-      return route.fulfill({ json: extensionReads === 1
-        ? [{ id: 'other', platform: 'tiktok', label: 'Kênh khác' }]
-        : [{ id: 'new', platform: 'facebook', label: 'Kênh thử' }] });
-    }
     if (url.pathname === '/api/state') return route.fulfill({ json: { accounts: [], jobs: [], stats: {}, bridge: { queued: 0 }, settings: {}, platforms: [], posts: [], logs: [] } });
     if (url.pathname === '/api/inbox') return route.fulfill({ json: { items: [], accounts: [] } });
     if (url.pathname === '/api/cham-soc') return route.fulfill({ json: { mode: 'duyet', pending: 0 } });
@@ -63,11 +55,6 @@ try {
   await dialog.waitFor({ state: 'hidden' });
   assert.equal(directReads, 2);
   assert.equal(directStarts, 2);
-  await page.getByLabel('Thêm kênh', { exact: true }).click();
-  await dialog.getByRole('button', { name: 'Mở trang đăng nhập' }).click();
-  await dialog.getByText('Đang chờ extension gửi phiên…').waitFor();
-  await dialog.waitFor({ state: 'hidden', timeout: 7000 });
-  assert.equal(extensionReads, 2);
 
   await page.goto('http://localhost/inbox/connections');
   await page.getByText('Tôi hiểu rủi ro', { exact: true }).click();
@@ -83,7 +70,7 @@ try {
   assert.equal(qrReads, before);
   assert.equal(qrStarts, 1);
   assert.deepEqual(errors, []);
-  console.log('Passed direct login error/retry, extension platform matching, QR cancellation and poll cleanup');
+  console.log('Passed direct login error/retry, QR cancellation and poll cleanup');
 } finally {
   await browser.close();
 }

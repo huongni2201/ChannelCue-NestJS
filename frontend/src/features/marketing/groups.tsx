@@ -7,13 +7,13 @@ import { Field, Input, Select, Textarea } from "@/shared/ui/input";
 import { Table, Td, Th } from "@/shared/ui/table";
 import { api } from "@/dashboard/api";
 import { cn } from "@/shared/lib/utils";
-import { ExtensionRun } from "./extension-run";
+import { BrowserRun } from "./browser-run";
 import { GroupPicker, accountSelect, act, LoadError, Seg, Stats, TopLine, fmt, lines, useAccountName, useFbAccounts, usePolled, type PickedGroup } from "./shared";
 
 interface GroupHit { id: string; name: string; url: string; meta?: string; joined?: boolean; joinState?: string; joinError?: string; approval?: string }
 interface PostHit { group: string; author?: string; phone?: string; text: string; hit: string[]; url: string }
 interface ScanJob { id: string; kind: "search" | "scan"; q: string; at: string; accountId: string; status: string; error?: string; errors?: string[]; groups?: unknown[]; progress?: number; items: (GroupHit & PostHit)[] }
-type View = "search" | "scan" | "ext";
+type View = "search" | "scan" | "run";
 
 const JOIN_TAG: Record<string, [string, string]> = { joined: ["ok", "đã tham gia"], pending: ["warn", "chờ admin duyệt"], questions: ["warn", "cần trả lời câu hỏi"], queued: ["default", "đang xin vào…"], failed: ["error", "lỗi"], open: ["default", "có nút tham gia (thử)"] };
 const canJoin = (g: GroupHit) => !g.joined && !["pending", "queued", "joined"].includes(g.joinState ?? "");
@@ -31,8 +31,8 @@ export function GroupsTab() {
     <div className="grid gap-3.5">
       <TopLine desc="Tìm nhóm mới theo từ khoá, hoặc đọc bài mới trong các nhóm bạn đã vào để bắt người đang hỏi mua (“cần mua”, “báo giá”…)." />
       <Stats items={[["Lượt tìm nhóm", searches.length], ["Nhóm tìm được", searches.reduce((n, j) => n + j.items.length, 0)], ["Bài khớp từ khoá", hits, hits ? "warn" : ""]]} />
-      <div><Seg value={view} onChange={setView} options={[["search", "Săn nhóm"], ["scan", "Quét bài theo từ khoá"], ["ext", "Chạy bằng Chrome"]]} /></div>
-      {view === "ext" ? <ExtensionRun fbs={fbs} /> : (
+      <div><Seg value={view} onChange={setView} options={[["search", "Săn nhóm"], ["scan", "Quét bài theo từ khoá"], ["run", "Quét & úp bài"]]} /></div>
+      {view === "run" ? <BrowserRun fbs={fbs} /> : (
         <>
           <Card>{!fbs.length ? <div className="text-muted-foreground">Cần thêm một tài khoản Facebook trước.</div>
             : view === "search" ? <SearchForm fbs={fbs} onStarted={reload} /> : <ScanForm fbs={fbs} onStarted={reload} />}</Card>

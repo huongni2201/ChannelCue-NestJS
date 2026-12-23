@@ -32,7 +32,7 @@ test('local API rejects foreign Host (DNS rebinding) and foreign Origin on write
   assert.equal(guard('/api/custom-ops', { origin: 'https://evil.example' }, 'POST'), 403);
   assert.equal(guard('/api/custom-ops', { origin: 'null' }, 'POST'), 403);
   assert.equal(guard('/api/custom-ops', { origin: 'http://127.0.0.1:8788' }, 'POST'), 0);
-  assert.equal(guard('/api/custom-ops', { origin: 'chrome-extension://fjideiomhmbciojnpmlhljbaembafhei' }, 'POST'), 0);
+  assert.equal(guard('/api/custom-ops', { origin: 'chrome-extension://fjideiomhmbciojnpmlhljbaembafhei' }, 'POST'), 403);
   assert.equal(guard('/api/custom-ops', { origin: 'chrome-extension://abc' }, 'POST'), 403);
   assert.equal(guard('/api/custom-ops', { origin: 'http://localhost:3000' }, 'POST'), 403);
   assert.equal(guard('/api/custom-ops', { origin: 'http://localhost:5173' }, 'POST'), 0);

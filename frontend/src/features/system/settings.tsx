@@ -46,7 +46,7 @@ export function SettingsTab() {
         <Card className="grid content-start gap-2">
           <h3 className="m-0 text-[13px] font-semibold">Kết nối & bảo mật</h3>
           <p className="m-0">Server chỉ lắng nghe trên <code>127.0.0.1</code> và dữ liệu nằm ở <code>SQLite (channelcue.db)</code> (quyền 600).</p>
-          <p className="m-0">Extension đồng bộ cookie qua <code>POST /api/extension/sync</code>. CORS chỉ mở cho <code>chrome-extension://</code> và localhost.</p>
+          <p className="m-0">Mỗi kênh đăng nhập trong app có hồ sơ trình duyệt riêng trên máy này. CORS chỉ mở cho localhost.</p>
           <div className="mt-1 flex gap-2"><a className={buttonVariants()} href="/api/state" target="_blank" rel="noreferrer">Xem state JSON</a><a className={buttonVariants()} href="/api/ops" target="_blank" rel="noreferrer">Xem ops JSON</a></div>
         </Card>
       </div>

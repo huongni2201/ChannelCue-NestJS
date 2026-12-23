@@ -1,8 +1,8 @@
 import { asError } from "../../../infrastructure/errors.js";
-import { saveDb, log } from "../../../infrastructure/store.js";
+import { getDb, saveDb, log } from "../../../infrastructure/store.js";
 import { id, nowIso, noFormula } from "../../../infrastructure/util.js";
 import { variantCount } from "../../../infrastructure/spin.js";
-import { checkAccount, quota, recordAction, noteFailure } from "../accounts/guard.js";
+import { assertAutomation, checkAccount, quota, recordAction, noteFailure } from "../accounts/guard.js";
 import { authorName, draftFromAi, draftFromTemplate, snippet } from "./outreach-drafting.js";
 import { DM_LIMITS, MAX_ITEMS, MAX_LEN, allTemplates, db, getSettings } from "./outreach-settings.js";
 export { DM_LIMITS, MAX_ITEMS, MAX_LEN, INTENT_SIGNS, detectIntent, DEFAULT_TEMPLATES, INTENT_TEMPLATES, PHONE_TEMPLATE, DEFAULT_SETTINGS, BUILTIN_TEMPLATES, allTemplates, getSettings, saveSettings } from "./outreach-settings.js";
@@ -312,7 +312,7 @@ export function dmTarget(item: Record<string, any>) {
 }
 
 /**
- * Đưa MỘT tin đã duyệt vào hàng đợi bridge để extension gửi thật.
+ * Đưa MỘT tin đã duyệt vào hàng đợi để trình duyệt của app gửi thật.
  *
  * Tách khỏi `claimSendable` (vốn lấy cả lô) vì nút "Gửi ngay" chỉ gửi một tin và
  * người dùng cần biết ngay kết quả. Vẫn đi qua đúng `quota`/`checkAccount` nên
@@ -328,12 +328,15 @@ export async function queueSend(itemId: string, { accountId = null } = {}) {
   if (!String(it.text || "").trim()) throw new Error("tin nhắn rỗng");
 
   const settings = getSettings();
-  const acc = accountId || it.accountId || null;
-  if (acc) {
-    const q = quota(acc, { kind: "dm", hourly: settings.hourly, daily: settings.daily });
-    if (q.left === 0) {
-      throw new Error(`tài khoản đã hết hạn mức nhắn tin (${q.usedDay}/${q.daily} trong 24 giờ)`);
-    }
+  // Không chỉ định thì dùng nick đã quét ra khách, hoặc Facebook duy nhất; còn lại bắt chọn để không gửi nhầm nick.
+  const fbs = (getDb().accounts || []).filter((a) => a.platform === "facebook");
+  const scannedBy = (getDb().leads || []).find((l: { id: string }) => l.id === it.leadId)?.accountId;
+  const acc = accountId || it.accountId || scannedBy || (fbs.length === 1 ? fbs[0].id : null);
+  if (!acc) throw new Error("chọn tài khoản Facebook để gửi tin này");
+  assertAutomation(acc);
+  const q = quota(acc, { kind: "dm", hourly: settings.hourly, daily: settings.daily });
+  if (q.left === 0) {
+    throw new Error(`tài khoản đã hết hạn mức nhắn tin (${q.usedDay}/${q.daily} trong 24 giờ)`);
   }
 
   const target = dmTarget(it);
@@ -344,12 +347,10 @@ export async function queueSend(itemId: string, { accountId = null } = {}) {
   const { enqueueDmTask } = await import("../platforms/bridge.js");
   const task = enqueueDmTask({
     accountId: acc,
-    accountLabel: "",
     ref: it.id,
     userId: target.userId,
-    threadId: target.threadId,
     text: it.text,
-    // Tên khách để extension đối chiếu tiêu đề hội thoại trước khi gõ — chống
+    // Tên khách để đối chiếu tiêu đề hội thoại trước khi gõ — chống
     // trường hợp link hồ sơ sai làm tin nhắn rơi vào người khác.
     author: it.author || "",
   });
@@ -357,21 +358,24 @@ export async function queueSend(itemId: string, { accountId = null } = {}) {
   it.status = "sending";
   it.sendingAt = nowIso();
   it.attempts = (it.attempts || 0) + 1;
+  it.accountId = acc; // để markSent/markFailed tính hạn mức đúng nick đã gửi
   it.taskId = task.id;
   it.error = "";
   saveDb();
+  const { runBrowserTask } = await import("./browser-tasks.js");
+  runBrowserTask(task);
   log("info", `Đã xếp tin ${it.id} vào hàng đợi gửi (bridge ${task.id})`, { to: it.author });
   return { item: it, task: { id: task.id, platform: task.platform } };
 }
 
 /**
- * Nhận kết quả từ extension cho một việc gửi tin và cập nhật đúng bản ghi.
+ * Nhận kết quả của một việc gửi tin và cập nhật đúng bản ghi.
  * Trả về bản ghi đã cập nhật (hoặc null nếu không khớp việc nào).
  */
 export function applyDmResult(ref: string | null, result: {ok?: boolean; sent?: boolean; error?: string} = {}) {
   if (!ref) return null;
   const ok = result?.ok !== false && result?.sent !== false;
-  if (!ok) return markFailed(ref, result?.error || "extension không gửi được");
+  if (!ok) return markFailed(ref, result?.error || "không gửi được");
   const d = db();
   const it = d.outreach.items.find((x: { id: string }) => x.id === ref);
   if (!it) return null;
@@ -388,4 +392,14 @@ export function outreachCsv() {
     [x.author, x.phone, x.groupName, x.text, x.status, x.source, x.draftedAt, x.sentAt, x.error].map(esc).join(","),
   );
   return `\ufeff${[head.map(esc).join(","), ...rows].join("\n")}`;
+}
+
+/** Lượt gửi bị huỷ: chưa gõ gì thì trả về "đã duyệt"; có thể đã gửi thì đánh lỗi để người dùng tự kiểm tra. */
+export function abortSend(itemId: string, reason: string, { maybeSent = false } = {}) {
+  const it = db().outreach.items.find((x: { id: string }) => x.id === itemId);
+  if (!it || it.status === "sent") return;
+  it.status = maybeSent ? "failed" : "approved";
+  it.error = String(reason).slice(0, 500);
+  delete it.sendingAt;
+  saveDb();
 }

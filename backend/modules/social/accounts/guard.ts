@@ -30,6 +30,41 @@ export function caps(kind: string | null = null) {
   return { hourly: n(s.accountHourlyCap, DEFAULT_HOURLY), daily: n(s.accountDailyCap, DEFAULT_DAILY) };
 }
 
+/** Lý do không được tự động hoá (dừng khẩn cấp, tài khoản đang nghỉ); "" nếu được. */
+export function automationBlock(accountId = "", now = Date.now()): string {
+  const d = getDb();
+  if (d.settings?.automationPaused) return "đang dừng khẩn cấp mọi tự động hoá (bật lại ở thanh trên cùng)";
+  const until = d.accounts?.find((a) => a.id === accountId)?.blockedUntil;
+  if (until && Date.parse(until) > now) return `tài khoản đang tạm nghỉ tới ${new Date(until).toLocaleString("vi-VN")} vì nền tảng vừa chặn hoặc đòi xác minh`;
+  return "";
+}
+
+export function assertAutomation(accountId = "") {
+  const why = automationBlock(accountId);
+  if (why) throw Object.assign(new Error(why), { limit: true, blocked: true });
+}
+
+/** Trần đọc/đúp mỗi tài khoản mỗi ngày cho việc quét trong trình duyệt của app. */
+export const DAILY_CAPS = { readPosts: 1200, readComments: 600, bumps: 30 };
+export type CapField = keyof typeof DAILY_CAPS;
+
+export function capUsage(accountId: string): Record<CapField, number> {
+  const d = getDb();
+  const date = new Date().toDateString();
+  if (d.capUsage?.date !== date) d.capUsage = { date, accounts: {} };
+  return (d.capUsage.accounts[accountId] ||= { readPosts: 0, readComments: 0, bumps: 0 });
+}
+
+export function assertDailyCap(accountId: string, field: CapField) {
+  const used = capUsage(accountId)[field];
+  if (used >= DAILY_CAPS[field]) throw Object.assign(new Error(`đã chạm hạn mức an toàn hôm nay (${field} ${used}/${DAILY_CAPS[field]}), mai làm tiếp`), { limit: true });
+}
+
+export function addDailyUse(accountId: string, field: CapField, amount: number) {
+  capUsage(accountId)[field] += Math.max(0, Math.round(amount) || 0);
+  saveDb();
+}
+
 export function postKey(url: string) {
   const u = String(url || "");
   const m = u.match(/\/(?:posts|permalink)\/(\d+)/) || u.match(/[?&](?:story_fbid|fbid)=(\d+)/);
@@ -100,7 +135,8 @@ export function isBlockError(err: unknown) {
 
 /** Put the account to rest after a block. Returns true if it was a block. */
 export function noteFailure(accountId: string, err: unknown) {
-  if (!isBlockError(err)) return false;
+  // Lỗi do chính app chặn (hạn mức, dừng khẩn cấp) không phải nền tảng chặn.
+  if ((err as { limit?: boolean })?.limit || !isBlockError(err)) return false;
   const acc = getDb().accounts.find((a) => a.id === accountId);
   if (acc) { acc.blockedUntil = new Date(Date.now() + COOLDOWN_MS).toISOString(); saveDb(); }
   return true;

@@ -1,4 +1,5 @@
 import { asError } from "../../../infrastructure/errors.js";
+import { automationBlock } from "./guard.js";
 import { getDb, saveDb, log, healOrphans } from "../../../infrastructure/store.js";
 import { id, nowIso, parseCookies, maskSecret } from "../../../infrastructure/util.js";
 import { http } from "../../../infrastructure/http.js";
@@ -127,6 +128,9 @@ export async function checkAccount(accountId: string) {
   const account = getAccount(accountId);
   if (!account) throw new Error("không tìm thấy account");
   // Facebook: mở bằng Playwright với cookie đã đồng bộ; không có Chrome/lỗi mở trình duyệt thì quay về kiểm tra HTTP.
+  // Đang dừng khẩn cấp hoặc đang nghỉ thì không đụng vào phiên, giữ nguyên trạng thái cũ.
+  const paused = automationBlock(account.id);
+  if (paused) return { ok: false, verdict: "blocked", status: 0, statusText: paused, error: paused, bodyPreview: "" };
   if (account.platform === "facebook") {
     const browser = await checkFacebookSession(account).catch((err) => { log("warn", `Kiểm tra bằng trình duyệt lỗi, dùng HTTP: ${err.message}`, { accountId }); return null; });
     if (browser) {

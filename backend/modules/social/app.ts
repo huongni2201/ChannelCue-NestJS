@@ -54,8 +54,6 @@ export function denyForwardedRequest(req: import("node:http").IncomingMessage, r
   // Chống CSRF: trang web lạ không được gửi lệnh ghi vào API local.
   const origin = req.headers.origin;
   if (origin && !/^(GET|HEAD|OPTIONS)$/.test(req.method || "") && !isAllowedOrigin(origin || "")) return deny("Origin không được phép.");
-  // GET này lấy việc khỏi hàng đợi: trang web khác (kể cả cổng localhost khác) không được gọi.
-  if (pathname === "/api/bridge/next" && /^(cross-site|same-site)$/.test(String(req.headers["sec-fetch-site"] || "")) && !isAllowedOrigin(origin || "")) return deny("Origin không được phép.");
   return false;
 }
 
