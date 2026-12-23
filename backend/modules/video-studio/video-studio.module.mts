@@ -6,33 +6,43 @@ import { VideoScriptController } from './controllers/script.controller.mjs';
 import { VideoStoryboardController } from './controllers/storyboard.controller.mjs';
 import { VideoRenderController } from './controllers/render.controller.mjs';
 import { VideoNotFoundController } from './controllers/not-found.controller.mjs';
+import { VideoRequestsController } from './controllers/requests.controller.mjs';
+import type { OrchestrationOptions } from './orchestration/contracts.mjs';
+import { Orchestrator, setOrchestrator } from './orchestration/worker.mjs';
 import { GatewayMiddleware } from './gateway.mjs';
 import { processes } from './service.mjs';
 import { setWebChatBridge, type WebChatBridge } from './trend-research.mjs';
 
 /** Cầu nối AI trình duyệt do AppModule cấp; Video Studio không tự import module AI của Social. */
 export const WEB_CHAT_BRIDGE = Symbol('WEB_CHAT_BRIDGE');
+const ORCHESTRATION = Symbol('VIDEO_ORCHESTRATION');
 
 @Injectable()
 class VideoStudioRuntime {
-  constructor(@Inject(WEB_CHAT_BRIDGE) bridge: WebChatBridge, @Inject(AppLifecycle) lifecycle: AppLifecycle) {
+  constructor(@Inject(WEB_CHAT_BRIDGE) bridge: WebChatBridge, @Inject(ORCHESTRATION) options: OrchestrationOptions | null, @Inject(AppLifecycle) lifecycle: AppLifecycle) {
     setWebChatBridge(bridge);
+    const jobs = options && new Orchestrator(options);
     lifecycle.register('video-studio', {
-      start: () => {},
+      start: async () => { if (jobs) { await jobs.start(); setOrchestrator(jobs); } },
       // Tiến trình render đang chạy chết cùng ứng dụng, không mồ côi.
-      stop: () => { for (const child of processes.values()) child.kill('SIGTERM'); setWebChatBridge(null); },
+      stop: async () => {
+        for (const child of processes.values()) child.kill('SIGTERM');
+        setOrchestrator(null);
+        await jobs?.stop();
+        setWebChatBridge(null);
+      },
     });
   }
 }
 
 @Module({})
 export class VideoStudioModule implements NestModule {
-  static register(options: { webChat: WebChatBridge }): DynamicModule {
+  static register(options: { webChat: WebChatBridge; orchestration?: OrchestrationOptions }): DynamicModule {
     return {
       module: VideoStudioModule,
       // VideoNotFoundController bắt mọi đường dẫn còn lại nên phải đứng cuối.
-      controllers: [VideoCoreController, VideoAssetsController, VideoScriptController, VideoStoryboardController, VideoRenderController, VideoNotFoundController],
-      providers: [{ provide: WEB_CHAT_BRIDGE, useValue: options.webChat }, VideoStudioRuntime],
+      controllers: [VideoCoreController, VideoAssetsController, VideoScriptController, VideoStoryboardController, VideoRenderController, VideoRequestsController, VideoNotFoundController],
+      providers: [{ provide: WEB_CHAT_BRIDGE, useValue: options.webChat }, { provide: ORCHESTRATION, useValue: options.orchestration ?? null }, VideoStudioRuntime],
     };
   }
 

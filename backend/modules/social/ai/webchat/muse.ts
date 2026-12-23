@@ -205,7 +205,7 @@ function attachNetworkMediaTap(page: Page, state: MuseTurnState): void {
       if (isVideo) {
         if (!state.netMedia.some((m) => m.url === url)) {
           state.netMedia.push({ url, kind: "video", contentType: ct || "video/mp4", size });
-          wlog("muse", `bắt được URL video từ mạng: ${url.slice(0, 120)} (${ct || "video/mp4"})`);
+          wlog("muse", `bắt được URL video từ mạng: ${new URL(url).host} (${ct || "video/mp4"})`);
         }
       } else if (isImage) {
         if (!state.netMedia.some((m) => m.url === url)) {
@@ -460,7 +460,8 @@ export const muse: WebChatDriver = {
 
     await dismissOverlays(page, "muse");
     if (opts?.files?.length) {
-      await attachFiles(page, opts.files, { input: SEL.input, send: SEL.send });
+      const attached = await attachFiles(page, opts.files, { input: SEL.input, send: SEL.send });
+      if (!attached && opts.beforeSubmit) throw new Error("không đính kèm được ảnh vào Muse nên chưa gửi");
       // Ghi nhận thêm URL ảnh preview của tệp vừa đính kèm để waitMuseMedia không tải nhầm chính ảnh mẫu/storyboard.
       for (const u of await snapshotMediaUrls(page)) beforeMedia.add(u);
     }
@@ -516,7 +517,9 @@ export const muse: WebChatDriver = {
         }
         wlog("muse", `nút gửi: visible=${visible} disabled=${disabled}`);
         if (!disabled) {
-          if (await sendBtn.click({ timeout: 6000 }).then(() => true, () => false)) return;
+          const clicked = await sendBtn.click({ timeout: 6000 }).then(() => true, () => false);
+          // Đường video (`beforeSubmit`) không được gửi đôi: cú bấm báo lỗi vẫn có thể đã tới trang.
+          if (clicked || opts?.beforeSubmit) return;
           await dismissOverlays(page, "muse");
           if (await sendBtn.click({ force: true, timeout: 3000 }).then(() => true, () => false)) return;
         }
@@ -526,13 +529,17 @@ export const muse: WebChatDriver = {
       await page.keyboard.press("Enter");
     };
 
+    await opts?.beforeSubmit?.();
     await triggerSend();
-    if (await waitSubmitted(3500)) return;
+    // Video tốn lượt: không bấm lại, chỉ chờ lâu hơn rồi để người dùng đối chiếu.
+    if (await waitSubmitted(opts?.beforeSubmit ? 15_000 : 3500)) return;
 
-    wlog("muse", "chưa thấy phản hồi sau khi gửi → kiểm tra overlay và thử gửi lại");
-    await dismissOverlays(page, "muse");
-    await triggerSend();
-    if (await waitSubmitted(4000)) return;
+    if (!opts?.beforeSubmit) {
+      wlog("muse", "chưa thấy phản hồi sau khi gửi → kiểm tra overlay và thử gửi lại");
+      await dismissOverlays(page, "muse");
+      await triggerSend();
+      if (await waitSubmitted(4000)) return;
+    }
 
     const shot = path.join(os.tmpdir(), `muse-send-fail-${Date.now()}.png`);
     if (typeof page.screenshot === "function") await page.screenshot({ path: shot }).catch(() => {});
