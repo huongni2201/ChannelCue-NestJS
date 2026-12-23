@@ -6,6 +6,7 @@ import { Dung, type DungContext, ErrorsFilter } from '../gateway.mjs';
 import { PRODUCTS_DIR, respond } from '../service.mjs';
 import { assertProductUrl, downloadProductImages, fetchProductInfo } from '../product-url.mjs';
 import { ASSET_CONTENT_TYPES, readJsonBody } from '../create-helpers.mjs';
+import { orchestrator } from '../orchestration/worker.mjs';
 
 /** Video Studio — Tệp dự án và tạo từ URL sản phẩm. */
 @Controller('video-studio')
@@ -31,19 +32,27 @@ export class VideoAssetsController {
     const tmpFile = path.join(dir, `.${randomBytes(6).toString('hex')}`);
     const w = fs.createWriteStream(tmpFile);
     let n = 0;
-    for await (const c of req) {
-      n += c.length;
-      if (n > 150 * 1024 * 1024) {
-        w.destroy(); fs.rmSync(tmpFile, { force: true });
-        return respond(res, 413, { loi: 'Tệp quá 150MB' }, cors);
+    try {
+      for await (const c of req) {
+        n += c.length;
+        if (n > 150 * 1024 * 1024) {
+          w.destroy(); fs.rmSync(tmpFile, { force: true });
+          return respond(res, 413, { loi: 'Tệp quá 150MB' }, cors);
+        }
+        w.write(c);
       }
-      w.write(c);
+    } catch (e) {
+      // Ngắt tải giữa chừng: không để lại tệp dở.
+      w.destroy(); fs.rmSync(tmpFile, { force: true });
+      throw e;
     }
     await new Promise((done) => w.end(done));
     fs.renameSync(tmpFile, path.join(dir, storedName));
     const kind = /^\.(mp4|mov|m4v|webm)$/i.test(ext) ? 'video' : /^\.(mp3|m4a)$/i.test(ext) ? 'audio' : 'image';
+    const assetId = await orchestrator?.addUpload(projectId, storedName, cleanName, kind);
     return respond(res, 200, {
       ok: true,
+      assetId,
       ten: cleanName,
       fileName: storedName,
       kind,

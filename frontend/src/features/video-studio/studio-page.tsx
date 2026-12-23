@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import type { VideoCapability } from "@shared/video-jobs";
+import { AiVideo } from "./ai-video";
 import {
   call, PLATFORM_NAMES, randomHex,
   type CreateDraft, type EditDraft, type Job, type Machine, type ReportBrief,
@@ -16,6 +18,7 @@ import "./style.css";
 const TABS: { id: StudioTab; label: string; icon: IconName }[] = [
   { id: "research", label: "Nghiên cứu thị trường", icon: "search" },
   { id: "create", label: "Tạo video", icon: "film" },
+  { id: "ai", label: "Tạo bằng AI", icon: "film" },
   { id: "edit", label: "Thư viện video", icon: "sliders" },
   { id: "lab", label: "Video Lab", icon: "scissors" },
 ];
@@ -100,6 +103,8 @@ function initialEditDraft(): EditDraft {
 export function StudioPage() {
   const [tab, setTab] = useState<StudioTab>("research");
   const [machine, setMachine] = useState<Machine | "error" | null>(null);
+  // null = máy chủ chưa bật điều phối video AI: ẩn tab.
+  const [aiProviders, setAiProviders] = useState<VideoCapability[] | null>(null);
   const [reloadResults, setReloadResults] = useState(0);
 
   const [research, setResearch] = useState<ResearchState>(initialResearch);
@@ -113,6 +118,7 @@ export function StudioPage() {
   useEffect(() => {
     const refreshMachine = () => {
       call<Machine>("machine").then(setMachine).catch(() => setMachine("error"));
+      call<{ enabled: boolean; providers: VideoCapability[] }>("providers").then((r) => setAiProviders(r.enabled ? r.providers : null)).catch(() => {});
     };
     refreshMachine();
     const onFocus = () => refreshMachine();
@@ -191,7 +197,7 @@ export function StudioPage() {
         <div className="studioHeaderInner">
           <div className="studioNavRow">
             <nav className="studioTabs" aria-label="Điều hướng Video Studio">
-              {TABS.map((item) => {
+              {TABS.filter((item) => item.id !== "ai" || aiProviders).map((item) => {
                 const active = tab === item.id;
                 const hasActivity = item.id === "create" && !!createWatched && !createFinished;
                 return (
@@ -269,6 +275,9 @@ export function StudioPage() {
             onOpenInEdit={handleOpenExportedInEdit}
           />
         )}
+
+        {/* Giữ mounted để đổi tab không mất nội dung đang nhập. */}
+        {aiProviders && <div hidden={tab !== "ai"}><AiVideo providers={aiProviders} /></div>}
 
         {tab === "edit" && (
           <EditVideo

@@ -137,11 +137,13 @@ export async function attachFiles(
   page: Page,
   files: string[] | undefined,
   { input, send }: { input: string; send?: string },
-): Promise<void> {
+): Promise<boolean> {
   const valid = (files || []).filter((f) => f && fs.existsSync(f)).slice(0, 4);
-  if (!valid.length) return;
+  if (!valid.length) return true;
 
   let attached = false;
+  // Dán mà trang không nhận vẫn chờ tải như cũ, nhưng trả false để bên tốn lượt không gửi thiếu ảnh.
+  let confirmed = true;
 
   // 1. Trang đã có sẵn <input type="file"> (ChatGPT, Meta AI, Muse...)
   const directInput = page.locator('input[type="file"]:not([webkitdirectory])');
@@ -258,16 +260,19 @@ export async function attachFiles(
         }
         const ev = new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData: dt });
         el.dispatchEvent(ev);
-        return true;
+        return ev.defaultPrevented ? "handled" : "ignored";
       } catch {
-        return false;
+        return "";
       }
-    }, payloads).catch(() => false);
+    }, payloads).then((result) => {
+      confirmed = result === "handled";
+      return !!result;
+    }, () => false);
   }
 
   if (!attached) {
     wlog("attach", `không đính kèm được ${valid.length} tệp (không thấy input file, nút tải tệp hay paste)`);
-    return;
+    return false;
   }
 
   // Chờ trang tải ảnh lên xong (hết spinner / nút gửi bật lại); nếu hiện hộp thoại xác nhận quyền sau khi chọn tệp thì bấm đồng ý luôn.
@@ -289,6 +294,7 @@ export async function attachFiles(
     await page.waitForTimeout(400);
   }
   await page.waitForTimeout(400);
+  return confirmed;
 }
 
 import { isTransientStatusText } from "./reply-status.js";

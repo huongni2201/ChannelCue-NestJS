@@ -21,6 +21,7 @@ Dùng [hướng dẫn test](../../../test/AGENTS.md) với `task-queue.test.mts`
 
 - Giữ quản lý phiên, cookie và khóa profile trong `social/browser-session.ts`; thao tác tìm và tham gia nhóm thuộc `social/browser-groups.ts`. Các hàm từ `social/browser.ts` giữ hợp đồng import hiện có.
 - `platforms/tiktok-data.ts` xử lý dữ liệu phiên và phản hồi, `platforms/tiktok-rate.ts` sở hữu trạng thái nhịp. Dùng duy nhất bộ trạng thái nhịp đó qua `platforms/tiktok.ts`.
+- Việc video ghim đúng tài khoản qua `ai/webchat/video.ts` (`openBalanced(provider, accountId)`); driver phải gọi `beforeSubmit` ngay trước khi bấm gửi, chỉ bấm một lần và ném lỗi nếu đính kèm hỏng hoặc trang không nhận ảnh dán. Lời gửi dựng bằng `videoRequestText` (`shared/video-jobs.ts`) để giao diện hiện đúng nguyên văn.
 - Trong `ai/webchat/`, dùng `media.ts` cho chờ và tải media và `reply-status.ts` cho nhận diện phản hồi tạm.
 
 ## Việc chạy trong trình duyệt của app

@@ -1,0 +1,552 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ChannelCue | Kế hoạch Video AI</title>
+<style>
+:root{color-scheme:light;--ink:#172b39;--muted:#536b78;--line:#d9e3e7;--accent:#056d78;--paper:#fff;--bg:#edf3f5}
+*{box-sizing:border-box}html{scroll-behavior:smooth;scroll-padding-top:24px}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.7 "Segoe UI",Arial,sans-serif}
+header{background:#122f40;color:#fff;padding:32px max(22px,calc((100vw - 1260px)/2));border-bottom:5px solid #37b7b5}header p{margin:0;color:#b8d9df;letter-spacing:.04em;font-size:14px}header strong{display:block;font-size:25px;line-height:1.3} .summary{display:flex;gap:12px;flex-wrap:wrap;margin-top:22px}.summary span{border:1px solid #446475;border-radius:6px;padding:9px 14px;font-size:14px}.summary b{color:#85e4d7}
+.layout{max-width:1320px;display:grid;grid-template-columns:245px minmax(0,1fr);gap:30px;margin:auto;padding:28px}
+aside{position:sticky;top:20px;align-self:start;padding:16px 0}aside h2{font-size:14px;text-transform:uppercase;letter-spacing:.06em;margin:0 0 14px;color:var(--muted);border:0}nav{display:grid;gap:4px}nav a{padding:8px 12px;border-left:3px solid transparent;text-decoration:none;color:var(--ink);font-size:14px}nav a:hover,nav a.active{border-color:var(--accent);color:var(--accent);background:#dcebee}
+.progress{margin:24px 0;display:grid;gap:8px;font-size:14px}progress{width:100%;accent-color:var(--accent);height:12px}button,.source{display:block;font:inherit;font-size:14px;padding:9px 13px;margin:8px 0;width:100%;border:1px solid #b4c7ce;border-radius:5px;color:var(--ink);text-align:center;background:white;cursor:pointer;text-decoration:none}button:hover,.source:hover{background:#dcebee}a{color:var(--accent);overflow-wrap:anywhere}a:focus-visible,button:focus-visible,input:focus-visible{outline:3px solid #168391;outline-offset:3px}
+main{background:var(--paper);padding:clamp(20px,4vw,48px);border:1px solid var(--line);border-radius:10px;min-width:0}h1{font-size:clamp(29px,4.5vw,43px);line-height:1.2;letter-spacing:-.025em;margin:0 0 14px;max-width:730px}h1+p{font-size:14px;color:var(--muted);border-bottom:1px solid var(--line);padding-bottom:24px}h2{font-size:25px;line-height:1.35;margin:44px 0 16px;padding-top:20px;border-top:3px solid #d6e9e9}h3{font-size:19px;margin:30px 0 8px;line-height:1.4}p{margin:12px 0}strong{font-weight:650}li{margin:8px 0}ul,ol{padding-left:24px}
+.table-wrap{overflow-x:auto;margin:20px 0;border:1px solid var(--line);border-radius:6px}table{width:100%;min-width:530px;border-collapse:collapse;font-size:14px;line-height:1.55}th,td{text-align:left;padding:12px 14px;vertical-align:top;border-bottom:1px solid var(--line)}th{background:#e8f2f2;color:#134c55;font-weight:700}tr:last-child td{border-bottom:0}tbody tr:nth-child(even){background:#f6f9fa}code{font-family:Consolas,monospace;font-size:.87em;background:#edf3f5;border-radius:3px;padding:2px 4px;overflow-wrap:anywhere}pre{background:#183543;color:#e7eff1;border-radius:6px;padding:18px;overflow:auto;line-height:1.5}pre code{background:transparent;padding:0;color:inherit}
+.contains-task-list{list-style:none;padding:0}.task-list-item{position:relative;padding:12px 13px 12px 41px;margin:8px 0;border:1px solid var(--line);border-radius:6px;background:#fafcfc}.task-list-item input{position:absolute;left:13px;top:17px;width:17px;height:17px;accent-color:var(--accent);cursor:pointer}.task-list-item.done{background:#e5f3ed;color:#31594b}.task-list-item label{cursor:pointer}footer{text-align:center;color:var(--muted);font-size:13px;padding:20px}
+@media(max-width:850px){.layout{display:block;padding:15px}aside{position:static;padding:0 0 15px}nav{grid-template-columns:repeat(2,minmax(0,1fr))}main{padding:21px}button,.source{display:inline-block;width:auto;margin-right:8px}.progress{margin:14px 0}}
+@media(max-width:480px){header{padding:24px 18px}.layout{padding:10px}nav{grid-template-columns:1fr 1fr}nav a{font-size:13px;padding:7px}main{padding:17px}h2{font-size:22px}table{min-width:490px}}
+@media print{body{background:white;font-size:11pt}header{background:white;color:var(--ink);border-bottom:2px solid var(--accent);padding:12px 0}header p,.summary b{color:var(--ink)}.summary span{border-color:var(--line)}.layout{display:block;padding:0}aside,footer{display:none}main{padding:0;border:none}h1{font-size:25pt}h2,h3{break-after:avoid}tr,.task-list-item{break-inside:avoid}.table-wrap{overflow:visible}table{min-width:0;font-size:9pt}pre{white-space:pre-wrap;background:#eee;color:#111}a{color:#111}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+aside{max-height:calc(100vh - 40px);overflow:auto}blockquote{margin:16px 0;border-left:4px solid var(--accent);padding:5px 20px;background:#edf6f6}@media(max-width:850px){aside{max-height:none}}</style></head><body>
+<header><p>CHANNELCUE / VIDEO STUDIO</p><strong>Kế hoạch điều phối sản xuất video AI</strong><div class="summary"><span><b>16–25 ngày công</b> · Dự kiến</span><span><b>6 giai đoạn</b> · T0–T5</span><span><b>3 nhà cung cấp</b> · Muse / ChatGPT / Claude</span></div></header>
+<div class="layout"><aside><h2>Mục lục</h2><nav><a href="#ket-qua-can-ban-giao">1. Kết quả cần bàn giao</a>
+<a href="#cac-quyet-inh-phai-kiem-chung-au-tien">2. Các quyết định phải kiểm chứng đầu tiên</a>
+<a href="#trai-nghiem-va-tieu-chi-san-pham">3. Trải nghiệm và tiêu chí sản phẩm</a>
+<a href="#thiet-ke-ky-thuat-e-xuat">4. Thiết kế kỹ thuật đề xuất</a>
+<a href="#thu-tu-trien-khai-va-nghiem-thu">5. Thứ tự triển khai và nghiệm thu</a>
+<a href="#bo-kiem-thu-va-ieu-kien-phat-hanh">6. Bộ kiểm thử và điều kiện phát hành</a>
+<a href="#ao-dien-hinh-anh-va-kiem-chung-prompt">7. Đạo diễn hình ảnh và kiểm chứng prompt</a></nav><div class="progress"><strong id="count" aria-live="polite">0 / 30 đầu việc</strong><progress id="progress" max="30" value="0"></progress><small>Tiến độ lưu trong trình duyệt này.</small></div><button id="print" type="button">In / Lưu PDF</button><a class="source" href="2026-12-23-video-ai-orchestration.md">Mở bản Markdown</a></aside><main><h1 id="channelcue-ieu-phoi-ai-tao-va-chinh-sua-video">ChannelCue điều phối AI tạo và chỉnh sửa video</h1>
+<p><strong>Kế hoạch đề xuất ngày 23/12/2026</strong> · Mốc khảo sát <code>061c27c</code> · Chưa triển khai</p>
+<h2 id="ket-qua-can-ban-giao">1. Kết quả cần bàn giao</h2>
+<p>Người dùng chọn tư liệu, mô tả video, chọn nơi xử lý và xem đúng tệp AI trả về. ChannelCue quản lý yêu cầu, phiên làm việc, kết quả và lịch sử chỉnh sửa. Nhà cung cấp thực hiện toàn bộ thao tác tạo hoặc thay đổi hình và tiếng.</p>
+<div class="table-wrap" tabindex="0"><table>
+<thead>
+<tr>
+<th>Hành trình</th>
+<th>Đầu vào</th>
+<th>Đích xử lý</th>
+<th>Điều kiện hoàn thành</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A. Ảnh thành video</td>
+<td>Prompt và ít nhất một ảnh gốc</td>
+<td>Muse</td>
+<td>Nhận đúng clip mới, tải được, giữ nguyên hình và tiếng</td>
+</tr>
+<tr>
+<td>B1. Tạo video</td>
+<td>Prompt và tư liệu được hỗ trợ</td>
+<td>ChatGPT hoặc Claude do người dùng chọn</td>
+<td>Nhận tệp video thật từ chính lượt yêu cầu</td>
+</tr>
+<tr>
+<td>B2. Chỉnh sửa</td>
+<td>Video tải lên hoặc phiên bản đã lưu, chỉ dẫn sửa và tư liệu bổ sung</td>
+<td>ChatGPT hoặc Claude do người dùng chọn</td>
+<td>Có bản mới liên kết với bản gốc, so sánh và quay lại được</td>
+</tr>
+<tr>
+<td>A → B2</td>
+<td>Chọn bản Muse rồi bấm <strong>Chỉnh sửa bằng AI</strong></td>
+<td>Chọn đích và xem danh sách tệp sắp chia sẻ</td>
+<td>Tạo phiên bản mới sau khi người dùng gửi, giữ nguyên bản Muse</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Giới hạn đã chốt.</strong> Luồng mới không tự dựng, nối, cắt, lồng tiếng, gắn phụ đề, chuyển mã hay tạo lại video trên máy. Các yêu cầu này là chỉ dẫn gửi AI. Đọc thông số, kiểm tra tệp, phát thử và sao chép nguyên tệp thuộc phần quản lý. Nếu AI trả nhiều clip rời thì hiển thị từng clip. Chỉ công nhận bản hoàn chỉnh khi nhận đúng tệp hoàn chỉnh.</p>
+<p><strong>Đề xuất phạm vi.</strong> Phát hành A trước, đồng thời kiểm chứng B1 và B2 từ ngày đầu. Giữ thư viện cũ và dữ liệu dự án. Việc đăng lên Page dừng ở tạo nháp. Chưa xóa phụ thuộc dùng chung hoặc tự chuyển dữ liệu sang tài khoản khác.</p>
+<h2 id="cac-quyet-inh-phai-kiem-chung-au-tien">2. Các quyết định phải kiểm chứng đầu tiên</h2>
+<p>Đây là các khả năng cần <strong>đo riêng trên từng tài khoản và phương thức kết nối</strong>. Tài liệu <a href="https://muse.ai/">Muse</a> giới thiệu trợ lý. <a href="https://help.openai.com/en/articles/8400551-chatgpt-image-inputs-faq">OpenAI</a> mô tả khả năng nhận video phụ thuộc cách tải và tài khoản. <a href="https://support.claude.com/en/articles/8241126-upload-files-to-claude">Claude</a> mô tả tài liệu và ảnh. Các trang đó chưa đủ để cam kết cả ba dịch vụ đều trả video đã dựng.</p>
+<ul class="contains-task-list">
+<li class="task-list-item"><input type="checkbox" /> <strong>T0.1</strong> Xác định kênh tích hợp được hỗ trợ cho từng thao tác, quyền sử dụng, kiểu tệp, giới hạn, độ dài, chi phí và cách nhận kết quả. Ưu tiên giao diện tích hợp được nhà cung cấp cho phép. Không đưa thông tin đăng nhập, cookie hay URL có chữ ký vào báo cáo.</li>
+<li class="task-list-item"><input type="checkbox" /> <strong>T0.2</strong> Với tài khoản thử và tư liệu được phép dùng, chạy từng ô dưới đây. Thử thủ công trước, sau đó thử lại qua bộ kết nối. Dùng cùng mẫu ảnh sản phẩm, video mẫu có tiếng và một dấu hiệu riêng để nhận ra kết quả cũ. Không dùng tài liệu khách thật, không gọi dịch vụ tính phí trong test mặc định.</li>
+<li class="task-list-item"><input type="checkbox" /> <strong>T0.3</strong> Lưu biên bản tại <code>docs/superpowers/verification/video-providers.md</code> khi có kết quả. Mỗi dòng ghi mã ca, ngày, kênh, cấu hình đã ẩn danh, đầu vào, kết quả, bằng chứng đã làm sạch, giới hạn và trạng thái. Mặc định mọi ô là <code>unknown</code>.</li>
+</ul>
+<div class="table-wrap" tabindex="0"><table>
+<thead>
+<tr>
+<th>Ca</th>
+<th>Thử nghiệm</th>
+<th>Đạt khi</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>M1</td>
+<td>Muse nhận prompt và ảnh</td>
+<td>Ảnh đã đính kèm trước khi gửi, tải được clip mới liên quan ảnh</td>
+</tr>
+<tr>
+<td>G1 / C1</td>
+<td>ChatGPT / Claude tạo từ mô tả và ảnh</td>
+<td>Từng nhà cung cấp trả video có thể tải và phát, không chỉ mô tả hoặc mã</td>
+</tr>
+<tr>
+<td>G2 / C2</td>
+<td>ChatGPT / Claude sửa bản gốc có tiếng</td>
+<td>Yêu cầu đổi tiêu đề ở 2 giây đầu, giữ đoạn cuối và tiếng. Xem, nghe và ghi kết quả từng điều kiện</td>
+</tr>
+<tr>
+<td>G3 / C3</td>
+<td>Sửa lần hai, sau khi khởi động lại</td>
+<td>Dùng đúng phiên bản và tài khoản, không lấy kết quả của lần đầu</td>
+</tr>
+<tr>
+<td>R1</td>
+<td>Mất kết nối sau gửi, đăng nhập hết hạn, hết hạn mức</td>
+<td>Biết khi nào cần người xử lý, không phát sinh lượt gửi thứ hai</td>
+</tr>
+<tr>
+<td>R2</td>
+<td>Trả văn bản, mã, ảnh xem trước hoặc liên kết hết hạn</td>
+<td>Không báo thành công, không chạy mã AI trả về</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Quyết định sau T0.</strong> Chỉ mở nút gửi cho tổ hợp nhà cung cấp, tài khoản, thao tác và loại đầu vào đã xác nhận. Nếu chỉ hỗ trợ soạn prompt thì cho dùng chức năng đó với nhãn riêng. Nếu chỉ thao tác thủ công được thì cho xuất gói chỉ dẫn và nhập lại tệp, ghi nguồn “Nhập thủ công”. Ghi B1/B2 còn thiếu nếu chưa tự thu được video. Nếu Muse cũng chưa đạt M1, tiếp tục làm và kiểm thử bằng bộ giả, chưa công bố luồng tự động. Không âm thầm đổi nhà cung cấp hay chạy dựng cục bộ.</p>
+<h2 id="trai-nghiem-va-tieu-chi-san-pham">3. Trải nghiệm và tiêu chí sản phẩm</h2>
+<h3 id="tao-moi">Tạo mới</h3>
+<ol>
+<li>Vào <strong>Tạo video</strong> từ menu, kết quả nghiên cứu hoặc một sản phẩm. Màn hình đầu có <strong>Tạo từ ảnh với Muse</strong> và <strong>Tạo bằng ChatGPT / Claude</strong>. Hiển thị lý do nếu chưa khả dụng.</li>
+<li>Chọn ảnh và thứ tự, chọn tỉ lệ, thời lượng, tiếng, ngôn ngữ, mục tiêu và nhập prompt. Cho gửi thẳng ảnh gốc. Nút <strong>Gợi ý prompt</strong> tùy chọn, hiển thị đích gửi trước khi gọi. Không bắt buộc viết kịch bản hoặc tạo bảng storyboard.</li>
+<li>Xem prompt cuối, tư liệu, tài khoản, giới hạn đã biết và các thông số AI chỉ có thể cố gắng đáp ứng. <strong>Gửi tạo video</strong> tạo một việc, mở ngay thẻ tiến trình. Đóng tab vẫn xem lại được.</li>
+<li>Xem kết quả cạnh yêu cầu gốc. Có <strong>Tải bản gốc</strong>, <strong>Yêu cầu sửa</strong>, <strong>Tạo biến thể</strong>, <strong>Chọn bản dùng</strong>. Chọn bản dùng không tự đăng bài.</li>
+</ol>
+<h3 id="chinh-sua-va-tao-bien-the">Chỉnh sửa và tạo biến thể</h3>
+<ol>
+<li>Chọn video từ máy hoặc thư viện. Xem tên bản nguồn, thời lượng, hình, tiếng, tài khoản sẽ nhận tệp. Cho nhập mốc thời gian, phần cần thay đổi, phần phải giữ và yêu cầu đầu ra.</li>
+<li>Ví dụ chỉ dẫn đề xuất cho B2 — “Thay câu mở từ 0 đến 3 giây bằng câu đã nhập. Giữ hình sản phẩm, tiếng và nội dung từ giây thứ 3 đến cuối. Trả một video hoàn chỉnh có thể tải xuống.” Hiển thị lời yêu cầu cho người dùng sửa trước khi gửi.</li>
+<li>Mỗi lần sửa tạo bản con của đúng bản đã chọn. Có thể gửi lại tệp gốc trong phiên mới. Chỉ tiếp tục hội thoại cũ nếu đã xác nhận đúng tài khoản, đúng phiên và dịch vụ hỗ trợ. Không đòi hỏi người dùng tải xuống rồi tải lên giữa A và B2.</li>
+<li>Hiện hai bản cạnh nhau, cho xem lại, nghe, chấp nhận hoặc yêu cầu sửa tiếp. Nếu cần ba cách mở đầu, tạo ba yêu cầu độc lập sau khi hiển thị số lượt. Mỗi yêu cầu chứa đủ thân bài và CTA. Chỉ chạy lại bản lỗi.</li>
+</ol>
+<h3 id="hang-oi-va-thu-vien">Hàng đợi và thư viện</h3>
+<p>Dùng các tab nội bộ trong <a href="../../../frontend/src/features/video-studio/studio-page.tsx">studio-page.tsx</a>. Giữ Nghiên cứu, Tạo video và Thư viện. Thêm Chỉnh sửa và Đang xử lý. Giữ tương thích khóa <code>edit</code> hiện đang mở thư viện. Mỗi thẻ hiển thị dự án, bản nguồn, đích AI, thời gian chờ, trạng thái và hành động hợp lệ. Không giả lập phần trăm. Giữ nội dung nhập khi lỗi, ngăn gửi hai lần và bỏ qua phản hồi cũ khi đổi dự án.</p>
+<h2 id="thiet-ke-ky-thuat-e-xuat">4. Thiết kế kỹ thuật đề xuất</h2>
+<h3 id="ranh-gioi-module">Ranh giới module</h3>
+<ul>
+<li><strong>Video Studio</strong> sở hữu dự án, yêu cầu, trạng thái, bản kết quả, quyền duyệt và thư viện. Bổ sung controller trước <code>VideoNotFoundController</code> trong <a href="../../../backend/modules/video-studio/video-studio.module.mts">video-studio.module.mts</a>. Dùng <code>AppLifecycle</code> để khởi động và dừng bộ xử lý.</li>
+<li><strong>Social</strong> sở hữu phiên đăng nhập và trình điều khiển từng nhà cung cấp. <a href="../../../backend/app.module.ts">app.module.ts</a> cấp giao diện điều phối qua <code>WebChatBridge</code>. Không import thẳng trình điều khiển vào Video Studio. Giữ nguyên các hàm cũ phục vụ nghiên cứu, viết và tạo ảnh.</li>
+<li><strong>Dashboard</strong> gọi HTTP qua <a href="../../../frontend/src/features/video-studio/api.ts">api.ts</a>. Dùng kiểu thuần ở <code>shared/video-jobs.ts</code> nếu cần dùng chung. Đầu vào bên ngoài nhận dạng <code>unknown</code>, kiểm tra ở biên. Mọi đường dẫn mới có cùng điều kiện truy cập cục bộ và dạng lỗi <code>{ loi, code }</code> của module.</li>
+<li><strong>Tệp</strong> dùng thư mục do <a href="../../../backend/modules/video-studio/service.mts">service.mts</a> quản lý theo <code>VIDEO_STUDIO_DATA</code>. Tái sử dụng vùng <code>products</code> và <code>output</code> đang được <a href="../../../backend/backup.ts">backup.ts</a> sao lưu. Tránh đặt tệp tạm vào dữ liệu phát hành.</li>
+</ul>
+<h3 id="hop-ong-nha-cung-cap">Hợp đồng nhà cung cấp</h3>
+<div class="table-wrap" tabindex="0"><table>
+<thead>
+<tr>
+<th>Thao tác đề xuất</th>
+<th>Trách nhiệm</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>capabilities(accountId)</code></td>
+<td>Trả từng khả năng tạo, sửa, nhập ảnh/video, tải kết quả, tiếp tục phiên và dừng từ xa. Phân biệt chưa kiểm, sẵn sàng, chưa đăng nhập, tạm hết hạn mức và không hỗ trợ</td>
+</tr>
+<tr>
+<td><code>submit(request, signal)</code></td>
+<td>Chốt đúng tài khoản, tải đủ tệp, gửi đúng một lần, trả tham chiếu lượt gửi nếu có. Ghi rõ lỗi xảy ra trước hay sau khi có thể đã gửi</td>
+</tr>
+<tr>
+<td><code>inspect(receipt, signal)</code></td>
+<td>Đọc tiến độ và kết quả của đúng lượt nếu dịch vụ hỗ trợ. Với giao diện chỉ theo dõi trực tiếp được, duy trì phiên đến khi nhận xong hoặc dừng chờ</td>
+</tr>
+<tr>
+<td><code>download(result, signal)</code></td>
+<td>Lấy đúng tệp mới trong ngữ cảnh được phép, giới hạn dung lượng, loại MIME và thời gian chờ. Không tải URL tùy ý do AI viết trong văn bản</td>
+</tr>
+<tr>
+<td><code>cancel(receipt)</code></td>
+<td>Trả đã dừng từ xa, chỉ dừng theo dõi, hoặc chưa xác định. UI diễn đạt đúng kết quả</td>
+</tr>
+</tbody>
+</table></div>
+<p><a href="../../../backend/modules/social/ai/webchat/run.ts">run.ts</a> đang mở chat mới và đóng phiên khi kết thúc. <a href="../../../backend/modules/social/ai/webchat/pool.ts">pool.ts</a> chọn tài khoản rảnh. Với việc video, bổ sung đường giữ đúng tài khoản cho cả lượt. Nếu mất phiên và không thể tra lại an toàn, chuyển sang cần đối chiếu. Không áp dụng mặc định chuyển từ mục video sang media hoặc research cho tác vụ đã chọn đích.</p>
+<h3 id="luu-tru-va-chong-gui-trung">Lưu trữ và chống gửi trùng</h3>
+<p>Migration dự kiến <code>backend/migrations/007-video-ai-jobs.sql</code>, kiểm tra số thứ tự trước khi viết. Đề xuất bốn bảng sau.</p>
+<div class="table-wrap" tabindex="0"><table>
+<thead>
+<tr>
+<th>Bảng</th>
+<th>Dữ liệu và ràng buộc chính</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>video_projects</code></td>
+<td>ID dự án, chủ đề, mô tả, bản đang chọn, số phiên bản bản nháp, thời điểm cập nhật</td>
+</tr>
+<tr>
+<td><code>video_assets</code></td>
+<td>ID dự án và tư liệu, tên lưu nội bộ, tên hiển thị, loại, kích thước, thông số hình và tiếng, nguồn tải lên hoặc kết quả, ID bản cha và việc tạo ra nó</td>
+</tr>
+<tr>
+<td><code>video_jobs</code></td>
+<td>ID, dự án, khóa yêu cầu, dấu vân tay dữ liệu, thao tác, nhà cung cấp, tài khoản, bản nguồn, snapshot prompt và danh sách tài sản theo thứ tự, trạng thái, mã lỗi, chủ lượt, hạn giữ việc và thời điểm. Duy nhất theo dự án và khóa yêu cầu</td>
+</tr>
+<tr>
+<td><code>video_job_attempts</code></td>
+<td>Việc, số lượt, thời điểm chuẩn bị gửi, xác nhận, tham chiếu nội bộ, kết quả dừng, lỗi đã lọc. Duy nhất theo việc và số lượt</td>
+</tr>
+</tbody>
+</table></div>
+<p>Ràng buộc bản cha, tư liệu và kết quả thuộc đúng dự án. Duy nhất theo việc và mã kết quả để tải lại không tạo hai bản. Phân biệt ID tư liệu với tên tệp. Nút <strong>Chọn bản dùng</strong> kiểm tra phiên bản bản nháp hiện hành. Kết quả về muộn chỉ thêm lịch sử, không ghi đè lựa chọn mới. Không lưu cookie, khóa hoặc liên kết tải có chữ ký trong log và bảng lịch sử.</p>
+<h3 id="may-trang-thai">Máy trạng thái</h3>
+<pre><code class="language-text">queued → preparing → submitting → waiting → downloading → checking → review → approved
+</code></pre>
+<ul>
+<li>Chốt yêu cầu bất biến trước khi xếp hàng. Nhận việc có điều kiện trong SQLite, gia hạn quyền trong khi giữ việc, thực hiện gọi ngoài giao dịch. Mọi ghi kết quả kiểm tra chủ lượt và trạng thái hiện hành.</li>
+<li>Lỗi trước gửi có bằng chứng chưa gửi được phép thử lại tối đa hai lần với khoảng chờ tăng dần. Hết phiên hoặc hạn mức vào <code>blocked</code>, nêu lý do. Xác nhận lại tài khoản và khả năng trước khi tiếp tục.</li>
+<li>Ghi <code>submitting</code> trước thao tác gửi. Mất kết nối hoặc khởi động lại ở bước này mà thiếu xác nhận thì vào <code>needs_check</code>. Nếu có tham chiếu, chỉ tra lại. Người dùng có thể nhận tệp, đánh dấu bỏ hoặc xác nhận gửi mới sau cảnh báo nguy cơ tính lượt hai lần.</li>
+<li>Nếu nhà cung cấp đã xong nhưng lưu lỗi, chỉ thử tải hoặc ghi lại. Ghi tệp tạm theo lượt, kiểm tra rồi đổi tên. Nếu app dừng sau đổi tên nhưng trước commit, đối chiếu tệp với việc trước khi tải lại.</li>
+<li>Hủy khi đang chờ thành <code>cancelled</code>. Khi đang chạy, ghi yêu cầu hủy trước, dừng thao tác cục bộ, thử hủy từ xa nếu được hỗ trợ. Callback muộn không đổi trạng thái hủy. Không hứa hoàn lại hạn mức.</li>
+<li>Tệp hỏng hoặc không có luồng hình thành <code>failed</code>. Tệp phát được nhưng sai thời lượng, tỷ lệ hoặc thiếu tiếng theo yêu cầu vào <code>review</code> kèm cảnh báo. Chỉ người dùng chọn bản sau khi xem. Lưu lý do khi chấp nhận sai lệch.</li>
+</ul>
+<h3 id="http-du-kien-duoi-video-studio">HTTP dự kiến dưới <code>/video-studio</code></h3>
+<div class="table-wrap" tabindex="0"><table>
+<thead>
+<tr>
+<th>Đường dẫn tương đối</th>
+<th>Quy ước</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>GET /providers</code></td>
+<td>Trả khả năng và nhãn tài khoản an toàn cho từng thao tác</td>
+</tr>
+<tr>
+<td><code>POST /projects</code>, <code>GET /projects/:id</code></td>
+<td>Tạo và mở lại dự án, tư liệu và lịch sử</td>
+</tr>
+<tr>
+<td><code>POST /create/assets/:projectId/:file</code></td>
+<td>Mở rộng route hiện có để trả thêm ID tư liệu. Giữ trường cũ, giới hạn theo cả ứng dụng và nhà cung cấp</td>
+</tr>
+<tr>
+<td><code>POST /projects/:id/requests</code></td>
+<td>Nhận yêu cầu, trả 202 cùng ID việc. Cùng khóa và cùng nội dung trả việc cũ. Khóa cũ nhưng nội dung khác trả 409</td>
+</tr>
+<tr>
+<td><code>GET /requests</code>, <code>GET /requests/:id</code></td>
+<td>Lọc theo dự án, trạng thái, phân trang, xem lỗi và hành động được phép</td>
+</tr>
+<tr>
+<td><code>POST /requests/:id/cancel</code>, <code>POST /requests/:id/reconcile</code>, <code>POST /requests/:id/retry</code></td>
+<td>Tách dừng, đối chiếu và thử lại. Chặn thử lại nếu chưa rõ lần trước đã gửi chưa</td>
+</tr>
+<tr>
+<td><code>GET /projects/:id/versions</code>, <code>POST /projects/:id/versions/:assetId/select</code></td>
+<td>Xem các bản, chọn bản đã duyệt. Tải hoặc phát qua route nội bộ kiểm tra ID, hỗ trợ tua</td>
+</tr>
+</tbody>
+</table></div>
+<p>Ví dụ thân yêu cầu B2. Các ID dưới đây là dữ liệu minh họa.</p>
+<pre><code class="language-json">{
+  &quot;requestKey&quot;: &quot;demo-edit-002&quot;,
+  &quot;operation&quot;: &quot;edit&quot;,
+  &quot;provider&quot;: &quot;chatgpt&quot;,
+  &quot;accountId&quot;: &quot;demo-account&quot;,
+  &quot;sourceAssetId&quot;: &quot;video-v1&quot;,
+  &quot;referenceAssetIds&quot;: [&quot;demo-logo&quot;],
+  &quot;prompt&quot;: &quot;Thay tiêu đề trong 2 giây đầu. Giữ nguyên giọng và đoạn kết.&quot;,
+  &quot;output&quot;: { &quot;aspectRatio&quot;: &quot;9:16&quot;, &quot;durationSec&quot;: 15, &quot;audio&quot;: &quot;preserve&quot; }
+}
+</code></pre>
+<p>Với <code>generate</code> qua Muse, bỏ <code>sourceAssetId</code> và bắt buộc ảnh. Với <code>edit</code>, bắt buộc nguồn là video. Từ chối trước khi gửi nếu thiếu tệp, trùng ID, vượt giới hạn, sai dự án hoặc tài khoản không hỗ trợ. Không cắt âm thầm danh sách tệp theo giới hạn hiện tại của <a href="../../../backend/modules/social/ai/webchat/common.ts">common.ts</a>.</p>
+<h2 id="thu-tu-trien-khai-va-nghiem-thu">5. Thứ tự triển khai và nghiệm thu</h2>
+<p>Ước lượng ban đầu cho một kỹ sư đã quen repo, đơn vị ngày công. Thời gian chờ quyền truy cập, nhà cung cấp thay đổi giao diện và thử nghiệm có chi phí chưa tính vào ước lượng. Điều chỉnh sau T0. Mỗi mục bắt đầu bằng ca kiểm thử thất bại hoặc kịch bản tái hiện, kết thúc bằng kiểm tra lại cả nhánh thành công và lỗi.</p>
+<div class="table-wrap" tabindex="0"><table>
+<thead>
+<tr>
+<th>Mốc</th>
+<th>Phụ thuộc</th>
+<th style="text-align: right;">Ngày công</th>
+<th>Bản bàn giao</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>T0. Kiểm chứng ở mục 2</td>
+<td>Có tài khoản thử cho phần kiểm chứng thật</td>
+<td style="text-align: right;">1–2</td>
+<td>Ma trận khả năng và quyết định mở từng luồng</td>
+</tr>
+<tr>
+<td>T1. Hợp đồng, dự án, hàng đợi</td>
+<td>Có thể bắt đầu cùng T0</td>
+<td style="text-align: right;">3–4</td>
+<td>Một việc giả đi hết vòng đời và khôi phục được</td>
+</tr>
+<tr>
+<td>T2. Muse và thư viện tối thiểu</td>
+<td>T1, M1 để phát hành thật</td>
+<td style="text-align: right;">3–5</td>
+<td>Từ ảnh đến clip Muse tải được</td>
+</tr>
+<tr>
+<td>T3. ChatGPT và Claude</td>
+<td>T1, các ô G/C tương ứng</td>
+<td style="text-align: right;">4–7</td>
+<td>Hai bộ kết nối triển khai từng cái độc lập, có kiểm tra đầu vào và đầu ra</td>
+</tr>
+<tr>
+<td>T4. Chỉnh sửa, phiên bản và biến thể</td>
+<td>T2, ít nhất một đích sửa đã đạt T3 để nghiệm thu thật</td>
+<td style="text-align: right;">3–4</td>
+<td>Luồng A → B2, nhiều phiên bản và khôi phục</td>
+</tr>
+<tr>
+<td>T5. Chuyển luồng cũ, kiểm thử và phát hành</td>
+<td>T2–T4 theo khả năng đã xác nhận</td>
+<td style="text-align: right;">2–3</td>
+<td>Bản phát hành giới hạn theo nhà cung cấp, có phương án quay lui</td>
+</tr>
+<tr>
+<td><strong>Tổng dự kiến</strong></td>
+<td>T0–T2 khoảng <strong>7–11 ngày</strong></td>
+<td style="text-align: right;"><strong>16–25</strong></td>
+<td>Chỉ cam kết các ô đã kiểm chứng</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="t1.ha-tang-va-lat-cat-au-tien">T1. Hạ tầng và lát cắt đầu tiên</h3>
+<ul class="contains-task-list">
+<li class="task-list-item"><input type="checkbox" /> Tạo <code>backend/modules/video-studio/orchestration/</code> với <code>contracts.mts</code>, <code>repository.mts</code>, <code>worker.mts</code>, <code>results.mts</code>. Dùng SQLite hiện có, kiểm tra migration trên DB trống và DB có video cũ. Tận dụng logic hàng đợi phù hợp, không lấy hàng đợi render trong bộ nhớ làm nguồn trạng thái.</li>
+<li class="task-list-item"><input type="checkbox" /> Đăng ký <code>controllers/requests.controller.mts</code> và giao diện nhà cung cấp giả qua điểm ghép module. Kết nối <a href="../../../backend/modules/video-studio/controllers/assets.controller.mts">assets.controller.mts</a>, <a href="../../../backend/modules/video-studio/controllers/core.controller.mts">core.controller.mts</a> và <a href="../../../backend/modules/video-studio/gateway.mts">gateway.mts</a>. Dọn tệp chưa hoàn tất khi ngắt tải.</li>
+<li class="task-list-item"><input type="checkbox" /> Làm mẫu frontend qua <code>api.ts</code>, <code>use-job.ts</code>, <code>studio-page.tsx</code>. Gửi một ảnh mẫu đến bộ giả và lấy video có sẵn trong fixture. Kiểm thử hai việc cùng tài khoản, hai tài khoản độc lập, tắt app khi chờ.</li>
+<li class="task-list-item"><input type="checkbox" /> <strong>Đạt</strong> khi nhấn gửi hai lần chỉ gọi bộ giả một lần, tải lại trang vẫn thấy việc, dừng rồi mở lại không gửi trùng, không có tiến trình dựng cục bộ.</li>
+</ul>
+<h3 id="t2.muse-tu-anh-goc-en-thu-vien">T2. Muse từ ảnh gốc đến thư viện</h3>
+<ul class="contains-task-list">
+<li class="task-list-item"><input type="checkbox" /> Mở rộng <a href="../../../backend/modules/social/ai/webchat/types.ts">types.ts</a>, <a href="../../../backend/modules/social/ai/webchat/run.ts">run.ts</a>, <a href="../../../backend/modules/social/ai/webchat/pool.ts">pool.ts</a>, <a href="../../../backend/modules/social/ai/webchat/muse.ts">muse.ts</a> và <a href="../../../backend/modules/social/ai/webchat/media.ts">media.ts</a>. Phân biệt ảnh xem trước, tệp đã gửi, kết quả cũ và kết quả mới. Lọc thông tin nhạy cảm khỏi log, kể cả URL tải.</li>
+<li class="task-list-item"><input type="checkbox" /> Thêm lựa chọn gửi ảnh trực tiếp trong <a href="../../../frontend/src/features/video-studio/create/step-source.tsx">step-source.tsx</a>. Tận dụng <a href="../../../backend/infrastructure/video-prompt.ts">video-prompt.ts</a> cho gợi ý về sản phẩm, góc máy, chuyển động, thông tin cần giữ. Người dùng có thể sửa hoặc dùng nguyên prompt tự nhập.</li>
+<li class="task-list-item"><input type="checkbox" /> Thay kết thúc tự động ở <a href="../../../frontend/src/features/video-studio/create/use-pipeline.ts">use-pipeline.ts</a> bằng nhận kết quả. Nhánh mới không đi qua <code>startExport</code>, <code>create/render</code> hoặc <code>create/render-variants</code>. Giữ file nguyên định dạng. Cho tải xuống khi trình phát không hỗ trợ codec, không đổi đuôi giả thành MP4.</li>
+<li class="task-list-item"><input type="checkbox" /> <strong>Đạt</strong> khi dữ liệu tệp đã lưu trùng byte với tệp nhà cung cấp trả về, có thể phát hoặc tải sau khởi động lại, không yêu cầu storyboard. Xác nhận riêng M1 trên tài khoản thật trước khi bật.</li>
+</ul>
+<h3 id="t3.hai-bo-ket-noi-oc-lap">T3. Hai bộ kết nối độc lập</h3>
+<ul class="contains-task-list">
+<li class="task-list-item"><input type="checkbox" /> <strong>ChatGPT.</strong> Tách kết quả tệp có thể tải khỏi văn bản trong <a href="../../../backend/modules/social/ai/webchat/chatgpt.ts">chatgpt.ts</a>. Xử lý trường hợp câu trả lời chứa tệp đính kèm thay vì thẻ video. Dùng đúng tệp của lượt này. Kiểm thử riêng G1 và G2.</li>
+<li class="task-list-item"><input type="checkbox" /> <strong>Claude.</strong> Tạo <code>backend/modules/social/ai/webchat/claude.ts</code> và <code>backend/ops/claude.json</code> nếu T0 xác nhận kênh trình duyệt thích hợp. Đối chiếu <a href="../../../backend/modules/social/ai/webchat/settings.ts">settings.ts</a>, <a href="../../../backend/modules/social/ai/webchat/index.ts">index.ts</a>, <a href="../../../backend/modules/social/accounts/accounts.ts">accounts.ts</a>, <a href="../../../backend/modules/social/accounts/login.ts">login.ts</a>, <a href="../../../backend/modules/social/platforms/executor.ts">executor.ts</a> và <a href="../../../frontend/src/features/system/ai-settings.tsx">ai-settings.tsx</a>. Xác nhận đăng nhập, hết phiên và đăng xuất. Không tự nhận hỗ trợ sửa video chỉ từ việc chat được.</li>
+<li class="task-list-item"><input type="checkbox" /> Nếu kênh phù hợp là tích hợp riêng, triển khai cùng hợp đồng qua <code>AppModule</code>, không ép đi qua trình duyệt. Giữ cấu hình cũ của Gemini, Muse và ChatGPT cho tính năng khác. Không tự bật API trả phí.</li>
+<li class="task-list-item"><input type="checkbox" /> <strong>Đạt</strong> khi mỗi nhà cung cấp có kết quả kiểm thử riêng cho tạo và sửa, từ chối thao tác không hỗ trợ trước lúc chuyển tệp. Thử không có quyền, nhận văn bản, tệp hết hạn và hai tài khoản cùng nhà cung cấp.</li>
+</ul>
+<h3 id="t4.sua-nhieu-vong-bien-the-va-kiem-soat-chat-luong">T4. Sửa nhiều vòng, biến thể và kiểm soát chất lượng</h3>
+<ul class="contains-task-list">
+<li class="task-list-item"><input type="checkbox" /> Giữ <a href="../../../frontend/src/features/video-studio/edit-video.tsx">edit-video.tsx</a> và <a href="../../../frontend/src/features/video-studio/results.tsx">results.tsx</a> cho thư viện cũ. Thêm <code>edit-request.tsx</code>, <code>job-list.tsx</code>, <code>version-compare.tsx</code> trong cùng thư mục. Tách hàm dựng yêu cầu khỏi hook React.</li>
+<li class="task-list-item"><input type="checkbox" /> Lưu bản nguồn, thay đổi mong muốn và các điều kiện giữ nguyên. Hỗ trợ chọn lại bản bất kỳ. Sau khi sửa prompt, nguồn, tỉ lệ hoặc tư liệu, kết quả cũ vẫn xem được và không tự trở thành kết quả bản mới.</li>
+<li class="task-list-item"><input type="checkbox" /> Cho chọn “Thay 3 giây đầu”, “Đổi phụ đề”, “Đổi tỉ lệ” hoặc chỉ dẫn riêng nếu đích hỗ trợ. Mỗi biến thể có khóa yêu cầu riêng. Bản B lỗi không làm mất A, C. Dừng hàng loạt không tự khởi động bản tiếp theo.</li>
+<li class="task-list-item"><input type="checkbox" /> Kiểm tra kích thước, định dạng thực, luồng hình, thời lượng, tỉ lệ và có tiếng khi yêu cầu. Đề xuất cảnh báo lệch thời lượng trên mức lớn hơn giữa 1 giây và 10% mục tiêu. Người duyệt kiểm tra đúng sản phẩm, thông tin giá, chữ, giọng, đoạn kết và CTA. Không coi việc có luồng tiếng là bằng chứng đã giữ đúng giọng.</li>
+<li class="task-list-item"><input type="checkbox" /> <strong>Đạt</strong> khi tạo V1 bằng Muse, sửa thành V2, tiếp tục sửa V2 thành V3, chọn lại V1 mà cả ba tệp vẫn nguyên vẹn. Thử trường hợp V2 về sau khi đã chuyển sang dự án khác.</li>
+</ul>
+<h3 id="t5.chuyen-oi-va-phat-hanh">T5. Chuyển đổi và phát hành</h3>
+<ul class="contains-task-list">
+<li class="task-list-item"><input type="checkbox" /> Bổ sung cờ phát hành <code>videoOrchestration</code> cho giai đoạn thử. Khi bật, mọi nút tạo, chỉnh sửa, tạo biến thể và chạy tự động dùng hàng đợi mới. Chặn cả đường gọi trực tiếp tới render cũ. Tác vụ cũ đang chạy được xử lý dứt điểm trước chuyển đổi.</li>
+<li class="task-list-item"><input type="checkbox" /> Rà cả <a href="../../../frontend/src/features/lab/video.tsx">Video Lab</a> và <a href="../../../backend/modules/social/ai/lab.ts">renderRemake</a>. Hiện Lab ghép clip bằng FFmpeg và bỏ tiếng. Giữ phân tích nếu cần, chuyển kịch bản sang Video Studio, ngăn <a href="../../../backend/modules/social/http/routes/lab.ts">route render Lab</a> tạo video cục bộ trong chế độ mới. Với video dài, chỉ nhận bản hoàn chỉnh do AI trả về hoặc hiển thị rõ các phần rời.</li>
+<li class="task-list-item"><input type="checkbox" /> Bảo toàn <code>/results</code>, <code>/files/:name</code> và thư viện cũ. Chỉ nhập metadata khi cần, không di chuyển hoặc xóa tệp gốc. Tránh quét nhầm tệp tạm. Kiểm tra sao lưu, phục hồi, tên Unicode, thư mục có khoảng trắng và <a href="../../../desktop/stage.mjs">đóng gói desktop</a>.</li>
+<li class="task-list-item"><input type="checkbox" /> Nếu nối Planner, mở bản nháp bằng <a href="../../../frontend/src/features/planner/open-composer.ts">open-composer.ts</a> sau khi kiểm tra loại tệp và giới hạn của kênh. Với video lớn, dùng tham chiếu media do backend quản lý, tránh chuyển cả video sang chuỗi base64 trong dashboard. Không tự đăng.</li>
+<li class="task-list-item"><input type="checkbox" /> Cập nhật <a href="../../architecture.md">kiến trúc</a>, <a href="../../../backend/modules/video-studio/AGENTS.md">quy tắc Video Studio</a> và <a href="../../../backend/modules/social/AGENTS.md">quy tắc Social</a> trong lần triển khai thay đổi tổ chức module. Ghi rõ nhánh nào của <a href="2026-12-19-video-affiliate.md">kế hoạch Video Affiliate</a> đã được thay thế.</li>
+<li class="task-list-item"><input type="checkbox" /> <strong>Quay lui</strong> khi gửi sai đích, trùng lượt, sai tệp, mất bản hoặc phát sinh render cục bộ. Dừng nhận việc mới, bảo toàn việc đã gửi và tệp, đối chiếu trước khi tiếp tục. Có thể quay về giao diện đọc thư viện cũ. Không tự chuyển yêu cầu đang treo sang trình dựng cũ.</li>
+</ul>
+<h2 id="bo-kiem-thu-va-ieu-kien-phat-hanh">6. Bộ kiểm thử và điều kiện phát hành</h2>
+<p>Các tệp hậu tố “mới” dưới đây được tạo cùng phần triển khai. Khởi động từ <a href="../../../test/AGENTS.md">hướng dẫn kiểm thử</a>. Dùng <code>withTestDb</code>, thời gian giả điều khiển được, nhà cung cấp giả và dữ liệu tự tạo. Mỗi test có đếm số lần gửi, tải kết quả và số hàng sau khi chạy lại.</p>
+<div class="table-wrap" tabindex="0"><table>
+<thead>
+<tr>
+<th>Tệp trong <code>test/</code></th>
+<th>Ca bắt buộc</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>video-provider-contract.test.mts</code> (mới), <code>webchat.test.mts</code></td>
+<td>Đúng đích, ảnh theo thứ tự, giới hạn đính kèm, đăng nhập lại, không trả tệp cũ, không rò thông tin trong log</td>
+</tr>
+<tr>
+<td><code>video-jobs.test.mts</code> (mới)</td>
+<td>Đồng thời, khóa trùng, chủ cũ trả muộn, mất kết nối trước/sau gửi, hủy, tắt ứng dụng, lỗi ghi DB sau tải</td>
+</tr>
+<tr>
+<td><code>video-assets.test.mts</code> (mới)</td>
+<td>Hai dự án có tên file trùng, sai ID, tệp quá lớn, giả đuôi MP4, thiếu tiếng, sai tỉ lệ, clip gốc và bản sửa</td>
+</tr>
+<tr>
+<td><code>studio-orchestration.test.mts</code> (mới), <code>review-fixes-video.test.mts</code></td>
+<td>Đổi dự án hoặc kịch bản trong lúc chờ, chọn phiên bản, khôi phục sau lỗi, ba hook giữ thân bài và CTA</td>
+</tr>
+<tr>
+<td><code>video-orchestration-e2e.mts</code> (mới)</td>
+<td>Chrome và server dùng DB tạm, đi từ ảnh tới V1 rồi V2, tải lại, dừng, thử lại. Đếm 0 lần gọi trình dựng, kể cả Lab</td>
+</tr>
+<tr>
+<td><code>backup-release.test.mts</code> và E2E desktop</td>
+<td>Mở thư viện cũ, sao lưu và khôi phục dự án mới không mất tệp hoặc nhân đôi việc</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Lệnh nghiệm thu sau khi triển khai</strong> từ gốc repo, trên bản sao cô lập nếu đã có đầu ra build cần giữ.</p>
+<pre><code class="language-powershell">npm run build
+node --test test/studio-*.test.mts test/video-*.test.mts test/review-fixes-video.test.mts test/webchat.test.mts test/backup-release.test.mts
+npm test
+npm run test:e2e
+node --test test/video-orchestration-e2e.mts
+</code></pre>
+<p>Với bản cài đã chuẩn bị, chạy thêm <code>npm run verify:release</code> và <code>npm run test:desktop:e2e</code>. Nếu thay extension, kiểm tra riêng theo <a href="../../../frontend/extension/AGENTS.md">hướng dẫn extension</a>.</p>
+<p><strong>Điều kiện mở cho người dùng</strong> — Các bài thử mô phỏng đạt, không gửi trùng, không lẫn dự án, không sửa byte kết quả, không dựng trên máy. Mỗi tổ hợp công bố hỗ trợ có biên bản thử thật đúng phiên bản kết nối. Ghi riêng số lượt thành công, trả văn bản, cần đối chiếu, lỗi tải, thời gian chờ và số lần yêu cầu sửa theo nhà cung cấp. Chỉ ghi mã việc và số liệu vận hành, không ghi nội dung tư liệu.</p>
+<p><strong>Việc bắt đầu ngay</strong> — Chạy T0 cùng lúc với T1. Bản demo đầu tiên chỉ cần một ảnh, một prompt, một bộ giả trả clip, một hàng chờ và một màn hình phát lại sau khi mở lại app. Khi M1 đạt, thay bộ giả bằng Muse và kiểm chứng cùng hành trình trước khi mở rộng.</p>
+<h2 id="ao-dien-hinh-anh-va-kiem-chung-prompt">7. Đạo diễn hình ảnh và kiểm chứng prompt</h2>
+<p><strong>Đã áp dụng vào luồng hiện có.</strong> <a href="../../../backend/infrastructure/video-prompt.ts">Bộ tạo prompt</a> hướng dẫn AI viết storyboard và tạo video theo ba trường hợp bên dưới. <a href="../../../test/video-prompt.test.mts">Test hồi quy</a> kiểm tra nội dung chỉ dẫn. Việc đánh giá clip thật nằm trong T2–T4. Các mẫu chỉnh sửa dưới đây dành cho luồng B2 dự kiến.</p>
+<h3 id="co-so-thiet-ke">Cơ sở thiết kế</h3>
+<p>Chọn các repo có trên 10.000 sao và có hướng dẫn hoặc mã xử lý prompt video trực tiếp. Số sao làm tròn theo GitHub tại thời điểm tra cứu, tính cho toàn bộ repo. Hiệu quả trên từng đích được đánh giá bằng clip thử ở T4.</p>
+<div class="table-wrap" tabindex="0"><table>
+<thead>
+<tr>
+<th>Repo và tài liệu gốc</th>
+<th>Sao GitHub</th>
+<th>Áp dụng vào ChannelCue</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="https://github.com/openai/openai-cookbook/blob/main/examples/sora/sora2_prompting_guide.ipynb">OpenAI Cookbook · Sora 2</a></td>
+<td>78.600</td>
+<td>Chia hành động thành nhịp quan sát được. Mỗi cảnh ưu tiên một hành động và một hướng máy. Giữ hướng sáng và bảng màu qua điểm cắt.</td>
+</tr>
+<tr>
+<td><a href="https://github.com/Wan-Video/Wan2.1/blob/main/wan/utils/prompt_extend.py">Wan-Video/Wan2.1 · prompt_extend.py</a></td>
+<td>17.800</td>
+<td>Dùng động từ cụ thể, xác định quan hệ không gian và tách chuyển động máy khỏi chuyển động chủ thể. Ví dụ máy đứng yên, ngón tay ấn xuống, nắp xoay lên quanh bản lề.</td>
+</tr>
+<tr>
+<td><a href="https://github.com/Lightricks/LTX-Video/blob/main/ltx_video/utils/prompt_enhance_utils.py">Lightricks/LTX-Video · prompt enhancer</a></td>
+<td>11.800</td>
+<td>Kể hành động theo thứ tự xảy ra. Khi có ảnh, dùng ảnh làm mốc nhận diện và mô tả phần thay đổi.</td>
+</tr>
+</tbody>
+</table></div>
+<p>Đây là nguyên tắc dàn cảnh dùng để thử nghiệm. T0 vẫn phải kiểm chứng riêng giới hạn thời lượng, tỉ lệ, âm thanh và khả năng chỉnh sửa của từng đích. Khi đích có tùy chọn kỹ thuật riêng, truyền thông số vào đúng tùy chọn và kiểm tra lại tệp nhận được.</p>
+<h3 id="mau-thuc-hanh-cho-cung-mot-san-pham">Mẫu thực hành cho cùng một sản phẩm</h3>
+<p>Ví dụ dùng bình giữ nhiệt có nắp bật, ảnh thật do người dùng cung cấp. Chỉ mô tả thao tác quan sát được. Thay đặc điểm theo đúng ảnh trước khi gửi.</p>
+<p><strong>A · Muse, ảnh thành video, 6 giây, 9:16</strong></p>
+<blockquote>
+<p>Bắt đầu đúng khung ảnh tham chiếu. Giữ nguyên màu thân bình, tỉ lệ và nhãn. Máy cố định, lấy nét vào chốt. Từ 0 đến 2 giây, ngón cái chạm chốt. Từ 2 đến 4 giây, ngón cái ấn xuống, nắp bật lên quanh bản lề và dừng ở vị trí mở. Hai giây cuối giữ yên để thấy miệng bình. Một tiếng tách lúc chốt nhả, không lời đọc.</p>
+</blockquote>
+<p><strong>B1 · Tạo từ mô tả, 8 giây, 9:16</strong></p>
+<blockquote>
+<p>Cận cảnh ngang tầm bàn. Bình xanh rêu trên mặt gỗ sáng, ánh sáng cửa sổ từ trái, nền mờ. Máy tiến chậm về phía nắp trong 3 giây đầu rồi dừng. Một bàn tay ấn chốt, nắp mở. Giữ khung hình cuối 2 giây. Tiếng chốt đồng bộ với lúc mở. Chừa vùng trống phía trên cho tiêu đề.</p>
+</blockquote>
+<p><strong>Storyboard · Ba cảnh trong 10 giây</strong></p>
+<div class="table-wrap" tabindex="0"><table>
+<thead>
+<tr>
+<th>Thời gian</th>
+<th>Khung hình đầu</th>
+<th>Chuyển động và điểm kết</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0–2 giây</td>
+<td>Đặc tả chốt, tay ở bên phải</td>
+<td>Tay tiến tới, ngón cái dừng ngay trên chốt. Máy đứng yên.</td>
+</tr>
+<tr>
+<td>2–6 giây</td>
+<td>Cận cảnh rộng hơn, cùng hướng tay và ánh sáng</td>
+<td>Nhấn chốt, nắp xoay quanh bản lề. Giữ nét ở miệng bình khi nắp dừng.</td>
+</tr>
+<tr>
+<td>6–10 giây</td>
+<td>Bình đang mở trên bàn</td>
+<td>Tay rời sang phải. Máy lùi nhẹ, dừng với toàn bộ bình trong khung.</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>B2 · Chỉnh sửa một yếu tố trên bản đã chọn</strong></p>
+<blockquote>
+<p>Dùng video V1 đính kèm. Trong 0–2 giây thay tiêu đề bằng “Mở nắp bằng một tay”, đặt phía trên, tránh che chốt. Từ giây 2 giữ nguyên hình, nhịp cắt và câu kết của V1. Giữ âm thanh gốc xuyên suốt. Trả một video hoàn chỉnh, cùng thời lượng và tỉ lệ với V1.</p>
+</blockquote>
+<h3 id="ua-vao-cac-moc-trien-khai">Đưa vào các mốc triển khai</h3>
+<ul class="contains-task-list">
+<li class="task-list-item"><input type="checkbox" /> <strong>T2 · Xem trước.</strong> Cho chọn prompt tự viết hoặc gợi ý đạo diễn. Hiện nguyên văn nội dung cuối cùng, ảnh theo thứ tự và thông số trước khi gửi. Lưu phiên bản mẫu cùng việc để có thể tái hiện.</li>
+<li class="task-list-item"><input type="checkbox" /> <strong>T2 · Kiểm tra storyboard.</strong> Nếu thiếu cảnh, sai tổng thời lượng hoặc mô tả chuyển động vượt 350 ký tự, đánh dấu đúng cảnh và đề nghị viết gọn. Giữ điểm dừng và lời thoại khi sửa. Chỉ dẫn giới hạn trong prompt hiện tại chưa bảo đảm AI luôn tuân thủ.</li>
+<li class="task-list-item"><input type="checkbox" /> <strong>T3 · Chỉnh sửa.</strong> Gắn bản nguồn, mốc bắt đầu và kết thúc, một thay đổi chính, phần cần giữ và định dạng đầu ra. Chỉ mở khi G2 hoặc C2 tương ứng đạt. Không nhận bản mô tả làm video kết quả.</li>
+<li class="task-list-item"><input type="checkbox" /> <strong>T4 · So sánh A/B.</strong> Dùng ba bộ tư liệu có quyền sử dụng, mỗi bộ chạy prompt cũ và mới trên cùng tài khoản, cùng cấu hình. Nếu có thể, giữ cùng seed. Xáo thứ tự xem, ghi số lần phải sửa và quyết định chọn bản. Với mẫu nhỏ chỉ báo kết quả quan sát.</li>
+</ul>
+<h3 id="phieu-duyet-tung-cap-video">Phiếu duyệt từng cặp video</h3>
+<p>Chấm mỗi tiêu chí từ 0 đến 2, tương ứng sai, cần sửa và đạt. Ghi mốc giây của lỗi để đưa vào lượt chỉnh tiếp theo.</p>
+<div class="table-wrap" tabindex="0"><table>
+<thead>
+<tr>
+<th>Tiêu chí</th>
+<th>Câu hỏi khi xem lại</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Trung thực</td>
+<td>Hình dáng, màu, chữ trên nhãn và thông tin sản phẩm có đúng tư liệu?</td>
+</tr>
+<tr>
+<td>Mở đầu</td>
+<td>Hai giây đầu có cho thấy ngay thao tác hoặc vấn đề chính?</td>
+</tr>
+<tr>
+<td>Chuyển động</td>
+<td>Điểm tiếp xúc, hướng chuyển động, bản lề và điểm dừng có hợp lý?</td>
+</tr>
+<tr>
+<td>Liên tục</td>
+<td>Vị trí tay, ánh sáng, hướng máy và vật thể có nối tiếp qua điểm cắt?</td>
+</tr>
+<tr>
+<td>Âm thanh và kết</td>
+<td>Tiếng, im lặng, lời đọc và đoạn kết có phù hợp yêu cầu?</td>
+</tr>
+</tbody>
+</table></div>
+<p>Ngưỡng thử nghiệm đề xuất là 8/10. Loại bản sai sản phẩm, bịa thông tin hoặc thay đổi phần bắt buộc giữ dù tổng điểm cao. Với B2, so trực tiếp hai bản tại đoạn sửa và ít nhất một đoạn ngoài vùng sửa. Người dùng quyết định bản cuối.</p>
+</main></div><footer>ChannelCue · Kế hoạch triển khai ngày 23/12/2026</footer>
+<script>
+const boxes = [...document.querySelectorAll('.task-list-item input[type="checkbox"]')];
+const key = 'channelcue-video-ai-plan-2026-12-23';
+let saved = [];
+try { saved = JSON.parse(localStorage.getItem(key) || '[]'); } catch {}
+if (!Array.isArray(saved)) saved = [];
+function update() {
+  const completed = boxes.filter(box => box.checked).length;
+  document.getElementById('count').textContent = completed + ' / ' + boxes.length + ' đầu việc';
+  const progress = document.getElementById('progress');
+  progress.max = boxes.length;
+  progress.value = completed;
+  boxes.forEach(box => box.closest('li').classList.toggle('done', box.checked));
+  try { localStorage.setItem(key, JSON.stringify(boxes.map(box => box.checked))); } catch {}
+}
+boxes.forEach((box, i) => {
+  const item = box.closest('li');
+  const label = document.createElement('label');
+  const nodes = [...item.childNodes].filter(node => node !== box);
+  label.append(...nodes);
+  box.id = 'task-' + (i + 1);
+  label.htmlFor = box.id;
+  item.append(label);
+  box.checked = saved[i] === true;
+  box.addEventListener('change', update);
+});
+update();
+document.getElementById('print').addEventListener('click', () => window.print());
+const links = [...document.querySelectorAll('nav a')];
+const observer = new IntersectionObserver(entries => {
+  entries.filter(entry => entry.isIntersecting).forEach(entry => links.forEach(link => link.classList.toggle('active', link.hash === '#' + entry.target.id)));
+}, {rootMargin:'0px 0px -70% 0px'});
+document.querySelectorAll('main h2').forEach(heading => observer.observe(heading));
+</script></body></html>

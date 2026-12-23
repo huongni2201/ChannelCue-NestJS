@@ -56,3 +56,31 @@ test("buildVideoGenerationPrompt hỗ trợ chế độ image-to-video và story
   assert.match(grid, /Reference Lock \(Storyboard Grid\)/);
   assert.match(grid, /Target MuseAI/);
 });
+
+test("đạo diễn tách mô tả ảnh và hành động theo giới hạn storyboard", () => {
+  const prompt = withVideoDirectorSystemPrompt("Trả JSON.");
+  assert.match(prompt, /motionPrompt: tối đa 350 ký tự/);
+  assert.match(prompt, /điểm dừng/);
+  assert.doesNotMatch(prompt, /60–100 từ/);
+});
+
+test("Muse giữ ảnh gốc và lời thoại, chỉ áp dụng quy tắc lưới khi có bảng", () => {
+  const brief = 'Máy cố định. Mở nắp rồi dừng. Giữ im lặng.';
+  const image = buildVideoGenerationPrompt(brief, { hasReferenceImage: true, targetModel: "muse", duration: 10 });
+  assert.ok(image.endsWith(brief));
+  assert.match(image, /Preserve shape, label/);
+  assert.match(image, /Respect silence/);
+  assert.doesNotMatch(image, /Read panels/);
+  const grid = buildVideoGenerationPrompt("Shot 1", { mode: "storyboard-grid", duration: 15, targetModel: "veo3" });
+  assert.match(grid, /Match the supplied shot times/);
+  assert.doesNotMatch(grid, /4–8s|Start from the supplied image/);
+});
+
+test("Wan phân biệt chuyển động chủ thể với máy cố định và giữ nguyên hành động", () => {
+  const brief = "Máy cố định. Nắp bật lên rồi dừng ở góc vuông.";
+  const out = buildVideoGenerationPrompt(brief, { targetModel: "wan", hasReferenceImage: true });
+  assert.match(out, /Target Qwen\/Wan: use direct verbs/);
+  assert.match(out, /Keep a locked shot still/);
+  assert.ok(out.endsWith(brief));
+  assert.match(VIDEO_STORYBOARD_DIRECTOR_PREFIX, /Tách chuyển động chủ thể/);
+});

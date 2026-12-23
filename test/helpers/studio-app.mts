@@ -10,9 +10,9 @@ import { VideoStudioModule } from '../../dist/backend/modules/video-studio/video
 const offStatus = () => ({ ready: false, provider: '', providerLabel: '', accountLabel: '', problem: 'test' });
 export const offBridge = { ask: async () => { throw new Error('AI tắt'); }, status: offStatus };
 
-export async function startStudioApp(webChat: any = offBridge) {
+export async function startStudioApp(webChat: any = offBridge, orchestration?: any) {
   class StudioTestApp {}
-  Module({ imports: [InfrastructureModule, VideoStudioModule.register({ webChat })] })(StudioTestApp);
+  Module({ imports: [InfrastructureModule, VideoStudioModule.register({ webChat, orchestration })] })(StudioTestApp);
   const app = await NestFactory.create<NestExpressApplication>(StudioTestApp, new ExpressAdapter(), { bodyParser: false, logger: false });
   await app.listen(0, '127.0.0.1');
   await app.get(AppLifecycle).startAll();

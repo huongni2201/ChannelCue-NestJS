@@ -650,3 +650,99 @@ test('muse: khi thẻ video dùng blob: không fetch được thì fallback sang
   assert.equal(res.type, 'video/mp4');
   assert.deepEqual(res.buf, videoPayload);
 });
+
+/** Chạy với đồng hồ giả: `waitForTimeout` của trang giả đẩy giờ đi, không phải chờ thật. */
+async function withFakeClock(fn: (wait: (ms: number) => Promise<void>) => Promise<void>) {
+  const real = Date.now;
+  let now = real();
+  Date.now = () => now;
+  try { await fn(async (ms) => { now += ms; }); } finally { Date.now = real; }
+}
+
+test('muse (video): không thấy phản hồi hay bấm lỗi cũng chỉ bấm gửi một lần', () => withFakeClock(async (wait) => {
+  for (const clickFails of [false, true]) {
+    let clicks = 0;
+    let enters = 0;
+    const none = { isVisible: async () => false, click: async () => {}, evaluate: async () => '' };
+    const input = { isVisible: async () => true, click: async () => {}, fill: async () => {}, evaluate: async (fn: (el: unknown) => unknown) => fn({ tagName: 'TEXTAREA', value: 'Tạo video' }) };
+    const send = { isVisible: async () => true, evaluate: async () => false, click: async () => { clicks++; if (clickFails) throw new Error('timeout'); } };
+    const fakePage = {
+      url: () => 'https://muse.ai/',
+      on: () => {},
+      locator: (sel: string) => ({
+        count: async () => 0,
+        allInnerTexts: async () => [],
+        first: () => (sel.startsWith('textarea') ? input : sel.startsWith('button[aria-label*="Send"') ? send : none),
+      }),
+      keyboard: { press: async (key: string) => { if (key === 'Enter') enters++; } },
+      evaluate: async () => null,
+      waitForTimeout: wait,
+    } as never;
+    await assert.rejects(muse.send(fakePage, 'Tạo video', { beforeSubmit: async () => {} }), /Không gửi được/);
+    assert.equal(clicks, 1);
+    assert.equal(enters, 0);
+  }
+}));
+
+test('attachFiles: trang không nhận lệnh dán thì báo đính kèm hỏng', () => withFakeClock(async (wait) => {
+  const fs = await import('node:fs');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const { attachFiles } = await import('../dist/backend/modules/social/ai/webchat/common.js');
+  const image = path.join(os.tmpdir(), `cc-paste-${process.pid}.png`);
+  fs.writeFileSync(image, 'png');
+  const globals = globalThis as any;
+  const before = [globals.DataTransfer, globals.ClipboardEvent];
+  globals.DataTransfer = class { items = { add: () => {} }; };
+  globals.ClipboardEvent = class { defaultPrevented = false; };
+  let handles = false;
+  const el = { dispatchEvent: (ev: any) => { ev.defaultPrevented = handles; return !handles; } };
+  const fakePage = {
+    locator: () => ({
+      count: async () => 0,
+      first: () => ({ isVisible: async () => false, click: async () => {}, evaluate: async (fn: any, arg: unknown) => fn(el, arg) }),
+      last: () => ({ isVisible: async () => false }),
+    }),
+    keyboard: { press: async () => {} },
+    evaluate: async () => null,
+    waitForTimeout: wait,
+  } as never;
+  try {
+    assert.equal(await attachFiles(fakePage, [image], { input: 'textarea' }), false);
+    handles = true;
+    assert.equal(await attachFiles(fakePage, [image], { input: 'textarea' }), true);
+  } finally {
+    [globals.DataTransfer, globals.ClipboardEvent] = before;
+    fs.rmSync(image, { force: true });
+  }
+}));
+
+test('muse (video): đính kèm hỏng thì không gửi; beforeSubmit chạy ngay trước thao tác gửi', async () => {
+  const fs = await import('node:fs');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const image = path.join(os.tmpdir(), `cc-muse-attach-${process.pid}.png`);
+  fs.writeFileSync(image, 'png');
+  const order: string[] = [];
+  const fakePage = {
+    url: () => 'https://muse.ai/',
+    on: () => {},
+    locator: () => ({
+      count: async () => 0,
+      allInnerTexts: async () => [],
+      first: () => ({ isVisible: async () => false, click: async () => {}, evaluate: async () => '', fill: async () => { order.push('fill'); } }),
+    }),
+    keyboard: { press: async (key: string) => { if (key === 'Enter') order.push('send'); } },
+    evaluate: async () => null,
+    waitForTimeout: async () => {},
+  } as never;
+  const beforeSubmit = async () => { order.push('beforeSubmit'); };
+  try {
+    await assert.rejects(muse.send(fakePage, 'Tạo video', { files: [image], beforeSubmit }), /không đính kèm được/);
+    assert.deepEqual(order, []);
+    await muse.send(fakePage, 'Tạo video', { beforeSubmit });
+    assert.deepEqual(order, ['fill', 'beforeSubmit', 'send']);
+  } finally {
+    fs.rmSync(image, { force: true });
+  }
+});

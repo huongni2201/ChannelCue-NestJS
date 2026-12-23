@@ -10,13 +10,13 @@ export const read = http.get;
 export const call = <T>(path: string, body?: unknown): Promise<T> => http.call<T>(path, body);
 
 export const uploadCreateAsset = (projectId: string, file: File) =>
-  http.upload<{ ok: boolean; ten: string; fileName: string; kind: "image" | "video"; url: string }>(
+  http.upload<{ ok: boolean; assetId?: string; ten: string; fileName: string; kind: "image" | "video"; url: string }>(
     `create/assets/${projectId}/${encodeURIComponent(file.name)}`, file, {}, (status) => `Tải tệp lỗi ${status}`);
 
 /** The server answers with paths such as "/files/x.mp4"; give them the /video-studio prefix so the browser can load them. */
 export const rel = (path: string) => `${PREFIX}/${path.replace(/^\//, "")}`;
 
-export type StudioTab = "research" | "create" | "edit" | "lab";
+export type StudioTab = "research" | "create" | "ai" | "edit" | "lab";
 
 export interface Capabilities {
   aiKichBan: boolean;
