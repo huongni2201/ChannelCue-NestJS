@@ -28,3 +28,21 @@ test('cửa nhận từ Sheet: sai mã bị chặn, đúng mã ghép được t�
     await close();
   }
 }));
+
+test('mã script chứa khoá: chỉ lấy được trên máy này, không ra đường hầm', withTestDb(async (schema) => {
+  const before = process.env.BACKEND_URL;
+  process.env.BACKEND_URL = 'https://app.test/bo-qua';
+  const { base, close } = await startMainServer(schema, { postSheetSecret: KEY });
+  try {
+    const url = base + '/chat-hub/api/post-sheet/script';
+    assert.equal((await fetch(url, { headers: { 'x-forwarded-for': '1.2.3.4' } })).status, 404);
+    const res = await fetch(url);
+    assert.equal(res.status, 200);
+    const body = await res.json() as { script: string; temporary: boolean };
+    assert.match(body.script, /const ORIGIN = "https:\/\/app\.test", SECRET = "khoa-thu";/);
+    assert.equal(body.temporary, false);
+  } finally {
+    if (before === undefined) delete process.env.BACKEND_URL; else process.env.BACKEND_URL = before;
+    await close();
+  }
+}));
