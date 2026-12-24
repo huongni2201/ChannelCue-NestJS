@@ -46,7 +46,7 @@ export function sheetTargets(): { label: string; target: Target }[] {
 }
 
 function describe(post: Post, status: string): string {
-  const results = Object.values(post.results ?? {}) as { status?: string; url?: string; error?: string }[];
+  const results = Object.values(post.results ?? {}) as { status?: string; url?: string; error?: string; unsure?: boolean }[];
   const done = results.filter((r) => r.status === "ok" || r.status === "pending");
   const error = results.find((r) => r.error)?.error || "không rõ lỗi";
   switch (post.status) {
@@ -57,7 +57,8 @@ function describe(post: Post, status: string): string {
       return `Đã đăng${url ? ` ${url}` : ""}${done.some((r) => r.status === "pending") ? " (chờ nhóm duyệt)" : ""}`;
     }
     case "partial": return `Đăng một phần ${done.length}/${post.targets?.length ?? results.length}: ${error}`;
-    case "failed": return `Lỗi: ${error}. Muốn đăng lại thì thêm dòng mới.`;
+    // Chưa rõ đã lên chưa: câu lỗi đã dặn kiểm tra trên Facebook, thêm dòng mới là dễ đăng hai lần.
+    case "failed": return results.some((r) => r.unsure) ? `Lỗi: ${error}` : `Lỗi: ${error}. Muốn đăng lại thì thêm dòng mới.`;
     default:
       if (status === "huy") return "Đã huỷ";
       if (status !== "duyet") return "Chưa duyệt";

@@ -38,3 +38,8 @@ export function isPrivateIp(rawIp: string): boolean {
   }
   return true;
 }
+
+// Cloudflare gửi cf-connecting-ip; Caddy/nginx và các đường hầm khác gửi một trong các header chuyển tiếp còn lại.
+// shortcut: đường hầm không gửi header nào và đổi Host thành 127.0.0.1 thì vẫn lọt; cần thì tách cổng riêng cho webhook.
+const FORWARD_HEADERS = ["cf-connecting-ip", "x-real-ip", "x-forwarded-for", "x-forwarded-host", "x-forwarded-proto", "forwarded", "true-client-ip"];
+export const isForwarded = (headers: Record<string, unknown>) => FORWARD_HEADERS.some((name) => !!headers[name]);

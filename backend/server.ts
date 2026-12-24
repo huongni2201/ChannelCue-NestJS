@@ -37,8 +37,13 @@ async function close(signal = 'shutdown') {
   }
 }
 
+// Sau lỗi không ai bắt, trạng thái có thể đã hỏng: lưu rồi thoát để app desktop / trình giám sát bật lại.
 process.on('uncaughtException', (err) => {
   log.error('uncaughtException', errorMeta(err));
+  if (closing) return;
+  closing = true;
+  setTimeout(() => process.exit(1), 5000);   // lưu bị treo thì vẫn thoát
+  void saveDbNow().catch((e) => log.error('Không lưu được trước khi thoát', errorMeta(e))).finally(() => process.exit(1));
 });
 process.on('unhandledRejection', (reason) => {
   log.error('unhandledRejection', errorMeta(reason));

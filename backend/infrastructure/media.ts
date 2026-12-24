@@ -6,6 +6,9 @@ import { id } from "./util.js";
 /** Thư mục lưu ảnh/video cục bộ dùng chung cho Studio, bài đăng, chiến dịch và Trợ lý AI. */
 export const MEDIA_DIR = path.join(DATA_DIR, "media");
 
+/** Đường dẫn tương đối của ảnh chụp để dashboard mở (Windows dùng "\\" nên không cắt chuỗi theo "/data/"). */
+export const shotPath = (file: unknown) => (file ? `shots/${path.basename(String(file))}` : "");
+
 export function saveMediaBuffer(buf: Buffer, mimeType: string) {
   fs.mkdirSync(MEDIA_DIR, { recursive: true });
   const ext = /webm/i.test(mimeType)

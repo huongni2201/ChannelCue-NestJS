@@ -53,7 +53,6 @@ const STATUS_LABEL: Record<string, string> = {
 const LIVE: Record<string, Set<string>> = {
   post: new Set(["draft", "review", "scheduled", "publishing"]),
   comment: new Set(["draft", "review", "scheduled", "publishing"]),
-  campaign: new Set(["active"]),
   engagement: new Set(["queued", "running", "paused"]),
   outreach: new Set(["draft", "approved", "sending"]),
   agentRun: new Set(["running"]),
@@ -113,7 +112,7 @@ function fromPosts(acc: ReturnType<typeof accIndex>) {
 function fromCampaigns(acc: ReturnType<typeof accIndex>) {
   const rows: BoardRow[] = [];
   for (const c of getDb().campaigns || []) {
-    if (!LIVE.campaign.has(c.status)) continue;
+    if (!c.active) continue;
     rows.push({
       id: c.id,
       kind: "campaign",
@@ -121,8 +120,8 @@ function fromCampaigns(acc: ReturnType<typeof accIndex>) {
       who: c.source === "agent" ? "ai" : "human",
       title: short(c.name || "Chiến dịch", 80),
       detail: `${(c.groups || []).length} nhóm · tối đa ${c.dailyLimit ?? "?"} lượt/ngày`,
-      status: c.status,
-      statusLabel: STATUS_LABEL[c.status] || c.status,
+      status: "active",
+      statusLabel: STATUS_LABEL.active,
       at: c.createdAt || "",
       editable: false,
       href: "#campaigns",
@@ -143,14 +142,14 @@ function fromEngagements(acc: ReturnType<typeof accIndex>) {
       kindLabel: "Tương tác hàng loạt",
       who: j.source === "agent" ? "ai" : "human",
       title: `${(j.items || []).length} bài cần tương tác`,
-      detail: j.comment ? short(j.comment, 60) : j.reaction ? `thả cảm xúc ${j.reaction}` : "",
+      detail: j.comments?.[0] ? short(j.comments[0], 60) : j.reaction ? `thả cảm xúc ${j.reaction}` : "",
       status: j.status,
       statusLabel: STATUS_LABEL[j.status] || j.status,
       at: j.createdAt || "",
       editable: false,
       href: "#engage",
       note: "",
-      account: acc(j.accountId),
+      account: acc((j.accountIds || [])[0]),
     });
   }
   return rows;
@@ -207,7 +206,7 @@ function fromJobs(acc: ReturnType<typeof accIndex>) {
   const rows: BoardRow[] = [];
   for (const j of getDb().jobs || []) {
     if (!LIVE.job.has(j.status)) continue;
-    const every = j.schedule?.type === "interval" ? `mỗi ${j.schedule.everyMinutes ?? "?"} phút` : "";
+    const every = j.schedule?.type === "interval" && j.schedule.everySec ? `mỗi ${Math.round(j.schedule.everySec / 60)} phút` : "";
     rows.push({
       id: j.id,
       kind: "job",
@@ -316,9 +315,9 @@ export function nextUp() {
     if (t >= now) cands.push({ id: j.id, what: `Job: ${short(j.name || j.opId, 60)}`, at: j.nextRunAt, inMs: t - now });
   }
   for (const c of getDb().campaigns || []) {
-    if (c.status !== "active" || !c.nextRunAt) continue;
-    const t = stamp(c.nextRunAt);
-    if (t >= now) cands.push({ id: c.id, what: `Chiến dịch: ${short(c.name, 60)}`, at: c.nextRunAt, inMs: t - now });
+    if (!c.active || !c.lastRunAt) continue;
+    const t = stamp(c.lastRunAt) + Number(c.intervalMin || 0) * 60_000;
+    if (t >= now) cands.push({ id: c.id, what: `Chiến dịch: ${short(c.name, 60)}`, at: new Date(t).toISOString(), inMs: t - now });
   }
   cands.sort((a, b) => a.inMs - b.inMs);
   return cands[0] || null;

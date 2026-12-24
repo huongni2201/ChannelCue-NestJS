@@ -3,6 +3,7 @@ import { imageDataUri, extractImages } from "../lib/web-content.mjs";
 import { reportSendFailure } from "./shared.mjs";
 import { sleep } from "./shared.mjs";
 import type { Channel } from "./channel.mjs";
+import { openIncoming, type Incoming } from "../domain/incoming.mjs";
 
 // ---------------- Telegram (long polling, không cần tên miền) ----------------
 export class Telegram implements Channel {
@@ -17,7 +18,11 @@ export class Telegram implements Channel {
   private chats = new Map<string, Promise<void>>();
   status: string;
 
-  constructor({ replyEngine, inbox, getConfig, reportError }: Pick<Telegram, "replyEngine" | "inbox" | "getConfig" | "reportError">) {
+  private readonly incoming: Incoming;
+
+  constructor({ replyEngine, inbox, getConfig, reportError, incoming = openIncoming() }: Pick<Telegram, "replyEngine" | "inbox" | "getConfig" | "reportError"> & { incoming?: Incoming }) {
+    this.incoming = incoming;
+    incoming.on("telegram", (m, onSaved) => this.queueByChat(m, this.getConfig().telegram?.token, onSaved));
     this.replyEngine = replyEngine;
     this.inbox = inbox;
     this.getConfig = getConfig;
@@ -45,15 +50,18 @@ export class Telegram implements Channel {
   }
 
   // Mỗi cuộc một chuỗi riêng: một khách chờ AI không chặn khách khác, tin trong cuộc vẫn đúng thứ tự.
-  private queueByChat(m: Record<string, any>, token: string) {
+  /** Trả về lời hứa xong khi tin này xử lý xong (khác với lúc hàng đợi của cuộc được nhả). */
+  private queueByChat(m: Record<string, any>, token: string, onSaved: () => void) {
     const chat = String(m.chat.id);
-    const next: Promise<void> = (this.chats.get(chat) ?? Promise.resolve())
-      // Nhả hàng đợi ngay khi bộ trả lời đã nhận tin, để tin kế kịp gộp cùng cụm.
-      .then(() => new Promise<void>((release) => {
-        this.handleMessage(m, token, release).catch((err) => this.reportError("telegram", err.message)).finally(release);
-      }))
-      .finally(() => { if (this.chats.get(chat) === next) this.chats.delete(chat); });
-    this.chats.set(chat, next);
+    return new Promise<void>((resolve, reject) => {
+      const next: Promise<void> = (this.chats.get(chat) ?? Promise.resolve())
+        // Nhả hàng đợi ngay khi bộ trả lời đã nhận tin, để tin kế kịp gộp cùng cụm.
+        .then(() => new Promise<void>((release) => {
+          this.handleMessage(m, token, () => { onSaved(); release(); }).then(resolve, reject).finally(release);
+        }))
+        .finally(() => { if (this.chats.get(chat) === next) this.chats.delete(chat); });
+      this.chats.set(chat, next);
+    });
   }
 
   private async handleMessage(m: Record<string, any>, token: string, onQueued?: () => void) {
@@ -94,9 +102,13 @@ export class Telegram implements Channel {
         if (!j.ok) { this.status = "token sai"; await sleep(15000); continue; }
         this.status = "đang chạy";
         for (const u of j.result) {
-          this.offset = u.update_id + 1;
           const m = u.message;
-          if (m && !m.from?.is_bot) this.queueByChat(m, token);
+          if (m && !m.from?.is_bot) {
+            // Tăng offset là báo Telegram "đã nhận": ghi tin xuống đĩa trước.
+            const handle = await this.incoming.accept("telegram", [m]);
+            void handle().catch((err) => this.reportError("telegram", err.message));
+          }
+          this.offset = u.update_id + 1;
         }
       } catch {
         this.status = "mất mạng, thử lại";

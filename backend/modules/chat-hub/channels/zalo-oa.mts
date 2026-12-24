@@ -3,6 +3,7 @@ import { imageDataUri, extractImages } from "../lib/web-content.mjs";
 import { SentTracker } from "./sent-tracker.mjs";
 import { staffReplied, reportSendFailure } from "./shared.mjs";
 import type { WebhookChannel } from "./channel.mjs";
+import { openIncoming, type Incoming } from "../domain/incoming.mjs";
 import { http, jsonBody } from "../lib/http.mjs";
 
 // Lỗi Zalo OA hay gặp, dịch ra việc chủ cần làm.
@@ -35,7 +36,11 @@ export class ZaloOA implements WebhookChannel {
   tokenError?: string;
   blocked: { error: string, at: number } | null;
 
-  constructor({ replyEngine, inbox, getConfig, patchConfig, reportError }: Pick<ZaloOA, "replyEngine" | "inbox" | "getConfig" | "patchConfig" | "reportError">) {
+  private readonly incoming: Incoming;
+
+  constructor({ replyEngine, inbox, getConfig, patchConfig, reportError, incoming = openIncoming() }: Pick<ZaloOA, "replyEngine" | "inbox" | "getConfig" | "patchConfig" | "reportError"> & { incoming?: Incoming }) {
+    this.incoming = incoming;
+    incoming.on("zalo-oa", (event, onSaved) => this.handleWebhook(event, onSaved));
     this.replyEngine = replyEngine;
     this.inbox = inbox;
     this.getConfig = getConfig;
@@ -135,7 +140,10 @@ export class ZaloOA implements WebhookChannel {
     if (j.error) throw new Error(OA_ERRORS[j.error] ? `Zalo OA (${j.error}): ${OA_ERRORS[j.error]}` : `Zalo OA (${j.error}): ${j.message || "lỗi không rõ"}`);
   }
 
-  async handleWebhook(body: Record<string, any>) {
+  /** Ghi tin xuống đĩa rồi mới trả về hàm xử lý. */
+  accept(body: Record<string, any>) { return this.incoming.accept("zalo-oa", [body]); }
+
+  async handleWebhook(body: Record<string, any>, onSaved?: () => void) {
     const text = body?.message?.text;
     if (body?.event_name === "oa_send_text") {
       // OA gửi đi: do chương trình, hoặc nhân viên trả lời trong trang quản lý OA.
@@ -159,7 +167,7 @@ export class ZaloOA implements WebhookChannel {
       await this.inbox.recordMessage("zalo-oa", contactId, { role: "khach", text: (images.length ? "[ảnh] " : "") + incomingText, name: conversationName });
       return;
     }
-    const answer = await this.replyEngine.reply("zalo-oa", contactId, incomingText, { messageId: "oa:" + body.message?.msg_id, conversationName, images });
+    const answer = await this.replyEngine.reply("zalo-oa", contactId, incomingText, { messageId: "oa:" + body.message?.msg_id, conversationName, images, onQueued: onSaved });
     if (answer) await this.send(contactId, answer).catch((e) => reportSendFailure(this.inbox, this.reportError, "zalo-oa", contactId, e.message));
   }
 }

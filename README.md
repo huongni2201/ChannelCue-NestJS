@@ -2,7 +2,7 @@
 
 ChannelCue được phát triển từ [RevidAPI Social](https://github.com/Revidapi-com/revidapi-social).
 
-Dashboard automation mạng xã hội chạy **hoàn toàn trên máy bạn** (localhost), đóng gói thành ứng dụng desktop. Bạn đăng nhập trong cửa sổ trình duyệt riêng của từng kênh — app không đọc mật khẩu, không qua server trung gian. Xem [ghi chú chuyển sang desktop](docs/desktop-app.html).
+Dashboard automation mạng xã hội chạy **hoàn toàn trên máy bạn** (localhost), đóng gói thành ứng dụng desktop. Bạn đăng nhập trong cửa sổ trình duyệt riêng của từng kênh — app không đọc mật khẩu, không qua server trung gian.
 
 Hỗ trợ: **Facebook · TikTok · Zalo** (kiến trúc mở, thêm nền tảng bằng 1 file JSON).
 
@@ -137,7 +137,7 @@ Tab **Hàng đợi** → **Tạo job**: chọn op, nhiều tài khoản, và `pa
 - Ở bước chọn nhóm có ô lọc không phân biệt dấu, nút **Chọn hết kết quả lọc** và **Ngẫu nhiên 10/20/50/100** (bốc trong kết quả đang lọc, bỏ nhóm cần duyệt).
 - **Viết lại bằng AI** (tuỳ chọn, mặc định tắt): trình duyệt ẩn vào web ChatGPT / Gemini / Muse, mỗi nhóm một bản khác nhau, lưu vào lượt đăng rồi mới đăng theo nhịp như cũ. Bản nào lỗi thì đăng bản gốc.
 - Thiết lập một lần ở **Thiết lập → Cài đặt & API key**: nhà cung cấp, tài khoản AI (thêm ở **Thêm kênh**, nên dùng “Đăng nhập trực tiếp”), chạy ẩn/hiện, đường dẫn Chrome và số tab song song cho từng loại AI (1–12, mặc định 4).
-- Rủi ro: điều khiển web AI bằng tự động hoá thường trái điều khoản, tài khoản AI có thể bị khoá; Gemini dùng đăng nhập Google nên đồng bộ cookie `.google.com` là đồng bộ cả tài khoản; ChatGPT có thể gặp Cloudflare. Selector của ba trang nằm ở `src/ai/webchat/*.ts` (hằng `SEL`) và chưa kiểm chứng với tài khoản thật.
+- Rủi ro: điều khiển web AI bằng tự động hoá thường trái điều khoản, tài khoản AI có thể bị khoá; Gemini dùng đăng nhập Google nên đồng bộ cookie `.google.com` là đồng bộ cả tài khoản; ChatGPT có thể gặp Cloudflare. Selector của ba trang nằm ở `backend/modules/social/ai/webchat/*.ts` (hằng `SEL`) và chưa kiểm chứng với tài khoản thật.
 
 ## 3. Việc chạy trong trình duyệt của app
 

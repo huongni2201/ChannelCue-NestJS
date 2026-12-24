@@ -181,18 +181,10 @@ export async function finishTask(claim: Claim, outcome: Outcome): Promise<Task |
   return rows.length ? rowToTask(rows[0]) : getTask(id);
 }
 
-/** Tạm hoãn (hạn mức, kênh bận): vẫn sống, sẽ được nhặt lại sau. */
-export async function blockTask(claim: Claim, { reason, retryAfterMs = 60_000 }: { reason?: string; retryAfterMs?: number } = {}): Promise<Task | null> {
-  const { rows } = await query(
-    `UPDATE cc_tasks SET status='blocked', blocked_reason=$2, locked_by=NULL, locked_until=NULL,
-       not_before=now_plus($3) WHERE id=$1 AND locked_by=$4 AND status='running' RETURNING *`,
-    [claim.id, String(reason || 'tạm hoãn'), Math.max(1000, Number(retryAfterMs) || 60_000), claim.owner]);
-  if (!rows.length) return null;
-  return rowToTask(rows[0]);
-}
-
 export async function cancelTask(taskId: string, { reason = 'người dùng huỷ' }: { reason?: string } = {}):
-  Promise<{ ok: boolean; task?: Task; reason?: string }> {
+  Promise<{ ok: boolean; task?: Task; reason?: string; warning?: string }> {
+  // shortcut: huỷ không ngắt được trình duyệt đang chạy, chỉ chặn chạy lại và cảnh báo; thêm tín hiệu dừng khi cần ngắt thật.
+  const wasRunning = (await getTask(taskId))?.status === 'running';
   // Điều kiện trạng thái nằm trong UPDATE: việc vừa kết thúc ở giữa chừng không bị huỷ đè.
   const { rows } = await query(
     `UPDATE cc_tasks SET status='cancelled', error=$2, finished_at=now(), locked_by=NULL, locked_until=NULL
@@ -200,7 +192,7 @@ export async function cancelTask(taskId: string, { reason = 'người dùng hu�
     [taskId, String(reason)]);
   if (rows.length) {
     const task = rowToTask(rows[0]);
-    return { ok: true, task };
+    return { ok: true, task, ...(wasRunning ? { warning: 'Việc đang chạy nên lượt này vẫn chạy nốt, chỉ không chạy lại. Kiểm tra trên nền tảng.' } : {}) };
   }
   const task = await getTask(taskId);
   if (!task) throw new Error('không tìm thấy việc');
@@ -312,12 +304,6 @@ export async function recoverStale({ all = false }: { all?: boolean } = {}): Pro
     await c.query(all ? 'DELETE FROM cc_account_locks' : 'DELETE FROM cc_account_locks WHERE locked_until <= now()');
     return r.rowCount ?? 0;
   });
-}
-
-export async function clearQueue({ keepLive = false }: { keepLive?: boolean } = {}) {
-  const removed = await query(`DELETE FROM cc_tasks ${keepLive ? `WHERE status NOT IN ${LIVE}` : ''}`);
-  const left = await query('SELECT count(*)::int AS n FROM cc_tasks');
-  return { removed: removed.rowCount ?? 0, left: left.rows[0].n as number };
 }
 
 /** Số việc theo trạng thái, cho /api/health. */

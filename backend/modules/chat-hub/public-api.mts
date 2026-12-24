@@ -2,7 +2,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { BRAND_FIELDS, normalizeBusinessProfile, parseProfileChange } from "./domain/business-profile.mjs";
-import type { ConfigStore } from "./config.mjs";
+import { openSecret, type ConfigStore } from "./config.mjs";
 import { BACKEND_DIR } from "../../infrastructure/store.js";
 
 export type ConnectedFacebookPage = { id: string; name: string; token: string };
@@ -14,8 +14,8 @@ export function listConnectedFacebookPages(file: string = configFile()): Connect
   try {
     const pages = JSON.parse(fs.readFileSync(file, "utf8"))?.facebook?.pages;
     return (Array.isArray(pages) ? pages : [])
-      .filter((p) => p?.id && p?.token)
-      .map((p) => ({ id: String(p.id), name: String(p.name || p.ten || p.id), token: String(p.token) }));
+      .map((p) => ({ id: String(p?.id || ""), name: String(p?.name || p?.ten || p?.id), token: openSecret(String(p?.token || "")) || "" }))
+      .filter((p) => p.id && p.token);
   } catch {
     return [];
   }

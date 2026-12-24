@@ -41,4 +41,3 @@ export const draftToConfigPayload = (draft: Draft, current: { ignoreList?: unkno
   telegram: { token: draft.tgToken, replyInGroups: draft.tgReplyInGroups, mentionName: draft.tgMentionName },
   web: { name: draft.widgetName, color: draft.widgetColor, greeting: draft.widgetGreeting },
 });
-export type ConfigPayload = ReturnType<typeof draftToConfigPayload>;

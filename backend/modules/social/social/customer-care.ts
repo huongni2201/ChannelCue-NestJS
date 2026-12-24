@@ -171,7 +171,10 @@ export async function approvePending(key: string, { text }: {text?: string} = {}
         useQuota("comments", 1);
       } else {
         const { __runTool } = await import("../ai/agent.js");
-        a.result = await __runTool(a.tool, a.args, { id: `duyet_${a.id}`, credits: 0 });
+        a.result = await __runTool(a.tool, a.args, { id: `duyet_${a.id}`, credits: 0, approved: true });
+        // Gửi theo lô mà không tin nào vào hàng thì không được ghi là xong.
+        const rows = Array.isArray(a.result) ? a.result : [];
+        if (rows.length && rows.every((r: { queued?: boolean }) => r.queued === false)) throw new Error(String(rows[0].error));
       }
       a.status = "done";
     } catch (caught) {
@@ -247,14 +250,14 @@ let busy = false;
  * trợ lý — hết hạn mức thì dừng, không cố.
  */
 export async function autoTick(deps: SendDeps = defaultSend) {
-  if (busy || getCareMode() !== "tu-dong") return { skipped: true };
+  if (busy || getCareMode() !== "tu-dong" || db().settings.automationPaused) return { skipped: true };
   busy = true;
   const done: {id: string; ok: boolean; error?: string}[] = [];
   try {
     const items = listPending().filter((x) => (x.kind === "inbox" && x.auto) || (x.kind === "outreach" && outreachAutoSend()) || (x.kind === "agent" && x.title === TOOL_LABEL.campaign_comment && autoApproved(x.id))).slice(0, 3);
     for (const x of items) {
       // Mỗi lượt gửi mất nhiều giây: xét lại chế độ và tin ngay trước khi gửi.
-      if (getCareMode() !== "tu-dong") break;
+      if (getCareMode() !== "tu-dong" || db().settings.automationPaused) break;
       if (x.kind === "outreach" && !outreachAutoSend()) continue;
       if (x.kind === "inbox" && !listPending().some((y) => y.id === x.id && y.auto)) continue;
       try {

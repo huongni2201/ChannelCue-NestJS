@@ -7,6 +7,7 @@
 - Dùng `ConfigStore` trong `config.mts`. Cấp `getConfig` từ `bootstrap.mts` cho worker, đọc cấu hình hiện hành trước tác vụ phụ thuộc vào nó. Lấy khóa từ `apiKey`. Module ngoài dùng `public-api.mts` để hỏi thông tin Page. Chỉ trả ID và tên khi UI không cần token.
 - Thêm trường cấu hình theo cả luồng mặc định → chuẩn hóa → lưu trong controller → trả cấu hình an toàn → kiểu và form ở frontend → đọc lại sau khi tải trang. Phân biệt trường vắng mặt, giá trị rỗng, yêu cầu xóa và bí mật được che. Thử lưu một mục mà vẫn giữ nguyên các mục khác.
 - Kênh mới triển khai `Channel`, đăng ký tại bootstrap. Xác minh cách định danh Page, cá nhân và nhóm khi nhận và gửi. Route mới vào `http/controllers/` và danh sách controller trước fallback.
+- Kênh mà nền tảng không gửi lại tin (webhook đã trả 200, Telegram đã tăng offset) phải ghi tin qua `domain/incoming.mts` **trước** khi báo đã nhận, và gọi `onSaved` (tức `onQueued`) khi tin đã vào hộp thư.
 
 ## Nhắc tự động
 

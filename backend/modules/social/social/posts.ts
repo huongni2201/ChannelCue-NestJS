@@ -195,6 +195,7 @@ export async function approvePost(postId: string, patch: Record<string, any> = {
 
 export function deletePost(postId: string) {
   const d = db();
+  if (d.posts.find((p: { id: string }) => p.id === postId)?.status === "publishing") throw new Error("bài đang được đăng, đợi xong rồi xoá");
   const before = d.posts.length;
   d.posts = d.posts.filter((p: { id: string }) => p.id !== postId);
   if (d.posts.length === before) throw new Error("không tìm thấy bài viết");

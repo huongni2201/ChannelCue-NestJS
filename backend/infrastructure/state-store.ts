@@ -156,8 +156,14 @@ export async function openStore(initial: State) {
 /** Kết nối do db.ts giữ; không có gì riêng của store phải đóng. */
 export async function closeStore() {}
 
+const RUN_KEEP_MS = 30 * 86400e3;   // mỗi dòng tới 50.000 ký tự: không dọn thì DB phình mãi
+let runsPrunedAt = 0;
+
 export async function appendRun(record: object) {
   await query('INSERT INTO cc_runs(payload) VALUES($1)', [JSON.stringify(record)]);
+  if (Date.now() - runsPrunedAt < 86400e3) return;
+  runsPrunedAt = Date.now();
+  await query("DELETE FROM cc_runs WHERE json_extract(payload,'$.at') < $1", [new Date(Date.now() - RUN_KEEP_MS).toISOString()]);
 }
 
 export async function tailRuns({ limit = 50, accountId, ok }: RunFilters = {}) {

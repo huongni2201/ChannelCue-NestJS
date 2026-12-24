@@ -10,8 +10,9 @@ process.env.REVID_DATA_DIR = dataDir;
 after(() => rmSync(dataDir, { recursive: true, force: true }));
 
 const store = await import('../dist/backend/infrastructure/store.js');
-const { publishPost, queuePost, publishNow } = await import('../dist/backend/modules/social/social/publisher.js');
+const { publishPost, queuePost, publishNow, io: publisherIo } = await import('../dist/backend/modules/social/social/publisher.js');
 const { drain } = await import('../dist/backend/modules/social/queue/task-queue.js');
+const { submitComposer } = await import('../dist/backend/modules/social/social/browser.js');
 
 test('bài bị ngắt giữa chừng: việc cũ chạy lại không đăng lại nơi đã xong', withTestDb(async () => {
   await store.initializeStore();
@@ -93,3 +94,43 @@ test('bài cũ còn đích trùng chỉ đăng một lần', { timeout: 10_000 }
     await store.flushDb();
   }
 }));
+
+test('lỗi sau khi đã bấm Đăng: lượt đăng nốt không đăng lại nơi đó, người bấm thì mới đăng', withTestDb(async () => {
+  await store.initializeStore();
+  const real = { ...publisherIo };
+  try {
+    const d = store.getDb();
+    d.accounts = [{ id: 'a', platform: 'facebook' }, { id: 'b', platform: 'facebook' }] as never;
+    const calls: string[] = [];
+    let bFull = true;
+    publisherIo.jitter = async () => {};
+    publisherIo.createPost = (async (account: { id: string }) => {
+      calls.push(account.id);
+      if (account.id === 'a') throw Object.assign(new Error('hộp soạn bài không đóng'), { unsure: true });
+      if (bFull) throw Object.assign(new Error('đủ lượt'), { limit: true });
+      return { ok: true, url: 'https://fb/b' };
+    }) as never;
+    d.posts = [{ id: 'p', status: 'scheduled', scheduledAt: '2026-01-01T00:00:00.000Z', content: 'x',
+      targets: [{ accountId: 'a', type: 'group', targetId: '1' }, { accountId: 'b', type: 'group', targetId: '2' }] }];
+    await publishPost('p');
+    assert.equal(d.posts[0].status, 'scheduled', 'b hết lượt nên bài chờ đăng nốt');
+    bFull = false;
+    await publishPost('p', { onlyFailed: true });
+    assert.deepEqual(calls, ['a', 'b', 'b'], 'a có thể đã lên: không tự đăng lần hai');
+    assert.equal(d.posts[0].status, 'partial');
+    assert.match(d.posts[0].results['a:group:1'].error, /[Kk]iểm tra/);
+    await publishNow('p', { onlyFailed: true });
+    await drain({ max: 1 });
+    assert.deepEqual(calls, ['a', 'b', 'b', 'a']);
+  } finally {
+    Object.assign(publisherIo, real);
+    await store.flushDb();
+  }
+}));
+
+test('hộp soạn bài kẹt sau khi bấm Đăng thì báo là chưa rõ đã lên chưa', async () => {
+  const locator: Record<string, unknown> = { click: async () => {}, waitFor: async () => { throw new Error('hết giờ'); }, isVisible: async () => true };
+  for (const name of ['getByRole', 'filter', 'first', 'last']) locator[name] = () => locator;
+  await assert.rejects(submitComposer({ shot: async () => 'x.png' } as never, locator as never, locator as never, 0),
+    (e: { unsure?: boolean; shot?: string }) => e.unsure === true && e.shot === 'x.png');
+});

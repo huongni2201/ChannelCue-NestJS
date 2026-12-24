@@ -59,3 +59,7 @@ test('webhooks refuse unsigned payloads when no secret is configured', () => {
   assert.equal(new FacebookPage({ getConfig: () => ({ facebook: {} }) }).verifySignature(body, undefined), false);
   assert.equal(new ZaloOA({ getConfig: () => ({ zaloOA: {} }) } as any).verifySignature(body, undefined), false);
 });
+
+test('đường hầm khác Cloudflare gửi header chuyển tiếp chuẩn cũng bị coi là từ Internet', () => {
+  for (const name of ['forwarded', 'x-forwarded-host', 'x-forwarded-proto', 'true-client-ip']) assert.equal(guard('/api/accounts', { [name]: 'x' }), 403, name);
+});

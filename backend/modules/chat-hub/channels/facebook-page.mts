@@ -5,6 +5,7 @@ import crypto from "node:crypto";
 import { imageDataUri, extractImages } from "../lib/web-content.mjs";
 import { staffReplied, reportSendFailure } from "./shared.mjs";
 import type { WebhookChannel } from "./channel.mjs";
+import { openIncoming, type Incoming } from "../domain/incoming.mjs";
 
 // ---------------- Facebook Fanpage (Messenger) ----------------
 export class FacebookPage implements WebhookChannel {
@@ -15,8 +16,14 @@ export class FacebookPage implements WebhookChannel {
   readonly getConfig: () => Record<string, any>;
   readonly reportError: (channel: string, error: string) => void;
   customerNames: Map<string, string>;
+  private readonly incoming: Incoming;
+  private resubscribeTimer?: ReturnType<typeof setTimeout>;
+  private running = false;
+  private lastSubscribeError = "";
 
-  constructor({ replyEngine, inbox, getConfig, reportError }: Pick<FacebookPage, "replyEngine" | "inbox" | "getConfig" | "reportError">) {
+  constructor({ replyEngine, inbox, getConfig, reportError, incoming = openIncoming() }: Pick<FacebookPage, "replyEngine" | "inbox" | "getConfig" | "reportError"> & { incoming?: Incoming }) {
+    this.incoming = incoming;
+    incoming.on("fb", (event, onSaved) => this.handleWebhook(event, onSaved));
     this.replyEngine = replyEngine;
     this.inbox = inbox;
     this.getConfig = getConfig;
@@ -25,6 +32,26 @@ export class FacebookPage implements WebhookChannel {
   }
 
   get status() { return (this.getConfig().facebook?.pages || []).length ? "đang chạy" : "chưa nối"; }
+
+  // Meta huỷ đăng ký Trang khi webhook lỗi liên tục chừng 1 giờ (máy tắt qua đêm, đường hầm rớt) và không tự bật lại.
+  async start() {
+    this.running = true;
+    await this.resubscribe();
+  }
+
+  stop() {
+    this.running = false;
+    clearTimeout(this.resubscribeTimer);
+  }
+
+  private async resubscribe() {
+    const pages = (this.getConfig().facebook?.pages || []).filter((t: { token?: string }) => t.token);
+    const error = (await Promise.all(pages.map((t: Record<string, any>) => this.findPage(t)))).filter(Boolean).join(" · ");
+    if (error && error !== this.lastSubscribeError) this.reportError("fb", error);
+    this.lastSubscribeError = error;
+    // Lỗi (thường là mạng chưa lên lúc mới bật máy) thì thử lại sớm.
+    if (this.running) this.resubscribeTimer = setTimeout(() => void this.resubscribe(), error ? 5 * 60e3 : 3600e3).unref();
+  }
 
   verifyWebhook(q: URLSearchParams) {
     const facebookConfig = this.getConfig().facebook || {};
@@ -89,7 +116,12 @@ export class FacebookPage implements WebhookChannel {
     }
   }
 
-  async handleWebhook(body: Record<string, any>) {
+  /** Ghi từng tin xuống đĩa rồi mới trả về hàm xử lý. */
+  accept(body: Record<string, any>) {
+    return this.incoming.accept("fb", (body?.entry || []).flatMap((e: Record<string, any>) => (e.messaging || []).map((m: unknown) => ({ entry: [{ ...e, messaging: [m] }] }))));
+  }
+
+  async handleWebhook(body: Record<string, any>, onSaved?: () => void) {
     for (const e of body?.entry || []) {
       const page = this.findConfiguredPage(e.id);
       if (!page) continue;
@@ -113,7 +145,7 @@ export class FacebookPage implements WebhookChannel {
         for (const a of attachments.filter((x: Record<string, any>) => x.type === "image" && x.payload?.url && !x.payload?.sticker_id).slice(0, 2)) {
           const dataUri = await imageDataUri(a.payload.url, { keepLink: true }); if (dataUri) images.push(dataUri);
         }
-        const answer = await this.replyEngine.reply("fb", contactId, text, { messageId: "fb:" + m.message.mid, conversationName: name ? `${name} · ${page.name || "Fanpage"}` : null, images });
+        const answer = await this.replyEngine.reply("fb", contactId, text, { messageId: "fb:" + m.message.mid, conversationName: name ? `${name} · ${page.name || "Fanpage"}` : null, images, onQueued: onSaved });
         if (!answer) continue;
         await this.send(contactId, answer).catch((err) => reportSendFailure(this.inbox, this.reportError, "fb", contactId, `${page.name || e.id} — ${err.message}`));
       }

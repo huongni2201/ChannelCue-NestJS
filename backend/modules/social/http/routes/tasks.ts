@@ -78,7 +78,7 @@ route("POST", /^\/api\/tasks\/([A-Za-z0-9_-]+)\/cancel$/, async (req, [taskId]) 
   const body = await readJson(req).catch(() => ({}));
   const r = await tasks.cancelTask(taskId, { reason: body?.reason || "người dùng huỷ" });
   if (!r.ok) return { status: 409, body: r };
-  return { ok: true, task: r.task };
+  return { ok: true, task: r.task, warning: r.warning };
 });
 
 // Chạy ngay một lượt bộ thực thi — dùng cho nút "chạy ngay" và cho test.

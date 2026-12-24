@@ -27,7 +27,7 @@ export function normPhones(text: unknown): string[] {
  * Chuẩn hoá link hồ sơ khách. Chỉ nhận link facebook/instagram/tiktok hợp lệ;
  * loại link bài viết, ảnh, video, và các link rác mà GraphQL hay trả kèm.
  */
-function normProfileUrl(u: string) {
+export function normProfileUrl(u: unknown) {
   if (typeof u !== "string") return null;
   const s = u.trim();
   if (!/^https?:\/\//i.test(s)) return null;
@@ -49,13 +49,30 @@ function normProfileUrl(u: string) {
   if (!okHost) return null;
 
   const seg = parsed.pathname.replace(/^\/+|\/+$/g, "");
+  // Tên tác giả trong bài nhóm trỏ tới /groups/<nhóm>/user/<id> — đổi về link hồ sơ để nhắn được.
+  const member = seg.match(/^groups\/[^/]+\/user\/(\d+)$/i);
+  if (member) return `https://${parsed.hostname}/profile.php?id=${member[1]}`;
   // Trang chủ trần (facebook.com/, m.facebook.com/) không phải hồ sơ của ai cả.
   if (!seg) return null;
   if (/^(posts|permalink|photo|watch|reel|video|groups|messages|hashtag|explore|share)(\/|$)/i.test(seg)) return null;
   if (/sha256/i.test(parsed.pathname)) return null;
   // profile.php cần id đi kèm mới là hồ sơ.
   if (/^profile\.php$/i.test(seg) && !parsed.searchParams.get("id")) return null;
-  return `https://${parsed.hostname}${parsed.pathname}${parsed.search}`.split("#")[0];
+  // Bỏ tham số theo dõi (__cft__, comment_id…); profile.php chỉ cần id.
+  const profileId = /^profile\.php$/i.test(seg) ? `?id=${encodeURIComponent(parsed.searchParams.get("id") || "")}` : "";
+  return `https://${parsed.hostname}${parsed.pathname}${profileId}`;
+}
+
+const authorName = (v: unknown) => String(v || "").replace(/\s*[·\n].*$/s, "").replace(/\s+Theo dõi.*$/s, "").trim();
+
+/** Cùng một khách? Một bài có nhiều người: lead của người bình luận tách theo người, lead của bài thì không. */
+function sameLead(old: Record<string, any>, raw: {postUrl: string; author: string; authorUrl?: string | null; inComments?: boolean}) {
+  if (old.postUrl !== raw.postUrl) return false;
+  const sameName = authorName(old.author).toLowerCase() === raw.author.toLowerCase();
+  const oldFromComment = !!(old.inComments || old.commentUrl);
+  if (!raw.inComments) return !oldFromComment || sameName;
+  if (!oldFromComment) return false;
+  return old.authorUrl && raw.authorUrl ? old.authorUrl === raw.authorUrl : sameName;
 }
 
 export function matches(post: Record<string, any>, keywords: string[]) {  if (!keywords?.length) return true;
@@ -94,7 +111,6 @@ export async function scanGroup(input: Record<string, any>) {
   try {
     const posts = await readGroupFeed(account, input.groupId, { limit: input.limit || 20, headless: true });
     scan.scanned = posts.length;
-    const seenUrl = new Set(db.leads.map((l: { postUrl: string }) => l.postUrl));
     let found = 0;
     let fresh = 0;
 
@@ -110,28 +126,30 @@ export async function scanGroup(input: Record<string, any>) {
           phones = normPhones([p.text, ...commentTexts].join(" "));
         } catch { /* bài bị khoá bình luận thì bỏ qua */ }
       }
-      const isNew = !seenUrl.has(p.url);
       const lead = {
         id: id("lead"),
         at: nowIso(),
         scanId,
         accountId: account.id,
         groupId: input.groupId,
-        author: String(p.author || "").replace(/\s*[·\n].*$/s, "").replace(/\s+Theo dõi.*$/s, "").trim(),
+        author: authorName(p.author),
+        authorUrl: normProfileUrl(p.authorUrl),
         text: (p.text || "").slice(0, 800),
         postUrl: p.url,
         phones,
         inComments: phones.length > 0 && commentTexts.length > 0,
         status: "new", // new | contacted | saved | ignored
       };
-      if (isNew) {
+      // Lead của bài: không gộp vào người bình luận dưới bài đó.
+      const old = db.leads.find((l: Record<string, any>) => sameLead(l, { ...lead, inComments: false }));
+      if (!old) {
         db.leads.unshift(lead);
-        seenUrl.add(p.url);
         fresh++;
       } else {
         // cập nhật SĐT cho lead cũ nếu lần này bắt được thêm
-        const old = db.leads.find((l: { postUrl: string }) => l.postUrl === p.url);
-        if (old) { old.phones ??= []; for (const ph of phones) if (!old.phones.includes(ph)) old.phones.push(ph); }
+        old.phones ??= [];
+        for (const ph of phones) if (!old.phones.includes(ph)) old.phones.push(ph);
+        old.authorUrl ||= lead.authorUrl;
       }
     }
     db.leads = db.leads.slice(0, 2000);
@@ -190,7 +208,7 @@ export function listScans() {
 }
 
 /**
- * Nhận lead từ lượt quét trong trình duyệt của app (browser-tasks.ts). Dedupe theo postUrl, gộp SĐT mới vào lead cũ.
+ * Nhận lead từ lượt quét trong trình duyệt của app (browser-tasks.ts). Dedupe theo bài (và theo người nếu là bình luận), gộp SĐT mới vào lead cũ.
  */
 export function ingestLeads(input: {leads?: Record<string, any>[]; stats?: Record<string, number>; groupId?: string; source?: string} = {}) {
   const db = getDb();
@@ -199,8 +217,6 @@ export function ingestLeads(input: {leads?: Record<string, any>[]; stats?: Recor
 
   const scanId = id("scan");
   const incoming = Array.isArray(input.leads) ? input.leads : [];
-  const seen = new Map();
-  for (const l of db.leads) if (l.postUrl) seen.set(l.postUrl, l);
   let created = 0;
   let enriched = 0;
   let skipped = 0;
@@ -210,9 +226,12 @@ export function ingestLeads(input: {leads?: Record<string, any>[]; stats?: Recor
     const phones = normPhones((raw.phones || []).join(" "));
     const text = String(raw.text || "").slice(0, 800);
     if (!url && !text) { skipped++; continue; }
-    const key = url || `nourl:${text.slice(0, 80)}`;
-    const existing = seen.get(key);
     const authorUrl = normProfileUrl(raw.authorUrl);
+    const author = authorName(raw.author);
+    // Không có link bài thì chỉ so trong lượt này, theo đoạn đầu nội dung.
+    const existing = db.leads.find((l: Record<string, any>) => url
+      ? sameLead(l, { postUrl: url, author, authorUrl, inComments: !!raw.inComments })
+      : l.scanId === scanId && !l.postUrl && String(l.text).slice(0, 80) === text.slice(0, 80));
     if (existing) {
       let touched = false;
       existing.phones ??= [];
@@ -228,7 +247,7 @@ export function ingestLeads(input: {leads?: Record<string, any>[]; stats?: Recor
       scanId,
       accountId: raw.accountId || null,
       groupId: raw.groupId || input.groupId || null,
-      author: String(raw.author || "").replace(/\s*[·\n].*$/s, "").replace(/\s+Theo dõi.*$/s, "").trim(),
+      author,
       authorUrl,
       text,
       postUrl: url,
@@ -239,7 +258,6 @@ export function ingestLeads(input: {leads?: Record<string, any>[]; stats?: Recor
       status: "new",
     };
     db.leads.unshift(lead);
-    seen.set(key, lead);
     created++;
   }
 

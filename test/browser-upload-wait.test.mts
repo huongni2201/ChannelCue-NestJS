@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-const { uploadWaitMs, waitUntilEnabled } = await import('../dist/backend/modules/social/social/browser.js');
+const { uploadWaitMs, waitUntilEnabled, submitComposer } = await import('../dist/backend/modules/social/social/browser.js');
 
 const button = (disabledTimes: number) => {
   let left = disabledTimes;
@@ -31,4 +31,11 @@ test('nút biến mất giữa lúc chờ (bài đã gửi xong) thì không bá
   const gone = { getAttribute: async () => { if (++calls > 2) throw new Error('Timeout: nút không còn'); return 'true'; } };
   await waitUntilEnabled(gone, 60_000, async () => {});
   assert.equal(calls, 3);
+});
+
+test('nút Đăng cuối mờ quá lâu sau khi đã bấm: báo chưa rõ đã lên chưa', async () => {
+  const locator: Record<string, unknown> = { click: async () => {}, waitFor: async () => {}, isVisible: async () => true, getAttribute: async () => 'true' };
+  for (const name of ['getByRole', 'filter', 'first', 'last']) locator[name] = () => locator;
+  await assert.rejects(submitComposer({ shot: async () => 'x.png' } as never, locator as never, locator as never, 0),
+    (e: { unsure?: boolean }) => e.unsure === true);
 });

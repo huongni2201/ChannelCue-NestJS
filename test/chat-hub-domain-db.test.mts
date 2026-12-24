@@ -202,3 +202,47 @@ test('ERP: chỉ lấy bài đến hạn và kênh đang chờ, không phục h�
   assert.equal(await erp.readOne('revidapi-vanhanh', 'taiLieu', 'due'), null);
   assert.deepEqual(await erp.duePosts(100), []);
 }));
+
+const wooOrder = (extra: Record<string, unknown> = {}) => ({
+  id: 7, number: '7', status: 'processing', payment_method: 'bacs', date_paid: '2026-12-24T09:00:00', total: '210000', discount_total: '20000', shipping_total: '30000',
+  billing: { first_name: 'Lan', phone: '0900000000' },
+  line_items: [{ name: 'Áo', sku: 'AO', quantity: 2, subtotal: '200000', total: '180000', price: 90000 }], ...extra,
+});
+const orderTotal = (d: Record<string, any>) => d.dong.reduce((sum: number, x: { sl: number; gia: number }) => sum + x.sl * x.gia, 0) - d.giam + d.phiShip;
+const editOrder = (erp: InstanceType<typeof Erp>, order: Record<string, any>, patch: Record<string, unknown>) =>
+  erp.writeMany([{ db: 'revidapi-erp', kho: 'donHang', id: order.id, v: { ...order, ...patch } }], 'bang:may1');
+
+test('đơn Woo có mã giảm giá: tổng đơn bằng đúng số khách trả', withDb(async (db) => {
+  const order = (await new Erp(db).receiveWooOrder(wooOrder()))!;
+  assert.equal(order.dong[0].gia, 100000);
+  assert.equal(order.giam, 20000);
+  assert.equal(orderTotal(order), order.daThu);
+}));
+
+test('nhân viên đã huỷ đơn Woo: web gửi cập nhật thì vẫn huỷ', withDb(async (db) => {
+  const erp = new Erp(db);
+  const order = (await erp.receiveWooOrder(wooOrder()))!;
+  await editOrder(erp, order, { trangThai: 'huy' });
+  await erp.receiveWooOrder(wooOrder({ customer_note: 'giao sớm' }));
+  await erp.receiveWooOrder(wooOrder({ status: 'cancelled' }));
+  await erp.receiveWooOrder(wooOrder());
+  assert.equal((await erp.readOne('revidapi-erp', 'donHang', order.id)).trangThai, 'huy');
+}));
+
+test('nhân viên đã sửa đơn Woo đang chờ: web báo đã trả tiền thì chỉ cập nhật tiền, lần nào cũng giữ phần sửa', withDb(async (db) => {
+  const erp = new Erp(db);
+  const order = (await erp.receiveWooOrder(wooOrder({ status: 'pending', date_paid: null })))!;
+  assert.equal(order.daThu, 0);
+  const dong = [{ ...order.dong[0], sl: 5 }];
+  await editOrder(erp, order, { dong, ghiChu: 'đã gọi khách' });
+  await erp.receiveWooOrder(wooOrder());
+  await erp.receiveWooOrder(wooOrder({ customer_note: 'giao sớm' }));
+  const saved = await erp.readOne('revidapi-erp', 'donHang', order.id);
+  assert.deepEqual([saved.dong[0].sl, saved.ghiChu, saved.daThu, saved.trangThai], [5, 'đã gọi khách', 210000, 'cho']);
+}));
+
+test('đơn Woo thanh toán hỏng rồi trả lại được: đơn sống lại vì web huỷ, không phải nhân viên', withDb(async (db) => {
+  const erp = new Erp(db);
+  assert.equal((await erp.receiveWooOrder(wooOrder({ status: 'failed', date_paid: null })))!.trangThai, 'huy');
+  assert.equal((await erp.receiveWooOrder(wooOrder()))!.trangThai, 'cho');
+}));

@@ -1,4 +1,5 @@
 import { asError } from "../../../infrastructure/errors.js";
+import { shotPath } from "../../../infrastructure/media.js";
 import { getDb, saveDb, log } from "../../../infrastructure/store.js";
 import { id, nowIso, splitLines as list } from "../../../infrastructure/util.js";
 import { engagePost, spin, jitter } from "./browser.js";
@@ -78,10 +79,10 @@ async function runJob(jid: string) {
     try {
       const r = await engagePost(account, it.url, { reaction: j.reaction, comment: text, dryRun: j.dryRun, headless });
       if (!j.dryRun) recordAction(account.id, it.url, { comment: !!text });
-      Object.assign(it, { status: j.dryRun ? "dry" : "ok", at: nowIso(), text, already: r.already, shot: r.shot ? String(r.shot).split("/data/")[1] || "" : "" });
+      Object.assign(it, { status: j.dryRun ? "dry" : "ok", at: nowIso(), text, already: r.already, shot: shotPath(r.shot) });
     } catch (caught) {
       const err = asError(caught);
-      Object.assign(it, { status: "failed", at: nowIso(), text, error: err.message, shot: err.shot ? String(err.shot).split("/data/")[1] || "" : "" });
+      Object.assign(it, { status: "failed", at: nowIso(), text, error: err.message, shot: shotPath(err.shot) });
       log("error", `Tương tác ${it.url}: ${err.message}`);
       const blocked = noteFailure(it.accountId, err);
       if (err.fatal || blocked) j.items.filter((x: { accountId: string; status: string }) => x.accountId === it.accountId && x.status === "pending").forEach((x: Record<string, any>) => Object.assign(x, { status: "failed", error: blocked ? "Facebook chặn, tài khoản nghỉ 24 giờ" : "tài khoản lỗi đăng nhập" }));
@@ -96,7 +97,12 @@ async function runJob(jid: string) {
 
 export function resumeEngagements() {
   for (const j of db().engagements) if (["running", "queued"].includes(j.status)) {
-    j.items.forEach((it: { status: string }) => { if (it.status === "running") it.status = "pending"; });
+    // Đang chạy thật mà app tắt: có thể đã bình luận rồi → để người kiểm tra, không tự làm lại.
+    j.items.forEach((it: { status: string; error?: string }) => {
+      if (it.status !== "running") return;
+      if (j.dryRun) it.status = "pending";
+      else Object.assign(it, { status: "failed", error: "app tắt giữa lúc đăng — mở bài kiểm tra trước khi chạy lại" });
+    });
     j.status = "queued";
     enqueueTask(() => runJob(j.id), j.accountIds?.[0]);
   }

@@ -249,22 +249,6 @@ export async function xiaohongshuVideoUrl(link: string) {
   throw new Error('Không lấy được link phát cho video Xiaohongshu này');
 }
 
-const stripDiacritics = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'd').toLowerCase();
-const STOPWORDS = new Set(['va', 'cho', 'cua', 'la', 'cac', 'nhung', 'voi', 'the', 'and', 'for', 'of', 'to', 'in', 'a', 'an', 'nao', 'gi', 'co', 'khong', 'nen']);
-
-function keywordScore(b: { tieuDe: string; kenh: string }, keyword: string) {
-  if (/[\u3400-\u9fff]/.test(keyword)) return -1;
-  const words = stripDiacritics(keyword).split(/[^a-z0-9]+/).filter((t) => t && !STOPWORDS.has(t));
-  if (!words.length) return -1;
-  const chu = ' ' + stripDiacritics(b.tieuDe + ' ' + b.kenh).replace(/[^a-z0-9]+/g, ' ') + ' ';
-  return words.filter((t) => chu.includes(' ' + t + ' ') || (t.length >= 4 && chu.includes(t))).length;
-}
-
-export function matchesKeyword(b: { tieuDe: string; kenh: string }, keyword: string) {
-  const d = keywordScore(b, keyword);
-  return d < 0 || d >= Math.ceil(stripDiacritics(keyword).split(/[^a-z0-9]+/).filter((t) => t && !STOPWORDS.has(t)).length / 2);
-}
-
 /** ngan < 60s, vua 60–180s, dai > 180s; bài không rõ độ dài vẫn giữ. */
 export const filterByLength = <T extends { giay: number | null }>(videos: T[], d?: string) =>
   (!d || d === 'all' ? videos : videos.filter((b) => b.giay == null || (d === 'ngan' ? b.giay < 60 : d === 'vua' ? b.giay >= 60 && b.giay <= 180 : b.giay > 180)));

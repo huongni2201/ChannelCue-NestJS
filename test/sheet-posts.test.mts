@@ -201,3 +201,11 @@ sheetTest('huỷ được cả khi một kênh đã bị gỡ khỏi app', async
   assert.equal(rows[0].result, 'Đã huỷ');
   assert.equal(posts()[0].status, 'draft');
 });
+
+sheetTest('lỗi chưa rõ đã lên chưa thì không xúi thêm dòng mới', async () => {
+  await syncSheetRows([row()], now);
+  Object.assign(posts()[0], { status: 'failed', results: { x: { status: 'failed', unsure: true, error: 'Bài có thể đã lên: kiểm tra trên Facebook rồi bấm đăng lại.' } } });
+  const { rows } = await syncSheetRows([row()], now);
+  assert.match(rows[0].result, /^Lỗi: Bài có thể đã lên/);
+  assert.doesNotMatch(rows[0].result, /thêm dòng mới|\.\./);
+});

@@ -60,7 +60,7 @@ function rotationView(r: Record<string, any>) {
   const avg = (r.gapMin + r.gapMax) / 2;
   const eta = r.status === "running" && left ? new Date(Math.max(Date.now(), Date.parse(r.nextAt || 0) || Date.now()) + (left - 1) * avg * 1000 + left * 45_000).toISOString() : null;
   const rw = Object.entries<{status: string}>(r.rewrites || {}).filter(([gid]) => r.groups.some((g: { id: string }) => g.id === gid)).map(([, x]) => x.status);
-  return { ...r, stats: { total: r.groups.length, ok: count("ok"), pending: count("pending"), skipped: count("skipped"), failed: count("failed"), dry: count("dry"), left, rewritten: rw.filter((s) => s === "ok").length, rewriteFailed: rw.filter((s) => s === "failed").length }, eta, running: running.has(`rot:${r.id}`) };
+  return { ...r, stats: { total: r.groups.length, ok: count("ok"), pending: count("pending"), skipped: count("skipped"), failed: count("failed"), dry: count("dry"), unsure: count("unsure"), left, rewritten: rw.filter((s) => s === "ok").length, rewriteFailed: rw.filter((s) => s === "failed").length }, eta, running: running.has(`rot:${r.id}`) };
 }
 
 export const listRotations = () => db().rotations.map(rotationView);
@@ -187,7 +187,7 @@ export function controlRotation(rid: string, action: string) {
   return rotationView(r);
 }
 
-export async function rotationStep(r: Record<string, any>) {
+export async function rotationStep(r: Record<string, any>, io = { createPost }) {
   const acc = account(r.accountId);
   if (!acc) { r.status = "paused"; pushHist(r, { status: "failed", error: "tài khoản đã bị xoá" }); saveDb(); return; }
   if (acc.blockedUntil && Date.parse(acc.blockedUntil) > Date.now()) {
@@ -218,12 +218,20 @@ export async function rotationStep(r: Record<string, any>) {
   const text = r.aiRewrite ? postText(rw, spun, fmt) : spun;
   const usedRewrite = text !== spun && rw?.status === "ok";
   const media = fmt === "photo" || fmt === "video" ? r.images.map(toMedia).filter(Boolean) : [];
-  if ((fmt === "photo" || fmt === "video") && !media.length) throw new Error("tệp ảnh/video của bài đã bị xoá khỏi máy — sửa lượt đăng và tải lại");
+  if ((fmt === "photo" || fmt === "video") && !media.length) {
+    // Ném lỗi thì nhịp nào cũng lỗi lại mà vẫn "đang chạy": tạm dừng và ghi lý do.
+    r.status = "paused";
+    pushHist(r, { status: "failed", group: g.name, error: "tệp ảnh/video của bài đã bị xoá khỏi máy — sửa lượt đăng và tải lại" });
+    saveDb();
+    return;
+  }
   const entry: RotationEntry = { at: nowIso(), variant: usedRewrite && rw.variant ? rw.variant : vIndex + 1, text: text.slice(0, 300) };
   if (usedRewrite) entry.ai = rw.provider;
   else if (r.aiRewrite) entry.note = "AI lỗi, đăng bản gốc";
+  // Ghi dấu trước khi đăng: app tắt giữa chừng thì nhóm này không tự đăng lần hai.
+  if (!r.dryRun) { r.results[g.id] = { status: "unsure", at: entry.at, note: "đang đăng — nếu app tắt giữa chừng, mở nhóm kiểm tra" }; saveDb(); }
   try {
-    const res = await createPost(acc, { type: "group", targetId: g.id }, { text, media, link: fmt === "link" ? r.link : "", background: fmt === "background" ? r.background || 1 : 0, dryRun: r.dryRun, headless: headless() });
+    const res = await io.createPost(acc, { type: "group", targetId: g.id }, { text, media, link: fmt === "link" ? r.link : "", background: fmt === "background" ? r.background || 1 : 0, dryRun: r.dryRun, headless: headless() });
     if (r.dryRun) { Object.assign(entry, { status: "dry", shot: res.shot }); }
     else if (res.pending) {
       Object.assign(entry, { status: "pending", url: res.url });

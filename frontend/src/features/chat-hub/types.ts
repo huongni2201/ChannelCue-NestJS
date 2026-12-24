@@ -34,7 +34,6 @@ export interface AppStatus {
   channels: Record<string, string> /* channel key -> status text */;
   qr?: string; qrByAccount?: Record<string, string>;
   documents: { name: string; chunks: number; chars: number }[];
-  staffUrls?: string[];
 }
 
 export interface Conversation {

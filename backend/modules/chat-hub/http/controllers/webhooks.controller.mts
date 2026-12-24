@@ -23,8 +23,9 @@ export class WebhooksController {
     }
     const body = await ctx.readBody();
     if (!facebookPage.verifySignature(body, req.headers["x-hub-signature-256"])) { res.writeHead(403); return res.end(); }
+    const handle = await facebookPage.accept(JSON.parse(body.toString() || "{}"));   // ghi trước: 200 rồi Facebook không gửi lại
     res.writeHead(200); res.end("ok");   // trả 200 ngay, Facebook không chờ AI
-    return facebookPage.handleWebhook(JSON.parse(body.toString() || "{}")).catch((e) => reportError("fb", e.message));
+    return handle().catch((e) => reportError("fb", e.message));
   }
 
   @Post("webhook/woocommerce")
@@ -93,7 +94,8 @@ export class WebhooksController {
     const { req, res } = ctx;
     const body = await ctx.readBody();
     if (!zaloOA.verifySignature(body, req.headers["x-zevent-signature"])) { res.writeHead(403); return res.end(); }
+    const handle = await zaloOA.accept(JSON.parse(body.toString() || "{}"));
     res.writeHead(200); res.end("ok");
-    return zaloOA.handleWebhook(JSON.parse(body.toString() || "{}")).catch((e) => reportError("zalo-oa", e.message));
+    return handle().catch((e) => reportError("zalo-oa", e.message));
   }
 }

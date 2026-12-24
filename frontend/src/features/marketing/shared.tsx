@@ -14,7 +14,7 @@ import { useArmed } from "@/shared/ui/action-button";
 export const fmt = (iso?: string) => (iso ? new Date(iso).toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" }) : "—");
 export const clock = (iso?: string) => (iso ? new Date(iso).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" }) : "—");
 export const lines = (s: string) => s.split("\n").map((x) => x.trim()).filter(Boolean);
-export const shotUrl = (p?: string) => (p ? `/shots/${String(p).split("/").pop()}` : "");
+export const shotUrl = (p?: string) => (p ? `/shots/${String(p).split(/[\\/]/).pop()}` : "");
 
 export function useFbAccounts() {
   const { state } = useApp();
