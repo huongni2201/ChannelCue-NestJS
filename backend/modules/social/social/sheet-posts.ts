@@ -1,0 +1,152 @@
+// Dòng Google Sheet ↔ bài trong Lịch đăng. Sheet là nguồn nội dung; app chỉ ghi kết quả về.
+import { getDb, saveDb, flushDb } from "../../../infrastructure/store.js";
+import { createPost, updatePost, type Post } from "./posts.js";
+import { checkSheetFile, sheetMediaName, sheetMediaProgress, type SheetFile } from "./sheet-media.js";
+
+export interface SheetRow { id: string; status: string; rev: string; at?: string; content?: string; targets?: string[]; files?: SheetFile[] }
+export interface RowReply { id: string; result: string; full?: true; need?: { fileId: string; offset: number }[] }
+interface Target { accountId: string; type: string; targetId: string; targetName: string }
+type Link = { postId: string; applied: string };
+
+const MAX_ROWS = 500, MAX_TARGETS = 50, MAX_FILES = 10, MAX_CONTENT = 60_000;
+const DAY = 86_400_000, VN_OFFSET = 7 * 3_600_000;
+
+export function parseSheetTime(text: string): string | null {
+  const s = String(text ?? "").trim();
+  if (/^\d{4}-\d{2}-\d{2}T/.test(s)) return Number.isNaN(Date.parse(s)) ? null : new Date(s).toISOString();
+  const m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4}) (\d{1,2}):(\d{2})(?::\d{2})?$/);
+  if (!m) return null;
+  const [, day, month, year, hour, minute] = m.map(Number);
+  const d = new Date(Date.UTC(year, month - 1, day, hour, minute));
+  if (d.getUTCMonth() !== month - 1 || d.getUTCDate() !== day || hour > 23 || minute > 59) return null;
+  return new Date(d.getTime() - VN_OFFSET).toISOString();
+}
+
+const vnShort = (iso: string) => {
+  const t = new Date(Date.parse(iso) + VN_OFFSET).toISOString();
+  return `${t.slice(8, 10)}/${t.slice(5, 7)} ${t.slice(11, 16)}`;
+};
+
+/** Chỉ đọc cache đã có, không gọi mạng. */
+export function sheetTargets(): { label: string; target: Target }[] {
+  const list: { base: string; account: string; key: string; target: Target }[] = [];
+  for (const a of getDb().accounts as any[]) {
+    if (a.platform !== "facebook") continue;
+    const add = (kind: string, name: string, type: string, targetId: string) =>
+      list.push({ base: `${kind} · ${name}`, account: String(a.label), key: targetId || String(a.id), target: { accountId: a.id, type, targetId, targetName: name } });
+    add("Trang cá nhân", String(a.pagesCache?.profile?.name || a.label), "profile", "");
+    for (const p of a.pagesCache?.pages ?? []) add("Trang", String(p.name), "page", String(p.id));
+    for (const g of a.groupsCache?.groups ?? []) add("Nhóm", String(g.name), "group", String(g.id));
+  }
+  const count = (labels: string[]) => labels.reduce((m, l) => m.set(l, (m.get(l) ?? 0) + 1), new Map<string, number>());
+  const bases = count(list.map((t) => t.base));
+  const named = list.map((t) => ({ ...t, label: bases.get(t.base)! > 1 ? `${t.base} (${t.account})` : t.base }));
+  const names = count(named.map((t) => t.label));
+  return named.map((t) => ({ label: names.get(t.label)! > 1 ? `${t.label} #${t.key}` : t.label, target: t.target }));
+}
+
+function describe(post: Post, status: string): string {
+  const results = Object.values(post.results ?? {}) as { status?: string; url?: string; error?: string }[];
+  const done = results.filter((r) => r.status === "ok" || r.status === "pending");
+  const error = results.find((r) => r.error)?.error || "không rõ lỗi";
+  switch (post.status) {
+    case "scheduled": return post.note || `Đã hẹn ${vnShort(post.scheduledAt!)}`;
+    case "publishing": return "Đang đăng";
+    case "published": {
+      const url = done.find((r) => r.url)?.url;
+      return `Đã đăng${url ? ` ${url}` : ""}${done.some((r) => r.status === "pending") ? " (chờ nhóm duyệt)" : ""}`;
+    }
+    case "partial": return `Đăng một phần ${done.length}/${post.targets?.length ?? results.length}: ${error}`;
+    case "failed": return `Lỗi: ${error}. Muốn đăng lại thì thêm dòng mới.`;
+    default: return status === "huy" ? "Đã huỷ" : status === "duyet" ? "Đang giữ trong app" : "Chưa duyệt";
+  }
+}
+
+const started = (post: Post) =>
+  ["publishing", "published", "partial", "failed"].includes(post.status)
+  || Object.values(post.results ?? {}).some((r: any) => r.status === "ok" || r.status === "pending");
+
+const textList = (value: unknown) => (Array.isArray(value) ? value : []);
+
+function syncRow(row: Record<string, unknown>, targets: ReturnType<typeof sheetTargets>, now: number): Omit<RowReply, "id"> {
+  const id = String(row.id), status = String(row.status), rev = String(row.rev ?? "");
+  if (!["nhap", "duyet", "huy"].includes(status) || !rev || rev.length > 100) throw new Error("Dòng thiếu trạng thái hoặc mã phiên bản");
+  const db = getDb() as any;
+  db.postSheet ||= {};
+  const link: Link | undefined = db.postSheet[id];
+  const post: Post | undefined = link && (db.posts ?? []).find((p: Post) => p.id === link.postId);
+  const applied = `${status}:${rev}`;
+  if (link) {
+    if (!post) throw new Error("Bài đã bị xoá trong app. Muốn đăng lại thì thêm dòng mới.");
+    // Bài đang chờ (kể cả đăng dở rồi hoãn) vẫn dừng được; phần đã đăng giữ nguyên trong results.
+    const stop = status !== "duyet" && post.status === "scheduled";
+    if (link.applied === applied || (started(post) && !stop)) return { result: describe(post, status) };
+  }
+
+  if (status !== "duyet") {
+    if (!link) return { result: status === "huy" ? "Đã huỷ" : "" };
+    updatePost(link.postId, { status: "draft" });
+    link.applied = applied;
+    saveDb();
+    return { result: status === "huy" ? "Đã huỷ" : "Chưa duyệt" };
+  }
+  if (row.files === undefined) return { result: "", full: true };
+
+  const content = String(row.content ?? "").trim();
+  if (content.length > MAX_CONTENT) throw new Error(`Nội dung dài quá ${MAX_CONTENT} ký tự`);
+  const scheduledAt = parseSheetTime(String(row.at ?? ""));
+  if (!scheduledAt) throw new Error("Giờ đăng không đúng dạng dd/mm/yyyy hh:mm");
+  if (Date.parse(scheduledAt) < now - DAY) throw new Error("Giờ đăng đã qua hơn 1 ngày, sửa lại giờ");
+
+  const labels = textList(row.targets).map((l) => String(l).trim()).filter(Boolean);
+  if (!labels.length || labels.length > MAX_TARGETS) throw new Error(`Chọn từ 1 đến ${MAX_TARGETS} nơi đăng`);
+  const picked = labels.map((label) => {
+    const found = targets.find((t) => t.label === label);
+    if (!found) throw new Error(`Không thấy nơi đăng "${label}". Chép đúng tên ở tab Nơi đăng.`);
+    return found.target;
+  });
+
+  if (textList(row.files).length > MAX_FILES) throw new Error(`Mỗi dòng tối đa ${MAX_FILES} tệp`);
+  const files = textList(row.files).map(checkSheetFile);
+  const progress = files.map((f) => ({ file: f, ...sheetMediaProgress(f) }));
+  const missing = progress.filter((p) => !p.done);
+  if (missing.length) {
+    const percent = Math.floor((100 * progress.reduce((n, p) => n + p.offset, 0)) / files.reduce((n, f) => n + f.size, 0));
+    return { result: `Đang tải ${percent}%`, need: missing.map((p) => ({ fileId: p.file.id, offset: p.offset })) };
+  }
+
+  const input = {
+    content,
+    media: files.map((f) => ({ name: f.name || "tệp", type: f.type, dataUrl: "", url: `/media/${sheetMediaName(f)}` })),
+    targets: picked,
+    format: !files.length ? "status" : files.some((f) => f.type.startsWith("video")) ? "video" : "photo",
+    scheduledAt,
+    status: "scheduled",
+    source: "sheet",
+  };
+  // Tạo bài và ghi bảng nối liền nhau, không await ở giữa, để một dòng không sinh hai bài.
+  const saved = link ? updatePost(link.postId, input) : createPost(input);
+  db.postSheet[id] = { postId: saved.id, applied };
+  saveDb();
+  return { result: describe(saved as Post, status) };
+}
+
+export async function syncSheetRows(rows: unknown, now = Date.now()): Promise<{ targets: string[]; rows: RowReply[] }> {
+  if (!Array.isArray(rows) || rows.length > MAX_ROWS) throw new Error(`cần danh sách dòng, tối đa ${MAX_ROWS}`);
+  const targets = sheetTargets();
+  const seen = new Set<string>();
+  const replies = rows.map((raw): RowReply => {
+    const row = (raw || {}) as Record<string, unknown>;
+    const id = String(row.id ?? "");
+    try {
+      if (!/^[\w-]{1,80}$/.test(id)) throw new Error("Dòng thiếu ID");
+      if (seen.has(id)) throw new Error("Trùng ID với dòng khác");
+      seen.add(id);
+      return { id, ...syncRow(row, targets, now) };
+    } catch (error) {
+      return { id, result: `Lỗi: ${(error as Error).message}` };
+    }
+  });
+  await flushDb(); // chỉ trả lời khi đã lưu
+  return { targets: targets.map((t) => t.label), rows: replies };
+}
