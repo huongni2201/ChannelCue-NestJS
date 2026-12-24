@@ -100,6 +100,19 @@ async function applyBackground(dialog: import("playwright-core").Locator, backgr
   if (!applied) throw new Error("không thấy bảng nền màu trong hộp soạn bài (nhóm này có thể tắt nền màu) — đổi loại bài sang Trạng thái rồi đăng lại");
 }
 
+/** Video lớn cần lâu: 1 giây mỗi 200KB, không dưới 90 giây, không quá 30 phút. */
+export function uploadWaitMs(bytes: number) {
+  return Math.min(30 * 60_000, Math.max(90_000, Math.round((bytes / 204_800) * 1000)));
+}
+
+/** Facebook để mờ nút Đăng/Tiếp cho tới khi nhận xong tệp. */
+export async function waitUntilEnabled(button: { getAttribute(name: string): Promise<string | null> }, ms: number, pause: (ms: number) => Promise<unknown> = sleep) {
+  for (let waited = 0; (await button.getAttribute("aria-disabled")) === "true"; waited += 2000) {
+    if (waited >= ms) throw new Error("Facebook chưa nhận xong ảnh/video sau thời gian chờ");
+    await pause(2000);
+  }
+}
+
 async function attachMedia(dialog: import("playwright-core").Locator, media: MediaFile[]) {
   const files = await mediaPaths(media);
   let input = dialog.locator('input[type="file"]').first();
@@ -110,21 +123,23 @@ async function attachMedia(dialog: import("playwright-core").Locator, media: Med
   }
   await input.setInputFiles(files);
   await jitter(3000, 5000 + media.length * 1500);
+  return files.reduce((bytes, file) => bytes + fs.statSync(file).size, 0);
 }
 
 // Bấm Đăng (qua màn "Cài đặt bài viết" nếu có) rồi chờ hộp soạn bài đóng.
-async function submitComposer(s: Awaited<ReturnType<typeof openSession>>, page: Page, postBtn: import("playwright-core").Locator) {
+async function submitComposer(s: Awaited<ReturnType<typeof openSession>>, page: Page, postBtn: import("playwright-core").Locator, uploadWait = 0) {
   await postBtn.click();
   // Profile/Page composer: "Tiếp/Next" opens a "Post settings" screen with the real Post button.
   const anyDialog = page.getByRole("dialog");
   const finalBtn = anyDialog.getByRole("button", { name: /^(Đăng|Post)$/i }).last();
   if (await finalBtn.waitFor({ timeout: 6000 }).then(() => true, () => false)) {
+    if (uploadWait) await waitUntilEnabled(finalBtn, uploadWait);
     await jitter(600, 1200);
     await finalBtn.click().catch(() => {});
   }
   // Done when no composer/settings dialog is left (uploads can take a while).
   const composerOpen = () => page.getByRole("dialog").filter({ hasText: /Tạo bài viết|Create post|Cài đặt bài viết|Post settings/i }).first().isVisible().catch(() => false);
-  const until = Date.now() + 90_000;
+  const until = Date.now() + (uploadWait || 90_000);
   while (Date.now() < until && (await composerOpen())) await sleep(1500);
   if (await composerOpen()) {
     const shot = await s.shot("post-stuck");
@@ -152,16 +167,18 @@ export async function createPost(account: BrowserAccount, where: Destination, { 
     if (body) await typeHuman(page, body);
 
     if (background && !media.length) await applyBackground(dialog, background);
-    if (media.length) await attachMedia(dialog, media);
+    let uploadWait = 0;
+    if (media.length) uploadWait = uploadWaitMs(await attachMedia(dialog, media));
     else if (link) await jitter(2500, 4000); // let the link card load
 
     const postBtn = dialog.getByRole("button", { name: /^(Đăng|Post|Tiếp|Next)$/i }).last();
     await postBtn.waitFor();
+    if (uploadWait) await waitUntilEnabled(postBtn, uploadWait);
     if (dryRun) {
       const shot = await s.shot("dryrun-post");
       return { ok: true, dryRun: true, shot };
     }
-    await submitComposer(s, page, postBtn);
+    await submitComposer(s, page, postBtn, uploadWait);
     await jitter(1500, 2500);
     const pending = await page.getByText(/đang chờ phê duyệt|pending approval|đang chờ quản trị viên/i).first().isVisible().catch(() => false);
     return { ok: true, pending, url };
