@@ -138,16 +138,29 @@ export class Erp extends ErpRepository {
     if (!o || !o.id || !Array.isArray(o.line_items)) return null;
     const id = "woo-" + o.id, existing = await this.readOne("revidapi-erp", "donHang", id);
     const cancelled = /cancelled|refunded|failed|trash/.test(o.status || "");
+    const isPaid = !!o.date_paid || /processing|completed/.test(o.status || "") && o.payment_method !== "cod";
     if (existing && existing.trangThai === "xong" && !cancelled) return existing;   // đã duyệt trong app thì giữ nguyên
+    // Người ghi cuối không phải webhook = nhân viên đã sửa. Đơn do web huỷ thì vẫn sống lại được (khách trả tiền lại).
+    const lastWriter = existing && (await this.db.get("SELECT nguon FROM erp WHERE db = 'revidapi-erp' AND kho = 'donHang' AND id = $1", [id]))?.nguon;
+    if (existing && lastWriter !== "woocommerce") {
+      if (existing.trangThai === "huy") return existing;
+      if (!cancelled) {
+        if (!isPaid || existing.daThu) return existing;
+        const paid = { ...existing, daThu: Number(o.total) || 0 };
+        // Nguồn khác "woocommerce" để lần sau vẫn nhận ra đơn này nhân viên đã sửa.
+        await this.writeMany([{ db: "revidapi-erp", kho: "donHang", id, v: paid }], "woocommerce-thu-tien");
+        return paid;
+      }
+    }
     const sp = await this.readAll("revidapi-erp", "sanPham");
     const b = o.billing || {}, sh = o.shipping || {};
     const name = [b.first_name, b.last_name].filter(Boolean).join(" ").trim() || [sh.first_name, sh.last_name].filter(Boolean).join(" ").trim() || "Khách website";
     const lines = o.line_items.map((l) => {
       const m = sp.find((x) => l.sku && x.ma === l.sku) || sp.find((x) => x.ten?.toLowerCase() === String(l.name || "").toLowerCase());
       const quantity = Number(l.quantity) || 1;
-      return { spId: m?.id || "", ten: l.name || m?.ten || "Sản phẩm", sl: quantity, gia: Number(l.price) || Math.round((Number(l.total) || 0) / quantity), giaVon: m?.giaVon || 0 };
+      // subtotal = trước giảm giá. price/total đã trừ mã giảm giá, mà đơn còn trừ `giam` nữa.
+      return { spId: m?.id || "", ten: l.name || m?.ten || "Sản phẩm", sl: quantity, gia: (Number(l.subtotal) || 0) / quantity, giaVon: m?.giaVon || 0 };
     });
-    const isPaid = !!o.date_paid || /processing|completed/.test(o.status || "") && o.payment_method !== "cod";
     const address = [sh.address_1 || b.address_1, sh.city || b.city].filter(Boolean).join(", ");
     const order = { id, so: "WEB-" + (o.number || o.id), ngay: String(o.date_created || "").slice(0, 10) || today(), lienHeId: existing?.lienHeId || "", tenKhach: name, sdt: b.phone || sh.phone || "",
       dong: lines, giam: Number(o.discount_total) || 0, phiShip: Number(o.shipping_total) || 0,

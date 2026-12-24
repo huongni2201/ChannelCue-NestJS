@@ -26,3 +26,9 @@ test('realIp chỉ tin header khi socket là máy này, lấy phần cuối củ
   assert.equal(viaTunnel(local as never), true);
   assert.equal(viaTunnel({ socket: { remoteAddress: '127.0.0.1' }, headers: {} } as never), false);
 });
+
+test('realIp: khách tự gửi cf-connecting-ip hay x-real-ip qua proxy không đổi được IP', () => {
+  const req = { socket: { remoteAddress: '127.0.0.1' }, headers: { 'cf-connecting-ip': '6.6.6.6', 'x-real-ip': '7.7.7.7', 'x-forwarded-for': '2.2.2.2' } };
+  assert.equal(realIp(req as never), '2.2.2.2');
+  assert.equal(realIp({ socket: { remoteAddress: '127.0.0.1' }, headers: { 'cf-connecting-ip': '3.3.3.3' } } as never), '3.3.3.3');
+});

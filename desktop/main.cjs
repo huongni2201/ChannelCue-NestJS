@@ -25,6 +25,7 @@ let stopping = false;
 let maintenance = false;
 let quitReady = false;
 let logStream = null;
+let restartedAt = 0;
 
 if (!app.requestSingleInstanceLock()) app.quit();
 app.on("second-instance", () => showWindow());
@@ -89,9 +90,15 @@ async function startBackend() {
     stream.end();
     if (logStream === stream) logStream = null;
     if (child === launched) child = null;
-    if (!quitting && !stopping) dialog.showErrorBox("ChannelCue", `Backend đã dừng (mã ${code}). Xem logs/desktop-backend.log trong thư mục dữ liệu.`);
+    if (quitting || stopping) return;
+    const report = () => dialog.showErrorBox("ChannelCue", `Backend đã dừng (mã ${code}). Xem logs/desktop-backend.log trong thư mục dữ liệu.`);
+    // Đang chạy tốt mà sập thì tự bật lại một lần mỗi 10 phút; sập lúc khởi động hoặc sập liên tục thì báo người dùng.
+    if (!launched.healthy || Date.now() - restartedAt < 600000) return report();
+    restartedAt = Date.now();
+    startBackend().then(() => win?.reload(), report);
   });
   await waitHealthy(60000);
+  launched.healthy = true;
 }
 
 /** Flush through the backend's IPC shutdown before falling back to process termination. */

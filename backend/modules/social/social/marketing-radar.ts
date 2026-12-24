@@ -1,5 +1,5 @@
 import { asError } from "../../../infrastructure/errors.js";
-import { maskPhones } from "./leads.js";
+import { maskPhones, normProfileUrl } from "./leads.js";
 import { getDb, saveDb } from "../../../infrastructure/store.js";
 import { id, nowIso, splitLines as list, fieldPicker } from "../../../infrastructure/util.js";
 import { readPostComments, readTimelinePosts } from "./browser.js";
@@ -135,7 +135,7 @@ export async function runRadar(r: Record<string, any>, deps: Partial<typeof rada
         const phone = findPhone(c.text);
         const score = Math.max(Number(it.score) || 0, phone ? 70 : 0);
         if (score < r.minScore) continue;
-        db().leads.unshift({ id: id("lead"), radarId: r.id, accountId: r.accountId, actAs: r.actAs || "", postUrl: p.url, postTitle: p.title, commentUrl: c.link || "", author: c.author || "", text: c.text.slice(0, 1000), phone, score, reason: String(it.reason || "").slice(0, 200), reply: String(it.reply || "").trim(), status: "new", at: nowIso() });
+        db().leads.unshift({ id: id("lead"), radarId: r.id, accountId: r.accountId, actAs: r.actAs || "", postUrl: p.url, postTitle: p.title, commentUrl: c.link || "", author: c.author || "", authorUrl: normProfileUrl(c.authorUrl), text: c.text.slice(0, 1000), phone, score, reason: String(it.reason || "").slice(0, 200), reply: String(it.reply || "").trim(), status: "new", at: nowIso() });
         found++;
       }
     }

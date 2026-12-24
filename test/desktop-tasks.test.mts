@@ -169,3 +169,35 @@ test('tin đang gửi không sửa được; lịch sử ghi đúng nội dung �
     await store.flushDb();
   }
 }));
+
+test('quét bài và bình luận giữ link hồ sơ của khách', dbTest(async () => {
+  const d = await setup();
+  tasks.io.readGroupFeed = async () => [{ url: 'https://facebook.com/groups/g/posts/9', text: 'cần mua 0987654321', author: 'An', authorUrl: 'https://www.facebook.com/groups/g/user/111/' }];
+  await tasks.executeBrowserTask(bridge.enqueueScanTask(tasks.cleanScanRequest({ action: 'feed', options: { groupId: 'gg' } })).id);
+  tasks.io.readPostComments = async () => [{ author: 'Bình', text: '0912345678', authorUrl: 'https://www.facebook.com/binh.tran?comment_id=1' }] as never;
+  await tasks.executeBrowserTask(bridge.enqueueScanTask(tasks.cleanScanRequest({ action: 'comments', options: { url: 'https://facebook.com/groups/g/posts/9' } })).id);
+  assert.deepEqual(d.leads.map((l: any) => l.authorUrl).sort(), ['https://www.facebook.com/binh.tran', 'https://www.facebook.com/profile.php?id=111']);
+}));
+
+test('hạn mức tin nhắn người dùng đặt được giữ ngay lúc gửi', dbTest(async () => {
+  const d = await setup();
+  d.guardActions = [];
+  let sends = 0;
+  tasks.io.sendDm = async () => { sends++; return { ok: true, sent: true }; };
+  const first = queueDm(d);
+  const second = bridge.enqueueDmTask({ accountId: 'fb1', ref: 'dm_2', userId: '101', text: 'chào', author: 'Bình' });
+  d.outreach.settings = { daily: 1, hourly: 1 };
+  d.outreach.items.push({ ...dmItem(), id: 'dm_2', taskId: second.id });
+  await tasks.executeBrowserTask(first.id);
+  await tasks.executeBrowserTask(second.id);
+  assert.equal(sends, 1);
+}));
+
+test('khởi động lại giữa lúc gửi: qua cả hai bước khôi phục, tin vẫn là "lỗi, kiểm tra trước khi gửi lại"', dbTest(async () => {
+  const d = await setup();
+  bridge.startTask(queueDm(d).id);
+  outreach.releaseStale({ olderThanMs: 0 });   // boot() → recover()
+  tasks.failStaleTasks();                      // rồi mới tới startBrowserTasks()
+  assert.equal(d.outreach.items[0].status, 'failed');
+  assert.match(d.outreach.items[0].error, /kiểm tra Messenger/);
+}));

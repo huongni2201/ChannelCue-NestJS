@@ -20,12 +20,10 @@ Mọi tin của Zalo, Zalo OA, Fanpage, Telegram về **một hộp thư**: lọ
 
 ### Chia khách cho nhân viên
 
-Mục **👥 Nhân viên** (chỉ chủ shop thấy): thêm tên → trang hiện mật khẩu riêng **một lần**, chép gửi nhân viên.
-- Nhân viên đăng nhập bằng mật khẩu đó, **chỉ thấy Hộp thư**: cuộc giao cho mình + cuộc chưa giao. Không xem được khoá API, tài liệu, cài đặt.
+Mục **👥 Nhân viên**: thêm tên người phụ trách để giao cuộc chat. Không có đăng nhập hay phân quyền: ai mở được app trên máy này đều dùng được mọi thứ.
 - Bật **Tự chia khách mới** → khách mới vào người ít việc nhất (24 giờ qua); khách cũ nhắn lại vẫn về người cũ.
-- Tắt tự chia → cuộc nằm ở **Chưa giao**; nhân viên bấm **Nhận cuộc này** hoặc trả lời là nhận luôn.
-- Chủ shop đổi người phụ trách bằng ô chọn trên đầu cuộc chat. Xoá nhân viên → cuộc của họ về Chưa giao, máy họ bị đăng xuất. Cấp mật khẩu mới cũng đăng xuất máy cũ.
-- Nhân viên mở ở đâu: mục Nhân viên ghi sẵn địa chỉ (cùng Wi-Fi với máy chạy bot).
+- Tắt tự chia → cuộc nằm ở **Chưa giao**.
+- Đổi người phụ trách bằng ô chọn trên đầu cuộc chat. Xoá nhân viên → cuộc của họ về Chưa giao.
 - Bật **Bot im ở cuộc đã giao** nếu muốn khách đã có người phụ trách chỉ do người đó trả lời; cuộc chưa giao bot vẫn trả lời.
 - Mục Nhân viên có **Thống kê** (hôm nay / 7 / 30 ngày): mỗi người gửi bao nhiêu tin, cho bao nhiêu khách, trả lời trung bình sau bao lâu, xong bao nhiêu cuộc được giao.
 
@@ -125,7 +123,7 @@ Mỗi lượt chỉ gửi: vai trò ngắn + 6 tin gần nhất (mỗi tin ≤ 5
 |---|---|
 | Zalo: *mất kết nối* | Có ai mở Zalo Web bằng số đó? Đóng lại; bot tự nối lại sau 30 giây. Vẫn không được → quét QR lại |
 | Nhật ký báo hết credit | Nạp thêm, hoặc nâng trần chi tiêu ngày |
-| Fanpage im lặng sau khi khởi động lại | Địa chỉ HTTPS miễn phí đã đổi → copy Callback URL mới vào Facebook |
+| Fanpage im lặng sau khi khởi động lại | Địa chỉ HTTPS miễn phí đã đổi → copy Callback URL mới vào Facebook. Dùng tên miền cố định thì app tự đăng ký lại Trang khi mở và mỗi giờ; xem lỗi trong nhật ký |
 | Hộp thư có ô đỏ **⚠ Chưa gửi tới khách** | Bot đã soạn câu trả lời nhưng kênh từ chối gửi — ô đỏ ghi rõ lý do. Hay gặp nhất: Zalo OA *lỗi token* |
 | Zalo OA: **Zalo chặn gửi** (lỗi -224) | OA chưa mua gói dịch vụ — mua ở zalo.cloud/oa/pricing; trong lúc chờ trả lời tay ở oa.zalo.me |
 | Zalo OA: **lỗi token** | Tạo Refresh token mới (API Explorer → đúng ứng dụng → OA Access Token), kiểm Secret key là *Khóa bí mật của ứng dụng* → dán → Lưu → nhắn thử |
@@ -138,8 +136,9 @@ Muốn một khách cụ thể không bị bot trả lời (người quen, đang
 
 - Token Zalo/Facebook/Telegram và API key chỉ nằm trên máy bạn (thư mục `data` của chat-hub),
   không gửi cho AI và không gửi về RevidAPI.
-- Trang quản trị khoá bằng mật khẩu, sai 10 lần bị chặn 15 phút.
-- Quên mật khẩu: mở `data/cau-hinh.json` trong thư mục chat-hub, tìm `password`.
+- Token và API key được mã hoá trong `cau-hinh.json`. Chép dữ liệu sang máy hay tài khoản Windows khác thì phải nhập lại
+  (trừ khi đặt `CHANNELCUE_SECRET_KEY`); bản gốc được giữ ở `cau-hinh.json.khong-giai-duoc`.
+- App không có mật khẩu đăng nhập và chỉ nghe `127.0.0.1`: ai dùng được máy này là dùng được app.
 
 ## Tắt máy, mở lại có phải làm gì không?
 
@@ -149,7 +148,7 @@ Hai trường hợp cần làm lại: (1) đang dùng đường hầm `trycloudf
 ## Chấm điểm bot tìm tài liệu (miễn phí)
 
 ```bash
-cd ~/.revidapi/kenh-chat && node dist/backend/modules/chat-hub/score-search.mjs
+npm run build && node dist/backend/modules/chat-hub/score-search.mjs
 ```
 
 Lần đầu tự tạo `data/cau-mau.txt` từ các câu nhân viên đã trả lời. Mỗi dòng: `câu khách hỏi | chữ phải có`.

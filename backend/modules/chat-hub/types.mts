@@ -32,4 +32,3 @@ export interface Order {
 }
 /** Việc trong kho `congViec`; báo cáo thị trường là việc có `thiTruong: true`. */
 export interface Task { id: string; ten: string; moTa?: string; nguoiId?: string; tt: string; tao?: number; thiTruong?: boolean; daChia?: number; [key: string]: unknown }
-export type MarketReport = Task & { thiTruong: true };

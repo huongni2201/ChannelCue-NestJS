@@ -162,18 +162,3 @@ export function blockedUntil(accountId: string, { action = "read", now = Date.no
   const r = checkRate(accountId, { action, now });
   return r.allowed ? null : r.nextAllowedAt;
 }
-
-/** Ảnh chụp trạng thái nhịp của một kênh — để UI hiển thị "còn N lượt hôm nay". */
-export function rateSnapshot(accountId: string, now = Date.now()) {
-  const s = stateFor(accountId, now);
-  const out: Record<string, Record<string, unknown>> = {};
-  for (const spec of Object.values(RATE_LIMITS)) {
-    out[spec.kind] = {
-      usedToday: s.counts[spec.kind] || 0,
-      cap: spec.dailyCap,
-      remainingToday: Math.max(0, spec.dailyCap - (s.counts[spec.kind] || 0)),
-      minGapSec: Math.round(spec.minGapMs / 1000),
-    };
-  }
-  return { accountId: String(accountId || ""), lastAt: s.lastAt ? isoOf(s.lastAt) : null, lastAction: s.lastAction, limits: out };
-}

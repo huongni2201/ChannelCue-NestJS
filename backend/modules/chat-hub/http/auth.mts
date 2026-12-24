@@ -1,4 +1,5 @@
 import type http from "node:http";
+import { isForwarded } from "../../../infrastructure/net-guard.js";
 
 /** Không còn đăng nhập hay phân vai: mọi request tới được (không qua đường hầm) đều là chủ máy. */
 export interface Session { vai: "chu" }
@@ -12,13 +13,14 @@ export function realIp(req: RequestLike): string {
   const ip = req.socket.remoteAddress || "";
   if (!LOCAL_SOCKET.test(ip)) return ip;
   // x-forwarded-for lấy phần CUỐI (do proxy gần nhất thêm vào) — phần đầu là khách tự gửi, giả được.
-  const h = req.headers["cf-connecting-ip"] || req.headers["x-real-ip"] || String(req.headers["x-forwarded-for"] || "").split(",").pop();
+  // Đứng đầu vì Cloudflare, Caddy, Nginx, ngrok đều ghi IP thật vào cuối; hai header kia khách gửi giả được qua proxy không xoá chúng.
+  // shortcut: chuỗi hai proxy (Cloudflare → Caddy) sẽ thấy IP của proxy ngoài; thêm cấu hình header tin cậy khi cần.
+  const h = String(req.headers["x-forwarded-for"] || "").split(",").pop()?.trim() || req.headers["cf-connecting-ip"] || req.headers["x-real-ip"];
   return String(h || ip).trim();
 }
 
-// Request đi qua đường hầm Cloudflare luôn có header cf-connecting-ip; qua Caddy/nginx của
-// tên miền riêng thì có x-forwarded-for. Cả hai đều là truy cập từ Internet, không phải máy này.
+// Có header chuyển tiếp = truy cập từ Internet (đường hầm, proxy tên miền riêng), không phải máy này.
 export function viaTunnel(req: Pick<http.IncomingMessage, "headers">): boolean {
-  return !!(req.headers["cf-connecting-ip"] || req.headers["x-real-ip"] || req.headers["x-forwarded-for"]);
+  return isForwarded(req.headers);
 }
 

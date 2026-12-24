@@ -2,9 +2,9 @@ import { asError } from "../../../infrastructure/errors.js";
 import { getDb, saveDb, log } from "../../../infrastructure/store.js";
 import { id, nowIso, noFormula } from "../../../infrastructure/util.js";
 import { variantCount } from "../../../infrastructure/spin.js";
-import { assertAutomation, checkAccount, quota, recordAction, noteFailure } from "../accounts/guard.js";
+import { assertAutomation, quota, recordAction, noteFailure } from "../accounts/guard.js";
 import { authorName, draftFromAi, draftFromTemplate, snippet } from "./outreach-drafting.js";
-import { DM_LIMITS, MAX_ITEMS, MAX_LEN, allTemplates, db, getSettings } from "./outreach-settings.js";
+import { MAX_ITEMS, MAX_LEN, allTemplates, db, getSettings } from "./outreach-settings.js";
 export { DM_LIMITS, MAX_ITEMS, MAX_LEN, INTENT_SIGNS, detectIntent, DEFAULT_TEMPLATES, INTENT_TEMPLATES, PHONE_TEMPLATE, DEFAULT_SETTINGS, BUILTIN_TEMPLATES, allTemplates, getSettings, saveSettings } from "./outreach-settings.js";
 export { buildContext, templateFits, chooseTemplate, draftFromTemplate, previewTemplate, draftFromAi } from "./outreach-drafting.js";
 
@@ -172,56 +172,6 @@ export function clear({ statuses = ["skipped", "sent", "failed"] } = {}) {
 
 /* --------------------------------- gửi tin -------------------------------- */
 
-/**
- * Lấy danh sách tin đủ điều kiện gửi ngay, đã trừ hạn mức.
- * Trả { items, blocked } — blocked nêu lý do nếu không gửi được.
- */
-export function claimSendable({ accountId = null, limit = null } = {}) {
-  const d = db();
-  const settings = getSettings();
-  let max = Math.max(1, Math.min(Math.floor(Number(limit) || settings.perRun || DM_LIMITS.perRun), 50));
-  const picked: Record<string, unknown>[] = [];
-  const blocked: {id: string; reason: string}[] = [];
-
-  // Cắt lượt chạy đúng bằng phần hạn mức còn lại, để không vượt trần giữa đường.
-  if (accountId) {
-    const q = quota(accountId, { kind: "dm", hourly: settings.hourly, daily: settings.daily });
-    if (q.left === 0) {
-      return {
-        items: [],
-        blocked: [{ id: null, reason: `tài khoản đã hết hạn mức nhắn tin (đã gửi ${q.usedDay}/${q.daily} trong 24 giờ)` }],
-      };
-    }
-    max = Math.min(max, q.left);
-  }
-
-  for (const it of d.outreach.items) {
-    if (picked.length >= max) break;
-    if (it.status !== "approved") continue;
-    if (accountId && it.accountId && it.accountId !== accountId) continue;
-    if (!it.profileUrl && !it.leadId) {
-      blocked.push({ id: it.id, reason: "thiếu link hồ sơ để mở hộp thư" });
-      continue;
-    }
-    const acc = accountId || it.accountId;
-    if (acc) {
-      try {
-        checkAccount(acc, Date.now(), { kind: "dm", hourly: settings.hourly, daily: settings.daily });
-      } catch (caught) {
-        const err = asError(caught);
-        blocked.push({ id: it.id, reason: err.message });
-        break; // hết hạn mức thì dừng cả lượt
-      }
-    }
-    it.status = "sending";
-    it.sendingAt = nowIso();
-    it.attempts = (it.attempts || 0) + 1;
-    picked.push(it);
-  }
-  saveDb();
-  return { items: picked, blocked };
-}
-
 export function markSent(itemId: string, { threadUrl = "" } = {}) {
   const d = db();
   const it = d.outreach.items.find((x: { id: string }) => x.id === itemId);
@@ -315,8 +265,7 @@ export function dmTarget(item: Record<string, any>) {
 /**
  * Đưa MỘT tin đã duyệt vào hàng đợi để trình duyệt của app gửi thật.
  *
- * Tách khỏi `claimSendable` (vốn lấy cả lô) vì nút "Gửi ngay" chỉ gửi một tin và
- * người dùng cần biết ngay kết quả. Vẫn đi qua đúng `quota`/`checkAccount` nên
+ * Mỗi lần một tin vì người bấm "Gửi ngay" cần biết ngay kết quả. Vẫn đi qua đúng `quota`/`checkAccount` nên
  * không lách được hạn mức.
  */
 export async function queueSend(itemId: string, { accountId = null } = {}) {

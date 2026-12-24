@@ -4,7 +4,7 @@ import { test } from 'node:test';
 const { schedulePosts } = await import('../dist/backend/modules/chat-hub/domain/post-scheduler.mjs');
 
 // Dựng scheduler với erp giả trong bộ nhớ và kênh giả; chỉ có `tick` chạy, không hẹn giờ.
-function setup(post: Record<string, unknown>, channels: Record<string, any>) {
+function setup(post: Record<string, unknown>, channels: Record<string, any>, isPaused?: () => boolean) {
   const doc = { id: 'd1', thuMuc: 'Lịch đăng bài', ten: 'bài', sua: 1, noiDung: JSON.stringify(post) };
   const store = { docs: [doc], writes: 0 };
   const erp = {
@@ -18,7 +18,7 @@ function setup(post: Record<string, unknown>, channels: Record<string, any>) {
     },
     readOne: async (_db: string, _kho: string, id: string) => store.docs.find((d) => d.id === id) ?? null,
   };
-  const scheduler = schedulePosts({ erp, getConfig: () => ({ facebook: { pages: [] }, dangBai: {} }), patchConfig: () => {}, reportError: () => {}, postChannels: { find: (ma: string) => channels[ma], list: () => [] }, startTimers: false } as never);
+  const scheduler = schedulePosts({ erp, getConfig: () => ({ facebook: { pages: [] }, dangBai: {} }), patchConfig: () => {}, reportError: () => {}, postChannels: { find: (ma: string) => channels[ma], list: () => [] }, startTimers: false, isPaused } as never);
   const state = () => JSON.parse(store.docs[0].noiDung);
   const edit = (patch: Record<string, unknown>) => { store.docs = [{ ...store.docs[0], noiDung: JSON.stringify({ ...state(), ...patch }) }]; };
   return { tick: scheduler.tick, state, edit, store };
@@ -110,7 +110,7 @@ test('scheduler: app tắt giữa hai kênh → kênh đã lên vẫn có id, tt
   const a = { name: 'a', publish: async () => { posted.push('a'); return { id: 'pa' }; } };
   const b = { name: 'b', publish: async () => { if (crash) throw new Error('app tắt'); posted.push('b'); return { id: 'pb' }; } };
   const { tick, state } = setup(due({ kenh: ['fb:a', 'fb:b'] }), { 'fb:a': a, 'fb:b': b });
-  await assert.rejects(tick());
+  await tick();
   assert.equal(state().ketQua['fb:a'].id, 'pa');
   assert.equal(state().tt, 'duyet');
   crash = false;
@@ -120,10 +120,55 @@ test('scheduler: app tắt giữa hai kênh → kênh đã lên vẫn có id, tt
 });
 
 test('scheduler: xóa giữa lúc đăng không tạo lại bài và không đăng tiếp kênh khác', async () => {
-  let calls = 0;
-  const channel = { publish: async () => { calls++; store.docs = []; return { id: 'sent' }; } };
+  let calls = 0, writesAtDelete = -1;
+  const channel = { publish: async () => { calls++; writesAtDelete = store.writes; store.docs = []; return { id: 'sent' }; } };
   const { tick, store } = setup(due({ kenh: ['a', 'b'] }), { a: channel, b: channel });
   await tick();
-  assert.equal(store.writes, 0);
+  assert.equal(store.writes, writesAtDelete);   // sau khi xoá không ghi thêm
+  assert.equal(store.docs.length, 0);
   assert.equal(calls, 1);
+});
+
+test('scheduler: đang dừng khẩn cấp thì không đăng, bật lại mới đăng', async () => {
+  let published = 0, paused = true;
+  const channel = { name: 'tt', publish: async () => { published++; return { id: 'x' }; } };
+  const { tick, state } = setup(due(), { 'bf:c1': channel }, () => paused);
+  await tick();
+  assert.equal(published, 0);
+  assert.equal(state().tt, 'duyet');
+  paused = false;
+  await tick();
+  assert.equal(published, 1);
+});
+
+test('scheduler: ghi dấu "đang đăng" trước khi đăng; app tắt giữa chừng thì báo lỗi, không đăng lại', async () => {
+  let during: any, published = 0;
+  let run: ReturnType<typeof setup>;
+  const channel = { name: 'tt', publish: async () => { published++; during = run.state().ketQua?.['bf:c1']; return { id: 'x' }; } };
+  run = setup(due(), { 'bf:c1': channel });
+  await run.tick();
+  assert.equal(during?.dang, true);
+  assert.equal(run.state().ketQua['bf:c1'].dang, undefined);
+
+  run = setup(due({ ketQua: { 'bf:c1': { dang: true } } }), { 'bf:c1': channel });
+  await run.tick();
+  assert.equal(published, 1);
+  assert.equal(run.state().tt, 'loi');
+  assert.match(run.state().loi, /kiểm tra/);
+});
+
+test('scheduler: kênh ném lỗi ở một bài không chặn các bài sau, lỗi được báo ra', async () => {
+  const doc = (id: string, kenh: string) => ({ id, thuMuc: 'Lịch đăng bài', ten: id, sua: 1, noiDung: JSON.stringify(due({ kenh: [kenh] })) });
+  const docs = [doc('d1', 'hong'), doc('d2', 'tot')], errors: string[] = [];
+  const erp = {
+    duePosts: async () => docs,
+    readOne: async (_db: string, _kho: string, id: string) => docs.find((d) => d.id === id) ?? null,
+    updatePost: async (id: string, merge: (body: object) => object) => { const d = docs.find((x) => x.id === id)!; d.noiDung = JSON.stringify(merge(JSON.parse(d.noiDung))); return true; },
+  };
+  const channels: Record<string, unknown> = { hong: { publish: async () => { throw new Error('kênh hỏng'); } }, tot: { publish: async () => ({ id: 'x' }) } };
+  const { tick } = schedulePosts({ erp, getConfig: () => ({ facebook: { pages: [] }, dangBai: {} }), patchConfig: () => {}, reportError: (_c: string, e: string) => errors.push(e), postChannels: { find: (ma: string) => channels[ma], list: () => [] }, listChannels: () => [], browserPool: null, startTimers: false } as never);
+  await tick();
+  assert.equal(JSON.parse(docs[1].noiDung).tt, 'da-dang');
+  assert.equal(JSON.parse(docs[0].noiDung).tt, 'duyet');
+  assert.match(errors.join(), /kênh hỏng/);
 });

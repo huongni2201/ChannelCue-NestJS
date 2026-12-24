@@ -18,7 +18,7 @@ export function AddChannelHost() {
 }
 
 function AddChannel({ onClose }: { onClose: () => void }) {
-  const { state, reload } = useApp();
+  const { reload } = useApp();
   const [platform, setPlatform] = useState("facebook");
   const [label, setLabel] = useState("");
   const [proxy, setProxy] = useState("");

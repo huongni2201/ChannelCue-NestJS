@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import type { DripRule } from "./domain/drip.mjs";
 import { normalizeBusinessProfile } from "./domain/business-profile.mjs";
+import { seal, unseal } from "../../infrastructure/secret-box.js";
 import type { ChatHubConfig } from "./types.mjs";
 
 export const DEFAULT_CONFIG = {
@@ -57,12 +58,29 @@ export function publicConfig(CH: Record<string, any>) {
 // Ô nào khách để nguyên "••••xxxx" thì giữ giá trị cũ.
 export const keepIfMasked = <T, U>(incoming: T, current: U): T | U => (typeof incoming === "string" && incoming.startsWith("••••") ? current : incoming);
 
-/** Cấu hình nằm trong cau-hinh.json (chmod 0600, ghi atomic). Tên tệp giữ nguyên; khóa bên trong là tiếng Anh. */
+// Tên khóa chứa bí mật; "mk" là Application Password của WordPress.
+const SECRET_FIELD = /^(mk|.*(token|secret|key|password))$/i;
+
+/** Trả bản sao với mọi chuỗi bí mật đã qua `fn`; không sửa object gốc. */
+function mapSecrets(value: unknown, fn: (s: string) => string, name = ""): any {
+  if (typeof value === "string") return value && SECRET_FIELD.test(name) ? fn(value) : value;
+  if (Array.isArray(value)) return value.map((v) => mapSecrets(v, fn, name));
+  if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, mapSecrets(v, fn, k)]));
+  return value;
+}
+const sealOnce = (s: string) => (s.startsWith("enc1:") ? s : seal(s));
+/** Giải một giá trị đọc từ cau-hinh.json; chữ thường (tệp cũ) giữ nguyên, không giải được thì null. */
+export const openSecret = (s: string) => (s.startsWith("enc1:") ? unseal(s) : s);
+
+/** Cấu hình nằm trong cau-hinh.json (bí mật được mã hoá, chmod 0600, ghi atomic). Tên tệp giữ nguyên; khóa bên trong là tiếng Anh. */
 export class ConfigStore {
   private cfg: ChatHubConfig;
 
   constructor(private readonly file: string, env: NodeJS.ProcessEnv) {
-    const stored = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : {};
+    let unreadable = false;
+    const stored = fs.existsSync(file) ? mapSecrets(JSON.parse(fs.readFileSync(file, "utf8")), (s) => openSecret(s) ?? (unreadable = true, "")) : {};
+    // Mã hoá trên máy/tài khoản khác: giữ bản gốc trước khi ghi đè, ô bỏ trống để người dùng nhập lại.
+    if (unreadable) fs.copyFileSync(file, `${file}.khong-giai-duoc`);
     const CH: ChatHubConfig = { ...DEFAULT_CONFIG, ...stored };
     if (env.BUFFER_API_KEY) CH.dangBai = { ...CH.dangBai, bufferKey: env.BUFFER_API_KEY };   // .env thắng giá trị đã lưu
     delete CH.password;   // bản cũ có mật khẩu đăng nhập; giờ không dùng nữa
@@ -79,7 +97,7 @@ export class ConfigStore {
   patch(partial: Record<string, unknown>): void {
     const next = { ...this.cfg, ...partial };
     const tmp = this.file + ".tmp";
-    fs.writeFileSync(tmp, JSON.stringify(next, null, 2), { mode: 0o600 });
+    fs.writeFileSync(tmp, JSON.stringify(mapSecrets(next, sealOnce), null, 2), { mode: 0o600 });
     fs.renameSync(tmp, this.file);
     this.cfg = next;
   }

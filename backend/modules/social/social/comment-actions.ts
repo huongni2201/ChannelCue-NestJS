@@ -199,6 +199,7 @@ export async function runCommentAction(
         text: item.text || "",
         phones: payload.phones,
         postUrl: item.url || item.postUrl || "",
+        inComments: true,
       }],
     });
   }

@@ -170,7 +170,8 @@ test('ConfigStore: sửa cấu hình khi đang chạy → getConfig thấy ngay 
     assert.equal(getConfig().apiKey, '');
     store.patch({ apiKey: 'k-moi' });
     assert.equal(getConfig().apiKey, 'k-moi');
-    assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).apiKey, 'k-moi');
+    assert.doesNotMatch(fs.readFileSync(file, 'utf8'), /k-moi/);   // trên đĩa đã mã hoá
+    assert.equal(new ConfigStore(file, {}).get().apiKey, 'k-moi');
     fs.mkdirSync(file + '.tmp');
     assert.throws(() => store.patch({ apiKey: 'loi' }));
     assert.equal(getConfig().apiKey, 'k-moi');

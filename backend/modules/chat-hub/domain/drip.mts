@@ -134,10 +134,11 @@ export async function runDrip(o: {
   getConfig: () => Record<string, any>;
   now?: number;
   pause?: () => Promise<void>;
+  isPaused?: () => boolean;
 }): Promise<{ sent: number; failed: number }> {
   const now = o.now ?? Date.now();
   const rules = normalizeDripRules(o.getConfig()?.drip);
-  if (!rules.length) return { sent: 0, failed: 0 };
+  if (!rules.length || o.isPaused?.()) return { sent: 0, failed: 0 };
 
   const sentRows = await o.db.all(
     "SELECT conversation_key, rule_id FROM drip_sent WHERE sending = 1 OR sent_at IS NOT NULL OR attempts >= $1",
@@ -154,6 +155,7 @@ export async function runDrip(o: {
   for (let i = 0; i < due.length; i++) {
     const candidate = due[i];
     if (i > 0) await pause();
+    if (o.isPaused?.()) break;
     // Đọc lại cả lượt đầu vì cấu hình và hội thoại có thể đổi kể từ khi lấy danh sách.
     const at = o.now ?? Date.now();
     const fresh = await loadConvStates(o.db, at - LOOKBACK_MS, candidate.key);

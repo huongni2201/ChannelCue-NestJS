@@ -1,0 +1,90 @@
+import assert from 'node:assert/strict';
+import { Readable } from 'node:stream';
+import { test } from 'node:test';
+import { withTestDb } from './helpers/db.mts';
+
+// Tin kênh đẩy tới: app sập giữa lúc "đã nhận" và lúc lưu hộp thư thì không được mất.
+const { openDatabase } = await import('../dist/backend/modules/chat-hub/database.mjs');
+const { openIncoming } = await import('../dist/backend/modules/chat-hub/domain/incoming.mjs');
+const { FacebookPage } = await import('../dist/backend/modules/chat-hub/channels/facebook-page.mjs');
+const { Telegram } = await import('../dist/backend/modules/chat-hub/channels/telegram.mjs');
+const { WebhooksController } = await import('../dist/backend/modules/chat-hub/http/controllers/webhooks.controller.mjs');
+const { http } = await import('../dist/backend/modules/chat-hub/lib/http.mjs');
+
+const noop = () => {};
+const event = (...texts: string[]) => ({ entry: [{ id: 'p1', messaging: texts.map((text, i) => ({ sender: { id: 'khach' }, message: { mid: 'm' + i, text } })) }] });
+
+function fbPage(incoming: unknown, seen: string[], answer: (text: string, saved?: () => void) => Promise<null> = async () => null) {
+  const page = new FacebookPage({
+    incoming, inbox: {}, reportError: noop, getConfig: () => ({ facebook: { pages: [{ id: 'p1', token: 't' }] } }),
+    replyEngine: { reply: async (_c: string, _id: string, text: string, o: { onQueued?: () => void }) => { seen.push(text); return answer(text, o.onQueued); } },
+  } as never);
+  page.fetchCustomerName = async () => null;
+  return page;
+}
+
+test('tin đã báo nhận nhưng app sập trước khi lưu → lần mở sau xử lý đúng một lần', withTestDb(async () => {
+  const db = await openDatabase(), seen: string[] = [];
+  await fbPage(openIncoming(db), []).accept(event('còn hàng không', 'giá bao nhiêu'));   // sập: không chạy phần xử lý
+  const incoming = openIncoming(db);
+  fbPage(incoming, seen);
+  await (await incoming.pending(noop))();
+  assert.deepEqual(seen, ['còn hàng không', 'giá bao nhiêu']);
+  await (await incoming.pending(noop))();
+  assert.equal(seen.length, 2);
+}));
+
+test('tin đã vào hộp thư thì không xử lý lại, kể cả khi sập lúc đang chờ AI', withTestDb(async () => {
+  const db = await openDatabase(), seen: string[] = [];
+  const page = fbPage(openIncoming(db), seen, async (_t, saved) => { saved?.(); return new Promise<null>(noop); });
+  void (await page.accept(event('hi')))();
+  await new Promise((done) => setTimeout(done, 50));
+  const incoming = openIncoming(db);
+  fbPage(incoming, seen);
+  await (await incoming.pending(noop))();
+  assert.deepEqual(seen, ['hi']);
+}));
+
+test('tin xử lý lỗi được giữ lại thử tối đa 3 lần mở app rồi bỏ', withTestDb(async () => {
+  const db = await openDatabase(), seen: string[] = [], errors: string[] = [];
+  await fbPage(openIncoming(db), []).accept(event('hỏng'));
+  for (let boot = 0; boot < 5; boot++) {
+    const incoming = openIncoming(db);
+    fbPage(incoming, seen, async () => { throw new Error('lỗi'); });
+    await (await incoming.pending((e: Error) => errors.push(e.message)))();
+  }
+  assert.equal(seen.length, 3);
+  assert.equal(errors.length, 3);
+}));
+
+test('webhook Facebook: ghi tin xuống đĩa xong mới trả 200', withTestDb(async () => {
+  const order: string[] = [];
+  const controller = new WebhooksController({
+    reportError: noop,
+    facebookPage: { verifySignature: () => true, accept: async () => { await new Promise((r) => setTimeout(r, 10)); order.push('đã ghi'); return async () => { order.push('xử lý'); }; } },
+  } as never);
+  // @RawHandler đổi chữ ký thành (req, res) như express gọi.
+  const req = Object.assign(Readable.from([Buffer.from('{}')]), { method: 'POST', headers: {}, url: '/webhook/facebook', socket: {} });
+  await (controller.anyWebhookFacebook as never as (req: unknown, res: unknown) => Promise<void>).call(controller, req, { writeHead: (code: number) => order.push('trả ' + code), end: noop });
+  assert.deepEqual(order, ['đã ghi', 'trả 200', 'xử lý']);
+}));
+
+test('Telegram: ghi tin trước khi báo đã nhận, sập thì lần mở sau xử lý', withTestDb(async () => {
+  const db = await openDatabase(), realGet = http.get, seen: string[] = [];
+  const bot = (incoming: unknown, reply: (text: string) => Promise<null>) => new Telegram({
+    incoming, inbox: {}, reportError: noop, getConfig: () => ({ telegram: { token: 't' } }),
+    replyEngine: { reply: async (_c: string, _id: number, text: string) => reply(text) },
+  } as never);
+  const first = bot(openIncoming(db), () => new Promise<null>(noop));   // sập: không bao giờ xong
+  let polls = 0, stored = -1;
+  http.get = (async (_url: string, o: { params: { offset: number } }) => {
+    if (polls++) { stored = (await db.all('SELECT id FROM incoming_events')).length; assert.equal(o.params.offset, 6); first.running = false; return { data: { ok: true, result: [] } }; }
+    return { data: { ok: true, result: [{ update_id: 5, message: { message_id: 1, chat: { id: 9, type: 'private' }, from: {}, text: 'alo' } }] } };
+  }) as never;
+  try { await first.start(); } finally { first.running = false; http.get = realGet; }
+  assert.equal(stored, 1);
+  const incoming = openIncoming(db);
+  bot(incoming, async (text) => { seen.push(text); return null; });
+  await (await incoming.pending(noop))();
+  assert.deepEqual(seen, ['alo']);
+}));

@@ -10,7 +10,6 @@ export const ROOT = path.resolve(import.meta.dirname, "../../..");
 export const BACKEND_DIR = path.join(ROOT, "backend");
 /** Giao diện đã build (index.html) và tài nguyên tĩnh; do frontend/ tạo ra, backend chỉ đọc. */
 export const FRONTEND_BUILD = path.join(ROOT, "frontend", "build");
-export const FRONTEND_ASSETS = path.join(ROOT, "frontend", "assets");
 // Cho phép test chạy trên thư mục dữ liệu tạm (REVID_DATA_DIR) để không bao giờ
 // ghi vào data/db.json thật. Không đặt biến này thì hành vi y như cũ.
 export const DATA_DIR = process.env.REVID_DATA_DIR

@@ -8,6 +8,7 @@ import { automationBlock } from "../accounts/guard.js";
 import type { BrowserAccount } from "../social/browser-session.js";
 
 import { appendRun, tailRuns } from "../../../infrastructure/state-store.js";
+import { checkRate, noteAction } from "../platforms/tiktok-rate.js";
 export { tailRuns };
 
 /** Execute one op for one account. Updates account health/stats/cookies. */
@@ -16,6 +17,8 @@ type OperationResult = {
   status?: number; statusText?: string; response?: {body: string; headers: unknown};
   validation?: boolean; referenceOnly?: boolean; captureNeeded?: boolean; limit?: boolean;
 };
+const MAX_PACE_WAIT_MS = 60_000;
+
 export async function runOp({ accountId, opId, params = {}, source = "ui", jobId = null, saveCookies = true, mode = "server" }: {
   accountId: string;
   opId: string;
@@ -54,6 +57,20 @@ export async function runOp({ accountId, opId, params = {}, source = "ui", jobId
   if (why) {
     log("warn", `Chạy ${account.label}/${opId} bị chặn: ${why}`, { accountId, opId });
     return { ok: false, error: why, limit: true };
+  }
+
+  if (account.platform === "tiktok") {
+    // TikTok phạt burst: chờ đủ nhịp; phải chờ lâu hơn một nhịp (hết lượt ngày) thì thôi.
+    let rate = checkRate(accountId, { action: opId });
+    while (!rate.allowed && rate.waitMs <= MAX_PACE_WAIT_MS) {
+      await new Promise((resolve) => setTimeout(resolve, rate.waitMs));
+      rate = checkRate(accountId, { action: opId });
+    }
+    if (!rate.allowed) {
+      log("warn", `Chạy ${account.label}/${opId} bị chặn: ${rate.reason}`, { accountId, opId });
+      return { ok: false, error: rate.reason, limit: true };
+    }
+    noteAction(accountId, { action: opId });   // ghi trước khi gọi để hai lượt song song không chen nhau
   }
 
   const run = { id: id("run"), at: nowIso(), jobId, source, accountId, platform: account.platform, accountLabel: account.label, opId, opLabel: op.label || opId, params };

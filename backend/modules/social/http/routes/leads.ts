@@ -46,12 +46,6 @@ route("POST", /^\/api\/outreach\/preview$/, async (req) => {
 route("POST", /^\/api\/outreach\/approve$/, async (req) => ({ ok: true, items: outreach.approve((await readJson(req)).ids) }));
 route("POST", /^\/api\/outreach\/skip$/, async (req) => ({ ok: true, items: outreach.skip((await readJson(req)).ids) }));
 
-// "Có tin nào cần gửi không" → server cắt đúng phần hạn mức còn lại.
-route("POST", /^\/api\/outreach\/claim$/, async (req) => {
-  const body = await readJson(req);
-  return { ok: true, ...outreach.claimSendable({ accountId: body.accountId || null, limit: body.limit }) };
-});
-
 route("POST", /^\/api\/outreach\/sent$/, async (req) => {
   const body = await readJson(req);
   return { ok: true, item: outreach.markSent(body.id, { threadUrl: body.threadUrl }) };

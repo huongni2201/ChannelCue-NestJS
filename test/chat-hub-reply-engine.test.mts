@@ -248,3 +248,11 @@ test('searchDocuments: chỉ có đoạn yếu vẫn mở rộng từ khoá đ�
   engine.callApi = async () => ({ text: 'bông', tokens: 1 }) as never;
   assert.deepEqual((await engine.searchDocuments({}, 'có cotton không')).passages.map((p) => p.text), ['mạnh']);
 });
+
+test('reply: đang dừng khẩn cấp thì bot ghi tin khách nhưng không trả lời; khung thử bot vẫn chạy', async () => {
+  const { engine, messages } = makeEngine({ quickReplies: [{ when: 'chao', reply: 'xin chào' }] });
+  engine.isPaused = () => true;
+  assert.equal(await engine.reply('web', 'u', 'chao'), null);
+  assert.deepEqual(messages.map((m) => m.role), ['khach']);
+  assert.equal(await engine.reply('thu', 'u', 'chao'), 'xin chào');
+});

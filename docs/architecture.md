@@ -33,7 +33,7 @@ backend/
 - Queue Social (`queue/`) và hàng đợi render của Video Studio (`service.mts`) giữ cơ chế riêng vì yêu cầu lưu trữ và chạy đồng thời khác nhau.
 - **Việc tạo video qua AI** (`video-studio/orchestration/`, thử nghiệm sau cờ `VIDEO_ORCHESTRATION=1`): trạng thái nằm hết trong SQLite (`video_projects/assets/jobs/job_attempts`, migration 007), mỗi tài khoản một việc một lúc, việc đã (có thể đã) gửi không bao giờ tự gửi lại mà vào `needs_check`. `VideoProvider` là điểm ghép: `AppModule` nối Muse từ `social/ai/webchat/video.ts`; Video Studio không import driver. Không đi qua trình dựng trên máy; tệp AI trả về giữ nguyên byte trong `products/<dự án>/`.
 - `ROOT`, `BACKEND_DIR`, `FRONTEND_BUILD`, `FRONTEND_ASSETS` ở `backend/infrastructure/store.ts` là nơi duy nhất tính đường dẫn gốc; đừng ghép `"modules"`/`"src"` bằng tay. Cổng lấy từ `infrastructure/runtime.ts`.
-- **Bảo mật**: không có đăng nhập. Từ Internet (qua tunnel) chỉ webhook, `/board`, tệp xác minh Zalo và `/chat-hub/…` được qua cổng chung (`denyForwardedRequest`); trong `/chat-hub/…` chỉ `OPEN_PATH` (webhook, `/web/…`) được trả lời, mọi thứ khác 404; Video Studio và API Social không mở ra Internet. Giữ nguyên ranh giới này khi thêm route.
+- **Bảo mật**: không có đăng nhập. Từ Internet (qua tunnel) chỉ webhook, `/board`, tệp xác minh Zalo và `/chat-hub/…` được qua cổng chung (`denyForwardedRequest`); trong `/chat-hub/…` chỉ `OPEN_PATH` (webhook, `/web/…`) được trả lời, mọi thứ khác 404; Video Studio và API Social không mở ra Internet. Giữ nguyên ranh giới này khi thêm route. Token/khoá trong `cau-hinh.json` mã hoá bằng `secret-box` (đọc qua `ConfigStore` hoặc `public-api`, đừng đọc thẳng).
 
 ### Route theo module
 
@@ -166,7 +166,7 @@ Thay đổi hành vi: ở chế độ "AI tự chăm sóc", chiến dịch bình
 
 ## Tìm tài liệu trên máy
 
-`KnowledgeBase.search` là cửa chung cho bot Kênh Chat và Social Inbox. Mặc định dùng FTS5. Khi bật `RAG_MODE`, `domain/hybrid-search.mts` gộp FTS với cosine chính xác trên vector trong `chunk_embeddings` bằng Reciprocal Rank Fusion, loại mã hàng mâu thuẫn, rồi chấm lại bằng cross-encoder nếu có. Câu gõ không dấu chỉ dùng FTS kèm lọc mã hàng, vì model chấm quá thấp. `rag_state.generation` tăng bằng trigger mỗi khi đoạn tài liệu thay đổi; kho chưa đồng bộ, thiếu model, lỗi hoặc quá giờ đều quay về FTS. Đề xuất và tiêu chí nghiệm thu: [kế hoạch](superpowers/plans/2026-12-23-local-hybrid-rag.md).
+`KnowledgeBase.search` là cửa chung cho bot Kênh Chat và Social Inbox. Mặc định dùng FTS5. Khi bật `RAG_MODE`, `domain/hybrid-search.mts` gộp FTS với cosine chính xác trên vector trong `chunk_embeddings` bằng Reciprocal Rank Fusion, loại mã hàng mâu thuẫn, rồi chấm lại bằng cross-encoder nếu có. Câu gõ không dấu chỉ dùng FTS kèm lọc mã hàng, vì model chấm quá thấp. `rag_state.generation` tăng bằng trigger mỗi khi đoạn tài liệu thay đổi; kho chưa đồng bộ, thiếu model, lỗi hoặc quá giờ đều quay về FTS.
 
 Thư mục model (đặt ngoài thư mục cài đặt, không tự tải) gồm các tệp ONNX, `tokenizer.json`, `tokenizer_config.json` và `manifest.json`:
 

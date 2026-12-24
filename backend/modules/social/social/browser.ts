@@ -39,30 +39,6 @@ const COMPOSER_OPENERS = [
  * Create a post. where = { type: "profile"|"page"|"group", targetId }
  * Returns { ok, url?, dryRun? }. With dryRun the text is typed but Post isn't clicked.
  */
-/**
- * Facebook refuses i_user for a Page until the person has switched to it once
- * (302 → /forced_account_switch). Do that switch in a real browser.
- */
-export async function switchToPage(account: BrowserAccount, pageId: string, { headless = true } = {}) {
-  const s = await openSession(account, { headless });
-  try {
-    const { page, context } = s;
-    await page.goto(`https://www.facebook.com/profile.php?id=${pageId}`, { waitUntil: "domcontentloaded" });
-    await page.waitForTimeout(3000);
-    const btn = page.getByRole("button", { name: /^(Chuyển ngay|Switch now|Chuyển)$/ }).first();
-    if (!(await btn.count())) throw new Error("không thấy nút Chuyển trên trang của Page — tài khoản có quản lý Page này không?");
-    await btn.click();
-    for (let i = 0; i < 20; i++) {
-      await page.waitForTimeout(1000);
-      const ok = (await context.cookies()).some((c) => c.name === "i_user" && c.value === String(pageId));
-      if (ok) return true;
-      const confirm = page.getByRole("button", { name: /^(Chuyển|Switch)$/ }).last();
-      if (i === 3 && (await confirm.count())) await confirm.click().catch(() => {});
-    }
-    throw new Error("đã bấm Chuyển nhưng Facebook chưa đổi sang Page");
-  } finally { await s.close?.().catch(() => {}); }
-}
-
 // Chờ (tối đa ~25 giây) trang tải xong và bấm vào ô mở khung soạn bài.
 // Facebook đôi khi kẹt ở màn logo trắng → tải lại trang một lần rồi tìm tiếp.
 async function openComposer(page: Page, where: Destination) {
@@ -107,7 +83,7 @@ async function attachMedia(dialog: import("playwright-core").Locator, media: Med
 }
 
 // Bấm Đăng (qua màn "Cài đặt bài viết" nếu có) rồi chờ hộp soạn bài đóng.
-async function submitComposer(s: Awaited<ReturnType<typeof openSession>>, page: Page, postBtn: import("playwright-core").Locator) {
+export async function submitComposer(s: Pick<Awaited<ReturnType<typeof openSession>>, "shot">, page: Page, postBtn: import("playwright-core").Locator, waitMs = 90_000) {
   await postBtn.click();
   // Profile/Page composer: "Tiếp/Next" opens a "Post settings" screen with the real Post button.
   const anyDialog = page.getByRole("dialog");
@@ -118,11 +94,11 @@ async function submitComposer(s: Awaited<ReturnType<typeof openSession>>, page: 
   }
   // Done when no composer/settings dialog is left (uploads can take a while).
   const composerOpen = () => page.getByRole("dialog").filter({ hasText: /Tạo bài viết|Create post|Cài đặt bài viết|Post settings/i }).first().isVisible().catch(() => false);
-  const until = Date.now() + 90_000;
+  const until = Date.now() + waitMs;
   while (Date.now() < until && (await composerOpen())) await sleep(1500);
   if (await composerOpen()) {
     const shot = await s.shot("post-stuck");
-    throw Object.assign(new Error("bấm Đăng nhưng hộp soạn bài không đóng"), { shot });
+    throw Object.assign(new Error("bấm Đăng nhưng hộp soạn bài không đóng"), { shot, unsure: true });
   }
 }
 
@@ -201,7 +177,7 @@ export async function createReel(account: BrowserAccount, where: Destination, { 
     const until = Date.now() + 120_000;
     while (Date.now() < until && /\/reels\/create/.test(page.url()) && (await postBtn.isVisible().catch(() => false))) await sleep(2000);
     if (/\/reels\/create/.test(page.url()) && (await postBtn.isVisible().catch(() => false))) {
-      throw Object.assign(new Error("bấm Đăng Reel nhưng trang không chuyển"), { shot: await s.shot("reel-stuck") });
+      throw Object.assign(new Error("bấm Đăng Reel nhưng trang không chuyển"), { shot: await s.shot("reel-stuck"), unsure: true });
     }
     await jitter(1500, 2500);
     return { ok: true, url: page.url().includes("/reels/create") ? "" : page.url() };
@@ -249,7 +225,7 @@ export async function createStory(account: BrowserAccount, where: Destination, {
     await share.click();
     const until = Date.now() + 90_000;
     while (Date.now() < until && (await share.isVisible().catch(() => false))) await sleep(2000);
-    if (await share.isVisible().catch(() => false)) throw Object.assign(new Error("bấm Chia sẻ lên tin nhưng chưa xong"), { shot: await s.shot("story-stuck") });
+    if (await share.isVisible().catch(() => false)) throw Object.assign(new Error("bấm Chia sẻ lên tin nhưng chưa xong"), { shot: await s.shot("story-stuck"), unsure: true });
     await jitter(1500, 2500);
     return { ok: true, url: "" };
   } catch (caught) {
@@ -329,7 +305,7 @@ async function collectFeed(page: Page, limit: number, linkRe: string, rounds = 8
     for (let i = 0; i < rounds && seen.size < limit; i++) {
       const batch = await page.evaluate((reSrc) => {
         const re = new RegExp(reSrc);
-        const out: { url: string; text: string; author: string; imgAlt: string; image: string; reactionsRaw: string }[] = [];
+        const out: { url: string; text: string; author: string; authorUrl: string; imgAlt: string; image: string; reactionsRaw: string }[] = [];
         for (const art of document.querySelectorAll('[role="feed"] > div, div[role="article"]')) {
           if (art.closest('div[role="article"][aria-label^="Bình luận"], div[role="article"][aria-label^="Comment"]')) continue;
           const a = [...art.querySelectorAll<HTMLAnchorElement>("a[href]")].map((x) => x.href).find((h) => re.test(h));
@@ -338,6 +314,7 @@ async function collectFeed(page: Page, limit: number, linkRe: string, rounds = 8
           const msg = art.querySelector<HTMLElement>('[data-ad-rendering-role="story_message"], [data-ad-preview="message"], [data-ad-comet-preview="message"]');
           const text = (msg?.innerText || "").replace(/\n?Xem thêm$/, "").slice(0, 1500);
           const author = art.querySelector<HTMLElement>('[data-ad-rendering-role="profile_name"]')?.innerText || "";
+          const authorUrl = art.querySelector<HTMLAnchorElement>('[data-ad-rendering-role="profile_name"] a[href]')?.href || "";
           const imgAlt = [...art.querySelectorAll<HTMLImageElement>("img[alt]")].map((i) => i.alt).filter((t) => t.length > 15 && !/ảnh đại diện|profile/i.test(t)).slice(0, 2).join(" | ");
           const image = [...art.querySelectorAll("img")].find((i) => i.naturalWidth > 200)?.src || "";
           const reactEl = [...art.querySelectorAll("[aria-label]")].find((el) => /(Tất cả cảm xúc|All reactions)/i.test(el.getAttribute("aria-label") || ""));
@@ -347,7 +324,7 @@ async function collectFeed(page: Page, limit: number, linkRe: string, rounds = 8
             const near = (reactEl.nextElementSibling?.textContent || reactEl.parentElement?.textContent || "").trim();
             reactionsRaw = /\d/.test(own) ? own : /\d/.test(near) ? near : (reactEl.getAttribute("aria-label") || "");
           }
-          out.push({ url, text, author, imgAlt, image, reactionsRaw });
+          out.push({ url, text, author, authorUrl, imgAlt, image, reactionsRaw });
         }
         return out;
       }, linkRe);
@@ -386,12 +363,13 @@ export async function readPostComments(account: BrowserAccount, postUrl: string,
       .map((a) => {
         const label = a.getAttribute("aria-label") || "";
         const author = label.replace(/^(Bình luận|Comment|Phản hồi|Reply)(\s+(của|dưới tên|bởi|by|from))?\s*/i, "")
-          .replace(/\s+(\d+\s*(giây|phút|giờ|ngày|tuần|tháng|năm|[smhdwy])\b.*|vào .*|Vừa xong.*)$/i, "").trim();
+          .replace(/\s+(\d+\s*(giây|phút|giờ|ngày|tuần|tháng|năm|[smhdwy])(?!\p{L}).*|vào .*|Vừa xong.*)$/iu, "").trim();
         const own = [...a.querySelectorAll<HTMLElement>('div[dir="auto"]')].filter((d) => d.closest('[role="article"]') === a && !d.querySelector('div[dir="auto"]'));
         const text = [...new Set(own.map((d) => d.innerText.trim()).filter(Boolean))].join("\n");
         const img = [...a.querySelectorAll("img")].find((i) => i.closest('[role="article"]') === a && i.naturalWidth > 100)?.src || "";
         const link = [...a.querySelectorAll<HTMLAnchorElement>('a[href*="comment_id="]')].find((x) => x.closest('[role="article"]') === a)?.href || "";
-        return { author, text, img, link, reply: /^(Phản hồi|Reply)/i.test(label) };
+        const authorUrl = [...a.querySelectorAll<HTMLAnchorElement>("a[href]")].find((x) => x.closest('[role="article"]') === a && x.innerText.trim() === author)?.href || "";
+        return { author, authorUrl, text, img, link, reply: /^(Phản hồi|Reply)/i.test(label) };
       }));
     const seen = new Set();
     return items.filter((c) => { const k = c.author + "|" + c.text; if (!c.text && !c.img || seen.has(k)) return false; seen.add(k); return true; }).slice(0, limit);
@@ -535,6 +513,18 @@ export async function checkGroupApproval(account: BrowserAccount, groupId: strin
   }
 }
 
+/**
+ * Bộ chọn link của đúng bình luận trong commentUrl ("" nếu không có mã). Link câu trả lời con là
+ * comment_id=<cha>&reply_comment_id=<con> — không loại ra thì trả lời bình luận cha sẽ trúng con.
+ */
+export const commentLink = (url: unknown) => {
+  const s = String(url || "");
+  const child = s.match(/[?&]reply_comment_id=([\w%=-]+)/)?.[1];
+  if (child) return `a[href*="reply_comment_id=${child}"]`;
+  const cid = s.match(/[?&]comment_id=([\w%=-]+)/)?.[1];
+  return cid ? `a[href*="comment_id=${cid}"]:not([href*="reply_comment_id="])` : "";
+};
+
 /** Reply under one comment (commentUrl contains comment_id=). */
 export async function replyToComment(account: BrowserAccount, commentUrl: string, text: string, { dryRun = false, headless = true, actAs = "" } = {}) {
   const s = await openSession(account, { headless, actAs });
@@ -544,8 +534,8 @@ export async function replyToComment(account: BrowserAccount, commentUrl: string
     await assertLoggedIn(page);
     await jitter(3500, 5000);
     await dismissPopups(page);
-    const cid = (String(commentUrl).match(/comment_id=(\d+)/) || [])[1] || "";
-    let art = cid ? page.locator(`div[role="article"]:has(a[href*="comment_id=${cid}"])`).last() : null;
+    const link = commentLink(commentUrl);
+    let art = link ? page.locator(`div[role="article"]:has(${link})`).last() : null;
     if (!art || !(await art.count())) throw new Error("không tìm thấy bình luận (có thể đã bị xoá)");
     const replyBtn = art.getByRole("button", { name: /^(Phản hồi|Trả lời|Reply)$/i }).first();
     if (!(await replyBtn.isVisible().catch(() => false))) throw new Error("không thấy nút Phản hồi dưới bình luận");
@@ -575,9 +565,9 @@ export const PRIVATE_REPLY_LABEL = /^(Nhắn tin|Gửi tin nhắn|Message|Send m
 export const COMMENT_MENU_LABEL = /(Chỉnh sửa hoặc xóa|Chỉnh sửa hoặc xoá|Hành động|More|Thêm)/i;
 
 async function locateCommentArticle(page: Page, commentUrl: string) {
-  const cid = (String(commentUrl).match(/comment_id=(\d+)/) || [])[1] || "";
-  let art = cid ? page.locator(`div[role="article"][aria-label]:has(a[href*="comment_id=${cid}"])`).last() : null;
-  if (!art || !(await art.count())) art = cid ? page.locator(`div[role="article"]:has(a[href*="comment_id=${cid}"])`).last() : null;
+  const link = commentLink(commentUrl);
+  let art = link ? page.locator(`div[role="article"][aria-label]:has(${link})`).last() : null;
+  if (!art || !(await art.count())) art = link ? page.locator(`div[role="article"]:has(${link})`).last() : null;
   if (!art || !(await art.count())) art = page.locator('div[role="article"][aria-label]').last();
   if (!(await art.count())) throw new Error("không tìm thấy bình luận (có thể đã bị xoá)");
   return art;

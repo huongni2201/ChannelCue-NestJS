@@ -3,7 +3,7 @@ import { getDb, saveDb, log } from "../../../infrastructure/store.js";
 import { id, nowIso, delay } from "../../../infrastructure/util.js";
 import * as tasks from "./tasks.js";
 import { getOp } from "../platforms/ops.js";
-import { listAccounts, getAccount } from "../accounts/accounts.js";
+import { getAccount } from "../accounts/accounts.js";
 import { runOp } from "./runner.js";
 
 let schedulerTimer: boolean | null = null;
@@ -91,7 +91,10 @@ export async function runJob(jobId: string, { source = "manual" } = {}) {
     outer: for (const accountId of job.accountIds) {
       for (const params of job.paramSets) {
         summary.total += 1;
-        const rec = await runOp({ accountId, opId: job.opId, params, source, jobId, mode: job.mode || "server" });
+        // Lỗi của một tài khoản không được làm hỏng cả job (chạy lại là lặp các tài khoản đã xong).
+        const rec: Awaited<ReturnType<typeof runOp>> | { ok: false; error: string; status?: number; statusText?: string; id?: string; accountLabel?: string } =
+          await runOp({ accountId, opId: job.opId, params, source, jobId, mode: job.mode || "server" })
+            .catch((caught) => ({ ok: false as const, error: asError(caught).message }));
         summary.results.push({
           accountId,
           accountLabel: rec.accountLabel || getAccount(accountId)?.label,
@@ -210,13 +213,12 @@ tasks.registerHandler("op", async (task) => {
   };
 });
 
-export function accountsForPlatform(platform: string) {
-  return listAccounts({ platform });
-}
 // Job tới hạn do ticker xếp vào hàng đợi bền; handler chạy nó.
 tasks.registerHandler("job.run", async (task) => {
   if (!task.refOf) throw new Error("Thiếu jobId");
+  // Lần nhận thứ hai nghĩa là lần trước đứt giữa chừng: chạy lại từ đầu sẽ lặp thao tác thật.
+  if (task.attempts > 1) return { ok: false, error: "lượt trước bị đứt giữa chừng, không chạy lại — kiểm tra kết quả job", retryable: false };
   const s = await runJob(task.refOf, { source: String(task.payload?.source || "scheduler") });
   if ("skipped" in s) return { ok: true, result: { skipped: true, reason: s.reason } };
-  return { ok: !s.error, error: s.error || null, result: { total: s.total, ok: s.ok, fail: s.fail } };
+  return { ok: !s.error, error: s.error || null, retryable: false, result: { total: s.total, ok: s.ok, fail: s.fail } };
 });

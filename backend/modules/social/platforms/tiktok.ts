@@ -32,48 +32,7 @@
 
 export const PLATFORM = "tiktok";
 
-/** Host + cookie của kênh. `sessionid` là cookie DUY NHẤT chứng minh đã đăng nhập. */
-export const HOSTS = ["www.tiktok.com", "tiktok.com"];
-export const LOGIN_URL = "https://www.tiktok.com/";
-export const COOKIE_DOMAIN = ".tiktok.com";
-export const REQUIRED_COOKIES = ["sessionid"];
-/**
- * Cookie phụ — không dùng để kết luận "còn phiên", nhưng thiếu thì một số thao
- * tác hỏng: `tt_csrf_token` là CSRF token mà thao tác GHI phải gửi kèm,
- * `msToken`/`ttwid`/`uid_tt`/`tt_chain_token` là định danh phiên cho API web.
- */
-export const OPTIONAL_COOKIES = ["tt_csrf_token", "msToken", "ttwid", "uid_tt", "tt_chain_token", "odin_tt"];
-
 /* ══════════════════════════════ 1. Endpoint ══════════════════════════════ */
-
-/**
- * Endpoint thật đang dùng. Chỉ những endpoint dưới đây được nhắc trong notes
- * của ops.js, để không có URL "trên trời" nào lọt vào danh mục.
- */
-export const ENDPOINTS = {
-  // GET thuần, chỉ cần cookie — server tự gọi được.
-  accountInfo: "https://www.tiktok.com/passport/web/account/info/?aid=1459",
-  profilePage: "https://www.tiktok.com/@", // + handle
-  videoPage: "https://www.tiktok.com/@", // + handle + /video/ + id
-  oembed: "https://www.tiktok.com/oembed?url=",
-  // API web — cần chữ ký X-Bogus/msToken ⇒ chỉ chạy trong trình duyệt.
-  postItemList: "https://www.tiktok.com/api/post/item_list/",
-  itemDetail: "https://www.tiktok.com/api/item/detail/",
-  recommendList: "https://www.tiktok.com/api/recommend/item_list/",
-  commentList: "https://www.tiktok.com/api/comment/list/",
-  commentPublish: "https://www.tiktok.com/api/comment/publish/",
-  itemDigg: "https://www.tiktok.com/api/commit/item/digg/",
-  itemCollect: "https://www.tiktok.com/api/commit/item/collect/",
-  followUser: "https://www.tiktok.com/api/commit/follow/user/",
-  searchItem: "https://www.tiktok.com/api/search/item/full/",
-  searchUser: "https://www.tiktok.com/api/search/user/full/",
-  searchChallenge: "https://www.tiktok.com/api/search/challenge/full/",
-  // Upload + hộp thư: không phải một HTTP request đơn.
-  uploadAuth: "https://www.tiktok.com/api/v1/video/upload/auth/",
-  videoCreate: "https://www.tiktok.com/api/v1/video/create/",
-  itemDelete: "https://www.tiktok.com/api/item/delete/",
-  imWebSocket: "wss://im-api.tiktok.com/ws/v2",
-};
 
 /* ═══════════════════════════ 2. Danh mục thao tác ═══════════════════════════ */
 
@@ -323,104 +282,10 @@ export const OPERATIONS = [
   },
 ];
 
-const BY_ID = new Map(OPERATIONS.map((o) => [o.id, o]));
-
-/** Lấy mô tả một thao tác (hoặc null). */
-export function getOperation(action: string) {
-  return BY_ID.get(String(action || "")) || null;
-}
-
 /** Tập id thao tác — dùng cho test đối chiếu với ops.js. */
 export const OPERATION_IDS = OPERATIONS.map((o) => o.id);
 
 export * from "./tiktok-data.js";
 export * from "./tiktok-rate.js";
-import { kindOfAction, RATE_LIMITS } from "./tiktok-rate.js";
 
 /* ══════════════════════════ 7. Mô tả kế hoạch (cho agent) ══════════════════════════ */
-
-/** Khoảng thời gian bằng tiếng Việt: 80_000 → "1 phút 20 giây". */
-export function durationText(ms: number) {
-  const total = Math.max(0, Math.round(Number(ms) || 0));
-  const sec = Math.round(total / 1000);
-  if (sec < 60) return `${sec} giây`;
-  const m = Math.floor(sec / 60);
-  const r = sec % 60;
-  return r ? `${m} phút ${r} giây` : `${m} phút`;
-}
-
-const ACTION_VERBS: Record<string, string> = {
-  "account.check": "kiểm tra phiên đăng nhập",
-  "account.profile": "tải hồ sơ kênh",
-  "account.stats": "đọc thống kê kênh",
-  "video.list": "lấy danh sách video",
-  "video.detail": "tải chi tiết video",
-  "video.stats": "lấy số liệu video",
-  "video.comment": "bình luận video",
-  "video.like": "thả tim video",
-  "video.favorite": "lưu video",
-  "video.oembed": "lấy metadata video",
-  "video.publish": "đăng video",
-  "video.delete": "xoá video",
-  "user.profile": "tải hồ sơ người dùng",
-  "user.follow": "theo dõi người dùng",
-  "user.unfollow": "bỏ theo dõi người dùng",
-  "user.search": "tìm người dùng",
-  "message.list": "lấy danh sách hội thoại",
-  "message.send": "gửi tin nhắn riêng",
-  "message.read": "đọc hội thoại",
-  "feed.recommended": "lấy feed đề xuất",
-  "search.videos": "tìm video",
-  "search.hashtags": "tìm hashtag",
-  "video.comments": "đọc bình luận",
-  "http.request": "gọi HTTP",
-};
-
-/**
- * Mô tả bằng tiếng Việt việc sắp làm + thời gian dự kiến, để agent nói trước cho
- * người dùng (không tự chạy hàng loạt im lặng).
- *
- *   describePlan({ action: "video.comment", count: 3 })
- * → { text: 'Kế hoạch: bình luận video ×3 — … dự kiến khoảng 1 phút 20 giây …',
- *     etaMs, etaText, count, kind, perActionMs, dailyCap, transport, referenceOnly }
- */
-export function describePlan({ action = "read", count = 1 } = {}) {
-  const id = String(action || "read");
-  const kind = kindOfAction(id);
-  const spec = RATE_LIMITS[kind];
-  const op = getOperation(id);
-  const n = Math.max(1, Math.floor(Number(count) || 1));
-  const per = spec.minGapMs + Math.round(spec.jitterMs / 2); // trung bình của jitter
-  const etaMs = spec.overheadMs + (n - 1) * per;
-  const etaText = durationText(etaMs);
-  const verb = ACTION_VERBS[id] || op?.label || (kind === "read" ? "đọc dữ liệu" : "tương tác");
-
-  const lines = [
-    `Kế hoạch: ${verb} ×${n} (${spec.label}).`,
-    n > 1
-      ? `Mỗi lượt cách nhau ${Math.round(spec.minGapMs / 1000)}–${Math.round((spec.minGapMs + spec.jitterMs) / 1000)} giây, dự kiến mất khoảng ${etaText}.`
-      : `Dự kiến khoảng ${etaText}.`,
-    `Giới hạn an toàn: tối đa ${spec.dailyCap} lượt ${spec.label} mỗi ngày cho mỗi kênh.`,
-  ];
-  if (op?.transport === "browser") {
-    lines.push("Việc này phải chạy trong trình duyệt của app đã đăng nhập TikTok (TikTok yêu cầu chữ ký X-Bogus hoặc thao tác DOM).");
-  }
-  if (n > spec.dailyCap) {
-    lines.push(`Số lượt xin làm (${n}) vượt hạn mức/ngày — hệ thống sẽ dừng ở ${spec.dailyCap} lượt và để phần còn lại sang hôm sau.`);
-  }
-
-  return {
-    action: id,
-    label: op?.label || verb,
-    count: n,
-    kind,
-    transport: op?.transport || "http",
-    referenceOnly: Boolean(op && op.transport === "browser"),
-    perActionMs: per,
-    overheadMs: spec.overheadMs,
-    etaMs,
-    etaText,
-    dailyCap: spec.dailyCap,
-    text: lines.join(" "),
-  };
-}

@@ -3,7 +3,7 @@ import { asError } from "../../../infrastructure/errors.js";
 import { getDb, saveDb, log } from "../../../infrastructure/store.js";
 import { id, nowIso } from "../../../infrastructure/util.js";
 import * as tasks from "../queue/tasks.js";
-import { openSession, createComment, jitter } from "./browser.js";
+import { openSession, jitter, replyToComment, commentLink } from "./browser.js";
 import { checkQuota, useQuota } from "../ai/agent.js";
 import { askWebChat } from "../ai/webchat/run.js";
 import { checkAccount, recordAction, noteFailure, postKey } from "../accounts/guard.js";
@@ -160,8 +160,22 @@ export function parseThreadRow(href: string, raw: string) {
   const text = parts.slice(1).filter((x) => x !== time && !/^(Chưa đọc|Unread)$/i.test(x)).join("\n").trim();
   if (!text || E2EE_NOTE.test(text) || !RECENT.test(time)) return null;
   const [, n = "0", unit = ""] = time.match(/^(\d+)\s*(\S+)/) || [];
-  const ageMs = Number(n) * (/^(giờ|h)/i.test(unit) ? 3600_000 : 60_000);
-  return { tid, e2ee: /\/e2ee\//.test(href), name, text: text.slice(0, 2000), own: /^(Bạn|You):/i.test(text), ageMs };
+  const unitMs = /^(giờ|h)/i.test(unit) ? 3600_000 : 60_000;
+  return { tid, e2ee: /\/e2ee\//.test(href), name, text: text.slice(0, 2000), own: /^(Bạn|You):/i.test(text), ageMs: Number(n) * unitMs, unitMs };
+}
+
+/** Ghi một dòng đoạn chat vào hộp thư. Trả true khi có tin mới của khách. */
+export function addMessengerRow(accountId: string, row: { href: string; raw: string }, now = Date.now()) {
+  const m = parseThreadRow(row.href, row.raw);
+  if (!m) return false;
+  if (m.own) { closeThread(accountId, m.tid, now - m.ageMs + 60_000); return false; }   // +1 phút: giờ hiển thị làm tròn
+  const at = new Date(now - m.ageMs).toISOString();
+  const base = `fbm:${accountId}:${m.tid}:${Buffer.from(m.text).toString("base64").slice(0, 60)}`;
+  // Nhãn giờ bị làm tròn xuống ("1 giờ" = 60–119 phút). Chỉ coi là khách nhắn lại câu cũ khi
+  // thời điểm sớm nhất có thể của dòng này vẫn sau tin đã lưu (+1 phút cho lúc trang tải).
+  const prev = db().inbox.find((x: { key: string }) => x.key === base || x.key?.startsWith(base + ":"));
+  if (prev && now - m.ageMs - m.unitMs <= Date.parse(prev.createdAt || prev.at) + 60_000) return false;
+  return addItem({ key: prev ? `${base}:${at}` : base, platform: "facebook", accountId, kind: "message", threadId: m.tid, e2ee: m.e2ee, author: m.name, text: m.text, url: `https://www.facebook.com/messages/${m.e2ee ? "e2ee/" : ""}t/${m.tid}/`, at });
 }
 
 async function pollMessenger(acc: BrowserAccount, s: Awaited<ReturnType<typeof openSession>>) {
@@ -170,14 +184,7 @@ async function pollMessenger(acc: BrowserAccount, s: Awaited<ReturnType<typeof o
   await jitter(6000, 9000);
   const rows = await s.page.evaluate(() => [...document.querySelectorAll<HTMLAnchorElement>('a[href*="/messages/t/"], a[href*="/messages/e2ee/t/"]')].map((a) => ({ href: a.getAttribute("href") || "", raw: a.innerText || "" })));
   let added = 0;
-  for (const r of rows.slice(0, 30)) {
-    const m = parseThreadRow(r.href, r.raw);
-    if (!m) continue;
-    if (m.own) { closeThread(acc.id, m.tid, Date.now() - m.ageMs + 60_000); continue; }   // +1 phút: giờ hiển thị làm tròn
-    const at = new Date(Date.now() - m.ageMs).toISOString();
-    const key = `fbm:${acc.id}:${m.tid}:${Buffer.from(m.text).toString("base64").slice(0, 60)}`;
-    if (addItem({ key, platform: "facebook", accountId: acc.id, kind: "message", threadId: m.tid, e2ee: m.e2ee, author: m.name, text: m.text, url: `https://www.facebook.com/messages/${m.e2ee ? "e2ee/" : ""}t/${m.tid}/`, at })) added++;
-  }
+  for (const r of rows.slice(0, 30)) if (addMessengerRow(acc.id, r)) added++;
   return added;
 }
 
@@ -238,35 +245,11 @@ async function pollFacebook(acc: BrowserAccount) {
   return added;
 }
 
-/** Reply under the comment ("Trả lời"); falls back to a top-level comment. */
-export async function replyFacebook(acc: BrowserAccount, it: Record<string, any>, text: string, { dryRun = false } = {}) {
-  const s = await openSession(acc, { headless: true });
-  const { page } = s;
-  try {
-    await page.goto(it.url || it.postUrl, { waitUntil: "domcontentloaded" });
-    if (/\/(login|checkpoint)/.test(page.url())) throw new Error("phiên Facebook hết hạn");
-    await jitter(3000, 5000);
-    const art = page.locator('div[role="article"][aria-label]').filter({ hasText: it.text.split("\n")[0].slice(0, 60) }).first();
-    let box: ReturnType<typeof page.locator> | null = null;
-    if (await art.isVisible().catch(() => false)) {
-      const btn = art.getByRole("button", { name: /^(Trả lời|Phản hồi|Reply)$/i }).first();
-      if (await btn.isVisible().catch(() => false)) {
-        await btn.click();
-        await jitter(800, 1500);
-        const b = page.locator('[contenteditable="true"][aria-label*="Trả lời" i], [contenteditable="true"][aria-label*="Reply" i]').first();
-        if (await b.waitFor({ timeout: 8000 }).then(() => true, () => false)) box = b;
-      }
-    }
-    if (!box) { await s.close(); return createComment(acc, it.url || it.postUrl, { text, dryRun }); }
-    await box.click();
-    for (const line of text.split("\n")) if (line) await page.keyboard.type(line, { delay: 25 + Math.random() * 40 });
-    if (dryRun) return { ok: true, dryRun: true, shot: await s.shot("dryrun-inbox-reply") };
-    await page.keyboard.press("Enter");
-    await jitter(2500, 4000);
-    return { ok: true };
-  } finally {
-    await s.close();
-  }
+/** Trả lời đúng bình luận của khách. Không biết chắc bình luận nào thì báo lỗi, không đoán theo chữ. */
+export async function replyFacebook(acc: BrowserAccount, it: Record<string, any>, text: string, { dryRun = false, io = { replyToComment } } = {}) {
+  const url = it.url || it.postUrl;
+  if (!commentLink(url)) throw new Error("không xác định được đúng bình luận để trả lời — mở link và trả lời tay");
+  return io.replyToComment(acc, url, text, { dryRun });
 }
 
 /** Gửi tin vào đúng đoạn chat Messenger của khách. */

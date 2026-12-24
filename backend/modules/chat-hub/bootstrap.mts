@@ -1,7 +1,6 @@
 import { asError } from "../../infrastructure/errors.js";
 import { http } from "./lib/http.mjs";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { KnowledgeBase, openKnowledgeBase } from "./domain/knowledge-base.mjs";
 import { ragFromEnv } from "./domain/hybrid-search.mjs";
@@ -9,6 +8,7 @@ import { foldText } from "./lib/text.mjs";
 import { Inbox } from "./domain/inbox.mjs";
 import { runDrip } from "./domain/drip.mjs";
 import { openJournal } from "./domain/journal.mjs";
+import { openIncoming } from "./domain/incoming.mjs";
 import { openTickets } from "./domain/tickets.mjs";
 import { openReminded } from "./domain/reminded.mjs";
 import { Erp } from "./domain/erp.mjs";
@@ -44,8 +44,6 @@ export async function bootstrap() {
   migrateBusinessProfile(config, getDb().brain?.business);
   const getConfig = () => config.get();
   const patchConfig = (extra: Record<string, any>) => config.patch(extra);
-  // Nghe 0.0.0.0 để nhân viên trong mạng nội bộ mở Hộp thư (có mật khẩu); đặt HOST=127.0.0.1 để chỉ máy này mở được.
-  const HOST = process.env.HOST || "0.0.0.0";
 
   // Nhật ký nằm trong bảng nhat_ky; trước khi mở DB chỉ in ra console. Nhật ký hỏng không được làm hỏng bot.
   let journal: ReturnType<typeof openJournal> | null = null;
@@ -69,6 +67,8 @@ export async function bootstrap() {
   // Dữ liệu công ty chung với bảng quản lý: bot đọc Kho/Tài liệu, tin khách đổ về Hộp chat + CRM.
   const erp = new Erp(db, { knowledgeBase, log: (kind, text) => logEvent({ kenh: "erp", vao: text, loi: kind === "loi" ? text : undefined }) });
   replyEngine.erp = erp;
+  const isPaused = () => !!getDb().settings.automationPaused;
+  replyEngine.isPaused = isPaused;
   inbox.afterRecord = async (channel, contactId, o) => await erp.recordChatMessage(channel, contactId, o);
   // Thư mục Google Drive trên máy: quét 5 phút một lần, tệp mới/sửa vào Tài liệu nội bộ.
   // Google Sheet đã nhập: kéo lại cùng vòng 5 phút, sửa trên Sheet thì app tự theo.
@@ -91,7 +91,7 @@ export async function bootstrap() {
   // chỉ khoá khi cổng trả 401/403 hai lượt liền, mạng lỗi thì vẫn cho dùng tiếp.
   const LICENSE_STATE = { hong: 0, luc: 0 };
   async function checkLicense() {
-    if (!config.get().apiKey) return;
+    if (!process.env.KENH_BANG_DIR || !config.get().apiKey) return;   // chỉ bảng /board cần bản quyền
     LICENSE_STATE.luc = Date.now();
     try {
       const r = await http.get("https://revidapi.com/v1/account", { headers: { Authorization: "Bearer " + config.get().apiKey }, timeout: 15e3 });
@@ -105,7 +105,8 @@ export async function bootstrap() {
   // Ô chưa quét QR không có tệp phiên nên không chạy gì.
   const ZALO_ACCOUNT_IDS = ["zalo", "zalo2", "zalo3"];
   const channels = new ChannelRegistry();
-  const channelDeps = { replyEngine: replyEngine, inbox: inbox, getConfig: getConfig, patchConfig: patchConfig, reportError: reportError };
+  const incoming = openIncoming(db);
+  const channelDeps = { replyEngine: replyEngine, inbox: inbox, getConfig: getConfig, patchConfig: patchConfig, reportError: reportError, incoming };
   const zaloAccounts = Object.fromEntries(ZALO_ACCOUNT_IDS.map((k) => [k, channels.register(new ZaloPersonal({ ...channelDeps, id: k, sessionFile: path.join(DATA, k + "-phien.json") }))]));
   const zaloPersonal = zaloAccounts.zalo;
   const zaloOA = channels.register(new ZaloOA(channelDeps));
@@ -122,7 +123,7 @@ export async function bootstrap() {
   } });
   const postChannels = createPostChannels({ getConfig, patchConfig, browserPool });
   const listPostChannels = () => postChannels.list();
-  const postScheduler = schedulePosts({ erp, getConfig, patchConfig, reportError, listChannels: listPostChannels, browserPool, postChannels });
+  const postScheduler = schedulePosts({ erp, getConfig, patchConfig, reportError, listChannels: listPostChannels, browserPool, postChannels, isPaused });
   const WEB_RATE = new Map();   // ip → số tin trong phút này
   // Chia cuộc mới cho nhân viên ít việc nhất (24 giờ qua). Tắt chia tự động thì cuộc nằm ở "Chưa giao".
   // Từ khoá so không dấu, không phân biệt hoa thường: "si" khớp "sỉ", "SỈ".
@@ -135,24 +136,18 @@ export async function bootstrap() {
     const list = config.get().autoAssign ? (config.get().staff || []) : [];
     return list.length ? list.reduce((a: { id: string }, b: { id: string }) => ((tai[b.id] || 0) < (tai[a.id] || 0) ? b : a)).id : null;
   };
+  const replayIncoming = await incoming.pending((e) => reportError("tin-cho", e.message));   // đọc trước khi kênh nhận tin mới
   channels.startAll();
+  void replayIncoming();
   let dripBusy = false;
   setInterval(() => {
     if (dripBusy) return;
     dripBusy = true;
-    runDrip({ db, inbox, channels, getConfig }).catch((e) => reportError("drip", e.message)).finally(() => { dripBusy = false; });
+    runDrip({ db, inbox, channels, getConfig, isPaused }).catch((e) => reportError("drip", e.message)).finally(() => { dripBusy = false; });
   }, 5 * 60e3).unref();
 
 
   const DIST_DIR = import.meta.dirname;
-
-  // Địa chỉ nhân viên mở được trang Hộp thư: mạng nội bộ (khi bot nghe 0.0.0.0).
-  function staffUrls() {
-    const list: string[] = [];
-    if (HOST === "0.0.0.0") for (const ip of Object.values(os.networkInterfaces()).flat())
-      if (ip && ip.family === "IPv4" && !ip.internal) list.push(`http://${ip.address}:${PORT}`);
-    return list;
-  }
 
   // Xác thực domain của Zalo: Zalo không nhận webhook ở domain chưa xác thực. Khách dán
   // thẻ meta (hoặc chỉ mã) / tệp HTML Zalo đưa; ta trả lại đúng chỗ Zalo sẽ đọc.
@@ -213,7 +208,7 @@ export async function bootstrap() {
   const unbindGaps = bindKnowledgeGaps(async (days) => (await inbox.listLessons("thieu"))
     .filter((l) => Date.now() - Number(l.created_at) <= days * 86400e3)
     .map((l) => ({ id: String(l.id), question: String(l.question) })));
-  return { stop, APP_DIR, FRONTEND_BUILD, DATA, PORT, config, getConfig, patchConfig, HOST, journal, logEvent, reportError, db, knowledgeBase, inbox, replyEngine, erp, aiStaff, DASHBOARD_ORIGINS, LICENSE_STATE, checkLicense, ZALO_ACCOUNT_IDS, channels, channelDeps, zaloAccounts, zaloPersonal, zaloOA, recentSends, facebookPage, telegram, webChat, browserPool, postChannels, postScheduler, WEB_RATE, staffUrls, listPostChannels, zaloVerifyMeta, zaloVerifyFile, readUiFile, DIST_DIR, CONFIG_FILE, tunnel };
+  return { stop, APP_DIR, FRONTEND_BUILD, DATA, PORT, config, getConfig, patchConfig, journal, logEvent, reportError, db, knowledgeBase, inbox, replyEngine, erp, aiStaff, DASHBOARD_ORIGINS, LICENSE_STATE, checkLicense, ZALO_ACCOUNT_IDS, channels, channelDeps, zaloAccounts, zaloPersonal, zaloOA, recentSends, facebookPage, telegram, webChat, browserPool, postChannels, postScheduler, WEB_RATE, listPostChannels, zaloVerifyMeta, zaloVerifyFile, readUiFile, DIST_DIR, CONFIG_FILE, tunnel };
 }
 
 export type AppServices = Awaited<ReturnType<typeof bootstrap>>;

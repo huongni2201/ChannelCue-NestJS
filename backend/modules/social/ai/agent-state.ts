@@ -28,7 +28,8 @@ export function agentSettings() {
     enabled: a.enabled !== false,
     limits: { ...DEFAULT_LIMITS, ...(a.limits || {}) },
     brief: a.brief || "",
-    requireApproval: !!a.requireApproval,
+    // Chưa ai chỉnh thì theo chế độ chăm sóc (mặc định "duyet"): chỉ "tu-dong" mới được làm thẳng.
+    requireApproval: a.requireApproval === undefined ? getDb().settings.careMode !== "tu-dong" : !!a.requireApproval,
   };
 }
 

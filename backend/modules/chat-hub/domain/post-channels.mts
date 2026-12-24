@@ -263,5 +263,3 @@ export function createPostChannels({ getConfig, patchConfig, browserPool }: { ge
     },
   };
 }
-
-export type PostChannels = ReturnType<typeof createPostChannels>;
