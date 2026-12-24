@@ -4,6 +4,8 @@ export type TaskError = Error & {
   status?: number;
   fatal?: boolean;
   limit?: boolean;
+  /** Đã bấm gửi/đăng nhưng không rõ kết quả: không được tự làm lại. */
+  unsure?: boolean;
   shot?: string;
 };
 
@@ -15,6 +17,7 @@ export function asError(cause: unknown): TaskError {
     if ("status" in cause && typeof cause.status === "number") error.status = cause.status;
     if ("fatal" in cause && typeof cause.fatal === "boolean") error.fatal = cause.fatal;
     if ("limit" in cause && typeof cause.limit === "boolean") error.limit = cause.limit;
+    if ("unsure" in cause && typeof cause.unsure === "boolean") error.unsure = cause.unsure;
     if ("shot" in cause && typeof cause.shot === "string") error.shot = cause.shot;
     return error;
   }

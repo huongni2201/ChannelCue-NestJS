@@ -190,3 +190,11 @@ test('kết quả muộn không ghi đè lượt chạy mới của cùng việc
   assert.equal((await getTask(task.id))?.status, 'running');
   assert.equal(await isAccountLocked('x'), true);
 }));
+
+test('huỷ việc đang chạy thì báo rõ lượt này vẫn chạy nốt; việc đang chờ thì không', withTestDb(async () => {
+  const a = await mk();
+  const b = await mk();
+  await claimNext();
+  assert.match(String((await cancelTask(a.id)).warning), /vẫn chạy nốt/);
+  assert.equal((await cancelTask(b.id)).warning, undefined);
+}));

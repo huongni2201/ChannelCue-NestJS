@@ -17,6 +17,7 @@ import { sendDm } from "./messenger.js";
 import { headless, queueOnce } from "./marketing-shared.js";
 import { ingestLeads, matches } from "./leads.js";
 import * as outreach from "./outreach.js";
+import { getSettings } from "./outreach-settings.js";
 import { registerTicker } from "../queue/tasks.js";
 
 type Task = Record<string, any>;
@@ -75,7 +76,7 @@ function requireProfile(account: BrowserAccount) {
 const RUN: Record<string, (task: Task, account: BrowserAccount) => Promise<Task>> = {
   async dm(task, account) {
     requireProfile(account);
-    const s = getDb().outreachSettings || {};
+    const s = getSettings();
     checkAccount(account.id, Date.now(), { kind: "dm", hourly: s.hourly, daily: s.daily });
     return io.sendDm(account, { userId: task.dm.userId, text: task.dm.text, author: task.dm.author }, { headless: headless() });
   },
@@ -85,7 +86,7 @@ const RUN: Record<string, (task: Task, account: BrowserAccount) => Promise<Task>
     const posts = await io.readGroupFeed(account, o.groupId, { limit: o.maxPosts, rounds: o.scrollRounds, headless: headless() });
     addDailyUse(account.id, "readPosts", posts.length);
     let kept = posts
-      .map((p) => ({ author: p.author, text: p.text, postUrl: p.url, phones: allPhones(p.text), intent: intentScore(p.text).kind, accountId: account.id }))
+      .map((p) => ({ author: p.author, authorUrl: p.authorUrl, text: p.text, postUrl: p.url, phones: allPhones(p.text), intent: intentScore(p.text).kind, accountId: account.id }))
       .filter((p) => matches(p, o.keywords));
     if (o.requirePhone) kept = kept.filter((p) => p.phones.length);
     const stats = { scanned: posts.length, kept: kept.length, withPhone: kept.filter((p) => p.phones.length).length };
@@ -98,8 +99,8 @@ const RUN: Record<string, (task: Task, account: BrowserAccount) => Promise<Task>
     const post = { text: "" };
     const comments = await io.readPostComments(account, o.url, { limit: o.maxComments, expand: o.expand, post, headless: headless() });
     addDailyUse(account.id, "readComments", Math.max(1, comments.length));
-    const lead = (author: string, text: string, inComments: boolean) => ({ author, text, postUrl: o.url, phones: allPhones(text), inComments, accountId: account.id });
-    const leads = [lead("", post.text, false), ...comments.map((c) => lead(c.author, c.text, true))].filter((l) => l.phones.length);
+    const lead = (author: string, text: string, inComments: boolean, authorUrl = "") => ({ author, authorUrl, text, postUrl: o.url, phones: allPhones(text), inComments, accountId: account.id });
+    const leads = [lead("", post.text, false), ...comments.map((c) => lead(c.author, c.text, true, c.authorUrl))].filter((l) => l.phones.length);
     const pushed = leads.length ? ingestLeads({ source: "desktop-comments", leads, stats: { scanned: comments.length } }) : null;
     return { ok: true, count: comments.length, leads, pushed };
   },

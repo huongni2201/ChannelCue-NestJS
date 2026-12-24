@@ -6,8 +6,6 @@ import { ALLOWED_ORIGINS, PORT, respond } from './service.mjs';
 
 const httpLog = createLogger('video-studio:http');
 
-/** Video Studio được gắn dưới tiền tố này; handler so khớp đường dẫn đã bỏ tiền tố. */
-export const VIDEO_STUDIO_PREFIX = '/video-studio';
 const PREFIX = /^\/video-studio(?=[/?]|$)/;
 
 /** What every route needs: the raw req/res plus what the gateway worked out (CORS headers, whether the page is our own). */

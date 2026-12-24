@@ -10,9 +10,9 @@ route("PATCH", /^\/api\/settings$/, async (req) => {
   const body = await readJson(req);
   const d = getDb();
   for (const key of ["runDelayMs", "requestTimeoutMs", "maxLogs"]) {
-    if (body[key] !== undefined) d.settings[key] = Math.max(0, Number(body[key]));
+    if (body[key] !== undefined && Number.isFinite(Number(body[key]))) d.settings[key] = Math.max(0, Number(body[key]));
   }
-  if (body.maxLogs) d.settings.maxLogs = Math.max(50, Number(body.maxLogs));
+  if (Number(body.maxLogs)) d.settings.maxLogs = Math.max(50, Number(body.maxLogs));
   if (body.logLevel !== undefined) d.settings.logLevel = setLogLevel(body.logLevel);
   if (body.accountHourlyCap !== undefined) d.settings.accountHourlyCap = Math.min(30, Math.max(1, Number(body.accountHourlyCap) || 6));
   if (body.accountDailyCap !== undefined) d.settings.accountDailyCap = Math.min(100, Math.max(1, Number(body.accountDailyCap) || 25));

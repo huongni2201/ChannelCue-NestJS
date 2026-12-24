@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { DATA_DIR, FRONTEND_BUILD, FRONTEND_ASSETS } from "../../../infrastructure/store.js";
+import { DATA_DIR, FRONTEND_BUILD } from "../../../infrastructure/store.js";
 import * as lab from "../ai/lab.js";
 import { MEDIA_DIR } from "../../../infrastructure/media.js";
 import { send } from "./router.js";
@@ -19,7 +19,7 @@ export function serveStatic(req: import("node:http").IncomingMessage, res: impor
   }
   // Các đường dẫn dashboard dùng chung React shell.
   if ((req.method === "GET" || req.method === "HEAD") && (pathname === "/index.html" || dashboardKeyAtPath(pathname))) {
-    if (!fs.existsSync(DASHBOARD_FILE)) return send(res, 404, "Chưa có giao diện dashboard. Chạy `npm run build:dashboard`.");
+    if (!fs.existsSync(DASHBOARD_FILE)) return send(res, 404, "Chưa có giao diện dashboard. Chạy `npm run build:frontend`.");
     res.writeHead(200, { "content-type": HTML, "cache-control": "no-cache" });
     fs.createReadStream(DASHBOARD_FILE).pipe(res);
     return;
@@ -46,11 +46,11 @@ export function serveGeneratedFile(res: import("node:http").ServerResponse, path
     if (!f) send(res, 404, "not found"); else sendFile(res, f.full, f.type);
     return true;
   }
-  const media = pathname.match(/^\/media\/([\w.-]+\.(png|jpg|jpeg|webp|mp4))$/);
+  const media = pathname.match(/^\/media\/([\w.-]+\.(png|jpg|jpeg|webp|mp4|webm))$/);
   if (media) {
     const full = path.join(MEDIA_DIR, media[1]);
     if (!fs.existsSync(full)) send(res, 404, "not found");
-    else sendFile(res, full, media[2] === "mp4" ? "video/mp4" : `image/${media[2] === "jpg" ? "jpeg" : media[2]}`);
+    else sendFile(res, full, media[2] === "mp4" || media[2] === "webm" ? `video/${media[2]}` : `image/${media[2] === "jpg" ? "jpeg" : media[2]}`);
     return true;
   }
   return false;

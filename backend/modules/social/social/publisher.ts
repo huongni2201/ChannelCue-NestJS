@@ -1,4 +1,5 @@
 import { asError } from "../../../infrastructure/errors.js";
+import { shotPath } from "../../../infrastructure/media.js";
 import { getDb, saveDb, log } from "../../../infrastructure/store.js";
 import { nowIso } from "../../../infrastructure/util.js";
 import * as tasks from "../queue/tasks.js";
@@ -7,6 +8,9 @@ import { checkAccount, recordAction, noteFailure } from "../accounts/guard.js";
 import { rewritePost } from "./post-rewrite.js";
 import { postText } from "./rotation-text.js";
 import { firstCommentTask } from "./first-comment.js";
+
+/** Phần chạm trình duyệt, tách ra để test thay bằng hàm giả (không bao giờ mở Facebook thật). */
+export const io = { createPost: browserPost, createReel, createStory, createComment, jitter };
 
 /**
  * Publishes due posts. One browser job at a time (FB dislikes parallel sessions
@@ -37,7 +41,7 @@ type TargetResult = {
   url?: string;
   error?: string;
   shot?: string;
-  /** Bị ngắt giữa lúc đăng, chưa rõ đã lên chưa: chỉ đăng lại khi người dùng bấm. */
+  /** Bị ngắt hoặc lỗi sau khi đã bấm Đăng, chưa rõ đã lên chưa: chỉ đăng lại khi người dùng bấm. */
   unsure?: boolean;
 };
 type ScheduledPost = {
@@ -84,13 +88,13 @@ async function publishTarget(post: ScheduledPost, t: PostTarget): Promise<{pendi
   let r: {pending?: boolean; url?: string; ok?: boolean};
   try {
     if (post.kind === "comment") {
-      r = await createComment(account, post.postUrl, { text: post.content, actAs: t.type === "page" ? t.targetId : "", headless: headless() });
+      r = await io.createComment(account, post.postUrl, { text: post.content, actAs: t.type === "page" ? t.targetId : "", headless: headless() });
     } else {
       if (t.type === "instagram") throw new Error("chưa hỗ trợ Instagram");
       const where = { type: t.type, targetId: t.targetId };
-      if (post.format === "reel") r = await createReel(account, where, { text: post.content, media: post.media, headless: headless() });
-      else if (post.format === "story") r = await createStory(account, where, { text: post.content, media: post.media, headless: headless() });
-      else r = await browserPost(account, { type: t.type, targetId: t.targetId }, { text: postText(post.rewrites?.[tKey(t)], post.content, post.format), media: post.media, link: post.link, background: post.format === "background" ? post.background || 1 : 0, headless: headless() });
+      if (post.format === "reel") r = await io.createReel(account, where, { text: post.content, media: post.media, headless: headless() });
+      else if (post.format === "story") r = await io.createStory(account, where, { text: post.content, media: post.media, headless: headless() });
+      else r = await io.createPost(account, { type: t.type, targetId: t.targetId }, { text: postText(post.rewrites?.[tKey(t)], post.content, post.format), media: post.media, link: post.link, background: post.format === "background" ? post.background || 1 : 0, headless: headless() });
     }
   } catch (err) {
     // Facebook vừa chặn/checkpoint → cho tài khoản nghỉ 24 giờ.
@@ -143,13 +147,14 @@ export async function publishPost(postId: string, { onlyFailed = false } = {}) {
       results[k] = {
         status: skip ? "skipped" : "failed",
         at: nowIso(),
-        error: err.message,
-        shot: err.shot ? String(err.shot).split("/data/")[1] || "" : "",
+        error: err.unsure ? `${err.message}. Bài có thể đã lên: kiểm tra trên Facebook rồi bấm đăng lại.` : err.message,
+        ...(err.unsure ? { unsure: true } : {}),
+        shot: shotPath(err.shot),
       };
       log(skip ? "warn" : "error", `${skip ? "Tạm hoãn" : "Đăng lên"} ${t.targetName || t.type}: ${err.message}`);
     }
     saveDb();
-    if (i < todo.length - 1) await jitter(GROUP_JITTER_MIN_MS, GROUP_JITTER_MAX_MS);
+    if (i < todo.length - 1) await io.jitter(GROUP_JITTER_MIN_MS, GROUP_JITTER_MAX_MS);
   }
   const rs = post.targets.map((t) => results[tKey(t)]?.status);
   const good = rs.filter((s) => s === "ok" || s === "pending").length;

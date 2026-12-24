@@ -1,4 +1,3 @@
-import type { Account } from "@/dashboard/types";
 import { createStore } from "@/shared/lib/store";
 import { pollUntil } from "@/shared/lib/poll-until";
 import { ApiError } from "@/shared/lib/http";
@@ -19,8 +18,6 @@ export function isoDateTime(iso?: string, timeOnly = false) {
   if (!Number.isFinite(date.getTime())) return "—";
   return timeOnly ? localTime.format(date) : localDate.format(date) + " " + localTime.format(date);
 }
-export const channelSub = (a: Account, labels: { platform: string; label: string }[]) =>
-  [shortPlatform(a.platform, labels), a.pageCount && `${a.pageCount} trang`, a.groupCount && `${a.groupCount} nhóm`].filter(Boolean).join(", ");
 
 /** Mở Chrome riêng để người dùng tự đăng nhập, chờ server lưu cookie. Trả thông báo kết quả; `ok` = đã đăng nhập xong. */
 export async function browserLogin(

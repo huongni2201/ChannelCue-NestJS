@@ -10,6 +10,7 @@ import { compactPosts, listPosts } from "./social/posts.js";
 import { cors, send, dispatch, isAllowedOrigin } from "./http/router.js";
 import { serveStatic, serveGeneratedFile } from "./http/static.js";
 import { createLogger } from "../../infrastructure/logger.js";
+import { isForwarded } from "../../infrastructure/net-guard.js";
 import "./http/routes/index.js";   // nạp các module route; import này phải có để router có dữ liệu
 
 const appLog = createLogger("app");
@@ -41,7 +42,7 @@ export async function dashboardState(compact = false) {
 }
 
 export function denyForwardedRequest(req: import("node:http").IncomingMessage, res: import("node:http").ServerResponse) {
-  const viaTunnel = !!(req.headers["cf-connecting-ip"] || req.headers["x-real-ip"] || req.headers["x-forwarded-for"]);
+  const viaTunnel = isForwarded(req.headers);
   // Kiểm trên đường đã chuẩn hoá: handleRequest dùng new URL(), nên "/chat-hub/%2e%2e/api/x" thành "/api/x".
   const pathname = new URL(req.url || "/", "http://127.0.0.1").pathname;
   const deny = (msg: string) => { res.writeHead(403, { "Content-Type": "text/plain; charset=utf-8" }); res.end(msg); return true; };

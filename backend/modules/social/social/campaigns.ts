@@ -128,7 +128,7 @@ export function skipPost(c: Record<string, any>, url: string, group: string, tex
   return true;
 }
 
-async function runCampaign(c: Record<string, any>) {
+export async function runCampaign(c: Record<string, any>, io = { readGroupFeed, engagePost, jitter }) {
   const account = getDb().accounts.find((a) => a.id === c.accountId);
   if (!account) {
     // Tài khoản bị xoá: tắt chiến dịch luôn, không thì vòng 60s báo lỗi mãi (loi.log 174 dòng).
@@ -151,7 +151,7 @@ async function runCampaign(c: Record<string, any>) {
     if (todayCount(c) >= c.dailyLimit) { record(c, { status: "skip", group: g.name, note: "đã đủ giới hạn hôm nay" }); return; }
     let posts;
     try {
-      posts = await readGroupFeed(account, g.id, { limit: 15, actAs: c.actAs[0] || "", headless: getDb().settings.browserHeadless !== false });
+      posts = await io.readGroupFeed(account, g.id, { limit: 15, actAs: c.actAs[0] || "", headless: getDb().settings.browserHeadless !== false });
     } catch (caught) {
       const err = asError(caught);
       record(c, { status: "failed", group: g.name, error: `đọc nhóm lỗi: ${err.message}` });
@@ -194,16 +194,19 @@ async function runCampaign(c: Record<string, any>) {
         record(c, { status: "queued", group: g.name, url: p.url, text, actAs, image: img, snippet });
         continue;
       }
-      await jitter(15_000, 40_000);
+      await io.jitter(15_000, 40_000);
+      // Ghi trước khi đăng: app tắt giữa chừng thì lượt sau không bình luận bài này lần hai.
+      if (!dry) { c.done[p.url] = nowIso(); saveDb(); }
       try {
-        await engagePost(account, p.url, { comment: text, actAs, image: img ? path.join(MEDIA_DIR, path.basename(img)) : "", reaction: c.reaction || "", dryRun: dry, headless: getDb().settings.browserHeadless !== false });
+        await io.engagePost(account, p.url, { comment: text, actAs, image: img ? path.join(MEDIA_DIR, path.basename(img)) : "", reaction: c.reaction || "", dryRun: dry, headless: getDb().settings.browserHeadless !== false });
         if (!dry) {
-          c.done[p.url] = nowIso(); recordAction(account.id, p.url, { comment: true });
+          recordAction(account.id, p.url, { comment: true });
           if (auto) (await import("../ai/agent.js")).useQuota("comments", 1);
         }
         record(c, { status: dry ? "dry" : "ok", group: g.name, url: p.url, text, actAs, image: img, snippet });
       } catch (caught) {
         const err = asError(caught);
+        delete c.done[p.url];   // app còn sống: lượt sau thử lại như cũ
         record(c, { status: "failed", group: g.name, url: p.url, error: err.message });
         if (noteFailure(account.id, err)) { c.active = false; saveDb(); log("warn", `Chiến dịch ${c.name}: Facebook chặn, đã tắt chiến dịch và cho tài khoản nghỉ 24 giờ`); return; }
         if (err.fatal) return;

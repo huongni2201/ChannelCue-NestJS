@@ -1,14 +1,12 @@
-import { Get, Inject, Post } from "@nestjs/common";
+import { Get, Post } from "@nestjs/common";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import type { AppServices } from "../../bootstrap.mjs";
-import { ChatHubController, Access, RawHandler, SERVICES } from "../nest/support.mjs";
+import { ChatHubController, Access, RawHandler } from "../nest/support.mjs";
 import type { RequestContext } from "../context.mjs";
 
 @ChatHubController()
 export class StaticController {
-  constructor(@Inject(SERVICES) private readonly svc: AppServices) {}
 
   @Post("save-page")
   @Access("public")

@@ -42,14 +42,11 @@ export interface Machine {
   khaNang?: Capabilities;
 }
 
-export interface Voice { id: number | string; ten: string; gioi?: string; vung?: string }
 export interface Video { tieuDe?: string; anh?: string; nen?: string; kenh?: string; xem?: number | null; xemGio?: number | null; thich?: number | null; ngay?: string | number; giay?: number | null; link: string }
 export interface Report { chu?: string; loi?: string }
 export interface SearchResult { tong: number; ds: Video[]; noi?: number; truyVan?: string[]; loiNen?: string[]; baoCao?: Report | null; nhaCungCap?: string }
 export interface Job { trangThai: "cho" | "dang-chay" | "xong" | "loi" | "da-dung"; nhatKy: string[]; loi?: string; tep?: string; cheDo?: string }
 export interface QueueJob { id: string; trangThai: string; cheDo?: string; cuoi: string; loi?: string; tep?: string; moTa?: string }
-export interface Attempt { luc: string; trangThai?: string; nhatKy: string[]; viec?: string[] }
-export interface Schedule { lanChay?: Attempt[] }
 export interface Results { ds: { tep: string; luc: number }[]; viec?: QueueJob[] }
 
 export interface Frame { x: number; y: number; w: number; h: number }
@@ -193,11 +190,6 @@ export interface DubOptions {
   xoaMetadata: boolean;
 }
 
-export const DEFAULT_DUB: DubOptions = {
-  ngonNgu: "", tocDo: 1, giongGoc: 0, nhac: 35, kieuPhuDe: "mac_dinh",
-  viTri: 75, coChu: 18, phong: 1, tocDoVideo: 1, chenPhuDe: true, latNgang: false, xoaMetadata: true,
-};
-
 export interface EditDraft {
   url: string;
   localOutputFile: string;
@@ -278,9 +270,4 @@ export function extractReportBrief(markdown: string, topic: string): ReportBrief
     painOptions,
     angleOptions,
   };
-}
-
-export function extractEditDirection(markdown?: string): string {
-  if (!markdown) return "";
-  return sectionBody(markdown, /gợi ý dựng video/i).slice(0, 1900);
 }

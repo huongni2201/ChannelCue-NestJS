@@ -1,4 +1,5 @@
 import { route, readJson } from "../router.js";
+import { shotPath } from "../../../../infrastructure/media.js";
 import { getDb } from "../../../../infrastructure/store.js";
 import { getAccount } from "../../accounts/accounts.js";
 import { listPosts, createPost, updatePost, deletePost, approvePost } from "../../social/posts.js";
@@ -37,7 +38,7 @@ route("POST", /^\/api\/test-post$/, async (req) => {
   const account = getAccount(accountId);
   if (!account) return { status: 404, body: { error: "không tìm thấy account" } };
   const r = await browserPost(account, { type, targetId }, { text: text || "thử", dryRun: true });
-  return { ...r, shot: r.shot ? String(r.shot).split("/data/")[1] : "" };
+  return { ...r, shot: shotPath(r.shot) };
 });
 
 route("POST", /^\/api\/posts\/([\w-]+)\/approve$/, async (req, [postId]) => approvePost(postId, await readJson(req)));

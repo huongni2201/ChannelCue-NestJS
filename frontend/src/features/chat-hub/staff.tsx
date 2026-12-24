@@ -26,7 +26,6 @@ export function StaffPage() {
     try { const result = await action(); await reloadStatus(false); onDone?.(result); } catch (e) { toast((e as Error).message); }
   };
   const config = status.config;
-  const addresses = status.staffUrls || [];
 
   return (
     <PageShell title="Nhân viên" description="Danh sách người phụ trách để giao cuộc chat. Không có đăng nhập hay phân quyền: ai mở được trang này đều dùng được mọi thứ.">
@@ -98,14 +97,6 @@ export function StaffPage() {
             <p className="mt-1 text-xs text-muted-foreground">"Trả lời TB" = từ tin khách đầu tiên chưa ai trả lời tay tới tin của người đó.</p>
           </div>
         )}
-      </Card>
-      <Card className="mt-3">
-        <b>Nhân viên mở ở đâu?</b>
-        <ul className="mt-1.5 list-disc pl-[18px] text-[13px] text-muted-foreground">
-          {addresses.length
-            ? <>{addresses.map((address) => <li key={address}><code>{address}</code></li>)}<li>Điện thoại/máy nhân viên phải cùng mạng Wi-Fi với máy chạy bot (trừ địa chỉ https).</li></>
-            : <li>Bot đang chỉ mở trên máy này. Nhân viên dùng chung máy này, hoặc gắn tên miền riêng ở mục Kết nối.</li>}
-        </ul>
       </Card>
     </PageShell>
   );

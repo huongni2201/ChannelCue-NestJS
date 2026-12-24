@@ -14,7 +14,7 @@ const { autoSendVerdict } = await import('../dist/backend/modules/social/social/
 const care = await import('../dist/backend/modules/social/social/customer-care.js');
 const { bindZaloPersonal } = await import('../dist/backend/modules/chat-hub/public-api.mjs');
 const { claimSend } = await import('../dist/backend/modules/social/social/send-lock.js');
-const { firstScanOf, closeThread, parseThreadRow } = await import('../dist/backend/modules/social/social/inbox.js');
+const { firstScanOf, closeThread, parseThreadRow, addMessengerRow } = await import('../dist/backend/modules/social/social/inbox.js');
 
 const NOW = Date.parse('2026-12-22T10:00:00Z');
 const at = (hoursAgo: number) => new Date(NOW - hoursAgo * 3600_000).toISOString();
@@ -211,4 +211,27 @@ test('xóa trắng nội dung rồi duyệt → báo lỗi, không gửi bản n
   seed('a');
   await assert.rejects(care.approvePending('ib:a', { text: '   ' }, fakeSend(sent)), /trống/);
   assert.deepEqual(sent, []);
+}));
+
+test('đang dừng khẩn cấp thì autoTick không gửi gì', withStore(async () => {
+  const sent: string[] = [];
+  seed('a');
+  const settings = store.getDb().settings;
+  settings.automationPaused = true;
+  try { await care.autoTick(fakeSend(sent)); } finally { settings.automationPaused = false; }
+  assert.deepEqual(sent, []);
+}));
+
+test('khách nhắn lại đúng câu cũ sau đó → là tin mới; quét lại cùng một tin → không thêm', withStore(async () => {
+  care.setCareMode('tay');
+  const T = Date.parse('2026-12-24T01:00:00Z'), MIN = 60_000;
+  const scan = (label: string, minutesLater: number, text = 'Còn không shop') => addMessengerRow('a1', { href: '/messages/t/12', raw: `Lan\n${text}\n${label}` }, T + minutesLater * MIN);
+  assert.equal(scan('5 phút', 0), true);
+  // Cùng một tin, nhãn giờ trôi và làm tròn xuống theo giờ.
+  assert.deepEqual([scan('15 phút', 10), scan('1 giờ', 60), scan('1 giờ', 114), scan('2 giờ', 120)], [false, false, false, false]);
+  // Hôm sau hỏi lại y hệt, rồi quét lại tin đó.
+  assert.equal(scan('3 phút', 24 * 60), true);
+  assert.deepEqual([scan('13 phút', 24 * 60 + 10), scan('1 giờ', 24 * 60 + 70)], [false, false]);
+  assert.equal(scan('vừa xong', 24 * 60 + 90), true);
+  assert.equal(store.getDb().inbox.filter((x: { threadId: string }) => x.threadId === '12').length, 3);
 }));

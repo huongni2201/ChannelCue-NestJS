@@ -232,3 +232,17 @@ test("runDrip đọc lại luật trước cả tin đầu tiên", withDb(async 
   assert.deepEqual(await runDrip({ db, inbox, channels, getConfig, now, pause: async () => {} }), { sent: 0, failed: 0 });
   assert.equal(sends, 0);
 }));
+
+test('runDrip: đang dừng khẩn cấp thì không nhắc, bật lại mới gửi', withDb(async (db, inbox) => {
+  const now = Date.now();
+  await seedConversation(db, { key: 'telegram:1', tags: ['t1'], outboundAgoMin: 120, customerAgoMin: 180, now });
+  const sent: string[] = [];
+  const channels = { require: () => ({ send: async (id: string) => { sent.push(id); } }) };
+  const getConfig = () => ({ drip: [{ id: 'r', tagId: 't1', afterMinutes: 60, text: 'hi', active: true }] });
+  let paused = true;
+  const run = () => runDrip({ db, inbox, channels: channels as never, getConfig, now, pause: async () => {}, isPaused: () => paused });
+  assert.deepEqual(await run(), { sent: 0, failed: 0 });
+  paused = false;
+  assert.deepEqual(await run(), { sent: 1, failed: 0 });
+  assert.deepEqual(sent, ['1']);
+}));

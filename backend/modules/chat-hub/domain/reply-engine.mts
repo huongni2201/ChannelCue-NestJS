@@ -41,6 +41,7 @@ export class ReplyEngine {
   apiError: string;
   seenMessages: Map<string, number>;
   quietMs = REPLY_QUIET_MS;
+  isPaused: () => boolean = () => false;   // bootstrap gắn công tắc "Dừng khẩn cấp"
   private readonly bursts = new Map<string, { texts: string[]; images: string[]; since: number; seq: number }>();
   private readonly answering = new Map<string, Promise<unknown>>();
   recentImages: Map<string, { images: string[], at: number }>;
@@ -167,7 +168,7 @@ export class ReplyEngine {
   // Luôn đọc cấu hình hiện hành: lưu cấu hình tạo đối tượng mới, bản lấy từ đầu lượt đã cũ.
   async replyBlocker(key: string) {
     const config = this.getConfig();
-    if (!config.enabled) return "silent";
+    if (!config.enabled || (this.isPaused() && !key.startsWith("thu:"))) return "silent";   // "thu" = khung thử bot, không gửi cho ai
     if (await this.inbox.isTakenOver(key)) return "silent";           // nhân viên đang trả lời tay
     if (config.botSilentWhenAssigned && (await this.inbox.getConversation(key))?.assignee) return "silent";   // cuộc đã có người phụ trách
     if ((config.ignoreList || []).includes(key)) return "silent";

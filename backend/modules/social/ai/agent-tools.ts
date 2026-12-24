@@ -24,7 +24,7 @@ import { agentSettings, guard, spend } from "./agent-state.js";
  * đường "gọi thẳng" khi người dùng bấm nút trong UI. Không bọc guard/spend —
  * chính từng tool đã tự lo.
  */
-export async function __runTool(name: string, args = {}, run = { id: "manual", credits: 0 }) {
+export async function __runTool(name: string, args = {}, run: Record<string, unknown> = { id: "manual", credits: 0 }) {
   const t = TOOLS[name];
   if (!t) throw new Error(`không có tool tên "${name}"`);
   return t.run(args || {}, run);
@@ -119,7 +119,7 @@ export const TOOLS: Record<string, AgentTool> = {
     args: '{"urls":["https://facebook.com/..."],"accountIds":["acc_.."],"reaction":"like","comments":["..."]}',
     async run(a, run: Record<string, any>) {
       const n = (a.urls || []).length * (a.accountIds || []).length;
-      if (a.comments?.length && agentSettings().requireApproval) return { note: "chưa đăng: đang bật chờ duyệt, người dùng tự đăng bình luận", comments: a.comments, urls: a.urls };
+      if (a.comments?.length && agentSettings().requireApproval && !run.approved) return { note: "chưa đăng: đang bật chờ duyệt, người dùng tự đăng bình luận", comments: a.comments, urls: a.urls };
       if (a.comments?.length) guard("comments", n);
       const j = createEngage({ ...a, dryRun: false, confirmLive: true });
       if (a.comments?.length) spend(run, 0, "comments", j.items.length);
@@ -158,10 +158,10 @@ export const TOOLS: Record<string, AgentTool> = {
   reply_message: {
     desc: "Gửi câu trả lời vào một tin trong hộp thư (Facebook bình luận hoặc Zalo). Đây là hành động thật, gửi cho khách.",
     args: '{"itemId":"ib_..","text":"nội dung"}',
-    async run({ itemId, text }: { itemId?: string; text?: string } = {}) {
+    async run({ itemId, text }: { itemId?: string; text?: string } = {}, run: Record<string, any> = {}) {
       if (!itemId || !text) throw new Error("cần itemId và text");
       if (getDb().inbox.find((x: { id: string }) => x.id === itemId)?.status === "replied") throw new Error("tin này đã được trả lời");
-      if (agentSettings().requireApproval) {
+      if (agentSettings().requireApproval && !run.approved) {
         const draft = getDb().inbox.find((x: { id: string }) => x.id === itemId);
         if (!draft) throw new Error("không tìm thấy tin");
         draft.suggestion = text;
@@ -236,9 +236,9 @@ export const TOOLS: Record<string, AgentTool> = {
   send_outreach: {
     desc: "Duyệt và đưa tin chăm khách vào hàng đợi gửi thật (Messenger). Chỉ gửi được tin đã có bản nháp và bật cờ an toàn.",
     args: '{"ids":["dm_.."]}',
-    async run({ ids }: { ids?: string[] } = {}, run = {}) {
+    async run({ ids }: { ids?: string[] } = {}, run: Record<string, any> = {}) {
       if (!Array.isArray(ids) || !ids.length) throw new Error("cần danh sách ids");
-      if (agentSettings().requireApproval) return { note: "chưa gửi: tin đang là nháp, chờ người dùng duyệt", ids };
+      if (agentSettings().requireApproval && !run.approved) return { note: "chưa gửi: tin đang là nháp, chờ người dùng duyệt", ids };
       outreach.approve(ids);
       const out: {id: string; queued: boolean; taskId?: string | null; status?: string; error?: string}[] = [];
       for (const idm of ids.slice(0, 20)) {
