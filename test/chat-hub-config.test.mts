@@ -35,6 +35,17 @@ test('ConfigStore áp BUFFER_API_KEY (thắng giá trị đã lưu, giữ cấu 
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
+test('khoá cửa nhận Sheet đăng bài: tự sinh, tách khỏi sheetSecret, giữ nguyên và không ra giao diện', () => {
+  const { dir, file } = tempFile();
+  try {
+    const first = new ConfigStore(file, {}).get();
+    assert.ok(first.postSheetSecret);
+    assert.notEqual(first.postSheetSecret, first.sheetSecret);
+    assert.equal(new ConfigStore(file, {}).get().postSheetSecret, first.postSheetSecret);
+    assert.equal(publicConfig(first).postSheetSecret, undefined);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
 test('patch ghi atomic, đọc lại được và không để file .tmp', () => {
   const { dir, file } = tempFile();
   try {

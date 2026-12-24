@@ -4,6 +4,7 @@ import crypto from "node:crypto";
 import type { AppServices } from "../../bootstrap.mjs";
 import { ChatHubController, Access, RawHandler, SERVICES } from "../nest/support.mjs";
 import type { RequestContext } from "../context.mjs";
+import { postSheet, type PostSheet } from "../../public-api.mjs";
 
 @ChatHubController("")
 export class WebhooksController {
@@ -55,6 +56,32 @@ export class WebhooksController {
       if (!/^[A-Za-z0-9_-]{20,}#\d+$/.test(String(key || ""))) return ctx.json(400, { loi: "thiếu khoá Sheet" });
       return ctx.json(200, { so: await erp.importCsv(String(csv || ""), kind, key) });
     } catch (caught) { const e = asError(caught); reportError("google-sheet", e.message); return ctx.json(400, { loi: e.message }); }
+  }
+
+  @Post("webhook/post-sheet")
+  @Access("open")
+  @RawHandler()
+  async postWebhookPostSheet(ctx: RequestContext) {
+    return this.postSheetCall(ctx, 10e6, (sheet, body) => sheet.sync(JSON.parse(body.toString() || "{}").rows));
+  }
+
+  @Post("webhook/post-sheet/media")
+  @Access("open")
+  @RawHandler()
+  async postWebhookPostSheetMedia(ctx: RequestContext) {
+    const query = ctx.url.searchParams;
+    return this.postSheetCall(ctx, 21 * 1024 * 1024, (sheet, body) => sheet.chunk(Object.fromEntries(query), Number(query.get("offset")), body));
+  }
+
+  private async postSheetCall(ctx: RequestContext, maxBytes: number, run: (sheet: PostSheet, body: Buffer) => unknown) {
+    const { config, reportError } = this.svc;
+    // So khoá trước khi đọc body: người lạ không được đẩy hàng chục MB vào bộ nhớ.
+    const given = Buffer.from(String(ctx.req.headers["x-post-sheet-secret"] || "")), expected = Buffer.from(config.get().postSheetSecret);
+    if (given.length !== expected.length || !crypto.timingSafeEqual(given, expected)) return ctx.json(403, { loi: "sai mã" });
+    const sheet = postSheet();
+    if (!sheet) return ctx.json(503, { loi: "App đang khởi động, thử lại sau" });
+    try { return ctx.json(200, await run(sheet, await ctx.readBody(maxBytes))); }
+    catch (caught) { const e = asError(caught); reportError("post-sheet", e.message); return ctx.json(400, { loi: e.message }); }
   }
 
   @All("webhook/zalo-oa")
