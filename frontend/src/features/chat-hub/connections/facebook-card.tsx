@@ -19,7 +19,7 @@ export function FacebookCard() {
       <ChannelHeader color="var(--fb)" logo="f" name="Fanpage" labels={["Dán token", "Messenger"]} statusBadge={<ChannelStatusBadge status={status.channels.facebook} />} />
       <Muted>Tạo app ở developers.facebook.com → thêm Messenger → nối Trang → lấy Page Access Token. Không cần xác thực domain.</Muted>
       <Field label={<>Callback URL (dán vào Webhooks của app → đối tượng <b>Page</b> → bật <code>messages</code>, <code>messaging_postbacks</code>; muốn trả lời bình luận bật thêm <code>feed</code>)</>}><code>{baseUrl + status.webhook.facebook}</code></Field>
-      {isTemporary && <Muted>Đây là đường hầm tạm: địa chỉ đổi mỗi lần bot khởi động lại, phải dán lại vào Facebook. Dùng lâu dài: đặt tên miền riêng ở mục Zalo OA → bước 3 (dùng chung cho Facebook).</Muted>}
+      {isTemporary && <Muted>Đây là đường hầm tạm: địa chỉ đổi mỗi lần bot khởi động lại, phải dán lại vào Facebook. Dùng lâu dài: ghi <code>BACKEND_URL=https://tên-miền-của-bạn</code> vào tệp <code>.env</code> rồi khởi động lại.</Muted>}
       <Field label="Verify token"><code>{status.config.facebook.verifyToken}</code></Field>
       <Field label="App Secret (để kiểm chữ ký — nên nhập)"><Input placeholder="Chưa nhập thì ai cũng gửi tin giả được" {...textField("fbAppSecret")} /></Field>
       {draft.fbPages.map((page, index) => (

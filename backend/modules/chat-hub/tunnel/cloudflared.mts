@@ -16,6 +16,9 @@ export function createTunnelState(): TunnelState {
 
 export function startQuickTunnel(opts: QuickTunnelOptions): void {
   const { state, dataDir, appDir, port } = opts;
+  // Có tên miền riêng (đường hầm chạy ngoài app) thì dùng nó, không mở đường hầm tạm.
+  const own = /^https:\/\/[^/\s]+/.exec(process.env.BACKEND_URL?.trim() ?? "")?.[0];
+  if (own) { state.origin = own; return; }
   if (state.proc || process.env.KHONG_DUONG_HAM === "1") return;
   const cfg = path.join(dataDir, "cloudflared.yml");
   fs.writeFileSync(cfg, "no-autoupdate: true\n");   // tách khỏi ~/.cloudflared/config.yml của tunnel khác
