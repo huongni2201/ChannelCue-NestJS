@@ -79,6 +79,6 @@ Tab `Nơi đăng` liệt kê tên hợp lệ: `Trang cá nhân · …`, `Trang �
 
 ## Kết quả đo (2026-12-24)
 
-Gửi thử video 284MB từ Drive: 220MB trong 345 giây (khoảng 38MB mỗi phút), rồi Google cắt lượt ở 6 phút đúng như dự kiến. Hụt mốc 40MB mỗi phút của kế hoạch nhưng dùng được vì lượt sau gửi tiếp. Video 1GB mất khoảng 35 phút.
+Gửi thử video 284MB từ Drive: 220MB trong 345 giây (khoảng 38MB mỗi phút), rồi Google cắt lượt ở 6 phút đúng như dự kiến. Hụt mốc 40MB mỗi phút của kế hoạch nhưng dùng được vì lượt sau gửi tiếp. Video 1GB mất khoảng 35 phút. Gửi nốt phần còn lại ở lượt sau, MD5 trên máy nhận khớp MD5 của Drive.
 
 Đổi thêm khi làm: chủ chọn `duyet` thì script chốt nội dung ngay bằng trigger sửa ô, không đợi lượt 5 phút.
