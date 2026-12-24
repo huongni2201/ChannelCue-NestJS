@@ -20,7 +20,7 @@ export interface Post {
   link?: string;
   background?: number;
   content?: string;
-  media?: { name: string; type: string; dataUrl: string }[];
+  media?: { name: string; type: string; dataUrl: string; url?: string }[];
   targets?: { accountId: string; type?: string; targetId?: string; targetName?: string; picture?: string; groupId?: string; groupName?: string }[];
   postUrl?: string;
   scheduledAt?: string | null;
@@ -115,7 +115,11 @@ function clean(input: Record<string, any>, prev: Record<string, any> = {}) {
     link: format === "link" ? link : "",
     background: kind === "comment" ? 0 : background,
     content,
-    media: media.map((m: { name: string; type: string; dataUrl: string }) => ({ name: String(m.name || "anh"), type: String(m.type || ""), dataUrl: String(m.dataUrl || "") })),
+    media: media.map((m: { name: string; type: string; dataUrl: string; url?: string }) => ({
+      name: String(m.name || "anh"), type: String(m.type || ""), dataUrl: String(m.dataUrl || ""),
+      // Tệp đã nằm trong MEDIA_DIR: chỉ nhận tên phẳng, không cho trỏ ra ngoài.
+      ...(/^\/media\/[\w-][\w.-]*$/.test(String(m.url || "")) ? { url: String(m.url) } : {}),
+    })),
     targets,
     postUrl: kind === "comment" ? postUrl : "",
     firstComment,

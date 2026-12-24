@@ -18,6 +18,11 @@ import * as tasks from "./tasks.js";
 import { startBrowserTasks } from "../social/browser-tasks.js";
 import "../analytics/index.js";   // đăng ký việc và lịch lấy số liệu phân tích
 import "../social/comment-actions.js";   // đăng ký handler tự xử lý bình luận
+import { bindPostSheet } from "../../chat-hub/public-api.mjs";
+import { syncSheetRows } from "../social/sheet-posts.js";
+import { appendSheetChunk, checkSheetFile } from "../social/sheet-media.js";
+
+let unbindPostSheet: (() => void) | undefined;
 
 /**
  * Bộ khởi động tác vụ nền.
@@ -171,6 +176,12 @@ export async function boot({ quiet = false } = {}) {
   guard("competitors", () => startCompetitors());
   guard("y-tuong", () => startIdeas());
   guard("lich-page", () => startPagePlan());
+  guard("sheet-dang-bai", () => {
+    unbindPostSheet = bindPostSheet({
+      sync: (rows) => syncSheetRows(rows),
+      chunk: (file, offset, data) => appendSheetChunk(checkSheetFile(file), offset, data),
+    });
+  });
 
   // Hàng đợi công việc: bộ thực thi chạy trên CÙNG vòng lặp nền ở trên, mỗi nhịp
   // nhặt tối đa vài việc. Đây là "worker" thật — không phải một interval riêng.
@@ -201,6 +212,7 @@ export async function boot({ quiet = false } = {}) {
 export function shutdown() {
   try { stopJobScheduler(); } catch {  }
   try { tasks.stop(); } catch {  }
+  unbindPostSheet?.();
   state.booted = false;
   return { ok: true };
 }

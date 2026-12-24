@@ -50,7 +50,7 @@ type ScheduledPost = {
   status: string;
   format: string;
   content: string;
-  media: { type?: string; name?: string; dataUrl?: string }[];
+  media: { type?: string; name?: string; dataUrl?: string; url?: string }[];
   background?: number;
   postUrl: string;
   link?: string;

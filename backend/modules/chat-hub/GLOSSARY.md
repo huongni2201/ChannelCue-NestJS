@@ -101,3 +101,7 @@ Chỉ còn URL mới (query: `key`, `search`, `days`, `tag`, `withPhone`, `accou
 - Vài tên chuyên ngành trong `backend/demo/seed.mts` (dữ liệu mẫu), `domain/market.mts` (nghiên cứu thị trường) và
   `domain/erp.mts` (cột CSV) chưa dịch vì mỗi tên gắn với một cột/khóa dữ liệu tiếng Việt cụ thể.
 - Cấu trúc `{ khoaDuLieu: tenBienMoi }` trong tham số destructure là cố ý: giữ khóa JSON, đổi tên biến.
+
+## Sheet đăng bài
+
+`postSheetSecret` (cau-hinh.json) là khoá của cửa nhận Sheet đăng bài. `db.postSheet` nối ID dòng → `{postId, applied}`. Trạng thái trên Sheet giữ tiếng Việt: `nhap`, `duyet`, `huy`.

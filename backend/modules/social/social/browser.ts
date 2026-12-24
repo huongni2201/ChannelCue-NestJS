@@ -4,11 +4,12 @@ import path from "node:path";
 import os from "node:os";
 import type { Page } from "playwright-core";
 import { parseCount } from "./parse-count.js";
+import { MEDIA_DIR } from "../../../infrastructure/media.js";
 
 import { openSession, assertLoggedIn, dismissPopups, jitter, sleep, type BrowserAccount } from "./browser-session.js";
 export { openSession, openAiSession, checkFacebookSession, jitter, sleep, type BrowserAccount } from "./browser-session.js";
 
-type MediaFile = {type?: string; name?: string; dataUrl?: string};
+type MediaFile = {type?: string; name?: string; dataUrl?: string; url?: string};
 type Destination = {type: string; targetId: string};
 
 // Human-ish typing: chunks with small random pauses.
@@ -20,9 +21,14 @@ async function typeHuman(page: Page, text: string) {
   await page.keyboard.press("Backspace");
 }
 
-async function writeMediaFiles(media: MediaFile[]) {
+export async function mediaPaths(media: MediaFile[]) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "revid-media-"));
   return media.map((m, i) => {
+    if (m.url) {
+      const stored = path.join(MEDIA_DIR, path.basename(m.url));
+      if (!fs.existsSync(stored)) throw new Error(`tệp ảnh/video đã bị xoá khỏi máy: ${m.name || path.basename(m.url)}`);
+      return stored;
+    }
     const [, b64 = ""] = String(m.dataUrl).split(",");
     const ext = ((m.type || "").split("/")[1] || "bin").replace(/[^a-z0-9]/gi, "");
     const file = path.join(dir, `${i}-${(m.name || "file").replace(/[^\w.-]/g, "_")}`.replace(/(\.[a-z0-9]+)?$/i, `.${ext}`));
@@ -70,8 +76,21 @@ async function applyBackground(dialog: import("playwright-core").Locator, backgr
   if (!applied) throw new Error("không thấy bảng nền màu trong hộp soạn bài (nhóm này có thể tắt nền màu) — đổi loại bài sang Trạng thái rồi đăng lại");
 }
 
+/** Video lớn cần lâu: 1 giây mỗi 200KB, không dưới 90 giây, không quá 30 phút. */
+export function uploadWaitMs(bytes: number) {
+  return Math.min(30 * 60_000, Math.max(90_000, Math.round((bytes / 204_800) * 1000)));
+}
+
+/** Facebook để mờ nút Đăng/Tiếp cho tới khi nhận xong tệp. */
+export async function waitUntilEnabled(button: { getAttribute(name: string, options?: { timeout: number }): Promise<string | null> }, ms: number, pause: (ms: number) => Promise<unknown> = sleep) {
+  for (let waited = 0; (await button.getAttribute("aria-disabled", { timeout: 2000 }).catch(() => null)) === "true"; waited += 2000) {
+    if (waited >= ms) throw new Error("Facebook chưa nhận xong ảnh/video sau thời gian chờ");
+    await pause(2000);
+  }
+}
+
 async function attachMedia(dialog: import("playwright-core").Locator, media: MediaFile[]) {
-  const files = await writeMediaFiles(media);
+  const files = await mediaPaths(media);
   let input = dialog.locator('input[type="file"]').first();
   if (!(await input.count())) {
     const photoBtn = dialog.getByRole("button", { name: /Ảnh\/video|Photo\/video/i }).first();
@@ -80,6 +99,7 @@ async function attachMedia(dialog: import("playwright-core").Locator, media: Med
   }
   await input.setInputFiles(files);
   await jitter(3000, 5000 + media.length * 1500);
+  return files.reduce((bytes, file) => bytes + fs.statSync(file).size, 0);
 }
 
 // Bấm Đăng (qua màn "Cài đặt bài viết" nếu có) rồi chờ hộp soạn bài đóng.
@@ -89,6 +109,8 @@ export async function submitComposer(s: Pick<Awaited<ReturnType<typeof openSessi
   const anyDialog = page.getByRole("dialog");
   const finalBtn = anyDialog.getByRole("button", { name: /^(Đăng|Post)$/i }).last();
   if (await finalBtn.waitFor({ timeout: 6000 }).then(() => true, () => false)) {
+    // Nút biến mất hay mờ quá lâu thì để vòng chờ dưới quyết định: nó báo "chưa rõ đã lên chưa", không đăng lại.
+    await waitUntilEnabled(finalBtn, waitMs).catch(() => {});
     await jitter(600, 1200);
     await finalBtn.click().catch(() => {});
   }
@@ -122,16 +144,18 @@ export async function createPost(account: BrowserAccount, where: Destination, { 
     if (body) await typeHuman(page, body);
 
     if (background && !media.length) await applyBackground(dialog, background);
-    if (media.length) await attachMedia(dialog, media);
+    let uploadWait = 0;
+    if (media.length) uploadWait = uploadWaitMs(await attachMedia(dialog, media));
     else if (link) await jitter(2500, 4000); // let the link card load
 
     const postBtn = dialog.getByRole("button", { name: /^(Đăng|Post|Tiếp|Next)$/i }).last();
     await postBtn.waitFor();
+    if (uploadWait) await waitUntilEnabled(postBtn, uploadWait);
     if (dryRun) {
       const shot = await s.shot("dryrun-post");
       return { ok: true, dryRun: true, shot };
     }
-    await submitComposer(s, page, postBtn);
+    await submitComposer(s, page, postBtn, uploadWait || undefined);
     await jitter(1500, 2500);
     const pending = await page.getByText(/đang chờ phê duyệt|pending approval|đang chờ quản trị viên/i).first().isVisible().catch(() => false);
     return { ok: true, pending, url };
@@ -161,7 +185,7 @@ export async function createReel(account: BrowserAccount, where: Destination, { 
     await dismissPopups(page);
     const input = page.locator('input[type="file"][accept*="video"]').first();
     if (!(await input.waitFor({ state: "attached", timeout: 20000 }).then(() => true, () => false))) throw new Error("không mở được trang tạo Reel");
-    await input.setInputFiles(await writeMediaFiles([video]));
+    await input.setInputFiles(await mediaPaths([video]));
     const box = page.locator('[contenteditable="true"][aria-label*="thước phim" i], [contenteditable="true"][aria-label*="reel" i]').first();
     if (!(await box.waitFor({ timeout: 90_000 }).then(() => true, () => false))) throw new Error("tải video lên Reel không xong (video quá dài hoặc sai định dạng?)");
     await jitter(2000, 3500);
@@ -207,7 +231,7 @@ export async function createStory(account: BrowserAccount, where: Destination, {
     await dismissPopups(page);
     const input = page.locator('input[type="file"]').first();
     if (!(await input.waitFor({ state: "attached", timeout: 20000 }).then(() => true, () => false))) throw new Error("không mở được trang tạo tin");
-    await input.setInputFiles(await writeMediaFiles([file]));
+    await input.setInputFiles(await mediaPaths([file]));
     const share = page.getByRole("button", { name: /^(Chia sẻ lên tin|Share to story)$/i }).first();
     if (!(await share.waitFor({ timeout: 90_000 }).then(() => true, () => false))) throw new Error("tải tệp lên Tin không xong");
     await jitter(1500, 3000);

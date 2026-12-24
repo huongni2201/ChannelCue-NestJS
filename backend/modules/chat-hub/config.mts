@@ -51,6 +51,7 @@ export function publicConfig(CH: Record<string, any>) {
     zaloOA: { ...CH.zaloOA, secretKey: maskSecret(CH.zaloOA?.secretKey), oaSecretKey: maskSecret(CH.zaloOA?.oaSecretKey), accessToken: maskSecret(CH.zaloOA?.accessToken), refreshToken: maskSecret(CH.zaloOA?.refreshToken) },
     facebook: { ...CH.facebook, appSecret: maskSecret(CH.facebook?.appSecret), pages: (CH.facebook?.pages || []).map((t: { token: string }) => ({ ...t, token: maskSecret(t.token) })) },
     telegram: { ...CH.telegram, token: maskSecret(CH.telegram?.token) },
+    postSheetSecret: undefined,
     dangBai: undefined,   // token kênh đăng chỉ đi qua /api/post-channels (đã bỏ bí mật)
     web: { ...DEFAULT_CONFIG.web, ...CH.web },
   };
@@ -87,6 +88,8 @@ export class ConfigStore {
     if (!CH.woocommerce?.secret) CH.woocommerce = { secret: crypto.randomBytes(18).toString("base64url") };
     if (env.SHEET_SECRET) CH.sheetSecret = env.SHEET_SECRET;
     if (!CH.sheetSecret) CH.sheetSecret = crypto.randomBytes(18).toString("base64url");
+    // Khoá riêng cho Sheet đăng bài: không dùng chung sheetSecret vì người soạn bài không được biết.
+    if (!CH.postSheetSecret) CH.postSheetSecret = crypto.randomBytes(18).toString("base64url");
     if (!CH.ownerCode) CH.ownerCode = "CHU-" + crypto.randomBytes(4).toString("hex").toUpperCase().slice(0, 6);
     this.cfg = CH;
     this.patch({});

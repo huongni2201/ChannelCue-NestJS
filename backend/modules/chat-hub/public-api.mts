@@ -64,6 +64,18 @@ export function bindZaloPersonal(connected: () => boolean) {
 /** Kênh Chat đang giữ phiên Zalo cá nhân → module khác không tự trả lời Zalo, tránh hai bot cùng nhắn. */
 export const hasActiveZaloPersonal = (): boolean | null => zaloStatus ? zaloStatus() : null;   // null = chưa sẵn sàng
 
+export interface PostSheet {
+  sync(rows: unknown): Promise<unknown>;
+  chunk(file: unknown, offset: number, data: Buffer): unknown;
+}
+let activePostSheet: PostSheet | undefined;
+/** Social cấp nghiệp vụ cho cửa nhận Sheet đăng bài. Trả hàm gỡ. */
+export function bindPostSheet(handlers: PostSheet) {
+  activePostSheet = handlers;
+  return () => { if (activePostSheet === handlers) activePostSheet = undefined; };
+}
+export const postSheet = () => activePostSheet;
+
 export type KnowledgePassage = { source: string; text: string; strong?: boolean };
 type KnowledgeSearch = (question: string) => Promise<KnowledgePassage[]>;
 

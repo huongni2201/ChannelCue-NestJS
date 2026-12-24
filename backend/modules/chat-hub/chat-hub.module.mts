@@ -16,12 +16,13 @@ import { DocumentsController } from "./http/controllers/documents.controller.mjs
 import { InboxController } from "./http/controllers/inbox.controller.mjs";
 import { StaffController } from "./http/controllers/staff.controller.mjs";
 import { ReportsController } from "./http/controllers/reports.controller.mjs";
+import { PostSheetController } from "./http/controllers/post-sheet.controller.mjs";
 import { FallbackController, PublicFallbackController } from "./http/controllers/fallback.controller.mjs";
 
 // Fallback phải đứng cuối: nó trả lời mọi thứ các controller trên không nhận.
 const CONTROLLERS = [WebhooksController, WebWidgetController, StaticController, BoardController, StatusController, ErpController,
   PostChannelsController, SettingsController, ChannelsController, DocumentsController, InboxController,
-  StaffController, ReportsController, FallbackController, PublicFallbackController];
+  StaffController, ReportsController, PostSheetController, FallbackController, PublicFallbackController];
 
 /**
  * Dịch vụ của Kênh Chat (kết nối DB, kênh chat, scheduler, tunnel) dựng khi AppLifecycle.startAll() chạy, sau khi cổng đã mở.

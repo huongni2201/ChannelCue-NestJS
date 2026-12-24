@@ -14,7 +14,7 @@ export const ACCESS_KEY = "kenh:access";
 export const Access = (level: AccessLevel) => SetMetadata(ACCESS_KEY, level);
 
 /** Paths served before the tunnel/session gate. Keep in sync with the `open` controllers. */
-export const OPEN_PATH = /^\/(webhook\/(facebook|woocommerce|google-sheet|zalo-oa)|web\/.*)$/;
+export const OPEN_PATH = /^\/(webhook\/(facebook|woocommerce|google-sheet|zalo-oa|post-sheet(\/media)?)|web\/.*)$/;
 
 /**
  * Controller of Chat Hub: mounted under /chat-hub, plus the given extra mount points (use "" for the public root

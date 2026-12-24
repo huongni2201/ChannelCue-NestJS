@@ -46,11 +46,11 @@ export function serveGeneratedFile(res: import("node:http").ServerResponse, path
     if (!f) send(res, 404, "not found"); else sendFile(res, f.full, f.type);
     return true;
   }
-  const media = pathname.match(/^\/media\/([\w.-]+\.(png|jpg|jpeg|webp|mp4|webm))$/);
+  const media = pathname.match(/^\/media\/([\w.-]+\.(png|jpg|jpeg|webp|mp4|webm|mov))$/);
   if (media) {
     const full = path.join(MEDIA_DIR, media[1]);
     if (!fs.existsSync(full)) send(res, 404, "not found");
-    else sendFile(res, full, media[2] === "mp4" || media[2] === "webm" ? `video/${media[2]}` : `image/${media[2] === "jpg" ? "jpeg" : media[2]}`);
+    else sendFile(res, full, media[2] === "mp4" || media[2] === "webm" ? `video/${media[2]}` : media[2] === "mov" ? "video/quicktime" : `image/${media[2] === "jpg" ? "jpeg" : media[2]}`);
     return true;
   }
   return false;
