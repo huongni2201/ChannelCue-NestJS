@@ -8,6 +8,8 @@ const HEADERS = ["ID", "Giờ đăng (dd/mm/yyyy hh:mm)", "Nội dung", "Ảnh/V
 const ID = 0, AT = 1, CONTENT = 2, FILES = 3, TARGETS = 4, STATUS = 5, RESULT = 6, APPROVAL = 7;
 const EDITED = "Đã sửa sau khi duyệt, cần duyệt lại";
 const FINISHED = /^Đã đăng(?! \d+\/)/; // "Đã đăng 1/2 nơi, tạm hoãn…" chưa phải xong
+const IMAGE = "ảnh-chèn-trong-ô";
+const UNCONFIRMED = "Chưa ghi được xác nhận duyệt, chọn nhap rồi chọn lại duyet";
 
 function install() {
   const props = PropertiesService.getScriptProperties();
@@ -34,10 +36,12 @@ function install() {
   places.getRange(1, 1).setValue("Nơi đăng hợp lệ (chép đúng từng chữ)");
 
   sheet.getProtections(SpreadsheetApp.ProtectionType.RANGE).forEach(function (p) { p.remove(); });
+  sheet.getProtections(SpreadsheetApp.ProtectionType.SHEET).forEach(function (p) { p.remove(); });
   places.getProtections(SpreadsheetApp.ProtectionType.SHEET).forEach(function (p) { p.remove(); });
-  lockToOwner(sheet.getRange(1, 1, 1, HEADERS.length).protect());
-  lockToOwner(sheet.getRange(2, ID + 1, rows, 1).protect());
-  lockToOwner(sheet.getRange(2, STATUS + 1, rows, 3).protect());
+  // Khoá cả trang: dòng thêm về sau cũng bị khoá. Cần thêm dòng cho người soạn thì chạy lại install.
+  const guard = sheet.protect();
+  guard.setUnprotectedRanges([sheet.getRange("B2:E")]);
+  lockToOwner(guard);
   lockToOwner(places.protect());
 
   ScriptApp.getProjectTriggers().forEach(function (t) { ScriptApp.deleteTrigger(t); });
@@ -60,7 +64,7 @@ function stamp(e) {
   if (sheet.getName() !== TAB) return;
   if (range.getColumn() > STATUS + 1 || range.getColumn() + range.getNumColumns() <= STATUS + 1) return;
   for (let line = Math.max(2, range.getRow()); line < range.getRow() + range.getNumRows(); line++) {
-    const v = sheet.getRange(line, 1, 1, HEADERS.length).getDisplayValues()[0];
+    const v = read(sheet, line, 1)[0];
     sheet.getRange(line, APPROVAL + 1).setValue(statusOf(v) === "duyet" ? revOf(v) : "");
   }
 }
@@ -78,27 +82,40 @@ function revOf(v) {
   return "v" + Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, text, Utilities.Charset.UTF_8));
 }
 
+// Ảnh chèn thẳng vào ô hiện ra là ô trống: đánh dấu để không đăng bài thiếu ảnh.
+function read(sheet, first, count) {
+  const range = sheet.getRange(first, 1, count, HEADERS.length);
+  const shown = range.getDisplayValues(), values = range.getValues(), formulas = range.getFormulas();
+  shown.forEach(function (v, i) { if (!v[FILES] && (formulas[i][FILES] || values[i][FILES] !== "")) v[FILES] = IMAGE; });
+  return shown;
+}
+
 function table(sheet) {
   const last = sheet.getLastRow();
-  return last < 2 ? [] : sheet.getRange(2, 1, last - 1, HEADERS.length).getDisplayValues();
+  return last < 2 ? [] : read(sheet, 2, last - 1);
 }
 
 // Gán ID, tách dòng chép trùng, bỏ duyệt dòng bị sửa. Không gọi mạng.
 function prepare(sheet) {
-  const seen = {}, rows = [];
-  table(sheet).forEach(function (v, i) {
+  const rows = [], all = table(sheet), keeper = {};
+  // ID bị chép sang nhiều dòng: dòng còn khớp mã duyệt là dòng gốc, không có thì dòng đầu.
+  all.forEach(function (v, i) {
+    if (!v[ID]) return;
+    if (keeper[v[ID]] === undefined || (all[keeper[v[ID]]][APPROVAL] !== revOf(all[keeper[v[ID]]]) && v[APPROVAL] === revOf(v))) keeper[v[ID]] = i;
+  });
+  all.forEach(function (v, i) {
     function set(col, value) { v[col] = value; sheet.getRange(i + 2, col + 1).setValue(value); }
     if (!v[ID]) {
       if (!v[CONTENT].trim() && !v[FILES].trim()) return;
       set(ID, Utilities.getUuid());
-    } else if (seen[v[ID]]) {
+    } else if (keeper[v[ID]] !== i) {
       set(ID, Utilities.getUuid()); set(STATUS, "nhap"); set(RESULT, ""); set(APPROVAL, "");
     }
-    seen[v[ID]] = true;
     const rev = revOf(v);
     if (statusOf(v) === "duyet") {
-      if (!v[APPROVAL]) set(APPROVAL, rev);
-      else if (v[APPROVAL] !== rev) { set(STATUS, "nhap"); set(APPROVAL, ""); set(RESULT, EDITED); }
+      // Chỉ stamp (lúc chủ chọn duyet) được tạo mã duyệt; ở đây mà tự tạo là duyệt thay chủ.
+      if (!v[APPROVAL]) { if (!FINISHED.test(v[RESULT])) set(RESULT, UNCONFIRMED); return; }
+      if (v[APPROVAL] !== rev) { set(STATUS, "nhap"); set(APPROVAL, ""); set(RESULT, EDITED); }
     } else if (v[APPROVAL]) set(APPROVAL, "");
     rows.push({ id: v[ID], status: statusOf(v), rev: rev, at: v[AT], content: v[CONTENT], files: v[FILES], targets: v[TARGETS], result: v[RESULT] });
   });
@@ -135,6 +152,7 @@ function sync(rows) {
 }
 
 function driveFile(link) {
+  if (link === IMAGE) throw new Error("ô Ảnh/Video có ảnh chèn thẳng, thay bằng link Drive");
   if (link.indexOf("/folders/") >= 0) throw new Error("link thư mục không dùng được, chép link của từng tệp");
   const found = link.match(/\/d\/([\w-]{20,})/) || link.match(/[?&]id=([\w-]{20,})/);
   if (!found) throw new Error("link Drive không hợp lệ: " + link);
@@ -196,7 +214,21 @@ function cycle() {
     throw new Error("Cột trong Sheet đã bị đổi, đặt lại đúng thứ tự: " + HEADERS.join(", "));
   }
 
-  const rows = prepare(sheet).filter(needsSync);
+  // LIVE: ID các dòng duyet còn chờ đăng. Dòng nào biến mất khỏi Sheet thì báo app huỷ.
+  // shortcut: một ô thuộc tính chứa 9KB, khoảng 230 ID cùng chờ; quá thì chia nhiều ô.
+  const props = PropertiesService.getScriptProperties();
+  const all = prepare(sheet), present = {};
+  table(sheet).forEach(function (v) { present[v[ID]] = true; });
+  const live = JSON.parse(props.getProperty("LIVE") || "[]");
+  const gone = live.filter(function (k) { return !present[k]; });
+  const rows = all.filter(needsSync).concat(gone.map(function (k) { return { id: k, status: "huy", rev: "xoa", result: "" }; }));
+  const sending = rows.filter(function (r) { return r.status === "duyet" && live.indexOf(r.id) < 0; }).map(function (r) { return r.id; });
+  props.setProperty("LIVE", JSON.stringify(live.concat(sending))); // ghi trước khi gửi: mất phản hồi vẫn huỷ được
+  function remember() {
+    props.setProperty("LIVE", JSON.stringify(table(sheet).filter(function (v) {
+      return v[ID] && statusOf(v) === "duyet" && !FINISHED.test(v[RESULT]) && !/^(Lỗi|Đăng một phần)/.test(v[RESULT]);
+    }).map(function (v) { return v[ID]; })));
+  }
   const results = {}, byId = {};
   rows.forEach(function (r) { byId[r.id] = r; });
   function unreachable() {
@@ -242,6 +274,7 @@ function cycle() {
   }
   Object.keys(errors).forEach(function (k) { results[k] = errors[k]; });
   write(sheet, results);
+  remember();
 }
 `;
 

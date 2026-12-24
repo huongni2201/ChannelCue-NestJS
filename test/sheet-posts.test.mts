@@ -154,3 +154,50 @@ sheetTest('đăng dở rồi bị hoãn: huy vẫn dừng được các nơi cò
   await syncSheetRows([row({ rev: 'v2', content: 'Khác' })], now);
   assert.equal(posts()[0].content, 'Chào', 'bài đã đăng một nơi thì không đổi nội dung');
 });
+
+const clip = { id: 'video_0123456789abcdefghij', rev: 't1', size: 10, type: 'video/mp4', name: 'a.mp4' };
+
+sheetTest('bản mới còn phải tải tệp thì bản cũ không được đăng', async () => {
+  await syncSheetRows([row()], now);
+  const { rows } = await syncSheetRows([row({ rev: 'v2', content: 'Giá mới', files: [clip] })], now);
+  assert.equal(rows[0].result, 'Đang tải 0%');
+  assert.equal(posts()[0].status, 'draft');
+});
+
+sheetTest('bản mới chỉ mới gửi gọn hoặc bị lỗi thì bản cũ cũng dừng', async () => {
+  await syncSheetRows([row()], now);
+  await syncSheetRows([{ id: 'r1', status: 'duyet', rev: 'v2' }], now);
+  assert.equal(posts()[0].status, 'draft');
+  await syncSheetRows([row()], now);
+  assert.equal(posts()[0].status, 'scheduled');
+  const { rows } = await syncSheetRows([row({ rev: 'v3', targets: ['Trang · Không có'] })], now);
+  assert.match(rows[0].result, /^Lỗi: Không thấy nơi đăng/);
+  assert.equal(posts()[0].status, 'draft');
+});
+
+sheetTest('đăng dở rồi duyệt bản mới: phần còn lại dừng, không đăng nội dung cũ', async () => {
+  await syncSheetRows([row()], now);
+  Object.assign(posts()[0], { results: { x: { status: 'ok' } }, note: 'Đã đăng 1/2 nơi, tạm hoãn', retryAfter: '2026-12-28T12:00:00Z' });
+  const { rows } = await syncSheetRows([row({ rev: 'v2', content: 'Mới' })], now);
+  assert.equal(posts()[0].status, 'draft');
+  assert.equal(posts()[0].content, 'Chào');
+  assert.equal(posts()[0].note, undefined);
+  assert.equal(posts()[0].retryAfter, undefined);
+  assert.match(rows[0].result, /^Đã dừng/);
+});
+
+sheetTest('nơi đăng chưa rõ đã lên chưa thì duyệt lại cũng không xoá dấu đó', async () => {
+  await syncSheetRows([row()], now);
+  posts()[0].results = { x: { status: 'failed', unsure: true, error: 'App tắt giữa lúc đăng' } };
+  await syncSheetRows([row({ rev: 'v2', content: 'Mới' })], now);
+  assert.equal(posts()[0].results?.x.unsure, true);
+  assert.equal(posts()[0].status, 'draft');
+});
+
+sheetTest('huỷ được cả khi một kênh đã bị gỡ khỏi app', async () => {
+  await syncSheetRows([row()], now);
+  store.getDb().accounts.length = 0;
+  const { rows } = await syncSheetRows([row({ status: 'huy' })], now);
+  assert.equal(rows[0].result, 'Đã huỷ');
+  assert.equal(posts()[0].status, 'draft');
+});

@@ -106,8 +106,8 @@ export function uploadWaitMs(bytes: number) {
 }
 
 /** Facebook để mờ nút Đăng/Tiếp cho tới khi nhận xong tệp. */
-export async function waitUntilEnabled(button: { getAttribute(name: string): Promise<string | null> }, ms: number, pause: (ms: number) => Promise<unknown> = sleep) {
-  for (let waited = 0; (await button.getAttribute("aria-disabled")) === "true"; waited += 2000) {
+export async function waitUntilEnabled(button: { getAttribute(name: string, options?: { timeout: number }): Promise<string | null> }, ms: number, pause: (ms: number) => Promise<unknown> = sleep) {
+  for (let waited = 0; (await button.getAttribute("aria-disabled", { timeout: 2000 }).catch(() => null)) === "true"; waited += 2000) {
     if (waited >= ms) throw new Error("Facebook chưa nhận xong ảnh/video sau thời gian chờ");
     await pause(2000);
   }

@@ -14,6 +14,7 @@ const plain = <T,>(value: T): T => JSON.parse(JSON.stringify(value));
 function fakeSheet(name: string) {
   const sheet: any = {
     name, grid: [] as string[][], protections: [] as any[], hidden: [] as number[],
+    images: new Set<string>(), // ô có ảnh chèn thẳng: hiện trống nhưng getValues() có đối tượng
     getName: () => sheet.name,
     setName: (next: string) => { sheet.name = next; return sheet; },
     getLastRow: () => { for (let r = sheet.grid.length; r > 0; r--) if ((sheet.grid[r - 1] || []).some((c: string) => c)) return r; return 0; },
@@ -26,8 +27,11 @@ function fakeSheet(name: string) {
       const row = typeof a === 'string' ? 2 : a;
       const at = (r: number) => (sheet.grid[r - 1] ||= []);
       const range: any = {
+        a1: typeof a === 'string' ? a : '',
         getSheet: () => sheet, getRow: () => row, getColumn: () => col, getNumRows: () => rows, getNumColumns: () => cols,
         getDisplayValues: () => Array.from({ length: rows }, (_, i) => Array.from({ length: cols }, (_, j) => at(row + i)[col - 1 + j] ?? '')),
+        getValues: () => range.getDisplayValues().map((line: any[], i: number) => line.map((v, j) => (sheet.images.has(`${row + i}:${col + j}`) ? {} : v))),
+        getFormulas: () => range.getDisplayValues().map((line: any[]) => line.map(() => '')),
         setValue: (v: string) => { at(row)[col - 1] = v; return range; },
         setValues: (values: string[][]) => { values.forEach((line, i) => line.forEach((v, j) => { at(row + i)[col - 1 + j] = v; })); return range; },
         clearContent: () => { for (let i = 0; i < rows; i++) for (let j = 0; j < cols; j++) if (sheet.grid[row + i - 1]) sheet.grid[row + i - 1][col - 1 + j] = ''; return range; },
@@ -42,7 +46,8 @@ function fakeSheet(name: string) {
 
 function protection(sheet: any, where: string) {
   const p: any = {
-    where,
+    where, unprotected: [] as string[],
+    setUnprotectedRanges: (ranges: any[]) => { p.unprotected = ranges.map((r) => r.a1); return p; },
     addEditor: () => p, getEditors: () => [], removeEditors: () => p,
     canDomainEdit: () => false, setDomainEdit: () => p,
     remove: () => { sheet.protections.splice(sheet.protections.indexOf(p), 1); },
@@ -152,10 +157,11 @@ function setup({ files = {} as Record<string, DriveFile>, appStatus = 200, chunk
   const sheet = world.books['book-1'].getSheetByName('Bài đăng');
   world.calls.length = 0;
 
-  const add = (patch: Partial<Record<keyof typeof COL, string>> = {}) => {
+  const add = (patch: Partial<Record<keyof typeof COL, string>> = {}, picked = true) => {
     const row = ['', '28/12/2026 19:00', 'Chào', '', 'Trang · Tour Việt', 'nhap', '', ''];
     for (const [key, value] of Object.entries(patch)) row[COL[key as keyof typeof COL]] = value!;
     sheet.grid.push(row);
+    if (row[COL.status] === 'duyet' && !row[COL.approval] && picked) context.stamp({ range: sheet.getRange(sheet.grid.length, COL.status + 1) });
     return row;
   };
   const appCalls = () => world.calls.filter((c: any) => c.url.startsWith('https://app.test/'));
@@ -317,7 +323,72 @@ test('install chạy hai lần: một Sheet, một thư mục, mỗi trigger m�
   assert.equal(Object.keys(t.world.folders).length, 1);
   assert.deepEqual(plain(t.world.triggers), [{ fn: 'run', every: 5 }, { fn: 'stamp', onEdit: true }]);
   assert.equal(t.sheet.protections.length, first);
-  assert.equal(first, 3, 'dòng tiêu đề, cột ID, ba cột Trạng thái-Kết quả-Mã duyệt');
+  assert.equal(first, 1, 'khoá cả trang, chừa B đến E');
   assert.equal(t.world.books['book-1'].getSheetByName('Nơi đăng').protections.length, 1);
   assert.deepEqual(t.sheet.hidden.slice(0, 1), [8]);
+});
+
+test('khoá cả trang Bài đăng, chỉ chừa cột B đến E: dòng mới thêm người khác không tự duyệt được', () => {
+  const t = setup();
+  assert.deepEqual(t.sheet.protections.map((p: any) => [p.where, plain(p.unprotected)]), [['sheet', ['B2:E']]]);
+});
+
+test('duyet mà không có xác nhận từ lúc chủ chọn thì không gửi', () => {
+  const t = setup();
+  const row = t.add({ status: 'duyet' }, false);
+  t.context.run();
+  assert.equal(row[COL.approval], '');
+  assert.deepEqual(t.sent(), []);
+  assert.match(row[COL.result], /chọn nhap rồi chọn lại duyet/);
+  t.context.stamp({ range: t.sheet.getRange(2, COL.status + 1) });
+  t.context.run();
+  assert.equal(row[COL.result], 'Đã hẹn 28/12 19:00');
+});
+
+test('ảnh chèn thẳng vào ô thì báo lỗi, không hẹn bài thiếu ảnh', () => {
+  const t = setup();
+  t.sheet.images.add(`2:${COL.files + 1}`);
+  const row = t.add({ status: 'duyet' });
+  t.context.run();
+  assert.match(row[COL.result], /^Lỗi: .*ảnh chèn/);
+  assert.equal(t.sent().filter((r: any) => 'content' in r).length, 0);
+});
+
+test('chèn ảnh vào ô sau khi duyệt cũng là sửa nội dung', () => {
+  const t = setup();
+  const row = t.add({ status: 'duyet' });
+  t.context.run();
+  t.sheet.images.add(`2:${COL.files + 1}`);
+  t.context.run();
+  assert.equal(row[COL.result], EDITED);
+});
+
+test('xoá dòng đã hẹn thì app được báo huỷ, báo đúng một lần', () => {
+  const t = setup();
+  t.add({ id: 'xoa-toi', status: 'duyet' });
+  t.context.run();
+  t.sheet.grid.splice(1, 1);
+  t.world.appStatus = 502;
+  t.context.run();
+  t.world.appStatus = 200;
+  t.world.calls.length = 0;
+  t.context.run();
+  assert.deepEqual(t.sent().map((r: any) => [r.id, r.status]), [['xoa-toi', 'huy']]);
+  t.world.calls.length = 0;
+  t.context.run();
+  assert.deepEqual(t.sent(), []);
+});
+
+test('bản chép đặt phía trên rồi sửa: dòng gốc giữ ID và kết quả', () => {
+  const t = setup();
+  const original = t.add({ id: 'goc', status: 'duyet' });
+  t.context.run();
+  original[COL.result] = 'Đã đăng https://fb/1';
+  const copy = [...original];
+  copy[COL.content] = 'Bài mới';
+  t.sheet.grid.splice(1, 0, copy);
+  t.context.run();
+  assert.deepEqual([original[COL.id], original[COL.status], original[COL.result]], ['goc', 'duyet', 'Đã đăng https://fb/1']);
+  assert.notEqual(copy[COL.id], 'goc');
+  assert.deepEqual([copy[COL.status], copy[COL.result], copy[COL.approval]], ['nhap', '', '']);
 });

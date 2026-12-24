@@ -25,3 +25,10 @@ test('nút mờ quá lâu thì báo Facebook chưa nhận xong', async () => {
   await assert.rejects(waitUntilEnabled(button(1000), 5_000, async () => { waits++; }), /Facebook chưa nhận xong ảnh\/video/);
   assert.equal(waits, 3);
 });
+
+test('nút biến mất giữa lúc chờ (bài đã gửi xong) thì không báo lỗi', async () => {
+  let calls = 0;
+  const gone = { getAttribute: async () => { if (++calls > 2) throw new Error('Timeout: nút không còn'); return 'true'; } };
+  await waitUntilEnabled(gone, 60_000, async () => {});
+  assert.equal(calls, 3);
+});

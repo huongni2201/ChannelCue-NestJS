@@ -123,6 +123,10 @@ Trên tab `Bài đăng`: điền giờ (`dd/mm/yyyy hh:mm`), nội dung, link Dr
 - Video lớn mất nhiều phút để lấy về: đo thật khoảng 38MB mỗi phút. Hẹn giờ sớm hơn.
 - Google giới hạn thời gian chạy mỗi ngày, ước chừng vài GB video.
 - Không chia sẻ dự án script: trong đó có khoá của app.
+- Chọn `duyet` rồi mà sửa dòng thì phải duyệt lại. Bản cũ trong app dừng ngay.
+- Xoá một dòng đã hẹn là huỷ bài đó.
+- Dán link Drive dạng chữ. Đừng chèn ảnh thẳng vào ô, đừng đổi link thành thẻ.
+- Sheet bị khoá, người soạn chỉ sửa được cột B đến E của các dòng có sẵn. Hết dòng thì thêm dòng ở cuối rồi chạy lại `install`.
 
 ## 4. Chi phí
 

@@ -58,13 +58,24 @@ function describe(post: Post, status: string): string {
     }
     case "partial": return `Đăng một phần ${done.length}/${post.targets?.length ?? results.length}: ${error}`;
     case "failed": return `Lỗi: ${error}. Muốn đăng lại thì thêm dòng mới.`;
-    default: return status === "huy" ? "Đã huỷ" : status === "duyet" ? "Đang giữ trong app" : "Chưa duyệt";
+    default:
+      if (status === "huy") return "Đã huỷ";
+      if (status !== "duyet") return "Chưa duyệt";
+      return done.length ? "Đã dừng sau khi đăng một phần. Muốn đăng bản mới thì thêm dòng mới." : "Đang giữ trong app";
   }
 }
 
 const started = (post: Post) =>
   ["publishing", "published", "partial", "failed"].includes(post.status)
-  || Object.values(post.results ?? {}).some((r: any) => r.status === "ok" || r.status === "pending");
+  || Object.values(post.results ?? {}).some((r: any) => r.status === "ok" || r.status === "pending" || r.unsure);
+
+// Ghi thẳng, không qua updatePost: kênh đã bị gỡ khỏi app vẫn phải dừng được.
+function hold(post: Post) {
+  delete post.note;
+  delete post.retryAfter;
+  Object.assign(post, { status: "draft", updatedAt: new Date().toISOString() });
+  saveDb();
+}
 
 const textList = (value: unknown) => (Array.isArray(value) ? value : []);
 
@@ -78,14 +89,16 @@ function syncRow(row: Record<string, unknown>, targets: ReturnType<typeof sheetT
   const applied = `${status}:${rev}`;
   if (link) {
     if (!post) throw new Error("Bài đã bị xoá trong app. Muốn đăng lại thì thêm dòng mới.");
-    // Bài đang chờ (kể cả đăng dở rồi hoãn) vẫn dừng được; phần đã đăng giữ nguyên trong results.
-    const stop = status !== "duyet" && post.status === "scheduled";
-    if (link.applied === applied || (started(post) && !stop)) return { result: describe(post, status) };
+    if (link.applied === applied) return { result: describe(post, status) };
+    // Sheet đã khác bản đang hẹn: dừng bản cũ ngay, kể cả khi bản mới còn phải tải tệp hay bị lỗi.
+    const stopped = post.status === "scheduled";
+    if (stopped) { hold(post); link.applied = ""; } // quay lại đúng bản cũ vẫn phải hẹn lại được
+    if (started(post) && !(stopped && status !== "duyet")) return { result: describe(post, status) };
   }
 
   if (status !== "duyet") {
     if (!link) return { result: status === "huy" ? "Đã huỷ" : "" };
-    updatePost(link.postId, { status: "draft" });
+    hold(post!);
     link.applied = applied;
     saveDb();
     return { result: status === "huy" ? "Đã huỷ" : "Chưa duyệt" };
