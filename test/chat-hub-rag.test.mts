@@ -42,6 +42,14 @@ test('tìm được theo tên tài liệu, đoạn trả về giữ nguyên nộ
   assert.equal(found[0]?.text, 'Trong 7 ngày, còn nguyên tem.');
 }));
 
+test('cắt đoạn không làm rơi chữ: dòng nào cũng còn nguyên trong một đoạn', withKb(async (kb) => {
+  // Dòng dài ngắn xen kẽ để chỗ cắt ở xuống dòng rơi vào nhiều vị trí khác nhau.
+  const lines = Array.from({ length: 40 }, (_, i) => `Tour số ${i}: ${'hành trình '.repeat(8 + (i % 5) * 3)}giá ${1000 + i} nghìn`);
+  await kb.save('bang-gia', lines.join('\n'));
+  const chunks = (await kb.db.all('SELECT content FROM document_chunks')).map((r) => String(r.content));
+  assert.deepEqual(lines.filter((line) => !chunks.some((c) => c.includes(line))), []);
+}));
+
 test('reindex tài liệu cũ: tìm được theo tên, chạy lại cho cùng kết quả', withTestDb(async (schema) => {
   await voiSchema(schema, async () => {
     const db = await openDatabase();

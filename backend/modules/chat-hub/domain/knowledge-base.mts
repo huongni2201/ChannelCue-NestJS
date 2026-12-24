@@ -21,13 +21,15 @@ export function tokenize(s: string) {
 function splitIntoPassages(text: string) {
   const clean = text.replace(/\r/g, "").replace(/[ \t]{3,}/g, "  ").replace(/\n{3,}/g, "\n\n").trim();
   const passages: string[] = [];
-  for (let i = 0; i < clean.length; i += PASSAGE_LENGTH - CHUNK_OVERLAP) {
+  for (let i = 0; i < clean.length;) {
     let passage = clean.slice(i, i + PASSAGE_LENGTH);
     // Cắt ở cuối câu gần nhất để đoạn không đứt giữa chữ.
     const last = Math.max(passage.lastIndexOf(". "), passage.lastIndexOf("\n"));
     if (i + PASSAGE_LENGTH < clean.length && last > PASSAGE_LENGTH * 0.6) passage = passage.slice(0, last + 1);
     if (passage.trim()) passages.push(passage.trim());
     if (i + PASSAGE_LENGTH >= clean.length) break;
+    // Đi tiếp từ chỗ đoạn này thật sự dừng: bước cố định sẽ làm rơi chữ sau một chỗ cắt sớm.
+    i += passage.length - CHUNK_OVERLAP;
   }
   return passages;
 }

@@ -54,8 +54,8 @@ export async function bootstrap() {
   const db = await openKnowledgeBase(DATA);
   journal = openJournal(db);
   const knowledgeBase = new KnowledgeBase(db);
-  if (getConfig().ragIndexVersion < 1) {
-    try { await knowledgeBase.reindex(); patchConfig({ ragIndexVersion: 1 }); }
+  if (getConfig().ragIndexVersion < 2) {
+    try { await knowledgeBase.reindex(); patchConfig({ ragIndexVersion: 2 }); }
     catch (e) { reportError("tai-lieu", "Lập lại chỉ mục tài liệu lỗi, lần khởi động sau thử lại: " + asError(e).message); }
   }
   const inbox = new Inbox(db);
