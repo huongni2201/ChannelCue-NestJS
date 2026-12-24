@@ -30,6 +30,7 @@ export const api = {
     requestQr: (account: string) => http.call(`/api/zalo/qr?account=${encodeURIComponent(account)}`, {}),
     disconnect: (account: string) => http.call(`/api/zalo/disconnect?account=${encodeURIComponent(account)}`, {}),
   },
+  postSheet: { script: (signal?: AbortSignal) => http.get<{ script: string; temporary: boolean }>("/api/post-sheet/script", signal) },
   botTest: { ask: (text: string) => http.call<{ reply: string; sources: string[] }>("/api/bot-test", { text }) },
   learning: {
     list: (signal?: AbortSignal) => http.get<LearningQueues>("/api/learning", signal),

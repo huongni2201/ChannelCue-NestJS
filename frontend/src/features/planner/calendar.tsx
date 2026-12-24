@@ -10,6 +10,7 @@ import { openComposer } from "@/features/planner/open-composer";
 import { cn } from "@/shared/lib/utils";
 import { useDestinations } from "./composer/use-destinations";
 import { PostChip } from "./post-chip";
+import { SheetPanel } from "./sheet-panel";
 import { addDays, sameDay, startOfDay, startOfWeek, type Post } from "./post-model";
 
 const DAYS = ["T2", "T3", "T4", "T5", "T6", "T7", "CN"];
@@ -157,6 +158,7 @@ export function CalendarTab() {
   const [view, setView] = useState<"list" | "week" | "month">(() => window.innerWidth < 1024 ? "list" : "week");
   const [anchor, setAnchor] = useState(() => startOfDay(new Date()));
   const [showEvergreen, setShowEvergreen] = useState(false);
+  const [showSheet, setShowSheet] = useState(false);
   const scroller = useRef<HTMLDivElement>(null);
   const isWeek = view !== "month";
   // Start the week view near the working day instead of midnight.
@@ -199,9 +201,11 @@ export function CalendarTab() {
         </div>
         <h2 className="m-0 text-base font-semibold">{title}</h2>
         <Button size="sm" variant={showEvergreen ? "default" : "ghost"} className="ml-auto" onClick={() => setShowEvergreen((v) => !v)}>Kho Evergreen</Button>
+        <Button size="sm" variant={showSheet ? "default" : "ghost"} onClick={() => setShowSheet((v) => !v)}>Google Sheet</Button>
         <span className="text-muted-foreground">{inRange.length} bài trong {isWeek ? "tuần" : "tháng"}</span>
       </div>
       {showEvergreen && <EvergreenPanel onClose={() => setShowEvergreen(false)} />}
+      {showSheet && <SheetPanel onClose={() => setShowSheet(false)} />}
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1fr)_220px]">
         <div ref={scroller} className={cn("overflow-auto rounded-xl border bg-card", view !== "list" && "max-h-[calc(100vh-260px)] min-h-[360px]")}>
           {view === "list" ? (

@@ -113,6 +113,17 @@ Mục Kết nối → thẻ **Website** → chép dòng `<script src="https://<�
 - Đường hầm tạm (trycloudflare) đổi địa chỉ mỗi lần bot khởi động lại, phải dán lại mã.
 - Mỗi IP nhắn tối đa 15 tin/phút; tin trả lời giữ 2 giờ để khách quay lại trang vẫn thấy.
 
+## Soạn lịch đăng từ Google Sheet
+
+Vào **Đăng bài → Lịch đăng → Google Sheet**, sao chép mã và làm theo các bước trên màn hình. Cài một lần; nên đặt `BACKEND_URL` để địa chỉ không đổi.
+
+Trên tab `Bài đăng`: điền giờ (`dd/mm/yyyy hh:mm`), nội dung, link Drive (mỗi dòng một link), nơi đăng (chép đúng tên ở tab `Nơi đăng`). Chủ chọn `duyet` để hẹn, `huy` để huỷ. Cột `Kết quả` do app ghi.
+
+- Ảnh PNG, JPG, WEBP; video MP4, MOV; tối đa 1GB. Ảnh HEIC của iPhone cần đổi sang JPG.
+- Video lớn mất nhiều phút để lấy về: đo thật khoảng 38MB mỗi phút. Hẹn giờ sớm hơn.
+- Google giới hạn thời gian chạy mỗi ngày, ước chừng vài GB video.
+- Không chia sẻ dự án script: trong đó có khoá của app.
+
 ## 4. Chi phí
 
 Mỗi tin bot trả lời trừ credit theo model đã chọn (mặc định `deepseek-v4-flash`, rẻ nhất).

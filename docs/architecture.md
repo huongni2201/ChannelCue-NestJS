@@ -95,6 +95,17 @@ Social giữ một tác vụ cho mỗi bài. Khi nhận việc, hàng đợi đ�
 
 Kênh Chat dùng `ErpRepository` cho giao dịch và con trỏ đồng bộ, `ErpSync` cho CSV, Sheets và Drive. Bảng `erp_calendar` do trigger cập nhật từ tài liệu gốc. Scheduler truy vấn theo hạn, gọi kênh bên ngoài giao dịch, sau đó đọc lại và ghi kết quả trong một giao dịch ngắn. Bài đã xóa hoặc chuyển thư mục được bỏ qua.
 
+## Soạn lịch đăng từ Google Sheet
+
+Sheet là cửa soạn thứ hai, bài vẫn đi qua `createPost`/`updatePost` và publisher. Một Apps Script **riêng** của chủ (không gắn trong Sheet, vì người sửa Sheet đọc được mã gắn kèm) chạy 5 phút một lần:
+
+1. `POST /webhook/post-sheet` gửi dòng; `social/social/sheet-posts.ts` nối ID dòng với bài trong `db.postSheet` và trả kết quả hoặc phần tệp còn thiếu.
+2. `POST /webhook/post-sheet/media` gửi khúc 20MB; `social/social/sheet-media.ts` ghép thành `media/sheet-*`. Bài trỏ tới tệp bằng `media[].url`, không nhét base64.
+
+Cả hai cửa mở ra Internet, kiểm header `x-post-sheet-secret` (khoá `postSheetSecret`, tách khỏi `sheetSecret`) trước khi đọc body. Chat Hub giữ cửa và khoá, Social gắn nghiệp vụ qua `bindPostSheet` trong `chat-hub/public-api.mts`. Mã script lấy ở `GET /chat-hub/api/post-sheet/script`, chỉ trên máy chạy app.
+
+Quy tắc an toàn: chỉ chủ đặt `duyet`; sửa dòng đã duyệt thì về `nhap`; bài đã xoá hoặc đưa về nháp trong app không tự sống lại. Tệp `sheet-*` không tự xoá.
+
 ## Kiểm tra và test
 
 - `npm run typecheck` dùng chung danh sách tệp với bản build backend và kiểm tra thêm widget. Lệnh build frontend kiểm tra riêng.

@@ -17,6 +17,12 @@
 
 Dùng [hướng dẫn test](../../../test/AGENTS.md) với `task-queue.test.mts` và `publisher-queue.test.mts`. Thử hai việc cùng tài khoản, hai tài khoản độc lập, hủy khi đang chờ và hoàn tất muộn. Kiểm tra số lần gọi kênh giả cùng trạng thái DB.
 
+## Bài soạn từ Google Sheet
+
+- `social/sheet-posts.ts` chỉ sửa bài khi trạng thái hoặc nội dung dòng đổi (`applied`). Giữ quy tắc này, nếu không lượt 5 phút sẽ ghi đè việc chủ sửa trong app.
+- Tạo bài và ghi `db.postSheet` liền nhau, không `await` ở giữa. Chạy `test/sheet-posts.test.mts` khi đổi trạng thái bài hoặc cách publisher ghi `results`/`note`.
+- Đổi hợp đồng HTTP thì đổi cả `chat-hub/lib/post-sheet-script.mts`: chủ phải dán lại mã, nên giữ tương thích với mã cũ.
+
 ## Trình duyệt và TikTok
 
 - Giữ quản lý phiên, cookie và khóa profile trong `social/browser-session.ts`; thao tác tìm và tham gia nhóm thuộc `social/browser-groups.ts`. Các hàm từ `social/browser.ts` giữ hợp đồng import hiện có.

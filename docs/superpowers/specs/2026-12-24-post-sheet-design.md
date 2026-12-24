@@ -76,3 +76,9 @@ Tab `Nơi đăng` liệt kê tên hợp lệ: `Trang cá nhân · …`, `Trang �
 - Tốc độ gửi thật từ Drive: đo ở Task 0 của kế hoạch. Không đạt thì chuyển sang Google Drive trên máy tính.
 - Facebook nhận video lớn qua trình duyệt: chỉ kiểm được bằng một bài thật, cần chủ cho phép (Task 8).
 - Video lưu trên máy làm bản sao lưu nặng thêm.
+
+## Kết quả đo (2026-12-24)
+
+Gửi thử video 284MB từ Drive: 220MB trong 345 giây (khoảng 38MB mỗi phút), rồi Google cắt lượt ở 6 phút đúng như dự kiến. Hụt mốc 40MB mỗi phút của kế hoạch nhưng dùng được vì lượt sau gửi tiếp. Video 1GB mất khoảng 35 phút.
+
+Đổi thêm khi làm: chủ chọn `duyet` thì script chốt nội dung ngay bằng trigger sửa ô, không đợi lượt 5 phút.
