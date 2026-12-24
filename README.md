@@ -245,7 +245,5 @@ Khi sửa backend, chạy `npm run build` để tạo lại các tệp chạy. K
 - Endpoint các op GraphQL của Facebook/TikTok phụ thuộc `doc_id` lấy từ mục Ghi request; khi nền tảng đổi doc_id, op cần cập nhật.
 - Hàng đợi chạy trong process server: tắt app là dừng.
 - Chưa có UI quản lý phiên bản op / rollback.
-## Giấy phép
 
-[PolyForm Noncommercial 1.0.0](LICENSE): được clone, sửa, dùng cho cá nhân, học tập, nghiên cứu, tổ chức phi lợi nhuận.
-**Không được dùng vào mục đích thương mại** (bán lại, dịch vụ thu phí, dùng trong doanh nghiệp kiếm lời). Cần bản thương mại, liên hệ revidapi.com.
+
