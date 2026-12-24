@@ -1,0 +1,81 @@
+import { useCallback, useEffect, useState } from "react";
+import { Badge } from "@/shared/ui/badge";
+import { Button } from "@/shared/ui/button";
+import { Card } from "@/shared/ui/card";
+import { Textarea } from "@/shared/ui/input";
+import { toast } from "@/shared/ui/toast";
+import { api } from "@/dashboard/api";
+import { CARE_EVENT, refreshBadges } from "@/dashboard/badge-events";
+import type { CareMode } from "@/dashboard/types";
+
+const HINT: Record<CareMode, string> = {
+  tay: "Bạn tự trả lời và đăng. AI không soạn sẵn, không gửi gì.",
+  duyet: "AI soạn sẵn câu trả lời, bài, tin chăm khách. Không gì được gửi khi bạn chưa bấm Duyệt.",
+  "tu-dong": "AI tự gửi câu trả lời có trong tài liệu, trong giới hạn mỗi ngày. Khiếu nại, mặc cả và câu chưa có tài liệu vẫn chờ bạn.",
+};
+const KIND: Record<string, string> = { agent: "Trợ lý AI", post: "Bài viết", outreach: "Chăm khách", inbox: "Hộp thư" };
+interface Item { id: string; kind: string; title: string; text: string; note?: string; at?: string; sources?: string[]; auto?: boolean }
+interface Data { items: Item[]; mode: CareMode; label: string }
+
+/** Everything the AI drafted that waits for the owner's OK before it is sent. */
+export function ApprovalsTab() {
+  const [data, setData] = useState<Data | null>(null);
+  const [error, setError] = useState("");
+  const [bulk, setBulk] = useState(false);
+  const [edits, setEdits] = useState<Record<string, string>>({}); // owner's rewording, kept here so "approve all" sends it too
+  const load = useCallback(async () => {
+    try { setData(await api<Data>("GET", "/api/duyet")); setError(""); } catch (e) { setError((e as Error).message); }
+    refreshBadges();
+  }, []);
+  useEffect(() => {
+    void load();
+    window.addEventListener(CARE_EVENT, load); // mode switched in the top bar: header label and hint change
+    return () => window.removeEventListener(CARE_EVENT, load);
+  }, [load]);
+
+  if (error) return <Card className="py-8 text-center text-muted-foreground">{error}</Card>;
+  if (!data) return null;
+
+  // The edited text is sent only for items that show a textarea; returns whether the item was handled.
+  const decide = async (item: Item, action: "ok" | "bo", text?: string) => {
+    try { await api("POST", `/api/duyet/${encodeURIComponent(item.id)}/${action}`, action === "ok" && text !== undefined ? { text } : {}); return true; }
+    catch (e) { toast((e as Error).message); return false; }
+  };
+  const approveAll = async () => {
+    setBulk(true);
+    let n = 0;
+    for (const item of data.items) if (await decide(item, "ok", isEditable(item) ? edits[item.id] ?? item.text : undefined)) n++;
+    toast(`Đã duyệt ${n} mục`);
+    setBulk(false);
+    await load();
+  };
+
+  return (
+    <div className="grid gap-3.5">
+      <Card className="flex items-center gap-3">
+        <div><h3 className="m-0 text-[13px] font-semibold">{data.label}</h3><p className="m-0 text-muted-foreground">{HINT[data.mode]}</p></div>
+        {data.items.length > 1 && <Button size="sm" className="ml-auto" disabled={bulk} onClick={approveAll}>Duyệt tất cả ({data.items.length})</Button>}
+      </Card>
+      {data.items.length ? data.items.map((it) => (
+        <ApprovalCard key={it.id} item={it} text={edits[it.id] ?? it.text} onText={(t) => setEdits({ ...edits, [it.id]: t })} onDecide={async (action, text) => { if (await decide(it, action, text)) { toast(action === "ok" ? "Đã duyệt" : "Đã bỏ qua"); await load(); } }} />
+      )) : <div className="py-8 text-center text-muted-foreground">Không có gì chờ duyệt. Khi AI soạn câu trả lời, bài viết hay tin chăm khách, chúng sẽ hiện ở đây trước khi gửi.</div>}
+    </div>
+  );
+}
+
+// Agent replies shown as plain text unless they are a quoted reply to a customer (those the owner may reword).
+const isEditable = (it: Item) => !(it.kind === "agent" && !/^".*"$/.test(it.text) && it.title !== "Trả lời khách");
+
+function ApprovalCard({ item: it, text, onText, onDecide }: { item: Item; text: string; onText: (t: string) => void; onDecide: (action: "ok" | "bo", text?: string) => Promise<void> }) {
+  const [busy, setBusy] = useState(false);
+  const act = async (action: "ok" | "bo") => { setBusy(true); await onDecide(action, isEditable(it) ? text : undefined); setBusy(false); };
+  return (
+    <Card className="grid gap-2">
+      <div className="flex flex-wrap items-center gap-2"><Badge variant="info">{KIND[it.kind] || it.kind}</Badge><b>{it.title}</b><span className="text-muted-foreground">{it.at ? new Date(it.at).toLocaleString("vi-VN") : ""}</span></div>
+      {it.note && <div className="rounded-lg bg-warning-soft px-3 py-1.5 text-[13px]">{it.note}</div>}
+      {isEditable(it) ? <Textarea rows={3} value={text} onChange={(e) => onText(e.target.value)} /> : <div className="whitespace-pre-wrap break-words">{it.text}</div>}
+      {it.kind === "inbox" && <div className="break-words text-[12px] text-muted-foreground">{it.sources?.length ? `Theo tài liệu: ${it.sources.join(", ")}` : it.auto ? "Lời chào, không cần tài liệu" : "Chưa có trong tài liệu, cần bạn xem"}</div>}
+      <div className="flex justify-end gap-1.5"><Button size="sm" variant="ghost" disabled={busy} onClick={() => act("bo")}>Bỏ qua</Button><Button size="sm" variant="default" disabled={busy} onClick={() => act("ok")}>Duyệt & gửi</Button></div>
+    </Card>
+  );
+}

@@ -1,6 +1,6 @@
 import { getDb, saveDb, log } from "../../../infrastructure/store.js";
 import { id, nowIso } from "../../../infrastructure/util.js";
-import { aiProblem } from "./post-rewrite.js";
+import { aiProblem } from "../ai/webchat/run.js";
 import { normalizeFirstComment } from "./first-comment.js";
 
 /**

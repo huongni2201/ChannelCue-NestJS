@@ -1,0 +1,28 @@
+appId: com.channelcue.desktop
+productName: ChannelCue
+directories:
+  output: dist
+# Chỉ vỏ Electron nằm trong asar; backend và Node 26 là tài nguyên rời để Node đọc/chạy trực tiếp.
+files:
+  - main.cjs
+  - package.json
+  - build/icon.png
+afterPack: after-pack.cjs
+extraResources:
+  - from: stage/app
+    to: app
+  - from: stage/node
+    to: node
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+  icon: build/icon.png
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  deleteAppDataOnUninstall: false
+  createDesktopShortcut: true
+  shortcutName: ChannelCue
+artifactName: ChannelCue-Setup-${version}.${ext}

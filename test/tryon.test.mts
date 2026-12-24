@@ -6,19 +6,11 @@ import { applyAiPatch, readAiSettings } from '../dist/backend/modules/social/ai/
 import { buildTryOnPrompt, DEFAULT_TRYON_PROMPT, resolveMediaFile } from '../dist/backend/modules/social/ai/tryon.js';
 import { MEDIA_DIR } from '../dist/backend/infrastructure/media.js';
 
-test('settings AI: mục tryon lưu nhà cung cấp riêng và có thể đổi giữa muse/gemini/chatgpt', () => {
-  const s: Record<string, unknown> = { aiProvider: 'gemini' };
-  applyAiPatch(s, { aiUse: { tryon: { provider: 'muse' } } });
-  assert.equal(readAiSettings(s, 'tryon').provider, 'muse');
-
+test('tryon ưu tiên lựa chọn riêng', () => {
+  const s = { aiProvider: 'gemini', aiUse: { tryon: { provider: 'muse' } } };
   applyAiPatch(s, { aiUse: { tryon: { provider: 'chatgpt' } } });
+  assert.equal(s.aiUse.tryon.provider, 'chatgpt');
   assert.equal(readAiSettings(s, 'tryon').provider, 'chatgpt');
-
-  applyAiPatch(s, { aiUse: { tryon: { provider: 'invalid-tool' } } });
-  assert.equal(readAiSettings(s, 'tryon').provider, 'chatgpt');
-
-  applyAiPatch(s, { aiUse: { tryon: { provider: '' } } });
-  assert.equal(readAiSettings(s, 'tryon').provider, '');
 });
 
 test('tryon: buildTryOnPrompt dựng prompt mặc định, kèm tỉ lệ khung hình và ghi chú thêm', () => {

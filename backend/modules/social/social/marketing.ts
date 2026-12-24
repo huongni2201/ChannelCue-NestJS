@@ -2,11 +2,9 @@ import { asError } from "../../../infrastructure/errors.js";
 import { saveDb, log } from "../../../infrastructure/store.js";
 import * as tasks from "../queue/tasks.js";
 import { db, queueOnce } from "./marketing-shared.js";
-import { tickRotations } from "./marketing-rotations.js";
 import { runRadarNow } from "./marketing-radar.js";
 import { runBump } from "./marketing-bumps.js";
-export { groupApproval, checkApprovals } from "./marketing-approvals.js";
-export { listRotations, saveRotation, deleteRotation, controlRotation } from "./marketing-rotations.js";
+export { groupApproval, checkApprovals, listApprovals } from "./marketing-approvals.js";
 export { listRadars, saveRadar, deleteRadar, runRadarNow } from "./marketing-radar.js";
 export { listLeads, updateLead, rewriteLead, sendLeadReply } from "./marketing-leads.js";
 export { listBumps, saveBump, deleteBump, runBumpNow } from "./marketing-bumps.js";
@@ -19,7 +17,6 @@ function hhmm(d = new Date()) { return `${String(d.getHours()).padStart(2, "0")}
 function tick() {
   const now = Date.now();
   const d = db();
-  tickRotations(now);
   for (const r of d.radars) {
     if (!r.active) continue;
     if (!r.lastRunAt || now - Date.parse(r.lastRunAt) >= r.intervalMin * 60_000) runRadarNow(r.id);
@@ -49,15 +46,12 @@ function tick() {
 export function marketingBadges() {
   const d = db();
   return {
-    rotate: d.rotations.filter((r: { status: string }) => r.status === "running").length,
     leads: d.leads.filter((l: { status: string }) => l.status === "new").length,
     bump: d.bumps.filter((b: { active: boolean }) => b.active).length,
   };
 }
 
 export function startMarketing() {
-  // Nhịp do src/queue/tasks.js giữ. Rotations bị gián đoạn lúc khởi động lại vẫn giữ
-  // nextAt nên tự chạy tiếp ở nhịp kế tiếp.
   tasks.registerTicker("marketing", 15_000, () => {
     try { tick(); } catch (caught) { const err = asError(caught); log("error", `[marketing] tick: ${err.message}`); }
   });

@@ -1,0 +1,17 @@
+
+> channelcue@1.5.0 test:e2e
+> node test/dashboard-smoke.mts && node test/frontend-state-smoke.mts && node test/connection-smoke.mts && node test/product-smoke.mts && node --test test/server-e2e.mts
+
+Dashboard smoke passed, mobile main top = 65
+Passed dashboard refresh race, independent error recovery, account change, failed draft save and try-on polling
+Passed direct login error/retry, QR cancellation and poll cleanup
+Passed CRM stage update, alert center, AI budget, shared profile and mobile layout
+✔ real server E2E: compact dashboard, full draft attachment and CRM write (4664.3145ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 5026.4122

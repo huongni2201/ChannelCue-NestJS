@@ -20,11 +20,9 @@ import { FacebookPage, InstagramPage, TikTokPage, YouTubePage } from "@/features
 import { GroupsTab } from "@/features/marketing/groups";
 import { LeadsTab } from "@/features/marketing/leads";
 import { RadarTab } from "@/features/marketing/radar";
-import { ResearchTab } from "@/features/lab/research";
 import { BrainTab } from "@/features/javis/brain";
 import { ChatbotTab } from "@/features/javis/chatbot";
 import { RemarketingTab } from "@/features/javis/remarketing";
-import { SkillsTab } from "@/features/javis/skills";
 import { WebhooksTab } from "@/features/javis/webhooks";
 import { WriteTab } from "@/features/javis/write";
 import { TryOnTab } from "@/features/javis/tryon";
@@ -66,12 +64,10 @@ export const PAGES: Record<string, PageDef> = {
   "mk-leads": { component: LeadsTab },
   "mk-groups": { component: GroupsTab },
   "lab-biz": { component: BusinessProfileTab },
-  "lab-research": { component: ResearchTab },
   "jv-brain": { component: BrainTab },
   "jv-chatbot": { component: ChatbotTab },
   "jv-write": { component: WriteTab },
   "jv-tryon": { component: TryOnTab, keepMounted: true },
-  "jv-skills": { component: SkillsTab },
   "jv-rm": { component: RemarketingTab },
   "jv-hooks": { component: WebhooksTab },
   engage: { component: EngageTab },

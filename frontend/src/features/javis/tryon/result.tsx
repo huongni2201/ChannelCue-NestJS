@@ -40,7 +40,7 @@ export function JobResult({ activeJob, aspectRatio, busy, runTryOn, deleteJob, s
             <div>
               <div className="text-[15px] font-semibold">Chưa có kết quả thay trang phục</div>
               <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-                Ghép trang phục lên người mẫu bằng AI web. Công cụ (Muse, Gemini, ChatGPT) đổi được bất cứ lúc nào trong Cài đặt.
+                Cấu hình AI trong Thiết lập › Cài đặt để ghép trang phục lên người mẫu.
               </p>
             </div>
             <ol className="m-0 grid w-full list-none gap-2 p-0 text-left text-xs sm:grid-cols-3">
@@ -89,7 +89,7 @@ export function JobResult({ activeJob, aspectRatio, busy, runTryOn, deleteJob, s
         <div className="grid gap-3 py-4">
           <Alert variant="error">
             <div className="font-semibold">Thay đổi trang phục thất bại</div>
-            <div className="mt-1 text-xs">{activeJob.error || "Có lỗi xảy ra khi gọi AI web."}</div>
+            <div className="mt-1 text-xs">{activeJob.error || "Có lỗi xảy ra khi gọi AI."}</div>
           </Alert>
           <div className="flex flex-wrap gap-2">
             <Button

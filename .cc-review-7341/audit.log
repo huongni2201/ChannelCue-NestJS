@@ -1,0 +1,1429 @@
+
+> channelcue@1.5.0 test
+> npm run typecheck && npm run build && npm run build:web && node --test test/*.test.mts
+
+
+> channelcue@1.5.0 typecheck
+> tsc -p tsconfig.check.json && tsc -p backend/modules/chat-hub/tsconfig.widget.json --noEmit
+
+
+> channelcue@1.5.0 build
+> npm run build:backend
+
+
+> channelcue@1.5.0 build:backend
+> tsc -p tsconfig.json && tsc -p backend/modules/chat-hub/tsconfig.widget.json
+
+
+> channelcue@1.5.0 build:web
+> npm run build:frontend
+
+
+> channelcue@1.5.0 build:frontend
+> tsc -p frontend/tsconfig.json --noEmit && vite build frontend
+
+vite v8.4.5 building client environment for production...
+transforming...
+✓ 271 modules transformed.
+rendering chunks...
+[plugin vite:singlefile] 
+
+[plugin vite:singlefile] Inlining: index-VQ3NCxtF.js
+[plugin vite:singlefile] Inlining: style-BMmxv-jH.css
+computing gzip size...
+frontend/build/index.html  976.84 kB │ gzip: 278.11 kB
+
+✓ built in 1.99s
+[2026-12-24T14:42:47.947Z] [WARN] Sức khỏe Page A: Không kiểm được: Timeout 30000ms exceeded {"accountId":"fb1","status":"error"}
+[2026-12-24T14:42:48.373Z] [WARN] Sức khỏe Page A: Checkpoint — mở Facebook để xác minh {"accountId":"fb1","status":"checkpoint"}
+[2026-12-24T14:42:48.466Z] [WARN] Sức khỏe Page A: Đang nghỉ tới 19:30 vì vừa bị chặn {"accountId":"fb1","status":"resting"}
+✔ classify (27.864ms)
+✔ dueAccounts: chỉ facebook, chưa kiểm hoặc đã tới nextAt, tối đa 1 (2.6747ms)
+✔ checkHealth: lỗi mạng hoặc timeout ghi error, không đổi thành expired, nextAt sau 6–7 giờ (542.7376ms)
+✔ checkHealth + healthTick: hết blockedUntil thì hết resting và kiểm lại bình thường (103.2272ms)
+✔ healthTick: bỏ qua tài khoản đang bị khóa và mỗi vòng kiểm tối đa 1 tài khoản (83.634ms)
+✔ healthTick: tài khoản bị xóa giữa vòng kiểm không ném lỗi và không ghi lại (87.5049ms)
+✔ healthSummary và startHealth (71.0084ms)
+✔ lockAccount lần hai cùng account bị từ chối (118.0402ms)
+✔ unlockAccount mở khóa rồi lock lại được (78.017ms)
+✔ khóa quá hạn được thu hồi (103.7674ms)
+✔ hai lockAccount song song chỉ một ok (80.4605ms)
+✔ accountId rỗng bị từ chối, không ghi DB (100.8309ms)
+✔ withAccountLock mở khóa khi fn ném lỗi (103.6372ms)
+✔ khóa cũ không thể mở khóa mới của cùng tài khoản (121.0554ms)
+✔ agy chỉ được lưu cho research, write, media, tryon, rewrite (3.0006ms)
+✔ agy: khoá đủ, prompt dài đi qua stdin (15.9384ms)
+✔ agy: có ảnh thì chép vào thư mục việc, mở đọc và cấm thư mục nhạy cảm (15.4882ms)
+✔ agy: tệp thiếu hoặc không phải ảnh thì không gọi; đường dẫn có ngoặc thì không mở quyền (3.8876ms)
+✔ agy: rỗng, hết hạn mức, chưa đăng nhập, không có result đều là lỗi (48.4359ms)
+✔ agy: lấy ảnh trong brain rồi xoá đúng thư mục đó (39.358ms)
+✔ agy: xoá cả thư mục agy phụ của đúng việc này, kể cả khi việc lỗi (60.9677ms)
+✔ agy: chạy lần lượt, việc đầu lỗi không chặn việc sau (18.8223ms)
+✔ agy: video không rơi vào agy, thử đồ sẵn sàng không cần tài khoản (119.358ms)
+✔ agy: đã có kết quả thì không chờ tiến trình con còn giữ stdout (1277.009ms)
+✖ agy: quá giờ thì dừng cả cây tiến trình và trả lỗi ngay (12006.5864ms)
+✔ agy: không có result thì lấy lỗi từ stderr, kể cả khi stdout đã có dòng khác (1533.5205ms)
+[2026-12-24T14:43:04.071Z] [WARN] [agy] Không xoá được thư mục của agy {"dir":"C:\\Users\\PC\\AppData\\Local\\Packages\\openai.codex_2p2nqsd0c76g0\\AC\\#!sandbox.{a2669f56-ff4e-4486-93ac-ecb23c470735}\\Temp\\brain-EMDTpc\\11111111-2222-3333-4444-555555555555","error":"EPERM, Permission denied: 'C:\\Users\\PC\\AppData\\Local\\Packages\\openai.codex_2p2nqsd0c76g0\\AC\\#!sandbox.{a2669f56-ff4e-4486-93ac-ecb23c470735}\\Temp\\brain-EMDTpc\\11111111-2222-3333-4444-555555555555'","stack":"Error: EPERM, Permission denied: 'C:\\Users\\PC\\AppData\\Local\\Packages\\openai.codex_2p2nqsd0c76g0\\AC\\#!sandbox.{a2669f56-ff4e-4486-93ac-ecb23c470735}\\Temp\\brain-EMDTpc\\1111111…
+[2026-12-24T14:43:04.714Z] [WARN] [agy] Không xoá được thư mục của agy {"dir":"C:\\Users\\PC\\AppData\\Local\\Packages\\openai.codex_2p2nqsd0c76g0\\AC\\#!sandbox.{a2669f56-ff4e-4486-93ac-ecb23c470735}\\Temp\\cc-agy-ibU3V4","error":"EPERM, Permission denied: 'C:\\Users\\PC\\AppData\\Local\\Packages\\openai.codex_2p2nqsd0c76g0\\AC\\#!sandbox.{a2669f56-ff4e-4486-93ac-ecb23c470735}\\Temp\\cc-agy-ibU3V4'","stack":"Error: EPERM, Permission denied: 'C:\\Users\\PC\\AppData\\Local\\Packages\\openai.codex_2p2nqsd0c76g0\\AC\\#!sandbox.{a2669f56-ff4e-4486-93ac-ecb23c470735}\\Temp\\cc-agy-ibU3V4'\n    at Object.rmSync (node:fs:1593:18)\n    at removeDir (file:///D:/workspace/…
+✔ agy: không dọn được thư mục vẫn trả kết quả (1718.3564ms)
+✔ agy: thư mục dữ liệu đặt ở chỗ khác cũng bị cấm đọc (20.8316ms)
+✔ listFacebookPages chỉ lấy Page có id và token; tên lấy từ `name` (chat-hub ghi khoá này), rồi `ten`, rồi id (38.9068ms)
+✔ listFacebookPages trả [] khi file không tồn tại, JSON hỏng, hoặc chưa nối Page (48.2542ms)
+✔ publicPages bỏ khoá token (0.7733ms)
+✔ redact che token và access_token trong URL của thông báo lỗi (0.7346ms)
+✔ redact không động tới chuỗi ngắn (dưới 8 ký tự) để khỏi cắt nhầm chữ thường (0.5444ms)
+✔ PAGE_METRICS chỉ gồm 7 metric hợp lệ, không có metric đã gỡ (1.8659ms)
+✔ parsePageInsights đổi đủ 7 tên metric; ngày = end_time trừ 1 ngày (6.3643ms)
+✔ parsePageInsights bỏ metric lạ vào warnings (2.6465ms)
+✔ parsePageInsights: một metric bị lỗi 100 thì 6 metric còn lại vẫn có, cảnh báo nêu tên metric lỗi (4.1846ms)
+✔ parsePageInsights bỏ qua giá trị không phải số hoặc end_time hỏng (2.6108ms)
+✔ parsePosts: reaction, bình luận, chia sẻ, lượt xem; thiếu trường thì mặc định (3.1444ms)
+✔ assertHasData: rỗng ném lỗi không retry; có dữ liệu thì qua (2.1293ms)
+✔ sync Facebook: lưu 7 metric theo ngày và 3 bài kèm lượt xem từng bài (122.6649ms)
+✔ sync Facebook: cả 7 metric rỗng thì ném lỗi không retry và không lưu gì (115.2567ms)
+✔ sync Facebook: một metric lỗi 100 thì 6 metric còn lại vẫn lưu, cảnh báo nêu metric lỗi (106.2406ms)
+✔ sync Facebook: lỗi token 190 không để lộ token và không retry (124.7454ms)
+✔ sync Facebook: lỗi tạm (giới hạn tốc độ) thì được retry và cũng không lộ token (90.6779ms)
+✔ sync Facebook: lỗi mạng của axios có URL kèm token cũng bị che (83.0635ms)
+✔ sync Facebook: paging.next lặp lại cùng URL thì dừng, gọi /posts tối đa 2 lần (74.5214ms)
+✔ sync Facebook: cửa sổ ngày 89 ngày lần đầu, 14 ngày các lần sau (77.5059ms)
+✔ sync Facebook: lượt xem một bài lỗi thì bài đó là 0, các bài khác vẫn có (64.6342ms)
+✔ sync Facebook: không truyền firstRun thì tự suy: chưa có dữ liệu là lần đầu (89 ngày), có rồi là 14 ngày (74.6625ms)
+✔ sync Facebook: cả 7 metric lỗi 100 (Page id sai) thì lỗi nêu đúng thông báo của Graph, không đổ cho quyền read_insights (62.755ms)
+✔ sync Facebook: theo paging.next thì không gắn thêm access_token (URL next đã có sẵn) (78.6012ms)
+✔ sum bỏ qua ô thiếu (1.1492ms)
+✔ periodChange so size ngày cuối với size ngày liền trước (1.0975ms)
+✔ periodChange: kỳ trước bằng 0 thì pct là null (0.297ms)
+✔ engagementRate = (tim + bình luận + chia sẻ) / view, 0 khi chưa có view (0.1766ms)
+✔ niceMax làm tròn lên 1, 2, 5 × 10^n (0.3374ms)
+✔ heatmapGrid: hàng = ngày cũ → mới, 24 cột, giờ thiếu là 0 (0.6185ms)
+✔ periodChange tính theo ngày lịch, không theo số dòng, khi dữ liệu có khoảng trống (0.2132ms)
+✔ lastDays lấy các dòng trong size ngày lịch cuối cùng (0.4466ms)
+✔ parseCsv bỏ BOM và ra đúng 1 ô cho tiêu đề có ngoặc kép, phẩy, xuống dòng, emoji (2.827ms)
+✔ parseDateCell đọc ngày tiếng Anh và tiếng Việt, suy năm theo ngày xuất (0.9519ms)
+✔ parseDateCell: xuất ngày 2/1 thì dòng 30 tháng Mười Hai là năm trước (0.3339ms)
+✔ parseDateCell ném lỗi khi thiếu ngày hoặc không đọc được (1.9696ms)
+✔ bộ CSV tiếng Anh và tiếng Việt đọc ra cùng một kết quả (50.8319ms)
+✔ parseTikTokFiles: giá trị cố định từ bộ fixture (21.8994ms)
+✔ parseTikTokFiles: header sai ném lỗi nêu tên file (43.4309ms)
+✔ parseTikTokFiles: Content.csv chỉ có header cho posts rỗng, file lạ vào warnings (2.1628ms)
+✔ parseTikTokFiles: ô ngày không đọc được làm cả lần nhập thất bại (30.4927ms)
+✔ assertComplete: đủ 7 CSV thì qua; thiếu hoặc đổi tên thì ném lỗi không retry nêu tên file thiếu (34.372ms)
+✔ parseDateCell: đồng hồ máy chậm hơn ngày của TikTok 1–2 ngày vẫn ra đúng năm (0.214ms)
+[2026-12-24T14:42:48.729Z] [ERROR] [task-queue] Việc "Lấy số liệu TikTok" (tiktok.analytics.sync) lỗi sau 2ms: Chưa đăng nhập TikTok — đăng nhập lại ở mục Tài khoản {"taskId":"task_2b6db0d8ed572d4b","status":"failed","attempts":1,"error":"Chưa đăng nhập TikTok — đăng nhập lại ở mục Tài khoản","stack":"Error: Chưa đăng nhập TikTok — đăng nhập lại ở mục Tài khoản\n    at Object.syncTikTok (file:///D:/workspace/ChannelCue/.cc-review-7341/test/analytics-queue.test.mts:39:70)\n    at runSync (file:///D:/workspace/ChannelCue/.cc-review-7341/dist/backend/modules/social/analytics/index.js:39:47)\n    at file:///D:/workspace/ChannelCue/.cc-review-7341/test/analytics-queue.test.mts:40:54\n    at runHandler (file:///D:/workspace/ChannelCue/.cc-review-7341/dist/backe…
+✔ dueAccounts: chưa từng ok hoặc ok quá 20 giờ thì tới hạn (7.3652ms)
+✔ requestSync hai lần liên tiếp chỉ tạo một việc (101.8235ms)
+✔ requestSync từ chối tài khoản không phải TikTok hoặc không tồn tại (76.1296ms)
+✔ runSync gặp NotLoggedInError: ghi lỗi vào an_import, việc không retry (73.1704ms)
+✔ runSync thành công trả số dòng và số file (70.984ms)
+✔ runSync chỉ ghi lỗi vào an_import khi lỗi đã là kết quả cuối (hết lượt hoặc không retry) (73.5201ms)
+✔ requestFacebookSync hai lần chỉ một việc; hai Page là hai việc; Page lạ bị từ chối (77.1503ms)
+✔ runFacebookSync thành công trả số dòng; Page đã bị gỡ thì lỗi không retry (65.2737ms)
+✔ runFacebookSync: lỗi cuối ghi vào an_import đã che token; lần thử đầu còn retry thì chưa ghi (56.4217ms)
+✔ dueAccounts dùng được cho Page Facebook (chưa từng ok thì tới hạn) (0.6231ms)
+✔ bốn bảng analytics tồn tại và khoá chính chống trùng (84.4101ms)
+✔ saveBundle rồi getSummary(0) trả đủ 60 ngày, 7 bài, khán giả và giờ online (154.6703ms)
+✔ lưu hai lần cùng bundle không nhân đôi; giá trị mới ghi đè (204.3303ms)
+✔ bundle có khoá trùng trong cùng lần lưu vẫn lưu được (145.3768ms)
+✔ getSummary(28) lấy 28 ngày gần nhất tính từ ngày dữ liệu mới nhất; tài khoản khác không lẫn (120.3153ms)
+✔ recordFailure ghi lỗi vào lastImport và không đổi updatedAt (107.3658ms)
+✔ getSummary chỉ trả các bài của lần chụp mới nhất, không lẫn số cũ đã đóng băng (149.0398ms)
+✔ lastImport lấy lần mới nhất, updatedAt lấy lần ok mới nhất (115.3181ms)
+✔ withDownload đọc xong thì xoá file và gọi download.delete đúng 1 lần (23.2757ms)
+✔ withDownload: read ném lỗi thì file vẫn bị xoá và lỗi gốc được ném lại (21.7225ms)
+✔ withDownload: trình duyệt không lưu file thì báo lỗi tiếng Việt và vẫn gọi delete (24.816ms)
+✔ NotLoggedInError không retry và có thông báo tiếng Việt (0.8381ms)
+✔ pruneShots giữ 3 ảnh lỗi mới nhất, không đụng ảnh khác (43.96ms)
+✔ readZip đọc đúng nội dung zip method 0 (3.0276ms)
+✔ readZip đọc đúng nội dung zip method 8 (2.6926ms)
+✔ readZip từ chối dữ liệu không phải zip (1.0914ms)
+✔ readZip từ chối zip lớn hơn maxBytes (0.9277ms)
+✔ readZip chặn tổng dung lượng giải nén, không chỉ từng file (94.0399ms)
+✔ readZip báo "File zip hỏng" (không lộ lỗi thô của Node) khi offset trỏ ra ngoài file (0.8734ms)
+[2026-12-24T14:42:52.469Z] [INFO] [lifecycle] Module social sẵn sàng
+[2026-12-24T14:42:52.472Z] [INFO] [lifecycle] Module video-studio sẵn sàng
+[2026-12-24T14:42:52.472Z] [ERROR] [lifecycle] Module chat-hub khởi động lỗi {"error":"hỏng DB","stack":"Error: hỏng DB\n    at Object.start (file:///D:/workspace/ChannelCue/.cc-review-7341/test/app-lifecycle.test.mts:9:57)\n    at AppLifecycle.startOne (file:///D:/workspace/ChannelCue/.cc-review-7341/dist/backend/infrastructure/lifecycle.js:21:25)\n    at file:///D:/workspace/ChannelCue/.cc-review-7341/dist/backend/infrastructure/lifecycle.js:39:74\n    at Array.map (<anonymous>)\n    at AppLifecycle.startAll (file:///D:/workspace/ChannelCue/.cc-review-7341/dist/backend/infrastructure/lifecycle.js:39:58)\n    at async TestContext.<anonymous> (file:///D:/workspace/Chan…
+[2026-12-24T14:42:52.475Z] [ERROR] [lifecycle] Module social khởi động lỗi {"error":"boot lỗi","stack":"Error: boot lỗi\n    at Object.start (file:///D:/workspace/ChannelCue/.cc-review-7341/test/app-lifecycle.test.mts:25:55)\n    at AppLifecycle.startOne (file:///D:/workspace/ChannelCue/.cc-review-7341/dist/backend/infrastructure/lifecycle.js:21:25)\n    at AppLifecycle.startAll (file:///D:/workspace/ChannelCue/.cc-review-7341/dist/backend/infrastructure/lifecycle.js:38:24)\n    at file:///D:/workspace/ChannelCue/.cc-review-7341/test/app-lifecycle.test.mts:26:40\n    at waitForActual (node:assert:601:21)\n    at strict.rejects (node:assert:738:31)\n    at TestContext…
+✔ module nghiệp vụ lỗi chỉ báo ok:false, lõi chạy trước và tắt sau cùng (11.0353ms)
+✔ lõi khởi động lỗi thì startAll ném lỗi để server dừng (1.4199ms)
+✔ backend chỉ có một NestFactory.create và một listener (173.8125ms)
+✔ một lần khởi động phục vụ Social, Kênh Chat, Video Studio và dashboard qua cùng listener (9419.9561ms)
+[2026-12-24T14:42:48.941Z] [INFO] Bài viết mới (review) cho 1 nơi
+[2026-12-24T14:42:49.028Z] [INFO] Chế độ chăm sóc: AI soạn, tôi duyệt
+[2026-12-24T14:42:49.033Z] [ERROR] Tương tác https://www.facebook.com/groups/g/posts/1: đang dừng khẩn cấp mọi tự động hoá (bật lại ở thanh trên cùng)
+[2026-12-24T14:42:49.104Z] [INFO] Chế độ chăm sóc: AI soạn, tôi duyệt
+[2026-12-24T14:42:49.121Z] [INFO] Đã xếp tin dm_1 vào hàng đợi gửi (bridge br_18fd3be23e083fde) {"to":"An"}
+[2026-12-24T14:42:49.122Z] [WARN] Việc trình duyệt xong facebook/send_dm {"taskId":"br_18fd3be23e083fde","error":"tài khoản này chưa đăng nhập trong app: vào Thiết lập → Tài khoản, bấm \"Đăng nhập\" ở dòng đó một lần rồi chạy lại"}
+[2026-12-24T14:42:49.201Z] [INFO] Chế độ chăm sóc: AI soạn, tôi duyệt
+[2026-12-24T14:42:49.252Z] [INFO] Chế độ chăm sóc: AI soạn, tôi duyệt
+✔ cài mới ở chế độ "tôi duyệt": bài trợ lý tạo phải chờ duyệt (101.8339ms)
+✔ duyệt tương tác thì tạo lượt tương tác (91.9461ms)
+✔ duyệt tin chăm khách thì tin vào hàng gửi (83.534ms)
+✔ duyệt mà không gửi được tin nào thì báo lỗi, không ghi là xong (77.8782ms)
+✔ duyệt trả lời hộp thư thì đi tới bước gửi, không chỉ lưu nháp (52.364ms)
+[2026-12-24T14:42:49.202Z] [INFO] Chế độ chăm sóc: AI tự chăm sóc
+[2026-12-24T14:42:49.218Z] [INFO] Tự chăm sóc: đã xử lý 1/1 việc
+[2026-12-24T14:42:49.284Z] [INFO] Chế độ chăm sóc: AI tự chăm sóc
+[2026-12-24T14:42:49.373Z] [INFO] Chế độ chăm sóc: AI tự chăm sóc
+[2026-12-24T14:42:49.504Z] [INFO] Chế độ chăm sóc: AI tự chăm sóc
+✔ chỉ tự gửi khi có tài liệu hoặc là lời chào (2.6375ms)
+✔ khiếu nại, hoàn tiền, mặc cả → cần người duyệt, dù có tài liệu (0.4679ms)
+✔ đã có luật xử lý, tin mới hơn, tin cũ, Zalo do Kênh Chat lo → không tự gửi (0.3236ms)
+✔ autoTick chỉ gửi câu an toàn, tin bị chặn không chiếm chỗ và hiện lý do (92.2626ms)
+✔ tin mới hơn trong cùng cuộc → không gửi nháp cũ (64.6085ms)
+✔ duyệt không tự trừ hạn mức lần hai (sendReply đã trừ) (90.7206ms)
+[2026-12-24T14:42:49.731Z] [INFO] Chế độ chăm sóc: AI tự chăm sóc
+[2026-12-24T14:42:49.753Z] [INFO] Tự chăm sóc: đã xử lý 1/1 việc
+[2026-12-24T14:42:49.928Z] [INFO] Chế độ chăm sóc: AI tự chăm sóc
+[2026-12-24T14:42:49.928Z] [INFO] Chế độ chăm sóc: Người chăm sóc
+[2026-12-24T14:42:49.929Z] [INFO] Tự chăm sóc: đã xử lý 1/1 việc
+[2026-12-24T14:42:50.180Z] [INFO] Chế độ chăm sóc: AI tự chăm sóc
+[2026-12-24T14:42:50.403Z] [INFO] Chế độ chăm sóc: AI tự chăm sóc
+[2026-12-24T14:42:50.406Z] [INFO] Tự chăm sóc: đã xử lý 0/1 việc
+[2026-12-24T14:42:50.531Z] [INFO] Chế độ chăm sóc: AI tự chăm sóc
+[2026-12-24T14:42:50.604Z] [INFO] Chế độ chăm sóc: AI tự chăm sóc
+[2026-12-24T14:42:50.705Z] [INFO] Chế độ chăm sóc: AI tự chăm sóc
+[2026-12-24T14:42:50.805Z] [INFO] Chế độ chăm sóc: AI tự chăm sóc
+[2026-12-24T14:42:50.905Z] [INFO] Chế độ chăm sóc: AI tự chăm sóc
+[2026-12-24T14:42:51.000Z] [INFO] Chế độ chăm sóc: AI tự chăm sóc
+[2026-12-24T14:42:51.000Z] [INFO] Chế độ chăm sóc: Người chăm sóc
+✔ một tin chỉ gửi một lần, kể cả bấm duyệt hai lần cùng lúc (157.7366ms)
+✔ các cách than phiền khác nhau đều phải chờ người duyệt (0.9234ms)
+✔ lời chào chỉ gồm chào và từ đệm (1.8262ms)
+✔ Kênh Chat chưa sẵn sàng, tin của chính shop, nhóm Zalo, tin tồn cũ → không tự gửi (0.5099ms)
+✔ lần quét đầu của một bài là tin tồn, lần sau thì không (0.3303ms)
+✔ tin mới hoặc đổi chế độ giữa vòng → dừng gửi nháp cũ (254.8299ms)
+✔ đổi sang "tự tay" giữa vòng thì dừng (149.6829ms)
+✔ hai bình luận cùng người cùng lúc → không tự gửi câu nào (324.8639ms)
+✔ đụng hạn mức thì dừng và giữ tin trong hàng chờ (161.5477ms)
+✔ trợ lý chỉ được tự trả lời tin đủ điều kiện (103.0423ms)
+✔ một tin chỉ một đường được gửi tại một thời điểm (0.1998ms)
+✔ tài liệu chỉ khớp yếu → không tự gửi (0.2156ms)
+✔ khiếu nại chưa xử lý giữ lại tin sau của cùng khách (79.0491ms)
+✔ chủ tài khoản đã trả lời trên điện thoại → bỏ nháp của tin trước đó, giữ tin đến sau (107.1813ms)
+✔ dòng Messenger: nhận ra tin của mình và tuổi của tin khách (2.539ms)
+✔ xóa trắng nội dung rồi duyệt → báo lỗi, không gửi bản nháp cũ (90.7926ms)
+✔ đang dừng khẩn cấp thì autoTick không gửi gì (96.8222ms)
+✔ khách nhắn lại đúng câu cũ sau đó → là tin mới; quét lại cùng một tin → không thêm (107.0246ms)
+Dashboard media fixture bytes 2000106 71
+✔ backup preserves SQLite, config and media, detects tampering, restores with rollback (2201.029ms)
+✔ dashboard compact removes the payload from each attachment, leaving full data untouched (8.8806ms)
+✔ backup refuses while SQLite is locked by an active connection (3032.1521ms)
+✔ restore refuses an archive that changes the local env data paths (1284.9564ms)
+✔ bestHours: cộng theo giờ qua các ngày, lấy top 3, trả tăng dần (2.7734ms)
+✔ bestHours: rỗng → DEFAULT_HOURS (0.2367ms)
+✔ nextSlot: cách now dưới 15 phút thì sang giờ kế; hết giờ trong ngày thì sang ngày sau (2.0567ms)
+✔ bestTime: tài khoản chưa có số liệu analytics → trả giờ mặc định, không lỗi (82.7568ms)
+✔ bestTime: có số liệu hoạt động → trả top 3 giờ và source=data (74.2215ms)
+✔ thời gian chờ tải lên tăng theo dung lượng, từ 90 giây đến 30 phút (0.7763ms)
+✔ nút mờ ba lần rồi sáng thì chờ đúng ba nhịp (0.9097ms)
+✔ nút mờ quá lâu thì báo Facebook chưa nhận xong (0.6358ms)
+✔ nút biến mất giữa lúc chờ (bài đã gửi xong) thì không báo lỗi (0.2552ms)
+✔ nút Đăng cuối mờ quá lâu sau khi đã bấm: báo chưa rõ đã lên chưa (693.9059ms)
+✔ compiled modules still use the repository root for manifests and data (26.5822ms)
+✔ the Facebook catalogue uses Graph API v27 and omits retired endpoints (0.7327ms)
+✔ cookie parsing and template rendering work after compilation (5.173ms)
+✔ the dashboard (which includes Video Studio) is built, and Chat Hub has its widget script (11.3976ms)
+[2026-12-24T14:42:49.576Z] [INFO] Chế độ chăm sóc: AI tự chăm sóc
+[2026-12-24T14:42:49.583Z] [INFO] Tự chăm sóc: đã xử lý 0/1 việc
+[2026-12-24T14:42:49.909Z] [INFO] Chế độ chăm sóc: AI tự chăm sóc
+[2026-12-24T14:42:49.911Z] [INFO] Tự chăm sóc: đã xử lý 0/1 việc
+✔ trả lời khách có hạn mức riêng, không ăn vào hạn mức đăng bài và nhắn chủ động (131.2877ms)
+✔ gửi tự động lỗi: tin vẫn "mới", chuyển sang chờ người duyệt kèm lý do (214.4456ms)
+✔ lỗi chắc chắn chưa gửi (chưa kết nối): hoãn rồi thử lại, không gắn lỗi vĩnh viễn (300.6438ms)
+✔ CRM: trùng tên không gộp; trùng số điện thoại (0 hay +84) thì gộp (304.5521ms)
+✔ Sheet: không xoá khách tạo từ chat; mất quá nửa số dòng thì chờ xác nhận (243.7128ms)
+✔ đơn chờ: câu phủ định hoặc câu hỏi không ra đơn (177.5516ms)
+✔ đơn chờ: khách đổi số lượng thì cập nhật; nhân viên đã sửa đơn thì giữ nguyên (107.4562ms)
+✔ khách nhắn liền 3 tin: bot gọi AI một lần với đủ 3 tin (64.409ms)
+[2026-12-24T14:42:50.534Z] [INFO] Chế độ chăm sóc: AI tự chăm sóc
+[2026-12-24T14:42:50.535Z] [INFO] Chế độ chăm sóc: AI soạn, tôi duyệt
+[2026-12-24T14:42:50.535Z] [INFO] Chế độ chăm sóc: Người chăm sóc
+[2026-12-24T14:42:50.697Z] [INFO] Chế độ chăm sóc: AI tự chăm sóc
+✔ comment dạo chờ duyệt theo mặc định; AI trả SKIP thì bỏ bài (166.7998ms)
+✔ autoTick không tự duyệt bình luận của chiến dịch thiếu autoApprove (120.169ms)
+✔ prompt bình luận dạo kèm hồ sơ và giọng văn, giữ nguyên khi chưa khai (0.365ms)
+✔ botReport: tỉ lệ bot tự xử lý và thời gian phản hồi đầu (3.7832ms)
+✔ botReport: không có dữ liệu → avgFirstReplySec null, rate 0 (0.257ms)
+✔ botReport: bỏ qua ghi chú/lỗi, tin bot chủ động trước tin khách, và cuộc chưa trả lời (0.2328ms)
+✔ ReportsController: GET api/reports/bot lọc theo days và bỏ kênh thử bot (thu:) (104.1679ms)
+[d] hỏng
+✔ register trùng id thì throw (2.9445ms)
+✔ require kênh không có thì throw đúng thông điệp cũ (1.185ms)
+✔ startAll khởi chạy kênh có start, không chờ vòng lặp vô hạn, không văng lỗi ra ngoài (31.008ms)
+✔ SentTracker nhận ra tin của chính mình đúng một lần (1.7492ms)
+✔ ConfigStore sinh bí mật còn thiếu, ghi chmod 0600 và giữ ổn định ở lần nạp sau (1104.8581ms)
+✔ ConfigStore áp BUFFER_API_KEY (thắng giá trị đã lưu, giữ cấu hình đăng bài khác) và bỏ mật khẩu cũ trong tệp (14.0792ms)
+✔ khoá cửa nhận Sheet đăng bài: tự sinh, tách khỏi sheetSecret, giữ nguyên và không ra giao diện (8.7523ms)
+✔ patch ghi atomic, đọc lại được và không để file .tmp (13.3473ms)
+✔ publicConfig che bí mật, bỏ password và dangBai (0.7957ms)
+✔ keepIfMasked giữ giá trị cũ khi ô còn nguyên ••••xxxx (0.2085ms)
+✔ Inbox: recordMessage chỉ đọc hàng cuộc chat một lần dù có gắn thẻ + chia người + afterRecord (131.4118ms)
+✔ Inbox: recordMessage tạo cuộc, tin chưa đọc, gắn thẻ và người phụ trách tự động (92.8647ms)
+✔ Inbox: removeTag gỡ đúng thẻ khỏi mọi cuộc trong một câu UPDATE, cuộc không dính thẻ giữ nguyên (99.876ms)
+✔ Inbox: takeOver/returnToBot, ghi nhớ khách, bài học chờ duyệt, ghi chú, thống kê (101.1072ms)
+✔ KnowledgeBase: save → list → search → remove (94.7782ms)
+✔ Erp: writeMany/readAll/readOne/countRecords, importCsv/exportCsv, findProducts (100.5412ms)
+✔ Erp.recordChatMessage tạo liên hệ CRM + hội thoại; khách chốt thì có đơn chờ duyệt (76.518ms)
+✔ tickets: create gộp vé cùng cuộc, get/close (56.5839ms)
+✔ AiStaff: ensureStaffRecords thêm nhân viên AI một lần; runRound không việc thì êm (69.6391ms)
+✔ schedulePosts / scheduleOwnerReport khởi động với dữ liệu rỗng không ném lỗi (898.5559ms)
+✔ erp: bài "Lịch đăng bài" không vào kho tri thức của bot (bản đã lỡ nạp thì gỡ) (0.5844ms)
+✔ ERP: chỉ lấy bài đến hạn và kênh đang chờ, không phục hồi bản đã xóa (56.6374ms)
+✔ đơn Woo có mã giảm giá: tổng đơn bằng đúng số khách trả (50.5336ms)
+✔ nhân viên đã huỷ đơn Woo: web gửi cập nhật thì vẫn huỷ (51.2976ms)
+✔ nhân viên đã sửa đơn Woo đang chờ: web báo đã trả tiền thì chỉ cập nhật tiền, lần nào cũng giữ phần sửa (69.3658ms)
+✔ đơn Woo thanh toán hỏng rồi trả lại được: đơn sống lại vì web huỷ, không phải nhân viên (58.4568ms)
+✔ đủ điều kiện → nhắc (1.8212ms)
+✔ không nhắc: chưa đủ giờ, tin cuối của khách, đã gửi, resolved, nhân viên đang trả, thiếu thẻ, luật tắt (0.3771ms)
+✔ fb: khách im quá 24 giờ → không nhắc (0.2105ms)
+✔ khớp hai luật → chỉ luật afterMinutes nhỏ nhất (0.2053ms)
+✔ normalizeDripRules kẹp và lọc (0.2612ms)
+✔ runDrip: gửi, ghi drip_sent và tin bot source=drip; vòng sau không gửi lại (65.4987ms)
+✔ kênh lỗi: attempts tăng, sau 3 lần thì thôi (92.6389ms)
+✔ runDrip: tối đa 20 tin mỗi vòng và loadConvStates bỏ kênh thu / cuộc quá 4 ngày (97.8905ms)
+✔ runDrip: lỗi lần đầu rồi lần sau gửi được thì ghi sent_at và xóa error; DEFAULT_CONFIG.drip mặc định [] (74.3197ms)
+✔ đã gửi nhưng ghi xác nhận lỗi: lượt sau giữ lại để đối soát (68.8205ms)
+✔ hai lượt nhắc song song chỉ một lượt nhận quyền gửi (51.5747ms)
+✔ runDrip đọc lại luật trước cả tin đầu tiên (67.7171ms)
+✔ runDrip: đang dừng khẩn cấp thì không nhắc, bật lại mới gửi (64.0428ms)
+✔ mở app → đăng ký lại mọi Trang có token; chưa có mạng thì 5 phút thử lại, được rồi thì mỗi giờ; tắt app thì dừng (7.1168ms)
+✔ migration trên DB cũ: giữ tài liệu, backfill được (116.6675ms)
+✔ lưu, lưu trùng tên, xoá đều tăng thế hệ; vector đi theo đoạn (334.8333ms)
+✔ khác chữ vẫn tìm ra, nhưng chỉ là bằng chứng yếu (125.9671ms)
+✔ khớp từ khoá giữ strong; câu không có đáp án trả rỗng (130.7187ms)
+✔ sửa tài liệu chưa đồng bộ xong thì dùng FTS (707.995ms)
+✔ xoá khi đang nhúng: bỏ kết quả muộn, không còn vector mồ côi (619.7614ms)
+✔ khởi động lại chỉ nhúng phần còn thiếu; đổi model giữ vector cũ (533.3712ms)
+✔ đoạn cho vector NaN bị cách ly, đoạn khác vẫn nhúng được (188.1608ms)
+[2026-12-24T14:42:54.717Z] [WARN] [rag] Hybrid lỗi, dùng FTS {"error":"vector câu hỏi không hợp lệ"}
+✔ sai số chiều: không ghi gì, vẫn tìm bằng FTS (412.7432ms)
+[2026-12-24T14:42:56.028Z] [WARN] [rag] Hybrid lỗi, dùng FTS {"error":"search quá 1000ms"}
+[2026-12-24T14:42:57.059Z] [WARN] [rag] Hybrid lỗi, dùng FTS {"error":"search quá 1000ms"}
+[2026-12-24T14:42:58.194Z] [WARN] [rag] Worker RAG dừng, dùng FTS tới khi khởi động lại {"reason":"ENOENT: no such file or directory, open 'D:\\workspace\\ChannelCue\\.cc-review-7341\\khong-co-thu-muc\\fake.json'"}
+✔ quá giờ, chưa có ngưỡng, thiếu model: đều về FTS (3489.7574ms)
+[2026-12-24T14:42:58.741Z] [WARN] [rag] Rerank lỗi, giữ thứ tự hybrid {"error":"rerank hỏng"}
+✔ rerank sắp lại và loại; rerank lỗi thì giữ hybrid (850.2223ms)
+[2026-12-24T14:42:59.314Z] [WARN] [rag] Hybrid lỗi, dùng FTS {"error":"đã đóng"}
+✔ shadow trả đúng kết quả FTS (283.2176ms)
+[2026-12-24T14:42:59.594Z] [WARN] [rag] Đặt RAG_MODE nhưng thiếu RAG_MODEL_DIR, dùng FTS
+✔ version đổi theo chế độ, model và thế hệ kho (164.9429ms)
+✔ fuse: RRF, mã đúng đứng đầu, mã mâu thuẫn bị loại, trùng nội dung bỏ bớt (0.8112ms)
+✔ RAG_MODE mặc định FTS; thiếu thư mục model thì không bật (83.188ms)
+✔ đóng khi đang nhúng: chờ lượt đang chạy xong rồi mới thoát worker (564.9219ms)
+[2026-12-24T14:43:00.476Z] [WARN] [rag] Hybrid lỗi, dùng FTS {"error":"search quá 100ms"}
+[2026-12-24T14:43:00.477Z] [WARN] [rag] Hybrid lỗi, dùng FTS {"error":"search quá 100ms"}
+✔ câu hỏi quá hạn khi còn xếp hàng thì worker bỏ qua (1401.9969ms)
+✔ mã hàng: chữ thường gặp dính số không bị coi là mã, tên tệp không gây loại (0.5918ms)
+✔ đoạn khớp từ khoá mạnh không bị đoạn yếu đẩy khỏi top 3 (0.2038ms)
+✔ manifest: đúng checksum mới nạp, thoát thư mục bị chặn (174.5058ms)
+✔ meanPool bỏ token đệm (0.4296ms)
+✔ tập đánh giá: đủ câu, đủ câu không đáp án, đáp án chỉ nằm ở một tài liệu (18.2878ms)
+✔ câu không dấu: model chấm kém nên chỉ tin từ khoá, vẫn lọc mã hàng (1018.712ms)
+✔ tin đã báo nhận nhưng app sập trước khi lưu → lần mở sau xử lý đúng một lần (281.0453ms)
+✔ tin đã vào hộp thư thì không xử lý lại, kể cả khi sập lúc đang chờ AI (120.482ms)
+✔ tin xử lý lỗi được giữ lại thử tối đa 3 lần mở app rồi bỏ (52.2016ms)
+✔ webhook Facebook: ghi tin xuống đĩa xong mới trả 200 (420.8814ms)
+✔ Telegram: ghi tin trước khi báo đã nhận, sập thì lần mở sau xử lý (245.8367ms)
+✔ tsconfig.json biên dịch cả chat-hub và video-studio vào dist/backend (1.3746ms)
+✔ bản build có module trong thư mục domain và lib (1.5634ms)
+✔ stripDiacritics bỏ dấu và đổi đ thành d (0.8101ms)
+✔ isSafeUrl chặn mạng nội bộ và giao thức lạ (0.9528ms)
+✔ máy mới: tạo đủ 11 bảng và chạy lại không lỗi (69.0799ms)
+✔ Kênh Chat không còn tự tải và chép đè mã từ upstream (7.0512ms)
+✔ openDatabase mở DB chung đã migrate; chunk mới vào chỉ mục toàn văn (55.9552ms)
+✔ thiếu migration thì báo lỗi tiếng Việt rõ ràng (18.7088ms)
+✔ Facebook Page sends messages and publishes posts through Graph API v27 (4.5905ms)
+✔ post-channels: loại không hỗ trợ trả 400, kể cả tên trùng thuộc tính Object (9.057ms)
+✔ post-channels: thiếu thông tin kết nối trả đúng thông báo (4.3047ms)
+✔ post-channels: prompt riêng của kênh và xoá kênh chỉ ghi cấu hình (6.6203ms)
+✔ post-channels: kênh trình duyệt nối qua loai fbcn/youtube (TikTok qua Buffer), lỗi mở Chrome trả 400 (3.7315ms)
+✔ post-channels: list giữ thứ tự loại và mã kênh, gộp prompt (0.5722ms)
+✔ post-channels: find trả tên hiển thị; mã lạ, kênh đã gỡ hoặc td khi chưa có trình duyệt thì undefined (0.8209ms)
+✔ post-channels: remove ig chỉ xoá phần Instagram của Trang, mã lạ không đổi gì (0.3755ms)
+✔ post-channels: find().publish gọi đúng API của loại và trả { id } hoặc { loi } (0.8636ms)
+✔ post-channels: nối Buffer lưu khoá + các channel, publish gửi video R2 và trả { id, cho } (1.6107ms)
+✔ post-channels: Buffer thiếu khoá / khoá sai / TikTok không có video / status trả link (1.6064ms)
+✔ post-channels: bài từ Sheet chỉ có media (không có anh) vẫn gửi ảnh cho Telegram/Instagram/Facebook; video thì bỏ qua (0.7417ms)
+✔ scheduler: bài Buffer chờ → tt "cho", nhịp sau status có link → "da-dang" (2.9515ms)
+✔ scheduler: gửi media cho publish (media riêng của kênh nếu có), kênh đã có id không đăng lại (1.1763ms)
+✔ scheduler: Buffer báo lỗi (có id) → tt "loi", ghi tên kênh, không đăng lại kênh lỗi khác mỗi nhịp (0.9541ms)
+✔ scheduler: kênh Buffer đã lỗi vẫn giữ id → đặt lại "duyet" không tạo bài Buffer thứ hai (1.1822ms)
+✔ scheduler: chờ Buffer quá 6 giờ thì dừng hỏi, ghi lỗi nhưng giữ id (0.5756ms)
+✔ scheduler: hỏi lại mà chưa có gì mới thì không ghi lại bài (7.4004ms)
+✔ scheduler: bài bị huỷ trước khi tới lượt thì không đăng; huỷ giữa lúc đăng vẫn giữ "huy" (0.7745ms)
+✔ scheduler: app tắt giữa hai kênh → kênh đã lên vẫn có id, tt giữ "duyet", nhịp sau chỉ đăng kênh còn lại (4.5355ms)
+✔ scheduler: xóa giữa lúc đăng không tạo lại bài và không đăng tiếp kênh khác (0.5145ms)
+✔ scheduler: đang dừng khẩn cấp thì không đăng, bật lại mới đăng (1.1421ms)
+✔ scheduler: ghi dấu "đang đăng" trước khi đăng; app tắt giữa chừng thì báo lỗi, không đăng lại (2.5546ms)
+✔ scheduler: kênh ném lỗi ở một bài không chặn các bài sau, lỗi được báo ra (1.3234ms)
+✔ tìm đúng khi khách dùng đúng chữ trong tài liệu (75.8681ms)
+✔ tìm đúng khi khách nói khác chữ (112.7124ms)
+✔ câu ngoài tài liệu trả rỗng (296.0229ms)
+✔ "có" không bị hiểu là "cỡ" (0.2912ms)
+✔ gõ không dấu vẫn mở rộng (0.3258ms)
+✔ tìm được theo tên tài liệu, đoạn trả về giữ nguyên nội dung (75.2809ms)
+✔ cắt đoạn không làm rơi chữ: dòng nào cũng còn nguyên trong một đoạn (68.187ms)
+✔ reindex tài liệu cũ: tìm được theo tên, chạy lại cho cùng kết quả (401.0516ms)
+✔ scoreCases đếm đúng, trả rỗng, tìm sai đoạn (259.7525ms)
+✔ câu chỉ trùng từ chung chung không tính là có trong tài liệu (123.347ms)
+✔ khớp một từ là yếu, khớp hai từ hoặc cụm đồng nghĩa là mạnh (151.2094ms)
+✔ chia đoạn: cắt ở cuối câu không làm mất chữ phía sau (57.5432ms)
+✔ OpsAdvisor chạy thật (không demo): không gieo/giả lập đơn, kho, thu chi (2.4177ms)
+✔ OpsAdvisor demo: có gieo số liệu mẫu (43.9766ms)
+✔ duyệt nhiều báo cáo cùng lúc: mỗi báo cáo một việc chia riêng, chạy lại không nhân đôi (3.4846ms)
+✔ drip: khách trả lời trong lúc chờ → không gửi nhắc (353.7694ms)
+✔ drip: chủ tắt luật trong lúc worker đang chạy → các tin còn lại không gửi (198.5265ms)
+✔ drip: chủ sửa nội dung luật trong lúc chờ → tin sau gửi nội dung mới (100.3856ms)
+✔ market: chưa khai hồ sơ doanh nghiệp → không gom dữ liệu, không tạo việc (0.3027ms)
+✔ OpsAdvisor: không hồ sơ → không sinh mục tiêu; có hồ sơ → mục tiêu theo đúng ngành (0.6927ms)
+✔ OpsAdvisor: TU_VAN_HANH_DEMO chỉ bật khi DB có chữ demo trong tên (0.6195ms)
+✔ normalizeBusinessProfile: thiếu tên/ngành → null; cắt, lọc rỗng, nhận chuỗi dạng a|b (0.2985ms)
+✔ ConfigStore: sửa cấu hình khi đang chạy → getConfig thấy ngay và đã ghi ra file (1561.5165ms)
+✔ hồ sơ chỉ xoá khi có yêu cầu rõ ràng và không cắt ngầm danh sách (0.6855ms)
+✔ reply: câu khớp "hỏi nhanh" trả ngay, không gọi AI, ghi tin khách + tin bot (12.5628ms)
+✔ reply: gọi AI qua HTTP, trả nội dung và ghi tin bot (12.6455ms)
+✔ reply: tin trùng messageId bị bỏ; bot tắt thì không trả lời (6.1184ms)
+✔ reply: tài liệu không có đoạn khớp thì ghi bài học "thieu" và hỏi chủ kèm số vé (73.4805ms)
+✔ reply: ngoài giờ làm việc trả câu ngoài giờ, không gọi AI (47.1858ms)
+✔ reply: AI quá hạn (không có mã HTTP) thì thử model dự phòng (3.4339ms)
+✔ reply: lỗi 403 → bot im và báo apiError; 402 → im; lỗi khác → câu khi lỗi (48.5938ms)
+✔ reply: ghi nhớ SĐT/tên khách tự xưng; dòng [[NHO:]] của model được tách khỏi câu trả lời và lưu (19.9194ms)
+✔ reply: câu trả lời đệm chỉ dùng lại trong đúng cuộc và đúng người hỏi (71.9379ms)
+✔ reply: tắt bot trong lúc AI đang nghĩ (cấu hình thay bằng đối tượng mới) thì không trả lời (14.3659ms)
+✔ reply: tắt bot trong lúc tìm tài liệu thì không gửi cả câu "chờ em" (0.8807ms)
+✔ handleOwnerMessage: mã nối chủ ghi ownerChannel; người lạ không phải chủ thì undefined (0.3265ms)
+✔ parseTaskCommand: #viec tạo việc giao đúng người, #ds liệt kê, #xong đóng việc (1.8943ms)
+✔ buildReport và remindDueSoon: dựng báo cáo, nhắc việc tới hạn ngày mai đúng một lần (0.7675ms)
+✔ reply: chỉ có bằng chứng yếu thì không đưa vào AI, câu hỏi giá trả câu chờ (1.5762ms)
+✔ reply: đoạn yếu không lọt vào câu gửi cùng đoạn mạnh (9.6358ms)
+✔ reply: kho đổi trong lúc AI trả lời thì không đệm câu cũ (16.5586ms)
+✔ searchDocuments: chế độ local không gọi AI mở rộng từ khoá (0.391ms)
+✔ searchDocuments: chỉ có đoạn yếu vẫn mở rộng từ khoá để tìm bằng chứng mạnh (0.3717ms)
+✔ reply: đang dừng khẩn cấp thì bot ghi tin khách nhưng không trả lời; khung thử bot vẫn chạy (1.2381ms)
+✔ RequestContext.readBody từ chối thân quá lớn (3.4031ms)
+✔ realIp chỉ tin header khi socket là máy này, lấy phần cuối của x-forwarded-for (0.3707ms)
+✔ realIp: khách tự gửi cf-connecting-ip hay x-real-ip qua proxy không đổi được IP (0.1801ms)
+✔ Kênh Chat dưới /chat-hub giữ hành vi route, không đăng nhập, chặn đường hầm và webhook (7103.7178ms)
+✔ các route GET chính đọc được, bí mật bị che trong cấu hình (5185.4553ms)
+✔ hồ sơ doanh nghiệp: từ chối dữ liệu thiếu, giữ bản đã lưu đến khi xoá rõ ràng (3905.3934ms)
+✔ CRM, hồ sơ dùng chung và báo cáo AI qua API thật với dữ liệu giả (2503.4599ms)
+✔ BACKEND_URL https: dùng tên miền riêng, không mở đường hầm tạm (1.6395ms)
+✔ BACKEND_URL không phải https: bỏ qua, mở đường hầm tạm như cũ (3.8406ms)
+✔ Zalo cá nhân mất kết nối thì sau 30 giây tự gọi start() để nối lại, không văng lỗi (2081.0135ms)
+✔ QR cũ sau khi tạo QR mới hoặc ngắt không được cập nhật phiên (3.7304ms)
+[2026-12-24T14:42:56.256Z] [INFO] Tự xử lý bình luận An: hide=dry, reply=dry, dm=dry
+[2026-12-24T14:42:56.336Z] [INFO] Tự xử lý bình luận An: hide=ok, reply=ok, dm=skipped
+[2026-12-24T14:42:56.336Z] [INFO] Tự xử lý bình luận An: hide=skipped
+[2026-12-24T14:42:56.404Z] [INFO] Tự xử lý bình luận An: hide=ok, reply=failed
+[2026-12-24T14:42:56.468Z] [INFO] Thêm 1 lead mới (comment-rule)
+[2026-12-24T14:42:56.469Z] [INFO] Tự xử lý bình luận An: hide=dry
+[2026-12-24T14:42:56.699Z] [INFO] Tự xử lý bình luận An: reply=ok
+[2026-12-24T14:42:56.699Z] [INFO] Tự xử lý bình luận An: 
+✔ nhãn nút: khớp tiếng Việt và tiếng Anh (15.4147ms)
+✔ runCommentAction: thứ tự hide → reply → dm, truyền dryRun và actAs (172.4669ms)
+✔ hạn mức dm chạm trần → dm skipped, không ném lỗi (74.7552ms)
+✔ bị chặn giữa chừng → noteFailure và dừng các bước sau (65.6669ms)
+✔ có phones → tạo lead với postUrl = link bình luận, source comment-rule (61.8981ms)
+✔ planCommentAction hai lần cùng item → một việc sống (69.1517ms)
+✔ pollGap: có luật bật → 4–6 phút; không → 10–15 phút (60.7962ms)
+✔ watchedPostUrls gộp bài app đăng và bài trong luật, không trùng, tối đa 15 (52.9382ms)
+✔ luật đã trả lời thật → tin thành "replied", không gửi lần hai (45.9076ms)
+✔ planCommentAction đánh dấu tin đã có luật xử lý (51.3541ms)
+✔ bộ chọn đúng bình luận: cha không khớp câu trả lời con, con thì theo mã con (1.7969ms)
+✔ có mã bình luận thì trả lời đúng link đó (1.488ms)
+✔ không có mã bình luận thì không đoán theo chữ, không đăng bình luận gốc (0.8882ms)
+✔ matchKeyword: không phân biệt hoa thường và dấu, khớp nguyên từ (9.8227ms)
+✔ khớp từ khóa → reply, dm, dryRun theo mode (5.2538ms)
+✔ có SĐT và hidePhone → hide, phones chuẩn hóa (0.9933ms)
+✔ chỉ có SĐT, không từ khóa → hide, không reply/dm (0.4668ms)
+✔ bỏ qua: fromSelf, luật tắt, khác tài khoản, khác bài, bình luận trước createdAt (0.4593ms)
+✔ cùng luật + tác giả + bài trong 24 giờ → null (0.4299ms)
+✔ normalizeRule: mặc định dry, active, cắt khoảng trắng, bỏ từ khóa rỗng (0.4266ms)
+✔ normalizeRule: không từ khóa và không hidePhone → lỗi (0.6258ms)
+✔ normalizeRule: có từ khóa nhưng không reply và không dm → lỗi (0.2253ms)
+✔ normalizeRule: dm dài quá 1000 ký tự → lỗi (0.4262ms)
+✔ CRUD luật: saveRule tạo mới, cập nhật giữ createdAt, kiểm tra tài khoản, hasActiveRules, deleteRule (212.5914ms)
+✔ parseCount: đọc đúng 1,2K, 3,4 Tr, 1.234, 12, rỗng, 2 N và chuỗi cảm xúc (4.6404ms)
+✔ findOutliers: ≥ 3× trung vị, cần ≥ 5 bài lịch sử, bỏ bài không có số (0.4543ms)
+✔ findOutliers: đúng ngưỡng 3× và chỉ lấy tối đa 20 bài gần nhất (0.5185ms)
+✔ remakePrompt có câu cấm chép (0.3083ms)
+✔ tệp cũ chữ thường được mã hoá ngay khi nạp, app vẫn đọc ra giá trị thật (260.7244ms)
+✔ không giải được (khoá máy khác): bỏ trống để nhập lại, giữ bản gốc bên cạnh (14.1227ms)
+✔ Dashboard chat-hub tab is native React, not an iframe (1.4836ms)
+✔ no request forwarding between HTTP servers; Chat Hub API calls carry the /chat-hub prefix (0.7469ms)
+✔ every dashboard menu key has a page in the registry (2.5108ms)
+[2026-12-24T14:42:58.628Z] [WARN] [app] 404 GET /api/nonexistent
+✔ dashboard serves the React shell at / and nothing of the old UI (771.1227ms)
+✔ initDb không có đường dẫn file thì báo lỗi rõ (1.9902ms)
+✔ khóa độc quyền: kết nối thứ hai vào cùng file bị từ chối (96.5852ms)
+✔ runMigrations áp dụng 001 đúng một lần (59.9597ms)
+✔ hai runMigrations song song không lỗi và không áp dụng lặp (60.3543ms)
+✔ tx hoàn tác khi lỗi (55.337ms)
+✔ openStore dùng pool chung và closeStore không đóng pool (58.5379ms)
+✔ nâng cấp từ 001 lập lịch cho dữ liệu cũ, giữ nguyên tài liệu và dấu xóa (55.2251ms)
+[2026-12-24T14:42:58.025Z] [INFO] Thêm 1 lead mới (desktop-feed)
+[2026-12-24T14:42:58.034Z] [INFO] Việc trình duyệt xong facebook/scan_feed {"taskId":"br_070a6ee3cdcbc680","error":null}
+[2026-12-24T14:42:58.035Z] [WARN] Việc trình duyệt xong facebook/scan_feed {"taskId":"br_02a5cc8c01c7c8a6","error":"đã chạm hạn mức an toàn hôm nay (readPosts 1203/1200), mai làm tiếp"}
+[2026-12-24T14:42:58.098Z] [WARN] Việc trình duyệt xong facebook/scan_groups {"taskId":"br_4f6d218e9509a45e","error":"tài khoản bị checkpoint"}
+[2026-12-24T14:42:58.108Z] [WARN] Việc trình duyệt xong facebook/scan_groups {"taskId":"br_d585d00d50a8ba5c","error":"tài khoản đang tạm nghỉ tới 21:42:58 25/12/2026 vì nền tảng vừa chặn hoặc đòi xác minh"}
+[2026-12-24T14:42:58.166Z] [INFO] Việc trình duyệt xong facebook/send_dm {"taskId":"br_1fd05150487c6531","error":null}
+[2026-12-24T14:42:58.242Z] [WARN] Việc trình duyệt xong facebook/send_dm {"taskId":"br_4037e744273861c6","error":"đang dừng khẩn cấp mọi tự động hoá (bật lại ở thanh trên cùng)"}
+[2026-12-24T14:42:58.243Z] [WARN] Việc trình duyệt xong facebook/send_dm {"taskId":"br_50bb74f29df0aac9","error":"tài khoản này chưa đăng nhập trong app: vào Thiết lập → Tài khoản, bấm \"Đăng nhập\" ở dòng đó một lần rồi chạy lại"}
+[2026-12-24T14:42:58.968Z] [WARN] Việc trình duyệt xong facebook/send_dm {"taskId":"br_5fe48a005bc3c632","error":"app khởi động lại, hãy giao lại việc này"}
+[2026-12-24T14:42:59.512Z] [INFO] Thêm 1 lead mới (desktop-feed)
+[2026-12-24T14:42:59.512Z] [INFO] Việc trình duyệt xong facebook/scan_feed {"taskId":"br_78c17eb858d247fa","error":null}
+[2026-12-24T14:42:59.513Z] [INFO] Thêm 1 lead mới (desktop-comments)
+[2026-12-24T14:42:59.513Z] [INFO] Việc trình duyệt xong facebook/scan_comments {"taskId":"br_94f87fb186c7abb5","error":null}
+[2026-12-24T14:42:59.590Z] [INFO] Việc trình duyệt xong facebook/send_dm {"taskId":"br_37b1f8783977ac03","error":null}
+[2026-12-24T14:42:59.590Z] [WARN] Việc trình duyệt xong facebook/send_dm {"taskId":"br_8a30427dfe3ae248","error":"tài khoản đã đủ 1 lượt dm trong 24 giờ"}
+[2026-12-24T14:42:59.674Z] [WARN] Việc trình duyệt xong facebook/send_dm {"taskId":"br_3ef7653314f05959","error":"app khởi động lại, hãy giao lại việc này"}
+✔ SĐT và ý định: số viết cách quãng, +84, trùng một lần; mua > bán (2.0993ms)
+✔ chỉ gõ tin khi đúng hội thoại và đúng tên (0.609ms)
+✔ ghi request: tạo op có tham số, bỏ cookie (0.8495ms)
+✔ chỉ gọi tới đúng miền của nền tảng (114.5538ms)
+✔ quét bài: lọc từ khoá và SĐT, lưu khách kèm tài khoản, tính hạn mức ngày (71.4971ms)
+✔ Facebook chặn: cho tài khoản nghỉ, việc sau không mở trình duyệt (71.911ms)
+✔ gửi tin: chạy đúng một lần rồi đánh dấu đã gửi (69.5228ms)
+✔ dừng khẩn cấp: không gửi, tin trở về "đã duyệt"; tài khoản chỉ có cookie cũng không gửi (202.0121ms)
+✔ app tắt giữa lúc gửi: không tự gửi lại (719.6534ms)
+✔ quét tự động: tối thiểu 15 phút, tới hạn mới xếp việc (209.9922ms)
+✔ tin đang gửi không sửa được; lịch sử ghi đúng nội dung đã đưa vào hàng gửi (122.281ms)
+✔ quét bài và bình luận giữ link hồ sơ của khách (85.2766ms)
+✔ hạn mức tin nhắn người dùng đặt được giữ ngay lúc gửi (78.6259ms)
+✔ khởi động lại giữa lúc gửi: qua cả hai bước khôi phục, tin vẫn là "lỗi, kiểm tra trước khi gửi lại" (79.5874ms)
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+Warning: Indexing all PDF objects
+✔ đọc được chữ trong PDF (817.5908ms)
+✔ tệp không phải PDF thì báo lỗi (5.9295ms)
+✔ ô công thức dùng chung giữ giá trị đã tính (171.0067ms)
+✔ ô ngày ra ngày, không ra số thứ tự; ô trống giữ đúng cột (27.2449ms)
+✔ tệp không phải xlsx thì báo lỗi (10.711ms)
+✔ asError giữ nguyên lỗi gốc, stack và thông tin tác vụ (1.1695ms)
+✔ asError chuẩn hóa giá trị bị throw và chỉ nhận metadata đúng kiểu (0.3182ms)
+[2026-12-24T14:42:57.663Z] [INFO] Evergreen: tạo bản đăng lại post_5a59ef4a60593023 từ src1 cho Page 1
+✔ CATEGORIES chứa đủ 4 chủ đề mặc định (1.454ms)
+✔ pickEvergreen: chỉ bài evergreen đã đăng, đúng chủ đề, cách lần đăng lại cuối ≥ 30 ngày; ưu tiên lần đăng lại cũ nhất (0.764ms)
+✔ pickEvergreen: bài mới đăng chưa đủ 30 ngày và kho rỗng → null (0.2943ms)
+✔ slotBusy: có bài scheduled cùng nơi trong ±3 giờ → true (0.3887ms)
+✔ recyclePost: bản mới scheduled, aiRewrite, results rỗng, recycledFrom, không sửa bài gốc (0.4281ms)
+✔ evergreenTick: hai khung giờ trùng nhau trong cùng lượt tick chỉ tạo một bản đăng lại và dedupe theo slotKey (86.4433ms)
+✔ evergreenTick: kho rỗng hoặc bài chưa đủ 30 ngày → không tạo bài (49.9364ms)
+✖ ffprobe lấy từ Remotion và gọi được theo tên như rea-video (2163.1346ms)
+[2026-12-24T14:42:59.018Z] [INFO] Bài viết mới (draft) cho 1 nơi
+[2026-12-24T14:42:59.288Z] [INFO] Bài viết mới (draft) cho 1 nơi
+[2026-12-24T14:42:59.289Z] [INFO] Đã bình luận đầu cho bài post_c5ffdb406c946b09
+[2026-12-24T14:42:59.411Z] [INFO] Bài viết mới (draft) cho 1 nơi
+✔ normalizeFirstComment: kẹp delay 30..600, mặc định 45, rỗng → null (2.0663ms)
+✔ firstCommentTask: chỉ khi status ok và có url; notBefore = now + delay; actAs theo Page (1.3735ms)
+✔ createPost và updatePost lưu firstComment chuẩn hóa (650.0606ms)
+✔ runFirstComment: checkAccount, gọi createComment, recordAction và lưu kết quả (135.2689ms)
+✔ runFirstComment: lỗi bị chặn gọi noteFailure và ghi trạng thái failed (126.4104ms)
+✔ HTTP giữ dữ liệu nhị phân, body false, mã lỗi và thông báo từng dịch vụ (101.4981ms)
+✔ composer giữ riêng bản nháp, đăng ngay và hẹn giờ (1.0234ms)
+✔ chuyển sang bình luận không mang theo tệp, AI nhóm, danh mục hoặc bình luận đầu (0.1936ms)
+✔ thay trang phục nhận diện tỷ lệ ảnh ngang, dọc và kích thước thiếu (0.2316ms)
+✔ foldVi: bỏ dấu, đ→d, thường hoá (1.0445ms)
+✔ filterGroups: khớp không dấu/không hoa thường; rỗng thì trả hết (1.0217ms)
+✔ pickRandom: không lặp, n lớn hơn số có thì trả hết, rand cố định cho kết quả lặp lại (0.4234ms)
+[2026-12-24T14:42:59.957Z] [ERROR] Sinh ý tưởng: hỏng
+✔ gom bài đối thủ nổi bật và câu khách hỏi 14 ngày (126.0649ms)
+✔ che SĐT và bỏ tên khách trước khi gửi AI (126.161ms)
+✔ ý trỏ tới nguồn không có trong tín hiệu bị loại (110.3285ms)
+✔ AI trả sai JSON thì không ghi gì và báo lỗi (70.5285ms)
+✔ ticker: tắt mặc định, không chạy lại trước 7 ngày, lỗi thử lại sau 6 giờ (100.2493ms)
+✔ cộng kết quả theo loại; dưới 5 bài không kết luận (596.7321ms)
+✔ learningNote cần ít nhất 5 bài (0.4562ms)
+✔ kho ý tưởng: trùng, hết hạn 60 ngày, loại ý lỗi (943.6891ms)
+✔ kho ý tưởng: tối đa 300, bỏ dropped cũ trước, không bỏ picked (129.9683ms)
+✔ câu nháp nhận đoạn tài liệu và lưu nguồn (77.7277ms)
+✔ không có tài liệu thì sources rỗng và dặn không đoán (59.9391ms)
+✔ Kênh Chat chưa sẵn sàng hoặc tìm lỗi vẫn soạn nháp (96.1675ms)
+✔ có đoạn mạnh thì câu nháp bỏ đoạn yếu; chỉ có đoạn yếu thì không coi là có căn cứ (58.7116ms)
+✔ ghi rồi gan trả mới nhất trước (100.0181ms)
+✔ vào và ra bị cắt 300 ký tự (98.1242ms)
+✔ ghi đồng thời 2100 dòng thì còn đúng 2000 (378.2395ms)
+[2026-12-24T14:43:00.520Z] [INFO] Thêm 3 lead mới (browser)
+[2026-12-24T14:43:00.601Z] [INFO] Thêm 1 lead mới (browser)
+[2026-12-24T14:43:00.601Z] [INFO] Thêm 1 lead mới (browser)
+[2026-12-24T14:43:00.671Z] [INFO] Thêm 3 lead mới (browser)
+✔ ba người bình luận cùng một bài thành ba lead, quét lại không nhân đôi (90.1535ms)
+✔ bài quét lần hai vẫn gộp vào lead của bài, không gộp vào người bình luận (66.5716ms)
+✔ link hồ sơ trong nhóm đổi sang link nhắn tin được (76.8183ms)
+[2026-12-24T14:42:59.674Z] [INFO] [test-scope] hello {"token":"[ẩn]","url":"https://example.com?access_token=[ẩn]&ok=1"}
+[2026-12-24T14:42:59.677Z] [DEBUG] [test-scope] now visible {"nested":{"apiKey":"[ẩn]"}}
+[2026-12-24T14:42:59.679Z] [INFO] [file-test] file-log-check {"ok":true}
+✔ logger filters by level and forwards to sink with redaction (8.1158ms)
+✔ sanitizeUrl and redact handle errors and sensitive keys (0.5394ms)
+✔ writeLog appends to log file when logDir is configured (89.7867ms)
+[2026-12-24T14:43:00.854Z] [INFO] A → cx: OK (200) {"runId":"run_64b684c586dca8fd","accountId":"A","opId":"cx"}
+[2026-12-24T14:43:00.855Z] [INFO] Job "j": 1/2 OK {"jobId":"j"}
+[2026-12-24T14:43:00.913Z] [WARN] [task-queue] Việc task_5c17212d3a41ee82 (job.run) thất bại (failed) sau 1ms: lượt trước bị đứt giữa chừng, không chạy lại — kiểm tra kết quả job {"taskId":"task_5c17212d3a41ee82","attempts":2}
+✔ job: một tài khoản lỗi thì ghi lỗi và chạy tiếp, không báo hỏng cả job (116.3174ms)
+✔ job đang chạy thì app tắt: mở lại không chạy lại từ đầu (70.6523ms)
+✔ tương tác đang chạy dở thì app tắt: không tự bình luận lại (73.9539ms)
+✔ đăng nhóm: ghi dấu trước khi đăng, mở lại không đăng lại nhóm đó (62.0521ms)
+✔ chiến dịch: ghi "đã làm" trước khi đăng; app tắt giữa chừng thì không bình luận lại (138.2069ms)
+[2026-12-24T14:43:01.270Z] [INFO] Bài viết mới (review) cho 1 nơi
+[2026-12-24T14:43:01.273Z] [INFO] Bài viết mới (review) cho 1 nơi
+[2026-12-24T14:43:01.273Z] [INFO] Bài viết mới (review) cho 1 nơi
+[2026-12-24T14:43:01.274Z] [INFO] Bài viết mới (review) cho 1 nơi
+[2026-12-24T14:43:01.274Z] [INFO] Bài viết mới (review) cho 1 nơi
+[2026-12-24T14:43:01.274Z] [INFO] Bài viết mới (review) cho 1 nơi
+[2026-12-24T14:43:01.274Z] [INFO] Bài viết mới (review) cho 1 nơi
+[2026-12-24T14:43:01.343Z] [INFO] Bài viết mới (review) cho 1 nơi
+[2026-12-24T14:43:01.399Z] [INFO] Bài viết mới (review) cho 1 nơi
+[2026-12-24T14:43:01.458Z] [ERROR] Page hoặc tài khoản đích không còn, đã tắt lập lịch
+✔ tạo đủ bài review cho 7 ngày, mỗi ngày một bài, chạy lại không thêm (97.8967ms)
+✔ ngày đã có bài thủ công thì bỏ qua; không đủ ý thì báo số thiếu (62.8707ms)
+✔ AI lỗi giữa chừng: ý chưa viết vẫn là picked (61.4032ms)
+✔ đích đã bị xóa thì tắt kế hoạch và ghi lỗi (60.8589ms)
+✔ pickNextIdea chọn loại đang thiếu nhất, chỉ lấy ý picked (0.3156ms)
+✔ duyệt muộn hai bài thì hai giờ đăng cách nhau ít nhất 3 giờ (53.3234ms)
+✔ poll đọc tuần tự, thử lại khi lỗi tạm và dừng đúng kết quả (5.0602ms)
+✔ hủy bỏ phản hồi đang chờ và không báo kết quả từ lượt cũ (1.2635ms)
+✔ parseAdaptReply: đọc JSON trong rào code (34.3128ms)
+✔ parseAdaptReply: đọc JSON thuần hoặc rào code không ghi ngôn ngữ (1.4302ms)
+✔ parseAdaptReply: thiếu nền tảng → lỗi nêu tên (1.646ms)
+✔ parseAdaptReply: thiếu JSON hoặc JSON hỏng → ném lỗi rõ ràng (0.8883ms)
+✔ adaptPrompt: có ý tưởng và đúng luật của nền tảng được chọn (0.3254ms)
+[2026-12-24T14:43:01.280Z] [INFO] Bài viết mới (draft) cho 1 nơi
+[2026-12-24T14:43:01.281Z] [INFO] Bài viết mới (draft) cho 1 nơi
+✔ bài giữ url tệp trên đĩa, bỏ url lạ (70.8787ms)
+✔ mediaPaths dùng thẳng tệp trên đĩa, không chép (4.1698ms)
+✔ mediaPaths báo rõ khi tệp đã bị xoá (3.6525ms)
+✔ mediaPaths vẫn nhận base64 cũ (3.5424ms)
+✔ postFunnel: đếm theo postKey, bài không có bình luận vẫn có dòng 0 (2.1138ms)
+✔ postFunnel: lọc theo since, bỏ dry/failed/skipped, chỉ tính lead comment-rule, sắp xếp phones rồi comments (0.712ms)
+✔ cửa nhận từ Sheet: sai mã bị chặn, đúng mã ghép được tệp qua đường hầm (5083.1913ms)
+✔ mã script chứa khoá: chỉ lấy được trên máy này, không ra đường hầm (3973.5527ms)
+✔ mã sinh ra chạy được và không vỡ vì khoá có ký tự lạ (1.6778ms)
+✔ mọi lần gọi app đều kèm khoá ở header (3.3956ms)
+✔ dòng mới được gán ID, dòng nhap chưa từng gửi thì không gửi (23.223ms)
+✔ dòng duyệt không tệp: gửi gọn rồi gửi đủ, ghi Đã hẹn (5.0169ms)
+✔ dòng chép trùng ID: dòng sau có ID mới, nhap, Kết quả trống (4.6441ms)
+✔ sửa nội dung sau khi duyệt: về nhap, không gửi nội dung mới dưới trạng thái duyet (3.12ms)
+✔ chủ chọn duyet là ghi mã duyệt ngay, sửa sau đó bị bắt dù chưa tới lượt chạy (1.7587ms)
+✔ video 45MB gửi 3 khúc, Range nối tiếp (2.9613ms)
+✔ app đã có 20MB thì khúc kế bắt đầu đúng ở đó (1.9633ms)
+✔ dòng bị đẩy xuống trong lúc gửi: Kết quả vẫn vào đúng ID (33.0127ms)
+✔ hết 4,5 phút thì dừng gửi, vẫn đồng bộ và ghi Đang tải (1.8811ms)
+✔ link thư mục báo lỗi ở dòng đó, dòng khác vẫn gửi (1.9617ms)
+✔ app trả 502: dòng duyet ghi App chưa trả lời, dòng Đã đăng giữ nguyên (1.3386ms)
+✔ đã đăng xong thì thôi gửi; đăng dở bị hoãn thì vẫn gửi để huỷ được (1.3685ms)
+✔ không lấy được khoá thì không gọi mạng (1.1231ms)
+✔ cột bị đổi thì dừng, không ghi bậy (1.5527ms)
+✔ install chạy hai lần: một Sheet, một thư mục, mỗi trigger một cái, khoá không nhân đôi (1.1831ms)
+✔ khoá cả trang Bài đăng, chỉ chừa cột B đến E: dòng mới thêm người khác không tự duyệt được (9.5874ms)
+✔ duyet mà không có xác nhận từ lúc chủ chọn thì không gửi (1.6909ms)
+✔ ảnh chèn thẳng vào ô thì báo lỗi, không hẹn bài thiếu ảnh (1.4116ms)
+✔ chèn ảnh vào ô sau khi duyệt cũng là sửa nội dung (1.2335ms)
+✔ xoá dòng đã hẹn thì app được báo huỷ, báo đúng một lần (1.4215ms)
+✔ bản chép đặt phía trên rồi sửa: dòng gốc giữ ID và kết quả (1.3656ms)
+✔ requestViaProxy tunnels an http request through a socks5 proxy (44.2889ms)
+✔ socks5 proxy with username and password (30.3339ms)
+✔ socks5 reports a failed CONNECT (25.6834ms)
+[2026-12-24T14:43:02.356Z] [INFO] Bỏ qua đăng bài held: bài đã được sửa về draft trong lúc chờ
+[2026-12-24T14:43:02.434Z] [INFO] Bỏ qua đăng bài held: bài đã được sửa về scheduled trong lúc chờ
+[2026-12-24T14:43:02.531Z] [ERROR] Đăng lên group: tài khoản đã bị xoá
+[2026-12-24T14:43:02.610Z] [INFO] Bài viết mới (draft) cho 1 nơi
+[2026-12-24T14:43:02.653Z] [ERROR] Đăng lên group: tài khoản đã bị xoá
+[2026-12-24T14:43:02.698Z] [ERROR] Đăng lên group: hộp soạn bài không đóng
+[2026-12-24T14:43:02.698Z] [WARN] Tạm hoãn group: đủ lượt
+[2026-12-24T14:43:02.698Z] [WARN] Tạm hoãn đăng "x" (1/2 nơi) — chạm hạn mức an toàn của tài khoản
+[2026-12-24T14:43:02.699Z] [INFO] Đã đăng lên group
+[2026-12-24T14:43:02.701Z] [ERROR] Đăng lên group: hộp soạn bài không đóng
+✔ bài bị ngắt giữa chừng: việc cũ chạy lại không đăng lại nơi đã xong (333.9378ms)
+✔ bài đã về nháp trong lúc việc đang đợi thì không đăng (95.2324ms)
+✔ bài đã dời sang giờ sau trong lúc việc đang đợi thì không đăng (75.6747ms)
+✔ đăng ngay một bài hẹn giờ sau thì vẫn chạy (99.6289ms)
+✔ lưu bài có đích trùng chỉ giữ một (64.4446ms)
+✔ bài cũ còn đích trùng chỉ đăng một lần (43.1044ms)
+✔ lỗi sau khi đã bấm Đăng: lượt đăng nốt không đăng lại nơi đó, người bấm thì mới đăng (47.6647ms)
+✔ hộp soạn bài kẹt sau khi bấm Đăng thì báo là chưa rõ đã lên chưa (1.1504ms)
+[2026-12-24T14:43:02.382Z] [ERROR] [task-queue] Việc "Đăng bài p2" (post.publish) lỗi sau 1ms: mạng lỗi {"taskId":"task_db92c66cdbd604c6","status":"queued","attempts":1,"error":"mạng lỗi","stack":"Error: mạng lỗi\n    at file:///D:/workspace/ChannelCue/.cc-review-7341/test/publisher-queue.test.mts:32:55\n    at runHandler (file:///D:/workspace/ChannelCue/.cc-review-7341/dist/backend/modules/social/queue/task-queue.js:187:28)\n    at executeTask (file:///D:/workspace/ChannelCue/.cc-review-7341/dist/backend/modules/social/queue/task-queue.js:170:22)\n    at drain (file:///D:/workspace/ChannelCue/.cc-review-7341/dist/backend/modules/social/queue/task-queue.js:226:19)\n    at async file:///D:/worksp…
+[2026-12-24T14:43:02.453Z] [ERROR] [task-queue] Việc "Đăng bài p3" (post.publish) lỗi sau 1ms: không tìm thấy bài viết {"taskId":"task_2d6ea100014b917e","status":"failed","attempts":1,"error":"không tìm thấy bài viết","stack":"Error: không tìm thấy bài viết\n    at file:///D:/workspace/ChannelCue/.cc-review-7341/test/publisher-queue.test.mts:43:92\n    at runHandler (file:///D:/workspace/ChannelCue/.cc-review-7341/dist/backend/modules/social/queue/task-queue.js:187:28)\n    at executeTask (file:///D:/workspace/ChannelCue/.cc-review-7341/dist/backend/modules/social/queue/task-queue.js:170:22)\n    at drain (file:///D:/workspace/ChannelCue/.cc-review-7341/dist/backend/modules/social/queue/task-queue.js:226:19)\n…
+✔ queuePost hai lần liên tiếp chỉ tạo một việc sống (136.6624ms)
+✔ tick: bài tới hạn sinh đúng một việc; bài tương lai, đang chờ hạn mức và không phải scheduled thì không (82.9811ms)
+✔ handler ném lỗi: việc quay lại queued với notBefore tương lai (80.5458ms)
+✔ lỗi "không tìm thấy bài" không thử lại (57.4736ms)
+✔ queueState đếm việc đang chờ và đang chạy (88.3434ms)
+✔ enqueueTask: chạy song song tối đa 4 tài khoản khác nhau, tuần tự trong cùng 1 tài khoản (187.8728ms)
+✔ drain với concurrency > 1: chạy song song các bài của tài khoản khác nhau (200.3389ms)
+✔ enqueueTask: bài A+B và bài B không dùng phiên B đồng thời (0.9055ms)
+✔ không xoá được bài đang đăng (62.3792ms)
+✔ bảng điều phối hiện chiến dịch đang bật, nội dung tương tác và nhịp job (59.7792ms)
+✔ link ảnh chụp giữ được trên mọi hệ điều hành (0.6946ms)
+✔ video WebM đã lưu thì mở được (62.9721ms)
+✔ lượt đăng nhóm mất tệp ảnh thì tạm dừng và ghi lý do, không lỗi mãi (47.2356ms)
+[2026-12-24T14:43:03.103Z] [INFO] T → đọc: OK (200) {"runId":"run_5de36dfba7d88643","accountId":"T","opId":"doc"}
+[2026-12-24T14:43:03.131Z] [WARN] Chạy T/doc bị chặn: đã đủ 240 lượt đọc dữ liệu trong ngày — chờ sang ngày mới (TikTok phạt burst và cả tổng lượt/ngày) {"accountId":"T","opId":"doc"}
+[2026-12-24T14:43:07.754Z] [INFO] T → đọc: OK (200) {"runId":"run_f277aa508e050d3c","accountId":"T","opId":"doc"}
+✔ TikTok: thao tác sát nhau thì chờ đủ nhịp, hết lượt ngày thì không gọi (4759.8413ms)
+[2026-12-24T14:43:07.826Z] [INFO] [system] Đã cập nhật cài đặt {"logLevel":"info"}
+[2026-12-24T14:43:07.827Z] [INFO] [http] PATCH /api/settings → 200 (2ms)
+✔ cài đặt: số gõ sai thì giữ giá trị cũ, không lưu NaN (53.1249ms)
+✔ tunnel guard checks the normalized path, so dot segments cannot reach the local API (1.5315ms)
+✔ local API rejects foreign Host (DNS rebinding) and foreign Origin on writes (CSRF) (1.0933ms)
+✔ account cookies and tokens only go to the platform own domains (1.972ms)
+✔ webhooks refuse unsigned payloads when no secret is configured (0.5749ms)
+✔ đường hầm khác Cloudflare gửi header chuyển tiếp chuẩn cũng bị coi là từ Internet (0.2191ms)
+✔ từ khoá hỏi nhanh khớp nguyên từ: 'hi' không khớp 'ship' (1.3149ms)
+✔ kho trống mà hỏi giá, chính sách: báo khách chờ, không gọi AI (10.3921ms)
+✔ nhân viên tiếp quản khi AI đang nghĩ: bỏ câu của bot (13.4361ms)
+✔ sửa tài liệu cùng độ dài thì không dùng câu trả lời đệm (16.293ms)
+✔ Sheet liên hệ: hai người cùng tên khác số không bị gộp (140.3342ms)
+[2026-12-24T14:43:03.144Z] [INFO] [http] POST /api/duyet/po%3Ap1/bo → 200 (2ms)
+[2026-12-24T14:43:03.284Z] [INFO] Chế độ chăm sóc: AI tự chăm sóc
+[2026-12-24T14:43:03.348Z] [INFO] Chế độ chăm sóc: Người chăm sóc
+[2026-12-24T14:43:03.401Z] [INFO] Bỏ việc tự xử lý bình luận B: luật đã xoá hoặc đã tắt
+[2026-12-24T14:43:03.449Z] [INFO] Tự xử lý bình luận B: reply=failed
+[2026-12-24T14:43:03.635Z] [INFO] Bài viết mới (review) cho 1 nơi
+[2026-12-24T14:43:03.635Z] [INFO] Bài viết mới (review) cho 1 nơi
+[2026-12-24T14:43:03.635Z] [INFO] Bài viết mới (review) cho 1 nơi
+[2026-12-24T14:43:03.636Z] [INFO] Bài viết mới (review) cho 1 nơi
+[2026-12-24T14:43:03.636Z] [INFO] Bài viết mới (review) cho 1 nơi
+[2026-12-24T14:43:03.636Z] [INFO] Bài viết mới (review) cho 1 nơi
+[2026-12-24T14:43:03.636Z] [INFO] Bài viết mới (review) cho 1 nơi
+[2026-12-24T14:43:03.637Z] [INFO] Bài viết mới (review) cho 1 nơi
+✔ nút duyệt: mã có dấu hai chấm bị mã hoá trên URL vẫn tới đúng route (130.6866ms)
+✔ màn duyệt trả đủ nội dung, không cắt (61.2874ms)
+✔ tắt tự động gửi thì tin chăm khách không vào hàng gửi (53.9792ms)
+✔ chế độ người chăm sóc: chiến dịch không tự đăng (64.7032ms)
+✔ số điện thoại có dấu cách, chấm, gạch vẫn nhận ra (0.6502ms)
+✔ luật đã xoá hoặc tắt: tác vụ đang chờ không gửi (49.8908ms)
+✔ không giữ được quyền gửi thì không ghi là đã trả lời (49.8536ms)
+✔ Radar xử lý hết bình luận theo lô 40, tên và SĐT khách không gửi cho AI (60.135ms)
+✔ tắt lập lịch khi AI đang viết thì dừng, không tạo bài (56.8746ms)
+✔ nguồn của ý tưởng được đưa vào yêu cầu viết bài (đã che SĐT); bài bị bỏ qua nhường lại ngày (85.5481ms)
+✔ chọn video nghiên cứu theo nền tảng, độ dài, thời gian (0.4284ms)
+[2026-12-24T14:43:03.759Z] [INFO] [http] POST /api/posts/p1/approve → 200 (3ms)
+✔ duyệt ở màn soạn bài lưu luôn nội dung vừa sửa; bài ý tưởng duyệt muộn dời sang khung giờ trống (118.2347ms)
+[2026-12-24T14:43:03.841Z] [WARN] [http] POST /api/posts/p1/approve → 400 (0ms): bài viết đang trống {"error":"bài viết đang trống","stack":"Error: bài viết đang trống\n    at clean (file:///D:/workspace/ChannelCue/.cc-review-7341/dist/backend/modules/social/social/posts.js:21:15)\n    at updatePost (file:///D:/workspace/ChannelCue/.cc-review-7341/dist/backend/modules/social/social/posts.js:141:18)\n    at approvePost (file:///D:/workspace/ChannelCue/.cc-review-7341/dist/backend/modules/social/social/posts.js:172:12)\n    at Object.handler (file:///D:/workspace/ChannelCue/.cc-review-7341/dist/backend/modules/social/http/routes/posts.js:38:77)\n    at process.processTicksAndRejections (node:in…
+✔ duyệt với nội dung không hợp lệ thì bài vẫn chờ duyệt (91.3058ms)
+✔ đổi kịch bản thì cảnh, ảnh, video và file xuất cũ không còn được coi là xong (1.7352ms)
+[2026-12-24T14:43:03.814Z] [INFO] Đã xếp tin dm_1 vào hàng đợi gửi (bridge br_cca2f05699f57f23) {}
+✔ #toi: người lạ không tự nhận làm nhân viên; mã nối dùng một lần do chủ cấp (2.5691ms)
+✔ mã chủ shop không nối được từ khung chat web (0.2717ms)
+✔ trợ lý bật chờ duyệt: trả lời, tin chăm khách và bình luận chỉ dừng ở nháp (94.349ms)
+✔ tin chăm khách: chưa duyệt không gửi, đã duyệt chỉ xếp hàng một lần (72.7028ms)
+✔ app tắt giữa lúc đăng: nơi đang chạy không bị đăng lại cho tới khi người bấm đăng lại (64.7629ms)
+✔ giao việc trình duyệt chỉ ghi phần bridge, không ghi lại cả DB (63.1682ms)
+✔ khung chat web có trần số tin mỗi ngày, sang ngày mới tính lại (19.2815ms)
+✔ Telegram: một khách chờ AI không chặn khách khác (84.282ms)
+✔ Zalo OA: hai lượt làm mới token cùng lúc chỉ gọi Zalo một lần (1.0486ms)
+✔ CSV: ô bắt đầu như công thức bị vô hiệu, số âm giữ nguyên (0.502ms)
+✔ chat chặn cùng các dải IP nội bộ như Video Studio (18.1213ms)
+✔ nhật ký lần chạy cũ hơn 30 ngày bị xoá khi ghi lần mới (76.3258ms)
+✔ cookie tài khoản nằm trong DB ở dạng mã hoá, đọc lại vẫn đúng (102.6991ms)
+✔ dữ liệu cũ dạng chữ thường được mã hoá lúc khởi động và không còn sót trong tệp (85.1549ms)
+✔ sai khoá (chép sang máy khác): báo cần dán lại, không ghi đè cookie đã mã hoá (73.1401ms)
+✔ tệp phiên mã hoá: đọc lại được, tệp cũ chữ thường được mã hoá lại (8.0086ms)
+✔ lịch sử chạy không giữ cookie hay token trong header (0.5423ms)
+✔ không đặt biến môi trường: khoá được tạo cạnh DB và (Windows) bọc bằng DPAPI (1195.6693ms)
+✔ lỗi không ai bắt → máy chủ thoát mã 1 thay vì chạy tiếp với trạng thái hỏng (5913.4406ms)
+✔ ghép đủ khúc mới có tệp (12.5777ms)
+✔ gửi lại khúc cũ hoặc sai offset không làm hỏng tệp (3.9956ms)
+✔ khúc vượt kích thước đã khai bị từ chối (1.5573ms)
+✔ đổi rev hoặc size là tệp khác, đuôi theo loại tệp (0.5006ms)
+✔ từ chối HEIC, tệp quá 1GB, id lạ (0.576ms)
+✔ ổ đĩa gần đầy thì dừng từ khúc đầu (1.1572ms)
+[2026-12-24T14:43:04.162Z] [INFO] Bài viết mới (scheduled) cho 1 nơi
+[2026-12-24T14:43:04.306Z] [INFO] Bài viết mới (scheduled) cho 1 nơi
+[2026-12-24T14:43:04.343Z] [INFO] Bài viết mới (scheduled) cho 1 nơi
+[2026-12-24T14:43:04.386Z] [INFO] Bài viết mới (scheduled) cho 1 nơi
+[2026-12-24T14:43:04.428Z] [INFO] Bài viết mới (scheduled) cho 1 nơi
+[2026-12-24T14:43:04.470Z] [INFO] Bài viết mới (scheduled) cho 1 nơi
+[2026-12-24T14:43:04.512Z] [INFO] Bài viết mới (scheduled) cho 2 nơi
+[2026-12-24T14:43:04.553Z] [INFO] Bài viết mới (scheduled) cho 1 nơi
+[2026-12-24T14:43:04.598Z] [INFO] Bài viết mới (scheduled) cho 1 nơi
+[2026-12-24T14:43:04.654Z] [INFO] Bài viết mới (scheduled) cho 1 nơi
+[2026-12-24T14:43:04.708Z] [INFO] Bài viết mới (scheduled) cho 2 nơi
+[2026-12-24T14:43:04.808Z] [INFO] Bài viết mới (scheduled) cho 1 nơi
+[2026-12-24T14:43:04.861Z] [INFO] Bài viết mới (scheduled) cho 1 nơi
+[2026-12-24T14:43:04.964Z] [INFO] Bài viết mới (scheduled) cho 1 nơi
+[2026-12-24T14:43:05.099Z] [INFO] Bài viết mới (scheduled) cho 1 nơi
+[2026-12-24T14:43:05.193Z] [INFO] Bài viết mới (scheduled) cho 1 nơi
+[2026-12-24T14:43:05.261Z] [INFO] Bài viết mới (scheduled) cho 1 nơi
+✔ giờ Việt Nam (1.7229ms)
+✔ nơi đăng lấy từ cache (58.5376ms)
+✔ nơi đăng trùng tên thì phân biệt được (44.2552ms)
+✔ dòng duyệt gửi hai lần chỉ có một bài (52.356ms)
+✔ nhap không tạo bài (44.512ms)
+✔ dòng gọn chưa nối thì đòi gửi đủ (47.416ms)
+✔ thiếu video thì chưa tạo bài, đủ video thì tạo (44.8718ms)
+✔ huỷ trước giờ đăng thì bài về nháp; duyệt lại bản mới thì hẹn lại đúng bài đó (41.2071ms)
+✔ chủ đưa bài về nháp trong app: lượt sau không tự hẹn lại (41.8552ms)
+✔ bài bị xoá trong app: không tạo lại, kể cả khi dòng đổi (41.5158ms)
+✔ bài đã đăng: sửa dòng không đổi bài (41.4585ms)
+✔ bài lỗi và đăng một phần báo lỗi đầu tiên (40.5512ms)
+✔ một dòng lỗi không chặn dòng khác (41.3829ms)
+✔ đầu vào hỏng bị từ chối theo từng dòng (47.8412ms)
+✔ quá giờ 2 tiếng vẫn hẹn, quá 2 ngày thì lỗi (52.1191ms)
+✔ đăng dở rồi bị hoãn: huy vẫn dừng được các nơi còn lại, giữ kết quả đã đăng (61.9358ms)
+✔ bản mới còn phải tải tệp thì bản cũ không được đăng (93.7354ms)
+✔ bản mới chỉ mới gửi gọn hoặc bị lỗi thì bản cũ cũng dừng (58.7311ms)
+✔ đăng dở rồi duyệt bản mới: phần còn lại dừng, không đăng nội dung cũ (116.2843ms)
+✔ nơi đăng chưa rõ đã lên chưa thì duyệt lại cũng không xoá dấu đó (125.7767ms)
+✔ huỷ được cả khi một kênh đã bị gỡ khỏi app (93.8706ms)
+✔ lỗi chưa rõ đã lên chưa thì không xúi thêm dòng mới (80.097ms)
+[2026-12-24T14:43:03.659Z] [INFO] log 0
+[2026-12-24T14:43:03.660Z] [INFO] log 1
+[2026-12-24T14:43:03.660Z] [INFO] log 2
+[2026-12-24T14:43:03.661Z] [INFO] log 3
+[2026-12-24T14:43:03.661Z] [INFO] log 4
+[2026-12-24T14:43:03.661Z] [INFO] log 5
+[2026-12-24T14:43:03.661Z] [INFO] log 6
+[2026-12-24T14:43:03.661Z] [INFO] log 7
+[2026-12-24T14:43:03.661Z] [INFO] log 8
+[2026-12-24T14:43:03.661Z] [INFO] log 9
+[2026-12-24T14:43:03.661Z] [INFO] log 10
+[2026-12-24T14:43:03.661Z] [INFO] log 11
+[2026-12-24T14:43:03.661Z] [INFO] log 12
+[2026-12-24T14:43:03.661Z] [INFO] log 13
+[2026-12-24T14:43:03.661Z] [INFO] log 14
+[2026-12-24T14:43:03.661Z] [INFO] log 15
+[2026-12-24T14:43:03.661Z] [INFO] log 16
+[2026-12-24T14:43:03.661Z] [INFO] log 17
+[2026-12-24T14:43:03.661Z] [INFO] log 18
+[2026-12-24T14:43:03.661Z] [INFO] log 19
+[2026-12-24T14:43:03.661Z] [INFO] log 20
+[2026-12-24T14:43:03.661Z] [INFO] log 21
+[2026-12-24T14:43:03.662Z] [INFO] log 22
+[2026-12-24T14:43:03.662Z] [INFO] log 23
+[2026-12-24T14:43:03.662Z] [INFO] log 24
+[2026-12-24T14:43:03.662Z] [INFO] log 25
+[2026-12-24T14:43:03.662Z] [INFO] log 26
+[2026-12-24T14:43:03.662Z] [INFO] log 27
+[2026-12-24T14:43:03.662Z] [INFO] log 28
+[2026-12-24T14:43:03.662Z] [INFO] log 29
+[2026-12-24T14:43:03.662Z] [INFO] log 30
+[2026-12-24T14:43:03.662Z] [INFO] log 31
+[2026-12-24T14:43:03.662Z] [INFO] log 32
+[2026-12-24T14:43:03.662Z] [INFO] log 33
+[2026-12-24T14:43:03.662Z] [INFO] log 34
+[2026-12-24T14:43:03.662Z] [INFO] log 35
+[2026-12-24T14:43:03.662Z] [INFO] log 36
+[2026-12-24T14:43:03.662Z] [INFO] log 37
+[2026-12-24T14:43:03.662Z] [INFO] log 38
+[2026-12-24T14:43:03.662Z] [INFO] log 39
+[2026-12-24T14:43:03.662Z] [INFO] log 40
+[2026-12-24T14:43:03.662Z] [INFO] log 41
+[2026-12-24T14:43:03.662Z] [INFO] log 42
+[2026-12-24T14:43:03.662Z] [INFO] log 43
+[2026-12-24T14:43:03.662Z] [INFO] log 44
+[2026-12-24T14:43:03.662Z] [INFO] log 45
+[2026-12-24T14:43:03.662Z] [INFO] log 46
+[2026-12-24T14:43:03.663Z] [INFO] log 47
+[2026-12-24T14:43:03.663Z] [INFO] log 48
+[2026-12-24T14:43:03.663Z] [INFO] log 49
+[2026-12-24T14:43:03.663Z] [INFO] log 50
+[2026-12-24T14:43:03.663Z] [INFO] log 51
+[2026-12-24T14:43:03.663Z] [INFO] log 52
+[2026-12-24T14:43:03.663Z] [INFO] log 53
+[2026-12-24T14:43:03.663Z] [INFO] log 54
+[2026-12-24T14:43:03.663Z] [INFO] log 55
+[2026-12-24T14:43:03.663Z] [INFO] log 56
+[2026-12-24T14:43:03.663Z] [INFO] log 57
+[2026-12-24T14:43:03.663Z] [INFO] log 58
+[2026-12-24T14:43:03.663Z] [INFO] log 59
+[2026-12-24T14:43:03.663Z] [INFO] log 60
+[2026-12-24T14:43:03.663Z] [INFO] log 61
+[2026-12-24T14:43:03.663Z] [INFO] log 62
+[2026-12-24T14:43:03.663Z] [INFO] log 63
+[2026-12-24T14:43:03.663Z] [INFO] log 64
+[2026-12-24T14:43:03.663Z] [INFO] log 65
+[2026-12-24T14:43:03.663Z] [INFO] log 66
+[2026-12-24T14:43:03.663Z] [INFO] log 67
+[2026-12-24T14:43:03.663Z] [INFO] log 68
+[2026-12-24T14:43:03.663Z] [INFO] log 69
+[2026-12-24T14:43:03.663Z] [INFO] log 70
+[2026-12-24T14:43:03.663Z] [INFO] log 71
+[2026-12-24T14:43:03.663Z] [INFO] log 72
+[2026-12-24T14:43:03.663Z] [INFO] log 73
+[2026-12-24T14:43:03.663Z] [INFO] log 74
+[2026-12-24T14:43:03.663Z] [INFO] log 75
+[2026-12-24T14:43:03.663Z] [INFO] log 76
+[2026-12-24T14:43:03.663Z] [INFO] log 77
+[2026-12-24T14:43:03.663Z] [INFO] log 78
+[2026-12-24T14:43:03.663Z] [INFO] log 79
+[2026-12-24T14:43:03.664Z] [INFO] log 80
+[2026-12-24T14:43:03.664Z] [INFO] log 81
+[2026-12-24T14:43:03.664Z] [INFO] log 82
+[2026-12-24T14:43:03.664Z] [INFO] log 83
+[2026-12-24T14:43:03.664Z] [INFO] log 84
+[2026-12-24T14:43:03.664Z] [INFO] log 85
+[2026-12-24T14:43:03.664Z] [INFO] log 86
+[2026-12-24T14:43:03.664Z] [INFO] log 87
+[2026-12-24T14:43:03.664Z] [INFO] log 88
+[2026-12-24T14:43:03.664Z] [INFO] log 89
+[2026-12-24T14:43:03.664Z] [INFO] log 90
+[2026-12-24T14:43:03.664Z] [INFO] log 91
+[2026-12-24T14:43:03.664Z] [INFO] log 92
+[2026-12-24T14:43:03.664Z] [INFO] log 93
+[2026-12-24T14:43:03.664Z] [INFO] log 94
+[2026-12-24T14:43:03.664Z] [INFO] log 95
+[2026-12-24T14:43:03.664Z] [INFO] log 96
+[2026-12-24T14:43:03.664Z] [INFO] log 97
+[2026-12-24T14:43:03.664Z] [INFO] log 98
+[2026-12-24T14:43:03.664Z] [INFO] log 99
+[2026-12-24T14:43:03.664Z] [INFO] log 100
+[2026-12-24T14:43:03.664Z] [INFO] log 101
+[2026-12-24T14:43:03.664Z] [INFO] log 102
+[2026-12-24T14:43:03.664Z] [INFO] log 103
+[2026-12-24T14:43:03.664Z] [INFO] log 104
+[2026-12-24T14:43:03.664Z] [INFO] log 105
+[2026-12-24T14:43:03.664Z] [INFO] log 106
+[2026-12-24T14:43:03.664Z] [INFO] log 107
+[2026-12-24T14:43:03.664Z] [INFO] log 108
+[2026-12-24T14:43:03.665Z] [INFO] log 109
+[2026-12-24T14:43:03.665Z] [INFO] log 110
+[2026-12-24T14:43:03.665Z] [INFO] log 111
+[2026-12-24T14:43:03.665Z] [INFO] log 112
+[2026-12-24T14:43:03.665Z] [INFO] log 113
+[2026-12-24T14:43:03.665Z] [INFO] log 114
+[2026-12-24T14:43:03.665Z] [INFO] log 115
+[2026-12-24T14:43:03.665Z] [INFO] log 116
+[2026-12-24T14:43:03.665Z] [INFO] log 117
+[2026-12-24T14:43:03.665Z] [INFO] log 118
+[2026-12-24T14:43:03.665Z] [INFO] log 119
+[2026-12-24T14:43:03.665Z] [INFO] log 120
+[2026-12-24T14:43:03.665Z] [INFO] log 121
+[2026-12-24T14:43:03.665Z] [INFO] log 122
+[2026-12-24T14:43:03.665Z] [INFO] log 123
+[2026-12-24T14:43:03.665Z] [INFO] log 124
+[2026-12-24T14:43:03.665Z] [INFO] log 125
+[2026-12-24T14:43:03.665Z] [INFO] log 126
+[2026-12-24T14:43:03.665Z] [INFO] log 127
+[2026-12-24T14:43:03.665Z] [INFO] log 128
+[2026-12-24T14:43:03.665Z] [INFO] log 129
+[2026-12-24T14:43:03.665Z] [INFO] log 130
+[2026-12-24T14:43:03.666Z] [INFO] log 131
+[2026-12-24T14:43:03.667Z] [INFO] log 132
+[2026-12-24T14:43:03.667Z] [INFO] log 133
+[2026-12-24T14:43:03.667Z] [INFO] log 134
+[2026-12-24T14:43:03.667Z] [INFO] log 135
+[2026-12-24T14:43:03.667Z] [INFO] log 136
+[2026-12-24T14:43:03.667Z] [INFO] log 137
+[2026-12-24T14:43:03.667Z] [INFO] log 138
+[2026-12-24T14:43:03.667Z] [INFO] log 139
+[2026-12-24T14:43:03.667Z] [INFO] log 140
+[2026-12-24T14:43:03.667Z] [INFO] log 141
+[2026-12-24T14:43:03.667Z] [INFO] log 142
+[2026-12-24T14:43:03.667Z] [INFO] log 143
+[2026-12-24T14:43:03.667Z] [INFO] log 144
+[2026-12-24T14:43:03.667Z] [INFO] log 145
+[2026-12-24T14:43:03.667Z] [INFO] log 146
+[2026-12-24T14:43:03.667Z] [INFO] log 147
+[2026-12-24T14:43:03.667Z] [INFO] log 148
+[2026-12-24T14:43:03.667Z] [INFO] log 149
+[2026-12-24T14:43:03.667Z] [INFO] log 150
+[2026-12-24T14:43:03.667Z] [INFO] log 151
+[2026-12-24T14:43:03.667Z] [INFO] log 152
+[2026-12-24T14:43:03.667Z] [INFO] log 153
+[2026-12-24T14:43:03.667Z] [INFO] log 154
+[2026-12-24T14:43:03.667Z] [INFO] log 155
+[2026-12-24T14:43:03.667Z] [INFO] log 156
+[2026-12-24T14:43:03.667Z] [INFO] log 157
+[2026-12-24T14:43:03.667Z] [INFO] log 158
+[2026-12-24T14:43:03.668Z] [INFO] log 159
+[2026-12-24T14:43:03.668Z] [INFO] log 160
+[2026-12-24T14:43:03.668Z] [INFO] log 161
+[2026-12-24T14:43:03.668Z] [INFO] log 162
+[2026-12-24T14:43:03.668Z] [INFO] log 163
+[2026-12-24T14:43:03.668Z] [INFO] log 164
+[2026-12-24T14:43:03.668Z] [INFO] log 165
+[2026-12-24T14:43:03.668Z] [INFO] log 166
+[2026-12-24T14:43:03.668Z] [INFO] log 167
+[2026-12-24T14:43:03.668Z] [INFO] log 168
+[2026-12-24T14:43:03.668Z] [INFO] log 169
+[2026-12-24T14:43:03.668Z] [INFO] log 170
+[2026-12-24T14:43:03.668Z] [INFO] log 171
+[2026-12-24T14:43:03.668Z] [INFO] log 172
+[2026-12-24T14:43:03.668Z] [INFO] log 173
+[2026-12-24T14:43:03.668Z] [INFO] log 174
+[2026-12-24T14:43:03.668Z] [INFO] log 175
+[2026-12-24T14:43:03.668Z] [INFO] log 176
+[2026-12-24T14:43:03.668Z] [INFO] log 177
+[2026-12-24T14:43:03.668Z] [INFO] log 178
+[2026-12-24T14:43:03.668Z] [INFO] log 179
+[2026-12-24T14:43:03.668Z] [INFO] log 180
+[2026-12-24T14:43:03.668Z] [INFO] log 181
+[2026-12-24T14:43:03.668Z] [INFO] log 182
+[2026-12-24T14:43:03.668Z] [INFO] log 183
+[2026-12-24T14:43:03.668Z] [INFO] log 184
+[2026-12-24T14:43:03.668Z] [INFO] log 185
+[2026-12-24T14:43:03.668Z] [INFO] log 186
+[2026-12-24T14:43:03.669Z] [INFO] log 187
+[2026-12-24T14:43:03.669Z] [INFO] log 188
+[2026-12-24T14:43:03.669Z] [INFO] log 189
+[2026-12-24T14:43:03.669Z] [INFO] log 190
+[2026-12-24T14:43:03.669Z] [INFO] log 191
+[2026-12-24T14:43:03.669Z] [INFO] log 192
+[2026-12-24T14:43:03.669Z] [INFO] log 193
+[2026-12-24T14:43:03.669Z] [INFO] log 194
+[2026-12-24T14:43:03.669Z] [INFO] log 195
+[2026-12-24T14:43:03.669Z] [INFO] log 196
+[2026-12-24T14:43:03.669Z] [INFO] log 197
+[2026-12-24T14:43:03.669Z] [INFO] log 198
+[2026-12-24T14:43:03.669Z] [INFO] log 199
+[2026-12-24T14:43:03.680Z] [INFO] chỉ logs
+✔ util: splitLines / foldVi / fieldPicker giữ nguyên hành vi cũ của các bản sao (3.1629ms)
+✔ store: log cắt theo lô, tailLogs không vượt maxLogs; persist xoá dòng thừa bằng một câu (122.3236ms)
+✔ "Tạo video" renders every step exactly as the saved snapshot (2535.0119ms)
+✔ "Tạo video": các hành động chỉnh bản nháp chạy đúng qua hook điều khiển (940.7796ms)
+✔ generateScript: sản phẩm không có ảnh mẫu, chưa cấu hình AI hay thiếu chủ đề: báo lỗi và không đổi gì khác (2.0913ms)
+✔ generateScript: thành công thì busy → notice → request → patch kịch bản → notice → hết busy (0.5289ms)
+✔ generateScript: video dài dùng longTargetDuration, nguồn ý tưởng thì không gửi kịch bản có sẵn; AI lỗi thì hết busy rồi mới fail (0.4082ms)
+✔ generateStoryboardSheet: thiếu ảnh mẫu, chưa cấu hình AI ảnh, hoặc bảng chưa có cảnh: báo lỗi sớm (0.5442ms)
+✔ generateStoryboardSheet: thành công thì đánh dấu generating trước khi gọi, rồi apply kết quả và hết busy (0.5665ms)
+✔ generateStoryboardSheet: AI lỗi thì bảng ở trạng thái error, hết busy rồi mới fail (0.3075ms)
+✔ generateSheetVideo: chưa cấu hình AI video hoặc bảng chưa có ảnh storyboard: báo lỗi sớm (0.3509ms)
+✔ generateSheetVideo: thành công thì lưu video vào bảng; AI lỗi thì bảng ở trạng thái lỗi video (0.5204ms)
+✔ generateLongSceneImage: chỉ gửi ảnh tham chiếu của cảnh (hoặc tất cả khi cảnh không chọn); thành công gán media cho cảnh chưa có video (2.2258ms)
+✔ generateLongSceneImage: cảnh đã có video thì không ghi đè media của cảnh; AI lỗi thì cảnh ở trạng thái error và trả null (0.3934ms)
+✔ generateLongSceneVideo: thiếu ảnh thì báo lỗi trên cảnh và không gọi AI; thời lượng bị kẹp 5-10s (1.4308ms)
+✔ generateLongSceneVideo: AI lỗi thì cảnh ở trạng thái error và trả false (0.4779ms)
+✔ runLongImages: bỏ qua cảnh đã có ảnh, báo đủ khi xong, chọn từng cảnh khi chạy (0.6307ms)
+✔ runLongImages: có cảnh lỗi thì báo lỗi cuối lượt; bấm dừng thì không tạo thêm cảnh nào (0.3913ms)
+✔ runLongVideos: còn cảnh chưa có ảnh thì báo lỗi và không bật busy; đủ ảnh thì tạo video cho cảnh chưa có (0.3983ms)
+✔ runLongFull: dừng trước pha video khi còn cảnh lỗi ảnh; ảnh đủ thì chạy tiếp sang video (0.4156ms)
+✔ sản phẩm không có ảnh mẫu: báo lỗi, không đổi gì khác (2.0052ms)
+✔ không có kịch bản, chủ đề hay báo cáo: báo lỗi (1.1769ms)
+✔ kịch bản dán sẵn, không có AI: lưu hook/body/cta vào bản nháp rồi hiện cảnh cục bộ (21.9113ms)
+✔ AI trả cảnh: bận -> báo đang chạy -> gọi API với kịch bản đã chọn -> hiện cảnh AI -> báo xong -> hết bận (1.8155ms)
+✔ AI trả rỗng: dùng cảnh cục bộ (video dài gắn mọi ảnh mẫu) (0.6298ms)
+✔ AI lỗi: vẫn hiện cảnh cục bộ, hết bận rồi mới báo lỗi và trả lỗi cho pipeline (1.2294ms)
+✔ productSpec: 10/15s dùng bảng 3x3, 30s bảng 4x4, 60s bảng 5x5, mỗi loại một bảng (1.6287ms)
+✔ buildLocalProductScenes: đủ số cảnh, id không trùng, ô xếp đúng trong bảng (10.4635ms)
+✔ buildLocalLongScenes: cảnh dài 5-10s, gắn ảnh tham chiếu, tối thiểu 4 cảnh (0.7095ms)
+✔ pipeDone: từng bước chỉ xong khi bản nháp có đủ dữ liệu (0.3671ms)
+✔ hasReportContent chỉ đúng khi nguồn là báo cáo và có nội dung (0.1715ms)
+✔ splitScript: dòng đầu là hook, dòng cuối là CTA khi có từ 3 dòng (0.2448ms)
+✔ mapAiScenes: cảnh sản phẩm xếp ô theo bảng, cảnh dài kẹp 5-10s và gắn ảnh tham chiếu khớp tên (0.5343ms)
+✔ storyboardScript: ưu tiên hook/body/cta đã sửa; chỉ tách kịch bản dán khi cả ba trống và nguồn là kịch bản (0.2475ms)
+✔ buildLocalScenes: sản phẩm theo bảng, video dài gắn mọi ảnh mẫu (bỏ logo) (0.3908ms)
+[2026-12-24T14:43:05.545Z] [ERROR] [task-queue] Việc task_c4f11487ec781ba2 (khong-co) dead: chưa có bộ xử lý cho loại việc "khong-co" {"taskId":"task_c4f11487ec781ba2","kind":"khong-co","accountId":null}
+✔ enqueue rồi getTask trả cùng dữ liệu, status queued, priority mặc định 1 (72.5555ms)
+✔ enqueue không có what ném lỗi tiếng Việt (107.4852ms)
+✔ dedupeKey đang sống trả cùng id; sau khi xong thì tạo mới (89.1192ms)
+✔ claimNext song song trên 1 việc: chỉ một bên nhận được (181.0864ms)
+✔ claimNext bỏ qua việc của account đang bị khóa, lấy việc kế (84.7497ms)
+✔ claimNext theo priority rồi thứ tự tạo; giữ khóa account (70.9538ms)
+✔ việc có notBefore trong tương lai chưa được nhận (65.8382ms)
+✔ finishTask lỗi retryable: về queued có notBefore tương lai; hết lượt thì dead (58.5721ms)
+✔ finishTask ok:false retryable:false thì failed (56.6568ms)
+✔ recoverStale({ all }) đưa việc running về queued, mở khóa account; việc done không đổi (46.3063ms)
+✔ recoverStale mặc định chỉ lấy việc quá hạn khóa (42.9316ms)
+✔ drain gọi handler, ghi done; loại không có handler thì dead (54.2706ms)
+✔ cancelTask việc đã done trả ok:false; việc sống thì cancelled (68.2901ms)
+✔ listTasks lọc và stats đếm (39.4939ms)
+✔ queueCounts trả số việc theo trạng thái cho /api/health (43.622ms)
+✔ việc đã huỷ giữa chừng không sống lại khi handler xong/lỗi, và không mở khóa account của việc khác (67.017ms)
+✔ bài A+B chặn bài B, cho phép C, gia hạn và giải phóng cả hai khóa (58.1355ms)
+✔ kết quả muộn không ghi đè lượt chạy mới của cùng việc (39.9324ms)
+✔ huỷ việc đang chạy thì báo rõ lượt này vẫn chạy nốt; việc đang chờ thì không (66.5111ms)
+✔ moi hai lần cùng khoa trong 10 phút: cùng số, hỏi được nối (87.2989ms)
+✔ khoa khác: số tăng dần; sau dong thì vé mới (105.7269ms)
+✔ số vé không trùng sau khi khởi động lại (tạo lại openTickets) (216.856ms)
+✔ vé quá 3 ngày bị dọn khi mở vé mới; lay số lạ trả null (85.5739ms)
+✔ chỉ giữ 200 vé mới nhất (89.0633ms)
+✔ da-nhac: them rồi tatCa; trùng không lỗi; giữ 2000 (3680.1457ms)
+✔ bảng tour đổi ra dòng: giá đi cùng biến thể tour, ô ngày ra ngày (0.8678ms)
+✔ danh sách tour gộp biến thể, lấy giá thấp nhất và bỏ dòng ví dụ (0.2163ms)
+✔ dòng dài được tách, dòng nào cũng còn tên tour và không có chỗ cắt giữa dòng (0.195ms)
+✔ thiếu cột Tên hoặc Giá thì báo lỗi (0.5019ms)
+✔ tryon luôn dùng agy dù còn cấu hình web cũ (1.0678ms)
+✔ tryon: buildTryOnPrompt dựng prompt mặc định, kèm tỉ lệ khung hình và ghi chú thêm (0.4277ms)
+✔ tryon: resolveMediaFile chặn đường dẫn độc hại và chấp nhận tệp hợp lệ trong MEDIA_DIR (2.3904ms)
+✔ anglesSchema: từ chối góc lạ và mảng rỗng (5.343ms)
+✔ angleUserPrompt: có tên, giá, nhãn từng góc, thời lượng và câu cấm bịa (18.8502ms)
+✔ silenceTrimArgs: cắt đầu và các đoạn lặng > 0.35s ở -45dB (1.5562ms)
+✔ keepTrimmed (0.215ms)
+✔ sfxCues: cộng dồn giay+pause, trừ phần chồng chuyển cảnh, bỏ cảnh đầu (0.1862ms)
+✔ finalMixArgs: có nhạc → lặp nhạc, sidechaincompress theo giọng, amix duration=first (0.2891ms)
+✔ finalMixArgs: không nhạc, không sfx → giữ nguyên âm thanh, không filter_complex (0.138ms)
+✔ finalMixArgs: sfx → adelay theo mili giây (0.1333ms)
+✔ finalMixArgs: không có giọng → không dùng [0:a], nhạc làm mốc và cắt theo video (0.1097ms)
+✔ withHook: thay lời cảnh đầu, bỏ duration cảnh đầu, giữ nguyên cảnh khác, không sửa mảng gốc (1.4339ms)
+✔ clampVariantCount (0.2339ms)
+✔ hooksSchema: title dài hơn 40 ký tự bị từ chối (2.3998ms)
+[2026-12-24T14:43:09.058Z] [INFO] [lifecycle] Module video-studio sẵn sàng
+[2026-12-24T14:43:09.104Z] [INFO] [video-studio:http] POST /video-studio/create/assets/11111111111111111111111111111111/sp.png → 200 (24ms)
+[2026-12-24T14:43:09.148Z] [INFO] [video-studio:http] POST /video-studio/projects/11111111111111111111111111111111/requests → 202 (32ms)
+[2026-12-24T14:43:09.150Z] [INFO] [video-studio:http] POST /video-studio/projects/11111111111111111111111111111111/requests → 202 (1ms)
+[2026-12-24T14:43:13.431Z] [WARN] [video-studio:jobs] Việc video e435ca05ef1c9fd29b997fdcd9c3d72b lỗi {"code":"bad_file","sendStarted":true}
+[2026-12-24T14:44:11.571Z] [INFO] [lifecycle] Module video-studio sẵn sàng
+✖ gửi hai lần cùng khoá chỉ gọi nhà cung cấp một lần, kết quả giữ nguyên byte (62550.35ms)
+[2026-12-24T14:44:11.585Z] [INFO] [video-studio:http] POST /video-studio/create/assets/11111111111111111111111111111111/sp.png → 200 (6ms)
+[2026-12-24T14:44:11.589Z] [INFO] [video-studio:http] POST /video-studio/create/assets/22222222222222222222222222222222/sp.png → 200 (2ms)
+[2026-12-24T14:44:11.593Z] [INFO] [video-studio:http] POST /video-studio/create/assets/11111111111111111111111111111111/sp.png → 200 (3ms)
+[2026-12-24T14:44:11.596Z] [INFO] [video-studio:http] POST /video-studio/create/assets/11111111111111111111111111111111/sp.png → 200 (2ms)
+[2026-12-24T14:44:11.598Z] [WARN] [video-studio:http] POST /video-studio/projects/11111111111111111111111111111111/requests → 400 (1ms)
+[2026-12-24T14:44:11.600Z] [WARN] [video-studio:http] POST /video-studio/projects/11111111111111111111111111111111/requests → 400 (1ms)
+[2026-12-24T14:44:11.601Z] [WARN] [video-studio:http] POST /video-studio/projects/11111111111111111111111111111111/requests → 400 (1ms)
+[2026-12-24T14:44:11.602Z] [WARN] [video-studio:http] POST /video-studio/projects/11111111111111111111111111111111/requests → 400 (1ms)
+[2026-12-24T14:44:11.602Z] [WARN] [video-studio:http] POST /video-studio/projects/11111111111111111111111111111111/requests → 400 (0ms)
+[2026-12-24T14:44:11.603Z] [WARN] [video-studio:http] POST /video-studio/projects/11111111111111111111111111111111/requests → 400 (0ms)
+[2026-12-24T14:44:11.604Z] [WARN] [video-studio:http] POST /video-studio/projects/11111111111111111111111111111111/requests → 400 (0ms)
+[2026-12-24T14:44:11.605Z] [WARN] [video-studio:http] POST /video-studio/projects/11111111111111111111111111111111/requests → 403 (1ms)
+[2026-12-24T14:44:11.657Z] [INFO] [lifecycle] Module video-studio sẵn sàng
+✔ từ chối trước khi gửi: thiếu ảnh, tư liệu dự án khác, quá số tệp, tài khoản lạ, sửa không hỗ trợ (89.1553ms)
+[2026-12-24T14:44:11.662Z] [INFO] [video-studio:http] POST /video-studio/create/assets/11111111111111111111111111111111/sp.png → 200 (2ms)
+[2026-12-24T14:44:11.666Z] [WARN] [video-studio:jobs] Việc video 3c9d548ea62594b1d133d9813c97644c lỗi {"code":"error","sendStarted":false}
+[2026-12-24T14:44:11.668Z] [WARN] [video-studio:jobs] Việc video 3c9d548ea62594b1d133d9813c97644c lỗi {"code":"error","sendStarted":false}
+[2026-12-24T14:44:11.669Z] [WARN] [video-studio:jobs] Việc video 3c9d548ea62594b1d133d9813c97644c lỗi {"code":"error","sendStarted":false}
+[2026-12-24T14:44:11.669Z] [INFO] [video-studio:http] POST /video-studio/projects/11111111111111111111111111111111/requests → 202 (5ms)
+[2026-12-24T14:44:11.674Z] [INFO] [video-studio:http] POST /video-studio/create/assets/11111111111111111111111111111111/sp.png → 200 (2ms)
+[2026-12-24T14:44:11.677Z] [WARN] [video-studio:jobs] Việc video 2e9d5433e0bdab038cc3402ef6df2815 lỗi {"code":"logged_out","sendStarted":false}
+[2026-12-24T14:44:11.677Z] [INFO] [video-studio:http] POST /video-studio/projects/11111111111111111111111111111111/requests → 202 (3ms)
+[2026-12-24T14:44:11.693Z] [INFO] [video-studio:http] POST /video-studio/requests/2e9d5433e0bdab038cc3402ef6df2815/retry → 202 (15ms)
+[2026-12-24T14:44:12.998Z] [WARN] [video-studio:jobs] Việc video 2e9d5433e0bdab038cc3402ef6df2815 lỗi {"code":"bad_file","sendStarted":true}
+[2026-12-24T14:45:14.179Z] [INFO] [lifecycle] Module video-studio sẵn sàng
+✖ lỗi trước khi gửi được thử lại tối đa hai lần; hết phiên đăng nhập thì chờ người xử lý (62525.803ms)
+[2026-12-24T14:45:14.186Z] [INFO] [video-studio:http] POST /video-studio/create/assets/11111111111111111111111111111111/sp.png → 200 (4ms)
+[2026-12-24T14:45:14.190Z] [WARN] [video-studio:jobs] Việc video 89f92b474ca56b31d9763aedbb34a0c3 lỗi {"code":"error","sendStarted":true}
+[2026-12-24T14:45:14.190Z] [INFO] [video-studio:http] POST /video-studio/projects/11111111111111111111111111111111/requests → 202 (3ms)
+[2026-12-24T14:45:14.192Z] [WARN] [video-studio:http] POST /video-studio/requests/89f92b474ca56b31d9763aedbb34a0c3/retry → 409 (1ms)
+[2026-12-24T14:45:14.205Z] [INFO] [video-studio:http] POST /video-studio/requests/89f92b474ca56b31d9763aedbb34a0c3/retry → 202 (13ms)
+[2026-12-24T14:45:15.443Z] [WARN] [video-studio:jobs] Việc video 89f92b474ca56b31d9763aedbb34a0c3 lỗi {"code":"bad_file","sendStarted":true}
+[2026-12-24T14:46:16.672Z] [INFO] [lifecycle] Module video-studio sẵn sàng
+✖ mất kết nối sau khi gửi thì cần đối chiếu và không tự gửi lại (62488.2384ms)
+[2026-12-24T14:46:16.679Z] [INFO] [video-studio:http] POST /video-studio/create/assets/11111111111111111111111111111111/sp.png → 200 (4ms)
+[2026-12-24T14:46:16.683Z] [WARN] [video-studio:jobs] Việc video 08022be7e91e34f10dfaf29d83cdfa40 lỗi {"code":"no_video","sendStarted":true}
+[2026-12-24T14:46:16.683Z] [INFO] [video-studio:http] POST /video-studio/projects/11111111111111111111111111111111/requests → 202 (3ms)
+[2026-12-24T14:46:16.687Z] [INFO] [video-studio:http] POST /video-studio/create/assets/11111111111111111111111111111111/sp.png → 200 (2ms)
+[2026-12-24T14:46:16.699Z] [INFO] [video-studio:http] POST /video-studio/projects/11111111111111111111111111111111/requests → 202 (12ms)
+[2026-12-24T14:46:17.889Z] [WARN] [video-studio:jobs] Việc video 3469ccaa367a9bbad06312197d43ec9d lỗi {"code":"bad_file","sendStarted":true}
+[2026-12-24T14:46:17.960Z] [INFO] [lifecycle] Module video-studio sẵn sàng
+✔ trả lời bằng chữ hoặc tệp không có hình thì báo lỗi, không báo thành công (1292.2943ms)
+[2026-12-24T14:46:17.972Z] [INFO] [video-studio:http] POST /video-studio/create/assets/11111111111111111111111111111111/sp.png → 200 (3ms)
+[2026-12-24T14:46:17.985Z] [INFO] [video-studio:http] POST /video-studio/projects/11111111111111111111111111111111/requests → 202 (12ms)
+[2026-12-24T14:46:19.182Z] [WARN] [video-studio:jobs] Việc video cb9304dfedd1255ae87e61d2c735f363 lỗi {"code":"bad_file","sendStarted":true}
+[2026-12-24T14:47:20.335Z] [INFO] [lifecycle] Module video-studio sẵn sàng
+✖ lệch tỉ lệ và thiếu tiếng được cảnh báo; chọn bản cần lý do và đúng phiên bản bản nháp (62376.8787ms)
+[2026-12-24T14:47:20.341Z] [INFO] [video-studio:http] POST /video-studio/create/assets/11111111111111111111111111111111/sp.png → 200 (2ms)
+[2026-12-24T14:47:20.345Z] [INFO] [video-studio:http] POST /video-studio/projects/11111111111111111111111111111111/requests → 202 (3ms)
+[2026-12-24T14:47:20.356Z] [INFO] [video-studio:http] POST /video-studio/requests/f439aae578675c6adc7f47d23137be4d/cancel → 200 (1ms)
+[2026-12-24T14:47:20.507Z] [INFO] [lifecycle] Module video-studio sẵn sàng
+✔ huỷ khi đang chờ: kết quả về muộn không đổi trạng thái (173.6622ms)
+[2026-12-24T14:47:20.511Z] [INFO] [video-studio:http] POST /video-studio/create/assets/11111111111111111111111111111111/sp.png → 200 (3ms)
+[2026-12-24T14:47:20.514Z] [INFO] [video-studio:http] POST /video-studio/projects/11111111111111111111111111111111/requests → 202 (2ms)
+[2026-12-24T14:47:20.517Z] [INFO] [video-studio:http] POST /video-studio/create/assets/11111111111111111111111111111111/sp.png → 200 (2ms)
+[2026-12-24T14:47:20.519Z] [INFO] [video-studio:http] POST /video-studio/projects/11111111111111111111111111111111/requests → 202 (1ms)
+[2026-12-24T14:47:20.521Z] [INFO] [video-studio:http] POST /video-studio/create/assets/11111111111111111111111111111111/sp.png → 200 (2ms)
+[2026-12-24T14:47:20.523Z] [INFO] [video-studio:http] POST /video-studio/projects/11111111111111111111111111111111/requests → 202 (1ms)
+[2026-12-24T14:47:20.527Z] [INFO] [video-studio:http] POST /video-studio/requests/060c4cbaa8eb73376b4f5e7946fd6035/cancel → 200 (1ms)
+[2026-12-24T14:47:20.570Z] [INFO] [lifecycle] Module video-studio sẵn sàng
+✔ cùng tài khoản chạy lần lượt, tài khoản khác chạy song song (64.4559ms)
+[2026-12-24T14:47:20.575Z] [INFO] [video-studio:http] POST /video-studio/create/assets/11111111111111111111111111111111/sp.png → 200 (3ms)
+[2026-12-24T14:47:20.578Z] [INFO] [video-studio:http] POST /video-studio/projects/11111111111111111111111111111111/requests → 202 (2ms)
+[2026-12-24T14:47:20.581Z] [INFO] [video-studio:http] POST /video-studio/create/assets/11111111111111111111111111111111/sp.png → 200 (2ms)
+[2026-12-24T14:47:20.582Z] [INFO] [video-studio:http] POST /video-studio/projects/11111111111111111111111111111111/requests → 202 (1ms)
+[2026-12-24T14:47:20.591Z] [INFO] [lifecycle] Module video-studio sẵn sàng
+[2026-12-24T14:47:21.842Z] [WARN] [video-studio:jobs] Việc video 56555993407a8ace046cc3cc782733bd lỗi {"code":"bad_file","sendStarted":true}
+[2026-12-24T14:48:28.913Z] [INFO] [lifecycle] Module video-studio sẵn sàng
+✖ tắt ứng dụng khi đang chờ rồi mở lại: không gửi trùng, việc chưa gửi vẫn chạy, tệp đã lưu được nhận lại (67967.0829ms)
+[2026-12-24T14:48:28.919Z] [INFO] [video-studio:http] POST /video-studio/create/assets/11111111111111111111111111111111/sp.png → 200 (4ms)
+[2026-12-24T14:48:28.924Z] [WARN] [video-studio:jobs] Việc video ea2532a42420c7ecd4a141dc16e03776 lỗi {"code":"error","sendStarted":true}
+[2026-12-24T14:48:28.924Z] [INFO] [video-studio:http] POST /video-studio/projects/11111111111111111111111111111111/requests → 202 (3ms)
+[2026-12-24T14:48:28.929Z] [INFO] [video-studio:http] POST /video-studio/create/assets/11111111111111111111111111111111/tu-tai.mp4 → 200 (3ms)
+[2026-12-24T14:49:29.110Z] [INFO] [video-studio:http] POST /video-studio/requests/ea2532a42420c7ecd4a141dc16e03776/reconcile → 200 (60181ms)
+[2026-12-24T14:49:29.153Z] [INFO] [lifecycle] Module video-studio sẵn sàng
+✔ tự nhập tệp để đối chiếu việc cần kiểm tra, ghi nguồn nhập thủ công (60615.9769ms)
+[2026-12-24T14:49:29.159Z] [INFO] [video-studio:http] POST /video-studio/create/assets/11111111111111111111111111111111/sp.png → 200 (3ms)
+[2026-12-24T14:49:29.163Z] [WARN] [video-studio:jobs] Việc video 78404783097e9721b0a7499f73d58b8c lỗi {"code":"error","sendStarted":true}
+[2026-12-24T14:49:29.163Z] [INFO] [video-studio:http] POST /video-studio/projects/11111111111111111111111111111111/requests → 202 (2ms)
+[2026-12-24T14:49:29.166Z] [INFO] [video-studio:http] POST /video-studio/requests/78404783097e9721b0a7499f73d58b8c/reconcile → 200 (1ms)
+[2026-12-24T14:49:29.167Z] [WARN] [video-studio:http] POST /video-studio/requests/78404783097e9721b0a7499f73d58b8c/retry → 409 (0ms)
+[2026-12-24T14:49:29.221Z] [INFO] [lifecycle] Module video-studio sẵn sàng
+✔ bỏ việc đã gửi rồi gửi lại vẫn phải xác nhận (57.3938ms)
+[2026-12-24T14:49:29.228Z] [INFO] [video-studio:http] POST /video-studio/create/assets/11111111111111111111111111111111/sp.png → 200 (4ms)
+[2026-12-24T14:49:29.238Z] [INFO] [video-studio:http] POST /video-studio/projects/11111111111111111111111111111111/requests → 202 (8ms)
+[2026-12-24T14:49:29.292Z] [INFO] [lifecycle] Module video-studio sẵn sàng
+✔ không chạy được ffprobe thì giữ tệp kèm cảnh báo, không báo tệp hỏng (77.3572ms)
+[2026-12-24T14:49:29.304Z] [INFO] [video-studio:http] POST /video-studio/create/assets/11111111111111111111111111111111/sp.png → 200 (3ms)
+[2026-12-24T14:49:29.320Z] [INFO] [video-studio:http] POST /video-studio/projects/11111111111111111111111111111111/requests → 202 (13ms)
+[2026-12-24T14:49:39.514Z] [WARN] [video-studio:jobs] Việc video 19efee264e1235b5facad4872ab9ed29 lỗi {"code":"bad_file","sendStarted":true}
+[2026-12-24T14:49:39.583Z] [INFO] [lifecycle] Module video-studio sẵn sàng
+✖ tệp video mang kiểu chung chung vẫn được nhận theo nội dung (10290.7816ms)
+[2026-12-24T14:49:39.592Z] [INFO] [video-studio:http] POST /video-studio/create/assets/11111111111111111111111111111111/sp.png → 200 (3ms)
+[2026-12-24T14:49:39.596Z] [INFO] [video-studio:http] POST /video-studio/projects/11111111111111111111111111111111/requests → 202 (2ms)
+[2026-12-24T14:49:39.600Z] [INFO] [video-studio:http] POST /video-studio/requests/778b75a63343c3b400359ca039713c31/cancel → 200 (1ms)
+[2026-12-24T14:49:39.607Z] [INFO] [video-studio:http] POST /video-studio/requests/778b75a63343c3b400359ca039713c31/retry → 202 (1ms)
+[2026-12-24T14:49:39.656Z] [INFO] [lifecycle] Module video-studio sẵn sàng
+✔ gửi lại thì xoá tệp dở của lượt trước (71.4138ms)
+[2026-12-24T14:49:39.660Z] [INFO] [video-studio:http] POST /video-studio/create/assets/11111111111111111111111111111111/sp.png → 200 (2ms)
+[2026-12-24T14:49:39.664Z] [INFO] [video-studio:http] POST /video-studio/projects/11111111111111111111111111111111/requests → 202 (2ms)
+[2026-12-24T14:49:39.667Z] [INFO] [video-studio:http] POST /video-studio/create/assets/11111111111111111111111111111111/se-mat.png → 200 (1ms)
+[2026-12-24T14:49:39.669Z] [INFO] [video-studio:http] POST /video-studio/projects/11111111111111111111111111111111/requests → 202 (1ms)
+[2026-12-24T14:49:39.672Z] [WARN] [video-studio:jobs] Việc video 956da13e89380bcde5edaacb03d901d6 lỗi {"code":"error","sendStarted":false}
+[2026-12-24T14:49:39.673Z] [WARN] [video-studio:jobs] Việc video 956da13e89380bcde5edaacb03d901d6 lỗi {"code":"error","sendStarted":false}
+[2026-12-24T14:49:39.674Z] [WARN] [video-studio:jobs] Việc video 956da13e89380bcde5edaacb03d901d6 lỗi {"code":"error","sendStarted":false}
+[2026-12-24T14:49:39.674Z] [INFO] [video-studio:http] POST /video-studio/requests/5831c29bdde3989d8a68773590dfa720/cancel → 200 (4ms)
+[2026-12-24T14:49:39.716Z] [INFO] [lifecycle] Module video-studio sẵn sàng
+✔ mất tệp ảnh trên đĩa thì không gửi (65.666ms)
+✔ lời gửi AI nêu tỉ lệ, thời lượng và tiếng, giữ nguyên mô tả (23.2336ms)
+[2026-12-24T14:49:39.719Z] [WARN] [video-studio:http] GET /video-studio/projects/11111111111111111111111111111111 → 404 (0ms)
+[2026-12-24T14:49:39.782Z] [INFO] [lifecycle] Module video-studio sẵn sàng
+✔ không bật điều phối thì /providers báo tắt và không nhận yêu cầu (10.299ms)
+[2026-12-24T14:49:39.789Z] [INFO] [video-studio:http] POST /video-studio/create/assets/11111111111111111111111111111111/sp.png → 200 (3ms)
+[2026-12-24T14:49:39.792Z] [WARN] [video-studio:jobs] Việc video 5abea7256fa23f9f1f23bc88c5de8930 lỗi {"code":"error","sendStarted":true}
+[2026-12-24T14:49:39.792Z] [INFO] [video-studio:http] POST /video-studio/projects/11111111111111111111111111111111/requests → 202 (1ms)
+[2026-12-24T14:49:39.796Z] [INFO] [video-studio:http] POST /video-studio/create/assets/11111111111111111111111111111111/sp.png → 200 (2ms)
+[2026-12-24T14:49:39.798Z] [WARN] [video-studio:jobs] Việc video 2ff7236dccc81ece86f2ad59d3a8edd9 lỗi {"code":"error","sendStarted":true}
+[2026-12-24T14:49:39.798Z] [INFO] [video-studio:http] POST /video-studio/projects/11111111111111111111111111111111/requests → 202 (1ms)
+[2026-12-24T14:49:39.802Z] [INFO] [video-studio:http] POST /video-studio/create/assets/11111111111111111111111111111111/tu-tai.mp4 → 200 (2ms)
+[2026-12-24T14:49:41.210Z] [WARN] [video-studio:http] POST /video-studio/requests/5abea7256fa23f9f1f23bc88c5de8930/reconcile → 400 (1406ms)
+[2026-12-24T14:49:41.211Z] [WARN] [video-studio:http] POST /video-studio/requests/2ff7236dccc81ece86f2ad59d3a8edd9/reconcile → 400 (1397ms)
+✖ hai việc cùng chọn một video để đối chiếu thì chỉ một việc nhận được (1534.9429ms)
+✔ assertProductUrl: nhận shopee https, từ chối http, tên miền lạ, IP (8.3304ms)
+✔ isPrivateIp: nhận diện IP nội bộ IPv4 và IPv6 (1.9393ms)
+✔ parseProductHtml: JSON-LD Product (2.9101ms)
+✔ parseProductHtml: chỉ có og meta (0.8785ms)
+✔ parseProductHtml: trang rỗng → title rỗng, không ném (0.7663ms)
+✔ assertPublicHost: chặn IP nội bộ sau chuyển hướng (0.4998ms)
+✔ withVideoDirectorSystemPrompt đặt tiền tố đạo diễn ở đầu trước hướng dẫn gốc (1.9132ms)
+✔ buildVideoGenerationPrompt đặt quy chuẩn đạo diễn ở đầu, theo sau là prompt nội dung (0.4931ms)
+✔ buildVideoGenerationPrompt hỗ trợ chế độ image-to-video và storyboard-grid (0.1861ms)
+✔ đạo diễn tách mô tả ảnh và hành động theo giới hạn storyboard (0.1794ms)
+✔ Muse giữ ảnh gốc và lời thoại, chỉ áp dụng quy tắc lưới khi có bảng (0.2357ms)
+✔ Wan phân biệt chuyển động chủ thể với máy cố định và giữ nguyên hành động (0.1612ms)
+✔ callAiJson accepts a valid reply without a second question (4.8235ms)
+✔ callAiJson asks once more with the reason when the structure is wrong (2.4498ms)
+✔ callAiJson gives up after one repair attempt (16.2862ms)
+[2026-12-24T14:43:08.811Z] [INFO] [lifecycle] Module video-studio sẵn sàng
+✔ Video Studio market research runs via configured browser AI without any API keys (3.7525ms)
+✔ Video Studio market research rejects cleanly when browser AI is not configured in Settings (0.9281ms)
+✔ parseResearchReply handles report without any JSON video block (1.1678ms)
+[2026-12-24T14:43:08.867Z] [INFO] [video-studio:http] POST /video-studio/search → 200 (3ms)
+✔ Video Studio /search works without x-api-key when browser AI is configured (2036.0936ms)
+✔ Video Studio market research rejects transient status text like "Đang tìm kiếm trên web" (3.8222ms)
+✔ parseResearchReply falls back to real video URLs in Markdown and tolerates trailing JSON commas (0.9821ms)
+[2026-12-24T14:43:09.110Z] [INFO] [lifecycle] Module video-studio sẵn sàng
+[2026-12-24T14:43:09.164Z] [INFO] [video-studio:http] POST /video-studio/create/assets/0123456789abcdef0123456789abcdef/san-pham.png → 200 (10ms)
+[2026-12-24T14:43:09.184Z] [INFO] [video-studio:http] POST /video-studio/create/script → 200 (9ms)
+[2026-12-24T14:43:09.193Z] [INFO] [video-studio:http] POST /video-studio/create/storyboard → 200 (5ms)
+[2026-12-24T14:43:09.196Z] [WARN] [video-studio:http] POST /video-studio/create/scene-media → 403 (1ms)
+[2026-12-24T14:43:09.202Z] [WARN] [video-studio:http] POST /video-studio/create/script → 400 (2ms)
+[2026-12-24T14:43:09.205Z] [WARN] [video-studio:http] POST /video-studio/create/storyboard → 400 (0ms)
+[2026-12-24T14:43:09.214Z] [INFO] [video-studio:http] POST /video-studio/create/storyboard → 200 (7ms)
+[2026-12-24T14:43:09.231Z] [INFO] [video-studio:http] POST /video-studio/create/storyboard → 200 (13ms)
+[2026-12-24T14:43:09.243Z] [INFO] [video-studio:http] POST /video-studio/create/storyboard → 200 (7ms)
+[2026-12-24T14:43:09.249Z] [INFO] [video-studio:http] POST /video-studio/create/storyboard → 200 (3ms)
+[2026-12-24T14:43:09.264Z] [WARN] [video-studio:http] POST /video-studio/create/scene-media → 400 (1ms)
+[2026-12-24T14:43:09.266Z] [WARN] [video-studio:http] POST /video-studio/create/scene-media → 400 (1ms)
+[2026-12-24T14:43:09.445Z] [INFO] [video-studio:http] POST /video-studio/create/storyboard-sheet → 200 (173ms)
+[2026-12-24T14:43:09.652Z] [INFO] [video-studio:http] POST /video-studio/create/storyboard-sheet → 200 (200ms)
+[2026-12-24T14:43:09.800Z] [INFO] [video-studio:http] POST /video-studio/create/storyboard-slice → 200 (146ms)
+[2026-12-24T14:43:09.804Z] [INFO] [video-studio:http] POST /video-studio/create/storyboard-video → 200 (2ms)
+[2026-12-24T14:43:09.807Z] [INFO] [video-studio:http] POST /video-studio/create/storyboard → 200 (1ms)
+[2026-12-24T14:43:09.810Z] [INFO] [video-studio:http] POST /video-studio/create/scene-media → 200 (2ms)
+[2026-12-24T14:43:09.813Z] [INFO] [video-studio:http] POST /video-studio/create/scene-media → 200 (1ms)
+[2026-12-24T14:43:09.821Z] [WARN] [video-studio:http] POST /video-studio/create/scene-media → 400 (1ms)
+[2026-12-24T14:43:09.825Z] [INFO] [video-studio:http] POST /video-studio/create/storyboard → 200 (1ms)
+[2026-12-24T14:43:09.828Z] [INFO] [video-studio:http] POST /video-studio/create/storyboard → 200 (1ms)
+✔ Video Studio exposes capabilities, asset upload, and script/storyboard APIs (2762.6708ms)
+[webchat:stable] bỏ qua trạng thái tạm: "Đang tìm kiếm trên web" (busy=false)
+✔ settings AI: mặc định 4 tab mỗi loại, trình duyệt chạy ẩn, viết lại dùng agy (1.4596ms)
+✔ settings AI: số tài khoản chạy song song kẹp trong 1–12 (1.3682ms)
+✔ settings AI: số tab kẹp trong 1–12 (123.2171ms)
+✔ settings AI: patch bỏ nhà cung cấp lạ, nhận bool headless (0.6902ms)
+✔ chỉ video dùng AI web, giữ lựa chọn cũ và cho phép bỏ chọn video (0.3908ms)
+✔ pack AI: ChatGPT/Gemini/Muse có miền cookie và cookie bắt buộc (471.399ms)
+✔ prompt: chứa bản gốc và ép chỉ trả bản viết lại (1.2803ms)
+✔ keepsFacts: giữ link và dãy số ≥6 chữ số; rỗng là lỗi (3.3419ms)
+✔ rewriteMany: chờ lưu từng bản, dừng trước nhóm tiếp theo (4.1681ms)
+✔ rewriteMany: từ chối rỗng, sai số, lỗi riêng và tiếp tục nhóm sau (1.2611ms)
+✔ rewriteMany: hết hạn mức chỉ gọi một lần và ghi lỗi cho các nhóm còn lại (1.0859ms)
+✔ driverFor: chọn đúng trang theo nhà cung cấp, lạ thì ném lỗi (0.7657ms)
+✔ rotation-text: missing bỏ nhóm đã có bản (cả failed), failed chỉ trả nhóm lỗi (0.4401ms)
+✔ rotation-text: lỗi hoặc thiếu bản viết lại thì đăng bản gốc (0.1426ms)
+✔ rotation-text: nền màu dùng bản gốc khi bản viết lại quá 130 ký tự (0.0972ms)
+✔ keepsFacts: giá dạng 500k / 2tr5 / 1,500,000 phải còn; "5 khách" không phải giá (0.2151ms)
+✔ rewriteProblem: chặn câu hỏi lại, lời dẫn, bản quá ngắn/dài và dấu <<< >>>; bản tốt trả rỗng (0.2497ms)
+✔ assertUsable: chữ "too many requests" nằm trong bài viết không bị coi là bị chặn; banner thật thì có (0.5199ms)
+✔ gemini web: formatGeminiReply bọc sạch thẻ code-block JSON và bỏ dòng cảnh báo UI (1.06ms)
+✔ isTransientStatusText: nhận diện đúng trạng thái tìm kiếm/tư duy tạm và không chặn báo cáo thật (5.5784ms)
+[webchat:stable] bỏ qua trạng thái tạm: "Đang suy nghĩ..." (busy=false)
+[webchat:stable] bỏ qua trạng thái tạm: "Đang tìm kiếm trên web" (busy=false)
+✔ stableText: bỏ qua "Đang tìm kiếm trên web" dù isBusy=false, chỉ trả về khi có nội dung thật ổn định (134.3863ms)
+[webchat:gemini] overlay đang chắn (lần 1): "Tạo nội dung từ hình ảnh và tệp ..." → bấm nút "Đồng ý"
+✔ stableText: báo lỗi rõ nếu quá giờ mà AI vẫn chỉ hiện trạng thái tạm (93.0225ms)
+✔ pickOverlayButton: ưu tiên nút Đồng ý / Agree trên hộp thoại tải tệp, không chọn Huỷ (3.8758ms)
+✔ dismissOverlays: tự bấm nút Đồng ý để đóng hộp thoại tải tệp thay vì chỉ bấm Escape (1.0014ms)
+✔ isTransientStatusText: nhận diện trạng thái đang tạo ảnh/video của Gemini (0.4753ms)
+✔ waitMedia: khi fetch(blob:) thất bại thì trích ảnh sạch qua canvas, không chụp screenshot dính UI (27.8879ms)
+✔ waitMedia: AI trả lời xong bằng chữ (không tạo ảnh) thì báo lỗi sớm kèm nội dung phản hồi (45.426ms)
+✔ waitMedia: không báo lỗi sớm khi AI đang tạo ảnh (pending=true hoặc chữ trạng thái tạm) (66.6997ms)
+✔ muse: nhận diện URL hết phiên OIDC/auth.meta.com và bỏ echo prompt người dùng (0.7653ms)
+✔ muse: newChat phát hiện màn đăng nhập native-auth-access-pane trên muse.ai và báo hết phiên ngay (0.9564ms)
+[webchat:muse] send: prompt 14 ký tự, 0 tệp, url=https://muse.ai/
+[webchat:muse] dự phòng: gửi bằng Enter
+✔ waitMedia: hỗ trợ excludeUrls và allowDocumentFallback cho video mới từ Muse (25.3272ms)
+[webchat:muse] send: prompt 9 ký tự, 0 tệp, url=https://muse.ai/
+[webchat:muse] dự phòng: gửi bằng Enter
+[webchat:muse] bắt được URL video từ mạng: video.fbcdn.net (video/mp4)
+✔ muse: bỏ qua video cũ trước khi gửi và lấy được video mới toàn trang không cần selector khung tin nhắn (33.9024ms)
+[webchat:muse] send: prompt 9 ký tự, 0 tệp, url=https://muse.ai/
+[webchat:muse] nút gửi: visible=true disabled=false
+[webchat:muse] send: prompt 9 ký tự, 0 tệp, url=https://muse.ai/
+[webchat:muse] nút gửi: visible=true disabled=false
+[webchat:muse] send: prompt 9 ký tự, 1 tệp, url=https://muse.ai/
+[webchat:attach] không đính kèm được 1 tệp (không thấy input file, nút tải tệp hay paste)
+[webchat:muse] send: prompt 9 ký tự, 0 tệp, url=https://muse.ai/
+[webchat:muse] dự phòng: gửi bằng Enter
+✔ muse: khi thẻ video dùng blob: không fetch được thì fallback sang URL video bắt từ mạng (27.0743ms)
+✔ muse (video): không thấy phản hồi hay bấm lỗi cũng chỉ bấm gửi một lần (5.557ms)
+✔ attachFiles: trang không nhận lệnh dán thì báo đính kèm hỏng (4.1504ms)
+✔ muse (video): đính kèm hỏng thì không gửi; beforeSubmit chạy ngay trước thao tác gửi (2.9012ms)
+✔ 5 văn phong và độ tương đồng bỏ qua dấu câu, giá, URL (0.2852ms)
+✔ trùng bản trước thì đổi prompt và chỉ lưu bản mới hợp lệ (0.5037ms)
+✔ chạy tiếp so với bản đã lưu, tối đa 2 lần thử lại, tạm dừng không ghi lỗi (0.4003ms)
+ℹ tests 729
+ℹ suites 0
+ℹ pass 720
+ℹ fail 9
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 414326.4226
+
+✖ failing tests:
+
+test at test\agy.test.mts:170:1
+✖ agy: quá giờ thì dừng cả cây tiến trình và trả lỗi ngay (12006.5864ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  true !== false
+  
+      at TestContext.<anonymous> (file:///D:/workspace/ChannelCue/.cc-review-7341/test/agy.test.mts:180:12)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: true,
+    expected: false,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at test\ffprobe.test.mts:10:1
+✖ ffprobe lấy từ Remotion và gọi được theo tên như rea-video (2163.1346ms)
+  Error: Command failed: ffprobe -version
+      at genericNodeError (node:internal/errors:999:15)
+      at wrappedFn (node:internal/errors:544:14)
+      at checkExecSyncError (node:child_process:990:11)
+      at execFileSync (node:child_process:1026:15)
+      at TestContext.<anonymous> (file:///D:/workspace/ChannelCue/.cc-review-7341/test/ffprobe.test.mts:12:15)
+      at Test.runInAsyncScope (node:async_hooks:226:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.start (node:internal/test_runner/test:1262:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:387:17) {
+    status: 3221225477,
+    signal: null,
+    output: [ null, '', '' ],
+    pid: 35564,
+    stdout: '',
+    stderr: ''
+  }
+
+test at test\video-jobs.test.mts:77:3
+✖ gửi hai lần cùng khoá chỉ gọi nhà cung cấp một lần, kết quả giữ nguyên byte (62550.35ms)
+  Error: việc không tới review: {"operation":"generate","sourceAssetId":"","referenceAssetIds":["f4436eb4be569501af1ef3d199b74956"],"prompt":"Xoay sản phẩm","output":{"aspectRatio":"9:16","durationSec":2,"audio":"with"},"id":"e435ca05ef1c9fd29b997fdcd9c3d72b","projectId":"11111111111111111111111111111111","status":"failed","errorCode":"bad_file","error":"Tệp nhận được hỏng hoặc không có hình","provider":"muse","accountId":"acc-1","resultAssetId":"","attempts":1,"createdAt":"2026-12-24T14:43:09.119Z","updatedAt":"2026-12-24T14:43:13.432Z"}
+      at Object.until (file:///D:/workspace/ChannelCue/.cc-review-7341/test/video-jobs.test.mts:71:11)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async file:///D:/workspace/ChannelCue/.cc-review-7341/test/video-jobs.test.mts:89:16
+      at async file:///D:/workspace/ChannelCue/.cc-review-7341/test/video-jobs.test.mts:79:11
+      at async TestContext.<anonymous> (file:///D:/workspace/ChannelCue/.cc-review-7341/test/helpers/db.mts:18:7)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3)
+
+test at test\video-jobs.test.mts:77:3
+✖ lỗi trước khi gửi được thử lại tối đa hai lần; hết phiên đăng nhập thì chờ người xử lý (62525.803ms)
+  Error: việc không tới review: {"operation":"generate","sourceAssetId":"","referenceAssetIds":["84a16ec62a1099005f93f3aa576b8aa3"],"prompt":"Xoay sản phẩm","output":{"aspectRatio":"9:16","durationSec":2,"audio":"with"},"id":"2e9d5433e0bdab038cc3402ef6df2815","projectId":"11111111111111111111111111111111","status":"failed","errorCode":"bad_file","error":"Tệp nhận được hỏng hoặc không có hình","provider":"muse","accountId":"acc-1","resultAssetId":"","attempts":2,"createdAt":"2026-12-24T14:44:11.675Z","updatedAt":"2026-12-24T14:44:12.998Z"}
+      at Object.until (file:///D:/workspace/ChannelCue/.cc-review-7341/test/video-jobs.test.mts:71:11)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async file:///D:/workspace/ChannelCue/.cc-review-7341/test/video-jobs.test.mts:136:3
+      at async file:///D:/workspace/ChannelCue/.cc-review-7341/test/video-jobs.test.mts:79:11
+      at async TestContext.<anonymous> (file:///D:/workspace/ChannelCue/.cc-review-7341/test/helpers/db.mts:18:7)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+
+test at test\video-jobs.test.mts:77:3
+✖ mất kết nối sau khi gửi thì cần đối chiếu và không tự gửi lại (62488.2384ms)
+  Error: việc không tới review: {"operation":"generate","sourceAssetId":"","referenceAssetIds":["ac1161374e662456ba87a6430c397593"],"prompt":"Xoay sản phẩm","output":{"aspectRatio":"9:16","durationSec":2,"audio":"with"},"id":"89f92b474ca56b31d9763aedbb34a0c3","projectId":"11111111111111111111111111111111","status":"failed","errorCode":"bad_file","error":"Tệp nhận được hỏng hoặc không có hình","provider":"muse","accountId":"acc-1","resultAssetId":"","attempts":2,"createdAt":"2026-12-24T14:45:14.188Z","updatedAt":"2026-12-24T14:45:15.443Z"}
+      at Object.until (file:///D:/workspace/ChannelCue/.cc-review-7341/test/video-jobs.test.mts:71:11)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async file:///D:/workspace/ChannelCue/.cc-review-7341/test/video-jobs.test.mts:149:3
+      at async file:///D:/workspace/ChannelCue/.cc-review-7341/test/video-jobs.test.mts:79:11
+      at async TestContext.<anonymous> (file:///D:/workspace/ChannelCue/.cc-review-7341/test/helpers/db.mts:18:7)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+
+test at test\video-jobs.test.mts:77:3
+✖ lệch tỉ lệ và thiếu tiếng được cảnh báo; chọn bản cần lý do và đúng phiên bản bản nháp (62376.8787ms)
+  Error: việc không tới review: {"operation":"generate","sourceAssetId":"","referenceAssetIds":["2759c19c8d23c86cf1abf0c4c46988bd"],"prompt":"Xoay sản phẩm","output":{"aspectRatio":"9:16","durationSec":2,"audio":"with"},"id":"cb9304dfedd1255ae87e61d2c735f363","projectId":"11111111111111111111111111111111","status":"failed","errorCode":"bad_file","error":"Tệp nhận được hỏng hoặc không có hình","provider":"muse","accountId":"acc-1","resultAssetId":"","attempts":1,"createdAt":"2026-12-24T14:46:17.973Z","updatedAt":"2026-12-24T14:46:19.182Z"}
+      at Object.until (file:///D:/workspace/ChannelCue/.cc-review-7341/test/video-jobs.test.mts:71:11)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async file:///D:/workspace/ChannelCue/.cc-review-7341/test/video-jobs.test.mts:164:16
+      at async file:///D:/workspace/ChannelCue/.cc-review-7341/test/video-jobs.test.mts:79:11
+      at async TestContext.<anonymous> (file:///D:/workspace/ChannelCue/.cc-review-7341/test/helpers/db.mts:18:7)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+
+test at test\video-jobs.test.mts:204:1
+✖ tắt ứng dụng khi đang chờ rồi mở lại: không gửi trùng, việc chưa gửi vẫn chạy, tệp đã lưu được nhận lại (67967.0829ms)
+  Error: việc không tới review: {"operation":"generate","sourceAssetId":"","referenceAssetIds":["05c6db04f28038e486b3ae743733a44b"],"prompt":"Xoay sản phẩm","output":{"aspectRatio":"9:16","durationSec":2,"audio":"with"},"id":"56555993407a8ace046cc3cc782733bd","projectId":"11111111111111111111111111111111","status":"failed","errorCode":"bad_file","error":"Tệp nhận được hỏng hoặc không có hình","provider":"muse","accountId":"acc-1","resultAssetId":"","attempts":1,"createdAt":"2026-12-24T14:47:20.582Z","updatedAt":"2026-12-24T14:47:21.842Z"}
+      at Object.until (file:///D:/workspace/ChannelCue/.cc-review-7341/test/video-jobs.test.mts:71:11)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async file:///D:/workspace/ChannelCue/.cc-review-7341/test/video-jobs.test.mts:218:5
+      at async TestContext.<anonymous> (file:///D:/workspace/ChannelCue/.cc-review-7341/test/helpers/db.mts:18:7)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+
+test at test\video-jobs.test.mts:77:3
+✖ tệp video mang kiểu chung chung vẫn được nhận theo nội dung (10290.7816ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  'failed' !== 'review'
+  
+      at file:///D:/workspace/ChannelCue/.cc-review-7341/test/video-jobs.test.mts:273:10
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async file:///D:/workspace/ChannelCue/.cc-review-7341/test/video-jobs.test.mts:79:11
+      at async TestContext.<anonymous> (file:///D:/workspace/ChannelCue/.cc-review-7341/test/helpers/db.mts:18:7)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'failed',
+    expected: 'review',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at test\video-jobs.test.mts:77:3
+✖ hai việc cùng chọn một video để đối chiếu thì chỉ một việc nhận được (1534.9429ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    [
+  +   400,
+  +   400
+  -   200,
+  -   409
+    ]
+  
+      at file:///D:/workspace/ChannelCue/.cc-review-7341/test/video-jobs.test.mts:326:10
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async file:///D:/workspace/ChannelCue/.cc-review-7341/test/video-jobs.test.mts:79:11
+      at async TestContext.<anonymous> (file:///D:/workspace/ChannelCue/.cc-review-7341/test/helpers/db.mts:18:7)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: [ 400, 400 ],
+    expected: [ 200, 409 ],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }

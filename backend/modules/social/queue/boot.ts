@@ -164,9 +164,6 @@ export async function boot({ quiet = false } = {}) {
   guard("cham-soc", () => startCare());
   guard("campaigns", () => startCampaigns());
   guard("inbox", () => startInbox());
-  // LỖI ĐÃ SỬA: startMarketing() có từ trước nhưng KHÔNG NƠI NÀO gọi, nên radar
-  // khách và vòng quét nhóm đứng yên trừ khi có request tình cờ đụng vào. Bật ở
-  // đây để rotations tự chạy tiếp sau khi khởi động lại.
   guard("marketing", () => startMarketing());
   guard("agent", () => startAgent());
   guard("jobs", () => startJobScheduler());

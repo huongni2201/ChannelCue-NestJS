@@ -1,3 +1,4 @@
+import { AI_PURPOSES, taskProvider } from "@shared/ai-video-provider";
 import { useCallback } from "react";
 import { useApp } from "@/dashboard/app-context";
 import { get } from "@/dashboard/api";
@@ -26,6 +27,7 @@ export function AlertsTab() {
   const aiUsage = useRemote(usageRead, 30_000);
   const notices: Notice[] = [];
   const add = (notice: Notice) => notices.push(notice);
+  if (state?.agyReady === false && AI_PURPOSES.some(id => taskProvider(state.settings, id) === "agy")) add({ id: "agy", title: "Chưa cài Antigravity (agy)", message: "Cài agy hoặc đổi nhà cung cấp cho các tác vụ dùng agy", level: "error", page: "settings" });
   for (const a of state?.accounts ?? []) {
     if (a.health && a.health.status !== "ok") add({ id: "health:"+a.id, title: a.label, message: a.health.note || a.health.status, level: "error", page: "accounts" });
     else if (a.status === "bad" || a.status === "blocked") add({ id: "account:"+a.id, title: a.label, message: a.statusText || "Tài khoản cần kiểm tra", level: "error", page: "accounts" });

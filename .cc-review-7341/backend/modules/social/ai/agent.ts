@@ -1,0 +1,159 @@
+import { readBusinessProfile } from "../../chat-hub/public-api.mjs";
+import { asError } from "../../../infrastructure/errors.js";
+import { saveDb, log } from "../../../infrastructure/store.js";
+import { id, nowIso } from "../../../infrastructure/util.js";
+import * as tasks from "../queue/tasks.js";
+import { askWebChatMessages, resolveTextPurpose, webTextStatus } from "./webchat/run.js";
+import * as care from "../social/customer-care.js";
+import { MAX_STEPS, agentSettings, applyAgentSettings, db, stopFlags, usage } from "./agent-state.js";
+import { TOOLS } from "./agent-tools.js";
+export { agentSettings, checkQuota, useQuota } from "./agent-state.js";
+export { __runTool, __toolNames } from "./agent-tools.js";
+
+function systemPrompt() {
+  const s = agentSettings();
+  const profile = readBusinessProfile();
+  const business = profile ? [profile.name, profile.industry, profile.products, profile.audience, profile.usp, profile.tone, profile.avoid].filter(Boolean).join("\n").slice(0, 3000) : "";
+  const toolDoc = Object.entries(TOOLS).map(([n, t]) => `- ${n}: ${t.desc}\n  args: ${t.args}`).join("\n");
+  return `Bạn là trợ lý marketing tự động của ChannelCue, điều khiển các tài khoản mạng xã hội và công cụ tạo ảnh/video AI. Bạn tự quyết định và tự làm, không hỏi lại người dùng.
+Bây giờ là ${new Date().toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })} (giờ Việt Nam).
+${s.brief ? `\nThông tin thương hiệu/sản phẩm do chủ tài khoản cung cấp:\n${s.brief}\n` : ""}
+${business ? "Hồ sơ doanh nghiệp:\n" + business + "\n" : ""}
+Công cụ:
+${toolDoc}
+
+Quy tắc:
+- Mỗi lượt CHỈ trả về MỘT object JSON, không có chữ nào khác:
+  {"thought":"lý do ngắn","tool":"tên_công_cụ","args":{...}}
+  hoặc khi xong: {"thought":"...","final":"báo cáo ngắn cho chủ tài khoản: đã làm gì, link/id nếu có"}
+- Luôn gọi list_channels trước khi đăng để lấy đúng accountId/targetId; không bịa id.
+- Mặc định video 5 giây; không tạo lại nếu đã có kết quả.
+- Viết bài tiếng Việt tự nhiên, không spam, không hứa hẹn sai sự thật.
+- Nếu công cụ báo lỗi giới hạn, dừng và báo cáo.`;
+}
+
+function parseAction(text: string) {
+  const t = String(text).replace(/^```(?:json)?\s*|\s*```$/g, "").trim();
+  try { return JSON.parse(t); } catch {}
+  const m = t.match(/\{[\s\S]*\}/);
+  if (m) { try { return JSON.parse(m[0]); } catch {} }
+  return null;
+}
+
+const short = (v: unknown) => { const s = JSON.stringify(v); return s.length > 4000 ? s.slice(0, 4000) + "…(cắt bớt)" : s; };
+
+async function runLoop(run: Record<string, any>) {
+  const messages: import("./webchat/run.js").ChatMessage[] = [{ role: "system", content: systemPrompt() }, { role: "user", content: run.goal }];
+  const step = (x: Record<string, any>) => { run.steps.push({ at: nowIso(), ...x }); saveDb(); };
+  for (let i = 0; i < MAX_STEPS; i++) {
+    if (stopFlags.has(run.id) || !agentSettings().enabled) throw new Error("đã dừng");
+    const r = await askWebChatMessages(messages, { purpose: resolveTextPurpose("write"), timeoutMs: 180_000 });
+    const act = parseAction(r.text);
+    messages.push({ role: "assistant", content: r.text });
+    if (!act) { step({ type: "error", error: "AI trả về không đúng JSON", raw: r.text.slice(0, 500) }); messages.push({ role: "user", content: "Sai định dạng. Chỉ trả một object JSON theo quy tắc." }); continue; }
+    if (act.final) { step({ type: "final", thought: act.thought, text: act.final }); return act.final; }
+    const tool = TOOLS[act.tool];
+    if (!tool) { step({ type: "error", thought: act.thought, error: `không có công cụ ${act.tool}` }); messages.push({ role: "user", content: `Lỗi: không có công cụ "${act.tool}".` }); continue; }
+    const st = { type: "tool", thought: act.thought, tool: act.tool, args: act.args || {}, status: "running" };
+    run.steps.push({ at: nowIso(), ...st }); saveDb();
+    const cur = run.steps[run.steps.length - 1];
+    try {
+      // Chế độ chăm sóc: chỉ "AI tự chăm sóc" mới được gửi thật; còn lại vào hàng chờ duyệt.
+      const out = care.isSendAction(act.tool, act.args || {}) && (care.getCareMode() !== "tu-dong" || !care.canAutoSend(act.tool, act.args || {}))
+        ? care.enqueueAgentAction(act.tool, act.args || {}, run)
+        : await tool.run(act.args || {}, run);
+      Object.assign(cur, { status: out && typeof out === "object" && "queued" in out && out.queued ? "queued" : "ok", result: out });
+      messages.push({ role: "user", content: `Kết quả ${act.tool}: ${short(out)}` });
+    } catch (caught) {
+      const err = asError(caught);
+      Object.assign(cur, { status: "failed", error: err.message });
+      messages.push({ role: "user", content: `Lỗi ${act.tool}: ${err.message}` });
+      if (err.fatal) throw err;
+    }
+    saveDb();
+  }
+  throw new Error(`quá ${MAX_STEPS} bước chưa xong`);
+}
+
+export function startRun(goal: string, { taskId = null } = {}) {
+  goal = String(goal || "").trim();
+  if (!goal) throw new Error("hãy nhập việc cần làm");
+  if (!agentSettings().enabled) throw new Error("trợ lý đang tắt (công tắc dừng khẩn cấp)");
+  const ai = webTextStatus("write");
+  if (!ai.ready) throw new Error(ai.problem || "chưa cấu hình AI trình duyệt ở Cài đặt");
+  const run: { id: string; goal: string; taskId: string | null; status: string; createdAt: string; credits: number; steps: unknown[]; final?: unknown; error?: string; endedAt?: string } = { id: id("run"), goal, taskId, status: "running", createdAt: nowIso(), credits: 0, steps: [] };
+  const d = db();
+  d.agentRuns.unshift(run);
+  d.agentRuns = d.agentRuns.slice(0, 60);
+  saveDb();
+  runLoop(run)
+    .then((final) => { run.status = "done"; run.final = final; })
+    .catch((err) => { run.status = stopFlags.has(run.id) || err.message === "đã dừng" ? "stopped" : "failed"; run.error = err.message; log("error", `Trợ lý: ${err.message}`); })
+    .finally(() => { run.endedAt = nowIso(); stopFlags.delete(run.id); saveDb(); });
+  return run;
+}
+
+export const listRuns = () => db().agentRuns.slice(0, 30);
+
+export function stopRun(rid: string) { stopFlags.add(rid); return { ok: true }; }
+
+export function deleteRun(rid: string) { const d = db(); d.agentRuns = d.agentRuns.filter((r: { id: string; status: string }) => r.id !== rid || r.status === "running"); saveDb(); return { ok: true }; }
+
+/* ---------------- recurring tasks ---------------- */
+export const listTasks = () => db().agentTasks;
+
+export function saveTask(input: Record<string, any>) {
+  const d = db();
+  let t = input.id && d.agentTasks.find((x: { id: string }) => x.id === input.id);
+  const goal = String(input.goal ?? t?.goal ?? "").trim();
+  if (!goal) throw new Error("hãy nhập việc cần làm");
+  const everyMin = Math.max(30, Number(input.everyMin ?? t?.everyMin ?? 1440) || 1440);
+  if (!t) { t = { id: id("task"), createdAt: nowIso(), lastRunAt: null }; d.agentTasks.push(t); }
+  Object.assign(t, { goal, everyMin, active: input.active ?? t.active ?? true });
+  saveDb();
+  return t;
+}
+
+export function deleteTask(tid: string) { const d = db(); d.agentTasks = d.agentTasks.filter((t: { id: string }) => t.id !== tid); saveDb(); return { ok: true }; }
+
+function tick() {
+  if (!agentSettings().enabled) return;
+  const now = Date.now();
+  for (const t of db().agentTasks) {
+    if (!t.active) continue;
+    if (db().agentRuns.some((r: Record<string, any>) => r.taskId === t.id && r.status === "running")) continue;
+    if (!t.lastRunAt || now - Date.parse(t.lastRunAt) >= t.everyMin * 60_000) {
+      t.lastRunAt = nowIso();
+      saveDb();
+      try { startRun(t.goal, { taskId: t.id }); } catch (caught) { const e = asError(caught); log("error", `Việc định kỳ: ${e.message}`); }
+    }
+  }
+}
+
+export function startAgent() {
+  for (const r of db().agentRuns) if (r.status === "running") { r.status = "stopped"; r.error = "máy chủ khởi động lại"; }
+  saveDb();
+  // Nhịp do src/queue/tasks.js giữ (một vòng lặp duy nhất cho cả app).
+  tasks.registerTicker("agent", 60_000, tick);
+}
+
+export async function agentStatus() {
+  const s = agentSettings();
+  const ai = webTextStatus("write");
+  let sys = "";
+  try { sys = systemPrompt(); } catch { /* prompt dựng sau khi TOOLS khởi tạo */ }
+  return {
+    ...s,
+    usage: usage(),
+    aiReady: ai.ready,
+    aiProvider: ai.providerLabel || ai.provider,
+    aiProblem: ai.problem,
+    systemPrompt: sys,
+    toolCount: Object.keys(TOOLS).length,
+  };
+}
+
+export function updateAgentSettings(patch: Record<string, any>) {
+  applyAgentSettings(patch);
+  return agentStatus();
+}

@@ -30,6 +30,7 @@ export interface AppState {
   jobs: Job[];
   stats: { total: number; ok: number; fail: number; recent: unknown[] };
   bridge: { pending: number; dispatched: number; queued: number };
+  agyReady?: boolean;
   logs: { id: string; at: string; level: string; scope?: string; message: string; meta?: unknown }[];
   posts: unknown[];
 }

@@ -60,17 +60,17 @@ export function AgentTab() {
       <div className="grid gap-1.5">
         <Checkbox checked={status.enabled} onChange={(e) => { void patch({ enabled: e.target.checked }).then(() => loadRuns()); }}><b>{status.enabled ? "Trợ lý đang bật" : "Trợ lý đang tắt"}</b></Checkbox>
         <Checkbox checked={status.requireApproval} onChange={(e) => patch({ requireApproval: e.target.checked }, e.target.checked ? "Trợ lý chỉ soạn nháp, chờ bạn duyệt" : "Trợ lý tự đăng, tự gửi không cần duyệt")}>Bài, tin nhắn và bình luận của trợ lý phải chờ tôi duyệt</Checkbox>
-        <div className="text-muted-foreground">AI trình duyệt: <b className="text-foreground">{status.aiReady ? (status.aiProvider || "Đã sẵn sàng") : "Chưa cấu hình"}</b> — đổi ở Cài đặt.</div>
+        <div className="text-muted-foreground">AI: <b className="text-foreground">{status.aiReady ? (status.aiProvider || "Đã sẵn sàng") : "Chưa cấu hình"}</b></div>
         <UsageLine status={status} />
       </div>
-      {!status.aiReady && <Card className="border-warning bg-warning-soft">Chưa cấu hình AI trình duyệt ({status.aiProblem || "vào Thiết lập › Cài đặt để chọn ChatGPT / Gemini / Muse"}).</Card>}
+      {!status.aiReady && <Card className="border-warning bg-warning-soft">Chưa cấu hình AI ({status.aiProblem || "kiểm tra nhà cung cấp ở Cài đặt"}).</Card>}
 
       <form onSubmit={give} className="grid gap-2.5 rounded-xl border bg-card p-4 shadow-sm">
         <Textarea rows={3} value={goal} onChange={(e) => setGoal(e.target.value)} placeholder="Giao việc cho trợ lý, ví dụ: tạo video 5 giây giới thiệu sản phẩm rồi đăng vào nhóm phù hợp" />
         <div className="flex flex-wrap gap-1.5">
           {EXAMPLES.map((ex) => <button key={ex} type="button" onClick={() => setGoal(ex)} className="rounded-lg bg-primary-soft px-2.5 py-1 text-left text-xs">{ex}</button>)}
         </div>
-        <div className="flex items-center gap-3"><span className="text-muted-foreground">Trợ lý tự quyết và tự làm qua AI trình duyệt, trong giới hạn bên dưới.</span><Button type="submit" variant="default" className="ml-auto">Giao việc</Button></div>
+        <div className="flex items-center gap-3"><span className="text-muted-foreground">Trợ lý tự quyết và tự làm qua AI, trong giới hạn bên dưới.</span><Button type="submit" variant="default" className="ml-auto">Giao việc</Button></div>
       </form>
 
       <div className="grid gap-3">

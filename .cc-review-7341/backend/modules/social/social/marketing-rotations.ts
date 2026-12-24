@@ -1,10 +1,8 @@
 import { asError } from "../../../infrastructure/errors.js";
-import { getDb, saveDb, log } from "../../../infrastructure/store.js";
+import { saveDb, log } from "../../../infrastructure/store.js";
 import { id, nowIso, splitLines as list, fieldPicker } from "../../../infrastructure/util.js";
-import { isWebProvider, readAiSettings } from "../ai/webchat/settings.js";
-import { driverFor } from "../ai/webchat/index.js";
+import { aiProblem } from "../ai/webchat/run.js";
 import { rewriteMany } from "../ai/webchat/rewrite.js";
-import { aiAccounts, aiCapacity, openBalanced } from "../ai/webchat/pool.js";
 import { groupsToRewrite, postText } from "./rotation-text.js";
 import { createPost, engagePost, findMyGroupPosts, spin, sleep } from "./browser.js";
 import { checkAccount, recordAction, noteFailure } from "../accounts/guard.js";
@@ -91,12 +89,9 @@ export const rewriting = new Set();
 
 const startTime = (r: Record<string, any>) => { const t = Date.parse(r.startAt || ""); return new Date(Number.isFinite(t) && t > Date.now() ? t : Date.now()).toISOString(); };
 
-/** Thiết lập AI đã đủ để chạy: có nhà cung cấp và ít nhất một tài khoản AI cùng loại. Ném lỗi tiếng Việt nếu thiếu. */
 function aiReady() {
-  const ai = readAiSettings(getDb().settings);
-  if (!isWebProvider(ai.provider)) throw new Error("chưa chọn nhà cung cấp AI ở Cài đặt");
-  if (!aiAccounts(ai.provider).length) throw new Error("chưa có tài khoản AI nào thuộc nhà cung cấp đã chọn (thêm ở Thêm kênh)");
-  return { ai: { ...ai, provider: ai.provider } };
+  const problem = aiProblem("rewrite");
+  if (problem) throw new Error(problem);
 }
 
 export function startRewrite(r: Record<string, any>, mode: "failed" | "missing") {
@@ -107,7 +102,7 @@ export function startRewrite(r: Record<string, any>, mode: "failed" | "missing")
     .then(() => true, (err) => { log("error", `[marketing] ${key}: ${err.message}`); pushHist(r, { status: "failed", error: `viết lại AI lỗi: ${err.message}` }); return false; })
     .then((clean) => {
       rewriting.delete(key);
-      // Người dùng tạm dừng rồi chạy tiếp lúc lượt cũ còn đang đóng trình duyệt: startRewrite đã bị bỏ qua, phải viết tiếp phần còn thiếu thay vì đăng bản gốc.
+      // Người dùng tạm dừng rồi chạy tiếp lúc lượt cũ còn đang chờ agy: startRewrite đã bị bỏ qua, phải viết tiếp phần còn thiếu thay vì đăng bản gốc.
       const unposted = r.groups.filter((g: { id: string }) => !r.results?.[g.id]);
       if (clean && r.status === "rewriting" && db().rotations.includes(r) && groupsToRewrite(unposted, r.rewrites, "missing").length) return startRewrite(r, "missing");
       finishRewrite(r);
@@ -116,7 +111,7 @@ export function startRewrite(r: Record<string, any>, mode: "failed" | "missing")
 }
 
 async function rewriteRotation(r: Record<string, any>, mode: "failed" | "missing") {
-  const { ai } = aiReady();
+  aiReady();
   const pending = r.groups.filter((g: { id: string }) => !r.results?.[g.id]);
   const variantOf = new Map();
   const jobs = groupsToRewrite(pending, r.rewrites, mode).map((gid) => {
@@ -127,14 +122,11 @@ async function rewriteRotation(r: Record<string, any>, mode: "failed" | "missing
   r.rewrites ||= {};
   const target = r.rewrites;
   await rewriteMany(jobs, {
-    provider: ai.provider,
-    driver: driverFor(ai.provider),
-    open: async () => openBalanced(ai.provider),
-    tabs: aiCapacity(ai.provider),
-    shouldStop: () => r.status !== "rewriting" || !db().rotations.includes(r),
+    previous: target,
+    shouldStop: () => r.rewrites !== target || r.status !== "rewriting" || !db().rotations.includes(r),
     onResult: (o) => {
       if (r.rewrites !== target) return; // reset hoặc sửa nội dung giữa chừng: kết quả muộn không còn giá trị
-      const base = { provider: ai.provider, at: nowIso(), variant: variantOf.get(o.key) };
+      const base = { provider: "agy", at: nowIso(), variant: variantOf.get(o.key) };
       r.rewrites[o.key] = o.ok ? { ...base, text: o.text, status: "ok" } : { ...base, text: "", status: "failed", error: o.error };
       saveDb();
     },

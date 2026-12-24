@@ -1,0 +1,177 @@
+// Ghép storyboard theo từng cảnh thành MP4 cục bộ bằng pipeline Remotion + ffmpeg (không gọi API ngoài).
+// node dist/render-storyboard.mjs --spec <spec.json> --ra <out.mp4>
+import fs from 'node:fs';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { createRequire } from 'node:module';
+import { openVoice, speak } from './tts.mjs';
+import { finalMixArgs, keepTrimmed, sfxCues, silenceTrimArgs } from './audio-plan.mjs';
+
+interface SpecScene {
+  id: string;
+  duration: number;
+  narration: string;
+  mediaType: 'image' | 'video' | 'none';
+  mediaFile?: string;
+  /** Clip do AI video tạo: lấy đúng độ dài clip thay vì kéo/lặp cho vừa `duration`. */
+  fitClip?: boolean;
+}
+
+interface RenderSpec {
+  projectId: string;
+  createType?: 'product' | 'long' | 'standard';
+  format: '9:16' | '1:1' | '16:9';
+  transitionStyle?: 'auto' | 'fade' | 'slide' | 'wipe' | 'none';
+  pauseSeconds?: number;
+  language?: string;
+  musicVolume?: number;
+  includeSubtitles: boolean;
+  /** Đọc lời thoại bằng giọng TTS và lấy thời lượng thật của giọng làm nhịp cho cảnh. */
+  voiceover?: boolean;
+  logoFile?: string;
+  musicFile?: string;
+  hookText?: string;
+  scenes: SpecScene[];
+}
+
+const arg = Object.fromEntries(process.argv.slice(2).reduce<[string, string][]>((a, x, i, all) => (x.startsWith('--') ? [...a, [x.slice(2), all[i + 1] ?? '']] : a), []));
+if (!arg.spec || !arg.ra) { console.error('Cần --spec và --ra'); process.exit(1); }
+
+const spec: RenderSpec = JSON.parse(fs.readFileSync(arg.spec, 'utf8'));
+const REMOTION = path.join(path.dirname(createRequire(import.meta.url).resolve('@remotion/cli/package.json')), 'remotion-cli.js');
+const log = (...x: unknown[]) => console.log(`[${new Date().toISOString().slice(11, 19)}]`, ...x);
+
+// Remotion tự chuyển về thư mục gốc dự án, nên đường dẫn đưa cho nó phải tuyệt đối.
+const probeDuration = (f: string) => Number(execFileSync(process.execPath, [REMOTION, 'ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', path.resolve(f)]).toString().trim());
+const ffmpeg = (...a: string[]) => execFileSync(process.execPath, [REMOTION, 'ffmpeg', '-y', '-v', 'error', ...a]);
+
+// Mỗi việc dựng có thư mục riêng public/jobs/<id>/ (tư liệu + props) nên không đụng nhau và không để rác dùng chung.
+const jobId = path.basename(arg.ra, '.mp4');
+const jobRel = `jobs/${jobId}`;
+const jobDir = path.join('public', jobRel);
+const STALE_JOB_MS = 24 * 3600_000;
+fs.mkdirSync(jobDir, { recursive: true });
+// Việc cũ bị dừng/lỗi giữ lại để soi; quá 24 giờ thì dọn.
+for (const d of fs.readdirSync('public/jobs')) {
+  const full = path.join('public/jobs', d);
+  if (d !== jobId && Date.now() - fs.statSync(full).mtimeMs > STALE_JOB_MS) fs.rmSync(full, { recursive: true, force: true });
+}
+
+let logoRel = '';
+if (spec.logoFile && fs.existsSync(spec.logoFile)) {
+  const name = `sb-logo${path.extname(spec.logoFile) || '.png'}`;
+  fs.copyFileSync(spec.logoFile, path.join(jobDir, name));
+  logoRel = `${jobRel}/${name}`;
+}
+
+log(`Chuẩn bị ${spec.scenes.length} cảnh (${spec.format})`);
+
+const VOICE_TAIL_SECONDS = 0.12;
+const MAX_SCENE_SECONDS = 60;
+let voice: Awaited<ReturnType<typeof openVoice>> | undefined;
+if (spec.voiceover) {
+  try { voice = await openVoice(spec.language); }
+  catch (e) { log('Không mở được giọng đọc, dùng thời lượng ước lượng:', e instanceof Error ? e.message : e); }
+}
+
+const renderedScenes: { loi: string; nguon: string; hinh: string; am: string; giay: number; clipGiay?: number }[] = [];
+for (let i = 0; i < spec.scenes.length; i++) {
+  const sc = spec.scenes[i];
+  let nguon: 'anh' | 'clip' | 'nen' = 'nen';
+  let hinh = '';
+  let clipGiay: number | undefined;
+  if (sc.mediaFile && fs.existsSync(sc.mediaFile)) {
+    const name = `sb-media-${i}${path.extname(sc.mediaFile) || (sc.mediaType === 'video' ? '.mp4' : '.png')}`;
+    const dest = path.join(jobDir, name);
+    fs.copyFileSync(sc.mediaFile, dest);
+    hinh = `${jobRel}/${name}`;
+    nguon = sc.mediaType === 'video' ? 'clip' : 'anh';
+    if (nguon === 'clip') {
+      try {
+        const d = probeDuration(dest);
+        if (Number.isFinite(d) && d > 0.2) clipGiay = Number(d.toFixed(2));
+      } catch { /* ignore */ }
+    }
+  }
+  const narration = (sc.narration || '').trim();
+  let giay = sc.fitClip && clipGiay ? clipGiay : Math.max(0.4, Math.min(30, Number(sc.duration) || 3));
+  let am = '';
+  // Âm thanh trước: cảnh kéo dài đúng bằng giọng đọc (clip AI ngắn hơn thì để Reup lặp, dài hơn thì giữ nguyên clip).
+  if (voice && narration) {
+    const voiceName = `sb-voice-${i}.mp3`;
+    const voicePath = path.join(jobDir, voiceName);
+    if (await speak(voice, narration, voicePath)) {
+      const trimmedPath = path.join(jobDir, `sb-voice-${i}.trim.mp3`);
+      try {
+        const origDur = probeDuration(voicePath);
+        ffmpeg(...silenceTrimArgs(voicePath, trimmedPath));
+        const trimDur = probeDuration(trimmedPath);
+        if (keepTrimmed(origDur, trimDur)) {
+          fs.renameSync(trimmedPath, voicePath);
+        } else {
+          fs.rmSync(trimmedPath, { force: true });
+        }
+      } catch (e) {
+        fs.rmSync(trimmedPath, { force: true });
+        log(`Cảnh ${i + 1}: cắt khoảng lặng lỗi, giữ giọng gốc:`, e instanceof Error ? e.message : e);
+      }
+      try {
+        const d = probeDuration(voicePath);
+        if (Number.isFinite(d) && d > 0.2) {
+          am = `${jobRel}/${voiceName}`;
+          giay = Math.min(MAX_SCENE_SECONDS, Math.max(Number((d + VOICE_TAIL_SECONDS).toFixed(2)), sc.fitClip && clipGiay ? clipGiay : 0));
+        }
+      } catch { /* giữ thời lượng ước lượng */ }
+    }
+    if (!am) log(`Cảnh ${i + 1}: không tạo được giọng đọc, dùng ${giay}s ước lượng`);
+  }
+  renderedScenes.push({
+    loi: narration,
+    nguon,
+    hinh,
+    am,
+    giay,
+    ...(clipGiay ? { clipGiay } : {}),
+  });
+}
+voice?.close();
+
+const propsFile = path.join(jobDir, 'props.json');
+fs.writeFileSync(propsFile, JSON.stringify({
+  canh: renderedScenes,
+  dinhDang: spec.format || '9:16',
+  chenPhuDe: spec.includeSubtitles !== false,
+  logo: logoRel || undefined,
+  nghiGiay: typeof spec.pauseSeconds === 'number' ? spec.pauseSeconds : 0.25,
+  kieuChuyen: spec.transitionStyle || 'auto',
+  ...(spec.hookText ? { hookText: spec.hookText } : {}),
+}, null, 2));
+
+const outPath = arg.ra;
+const chromePath = [
+  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+  'C:/Program Files/Google/Chrome/Application/chrome.exe',
+  '/usr/bin/google-chrome',
+].find((f) => fs.existsSync(f));
+
+log('Render storyboard', outPath);
+execFileSync(
+  process.execPath,
+  [REMOTION, 'render', 'src/index.ts', 'Reup', outPath, `--props=${path.resolve(propsFile)}`, `--public-dir=${path.resolve('public')}`, '--concurrency=4', ...(chromePath ? [`--browser-executable=${chromePath}`] : [])],
+  { stdio: ['ignore', 'ignore', 'inherit'] },
+);
+
+const tmpPath = outPath.replace(/\.mp4$/, '') + '.chuan.mp4';
+const pauseSec = typeof spec.pauseSeconds === 'number' ? spec.pauseSeconds : 0.25;
+const transitionSec = spec.transitionStyle === 'none' ? 0 : 1 / 3;
+const whooshPath = path.resolve('public', 'sfx', 'whoosh.mp3');
+const sfx = fs.existsSync(whooshPath)
+  ? sfxCues(renderedScenes, pauseSec, transitionSec).map((at) => ({ file: whooshPath, at }))
+  : [];
+const music = spec.musicFile && fs.existsSync(spec.musicFile) ? spec.musicFile : undefined;
+const musicVolume = typeof spec.musicVolume === 'number' ? spec.musicVolume : 0.25;
+ffmpeg(...finalMixArgs({ video: outPath, out: tmpPath, music, musicVolume, sfx, hasVoice: renderedScenes.some((sc) => !!sc.am) }));
+fs.renameSync(tmpPath, outPath);
+fs.rmSync(arg.spec, { force: true });
+fs.rmSync(jobDir, { recursive: true, force: true });
+log(`Xong ${outPath}: ${probeDuration(outPath).toFixed(1)}s`);

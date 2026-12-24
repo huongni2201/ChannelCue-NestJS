@@ -10,6 +10,11 @@ export function groupApproval(acc: Record<string, any>, gid: string) {
   return acc?.groupMeta?.[gid]?.approval || "unknown";
 }
 
+/** Nhãn đã nhớ của các nhóm, để trình soạn đăng nhóm hiển thị. */
+export function listApprovals(accountId: string) {
+  return account(accountId)?.groupMeta || {};
+}
+
 export function setApproval(acc: Record<string, any>, gid: string, approval: string, why: string) {
   acc.groupMeta ||= {};
   acc.groupMeta[gid] = { ...(acc.groupMeta[gid] || {}), approval, why, at: nowIso() };

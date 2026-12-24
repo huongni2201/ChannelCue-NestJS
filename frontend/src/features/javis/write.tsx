@@ -1,65 +1,91 @@
+import { taskProvider } from "@shared/ai-video-provider";
 import { useCallback, useEffect, useState } from "react";
 import { Badge } from "@/shared/ui/badge";
 import { Button, buttonVariants } from "@/shared/ui/button";
 import { Card } from "@/shared/ui/card";
 import { Icon } from "@/shared/ui/icons";
-import { Input, Select, Textarea } from "@/shared/ui/input";
+import { Checkbox, Input, Select, Textarea } from "@/shared/ui/input";
 import { toast } from "@/shared/ui/toast";
 import { useApp } from "@/dashboard/app-context";
 import { api, get } from "@/dashboard/api";
 import { useRemote } from "@/shared/lib/use-remote";
 import { openComposerOnCalendar, urlsToMedia } from "@/features/planner/open-composer";
 import { createStore } from "@/shared/lib/store";
+import { ResearchDetails, useResearch, type Research } from "@/features/lab/research";
 import { attempt, time, useBrain, type WriteRecord } from "./brain-data";
-import { selectedSkill } from "./skills";
 
 // Kept in a store so picked images survive switching tabs.
 const pickedImages = createStore<string[]>([]);
 
 export function WriteTab() {
   const { brain, reload } = useBrain();
-  const chosen = selectedSkill.use();
+  const [research, setResearch] = useState(false);
+  const reports = useResearch();
   const picked = pickedImages.use();
   const [topic, setTopic] = useState("");
   const [extra, setExtra] = useState("");
   const [busy, setBusy] = useState(false);
   if (!brain) return null;
 
-  const skillId = chosen || brain.skills[0]?.id || "";
+  const history: (WriteRecord | Research)[] = [...brain.writes, ...(reports.data ?? [])];
+  history.sort((a, b) => (b.at ?? "").localeCompare(a.at ?? ""));
   const write = async () => {
+    if (busy || !topic.trim()) return;
     setBusy(true);
-    toast("Đang viết…");
-    if (await attempt(() => api("POST", "/api/write", { skillId, topic, extra }))) { await reload(); toast("Đã viết xong"); }
-    setBusy(false);
+    try {
+      if (research) {
+        if (await attempt(() => api("POST", "/api/research", { topic, goal: extra }))) {
+          toast("Đang nghiên cứu trước khi viết");
+          await reports.reload();
+        }
+      } else if (await attempt(() => api("POST", "/api/write", { topic, extra }))) {
+        await reload();
+        toast("Đã viết xong");
+      }
+    } finally {
+      setBusy(false);
+    }
   };
   return (
     <div className="grid gap-3.5">
       <Card className="grid gap-2">
-        <h3 className="m-0 text-[13px] font-semibold">Viết content</h3>
-        <Select value={skillId} onChange={(e) => selectedSkill.set(e.target.value)}>{brain.skills.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</Select>
+        <h3 className="m-0 text-[13px] font-semibold">Viết bài bằng AI</h3>
         <Textarea rows={3} value={topic} onChange={(e) => setTopic(e.target.value)} placeholder="Chủ đề, ví dụ: Ra mắt khoá học dựng video AI cho người mới" />
         <Input value={extra} onChange={(e) => setExtra(e.target.value)} placeholder="Yêu cầu thêm (không bắt buộc)" />
-        <div><Button variant="default" size="sm" disabled={busy} onClick={write}><Icon name="sparkle" size={14} />Viết bằng AI</Button></div>
+        <div className="flex flex-wrap items-center gap-3">
+          <Checkbox checked={research} disabled={busy} onChange={e => setResearch(e.target.checked)}>Nghiên cứu trước khi viết</Checkbox>
+          <Button variant="default" size="sm" disabled={busy || !topic.trim()} onClick={write}>
+            <Icon name="sparkle" size={14} />{research ? "Nghiên cứu và viết" : "Viết bằng AI"}
+          </Button>
+        </div>
+        {research && <p className="text-xs text-muted-foreground">AI sẽ nghiên cứu chủ đề trước, rồi dùng báo cáo để viết bài. Mỗi bước dùng nhà cung cấp đã chọn trong Cài đặt.</p>}
       </Card>
       <Studio />
       <div className="grid gap-3">
-        {brain.writes.map((w, i) => <WriteCard key={i} w={w} pickedCount={picked.length} />)}
-        {!brain.writes.length && <div className="py-6 text-center text-muted-foreground">Chưa viết bài nào.</div>}
+        {reports.error && <div role="alert">{reports.error} <Button onClick={reports.reload}>Tải lại nghiên cứu</Button></div>}
+        {history.map((item, i) => "status" in item
+          ? <WriteCard key={item.id} w={{ topic: item.topic, at: item.at, text: item.post ?? "", provider: item.writeProvider ?? item.provider }}
+              pickedCount={picked.length} report={item} reload={reports.reload} />
+          : <WriteCard key={item.at ?? i} w={item} pickedCount={picked.length} />)}
+        {!history.length && !reports.loading && !reports.error && <div className="py-6 text-center text-muted-foreground">Chưa viết bài nào.</div>}
       </div>
     </div>
   );
 }
 
-function WriteCard({ w, pickedCount }: { w: WriteRecord; pickedCount: number }) {
+function WriteCard({ w, pickedCount, report, reload }: { w: WriteRecord; pickedCount: number; report?: Research; reload?: () => Promise<void> }) {
   return (
     <Card className="grid gap-1.5">
-      <div className="text-muted-foreground">{w.skill} · {time(w.at)} · {PROVIDER_NAME[w.provider ?? ""] ?? "AI"}</div>
+      <div className="text-muted-foreground">{time(w.at)} · {PROVIDER_NAME[w.provider ?? ""] ?? "AI"}</div>
       <strong>{w.topic}</strong>
+      {report && reload && <ResearchDetails row={report} reload={reload} />}
+      {w.text && <>
       <div className="max-h-60 overflow-auto whitespace-pre-wrap break-words">{w.text}</div>
       <div className="flex gap-1.5">
         <Button size="sm" onClick={async () => { await attempt(() => navigator.clipboard.writeText(w.text)); toast("Đã chép"); }}>Chép</Button>
         <Button size="sm" onClick={async () => { try { openComposerOnCalendar({ content: w.text, media: await urlsToMedia(pickedImages.get()) }); } catch (e) { toast((e as Error).message); } }}>Đăng bài{pickedCount ? ` kèm ${pickedCount} ảnh` : ""}</Button>
       </div>
+      </>}
     </Card>
   );
 }
@@ -76,10 +102,7 @@ function Studio() {
   const readJobs = useCallback((signal: AbortSignal) => get<Job[]>("/api/studio", signal), []);
   const { data: jobs = [], error, reload: loadJobs } = useRemote(readJobs, jobs => jobs?.some(j => j.status === "running") ? POLL_MS : undefined);
   const [kind, setKind] = useState<"image" | "video">("image");
-  const media = state?.settings?.aiUse?.media?.provider;
-  const provider = (kind === "video"
-    ? (state?.settings?.aiUse?.video?.provider ?? (media === "agy" ? undefined : media))
-    : media) ?? state?.settings?.aiProvider ?? "";
+  const provider = taskProvider(state?.settings, kind === "video" ? "video" : "media");
   const [aspect, setAspect] = useState("1:1");
   const [prompt, setPrompt] = useState("");
   const [busy, setBusy] = useState(false);
@@ -104,7 +127,7 @@ function Studio() {
         <h3 className="m-0 text-[13px] font-semibold">Tạo ảnh / video AI</h3>
         <div className="flex flex-wrap gap-2">
           <Select className="w-auto" value={kind} onChange={(e) => changeKind(e.target.value as "image" | "video")}><option value="image">Ảnh</option><option value="video">Video</option></Select>
-          <div className="flex min-w-0 flex-1 items-center text-muted-foreground">Dùng {PROVIDER_NAME[provider] ?? "trình duyệt AI"}{provider === "agy" ? " trên máy" : " qua trình duyệt"} — đổi ở Cài đặt › Hệ thống</div>
+          <div className="flex min-w-0 flex-1 items-center text-muted-foreground">{provider === "agy" ? "Dùng Antigravity (agy) trên máy" : provider ? `Dùng ${PROVIDER_NAME[provider]} qua trình duyệt — đổi ở Thiết lập › Cài đặt` : "Chưa chọn AI tạo video — chọn ở Thiết lập › Cài đặt"}</div>
           <Select className="w-auto" value={aspect} onChange={(e) => setAspect(e.target.value)}>{ASPECTS.map((r) => <option key={r}>{r}</option>)}</Select>
         </div>
         <Textarea rows={3} value={prompt} onChange={(e) => setPrompt(e.target.value)} placeholder="Mô tả, ví dụ: cốc cà phê sữa đá trên bàn gỗ, ánh nắng sáng, ảnh sản phẩm" />

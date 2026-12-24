@@ -25,7 +25,6 @@ export const MODE_LABEL: Record<string, string> = { tay: "Người chăm sóc", 
 /** Các tool của trợ lý AI có gửi thứ gì đó ra ngoài cho người thật. */
 export function isSendAction(tool: string, args: { action?: string } = {}) {
   if (["engage", "reply_message", "send_outreach", "join_groups"].includes(tool)) return true;
-  if (tool === "control_rotation") return ["start", "retry", "reset"].includes(String(args.action || ""));
   return false;
 }
 
@@ -67,7 +66,6 @@ const TOOL_LABEL: Record<string, string> = {
   engage: "Thả cảm xúc / bình luận",
   reply_message: "Trả lời khách",
   send_outreach: "Gửi tin chăm khách",
-  control_rotation: "Chạy đăng nhóm xoay vòng",
   join_groups: "Xin vào nhóm",
   campaign_comment: "Bình luận chiến dịch",
 };
@@ -76,7 +74,6 @@ function summarize(tool: string, a: Record<string, any> = {}) {
   if (tool === "engage") return `${(a.urls || []).length} bài × ${(a.accountIds || []).length} tài khoản${a.comments?.length ? ` — "${String(a.comments[0]).slice(0, 80)}"` : ""}`;
   if (tool === "reply_message") return String(a.text || "");
   if (tool === "send_outreach") return `${(a.ids || []).length} tin`;
-  if (tool === "control_rotation") return `${a.action} ${a.id}`;
   if (tool === "campaign_comment") return String(a.text || "");
   if (tool === "join_groups") return (a.groups || []).map((g: { name: string; id: string }) => g.name || g.id).slice(0, 5).join(", ");
   return "";

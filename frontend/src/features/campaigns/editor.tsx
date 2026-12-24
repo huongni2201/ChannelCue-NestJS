@@ -165,7 +165,7 @@ function Form({ campaign: c, preset, lookups, onClose, onSaved }: { campaign?: C
       </div>
 
       <Field label="Từ khoá (mỗi dòng một từ, để trống = mọi bài; không phân biệt dấu)"><Textarea rows={3} value={keywords} onChange={(e) => setKeywords(e.target.value)} /></Field>
-      <Checkbox className="mt-3" checked={aiMode} onChange={(e) => setAiMode(e.target.checked)}>AI đọc bài rồi viết bình luận riêng cho từng bài (dùng AI trình duyệt ở Cài đặt)</Checkbox>
+      <Checkbox className="mt-3" checked={aiMode} onChange={(e) => setAiMode(e.target.checked)}>AI đọc bài rồi viết bình luận riêng cho từng bài (dùng AI đã chọn)</Checkbox>
       {aiMode ? (
         <div>
           <Field label="Hướng dẫn cho AI (để trống = dùng mẫu có sẵn)"><Textarea rows={10} value={prompt} onChange={(e) => setPrompt(e.target.value)} /></Field>

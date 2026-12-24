@@ -54,10 +54,15 @@ export const chatgpt: WebChatDriver = {
   },
   async send(page, prompt, opts) {
     prevReplyCount.set(page, await page.locator(SEL.reply).count().catch(() => 0));
-    if (opts?.files?.length) await attachFiles(page, opts.files, { input: SEL.input, send: SEL.send });
+    if (opts?.files?.length) {
+      const attached = await attachFiles(page, opts.files, { input: SEL.input, send: SEL.send });
+      if (!attached && opts.beforeSubmit) throw new Error("Không đính kèm được ảnh nên chưa gửi");
+    }
     await page.locator(SEL.input).fill(prompt);
     const send = page.locator(SEL.send);
-    if (await send.isVisible().catch(() => false)) await send.click();
+    const visible = await send.isVisible().catch(() => false);
+    await opts?.beforeSubmit?.();
+    if (visible) await send.click();
     else await page.keyboard.press("Enter");
   },
   async readReply(page, opts) {

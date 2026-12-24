@@ -33,14 +33,14 @@ export function Research({ state, setState, browserAi, onCreateFromReport }: Pro
   const fail = (e: unknown) => setMessage({ text: (e as Error).message, error: true });
   const platforms = form.nen;
   const aiReady = !!browserAi?.ready;
-  const providerLabel = browserAi?.providerLabel || browserAi?.provider || "AI trình duyệt";
+  const providerLabel = browserAi?.providerLabel || browserAi?.provider || "AI nghiên cứu";
 
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (!platforms.length) return setMessage({ text: "Chọn ít nhất một nền tảng", error: true });
-    if (!aiReady) return setMessage({ text: browserAi?.problem || "Chưa cấu hình AI trình duyệt ở Cài đặt", error: true });
+    if (!aiReady) return setMessage({ text: browserAi?.problem || "Chưa cấu hình AI", error: true });
     setBusy(true);
-    setState((s) => ({ ...s, result: null, message: { text: `Đang mở trình duyệt ${providerLabel} để nghiên cứu và lập báo cáo (1–3 phút)…` } }));
+    setState((s) => ({ ...s, result: null, message: { text: `Đang dùng ${providerLabel} để nghiên cứu và lập báo cáo (1–3 phút)…` } }));
     try {
       const j = await call<SearchResult>("search", { ...searchBody({ ...form, nen: platforms }), baoCao: true });
       const usedLabel = browserAi?.providers?.find((p) => p.id === j.nhaCungCap)?.label || (j.nhaCungCap === browserAi?.provider ? providerLabel : j.nhaCungCap) || providerLabel;
@@ -77,7 +77,7 @@ export function Research({ state, setState, browserAi, onCreateFromReport }: Pro
       <Card>
         <SectionHeader
           title="Nghiên cứu thị trường"
-          description="Dùng trình duyệt web AI (ChatGPT, Gemini, Muse…) cấu hình trong Cài đặt để nghiên cứu & lập báo cáo — không dùng khoá API."
+          description="Dùng AI đã chọn để nghiên cứu và lập báo cáo."
         />
 
         <form onSubmit={submit} className="formStack">
@@ -181,11 +181,11 @@ export function Research({ state, setState, browserAi, onCreateFromReport }: Pro
 
           {aiReady ? (
             <Alert variant="info">
-              Đang dùng AI trình duyệt: <b>{providerLabel}</b>{browserAi?.accountLabel ? ` (${browserAi.accountLabel})` : ""} — có thể đổi nhà cung cấp hoặc tài khoản trong <b>Cài đặt</b>.
+              Đang dùng AI: <b>{providerLabel}</b>{browserAi?.accountLabel ? ` (${browserAi.accountLabel})` : ""}.
             </Alert>
           ) : (
             <Alert variant="warning">
-              Chưa cấu hình AI trình duyệt ({browserAi?.problem || "vào Cài đặt để chọn ChatGPT / Gemini / Muse và tài khoản đã đăng nhập"}).
+              Chưa cấu hình AI ({browserAi?.problem || "kiểm tra nhà cung cấp ở Cài đặt"}).
             </Alert>
           )}
         </form>
@@ -243,7 +243,7 @@ export function Research({ state, setState, browserAi, onCreateFromReport }: Pro
               description="Link video thật tìm được từ báo cáo nghiên cứu."
             />
             {result.ds.length === 0 ? (
-              <div className="emptyState">AI trình duyệt chưa kèm link video cụ thể trong lượt này — bạn vẫn có thể bấm “Tạo video từ báo cáo” ở bên cạnh.</div>
+              <div className="emptyState">AI chưa kèm link video cụ thể trong lượt này — bạn vẫn có thể bấm “Tạo video từ báo cáo” ở bên cạnh.</div>
             ) : (
               <ol className="refVideoList">
                 {result.ds.map((video, index) => {

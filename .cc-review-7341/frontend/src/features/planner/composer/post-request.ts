@@ -1,0 +1,60 @@
+import type { FbScope, Media, PostFormat, Target } from "../post-model";
+
+export type SaveMode = "draft" | "now" | "sched";
+interface Draft {
+  scope: FbScope;
+  format: PostFormat;
+  aiRewrite: boolean;
+  link: string;
+  background: number;
+  content: string;
+  media: Media[];
+  postUrl: string;
+  firstCommentText: string;
+  firstCommentDelay: string;
+  targets: Target[];
+  category: string;
+  evergreen: boolean;
+  at: string;
+}
+
+export function postRequest(draft: Draft, mode: SaveMode, now = new Date()) {
+  const { scope, format, aiRewrite, link, background, content, media, postUrl,
+    firstCommentText, firstCommentDelay, targets, category, evergreen, at } = draft;
+  const comment = scope === "comment";
+  const scheduled = mode === "now" ? now : at ? new Date(at) : null;
+  if (scheduled && !Number.isFinite(scheduled.getTime())) throw new Error("Thời gian đăng không hợp lệ");
+  if (mode === "sched") {
+    if (!scheduled) throw new Error("Chọn thời gian đăng trước");
+    if (scheduled <= now) throw new Error("Thời gian đăng đã qua");
+  }
+  const text = firstCommentText.trim();
+  return {
+    kind: comment ? "comment" : "post",
+    aiRewrite: scope === "group" && aiRewrite,
+    format: comment ? "status" : format,
+    link, content, postUrl, targets,
+    background: !comment && format === "background" ? background : 0,
+    media: comment || ["status", "link", "background"].includes(format) ? [] : media,
+    firstComment: comment || !text ? null : { text, delaySec: Number(firstCommentDelay) || 60 },
+    category: comment ? "" : category,
+    evergreen: !comment && evergreen,
+    scheduledAt: scheduled?.toISOString() ?? null,
+    status: mode === "draft" ? "draft" : "scheduled",
+  };
+}
+
+export const DEFAULT_BEST_HOURS = [11, 19, 21];
+
+export function nextBestSlot(hours: number[], now: Date): Date {
+  const sorted = [...new Set(hours.filter((h) => Number.isInteger(h) && h >= 0 && h <= 23))].sort((a, b) => a - b);
+  const list = sorted.length ? sorted : DEFAULT_BEST_HOURS;
+  const minMs = now.getTime() + 15 * 60_000;
+  for (let dayOffset = 0; dayOffset <= 2; dayOffset++) {
+    for (const h of list) {
+      const candidate = new Date(now.getFullYear(), now.getMonth(), now.getDate() + dayOffset, h, 0, 0, 0);
+      if (candidate.getTime() >= minMs) return candidate;
+    }
+  }
+  return new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, list[0], 0, 0, 0);
+}

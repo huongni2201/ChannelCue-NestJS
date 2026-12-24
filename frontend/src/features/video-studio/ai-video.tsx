@@ -103,7 +103,7 @@ export function AiVideo({ providers }: { providers: VideoCapability[] }) {
           actions={<Button variant="ghost" size="sm" onClick={startOver} disabled={busy}>Làm mới</Button>}
         />
         {!target ? (
-          <Alert variant="warning">Chưa có tài khoản AI nào tạo video được. Thêm tài khoản Muse ở Cài đặt.</Alert>
+          <Alert variant="warning">Chọn nhà cung cấp Tạo video trong Thiết lập › Cài đặt, rồi đăng nhập tài khoản tương ứng ở Thêm kênh.</Alert>
         ) : (
           <div className="formStack">
             {target.state === "unverified" && <Alert variant="warning">Luồng {target.provider} chưa được kiểm chứng trên tài khoản thật. Kết quả có thể lỗi.</Alert>}

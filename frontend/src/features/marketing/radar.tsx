@@ -28,7 +28,7 @@ export function RadarTab() {
   const open = (r: Radar | "new") => (fbs.length ? setEditing(r) : toast("Cần thêm một tài khoản Facebook trước"));
   return (
     <div className="grid gap-3.5">
-      <TopLine desc="Theo dõi bình luận dưới bài của bạn. AI trình duyệt đọc bình luận mới, tách người hỏi mua thật khỏi người chào hàng chéo, viết sẵn câu trả lời."><Button variant="default" size="sm" onClick={() => open("new")}>＋ Theo dõi bài mới</Button></TopLine>
+      <TopLine desc="Theo dõi bình luận dưới bài của bạn. AI đọc bình luận mới, tách người hỏi mua thật khỏi người chào hàng chéo, viết sẵn câu trả lời."><Button variant="default" size="sm" onClick={() => open("new")}>＋ Theo dõi bài mới</Button></TopLine>
       <Stats items={[["Radar đang bật", active, active ? "info" : ""], ["Bài đang theo dõi", posts], ["Khách mới chưa xử lý", fresh, fresh ? "warn" : ""]]} />
       {list.length ? list.map((r) => {
         const last = r.history?.[0];

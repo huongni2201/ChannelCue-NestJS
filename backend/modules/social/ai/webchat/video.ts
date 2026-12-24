@@ -4,18 +4,21 @@ import { recordAiUsage } from "../../../../infrastructure/ai-usage.js";
 import { getDb } from "../../../../infrastructure/store.js";
 import { driverFor } from "./index.js";
 import { aiAccounts, openBalanced } from "./pool.js";
-import type { Provider } from "./settings.js";
+import { readAiSettings, type WebProvider } from "./settings.js";
 
-export const videoAccounts = (provider: Provider) =>
-  aiAccounts(provider).map((a) => ({ id: a.id, label: a.label || a.id, usable: a.status !== "bad" && a.status !== "blocked" }));
+export function videoAccounts(provider: WebProvider) {
+  if (readAiSettings(getDb().settings, "video").provider !== provider) return [];
+  return aiAccounts(provider).map((a) => ({ id: a.id, label: a.label || a.id, usable: a.status !== "bad" && a.status !== "blocked" }));
+}
 
 export async function makeVideoOnAccount(
   turn: { accountId: string; prompt: string; files: string[]; output: VideoOutput },
   hooks: { onSend(): Promise<void>; onSent(): Promise<void>; signal: AbortSignal },
-  provider: Provider = "muse",
+  provider: WebProvider,
 ) {
-  // Chỉ Muse gọi `beforeSubmit`; nhà cung cấp khác phải bổ sung trước khi dùng đường này.
-  if (provider !== "muse" || !getDb().accounts.some((a: { id: string }) => a.id === turn.accountId)) throw new Error("tài khoản không tạo video được");
+  if (!getDb().accounts.some(a => a.id === turn.accountId && a.platform === provider)) {
+    throw new Error("Tài khoản không thuộc nhà cung cấp video đã chọn");
+  }
   const session = openBalanced(provider, turn.accountId);
   const stop = () => void session.close().catch(() => {});
   hooks.signal.addEventListener("abort", stop, { once: true });

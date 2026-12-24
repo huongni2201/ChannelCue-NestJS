@@ -7,7 +7,6 @@ import { Dialog } from "@/shared/ui/dialog";
 import { Icon } from "@/shared/ui/icons";
 import { Checkbox, Input, Textarea } from "@/shared/ui/input";
 import { toast } from "@/shared/ui/toast";
-import { navigateTo } from "@/dashboard/navigation";
 import { cn } from "@/shared/lib/utils";
 import { useRemote } from "@/shared/lib/use-remote";
 import { readJobs, createJob, removeJob, uploadImageFile, type TryOnJob } from "./tryon/api";
@@ -107,7 +106,7 @@ export function TryOnTab() {
         customPrompt: override?.customPrompt ?? (showCustomPrompt ? customPrompt : ""),
       });
       setSelectedId(job.id);
-      toast("Đang thay đổi trang phục bằng AI web…");
+      toast("Đang thay đổi trang phục bằng AI…");
       await load();
     } catch (e) {
       toast((e as Error).message);
@@ -139,12 +138,12 @@ export function TryOnTab() {
   };
 
   const activeAspectInfo = ASPECTS.find((a) => a.id === aspectRatio) ?? ASPECTS[2];
-  const providerTitle = status?.provider ? (PROVIDER_NAME[status.provider] ?? status.providerLabel) : "Chưa chọn AI";
+  const providerTitle = status?.provider ? (PROVIDER_NAME[status.provider] ?? status.providerLabel) : "AI thử trang phục";
 
   const missing = [
     !modelUrl && "ảnh người mẫu",
     !outfitUrl && "ảnh trang phục",
-    !status?.ready && "tài khoản AI",
+    !status?.ready && providerTitle,
   ].filter(Boolean) as string[];
   const canRun = !loading && !error && !uploading && !submitting && !hasActive && missing.length === 0;
 
@@ -240,11 +239,11 @@ export function TryOnTab() {
           </div>
         </Card>
 
-        {/* Nguồn tài khoản AI */}
+        {/* Công cụ tạo ảnh */}
         <Card className="grid grid-cols-[minmax(0,1fr)] gap-3">
           <StepHeader
             n={2}
-            title="Nguồn tài khoản AI"
+            title="Công cụ tạo ảnh"
             aside={<Badge variant={status?.ready ? "ok" : "warn"}>{providerTitle}</Badge>}
           />
 
@@ -259,29 +258,13 @@ export function TryOnTab() {
             </span>
             <div className="min-w-0 flex-1">
               <div className="truncate text-[13px] font-semibold">
-                {status?.provider ? `Tài khoản ${providerTitle}` : "Chưa chọn công cụ AI web"}
+                {status?.ready ? "Sẵn sàng" : status?.problem || "Kiểm tra cấu hình AI"}
               </div>
-              <div className="truncate text-xs text-muted-foreground">
-                {status?.ready
-                  ? status.provider === "agy" ? "Đăng nhập agy trên máy" : `${status.accountCount} tài khoản sẵn sàng`
-                  : status?.problem || "Chọn Muse / Gemini / ChatGPT trong Cài đặt"}
+              <div className="text-xs text-muted-foreground">
+                {status?.provider === "agy" ? "Đăng nhập bằng agy login trước khi ghép ảnh." : "Đổi nhà cung cấp ở Thiết lập › Cài đặt."}
               </div>
             </div>
-            <Button type="button" size="sm" variant="outline" className="shrink-0" onClick={() => navigateTo("settings")}>
-              Đổi tool
-            </Button>
           </div>
-
-          {!status?.ready && (
-            <div className="flex flex-wrap gap-1.5">
-              <Button type="button" size="sm" variant="outline" onClick={() => navigateTo("settings")}>
-                Mở Cài đặt AI
-              </Button>
-              <Button type="button" size="sm" variant="ghost" onClick={() => navigateTo("accounts")}>
-                Quản lý tài khoản
-              </Button>
-            </div>
-          )}
         </Card>
 
         {/* Tỷ lệ khung hình */}
@@ -347,7 +330,7 @@ export function TryOnTab() {
             onClick={() => runTryOn()}
           >
             <Icon name="ai" size={16} />
-            {hasActive ? "Đang xử lý trên AI web…" : submitting ? "Đang gửi yêu cầu…" : "Thay đổi trang phục"}
+            {hasActive ? "Đang xử lý…" : submitting ? "Đang gửi yêu cầu…" : "Thay đổi trang phục"}
           </Button>
           {!hasActive && !submitting && missing.length > 0 && (
             <p className="text-center text-[11px] text-muted-foreground">Còn thiếu: {missing.join(", ")}</p>

@@ -152,11 +152,11 @@ export function StudioPage() {
       ? { text: "Đang kết nối cầu nối…", tone: "ok" as const }
       : browserAi?.ready
         ? {
-          text: `AI trình duyệt: ${browserAi.providerLabel || browserAi.provider}${browserAi.accountLabel ? ` (${browserAi.accountLabel})` : ""}`,
+          text: `AI: ${browserAi.providerLabel || browserAi.provider}${browserAi.accountLabel ? ` (${browserAi.accountLabel})` : ""}`,
           tone: "ok" as const,
         }
         : {
-          text: `Chưa cấu hình AI trình duyệt ở Cài đặt${browserAi?.problem ? ` (${browserAi.problem})` : ""}`,
+          text: `Chưa cấu hình AI${browserAi?.problem ? ` (${browserAi.problem})` : ""}`,
           tone: "warn" as const,
         };
 

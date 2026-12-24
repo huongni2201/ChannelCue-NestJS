@@ -56,7 +56,7 @@ export const TOOLS: Record<string, AgentTool> = {
     },
   },
   generate_image: {
-    desc: "Tạo ảnh bằng AI trình duyệt đã chọn trong Cài đặt. Trả media_id để đính vào bài.",
+    desc: "Tạo ảnh bằng AI đã chọn. Trả media_id để đính vào bài.",
     args: '{"prompt":"mô tả chi tiết","aspect_ratio":"1:1|9:16|16:9"}',
     async run(a, run: Record<string, any>) {
       if (!a.prompt) throw new Error("thiếu prompt");
@@ -258,15 +258,6 @@ export const TOOLS: Record<string, AgentTool> = {
   },
 
   /* ─────────── Công cụ marketing group + sức khoẻ tài khoản ─────────── */
-  list_rotations: { desc: "Các chiến dịch đăng nhóm xoay vòng (mỗi nhóm một biến thể khác nhau để tránh trùng nội dung).", args: "{}", async run() { return marketing.listRotations().map((r: Record<string, any>) => ({ id: r.id, name: r.name, accountId: r.accountId, groups: (r.groups || []).length, status: r.status, done: (r.results ? Object.keys(r.results).length : 0) })); } },
-  control_rotation: {
-    desc: "Bật/tạm dừng/chạy lại một chiến dịch đăng nhóm xoay vòng.",
-    args: '{"id":"rot_..","action":"start|pause|reset|retry"}',
-    async run({ id: rid, action }: { id?: string; action?: string } = {}) {
-      if (!rid || !action) throw new Error("cần id và action");
-      return marketing.controlRotation(rid, action);
-    },
-  },
   list_radars: { desc: "Các radar theo dõi bình luận trong nhóm (AI lọc người thật sự muốn mua).", args: "{}", async run() { return marketing.listRadars().map((r: Record<string, any>) => ({ id: r.id, name: r.name, postUrl: r.postUrl, accountId: r.accountId, minScore: r.minScore, active: r.active })); } },
   run_radar: { desc: "Chạy ngay một radar: đọc bình luận mới, chấm điểm bằng AI, thêm khách tiềm năng và soạn câu trả lời.", args: '{"id":"rdr_.."}', async run({ id: rid }: { id?: string } = {}) { if (!rid) throw new Error("cần id"); return marketing.runRadarNow(rid); } },
   account_health: {

@@ -5,12 +5,9 @@ import * as comp from "../../social/competitors.js";
 // Routes /api: marketing. Thứ tự đăng ký trong từng module giữ nguyên như bản cũ (dispatch dừng ở match đầu tiên).
 // Cùng một hàng đợi browser với publisher → mỗi lúc chỉ một thao tác trình duyệt.
 // /api/leads (unified) vẫn là danh sách khách chính; /api/mk/leads chỉ lọc theo radar.
-route("GET", /^\/api\/mk\/rotations$/, async () => mk.listRotations());
 
-route("POST", /^\/api\/mk\/rotations$/, async (req) => mk.saveRotation(await readJson(req)));
-route("DELETE", /^\/api\/mk\/rotations\/([\w-]+)$/, async (_req, [x]) => mk.deleteRotation(x));
-route("POST", /^\/api\/mk\/rotations\/([\w-]+)\/(start|pause|reset|retry|rewrite)$/, async (_req, [x, a]) => mk.controlRotation(x, a));
 route("POST", /^\/api\/mk\/approvals$/, async (req) => { const b = await readJson(req); return mk.checkApprovals(b.accountId, b.groupIds); });
+route("GET", /^\/api\/mk\/approvals\/([\w-]+)$/, async (_req, [x]) => mk.listApprovals(x));
 route("GET", /^\/api\/mk\/radars$/, async () => mk.listRadars());
 route("POST", /^\/api\/mk\/radars$/, async (req) => mk.saveRadar(await readJson(req)));
 route("DELETE", /^\/api\/mk\/radars\/([\w-]+)$/, async (_req, [x]) => mk.deleteRadar(x));

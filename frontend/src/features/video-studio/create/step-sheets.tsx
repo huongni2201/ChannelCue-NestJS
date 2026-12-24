@@ -10,7 +10,7 @@ export function StepSheets({ c }: { c: CreateController }) {
     <Card>
       <SectionHeader
         title={`Bước 3 · Tạo ${expectedSheets === 2 ? "2 bảng" : "bảng"} ảnh Storyboard ${gridLabel} (${draft.productDuration}s · ${draft.scenes.length} cảnh)`}
-        description={`Browser AI web dùng ảnh mẫu sản phẩm tạo ảnh lưới ${gridLabel}. Ảnh này sẽ được gửi kèm prompt video cho AI video ở bước sau.`}
+        description={`AI đã chọn dùng ảnh mẫu sản phẩm tạo ảnh lưới ${gridLabel}. Ảnh này sẽ được gửi kèm prompt video cho AI video ở bước sau.`}
         actions={
           <Button
             variant="default"

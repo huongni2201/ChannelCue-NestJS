@@ -109,26 +109,30 @@ export function startResearch({ topic, goal }: { topic: string; goal: string }) 
   d.lab.research.push(r);
   if (d.lab.research.length > 50) d.lab.research.shift();
   saveDb();
-  doResearch(r).catch((e) => { r.status = "error"; Object.assign(r, {error: e.message}); saveDb(); log("warn", `nghiên cứu lỗi: ${e.message}`); });
+  doResearch(r).catch((e) => { r.status = "error"; r.step = ""; Object.assign(r, {error: e.message}); saveDb(); log("warn", `nghiên cứu lỗi: ${e.message}`); });
   return r;
 }
 
 async function doResearch(r: Record<string, any>) {
-  r.step = "AI trình duyệt đang nghiên cứu & tổng hợp…"; saveDb();
+  r.step = "AI đang nghiên cứu & tổng hợp…"; saveDb();
   const prompt = [
     "Bạn là chuyên viên nghiên cứu nội dung mạng xã hội cho doanh nghiệp Việt Nam. Hãy dùng khả năng tìm kiếm web (nếu có) và kiến thức cập nhật, không bịa số liệu.",
-    javis.context() || "",
+    javis.context({ notes: false }) || "",
     `Chủ đề: ${r.topic}`,
     r.goal ? `Mục tiêu bài đăng: ${r.goal}` : "",
-    "Trả lời bằng tiếng Việt, đúng 3 phần với tiêu đề:\n## Tóm tắt\n5-8 gạch đầu dòng điều quan trọng nhất.\n## Góc viết\n3 góc viết phù hợp doanh nghiệp, mỗi góc 1 dòng.\n## Bài đăng\nMột bài Facebook hoàn chỉnh 120-220 chữ theo góc tốt nhất, giọng thương hiệu, có câu mở gây chú ý, cuối bài 3-5 hashtag.",
+    "Trả lời bằng tiếng Việt với hai mục Markdown: ## Tóm tắt và ## Góc viết. Tóm tắt 5–8 điểm chính, đề xuất 3 góc viết. Chỉ nghiên cứu, chưa soạn bài.",
   ].filter(Boolean).join("\n\n");
   const { text, provider } = await askWebChat(prompt, { purpose: resolveTextPurpose("research"), timeoutMs: 300_000 });
-  if (isTransientStatusText(text)) {
-    throw new Error(`AI trình duyệt mới trả về trạng thái tạm ("${text.trim().slice(0, 80)}") chưa hoàn tất báo cáo — hãy thử lại`);
+  if (!text.trim() || isTransientStatusText(text)) {
+    throw new Error(`AI mới trả về trạng thái tạm ("${text.trim().slice(0, 80)}") chưa hoàn tất báo cáo — hãy thử lại`);
   }
   r.provider = provider;
   r.report = text;
-  r.post = (text.split(/^##\s*Bài đăng\s*$/m)[1] || "").trim();
+  r.step = "Đang viết bài từ kết quả nghiên cứu…";
+  saveDb();
+  const post = await javis.composePost({ topic: r.topic, extra: r.goal }, text);
+  r.post = post.text;
+  r.writeProvider = post.provider;
   r.status = "done"; r.step = ""; r.doneAt = nowIso();
   saveDb();
 }

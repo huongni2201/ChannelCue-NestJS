@@ -69,7 +69,7 @@ test('generateStoryboardSheet: thiếu ảnh mẫu, chưa cấu hình AI ảnh, 
   let f = fakes();
   assert.match(await generateStoryboardSheet(draft({ assets: [] }), 0, f.deps), /Cần ít nhất 1 ảnh mẫu/);
   f = fakes({ canAi: false });
-  assert.match(await generateStoryboardSheet(draft(), 0, f.deps), /Chưa cấu hình Browser AI/);
+  assert.match(await generateStoryboardSheet(draft(), 0, f.deps), /Cần cấu hình AI/);
   f = fakes();
   assert.match(await generateStoryboardSheet(draft({ scenes: [] }), 0, f.deps), /Chưa có cảnh cho Bảng 1/);
   assert.deepEqual(f.kinds(), ['fail']);

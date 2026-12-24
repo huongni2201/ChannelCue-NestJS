@@ -11,18 +11,18 @@ import { RateLimitError } from '../dist/backend/modules/social/ai/webchat/types.
 import { withTestDb } from './helpers/db.mts';
 import { flushDb, getDb, initializeStore } from '../dist/backend/infrastructure/store.js';
 import { setLogSink } from '../dist/backend/infrastructure/logger.js';
-import { makeWebMedia, resolveVideoPurpose, webTryOnStatus } from '../dist/backend/modules/social/ai/webchat/run.js';
+import { aiProblem, makeWebMedia, webVideoStatus, webTryOnStatus } from '../dist/backend/modules/social/ai/webchat/run.js';
 import { statusInfo } from '../dist/backend/modules/social/ai/tryon.js';
 
-test('agy chỉ được lưu cho research, write, media, tryon', () => {
+test('agy chỉ được lưu cho research, write, media, tryon, rewrite', () => {
   const s: Record<string, unknown> = {};
   const agy = { provider: 'agy' };
   applyAiPatch(s, { aiProvider: 'agy', aiUse: { research: agy, write: agy, media: agy, tryon: agy, video: agy, rewrite: agy } });
   assert.equal(s.aiProvider, undefined);
-  for (const p of ['research', 'write', 'media', 'tryon'] as const) assert.equal(readAiSettings(s, p).provider, 'agy');
-  for (const p of ['video', 'rewrite'] as const) assert.equal(readAiSettings(s, p).provider, '');
+  for (const p of ['research', 'write', 'media', 'tryon', 'rewrite'] as const) assert.equal(readAiSettings(s, p).provider, 'agy');
+  assert.equal(readAiSettings(s, 'video').provider, '');
   assert.equal(readAiSettings({ aiUse: { video: agy } }, 'video').provider, '');
-  assert.equal(readAiSettings({ aiProvider: 'agy' }, 'write').provider, '');
+  assert.equal(readAiSettings({ aiProvider: 'agy' }, 'write').provider, 'agy');
   assert.deepEqual(Object.keys(readAiSettings(s).tabs), ['chatgpt', 'gemini', 'muse']);
 });
 
@@ -134,11 +134,13 @@ test('agy: video không rơi vào agy, thử đồ sẵn sàng không cần tài
   try {
     process.env.AGY_PATH = process.execPath;
     getDb().settings.aiUse = { media: { provider: 'agy' }, research: { provider: 'agy' } };
-    assert.equal(resolveVideoPurpose(), 'video');
+    assert.equal(aiProblem('rewrite'), '');
+    assert.equal(webVideoStatus().provider, '');
     await assert.rejects(makeWebMedia('video', 'x', { purpose: 'media' }), /video/);
     assert.equal(webTryOnStatus().ready, true);
     assert.equal(statusInfo().accountCount, 1);
     process.env.AGY_PATH = path.join(os.tmpdir(), 'khong-co-agy');
+    assert.match(aiProblem('rewrite'), /chưa cài/);
     assert.match(webTryOnStatus().problem, /chưa cài/);
   } finally {
     if (before === undefined) delete process.env.AGY_PATH; else process.env.AGY_PATH = before;

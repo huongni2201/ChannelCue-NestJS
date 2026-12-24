@@ -68,7 +68,7 @@ function AddChannel({ onClose }: { onClose: () => void }) {
           </label>
         ))}
       </div>
-      {isAi && <Alert>Tài khoản AI dùng cho bước “viết lại bài đăng nhóm”. Cần tự đăng nhập, mật khẩu không được lưu. Điều khiển web AI bằng tự động hoá thường trái điều khoản, tài khoản có thể bị khoá.{platform === "gemini" && " Gemini dùng đăng nhập Google: dán cookie .google.com là trao cả tài khoản Google — nên dùng “Đăng nhập trực tiếp” (profile riêng)."}</Alert>}
+      {isAi && <Alert>Tài khoản AI web chỉ dùng để tạo video. Cần tự đăng nhập, mật khẩu không được lưu. Điều khiển web AI bằng tự động hoá thường trái điều khoản, tài khoản có thể bị khoá.{platform === "gemini" && " Gemini dùng đăng nhập Google: dán cookie .google.com là trao cả tài khoản Google — nên dùng “Đăng nhập trực tiếp” (profile riêng)."}</Alert>}
       <div className="grid gap-3">
         <section className={method}>
           <h3 className="m-0 text-[13px] font-semibold">Đăng nhập trực tiếp</h3>

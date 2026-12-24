@@ -1,5 +1,7 @@
 // Kiểu dữ liệu thuần của hàng đợi tạo video qua AI, dùng chung backend và dashboard.
-export type VideoProviderId = "muse" | "chatgpt" | "claude";
+import type { WebProvider } from "./ai-video-provider.js";
+
+export type VideoProviderId = WebProvider | "claude";
 export type VideoOperation = "generate" | "edit";
 export type VideoAspect = "9:16" | "1:1" | "16:9";
 export type VideoAudio = "with" | "none" | "preserve";

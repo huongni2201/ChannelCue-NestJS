@@ -6,15 +6,16 @@ import { SocialModule } from './modules/social/social.module.js';
 import { askWebChat, makeWebMedia, webChatStatus, webMediaStatus, webVideoStatus } from './modules/social/ai/webchat/run.js';
 import { makeVideoOnAccount, videoAccounts } from './modules/social/ai/webchat/video.js';
 import type { VideoProvider } from './modules/video-studio/orchestration/contracts.mjs';
+import { WEB_PROVIDERS } from '../shared/ai-video-provider.js';
 
-/** Muse chưa có biên bản thử thật (ca M1) nên luôn báo `unverified` và chỉ chạy khi bật cờ. */
-const museVideo: VideoProvider = {
-  id: 'muse',
-  capabilities: () => videoAccounts('muse').map((a) => ({
-    provider: 'muse', accountId: a.id, label: a.label, state: a.usable ? 'unverified' : 'logged_out', operations: ['generate'], maxFiles: 4,
+// Chỉ công bố tài khoản của lựa chọn hiện tại. Giữ mọi driver để hoàn tất các việc đã nhận.
+const videoProviders = WEB_PROVIDERS.map((id): VideoProvider => ({
+  id,
+  capabilities: () => videoAccounts(id).map((a) => ({
+    provider: id, accountId: a.id, label: a.label, state: a.usable ? 'unverified' : 'logged_out', operations: ['generate'], maxFiles: 4,
   })),
-  run: (turn, hooks) => makeVideoOnAccount(turn, hooks),
-};
+  run: (turn, hooks) => makeVideoOnAccount(turn, hooks, id),
+}));
 
 /**
  * Nối dependency giữa các module. Thứ tự import quan trọng: SocialModule giữ route bắt mọi đường dẫn còn lại
@@ -26,7 +27,7 @@ const museVideo: VideoProvider = {
     ChatHubModule,
     VideoStudioModule.register({
       webChat: { ask: askWebChat, status: webChatStatus, makeMedia: makeWebMedia, mediaStatus: webMediaStatus, videoStatus: webVideoStatus },
-      orchestration: process.env.VIDEO_ORCHESTRATION === '1' ? { providers: [museVideo] } : undefined,
+      orchestration: process.env.VIDEO_ORCHESTRATION === '1' ? { providers: videoProviders } : undefined,
     }),
     SocialModule,
   ],

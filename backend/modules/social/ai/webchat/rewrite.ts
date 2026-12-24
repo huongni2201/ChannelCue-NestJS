@@ -1,76 +1,86 @@
-import { recordAiUsage } from "../../../../infrastructure/ai-usage.js";
-import type { Page } from "playwright-core";
 import { buildPrompt, keepsFacts, rewriteProblem } from "./prompt.js";
-import { RateLimitError, type RewriteJob, type RewriteOutcome, type WebChatDriver, type WebChatSession } from "./types.js";
+import { RateLimitError, type RewriteJob, type RewriteOutcome } from "./types.js";
+import type { Provider } from "./settings.js";
+import { askWebChat } from "./run.js";
 
 export interface RewriteOptions {
-  driver: WebChatDriver;
-  provider?: string;
-  /** Mở MỘT phiên trình duyệt; các tab dùng chung context nên không vướng khoá profile. */
-  open: () => Promise<WebChatSession>;
-  tabs: number;
-  /** Nghỉ ngẫu nhiên giữa hai lần của cùng một tab (ms). */
-  gapMs?: [number, number];
-  sleep?: (ms: number) => Promise<void>;
+  previous?: Record<string, { status?: string; text?: string }>;
+  ask?: (prompt: string) => Promise<string>;
   shouldStop?: () => boolean;
-  /** Gọi ngay khi từng bản xong để người gọi lưu DB. */
-  onResult?: (outcome: RewriteOutcome) => void | Promise<void>;
+  onResult?: (outcome: RewriteOutcome, provider: Provider | "") => void | Promise<void>;
 }
 
-const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
-const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
+async function askRewrite(prompt: string) {
+  return askWebChat(prompt, { purpose: "rewrite", timeoutMs: 180_000 });
+}
 
-/**
- * Viết lại từng job qua web chat, tối đa `tabs` tab song song trong một phiên.
- * Không bao giờ ném: mọi lỗi thành outcome `ok:false` để người gọi đăng bản gốc.
- */
+const MAX_RETRIES = 2;
+const SIMILARITY_LIMIT = 0.6;
+
+/** So sánh cụm hai từ, bỏ URL và các số bắt buộc phải giữ. */
+function phrases(text: string): Set<string> {
+  const words = text.normalize("NFC").toLowerCase()
+    .replace(/https?:\/\/\S+|\d[\d.,]*(?:đ|₫)?/gu, " ")
+    .match(/[\p{L}\p{M}]+/gu) ?? [];
+  if (words.length < 2) return new Set(words);
+  return new Set(words.slice(1).map((word, i) => words[i] + " " + word));
+}
+
+function dice(a: Set<string>, b: Set<string>): number {
+  if (!a.size && !b.size) return 1;
+  let shared = 0;
+  for (const pair of a) if (b.has(pair)) shared++;
+  return 2 * shared / (a.size + b.size);
+}
+
+export function rewriteSimilarity(a: string, b: string): number {
+  return dice(phrases(a), phrases(b));
+}
+
+/** Lưu xong từng nhóm trước khi gọi AI tiếp. Khi dừng, để trống các nhóm chưa chạy. */
 export async function rewriteMany(jobs: RewriteJob[], opts: RewriteOptions): Promise<RewriteOutcome[]> {
   const out: RewriteOutcome[] = [];
-  const emit = async (o: RewriteOutcome) => { out.push(o); await opts.onResult?.(o); };
-  const fail = (job: RewriteJob, error: string) => emit({ key: job.key, ok: false, error });
-  if (!jobs.length) return out;
-
-  let session: WebChatSession;
-  try { session = await opts.open(); } catch (e) {
-    for (const job of jobs) await fail(job, message(e));
-    return out;
-  }
-
-  const sleep = opts.sleep ?? wait;
-  const [gapLo, gapHi] = opts.gapMs ?? [2000, 6000];
-  let next = 0;
+  let provider: Provider | "" = "";
+  const accepted = Object.values(opts.previous ?? {})
+    .flatMap(r => r?.status === "ok" && typeof r.text === "string" && r.text.trim() ? [phrases(r.text)] : []);
+  let index = accepted.length;
   let blocked = "";
-  let pageError = "";
-
-  const worker = async () => {
-    let page: Page;
-    try { page = await session.newPage(); } catch (e) { pageError = message(e); return; }
-    while (!blocked && !opts.shouldStop?.() && next < jobs.length) {
-      const job = jobs[next++];
+  for (const { key, text } of jobs) {
+    if (opts.shouldStop?.()) break;
+    let result: RewriteOutcome;
+    if (blocked) {
+      result = { key, ok: false, error: blocked };
+    } else {
       try {
-        await opts.driver.newChat(page);
-        if (opts.provider) await recordAiUsage("post-rewrite", opts.provider, "", "browser_tasks", 1);
-        await opts.driver.send(page, buildPrompt(job.text));
-        const reply = (await opts.driver.readReply(page)).trim();
-        const problem = rewriteProblem(job.text, reply);
-        if (problem) await fail(job, problem);
-        else if (!keepsFacts(job.text, reply)) await fail(job, "bản viết lại làm mất link, số điện thoại hoặc giá");
-        else await emit({ key: job.key, ok: true, text: reply });
+        result = { key, ok: false, error: "bản viết lại quá giống nhóm khác sau 2 lần thử lại" };
+        for (let retry = 0; retry <= MAX_RETRIES; retry++) {
+          if (retry && opts.shouldStop?.()) return out;
+          const prompt = buildPrompt(text, index, retry);
+          provider = "";
+          const response = opts.ask ? { text: await opts.ask(prompt), provider: "" as const } : await askRewrite(prompt);
+          provider = response.provider;
+          const reply = response.text.trim();
+          const error = rewriteProblem(text, reply) ||
+            (!keepsFacts(text, reply) ? "bản viết lại làm mất link, số điện thoại hoặc giá" : "");
+          if (error) {
+            result = { key, ok: false, error };
+            break;
+          }
+          const pairs = phrases(reply);
+          if (accepted.some(previous => dice(previous, pairs) >= SIMILARITY_LIMIT)) continue;
+          accepted.push(pairs);
+          result = { key, ok: true, text: reply };
+          break;
+        }
       } catch (e) {
-        if (e instanceof RateLimitError) blocked = message(e) || "giới hạn tốc độ / bị chặn";
-        await fail(job, message(e));
+        const error = e instanceof Error ? e.message : String(e);
+        if (e instanceof RateLimitError) blocked = error || "AI hết hạn mức";
+        result = { key, ok: false, error };
       }
-      if (!blocked && next < jobs.length) await sleep(gapLo + Math.random() * (gapHi - gapLo));
     }
-  };
-
-  try {
-    await Promise.all(Array.from({ length: Math.min(Math.max(1, opts.tabs), jobs.length) }, worker));
-    // Phần chưa chạy: bị chặn/không mở được tab ⇒ failed (đăng bản gốc); người dùng bấm dừng ⇒ để trống để viết tiếp sau.
-    const reason = blocked || pageError;
-    if (reason) for (const job of jobs.slice(next)) await fail(job, reason);
-  } finally {
-    await session.close().catch(() => {});
+    index++;
+    out.push(result);
+    await opts.onResult?.(result, provider);
   }
   return out;
 }

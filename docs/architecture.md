@@ -31,7 +31,7 @@ backend/
 - Một tiến trình, một cổng, một `tsconfig.json`, một `dist/backend`. Mỗi module sở hữu controller, workflow và dữ liệu của nó; `AppModule` nối dependency. Chat Hub và Video Studio giữ đuôi `.mts`; đường dẫn gốc lấy từ `infrastructure/store.ts`, log đi qua `infrastructure/logger.ts` với scope `chat-hub:…` / `video-studio:…`.
 - **Vòng đời**: `server.ts` chạy migration → tạo app → mở cổng → `AppLifecycle.startAll()` (Social boot trước, lỗi thì dừng cả app; Chat Hub và Video Studio khởi động song song, lỗi chỉ hiện ở `/api/health` → `apps.<module>.ok=false`, route của module đó trả 503 cho tới khi sẵn sàng). Tắt: `stopAll()` (module nghiệp vụ trước, Social sau), `app.close()`, rồi đóng DB.
 - Queue Social (`queue/`) và hàng đợi render của Video Studio (`service.mts`) giữ cơ chế riêng vì yêu cầu lưu trữ và chạy đồng thời khác nhau.
-- **Việc tạo video qua AI** (`video-studio/orchestration/`, thử nghiệm sau cờ `VIDEO_ORCHESTRATION=1`): trạng thái nằm hết trong SQLite (`video_projects/assets/jobs/job_attempts`, migration 007), mỗi tài khoản một việc một lúc, việc đã (có thể đã) gửi không bao giờ tự gửi lại mà vào `needs_check`. `VideoProvider` là điểm ghép: `AppModule` nối Muse từ `social/ai/webchat/video.ts`; Video Studio không import driver. Không đi qua trình dựng trên máy; tệp AI trả về giữ nguyên byte trong `products/<dự án>/`.
+- **Việc tạo video qua AI** (`video-studio/orchestration/`, thử nghiệm sau cờ `VIDEO_ORCHESTRATION=1`): trạng thái nằm hết trong SQLite (`video_projects/assets/jobs/job_attempts`, migration 007), mỗi tài khoản một việc một lúc, việc đã (có thể đã) gửi không bao giờ tự gửi lại mà vào `needs_check`. `VideoProvider` là điểm ghép: `AppModule` nối ChatGPT, Gemini và Muse từ `social/ai/webchat/video.ts`; Video Studio không import driver. Không đi qua trình dựng trên máy; tệp AI trả về giữ nguyên byte trong `products/<dự án>/`.
 - `ROOT`, `BACKEND_DIR`, `FRONTEND_BUILD`, `FRONTEND_ASSETS` ở `backend/infrastructure/store.ts` là nơi duy nhất tính đường dẫn gốc; đừng ghép `"modules"`/`"src"` bằng tay. Cổng lấy từ `infrastructure/runtime.ts`.
 - **Bảo mật**: không có đăng nhập. Từ Internet (qua tunnel) chỉ webhook, `/board`, tệp xác minh Zalo và `/chat-hub/…` được qua cổng chung (`denyForwardedRequest`); trong `/chat-hub/…` chỉ `OPEN_PATH` (webhook, `/web/…`) được trả lời, mọi thứ khác 404; Video Studio và API Social không mở ra Internet. Giữ nguyên ranh giới này khi thêm route. Token/khoá trong `cau-hinh.json` mã hoá bằng `secret-box` (đọc qua `ConfigStore` hoặc `public-api`, đừng đọc thẳng).
 
@@ -147,7 +147,7 @@ Sau khi build giao diện, chạy `node test/dashboard-smoke.mts` bằng Chrome 
 
 ### Marketing, chăm khách và trợ lý
 
-- `social/marketing.ts` đăng ký nhịp chạy và tổng hợp bộ đếm. Các file `marketing-approvals.ts`, `marketing-rotations.ts`, `marketing-radar.ts`, `marketing-leads.ts`, `marketing-bumps.ts` và `marketing-groups.ts` sở hữu nghiệp vụ tương ứng. `marketing-shared.ts` dùng chung trạng thái và quyền đưa việc vào hàng đợi. Khi thay đổi chiến dịch xoay vòng, chạy ngay nhịp xoay vòng; radar và bump vẫn được xử lý theo nhịp scheduler.
+- `social/marketing.ts` đăng ký nhịp chạy và tổng hợp bộ đếm. Các file `marketing-approvals.ts`, `marketing-radar.ts`, `marketing-leads.ts`, `marketing-bumps.ts` và `marketing-groups.ts` sở hữu nghiệp vụ tương ứng. `marketing-shared.ts` dùng chung trạng thái và quyền đưa việc vào hàng đợi. Radar và bump được xử lý theo nhịp scheduler.
 - `outreach-settings.ts` lưu cấu hình, ý định và mẫu tin. `outreach-drafting.ts` tạo bản nháp và gọi AI. `outreach.ts` quản lý hàng đợi, duyệt và gửi.
 - `ai/agent-state.ts` sở hữu cấu hình, hạn mức và cờ dừng; `agent-tools.ts` triển khai thao tác; `agent.ts` điều phối lượt chạy và lịch.
 - `chat-hub/domain/reply-model.mts` dựng yêu cầu model và fallback; `reply-rules.mts` chứa quy tắc xử lý chữ, bộ nhớ, giờ hoạt động; ReplyEngine điều phối một lượt trả lời.
@@ -192,3 +192,9 @@ Thư mục model (đặt ngoài thư mục cài đặt, không tự tải) gồm
 ```
 
 `files` phải liệt kê SHA-256 của mọi tệp được dùng. Số trong `thresholds` ở trên chỉ minh hoạ: hiệu chỉnh trên tập `tune` cho từng model; chưa có `cosine` thì hybrid không chạy. `reranker` là tuỳ chọn. `onnxruntime-node` và `@huggingface/tokenizers` đang là devDependencies nên bản cài desktop chỉ có FTS; chuyển sang dependencies khi model đạt tiêu chí.
+
+## Chọn AI trong Social và Video Studio
+
+Social mặc định dùng Antigravity (`agy`) cho văn bản, ảnh, thử trang phục và viết lại bài. Mỗi tác vụ có thể chọn riêng ChatGPT, Gemini hoặc Muse qua `aiUse`. Bài đăng nhóm dùng `ai/webchat/rewrite.ts`, xử lý tuần tự và giữ bản gốc khi bản viết lại lỗi. Video Studio vẫn có thể dùng Gemini API cho kịch bản.
+
+Tạo video bắt buộc dùng tài khoản AI web. `shared/ai-video-provider.ts` đọc lựa chọn video, sau đó xét cấu hình ảnh, nhà cung cấp chung và nghiên cứu của phiên bản cũ. Bỏ chọn video sẽ ngừng kế thừa. Hàng đợi Tạo bằng AI chỉ nhận việc mới cho nhà cung cấp video đã chọn. Việc đã xếp hàng và lượt thử lại giữ nguyên nhà cung cấp và tài khoản ban đầu.

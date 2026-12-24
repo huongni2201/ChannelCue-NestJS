@@ -7,6 +7,7 @@ import { Button } from "@/shared/ui/button";
 import { Chip, Segmented } from "@/shared/ui/choice";
 import { Input, Select, Switch, Textarea } from "@/shared/ui/input";
 import { toast } from "@/shared/ui/toast";
+import { BumpTab } from "@/features/marketing/bump";
 import { AdaptPanel } from "./adapt-panel";
 import { BestTime } from "./best-time";
 import { postsApi } from "./api";
@@ -68,6 +69,7 @@ function Composer({ request, existing, onReset }: { request: ComposerPreset; exi
     return { targets, firstAccount: targets[0]?.accountId || (accounts.find((a) => a.platform === "facebook") ?? accounts[0])?.id || "" };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const [bumping, setBumping] = useState(false);
   const [scope, setScope] = useState<FbScope>(initialComment ? "comment" : initial.targets.some((t) => t.type === "group") ? "group"
     : initial.targets.length && initial.targets.every((t) => t.type === "profile") ? "profile" : "page");
   const [format, setFormat] = useState<PostFormat>(existing?.format || request.format || (request.media?.length ? "photo" : "status"));
@@ -135,12 +137,22 @@ function Composer({ request, existing, onReset }: { request: ComposerPreset; exi
   }, mode);
   const save = (mode: SaveMode) => run(() => postsApi.save(existing?.id, formBody(mode)), mode === "draft" ? "Đã lưu nháp" : mode === "now" ? "Đã đưa vào hàng chờ đăng" : "Đã hẹn giờ");
 
+  const tabs = (
+    <Segmented<FbScope | "bump"> label="Kiểu đăng trên Facebook" className="justify-self-start"
+      value={bumping ? "bump" : scope} options={existing ? SCOPES : [...SCOPES, ["bump", "Úp bài"]]}
+      onChange={next => {
+        setBumping(next === "bump");
+        if (next !== "bump" && next !== scope) switchScope(next);
+      }} />
+  );
+  if (bumping) return <div className="grid gap-3">{tabs}<BumpTab /></div>;
+
   return (
     <div className="grid gap-3">
       {existing && (
         <div className="flex items-center gap-2"><Button size="sm" variant="ghost" onClick={() => navigateTo("calendar")}>‹ Về lịch đăng</Button><h2 className="m-0 text-base font-semibold">Sửa bài đăng</h2></div>
       )}
-      <Segmented label="Kiểu đăng trên Facebook" className="justify-self-start" value={scope} onChange={switchScope} options={SCOPES} />
+      {tabs}
 
       <Body
         form={
@@ -189,7 +201,7 @@ function Composer({ request, existing, onReset }: { request: ComposerPreset; exi
             {scope === "group" && (
               <div className="rounded-lg border p-3">
                 <Switch checked={aiRewrite} onChange={setAiRewrite}>Viết lại nội dung mỗi nhóm một bản bằng AI (tránh bị coi là spam)</Switch>
-                {aiRewrite && <p className="mb-0 mt-2 text-xs text-muted-foreground">Nhà cung cấp AI và số tab chọn ở Cài đặt. Viết lại xong mới bắt đầu đăng, mỗi bản mất 10–60 giây; bản nào lỗi thì đăng bản gốc.</p>}
+                {aiRewrite && <p className="mb-0 mt-2 text-xs text-muted-foreground">AI viết lần lượt từng nhóm trước khi đăng. Nhóm có bản lỗi sẽ dùng bài gốc.</p>}
               </div>
             )}
             {!comment && (

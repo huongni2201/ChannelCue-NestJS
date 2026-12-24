@@ -1,7 +1,7 @@
 import { useCallback, useState } from "react";
 import { useApp } from "@/dashboard/app-context";
 import { api, get } from "@/dashboard/api";
-import { navigateTo } from "@/dashboard/navigation";
+import { CompetitorsSection } from "@/features/lab/competitors";
 import { useDestinations } from "@/features/planner/composer/use-destinations";
 import { useRemote } from "@/shared/lib/use-remote";
 import { ActionButton } from "@/shared/ui/action-button";
@@ -28,6 +28,7 @@ const readPlan = (signal: AbortSignal) => get<Plan>("/api/page-plan", signal);
 const readResults = (signal: AbortSignal) => get<Result[]>("/api/ideas/results", signal);
 
 export function IdeasTab() {
+  const [showCompetitors, setShowCompetitors] = useState(false);
   const [tab, setTab] = useState<Status>("new");
   const ideas = useRemote(readIdeas);
   const settings = useRemote(readSettings);
@@ -53,6 +54,12 @@ export function IdeasTab() {
       </div>
       {settings.data?.lastError && <Alert variant="error">Lượt tự tạo gần nhất lỗi: {settings.data.lastError}</Alert>}
       <PagePlanCard onFilled={() => void ideas.reload()} />
+      <div>
+        <Button size="sm" aria-expanded={showCompetitors} onClick={() => setShowCompetitors(!showCompetitors)}>
+          {showCompetitors ? "Ẩn Page đối thủ" : "Thêm Page đối thủ"}
+        </Button>
+      </div>
+      {showCompetitors && <CompetitorsSection />}
       <div className="flex flex-wrap gap-1.5" role="group" aria-label="Lọc theo trạng thái">
         {TABS.map(([key, label]) => (
           <Button key={key} size="sm" variant={tab === key ? "default" : "ghost"} aria-pressed={tab === key} onClick={() => setTab(key)}>
@@ -64,7 +71,6 @@ export function IdeasTab() {
       {ideas.data && !shown.length && (
         <Card className="text-center text-muted-foreground">
           Chưa có ý tưởng ở mục này. Thêm Page đối thủ để có nguồn tốt hơn.
-          <div className="mt-2"><Button size="sm" onClick={() => navigateTo("lab-research")}>Thêm Page đối thủ</Button></div>
         </Card>
       )}
       {shown.map((idea) => (

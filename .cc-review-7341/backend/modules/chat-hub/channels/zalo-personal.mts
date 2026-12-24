@@ -1,0 +1,188 @@
+import { readSealedJson, writeSealedJson } from "../../../infrastructure/secret-box.js";
+import { asError } from "../../../infrastructure/errors.js";
+import fs from "node:fs";
+import { imageDataUri, extractImages, downloadImage } from "../lib/web-content.mjs";
+import { SentTracker } from "./sent-tracker.mjs";
+import { staffReplied, reportSendFailure } from "./shared.mjs";
+import type { Channel } from "./channel.mjs";
+
+// ---------------- Zalo cá nhân (zca-js, không chính thức) ----------------
+export class ZaloPersonal implements Channel {
+  readonly id: string;
+  readonly sessionFile: string;
+  readonly replyEngine: import("../domain/reply-engine.mjs").ReplyEngine;
+  readonly inbox: import("../domain/inbox.mjs").Inbox;
+  readonly getConfig: () => Record<string, any>;
+  readonly reportError: (channel: string, error: string) => void;
+  status: string;
+  qr: string | null;
+  private generation = 0;
+  private reconnectTimer?: ReturnType<typeof setTimeout>;
+  sentTracker: SentTracker;
+  botSentAt: Map<string, number>;
+  api: Awaited<ReturnType<import("zca-js").Zalo["login"]>> | null;
+
+  constructor({ id, sessionFile, replyEngine, inbox, getConfig, reportError }: Pick<ZaloPersonal, "id" | "sessionFile" | "replyEngine" | "inbox" | "getConfig" | "reportError">) {
+    // id: "zalo", "zalo2", "zalo3" — mỗi tài khoản một kênh riêng, trả lời đúng tài khoản nhận tin.
+    this.id = id;
+    this.sessionFile = sessionFile;
+    this.replyEngine = replyEngine;
+    this.inbox = inbox;
+    this.getConfig = getConfig;
+    this.reportError = reportError;
+    this.status = "chưa nối";
+    this.qr = null;
+    this.api = null;
+    this.sentTracker = new SentTracker();
+    this.botSentAt = new Map();   // threadId -> lúc bot vừa gửi (để nhận ra ảnh do chính bot gửi)
+  }
+
+  async _client() {
+    const zca = await import("zca-js");
+    return { Zalo: zca.Zalo, ThreadType: zca.ThreadType, QrEvent: zca.LoginQRCallbackEventType };
+  }
+
+  // Khởi động lại sau khi máy/VPS bật lại: dùng phiên đã lưu, không cần quét lại.
+  async start() {
+    if (!fs.existsSync(this.sessionFile)) return;
+    const generation = ++this.generation;
+    try {
+      const { Zalo } = await this._client();
+      const credentials = readSealedJson(this.sessionFile) as import("zca-js").Credentials;
+      await this._attachListeners(await new Zalo({ selfListen: true }).login(credentials), generation);
+    } catch (e) {
+      if (generation !== this.generation) return;
+      this.status = "mất phiên — quét QR lại";
+      this.reportError(this.id, "Không mở lại được phiên: " + asError(e).message);
+    }
+  }
+
+  async scanQr() {
+    const generation = ++this.generation;
+    clearTimeout(this.reconnectTimer);
+    const old = this.api;
+    this.api = null;
+    try { old?.listener.stop(); } catch { /* đã dừng */ }
+    const { Zalo, QrEvent } = await this._client();
+    if (generation !== this.generation) return;
+    this.qr = null;
+    this.status = "đang chờ quét QR";
+    // selfListen: nghe cả tin chính tài khoản này gửi → biết nhân viên trả lời trên điện thoại.
+    new Zalo({ selfListen: true }).loginQR({}, (ev) => {
+      if (generation !== this.generation) return;
+      if (ev.type === QrEvent.QRCodeGenerated) {
+        const img = ev.data.image || "";
+        this.qr = img.startsWith("data:") ? img : "data:image/png;base64," + img;
+      } else if (ev.type === QrEvent.QRCodeScanned) {
+        this.status = "đã quét, chờ xác nhận trên điện thoại";
+      } else if (ev.type === QrEvent.QRCodeExpired) {
+        this.status = "mã QR hết hạn — bấm hiện lại"; this.qr = null;
+      } else if (ev.type === QrEvent.QRCodeDeclined) {
+        this.status = "bị từ chối trên điện thoại"; this.qr = null;
+      } else if (ev.type === QrEvent.GotLoginInfo) {
+        writeSealedJson(this.sessionFile, ev.data);
+      }
+    }).then((api) => this._attachListeners(api, generation)).catch((e) => {
+      if (generation !== this.generation) return;
+      this.status = "lỗi đăng nhập: " + asError(e).message; this.qr = null;
+    });
+  }
+
+  async send(contactId: string, text: string, kind: string) {
+    if (!this.api) throw new Error("Zalo chưa kết nối.");
+    const { ThreadType } = await this._client();
+    await this._sendAll(contactId, text, kind === "nhom" ? ThreadType.Group : ThreadType.User);
+  }
+
+  // Gửi chữ, rồi từng ảnh mà câu trả lời có link (.jpg/.png…) — Zalo nhận ảnh dạng tệp đính kèm.
+  async _sendAll(contactId: string, text: string, type: import("zca-js").ThreadType, quote?: import("zca-js").SendMessageQuote) {
+    if (!this.api) throw new Error("Zalo chưa kết nối.");
+    const { text: compactText, images } = extractImages(text);
+    if (compactText) { this.sentTracker.add(contactId, compactText); await this.api.sendMessage({ msg: compactText, quote }, contactId, type); }
+    for (const u of images) {
+      const a = await downloadImage(u);
+      if (!a) { this.reportError(this.id, "Không tải được ảnh để gửi: " + u); continue; }
+      await this.api.sendMessage({ msg: "", attachments: [{ data: a.buf, filename: a.name, metadata: { totalSize: a.buf.length } }] }, contactId, type);
+    }
+  }
+
+  async _attachListeners(api: NonNullable<ZaloPersonal["api"]>, generation = this.generation) {
+    const { ThreadType } = await this._client();
+    if (generation !== this.generation) { try { api.listener.stop(); } catch { /* listener chưa chạy */ } return; }
+    this.api = api;
+    this.qr = null;
+    this.status = "đang chạy";
+    try {
+      const ctx = api.getContext?.();
+      if (ctx?.cookie && !fs.existsSync(this.sessionFile)) {
+        writeSealedJson(this.sessionFile, { cookie: ctx.cookie, imei: ctx.imei, userAgent: ctx.userAgent });
+      }
+    } catch { /* phiên vẫn chạy, chỉ là không lưu được để mở lại */ }
+
+    api.listener.on("message", async (msg) => {
+      if (generation !== this.generation || this.api !== api) return;
+      try {
+        // Chữ thường là string; ảnh (chat.photo) và link (chat.recommended) là object — trước đây
+        // bị bỏ qua im lặng nên khách gửi ảnh/link không bao giờ được trả lời.
+        const c = msg.data?.content;
+        let text = "", images: string[] = [];
+        if (typeof c === "string") text = c;
+        else if (c && typeof c === "object" && (c.href || c.thumb)) {
+          const messageType = String(msg.data.msgType || "");
+          if (/photo|image/i.test(messageType)) {
+            text = [c.title, c.description].find((x): x is string => typeof x === "string" && !!x && !/^https?:/.test(x)) || "";
+            if (!msg.isSelf) { const dataUri = await imageDataUri(String(c.href || c.thumb || ""), { keepLink: true }); if (dataUri) images = [dataUri]; }
+          } else if (c.href) text = [c.title, c.href].filter((x) => x && typeof x === "string").join(" ");
+        }
+        if (!text && !images.length && !(msg.isSelf && c && typeof c === "object")) return;
+        const isGroup = msg.type === ThreadType.Group;
+        const kind = isGroup ? "nhom" : "rieng";
+        if (msg.isSelf) {
+          // Tin "của mình" mà không phải do chương trình gửi → nhân viên trả lời trên điện thoại.
+          // Ảnh/tệp nhân viên gửi từ điện thoại cũng là nhân viên đang trả lời (ảnh bot gửi đi
+          // không có chữ — bỏ qua tin không chữ đến trong 20 giây sau lượt bot).
+          if (typeof c === "string") { if (!this.sentTracker.consumeIfOwn(msg.threadId, text)) await staffReplied(this.inbox, this.id, msg.threadId, text); }
+          else if (Date.now() - (this.botSentAt.get(msg.threadId) || 0) > 20000) await staffReplied(this.inbox, this.id, msg.threadId, text || "[ảnh/tệp]");
+          return;
+        }
+        const zaloConfig = this.getConfig().zalo || {};
+        if (isGroup && !zaloConfig.replyInGroups) {
+          await this.inbox.recordMessage(this.id, msg.threadId, { role: "khach", text: `${msg.data.dName}: ${text}`, kind });
+          return;
+        }
+        // Trong nhóm chỉ trả lời khi được gọi tên, tránh "spam" cả nhóm và tốn tiền.
+        const isMentioned = !isGroup || !zaloConfig.mentionName || text.toLowerCase().includes(zaloConfig.mentionName.toLowerCase());
+        if (!isMentioned) {
+          await this.inbox.recordMessage(this.id, msg.threadId, { role: "khach", text: `${msg.data.dName}: ${text}`, kind });
+          return;
+        }
+        const answer = await this.replyEngine.reply(this.id, msg.threadId, text, {
+          messageId: this.id + ":" + msg.data.msgId, senderName: isGroup ? msg.data.dName : null,
+          conversationName: isGroup ? null : msg.data.dName, kind, senderId: isGroup ? msg.data.uidFrom : null, images });
+        if (answer && generation === this.generation && this.api === api) {
+          this.botSentAt.set(msg.threadId, Date.now());
+          await this._sendAll(msg.threadId, answer, msg.type, isGroup ? msg.data : undefined)
+            .catch((e) => reportSendFailure(this.inbox, this.reportError, this.id, msg.threadId, "Zalo: " + asError(e).message));
+        }
+      } catch (e) { this.reportError(this.id, "Lỗi xử lý tin: " + asError(e).message); }
+    });
+    api.listener.on("closed", () => {
+      if (generation !== this.generation || this.api !== api) return;
+      this.status = "mất kết nối (có thể do mở Zalo Web) — đang nối lại";
+      clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = setTimeout(() => { if (generation === this.generation) void this.start(); }, 30000);
+    });
+    api.listener.on("error", (e) => this.reportError(this.id, "Listener lỗi: " + asError(e).message));
+    api.listener.start();
+  }
+
+  stop() {
+    this.generation++;
+    clearTimeout(this.reconnectTimer);
+    this.qr = null;
+    try { this.api?.listener?.stop(); } catch { /* đã dừng */ }
+    this.api = null;
+    if (fs.existsSync(this.sessionFile)) fs.unlinkSync(this.sessionFile);
+    this.status = "chưa nối";
+  }
+}

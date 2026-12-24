@@ -1,6 +1,7 @@
 import { getDb, tailLogs } from "../../infrastructure/store.js";
 import { nowIso } from "../../infrastructure/util.js";
 import { listPlatforms } from "./platforms/ops.js";
+import { agyPath } from "./ai/agy.js";
 import * as tasks from "./queue/tasks.js";
 import * as boot from "./queue/boot.js";
 import { listAccounts } from "./accounts/accounts.js";
@@ -36,6 +37,7 @@ export async function dashboardState(compact = false) {
     jobs: listJobs().map((j) => ({ ...j, running: isJobRunning(j.id) })),
     stats: await runStats(),
     bridge: bridgeStats(),
+    agyReady: !!agyPath(),
     logs: tailLogs(60),
     posts: compact ? compactPosts(listPosts()) : listPosts(),
   };

@@ -1,0 +1,235 @@
+// Vỏ desktop: chạy backend ChannelCue (Node 26 đi kèm) ở nền rồi mở dashboard trong cửa sổ app.
+// Backend vẫn nghe 127.0.0.1:8788 như bản `npm start`, chỉ máy này truy cập được.
+const { app, BrowserWindow, Tray, Menu, shell, dialog, nativeImage } = require("electron");
+const { spawn, execFileSync } = require("node:child_process");
+const fs = require("node:fs");
+const http = require("node:http");
+const net = require("node:net");
+const path = require("node:path");
+
+if (process.env.CHANNELCUE_USER_DATA_DIR) app.setPath("userData", path.resolve(process.env.CHANNELCUE_USER_DATA_DIR));
+
+const PORT = Number(process.env.PORT || 8788);
+const ORIGIN = `http://127.0.0.1:${PORT}`;
+// Đã đóng gói: backend nằm ở resources/app, Node 26 ở resources/node. Chạy dev (`npm run dev` trong desktop/): dùng repo gốc.
+const APP_DIR = app.isPackaged ? path.join(process.resourcesPath, "app") : path.resolve(__dirname, "..");
+const NODE_BIN = app.isPackaged ? path.join(process.resourcesPath, "node", process.platform === "win32" ? "node.exe" : "node") : (process.env.CHANNELCUE_NODE || "node");
+const DATA_DIR = process.env.CHANNELCUE_DATA_DIR || (app.isPackaged ? path.join(app.getPath("userData"), "data") : path.join(APP_DIR, "data"));
+const ICON = path.join(__dirname, "build", "icon.png");
+
+let child = null;
+let win = null;
+let tray = null;
+let quitting = false;
+let stopping = false;
+let maintenance = false;
+let quitReady = false;
+let logStream = null;
+let restartedAt = 0;
+
+if (!app.requestSingleInstanceLock()) app.quit();
+app.on("second-instance", () => showWindow());
+
+/** Trả thông tin /api/health nếu có ChannelCue đang nghe ở cổng này. */
+function health() {
+  return new Promise((resolve) => {
+    const req = http.get(`${ORIGIN}/api/health`, { timeout: 1500 }, (res) => {
+      let body = "";
+      res.on("data", (c) => (body += c));
+      res.on("end", () => { try { const j = JSON.parse(body); resolve(j && j.name === "ChannelCue" ? j : null); } catch { resolve(null); } });
+    });
+    req.on("error", () => resolve(null));
+    req.on("timeout", () => { req.destroy(); resolve(null); });
+  });
+}
+
+const portBusy = () => new Promise((resolve) => {
+  const s = net.connect({ port: PORT, host: "127.0.0.1" });
+  s.once("connect", () => { s.destroy(); resolve(true); });
+  s.once("error", () => resolve(false));
+});
+
+async function waitHealthy(ms) {
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    if (!child) throw new Error("Backend đã tắt trước khi sẵn sàng. Xem nhật ký ở thư mục dữ liệu (logs/desktop-backend.log).");
+    const status = await health();
+    if (status?.ok && status.pid === child?.pid) return;
+    await new Promise((r) => setTimeout(r, 400));
+  }
+  throw new Error("Backend không phản hồi sau 60 giây.");
+}
+
+async function startBackend() {
+  if (await health()) return; // đã có ChannelCue chạy (ví dụ `npm start`): dùng luôn, không bật bản thứ hai
+  if (await portBusy()) throw new Error(`Cổng ${PORT} đang bị chương trình khác dùng. Tắt nó hoặc đặt biến môi trường PORT.`);
+  fs.mkdirSync(path.join(DATA_DIR, "logs"), { recursive: true, mode: 0o700 });
+  const logFile = path.join(DATA_DIR, "logs", "desktop-backend.log");
+  try { if (fs.statSync(logFile).size > 5e6) fs.renameSync(logFile, logFile + ".old"); } catch { /* chưa có log */ }
+  const stream = fs.createWriteStream(logFile, { flags: "a" });
+  logStream = stream;
+  const serverJs = path.join(APP_DIR, "dist", "backend", "server.js");
+  if (!fs.existsSync(serverJs)) throw new Error(`Không thấy ${serverJs}. Chạy npm run build trước.`);
+  child = spawn(NODE_BIN, [`--env-file-if-exists=${path.join(DATA_DIR, ".env")}`, "--enable-source-maps", serverJs], {
+    cwd: APP_DIR,
+    windowsHide: true,
+    stdio: ["ignore", "pipe", "pipe", "ipc"],
+    env: {
+      ...process.env,
+      PORT: String(PORT),
+      REVID_DATA_DIR: DATA_DIR,
+      KENH_DATA: path.join(DATA_DIR, "chat-hub"),
+      VIDEO_STUDIO_DATA: path.join(DATA_DIR, "video-studio"),
+    },
+  });
+  const launched = child;
+  launched.stdout.pipe(stream, { end: false });
+  launched.stderr.pipe(stream, { end: false });
+  launched.on("error", (e) => { stream.write(`\n[desktop] không chạy được Node: ${e.message}\n`); });
+  launched.on("exit", (code) => {
+    stream.end();
+    if (logStream === stream) logStream = null;
+    if (child === launched) child = null;
+    if (quitting || stopping) return;
+    const report = () => dialog.showErrorBox("ChannelCue", `Backend đã dừng (mã ${code}). Xem logs/desktop-backend.log trong thư mục dữ liệu.`);
+    // Đang chạy tốt mà sập thì tự bật lại một lần mỗi 10 phút; sập lúc khởi động hoặc sập liên tục thì báo người dùng.
+    if (!launched.healthy || Date.now() - restartedAt < 600000) return report();
+    restartedAt = Date.now();
+    startBackend().then(() => win?.reload(), report);
+  });
+  await waitHealthy(60000);
+  launched.healthy = true;
+}
+
+/** Flush through the backend's IPC shutdown before falling back to process termination. */
+async function stopBackend(force = true) {
+  const c = child;
+  if (!c || c.exitCode !== null) return true;
+  stopping = true;
+  try {
+    const exited = new Promise(resolve => c.once("exit", () => resolve(true)));
+    if (c.connected) c.send("channelcue:shutdown");
+    else c.kill("SIGTERM");
+    let timeout;
+    const result = await Promise.race([exited, new Promise(resolve => { timeout = setTimeout(() => resolve(false), 15000); })]);
+    clearTimeout(timeout);
+    if (result) return c.exitCode === 0;
+    if (!force) return false;
+    try {
+      if (process.platform === "win32") execFileSync("taskkill", ["/pid", String(c.pid), "/T", "/F"], { stdio: "ignore" });
+      else c.kill("SIGTERM");
+    } catch { /* already exited */ }
+    return false;
+  } finally { stopping = false; }
+}
+
+function backupCommand(action, folder) {
+  return new Promise((resolve, reject) => {
+    const cli = path.join(APP_DIR,"dist","backend","backup-cli.js");
+    const task = spawn(NODE_BIN, [`--env-file-if-exists=${path.join(DATA_DIR,".env")}`,cli,action,folder], {
+      cwd: APP_DIR, windowsHide:true,
+      env:{...process.env,REVID_DATA_DIR:DATA_DIR,KENH_DATA:path.join(DATA_DIR,"chat-hub"),VIDEO_STUDIO_DATA:path.join(DATA_DIR,"video-studio")},
+    });
+    let output="", failure="";
+    task.stdout.on("data", b => output+=String(b));
+    task.stderr.on("data", b => failure+=String(b));
+    task.once("error",reject);
+    task.once("close",code=>code===0?resolve(output):reject(new Error(failure.trim()||"Thao tác dữ liệu thất bại.")));
+  });
+}
+
+async function maintainData(action) {
+  if (maintenance || quitting) return;
+  if (!child) { dialog.showErrorBox("ChannelCue","Hãy thoát máy chủ đang chạy bên ngoài trước khi sao lưu hoặc khôi phục."); return; }
+  maintenance = true;
+  let selected;
+  try { selected = await dialog.showOpenDialog({properties:["openDirectory"],title:action==="create"?"Chọn thư mục chứa bản sao":"Chọn thư mục bản sao có manifest.json"}); } catch(e) { maintenance = false; dialog.showErrorBox("ChannelCue",e.message); return; }
+  if (selected.canceled) { maintenance = false; return; }
+  const folder = action==="create" ? path.join(selected.filePaths[0], "ChannelCue-"+new Date().toISOString().replace(/[:.]/g,"-")) : selected.filePaths[0];
+  if (action==="restore") {
+    const answer = await dialog.showMessageBox({type:"warning",buttons:["Huỷ","Khôi phục"],defaultId:0,cancelId:0,message:"Khôi phục dữ liệu từ bản sao đã chọn?",detail:"Dữ liệu hiện tại sẽ được đổi tên giữ lại. Các tác vụ đang chạy sẽ dừng."});
+    if (answer.response!==1) { maintenance = false; return; }
+  }
+  let stopped = false;
+  try {
+    const clean = await stopBackend(false);
+    stopped = !child;
+    if (!clean) throw new Error("Backend chưa dừng sạch. Chưa thay đổi dữ liệu.");
+    const output = await backupCommand(action,folder);
+    await dialog.showMessageBox({type:"info",message:action==="create"?"Đã sao lưu":"Đã khôi phục",detail:folder+(action==="restore"?"\nBản dữ liệu cũ được giữ với hậu tố .cc-before-"+ "\n"+output:"\nBản sao chứa dữ liệu phiên và thông tin bí mật. Hãy giữ riêng tư.")});
+  } catch(e) { dialog.showErrorBox("ChannelCue",e.message); }
+  finally {
+    try {
+      if (stopped) {
+        try {await startBackend();win?.reload();} catch(e){dialog.showErrorBox("ChannelCue",e.message);}
+      }
+    } finally { maintenance=false; }
+  }
+}
+
+function showWindow() {
+  if (!win) return createWindow();
+  if (win.isMinimized()) win.restore();
+  win.show();
+  win.focus();
+}
+
+function createWindow() {
+  win = new BrowserWindow({
+    width: 1360, height: 880, minWidth: 960, minHeight: 600, show: false,
+    title: "ChannelCue", icon: ICON, autoHideMenuBar: true, backgroundColor: "#ffffff",
+    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true },
+  });
+  win.once("ready-to-show", () => win.show());
+  win.loadURL(`${ORIGIN}/`);
+  // Liên kết ra ngoài dashboard mở bằng trình duyệt mặc định, không mở trong app.
+  const external = (url) => { try { return new URL(url).origin !== ORIGIN; } catch { return false; } };
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (external(url)) shell.openExternal(url);
+    return { action: external(url) ? "deny" : "allow" };
+  });
+  win.webContents.on("will-navigate", (e, url) => { if (external(url)) { e.preventDefault(); shell.openExternal(url); } });
+  // Đóng cửa sổ chỉ ẩn xuống khay để lịch đăng bài vẫn chạy; thoát hẳn ở menu khay.
+  win.on("close", (e) => { if (!quitting) { e.preventDefault(); win.hide(); } });
+  win.on("closed", () => { win = null; });
+}
+
+function createTray() {
+  tray = new Tray(nativeImage.createFromPath(ICON).resize({ width: 16, height: 16 }));
+  tray.setToolTip("ChannelCue");
+  const menu = () => Menu.buildFromTemplate([
+    { label: "Mở ChannelCue", click: showWindow },
+    { label: "Khởi động cùng máy", type: "checkbox", checked: app.getLoginItemSettings().openAtLogin, click: (i) => app.setLoginItemSettings({ openAtLogin: i.checked }) },
+    { label: "Mở thư mục dữ liệu", click: () => shell.openPath(DATA_DIR) },
+    { label: "Sao lưu dữ liệu…", click: () => void maintainData("create") },
+    { label: "Khôi phục dữ liệu…", click: () => void maintainData("restore") },
+    { type: "separator" },
+    { label: "Thoát", click: () => { quitting = true; app.quit(); } },
+  ]);
+  tray.setContextMenu(menu());
+  tray.on("click", showWindow);
+}
+
+app.whenReady().then(async () => {
+  try {
+    await startBackend();
+  } catch (e) {
+    dialog.showErrorBox("ChannelCue không khởi động được", e.message);
+    quitting = true;
+    await stopBackend();
+    app.quit();
+    return;
+  }
+  createTray();
+  createWindow();
+});
+
+app.on("before-quit", e => {
+  if (maintenance) { e.preventDefault(); quitting = false; return; }
+  quitting = true;
+  if (quitReady || !child) return;
+  e.preventDefault();
+  void stopBackend().finally(() => { quitReady = true; app.quit(); });
+});
+// Đóng hết cửa sổ không làm app thoát: backend và khay vẫn chạy.
+app.on("window-all-closed", () => {});

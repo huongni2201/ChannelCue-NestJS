@@ -1,0 +1,71 @@
+import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { test } from 'node:test';
+import { initDb, query, tx } from '../dist/backend/infrastructure/db.js';
+import { runMigrations } from '../dist/backend/infrastructure/migrate.js';
+import { openStore, closeStore } from '../dist/backend/infrastructure/state-store.js';
+import { withTestDb } from './helpers/db.mts';
+
+test('initDb không có đường dẫn file thì báo lỗi rõ', async () => {
+  await assert.rejects(initDb({ file: '' }), /Thiếu đường dẫn file SQLite/);
+});
+
+test('khóa độc quyền: kết nối thứ hai vào cùng file bị từ chối', withTestDb(async (file) => {
+  const second = new DatabaseSync(file);
+  try {
+    second.exec('PRAGMA busy_timeout = 0');
+    assert.throws(() => second.exec('SELECT count(*) FROM sqlite_master'), /locked|busy/i);
+  } finally { second.close(); }
+}));
+
+test('runMigrations áp dụng 001 đúng một lần', withTestDb(async () => {
+  const first = await runMigrations();
+  assert.deepEqual(first, readdirSync(path.resolve(import.meta.dirname, '../backend/migrations')).filter((f) => f.endsWith('.sql')).sort());
+  assert.deepEqual(await runMigrations(), []);
+  const { rows } = await query('SELECT version FROM schema_migrations');
+  assert.equal(rows.length, readdirSync(path.resolve(import.meta.dirname, '../backend/migrations')).filter((f) => f.endsWith('.sql')).length);
+}, { migrate: false }));
+
+test('hai runMigrations song song không lỗi và không áp dụng lặp', withTestDb(async () => {
+  const [a, b] = await Promise.all([runMigrations(), runMigrations()]);
+  assert.equal(a.length + b.length, readdirSync(path.resolve(import.meta.dirname, '../backend/migrations')).filter((f) => f.endsWith('.sql')).length);
+}, { migrate: false }));
+
+test('tx hoàn tác khi lỗi', withTestDb(async () => {
+  await assert.rejects(tx(async (c) => {
+    await c.query("INSERT INTO cc_account_locks(account_id, locked_until) VALUES ('a', now())");
+    throw new Error('boom');
+  }), /boom/);
+  const { rows } = await query('SELECT 1 FROM cc_account_locks');
+  assert.equal(rows.length, 0);
+}));
+
+test('openStore dùng pool chung và closeStore không đóng pool', withTestDb(async () => {
+  const state = await openStore({ accounts: [], jobs: [] });
+  assert.deepEqual(state.accounts, []);
+  const { rows } = await query('SELECT count(*)::int AS n FROM cc_state');
+  assert.ok(rows[0].n > 0);
+  await closeStore();
+  assert.equal((await query('SELECT 1 AS x')).rows[0].x, 1);
+}));
+
+test('nâng cấp từ 001 lập lịch cho dữ liệu cũ, giữ nguyên tài liệu và dấu xóa', withTestDb(async () => {
+  await query(readFileSync(new URL('../backend/migrations/001-init.sql', import.meta.url), 'utf8'));
+  await query("CREATE TABLE schema_migrations(version integer PRIMARY KEY, name text); INSERT INTO schema_migrations VALUES(1,'001-init.sql')");
+  const values = [
+    JSON.stringify({ thuMuc: 'Lịch đăng bài', noiDung: '{"tt":"duyet","luc":123}' }),
+    JSON.stringify({ thuMuc: 'Lịch đăng bài', noiDung: '{"tt":"cho","ketQua":{"a":{"cho":true}}}' }),
+    JSON.stringify({ thuMuc: 'Lịch đăng bài', noiDung: 'không hợp lệ' }),
+    JSON.stringify({ thuMuc: 'Khác', noiDung: 'văn bản' }),
+    null,
+  ];
+  for (const [i, v] of values.entries()) {
+    await query("INSERT INTO erp(db,kho,id,v,seq) VALUES ('revidapi-vanhanh','taiLieu',$1,$2,$3)", [String(i), v, i]);
+  }
+  await runMigrations();
+  assert.deepEqual((await query('SELECT id, due FROM erp_calendar ORDER BY id')).rows.map(r => [r.id, r.due]), [['0', 123], ['1', 0]]);
+  assert.deepEqual((await query('SELECT v FROM erp ORDER BY seq')).rows.map(r => r.v), values);
+  assert.deepEqual(await runMigrations(), []);
+}, { migrate: false }));

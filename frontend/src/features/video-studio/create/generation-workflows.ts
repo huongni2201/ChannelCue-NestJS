@@ -32,7 +32,7 @@ export async function generateScript(draft: CreateDraft, deps: UiDeps & { isProd
     return fail("Video tạo sản phẩm bắt buộc phải tải ít nhất 1 ảnh mẫu sản phẩm trước khi AI lên content.");
   }
   if (!canAi) {
-    return fail("Chưa cấu hình AI trình duyệt ở Cài đặt (hoặc GEMINI_API_KEY). Bạn có thể tự nhập kịch bản bên dưới.");
+    return fail("Chưa cấu hình AI (hoặc GEMINI_API_KEY). Bạn có thể tự nhập kịch bản bên dưới.");
   }
   if (!draft.topic.trim() && !draft.existingScript.trim()) {
     return fail("Nhập tên sản phẩm / chủ đề hoặc dán kịch bản có sẵn trước.");
@@ -79,7 +79,7 @@ export async function generateStoryboardSheet(
     return fail(`Cần ít nhất 1 ảnh mẫu sản phẩm để tạo storyboard ${spec.gridLabel}.`);
   }
   if (!canAi) {
-    return fail(`Chưa cấu hình Browser AI web ở Cài đặt để tạo ảnh Storyboard ${spec.gridLabel} (hoặc dùng nút tải ảnh ${spec.gridLabel} có sẵn để cắt).`);
+    return fail(`Cần cấu hình AI để tạo ảnh Storyboard ${spec.gridLabel} (hoặc dùng nút tải ảnh ${spec.gridLabel} có sẵn để cắt).`);
   }
   const slice = draft.scenes.slice(sheetIndex * spec.scenesPerSheet, (sheetIndex + 1) * spec.scenesPerSheet);
   if (!slice.length) return fail(`Chưa có cảnh cho Bảng ${sheetIndex + 1}.`);

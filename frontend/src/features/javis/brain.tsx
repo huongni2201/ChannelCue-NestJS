@@ -1,7 +1,5 @@
-import { useState } from "react";
-import { useApp } from "@/dashboard/app-context";
-import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
+import { useState } from "react";
 import { Card } from "@/shared/ui/card";
 import { Input, Textarea } from "@/shared/ui/input";
 import { toast } from "@/shared/ui/toast";
@@ -9,19 +7,11 @@ import { api } from "@/dashboard/api";
 import { attempt, time, useBrain, type Note } from "./brain-data";
 import { useArmed } from "@/shared/ui/action-button";
 
-const PROVIDER_NAME: Record<string, string> = { chatgpt: "ChatGPT", gemini: "Gemini", muse: "Muse (Meta)", agy: "Antigravity (agy)" };
-
 export function BrainTab() {
-  const { state } = useApp();
   const { brain, reload } = useBrain();
   const [form, setForm] = useState({ id: "", title: "", content: "" });
 
   if (!brain) return null;
-  const provider = state?.settings?.aiUse?.write?.provider ?? state?.settings?.aiUse?.research?.provider ?? state?.settings?.aiProvider ?? "";
-  const accountCount = provider ? (state?.accounts ?? []).filter((a) => a.platform === provider).length : 0;
-  // agy không có tài khoản trong app.
-  const aiReady = provider === "agy" || Boolean(provider && accountCount > 0);
-
   const saveNote = async () => {
     if (await attempt(() => api("POST", "/api/brain/notes", form))) { toast("Đã lưu ghi nhớ"); setForm({ id: "", title: "", content: "" }); await reload(); }
   };
@@ -29,12 +19,8 @@ export function BrainTab() {
     <div className="grid gap-3.5">
       <Card className="flex items-center gap-3">
         <div>
-          <strong>AI trình duyệt</strong> <Badge variant={aiReady ? "ok" : "warn"}>{aiReady ? `${PROVIDER_NAME[provider] ?? provider} · sẵn sàng` : "chưa cấu hình"}</Badge>
-          <div className="text-muted-foreground">
-            {aiReady
-              ? `Đang dùng ${PROVIDER_NAME[provider] ?? provider}${provider === "agy" ? "" : ` (${accountCount} tài khoản)`}. Đổi nhà cung cấp ở Thiết lập › Cài đặt.`
-              : "Vào Thiết lập › Cài đặt để chọn nhà cung cấp AI (ChatGPT / Gemini / Muse) và thêm tài khoản."}
-          </div>
+          <strong>AI viết bài</strong>
+          <div className="text-muted-foreground">Chọn nhà cung cấp cho Viết bài (Javis) trong Thiết lập › Cài đặt.</div>
         </div>
       </Card>
       <p className="text-muted-foreground">Mọi thứ ghi ở đây được đưa vào AI khi trả lời khách, viết content và nhắn remarketing. Thông tin thương hiệu chung sửa ở tab Trợ lý AI.</p>

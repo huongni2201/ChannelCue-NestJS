@@ -2,10 +2,10 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readAiSettings, applyAiPatch } from '../dist/backend/modules/social/ai/webchat/settings.js';
 
-test('settings AI: mặc định 4 tab mỗi loại, trình duyệt chạy ẩn, chưa chọn nhà cung cấp', () => {
+test('settings AI: mặc định 4 tab mỗi loại, trình duyệt chạy ẩn, viết lại dùng agy', () => {
   const s = readAiSettings({});
   assert.deepEqual(s.tabs, { chatgpt: 4, gemini: 4, muse: 4 });
-  assert.equal(s.provider, '');
+  assert.equal(s.provider, 'agy');
   assert.equal(s.headless, true);
   assert.equal(s.maxAccounts, 4);
 });
@@ -28,22 +28,29 @@ test('settings AI: patch bỏ nhà cung cấp lạ, nhận bool headless', () =>
   applyAiPatch(s, { aiProvider: 'bing' });
   assert.equal(s.aiProvider, undefined);
   applyAiPatch(s, { aiProvider: 'muse', browserHeadless: false, aiTabs: { muse: 3 } });
-  const r = readAiSettings(s);
+  const r = readAiSettings(s, 'video');
   assert.equal(r.provider, 'muse');
   assert.equal(r.headless, false);
   assert.equal(r.tabs.muse, 3);
   assert.equal(r.tabs.chatgpt, 4);
 });
 
-test('settings AI: mỗi việc một nhà cung cấp riêng, việc chưa lưu riêng dùng aiProvider cũ', () => {
-  const s: Record<string, unknown> = { aiProvider: 'gemini' };
-  applyAiPatch(s, { aiUse: { media: { provider: 'muse' }, video: { provider: 'chatgpt' }, write: { provider: 'bing' } } });
-  assert.equal(readAiSettings(s, 'media').provider, 'muse');
+test('từng tác vụ chọn AI riêng, giữ lựa chọn cũ và cho phép bỏ chọn video', () => {
+  const s = { aiProvider: 'gemini', aiUse: { media: { provider: 'muse' }, rewrite: { provider: 'chatgpt' } } };
+  assert.equal(readAiSettings(s, 'video').provider, 'muse');
+  for (const p of ['research', 'write', 'media', 'tryon', 'rewrite'] as const) {
+    assert.equal(readAiSettings({}, p).provider, 'agy');
+    const settings = {};
+    for (const provider of ['gemini', 'muse', 'chatgpt', 'agy']) {
+      applyAiPatch(settings, { aiUse: { [p]: { provider } } });
+      assert.equal(readAiSettings(settings, p).provider, provider);
+    }
+  }
+  applyAiPatch(s, { aiUse: { video: { provider: 'chatgpt' }, rewrite: { provider: 'gemini' } } });
   assert.equal(readAiSettings(s, 'video').provider, 'chatgpt');
-  assert.equal(readAiSettings(s, 'write').provider, 'gemini'); // 'bing' bị bỏ → còn cặp cũ
-  assert.equal(readAiSettings(s, 'research').provider, 'gemini');
-  applyAiPatch(s, { aiUse: { research: { provider: '' }, video: { provider: '' } } });
-  assert.equal(readAiSettings(s, 'research').provider, ''); // chủ động bỏ chọn không rơi về cặp cũ
+  assert.equal(readAiSettings(s, 'rewrite').provider, 'gemini');
+  assert.equal(readAiSettings(s, 'media').provider, 'muse');
+  applyAiPatch(s, { aiUse: { video: { provider: '' } } });
   assert.equal(readAiSettings(s, 'video').provider, '');
 });
 
@@ -62,36 +69,10 @@ test('pack AI: ChatGPT/Gemini/Muse có miền cookie và cookie bắt buộc', (
   for (const p of ['chatgpt', 'gemini', 'muse']) assert.ok(names.includes(p), p);
 });
 
-const { rewriteMany } = await import('../dist/backend/modules/social/ai/webchat/rewrite.js');
+const { rewriteMany, rewriteSimilarity } = await import('../dist/backend/modules/social/ai/webchat/rewrite.js');
 const { buildPrompt, keepsFacts } = await import('../dist/backend/modules/social/ai/webchat/prompt.js');
 const { RateLimitError } = await import('../dist/backend/modules/social/ai/webchat/types.js');
 
-const noSleep = async () => {};
-/** Driver giả: `replies[text]` là bản trả về hoặc hàm ném lỗi; đo số chat chạy cùng lúc. */
-function fakeDriver(replies: (text: string) => string | Error) {
-  const state = { active: 0, peak: 0, prompts: [] as string[] };
-  const lastPrompt = new WeakMap<object, string>();
-  return {
-    state,
-    driver: {
-      url: 'https://fake.test/',
-      async newChat(page: object) { state.active++; state.peak = Math.max(state.peak, state.active); lastPrompt.delete(page); await new Promise((r) => setTimeout(r, 5)); },
-      async send(page: object, prompt: string) { lastPrompt.set(page, prompt); state.prompts.push(prompt); },
-      async readReply(page: object) {
-        try {
-          const p = lastPrompt.get(page) ?? '';
-          const r = replies(p.split('<<<')[1]?.split('>>>')[0].trim() ?? p);
-          if (r instanceof Error) throw r;
-          return r;
-        } finally { state.active--; }
-      },
-    },
-  };
-}
-const fakeSession = () => {
-  const s = { closed: 0, pages: 0 };
-  return { s, open: async () => ({ newPage: async () => ({ id: ++s.pages }) as never, close: async () => { s.closed++; } }) };
-};
 const jobs = (n: number) => Array.from({ length: n }, (_, i) => ({ key: `g${i}`, text: `Bài số ${i} gọi 0901234567` }));
 
 test('prompt: chứa bản gốc và ép chỉ trả bản viết lại', () => {
@@ -110,55 +91,43 @@ test('keepsFacts: giữ link và dãy số ≥6 chữ số; rỗng là lỗi', (
   assert.equal(keepsFacts('Chào', '   '), false);
 });
 
-test('rewriteMany: không quá `tabs` chat cùng lúc, đủ kết quả, onResult cho từng bản', async () => {
-  const { driver, state } = fakeDriver((t) => `${t} (viết lại)`);
-  const { s, open } = fakeSession();
-  const seen: string[] = [];
-  const out = await rewriteMany(jobs(5), { driver, open, tabs: 2, sleep: noSleep, onResult: (o) => { seen.push(o.key); } });
-  assert.equal(out.length, 5);
-  assert.ok(out.every((o) => o.ok), JSON.stringify(out));
-  assert.deepEqual([...seen].sort(), ['g0', 'g1', 'g2', 'g3', 'g4']);
-  assert.ok(state.peak <= 2 && state.peak >= 1, `peak=${state.peak}`);
-  assert.equal(s.pages, 2);
-  assert.equal(s.closed, 1);
-});
-
-test('rewriteMany: trả rỗng, mất số điện thoại, hoặc lỗi lạ chỉ làm hỏng đúng bản đó', async () => {
-  const { driver } = fakeDriver((t) => (t.includes('số 0') ? '' : t.includes('số 1') ? 'Gọi 0900000000' : t.includes('số 2') ? new Error('lạ') : `${t}!`));
-  const out = await rewriteMany(jobs(4), { driver, open: fakeSession().open, tabs: 1, sleep: noSleep });
-  const by = Object.fromEntries(out.map((o) => [o.key, o]));
-  assert.equal(by.g0.ok, false);
-  assert.equal(by.g1.ok, false);
-  assert.equal(by.g2.ok, false);
-  assert.equal(by.g3.ok, true);
-});
-
-test('rewriteMany: giới hạn tốc độ ở một tab thì dừng lấy việc mới, phần còn lại failed, vẫn đóng phiên', async () => {
-  const { driver } = fakeDriver((t) => (t.includes('số 1') ? new RateLimitError('quá nhiều yêu cầu') : `${t}!`));
-  const { s, open } = fakeSession();
-  const out = await rewriteMany(jobs(6), { driver, open, tabs: 1, sleep: noSleep });
-  assert.equal(out.length, 6);
-  assert.equal(out.find((o) => o.key === 'g0')!.ok, true);
-  for (const k of ['g1', 'g2', 'g3', 'g4', 'g5']) {
-    const o = out.find((x) => x.key === k)!;
-    assert.equal(o.ok, false, k);
-    assert.match((o as { error: string }).error, /quá nhiều yêu cầu|giới hạn|chặn/i);
-  }
-  assert.equal(s.closed, 1);
-});
-
-test('rewriteMany: shouldStop dừng lấy việc mới và không ghi bản nào cho phần chưa chạy', async () => {
-  const { driver } = fakeDriver((t) => `${t}!`);
+test('rewriteMany: chờ lưu từng bản, dừng trước nhóm tiếp theo', async () => {
+  const saved: string[] = [];
   let calls = 0;
-  const out = await rewriteMany(jobs(5), { driver, open: fakeSession().open, tabs: 1, sleep: noSleep, shouldStop: () => calls++ >= 2 });
-  assert.equal(out.length, 2);
+  const out = await rewriteMany(jobs(5), {
+    ask: async prompt => {
+      assert.equal(calls, saved.length);
+      const job = jobs(5)[calls++];
+      assert.equal(prompt, buildPrompt(job.text, calls - 1));
+      return calls === 1 ? job.text + ' nhé!' : 'Mời liên hệ ngay 0901234567';
+    },
+    onResult: async o => { await Promise.resolve(); saved.push(o.key); },
+    shouldStop: () => saved.length === 2,
+  });
+  assert.deepEqual(saved, ['g0', 'g1']);
+  assert.equal(calls, 2);
+  assert.ok(out.every(o => o.ok));
 });
 
-test('rewriteMany: không mở được phiên thì mọi bản failed với lỗi đó, không ném ra ngoài', async () => {
-  const { driver } = fakeDriver((t) => t);
-  const out = await rewriteMany(jobs(3), { driver, open: async () => { throw new Error('không thấy Chrome'); }, tabs: 4, sleep: noSleep });
+test('rewriteMany: từ chối rỗng, sai số, lỗi riêng và tiếp tục nhóm sau', async () => {
+  const out = await rewriteMany(jobs(4), { ask: async prompt => {
+    if (prompt.includes('số 0')) return '';
+    if (prompt.includes('số 1')) return 'Gọi ngay 0900000000';
+    if (prompt.includes('số 2')) throw new Error('lỗi');
+    return 'Gọi số 0901234567 ngay!';
+  } });
+  assert.deepEqual(out.map(o => o.ok), [false, false, false, true]);
+});
+
+test('rewriteMany: hết hạn mức chỉ gọi một lần và ghi lỗi cho các nhóm còn lại', async () => {
+  let calls = 0;
+  const out = await rewriteMany(jobs(3), { ask: async () => {
+    calls++;
+    throw new RateLimitError('hết hạn mức');
+  } });
+  assert.equal(calls, 1);
   assert.equal(out.length, 3);
-  assert.ok(out.every((o) => !o.ok && /không thấy Chrome/.test(o.error)));
+  assert.ok(out.every(o => !o.ok && o.error === 'hết hạn mức'));
 });
 
 const { driverFor } = await import('../dist/backend/modules/social/ai/webchat/index.js');
@@ -170,26 +139,18 @@ test('driverFor: chọn đúng trang theo nhà cung cấp, lạ thì ném lỗi'
   assert.throws(() => driverFor('bing' as never), /bing/);
 });
 
-const { groupsToRewrite, postText, MAX_BACKGROUND_CHARS } = await import('../dist/backend/modules/social/social/rotation-text.js');
+const { postText, MAX_BACKGROUND_CHARS } = await import('../dist/backend/modules/social/social/post-text.js');
 
 const ok = (text: string) => ({ text, provider: 'chatgpt', at: 'x', status: 'ok' as const });
 const bad = { text: '', provider: 'chatgpt', at: 'x', status: 'failed' as const, error: 'lỗi' };
 
-test('rotation-text: missing bỏ nhóm đã có bản (cả failed), failed chỉ trả nhóm lỗi', () => {
-  const groups = [{ id: 'a' }, { id: 'b' }, { id: 'c' }];
-  const rewrites = { a: ok('A'), b: bad };
-  assert.deepEqual(groupsToRewrite(groups, rewrites, 'missing'), ['c']);
-  assert.deepEqual(groupsToRewrite(groups, rewrites, 'failed'), ['b']);
-  assert.deepEqual(groupsToRewrite(groups, undefined, 'missing'), ['a', 'b', 'c']);
-});
-
-test('rotation-text: lỗi hoặc thiếu bản viết lại thì đăng bản gốc', () => {
+test('post-text: lỗi hoặc thiếu bản viết lại thì đăng bản gốc', () => {
   assert.equal(postText(ok('mới'), 'gốc', 'status'), 'mới');
   assert.equal(postText(bad, 'gốc', 'status'), 'gốc');
   assert.equal(postText(undefined, 'gốc', 'status'), 'gốc');
 });
 
-test('rotation-text: nền màu dùng bản gốc khi bản viết lại quá 130 ký tự', () => {
+test('post-text: nền màu dùng bản gốc khi bản viết lại quá 130 ký tự', () => {
   assert.equal(MAX_BACKGROUND_CHARS, 130);
   assert.equal(postText(ok('x'.repeat(131)), 'gốc', 'background'), 'gốc');
   assert.equal(postText(ok('x'.repeat(130)), 'gốc', 'background').length, 130);
@@ -746,3 +707,65 @@ test('muse (video): đính kèm hỏng thì không gửi; beforeSubmit chạy ng
     fs.rmSync(image, { force: true });
   }
 });
+
+test('5 văn phong và độ tương đồng bỏ qua dấu câu, giá, URL', () => {
+  assert.equal(new Set(jobs(5).map((_, i) => buildPrompt('Bài mẫu', i))).size, 5);
+  assert.equal(rewriteSimilarity('Sổ tay, bìa xanh 45.000đ https://example.com', 'SỔ TAY BÌA XANH!'), 1);
+  assert.equal(rewriteSimilarity('Sổ tay 45.000đ', 'Giấy trắng 45.000đ'), 0);
+});
+
+test('trùng bản trước thì đổi prompt và chỉ lưu bản mới hợp lệ', async () => {
+  const prompts: string[] = [];
+  const saved: string[] = [];
+  const out = await rewriteMany(jobs(2), {
+    ask: async p => {
+      prompts.push(p);
+      return prompts.length < 3 ? 'Mời bạn gọi 0901234567 ngay' : 'Liên hệ số 0901234567 nhé!';
+    },
+    onResult: o => { saved.push(o.key); },
+  });
+  assert.equal(prompts.length, 3);
+  assert.match(prompts[2], /quá giống/);
+  assert.deepEqual(saved, ['g0','g1']);
+  assert.ok(out.every(o => o.ok));
+});
+
+test('chạy tiếp so với bản đã lưu, tối đa 2 lần thử lại, tạm dừng không ghi lỗi', async () => {
+  const text = 'Gọi ngay hôm nay 0901234567';
+  const previous = { old: { status: 'ok', text } };
+  let calls = 0;
+  const ask = async () => { calls++; return text; };
+  const out = await rewriteMany(jobs(1), { previous, ask });
+  assert.equal(calls, 3);
+  assert.equal(out[0].ok, false);
+  calls = 0;
+  assert.deepEqual(await rewriteMany(jobs(1), { previous, ask, shouldStop: () => calls > 0 }), []);
+  assert.equal(calls, 1);
+});
+
+for (const id of ['chatgpt', 'gemini'] as const) {
+  test(`${id} (video): đánh dấu ngay trước khi gửi, không gửi lại khi mất kết nối`, async () => {
+    const order: string[] = [];
+    const button = {
+      first: () => button,
+      count: async () => 0,
+      fill: async () => { order.push('fill'); },
+      isVisible: async () => true,
+      evaluate: async () => false,
+      click: async () => { order.push('send'); throw new Error('lost connection'); },
+    };
+    const page = {
+      url: () => 'about:blank',
+      locator: () => button,
+      evaluate: async () => null,
+    } as never;
+    const beforeSubmit = async () => { order.push('beforeSubmit'); };
+    await assert.rejects(driverFor(id).send(page, 'Tạo video', { beforeSubmit }), /lost connection/);
+    assert.deepEqual(order, ['fill', 'beforeSubmit', 'send']);
+    order.length = 0;
+    await assert.rejects(driverFor(id).send(page, 'Tạo video', {
+      beforeSubmit: async () => { throw new Error('cancelled'); },
+    }), /cancelled/);
+    assert.deepEqual(order, ['fill']);
+  });
+}

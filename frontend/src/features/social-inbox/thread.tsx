@@ -112,7 +112,7 @@ function Composer({ item, onChange }: { item: InboxItem; onChange: () => void })
       {sources && <div className="break-words text-[12px] text-muted-foreground">{sources.length ? `AI soạn theo tài liệu: ${sources.join(", ")}` : "AI soạn: chưa có trong tài liệu, cần bạn xem"}</div>}
       <Textarea rows={2} className="min-h-0" aria-label="Nội dung trả lời" value={draft} onChange={(e) => { setDraft(e.target.value); setArmed(false); }} placeholder="Viết câu trả lời…" />
       <div className="flex flex-wrap gap-1.5">
-        <Button size="sm" disabled={busy} onClick={suggest}>{asking ? "Đang hỏi AI trình duyệt…" : "✦ AI gợi ý"}</Button>
+        <Button size="sm" disabled={busy} onClick={suggest}>{asking ? "Đang hỏi AI…" : "✦ AI gợi ý"}</Button>
         <Button size="sm" variant="ghost" disabled={busy} onClick={ignore}>Bỏ qua</Button>
         <Button size="sm" variant="default" className="ml-auto" disabled={busy} onClick={send}>{armed ? "Bấm lần nữa để gửi" : "Gửi trả lời"}</Button>
       </div>

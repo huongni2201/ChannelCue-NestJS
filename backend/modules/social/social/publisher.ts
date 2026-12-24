@@ -6,7 +6,7 @@ import * as tasks from "../queue/tasks.js";
 import { createPost as browserPost, createReel, createStory, createComment, jitter } from "./browser.js";
 import { checkAccount, recordAction, noteFailure } from "../accounts/guard.js";
 import { rewritePost } from "./post-rewrite.js";
-import { postText } from "./rotation-text.js";
+import { postText } from "./post-text.js";
 import { firstCommentTask } from "./first-comment.js";
 
 /** Phần chạm trình duyệt, tách ra để test thay bằng hàm giả (không bao giờ mở Facebook thật). */

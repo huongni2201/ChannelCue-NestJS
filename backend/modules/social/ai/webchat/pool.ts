@@ -17,9 +17,6 @@ export function aiAccounts(provider: Provider | ""): Account[] {
   return (good.length ? good : all).slice(0, readAiSettings(getDb().settings).maxAccounts);
 }
 
-/** Số chat chạy được cùng lúc: số tài khoản × số tab mỗi tài khoản. */
-export const aiCapacity = (provider: WebProvider) => aiAccounts(provider).length * readAiSettings(getDb().settings).tabs[provider];
-
 async function release(id: string, page?: Page) {
   await page?.close().catch(() => {});
   const e = live.get(id);

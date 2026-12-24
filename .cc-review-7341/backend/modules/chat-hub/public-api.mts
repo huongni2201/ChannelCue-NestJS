@@ -1,0 +1,103 @@
+// Cửa duy nhất để module khác hỏi dữ liệu của Kênh Chat. Chat Hub giữ vị trí và cấu trúc cau-hinh.json; ngoài đây không ai được đọc tệp đó.
+import fs from "node:fs";
+import path from "node:path";
+import { BRAND_FIELDS, normalizeBusinessProfile, parseProfileChange } from "./domain/business-profile.mjs";
+import { openSecret, type ConfigStore } from "./config.mjs";
+import { BACKEND_DIR } from "../../infrastructure/store.js";
+
+export type ConnectedFacebookPage = { id: string; name: string; token: string };
+
+const configFile = () => path.join(process.env.KENH_DATA || path.join(BACKEND_DIR, "modules", "chat-hub", "data"), "cau-hinh.json");
+
+/** Page đã nối trong Kênh Chat. File thiếu hoặc hỏng → rỗng. Token chỉ dùng ở máy chủ. */
+export function listConnectedFacebookPages(file: string = configFile()): ConnectedFacebookPage[] {
+  try {
+    const pages = JSON.parse(fs.readFileSync(file, "utf8"))?.facebook?.pages;
+    return (Array.isArray(pages) ? pages : [])
+      .map((p) => ({ id: String(p?.id || ""), name: String(p?.name || p?.ten || p?.id), token: openSecret(String(p?.token || "")) || "" }))
+      .filter((p) => p.id && p.token);
+  } catch {
+    return [];
+  }
+}
+
+let activeConfig: ConfigStore | undefined;
+export function bindBusinessProfile(config: ConfigStore) { activeConfig = config; }
+export function unbindBusinessProfile(config: ConfigStore) { if (activeConfig === config) activeConfig = undefined; }
+
+export function migrateBusinessProfile(config: ConfigStore, legacy: unknown) {
+  const current = config.get();
+  if (current.businessProfileVersion === 1) return;
+  const old = legacy && typeof legacy === "object" ? legacy as Record<string, unknown> : {};
+  const profile = current.businessProfile === null ? null : normalizeBusinessProfile({
+    ...old, ...current.businessProfile,
+  });
+  // Preserve the legacy record when it has no required name/industry yet; no silent deletion.
+  const draft = Object.fromEntries(["name", "industry", ...BRAND_FIELDS].filter(key => typeof old[key] === "string").map(key => [key, String(old[key]).slice(0, key === "name" || key === "industry" ? 100 : 1500)]));
+  config.patch({ businessProfile: profile, businessProfileDraft: profile || current.businessProfile === null ? null : draft, businessProfileVersion: 1 });
+}
+
+export function readBusinessProfile() {
+  if (activeConfig) return normalizeBusinessProfile(activeConfig.get().businessProfile);
+  return undefined;
+}
+
+/** Compatibility for the original Social brand form, including partial edits. */
+export function updateBusinessBrand(input: unknown) {
+  if (!activeConfig) throw new Error("Kênh Chat chưa sẵn sàng");
+  if (!input || typeof input !== "object" || Array.isArray(input)) throw new Error("Hồ sơ không hợp lệ");
+  const body = input as Record<string, unknown>;
+  const current = readBusinessProfile();
+  const next: Record<string, unknown> = { searchKeywords: [], competitors: [], ...(activeConfig.get().businessProfileDraft ?? {}), ...current };
+  for (const key of ["name", "industry", ...BRAND_FIELDS]) if (key in body) next[key] = body[key];
+  const profile = parseProfileChange(next);
+  if (!profile) throw new Error("Cần tên, ngành và nội dung hợp lệ");
+  activeConfig.patch({ businessProfile: profile, businessProfileDraft: null, businessProfileVersion: 1 });
+  return profile;
+}
+
+let zaloStatus: (() => boolean) | undefined;
+export function bindZaloPersonal(connected: () => boolean) {
+  zaloStatus = connected;
+  return () => { if (zaloStatus === connected) zaloStatus = undefined; };
+}
+/** Kênh Chat đang giữ phiên Zalo cá nhân → module khác không tự trả lời Zalo, tránh hai bot cùng nhắn. */
+export const hasActiveZaloPersonal = (): boolean | null => zaloStatus ? zaloStatus() : null;   // null = chưa sẵn sàng
+
+export interface PostSheet {
+  sync(rows: unknown): Promise<unknown>;
+  chunk(file: unknown, offset: number, data: Buffer): unknown;
+}
+let activePostSheet: PostSheet | undefined;
+/** Social cấp nghiệp vụ cho cửa nhận Sheet đăng bài. Trả hàm gỡ. */
+export function bindPostSheet(handlers: PostSheet) {
+  activePostSheet = handlers;
+  return () => { if (activePostSheet === handlers) activePostSheet = undefined; };
+}
+export const postSheet = () => activePostSheet;
+
+export type KnowledgePassage = { source: string; text: string; strong?: boolean };
+type KnowledgeSearch = (question: string) => Promise<KnowledgePassage[]>;
+
+let activeSearch: KnowledgeSearch | undefined;
+/** Kênh Chat cấp hàm tìm tài liệu cho module khác. Trả hàm gỡ. */
+export function bindKnowledge(search: KnowledgeSearch) {
+  activeSearch = search;
+  return () => { if (activeSearch === search) activeSearch = undefined; };
+}
+
+/** null = Kênh Chat chưa sẵn sàng. Không gọi AI, không tốn phí. */
+export async function searchKnowledge(question: string): Promise<KnowledgePassage[] | null> {
+  return activeSearch ? activeSearch(question) : null;
+}
+
+export type KnowledgeGap = { id: string; question: string };
+let activeGaps: ((days: number) => Promise<KnowledgeGap[]>) | undefined;
+/** Câu khách hỏi mà bot chưa có đáp án. Trả hàm gỡ. */
+export function bindKnowledgeGaps(list: (days: number) => Promise<KnowledgeGap[]>) {
+  activeGaps = list;
+  return () => { if (activeGaps === list) activeGaps = undefined; };
+}
+export async function listKnowledgeGaps(days: number): Promise<KnowledgeGap[]> {
+  return activeGaps ? activeGaps(days) : [];
+}

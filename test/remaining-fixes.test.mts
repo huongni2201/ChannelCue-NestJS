@@ -12,7 +12,6 @@ const store = await import('../dist/backend/infrastructure/store.js');
 const media = await import('../dist/backend/infrastructure/media.js');
 const posts = await import('../dist/backend/modules/social/social/posts.js');
 const board = await import('../dist/backend/modules/social/social/orchestrator.js');
-const rotations = await import('../dist/backend/modules/social/social/marketing-rotations.js');
 const rate = await import('../dist/backend/modules/social/platforms/tiktok-rate.js');
 const { runOp } = await import('../dist/backend/modules/social/queue/runner.js');
 const { dispatch } = await import('../dist/backend/modules/social/http/router.js');
@@ -57,15 +56,6 @@ test('video WebM đã lưu thì mở được', async () => {
     assert.equal(res.headers.get('content-type'), 'video/webm');
   } finally { server.close(); }
 });
-
-test('lượt đăng nhóm mất tệp ảnh thì tạm dừng và ghi lý do, không lỗi mãi', dbTest(async () => {
-  const d = store.getDb();
-  d.accounts = [{ id: 'A', platform: 'facebook', label: 'A', cookies: {}, extra: {} }];
-  const r: Record<string, any> = { id: 'r', accountId: 'A', status: 'running', format: 'photo', variants: ['hi'], images: ['/media/khong-co.png'], groups: [{ id: 'g1', name: 'G1' }], results: {}, history: [] };
-  await rotations.rotationStep(r, { createPost: (async () => assert.fail('không được đăng')) as never });
-  assert.equal(r.status, 'paused');
-  assert.match(r.history[0].error, /đã bị xoá/);
-}));
 
 async function serve(handler: Parameters<typeof createServer>[1], run: (base: string) => Promise<void>) {
   const server = createServer(handler as never);

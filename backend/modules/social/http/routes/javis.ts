@@ -5,8 +5,6 @@ import * as javis from "../../ai/javis.js";
 route("GET", /^\/api\/brain$/, async () => javis.brain());
 route("POST", /^\/api\/brain\/notes$/, async (req) => javis.saveNote(await readJson(req)));
 route("DELETE", /^\/api\/brain\/notes\/([\w-]+)$/, async (_r, [x]) => javis.deleteNote(x));
-route("POST", /^\/api\/brain\/skills$/, async (req) => javis.saveSkill(await readJson(req)));
-route("DELETE", /^\/api\/brain\/skills\/([\w-]+)$/, async (_r, [x]) => javis.deleteSkill(x));
 route("PATCH", /^\/api\/brain\/chatbot$/, async (req) => javis.saveChatbot(await readJson(req)));
 route("POST", /^\/api\/write$/, async (req) => javis.write(await readJson(req)));
 route("POST", /^\/api\/chatbot\/test$/, async (req) => javis.chatTest(await readJson(req)));

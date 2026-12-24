@@ -183,7 +183,7 @@ async function askAiJson(systemPrompt: string, userPrompt: string, imageFiles: s
   }
   const webReply = await askWebChatPrompt(`${systemPrompt}\n\n${userPrompt}\n\nChỉ trả về DUY NHẤT một JSON object hợp lệ, không kèm giải thích.`, { timeoutMs: 180_000, files: validImages });
   if (webReply?.text) return extractJsonObject(webReply.text);
-  throw new Error('Chưa cấu hình AI trình duyệt ở Cài đặt (hoặc đặt GEMINI_API_KEY)');
+  throw new Error('Cần cấu hình AI hoặc đặt GEMINI_API_KEY');
 }
 
 /**

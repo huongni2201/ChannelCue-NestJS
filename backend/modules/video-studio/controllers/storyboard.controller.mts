@@ -177,7 +177,7 @@ export class VideoStoryboardController {
 
       const webMedia = getWebMediaStatus();
       if (!webMedia.ready) {
-        return respond(res, 400, { loi: webMedia.problem || `Chưa cấu hình Browser AI web ở Cài đặt để tạo ảnh storyboard ${gridLabel}` }, cors);
+        return respond(res, 400, { loi: webMedia.problem || `Cần cấu hình AI để tạo ảnh storyboard ${gridLabel}` }, cors);
       }
 
       const dir = path.join(PRODUCTS_DIR, projectId);
@@ -360,7 +360,7 @@ export class VideoStoryboardController {
       if (source === 'ai-image') {
         const webMedia = getWebMediaStatus();
         if (!webMedia.ready) {
-          return respond(res, 400, { loi: webMedia.problem || 'Chưa cấu hình Browser AI web ở Cài đặt để tạo ảnh AI' }, cors);
+          return respond(res, 400, { loi: webMedia.problem || 'Cần cấu hình AI để tạo ảnh AI' }, cors);
         }
         const refPaths = (Array.isArray(t.referenceFileNames) ? t.referenceFileNames : [])
           .filter((f: unknown) => typeof f === 'string' && f)

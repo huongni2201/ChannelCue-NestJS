@@ -1,0 +1,82 @@
+import { getDb, saveDb } from "../../../infrastructure/store.js";
+import { id } from "../../../infrastructure/util.js";
+
+export const CATEGORY_KEYS = ["huu-ich", "cau-chuyen", "tuong-tac", "ban-hang"] as const;
+const STATUSES = ["new", "picked", "dropped", "used"] as const;
+const SOURCE_KINDS = ["competitor", "question", "trend"];
+const DUPLICATE_WINDOW_MS = 60 * 86_400_000;
+const MAX_IDEAS = 300;
+
+export type IdeaCategory = (typeof CATEGORY_KEYS)[number];
+export type IdeaSource = { kind: "competitor" | "question" | "trend"; ref: string; text: string };
+export interface Idea {
+  id: string; title: string; angle: string; why: string; category: IdeaCategory;
+  sources: IdeaSource[]; status: (typeof STATUSES)[number]; postId?: string; createdAt: string;
+}
+export type IdeaInput = Omit<Idea, "id" | "status" | "createdAt">;
+
+function store(): Idea[] {
+  const db = getDb();
+  return (db.ideas ||= []);
+}
+
+export function words(text: string): Set<string> {
+  const plain = String(text || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/gi, "d").toLowerCase();
+  return new Set(plain.split(/[^a-z0-9]+/).filter(Boolean));
+}
+
+function sameTitle(a: Set<string>, b: Set<string>): boolean {
+  const small = Math.min(a.size, b.size);
+  if (!small) return false;
+  return [...a].filter((w) => b.has(w)).length / small >= 0.7;
+}
+
+export function listIdeas(status?: Idea["status"]): Idea[] {
+  return store().filter((i) => !status || i.status === status);
+}
+
+export function addIdeas(input: IdeaInput[], now = Date.now()): { added: Idea[]; duplicates: number } {
+  const list = store();
+  const recent = list.filter((i) => now - Date.parse(i.createdAt) <= DUPLICATE_WINDOW_MS).map((i) => words(i.title));
+  const added: Idea[] = [];
+  let duplicates = 0;
+  for (const raw of input) {
+    const title = String(raw.title || "").trim();
+    const sources = (raw.sources || []).filter((s) => SOURCE_KINDS.includes(s?.kind) && s.ref);
+    if (!title || !sources.length || !CATEGORY_KEYS.includes(raw.category)) continue;
+    const key = words(title);
+    if (recent.some((r) => sameTitle(r, key))) { duplicates++; continue; }
+    recent.push(key);
+    added.push({
+      id: id("idea"), title, angle: String(raw.angle || "").trim(), why: String(raw.why || "").trim(),
+      category: raw.category, sources, status: "new", createdAt: new Date(now).toISOString(),
+    });
+  }
+  list.push(...added);
+  trim(list);
+  if (added.length) saveDb();
+  return { added, duplicates };
+}
+
+/** Giữ tối đa MAX_IDEAS: bỏ `dropped` cũ trước, rồi ý cũ khác; không bao giờ bỏ `picked`. */
+function trim(list: Idea[]) {
+  while (list.length > MAX_IDEAS) {
+    let at = list.findIndex((i) => i.status === "dropped");
+    if (at < 0) at = list.findIndex((i) => i.status !== "picked");
+    if (at < 0) return;
+    list.splice(at, 1);
+  }
+}
+
+export function updateIdea(ideaId: string, patch: { status?: Idea["status"]; title?: string; angle?: string; postId?: string }): Idea {
+  const idea = store().find((i) => i.id === ideaId);
+  if (!idea) throw new Error("không tìm thấy ý tưởng");
+  if (patch.status !== undefined && !STATUSES.includes(patch.status)) throw new Error("trạng thái không hợp lệ");
+  if (patch.title !== undefined && !String(patch.title).trim()) throw new Error("tiêu đề đang trống");
+  if (patch.status !== undefined) idea.status = patch.status;
+  if (patch.title !== undefined) idea.title = String(patch.title).trim();
+  if (patch.angle !== undefined) idea.angle = String(patch.angle).trim();
+  if (patch.postId !== undefined) idea.postId = patch.postId;
+  saveDb();
+  return idea;
+}

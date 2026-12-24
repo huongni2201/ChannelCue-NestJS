@@ -212,7 +212,10 @@ export const gemini: WebChatDriver = {
     prevResponseCount.set(page, beforeCount);
     wlog("gemini", `send: prompt ${prompt.length} ký tự, ${opts?.files?.length ?? 0} tệp, url=${page.url()}`);
     await dismissOverlays(page, "gemini");
-    if (opts?.files?.length) await attachFiles(page, opts.files, { input: SEL.input, send: SEL.send });
+    if (opts?.files?.length) {
+      const attached = await attachFiles(page, opts.files, { input: SEL.input, send: SEL.send });
+      if (!attached && opts.beforeSubmit) throw new Error("Không đính kèm được ảnh nên chưa gửi");
+    }
     await dismissOverlays(page, "gemini");
     const inputLoc = page.locator(SEL.input).first();
     await inputLoc.fill(prompt);
@@ -239,12 +242,14 @@ export const gemini: WebChatDriver = {
       const visible = await sendBtn.isVisible().catch(() => false);
       const disabled = visible && await sendBtn.evaluate((el) => !!(el as HTMLButtonElement).disabled || el.getAttribute("aria-disabled") === "true").catch(() => false);
       wlog("gemini", `nút gửi: visible=${visible} disabled=${disabled}`);
+      await opts?.beforeSubmit?.();
       if (visible && !disabled) {
         try {
           await sendBtn.click({ timeout: 8000 });
           wlog("gemini", "đã bấm nút gửi");
           return;
         } catch (e) {
+          if (opts?.beforeSubmit) throw e;
           const shot = path.join(os.tmpdir(), `gemini-send-fail-${Date.now()}.png`);
           await page.screenshot({ path: shot }).catch(() => {});
           wlog("gemini", `bấm nút gửi lỗi: ${String((e as Error).message).split("\n")[0]} (ảnh: ${shot})`);
@@ -265,7 +270,8 @@ export const gemini: WebChatDriver = {
     };
 
     await triggerSend();
-    if (await waitSubmitted(3500)) return;
+    if (await waitSubmitted(opts?.beforeSubmit ? 15_000 : 3500)) return;
+    if (opts?.beforeSubmit) throw new Error("Chưa xác nhận được Gemini đã nhận yêu cầu video");
 
     // Nếu hộp thoại xác nhận bật lên đúng lúc gửi làm nuốt cú click/Enter, xử lý overlay rồi thử gửi lại 1 lần.
     wlog("gemini", "chưa thấy phản hồi sau khi gửi → kiểm tra overlay và thử gửi lại");

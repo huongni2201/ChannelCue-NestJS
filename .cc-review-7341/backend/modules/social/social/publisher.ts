@@ -1,0 +1,324 @@
+import { asError } from "../../../infrastructure/errors.js";
+import { shotPath } from "../../../infrastructure/media.js";
+import { getDb, saveDb, log } from "../../../infrastructure/store.js";
+import { nowIso } from "../../../infrastructure/util.js";
+import * as tasks from "../queue/tasks.js";
+import { createPost as browserPost, createReel, createStory, createComment, jitter } from "./browser.js";
+import { checkAccount, recordAction, noteFailure } from "../accounts/guard.js";
+import { rewritePost } from "./post-rewrite.js";
+import { postText } from "./rotation-text.js";
+import { firstCommentTask } from "./first-comment.js";
+
+/** Phần chạm trình duyệt, tách ra để test thay bằng hàm giả (không bao giờ mở Facebook thật). */
+export const io = { createPost: browserPost, createReel, createStory, createComment, jitter };
+
+/**
+ * Publishes due posts. One browser job at a time (FB dislikes parallel sessions
+ * on one account), random gap between targets. Each target keeps its own result
+ * so a failed group can be retried without re-posting to the others.
+ *
+ * results[tKey] = { status: "ok"|"pending"|"failed"|"running", at, error?, url?, shot? }
+ * post.status: scheduled → publishing → published | partial | failed
+ */
+const TICK_MS = 30_000;
+export const DEFAULT_MAX_CONCURRENT_BROWSERS = 4;
+const GROUP_JITTER_MIN_MS = 30_000;
+const GROUP_JITTER_MAX_MS = 60_000;
+
+function safeDb() {
+  try { return getDb(); } catch { return null; }
+}
+
+export function maxConcurrentBrowsers() {
+  const n = Number(safeDb()?.settings?.maxConcurrentBrowsers);
+  return Number.isFinite(n) && n >= 1 ? Math.min(10, Math.floor(n)) : DEFAULT_MAX_CONCURRENT_BROWSERS;
+}
+
+type PostTarget = { accountId: string; type: string; targetId: string; targetName?: string };
+type TargetResult = {
+  status: "running" | "ok" | "pending" | "failed" | "skipped";
+  at: string;
+  url?: string;
+  error?: string;
+  shot?: string;
+  /** Bị ngắt hoặc lỗi sau khi đã bấm Đăng, chưa rõ đã lên chưa: chỉ đăng lại khi người dùng bấm. */
+  unsure?: boolean;
+};
+type ScheduledPost = {
+  id: string;
+  kind: string;
+  status: string;
+  format: string;
+  content: string;
+  media: { type?: string; name?: string; dataUrl?: string; url?: string }[];
+  background?: number;
+  postUrl: string;
+  link?: string;
+  targets: PostTarget[];
+  results?: Record<string, TargetResult>;
+  aiRewrite?: boolean;
+  rewrites?: Record<string, Parameters<typeof postText>[0]>;
+  recycledFrom?: string;
+  firstComment?: { text: string; delaySec: number } | null;
+  retryOnly?: boolean;
+  retryAfter?: string;
+  note?: string;
+  scheduledAt?: string;
+  publishedAt?: string;
+};
+
+function findPost(postId: string | null): ScheduledPost | undefined {
+  return safeDb()?.posts?.find((post: ScheduledPost) => post.id === postId);
+}
+
+export const tKey = (t: PostTarget) => `${t.accountId}:${t.type}:${t.targetId}`;
+
+function headless() {
+  return getDb().settings.browserHeadless !== false;
+}
+
+async function publishTarget(post: ScheduledPost, t: PostTarget): Promise<{pending?: boolean; url?: string}> {
+  const account = getDb().accounts.find((a) => a.id === t.accountId);
+  if (!account) throw new Error("tài khoản đã bị xoá");
+  if (account.platform !== "facebook") throw new Error(`chưa hỗ trợ đăng lên ${account.platform}`);
+  // Hạn mức an toàn dùng chung với chiến dịch / chăm khách / trợ lý AI.
+  // Kiểm tra TRƯỚC khi mở trình duyệt để không tốn một phiên vô ích.
+  checkAccount(account.id);
+  const kind = post.kind === "comment" ? "comment" : "post";
+  let r: {pending?: boolean; url?: string; ok?: boolean};
+  try {
+    if (post.kind === "comment") {
+      r = await io.createComment(account, post.postUrl, { text: post.content, actAs: t.type === "page" ? t.targetId : "", headless: headless() });
+    } else {
+      if (t.type === "instagram") throw new Error("chưa hỗ trợ Instagram");
+      const where = { type: t.type, targetId: t.targetId };
+      if (post.format === "reel") r = await io.createReel(account, where, { text: post.content, media: post.media, headless: headless() });
+      else if (post.format === "story") r = await io.createStory(account, where, { text: post.content, media: post.media, headless: headless() });
+      else r = await io.createPost(account, { type: t.type, targetId: t.targetId }, { text: postText(post.rewrites?.[tKey(t)], post.content, post.format), media: post.media, link: post.link, background: post.format === "background" ? post.background || 1 : 0, headless: headless() });
+    }
+  } catch (err) {
+    // Facebook vừa chặn/checkpoint → cho tài khoản nghỉ 24 giờ.
+    noteFailure(account.id, err);
+    throw err;
+  }
+  // Ghi nhận lượt đã dùng (bài chờ duyệt thì chưa tính — chưa thực sự đăng).
+  if (!r?.pending) {
+    recordAction(account.id, r?.url || post.postUrl || `${t.type}:${t.targetId}`, { comment: post.kind === "comment", kind });
+  }
+  return r;
+}
+
+function markInterrupted(post: ScheduledPost) {
+  for (const [k, r] of Object.entries(post.results ?? {})) {
+    if (r.status !== "running") continue;
+    post.results![k] = { status: "failed", at: nowIso(), unsure: true, error: "App tắt giữa lúc đăng, chưa rõ đã lên chưa. Kiểm tra trên Facebook rồi bấm đăng lại." };
+  }
+}
+
+/** Run one post. `onlyFailed` = retry targets that didn't succeed. */
+export async function publishPost(postId: string, { onlyFailed = false } = {}) {
+  const post = findPost(postId);
+  if (!post) throw new Error("không tìm thấy bài viết");
+  markInterrupted(post);
+  const results = post.results ??= {};
+  post.status = "publishing";
+  saveDb();
+  // post.retryOnly: bài bị ngắt giữa chừng, việc cũ trong hàng đợi vẫn mang onlyFailed=false.
+  const skipDone = onlyFailed || post.retryOnly;
+  // Bài lưu từ trước có thể lặp đích: mỗi nơi chỉ đăng một lần.
+  const todo = [...new Map(post.targets.map((t) => [tKey(t), t])).values()].filter((t) => !results[tKey(t)]?.unsure && (!skipDone || !["ok", "pending"].includes(results[tKey(t)]?.status)));
+  // Mỗi nhóm một bản viết lại bằng AI, xong hết mới bắt đầu đăng (chạy trong hàng đợi trình duyệt này).
+  if (post.aiRewrite && post.kind !== "comment") await rewritePost(post, (post.recycledFrom ? todo : todo.filter((t) => t.type === "group")).map(tKey));
+  for (const [i, t] of todo.entries()) {
+    const k = tKey(t);
+    results[k] = { status: "running", at: nowIso() };
+    saveDb();
+    try {
+      const r = await publishTarget(post, t);
+      results[k] = { status: r.pending ? "pending" : "ok", at: nowIso(), url: r.url || "" };
+      const fc = firstCommentTask(post, t, results[k]);
+      if (fc) {
+        await tasks.enqueue(fc).catch((e) => log("error", `Xếp bình luận đầu ${post.id}: ${e.message}`));
+      }
+      log("info", `Đã đăng lên ${t.targetName || t.type}${r.pending ? " (chờ duyệt)" : ""}`);
+    } catch (caught) {
+      const err = asError(caught);
+      const skip = err.limit === true;
+      results[k] = {
+        status: skip ? "skipped" : "failed",
+        at: nowIso(),
+        error: err.unsure ? `${err.message}. Bài có thể đã lên: kiểm tra trên Facebook rồi bấm đăng lại.` : err.message,
+        ...(err.unsure ? { unsure: true } : {}),
+        shot: shotPath(err.shot),
+      };
+      log(skip ? "warn" : "error", `${skip ? "Tạm hoãn" : "Đăng lên"} ${t.targetName || t.type}: ${err.message}`);
+    }
+    saveDb();
+    if (i < todo.length - 1) await io.jitter(GROUP_JITTER_MIN_MS, GROUP_JITTER_MAX_MS);
+  }
+  const rs = post.targets.map((t) => results[tKey(t)]?.status);
+  const good = rs.filter((s) => s === "ok" || s === "pending").length;
+  const skipped = rs.filter((s) => s === "skipped").length;
+  if (skipped > 0) {
+    // Còn nơi bị hoãn vì hạn mức an toàn → đưa bài quay lại hàng chờ (chỉ đăng nốt phần chưa xong)
+    // để tự động đăng tiếp khi tài khoản có lượt trở lại.
+    post.status = "scheduled";
+    post.retryOnly = true;
+    post.scheduledAt ||= nowIso();
+    post.note = good > 0
+      ? `Đã đăng ${good}/${rs.length} nơi, tạm hoãn ${skipped} nơi do chạm hạn mức an toàn. Bài sẽ tự đăng tiếp khi có lượt.`
+      : "Tạm hoãn: tài khoản đã chạm hạn mức an toàn trong giờ/ngày. Bài sẽ tự đăng lại khi có lượt.";
+    post.retryAfter = new Date(Date.now() + 10 * 60_000).toISOString();
+    saveDb();
+    log("warn", `Tạm hoãn đăng "${(post.content || "").slice(0, 40)}" (${skipped}/${rs.length} nơi) — chạm hạn mức an toàn của tài khoản`);
+    return post;
+  }
+  post.status = good === rs.length ? "published" : good ? "partial" : "failed";
+  post.note = "";
+  delete post.retryAfter;
+  delete post.retryOnly;
+  post.publishedAt = nowIso();
+  saveDb();
+  return post;
+}
+
+type BrowserJob = { keys: string[]; run: () => Promise<unknown> };
+const waiting: BrowserJob[] = [];
+const runningAccounts = new Set<string>();
+let activeJobs = 0;
+
+function enqueue(run: BrowserJob["run"], accounts: string | string[] = "__global__") {
+  const keys = Array.isArray(accounts) ? accounts : [accounts];
+  waiting.push({ run, keys: keys.length ? keys : ["__global__"] });
+  drain();
+}
+
+function drain() {
+  while (activeJobs < maxConcurrentBrowsers()) {
+    const i = waiting.findIndex(job => job.keys.every(key => !runningAccounts.has(key)));
+    if (i < 0) return;
+    const [job] = waiting.splice(i, 1);
+    job.keys.forEach(key => runningAccounts.add(key));
+    activeJobs++;
+    Promise.resolve().then(job.run)
+      .catch(e => log("error", "Hàng chờ: " + e.message))
+      .finally(() => {
+        job.keys.forEach(key => runningAccounts.delete(key));
+        activeJobs--;
+        drain();
+      });
+  }
+}
+
+/**
+ * Hàng đợi trình duyệt theo từng tài khoản (RAM):
+ * - Cùng 1 tài khoản chạy tuần tự (tránh mở 2 phiên song song trên cùng 1 nick).
+ * - Các tài khoản khác nhau chạy song song tối đa `settings.maxConcurrentBrowsers` (mặc định 4).
+ * Ý định đăng bài bền vững nằm trong cc_tasks (loại post.publish).
+ */
+export const enqueueTask = enqueue;
+
+/** Xếp bài vào hàng đợi bền. Bài đã có việc đang sống thì không tạo thêm. */
+export async function queuePost(postId: string, opts: { accountId?: string; onlyFailed?: boolean } = {}) {
+  const post = findPost(postId);
+  const accountId = opts?.accountId ?? post?.targets?.[0]?.accountId ?? null;
+  await tasks.enqueue({
+    kind: "post.publish",
+    what: `Đăng bài ${postId}`,
+    createdBy: "schedule",
+    accountId,
+    refOf: postId,
+    dedupeKey: `post:${postId}`,
+    payload: { onlyFailed: !!opts?.onlyFailed },
+  });
+  return { queued: true };
+}
+
+/** Người dùng đã rút bài lại: về nháp/chờ duyệt, hoặc hẹn sang giờ sau. */
+function isHeld(post: ScheduledPost) {
+  if (post.status === "draft" || post.status === "review") return true;
+  return post.status === "scheduled" && Date.parse(post.scheduledAt ?? "") > Date.now();
+}
+
+/** "Đăng ngay" do người bấm: bài đang bị giữ thì thành tới hạn, để việc trong hàng đợi không bỏ qua nó. */
+export async function publishNow(postId: string, opts: { onlyFailed?: boolean } = {}) {
+  const post = findPost(postId);
+  for (const r of Object.values(post?.results ?? {})) delete r.unsure; // người dùng đã bấm đăng lại
+  if (post && isHeld(post)) {
+    post.status = "scheduled";
+    post.scheduledAt = nowIso();
+    saveDb();
+  }
+  return queuePost(postId, opts);
+}
+
+function postAccounts(postId: string | null) {
+  const post = findPost(postId);
+  return (post?.targets ?? []).map((t) => t.accountId).filter(Boolean);
+}
+
+tasks.registerTaskAccounts("post.publish", task => postAccounts(task.refOf));
+
+tasks.registerHandler("post.publish", (task) =>
+  new Promise((resolve, reject) => {
+    const accounts = task.accounts;
+    enqueue(
+      async () => {
+        if (postAccounts(task.refOf).some((key: string) => !accounts.includes(key))) {
+          reject(new Error("Danh sách tài khoản đã thay đổi, cần nhận lại việc"));
+          return;
+        }
+        // Kiểm lúc chạy chứ không lúc sửa: việc có thể đã đợi lâu, và bài bị đổi từ nhiều nơi.
+        const current = findPost(task.refOf);
+        if (current && isHeld(current)) {
+          log("info", `Bỏ qua đăng bài ${current.id}: bài đã được sửa về ${current.status} trong lúc chờ`);
+          return resolve({ ok: true, result: { status: current.status, skipped: true } });
+        }
+        return publishPost(task.refOf!, { onlyFailed: !!task.payload?.onlyFailed }).then(
+          (post) => resolve({ ok: true, result: { status: post.status } }),
+          (err) => {
+            if (/không tìm thấy/.test(err.message)) err.retryable = false;
+            reject(err);
+          },
+        );
+      },
+      accounts,
+    );
+  }),
+);
+
+export async function queueState() {
+  const rows = await tasks.listTasks({ kind: "post.publish", status: ["queued", "blocked", "running"], limit: 500 });
+  const ramWaiting = waiting.length;
+  return {
+    busy: activeJobs > 0 || rows.some((t) => t.status === "running"),
+    active: activeJobs,
+    maxConcurrent: maxConcurrentBrowsers(),
+    waiting: ramWaiting + rows.filter((t) => t.status !== "running").length,
+  };
+}
+
+export async function tick(posts = getDb().posts || []) {
+  const now = Date.now();
+  for (const p of posts) {
+    if (p.status !== "scheduled" || !p.scheduledAt) continue;
+    if (Date.parse(p.scheduledAt) > now) continue;
+    if (p.retryAfter && Date.parse(p.retryAfter) > now) continue; // đang chờ hạn mức hồi
+    try {
+      await queuePost(p.id, { onlyFailed: !!p.retryOnly });
+    } catch (caught) {
+      const err = asError(caught);
+      log("error", `Xếp bài ${p.id} vào hàng đợi lỗi: ${err.message}`);
+    }
+  }
+}
+
+export function startPublisher() {
+  // Anything stuck mid-publish after a restart goes back to the queue as retry.
+  for (const p of getDb().posts || []) if (p.status === "publishing") { p.status = "scheduled"; p.retryOnly = true; markInterrupted(p); }
+  saveDb();
+  // Nhịp do src/queue/tasks.js giữ (một vòng lặp duy nhất cho cả app).
+  tasks.registerTicker("publisher", TICK_MS, tick);
+  // Đăng sớm một lượt để bài quá hạn không phải chờ hết nhịp đầu.
+  setTimeout(tick, 3000);
+}

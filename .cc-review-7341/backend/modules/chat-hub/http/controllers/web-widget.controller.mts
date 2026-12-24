@@ -1,0 +1,50 @@
+import { All, Inject } from "@nestjs/common";
+import path from "node:path";
+import { DEFAULT_CONFIG } from "../../config.mjs";
+import type { AppServices } from "../../bootstrap.mjs";
+import { ChatHubController, Access, RawHandler, SERVICES } from "../nest/support.mjs";
+import type { RequestContext } from "../context.mjs";
+
+@ChatHubController()
+export class WebWidgetController {
+  constructor(@Inject(SERVICES) private readonly svc: AppServices) {}
+
+  @All("web/{*path}")
+  @Access("open")
+  @RawHandler()
+  async anyWebWildcard(ctx: RequestContext) {
+    const { config, reportError, webChat, WEB_RATE, readUiFile, DIST_DIR } = this.svc;
+
+    const { req, res, url } = ctx;
+    const p = ctx.path;
+    const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "Content-Type" };
+    if (req.method === "OPTIONS") { res.writeHead(204, cors); return res.end(); }
+    if (p === "/web/widget.js") {
+      const w = config.get().web || DEFAULT_CONFIG.web;
+      const script = await readUiFile(path.join(DIST_DIR, "client", "web-widget.js"), res, cors);
+      if (script === null) return;
+      res.writeHead(200, { ...cors, "Content-Type": "application/javascript; charset=utf-8", "Cache-Control": "max-age=300" });
+      return res.end(`window.__KC=${JSON.stringify({ ten: w.name, mau: w.color, chao: w.greeting }).replace(/</g, "\\u003c")};\n` + script);
+    }
+    const respond = (status: number, json: unknown) => { res.writeHead(status, { ...cors, "Content-Type": "application/json" }); res.end(JSON.stringify(json)); };
+    const isValid = (contactId: string | null): contactId is string => /^[a-z0-9]{16,40}$/.test(String(contactId || ""));
+    if (p === "/web/tin" && req.method === "GET") {
+      const contactId = url.searchParams.get("ma");
+      if (!isValid(contactId)) return respond(400, { loi: "sai mã" });
+      return respond(200, { tin: webChat.pollMessages(contactId, Number(url.searchParams.get("sau")) || 0).map(({ id, chu, anh }) => ({ id, chu, anh })) });
+    }
+    if (p === "/web/tin" && req.method === "POST") {
+      const ip = ctx.realIp, hits = (WEB_RATE.get(ip) || 0) + 1;
+      if (hits > 15) return respond(429, { loi: "Anh/chị nhắn nhanh quá, chờ một chút rồi gửi lại nhé." });
+      if (hits === 1) setTimeout(() => WEB_RATE.delete(ip), 60e3).unref();
+      WEB_RATE.set(ip, hits);
+      const m = JSON.parse((await ctx.readBody(8192)).toString() || "{}");   // m.chu / m.ma: tên trường widget gửi lên
+      const text = String(m.chu || "").trim().slice(0, 1000);
+      if (!isValid(m.ma) || !text) return respond(400, { loi: "Tin trống." });
+      if (!webChat.allowToday()) return respond(429, { loi: "Hôm nay khung chat đã nhận quá nhiều tin. Anh/chị vui lòng liên hệ shop qua kênh khác." });
+      respond(200, { ok: true });
+      return webChat.receive(m.ma, text).catch((e) => reportError("web", e.message));
+    }
+    return respond(404, {});
+  }
+}

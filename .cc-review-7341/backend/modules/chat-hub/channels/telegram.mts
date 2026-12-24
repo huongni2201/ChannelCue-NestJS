@@ -1,0 +1,122 @@
+import { http, jsonBody } from "../lib/http.mjs";
+import { imageDataUri, extractImages } from "../lib/web-content.mjs";
+import { reportSendFailure } from "./shared.mjs";
+import { sleep } from "./shared.mjs";
+import type { Channel } from "./channel.mjs";
+import { openIncoming, type Incoming } from "../domain/incoming.mjs";
+
+// ---------------- Telegram (long polling, không cần tên miền) ----------------
+export class Telegram implements Channel {
+  readonly id = "telegram";
+
+  readonly replyEngine: import("../domain/reply-engine.mjs").ReplyEngine;
+  readonly inbox: import("../domain/inbox.mjs").Inbox;
+  readonly getConfig: () => Record<string, any>;
+  readonly reportError: (channel: string, error: string) => void;
+  offset: number;
+  running: boolean;
+  private chats = new Map<string, Promise<void>>();
+  status: string;
+
+  private readonly incoming: Incoming;
+
+  constructor({ replyEngine, inbox, getConfig, reportError, incoming = openIncoming() }: Pick<Telegram, "replyEngine" | "inbox" | "getConfig" | "reportError"> & { incoming?: Incoming }) {
+    this.incoming = incoming;
+    incoming.on("telegram", (m, onSaved) => this.queueByChat(m, this.getConfig().telegram?.token, onSaved));
+    this.replyEngine = replyEngine;
+    this.inbox = inbox;
+    this.getConfig = getConfig;
+    this.reportError = reportError;
+    this.offset = 0;
+    this.running = false;
+    this.status = "chưa nối";
+  }
+
+  async send(contactId: string, text: string) {
+    const token = this.getConfig().telegram?.token;
+    if (!token) throw new Error("Telegram chưa kết nối.");
+    await this._sendAll(token, contactId, text);
+  }
+
+  async _sendAll(token: string, contactId: string, fullText: string, reply?: unknown) {
+    const { text, images } = extractImages(fullText);
+    const callTelegram = async (command: string, body: Record<string, any>) => {
+      const r = await http.post(`https://api.telegram.org/bot${token}/${command}`, { chat_id: contactId, reply_to_message_id: reply, ...body });
+      const j = jsonBody(r);
+      if (!j.ok) throw new Error("Telegram: " + (j.description || r.status));
+    };
+    if (text) await callTelegram("sendMessage", { text });
+    for (const photo of images) await callTelegram("sendPhoto", { photo });
+  }
+
+  // Mỗi cuộc một chuỗi riêng: một khách chờ AI không chặn khách khác, tin trong cuộc vẫn đúng thứ tự.
+  /** Trả về lời hứa xong khi tin này xử lý xong (khác với lúc hàng đợi của cuộc được nhả). */
+  private queueByChat(m: Record<string, any>, token: string, onSaved: () => void) {
+    const chat = String(m.chat.id);
+    return new Promise<void>((resolve, reject) => {
+      const next: Promise<void> = (this.chats.get(chat) ?? Promise.resolve())
+        // Nhả hàng đợi ngay khi bộ trả lời đã nhận tin, để tin kế kịp gộp cùng cụm.
+        .then(() => new Promise<void>((release) => {
+          this.handleMessage(m, token, () => { onSaved(); release(); }).then(resolve, reject).finally(release);
+        }))
+        .finally(() => { if (this.chats.get(chat) === next) this.chats.delete(chat); });
+      this.chats.set(chat, next);
+    });
+  }
+
+  private async handleMessage(m: Record<string, any>, token: string, onQueued?: () => void) {
+    // Ảnh: m.photo (nhiều cỡ, lấy cỡ vừa ≤ 1280px) + chú thích ở m.caption.
+    const messageText = m.text || m.caption || "";
+    if (!messageText && !m.photo?.length) return;
+    const isGroup = m.chat.type !== "private";
+    const name = [m.from?.first_name, m.from?.last_name].filter(Boolean).join(" ");
+    const telegramConfig = this.getConfig().telegram || {};
+    const isMentioned = !isGroup || (telegramConfig.replyInGroups && (messageText.includes("@") || (telegramConfig.mentionName && messageText.toLowerCase().includes(telegramConfig.mentionName.toLowerCase()))));
+    if (!isMentioned) {
+      await this.inbox.recordMessage("telegram", m.chat.id, { role: "khach", text: `${name}: ${m.photo ? "[ảnh] " : ""}${messageText}`, name: m.chat.title, kind: "nhom" });
+      return;
+    }
+    const images: string[] = [];
+    if (m.photo?.length) {
+      const photoSize = [...m.photo].reverse().find((p) => Math.max(p.width, p.height) <= 1280) || m.photo[0];
+      const f = await http.get(`https://api.telegram.org/bot${token}/getFile`, { params: { file_id: photoSize.file_id } }).then(jsonBody, () => ({}));
+      // Link tệp Telegram chứa token bot → luôn tải về đây, không bao giờ gửi link đi.
+      const dataUri = f.ok && await imageDataUri(`https://api.telegram.org/file/bot${token}/${f.result.file_path}`);
+      if (dataUri) images.push(dataUri);
+    }
+    const answer = await this.replyEngine.reply("telegram", m.chat.id, messageText, {
+      messageId: `tg:${m.chat.id}:${m.message_id}`, senderName: isGroup ? name : null,
+      conversationName: isGroup ? m.chat.title : name, kind: isGroup ? "nhom" : "rieng", senderId: isGroup ? m.from?.id : null, images, onQueued });
+    if (answer) await this._sendAll(token, m.chat.id, answer, isGroup ? m.message_id : undefined)
+      .catch((err) => reportSendFailure(this.inbox, this.reportError, "telegram", m.chat.id, err.message));
+  }
+
+  async start() {
+    if (this.running) return;
+    this.running = true;
+    while (this.running) {
+      const token = this.getConfig().telegram?.token;
+      if (!token) { this.status = "chưa nối"; await sleep(5000); continue; }
+      try {
+        const j = (await http.get(`https://api.telegram.org/bot${token}/getUpdates`, { params: { timeout: 50, offset: this.offset }, timeout: 60000 })).data;
+        if (!j.ok) { this.status = "token sai"; await sleep(15000); continue; }
+        this.status = "đang chạy";
+        for (const u of j.result) {
+          const m = u.message;
+          if (m && !m.from?.is_bot) {
+            // Tăng offset là báo Telegram "đã nhận": ghi tin xuống đĩa trước.
+            const handle = await this.incoming.accept("telegram", [m]);
+            void handle().catch((err) => this.reportError("telegram", err.message));
+          }
+          this.offset = u.update_id + 1;
+        }
+      } catch {
+        this.status = "mất mạng, thử lại";
+        await sleep(5000);
+      }
+    }
+  }
+}
+
+// Khung chat trên website của khách: tin vào bằng POST /web/tin, tin ra (bot + nhân viên trả lời tay)
+// nằm trong hộp chờ để khung chat hỏi lại mỗi vài giây. Hộp chỉ giữ trong bộ nhớ, 2 giờ.

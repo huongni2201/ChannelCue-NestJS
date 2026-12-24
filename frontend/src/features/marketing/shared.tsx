@@ -86,12 +86,12 @@ export function GroupPicker({ accountId, picked, onChange, label, withCheck }: {
         const base = `/api/accounts/${accountId}/groups`;
         let d = await api<{ groups?: GroupInfo[] }>("GET", `${base}?cached=1`);
         if (!d.groups?.length) d = await api<{ groups?: GroupInfo[] }>("GET", base);
-        const approvals = await api<Approvals>("GET", `/api/mk/approvals/${accountId}`).catch(() => ({}));
+        const approvals: Approvals = withCheck ? await api<Approvals>("GET", `/api/mk/approvals/${accountId}`).catch(() => ({})) : {};
         if (live) { setGroups(d.groups ?? []); setMeta(approvals); setState("ok"); }
       } catch (e) { if (live) { setGroups([]); setState({ error: (e as Error).message }); } }
     })();
     return () => { live = false; };
-  }, [accountId]);
+  }, [accountId, withCheck]);
 
   const matching = filterGroups(groups, query); // accent-insensitive; "Chọn hết"/"Ngẫu nhiên" only act on these
   const shown = filterGroups([...picked.values()].filter((g) => !groups.some((x) => x.id === g.id)), query).concat(matching); // picked groups missing from the list stay visible
@@ -116,7 +116,7 @@ export function GroupPicker({ accountId, picked, onChange, label, withCheck }: {
         <Button size="sm" variant="ghost" onClick={() => onChange(new Map())}>Bỏ chọn</Button>
         {withCheck && <Button size="sm" variant="ghost" onClick={check}>Kiểm tra nhóm cần duyệt</Button>}
       </div>
-      {state === "ok" && <div className="mt-1 text-xs">{query ? `${matching.length}/${groups.length} nhóm khớp` : `${groups.length} nhóm`} · {selectable.length} nhóm chọn được (bỏ nhóm cần duyệt)</div>}
+      {state === "ok" && <div className="mt-1 text-xs">{query ? `${matching.length}/${groups.length} nhóm khớp` : `${groups.length} nhóm`}{withCheck && ` · ${selectable.length} nhóm chọn được (bỏ nhóm cần duyệt)`}</div>}
       <div className="mt-1.5 grid max-h-48 gap-1 overflow-auto sm:grid-cols-2">
         {state === "loading" && <span>đang đọc nhóm…</span>}
         {typeof state === "object" && <span className="text-destructive sm:col-span-2">{state.error}</span>}

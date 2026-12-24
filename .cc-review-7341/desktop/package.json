@@ -1,0 +1,17 @@
+{
+  "name": "channelcue-desktop",
+  "version": "1.5.0",
+  "private": true,
+  "description": "ChannelCue - ung dung desktop (vo Electron quanh backend local)",
+  "author": "ChannelCue",
+  "main": "main.cjs",
+  "scripts": {
+    "dev": "electron .",
+    "stage": "node stage.mjs",
+    "dist": "npm run stage && electron-builder --win"
+  },
+  "devDependencies": {
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0"
+  }
+}

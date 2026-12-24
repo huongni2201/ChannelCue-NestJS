@@ -49,7 +49,7 @@ export function OutreachSettingsPanel({ settings: s, onSaved }: { settings: Outr
       <div className="mt-3 grid gap-1.5">
         <Checkbox checked={autoSend} onChange={(e) => setAutoSend(e.target.checked)}>Tự động gửi (không cần duyệt tay) <span className="text-muted-foreground">— chỉ bật khi đã thử kỹ</span></Checkbox>
         <Checkbox checked={requirePhone} onChange={(e) => setRequirePhone(e.target.checked)}>Chỉ soạn cho lead có số điện thoại</Checkbox>
-        <Checkbox checked={useAi} onChange={(e) => setUseAi(e.target.checked)}>Dùng AI trình duyệt soạn tin <span className="text-muted-foreground">— nếu lỗi sẽ tự quay về mẫu</span></Checkbox>
+        <Checkbox checked={useAi} onChange={(e) => setUseAi(e.target.checked)}>Dùng AI soạn tin <span className="text-muted-foreground">— nếu lỗi sẽ tự quay về mẫu</span></Checkbox>
       </div>
       <label className={`${lbl} mt-3`}>Mẫu tin
         <span className="font-normal text-muted-foreground">— cú pháp: <code>{"{a|b}"}</code> chọn ngẫu nhiên · <code>{"{{author}}"}</code> tên khách · <code>{"{{phone}}"}</code> · <code>{"{{group}}"}</code> · <code>{"{{snippet}}"}</code> · <code>{"{{keyword}}"}</code> · <code>{"{#if phone}…{/if}"}</code> chỉ chèn khi có</span>

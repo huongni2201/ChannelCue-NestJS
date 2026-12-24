@@ -11,7 +11,6 @@ const store = await import('../dist/backend/infrastructure/store.js');
 const jobs = await import('../dist/backend/modules/social/queue/jobs.js');
 const queue = await import('../dist/backend/modules/social/queue/task-queue.js');
 const engage = await import('../dist/backend/modules/social/social/engage.js');
-const rotations = await import('../dist/backend/modules/social/social/marketing-rotations.js');
 const campaigns = await import('../dist/backend/modules/social/social/campaigns.js');
 const dbTest = (fn: () => Promise<void>) => withTestDb(async () => { try { await fn(); } finally { await store.flushDb(); } });
 
@@ -50,24 +49,6 @@ test('tương tác đang chạy dở thì app tắt: không tự bình luận l�
   engage.resumeEngagements();
   assert.equal(d.engagements[0].items[0].status, 'failed');
   assert.match(d.engagements[0].items[0].error, /kiểm tra/);
-}));
-
-test('đăng nhóm: ghi dấu trước khi đăng, mở lại không đăng lại nhóm đó', dbTest(async () => {
-  await store.initializeStore();
-  const d = store.getDb();
-  d.accounts = [{ id: 'A', platform: 'facebook', label: 'A', cookies: {}, extra: {} }];
-  d.settings.automationPaused = true; // chốt an toàn: test không bao giờ được mở trình duyệt
-  const rotation = () => ({ id: 'r', accountId: 'A', status: 'running', format: 'status', variants: ['hi'], images: [], groups: [{ id: 'g1', name: 'G1' }, { id: 'g2', name: 'G2' }], results: {}, history: [], gapMin: 60, gapMax: 60 });
-  const r: Record<string, any> = rotation();
-  let during: unknown;
-  await rotations.rotationStep(r, { createPost: (async () => { during = structuredClone(r.results.g1); throw new Error('hỏng'); }) as never });
-  assert.equal((during as { status: string }).status, 'unsure');
-
-  // App tắt giữa lúc đăng: chỉ còn dấu "unsure" → nhịp sau đăng nhóm kế.
-  const restarted: Record<string, any> = { ...rotation(), results: { g1: during } };
-  const targets: string[] = [];
-  await rotations.rotationStep(restarted, { createPost: (async (_a: unknown, where: { targetId: string }) => { targets.push(where.targetId); return { url: 'u' }; }) as never });
-  assert.deepEqual(targets, ['g2']);
 }));
 
 test('chiến dịch: ghi "đã làm" trước khi đăng; app tắt giữa chừng thì không bình luận lại', dbTest(async () => {

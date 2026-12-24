@@ -4,7 +4,7 @@ import type { Page } from "playwright-core";
 export interface WebChatDriver {
   url: string;
   newChat(page: Page): Promise<void>;
-  /** `beforeSubmit` (chỉ Muse): chạy ngay trước thao tác gửi; có nó thì đính kèm hỏng cũng ném lỗi thay vì gửi thiếu tệp. */
+  /** `beforeSubmit`: chạy ngay trước thao tác gửi; có nó thì đính kèm hỏng cũng ném lỗi thay vì gửi thiếu tệp. */
   send(page: Page, prompt: string, opts?: { files?: string[]; beforeSubmit?: () => Promise<void> }): Promise<void>;
   readReply(page: Page, opts?: { timeoutMs?: number }): Promise<string>;
   /** Chờ ảnh/video AI vừa tạo trong câu trả lời cuối và tải về. */
