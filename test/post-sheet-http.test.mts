@@ -1,3 +1,4 @@
+import http from 'node:http';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { withTestDb } from './helpers/db.mts';
@@ -36,6 +37,11 @@ test('mã script chứa khoá: chỉ lấy được trên máy này, không ra �
   try {
     const url = base + '/chat-hub/api/post-sheet/script';
     assert.equal((await fetch(url, { headers: { 'x-forwarded-for': '1.2.3.4' } })).status, 404);
+    // Trang web lạ trỏ tên miền về 127.0.0.1 (DNS rebinding) không được lấy khoá.
+    const rebind = await new Promise<number>((done, fail) => {
+      http.get(url, { headers: { host: 'ke-la.example' } }, (r) => { r.resume(); done(r.statusCode!); }).on('error', fail);
+    });
+    assert.equal(rebind, 403);
     const res = await fetch(url);
     assert.equal(res.status, 200);
     const body = await res.json() as { script: string; temporary: boolean };
