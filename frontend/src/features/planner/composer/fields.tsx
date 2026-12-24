@@ -3,7 +3,7 @@ import { Chip } from "@/shared/ui/choice";
 import { Textarea } from "@/shared/ui/input";
 import { toast } from "@/shared/ui/toast";
 import { cn } from "@/shared/lib/utils";
-import type { Media } from "../post-model";
+import { mediaSrc, type Media } from "../post-model";
 
 const MAX_IMAGE_MB = 4, MAX_VIDEO_MB = 30;
 const readDataUrl = (f: File) => new Promise<string>((ok) => { const r = new FileReader(); r.onload = () => ok(r.result as string); r.readAsDataURL(f); });
@@ -66,7 +66,7 @@ export function MediaField({ media, setMedia, accept, hint, multiple = true }: {
         <div className="flex flex-wrap gap-2">
           {media.map((m, i) => (
             <div key={i} className="relative size-20 overflow-hidden rounded-lg border">
-              {m.type.startsWith("video") ? <video src={m.dataUrl} muted className="size-full object-cover" /> : <img src={m.dataUrl} alt={m.name} className="size-full object-cover" />}
+              {m.type.startsWith("video") ? <video src={mediaSrc(m)} muted className="size-full object-cover" /> : <img src={mediaSrc(m)} alt={m.name} className="size-full object-cover" />}
               <button type="button" aria-label={`Bỏ ${m.name}`} className="absolute right-0.5 top-0.5 grid size-6 place-items-center rounded-full bg-black/60 text-xs text-white" onClick={() => setMedia(media.filter((_, j) => j !== i))}>✕</button>
             </div>
           ))}

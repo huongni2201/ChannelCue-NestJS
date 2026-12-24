@@ -1,10 +1,10 @@
 import { useApp } from "@/dashboard/app-context";
 import { Picture } from "../picture";
-import { BACKGROUNDS, type Media, type PostFormat, type PostKind, type Target } from "../post-model";
+import { BACKGROUNDS, mediaSrc, type Media, type PostFormat, type PostKind, type Target } from "../post-model";
 
 interface Props { kind: PostKind; format: PostFormat; background: number; content: string; link: string; postUrl: string; media: Media[]; picked: Target[]; index: number; scheduled: boolean }
 
-const MediaEl = ({ m }: { m: Media }) => (m.type.startsWith("video") ? <video src={m.dataUrl} muted className="size-full object-cover" /> : <img src={m.dataUrl} alt="" className="size-full object-cover" />);
+const MediaEl = ({ m }: { m: Media }) => (m.type.startsWith("video") ? <video src={mediaSrc(m)} muted className="size-full object-cover" /> : <img src={mediaSrc(m)} alt="" className="size-full object-cover" />);
 
 /** Facebook-style preview of the post as it would appear on the chosen destination. */
 export function Preview({ kind, format, background, content, link, postUrl, media, picked, index, scheduled }: Props) {

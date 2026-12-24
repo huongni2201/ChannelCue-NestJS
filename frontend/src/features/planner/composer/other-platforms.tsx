@@ -7,7 +7,7 @@ import { toast } from "@/shared/ui/toast";
 import { openAddChannel } from "@/dashboard/add-channel";
 import { cn } from "@/shared/lib/utils";
 import { Picture } from "../picture";
-import type { Media, Platform } from "../post-model";
+import { mediaSrc, type Media, type Platform } from "../post-model";
 import { useDestinations } from "./use-destinations";
 import { Block, Body, Chips, ContentBox, MediaField } from "./fields";
 import { ScheduleBar } from "./schedule-bar";
@@ -115,7 +115,7 @@ export function OtherPlatformForm({ platform }: { platform: OtherPlatform }) {
       <div className="rounded-xl border bg-card p-3">
         <div className="mb-2 flex items-center gap-2"><Picture src={first?.picture} name={first?.name} round /><b className="text-[13px]">{first?.name || "Chưa chọn kênh"}</b></div>
         <div className={cn("grid place-items-center overflow-hidden rounded-lg bg-muted text-xs text-muted-foreground", tall ? "mx-auto aspect-[9/16] max-h-[360px]" : type === "photo" || type === "carousel" ? "aspect-square" : "aspect-video")}>
-          {m ? (m.type.startsWith("video") ? <video src={m.dataUrl} muted className="size-full object-cover" /> : <img src={m.dataUrl} alt="" className="size-full object-cover" />) : "Chưa có tệp"}
+          {m ? (m.type.startsWith("video") ? <video src={mediaSrc(m)} muted className="size-full object-cover" /> : <img src={mediaSrc(m)} alt="" className="size-full object-cover" />) : "Chưa có tệp"}
         </div>
         {title && <b className="mt-2 block break-words">{title}</b>}
         <p className="mb-0 mt-2 whitespace-pre-wrap break-words text-[13px]">{text || <span className="text-muted-foreground">Nội dung bài viết…</span>}</p>

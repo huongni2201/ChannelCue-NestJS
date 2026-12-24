@@ -4,11 +4,12 @@ import path from "node:path";
 import os from "node:os";
 import type { Page } from "playwright-core";
 import { parseCount } from "./parse-count.js";
+import { MEDIA_DIR } from "../../../infrastructure/media.js";
 
 import { openSession, assertLoggedIn, dismissPopups, jitter, sleep, type BrowserAccount } from "./browser-session.js";
 export { openSession, openAiSession, checkFacebookSession, jitter, sleep, type BrowserAccount } from "./browser-session.js";
 
-type MediaFile = {type?: string; name?: string; dataUrl?: string};
+type MediaFile = {type?: string; name?: string; dataUrl?: string; url?: string};
 type Destination = {type: string; targetId: string};
 
 // Human-ish typing: chunks with small random pauses.
@@ -20,9 +21,14 @@ async function typeHuman(page: Page, text: string) {
   await page.keyboard.press("Backspace");
 }
 
-async function writeMediaFiles(media: MediaFile[]) {
+export async function mediaPaths(media: MediaFile[]) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "revid-media-"));
   return media.map((m, i) => {
+    if (m.url) {
+      const stored = path.join(MEDIA_DIR, path.basename(m.url));
+      if (!fs.existsSync(stored)) throw new Error(`tệp ảnh/video đã bị xoá khỏi máy: ${m.name || path.basename(m.url)}`);
+      return stored;
+    }
     const [, b64 = ""] = String(m.dataUrl).split(",");
     const ext = ((m.type || "").split("/")[1] || "bin").replace(/[^a-z0-9]/gi, "");
     const file = path.join(dir, `${i}-${(m.name || "file").replace(/[^\w.-]/g, "_")}`.replace(/(\.[a-z0-9]+)?$/i, `.${ext}`));
@@ -95,7 +101,7 @@ async function applyBackground(dialog: import("playwright-core").Locator, backgr
 }
 
 async function attachMedia(dialog: import("playwright-core").Locator, media: MediaFile[]) {
-  const files = await writeMediaFiles(media);
+  const files = await mediaPaths(media);
   let input = dialog.locator('input[type="file"]').first();
   if (!(await input.count())) {
     const photoBtn = dialog.getByRole("button", { name: /Ảnh\/video|Photo\/video/i }).first();
@@ -185,7 +191,7 @@ export async function createReel(account: BrowserAccount, where: Destination, { 
     await dismissPopups(page);
     const input = page.locator('input[type="file"][accept*="video"]').first();
     if (!(await input.waitFor({ state: "attached", timeout: 20000 }).then(() => true, () => false))) throw new Error("không mở được trang tạo Reel");
-    await input.setInputFiles(await writeMediaFiles([video]));
+    await input.setInputFiles(await mediaPaths([video]));
     const box = page.locator('[contenteditable="true"][aria-label*="thước phim" i], [contenteditable="true"][aria-label*="reel" i]').first();
     if (!(await box.waitFor({ timeout: 90_000 }).then(() => true, () => false))) throw new Error("tải video lên Reel không xong (video quá dài hoặc sai định dạng?)");
     await jitter(2000, 3500);
@@ -231,7 +237,7 @@ export async function createStory(account: BrowserAccount, where: Destination, {
     await dismissPopups(page);
     const input = page.locator('input[type="file"]').first();
     if (!(await input.waitFor({ state: "attached", timeout: 20000 }).then(() => true, () => false))) throw new Error("không mở được trang tạo tin");
-    await input.setInputFiles(await writeMediaFiles([file]));
+    await input.setInputFiles(await mediaPaths([file]));
     const share = page.getByRole("button", { name: /^(Chia sẻ lên tin|Share to story)$/i }).first();
     if (!(await share.waitFor({ timeout: 90_000 }).then(() => true, () => false))) throw new Error("tải tệp lên Tin không xong");
     await jitter(1500, 3000);

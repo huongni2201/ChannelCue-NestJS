@@ -14,7 +14,9 @@ export const SCOPE_TYPES: Record<FbScope, TargetType[]> = { page: ["page"], prof
 /** Reels and Stories cannot be posted into a group. */
 export const GROUP_BLOCKED_FORMATS: PostFormat[] = ["reel", "story"];
 
-export interface Media { name: string; type: string; dataUrl: string }
+export interface Media { name: string; type: string; dataUrl: string; url?: string }
+/** Tệp lớn nằm trên đĩa máy chủ (url); tệp chọn trong app còn ở dạng base64. */
+export const mediaSrc = (m: Media) => m.url || m.dataUrl;
 export interface Target { accountId: string; type: TargetType; targetId: string; targetName: string; picture: string }
 export interface FirstComment { text: string; delaySec: number }
 export interface PostResult { status?: string; at?: string; error?: string; shot?: string; firstComment?: { status?: string; at?: string; error?: string } }
