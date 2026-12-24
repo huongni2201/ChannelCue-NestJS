@@ -79,18 +79,20 @@ export class ReplyEngine {
   async searchDocuments(config: Record<string, any>, question: string) {
     let passages = await this.knowledgeBase.search(question);
     let tokens = 0;
-    if (!passages.length && (await this.knowledgeBase.list()).length) {   // đã có đoạn khớp thì khỏi gọi thêm (nhanh hơn ~3–5 giây)
+    // Đoạn yếu không được dùng để tự gửi, nên chỉ có đoạn yếu cũng thử mở rộng. Chế độ tìm local không gọi AI.
+    const strong = (list: { strong?: boolean }[]) => list.filter((p) => p.strong !== false).length;
+    if (!strong(passages) && !this.knowledgeBase.offline && (await this.knowledgeBase.list()).length) {   // đã có đoạn khớp thì khỏi gọi thêm (nhanh hơn ~3–5 giây)
       try {
         const r = await this.callApi(config, "tu-khoa", { cau: question.slice(0, 300) }, 12000);
         tokens = r.tokens;
         const extraKeywords = r.text.split(/[,\n;]/).map((x) => x.trim()).filter(Boolean).slice(0, 12);
         const expanded = await this.knowledgeBase.search(question, extraKeywords);
-        if (expanded.length > passages.length) passages = expanded;
+        if (strong(expanded) > strong(passages)) passages = expanded;
       } catch { /* mở rộng hỏng/chậm thì dùng kết quả cũ — không bắt khách chờ */ }
     }
     // Giá/tồn thật từ bảng Kho của bảng quản lý — đứng đầu, vì khách hỏi giá nhiều nhất.
     const product = await this.erp?.findProducts(question);
-    if (product) passages = [{ source: product.source, text: product.text }, ...passages].slice(0, 4);
+    if (product) passages = [{ source: product.source, text: product.text, strong: true }, ...passages].slice(0, 4);
     return { passages, tokens };
   }
 
@@ -139,7 +141,10 @@ export class ReplyEngine {
     const cached = question.cacheKey && this.answerCache.get(question.cacheKey);
     if (cached && Date.now() - cached.at < ANSWER_CACHE_MS) return await this.recordBotMessage(key, cached.text, { tokens: 0, source: "nhớ đệm" });
 
-    const { passages, tokens: searchTokens } = question.searchText ? await this.searchDocuments(config, question.searchText) : { passages: [], tokens: 0 };
+    const found = question.searchText ? await this.searchDocuments(config, question.searchText) : { passages: [], tokens: 0 };
+    // Kênh Chat tự gửi: bằng chứng yếu không được vào câu trả lời, chỉ có yếu thì coi như thiếu kiến thức.
+    const passages = found.passages.filter((p) => p.strong !== false);
+    const searchTokens = found.tokens;
     const hasKnowledge = (await this.knowledgeBase.list()).length > 0 || ((await this.erp?.listProducts())?.length || 0) > 0;
     // Tài liệu không có gì: đừng để AI đoán. Hỏi chủ, báo khách chờ.
     const needsSource = !images.length && NEEDS_SOURCE.test(question.incomingText);
@@ -203,9 +208,9 @@ export class ReplyEngine {
     const searchText = isTruncatedAnswer(incomingText) && previous ? `${previous.replace(/https?:\/\/\S+|\[\d ảnh\]/g, " ").slice(0, 300)} ${incomingText}` : incomingText;
     // Câu hỏi chung, không ảnh/link, không phụ thuộc câu trước → dùng lại câu trả lời cũ, 0 token.
     const cacheKey = !images.length && !linked.images.length && linked.text === text && !isTruncatedAnswer(incomingText)
-      ? stripDiacritics(incomingText.toLowerCase()).replace(/[^a-z0-9]+/g, " ").trim() + "|" + (await this.knowledgeBase.list()).map((d) => d.name + d.chars + d.saved_at).join(",") + "|" + (await this.erp?.catalogVersion() || 0) + "|" + JSON.stringify(this.getConfig().businessProfile ?? null)
+      ? stripDiacritics(incomingText.toLowerCase()).replace(/[^a-z0-9]+/g, " ").trim() + "|" + (await this.knowledgeBase.version?.()) + "|" + (await this.knowledgeBase.list()).map((d) => d.name + d.chars + d.saved_at).join(",") + "|" + (await this.erp?.catalogVersion() || 0) + "|" + JSON.stringify(this.getConfig().businessProfile ?? null)
       : null;
-    return { linkedText: linked.text, incomingText, searchText, cacheKey };
+    return { linkedText: linked.text, incomingText, searchText, cacheKey, version: await this.knowledgeBase.version?.() };
   }
 
   // Tài liệu thiếu: ghi bài học "thieu" để chủ bổ sung, rồi hỏi chủ. Trả true khi đã báo được chủ.
@@ -240,7 +245,7 @@ export class ReplyEngine {
 
   // Gọi AI rồi ghi kết quả: nhớ thêm về khách, báo chỗ tài liệu thiếu, đệm câu trả lời, ghi tin bot.
   async answerWithAi(turn: Record<string, any>) {
-    const { key, person, memory, passages, searchTokens, hasKnowledge, incomingText, cacheKey, conversationName, senderName, kind } = turn;
+    const { key, person, memory, passages, searchTokens, hasKnowledge, incomingText, cacheKey, version, conversationName, senderName, kind } = turn;
     const r = await this.askModel(turn);
     // AI nghĩ mất vài giây: nhân viên có thể vừa tiếp quản hoặc bot vừa bị tắt.
     if ((await this.replyBlocker(key)) === "silent") return null;
@@ -251,7 +256,8 @@ export class ReplyEngine {
     // Tìm thấy đoạn nhưng không đúng ý → vẫn là chỗ tài liệu thiếu.
     if (hasKnowledge && passages.length && ADMITS_UNKNOWN.test(answer)) await this.reportKnowledgeGap(key, incomingText, conversationName || senderName, kind);
     // Chỉ đệm câu không nhắc tên/thông tin riêng của khách.
-    if (cacheKey && passages.length && !Object.values(memory || {}).some((v) => v && answer.includes(String(v)))) {
+    // Kho đổi trong lúc AI nghĩ thì câu này đã cũ.
+    if (cacheKey && passages.length && version === await this.knowledgeBase.version?.() && !Object.values(memory || {}).some((v) => v && answer.includes(String(v)))) {
       if (this.answerCache.size > 300) this.answerCache.delete(this.answerCache.keys().next().value!);
       this.answerCache.set(cacheKey, { text: answer, at: Date.now() });
     }

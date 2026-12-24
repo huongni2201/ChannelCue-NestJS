@@ -53,3 +53,62 @@ Trạng thái đề xuất. Mục tiêu là tìm đúng tài liệu tiếng Vi�
 | Offline | Không có yêu cầu mạng từ pipeline RAG. Thiếu cả hai model vẫn tìm được bằng FTS |
 
 Các ngưỡng là mục tiêu thử nghiệm. Nếu một tầng không đạt, giữ chế độ gần nhất đã đạt và ghi nguyên nhân trước khi bật mặc định.
+
+## Kết quả đo 2026-12-23
+
+Máy: i5-12400F (12 luồng), 32 GB, Windows 11, Node 26.13.0. Mã: nhánh `feat/local-hybrid-rag` trên gốc 1de2113. Tập giả lập `test/fixtures/rag-eval.json`, phần `eval` (78 câu). Ngưỡng chỉnh trên phần `tune` ở kho 20 đoạn. Đoạn nhiễu ở kho lớn là câu ghi chép giả giống nhau.
+
+| Bộ | Model (revision) | Ngưỡng cosine / rerank |
+| --- | --- | --- |
+| small | Xenova/multilingual-e5-small@761b726dd3 int8 + cross-encoder/mmarco-mMiniLMv2-L12-H384-v1@1427fd6529 quint8 | 0,851 / -6,39 |
+| std | intfloat/multilingual-e5-small@614241f622 + mmarco như trên | 0,849 / -6,39 |
+| bge | e5 int8 + onnx-community/bge-reranker-v2-m3-ONNX@6f5ff65298 int8 | 0,851 / -11,02 |
+
+Kho 10.000 đoạn:
+
+| Chế độ | Đúng top 3 | Diễn đạt khác | MRR@3 | Trả nhầm khi thiếu đáp án | p95 |
+| --- | --- | --- | --- | --- | --- |
+| FTS | 70,0% | 31,6% | 0,653 | 38,9% | 9 ms |
+| hybrid small | 83,3% | 47,4% | 0,808 | 55,6% | 34 ms |
+| hybrid std | 83,3% | 47,4% | 0,817 | 55,6% | 57 ms |
+| hybrid + rerank small | 83,3% | 52,6% | 0,764 | 55,6% | 361 ms |
+| hybrid + rerank std | 86,7% | 57,9% | 0,767 | 55,6% | 335 ms |
+| hybrid + rerank bge | 83,3% | 52,6% | 0,797 | 55,6% | 614 ms |
+
+RAM tăng tối đa 1,2 GB. Lập chỉ mục 10.000 đoạn: int8 70 s, std 114 s. 50.000 đoạn (small): 651 s, p95 hybrid 113 ms, DB 120 MB.
+
+| Tiêu chí | Kết luận |
+| --- | --- |
+| Hybrid tăng ≥ 10 điểm ở nhóm diễn đạt khác, không giảm mã hàng | Đạt (+15,8; mã hàng 100%) |
+| Rerank tăng MRR@3 ≥ 0,03 | Không đạt ở cả ba bộ |
+| Không tăng tỷ lệ trả nhầm | Không đạt (38,9% → 55,6%) |
+| 0 lần tự gửi sai | Không đạt: FTS đã có 12 đoạn mạnh sai, hybrid giữ nguyên |
+| p95 và RAM | Đạt |
+
+Kết luận: giữ FTS mặc định. Nếu thử thì dùng `shadow`, int8 là đủ (về rerank xem mục chỉnh ngưỡng bên dưới, thay cho khuyến nghị tắt rerank trước đó). Đoạn chỉ khớp ngữ nghĩa là `strong: false` nên bot Kênh Chat không dùng; lợi ích hiện chỉ tới nháp Social Inbox, còn chế độ `hybrid` lại tắt mở rộng từ khoá của bot.
+
+Chạy được với `node --permission` không cấp mạng; quyền này không kiểm soát mã native của ONNX Runtime.
+
+Chưa rõ nguyên nhân: 2 lần `rag-eval.mts` chạy từ Git Bash chạy xong JavaScript nhưng tiến trình không thoát (còn 1 luồng, tới khi shell cha bị dừng). 56 lượt chạy lại và 7 lượt đo sau đó không tái hiện. Cần thử tắt ứng dụng nhiều lần trước khi bật `hybrid` trên desktop.
+
+### Chỉnh ngưỡng (bộ small)
+
+Ngưỡng chọn trên phần `tune`, kho 10.000 đoạn: cosine 0,856, rerank -5,05 (`rag-eval.mts --calibrate --scale 10000`). Luật chọn: giữ diễn đạt khác ≥ FTS + 10 điểm và top 3 không kém FTS, rồi lấy trả nhầm thấp nhất. Ngưỡng cosine chỉ lọc nhánh vector; muốn trả nhầm thấp hơn FTS phải nhờ ngưỡng rerank.
+
+Kết quả trên `eval`, kho 10.000 đoạn:
+
+| | FTS | hybrid + rerank, ngưỡng cũ | ngưỡng mới |
+| --- | --- | --- | --- |
+| Đúng top 3 | 70,0% | 83,3% | 76,7% |
+| Diễn đạt khác | 31,6% | 52,6% | 47,4% |
+| Không dấu | 100% | 90% | 80% |
+| Trả nhầm khi thiếu đáp án | 38,9% | 55,6% | 16,7% |
+| Đoạn mạnh sai | 12 | 11 | 7 |
+| MRR@3 | 0,653 | 0,764 | 0,708 |
+
+- Phải bật rerank (mặc định). p95 khoảng 105 ms.
+- Câu không dấu từng bị ngưỡng rerank loại mất đoạn đúng (100% → 80%): cùng một đoạn, bỏ dấu thì điểm rerank tụt khoảng 8 và cosine thường dưới ngưỡng. Đã sửa, xem bên dưới.
+- Ngưỡng rerank nằm sát một bậc nhảy, tập chỉ có 18 câu không đáp án: tune 5,6% nhưng eval 16,7%. Phải chỉnh lại trên câu hỏi thật.
+- Bộ std và bge chưa chỉnh lại.
+
+Sau khi cho câu không dấu chỉ dùng FTS kèm lọc mã hàng (không qua vector, rerank), ngưỡng giữ nguyên, `eval` kho 10.000 đoạn: đúng top 3 80,0%, diễn đạt khác 47,4%, không dấu 100%, trả nhầm 16,7%, đoạn mạnh sai 6, MRR@3 0,750, p95 78 ms. Không nhóm câu nào thấp hơn FTS. Câu tiếng Anh cũng không có dấu nên đi cùng đường này (chưa đo).

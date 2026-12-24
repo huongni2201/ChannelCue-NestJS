@@ -26,3 +26,11 @@
 
 - Giữ điều phối tin đến trong `domain/reply-engine.mts`. Quy tắc xử lý nội dung thuộc `reply-rules.mts`, yêu cầu AI và fallback thuộc `reply-model.mts`. Giữ điểm thay thế `ReplyEngine.callApi` để test không thực hiện cuộc gọi thật.
 - Zalo cá nhân chỉ được cập nhật phiên khi số thế hệ đăng nhập còn hiện hành; khi ngắt phải làm mất hiệu lực callback QR và lịch tự nối lại trước khi dừng listener.
+
+## Tìm tài liệu (FTS và tìm lai local)
+
+- Mặc định là FTS. `RAG_MODE=shadow` chạy thêm hybrid chỉ để ghi thời gian và số lượng; `RAG_MODE=hybrid` dùng kết quả hybrid; `RAG_RERANK=0` tắt chấm lại; `RAG_MODEL_DIR` trỏ tới thư mục model. Rollback: bỏ `RAG_MODE` rồi khởi động lại, không xoá gì.
+- Đoạn chỉ khớp ngữ nghĩa luôn `strong: false`. ReplyEngine không đưa đoạn `strong === false` vào câu tự gửi; Social Inbox không coi là có căn cứ. Nguồn mới phải đặt `strong` rõ ràng.
+- Chỉ luồng chính đọc ghi SQLite; `domain/rag-worker.mts` chỉ giữ model và ma trận vector. Không chạy inference trong giao dịch.
+- Log RAG chỉ ghi thời gian, số lượng, lỗi; không ghi câu hỏi, nội dung hay vector.
+- Sửa cách tìm thì đo lại: `npm run build`, `node test/rag-eval.mts --calibrate --model <thư mục>` để gợi ý ngưỡng (tập tune). Câu gõ không dấu không qua vector/rerank (model chấm quá thấp), chỉ dùng FTS kèm lọc mã hàng, `--split eval` để kết luận; thêm `--model <thư mục>` và `--scale 1000|10000|50000`.
