@@ -37,7 +37,7 @@ export class ReplyEngine {
   readonly logEvent: (event: Record<string, unknown>) => void;
   readonly tickets: ReturnType<typeof import("./tickets.mjs").openTickets>;
   erp!: import("./erp.mjs").Erp;
-  sendVia: ((channel: string, id: string, text: string, kind?: string) => Promise<unknown>) | null;
+  sendVia: ((channel: string, id: string, text: string, kind?: string, byStaff?: boolean) => Promise<unknown>) | null;
   apiError: string;
   seenMessages: Map<string, number>;
   quietMs = REPLY_QUIET_MS;
@@ -333,7 +333,7 @@ export class ReplyEngine {
     const [customerChannel, ...customerIdParts] = ticket.conversation_key.split(":");
     const conversation = await this.inbox.getConversation(ticket.conversation_key);
     if (!this.sendVia) return false;
-    return this.sendVia(customerChannel, customerIdParts.join(":"), answer, conversation?.kind).then(async () => {
+    return this.sendVia(customerChannel, customerIdParts.join(":"), answer, conversation?.kind, true).then(async () => {
       await this.inbox.recordMessage(customerChannel, customerIdParts.join(":"), { role: "nhan_vien", text: answer, source: "Chủ shop" });
       // Hộp thư tự ghép hỏi–đáp cho bot học khi trả lời trong 30 phút; quá thì ghép theo vé.
       if (Date.now() - ticket.created_at >= 30 * 60e3) await this.inbox.saveLesson(ticket.question, answer, "cho", ticket.conversation_key);

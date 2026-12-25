@@ -10,7 +10,8 @@ export interface Channel {
   readonly id: string;
   /** Chuỗi hiển thị trên trang quản trị ("đang chạy", "chưa nối"…). */
   readonly status: string;
-  send(threadId: string, text: string, kind?: SendKind): Promise<unknown>;
+  /** `byStaff`: tin do người gõ (Fanpage cần biết để chọn thẻ gửi). */
+  send(threadId: string, text: string, kind?: SendKind, byStaff?: boolean): Promise<unknown>;
   /** Khởi động lại phiên đã lưu (Zalo) hoặc vòng nhận tin (Telegram). */
   start?(): void | Promise<void>;
   stop?(): void;

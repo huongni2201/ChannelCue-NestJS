@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { Readable } from 'node:stream';
 import { mock, test } from 'node:test';
 import { withTestDb } from './helpers/db.mts';
 
@@ -98,4 +99,47 @@ test('CB-03: webhook giữ lại sự kiện standby, và đăng ký Trang có x
   mock.method(http, 'post', async (_u: string, _b: unknown, o: { params: { subscribed_fields: string } }) => { fields = o.params.subscribed_fields; return { status: 200, data: { success: true } }; });
   await s.page.findPage(s.config.facebook.pages[0]);
   assert.ok(fields.split(',').includes('standby'));
+}));
+
+const windowClosed = async () => ({ status: 400, data: { error: { code: 10, message: '(#10) Message sent outside of allowed window' } } });
+
+test('CB-04: bot gặp mã 10 chỉ gọi một lần, không dùng HUMAN_AGENT, và báo nhân viên', fanpage(async () => {
+  const s = await shop();
+  s.graph.answer = windowClosed;
+  await s.customer('a');
+  assert.deepEqual(s.calls.sent.map((b) => b.messaging_type), ['RESPONSE']);
+  assert.deepEqual(await s.roles('a'), ['khach', 'bot', 'loi']);
+  assert.match(s.calls.errors[0], /Nhân viên trả lời/);
+}));
+
+test('CB-04: tin nhắc tự động (drip) không dùng HUMAN_AGENT', fanpage(async () => {
+  const s = await shop();
+  s.graph.answer = windowClosed;
+  await assert.rejects(s.page.send('p1:a', 'Shop nhắc nhẹ ạ'));
+  assert.equal(s.calls.sent.length, 1);
+}));
+
+test('CB-04: tin nhân viên gõ thì gửi lại lần hai bằng HUMAN_AGENT', fanpage(async () => {
+  const s = await shop();
+  s.graph.answer = async (b) => (b.tag ? { status: 200, data: {} } : windowClosed());
+  await s.page.send('p1:a', 'Em gửi anh báo giá ạ', undefined, true);
+  assert.deepEqual(s.calls.sent.map((b) => b.tag ?? b.messaging_type), ['RESPONSE', 'HUMAN_AGENT']);
+}));
+
+test('CB-04: chỉ hộp thư và câu chủ trả lời theo vé mới đánh dấu là người gõ', fanpage(async () => {
+  const s = await shop();
+  const { InboxController } = await import('../dist/backend/modules/chat-hub/http/controllers/inbox.controller.mjs');
+  await s.inbox.recordMessage('fb', 'p1:a', { role: 'khach', text: 'alo' });
+  const byStaff: unknown[] = [];
+  const controller = new InboxController({ inbox: s.inbox, recentSends: new Map(), channels: { get: () => ({ send: async (...a: unknown[]) => { byStaff.push(a[3]); } }) } } as never);
+  // @RawHandler đổi chữ ký thành (req, res) như express gọi.
+  const req = Object.assign(Readable.from([Buffer.from(JSON.stringify({ key: 'fb:p1:a', text: 'Dạ em đây' }))]), { method: 'POST', headers: {}, url: '/api/inbox/send', socket: {} });
+  await (controller.postApiInboxSend as never as (req: unknown, res: unknown) => Promise<void>).call(controller, req, { writeHead: () => {}, end: () => {} });
+  const engine = new ReplyEngine({
+    getConfig: () => ({ ownerChannel: { channel: 'telegram', contactId: 'chu' } }), patchConfig: () => {}, inbox: s.inbox, logEvent: () => {}, knowledgeBase: {},
+    tickets: { get: async () => ({ conversation_key: 'fb:p1:a', created_at: Date.now() }), close: async () => {} },
+  } as never);
+  engine.sendVia = async (...a: unknown[]) => { byStaff.push(a[4]); };
+  await engine.reply('telegram', 'chu', '#1001 Dạ còn ạ');
+  assert.deepEqual(byStaff, [true, true]);
 }));

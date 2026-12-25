@@ -92,13 +92,14 @@ export class FacebookPage implements WebhookChannel {
     return null;
   }
 
-  async send(contactId: string, fullText: string) {
+  /** `byStaff`: tin do người gõ — chỉ loại này được dùng thẻ HUMAN_AGENT. */
+  async send(contactId: string, fullText: string, _kind?: string, byStaff = false) {
     const { text, images } = extractImages(fullText);
-    if (text) await this._sendRaw(contactId, { text: text.slice(0, 2000) });
-    for (const url of images) await this._sendRaw(contactId, { attachment: { type: "image", payload: { url, is_reusable: false } } });
+    if (text) await this._sendRaw(contactId, { text: text.slice(0, 2000) }, byStaff);
+    for (const url of images) await this._sendRaw(contactId, { attachment: { type: "image", payload: { url, is_reusable: false } } }, byStaff);
   }
 
-  async _sendRaw(contactId: string, message: Record<string, any>) {
+  async _sendRaw(contactId: string, message: Record<string, any>, byStaff = false) {
     const [pageId, psid] = String(contactId).split(":");
     const page = this.findConfiguredPage(pageId);
     if (!page) throw new Error("Không còn Trang " + pageId + " trong cấu hình.");
@@ -106,15 +107,18 @@ export class FacebookPage implements WebhookChannel {
       { recipient: { id: psid }, message: { ...message, metadata: OWN_MESSAGE }, ...extra }, { params: { access_token: page.token } },
     ).then((r) => ({ ok: r.status < 400, j: jsonBody(r) }));
     // Trong 24 giờ kể từ tin cuối của khách: gửi thường. Quá 24 giờ Meta chỉ cho gửi kèm thẻ
-    // HUMAN_AGENT (7 ngày) — thẻ này cần app được duyệt quyền, nên chỉ dùng khi thường bị từ chối.
+    // HUMAN_AGENT (7 ngày) — chính sách Meta chỉ dành cho người thật trả lời, và cần app được duyệt quyền,
+    // nên chỉ dùng cho tin người gõ, khi gửi thường bị từ chối.
     let r = await post({ messaging_type: "RESPONSE" });
-    if (!r.ok && [10, 551, 2018278].includes(r.j?.error?.code ?? r.j?.error?.error_subcode)) {
+    if (!r.ok && byStaff && [10, 551, 2018278].includes(r.j?.error?.code ?? r.j?.error?.error_subcode)) {
       r = await post({ messaging_type: "MESSAGE_TAG", tag: "HUMAN_AGENT" });
     }
     if (!r.ok) {
       const error = r.j?.error?.message || "lỗi không rõ";
       throw new Error(/24|window|outside/i.test(error)
-        ? "Fanpage: đã quá 24 giờ từ tin cuối của khách — Meta chỉ cho trả lời tiếp khi app có quyền Human Agent. Trả lời trong Meta Business Suite."
+        ? "Fanpage: đã quá 24 giờ từ tin cuối của khách — " + (byStaff
+          ? "Meta chỉ cho trả lời tiếp khi app có quyền Human Agent. Trả lời trong Meta Business Suite."
+          : "bot không được tự gửi. Nhân viên trả lời khách từ Hộp thư.")
         : "Fanpage: " + error);
     }
   }
