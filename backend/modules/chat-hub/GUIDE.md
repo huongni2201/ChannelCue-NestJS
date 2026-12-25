@@ -99,7 +99,7 @@ Zalo OA chỉ cho trả lời người đã **quan tâm (follow) OA** và nhắn
 1. developers.facebook.com → tạo app (loại Business) → thêm sản phẩm **Messenger**.
 2. Nối Trang → tạo **Page Access Token**; ghi **Page ID**.
 3. Messenger → Webhooks: dán **Callback URL** và **Verify token** từ trang quản trị, đăng ký trường `messages`, `messaging_postbacks`, `message_echoes`, `standby` (thiếu `message_echoes` thì bot không biết nhân viên đã trả lời).
-4. Trang quản trị → Fanpage → Thêm Trang → dán Page ID, Token. Nên dán cả **App Secret** để bot kiểm chữ ký.
+4. Trang quản trị → Fanpage → Thêm Trang → dán Page ID, Token. **Bắt buộc** dán cả **App Secret** để bot kiểm chữ ký; thiếu thì không nhận được tin nào.
    Bấm **Lưu**: bot tự kiểm token đúng Trang chưa và tự đăng ký Trang nhận tin (subscribed_apps). Báo lỗi thì đọc dòng cảnh báo — thường là dán nhầm User token thay vì Page token.
 5. Muốn trả lời người ngoài (không phải admin app) thì app phải qua duyệt quyền `pages_messaging` của Meta.
 6. Mỗi Trang chỉ nên có một bot trả lời. Đang dùng Botcake, Pancake hay bot khác thì tắt bên đó (và tắt tin trả lời tự động của Meta); nếu không, khách nhận hai câu và ChannelCue tự im 2 giờ mỗi khi bên kia trả lời.
