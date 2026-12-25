@@ -54,6 +54,7 @@ export const ASSET_CONTENT_TYPES: Record<string, string> = {
 
 export async function readJsonBody(req: any, limit = 65536) {
   let body = '';
+  req.setEncoding('utf8'); // giải mã liền mạch: gói tin có thể cắt giữa một ký tự nhiều byte
   for await (const c of req) {
     body += c;
     if (body.length > limit) throw Object.assign(new Error('Yêu cầu quá lớn'), { status: 413 });
