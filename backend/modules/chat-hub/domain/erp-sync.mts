@@ -36,7 +36,7 @@ export class ErpSync {
     const rawRows = readCsv(text).filter((r) => r.some((x) => x.trim()));
     if (rawRows.length < 2) throw new Error("Sheet trống.");
     const normalizeHeader = (h: string) => stripDiacritics(String(h).toLowerCase()).replace(/[^a-z0-9]/g, "");
-    const KNOWN_HEADERS = ["ma", "masp", "sku", "mahang", "ten", "tensp", "tensanpham", "tenhang", "giaban", "gia", "price", "ban", "giavon", "von", "cost", "nhap", "gianhap",
+    const KNOWN_HEADERS = ["ma", "masp", "sku", "mahang", "ten", "tensp", "tensanpham", "tenhang", "giaban", "gia", "price", "ban", "giabanle", "giabanvnd", "dongia", "giavon", "von", "cost", "nhap", "gianhap",
       "ton", "tonkho", "soluong", "sl", "dvt", "donvi", "nhom", "danhmuc", "loai", "hoten", "tenkhach", "khachhang", "sdt", "dienthoai", "sodienthoai", "phone", "email", "congty"];
     let headerIndex = 0, bestScore = -1;
     rawRows.slice(0, 10).forEach((r, i) => { const matched = r.filter((h) => KNOWN_HEADERS.includes(normalizeHeader(h))).length; if (matched > bestScore) { bestScore = matched; headerIndex = i; } });
@@ -51,12 +51,15 @@ export class ErpSync {
     const now = Date.now(), changes: Change[] = [];
     if (kind === "sanPham") {
       const list = await this.records.readAll("revidapi-erp", "sanPham");
-      const c = { ma: column("ma", "masp", "sku", "mahang"), ten: column("ten", "tensp", "tensanpham", "tenhang"), gia: column("giaban", "gia", "price", "ban", "giabanle"), von: column("giavon", "von", "cost", "nhap", "gianhap"),
+      const c = { ma: column("ma", "masp", "sku", "mahang"), ten: column("ten", "tensp", "tensanpham", "tenhang"), gia: column("giaban", "gia", "price", "ban", "giabanle", "giabanvnd"), von: column("giavon", "von", "cost", "nhap", "gianhap"),
         ton: column("ton", "tonkho", "soluong", "sl"), dvt: column("dvt", "donvi", "donvitinh"), nhom: column("nhom", "danhmuc", "loai") };
+      if (c.gia < 0) c.gia = column("dongia");   // chỉ dùng khi không có "Giá bán": bảng có cả hai thì "Đơn giá" hay là giá nhập
       // không có cột Tên: ghép các cột chữ nằm trước cột giá (VD "Kling" + "Standard 826 cre"); cột chữ đầu tiên làm nhóm
       const priceBoundary = Math.min(...[c.gia, c.von].filter((x) => x >= 0), head.length);
       const joinColumns = c.ten < 0 ? textColumn.filter((j) => j < priceBoundary && j !== c.ma) : [];
       if (c.ten < 0 && c.ma < 0 && !joinColumns.length) throw new Error("Không tìm thấy cột tên hàng. Dòng tiêu đề cần có “Tên” hoặc “Mã”.");
+      // Thiếu cột giá thì dừng trước khi ghi: ghi tiếp là giữ giá cũ mãi và hàng mới thành 0đ.
+      if (c.gia < 0) throw new Error(`Không tìm thấy cột giá bán nên chưa nhập, dữ liệu cũ giữ nguyên. Tiêu đề đang thấy: ${rawRows[headerIndex].map((h) => h.trim()).filter(Boolean).join(", ")}. Đặt tên cột giá là “Giá bán” hoặc “Đơn giá”.`);
       if (c.nhom < 0 && joinColumns.length > 1) c.nhom = joinColumns[0];
       const unreadable: string[] = [];
       for (const r of rows.slice(1)) {
