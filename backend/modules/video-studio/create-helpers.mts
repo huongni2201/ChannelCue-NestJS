@@ -75,11 +75,14 @@ export function buildRenderSpec(t: Record<string, any>, projectId: string) {
   }
   const dir = path.join(PRODUCTS_DIR, projectId);
   fs.mkdirSync(dir, { recursive: true });
-  const resolveAsset = (fileName?: string) => {
+  const resolveAsset = (fileName: unknown, label: string) => {
     if (!fileName || typeof fileName !== 'string') return undefined;
-    const safe = path.basename(fileName);
-    const full = path.join(dir, safe);
-    return fs.existsSync(full) ? full : undefined;
+    const full = path.join(dir, path.basename(fileName));
+    // Thiếu tệp mà vẫn dựng thì ra nền trống báo "hoàn tất".
+    if (!fs.statSync(full, { throwIfNoEntry: false })?.isFile()) {
+      throw Object.assign(new Error(`Thiếu tệp ${label}. Tải lại hoặc tạo lại trước khi xuất.`), { status: 400 });
+    }
+    return full;
   };
   const scenes = t.scenes.map((s: any, idx: number) => {
     const narration = String(s?.narration || '');
@@ -92,7 +95,7 @@ export function buildRenderSpec(t: Record<string, any>, projectId: string) {
       duration: Math.max(0.4, Math.min(30, Number(s?.duration) || 3)),
       narration,
       mediaType: s?.mediaType === 'video' ? 'video' : s?.mediaType === 'image' ? 'image' : 'none',
-      mediaFile: resolveAsset(s?.mediaFileName),
+      mediaFile: resolveAsset(s?.mediaFileName, `của cảnh ${idx + 1}`),
       fitClip: s?.fitClip === true,
     };
   });
@@ -110,8 +113,8 @@ export function buildRenderSpec(t: Record<string, any>, projectId: string) {
       includeSubtitles: t.includeSubtitles !== false,
       voiceover: t.voiceover === true,
       keepClipAudio: t.keepClipAudio !== false,
-      logoFile: resolveAsset(t.logoFileName),
-      musicFile: resolveAsset(t.musicFileName),
+      logoFile: resolveAsset(t.logoFileName, 'logo'),
+      musicFile: resolveAsset(t.musicFileName, 'nhạc nền'),
       ...(hookText ? { hookText } : {}),
       scenes,
     },

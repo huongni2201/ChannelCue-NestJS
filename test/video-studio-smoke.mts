@@ -27,6 +27,8 @@ try {
     if (path === '/video-studio/create/storyboard') return route.fulfill({ json: { scenes: [
       { id: 's1', duration: 6, narration: 'Cảnh một', visualPrompt: 'v1' }, { id: 's2', duration: 6, narration: 'Cảnh hai', visualPrompt: 'v2' },
     ] } });
+    if (path === '/video-studio/create/from-url') return route.fulfill({ json: { projectId: 'b'.repeat(32), product: { title: 'Bình giữ nhiệt' }, referenceFileNames: ['a.png'] } });
+    if (path === '/video-studio/create/script-angles') return route.fulfill({ json: { scripts: [] } });
     if (path === '/video-studio/create/render') return route.fulfill({ json: { id: 'a'.repeat(32), truoc: 0 } });
     if (path.startsWith('/video-studio/jobs/')) {
       polls++;
@@ -84,6 +86,16 @@ try {
   await page.getByRole('button', { name: 'Ghép & xuất video dài MP4' }).waitFor();
   await page.getByRole('button', { name: /Kịch bản & ảnh mẫu/ }).click();
   assert.equal(await hook.inputValue(), 'Hook của AI');
+  // P2-078: nhập link sản phẩm tạo dự án mới, cảnh trỏ tới tệp của dự án cũ phải bỏ.
+  const stored = () => page.evaluate(() => JSON.parse(localStorage.getItem('channelcue.videoStudio.createDraft')!).draft);
+  assert.equal((await stored()).scenes.length, 2);
+  await page.getByRole('radio', { name: 'sản phẩm' }).click();
+  await page.getByLabel('Dán link sản phẩm').fill('https://shopee.vn/demo');
+  await page.getByRole('button', { name: 'Lấy thông tin' }).click();
+  await page.getByText(/Đã lấy 1 ảnh mẫu/).waitFor();
+  const imported = await stored();
+  assert.deepEqual([imported.projectId, imported.scenes, imported.exportedFile], ['b'.repeat(32), [], '']);
+
   page.once('dialog', (dialog) => void dialog.accept());
   await page.getByRole('button', { name: 'Dự án mới' }).click();
   await page.getByRole('radio', { name: 'Video dài' }).click();

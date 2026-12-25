@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { call, randomHex, type CreateAsset, type StoryboardScene } from "../api";
-import { productSpec, defaultSheetsFor, type AiScene, scriptKey } from "../storyboard";
+import { productSpec, defaultSheetsFor, projectFilesReset, type AiScene, scriptKey } from "../storyboard";
 import { generateScript as runScriptWorkflow, generateStoryboardSheet as runSheetWorkflow, generateSheetVideo as runVideoWorkflow } from "./generation-workflows";
 import { generateStoryboard as runStoryboardWorkflow } from "./storyboard-workflow";
 import type { useCreateState } from "./use-create-state";
@@ -65,10 +65,10 @@ export function useProductGeneration(s: ReturnType<typeof useCreateState> & Retu
       }));
       const d = draftRef.current;
       patchDraft({
+        ...projectFilesReset(d),
         projectId: res.projectId,
         topic: res.product.title || d.topic,
         assets: importedAssets,
-        logoAssetId: "",
       });
       if (canAiScript) {
         setNotice({ text: "Đã lấy thông tin sản phẩm. Đang viết 4 kịch bản theo góc…" });

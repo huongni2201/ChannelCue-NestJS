@@ -35,3 +35,13 @@ test('lời đọc gộp cả bảng dài hơn 600 ký tự không bị cắt; q
   assert.equal(build({ scenes: [{ narration }] }).scenes[0].narration, narration);
   assert.throws(() => build({ scenes: [{ narration: 'a' }, { narration: 'x'.repeat(8001) }] }), { status: 400, message: /cảnh 2/ });
 });
+
+test('tên tệp không còn trên đĩa bị từ chối thay vì dựng nền trống', () => {
+  build();
+  fs.writeFileSync(path.join(tmp, 'products', project, 'co.png'), 'x');
+  assert.ok(build({ scenes: [{ mediaFileName: 'co.png' }], logoFileName: 'co.png' }).scenes[0].mediaFile);
+  assert.throws(() => build({ scenes: [{ mediaFileName: 'co.png' }, { mediaFileName: 'mat.mp4' }] }), { status: 400, message: /cảnh 2/ });
+  assert.throws(() => build({ logoFileName: 'mat.png' }), { status: 400, message: /logo/ });
+  assert.throws(() => build({ musicFileName: 'mat.mp3' }), { status: 400, message: /nhạc nền/ });
+  assert.throws(() => build({ musicFileName: '..' }), { status: 400 });
+});
