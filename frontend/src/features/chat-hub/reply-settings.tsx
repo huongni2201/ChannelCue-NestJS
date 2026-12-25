@@ -1,7 +1,7 @@
 import { useApp } from "./context";
 import { Button } from "@/shared/ui/button";
 import { Card } from "@/shared/ui/card";
-import { Checkbox, Field, Input, Select, Textarea } from "@/shared/ui/input";
+import { Checkbox, Field, Input, Select, Switch, Textarea } from "@/shared/ui/input";
 import { PageShell } from "./page-shell";
 import { navigateTo } from "@/dashboard/navigation";
 
@@ -12,12 +12,16 @@ const MODELS: [value: string, label: string][] = [
 const FALLBACK_MODELS = ["kimi-k3", "deepseek-v4.1-flash", "gemini-3.8-flash"];
 
 export function ReplySettingsPage() {
-  const { status, draft, textField, flagField, saveConfig } = useApp();
+  const { status, draft, textField, flagField, saveConfig, savingConfig, setBotEnabled } = useApp();
   if (!draft) return null;
   const config = status.config;
   return (
     <PageShell title="Cách trả lời">
       <Card className="mt-4">
+        <Switch checked={config.enabled} disabled={savingConfig} onChange={(on) => void setBotEnabled(on)}>Bot tự trả lời khách {config.enabled ? "(đang bật)" : "(đang tắt)"}</Switch>
+      </Card>
+      <fieldset disabled={savingConfig} className="m-0 min-w-0 border-0 p-0">
+      <Card className="mt-3">
         <Field label="Bot là ai, xưng hô thế nào (ngắn gọn — càng dài càng tốn token mỗi tin)"><Textarea {...textField("persona")} /></Field>
         <Field label="Model AI"><Select {...textField("model")}>{MODELS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</Select></Field>
         <Field label={<>Hỏi nhanh — trả ngay, không tốn token. Mỗi dòng: <code>từ khoá|từ khoá khác =&gt; câu trả lời</code></>}>
@@ -44,6 +48,7 @@ export function ReplySettingsPage() {
         </details>
         <div className="mt-3"><Button variant="default" onClick={saveConfig}>Lưu</Button></div>
       </Card>
+      </fieldset>
       <Button className="mt-3" variant="outline" onClick={() => navigateTo("business-profile")}>Mở hồ sơ doanh nghiệp</Button>
     </PageShell>
   );

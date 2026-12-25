@@ -55,6 +55,7 @@ export class DocumentsController {
     const m = await ctx.readJson();
     const url = String(m.url || "");
     let text = String(m.text || "");
+    if (url && text.trim()) return ctx.json(400, { loi: "Chỉ điền một trong hai: chữ dán hoặc địa chỉ trang web." });
     // Lấy nội dung trang web qua RevidAPI (bóc sẵn chữ, không cần AI đọc trang).
     if (url) {
       const r = await http.post(config.get().apiBaseUrl + "/v1/website/crawl", { url, mode: "article" },   // web chỉ trả links, không có chữ

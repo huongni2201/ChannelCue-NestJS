@@ -27,7 +27,21 @@ export class InboxController {
 
     const { url } = ctx;
     const key = String(url.searchParams.get("key") || "");
-    return ctx.json(200, { conversation: await inbox.getConversation(key), messages: await inbox.listMessages(key), memory: await inbox.readMemory(key) });
+    const conversation = await inbox.getConversation(key);
+    if (!conversation) return ctx.json(404, { loi: "Không có cuộc chat này." });
+    return ctx.json(200, { conversation, messages: await inbox.listMessages(key), memory: await inbox.readMemory(key) });
+  }
+
+  // Đánh dấu đã đọc tách khỏi GET: chỉ khi có người đang xem, không phải mỗi nhịp làm mới.
+  @Post("api/inbox/read")
+  @Access("public")
+  @RawHandler()
+  async postApiInboxRead(ctx: RequestContext) {
+    const { inbox } = this.svc;
+
+    const { key } = await ctx.readJson(4096);
+    await inbox.markRead(String(key || ""));
+    return ctx.json(200, {});
   }
 
   @Post("api/inbox/send")
@@ -70,12 +84,14 @@ export class InboxController {
   async postApiInboxMemory(ctx: RequestContext) {
     const { inbox } = this.svc;
 
-    const { key, memory } = await ctx.readJson(2e4);
+    const { key, memory, known } = await ctx.readJson(2e4);
     // Thiếu `memory` không được hiểu là xoá hết ghi nhớ.
     if (!isRecord(memory)) return ctx.json(400, { loi: "Thiếu nội dung ghi nhớ." });
     if (!await inbox.getConversation(String(key || ""))) return ctx.json(404, { loi: "Không có cuộc chat này." });
     const existing = await inbox.readMemory(String(key));
-    const cleared = Object.fromEntries(Object.keys(existing).filter((k) => !(k in memory)).map((k) => [k, ""]));   // khoá bị bỏ khỏi form → xoá
+    // Chỉ xoá khoá người sửa đã thấy (`known`): mục bot vừa ghi thêm trong lúc form mở được giữ.
+    const shown = Array.isArray(known) ? known.map(String) : Object.keys(existing);
+    const cleared = Object.fromEntries(shown.filter((k) => k in existing && !(k in memory)).map((k) => [k, ""]));
     return ctx.json(200, await inbox.saveMemory(String(key), { ...cleared, ...memory }));
   }
 

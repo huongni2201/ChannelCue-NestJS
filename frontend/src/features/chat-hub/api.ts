@@ -24,7 +24,8 @@ export const api = {
     setHumanTakeover: (key: string, on: boolean) => http.call("/api/inbox/takeover", { key, enabled: on }),
     setResolved: (key: string, resolved: boolean) => http.call("/api/inbox/resolved", { key, resolved }),
     setTags: (key: string, tagIds: string[]) => http.call("/api/inbox/tags", { key, tags: tagIds }),
-    saveMemory: (key: string, memory: Record<string, string>) => http.call("/api/inbox/memory", { key, memory }),
+    saveMemory: (key: string, memory: Record<string, string>, known: string[]) => http.call("/api/inbox/memory", { key, memory, known }),
+    markRead: (key: string) => http.call("/api/inbox/read", { key }),
   },
   zalo: {
     requestQr: (account: string) => http.call(`/api/zalo/qr?account=${encodeURIComponent(account)}`, {}),

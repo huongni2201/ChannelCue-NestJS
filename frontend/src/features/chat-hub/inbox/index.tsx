@@ -42,7 +42,7 @@ export function InboxPage({ className }: { className?: string } = {}) {
     <section className={cn("grid h-[calc(100vh-12rem)] min-h-[480px] overflow-hidden rounded-xl border md:grid-cols-[340px_1fr]", className)}>
       <ConversationList conversations={visible} totalCount={list.conversations.length} search={list.search} onSearch={list.setSearch}
         filter={filter} onFilter={setFilter} tagFilter={tagFilter} onTagFilter={setTagFilter}
-        selectedKey={selectedKey} onSelect={selectConversation} hiddenOnMobile={!!chat} onMore={list.more} />
+        selectedKey={selectedKey} onSelect={selectConversation} hiddenOnMobile={!!chat} onMore={list.more} loading={list.loading} error={list.error} />
       <div className={cn("flex min-h-0 flex-col bg-background", !chat && "max-md:hidden")}>
         {chat ? (
           <ConversationView conversation={chat} messages={conversation.messages} messagesEl={conversation.messagesEl} memory={conversation.memory}

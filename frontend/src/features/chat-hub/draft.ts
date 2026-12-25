@@ -15,6 +15,16 @@ export type DraftFlagKey = { [K in keyof Draft]: Draft[K] extends boolean ? K : 
 
 const QUICK_REPLY_SEPARATOR = "=>";
 
+/** Tách ở dấu `=>` đầu tiên; null khi thiếu từ khoá hoặc câu trả lời. */
+const splitQuickReply = (line: string) => {
+  const at = line.indexOf(QUICK_REPLY_SEPARATOR);
+  const when = line.slice(0, at).trim(), reply = line.slice(at + QUICK_REPLY_SEPARATOR.length).trim();
+  return at > 0 && when && reply ? { when, reply } : null;
+};
+
+/** Dòng hỏi nhanh viết sai: phải báo, không được lặng lẽ bỏ khi lưu. */
+export const badQuickReplyLines = (text: string) => text.split("\n").filter((line) => line.trim() && !splitQuickReply(line));
+
 export const configToDraft = (config: BotConfig): Draft => ({
   enabled: config.enabled, apiKey: config.apiKey, model: config.model, persona: config.persona,
   maxOutputTokens: String(config.maxOutputTokens), fallbackModel: config.fallbackModel || "", timeoutSeconds: String(config.timeoutSeconds || 12),
@@ -32,8 +42,7 @@ export const draftToConfigPayload = (draft: Draft, current: { ignoreList?: unkno
   enabled: draft.enabled, apiKey: draft.apiKey, model: draft.model, persona: draft.persona, maxOutputTokens: +draft.maxOutputTokens,
   fallbackModel: draft.fallbackModel, timeoutSeconds: +draft.timeoutSeconds,
   activeHours: draft.activeHours, afterHoursReply: draft.afterHoursReply, onErrorReply: draft.onErrorReply, askOwnerWhenUnsure: draft.askOwnerWhenUnsure, waitingReply: draft.waitingReply,
-  quickReplies: draft.quickReplies.split("\n").map((line) => line.split(QUICK_REPLY_SEPARATOR)).filter((parts) => parts.length === 2)
-    .map(([when, reply]) => ({ when: when.trim(), reply: reply.trim() })),
+  quickReplies: draft.quickReplies.split("\n").map(splitQuickReply).filter((q) => q !== null),
   ignoreList: current?.ignoreList || [],
   zalo: { replyInGroups: draft.zaloReplyInGroups, mentionName: draft.zaloMentionName },
   zaloOA: { appId: draft.oaAppId, secretKey: draft.oaAppSecret, oaSecretKey: draft.oaWebhookSecret, refreshToken: draft.oaRefreshToken, verifyContent: draft.oaVerifyContent, verifyFileName: draft.oaVerifyFileName },
@@ -41,3 +50,12 @@ export const draftToConfigPayload = (draft: Draft, current: { ignoreList?: unkno
   telegram: { token: draft.tgToken, replyInGroups: draft.tgReplyInGroups, mentionName: draft.tgMentionName },
   web: { name: draft.widgetName, color: draft.widgetColor, greeting: draft.widgetGreeting },
 });
+
+/** Chỉ các trường đã sửa so với lúc nạp: cửa sổ khác lưu trường khác thì không bị ghi đè (máy chủ giữ trường vắng mặt). */
+export const draftChanges = (draft: Draft, base: Draft): Record<string, unknown> => {
+  const next: Record<string, any> = draftToConfigPayload(draft, undefined), previous: Record<string, any> = draftToConfigPayload(base, undefined);
+  const changed = (a: Record<string, any>, b: Record<string, any>) => Object.fromEntries(Object.entries(a).filter(([key, value]) => JSON.stringify(value) !== JSON.stringify(b[key])));
+  const out = changed(next, previous);
+  for (const group of ["zalo", "zaloOA", "facebook", "telegram", "web"]) if (out[group]) out[group] = changed(next[group], previous[group]);
+  return out;
+};

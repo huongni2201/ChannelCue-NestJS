@@ -1,5 +1,5 @@
 import type http from "node:http";
-import { BadRequestException } from "@nestjs/common";
+import { BadRequestException, PayloadTooLargeException } from "@nestjs/common";
 import { isRecord } from "../config.mjs";
 import { realIp, viaTunnel, type Session } from "./auth.mjs";
 
@@ -46,7 +46,11 @@ export class RequestContext {
       let size = 0;
       this.req.on("data", (chunk: Buffer) => {
         size += chunk.length;
-        if (size > maxBytes) { fail(new Error("quá lớn")); this.req.destroy(); } else parts.push(chunk);
+        if (size <= maxBytes) return void parts.push(chunk);
+        parts.length = 0;
+        // Đọc bỏ phần thừa để còn trả được 413 kèm lời giải thích; vượt quá xa thì cắt kết nối.
+        fail(Object.assign(new PayloadTooLargeException({ loi: "Dữ liệu gửi lên quá lớn." }), { message: "quá lớn" }));
+        if (size > maxBytes * 2 + 1e6) this.req.destroy();
       });
       this.req.on("end", () => ok(Buffer.concat(parts)));
       this.req.on("error", fail);

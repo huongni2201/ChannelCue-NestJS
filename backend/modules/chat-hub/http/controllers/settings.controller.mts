@@ -78,6 +78,12 @@ export class SettingsController {
     // Mục không gửi thì giữ nguyên (không được coi là "xoá hết"); gửi sai kiểu thì từ chối.
     const rawTags = m.tags ?? config.get().tags, rawTemplates = m.templates ?? config.get().templates;
     if (![rawTags, rawTemplates].every((list) => Array.isArray(list) && list.every(isRecord))) return ctx.json(400, { loi: "Danh sách thẻ hoặc mẫu trả lời không hợp lệ." });
+    // Dòng điền dở phải được báo, không lặng lẽ bỏ (thẻ trống tên còn bị gỡ khỏi mọi cuộc chat).
+    const blank = (v: unknown) => !String(v ?? "").trim();
+    if ((rawTags as Record<string, string>[]).some((t) => blank(t.name) && (!blank(t.keywords) || config.get().tags.some((o: { id: string }) => o.id === t.id))))
+      return ctx.json(400, { loi: "Thẻ không được để trống tên. Muốn bỏ thẻ thì bấm Xoá." });
+    if ((rawTemplates as Record<string, string>[]).some((x) => blank(x.shortcut) !== blank(x.text))) return ctx.json(400, { loi: "Câu mẫu cần đủ tên tắt và nội dung." });
+    if (Array.isArray(m.drip) && m.drip.some((r) => isRecord(r) && blank(r.tagId) !== blank(r.text))) return ctx.json(400, { loi: "Luật nhắc cần đủ thẻ và nội dung." });
     const tags = (rawTags as Record<string, string>[]).slice(0, 30).map((t) => ({
       id: /^t[\w]{1,12}$/.test(t.id) ? t.id : "t" + crypto.randomBytes(3).toString("hex"),
       name: String(t.name || "").trim().slice(0, 30), color: /^#[0-9a-f]{6}$/i.test(t.color) ? t.color : "#868e96",

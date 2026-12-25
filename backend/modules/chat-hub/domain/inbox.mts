@@ -79,8 +79,9 @@ export class Inbox {
       .map((c) => ({ ...c, tags: parseTags(c.tags), humanActive: c.human_takeover_until > Date.now() }));
   }
 
+  async markRead(key: string) { await this.db.exec("UPDATE conversations SET unread_count = 0 WHERE key = $1", [key]); }
+
   async listMessages(key: string, limit = 200) {
-    await this.db.exec("UPDATE conversations SET unread_count = 0 WHERE key = $1", [key]);
     return (await this.db.all("SELECT id, role, text, sent_at, tokens, source FROM messages WHERE conversation_key = $1 ORDER BY id DESC LIMIT $2", [key, limit])).reverse();
   }
 

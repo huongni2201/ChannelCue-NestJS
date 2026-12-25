@@ -22,7 +22,8 @@ function CrmEditor({ customer, close, done }: { customer: CustomerRow; close: ()
   const [note, setNote] = useState(customer.crmNote ?? "");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
-  return <Dialog open onClose={() => { if (!saving) close(); }}>
+  // The browser may still force-close on a second Esc, so closing always updates state and errors also toast.
+  return <Dialog open busy={saving} onClose={close}>
     <h2 className="text-base font-semibold">CRM · {customer.name || customer.key}</h2>
     <label className="block mt-3">Giai đoạn<Select value={stage} onChange={e => setStage(e.target.value as CrmStage)}>{STAGES.map(([id,label]) => <option key={id} value={id}>{label}</option>)}</Select></label>
     <label className="block mt-3">Ghi chú bán hàng<Textarea value={note} maxLength={2000} onChange={e => setNote(e.target.value)} /></label>
@@ -30,7 +31,7 @@ function CrmEditor({ customer, close, done }: { customer: CustomerRow; close: ()
     <div className="mt-3 flex gap-2"><Button disabled={saving} onClick={async () => {
       setSaving(true); setError("");
       try { await api.customers.saveCrm(customer.key, stage, note); await done(); close(); toast("Đã cập nhật CRM"); }
-      catch (e) { setError((e as Error).message); } finally { setSaving(false); }
+      catch (e) { setError((e as Error).message); toast((e as Error).message); } finally { setSaving(false); }
     }}>Lưu</Button><Button disabled={saving} variant="ghost" onClick={close}>Đóng</Button></div>
   </Dialog>;
 }
@@ -61,7 +62,7 @@ export function CustomersPage() {
           <option value="">Mọi thẻ</option>{tags.map((tag) => <option key={tag.id} value={tag.id}>{tag.name}</option>)}
         </Select>
         <Checkbox className="whitespace-nowrap text-[13px] text-muted-foreground" checked={withPhone} onChange={(e) => setWithPhone(e.target.checked)}>Có SĐT</Checkbox>
-        <Button variant="default" onClick={() => { location.href = api.customers.csvUrl(filter); }}>⬇ Xuất CSV</Button>
+        <Button variant="default" onClick={() => { const link = document.createElement("a"); link.href = api.customers.csvUrl(filter); link.download = "khach-hang.csv"; link.click(); }}>⬇ Xuất CSV</Button>
       </div>
       {loading && <p role="status" className="text-sm text-muted-foreground">Đang tải khách hàng…</p>}
       {customers && <p className="my-2 text-[13px] text-muted-foreground">{customers.total} khách{customers.total > customers.customers.length ? ` · hiện ${customers.customers.length} người gần nhất, Xuất CSV lấy đủ` : ""}</p>}
@@ -71,7 +72,9 @@ export function CustomersPage() {
           <tbody>
             {customers?.customers.map((customer) => (
               <tr key={customer.key} title={customer.hasConversation ? "Mở cuộc chat" : undefined} className={customer.hasConversation ? "cursor-pointer hover:bg-primary-soft" : ""} onClick={() => customer.hasConversation && openConversation(customer.key)}>
-                <Td className="align-top">{customer.name || "—"}</Td><Td><Button size="sm" variant="outline" onClick={e => { e.stopPropagation(); setEditing(customer); }}>{STAGES.find(([id]) => id === (customer.stage ?? "new"))?.[1]}</Button></Td><Td className="max-w-48 truncate" title={customer.crmNote}>{customer.crmNote || "—"}</Td><Td className="whitespace-nowrap align-top">{customer.memory["SĐT"] || ""}</Td><Td className="align-top">{customer.memory["Email"] || ""}</Td>
+                <Td className="align-top">{customer.hasConversation
+                  ? <button type="button" className="cursor-pointer text-left underline-offset-2 hover:underline" onClick={e => { e.stopPropagation(); openConversation(customer.key); }}>{customer.name || "—"}</button>
+                  : customer.name || "—"}</Td><Td><Button size="sm" variant="outline" onClick={e => { e.stopPropagation(); setEditing(customer); }}>{STAGES.find(([id]) => id === (customer.stage ?? "new"))?.[1]}</Button></Td><Td className="max-w-48 truncate" title={customer.crmNote}>{customer.crmNote || "—"}</Td><Td className="whitespace-nowrap align-top">{customer.memory["SĐT"] || ""}</Td><Td className="align-top">{customer.memory["Email"] || ""}</Td>
                 <Td className="align-top">{customer.memory["Địa chỉ"] || ""}</Td>
                 <Td className="align-top"><TagChips ids={customer.tags} tags={tags} /></Td>
                 <Td className="align-top">{channelName(customer.channel)}</Td><Td className="align-top tabular-nums">{formatShortTime(customer.updatedAt)}</Td>

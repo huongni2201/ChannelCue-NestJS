@@ -7,7 +7,7 @@ import { createStore } from "@/shared/lib/store";
 import { api } from "./api";
 import { useRemote } from "@/shared/lib/use-remote";
 import { beep } from "./beep";
-import { configToDraft, draftToConfigPayload, type Draft, type DraftFlagKey, type DraftTextKey } from "./draft";
+import { badQuickReplyLines, configToDraft, draftChanges, type Draft, type DraftFlagKey, type DraftTextKey } from "./draft";
 import type { AppStatus, CannedReply, CustomerTag, Staff } from "./types";
 
 interface ChatHubValue {
@@ -34,6 +34,10 @@ interface ChatHubValue {
 
 // Module-level so the chosen chat survives switching tabs (the provider is remounted per tab).
 const selected = createStore<string | null>(null);
+// Nháp cài đặt và bản gốc lúc nạp: sống qua đổi tab để chữ đang gõ không mất.
+const settings = createStore<{ draft: Draft; base: Draft } | null>(null);
+const fresh = (config: AppStatus["config"]) => ({ draft: configToDraft(config), base: configToDraft(config) });
+const untouched = (form: { draft: Draft; base: Draft }) => JSON.stringify(form.draft) === JSON.stringify(form.base);
 const BELL_KEY = "kc-bell";
 const REFRESH_MS = 5000;
 const readBell = () => { try { return localStorage.getItem(BELL_KEY) === "1"; } catch { return false; } };
@@ -48,7 +52,8 @@ export function ChatHubProvider({ children, poll = false, onOpenInbox = () => na
   onOpenInbox?: () => void;
 }) {
   const { data: status, error, reload, reloadValue } = useRemote(api.status.get, poll ? REFRESH_MS : undefined);
-  const [draft, setDraft] = useState<Draft | null>(null);
+  const form = settings.use();
+  const draft = form?.draft ?? null;
   const saving = useRef(false);
   const [savingConfig, setSavingConfig] = useState(false);
   const [tick, setTick] = useState(0);
@@ -61,7 +66,7 @@ export function ChatHubProvider({ children, poll = false, onOpenInbox = () => na
   const reloadStatus = useCallback(async (resetForm = false) => {
     const next = await reloadValue();
     if (!next) throw new Error("Không tải được trạng thái Kênh Chat");
-    if (resetForm) setDraft(configToDraft(next.config));
+    if (resetForm) settings.set(fresh(next.config));
     return next;
   }, [reloadValue]);
   useEffect(() => {
@@ -69,24 +74,25 @@ export function ChatHubProvider({ children, poll = false, onOpenInbox = () => na
     const unread = status.unreadTotal || 0;
     if (previousUnread.current !== null && unread > previousUnread.current && bellRef.current) beep();
     previousUnread.current = unread;
-    setDraft(current => current ?? configToDraft(status.config));
+    // Form chưa sửa thì đi theo máy chủ; đang sửa thì giữ nguyên chữ đang gõ.
+    settings.set(current => (current && !untouched(current) ? current : fresh(status.config)));
     if (poll) setTick(n => n + 1);
   }, [status, poll]);
 
-  const setField = useCallback(<K extends keyof Draft>(key: K, value: Draft[K]) => setDraft((d) => d && { ...d, [key]: value }), []);
+  const setField = useCallback(<K extends keyof Draft>(key: K, value: Draft[K]) => settings.set((f) => f && { ...f, draft: { ...f.draft, [key]: value } }), []);
 
   if (error && !status) return (
     <div role="alert" className="p-6 text-sm">{error} <button onClick={reload}>Thử lại</button></div>
   );
   if (!status) return <div className="p-6 text-sm text-muted-foreground">Đang tải…</div>;
 
-  const persistConfig = async (next: Draft, message: (warning?: string) => string) => {
+  const persistConfig = async (payload: Record<string, unknown>, resetForm: boolean, message: (warning?: string) => string) => {
     if (saving.current) return;
     saving.current = true;
     setSavingConfig(true);
     try {
-      const r = await api.config.save(draftToConfigPayload(next, status.config));
-      await reloadStatus(true);
+      const r = await api.config.save(payload);
+      await reloadStatus(resetForm);
       toast(message(r.canhBao));
     } catch (e) { toast((e as Error).message); }
     finally { saving.current = false; setSavingConfig(false); }
@@ -105,8 +111,13 @@ export function ChatHubProvider({ children, poll = false, onOpenInbox = () => na
     },
     textField: (key) => ({ value: draft?.[key] ?? "", onChange: (e) => setField(key, e.target.value) }),
     flagField: (key) => ({ checked: !!draft?.[key], onChange: (e) => setField(key, e.target.checked) }),
-    saveConfig: async () => { if (draft) await persistConfig(draft, (warning) => (warning ? "Đã lưu — " + warning : "Đã lưu")); },
-    setBotEnabled: async (enabled) => { if (draft) await persistConfig({ ...draft, enabled }, () => (enabled ? "Bot đã bật" : "Bot đã tắt — tin vẫn về hộp thư")); },
+    saveConfig: async () => {
+      if (!form) return;
+      const bad = form.draft.quickReplies === form.base.quickReplies ? [] : badQuickReplyLines(form.draft.quickReplies);
+      if (bad.length) return toast(`Chưa lưu. Dòng hỏi nhanh cần dạng "từ khoá => câu trả lời": ${bad[0]}`);
+      await persistConfig(draftChanges(form.draft, form.base), true, (warning) => (warning ? "Đã lưu — " + warning : "Đã lưu"));
+    },
+    setBotEnabled: (enabled) => persistConfig({ enabled }, false, () => (enabled ? "Bot đã bật" : "Bot đã tắt — tin vẫn về hộp thư")),
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

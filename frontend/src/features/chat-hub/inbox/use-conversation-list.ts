@@ -13,7 +13,7 @@ export function useConversationList() {
     signal.throwIfAborted();
     return api.inbox.list(search.trim(), signal, limit);
   }, [search, limit]);
-  const { data: conversations = [], reload, error } = useRemote(load);
+  const { data: conversations = [], reload, error, loading } = useRemote(load);
   const more = conversations.length >= limit && limit < 1000 ? () => setLimit((n) => n + 100) : undefined;
-  return { conversations, search, setSearch, reload, error, more };
+  return { conversations, search, setSearch, reload, error, loading, more };
 }

@@ -20,15 +20,17 @@ interface Props {
   selectedKey: string | null; onSelect: (key: string) => void;
   hiddenOnMobile: boolean;
   onMore?: () => void;
+  loading?: boolean; error?: string;
 }
 
-export function ConversationList({ conversations, totalCount, search, onSearch, filter, onFilter, tagFilter, onTagFilter, selectedKey, onSelect, hiddenOnMobile, onMore }: Props) {
-  const { staff, tags, bell } = useApp();
+export function ConversationList({ conversations, totalCount, search, onSearch, filter, onFilter, tagFilter, onTagFilter, selectedKey, onSelect, hiddenOnMobile, onMore, loading, error }: Props) {
+  const { staff, tags, bell, status } = useApp();
 
   return (
     <div className={cn("flex min-h-0 flex-col border-r bg-card", hiddenOnMobile && "max-md:hidden")}>
       <div className="px-3.5 pb-2.5 pt-4">
         <h1 className="mb-2 text-[19px] font-bold tracking-tight">Hộp thư</h1>
+        {!status.config.enabled && <p role="status" className="mb-2 rounded-md bg-muted-soft px-2 py-1 text-[13px] text-muted-foreground">Bot đang tắt — bật ở mục Cách trả lời.</p>}
         <Input value={search} onChange={(e) => onSearch(e.target.value)} placeholder="Tìm tên khách hoặc nội dung…" aria-label="Tìm cuộc chat" />
         <div className="mt-2.5 flex flex-wrap items-center gap-1.5" role="group" aria-label="Lọc">
           {FILTERS.map((f) =>
@@ -63,7 +65,7 @@ export function ConversationList({ conversations, totalCount, search, onSearch, 
         ))}
         {onMore && <li className="p-2 text-center"><Chip active={false} onClick={onMore}>Xem thêm cuộc cũ</Chip></li>}
         {!conversations.length && <li className="m-auto max-w-[340px] p-5 text-center text-muted-foreground">
-          {totalCount ? "Không có cuộc nào khớp bộ lọc." : "Chưa có tin nhắn. Kết nối kênh ở mục Kết nối, khách nhắn là thấy ở đây."}</li>}
+          {error ? "Không tải được danh sách." : loading ? "Đang tải…" : totalCount || search.trim() ? "Không có cuộc nào khớp." : "Chưa có tin nhắn. Kết nối kênh ở mục Kết nối, khách nhắn là thấy ở đây."}</li>}
       </ul>
     </div>
   );
