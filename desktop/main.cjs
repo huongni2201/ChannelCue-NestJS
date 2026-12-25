@@ -21,7 +21,7 @@ let child = null;
 let win = null;
 let tray = null;
 let quitting = false;
-let stopping = false;
+let starting = null;
 let maintenance = false;
 let quitReady = false;
 let logStream = null;
@@ -60,8 +60,13 @@ async function waitHealthy(ms) {
   throw new Error("Backend không phản hồi sau 60 giây.");
 }
 
-async function startBackend() {
-  if (await health()) return; // đã có ChannelCue chạy (ví dụ `npm start`): dùng luôn, không bật bản thứ hai
+/** Mọi nơi bật backend đi qua đây để không bao giờ có hai lượt chạy chồng nhau. Trả true nếu vừa bật tiến trình mới. */
+function startBackend() {
+  return (starting ||= launchBackend().finally(() => { starting = null; }));
+}
+
+async function launchBackend() {
+  if (await health()) return false; // đã có ChannelCue chạy (ví dụ `npm start`): dùng luôn, không bật bản thứ hai
   if (await portBusy()) throw new Error(`Cổng ${PORT} đang bị chương trình khác dùng. Tắt nó hoặc đặt biến môi trường PORT.`);
   fs.mkdirSync(path.join(DATA_DIR, "logs"), { recursive: true, mode: 0o700 });
   const logFile = path.join(DATA_DIR, "logs", "desktop-backend.log");
@@ -85,42 +90,60 @@ async function startBackend() {
   const launched = child;
   launched.stdout.pipe(stream, { end: false });
   launched.stderr.pipe(stream, { end: false });
-  launched.on("error", (e) => { stream.write(`\n[desktop] không chạy được Node: ${e.message}\n`); });
+  launched.on("error", (e) => {
+    stream.write(`\n[desktop] không chạy được Node: ${e.message}\n`);
+    if (!launched.pid && child === launched) child = null;
+  });
   launched.on("exit", (code) => {
     stream.end();
     if (logStream === stream) logStream = null;
     if (child === launched) child = null;
-    if (quitting || stopping) return;
-    const report = () => dialog.showErrorBox("ChannelCue", `Backend đã dừng (mã ${code}). Xem logs/desktop-backend.log trong thư mục dữ liệu.`);
-    // Đang chạy tốt mà sập thì tự bật lại một lần mỗi 10 phút; sập lúc khởi động hoặc sập liên tục thì báo người dùng.
-    if (!launched.healthy || Date.now() - restartedAt < 600000) return report();
+    // Tự tắt (thoát, sao lưu, khởi động lại) hoặc chết lúc khởi động (nơi gọi startBackend báo lỗi).
+    if (quitting || launched.expected || !launched.healthy) return;
+    tray?.setToolTip("ChannelCue - máy chủ đã dừng");
+    const report = () => dialog.showErrorBox("ChannelCue", `Backend đã dừng (mã ${code}). Mở lại ChannelCue hoặc chọn "Khởi động lại máy chủ" ở khay để bật lại. Nhật ký: logs/desktop-backend.log trong thư mục dữ liệu.`);
+    // Đang chạy tốt mà sập thì tự bật lại một lần mỗi 10 phút; sập liên tục thì báo người dùng.
+    if (Date.now() - restartedAt < 600000) return report();
     restartedAt = Date.now();
     startBackend().then(() => win?.reload(), report);
   });
-  await waitHealthy(60000);
+  try { await waitHealthy(60000); } catch (e) { await stopBackend(); throw e; }
   launched.healthy = true;
+  tray?.setToolTip("ChannelCue");
+  return true;
+}
+
+/** Backend đã chết thì bật lại khi người dùng mở lại app. */
+async function reviveBackend() {
+  if (child || starting || maintenance || quitting) return;
+  try { if (await startBackend()) win?.reload(); }
+  catch (e) { dialog.showErrorBox("ChannelCue", e.message); }
+}
+
+async function restartBackend() {
+  if (starting || maintenance || quitting) return;
+  await stopBackend();
+  await reviveBackend();
 }
 
 /** Flush through the backend's IPC shutdown before falling back to process termination. */
 async function stopBackend(force = true) {
   const c = child;
   if (!c || c.exitCode !== null) return true;
-  stopping = true;
+  c.expected = true;
+  const exited = new Promise(resolve => c.once("exit", () => resolve(true)));
+  if (c.connected) c.send("channelcue:shutdown");
+  else c.kill("SIGTERM");
+  let timeout;
+  const result = await Promise.race([exited, new Promise(resolve => { timeout = setTimeout(() => resolve(false), 15000); })]);
+  clearTimeout(timeout);
+  if (result) return c.exitCode === 0;
+  if (!force) return false;
   try {
-    const exited = new Promise(resolve => c.once("exit", () => resolve(true)));
-    if (c.connected) c.send("channelcue:shutdown");
+    if (process.platform === "win32") execFileSync("taskkill", ["/pid", String(c.pid), "/T", "/F"], { stdio: "ignore" });
     else c.kill("SIGTERM");
-    let timeout;
-    const result = await Promise.race([exited, new Promise(resolve => { timeout = setTimeout(() => resolve(false), 15000); })]);
-    clearTimeout(timeout);
-    if (result) return c.exitCode === 0;
-    if (!force) return false;
-    try {
-      if (process.platform === "win32") execFileSync("taskkill", ["/pid", String(c.pid), "/T", "/F"], { stdio: "ignore" });
-      else c.kill("SIGTERM");
-    } catch { /* already exited */ }
-    return false;
-  } finally { stopping = false; }
+  } catch { /* already exited */ }
+  return false;
 }
 
 function backupCommand(action, folder) {
@@ -168,6 +191,8 @@ async function maintainData(action) {
 }
 
 function showWindow() {
+  if (!tray) return; // còn đang khởi động: whenReady sẽ mở cửa sổ
+  void reviveBackend();
   if (!win) return createWindow();
   if (win.isMinimized()) win.restore();
   win.show();
@@ -201,6 +226,7 @@ function createTray() {
     { label: "Mở ChannelCue", click: showWindow },
     { label: "Khởi động cùng máy", type: "checkbox", checked: app.getLoginItemSettings().openAtLogin, click: (i) => app.setLoginItemSettings({ openAtLogin: i.checked }) },
     { label: "Mở thư mục dữ liệu", click: () => shell.openPath(DATA_DIR) },
+    { label: "Khởi động lại máy chủ", click: () => void restartBackend() },
     { label: "Sao lưu dữ liệu…", click: () => void maintainData("create") },
     { label: "Khôi phục dữ liệu…", click: () => void maintainData("restore") },
     { type: "separator" },
