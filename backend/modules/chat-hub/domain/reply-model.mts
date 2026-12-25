@@ -46,7 +46,9 @@ export async function askReplyModel(turn: ModelTurn, callApi: typeof callReplyAp
     return await callApi(config, "tra-loi", body(config.model), (config.timeoutSeconds || 12) * 1000);
   } catch (caught) {
     const e = asError(caught);
-    if (e.status || !config.fallbackModel || config.fallbackModel === config.model) throw e;
+    // Quá tải, máy chủ lỗi, mạng, quá hạn thì đáng thử model dự phòng; key sai, hết tiền, yêu cầu sai thì không.
+    const transient = !e.status || e.status === 408 || e.status === 429 || e.status >= 500;
+    if (!transient || !config.fallbackModel || config.fallbackModel === config.model) throw e;
     return await callApi(config, "tra-loi", body(config.fallbackModel), 30000);
   }
 }

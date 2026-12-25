@@ -271,9 +271,13 @@ export class ReplyEngine {
   async handleAiFailure(turn: Record<string, any>, e: import("../../../infrastructure/errors.js").TaskError) {
     const { config, channel, contactId, key, text } = turn;
     this.logEvent({ kenh: channel, cuoc: contactId, vao: text, loi: e.message });
+    this.apiError = "AI không trả lời được khách: " + e.message;   // bảng trạng thái và Cảnh báo hiện cho chủ
     if ((await this.replyBlocker(key)) === "silent") return null;
-    if (e.status === 403) { this.apiError = e.message; return null; }   // key không thuộc gói Pro: bot im, panel báo
-    return e.status === 402 ? null : await this.recordBotMessage(key, config.onErrorReply);
+    // Hết tiền (402) hoặc key không thuộc gói Pro (403): không nhắn gì cho khách.
+    const sent = e.status === 402 || e.status === 403 ? null : await this.recordBotMessage(key, config.onErrorReply);
+    // Ghi sau câu báo lỗi để ghi chú là tin cuối trong danh sách: nhân viên thấy cuộc này cần người.
+    await this.inbox.recordMessage(channel, contactId, { role: "loi", text: `Bot chưa trả lời được câu này (${e.message}). Cần người trả lời khách.` });
+    return sent;
   }
 
   // Bot không trả lời được → gửi câu hỏi cho chủ qua Zalo/Telegram cá nhân, kèm số vé #NNNN.

@@ -67,3 +67,33 @@ test("RAG-03: câu hỏi giá kèm ảnh mà không có nguồn thì giữ chỗ
     assert.deepEqual(calls.at(-1).anh, [image]);
   });
 });
+
+test("INT-01: bảng mã lỗi AI: số lượt gọi, câu gửi khách, cảnh báo và đánh dấu cần người", async () => {
+  const models = { model: "chinh", fallbackModel: "phu", onErrorReply: "Xin lỗi" };
+  const table: [number | "mạng", string[], string | null][] = [
+    [408, ["chinh", "phu"], "Xin lỗi"], [429, ["chinh", "phu"], "Xin lỗi"], [500, ["chinh", "phu"], "Xin lỗi"], [503, ["chinh", "phu"], "Xin lỗi"],
+    ["mạng", ["chinh", "phu"], "Xin lỗi"], [400, ["chinh"], "Xin lỗi"], [401, ["chinh"], "Xin lỗi"], [402, ["chinh"], null], [403, ["chinh"], null],
+  ];
+  for (const [status, called, sent] of table) {
+    await withAi(() => (status === "mạng" ? new Error("timeout") : { status }), async (calls) => {
+      const { engine, messages } = makeEngine({ config: models });
+      assert.equal(await engine.reply("web", "u", "Bên em có bán áo không ạ?"), sent, String(status));
+      assert.deepEqual(calls.map((c) => c.model), called, String(status));
+      assert.match(engine.apiError, status === "mạng" ? /timeout/ : new RegExp("lỗi " + status), String(status));
+      assert.deepEqual(messages.map((m) => m.role), sent ? ["khach", "bot", "loi"] : ["khach", "loi"], String(status));
+      assert.match(messages.at(-1)!.text, /Cần người trả lời/);
+    });
+  }
+  // Không đặt câu khi lỗi: khách không nhận gì nhưng cuộc chat vẫn được đánh dấu.
+  await withAi(() => ({ status: 500 }), async () => {
+    const { engine, messages } = makeEngine();
+    assert.equal(await engine.reply("web", "u", "Bên em có bán áo không ạ?"), null);
+    assert.deepEqual(messages.map((m) => m.role), ["khach", "loi"]);
+  });
+  await withAi((body) => (body.model === "chinh" ? { status: 429 } : { content: "dạ" }), async () => {
+    const { engine, messages } = makeEngine({ config: models });
+    assert.equal(await engine.reply("web", "u", "Bên em có bán áo không ạ?"), "dạ");
+    assert.equal(engine.apiError, "");
+    assert.deepEqual(messages.map((m) => m.role), ["khach", "bot"]);
+  });
+});
