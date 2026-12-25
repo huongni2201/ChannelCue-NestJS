@@ -1,6 +1,6 @@
 // Kênh Chat API. The backend stays the chat-hub app, reached through the /chat-hub proxy in backend/src/embedded-apps.ts.
 import { createHttp, ApiError } from "@/shared/lib/http";
-import type { BusinessProfile, AppStatus, BotReport, Conversation, ConversationDetail, CustomerList, LearningQueues, StaffStats } from "./types";
+import type { BusinessProfile, AppStatus, BotReport, Conversation, ConversationDetail, CustomerList, LearningQueues, StaffStats, AiStaffSetting, PostSchedule } from "./types";
 
 export { ApiError };
 
@@ -31,6 +31,12 @@ export const api = {
     disconnect: (account: string) => http.call(`/api/zalo/disconnect?account=${encodeURIComponent(account)}`, {}),
   },
   postSheet: { script: (signal?: AbortSignal) => http.get<{ script: string; temporary: boolean }>("/api/post-sheet/script", signal) },
+  backgroundAi: {
+    staff: (signal?: AbortSignal) => http.get<{ staff: AiStaffSetting[] }>("/api/ai-staff", signal).then((r) => r.staff),
+    saveStaff: ({ id, task, model }: Omit<AiStaffSetting, "name">) => http.call("/api/ai-staff", { id, task, model }),
+    saveSchedule: (schedule: PostSchedule) => http.call("/api/post-channels", { lichTuDong: schedule }),
+    saveChannelPrompt: (ma: string, prompt: string) => http.call("/api/post-channels", { ma, prompt }),
+  },
   botTest: { ask: (text: string) => http.call<{ reply: string; sources: string[] }>("/api/bot-test", { text }) },
   learning: {
     list: (signal?: AbortSignal) => http.get<LearningQueues>("/api/learning", signal),

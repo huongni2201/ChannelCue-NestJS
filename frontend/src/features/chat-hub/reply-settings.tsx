@@ -3,6 +3,7 @@ import { Button } from "@/shared/ui/button";
 import { Card } from "@/shared/ui/card";
 import { Checkbox, Field, Input, Select, Textarea } from "@/shared/ui/input";
 import { PageShell } from "./page-shell";
+import { BackgroundAiCard } from "./background-ai-card";
 import { navigateTo } from "@/dashboard/navigation";
 
 const MODELS: [value: string, label: string][] = [
@@ -36,7 +37,7 @@ export function ReplySettingsPage() {
         <details className="mt-3">
           <summary className="cursor-pointer text-[13px] text-muted-foreground">Nâng cao</summary>
           <Field label="API key RevidAPI"><Input {...textField("apiKey")} /></Field>
-          <Field label="Độ dài trả lời tối đa (token)"><Input type="number" min={300} max={2000} {...textField("maxOutputTokens")} /></Field>
+          <Field label="Độ dài trả lời tối đa (token)"><Input type="number" min={600} max={2000} {...textField("maxOutputTokens")} /></Field>
           <Field label="Model dự phòng khi model chính chậm">
             <Select {...textField("fallbackModel")}><option value="">Không dùng</option>{FALLBACK_MODELS.map((model) => <option key={model}>{model}</option>)}</Select>
           </Field>
@@ -44,6 +45,7 @@ export function ReplySettingsPage() {
         </details>
         <div className="mt-3"><Button variant="default" onClick={saveConfig}>Lưu</Button></div>
       </Card>
+      <BackgroundAiCard models={MODELS} />
       <Button className="mt-3" variant="outline" onClick={() => navigateTo("business-profile")}>Mở hồ sơ doanh nghiệp</Button>
     </PageShell>
   );
