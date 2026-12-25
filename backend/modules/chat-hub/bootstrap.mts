@@ -70,6 +70,10 @@ export async function bootstrap() {
   const isPaused = () => !!getDb().settings.automationPaused;
   replyEngine.isPaused = isPaused;
   inbox.afterRecord = async (channel, contactId, o) => await erp.recordChatMessage(channel, contactId, o);
+  inbox.onCrmError = (e) => reportError("crm", "Chưa chép được tin sang CRM, sẽ thử lại: " + e.message);
+  const retryCrm = () => inbox.retryCrm().catch((e) => reportError("crm", e.message));
+  void retryCrm();
+  setInterval(retryCrm, 5 * 60e3).unref();
   // Thư mục Google Drive trên máy: quét 5 phút một lần, tệp mới/sửa vào Tài liệu nội bộ.
   // Google Sheet đã nhập: kéo lại cùng vòng 5 phút, sửa trên Sheet thì app tự theo.
   setInterval(async () => {

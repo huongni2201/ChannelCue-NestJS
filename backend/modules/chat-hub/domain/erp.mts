@@ -62,7 +62,7 @@ export class Erp extends ErpRepository {
 
   // ---------- Tin khách → Hộp chat + CRM ----------
   /** Gọi sau mỗi tin hộp thư ghi (khách, bot, nhân viên). */
-  async recordChatMessage(channel: string, contactCode: string, { role, text, name }: { role: string; text: string; name?: string }) {
+  async recordChatMessage(channel: string, contactCode: string, { role, text, name, at = Date.now() }: { role: string; text: string; name?: string; at?: number }) {
     if (channel === "thu" || !["khach", "bot", "nhan_vien"].includes(role)) return;
     try {
       const key = `${channel}:${contactCode}`, id = "kc-" + key.replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 80);
@@ -91,7 +91,8 @@ export class Erp extends ErpRepository {
         const contact = await this.readOne("revidapi-crm", "lienHe", contactId);
         if (contact && isPlaceholder(contact.ten)) changes.push({ db: "revidapi-crm", kho: "lienHe", id: contact.id, v: { ...contact, ten: customerName, sua: Date.now() } });
       }
-      const message = [...(existing?.tin || []), { tu: role === "khach" ? "khach" : "shop", chu: String(text), luc: Date.now() }].slice(-200);
+      // Sắp theo giờ gửi: tin chép bù đến muộn vẫn nằm đúng chỗ.
+      const message = [...(existing?.tin || []), { tu: role === "khach" ? "khach" : "shop", chu: String(text), luc: at }].sort((a, b) => a.luc - b.luc).slice(-200);
       const status = role === "khach" ? (existing?.tt === "dang" ? "dang" : "moi") : "dang";
       changes.push({ db: "revidapi-vanhanh", kho: "hoiThoai", id, v: { id, kenh: CHANNEL_LABELS[channel] || "web", ten: customerName, lienHeId: contactId, nguoiId: existing?.nguoiId || "", tt: status, tin: message, sua: Date.now() } });
       await this.writeMany(changes, "kenh-chat");

@@ -84,3 +84,35 @@ test("ARC-03: lệnh của chủ gửi lại không chạy lần hai; dấu mã 
   await later.inbox.pruneOld();
   assert.equal(await later.inbox.hasSeen("tg:1:1"), false);
 }));
+
+const { Erp } = await import("../dist/backend/modules/chat-hub/domain/erp.mjs");
+
+test("ARC-04: CRM lỗi thì tin khách vẫn còn; làm bù sau đúng một lần, không để lại bản ghi dở dang", withTestDb(async () => {
+  const db = await openDatabase();
+  const erp = new Erp(db, { log: () => {} });
+  await erp.writeMany([{ db: "revidapi-erp", kho: "sanPham", id: "sp1", v: { id: "sp1", ma: "AO1", ten: "Áo thun trắng", giaBan: 120000, ton: 5 } }], "test");
+  const createOrder = erp.createPendingOrder.bind(erp);
+  erp.createPendingOrder = async () => { throw new Error("bản ghi CRM hỏng"); };
+  const { inbox, engine } = boot(db);
+  const errors: string[] = [];
+  inbox.afterRecord = (channel, contactId, message) => erp.recordChatMessage(channel, contactId, message);
+  inbox.onCrmError = (e) => errors.push(e.message);
+
+  const text = "chốt 2 cái áo thun trắng, sđt 0912345678";
+  await inbox.recordMessage("fb", "p:1", { role: "khach", text });
+  assert.deepEqual(await roles(db, "fb:p:1"), ["khach"]);
+  assert.deepEqual(errors, ["bản ghi CRM hỏng"]);
+  assert.equal((await erp.readAll("revidapi-vanhanh", "hoiThoai")).length, 0);
+  assert.equal(await engine.reply("fb", "p:2", "Bên em có bán áo không ạ?"), "dạ");   // CRM hỏng vẫn trả lời khách
+
+  erp.createPendingOrder = createOrder;
+  await inbox.retryCrm();
+  await inbox.retryCrm();
+  const chats = await erp.readAll("revidapi-vanhanh", "hoiThoai");
+  const chat = chats.find((c) => c.id === "kc-fb_p_1")!;
+  assert.deepEqual(chat.tin.map((t: { chu: string }) => t.chu), [text]);
+  const sent = await db.get("SELECT sent_at FROM messages WHERE conversation_key = 'fb:p:1'");
+  assert.equal(chat.tin[0].luc, sent.sent_at);
+  assert.equal((await erp.readAll("revidapi-erp", "donHang")).length, 1);
+  assert.equal((await db.all("SELECT 1 FROM reminded WHERE kind = 'crm-cho'")).length, 0);
+}));

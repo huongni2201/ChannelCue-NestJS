@@ -5,18 +5,22 @@
 // thoại (Zalo, Messenger) cũng được nhận ra và tính là tiếp quản.
 
 import { isCrmStage } from "./crm.mjs";
+import { asError } from "../../../infrastructure/errors.js";
 
 export const TAKEOVER_MINUTES = 120;
 const RETENTION_DAYS = 90;
 const UNANSWERED_WINDOW_MS = 24 * 3600e3;   // khách nhắn lâu hơn thì đánh dấu cũng không kịp trả lời nữa
 const SEEN_KEEP_MS = 7 * 86400e3;   // nền tảng không gửi lại tin cũ hơn mức này
 
+type CrmMessage = { role: string; text: string; name: string; at: number };
+
 const parseTags = (s: string) => { try { return JSON.parse(s || "[]"); } catch { return []; } };
 
 export class Inbox {
   autoTags?: (text: string) => string[];
   pickAssignee?: (load: Record<string, number>) => string | null;
-  afterRecord?: (channel: string, contactId: string, message: { role: string; text: string; name: string }) => Promise<void>;
+  afterRecord?: (channel: string, contactId: string, message: CrmMessage) => Promise<void>;
+  onCrmError?: (error: Error) => void;
   constructor(readonly db: import("./erp-repository.mjs").Database) {}
 
   // Mã tin đã nhận (chống webhook gửi lại, kể cả sau khi mở lại app): dùng bảng reminded, khoá (kind, item_key) là duy nhất.
@@ -27,7 +31,7 @@ export class Inbox {
   }
 
   async pruneOld() {
-    await this.db.exec("DELETE FROM reminded WHERE kind = 'tin-den' AND reminded_at < $1", [new Date(Date.now() - SEEN_KEEP_MS).toISOString()]);
+    await this.db.exec("DELETE FROM reminded WHERE kind IN ('tin-den', 'crm-cho') AND reminded_at < $1", [new Date(Date.now() - SEEN_KEEP_MS).toISOString()]);
     const cutoff = Date.now() - RETENTION_DAYS * 86400e3;
     await this.db.exec("DELETE FROM messages WHERE sent_at < $1", [cutoff]);
     // Cuộc đã gắn thẻ giữ lại (không còn tin) để danh sách khách cho remarketing không mất nhóm.
@@ -35,10 +39,10 @@ export class Inbox {
   }
 
   /** role: khach | bot | nhan_vien | loi (ghi chú cho chủ: tin không gửi tới khách được). Trả khoá cuộc. Có `messageId` đã ghi rồi thì bỏ qua. */
-  recordMessage(channel: string, contactId: string, { role, text, name, kind, tokens, source, messageId }: {role: string; text: string; name?: string | null; kind?: string; tokens?: number; source?: string; messageId?: string }) {
-    return this.db.transaction(async () => {
+  async recordMessage(channel: string, contactId: string, { role, text, name, kind, tokens, source, messageId }: {role: string; text: string; name?: string | null; kind?: string; tokens?: number; source?: string; messageId?: string }) {
+    const saved = await this.db.transaction(async () => {
       const key = `${channel}:${contactId}`;
-      if (messageId && !(await this.markSeen(messageId))) return key;   // cùng giao dịch: ghi tin lỗi thì mã cũng chưa bị đánh dấu
+      if (messageId && !(await this.markSeen(messageId))) return { key };   // cùng giao dịch: ghi tin lỗi thì mã cũng chưa bị đánh dấu
       const now = Date.now();
       if (role === "nhan_vien" && String(text).trim().length >= 15) {
         // Nhân viên trả lời tay câu khách vừa hỏi (≤ 30 phút) → cặp hỏi–đáp chờ chủ duyệt cho bot học.
@@ -67,10 +71,34 @@ export class Inbox {
         const id = this.pickAssignee(await this.loadStaff());
         if (id) await this.assign(key, id);
       }
-      await this.db.exec("INSERT INTO messages (conversation_key, role, text, sent_at, tokens, source) VALUES ($1, $2, $3, $4, $5, $6)", [key, role, String(text), now, tokens ?? null, source ?? null]);
-      await this.afterRecord?.(channel, contactId, { role, text: String(text), name: name ?? (await conversation())?.name });
-      return key;
+      const row = await this.db.get("INSERT INTO messages (conversation_key, role, text, sent_at, tokens, source) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id", [key, role, String(text), now, tokens ?? null, source ?? null]);
+      if (!this.afterRecord) return { key };
+      const id = String(row!.id);
+      await this.db.exec("INSERT INTO reminded(kind, item_key) VALUES ('crm-cho', $1)", [id]);
+      return { key, id, message: { role, text: String(text), name: name ?? (await conversation())?.name, at: now } };
     });
+    if (saved.message) await this.syncCrm(saved.id, channel, contactId, saved.message);
+    return saved.key;
+  }
+
+  // CRM chạy trong giao dịch riêng, sau khi tin đã lưu: CRM lỗi không làm mất tin. Còn dấu 'crm-cho' là còn phải làm bù.
+  private async syncCrm(id: string, channel: string, contactId: string, message: CrmMessage) {
+    try {
+      await this.db.transaction(async () => {
+        if (!(await this.db.get("SELECT 1 FROM reminded WHERE kind = 'crm-cho' AND item_key = $1", [id]))) return;
+        await this.afterRecord!(channel, contactId, message);
+        await this.db.exec("DELETE FROM reminded WHERE kind = 'crm-cho' AND item_key = $1", [id]);
+      });
+    } catch (caught) { this.onCrmError?.(asError(caught)); }
+  }
+
+  /** Chép bù sang CRM những tin lần trước bị lỗi (hoặc app dừng giữa chừng). Dấu quá 7 ngày bị dọn. */
+  async retryCrm() {
+    if (!this.afterRecord) return;
+    const rows = await this.db.all(`SELECT r.item_key AS id, m.role, m.text, m.sent_at, c.channel, c.contact_id, c.name FROM reminded r
+        JOIN messages m ON m.id = CAST(r.item_key AS INTEGER) JOIN conversations c ON c.key = m.conversation_key
+      WHERE r.kind = 'crm-cho' ORDER BY m.id LIMIT 200`);
+    for (const r of rows) await this.syncCrm(r.id, r.channel, r.contact_id, { role: r.role, text: r.text, name: r.name, at: r.sent_at });
   }
 
   // App dừng giữa lúc AI đang nghĩ thì câu trả lời mất luôn: lúc mở lại chỉ đánh dấu cần người, không tự hỏi AI hay gửi bù.
