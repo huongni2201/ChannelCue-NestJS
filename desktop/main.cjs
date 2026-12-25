@@ -1,6 +1,6 @@
 // Vỏ desktop: chạy backend ChannelCue (Node 26 đi kèm) ở nền rồi mở dashboard trong cửa sổ app.
 // Backend vẫn nghe 127.0.0.1:8788 như bản `npm start`, chỉ máy này truy cập được.
-const { app, BrowserWindow, Tray, Menu, shell, dialog, nativeImage } = require("electron");
+const { app, BrowserWindow, Tray, Menu, shell, dialog, nativeImage, session } = require("electron");
 const { spawn, execFileSync } = require("node:child_process");
 const fs = require("node:fs");
 const http = require("node:http");
@@ -29,6 +29,20 @@ let restartedAt = 0;
 
 if (!app.requestSingleInstanceLock()) app.quit();
 app.on("second-instance", () => showWindow());
+
+// Mọi cửa sổ (kể cả cửa sổ con như báo cáo /lab) chỉ ở lại dashboard; liên kết web/thư mở bằng ứng dụng mặc định, giao thức khác bị bỏ.
+const external = (url) => { try { return new URL(url).origin !== ORIGIN; } catch { return false; } };
+const openOutside = (url) => { if (/^(https?|mailto|tel):/i.test(url)) shell.openExternal(url); };
+app.on("web-contents-created", (_e, contents) => {
+  contents.setWindowOpenHandler(({ url }) => {
+    if (!external(url)) return { action: "allow" };
+    openOutside(url);
+    return { action: "deny" };
+  });
+  contents.on("will-navigate", (e, url) => { if (external(url)) { e.preventDefault(); openOutside(url); } });
+});
+// Dashboard chỉ cần chép vào clipboard và xem video toàn màn hình.
+const PERMISSIONS = new Set(["clipboard-sanitized-write", "fullscreen"]);
 
 /** Trả thông tin /api/health nếu có ChannelCue đang nghe ở cổng này. */
 function health() {
@@ -223,13 +237,6 @@ function createWindow() {
   });
   win.once("ready-to-show", () => win.show());
   win.loadURL(`${ORIGIN}/`);
-  // Liên kết ra ngoài dashboard mở bằng trình duyệt mặc định, không mở trong app.
-  const external = (url) => { try { return new URL(url).origin !== ORIGIN; } catch { return false; } };
-  win.webContents.setWindowOpenHandler(({ url }) => {
-    if (external(url)) shell.openExternal(url);
-    return { action: external(url) ? "deny" : "allow" };
-  });
-  win.webContents.on("will-navigate", (e, url) => { if (external(url)) { e.preventDefault(); shell.openExternal(url); } });
   // Đóng cửa sổ chỉ ẩn xuống khay để lịch đăng bài vẫn chạy; thoát hẳn ở menu khay.
   win.on("close", (e) => { if (!quitting) { e.preventDefault(); win.hide(); } });
   win.on("closed", () => { win = null; });
@@ -253,6 +260,7 @@ function createTray() {
 }
 
 app.whenReady().then(async () => {
+  session.defaultSession.setPermissionRequestHandler((_contents, permission, done) => done(PERMISSIONS.has(permission)));
   for (;;) {
     try { await startBackend(); break; }
     catch (e) {
