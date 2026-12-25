@@ -164,6 +164,8 @@ export interface CreateDraft {
   includeSubtitles: boolean;
   /** Đọc lời thoại bằng giọng TTS và lấy thời lượng giọng làm nhịp cho cảnh. */
   voiceover: boolean;
+  /** Giữ âm thanh của clip ở cảnh không có giọng đọc; bỏ trống = bật. */
+  keepClipAudio?: boolean;
   scriptHook: string;
   scriptBody: string;
   scriptCta: string;

@@ -28,6 +28,8 @@ interface RenderSpec {
   includeSubtitles: boolean;
   /** Đọc lời thoại bằng giọng TTS và lấy thời lượng thật của giọng làm nhịp cho cảnh. */
   voiceover?: boolean;
+  /** Giữ âm thanh của clip ở cảnh không có giọng đọc. */
+  keepClipAudio?: boolean;
   logoFile?: string;
   musicFile?: string;
   hookText?: string;
@@ -144,6 +146,7 @@ fs.writeFileSync(propsFile, JSON.stringify({
   logo: logoRel || undefined,
   nghiGiay: typeof spec.pauseSeconds === 'number' ? spec.pauseSeconds : 0.25,
   kieuChuyen: spec.transitionStyle || 'auto',
+  giuTiengClip: spec.keepClipAudio !== false,
   ...(spec.hookText ? { hookText: spec.hookText } : {}),
 }, null, 2));
 
@@ -170,7 +173,9 @@ const sfx = fs.existsSync(whooshPath)
   : [];
 const music = spec.musicFile && fs.existsSync(spec.musicFile) ? spec.musicFile : undefined;
 const musicVolume = typeof spec.musicVolume === 'number' ? spec.musicVolume : 0.25;
-ffmpeg(...finalMixArgs({ video: outPath, out: tmpPath, music, musicVolume, sfx, hasVoice: renderedScenes.some((sc) => !!sc.am) }));
+// Đọc từ tệp đã dựng: tiếng có thể đến từ giọng đọc hoặc từ clip, mà clip cũng có thể câm.
+const hasAudio = !!execFileSync(process.execPath, [REMOTION, 'ffprobe', '-v', 'error', '-select_streams', 'a', '-show_entries', 'stream=index', '-of', 'csv=p=0', path.resolve(outPath)]).toString().trim();
+ffmpeg(...finalMixArgs({ video: outPath, out: tmpPath, music, musicVolume, sfx, hasAudio }));
 fs.renameSync(tmpPath, outPath);
 fs.rmSync(arg.spec, { force: true });
 fs.rmSync(jobDir, { recursive: true, force: true });

@@ -99,6 +99,7 @@ export function buildRenderSpec(t: Record<string, any>, projectId: string) {
       musicVolume: Math.min(1, Math.max(0, Number(t.musicVolume) || 0.25)),
       includeSubtitles: t.includeSubtitles !== false,
       voiceover: t.voiceover === true,
+      keepClipAudio: t.keepClipAudio !== false,
       logoFile: resolveAsset(t.logoFileName),
       musicFile: resolveAsset(t.musicFileName),
       ...(hookText ? { hookText } : {}),

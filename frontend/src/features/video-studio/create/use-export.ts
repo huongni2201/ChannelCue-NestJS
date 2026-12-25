@@ -102,6 +102,7 @@ export function useExport(s: ReturnType<typeof useCreateState>) {
         musicVolume: draft.musicVolume / 100,
         includeSubtitles: draft.includeSubtitles,
         voiceover: draft.voiceover === true,
+        keepClipAudio: draft.keepClipAudio !== false,
         logoFileName: logo?.fileName || "",
         ...(musicFileName ? { musicFileName } : {}),
         scenes: segments,

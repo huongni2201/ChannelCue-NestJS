@@ -1,0 +1,30 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { after, test } from 'node:test';
+
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cc-video-spec-'));
+process.env.VIDEO_STUDIO_DATA = tmp;
+after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+const { buildRenderSpec } = await import('../dist/backend/modules/video-studio/create-helpers.mjs');
+const { finalMixArgs } = await import('../dist/backend/modules/video-studio/audio-plan.mjs');
+
+const project = '3'.repeat(32);
+const build = (over: Record<string, unknown> = {}) => buildRenderSpec({ scenes: [{ narration: 'a' }], ...over }, project).spec;
+
+test('tiếng gốc của clip được giữ mặc định; chỉ tắt khi người dùng chọn', () => {
+  assert.equal(build().keepClipAudio, true);
+  assert.equal(build({ keepClipAudio: false }).keepClipAudio, false);
+});
+
+test('finalMixArgs: video có tiếng gốc và nhạc nền → tiếng gốc ở trong bản trộn, nhạc bị hạ theo nó', () => {
+  const s = finalMixArgs({ video: 'v.mp4', out: 'o.mp4', music: 'm.mp3', musicVolume: 0.25, hasAudio: true }).join(' ');
+  assert.match(s, /\[0:a\]asplit=2\[voice\]\[sc\]/);
+  assert.match(s, /\[voice\]\[ducked\]amix=inputs=2:duration=first/);
+});
+
+test('finalMixArgs: video không có luồng tiếng → không tham chiếu [0:a]', () => {
+  const s = finalMixArgs({ video: 'v.mp4', out: 'o.mp4', music: 'm.mp3', musicVolume: 0.25, hasAudio: false }).join(' ');
+  assert.doesNotMatch(s, /\[0:a\]/);
+});

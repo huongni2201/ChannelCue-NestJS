@@ -27,6 +27,7 @@ export type Props = {
   nghiGiay?: number;
   kieuChuyen?: 'auto' | 'fade' | 'slide' | 'wipe' | 'none';
   hookText?: string;
+  giuTiengClip?: boolean;
 };
 
 const FPS = 30;
@@ -52,7 +53,7 @@ function pickTransition(i: number, kieuChuyen?: Props['kieuChuyen']) {
   return TRANSITIONS[i % TRANSITIONS.length];
 }
 
-function SceneMedia({ c, i, frames }: { c: Scene; i: number; frames: number }) {
+function SceneMedia({ c, i, frames, giuTieng }: { c: Scene; i: number; frames: number; giuTieng?: boolean }) {
   const f = useCurrentFrame();
   // Zoom chậm cho cảnh luôn chuyển động; video gốc phóng 1.35 neo trên để cắt phụ đề in cứng ở 3/4 khung.
   const z = interpolate(f, [0, Math.max(1, frames)], i % 2 ? [1.12, 1] : [1, 1.12]);
@@ -74,7 +75,7 @@ function SceneMedia({ c, i, frames }: { c: Scene; i: number; frames: number }) {
       : 1;
   const loopFrames = clipSeconds > 0 ? Math.max(1, Math.floor((clipSeconds / playbackRate) * FPS)) : 0;
   const shouldLoop = isOriginal || (loopFrames > 0 && loopFrames < frames - 2);
-  const video = <OffthreadVideo src={staticFile(c.hinh)} muted playbackRate={playbackRate} startFrom={isOriginal ? Math.round((c.tu || 0) * FPS) : 0} style={mediaStyle} />;
+  const video = <OffthreadVideo src={staticFile(c.hinh)} muted={!(giuTieng && c.nguon === 'clip' && !c.am)} playbackRate={playbackRate} startFrom={isOriginal ? Math.round((c.tu || 0) * FPS) : 0} style={mediaStyle} />;
   // Dải chữ in sẵn của video khách: làm mờ ngay trên khung đã phóng, cùng toạ độ với video nên luôn trùng chữ.
   const textBandsOverlay = c.mo?.length ? (
     <AbsoluteFill style={{ transformOrigin: mediaStyle.transformOrigin, transform: mediaStyle.transform, pointerEvents: 'none' }}>
@@ -170,7 +171,7 @@ function HookBanner({ text }: { text: string }) {
   );
 }
 
-export const Reup = ({ canh, chenPhuDe = true, logo, nghiGiay, kieuChuyen = 'auto', hookText }: Props) => {
+export const Reup = ({ canh, chenPhuDe = true, logo, nghiGiay, kieuChuyen = 'auto', hookText, giuTiengClip }: Props) => {
   const pause = nghiGiay ?? DEFAULT_PAUSE_SECONDS;
   let frameOffset = 0;
   return (
@@ -181,7 +182,7 @@ export const Reup = ({ canh, chenPhuDe = true, logo, nghiGiay, kieuChuyen = 'aut
           const seqFrames = sceneFrames(c, pause) + nextTr;
           const sceneElements = [
             <TransitionSeries.Sequence key={`c${i}`} durationInFrames={seqFrames}>
-              <SceneMedia c={c} i={i} frames={seqFrames} />
+              <SceneMedia c={c} i={i} frames={seqFrames} giuTieng={giuTiengClip} />
             </TransitionSeries.Sequence>,
           ];
           if (i < canh.length - 1 && nextTr > 0) {
