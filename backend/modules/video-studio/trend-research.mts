@@ -1,5 +1,4 @@
 // Nghiên cứu thị trường bằng AI trình duyệt (ChatGPT, Gemini, Muse...) cấu hình trong Cài đặt — không dùng API.
-import { api } from './http.mjs';
 
 const DAY_MS = 8.64e7;
 const RESEARCH_TIMEOUT_MS = 300_000;
@@ -214,70 +213,13 @@ function inferPlatform(rawPlatform: unknown, link: string): string {
   return 'tiktok';
 }
 
-export function isXiaohongshuLink(link: string) {
-  if (!URL.canParse(link)) return false;
-  const url = new URL(link);
-  return /^https?:$/.test(url.protocol) && /(^|\.)(xiaohongshu\.com|xhslink\.(com|cn))$/.test(url.hostname);
-}
-
-/** Giữ lại cho tính năng tải preview video Xiaohongshu nếu người dùng có cấu hình TIKHUB_API_KEY. */
-export async function xiaohongshuVideoUrl(link: string) {
-  const key = process.env.TIKHUB_API_KEY?.trim();
-  if (!key) throw new Error('Thiếu TIKHUB_API_KEY để tải trực tiếp video Xiaohongshu');
-  const noteId = /\/(?:explore|discovery\/item)\/([a-f\d]{24})(?:\/|$)/i.exec(new URL(link).pathname)?.[1];
-  const { status, data } = await api.request({
-    method: 'GET',
-    url: 'https://api.tikhub.io/api/v1/xiaohongshu/app_v2/get_video_note_detail',
-    headers: { Authorization: `Bearer ${key}` },
-    params: noteId ? { note_id: noteId } : { share_text: link },
-    timeout: 60_000,
-  });
-  if (status >= 300 || data?.code !== 200 || data.data == null) throw new Error(`TikHub lỗi ${status >= 300 ? status : data?.code || status}`);
-  const detail = data.data.data ?? data.data;
-  const notes = Array.isArray(detail) ? detail : detail.note_list ?? detail.notes ?? detail.items ?? [detail];
-  const candidates = notes.flatMap((entry: any) => entry.note_list ?? [entry.note ?? entry]);
-  const note = noteId ? candidates.find((item: any) => (item.note_id ?? item.id) === noteId) : candidates.length === 1 ? candidates[0] : undefined;
-  const streams = note?.video_info_v2?.media?.stream?.h264 ?? note?.video?.media?.stream?.h264 ?? [];
-  const urls = streams.flatMap((stream: any) => [stream.master_url, ...(stream.backup_urls ?? [])]);
-  for (const value of urls) {
-    if (typeof value !== 'string' || !URL.canParse(value)) continue;
-    const url = new URL(value);
-    if (!/^https?:$/.test(url.protocol) || url.port || url.username || url.password || !/(^|\.)xhscdn\.com$/.test(url.hostname)) continue;
-    url.protocol = 'https:';
-    return url.href;
-  }
-  throw new Error('Không lấy được link phát cho video Xiaohongshu này');
-}
-
-/** ngan < 60s, vua 60–180s, dai > 180s; bài không rõ độ dài vẫn giữ. */
 export const filterByLength = <T extends { giay: number | null }>(videos: T[], d?: string) =>
   (!d || d === 'all' ? videos : videos.filter((b) => b.giay == null || (d === 'ngan' ? b.giay < 60 : d === 'vua' ? b.giay >= 60 && b.giay <= 180 : b.giay > 180)));
-
-export function rank<T extends { ngay: number | null; xem: number | null; xemGio: number | null; thich: number | null }>(videos: T[], huong?: string, khung?: number) {
-  const age = (b: T) => (b.ngay ? Date.now() - b.ngay : Infinity);
-  const days = huong === 'trend' ? Math.min(7, khung || 7) : khung || 90;
-  return sortByViews(videos.filter((b) => age(b) <= days * DAY_MS), huong);
-}
-
-const sortByViews = <T extends { xem: number | null; xemGio: number | null; thich: number | null }>(videos: T[], huong?: string) =>
-  [...videos].sort((a, b) => {
-    if (a.xem == null && b.xem == null) return (b.thich || 0) - (a.thich || 0);
-    if (a.xem == null || b.xem == null) return a.xem == null ? 1 : -1;
-    return huong === 'trend' ? (b.xemGio || 0) - (a.xemGio || 0) || b.xem - a.xem : b.xem - a.xem;
-  });
 
 const platformsOf = (schedule: any) => {
   const n = (Array.isArray(schedule.nen) ? schedule.nen : []).filter((x: string) => Object.hasOwn(PLATFORMS, x));
   return n.length ? n : Object.keys(PLATFORMS);
 };
-
-/** Video tự động được chọn phải đúng nền tảng, độ dài và khung ngày đã yêu cầu. Không rõ độ dài/ngày thì vẫn giữ. */
-export function pickCandidates<T extends { nen: string; giay: number | null; ngay: number | null; xem: number | null; xemGio: number | null; thich: number | null }>(videos: T[], schedule: any): T[] {
-  const platforms = platformsOf(schedule);
-  const days = schedule.huong === 'trend' ? Math.min(7, Number(schedule.khung) || 7) : Number(schedule.khung) || 90;
-  const inScope = videos.filter((b) => (!schedule.nen?.length || platforms.includes(b.nen)) && (b.ngay == null || Date.now() - b.ngay <= days * DAY_MS));
-  return sortByViews(filterByLength(inScope, schedule.doDai), schedule.huong);
-}
 
 export function buildResearchPrompt(schedule: any): string {
   const platforms = platformsOf(schedule);
@@ -464,22 +406,6 @@ export function parseResearchReply(rawText: string): { videos: ResearchVideo[]; 
   return { videos, reportMarkdown: text };
 }
 
-function extractSection(markdown: string, headingPattern: RegExp): string {
-  const lines = markdown.split('\n');
-  let inside = false;
-  const collected: string[] = [];
-  for (const line of lines) {
-    const m = /^##\s+(.*)$/.exec(line.trim());
-    if (m) {
-      if (inside) break;
-      if (headingPattern.test(m[1])) inside = true;
-      continue;
-    }
-    if (inside) collected.push(line);
-  }
-  return collected.join('\n').trim();
-}
-
 export interface ResearchMarketResult {
   tong: number;
   ds: ResearchVideo[];
@@ -518,33 +444,3 @@ export async function researchMarket(schedule: any, log: Log = () => {}): Promis
 }
 
 /** Tương thích với luồng lịch tự động: dùng AI trình duyệt để tìm video & rút nỗi đau/góc nội dung. */
-export async function research(schedule: any, _apiKey: string, usedIds: Set<unknown>, log: Log = () => {}) {
-  const result = await researchMarket(schedule, log);
-  const videos = pickCandidates(result.ds.filter((b) => !usedIds.has(b.id) && !usedIds.has(b.link)), schedule);
-  const b = schedule.chon
-    ? videos.find((x) => x.id === schedule.chon || x.link === schedule.chon) || result.ds.find((x) => x.id === schedule.chon || x.link === schedule.chon)
-    : videos[0];
-  if (!b) {
-    throw new Error('AI trình duyệt chưa trả về link video tham khảo cụ thể để tự động dựng — hãy lập báo cáo rồi bấm "Tạo video từ báo cáo"');
-  }
-  const painPoint = extractSection(result.baoCao.chu, /khách hàng than gì/i).slice(0, 480);
-  const angle = extractSection(result.baoCao.chu, /gợi ý dựng video/i).slice(0, 1500);
-  log(`Chọn: ${b.tieuDe.slice(0, 80)}`);
-  return {
-    bai: b,
-    thamSo: {
-      url: b.link,
-      nen: b.nen === 'tiktok' || b.nen === 'douyin' ? 'tiktok' : 'khac',
-      cheDo: schedule.cheDo || 'tu-dong',
-      kieu: schedule.kieu || 'noi-dau',
-      ai: !!schedule.ai,
-      nganh: schedule.nganh || schedule.tuKhoa,
-      noiDau: painPoint || undefined,
-      gocNoiDung: [angle, `Video mẫu: ${b.tieuDe}`].filter(Boolean).join('\n').slice(0, 1900),
-      giong: schedule.giong,
-      xungHo: schedule.xungHo,
-      vanPhong: schedule.vanPhong,
-      thuMuc: schedule.thuMuc,
-    },
-  };
-}

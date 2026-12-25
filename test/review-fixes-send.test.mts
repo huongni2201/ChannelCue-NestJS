@@ -16,7 +16,6 @@ import { claimSend } from "../dist/backend/modules/social/social/send-lock.js";
 import { runRadar } from "../dist/backend/modules/social/social/marketing-radar.js";
 import { addIdeas, updateIdea } from "../dist/backend/modules/social/social/ideas.js";
 import { fillCalendar, savePagePlan, pagePlan } from "../dist/backend/modules/social/social/page-plan.js";
-import { pickCandidates } from "../dist/backend/modules/video-studio/trend-research.mjs";
 
 const fresh = (fn: () => Promise<void>) => withTestDb(async () => {
   await initializeStore();
@@ -142,13 +141,6 @@ test("nguồn của ý tưởng được đưa vào yêu cầu viết bài (đã
   assert.equal((await fillCalendar(now, { ask })).created, 1);
 }));
 
-test("chọn video nghiên cứu theo nền tảng, độ dài, thời gian", () => {
-  const videos = [
-    { id: "a", nen: "youtube", giay: 400, ngay: Date.parse("2020-01-01"), xem: 900, xemGio: 1, thich: 0 },
-    { id: "b", nen: "tiktok", giay: 30, ngay: Date.now(), xem: 100, xemGio: 50, thich: 0 },
-  ];
-  assert.deepEqual(pickCandidates(videos, { nen: ["tiktok"], doDai: "ngan", huong: "trend", khung: 7 }).map((v) => v.id), ["b"]);
-});
 
 const approveOverHttp = async (postId: string, body?: unknown) => {
   const server = createServer((req, res) => {

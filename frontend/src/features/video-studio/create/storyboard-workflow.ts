@@ -8,7 +8,7 @@ export interface StoryboardDeps {
   isProduct: boolean;
   canAi: boolean;
   /** POST create/storyboard. */
-  requestScenes: (body: Record<string, unknown>) => Promise<{ scenes?: AiScene[] }>;
+  requestScenes: (body: Record<string, unknown>) => Promise<{ scenes?: AiScene[]; filledScenes?: number }>;
   patchDraft: (patch: Partial<CreateDraft>) => void;
   showScenes: (scenes: StoryboardScene[]) => void;
   setBusyAction: (action: string) => void;
@@ -72,7 +72,7 @@ export async function generateStoryboard(draft: CreateDraft, deps: StoryboardDep
     showScenes(finalScenes);
     setNotice({
       text: isProduct
-        ? `Đã tạo ${finalScenes.length} cảnh cho ${spec.sheets} bảng storyboard ${spec.gridLabel} (${draft.productDuration}s).`
+        ? `Đã tạo ${finalScenes.length} cảnh cho ${spec.sheets} bảng storyboard ${spec.gridLabel} (${draft.productDuration}s).${res.filledScenes ? ` Lưu ý: AI trả thiếu ${res.filledScenes} cảnh, các cảnh đó chỉ có mô tả chung và chưa có lời.` : ""}`
         : `Đã tạo ${finalScenes.length} scene video dài (mỗi scene 5–10s).`,
     });
   } catch (e) {

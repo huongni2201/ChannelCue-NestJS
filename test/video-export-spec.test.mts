@@ -45,3 +45,8 @@ test('tên tệp không còn trên đĩa bị từ chối thay vì dựng nền 
   assert.throws(() => build({ musicFileName: 'mat.mp3' }), { status: 400, message: /nhạc nền/ });
   assert.throws(() => build({ musicFileName: '..' }), { status: 400 });
 });
+
+test('âm lượng nhạc nền 0 được giữ là 0', () => {
+  assert.equal(build({ musicVolume: 0 }).musicVolume, 0);
+  assert.equal(build().musicVolume, 0.25);
+});

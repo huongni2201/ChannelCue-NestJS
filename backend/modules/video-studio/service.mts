@@ -2,7 +2,8 @@
 import { z } from 'zod';
 import fs from 'node:fs';
 import path from 'node:path';
-import { type ChildProcess, execFileSync, spawn } from 'node:child_process';
+import { type ChildProcess, spawn, execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import { createRequire } from 'node:module';
 import { BACKEND_DIR, ROOT } from '../../infrastructure/store.js';
 import { PORT } from '../../infrastructure/runtime.js';
@@ -20,6 +21,14 @@ const OUTPUT_DIR = path.join(DATA_ROOT, 'output');
 fs.mkdirSync(OUTPUT_DIR, { recursive: true });
 const PRODUCTS_DIR = path.join(DATA_ROOT, 'products');
 fs.mkdirSync(PRODUCTS_DIR, { recursive: true });
+// Tư liệu tạm của mỗi lượt dựng: nằm cạnh dữ liệu, không nằm trong thư mục cài đặt.
+const PUBLIC_DIR = path.join(DATA_ROOT, 'public');
+
+/** Việc kết thúc (xong, lỗi hay dừng) thì bỏ tệp spec và thư mục tư liệu của nó. */
+function removeJobFiles(id: string, specFile: string) {
+  fs.rmSync(specFile, { force: true });
+  fs.rmSync(path.join(PUBLIC_DIR, 'jobs', id), { recursive: true, force: true });
+}
 const ALLOWED_ORIGINS = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
 
 export const state = { isRunning: false, stopping: false };
@@ -239,13 +248,13 @@ function resolveFfmpegCommand(): { bin: string; prefixArgs: string[] } {
   return { bin: process.execPath, prefixArgs: [path.join(remotionCliDir(), 'remotion-cli.js'), 'ffmpeg'] };
 }
 
-function sliceGrid(
+async function sliceGrid(
   inputImagePath: string,
   outDir: string,
   prefix: string,
   gridSize: 3 | 4 | 5 = 4,
   trimBorder = false,
-): { index: number; row: number; col: number; fileName: string }[] {
+): Promise<{ index: number; row: number; col: number; fileName: string }[]> {
   const { bin, prefixArgs } = resolveFfmpegCommand();
   const stat = fs.statSync(inputImagePath);
   const useInset = trimBorder && stat.size > 4096;
@@ -268,14 +277,9 @@ function sliceGrid(
     outputs.push({ index: i, row, col, fileName, fullPath });
   }
 
-  execFileSync(bin, [...prefixArgs, '-y', '-v', 'error', '-i', inputImagePath, '-filter_complex', filters.join(';'), ...mapArgs], {
-    stdio: ['ignore', 'ignore', 'pipe'],
-  });
+  // Bất đồng bộ: ffmpeg chạy lâu không được chặn server (bot chat chung tiến trình).
+  await promisify(execFile)(bin, [...prefixArgs, '-y', '-v', 'error', '-i', inputImagePath, '-filter_complex', filters.join(';'), ...mapArgs], { timeout: 60_000, windowsHide: true });
   return outputs.map(({ index, row, col, fileName }) => ({ index, row, col, fileName }));
-}
-
-function sliceGrid4x4(inputImagePath: string, outDir: string, prefix: string, trimBorder = false): { index: number; row: number; col: number; fileName: string }[] {
-  return sliceGrid(inputImagePath, outDir, prefix, 4, trimBorder);
 }
 
 /** POSIX: giết cả nhóm tiến trình. Windows: giết tiến trình dựng thì job object của nó kéo theo ffmpeg/Chrome. */
@@ -306,14 +310,23 @@ function runNext() {
   const file = path.join(OUTPUT_DIR, `${id}.mp4`);
   const args = [path.join(import.meta.dirname, 'render-storyboard.mjs'), '--spec', String(params.specFile), '--ra', file];
   // Windows: không tách tiến trình để nó chết cùng ứng dụng kể cả khi ứng dụng sập. POSIX: tách để giết được cả nhóm.
-  const child = spawn(process.execPath, args, { cwd: APP_DIR, env: { ...process.env }, detached: process.platform !== 'win32' });
+  const child = spawn(process.execPath, args, { cwd: APP_DIR, env: { ...process.env }, detached: process.platform !== 'win32', windowsHide: true });
   processes.set(id, child);
-  const appendLog = (b: Buffer | string) => { for (const d of b.toString().split('\n')) if (d.trim() && !/^\s+at /.test(d)) job.nhatKy.push(d); job.nhatKy = job.nhatKy.slice(-60); };
+  const appendLog = (b: Buffer | string) => {
+    for (const d of b.toString().split('\n')) {
+      if (!d.trim() || /^\s+at /.test(d)) continue;
+      job.nhatKy.push(d);
+      const warning = /CẢNH BÁO: (.+)/.exec(d)?.[1].trim();
+      if (warning) (job.canhBao ||= []).push(warning);
+    }
+    job.nhatKy = job.nhatKy.slice(-60);
+  };
   child.stdout?.on('data', appendLog); child.stderr?.on('data', appendLog);
   // Hệ điều hành từ chối tạo tiến trình: 'close' vẫn chạy sau đó và đánh dấu việc lỗi.
   child.on('error', (e) => appendLog(`Error: ${e.message}`));
   child.on('close', (exitCode) => {
     processes.delete(id);
+    removeJobFiles(id, String(params.specFile));
     if (job.trangThai === 'da-dung') { state.isRunning = false; return runNext(); }
     if (exitCode === 0 && fs.existsSync(file)) { job.trangThai = 'xong'; job.tep = `/files/${id}.mp4`; }
     else { job.trangThai = 'loi'; job.loi = job.nhatKy.filter((d: string) => /lỗi|Error/i.test(d)).pop() || `Dừng với mã ${exitCode}`; }
@@ -337,5 +350,5 @@ const respond = (res: import("node:http").ServerResponse, status: number, json: 
 
 export {
   PORT, APP_DIR, OUTPUT_DIR, PRODUCTS_DIR, ALLOWED_ORIGINS, jobs, queue, processes, runNext, killRender, stopRenders,
-  checkSearchQuery, respond, capabilities, callAiJson, extractJsonObject, sliceGrid, sliceGrid4x4,
+  checkSearchQuery, respond, capabilities, callAiJson, extractJsonObject, sliceGrid, PUBLIC_DIR, removeJobFiles,
 };

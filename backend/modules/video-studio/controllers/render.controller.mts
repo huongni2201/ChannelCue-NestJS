@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { Dung, type DungContext, ErrorsFilter } from '../gateway.mjs';
-import { jobs, queue, runNext, respond, callAiJson } from '../service.mjs';
+import { jobs, queue, runNext, respond, callAiJson, state } from '../service.mjs';
 import { clampVariantCount, hooksSchema, withHook, type SpecSceneInput } from '../hook-variants.mjs';
 import { readJsonBody, buildRenderSpec } from '../create-helpers.mjs';
 
@@ -106,9 +106,10 @@ export class VideoRenderController {
       fs.writeFileSync(specFile, JSON.stringify(spec, null, 2));
       const modeLabel = spec.createType === 'product' ? 'video-san-pham' : spec.createType === 'long' ? 'video-dai' : 'tao-video';
       jobs.set(id, { trangThai: 'cho', nhatKy: [], cheDo: modeLabel, taoLuc: Date.now(), moTa: String(t.topic || `Storyboard (${spec.scenes.length} cảnh)`).slice(0, 80) });
+      const truoc = queue.length + (state.isRunning ? 1 : 0); // tính trước khi runNext lấy việc ra khỏi hàng
       queue.push({ id, thamSo: { specFile } });
       runNext();
-      return respond(res, 200, { id, truoc: queue.length - 1 }, cors);
+      return respond(res, 200, { id, truoc }, cors);
     } catch (e: any) {
       return respond(res, e?.status || 500, { loi: e instanceof Error ? e.message : 'Không xếp được lệnh xuất video' }, cors);
     }

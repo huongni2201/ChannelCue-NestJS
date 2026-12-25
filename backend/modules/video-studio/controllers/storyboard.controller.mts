@@ -9,6 +9,14 @@ import { PRODUCTS_DIR, respond, callAiJson, sliceGrid, scenesSchema } from '../s
 import { gridLabelOf, gridCodeOf, productStoryboardSpec, resolveGridSize, readJsonBody } from '../create-helpers.mjs';
 
 /** Video Studio — Storyboard, ảnh/video cảnh. */
+/** Bảng mới đã cắt xong: bỏ bảng và ô cũ cùng số thứ tự, để tạo lại không làm đầy dự án. */
+export function dropOldSheetFiles(dir: string, sheetIndex: number, token: string, keep: string) {
+  for (const name of fs.readdirSync(dir)) {
+    if (name === keep || name.includes(token)) continue;
+    if (new RegExp(`^sb-(s|sheet-)${Number(sheetIndex)}-[0-9a-f]{10}`).test(name)) fs.rmSync(path.join(dir, name), { force: true });
+  }
+}
+
 @Controller('video-studio')
 @UseFilters(ErrorsFilter)
 export class VideoStoryboardController {
@@ -67,7 +75,10 @@ export class VideoStoryboardController {
           cta ? `Lời kêu gọi hành động (CTA):\n${cta}` : '',
           assets.length ? `Ảnh mẫu sản phẩm: ${assets.map((a: any) => a.name).join(', ')}` : '',
         ].filter(Boolean).join('\n\n');
-        const parsed = await callAiJson(systemPrompt, userPrompt, refImages, scenesSchema);
+        // Thiếu cảnh thì hỏi lại đúng một lần; lần sau vẫn thiếu thì bù ô và báo rõ số cảnh bị bù.
+        let asked = 0;
+        const parsed = await callAiJson(systemPrompt, userPrompt, refImages, scenesSchema.refine(
+          (v) => ++asked > 1 || v.scenes.length >= expectedScenes, `cần đúng ${expectedScenes} cảnh trong scenes`));
         const rawScenes = Array.isArray(parsed.scenes) ? parsed.scenes : [];
         const scenes = Array.from({ length: expectedScenes }, (_, idx) => {
           const s = rawScenes[idx] || {};
@@ -84,7 +95,7 @@ export class VideoStoryboardController {
             order: idx,
           };
         });
-        return respond(res, 200, { scenes, sheetCount, gridSize, scenesPerSheet, expectedScenes, targetDuration: duration }, cors);
+        return respond(res, 200, { scenes, sheetCount, gridSize, scenesPerSheet, expectedScenes, targetDuration: duration, filledScenes: Math.max(0, expectedScenes - rawScenes.length) }, cors);
       }
 
       if (createType === 'long') {
@@ -217,10 +228,11 @@ export class VideoStoryboardController {
       const sheetFullPath = path.join(dir, sheetFileName);
       fs.writeFileSync(sheetFullPath, generated.buf);
 
-      const tiles = sliceGrid(sheetFullPath, dir, `sb-s${sheetIndex}-${token}`, gridSize, true).map((tile) => ({
+      const tiles = (await sliceGrid(sheetFullPath, dir, `sb-s${sheetIndex}-${token}`, gridSize, true)).map((tile) => ({
         ...tile,
         url: `/create/assets/${projectId}/${encodeURIComponent(tile.fileName)}`,
       }));
+      dropOldSheetFiles(dir, sheetIndex, token, sheetFileName);
 
       return respond(res, 200, {
         ok: true,
@@ -322,10 +334,11 @@ export class VideoStoryboardController {
       if (!fs.existsSync(fullPath)) return respond(res, 404, { loi: 'Không thấy tệp ảnh storyboard để cắt' }, cors);
 
       const token = randomBytes(5).toString('hex');
-      const tiles = sliceGrid(fullPath, dir, `sb-s${sheetIndex}-${token}`, gridSize, false).map((tile) => ({
+      const tiles = (await sliceGrid(fullPath, dir, `sb-s${sheetIndex}-${token}`, gridSize, false)).map((tile) => ({
         ...tile,
         url: `/create/assets/${projectId}/${encodeURIComponent(tile.fileName)}`,
       }));
+      dropOldSheetFiles(dir, sheetIndex, token, fileName);
 
       return respond(res, 200, {
         ok: true,

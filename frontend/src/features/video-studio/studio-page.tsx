@@ -150,7 +150,9 @@ export function StudioPage() {
     setReloadResults((n) => n + 1);
     if (job.trangThai === "xong" && job.tep) {
       setCreateDraft((d) => ({ ...d, exportedFile: job.tep! }));
-      setCreateJobMessage({ text: "Xuất video hoàn tất. Bạn có thể tải MP4 hoặc xem trong Thư viện video." });
+      setCreateJobMessage(job.canhBao?.length
+        ? { text: `Video đã xuất nhưng thiếu giọng đọc: ${job.canhBao.join("; ")}. Hãy xem lại trước khi đăng.`, error: true }
+        : { text: "Xuất video hoàn tất. Bạn có thể tải MP4 hoặc xem trong Thư viện video." });
     } else {
       setCreateJobMessage({ text: job.loi || "Xuất video đã dừng", error: true });
     }

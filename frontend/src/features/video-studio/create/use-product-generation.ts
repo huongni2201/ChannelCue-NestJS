@@ -127,7 +127,7 @@ export function useProductGeneration(s: ReturnType<typeof useCreateState> & Retu
   }
   function generateStoryboard(): Promise<string> {
     return runStoryboardWorkflow(draftRef.current, {
-      isProduct, canAi: canAiScript, requestScenes: (body) => call<{ scenes: AiScene[] }>("create/storyboard", body),
+      isProduct, canAi: canAiScript, requestScenes: (body) => call<{ scenes: AiScene[]; filledScenes?: number }>("create/storyboard", body),
       patchDraft, showScenes, setBusyAction, setNotice, fail,
     });
   }

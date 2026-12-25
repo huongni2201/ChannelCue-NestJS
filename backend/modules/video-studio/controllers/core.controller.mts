@@ -4,7 +4,7 @@ import path from 'node:path';
 import { getWebChatStatus, getWebMediaStatus, getWebVideoStatus, researchMarket } from '../trend-research.mjs';
 import { Dung, type DungContext, ErrorsFilter } from '../gateway.mjs';
 import { readJsonBody } from '../create-helpers.mjs';
-import { OUTPUT_DIR, jobs, queue, processes, killRender, checkSearchQuery, respond, state, capabilities } from '../service.mjs';
+import { OUTPUT_DIR, jobs, queue, processes, killRender, checkSearchQuery, respond, state, capabilities, removeJobFiles } from '../service.mjs';
 import { sendFile } from '../../../infrastructure/send-file.js';
 
 /** Video Studio — Trạng thái, tìm kiếm, kết quả và tệp video. */
@@ -84,7 +84,7 @@ export class VideoCoreController {
     const stopMatch = req.method === 'POST' && /^\/jobs\/([0-9a-f]{32})\/stop$/.exec(u.pathname);
     if (stopMatch) {
       const v = jobs.get(stopMatch[1]); if (!v) return respond(res, 404, { loi: 'Không có việc này' }, cors);
-      const i = queue.findIndex((h) => h.id === stopMatch[1]); if (i >= 0) queue.splice(i, 1);
+      const i = queue.findIndex((h) => h.id === stopMatch[1]); if (i >= 0) removeJobFiles(stopMatch[1], queue.splice(i, 1)[0].thamSo.specFile);
       if (v.trangThai === 'cho' || v.trangThai === 'dang-chay') {
         v.trangThai = 'da-dung';
         v.loi = 'Đã dừng';

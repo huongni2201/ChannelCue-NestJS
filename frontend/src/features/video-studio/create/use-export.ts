@@ -200,6 +200,10 @@ export function useExport(s: ReturnType<typeof useCreateState>) {
     setVariantJobs((list) => list.map((item) => (item.id === id ? { ...item, job } : item)));
   }
 
+  const stopVariants = async (ids: string[]) => {
+    for (const id of ids) await call(`jobs/${id}/stop`, {}).catch(() => {});
+  };
+
   const stopExport = async () => {
     if (watched) await call(`jobs/${watched.id}/stop`, {}).catch(() => {});
   };
@@ -207,6 +211,7 @@ export function useExport(s: ReturnType<typeof useCreateState>) {
   return {
     startExport,
     stopExport,
+    stopVariants,
     hookCount,
     setHookCount,
     hookVariants,

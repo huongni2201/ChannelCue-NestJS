@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState } from "react";
 import { videoRequestText, type VideoAspect, type VideoAudio, type VideoCapability, type VideoJob, type VideoJobStatus } from "@shared/video-jobs";
 import { useRemote } from "@/shared/lib/use-remote";
+import { Dialog } from "@/shared/ui/dialog";
 import { call, randomHex, read, rel, uploadCreateAsset } from "./api";
 import { Alert, Badge, Button, Card, LinkButton, SectionHeader } from "./components/ui";
 
@@ -74,12 +75,19 @@ export function AiVideo({ providers }: { providers: VideoCapability[] }) {
     setMessage({ text: "" });
   };
 
-  const choose = (job: VideoJob) => run(async () => {
+  const choose = (job: VideoJob, reason: string) => run(async () => {
     const { project } = await read<{ project: { draftVersion: number } }>(`projects/${job.projectId}`);
-    const reason = job.result!.warnings.length ? window.prompt(`Bản này có cảnh báo:\n${job.result!.warnings.join("\n")}\n\nVì sao vẫn chấp nhận?`) : "";
-    if (reason === null) return;
     await call(`projects/${job.projectId}/versions/${job.resultAssetId}/select`, { draftVersion: project.draftVersion, reason });
   });
+
+  // Electron không có window.prompt: hỏi lý do bằng hộp thoại của app.
+  const [accepting, setAccepting] = useState<VideoJob | null>(null);
+  const [reason, setReason] = useState("");
+  const askThenChoose = (job: VideoJob) => {
+    if (!job.result!.warnings.length) return void choose(job, "");
+    setReason("");
+    setAccepting(job);
+  };
 
   const retry = (job: VideoJob) => {
     const risky = job.status === "needs_check" || job.status === "cancelled" || job.errorCode === "abandoned";
@@ -176,7 +184,7 @@ export function AiVideo({ providers }: { providers: VideoCapability[] }) {
             )}
             <div className="ccActions">
               {job.result && <LinkButton variant="outline" size="sm" href={rel(job.result.url)} download={job.result.name}>Tải bản gốc</LinkButton>}
-              {job.status === "review" && <Button size="sm" disabled={busy} onClick={() => void choose(job)}>Chọn bản dùng</Button>}
+              {job.status === "review" && <Button size="sm" disabled={busy} onClick={() => askThenChoose(job)}>Chọn bản dùng</Button>}
               {(RUNNING.includes(job.status) || job.status === "blocked" || job.status === "needs_check") && (
                 <Button variant="ghost" size="sm" disabled={busy} onClick={() => void run(() => call(`requests/${job.id}/cancel`, {}), "Đã ngừng theo dõi. Nếu đã gửi, nhà cung cấp vẫn có thể tạo và tính lượt.")}>Dừng</Button>
               )}
@@ -195,6 +203,18 @@ export function AiVideo({ providers }: { providers: VideoCapability[] }) {
           </article>
         ))}
       </Card>
+      <Dialog open={!!accepting} onClose={() => setAccepting(null)}>
+        <h3>Bản này có cảnh báo</h3>
+        <ul>{accepting?.result?.warnings.map((warning) => <li key={warning}>{warning}</li>)}</ul>
+        <label className="ccField">
+          Vì sao vẫn chấp nhận?
+          <textarea rows={3} value={reason} onChange={(e) => setReason(e.target.value)} autoFocus />
+        </label>
+        <div className="ccActions">
+          <Button variant="ghost" size="sm" onClick={() => setAccepting(null)}>Huỷ</Button>
+          <Button size="sm" disabled={!reason.trim()} onClick={() => { const job = accepting!; setAccepting(null); void choose(job, reason.trim()); }}>Chấp nhận</Button>
+        </div>
+      </Dialog>
     </div>
   );
 }

@@ -109,7 +109,7 @@ export function buildRenderSpec(t: Record<string, any>, projectId: string) {
       transitionStyle,
       pauseSeconds: createType === 'product' || createType === 'long' ? 0 : 0.25,
       language: String(t.language || 'vi'),
-      musicVolume: Math.min(1, Math.max(0, Number(t.musicVolume) || 0.25)),
+      musicVolume: Math.min(1, Math.max(0, Number.isFinite(Number(t.musicVolume ?? NaN)) ? Number(t.musicVolume) : 0.25)),
       includeSubtitles: t.includeSubtitles !== false,
       voiceover: t.voiceover === true,
       keepClipAudio: t.keepClipAudio !== false,
