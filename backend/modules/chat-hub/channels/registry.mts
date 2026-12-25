@@ -1,3 +1,4 @@
+import { asError } from "../../../infrastructure/errors.js";
 import type { Channel } from "./channel.mjs";
 
 export class ChannelRegistry {
@@ -18,6 +19,21 @@ export class ChannelRegistry {
   }
 
   all(): Channel[] { return [...this.channels.values()]; }
+
+  /**
+   * `replyEngine.sendVia`: tin gửi ngoài lượt trả lời khách (báo chủ/nhân viên, câu trả lời theo vé).
+   * Tin không phải người gõ mà bị từ chối thì ghi lỗi kênh, vì nơi gọi thường nuốt lỗi.
+   */
+  sender(reportError: (channel: string, error: string) => void) {
+    return async (channel: string, contactId: string, text: string, kind?: string, byStaff?: boolean) => {
+      try {
+        return await this.require(channel).send(contactId, text, kind, byStaff);
+      } catch (caught) {
+        if (!byStaff) reportError(channel, asError(caught).message);
+        throw caught;
+      }
+    };
+  }
 
   /** Kênh như Telegram chạy vòng lặp vô hạn trong start(), nên không chờ: chỉ khởi chạy và ghi lỗi nếu có. */
   startAll(): void {

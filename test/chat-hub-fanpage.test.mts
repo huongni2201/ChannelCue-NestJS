@@ -11,6 +11,7 @@ const { Inbox } = await import('../dist/backend/modules/chat-hub/domain/inbox.mj
 const { ReplyEngine } = await import('../dist/backend/modules/chat-hub/domain/reply-engine.mjs');
 const { FacebookPage } = await import('../dist/backend/modules/chat-hub/channels/facebook-page.mjs');
 const { http } = await import('../dist/backend/modules/chat-hub/lib/http.mjs');
+const { ChannelRegistry } = await import('../dist/backend/modules/chat-hub/channels/registry.mjs');
 
 type Body = { messaging_type: string; tag?: string; message: { text?: string; metadata?: string } };
 
@@ -32,11 +33,11 @@ async function shop() {
   let mid = 0;
   const event = (kind: 'messaging' | 'standby', m: Record<string, unknown>) => page.handleWebhook({ entry: [{ id: 'p1', [kind]: [m] }] });
   return {
-    page, inbox, config, calls, graph,
-    customer: (psid: string, text = 'Chào shop', kind: 'messaging' | 'standby' = 'messaging') =>
-      event(kind, { sender: { id: psid }, recipient: { id: 'p1' }, message: { mid: `c${mid++}`, text } }),
-    echo: (psid: string, message: Record<string, unknown>, kind: 'messaging' | 'standby' = 'messaging') =>
-      event(kind, { sender: { id: 'p1' }, recipient: { id: psid }, message: { mid: `e${mid++}`, is_echo: true, ...message } }),
+    page, inbox, config, calls, graph, engine,
+    customer: (psid: string, text = 'Chào shop', kind: 'messaging' | 'standby' = 'messaging', timestamp = Date.now()) =>
+      event(kind, { sender: { id: psid }, recipient: { id: 'p1' }, timestamp, message: { mid: `c${mid++}`, text } }),
+    echo: (psid: string, message: Record<string, unknown>, kind: 'messaging' | 'standby' = 'messaging', timestamp?: number) =>
+      event(kind, { sender: { id: 'p1' }, recipient: { id: psid }, timestamp, message: { mid: `e${mid++}`, is_echo: true, ...message } }),
     roles: async (psid: string) => (await inbox.listMessages(`fb:p1:${psid}`)).map((m: { role: string }) => m.role),
   };
 }
@@ -111,6 +112,7 @@ test('CB-04: bot gặp mã 10 chỉ gọi một lần, không dùng HUMAN_AGENT,
   await s.customer('a');
   assert.deepEqual(s.calls.sent.map((b) => b.messaging_type), ['RESPONSE']);
   assert.deepEqual(await s.roles('a'), ['khach', 'bot', 'loi']);
+  assert.equal(s.calls.errors.length, 1);
   assert.match(s.calls.errors[0], /Nhân viên trả lời/);
 }));
 
@@ -191,3 +193,108 @@ test('CB-05: thẻ Fanpage không bảo bật `feed`, mà chỉ sang chỗ trả
   assert.doesNotMatch(card(), /\bfeed\b/);
   assert.match(card(), /Hộp thư → Bình luận/);
 });
+
+const INBOX = 26390203743090;
+const HOUR = 3600e3;
+const takeoverUntil = async (s: Awaited<ReturnType<typeof shop>>, psid: string) => Number((await s.inbox.getConversation(`fb:p1:${psid}`))?.human_takeover_until || 0);
+
+test('CB-02: tin tự động của Meta lúc mở cuộc chat không làm bot im, ghi là tin bot', fanpage(async () => {
+  const s = await shop();
+  s.engine.quietMs = 100;
+  for (const [psid, app] of [['a', INBOX], ['b', 263902037430900]] as const) {
+    const at = Date.now();
+    const turn = s.customer(psid, 'Chào shop', 'messaging', at);
+    while (!(await s.roles(psid)).length) await new Promise(setImmediate);   // tin khách đã lưu, bot đang trong lúc đợi
+    await s.echo(psid, { app_id: app, text: 'Cảm ơn bạn đã nhắn tin' }, 'messaging', at + 1500);
+    await turn;
+    const messages: { role: string; source: string | null }[] = await s.inbox.listMessages(`fb:p1:${psid}`);
+    assert.deepEqual(messages.map((m) => m.role), ['khach', 'bot', 'bot'], psid);
+    assert.equal(messages[1].source, 'tự động Meta');
+    assert.equal(await takeoverUntil(s, psid), 0);
+  }
+  assert.equal(s.calls.ai, 2);
+}));
+
+test('CB-02: khách nhắn dồn hay im nhiều giờ rồi nhắn lại thì tin tự động vẫn không làm bot im', fanpage(async () => {
+  const s = await shop();
+  const start = Date.now() - 10 * HOUR;
+  await s.customer('a', 'Chào', 'messaging', start);
+  await s.customer('a', 'Shop ơi', 'messaging', start + 2000);
+  await s.echo('a', { app_id: INBOX, text: 'Tin chào tự động' }, 'messaging', start + 3000);
+  assert.equal(await takeoverUntil(s, 'a'), 0);
+  const back = Date.now();
+  await s.customer('a', 'Em quay lại rồi', 'messaging', back);
+  await s.echo('a', { app_id: INBOX, text: 'Tin vắng mặt tự động' }, 'messaging', back + 1000);
+  assert.equal(await takeoverUntil(s, 'a'), 0);
+  assert.equal(s.calls.ai, 3);
+}));
+
+test('CB-02: người trả lời sau 1 phút, app khác trả lời nhanh, hay trả lời nhanh giữa cuộc đều làm bot im', fanpage(async () => {
+  const s = await shop();
+  const at = Date.now() - 2 * 60e3;
+  await s.customer('nguoi', 'Chào', 'messaging', at);
+  await s.echo('nguoi', { app_id: INBOX, text: 'Em chào anh' }, 'messaging', at + 60e3);
+  await s.customer('app', 'Chào', 'messaging', at);
+  await s.echo('app', { app_id: 555, text: 'Bot khác' }, 'messaging', at + 1000);
+  await s.customer('giua', 'Chào', 'messaging', at);
+  await s.customer('giua', 'Giá sao', 'messaging', at + 60e3);
+  await s.echo('giua', { app_id: INBOX, text: 'Dạ 100k ạ' }, 'messaging', at + 61e3);
+  for (const psid of ['nguoi', 'app', 'giua']) {
+    assert.ok(await takeoverUntil(s, psid) > Date.now(), psid);
+    assert.equal((await s.roles(psid)).at(-1), 'nhan_vien', psid);
+  }
+}));
+
+test('CB-02: tin vọng gửi lại (cùng mid) bỏ qua, không làm bot im lần nữa', fanpage(async () => {
+  const s = await shop();
+  const message = { mid: 'trung', app_id: INBOX, text: 'Em trả lời tay' };
+  await s.echo('a', message);
+  await s.inbox.returnToBot('fb:p1:a');
+  await s.echo('a', message);
+  assert.deepEqual(await s.roles('a'), ['nhan_vien']);
+  assert.equal(await takeoverUntil(s, 'a'), 0);
+}));
+
+test('CB-02: thời gian bot nghỉ tính từ giờ của tin vọng, tin cũ không rút ngắn lần tiếp quản mới', fanpage(async () => {
+  const s = await shop();
+  await s.echo('a', { app_id: INBOX, text: 'Gửi trễ' }, 'messaging', Date.now() - 119 * 60e3);
+  assert.ok(await takeoverUntil(s, 'a') - Date.now() <= 60e3);
+  await s.echo('b', { app_id: INBOX, text: 'Quá cũ' }, 'messaging', Date.now() - 3 * HOUR);
+  assert.ok(await takeoverUntil(s, 'b') <= Date.now());
+  await s.inbox.takeOver('fb:p1:a');
+  const now = await takeoverUntil(s, 'a');
+  await s.echo('a', { app_id: INBOX, text: 'Tin cũ về muộn' }, 'messaging', Date.now() - 3 * HOUR);
+  assert.equal(await takeoverUntil(s, 'a'), now);
+}));
+
+test('CB-02: tin app gửi gồm chữ và ảnh, mọi tin vọng đều nhận ra là của mình', fanpage(async () => {
+  const s = await shop();
+  await s.inbox.recordMessage('fb', 'p1:a', { role: 'khach', text: 'alo' });
+  await s.page.send('p1:a', 'Mẫu đây ạ https://cdn.test/ao.jpg');
+  assert.equal(s.calls.sent.length, 2);
+  for (const body of s.calls.sent) await s.echo('a', { app_id: 999, ...body.message });
+  assert.deepEqual(await s.roles('a'), ['khach']);
+  assert.equal(await takeoverUntil(s, 'a'), 0);
+}));
+
+test('I1: sendVia báo lỗi kênh khi tin không phải người gõ bị từ chối, tin người gõ thì giữ quyền dùng HUMAN_AGENT', fanpage(async () => {
+  const s = await shop();
+  const channels = new ChannelRegistry();
+  channels.register(s.page);
+  const reported: string[] = [];
+  const sendVia = channels.sender((channel: string, error: string) => void reported.push(`${channel}: ${error}`));
+  s.graph.answer = windowClosed;
+  await assert.rejects(sendVia('fb', 'p1:chu', 'Việc mới từ chủ'), /24 giờ/);
+  assert.deepEqual(s.calls.sent.map((b) => b.messaging_type), ['RESPONSE']);
+  assert.equal(reported.length, 1);
+  assert.match(reported[0], /^fb: Fanpage/);
+
+  s.calls.sent.length = 0;
+  s.graph.answer = async (b) => (b.tag ? { status: 200, data: {} } : windowClosed());
+  Object.assign(s.config, { ownerChannel: { channel: 'telegram', contactId: 'chu' } });
+  s.engine.sendVia = sendVia;
+  Object.assign(s.engine, { tickets: { get: async () => ({ conversation_key: 'fb:p1:a', created_at: Date.now() }), close: async () => {} } });
+  await s.engine.reply('telegram', 'chu', '#1001 Dạ còn ạ');
+  assert.deepEqual(s.calls.sent.map((b) => b.tag ?? b.messaging_type), ['RESPONSE', 'HUMAN_AGENT']);
+  assert.equal(reported.length, 1);
+}));

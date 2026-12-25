@@ -16,7 +16,7 @@ nên với Zalo OA/Fanpage phải xác thực và dán webhook lại. Zalo cá n
 Mọi tin của Zalo, Zalo OA, Fanpage, Telegram về **một hộp thư**: lọc chưa đọc, tìm theo tên/nội dung.
 - Bấm **Tôi trả lời** (hoặc gửi một tin từ hộp thư) → bot nghỉ cuộc đó 2 giờ, rồi tự trả lại.
 - Nhân viên trả lời thẳng trên điện thoại (Zalo, Meta Business Suite) cũng được nhận ra → bot tự im.
-- Fanpage: mọi tin Trang gửi mà không phải do ChannelCue gửi (hộp thư Trang, bot/app khác, tin trả lời tự động của Meta) đều làm bot nghỉ cuộc đó 2 giờ.
+- Fanpage: mọi tin Trang gửi mà không phải do ChannelCue gửi (hộp thư Trang, bot/app khác, tin trả lời tự động của Meta) đều làm bot nghỉ cuộc đó 2 giờ. Riêng tin tự động của Meta (trả lời tức thì, vắng mặt) tới trong 5 giây sau khi khách mở cuộc chat thì không làm bot im; hộp thư ghi là "tự động Meta".
 - Lịch sử giữ 90 ngày.
 
 ### Chia khách cho nhân viên
@@ -102,7 +102,7 @@ Zalo OA chỉ cho trả lời người đã **quan tâm (follow) OA** và nhắn
 4. Trang quản trị → Fanpage → Thêm Trang → dán Page ID, Token. **Bắt buộc** dán cả **App Secret** để bot kiểm chữ ký; thiếu thì không nhận được tin nào.
    Bấm **Lưu**: bot tự kiểm token đúng Trang chưa và tự đăng ký Trang nhận tin (subscribed_apps). Báo lỗi thì đọc dòng cảnh báo — thường là dán nhầm User token thay vì Page token.
 5. Muốn trả lời người ngoài (không phải admin app) thì app phải qua duyệt quyền `pages_messaging` của Meta.
-6. Mỗi Trang chỉ nên có một bot trả lời. Đang dùng Botcake, Pancake hay bot khác thì tắt bên đó (và tắt tin trả lời tự động của Meta); nếu không, khách nhận hai câu và ChannelCue tự im 2 giờ mỗi khi bên kia trả lời.
+6. Mỗi Trang chỉ nên có một bot trả lời. Đang dùng Botcake, Pancake hay bot khác thì tắt bên đó; nếu không, khách nhận hai câu và ChannelCue tự im 2 giờ mỗi khi bên kia trả lời. Nên tắt cả tin trả lời tự động của Meta để khách chỉ nhận một câu.
 
 ### Telegram
 Nhắn @BotFather → `/newbot` → dán token. Xong.

@@ -6,11 +6,17 @@ import { imageDataUri, extractImages } from "../lib/web-content.mjs";
 import { staffReplied, reportSendFailure } from "./shared.mjs";
 import type { WebhookChannel } from "./channel.mjs";
 import { openIncoming, type Incoming } from "../domain/incoming.mjs";
+import { TAKEOVER_MINUTES } from "../domain/inbox.mjs";
 
 // ---------------- Facebook Fanpage (Messenger) ----------------
 // Gắn vào mọi tin app này gửi; Meta trả lại nguyên trong tin vọng, nên nhận ra được cả khi vọng về trước lúc lệnh gửi trả xong.
 const OWN_MESSAGE = "channelcue";
 const BAD_TOKEN_CODE = 190;   // Graph: token hết hạn, bị thu hồi hoặc sai
+// Trả lời tức thì / tin vắng mặt của Meta đi từ hộp thư Trang và không có dấu gì riêng: chỉ nhận ra được
+// qua app_id hộp thư (tài liệu Meta ghi hai giá trị) và việc nó tới ngay khi khách mở cuộc chat.
+const INBOX_APP_IDS = ["26390203743090", "263902037430900"];
+const AUTO_REPLY_MS = 5000;
+const NEW_CONVERSATION_MS = 4 * 3600e3;   // khách im chừng này rồi nhắn lại = mở cuộc mới
 
 export class FacebookPage implements WebhookChannel {
   readonly id = "fb";
@@ -25,6 +31,8 @@ export class FacebookPage implements WebhookChannel {
   private running = false;
   private lastSubscribeError = "";
   private readonly badTokenPages = new Set<string>();   // Page ID có token bị Meta từ chối ở lần gọi gần nhất
+  // shortcut: chỉ nhớ trong RAM, sau khởi động lại tin đầu của mỗi khách được coi là mở cuộc; đọc từ DB nếu cần chính xác hơn.
+  private readonly customerTimes = new Map<string, { last: number; opened: number }>();
 
   constructor({ replyEngine, inbox, getConfig, reportError, incoming = openIncoming() }: Pick<FacebookPage, "replyEngine" | "inbox" | "getConfig" | "reportError"> & { incoming?: Incoming }) {
     this.incoming = incoming;
@@ -41,6 +49,30 @@ export class FacebookPage implements WebhookChannel {
     if (!pages.length) return "chưa nối";
     const bad = pages.filter((p) => this.badTokenPages.has(String(p.id))).map((p) => p.name || p.ten || p.id);
     return bad.length ? "lỗi token: " + bad.join(", ") : "đang chạy";   // màn Cảnh báo bắt chữ "lỗi"
+  }
+
+  private noteCustomer(contactId: string, at: number) {
+    const previous = this.customerTimes.get(contactId);
+    this.customerTimes.set(contactId, { last: at, opened: previous && at - previous.last < NEW_CONVERSATION_MS ? previous.opened : at });
+  }
+
+  private isMetaAutoReply(contactId: string, echo: Record<string, any>) {
+    const sinceOpened = echo.timestamp - (this.customerTimes.get(contactId)?.opened ?? NaN);
+    return INBOX_APP_IDS.includes(String(echo.message.app_id)) && sinceOpened >= 0 && sinceOpened <= AUTO_REPLY_MS;
+  }
+
+  // Tin Trang gửi đi mà không phải của app này = người khác đã trả lời (nhân viên ở hộp thư Trang, bot hay app khác).
+  private async handleEcho(pageId: string, echo: Record<string, any>, text: string) {
+    const { metadata, mid } = echo.message;
+    if (metadata === OWN_MESSAGE || (mid && this.replyEngine.isDuplicate("fbecho:" + mid))) return;
+    const contactId = `${pageId}:${echo.recipient.id}`;
+    if (this.isMetaAutoReply(contactId, echo)) {
+      await this.inbox.recordMessage("fb", contactId, { role: "bot", text, source: "tự động Meta" });
+      return;
+    }
+    // Tin về trễ thì thời gian bot nghỉ vẫn tính từ lúc người ta trả lời.
+    const minutes = echo.timestamp ? Math.min(TAKEOVER_MINUTES, TAKEOVER_MINUTES - (Date.now() - echo.timestamp) / 60e3) : TAKEOVER_MINUTES;
+    await staffReplied(this.inbox, "fb", contactId, text, minutes);
   }
 
   /** Lỗi khác 190 không nói gì về token nên giữ nguyên trạng thái; không lỗi thì token dùng được. */
@@ -157,13 +189,14 @@ export class FacebookPage implements WebhookChannel {
         // Ảnh: attachments type=image; link chia sẻ: type=fallback có payload.url.
         // Khách bấm "Bắt đầu" / nút menu: coi tiêu đề nút là tin nhắn.
         if (m.postback && !m.message) m.message = { text: m.postback.title || m.postback.payload, mid: "pb:" + m.timestamp + ":" + m.sender?.id };
+        // Ghi trước mọi await: tin vọng tự động có thể tới khi tin khách còn đang xử lý.
+        if (m.message && !m.message.is_echo) this.noteCustomer(`${e.id}:${m.sender.id}`, m.timestamp);
         const attachments = m.message?.attachments || [];
         const text = [m.message?.text, ...attachments.filter((a: { type: string }) => a.type === "fallback").map((a: Record<string, any>) => a.payload?.url)]
           .filter(Boolean).join(" ");
         const hasImages = attachments.some((a: Record<string, any>) => a.type === "image" && a.payload?.url && !a.payload?.sticker_id);
         if (m.message?.is_echo) {
-          // Tin Trang gửi đi mà không phải của app này = người khác đã trả lời (nhân viên ở hộp thư Trang, bot hay app khác).
-          if (m.message.metadata !== OWN_MESSAGE) await staffReplied(this.inbox, "fb", `${e.id}:${m.recipient.id}`, text || (hasImages ? "[ảnh]" : "[tệp đính kèm]"));
+          await this.handleEcho(e.id, m, text || (hasImages ? "[ảnh]" : "[tệp đính kèm]"));
           continue;
         }
         if (!text && !hasImages) continue;

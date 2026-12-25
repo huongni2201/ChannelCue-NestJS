@@ -18,7 +18,7 @@ export function FacebookCard() {
     <Card className={cardClass}>
       <ChannelHeader color="var(--fb)" logo="f" name="Fanpage" labels={["Dán token", "Messenger"]} statusBadge={<ChannelStatusBadge status={status.channels.facebook} />} />
       <Muted>Tạo app ở developers.facebook.com → thêm Messenger → nối Trang → lấy Page Access Token. Không cần xác thực domain.</Muted>
-      <Muted>Trang đang dùng bot khác (Botcake, Pancake…) hoặc tin trả lời tự động của Meta thì tắt đi, để khách chỉ nhận một câu trả lời.</Muted>
+      <Muted>Trang đang dùng bot khác (Botcake, Pancake…) thì tắt đi: bên đó trả lời là bot này nghỉ cuộc đó 2 giờ. Nên tắt cả tin trả lời tự động của Meta để khách chỉ nhận một câu.</Muted>
       <Field label={<>Callback URL (dán vào Webhooks của app → đối tượng <b>Page</b> → bật <code>messages</code>, <code>messaging_postbacks</code>, <code>message_echoes</code>, <code>standby</code>. Kênh này chỉ trả lời tin nhắn; bình luận xem ở Hộp thư → Bình luận)</>}><code>{baseUrl + status.webhook.facebook}</code></Field>
       {isTemporary && <Muted>Đây là đường hầm tạm: địa chỉ đổi mỗi lần bot khởi động lại, phải dán lại vào Facebook. Dùng lâu dài: ghi <code>BACKEND_URL=https://tên-miền-của-bạn</code> vào tệp <code>.env</code> rồi khởi động lại.</Muted>}
       <Field label="Verify token"><code>{status.config.facebook.verifyToken}</code></Field>
