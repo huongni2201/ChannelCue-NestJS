@@ -93,7 +93,7 @@ export class ZaloOA implements WebhookChannel {
     return this.refreshing ??= this.doRefresh().finally(() => { this.refreshing = null; });
   }
 
-  private async doRefresh() {
+  private async doRefresh(): Promise<void> {
     const oa = this.getConfig().zaloOA || {};
     if (!oa.appId || !oa.secretKey || !oa.refreshToken) {
       if (oa.refreshToken) this.tokenError = "Thiếu " + (!oa.appId ? "App ID" : "Secret key") + " — điền ở Kết nối kênh → Zalo OA.";
@@ -103,6 +103,9 @@ export class ZaloOA implements WebhookChannel {
       new URLSearchParams({ app_id: oa.appId, grant_type: "refresh_token", refresh_token: oa.refreshToken }),
       { timeout: 15000, headers: { secret_key: oa.secretKey } });
     const j = jsonBody(r);
+    // Đọc lại sau khi chờ: chủ có thể vừa lưu thông tin khác. Đổi rồi thì bỏ kết quả cũ, làm mới theo thông tin đang lưu.
+    const now = this.getConfig().zaloOA || {};
+    if (now.appId !== oa.appId || now.refreshToken !== oa.refreshToken || (!j.access_token && now.secretKey !== oa.secretKey)) return this.doRefresh();
     if (!j.access_token) {
       const rawError = String(j.error_description || j.error_name || "HTTP " + r.status);
       this.tokenError = OA_TOKEN_ERRORS[rawError] || "Zalo từ chối làm mới token: " + rawError;
@@ -110,7 +113,7 @@ export class ZaloOA implements WebhookChannel {
       return;
     }
     this.tokenError = "";
-    this.patchConfig({ zaloOA: { ...oa, accessToken: j.access_token, refreshToken: j.refresh_token || oa.refreshToken, refreshedAt: Date.now() } });
+    this.patchConfig({ zaloOA: { ...now, accessToken: j.access_token, refreshToken: j.refresh_token || oa.refreshToken, refreshedAt: Date.now() } });
   }
 
   async send(contactId: string, fullText: string) {

@@ -41,7 +41,7 @@ export class PostChannelsController {
     }
     const connect = postChannels.connectorFor(m.loai);
     if (!connect) return ctx.json(400, { loi: "Loại kênh không hỗ trợ." });
-    const error = await connect(m, posting);
+    const error = await connect(m);
     if (error) return ctx.json(400, { loi: error });
     return ctx.json(200, { kenhDang: listPostChannels() });
   }

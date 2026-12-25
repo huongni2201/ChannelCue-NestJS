@@ -30,15 +30,18 @@ export function schedulePosts({ erp, getConfig, patchConfig, reportError, listCh
   async function renewThreadsTokens() {
     if (Date.now() - lastRenewAt < 6 * 3600e3) return;
     lastRenewAt = Date.now();
-    const posting = getConfig().dangBai || {}, accounts = posting.threads || [];
-    let changed = false;
-    const renewed = await Promise.all(accounts.map(async (k: { het: number; token: string; ten: string }) => {
-      if ((k.het || 0) - Date.now() > 20 * 864e5) return k;
+    const accounts = getConfig().dangBai?.threads || [];
+    const renewed = new Map<string, { token: string; het: number }>();   // token cũ → token mới
+    await Promise.all(accounts.map(async (k: { het: number; token: string; ten: string }) => {
+      if ((k.het || 0) - Date.now() > 20 * 864e5) return;
       const d = await http.get("https://graph.threads.net/refresh_access_token", { params: { grant_type: "th_refresh_token", access_token: k.token }, timeout: 20e3 }).then(jsonBody, (e) => ({ error: { message: e.message } }));
-      if (!d.access_token) { reportError?.("dang-bai", `Gia hạn token Threads ${k.ten} lỗi: ${d.error?.message || "?"}`); return k; }
-      changed = true; return { ...k, token: d.access_token, het: Date.now() + (d.expires_in || 5184000) * 1e3 };
+      if (!d.access_token) { reportError?.("dang-bai", `Gia hạn token Threads ${k.ten} lỗi: ${d.error?.message || "?"}`); return; }
+      renewed.set(k.token, { token: d.access_token, het: Date.now() + (d.expires_in || 5184000) * 1e3 });
     }));
-    if (changed) patchConfig?.({ dangBai: { ...posting, threads: renewed } });
+    if (!renewed.size) return;
+    // Đọc lại sau khi chờ mạng và chỉ vá token: tài khoản vừa gỡ không quay lại, thứ vừa nối không mất.
+    const posting = getConfig().dangBai || {};
+    patchConfig?.({ dangBai: { ...posting, threads: (posting.threads || []).map((k: { token: string }) => ({ ...k, ...renewed.get(k.token) })) } });
   }
   async function tick() {
     if (isTicking) return;
