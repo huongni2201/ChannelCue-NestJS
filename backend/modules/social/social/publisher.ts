@@ -131,6 +131,8 @@ export async function publishPost(postId: string, { onlyFailed = false } = {}) {
   // Mỗi nhóm một bản viết lại bằng AI, xong hết mới bắt đầu đăng (chạy trong hàng đợi trình duyệt này).
   if (post.aiRewrite && post.kind !== "comment") await rewritePost(post, (post.recycledFrom ? todo : todo.filter((t) => t.type === "group")).map(tKey));
   for (const [i, t] of todo.entries()) {
+    // Bị huỷ hoặc rút lại giữa chừng: dừng trước nơi kế tiếp.
+    if (post.status !== "publishing") break;
     const k = tKey(t);
     results[k] = { status: "running", at: nowIso() };
     saveDb();
@@ -159,6 +161,11 @@ export async function publishPost(postId: string, { onlyFailed = false } = {}) {
     }
     saveDb();
     if (i < todo.length - 1) await io.jitter(GROUP_JITTER_MIN_MS, GROUP_JITTER_MAX_MS);
+  }
+  if (post.status !== "publishing") {
+    if (Object.values(results).some((r) => r.status === "ok" || r.status === "pending")) post.retryOnly = true;
+    saveDb();
+    return post;
   }
   const rs = post.targets.map((t) => results[tKey(t)]?.status);
   const good = rs.filter((s) => s === "ok" || s === "pending").length;
@@ -275,6 +282,16 @@ function postAccounts(postId: string | null) {
 
 tasks.registerTaskAccounts("post.publish", task => postAccounts(task.refOf));
 
+// Ý định đăng còn nằm ở bài: để nguyên "scheduled" thì nhịp sau xếp lại và đăng.
+tasks.registerCancelHandler("post.publish", (task) => {
+  const post = findPost(task.refOf);
+  if (post?.status !== "scheduled" && post?.status !== "publishing") return;
+  post.status = "draft";
+  post.note = "Đã huỷ đăng, bài về nháp.";
+  delete post.retryAfter;
+  saveDb();
+});
+
 tasks.registerHandler("post.publish", (task) =>
   new Promise((resolve, reject) => {
     const accounts = task.accounts;
@@ -284,6 +301,8 @@ tasks.registerHandler("post.publish", (task) =>
           reject(new Error("Danh sách tài khoản đã thay đổi, cần nhận lại việc"));
           return;
         }
+        // Bị huỷ trong lúc chờ tới lượt (kể cả bài đăng lại đang ở "partial"/"failed").
+        if ((await tasks.getTask(task.id))?.status === "cancelled") return resolve({ ok: true, result: { skipped: true } });
         // Kiểm lúc chạy chứ không lúc sửa: việc có thể đã đợi lâu, và bài bị đổi từ nhiều nơi.
         const current = findPost(task.refOf);
         if (current && isHeld(current)) {
