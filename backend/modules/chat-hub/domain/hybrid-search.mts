@@ -182,7 +182,7 @@ export class RagEngine {
       if (!rows.length) return;
       // Đoạn từng lỗi thì thử riêng, khỏi kéo cả lô hỏng theo.
       if (rows.some((r) => this.attempts.has(r.id))) rows = rows.slice(0, 1);
-      const texts = rows.map((r) => `${String(r.document_name).replace(/\.(txt|md|csv)$/i, "")}\n${r.content}`);
+      const texts = rows.map((r) => `${String(r.document_name).replace(/\.(txt|md|csv|pdf|docx|xlsx)$/i, "")}\n${r.content}`);
       let vectors: (Float32Array | null)[];
       try { vectors = await this.call("embed", { texts }, EMBED_TIMEOUT_MS); }
       catch (e) {

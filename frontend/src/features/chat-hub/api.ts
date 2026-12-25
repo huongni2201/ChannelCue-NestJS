@@ -7,8 +7,11 @@ export { ApiError };
 const http = createHttp({ baseURL: "/chat-hub", errorField: "loi", fallbackError: (status) => "Lỗi " + status });
 
 /** PDF/Word/Excel are sent raw; the file name travels in the query string. */
+/** `replaced`: đã có tài liệu cùng tên và nội dung cũ vừa bị thay. */
+export type SavedDocument = { name: string; replaced?: boolean };
+
 async function uploadFile(url: string, file: File) {
-  try { await http.upload(url, file, { params: { name: file.name } }); }
+  try { return await http.upload<SavedDocument>(url, file, { params: { name: file.name } }); }
   catch (e) { throw new ApiError(file.name + ": " + (e as Error).message, (e as ApiError).status ?? 0); }
 }
 
@@ -38,7 +41,7 @@ export const api = {
       http.call("/api/learning/review", { id: entry.id, question: entry.question, answer: entry.answer, status: action === "approve" ? "duyet" : "xoa" }),
   },
   documents: {
-    addText: (doc: { name?: string; text: string; url?: string }) => http.call("/api/documents", { name: doc.name, text: doc.text, url: doc.url }),
+    addText: (doc: { name?: string; text: string; url?: string }) => http.call<SavedDocument>("/api/documents", { name: doc.name, text: doc.text, url: doc.url }),
     uploadPdf: (file: File) => uploadFile("/api/documents/pdf", file),
     uploadOffice: (file: File) => uploadFile("/api/documents/office", file),
     remove: (name: string) => http.call("/api/documents/delete", { name }),

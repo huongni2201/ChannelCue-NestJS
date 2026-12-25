@@ -116,3 +116,40 @@ test("ARC-04: CRM lỗi thì tin khách vẫn còn; làm bù sau đúng một l�
   assert.equal((await erp.readAll("revidapi-erp", "donHang")).length, 1);
   assert.equal((await db.all("SELECT 1 FROM reminded WHERE kind = 'crm-cho'")).length, 0);
 }));
+
+const { KnowledgeBase } = await import("../dist/backend/modules/chat-hub/domain/knowledge-base.mjs");
+const { DocumentsController } = await import("../dist/backend/modules/chat-hub/http/controllers/documents.controller.mjs");
+const { http } = await import("../dist/backend/modules/chat-hub/lib/http.mjs");
+const { Readable } = await import("node:stream");
+
+test("RAG-06: hai đuôi tệp và hai trang cùng website thành tài liệu riêng; nạp lại đúng tên thì báo đã thay", withTestDb(async () => {
+  const knowledgeBase = new KnowledgeBase(await openDatabase());
+  const controller = new DocumentsController({ knowledgeBase, config: { get: () => ({ apiBaseUrl: "http://api.test", apiKey: "k" }) } } as never);
+  const add = async (body: object) => {
+    let sent: any;
+    const req = Object.assign(Readable.from([Buffer.from(JSON.stringify(body))]), { method: "POST", headers: {}, url: "/api/documents", socket: {} });
+    await (controller.postApiDocuments as never as (req: unknown, res: unknown) => Promise<void>).call(controller, req, { writeHead: () => {}, end: (s: string) => { sent = JSON.parse(s); } });
+    return sent;
+  };
+
+  // Tên tệp PDF/Word giữ đuôi; tài liệu cũ (.txt) giữ nguyên mã.
+  assert.deepEqual(await knowledgeBase.save("bang-gia.pdf", "giá trong pdf"), { name: "bang-gia.pdf", replaced: false });
+  assert.deepEqual(await knowledgeBase.save("bang-gia.docx", "giá trong word"), { name: "bang-gia.docx", replaced: false });
+  assert.deepEqual(await knowledgeBase.save("bang-gia", "giá dán tay"), { name: "bang-gia.txt", replaced: false });
+  assert.deepEqual(await knowledgeBase.save("bang-gia.pdf", "giá mới"), { name: "bang-gia.pdf", replaced: true });
+  const long = "a".repeat(100);
+  assert.notEqual((await knowledgeBase.save(long + ".pdf", "x")).name, (await knowledgeBase.save(long + ".xlsx", "y")).name);
+
+  const realPost = http.post;
+  http.post = (async (_url: string, body: { url: string }) => ({ status: 200, data: { text: "nội dung " + body.url } })) as never;
+  try {
+    const urls = ["https://shop.vn/", "https://shop.vn/chinh-sach/doi-tra", "https://shop.vn/chinh-sach/bao-hanh", "https://shop.vn/sp?id=1", "https://shop.vn/sp?id=2",
+      `https://shop.vn/${"muc/".repeat(30)}mot`, `https://shop.vn/${"muc/".repeat(30)}hai`];
+    const names: string[] = [];
+    for (const url of urls) { const r = await add({ url }); assert.equal(r.replaced, false, url); names.push(r.name); }
+    assert.equal(new Set(names).size, urls.length, names.join(" "));
+    assert.equal(names[0], "shop.vn.txt");
+    assert.equal(names[1], "shop.vn-chinh-sach-doi-tra.txt");
+    assert.equal((await add({ url: urls[1] })).replaced, true);
+  } finally { http.post = realPost; }
+}));
