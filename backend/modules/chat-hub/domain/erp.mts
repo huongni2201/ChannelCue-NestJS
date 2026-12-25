@@ -56,7 +56,7 @@ export class Erp extends ErpRepository {
     const scored = (await this.listProducts()).map((s) => ({ s, d: queryTokens.filter((t) => s._tu.has(t)).length + (queryTokens.includes(stripDiacritics(String(s.ma).toLowerCase())) ? 3 : 0) }))
       .filter((x) => x.d >= Math.min(2, queryTokens.length) || x.d >= 3).sort((a, b) => b.d - a.d).slice(0, max);
     if (!scored.length) return null;
-    const lines = scored.map(({ s }) => `- ${s.ten} (mã ${s.ma}): giá ${formatMoney(s.giaBan)}/${s.dvt || "cái"}, ${s.ton > 0 ? `còn ${s.ton}` : "HẾT HÀNG"}`);
+    const lines = scored.map(({ s }) => `- ${s.ten} (mã ${s.ma}): giá ${formatMoney(s.giaBan)}/${s.dvt || "cái"}, ${s.ton == null ? "chưa rõ tồn kho" : s.ton > 0 ? `còn ${s.ton}` : "HẾT HÀNG"}`);
     return { source: "Kho hàng", text: `Giá bán và tồn kho hiện tại (cập nhật ${new Date().toLocaleString("vi-VN")}):\n` + lines.join("\n"), _sp: scored.map((x) => x.s) };
   }
 

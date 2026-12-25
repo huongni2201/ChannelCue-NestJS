@@ -24,7 +24,7 @@ export interface ChatHubConfig {
   [key: string]: any;
 }
 
-export interface Product { id: string; ma: string; ten: string; dvt: string; nhom: string; giaVon: number; giaBan: number; ton: number; tonMin: number; tao: number; sua: number }
+export interface Product { id: string; ma: string; ten: string; dvt: string; nhom: string; giaVon: number; giaBan: number; ton: number | null; tonMin: number; tao: number; sua: number }
 export interface OrderLine { spId: string; ten: string; sl: number; gia: number; giaVon: number }
 export interface Order {
   id: string; so: string; ngay: string; lienHeId: string; tenKhach: string; sdt: string; dong: OrderLine[]; giam: number; phiShip: number;

@@ -62,6 +62,8 @@ export class ErpSync {
       if (c.gia < 0) throw new Error(`Không tìm thấy cột giá bán nên chưa nhập, dữ liệu cũ giữ nguyên. Tiêu đề đang thấy: ${rawRows[headerIndex].map((h) => h.trim()).filter(Boolean).join(", ")}. Đặt tên cột giá là “Giá bán” hoặc “Đơn giá”.`);
       if (c.nhom < 0 && joinColumns.length > 1) c.nhom = joinColumns[0];
       const unreadable: string[] = [];
+      // Sản phẩm đã có phiếu kho là tồn do app quản lý: số 0 của nó là số thật.
+      const tracked = new Set((await this.records.readAll("revidapi-erp", "phieuKho")).map((p) => p.spId));
       for (const r of rows.slice(1)) {
         const code = (r[c.ma] || "").trim(), name = (c.ten >= 0 ? r[c.ten] || "" : joinColumns.map((j) => (r[j] || "").trim()).filter(Boolean).reduce((a, x) => a && stripDiacritics(x.toLowerCase()).replace(/\W/g, "").startsWith(stripDiacritics(a.toLowerCase()).replace(/\W/g, "")) ? x : (a ? a + " " : "") + x, "")).trim();
         if (c.ten < 0 && joinColumns.length > 1 && !(r[joinColumns[joinColumns.length - 1]] || "").trim()) continue;   // dòng chỉ có tên nhóm / dòng tổng
@@ -70,15 +72,17 @@ export class ErpSync {
         if (!code && !name) continue;
         const existing = list.find((s) => (code && s.ma === code) || (!code && s.ten === name));
         // Ô không đọc được thì giữ giá cũ và báo, đừng ghi số đoán vào giá bot sẽ đọc cho khách.
-        const toInt = (i: number, fallback: number) => {
+        const toInt = <T,>(i: number, fallback: T): number | T => {
           const cell = i >= 0 ? (r[i] || "").trim() : "";
           if (!cell || cell === "-") return fallback;
           const value = parseAmount(cell);
           if (value === null) { unreadable.push(`${name || code}: “${cell}”`); return fallback; }
           return Math.round(value);
         };
+        // Không có cột tồn hay ô trống = chưa biết, không phải 0 (số 0 không phiếu kho là do bản cũ tự điền).
+        const noStock = ["", "-"].includes((r[c.ton] || "").trim()) && !existing?.ton && !tracked.has(existing?.id);
         const v = { id: existing?.id || this.makeId(), ma: code || existing?.ma || "SP" + (list.length + changes.length + 1), ten: name || existing?.ten, dvt: (c.dvt >= 0 && r[c.dvt]) || existing?.dvt || "cái",
-          nhom: (c.nhom >= 0 && r[c.nhom]) || existing?.nhom || "Chung", giaVon: toInt(c.von, existing?.giaVon || 0), giaBan: toInt(c.gia, existing?.giaBan || 0), ton: toInt(c.ton, existing?.ton || 0), tonMin: existing?.tonMin ?? 5, tao: existing?.tao || now, sua: now, ...sheetOwner(sourceKey, existing) };
+          nhom: (c.nhom >= 0 && r[c.nhom]) || existing?.nhom || "Chung", giaVon: toInt(c.von, existing?.giaVon || 0), giaBan: toInt(c.gia, existing?.giaBan || 0), ton: noStock ? null : toInt(c.ton, existing?.ton ?? null), tonMin: existing?.tonMin ?? 5, tao: existing?.tao || now, sua: now, ...sheetOwner(sourceKey, existing) };
         changes.push({ db: "revidapi-erp", kho: "sanPham", id: v.id, v });
         if (!existing) list.push(v);   // dòng sau cùng mã trong lần nhập này cập nhật bản vừa tạo, không đẻ mã trùng
       }
