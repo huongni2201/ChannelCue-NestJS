@@ -4,7 +4,7 @@ import path from "node:path";
 import type { ConfigStore } from "../config.mjs";
 
 // Facebook/Zalo chỉ gửi webhook tới địa chỉ HTTPS công khai. Có tên miền riêng thì dùng nó;
-// không thì tự mở đường hầm Cloudflare miễn phí nếu máy có cloudflared (bộ cài tải sẵn).
+// không thì tự mở đường hầm Cloudflare miễn phí nếu máy đã cài cloudflared (không đi kèm bộ cài).
 // Không có cả hai thì Telegram và Zalo cá nhân vẫn chạy — hai kênh đó không cần webhook.
 export interface TunnelState { origin: string; error?: string; proc?: ChildProcess | null }
 
@@ -22,7 +22,8 @@ export function startQuickTunnel(opts: QuickTunnelOptions): void {
   if (state.proc || process.env.KHONG_DUONG_HAM === "1") return;
   const cfg = path.join(dataDir, "cloudflared.yml");
   fs.writeFileSync(cfg, "no-autoupdate: true\n");   // tách khỏi ~/.cloudflared/config.yml của tunnel khác
-  const cf = process.env.CLOUDFLARED || [path.join(appDir, "..", "bin", "cloudflared"), path.join(appDir, "bin", "cloudflared")].find((f) => fs.existsSync(f)) || "cloudflared";
+  const exe = process.platform === "win32" ? "cloudflared.exe" : "cloudflared";
+  const cf = process.env.CLOUDFLARED || [path.join(appDir, "..", "bin", exe), path.join(appDir, "bin", exe)].find((f) => fs.existsSync(f)) || "cloudflared";
   const proc = spawn(cf,
     ["tunnel", "--config", cfg, "--protocol", "http2", "--url", `http://127.0.0.1:${port}`],
     { stdio: ["ignore", "ignore", "pipe"] });
@@ -35,7 +36,7 @@ export function startQuickTunnel(opts: QuickTunnelOptions): void {
     state.proc = null; state.origin = "";
     setTimeout(() => startQuickTunnel(opts), 15000);
   };
-  proc.on("error", (e: NodeJS.ErrnoException) => { state.error = e.code === "ENOENT" ? "Máy chưa có cloudflared — chạy lại bộ cài, hoặc dùng tên miền riêng" : e.message; done(); });   // chưa cài cloudflared
+  proc.on("error", (e: NodeJS.ErrnoException) => { state.error = e.code === "ENOENT" ? "Máy chưa có cloudflared. Cài bằng lệnh: winget install Cloudflare.cloudflared, rồi mở lại app; hoặc dùng tên miền riêng" : e.message; done(); });
   proc.on("exit", done);
   state.proc = proc;
 }

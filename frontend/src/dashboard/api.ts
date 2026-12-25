@@ -1,4 +1,4 @@
-import { createHttp, type Method } from "../shared/lib/http";
+import { createHttp, type Method } from "../shared/lib/http.ts";
 
 const social = createHttp({ errorField: "error" });
 
@@ -13,7 +13,9 @@ export const api = <T = any>(method: Method, path: string, body?: unknown): Prom
   if (!run) {
     run = social.json<T>(method, path, body);
     writing.set(key, run);
-    run.then(() => setTimeout(() => writing.delete(key), DOUBLE_CLICK_MS), () => writing.delete(key));
+    // Mở phiên đăng nhập chỉ gộp khi còn đang gửi: người dùng thử lại ngay sau lỗi phải được một cửa sổ mới.
+    const linger = path === "/api/login-sessions" ? 0 : DOUBLE_CLICK_MS;
+    run.then(() => setTimeout(() => writing.delete(key), linger), () => writing.delete(key));
   }
   return run;
 };

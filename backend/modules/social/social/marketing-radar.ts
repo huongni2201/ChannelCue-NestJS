@@ -86,7 +86,7 @@ export async function runRadar(r: Record<string, any>, deps: Partial<typeof rada
   const acc = account(r.accountId);
   if (!acc) throw new Error("tài khoản đã bị xoá");
   const ai = webTextStatus("write");
-  if (!deps.ask && !ai.ready) throw new Error(ai.problem || "chưa cấu hình AI trình duyệt ở Cài đặt để AI lọc khách");
+  if (!deps.ask && !ai.ready) throw new Error(ai.problem || "chưa cấu hình AI ở Cài đặt để AI lọc khách");
   r.lastRunAt = nowIso();
   r.seen ||= {};
   saveDb();

@@ -61,7 +61,7 @@ test('webhook Facebook: ghi tin xuống đĩa xong mới trả 200', withTestDb(
   const order: string[] = [];
   const controller = new WebhooksController({
     reportError: noop,
-    facebookPage: { verifySignature: () => true, accept: async () => { await new Promise((r) => setTimeout(r, 10)); order.push('đã ghi'); return async () => { order.push('xử lý'); }; } },
+    facebookPage: { verifySignature: () => true, accept: async () => { await new Promise((r) => setImmediate(r)); order.push('đã ghi'); return async () => { order.push('xử lý'); }; } },
   } as never);
   // @RawHandler đổi chữ ký thành (req, res) như express gọi.
   const req = Object.assign(Readable.from([Buffer.from('{}')]), { method: 'POST', headers: {}, url: '/webhook/facebook', socket: {} });

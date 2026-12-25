@@ -1,5 +1,7 @@
 # Thêm Antigravity (`agy`) làm nhà cung cấp AI
 
+> Đặc tả lúc đề xuất. Hành vi hiện tại có thể khác (nhất là `rewrite`): đối chiếu `backend/modules/social/ai/agy.ts` và nơi gọi nó trước khi dựa vào tài liệu này.
+
 Ngày: 2026-12-23. Trạng thái: đã duyệt; sửa cùng ngày theo yêu cầu cho `agy` xem ảnh sản phẩm khi viết kịch bản.
 
 ## Mục đích

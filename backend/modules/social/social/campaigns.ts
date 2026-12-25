@@ -141,7 +141,7 @@ export async function runCampaign(c: Record<string, any>, io = { readGroupFeed, 
   }
   if (c.aiMode) {
     const ai = webTextStatus("write");
-    if (!ai.ready) throw new Error(ai.problem || "chưa cấu hình AI trình duyệt ở Cài đặt để AI viết bình luận");
+    if (!ai.ready) throw new Error(ai.problem || "chưa cấu hình AI ở Cài đặt để AI viết bình luận");
   }
   const how = campaignHow(c);
   const dry = how === "dry";

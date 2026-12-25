@@ -153,3 +153,14 @@ test('runFirstComment: lỗi bị chặn gọi noteFailure và ghi trạng thái
     await store.flushDb();
   }
 }));
+
+// Nối đăng bài → bình luận đầu bằng đúng hai dạng link createPost trả về: link bài đọc được, hoặc trang đích khi không đọc được.
+test('link createPost trả về: có link bài thì xếp bình luận, chỉ có link nhóm thì không', async () => {
+  const { postLinkFromResponse } = await import('../dist/backend/modules/social/social/browser.js');
+  const graphql = 'for (;;);{"data":{"story_create":{"story":{"url":"https://www.facebook.com/groups/9/posts/3/"}}}}';
+  const post = { id: 'p', firstComment: { text: 'link', delaySec: 45 } };
+  const target = { accountId: 'a1', type: 'group', targetId: '9' };
+  const task = (postLink: string | null) => firstCommentTask(post, target, { status: 'ok', url: postLink || 'https://www.facebook.com/groups/9' });
+  assert.equal((task(postLinkFromResponse(graphql))?.payload as { url: string }).url, 'https://www.facebook.com/groups/9/posts/3/');
+  assert.equal(task(postLinkFromResponse('<html></html>')), null);
+});

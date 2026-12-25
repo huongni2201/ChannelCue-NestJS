@@ -1,4 +1,4 @@
-// Kênh Chat API. The backend stays the chat-hub app, reached through the /chat-hub proxy in backend/src/embedded-apps.ts.
+// Kênh Chat API. The backend stays the chat-hub app, served under /chat-hub by backend/modules/chat-hub.
 import { createHttp, ApiError } from "@/shared/lib/http";
 import type { BusinessProfile, AppStatus, BotReport, Conversation, ConversationDetail, CustomerList, LearningQueues, StaffStats } from "./types";
 

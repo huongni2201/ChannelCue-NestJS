@@ -1,6 +1,6 @@
 import { createHttp } from "@/shared/lib/http";
 
-// The Video Studio backend lives under /video-studio/ (see backend/src/embedded-apps.ts); the page itself is a Dashboard tab.
+// The Video Studio backend lives under /video-studio/ (backend/modules/video-studio); the page itself is a Dashboard tab.
 // The bridge adds the machine API key itself, so no key is handled here.
 const PREFIX = "/video-studio";
 const http = createHttp({ baseURL: PREFIX, errorField: "loi", fallbackError: (status) => `Lỗi ${status}` });

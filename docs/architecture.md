@@ -2,13 +2,14 @@
 
 Xem [quy tắc làm việc theo thư mục](../AGENTS.md) trước khi thay đổi mã và [hướng dẫn kiểm thử](../test/AGENTS.md) để chọn cách xác nhận.
 
-Một repo, một `package.json`. Ba thư mục cấp một, mỗi thư mục có một vai trò:
+Một repo; mã ứng dụng dùng một `package.json` ở gốc, vỏ cài đặt `desktop/` có `package.json` riêng. Các thư mục cấp một:
 
 | Thư mục | Vai trò | Biên dịch / build |
 |---|---|---|
 | `backend/` | Máy chủ Node.js 26 (một ứng dụng NestJS, ba module nghiệp vụ) | `npm run build` → `dist/backend` (một `tsconfig.json`; widget của chat-hub có `tsconfig.widget.json` riêng vì chạy trên trình duyệt) |
 | `frontend/` | Giao diện web (Vite + React 19 + Tailwind) | `npm run build:frontend` → `frontend/build/*` (đã commit) |
-| `shared/` | Mã thuần dùng cả hai phía (`nav.ts`, `lead-text.ts`) | Được hai bên import trực tiếp |
+| `shared/` | Mã thuần dùng cả hai phía (`nav.ts`, `lead-text.ts`, `ai-video-provider.ts`, `video-jobs.ts`) | Được hai bên import trực tiếp |
+| `desktop/` | Vỏ Electron và bộ cài Windows | `npm --prefix desktop run dist` |
 
 Quy tắc phụ thuộc (đừng phá): `frontend` và `backend` **không import mã của nhau**. Backend chỉ *đọc* `frontend/build` và `frontend/assets`; hai phía chỉ nói chuyện qua HTTP. Mã dùng chung phải nằm trong `shared/` và không có phụ thuộc runtime (không React, không Node API).
 
@@ -68,7 +69,7 @@ frontend/
     app/                                   lắp dashboard: app.tsx, layout/ (sidebar, topbar), routing/ (registry.tsx = bảng đăng ký trang, page-host.tsx)
     dashboard/                             hạ tầng dùng chung của dashboard: app-context, api.ts (client Social), navigation, types, badge/care, tài khoản
     features/<nhóm>/                       mỗi nghiệp vụ một thư mục (UI, hook, state, API): agent, analytics, approvals, campaigns, chat-hub, customer-care,
-                                           engage, javis, lab, marketing, orchestrator, planner, social-inbox, system, video-studio
+                                           engage, ideas, javis, lab, marketing, orchestrator, planner, social-inbox, system, video-studio
     features/chat-hub/                     trang Kênh Chat: api.ts (HTTP), context.tsx (trạng thái), mỗi trang một tệp
     features/planner/open-composer.ts      giao diện mở composer (Javis, Lab, shell gọi qua đây)
     features/video-studio/                 tab Dựng video (studio-page.tsx → StudioPage, giữ mounted khi đổi tab; CSS riêng style.css); storyboard.ts là luật thuần có test
@@ -77,7 +78,7 @@ frontend/
   build/                                   đầu ra đã commit — không sửa tay
 ```
 
-`desktop/` (ngoài `frontend/`): vỏ Electron cho bản cài Windows. `main.cjs` chạy backend bằng Node 26 đi kèm, mở dashboard trong cửa sổ app và để biểu tượng ở khay; `stage.mjs` gom bản chạy của backend, `electron-builder.yml` + `after-pack.cjs` tạo bộ cài. Dữ liệu người dùng ở `%APPDATA%\ChannelCue\data` (qua `REVID_DATA_DIR`, `KENH_DATA`, `VIDEO_STUDIO_DATA`).
+`desktop/` (ngoài `frontend/`): vỏ Electron cho bản cài Windows. `main.cjs` chạy backend bằng Node 26 đi kèm, mở dashboard trong cửa sổ app và để biểu tượng ở khay; `stage.mjs` gom bản chạy của backend, `electron-builder.yml` + `after-pack.cjs` tạo bộ cài. Dữ liệu người dùng ở `%APPDATA%\channelcue-desktop\data` (qua `REVID_DATA_DIR`, `KENH_DATA`, `VIDEO_STUDIO_DATA`).
 
 - **Chiều import** (`app` → `features` → `dashboard` → `shared`): `app` được lắp feature; feature dùng `dashboard` và `shared`; `dashboard` chỉ dùng `shared`; `shared` không import tầng nào khác. Feature gọi feature khác chỉ qua giao diện công khai nhỏ của bên sở hữu (`planner/open-composer.ts`, `campaigns/index.tsx`). `shared/` ở gốc repo (như `nav.ts`) dùng chung với backend.
 - **Một client HTTP**: mọi lời gọi qua `shared/lib/http.ts` (`createHttp`). Mỗi backend khai tên trường báo lỗi (`error` cho Social, `loi` cho Kênh Chat/Dựng video); lỗi luôn là `ApiError(message, status)`. Đừng gọi `axios`/`fetch` trực tiếp trong tab.

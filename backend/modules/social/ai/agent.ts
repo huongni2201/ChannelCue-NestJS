@@ -85,7 +85,7 @@ export function startRun(goal: string, { taskId = null } = {}) {
   if (!goal) throw new Error("hãy nhập việc cần làm");
   if (!agentSettings().enabled) throw new Error("trợ lý đang tắt (công tắc dừng khẩn cấp)");
   const ai = webTextStatus("write");
-  if (!ai.ready) throw new Error(ai.problem || "chưa cấu hình AI trình duyệt ở Cài đặt");
+  if (!ai.ready) throw new Error(ai.problem || "chưa cấu hình AI ở Cài đặt");
   const run: { id: string; goal: string; taskId: string | null; status: string; createdAt: string; credits: number; steps: unknown[]; final?: unknown; error?: string; endedAt?: string } = { id: id("run"), goal, taskId, status: "running", createdAt: nowIso(), credits: 0, steps: [] };
   const d = db();
   d.agentRuns.unshift(run);

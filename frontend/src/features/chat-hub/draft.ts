@@ -1,6 +1,6 @@
 import type { BotConfig, FacebookPage } from "./types";
 
-// Form state for "Connections" + "Reply settings". Inputs hold strings/booleans; `draftToConfigPayload` converts back to what /api/cau-hinh expects.
+// Form state for "Connections" + "Reply settings". Inputs hold strings/booleans; `draftToConfigPayload` converts back to what /chat-hub/api/config expects.
 export interface Draft {
   enabled: boolean; apiKey: string; model: string; persona: string; maxOutputTokens: string; fallbackModel: string; timeoutSeconds: string;
   activeHours: string; afterHoursReply: string; onErrorReply: string; askOwnerWhenUnsure: boolean; waitingReply: string; quickReplies: string;
