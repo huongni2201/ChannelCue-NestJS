@@ -3,7 +3,7 @@ import { http, jsonBody } from "../lib/http.mjs";
 import { FACEBOOK_GRAPH } from "../lib/facebook-graph.mjs";
 import crypto from "node:crypto";
 import { imageDataUri, extractImages } from "../lib/web-content.mjs";
-import { staffReplied, reportSendFailure } from "./shared.mjs";
+import { staffReplied, reportSendFailure, sendImages } from "./shared.mjs";
 import type { WebhookChannel } from "./channel.mjs";
 import { openIncoming, type Incoming } from "../domain/incoming.mjs";
 
@@ -92,7 +92,7 @@ export class FacebookPage implements WebhookChannel {
   async send(contactId: string, fullText: string) {
     const { text, images } = extractImages(fullText);
     if (text) await this._sendRaw(contactId, { text: text.slice(0, 2000) });
-    for (const url of images) await this._sendRaw(contactId, { attachment: { type: "image", payload: { url, is_reusable: false } } });
+    await sendImages(this.inbox, this.reportError, "fb", contactId, images, !!text, (url) => this._sendRaw(contactId, { attachment: { type: "image", payload: { url, is_reusable: false } } }));
   }
 
   async _sendRaw(contactId: string, message: Record<string, any>) {
@@ -133,7 +133,14 @@ export class FacebookPage implements WebhookChannel {
         const text = [m.message?.text, ...attachments.filter((a: { type: string }) => a.type === "fallback").map((a: Record<string, any>) => a.payload?.url)]
           .filter(Boolean).join(" ");
         const hasImages = attachments.some((a: Record<string, any>) => a.type === "image" && a.payload?.url && !a.payload?.sticker_id);
-        if (!text && !hasImages) continue;
+        if (!text && !hasImages) {
+          const other = attachments.find((a: Record<string, any>) => a.type !== "fallback");
+          if (other && !m.message.is_echo) {
+            const label = other.payload?.sticker_id ? "[sticker]" : ({ audio: "[tin thoại]", video: "[video]", file: "[tệp]", location: "[vị trí]" } as Record<string, string>)[other.type] || "[tin không hỗ trợ]";
+            await this.inbox.recordMessage("fb", `${e.id}:${m.sender.id}`, { role: "khach", text: label, name: await this.fetchCustomerName(page, m.sender.id) });
+          }
+          continue;
+        }
         if (m.message.is_echo) {
           // Tin Trang gửi đi. Không có app_id = nhân viên trả lời trong Meta Business Suite.
           if (!m.message.app_id) await staffReplied(this.inbox, "fb", `${e.id}:${m.recipient.id}`, text || "[ảnh]");
@@ -144,6 +151,10 @@ export class FacebookPage implements WebhookChannel {
         const images: string[] = [];
         for (const a of attachments.filter((x: Record<string, any>) => x.type === "image" && x.payload?.url && !x.payload?.sticker_id).slice(0, 2)) {
           const dataUri = await imageDataUri(a.payload.url, { keepLink: true }); if (dataUri) images.push(dataUri);
+        }
+        if (!text && !images.length) {
+          await this.inbox.recordMessage("fb", contactId, { role: "khach", text: "[ảnh không tải được]", name });
+          continue;
         }
         const answer = await this.replyEngine.reply("fb", contactId, text, { messageId: "fb:" + m.message.mid, conversationName: name ? `${name} · ${page.name || "Fanpage"}` : null, images, onQueued: onSaved });
         if (!answer) continue;

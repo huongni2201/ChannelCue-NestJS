@@ -46,9 +46,18 @@ export function splitMemoryNote(answer: string) {
   return { text, facts };
 }
 
+/** Chuẩn hoá "8:00 – 22:00" thành "08:00-22:00". Trống trả ""; không đọc được trả null. */
+export function normalizeHours(hours: unknown): string | null {
+  const raw = String(hours || "").trim();
+  if (!raw) return "";
+  const m = /^(\d{1,2})[:h](\d\d)\s*[-–—]\s*(\d{1,2})[:h](\d\d)$/i.exec(raw);
+  if (!m || +m[1] > 24 || +m[3] > 24 || +m[2] > 59 || +m[4] > 59) return null;
+  return `${m[1].padStart(2, "0")}:${m[2]}-${m[3].padStart(2, "0")}:${m[4]}`;
+}
+
 // "08:00-22:00" theo giờ Việt Nam; trống = cả ngày.
 export function isWithinHours(hours: string) {
-  const m = /^(\d\d):(\d\d)-(\d\d):(\d\d)$/.exec(String(hours || "").trim());
+  const m = /^(\d\d):(\d\d)-(\d\d):(\d\d)$/.exec(normalizeHours(hours) || "");
   if (!m) return true;
   const vnNow = new Date(Date.now() + 7 * 3600e3);
   const minutes = vnNow.getUTCHours() * 60 + vnNow.getUTCMinutes();

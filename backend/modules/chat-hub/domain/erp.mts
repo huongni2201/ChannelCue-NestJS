@@ -18,6 +18,10 @@ const makeId = () => Date.now().toString(36) + crypto.randomBytes(4).toString("h
 const today = () => new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
 const formatMoney = (n: number) => Number(n || 0).toLocaleString("vi-VN") + "đ";
 
+// Số liệu nội bộ (giá vốn, công nợ, chấm công, báo cáo) không được thành nguồn trả lời khách. Lịch đăng bài là JSON nội bộ.
+const INTERNAL_FOLDERS = new Set([POST_FOLDER, "Báo cáo", "Kho", "Bán hàng", "Kế toán", "Khách hàng", "Nhân sự", "Thị trường"]);
+const botMayRead = (folder: unknown) => !INTERNAL_FOLDERS.has(String(folder || ""));
+
 export class Erp extends ErpRepository {
   private readonly sync: ErpSync;
   private readonly knowledgeBase;
@@ -38,10 +42,17 @@ export class Erp extends ErpRepository {
   async syncDocument(d: Change) {
     if (!this.knowledgeBase) return;
     const name = (x: {id?: unknown}) => "noi-bo-" + String(x.id).slice(0, 40) + ".md";
-    // Lịch đăng bài là JSON nội bộ (kết quả đăng, bản riêng từng kênh): không cho bot đọc; ghi lại thì gỡ bản cũ đã lỡ nạp.
-    if (d.v?.thuMuc === POST_FOLDER) await this.knowledgeBase.remove(name(d.v));
+    // Thư mục nội bộ không cho bot đọc; ghi lại thì gỡ bản cũ đã lỡ nạp.
+    if (d.v && !botMayRead(d.v.thuMuc)) await this.knowledgeBase.remove(name(d.v));
     else if (d.v) await this.knowledgeBase.save(name(d.v), `# ${d.v.ten}\n(${d.v.thuMuc})\n\n${d.v.noiDung || ""}`);
     else await this.knowledgeBase.remove(name({ id: d.id }));
+  }
+
+  /** Gỡ khỏi kho của bot các tài liệu nội bộ đã nạp từ bản trước. */
+  async purgeInternalDocs() {
+    for (const doc of await this.readAll("revidapi-vanhanh", "taiLieu")) {
+      if (!botMayRead(doc.thuMuc)) await this.syncDocument({ v: doc } as Change);
+    }
   }
 
   // ---------- Bot đọc hàng thật ----------

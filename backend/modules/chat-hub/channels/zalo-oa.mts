@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import { imageDataUri, extractImages } from "../lib/web-content.mjs";
 import { SentTracker } from "./sent-tracker.mjs";
-import { staffReplied, reportSendFailure } from "./shared.mjs";
+import { staffReplied, reportSendFailure, sendImages } from "./shared.mjs";
 import type { WebhookChannel } from "./channel.mjs";
 import { openIncoming, type Incoming } from "../domain/incoming.mjs";
 import { http, jsonBody, isTimeout } from "../lib/http.mjs";
@@ -120,7 +120,7 @@ export class ZaloOA implements WebhookChannel {
     const { text, images } = extractImages(fullText);
     if (text) await this._sendRaw(contactId, { text: text.slice(0, 2000) }, text);
     // Ảnh: tin dạng template media, Zalo tự tải từ link công khai.
-    for (const url of images) await this._sendRaw(contactId, { attachment: { type: "template", payload: { template_type: "media", elements: [{ media_type: "image", url }] } } });
+    await sendImages(this.inbox, this.reportError, "zalo-oa", contactId, images, !!text, (url) => this._sendRaw(contactId, { attachment: { type: "template", payload: { template_type: "media", elements: [{ media_type: "image", url }] } } }));
   }
 
   async _sendRaw(contactId: string, message: Record<string, any>, text?: string) {
@@ -161,8 +161,15 @@ export class ZaloOA implements WebhookChannel {
       for (const a of attachments.slice(0, 2)) { const dataUri = a?.payload?.url && await imageDataUri(a.payload.url, { keepLink: true }); if (dataUri) images.push(dataUri); }
     } else if (body?.event_name === "user_send_link") {
       incomingText = [incomingText, ...attachments.map((a: Record<string, any>) => a?.payload?.url)].filter(Boolean).join(" ");
-    } else if (body?.event_name !== "user_send_text") return;
-    if (!incomingText && !images.length) return;
+    } else if (body?.event_name !== "user_send_text") {
+      const label = ({ user_send_audio: "[tin thoại]", user_send_video: "[video]", user_send_file: "[tệp]", user_send_location: "[vị trí]", user_send_sticker: "[sticker]", user_send_gif: "[ảnh động]" } as Record<string, string>)[body?.event_name];
+      if (label && body.sender?.id) await this.inbox.recordMessage("zalo-oa", body.sender.id, { role: "khach", text: label, name: await this.fetchCustomerName(body.sender.id) });
+      return;
+    }
+    if (!incomingText && !images.length) {
+      if (body.event_name === "user_send_image" && body.sender?.id) await this.inbox.recordMessage("zalo-oa", body.sender.id, { role: "khach", text: "[ảnh không tải được]", name: await this.fetchCustomerName(body.sender.id) });
+      return;
+    }
     const contactId = body.sender?.id;
     const conversationName = await this.fetchCustomerName(contactId);
     if (this.isBlocked()) {

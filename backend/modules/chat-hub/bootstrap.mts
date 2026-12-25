@@ -66,6 +66,7 @@ export async function bootstrap() {
   const replyEngine = new ReplyEngine({ getConfig, patchConfig, knowledgeBase, inbox, logEvent, tickets: openTickets(db) });
   // Dữ liệu công ty chung với bảng quản lý: bot đọc Kho/Tài liệu, tin khách đổ về Hộp chat + CRM.
   const erp = new Erp(db, { knowledgeBase, log: (kind, text) => logEvent({ kenh: "erp", vao: text, loi: kind === "loi" ? text : undefined }) });
+  void erp.purgeInternalDocs().catch((err) => logEvent({ kenh: "erp", loi: "Không gỡ được tài liệu nội bộ khỏi kho của bot: " + (err instanceof Error ? err.message : err) }));
   replyEngine.erp = erp;
   const isPaused = () => !!getDb().settings.automationPaused;
   replyEngine.isPaused = isPaused;

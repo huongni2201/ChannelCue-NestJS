@@ -1,4 +1,5 @@
 // Phễu nhắc lại khách im lặng theo thẻ (drip follow-up).
+import { isWithinHours } from "./reply-rules.mjs";
 import type { Channel } from "../channels/channel.mjs";
 import { isTimeout } from "../lib/http.mjs";
 
@@ -56,6 +57,7 @@ export interface ConvState {
   key: string;
   channel: string;
   contactId: string;
+  kind?: string;
   tags: string[];
   resolved: boolean;
   takeoverUntil: number;
@@ -98,7 +100,7 @@ export function dueFollowUps(convs: ConvState[], rules: DripRule[], sent: Set<st
 
   const due: DripDue[] = [];
   for (const c of convs) {
-    if (c.resolved) continue;
+    if (c.resolved || c.kind === "nhom") continue;
     if (c.takeoverUntil > now) continue;
     if (!c.tags?.length) continue;
     if (c.lastOutboundAt == null) continue;
@@ -118,7 +120,7 @@ export function dueFollowUps(convs: ConvState[], rules: DripRule[], sent: Set<st
 
 export async function loadConvStates(db: Database, since: number, key?: string): Promise<ConvState[]> {
   const rows = await db.all(
-    `SELECT c.key, c.channel, c.contact_id, c.tags, c.resolved, c.human_takeover_until,
+    `SELECT c.key, c.channel, c.contact_id, c.kind, c.tags, c.resolved, c.human_takeover_until,
         (SELECT max(m.sent_at) FROM messages m WHERE m.conversation_key = c.key AND m.role = 'khach') AS last_customer_at,
         (SELECT max(m.sent_at) FROM messages m WHERE m.conversation_key = c.key AND m.role IN ('bot', 'nhan_vien')) AS last_outbound_at
       FROM conversations c
@@ -129,6 +131,7 @@ export async function loadConvStates(db: Database, since: number, key?: string):
     key: String(r.key),
     channel: String(r.channel),
     contactId: String(r.contact_id),
+    kind: String(r.kind || ""),
     tags: parseTags(r.tags),
     resolved: Boolean(r.resolved),
     takeoverUntil: Number(r.human_takeover_until || 0),
@@ -148,7 +151,9 @@ export async function runDrip(o: {
 }): Promise<{ sent: number; failed: number }> {
   const now = o.now ?? Date.now();
   const rules = normalizeDripRules(o.getConfig()?.drip);
-  if (!rules.length || o.isPaused?.()) return { sent: 0, failed: 0 };
+  // Bot bị tắt hoặc ngoài giờ hoạt động thì không tự nhắn; tin vẫn tới hạn và đi ở lượt sau.
+  const stopped = () => o.getConfig()?.enabled === false || !isWithinHours(o.getConfig()?.activeHours);
+  if (!rules.length || o.isPaused?.() || stopped()) return { sent: 0, failed: 0 };
 
   const sentRows = await o.db.all(
     "SELECT conversation_key, rule_id FROM drip_sent WHERE sending = 1 OR sent_at IS NOT NULL OR attempts >= $1",
@@ -156,7 +161,8 @@ export async function runDrip(o: {
   );
   const sentSet = new Set<string>(sentRows.map((r) => `${r.conversation_key}|${r.rule_id}`));
   const convs = await loadConvStates(o.db, now - LOOKBACK_MS);
-  const due = dueFollowUps(convs, rules, sentSet, now).slice(0, MAX_PER_ROUND);
+  const allowed = () => { const ignored = new Set<string>(o.getConfig()?.ignoreList || []); return (c: { key: string }) => !ignored.has(c.key); };
+  const due = dueFollowUps(convs.filter(allowed()), rules, sentSet, now).slice(0, MAX_PER_ROUND);
 
   const pause = o.pause ?? defaultPause;
   let sent = 0;
@@ -165,11 +171,11 @@ export async function runDrip(o: {
   for (let i = 0; i < due.length; i++) {
     const candidate = due[i];
     if (i > 0) await pause();
-    if (o.isPaused?.()) break;
+    if (o.isPaused?.() || stopped()) break;
     // Đọc lại cả lượt đầu vì cấu hình và hội thoại có thể đổi kể từ khi lấy danh sách.
     const at = o.now ?? Date.now();
     const fresh = await loadConvStates(o.db, at - LOOKBACK_MS, candidate.key);
-    const item = dueFollowUps(fresh, normalizeDripRules(o.getConfig()?.drip), sentSet, at).find(d => d.ruleId === candidate.ruleId);
+    const item = dueFollowUps(fresh.filter(allowed()), normalizeDripRules(o.getConfig()?.drip), sentSet, at).find(d => d.ruleId === candidate.ruleId);
     if (!item) continue;
     // Nếu mất kết nối DB sau khi gửi, giữ sending để đối soát.
     const claim = await o.db.get(

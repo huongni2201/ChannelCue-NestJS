@@ -1,6 +1,6 @@
 import { http, jsonBody } from "../lib/http.mjs";
 import { imageDataUri, extractImages } from "../lib/web-content.mjs";
-import { reportSendFailure } from "./shared.mjs";
+import { reportSendFailure, sendImages } from "./shared.mjs";
 import { sleep } from "./shared.mjs";
 import type { Channel } from "./channel.mjs";
 import { openIncoming, type Incoming } from "../domain/incoming.mjs";
@@ -46,7 +46,7 @@ export class Telegram implements Channel {
       if (!j.ok) throw new Error("Telegram: " + (j.description || r.status));
     };
     if (text) await callTelegram("sendMessage", { text });
-    for (const photo of images) await callTelegram("sendPhoto", { photo });
+    await sendImages(this.inbox, this.reportError, "telegram", contactId, images, !!text, (photo) => callTelegram("sendPhoto", { photo }));
   }
 
   // Mỗi cuộc một chuỗi riêng: một khách chờ AI không chặn khách khác, tin trong cuộc vẫn đúng thứ tự.
@@ -67,9 +67,14 @@ export class Telegram implements Channel {
   private async handleMessage(m: Record<string, any>, token: string, onQueued?: () => void) {
     // Ảnh: m.photo (nhiều cỡ, lấy cỡ vừa ≤ 1280px) + chú thích ở m.caption.
     const messageText = m.text || m.caption || "";
-    if (!messageText && !m.photo?.length) return;
     const isGroup = m.chat.type !== "private";
     const name = [m.from?.first_name, m.from?.last_name].filter(Boolean).join(" ");
+    if (!messageText && !m.photo?.length) {
+      const labels: Record<string, string> = { voice: "[tin thoại]", audio: "[tệp âm thanh]", video: "[video]", video_note: "[video]", document: "[tệp]", location: "[vị trí]", contact: "[danh thiếp]", sticker: "[sticker]" };
+      const kind = Object.keys(labels).find((k) => m[k]);
+      if (kind) await this.inbox.recordMessage("telegram", m.chat.id, { role: "khach", text: isGroup ? `${name}: ${labels[kind]}` : labels[kind], name: isGroup ? m.chat.title : name, ...(isGroup ? { kind: "nhom" } : {}) });
+      return;
+    }
     const telegramConfig = this.getConfig().telegram || {};
     const isMentioned = !isGroup || (telegramConfig.replyInGroups && (messageText.includes("@") || (telegramConfig.mentionName && messageText.toLowerCase().includes(telegramConfig.mentionName.toLowerCase()))));
     if (!isMentioned) {

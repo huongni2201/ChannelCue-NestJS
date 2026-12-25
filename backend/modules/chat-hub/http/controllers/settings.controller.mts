@@ -1,3 +1,4 @@
+import { normalizeHours } from "../../domain/reply-rules.mjs";
 import { Inject, Post } from "@nestjs/common";
 import crypto from "node:crypto";
 import { keepIfMasked, isRecord, mergeConfigChange } from "../../config.mjs";
@@ -24,10 +25,15 @@ export class SettingsController {
     const cur = config.get();
     const m = mergeConfigChange(cur, input);
     if (!m) return ctx.json(400, { loi: "Cài đặt gửi lên sai kiểu dữ liệu." });
+    const activeHours = normalizeHours(m.activeHours);
+    if (activeHours === null) return ctx.json(400, { loi: "Giờ hoạt động chưa đúng. Nhập dạng 08:00-22:00, để trống nếu chạy cả ngày." });
+    // Token đang che thuộc về Page ID cũ: đổi ID thì phải dán lại, không được lưu rỗng.
+    const lostToken = (m.facebook?.pages || []).find((t: { id?: string; token?: string }) => String(t.token || "").includes("••") && !cur.facebook.pages.some((c: { id: string }) => c.id === String(t.id || "").trim()));
+    if (lostToken) return ctx.json(400, { loi: `Trang ${lostToken.id}: Page ID đã đổi, hãy dán lại Page access token.` });
     patchConfig({
       enabled: !!m.enabled, model: String(m.model || cur.model), fallbackModel: String(m.fallbackModel ?? cur.fallbackModel ?? ""),
       timeoutSeconds: Math.min(90, Math.max(8, Number(m.timeoutSeconds) || 12)), maxOutputTokens: Math.min(2000, Math.max(300, Number(m.maxOutputTokens) || 800)),
-      persona: String(m.persona || "").slice(0, 3000), activeHours: String(m.activeHours || ""), afterHoursReply: String(m.afterHoursReply || "").slice(0, 500),
+      persona: String(m.persona || "").slice(0, 3000), activeHours, afterHoursReply: String(m.afterHoursReply || "").slice(0, 500),
       onErrorReply: String(m.onErrorReply || "").slice(0, 500), apiKey: keepIfMasked(m.apiKey, cur.apiKey) || cur.apiKey,
       askOwnerWhenUnsure: !!m.askOwnerWhenUnsure, waitingReply: String(m.waitingReply ?? cur.waitingReply ?? "").slice(0, 500),
       ...(m.unlinkOwner ? { ownerChannel: null } : {}),
@@ -39,7 +45,7 @@ export class SettingsController {
       zaloOA: { ...cur.zaloOA, appId: String(m.zaloOA?.appId || ""), secretKey: keepIfMasked(m.zaloOA?.secretKey, cur.zaloOA.secretKey) || "",
                 oaSecretKey: keepIfMasked(m.zaloOA?.oaSecretKey, cur.zaloOA.oaSecretKey) || "",
                 refreshToken: keepIfMasked(m.zaloOA?.refreshToken, cur.zaloOA.refreshToken) || "",
-                accessToken: keepIfMasked(m.zaloOA?.accessToken, cur.zaloOA.accessToken) || "",
+                accessToken: m.zaloOA?.accessToken === undefined ? cur.zaloOA.accessToken || "" : keepIfMasked(m.zaloOA.accessToken, cur.zaloOA.accessToken) || "",
                 verifyFileName: String(m.zaloOA?.verifyFileName ?? cur.zaloOA.verifyFileName ?? "").trim().slice(0, 100),
                 verifyContent: String(m.zaloOA?.verifyContent ?? cur.zaloOA.verifyContent ?? "").trim().slice(0, 4000) },
       // Giữ appId và Instagram đã nối ở Lịch đăng bài — form quản trị không biết các trường đó.
@@ -57,6 +63,7 @@ export class SettingsController {
     }
     const pagesWithToken = config.get().facebook.pages.filter((t: { token: string }) => t.token);
     const pageErrors = (await Promise.all(pagesWithToken.map((t: Record<string, any>) => facebookPage.findPage(t)))).filter(Boolean);
+    pageErrors.push(...config.get().facebook.pages.filter((t: { token: string }) => !t.token).map((t: { id: string; name?: string }) => `Trang ${t.name || t.id}: chưa có Page access token`));
     if (pageErrors.length) return ctx.json(200, { canhBao: "Fanpage: " + pageErrors.join(" · ") });
     return ctx.json(200, {});
   }
