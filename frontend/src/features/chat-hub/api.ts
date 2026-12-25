@@ -47,9 +47,12 @@ export const api = {
     remove: (name: string) => http.call("/api/documents/delete", { name }),
   },
   sheets: {
-    list: (signal?: AbortSignal) => http.get<{ sheets: SheetLink[] }>("/api/erp/dem", signal).then((r) => r.sheets),
-    add: ({ link, loai }: SheetLink, confirmDelete: boolean) => http.call<{ so: number }>("/api/erp/sheet", { link, loai, dongY: confirmDelete }),
+    health: (signal?: AbortSignal) => http.get<{ sheets: SheetLink[]; sheetRieng?: SheetState[] }>("/api/erp/dem", signal),
+    forget: (key: string) => http.call("/api/erp/sheet", { boTheoDoi: key }),
+    preview: ({ link, loai }: SheetLink) => http.call<SheetPreview>("/api/erp/sheet", { link, loai, xem: true }),
+    add: ({ link, loai }: SheetLink, confirmDelete: boolean) => http.call<{ so: number; giaTrong?: number }>("/api/erp/sheet", { link, loai, dongY: confirmDelete }),
     remove: ({ link, loai }: SheetLink) => http.call("/api/erp/sheet", { link, loai, go: true }),
+    script: (loai: SheetLink["loai"]) => http.get<{ script: string; tamThoi: boolean }>("/api/erp/sheet-script?loai=" + loai),
   },
   stats: { get: (days: string, signal?: AbortSignal) => http.get<StaffStats>("/api/stats?days=" + days, signal) },
   reports: { bot: (days: string, signal?: AbortSignal) => http.get<BotReport>("/api/reports/bot?days=" + days, signal) },
@@ -71,7 +74,10 @@ export const api = {
   },
 };
 
-export interface SheetLink { link: string; loai: "sanPham" | "lienHe"; loi?: string }
+export interface SheetReport { cot?: Record<string, string>; boQua?: number; oLoi?: string[]; giaTrong?: number }
+export interface SheetPreview extends SheetReport { so: number; tieuDe: string[]; mau: string[][] }
+export interface SheetState extends SheetReport { key?: string; loi?: string; lucCuoi?: number; cu?: boolean; canhBao?: boolean }
+export interface SheetLink extends SheetState { link: string; loai: "sanPham" | "lienHe" }
 
 export interface CustomerFilter { search: string; tagId: string; withPhone: boolean; stage?: string }
 const customerQuery = ({ search, tagId, withPhone, stage }: CustomerFilter) =>

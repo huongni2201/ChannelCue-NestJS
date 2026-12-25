@@ -35,10 +35,11 @@ const CONTEXT_BUILDERS: Record<string, (doc: ReadRecords, today: string) => Prom
     const since = day(Date.parse(today) - 30 * 864e5);
     const sold: Record<string, number> = {};
     for (const p of await doc(ERP, "phieuKho")) if (p.loai === "ban" && p.ngay >= since) sold[p.spId] = (sold[p.spId] || 0) - p.sl;
-    const sp = await doc(ERP, "sanPham"), lowStock = sp.filter((s) => s.ton < (s.tonMin ?? 0));
-    return `Tổng: ${sp.length} mã, ${sp.reduce((a, s) => a + (s.ton || 0), 0)} cái tồn; dưới tồn tối thiểu: ${lowStock.map((s) => `${s.ma} ${s.ton}/${s.tonMin}`).join(", ") || "không"}.\n`
+    const sp = await doc(ERP, "sanPham"), lowStock = sp.filter((s) => s.ton != null && s.ton < (s.tonMin ?? 0));
+    const unknown = sp.filter((s) => s.ton == null).length;
+    return `Tổng: ${sp.length} mã, ${sp.reduce((a, s) => a + (s.ton || 0), 0)} cái tồn${unknown ? ` (${unknown} mã chưa rõ tồn, không tính)` : ""}; dưới tồn tối thiểu: ${lowStock.map((s) => `${s.ma} ${s.ton}/${s.tonMin}`).join(", ") || "không"}.\n`
       + "Hàng hoá (mã | tên | tồn | tồn tối thiểu | giá vốn | đã bán 30 ngày):\n" + sp
-      .map((s) => `${s.ma} | ${s.ten} | ${s.ton} | ${s.tonMin ?? 0} | ${s.giaVon ?? "?"} | ${sold[s.id] || 0}`).join("\n");
+      .map((s) => `${s.ma} | ${s.ten} | ${s.ton ?? "?"} | ${s.tonMin ?? 0} | ${s.giaVon ?? "?"} | ${sold[s.id] || 0}`).join("\n");
   },
   async banHang(doc: ReadRecords) {
     const pendingOrders = (await doc(ERP, "donHang")).filter((d) => d.trangThai === "cho");
@@ -48,7 +49,7 @@ const CONTEXT_BUILDERS: Record<string, (doc: ReadRecords, today: string) => Prom
         + d.dong.map((x: { spId: string; ten: string; sl: number; gia: number }) => { const sp = products.find((s) => s.id === x.spId); return `${x.ten} x${x.sl} giá ${x.gia} (tồn ${sp?.ton ?? "?"})`; }).join(", ")
         + ` | ship ${d.phiShip || 0} | ${d.ghiChu || ""}`).join("\n")
       + `\n\nHội thoại khách chưa xong (${openChats.length}):\n` + openChats.map((h) => `[${h.kenh}] ${h.ten}: ` + h.tin.map((t: { tu: string; chu: string }) => `${t.tu}: ${t.chu}`).join(" / ")).join("\n")
-      + "\n\nHàng hoá (mã | tên | giá bán | tồn):\n" + products.map((s) => `${s.ma} | ${s.ten} | ${s.giaBan} | ${s.ton}`).join("\n");
+      + "\n\nHàng hoá (mã | tên | giá bán | tồn):\n" + products.map((s) => `${s.ma} | ${s.ten} | ${s.giaBan || "?"} | ${s.ton ?? "?"}`).join("\n");
   },
   async keToan(doc: ReadRecords, today: string) {
     const since = day(Date.parse(today) - 30 * 864e5), byCategory: Record<string, number> = {};
@@ -65,7 +66,7 @@ const CONTEXT_BUILDERS: Record<string, (doc: ReadRecords, today: string) => Prom
   },
   async marketing(doc: ReadRecords) {
     const chats = (await doc(OPS_DB, "hoiThoai")).sort((a, b) => b.sua - a.sua);
-    return "Hàng hoá (mã | tên | nhóm | giá bán | tồn):\n" + (await doc(ERP, "sanPham")).map((s) => `${s.ma} | ${s.ten} | ${s.nhom} | ${s.giaBan} | ${s.ton}`).join("\n")
+    return "Hàng hoá (mã | tên | nhóm | giá bán | tồn):\n" + (await doc(ERP, "sanPham")).map((s) => `${s.ma} | ${s.ten} | ${s.nhom} | ${s.giaBan || "?"} | ${s.ton ?? "?"}`).join("\n")
       + `\n\nKhách nhắn gần đây:\n` + chats.map((h) => `${h.ten}: ` + h.tin.filter((t: { tu: string }) => t.tu === "khach").map((t: { chu: string }) => t.chu).join(" / ")).join("\n")
       + `\n\nSố khách trong CRM: ${(await doc("revidapi-crm", "lienHe")).length}`;
   },

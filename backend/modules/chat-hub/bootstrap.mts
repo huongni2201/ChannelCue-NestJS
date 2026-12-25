@@ -75,10 +75,13 @@ export async function bootstrap() {
   void retryCrm();
   setInterval(retryCrm, 5 * 60e3).unref();
   // Thư mục Google Drive trên máy: quét 5 phút một lần, tệp mới/sửa vào Tài liệu nội bộ.
-  // Google Sheet đã nhập: kéo lại cùng vòng 5 phút, sửa trên Sheet thì app tự theo.
+  // Google Sheet đã nhập: kéo lại ngay khi mở app rồi mỗi 5 phút, sửa trên Sheet thì app tự theo.
+  // Lỗi đã được lưu theo Sheet (sheet_sync) để hiện ở thẻ Google Sheet và màn Cảnh báo.
+  const syncSheets = () => { for (const sh of config.get().sheets || []) erp.importSheet(sh.link, sh.loai).catch(() => {}); };
+  syncSheets();
   setInterval(async () => {
     const folder = config.get().driveFolder; if (folder) try { await erp.scanFolder(folder); } catch { /* ổ Drive chưa mở */ }
-    for (const sh of config.get().sheets || []) erp.importSheet(sh.link, sh.loai).then(() => { sh.loi = ""; }, (e) => { sh.loi = e.message; });
+    syncSheets();
   }, 5 * 60e3).unref();
   // Nhân viên AI nhận việc được giao ở trang Công việc, quét 15 giây một lần.
   const aiStaff = new AiStaff({ erp, getConfig, logEvent, reportError });

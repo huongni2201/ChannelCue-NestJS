@@ -19,6 +19,7 @@ export function AlertsTab() {
   const { state, error, reload } = useApp();
   const health = useRemote(readHealth, 10_000);
   const chat = useRemote(chatApi.status.get, 10_000);
+  const sheetSync = useRemote(chatApi.sheets.health, 30_000);
   const studioRead = useCallback((signal: AbortSignal) => readStudio<Results>("results", signal), []);
   const studio = useRemote(studioRead, 10_000);
   const queueRead = useCallback((signal: AbortSignal) => get<{ byStatus?: Record<string, number>; tickers?: {name: string; label?: string; lastError?: unknown}[] }>("/api/tasks/stats", signal), []);
@@ -36,6 +37,11 @@ export function AlertsTab() {
   for (const [id, channel] of Object.entries(chat.data?.channels ?? {})) if (/lỗi|mất phiên|mất kết nối|hết hạn|từ chối/i.test(channel)) add({ id: "channel:"+id, title: id, message: channel, level: "error", page: "chat-hub:connections" });
   if (chat.data?.tinHong?.so) add({ id: "chat-incoming", title: "Tin khách xử lý hỏng", message: chat.data.tinHong.so + " tin chưa vào được hộp thư. Lỗi gần nhất: " + chat.data.tinHong.loi, level: "error", page: "chat-hub" });
   if (chat.data?.apiError) add({ id: "chat-api", title: "AI Kênh Chat", message: chat.data.apiError, level: "error", page: "chat-hub:reply-settings" });
+  [...(sheetSync.data?.sheets ?? []), ...(sheetSync.data?.sheetRieng ?? [])].forEach((sheet, i) => {
+    if (!sheet.canhBao) return;
+    const last = sheet.lucCuoi ? "Đồng bộ thành công lần cuối " + new Date(sheet.lucCuoi).toLocaleString("vi-VN") : "Chưa đồng bộ thành công";
+    add({ id: "sheet:" + i, title: "Google Sheet không đồng bộ được", message: [sheet.loi, last].filter(Boolean).join(". "), level: "error", page: "chat-hub:documents" });
+  });
   for (const post of state?.posts ?? []) {
     if (!post || typeof post !== "object") continue;
     const p = post as { id?: string; status?: string; content?: string };
@@ -50,9 +56,9 @@ export function AlertsTab() {
     const limit = aiUsage.data.dailyBudget[key], used = aiUsage.data.today[key];
     if (limit > 0 && used >= limit) add({ id: "budget:"+key, title: "AI đạt ngưỡng cảnh báo", message: key + ": " + used + "/" + limit, level: "warn", page: "ai-usage" });
   }
-  const refresh = useCallback(() => void Promise.all([reload(), health.reload(), chat.reload(), studio.reload(), queue.reload(), aiUsage.reload()]), [reload, health.reload, chat.reload, studio.reload, queue.reload, aiUsage.reload]);
-  const unavailable = error || health.error || chat.error || studio.error || queue.error || aiUsage.error;
-  const loading = !state || health.loading || chat.loading || studio.loading || queue.loading || aiUsage.loading;
+  const refresh = useCallback(() => void Promise.all([reload(), health.reload(), chat.reload(), sheetSync.reload(), studio.reload(), queue.reload(), aiUsage.reload()]), [reload, health.reload, chat.reload, sheetSync.reload, studio.reload, queue.reload, aiUsage.reload]);
+  const unavailable = error || health.error || chat.error || sheetSync.error || studio.error || queue.error || aiUsage.error;
+  const loading = !state || health.loading || chat.loading || sheetSync.loading || studio.loading || queue.loading || aiUsage.loading;
 
   return <section className="grid gap-4">
     <div className="flex flex-wrap justify-between gap-3 items-center">
