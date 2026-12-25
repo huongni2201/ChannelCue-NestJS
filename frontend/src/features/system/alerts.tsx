@@ -34,6 +34,7 @@ export function AlertsTab() {
   }
   for (const [id, item] of Object.entries(health.data?.apps ?? {})) if (!item.ok) add({ id: "module:"+id, title: "Module " + id, message: "Chưa sẵn sàng", level: "error", page: "logs" });
   for (const [id, channel] of Object.entries(chat.data?.channels ?? {})) if (/lỗi|mất phiên|mất kết nối|hết hạn|từ chối/i.test(channel)) add({ id: "channel:"+id, title: id, message: channel, level: "error", page: "chat-hub:connections" });
+  if (chat.data?.tinHong?.so) add({ id: "chat-incoming", title: "Tin khách xử lý hỏng", message: chat.data.tinHong.so + " tin chưa vào được hộp thư. Lỗi gần nhất: " + chat.data.tinHong.loi, level: "error", page: "chat-hub" });
   if (chat.data?.apiError) add({ id: "chat-api", title: "AI Kênh Chat", message: chat.data.apiError, level: "error", page: "chat-hub:reply-settings" });
   for (const post of state?.posts ?? []) {
     if (!post || typeof post !== "object") continue;

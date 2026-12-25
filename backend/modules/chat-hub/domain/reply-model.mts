@@ -52,7 +52,7 @@ export async function askReplyModel(turn: ModelTurn, callApi: typeof callReplyAp
   const ask = async (model: string, timeoutMs: number) => {
     const r = await callApi(config, "tra-loi", body(model), timeoutMs);
     if (!splitMemoryNote(r.text).text) throw new Error("AI trả về câu trống");
-    return r;
+    return { ...r, model };
   };
   try {
     return await ask(config.model, (config.timeoutSeconds || 12) * 1000);

@@ -214,7 +214,7 @@ export async function bootstrap() {
   const unbindGaps = bindKnowledgeGaps(async (days) => (await inbox.listLessons("thieu"))
     .filter((l) => Date.now() - Number(l.created_at) <= days * 86400e3)
     .map((l) => ({ id: String(l.id), question: String(l.question) })));
-  return { stop, APP_DIR, FRONTEND_BUILD, DATA, PORT, config, getConfig, patchConfig, journal, logEvent, reportError, db, knowledgeBase, inbox, replyEngine, erp, aiStaff, DASHBOARD_ORIGINS, LICENSE_STATE, checkLicense, ZALO_ACCOUNT_IDS, channels, channelDeps, zaloAccounts, zaloPersonal, zaloOA, recentSends, facebookPage, telegram, webChat, browserPool, postChannels, postScheduler, WEB_RATE, listPostChannels, zaloVerifyMeta, zaloVerifyFile, readUiFile, DIST_DIR, CONFIG_FILE, tunnel };
+  return { stop, APP_DIR, FRONTEND_BUILD, DATA, PORT, config, getConfig, patchConfig, journal, logEvent, reportError, db, incoming, knowledgeBase, inbox, replyEngine, erp, aiStaff, DASHBOARD_ORIGINS, LICENSE_STATE, checkLicense, ZALO_ACCOUNT_IDS, channels, channelDeps, zaloAccounts, zaloPersonal, zaloOA, recentSends, facebookPage, telegram, webChat, browserPool, postChannels, postScheduler, WEB_RATE, listPostChannels, zaloVerifyMeta, zaloVerifyFile, readUiFile, DIST_DIR, CONFIG_FILE, tunnel };
 }
 
 export type AppServices = Awaited<ReturnType<typeof bootstrap>>;

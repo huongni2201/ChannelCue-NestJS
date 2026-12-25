@@ -20,7 +20,7 @@ export class StatusController {
       config: publicConfig(cfg),
       channels,
       kenhDang: listPostChannels(),
-      oaError: zaloOA.error || "", apiError: replyEngine.apiError || "",
+      oaError: zaloOA.error || "", apiError: replyEngine.apiError || "", tinHong: await this.svc.incoming.failed(),
       qr: zaloPersonal.qr, qrByAccount: Object.fromEntries(ZALO_ACCOUNT_IDS.map((k) => [k, zaloAccounts[k].qr])), documents: await knowledgeBase.list(), unreadTotal: await inbox.totalUnread(),
       webhook: { origin: tunnel.origin, error: tunnel.error || "", facebook: "/webhook/facebook", zaloOA: "/webhook/zalo-oa", woocommerce: "/webhook/woocommerce" },
      
@@ -34,6 +34,13 @@ export class StatusController {
     const { journal } = this.svc;
 
   return ctx.json(200, await journal.recent(100));
+  }
+
+  @All("api/decisions")
+  @Access("public")
+  @RawHandler()
+  async anyApiDecisions(ctx: RequestContext) {
+    return ctx.json(200, await this.svc.inbox.recentDecisions(100));
   }
 
   @All("api/stats")

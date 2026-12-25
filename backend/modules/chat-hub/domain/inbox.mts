@@ -25,6 +25,16 @@ export class Inbox {
 
   // Mã tin đã nhận (chống webhook gửi lại, kể cả sau khi mở lại app): dùng bảng reminded, khoá (kind, item_key) là duy nhất.
   async hasSeen(messageId: string) { return !!(await this.db.get("SELECT 1 FROM reminded WHERE kind = 'tin-den' AND item_key = $1", [messageId])); }
+  /** Một dòng cho mỗi tin đã xử lý, không chứa nội dung tin; giữ 2000 dòng gần nhất. */
+  async recordDecision(d: { conversation: string; messageId?: string; outcome: string; reason?: string; sources?: string[]; model?: string }) {
+    const row = await this.db.get(`INSERT INTO reply_decisions(at, conversation_key, message_id, outcome, reason, sources, model)
+      VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id`, [Date.now(), d.conversation, d.messageId ?? null, d.outcome, d.reason?.slice(0, 200) ?? null, JSON.stringify(d.sources ?? []), d.model ?? null]);
+    await this.db.exec("DELETE FROM reply_decisions WHERE id <= $1", [Number(row?.id) - 2000]);
+  }
+  async recentDecisions(limit = 100) {
+    return (await this.db.all("SELECT * FROM reply_decisions ORDER BY id DESC LIMIT $1", [limit])).map((r) => ({ ...r, sources: JSON.parse(r.sources || "[]") }));
+  }
+
   /** false = mã này đã có. */
   async markSeen(messageId: string) {
     return !!(await this.db.get("INSERT INTO reminded(kind, item_key) VALUES ('tin-den', $1) ON CONFLICT DO NOTHING RETURNING item_key", [messageId]));

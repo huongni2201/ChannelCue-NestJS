@@ -8,6 +8,7 @@ const { http } = await import("../dist/backend/modules/chat-hub/lib/http.mjs");
 const { ReplyEngine } = await import("../dist/backend/modules/chat-hub/domain/reply-engine.mjs");
 const { Inbox } = await import("../dist/backend/modules/chat-hub/domain/inbox.mjs");
 const { openDatabase } = await import("../dist/backend/modules/chat-hub/database.mjs");
+const { openIncoming } = await import("../dist/backend/modules/chat-hub/domain/incoming.mjs");
 
 type Out = { status?: number; content?: string } | Error;
 
@@ -199,4 +200,30 @@ test("INT-01/I3: câu báo lỗi đã gửi nhưng cuộc chat vẫn được t�
   assert.equal((await inbox.listConversations())[0].last_role, "khach");
   await inbox.recordMessage("web", "u", { role: "nhan_vien", text: "Dạ" });
   assert.equal((await inbox.listConversations())[0].last_role, "nhan_vien");
+}));
+
+test("RAG-11: mỗi tin khách để lại một dòng quyết định, không chứa nội dung tin", withTestDb(async () => {
+  const inbox = new Inbox(await openDatabase());
+  await withAi((body) => (body.cau.includes("hỏng") ? { status: 401 } : { content: "dạ" }), async () => {
+    for (const [question, messageId] of [["shop ơi cho hỏi", "m1"], ["giá áo bao nhiêu", "m2"], ["câu làm hỏng nhé", "m3"]]) {
+      const { engine } = makeEngine({ config: { model: "chinh" } });
+      Object.assign(engine, { inbox });
+      await engine.reply("web", "u", question, { messageId });
+    }
+  });
+  const rows = (await inbox.recentDecisions()).reverse();
+  assert.deepEqual(rows.map((r) => [r.message_id, r.outcome]), [["m1", "tra-loi"], ["m2", "cau-cho"], ["m3", "loi"]]);
+  assert.equal(rows[0].model, "chinh");
+  assert.doesNotMatch(JSON.stringify(rows), /cho hỏi|giá áo|câu làm/);
+}));
+
+test("ARC-06: tin xử lý hỏng được đếm cho Cảnh báo, hết lượt thử vẫn còn đó", withTestDb(async () => {
+  const db = await openDatabase();
+  for (let boot = 0; boot < 5; boot++) {
+    const incoming = openIncoming(db);
+    incoming.on("web", async () => { throw new Error("CSDL bận"); });
+    if (!boot) await (await incoming.accept("web", [{ a: 1 }]))().catch(() => {});
+    else await (await incoming.pending(() => {}))();
+  }
+  assert.deepEqual(await openIncoming(db).failed(), { so: 1, loi: "CSDL bận" });
 }));
