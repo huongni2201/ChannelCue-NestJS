@@ -128,7 +128,7 @@ export function joinGroups(accountId: string, groups: GroupDestination[], { dryR
         if (noteFailure(acc.id, err)) { log("warn", "Tham gia nhóm: Facebook chặn, dừng và cho tài khoản nghỉ 24 giờ"); break; }
       }
     }
-  });
+  }, acc.id);
   if (r.already) throw new Error("tài khoản này đang xin vào nhóm, chờ lượt trước xong");
   return { queued: gs.length, dryRun, left: dryRun ? null : JOIN_DAILY - joinsToday(acc) - gs.length };
 }

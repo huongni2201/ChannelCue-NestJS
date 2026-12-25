@@ -13,7 +13,7 @@ import * as inbox from "../social/inbox.js";
 import * as leads from "../social/leads.js";
 import * as outreach from "../social/outreach.js";
 import * as marketing from "../social/marketing.js";
-import { runOp } from "../queue/runner.js";
+import { runOpLocked } from "../queue/runner.js";
 import * as tiktok from "../platforms/tiktok.js";
 import { agentSettings, guard, spend } from "./agent-state.js";
 
@@ -323,7 +323,7 @@ export const TOOLS: Record<string, AgentTool> = {
     async run({ accountId }: { accountId?: string } = {}) {
       const id = accountId || firstAccountOf("tiktok");
       if (!id) throw new Error("không có tài khoản TikTok nào trong app");
-      const rec = await runOp({ accountId: id, opId: "account.check", params: {}, source: "agent" });
+      const rec = await runOpLocked({ accountId: id, opId: "account.check", params: {}, source: "agent" });
       const body = bodyOf(rec);
       const alive = rec.ok ? tiktok.isValidSession(body) : false;
       return {
@@ -345,7 +345,7 @@ export const TOOLS: Record<string, AgentTool> = {
       const h = tiktok.normHandle(handle);
       const id = accountId || firstAccountOf("tiktok");
       if (!id) throw new Error("cần ít nhất một tài khoản TikTok trong app để chạy");
-      const rec = await runOp({ accountId: id, opId: "account.profile", params: { handle: h }, source: "agent" });
+      const rec = await runOpLocked({ accountId: id, opId: "account.profile", params: { handle: h }, source: "agent" });
       if (!rec.ok) return { handle: "@" + h, ok: false, error: rec.error, status: rec.status };
       // Thân là HTML trang hồ sơ → bóc bằng parseProfileHtml của src/platforms/tiktok.js.
       const parsed = tiktok.parseProfileHtml(bodyOf(rec));
@@ -366,7 +366,7 @@ export const TOOLS: Record<string, AgentTool> = {
       const u = tiktok.normHandle(username);
       const id = accountId || firstAccountOf("tiktok");
       if (!id) throw new Error("cần ít nhất một tài khoản TikTok trong app để chạy");
-      const rec = await runOp({ accountId: id, opId: "video.detail", params: { username: u, videoId }, source: "agent" });
+      const rec = await runOpLocked({ accountId: id, opId: "video.detail", params: { username: u, videoId }, source: "agent" });
       if (!rec.ok) return { ok: false, error: rec.error, status: rec.status, url: tiktok.videoUrl(u, videoId) };
       return { ok: true, url: tiktok.videoUrl(u, videoId), video: jsonOf(rec) ?? bodyOf(rec).slice(0, 2000) };
     },
@@ -384,7 +384,7 @@ export const TOOLS: Record<string, AgentTool> = {
         if (r.status >= 400) throw new Error(`oembed lỗi ${r.status}`);
         return { ok: true, source: "gọi trực tiếp (chưa có tài khoản TikTok)", data: r.data };
       }
-      const rec = await runOp({ accountId: tmp.id, opId: "video.oembed", params: { url }, source: "agent" });
+      const rec = await runOpLocked({ accountId: tmp.id, opId: "video.oembed", params: { url }, source: "agent" });
       return { ok: rec.ok, error: rec.error || null, data: jsonOf(rec) ?? bodyOf(rec).slice(0, 2000) };
     },
   },

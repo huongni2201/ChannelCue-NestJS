@@ -5,6 +5,7 @@ import { getAccount } from "../accounts/accounts.js";
 import { executeOp, prepareRequest } from "../platforms/executor.js";
 import { bridgeStats } from "../platforms/bridge.js";
 import { automationBlock } from "../accounts/guard.js";
+import { withAccountLock } from "./account-locks.js";
 import type { BrowserAccount } from "../social/browser-session.js";
 
 import { appendRun, tailRuns } from "../../../infrastructure/state-store.js";
@@ -108,6 +109,12 @@ export async function runOp({ accountId, opId, params = {}, source = "ui", jobId
     opId,
   });
   return record;
+}
+
+/** Cho lời gọi thẳng (HTTP, trợ lý AI): giữ cùng khoá tài khoản với hàng đợi; đang bận thì không chạy. */
+export async function runOpLocked(args: Parameters<typeof runOp>[0]): Promise<OperationResult> {
+  const got = await withAccountLock(args.accountId, `chạy ${args.opId}`, () => runOp(args));
+  return got.ok ? got.value : { ok: false, error: got.reason, limit: true };
 }
 
 export async function runStats() {

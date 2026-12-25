@@ -35,7 +35,7 @@ export function createJob(input: Record<string, any>) {
   db().engagements.unshift(job);
   db().engagements = db().engagements.slice(0, 50);
   saveDb();
-  enqueueTask(() => runJob(job.id), job.accountIds?.[0]);
+  enqueueTask(() => runJob(job.id), job.accountIds);
   return job;
 }
 
@@ -104,7 +104,7 @@ export function resumeEngagements() {
       else Object.assign(it, { status: "failed", error: "app tắt giữa lúc đăng — mở bài kiểm tra trước khi chạy lại" });
     });
     j.status = "queued";
-    enqueueTask(() => runJob(j.id), j.accountIds?.[0]);
+    enqueueTask(() => runJob(j.id), j.accountIds);
   }
   saveDb();
 }

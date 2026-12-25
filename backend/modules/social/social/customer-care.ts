@@ -18,6 +18,7 @@ import { id, nowIso } from "../../../infrastructure/util.js";
 import { hasActiveZaloPersonal } from "../../chat-hub/public-api.mjs";
 import { autoSendVerdict, needsHuman } from "./auto-reply-policy.js";
 import { claimSend } from "./send-lock.js";
+import { isAccountLocked } from "../queue/account-locks.js";
 
 export const MODES = ["tay", "duyet", "tu-dong"];
 export const MODE_LABEL: Record<string, string> = { tay: "Người chăm sóc", duyet: "AI soạn, tôi duyệt", "tu-dong": "AI tự chăm sóc" };
@@ -159,6 +160,8 @@ export async function approvePending(key: string, { text }: {text?: string} = {}
     const a = d.approvals.find((x: { id: string; status: string }) => x.id === rid && x.status === "pending");
     if (!a) throw new Error("mục này đã được xử lý hoặc không còn");
     if (text && (a.tool === "reply_message" || a.tool === "campaign_comment")) a.args.text = String(text);
+    // Kiểm trước khi đổi trạng thái: tài khoản bận thì mục vẫn chờ duyệt, không thành lỗi.
+    if (a.tool === "campaign_comment" && await isAccountLocked(a.args.accountId)) throw new Error("tài khoản đang chạy việc khác, đợi xong rồi duyệt lại");
     a.status = "running"; saveDb();
     try {
       if (a.tool === "campaign_comment") {

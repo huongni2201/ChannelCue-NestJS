@@ -116,7 +116,7 @@ test('drain với concurrency > 1: chạy song song các bài của tài khoản
   assert.equal(maxActive, 3, 'ba tài khoản khác nhau (acc_a, acc_b, acc_c) chạy song song');
 }));
 
-test('enqueueTask: bài A+B và bài B không dùng phiên B đồng thời', async () => {
+test('enqueueTask: bài A+B và bài B không dùng phiên B đồng thời', withTestDb(async () => {
   const order: string[] = [];
   const run = (keys: string[], label: string) => new Promise<void>(resolve => {
     enqueueTask(async () => {
@@ -128,4 +128,4 @@ test('enqueueTask: bài A+B và bài B không dùng phiên B đồng thời', as
   });
   await Promise.all([run(['A', 'B'], 'ab'), run(['B'], 'b')]);
   assert.deepEqual(order, ['ab+', 'ab-', 'b+', 'b-']);
-});
+}));

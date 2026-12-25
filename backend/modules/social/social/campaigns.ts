@@ -227,7 +227,8 @@ export async function postCampaignComment(a: Record<string, string> = {}) {
   const img = a.image ? path.join(MEDIA_DIR, path.basename(a.image)) : "";
   const c = db().campaigns.find((x: { id: string }) => x.id === a.campaignId);
   try {
-    await engagePost(account, a.url, { comment: a.text, actAs: a.actAs || "", image: img, reaction: a.reaction || "", dryRun: false, headless: getDb().settings.browserHeadless !== false });
+    const run = await tasks.withAccountLock(account.id, "đăng bình luận đã duyệt", () => engagePost(account, a.url, { comment: a.text, actAs: a.actAs || "", image: img, reaction: a.reaction || "", dryRun: false, headless: getDb().settings.browserHeadless !== false }));
+    if (!run.ok) throw new Error(run.reason);
   } catch (caught) {
     const err = asError(caught);
     if (c) record(c, { status: "failed", group: a.group, url: a.url, error: err.message });

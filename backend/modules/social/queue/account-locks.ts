@@ -51,16 +51,25 @@ export async function accountLockSnapshot(): Promise<LockInfo[]> {
   return (await query<LockRow>('SELECT account_id, task_id, what, since FROM cc_account_locks WHERE locked_until > now() ORDER BY since')).rows.map(toInfo);
 }
 
-/** Chạy `fn` khi giữ khóa; luôn mở khóa. Kênh bận thì trả `skipped` (tạm hoãn, không phải thất bại). */
-export async function withAccountLock<T>(accountId: string, what: string, fn: () => Promise<T>):
+/** Chạy `fn` khi giữ khóa mọi tài khoản (lấy đủ hoặc không lấy); luôn mở khóa. Kênh bận thì trả `skipped` (tạm hoãn, không phải thất bại). */
+export async function withAccountLock<T>(accounts: string | string[], what: string, fn: () => Promise<T>):
   Promise<{ ok: true; value: T } | { ok: false; skipped: true; reason: string }> {
-  const got = await lockAccount(accountId, { what });
-  if (!got.ok) return { ok: false, skipped: true, reason: got.reason };
-  const stop = startHeartbeat(got.owner);
+  const owner = randomUUID();
+  const busy = await tx(async () => {
+    for (const accountId of new Set([accounts].flat())) {
+      const got = await lockAccount(accountId, { owner, what });
+      if (got.ok) continue;
+      await unlockAccount(owner);
+      return got.reason;
+    }
+    return '';
+  });
+  if (busy) return { ok: false, skipped: true, reason: busy };
+  const stop = startHeartbeat(owner);
   try {
     return { ok: true, value: await fn() };
   } finally {
     stop();
-    await unlockAccount(got.owner);
+    await unlockAccount(owner);
   }
 }

@@ -63,5 +63,5 @@ export function sendLeadReply(lid: string, { dryRun = false } = {}) {
       delete l.sending;
       saveDb();
     }
-  });
+  }, acc.id);
 }
