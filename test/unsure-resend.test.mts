@@ -24,9 +24,10 @@ const withStore = (fn: () => Promise<void>) => withTestDb(async () => {
 
 test('POST mất mạng: chỉ gửi một lần, việc dừng ở failed', withStore(async () => {
   store.getDb().accounts = [{ id: 'a1', platform: 'facebook', label: 'A', cookies: { c_user: '1', xs: 'x' } }];
+  store.getDb().customOps = [{ id: 'x.write', platform: 'facebook', label: 'ghi', method: 'POST', url: 'https://www.facebook.com/x' }] as never;
   let sent = 0;
   http.request = (async () => { sent++; throw Object.assign(new Error('timeout'), { code: 'ETIMEDOUT' }); }) as never;
-  const task = await tasks.enqueue({ kind: 'op', what: 'ghi', accountId: 'a1', platform: 'facebook', payload: { opId: 'graphql.raw', params: { friendly_name: 'X', doc_id: '1', variables: '{}' } } });
+  const task = await tasks.enqueue({ kind: 'op', what: 'ghi', accountId: 'a1', platform: 'facebook', payload: { opId: 'x.write', params: {} } });
   await tasks.drain();
   assert.equal(sent, 1);
   assert.equal((await tasks.getTask(task.id))?.status, 'failed');
