@@ -25,7 +25,7 @@ export class Inbox {
   }
 
   /** role: khach | bot | nhan_vien | loi (ghi chú cho chủ: tin không gửi tới khách được). Trả khoá cuộc. */
-  recordMessage(channel: string, contactId: string, { role, text, name, kind, tokens, source }: {role: string; text: string; name?: string | null; kind?: string; tokens?: number; source?: string }) {
+  recordMessage(channel: string, contactId: string, { role, text, name, kind, tokens, source, onSaved }: {role: string; text: string; name?: string | null; kind?: string; tokens?: number; source?: string; onSaved?: (messageId: number) => void }) {
     return this.db.transaction(async () => {
       const key = `${channel}:${contactId}`;
       const now = Date.now();
@@ -56,15 +56,16 @@ export class Inbox {
         const id = this.pickAssignee(await this.loadStaff());
         if (id) await this.assign(key, id);
       }
-      await this.db.exec("INSERT INTO messages (conversation_key, role, text, sent_at, tokens, source) VALUES ($1, $2, $3, $4, $5, $6)", [key, role, String(text), now, tokens ?? null, source ?? null]);
+      const saved = await this.db.get("INSERT INTO messages (conversation_key, role, text, sent_at, tokens, source) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id", [key, role, String(text), now, tokens ?? null, source ?? null]);
+      if (saved) onSaved?.(Number(saved.id));
       await this.afterRecord?.(channel, contactId, { role, text: String(text), name: name ?? (await conversation())?.name });
       return key;
     });
   }
 
   /** n tin gần nhất (cũ → mới) để làm ngữ cảnh cho AI. */
-  async recentMessages(key: string, n: number) {
-    return (await this.db.all("SELECT role, text FROM messages WHERE conversation_key = $1 AND role NOT IN ('loi', 'ghi_chu') ORDER BY id DESC LIMIT $2", [key, n])).reverse();
+  async recentMessages(key: string, n: number): Promise<{ id: number; role: string; text: string; source: string | null }[]> {
+    return ((await this.db.all("SELECT id, role, text, source FROM messages WHERE conversation_key = $1 AND role NOT IN ('loi', 'ghi_chu') ORDER BY id DESC LIMIT $2", [key, n])) as { id: number; role: string; text: string; source: string | null }[]).reverse();
   }
 
   async getConversation(key: string) { return await this.db.get("SELECT * FROM conversations WHERE key = $1", [key]); }

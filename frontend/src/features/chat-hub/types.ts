@@ -6,6 +6,9 @@ export interface CannedReply { shortcut: string; text: string }
 export interface DripRule { id: string; tagId: string; afterMinutes: number; text: string; active: boolean }
 export interface BusinessProfile { name: string; industry: string; searchKeywords: string[]; competitors: string[]; products?: string; audience?: string; usp?: string; tone?: string; avoid?: string }
 export interface Staff { id: string; name: string }
+export interface AiStaffSetting { id: string; name: string; task: string; model: string }
+export interface PostSchedule { bat: boolean; tuDuyet: boolean; soNgay: number; moiNgay: number; gio: string; chuDe: string; model: string; kenh: string[] }
+export interface PostChannel { ma: string; ten: string; loai: string; prompt?: string }
 export interface FacebookPage { id: string; name: string; token: string }
 
 export interface BotConfig {
@@ -22,6 +25,7 @@ export interface BotConfig {
   web?: { name?: string; color?: string; greeting?: string };
   woocommerce?: { secret?: string };
   drip?: DripRule[];
+  lichTuDong?: PostSchedule;
   businessProfile?: BusinessProfile | null;
   businessProfileDraft?: Partial<BusinessProfile> | null;
 }
@@ -30,6 +34,7 @@ export interface AppStatus {
   staff?: Staff[]; tags?: CustomerTag[]; templates?: CannedReply[]; unreadTotal: number;
   config: BotConfig & { staff?: Staff[]; tags?: CustomerTag[]; templates?: CannedReply[] };
   webhook: { origin?: string; error?: string; zaloOA: string; facebook: string; woocommerce: string };
+  kenhDang?: PostChannel[];
   oaError?: string; apiError?: string;
   channels: Record<string, string> /* channel key -> status text */;
   qr?: string; qrByAccount?: Record<string, string>;

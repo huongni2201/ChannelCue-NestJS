@@ -3,6 +3,10 @@ import { stripDiacritics } from "../lib/text.mjs";
 export const MEMORY_NOTE = /\[\[NHO:([\s\S]*?)\]\]/;
 
 export const DEFAULT_HOLD_REPLY = "Dạ câu này em xin phép kiểm tra lại rồi báo anh/chị ngay ạ.";
+// Không báo được cho ai thì không hứa "báo ngay": xin cách liên hệ (trong nhóm thì không xin số giữa đám đông).
+export const NO_OWNER_HOLD_REPLY = "Dạ câu này em chưa có thông tin chính xác. Anh/chị cho em xin tên và số điện thoại để bên em liên hệ lại ạ.";
+export const GROUP_HOLD_REPLY = "Dạ câu này em chưa có thông tin chính xác, anh/chị nhắn riêng cho shop giúp em ạ.";
+export const DEFAULT_PERSONA = "Bạn là nhân viên tư vấn của cửa hàng. Xưng 'em', gọi khách là 'anh/chị'.";
 
 export function findQuickAnswer(quickReplies: {when: string; reply: string}[], text: string) {
   const normalized = stripDiacritics(text.toLowerCase()).replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
@@ -25,7 +29,7 @@ export function extractCustomerFacts(text: string) {
     const address = addressMatch[1].replace(/[\s,.!]*(?:nhé|nha|nhá|ạ|nhe|đó|nhen|với|giúp (?:em|mình)|luôn)?[\s.!?]*$/iu, "").trim();
     // Chỉ nhận khi giống địa chỉ thật (có số nhà hoặc đơn vị hành chính) và không phải câu hỏi
     // ("giao về đâu em nhớ không") — nếu không sẽ ghi đè địa chỉ đúng đã lưu.
-    const isQuestion = /\?|(?<!\p{L})(?:đâu|gì|nào|không|ko|chưa|nhớ)(?!\p{L})/iu.test(address);
+    const isQuestion = /\?|(?<!\p{L})(?:đâu|gì|nào|không|khong|ko|chưa|nhớ|mấy|vậy|hả|bao (?:nhiêu|nhieu|lâu|lau)|may ngay)(?!\p{L})/iu.test(addressMatch[1]);
     const looksLikeAddress = /\d|(?<!\p{L})(?:đường|phố|phường|xã|quận|huyện|tp|thành phố|tỉnh|thôn|ấp|ngõ|hẻm|kiệt)(?!\p{L})/iu.test(address);
     if (address.length >= 6 && !isQuestion && looksLikeAddress) facts["Địa chỉ"] = address;
   }

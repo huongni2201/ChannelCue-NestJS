@@ -1,5 +1,7 @@
 import { asError } from "../../../infrastructure/errors.js";
 import { saveDb } from "../../../infrastructure/store.js";
+import { NO_INVENT_RULE } from "../../../infrastructure/business-profile-text.js";
+import { dataBlock, keepsFacts } from "../ai/webchat/prompt.js";
 import { nowIso } from "../../../infrastructure/util.js";
 import { replyToComment } from "./browser.js";
 import { maskPhones } from "./leads.js";
@@ -27,15 +29,17 @@ export function updateLead(lid: string, patch: Record<string, any>) {
   return l;
 }
 
-export async function rewriteLead(lid: string) {
+export async function rewriteLead(lid: string, ask = askWebChatMessages) {
   const l = db().leads.find((x: { id: string }) => x.id === lid);
   if (!l) throw new Error("không tìm thấy khách");
   const r = db().radars.find((x: { id: string }) => x.id === l.radarId);
-  const res = await askWebChatMessages([
-    { role: "system", content: `Viết lại câu trả lời bình luận Facebook cho người bán "${r?.product || ""}". 1-2 câu, tự nhiên, khác câu cũ, tiếng Việt. Chỉ trả câu trả lời.` },
-    { role: "user", content: `Bình luận của khách: ${maskPhones(l.text)}\nCâu cũ: ${l.reply}` },
+  const res = await ask([
+    { role: "system", content: `Viết lại câu trả lời bình luận Facebook cho người bán "${r?.product || ""}". 1-2 câu, tự nhiên, khác câu cũ, tiếng Việt. Giữ giá, số điện thoại và link của câu cũ. ${NO_INVENT_RULE} Chỉ trả câu trả lời.` },
+    { role: "user", content: `${dataBlock("Bình luận của khách", maskPhones(l.text))}\nCâu cũ: ${l.reply}` },
   ], { purpose: resolveTextPurpose("write"), timeoutMs: 180_000 });
-  l.reply = res.text.trim().replace(/^["“]|["”]$/g, "");
+  const reply = res.text.trim().replace(/^["“]|["”]$/g, "");
+  if (!keepsFacts(l.reply, reply)) throw new Error("Bản AI viết lại bị rỗng hoặc làm mất giá, số điện thoại, link của câu cũ: giữ câu cũ.");
+  l.reply = reply;
   saveDb();
   return { ...l, credits: 0, provider: res.provider };
 }

@@ -22,6 +22,7 @@ function makeEngine(configPatch: Record<string, unknown> = {}, kb: { search?: ()
     readMemory: async () => ({}),
     saveMemory: async (p: string, m: unknown) => { memories.push([p, m]); return m; },
     saveLesson: async (...a: unknown[]) => { lessons.push(a); },
+    addNote: async () => {},
   };
   const knowledgeBase = { ...kb, search: kb.search ?? (async () => []), list: kb.list ?? (async () => []) };
   const tickets = { create: async () => ({ ticketNo: 1001 }), get: async () => null, close: async () => {} };
@@ -216,7 +217,7 @@ test('reply: đoạn yếu không lọt vào câu gửi cùng đoạn mạnh', a
   try {
     const { engine } = makeEngine({}, { search: async () => [{ source: 'ship.txt', text: 'giao 2-3 ngày', strong: true }, { source: 'khac.txt', text: 'CHƯA XÁC THỰC', strong: false }] });
     await engine.reply('web', 'x', 'Ship bao lâu vậy shop?');
-    assert.deepEqual(f.calls[0].doan, ['giao 2-3 ngày']);
+    assert.deepEqual(f.calls[0].doan, ['[TÀI LIỆU: ship.txt]\ngiao 2-3 ngày']);
   } finally { f.restore(); }
 });
 

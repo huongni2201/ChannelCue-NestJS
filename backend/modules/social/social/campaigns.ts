@@ -9,6 +9,7 @@ import { readGroupFeed, engagePost, spin, jitter } from "./browser.js";
 import { enqueueTask } from "./publisher.js";
 import { MEDIA_DIR } from "../../../infrastructure/media.js";
 import { askWebChatMessages, resolveTextPurpose, webTextStatus } from "../ai/webchat/run.js";
+import { dataBlock } from "../ai/webchat/prompt.js";
 import { checkAccount, alreadyCommented, recordAction, noteFailure } from "../accounts/guard.js";
 import { getCareMode, enqueueAgentAction } from "./customer-care.js";
 
@@ -179,10 +180,10 @@ export async function runCampaign(c: Record<string, any>, io = { readGroupFeed, 
         const input = maskPhones([p.text && `Nội dung: ${p.text}`, p.imgAlt && `Mô tả ảnh: ${p.imgAlt}`].filter(Boolean).join("\n"));
         if (!String(p.text || p.imgAlt || "").trim()) { record(c, { status: "skip", group: g.name, url: p.url, note: "bài không có chữ hay mô tả ảnh" }); continue; }
         const recent = (c.history || []).filter((h: { text: string }) => h.text).slice(0, 8).map((h: { text: string }) => h.text);
-        const sys = commentSystemPrompt(c.aiPrompt, (await import("../ai/javis.js")).context({ notes: false }), recent);
+        const sys = commentSystemPrompt(c.aiPrompt, (await import("../ai/javis.js")).context(), recent);
         try {
           for (let k = 0; k < 2; k++) {
-            const r = await askWebChatMessages([{ role: "system", content: sys }, { role: "user", content: input.slice(0, 4000) }], { purpose: resolveTextPurpose("write"), timeoutMs: 180_000, background: true });
+            const r = await askWebChatMessages([{ role: "system", content: sys }, { role: "user", content: dataBlock("Bài viết cần bình luận", input.slice(0, 4000)) }], { purpose: resolveTextPurpose("write"), timeoutMs: 180_000, background: true });
             text = r.text.trim().replace(/^["“]|["”]$/g, "");
             if (!text) throw new Error("AI trả về rỗng");
             if (!recent.some((t: string) => overlap(t, text) > 0.6)) break;

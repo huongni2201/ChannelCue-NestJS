@@ -31,16 +31,14 @@ export const VIDEO_STORYBOARD_DIRECTOR_PREFIX = [
   "Âm thanh theo hành động. Giữ nguyên câu thoại đã cho. Chỉ thêm chữ, logo mới hoặc lời đọc khi có yêu cầu. Không bịa giá, công dụng, kết quả thử nghiệm hay trải nghiệm khách hàng.",
 ].join("\n");
 
+// Chỉ Muse nhận gợi ý riêng: các nhà cung cấp video khác trong app dùng quy tắc chung.
 const MODEL_HINTS: Record<string, string> = {
-  veo3: "Target Veo 3: lead with explicit camera & lens framing, separate natural ambient SFX cleanly.",
-  veo: "Target Veo 3: lead with explicit camera & lens framing, separate natural ambient SFX cleanly.",
-  kling: "Target Kling: keep background focused on 3–5 key elements; for image-to-video describe only motion, camera, and lighting shifts.",
-  seedance: "Target Seedance: keep active physical motion explicit; preserve reference subject fidelity across frames.",
   muse: "Target MuseAI: emphasize observable physical blocking, clear temporal beats, and strict character/product continuity.",
   museai: "Target MuseAI: emphasize observable physical blocking, clear temporal beats, and strict character/product continuity.",
-  qwen: "Target Qwen/Wan: use direct verbs, clear spatial relationships and natural movement consistent with the subject.",
-  wan: "Target Qwen/Wan: use direct verbs, clear spatial relationships and natural movement consistent with the subject.",
 };
+
+/** Thời lượng video ngắn: kịch bản và storyboard cùng một giới hạn. */
+export const shortVideoSeconds = (value: unknown) => Math.min(180, Math.max(10, Number(value) || 35));
 
 /**
  * Gắn tiền tố đạo diễn vào ĐẦU system prompt sinh kịch bản/storyboard,

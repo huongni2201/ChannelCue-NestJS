@@ -48,6 +48,13 @@ Dùng [hướng dẫn test](../../../test/AGENTS.md) với `task-queue.test.mts`
 - Bài `source: "idea"` luôn vào `review`. Mọi màn duyệt đi qua `approvePost` (`social/posts.ts`): lưu nội dung vừa sửa cùng lúc, duyệt muộn thì dời sang khung giờ trống. Hai ticker mặc định tắt.
 - Che SĐT và bỏ tên khách trước khi gửi AI. Bình luận chiến dịch chỉ tự đăng khi chế độ `tu-dong` và chiến dịch bật `autoApprove`.
 
+## Prompt và nội dung AI
+
+- Ghi nhớ "Bộ não" mặc định là nội bộ; chỉ ghi nhớ `forCustomers` mới vào `context()`.
+- Tin AI viết được gửi thẳng (remarketing) phải qua `outboundProblem`, không đạt thì dùng mẫu gốc.
+- Chữ từ bên ngoài (tin khách, bài viết, bình luận) bọc bằng `dataBlock`. Prompt viết nội dung kèm `NO_INVENT_RULE`.
+- Công cụ mới của Trợ lý phải được xếp vào `TOOL_GROUPS` (`ai/agent.ts`), nếu không sẽ không tới AI khi mục tiêu khớp nhóm khác.
+
 ## AI qua Antigravity (`agy`)
 
 - `ai/agy.ts` luôn chạy `agy` kèm luật cấm quyền. Chỉ việc chữ có ảnh đính kèm được mở đọc tệp, trừ các thư mục nhạy cảm và thư mục dữ liệu app. Thêm biến môi trường trỏ tới nơi lưu dữ liệu thì thêm vào danh sách cấm.

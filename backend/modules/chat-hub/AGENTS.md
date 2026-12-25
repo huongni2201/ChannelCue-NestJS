@@ -9,6 +9,13 @@
 - Kênh mới triển khai `Channel`, đăng ký tại bootstrap. Xác minh cách định danh Page, cá nhân và nhóm khi nhận và gửi. Route mới vào `http/controllers/` và danh sách controller trước fallback.
 - Kênh mà nền tảng không gửi lại tin (webhook đã trả 200, Telegram đã tăng offset) phải ghi tin qua `domain/incoming.mts` **trước** khi báo đã nhận, và gọi `onSaved` (tức `onQueued`) khi tin đã vào hộp thư.
 
+## Dữ liệu vào prompt của bot
+
+- Bot chỉ đọc tài liệu ERP trong thư mục `CUSTOMER_FOLDER` ("Trả lời khách") hoặc `Drive/*` (người dùng tự nạp). Tài liệu do AI hay nhân viên tạo ở thư mục khác không vào kho tri thức.
+- Đoạn gửi AI có nhãn: `[KHO]` (giá/tồn, giờ dữ liệu đổi), `[ĐƠN HÀNG]` (trạng thái thật, không đệm câu trả lời), `[TÀI LIỆU: tên]`, `[LINK KHÁCH GỬI]`. Chữ từ link không nằm trong lời khách.
+- Khách không được trả lời đúng (AI lỗi, không báo được chủ, muốn huỷ đơn, không tạo được đơn) thì để ghi chú trong cuộc chat. Bot không tự huỷ đơn.
+- Hồ sơ shop ghi vào prompt chỉ qua `infrastructure/business-profile-text.ts`: có nhãn, không cắt mục "không được nói".
+
 ## Nhắc tự động
 
 - Tách lựa chọn hội thoại trong `dueFollowUps` khỏi gửi tin trong `runDrip`. Loại cuộc đã đóng, đang do nhân viên tiếp quản, khách vừa trả lời, mất thẻ hoặc chưa đến hạn. Với Fanpage kiểm tra cửa sổ 24 giờ theo tin cuối của khách.

@@ -2,7 +2,7 @@ import { Controller, Post, UseFilters } from '@nestjs/common';
 import fs from 'node:fs';
 import path from 'node:path';
 import { randomBytes } from 'node:crypto';
-import { buildVideoGenerationPrompt, withVideoDirectorSystemPrompt } from '../../../infrastructure/video-prompt.js';
+import { buildVideoGenerationPrompt, shortVideoSeconds, withVideoDirectorSystemPrompt } from '../../../infrastructure/video-prompt.js';
 import { getWebMediaStatus, getWebVideoStatus, makeWebChatMedia } from '../trend-research.mjs';
 import { Dung, type DungContext, ErrorsFilter } from '../gateway.mjs';
 import { PRODUCTS_DIR, respond, callAiJson, sliceGrid, scenesSchema } from '../service.mjs';
@@ -59,7 +59,7 @@ export class VideoStoryboardController {
         const perScene = Number((duration / expectedScenes).toFixed(2));
         const systemPrompt = withVideoDirectorSystemPrompt(
           `Bạn là đạo diễn storyboard video sản phẩm theo lưới ảnh ${gridCode}. `
-          + `Hãy tạo ĐÚNG ${expectedScenes} cảnh liên tiếp (${sheetCount === 2 ? `2 bảng storyboard ${gridCode}: Bảng 1 gồm cảnh 1-${scenesPerSheet}, Bảng 2 gồm cảnh ${scenesPerSheet + 1}-${expectedScenes}` : `1 bảng storyboard ${gridCode} gồm cảnh 1-${scenesPerSheet}`}) cho video thời lượng ${duration} giây. `
+          + `Hãy tạo ĐÚNG ${expectedScenes} cảnh liên tiếp (1 bảng storyboard ${gridCode} gồm cảnh 1-${scenesPerSheet}) cho video thời lượng ${duration} giây. `
           + `Mọi cảnh phải bám sát ngoại hình sản phẩm trong ảnh mẫu, đa dạng góc quay (cận chất liệu, góc nghiêng, bối cảnh sử dụng, bàn tay tương tác, chi tiết nổi bật, gói hàng/CTA). `
           + `Trả về DUY NHẤT JSON {"scenes":[{"duration":${perScene},"narration":"lời thoại ngắn vừa nhịp (có thể rỗng ở các cảnh chuyển nhanh nếu video 10-15s)","visualPrompt":"mô tả cực kỳ cụ thể bằng tiếng Anh hoặc Việt cho 1 ô trong lưới storyboard ${gridCode}, giữ đúng sản phẩm mẫu","motionPrompt":"prompt VIDEO cho cảnh này bằng tiếng Anh: chuyển động máy quay + hành động của sản phẩm/bàn tay trong ${perScene} giây, 1-2 câu, nối mạch với cảnh trước/sau"}]}. `
           + `Phải trả ĐÚNG ${expectedScenes} phần tử trong mảng scenes.`
@@ -134,7 +134,7 @@ export class VideoStoryboardController {
         return respond(res, 200, { scenes, targetDuration: duration, sceneDuration }, cors);
       }
 
-      const duration = Math.min(180, Math.max(15, Number(t.targetDuration) || 35));
+      const duration = shortVideoSeconds(t.targetDuration);
       const systemPrompt = withVideoDirectorSystemPrompt(
         'Bạn chia kịch bản thành storyboard theo từng cảnh cho video bán hàng. '
         + 'Trả về DUY NHẤT JSON {"scenes":[{"duration":4,"narration":"lời thoại đọc","visualPrompt":"mô tả hình ảnh/cảnh quay cụ thể","suggestedAsset":"tên tệp tư liệu khớp hoặc chuỗi rỗng"}]}. '
@@ -291,7 +291,7 @@ export class VideoStoryboardController {
       });
       const total = Math.round(clock);
       const contentPrompt = [
-        `Video quảng cáo sản phẩm${topic ? ` "${topic}"` : ''} dài khoảng ${total} giây, tỉ lệ ${format}.`,
+        `Video quảng cáo sản phẩm${topic ? ` "${topic}"` : ''}.`,
         `Ảnh đính kèm là storyboard lưới ${gridCode} (${panelCount} khung, đọc từ trái sang phải, từ trên xuống dưới). Video phải đi lần lượt qua đúng ${rawScenes.length} shot theo thứ tự, giữ nguyên sản phẩm, màu sắc, bố cục và ánh sáng của từng khung.`,
         'Chi tiết từng shot:',
         ...shots,

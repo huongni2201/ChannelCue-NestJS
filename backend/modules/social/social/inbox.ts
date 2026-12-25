@@ -7,6 +7,7 @@ import * as tasks from "../queue/tasks.js";
 import { openSession, jitter, replyToComment, commentLink, afterSubmit, assertSent } from "./browser.js";
 import { checkQuota, useQuota } from "../ai/agent-state.js";
 import { askWebChat } from "../ai/webchat/run.js";
+import { dataBlock } from "../ai/webchat/prompt.js";
 import { automationBlock, checkAccount, recordAction, noteFailure, postKey } from "../accounts/guard.js";
 import { hasActiveRules, listRules, type CommentItem } from "./comment-rules.js";
 import { hasActiveZaloPersonal, searchKnowledge } from "../../chat-hub/public-api.mjs";
@@ -434,7 +435,7 @@ export async function suggestNow(itemId: string, deps = { ask: askWebChat, searc
     knowledge,
     "Muốn gọi tên khách thì viết đúng [TEN], app sẽ điền tên thật.",
     // Tên và số điện thoại của khách không rời máy.
-    `\nKhách: ${maskPhones(it.text)}`,
+    "\n" + dataBlock("Tin khách cần trả lời", `Khách: ${maskPhones(it.text)}`),
   ].join("\n"), { purpose: "write" });
   it.suggestion = String(text).trim().replace(/^"|"$/g, "").replaceAll("[TEN]", it.author || "anh/chị");
   it.sources = [...new Set(passages.map((p) => p.source))];
