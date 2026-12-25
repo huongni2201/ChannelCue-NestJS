@@ -70,20 +70,40 @@ function findResult(stdout: string): AgyResult | null {
 }
 
 /** Trên Windows `kill()` chỉ dừng agy, tiến trình con vẫn sống và giữ thư mục việc: phải dừng cả cây. */
-function killTree(child: ChildProcess): void {
+export function killTree(child: ChildProcess): void {
   if (process.platform !== "win32" || !child.pid) { child.kill("SIGKILL"); return; }
   spawn("taskkill", ["/PID", String(child.pid), "/T", "/F"], { windowsHide: true, stdio: "ignore" }).on("error", () => child.kill());
+}
+
+const running = new Set<ChildProcess>();
+
+/** App tắt: dừng mọi agy đang chạy. */
+export function stopAgy(): void {
+  for (const child of running) killTree(child);
+}
+
+/** Thư mục việc còn sót từ lần tắt giữa chừng. Chỉ xoá bản cũ hơn 1 giờ, tránh đụng việc đang chạy của tiến trình khác. */
+export function cleanStaleAgyDirs(root = os.tmpdir()): void {
+  for (const name of fs.readdirSync(root)) {
+    if (!name.startsWith("cc-agy-")) continue;
+    const dir = path.join(root, name);
+    try {
+      if (Date.now() - fs.statSync(dir).mtimeMs > 3_600_000) fs.rmSync(dir, { recursive: true, force: true });
+    } catch { /* tiến trình khác vừa xoá hoặc đang giữ: để lần sau */ }
+  }
 }
 
 /** Chạy agy; chỉ trả stdout khi có dòng `result`, không thì ném lỗi agy báo. Không bao giờ chờ quá `timeoutMs + graceMs`. */
 export function spawnAgy(exe: string, args: string[], input: string, cwd: string, timeoutMs: number, graceMs = KILL_GRACE_MS): Promise<string> {
   return new Promise((resolve, reject) => {
     const child = spawn(exe, args, { cwd, windowsHide: true });
+    running.add(child);
     let out = "", err = "", settled = false;
     let exitTimer: NodeJS.Timeout | undefined;
     const settle = (finish: () => void) => {
       if (settled) return;
       settled = true;
+      running.delete(child);
       clearTimeout(timer);
       clearTimeout(exitTimer);
       child.stdout.destroy();

@@ -7,6 +7,7 @@ import { id, nowIso } from "../../../infrastructure/util.js";
 import { MEDIA_DIR, saveMediaBuffer } from "../../../infrastructure/media.js";
 import { buildVideoGenerationPrompt, withVideoDirectorSystemPrompt } from "../../../infrastructure/video-prompt.js";
 import * as javis from "./javis.js";
+import { killTree } from "./agy.js";
 import { isTransientStatusText } from "./webchat/common.js";
 import { askWebChat, makeWebMedia, resolveTextPurpose } from "./webchat/run.js";
 
@@ -78,7 +79,7 @@ function run(cmd: string, args: string[], { cwd, timeout = 30 * 60_000 }: {cwd?:
     let out = "", err = "";
     p.stdout.on("data", (b) => { out += b; if (out.length > 2e6) out = out.slice(-1e6); });
     p.stderr.on("data", (b) => { err += b; if (err.length > 2e6) err = err.slice(-1e6); });
-    const t = setTimeout(() => p.kill(), timeout);
+    const t = setTimeout(() => killTree(p), timeout); // Windows: kill() chỉ dừng cha
     p.on("error", (e) => { clearTimeout(t); reject(e); });
     p.on("close", (code) => { clearTimeout(t); code === 0 ? resolve(out) : reject(new Error((err || out).trim().split("\n").slice(-4).join(" ").slice(0, 400) || `thoát mã ${code}`)); });
   });

@@ -131,6 +131,9 @@ export function approve(ids: string[]) {
   for (const it of d.outreach.items) {
     if (!list.includes(it.id)) continue;
     if (!["draft", "failed"].includes(it.status)) continue;
+    // Tin có thể đã gửi: chỉ duyệt lại khi chọn riêng tin đó, không theo lô.
+    if (it.maybeSent && list.length > 1) continue;
+    delete it.maybeSent;
     it.status = "approved";
     it.approvedAt = nowIso();
     out.push(it);
@@ -350,6 +353,7 @@ export function abortSend(itemId: string, reason: string, { maybeSent = false } 
   const it = db().outreach.items.find((x: { id: string }) => x.id === itemId);
   if (!it || it.status === "sent") return;
   it.status = maybeSent ? "failed" : "approved";
+  if (maybeSent) it.maybeSent = true;
   it.error = String(reason).slice(0, 500);
   delete it.sendingAt;
   saveDb();

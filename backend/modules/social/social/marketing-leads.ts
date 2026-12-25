@@ -40,9 +40,23 @@ export async function rewriteLead(lid: string) {
   return { ...l, credits: 0, provider: res.provider };
 }
 
+/** App tắt giữa lúc gửi: gỡ cờ "đang gửi" và nhắc kiểm tra trước khi gửi lại. */
+export function recoverLeadSends() {
+  let n = 0;
+  for (const l of db().leads || []) {
+    if (!l.sending) continue;
+    delete l.sending;
+    l.error = "app tắt giữa lúc gửi: mở bài kiểm tra trước khi gửi lại";
+    n++;
+  }
+  if (n) saveDb();
+  return n;
+}
+
 export function sendLeadReply(lid: string, { dryRun = false } = {}) {
   const l = db().leads.find((x: { id: string }) => x.id === lid);
   if (!l) throw new Error("không tìm thấy khách");
+  if (l.status === "sent" && !dryRun) throw new Error("đã trả lời khách này rồi");
   if (!l.commentUrl) throw new Error("bình luận này không có link riêng — mở bài để trả lời tay");
   if (!l.reply.trim()) throw new Error("chưa có câu trả lời");
   const acc = account(l.accountId);

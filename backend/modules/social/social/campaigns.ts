@@ -110,9 +110,11 @@ export function deleteCampaign(cid: string) {
   return { ok: true };
 }
 
-function todayCount(c: Record<string, any>) {
+export function todayCount(c: Record<string, any>) {
   const day = new Date().toDateString();
-  return (c.history || []).filter((h: { status: string; at: string }) => (h.status === "ok" || h.status === "dry" || h.status === "queued") && new Date(h.at).toDateString() === day).length;
+  // Đếm theo bài: bình luận chờ duyệt có một dòng lúc xếp hàng và một dòng lúc đăng.
+  const counted = (c.history || []).filter((h: { status: string; at: string }) => (h.status === "ok" || h.status === "dry" || h.status === "queued") && new Date(h.at).toDateString() === day);
+  return new Set(counted.map((h: { url?: string; at: string }) => h.url || h.at)).size;
 }
 
 function record(c: Record<string, any>, entry: Record<string, any>) {

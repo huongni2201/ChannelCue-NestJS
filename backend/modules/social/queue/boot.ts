@@ -3,7 +3,9 @@ import { getDb, saveDb, log } from "../../../infrastructure/store.js";
 import { startPublisher, queueState, maxConcurrentBrowsers } from "../social/publisher.js";
 import { startCampaigns } from "../social/campaigns.js";
 import { startInbox } from "../social/inbox.js";
-import { startCare } from "../social/customer-care.js";
+import { startCare, recoverApprovals } from "../social/customer-care.js";
+import { recoverLeadSends } from "../social/marketing-leads.js";
+import { stopAgy, cleanStaleAgyDirs } from "../ai/agy.js";
 import { startMarketing } from "../social/marketing.js";
 import { startAgent } from "../ai/agent.js";
 import { startScheduler as startJobScheduler, stopScheduler as stopJobScheduler } from "./jobs.js";
@@ -116,6 +118,9 @@ function recover() {
     }
   }
 
+  restored += recoverApprovals() + recoverLeadSends();
+  try { cleanStaleAgyDirs(); } catch (caught) { log("warn", `Không dọn được thư mục agy cũ: ${asError(caught).message}`); }
+
   // Engagement / campaign dở dang → giữ nguyên, resumeEngagements() sẽ đẩy lại.
   if (restored) {
     saveDb();
@@ -213,6 +218,7 @@ export async function boot({ quiet = false } = {}) {
 export function shutdown() {
   try { stopJobScheduler(); } catch {  }
   try { tasks.stop(); } catch {  }
+  stopAgy();
   unbindPostSheet?.();
   state.booted = false;
   return { ok: true };

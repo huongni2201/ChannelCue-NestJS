@@ -15,7 +15,7 @@ test('đường thô khác bản chuẩn hoá bị từ chối, đường thư�
   for (const url of ['/api/%2e%2e/chat-hub/api/x', '/chat-hub/%2e%2e/api/state', '/webhook/../api/state', '/api\\..\\webhook/x']) {
     assert.equal(check(url).denied, true, url);
   }
-  assert.equal(check('/webhook/x/../y').status, 400);
+  assert.equal(check('/webhook/x/../y').status, 403);
   assert.equal(check('/webhook/telegram?x=%2e%2e').denied, false);
   assert.equal(check('/chat-hub/api/%C4%91%C6%A1n').denied, false);
 });

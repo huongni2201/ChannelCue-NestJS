@@ -50,7 +50,8 @@ export function setCareMode(mode: string) {
   d.brain ||= {};
   d.brain.chatbot ||= { autoSuggest: false, persona: "" };
   d.brain.chatbot.autoSuggest = mode !== "tay";
-  if (d.outreach?.settings) d.outreach.settings.autoSend = mode === "tu-dong";
+  d.outreach ||= { settings: {}, items: [] };
+  (d.outreach.settings ||= {}).autoSend = mode === "tu-dong";
   saveDb();
   log("info", `Chế độ chăm sóc: ${MODE_LABEL[mode]}`);
   return careState();
@@ -85,7 +86,8 @@ export function enqueueAgentAction(tool: string, args = {}, run: {id?: string; g
   const d = db();
   const item = { id: id("dy"), tool, args, runId: run.id || null, goal: String(run.goal || "").slice(0, 200), at: nowIso(), status: "pending" };
   d.approvals.unshift(item);
-  d.approvals = d.approvals.slice(0, 500);
+  // Cắt lịch sử cũ nhưng không bao giờ bỏ mục còn chờ duyệt.
+  d.approvals = d.approvals.filter((x: { status: string }, i: number) => i < 500 || x.status === "pending" || x.status === "running");
   saveDb();
   return { queued: true, approvalId: item.id, note: `chế độ "${MODE_LABEL[getCareMode()]}": đã đưa vào hàng chờ duyệt, chưa gửi gì` };
 }
@@ -106,12 +108,25 @@ function inboxVerdict(it: Record<string, any>, inbox: Record<string, any>[]) {
 }
 
 /** Gom mọi thứ đang chờ người duyệt, mới nhất trước. */
+/** App tắt giữa lúc gửi mục đã duyệt: trả về hàng chờ kèm cảnh báo, để người xem quyết định. */
+export function recoverApprovals() {
+  let n = 0;
+  for (const a of db().approvals) {
+    if (a.status !== "running") continue;
+    a.status = "pending";
+    a.error = "app tắt giữa lúc gửi: kiểm tra đã gửi chưa rồi mới duyệt lại";
+    n++;
+  }
+  if (n) saveDb();
+  return n;
+}
+
 export function listPending() {
   const d = db();
   const out: {id: string; kind: string; at?: string; [key: string]: unknown}[] = [];
   for (const a of d.approvals) {
     if (a.status !== "pending") continue;
-    out.push({ id: `ag:${a.id}`, kind: "agent", title: TOOL_LABEL[a.tool] || a.tool, text: summarize(a.tool, a.args), note: a.tool === "campaign_comment" ? `${a.goal || "Chiến dịch"} · ${a.args.group || ""} · bài: ${String(a.args.snippet || "").slice(0, 100)}` : a.goal ? `Trợ lý AI · ${a.goal}` : "Trợ lý AI", url: a.args?.url || "", at: a.at });
+    out.push({ id: `ag:${a.id}`, kind: "agent", title: TOOL_LABEL[a.tool] || a.tool, text: summarize(a.tool, a.args), note: (a.error ? `⚠ ${a.error} · ` : "") + (a.tool === "campaign_comment" ? `${a.goal || "Chiến dịch"} · ${a.args.group || ""} · bài: ${String(a.args.snippet || "").slice(0, 100)}` : a.goal ? `Trợ lý AI · ${a.goal}` : "Trợ lý AI"), url: a.args?.url || "", at: a.at });
   }
   for (const p of d.posts || []) {
     if (p.status !== "review") continue;
@@ -240,6 +255,7 @@ export async function rejectPending(key: string) {
 function autoApproved(key: string) {
   const d = db();
   const item = d.approvals.find((a: { id: string }) => `ag:${a.id}` === key);
+  if (item?.error) return false; // có thể đã gửi: chỉ người dùng mới được duyệt lại
   return (d.campaigns || []).some((c: { id: string; autoApprove?: boolean }) => c.id === item?.args?.campaignId && c.autoApprove === true);
 }
 
