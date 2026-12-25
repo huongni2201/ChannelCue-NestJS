@@ -29,6 +29,9 @@ const ADMITS_UNKNOWN = /chưa có thông tin|không có thông tin|chưa rõ|đ�
 
 const QUESTION_PATTERN = /\?|(?<!\p{L})(?:không|ko|k|chưa|gì|nào|sao|bao nhiêu|bao lâu|mấy|đâu|có .+ ko)(?!\p{L})/iu;
 
+/** Cho khung thử bot: vì sao bot im hoặc không trả lời thật, và những đoạn đã dùng. */
+export type ReplyTrace = { reason?: string; passages?: { source: string; text: string }[] };
+
 export class ReplyEngine {
   readonly getConfig: () => Record<string, any>;
   readonly patchConfig: (patch: Record<string, unknown>) => void;
@@ -99,7 +102,7 @@ export class ReplyEngine {
    * Ghi tin của khách vào hộp thư, rồi trả câu trả lời (hoặc null khi không nên trả lời).
    * `contactId` là mã cuộc trong kênh (threadId Zalo, chat_id Telegram, "page:psid" Fanpage…).
    */
-  async reply(channel: string, contactId: string, text: string, { messageId, senderName, conversationName, kind, senderId, images = [], onQueued }: {onQueued?: () => void; messageId?: string; senderName?: string | null; conversationName?: string | null; kind?: string; senderId?: string | null; images?: string[]} = {}) {
+  async reply(channel: string, contactId: string, text: string, { messageId, senderName, conversationName, kind, senderId, images = [], onQueued, trace = {} }: {trace?: ReplyTrace; onQueued?: () => void; messageId?: string; senderName?: string | null; conversationName?: string | null; kind?: string; senderId?: string | null; images?: string[]} = {}) {
     const config = this.getConfig();
     text = String(text || "").trim();
     images = (images || []).filter(Boolean).slice(0, MAX_IMAGES_PER_MESSAGE);   // data URI hoặc link https của ảnh khách gửi
@@ -111,8 +114,14 @@ export class ReplyEngine {
     const key = await this.inbox.recordMessage(channel, contactId, { role: "khach", text: (senderName ? `${senderName}: ` : "") + loggedText, name: conversationName, kind });
 
     const blocker = await this.replyBlocker(key);
-    if (blocker === "silent") return null;
-    if (blocker === "after-hours") return await this.recordBotMessage(key, config.afterHoursReply);
+    if (blocker === "silent") {
+      trace.reason = this.getConfig().enabled ? "Cuộc này đang do người phụ trách hoặc nằm trong danh sách bỏ qua." : "Bot đang tắt.";
+      return null;
+    }
+    if (blocker === "after-hours") {
+      trace.reason = `Ngoài giờ hoạt động (${config.activeHours}): ${config.afterHoursReply ? "khách chỉ nhận câu ngoài giờ." : "câu ngoài giờ đang trống nên bot im."}`;
+      return await this.recordBotMessage(key, config.afterHoursReply);
+    }
     const pending = this.collectBurst(key, text, images, channel === "thu" ? 0 : this.quietMs);
     onQueued?.();
     const burst = await pending;
@@ -120,13 +129,13 @@ export class ReplyEngine {
     // Trả lời lần lượt trong một cuộc, để câu sau không vượt câu trước.
     const run = (this.answering.get(key) ?? Promise.resolve()).catch(() => {}).then(async () => {
       if ((await this.replyBlocker(key)) === "silent") return null;   // nhân viên vừa nhận cuộc trong lúc đợi
-      return this.respond({ channel, contactId, key, config, burst, senderName, conversationName, kind, senderId });
+      return this.respond({ channel, contactId, key, config, burst, senderName, conversationName, kind, senderId, trace });
     });
     this.answering.set(key, run);
     return await run.finally(() => { if (this.answering.get(key) === run) this.answering.delete(key); });
   }
 
-  private async respond({ channel, contactId, key, config, burst, senderName, conversationName, kind, senderId }: Record<string, any>) {
+  private async respond({ channel, contactId, key, config, burst, senderName, conversationName, kind, senderId, trace }: Record<string, any>) {
     const text: string = burst.text;
     const images = this.attachRecentImages(key, burst.images);
 
@@ -140,18 +149,22 @@ export class ReplyEngine {
     const documents = await this.knowledgeBase.list();
     // Kèm ngày lưu để AI biết bản nào mới khi hai tài liệu nói trái nhau.
     const passages = found.passages.filter((p) => p.strong !== false).map((p) => ({ ...p, savedAt: documents.find((d) => d.name === p.source)?.saved_at }));
+    trace.passages = passages.map(({ source, text }) => ({ source, text }));
     const searchTokens = found.tokens;
     const hasKnowledge = documents.length > 0 || ((await this.erp?.listProducts())?.length || 0) > 0;
     // Tài liệu không có gì: đừng để AI đoán. Hỏi chủ, báo khách chờ.
     const needsSource = needsSourceFor(question.incomingText);
     if (!passages.length && (needsSource || (hasKnowledge && QUESTION_PATTERN.test(question.incomingText)))) {
       const told = await this.reportKnowledgeGap(key, question.incomingText, conversationName || senderName, kind);
-      if (told || needsSource) return await this.recordBotMessage(key, config.waitingReply || DEFAULT_HOLD_REPLY);
+      if (told || needsSource) {
+        trace.reason = "Không có đoạn tài liệu đủ khớp nên bot không hỏi AI, chỉ gửi câu chờ.";
+        return await this.recordBotMessage(key, config.waitingReply || DEFAULT_HOLD_REPLY);
+      }
     }
 
     const { person, memory } = await this.rememberCustomer({ channel, key, senderId, text, displayName: kind === "nhom" ? senderName : conversationName });
     const history = await this.loadHistory(key);
-    const turn = { config, channel, contactId, key, text, images, senderName, conversationName, kind, person, memory, history, passages, searchTokens, hasKnowledge, ...question };
+    const turn = { config, channel, contactId, key, text, images, senderName, conversationName, kind, person, memory, history, passages, searchTokens, hasKnowledge, trace, ...question };
     try {
       return await this.answerWithAi(turn);
     } catch (e) {
@@ -244,7 +257,7 @@ export class ReplyEngine {
     const { text: answer, facts } = splitMemoryNote(r.text);
     if (Object.keys(facts).length) await this.inbox.saveMemory(person, facts);
     this.apiError = "";
-    if (!answer) return null;
+    if (!answer) { turn.trace.reason = "AI trả về câu trống."; return null; }
     // Tìm thấy đoạn nhưng không đúng ý → vẫn là chỗ tài liệu thiếu.
     if (hasKnowledge && passages.length && ADMITS_UNKNOWN.test(answer)) await this.reportKnowledgeGap(key, incomingText, conversationName || senderName, kind);
     return await this.recordBotMessage(key, answer, { tokens: r.tokens + searchTokens, source: [...new Set(passages.map((d: { source: string }) => d.source))].join(", ") });
@@ -253,6 +266,7 @@ export class ReplyEngine {
   async handleAiFailure(turn: Record<string, any>, e: import("../../../infrastructure/errors.js").TaskError) {
     const { config, channel, contactId, key, text } = turn;
     this.logEvent({ kenh: channel, cuoc: contactId, vao: text, loi: e.message });
+    turn.trace.reason = "Gọi AI bị lỗi: " + e.message;
     this.apiError = "AI không trả lời được khách: " + e.message;   // bảng trạng thái và Cảnh báo hiện cho chủ
     if ((await this.replyBlocker(key)) === "silent") return null;
     // Hết tiền (402) hoặc key không thuộc gói Pro (403): không nhắn gì cho khách.

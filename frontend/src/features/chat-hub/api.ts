@@ -31,7 +31,7 @@ export const api = {
     disconnect: (account: string) => http.call(`/api/zalo/disconnect?account=${encodeURIComponent(account)}`, {}),
   },
   postSheet: { script: (signal?: AbortSignal) => http.get<{ script: string; temporary: boolean }>("/api/post-sheet/script", signal) },
-  botTest: { ask: (text: string) => http.call<{ reply: string; sources: string[] }>("/api/bot-test", { text }) },
+  botTest: { ask: (text: string) => http.call<{ reply: string | null; sources: string[]; reason: string; passages: { source: string; text: string }[] }>("/api/bot-test", { text }) },
   learning: {
     list: (signal?: AbortSignal) => http.get<LearningQueues>("/api/learning", signal),
     review: (entry: { id: string; question: string; answer: string }, action: "approve" | "discard") =>

@@ -1,5 +1,6 @@
 // Hồi quy đợt sửa lỗi tích hợp của bot chat: chốt nguồn, lỗi AI, ngữ cảnh, khung thử bot.
 import assert from "node:assert/strict";
+import { Readable } from "node:stream";
 import { test } from "node:test";
 
 const { http } = await import("../dist/backend/modules/chat-hub/lib/http.mjs");
@@ -121,5 +122,40 @@ test("RAG-05: mỗi đoạn gửi AI kèm tên tài liệu và ngày cập nhậ
       "[Kho hàng] Áo: giá 100k",
     ]);
     assert.equal(messages.at(-1)!.source, "doi-tra-moi.txt, doi-tra-cu.txt, Kho hàng");
+  });
+});
+
+test("UX-04: khung thử bot trả lý do bot im và các đoạn đã dùng", async () => {
+  await import("reflect-metadata");
+  const { DocumentsController } = await import("../dist/backend/modules/chat-hub/http/controllers/documents.controller.mjs");
+  const ask = async (options: Parameters<typeof makeEngine>[0], text = "Bên em có bán áo không ạ?") => {
+    const { engine } = makeEngine(options);
+    const inbox = { db: { get: async () => undefined, exec: async () => {} } };
+    let body: any;
+    // @RawHandler nhận (req, res) như khi chạy thật.
+    const req = Object.assign(Readable.from([Buffer.from(JSON.stringify({ text }))]), { url: "/chat-hub/api/bot-test" });
+    const res = { writeHead: () => {}, end: (json: string) => { body = JSON.parse(json); } };
+    const controller = new DocumentsController({ inbox, replyEngine: engine } as never) as any;
+    await controller.postApiBotTest(req, res);
+    return body;
+  };
+  const search = async () => [{ source: "ao.txt", text: "Có áo thun", strong: true }, { source: "cu.txt", text: "đoạn yếu", strong: false }];
+  await withAi(() => ({ content: "dạ có" }), async () => {
+    const ok = await ask({ search });
+    assert.deepEqual(ok, { reply: "dạ có", sources: [], reason: "", passages: [{ source: "ao.txt", text: "Có áo thun" }] });
+    assert.match((await ask({ config: { enabled: false } })).reason, /Bot đang tắt/);
+    assert.match((await ask({ config: { activeHours: "00:00-00:00" } })).reason, /Ngoài giờ hoạt động/);
+    const noSource = await ask({}, "giá bao nhiêu vậy shop");
+    assert.equal(noSource.reply, "CHỜ");
+    assert.match(noSource.reason, /không hỏi AI/);
+  });
+  await withAi(() => ({ status: 401 }), async () => {
+    const failed = await ask({ search });
+    assert.equal(failed.reply, null);
+    assert.match(failed.reason, /Gọi AI bị lỗi: lỗi 401/);
+    assert.equal(failed.passages.length, 1);
+  });
+  await withAi(() => ({ content: "" }), async () => {
+    assert.match((await ask({ search })).reason, /câu trống/);
   });
 });

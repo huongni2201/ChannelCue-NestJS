@@ -11,8 +11,10 @@ export function BotTesterPage() {
   const ask = async () => {
     setResult("Đang trả lời…");
     try {
-      const { reply, sources } = await api.botTest.ask(question);
-      setResult((reply || "(bot không trả lời — kiểm tra: bot đang bật, API key, giờ hoạt động)") + (sources.length ? "\n\nDựa trên tài liệu: " + sources.join(", ") : "\n\n(không dùng tài liệu nào)"));
+      const { reply, sources, reason, passages } = await api.botTest.ask(question);
+      const used = passages.length ? "Đoạn tài liệu đã dùng:\n" + passages.map((p) => `[${p.source}] ${p.text}`).join("\n\n")
+        : sources.length ? "Dựa trên: " + sources.join(", ") : "(không dùng tài liệu nào)";
+      setResult([reply || "(bot không trả lời)", reason && "Lý do: " + reason, used].filter(Boolean).join("\n\n"));
     } catch (e) { setResult((e as Error).message); }
   };
   return (
@@ -20,7 +22,7 @@ export function BotTesterPage() {
       <Card className="mt-4">
         <Input placeholder="shop có giao hàng tỉnh không?" aria-label="Câu hỏi thử" value={question} onChange={(e) => setQuestion(e.target.value)} onKeyDown={(e) => e.key === "Enter" && ask()} />
         <div className="mt-3"><Button variant="default" onClick={ask}>Gửi thử</Button></div>
-        <p role="status" className="mt-3 whitespace-pre-wrap">{result}</p>
+        <p role="status" className="mt-3 whitespace-pre-wrap break-words">{result}</p>
       </Card>
     </PageShell>
   );

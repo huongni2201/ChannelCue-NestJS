@@ -4,6 +4,7 @@ import { extractPdfText, extractDocxText, extractXlsxText } from "../../lib/docu
 import type { AppServices } from "../../bootstrap.mjs";
 import { ChatHubController, Access, RawHandler, SERVICES } from "../nest/support.mjs";
 import type { RequestContext } from "../context.mjs";
+import type { ReplyTrace } from "../../domain/reply-engine.mjs";
 
 @ChatHubController()
 export class DocumentsController {
@@ -81,10 +82,11 @@ export class DocumentsController {
     const { inbox, replyEngine } = this.svc;
     const { text } = JSON.parse((await ctx.readBody(2e4)).toString() || "{}");
     const contactId = "quan-tri-" + Date.now();   // mỗi lần thử là một cuộc mới, không lẫn lịch sử
-    const reply = await replyEngine.reply("thu", contactId, text, { conversationName: "Thử bot" });
+    const trace: ReplyTrace = {};
+    const reply = await replyEngine.reply("thu", contactId, text, { conversationName: "Thử bot", trace });
     const last = await inbox.db.get("SELECT role, source FROM messages WHERE conversation_key = $1 ORDER BY id DESC LIMIT 1", ["thu:" + contactId]);
     await inbox.db.exec("DELETE FROM messages WHERE conversation_key = $1", ["thu:" + contactId]);
     await inbox.db.exec("DELETE FROM conversations WHERE key = $1", ["thu:" + contactId]);
-    return ctx.json(200, { reply, sources: last?.role === "bot" ? String(last.source || "").split(", ").filter(Boolean) : [] });
+    return ctx.json(200, { reply, sources: last?.role === "bot" ? String(last.source || "").split(", ").filter(Boolean) : [], reason: trace.reason || "", passages: trace.passages || [] });
   }
 }
