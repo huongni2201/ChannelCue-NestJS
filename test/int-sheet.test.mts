@@ -123,3 +123,23 @@ test('GS-06: ô giá để trống thì xoá giá cũ, bot không báo giá, k�
   assert.equal(report.giaTrong, 2);
   assert.equal((await erp.sheetHealth([{ link: LINK }])).sheets[0].giaTrong, 2);
 }));
+
+const manyRows = (n: number) => 'Mã,Tên,Giá\n' + Array.from({ length: n }, (_, i) => `M${i},Hàng ${i},1000`).join('\n');
+
+test('GS-10: ghi hỏng giữa danh sách trên 2.000 dòng thì không dòng nào được ghi', withErp(async (erp, db) => {
+  const exec = db.exec;
+  db.exec = async (sql, params) => {
+    if (/INSERT INTO erp\(/.test(sql) && String(params?.[0]).includes('M2400')) throw new Error('đĩa đầy');
+    return exec(sql, params);
+  };
+  await assert.rejects(erp.importCsv(manyRows(2500), 'sanPham', KEY), /đĩa đầy/);
+  assert.equal((await products(erp)).length, 0);
+}));
+
+test('GS-10: hai lượt nhập cùng lúc chạy lần lượt, không đẻ hàng trùng', withErp(async (erp) => {
+  await Promise.all([erp.importCsv(manyRows(3), 'sanPham', KEY), erp.importCsv(manyRows(3), 'sanPham', KEY)]);
+  assert.equal((await products(erp)).length, 3);
+  await assert.rejects(erp.importCsv('', 'sanPham'), /trống/);
+  await erp.importCsv(manyRows(4), 'sanPham', KEY);   // lượt lỗi không làm kẹt hàng đợi
+  assert.equal((await products(erp)).length, 4);
+}));

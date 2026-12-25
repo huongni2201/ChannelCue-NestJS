@@ -26,6 +26,9 @@ export interface ImportReport { giaTrong?: number }
 export interface ImportOptions { allowMassDelete?: boolean; report?: ImportReport }
 
 export class ErpSync {
+  /** Nhập đọc rồi mới ghi nên chạy lần lượt: hai lượt song song sẽ tạo mã trùng hoặc trộn giá cũ, mới. */
+  private importQueue: Promise<unknown> = Promise.resolve();
+
   constructor(private readonly records: ErpRepository, private readonly log: (kind: string, text: string) => void,
     private readonly makeId: () => string) {}
 
@@ -42,7 +45,13 @@ export class ErpSync {
   }
 
   /** `the`: khoá của Sheet nguồn. Có thì dòng nào trước đây từ Sheet đó mà nay không còn trên Sheet sẽ bị xoá theo. */
-  async importCsv(text: string, kind: string, sourceKey = "", { allowMassDelete = false, report = {} }: ImportOptions = {}) {
+  importCsv(text: string, kind: string, sourceKey = "", options: ImportOptions = {}) {
+    const run = this.importQueue.then(() => this.runImport(text, kind, sourceKey, options));
+    this.importQueue = run.catch(() => {});
+    return run;
+  }
+
+  private async runImport(text: string, kind: string, sourceKey: string, { allowMassDelete = false, report = {} }: ImportOptions) {
     try {
       const count = await this.applyCsv(text, kind, sourceKey, allowMassDelete, report);
       if (sourceKey) await this.records.markSheetOk(sourceKey, report);
@@ -144,7 +153,7 @@ export class ErpSync {
       for (const x of gone) { changes.push({ db, kho: store, id: x.id, v: null }); removed++; }
     }
     if (removed) this.log("sheet", `Google Sheet: xoá ${removed} dòng không còn trên Sheet`);
-    for (let i = 0; i < changes.length; i += 2000) await this.records.writeMany(changes.slice(i, i + 2000), "google-sheet");
+    await this.records.writeMany(changes, "google-sheet");   // một giao dịch: tất cả hoặc không dòng nào
     return changes.length - removed;
   }
 
