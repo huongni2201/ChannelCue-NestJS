@@ -1,7 +1,7 @@
 import { recordAiUsage } from "../../../infrastructure/ai-usage.js";
 import { asError } from "../../../infrastructure/errors.js";
 import { http, jsonBody } from "../lib/http.mjs";
-import { stripThinking } from "./reply-rules.mjs";
+import { splitMemoryNote, stripThinking } from "./reply-rules.mjs";
 
 const MAX_AI_INPUT_CHARS = 3800;
 interface ModelTurn {
@@ -48,13 +48,19 @@ export async function askReplyModel(turn: ModelTurn, callApi: typeof callReplyAp
     cau: linkedText.slice(0, MAX_AI_INPUT_CHARS), anh: images.length ? images : undefined, doan: passages.map(labelPassage), co_tai_lieu: hasKnowledge, vai_tro: persona, lich_su: history,
     ten_nguoi: senderName || undefined, ghi_nho: memory, kenh: channel, model, max_tokens: Math.max(config.maxOutputTokens || 800, 600),
   });
+  // HTTP 200 mà không có chữ nào (trang proxy, {}, chỉ có suy nghĩ hay ghi nhớ) cũng là AI hỏng.
+  const ask = async (model: string, timeoutMs: number) => {
+    const r = await callApi(config, "tra-loi", body(model), timeoutMs);
+    if (!splitMemoryNote(r.text).text) throw new Error("AI trả về câu trống");
+    return r;
+  };
   try {
-    return await callApi(config, "tra-loi", body(config.model), (config.timeoutSeconds || 12) * 1000);
+    return await ask(config.model, (config.timeoutSeconds || 12) * 1000);
   } catch (caught) {
     const e = asError(caught);
     // Quá tải, máy chủ lỗi, mạng, quá hạn thì đáng thử model dự phòng; key sai, hết tiền, yêu cầu sai thì không.
     const transient = !e.status || e.status === 408 || e.status === 429 || e.status >= 500;
     if (!transient || !config.fallbackModel || config.fallbackModel === config.model) throw e;
-    return await callApi(config, "tra-loi", body(config.fallbackModel), 30000);
+    return await ask(config.fallbackModel, 30000);
   }
 }

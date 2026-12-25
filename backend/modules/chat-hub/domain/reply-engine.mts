@@ -21,10 +21,17 @@ const RECENT_IMAGE_MS = 120_000;
 const SEEN_MESSAGE_MS = 600_000;
 
 // Giá, giao hàng, bảo hành, khuyến mãi, tồn kho: không có nguồn thì tuyệt đối không để AI đoán.
-const NEEDS_SOURCE = /(?<!\p{L})(?:giá|bao nhiêu|phí|ship|giao hàng|bảo hành|đổi trả|hoàn tiền|khuyến mãi|giảm giá|còn hàng)(?!\p{L})/iu;
-// Cùng các cụm trên khi khách gõ không dấu (kèm "bn tiền"). Chạy trên chữ gốc nên "già", "giả" không khớp; loại "gia đình", "phi công"…
-const NEEDS_SOURCE_PLAIN = /(?<!\p{L})(?:(?<!(?:tham|quoc|quốc|chuyên) )gia(?! (?:dinh|đình|dụng|công|truyền))|bao nhieu|phi(?! (?:cong|công))|giao hang|bao hanh|doi tra|hoan tien|khuyen mai|giam gia|con hang|bn(?=\s*(?:tien|tiền|vay|vậy|\d|\?|$)))(?!\p{L})/imu;
-const needsSourceFor = (text: string) => { const t = text.normalize("NFC"); return NEEDS_SOURCE.test(t) || NEEDS_SOURCE_PLAIN.test(t); };
+// Ghép ranh giới chữ quanh từng nhóm cụm; chạy trên chữ gốc nên "già", "giả" không khớp "gia".
+const words = (body: string) => new RegExp(`(?<!\\p{L})(?:${body})(?!\\p{L})`, "imu");
+const NEEDS_SOURCE = words("giá|bao nhiêu|nhiêu tiền|phí|ship|freeship|phiship|giao hàng|bảo hành|đổi trả|hoàn tiền|khuyến mãi|giảm giá|còn hàng|hết hàng|còn (?:size|sz)");
+// Cụm không dấu đủ rõ nghĩa để bắt ở mọi tin. "bn" sau lời chào là "bạn", không phải "bao nhiêu".
+const NEEDS_SOURCE_PHRASE = words("bao nhieu|bnhiu|bnhieu|nhiu tien|bao tien|phi ship|giao hang|bao hanh|doi tra|hoan tien|khuyen mai|giam gia|con hang|het hang|con (?:size|sz)|(?<!(?:danh|phu) )gia (?:sao|bao|nhiu|ca|the nao)|(?:ib|bao|xin|hoi) gia|(?<!(?:cảm ơn|cam on|chào|chao|ok|hi|dạ|da) )bn (?:tien|tiền|vay|vậy|shop|a|ạ|e|z|mot|\\d)");
+// Một tiếng "gia"/"phi"/"bn" chỉ xét khi cả tin không dấu: tin có dấu mà viết thế là chữ khác (Gia Lai, phụ gia, phi lê).
+const NEEDS_SOURCE_SINGLE = words("(?<!(?:tham|quoc|chuyen|danh|phu|me|ba|ong|nguoi|tuoi) )gia(?! (?:dinh|cong|truyen|lai|lam|han|vi|su|nhap|tri)(?!\\p{L}))|(?<!(?:hanh|ro) )phi(?! (?:cong|le|thuong)(?!\\p{L}))|(?<!(?:cam on|chao|ok|hi|da|shop) )bn(?=\\s*(?:\\?|$))");
+const needsSourceFor = (text: string) => {
+  const t = text.normalize("NFC");
+  return NEEDS_SOURCE.test(t) || NEEDS_SOURCE_PHRASE.test(t) || (!/\p{M}|đ/iu.test(t.normalize("NFD")) && NEEDS_SOURCE_SINGLE.test(t));
+};
 const ADMITS_UNKNOWN = /chưa có thông tin|không có thông tin|chưa rõ|để em (?:kiểm tra|báo)/iu;
 
 const QUESTION_PATTERN = /\?|(?<!\p{L})(?:không|ko|k|chưa|gì|nào|sao|bao nhiêu|bao lâu|mấy|đâu|có .+ ko)(?!\p{L})/iu;
@@ -260,8 +267,7 @@ export class ReplyEngine {
     if ((await this.replyBlocker(key)) === "silent") return null;
     const { text: answer, facts } = splitMemoryNote(r.text);
     if (Object.keys(facts).length) await this.inbox.saveMemory(person, facts);
-    this.apiError = "";
-    if (!answer) { turn.trace.reason = "AI trả về câu trống."; return null; }
+    if (!key.startsWith("thu:")) this.apiError = "";
     // Tìm thấy đoạn nhưng không đúng ý → vẫn là chỗ tài liệu thiếu.
     if (hasKnowledge && passages.length && ADMITS_UNKNOWN.test(answer)) await this.reportKnowledgeGap(key, incomingText, conversationName || senderName, kind);
     return await this.recordBotMessage(key, answer, { tokens: r.tokens + searchTokens, source: [...new Set(passages.map((d: { source: string }) => d.source))].join(", ") });
@@ -271,11 +277,12 @@ export class ReplyEngine {
     const { config, channel, contactId, key, text } = turn;
     this.logEvent({ kenh: channel, cuoc: contactId, vao: text, loi: e.message });
     turn.trace.reason = "Gọi AI bị lỗi: " + e.message;
-    this.apiError = "AI không trả lời được khách: " + e.message;   // bảng trạng thái và Cảnh báo hiện cho chủ
+    // Khung thử không có khách nào đang chờ nên không báo động.
+    if (!key.startsWith("thu:")) this.apiError = "AI không trả lời được khách: " + e.message;   // bảng trạng thái và Cảnh báo hiện cho chủ
     if ((await this.replyBlocker(key)) === "silent") return null;
     // Hết tiền (402) hoặc key không thuộc gói Pro (403): không nhắn gì cho khách.
     const sent = e.status === 402 || e.status === 403 ? null : await this.recordBotMessage(key, config.onErrorReply);
-    // Ghi sau câu báo lỗi để ghi chú là tin cuối trong danh sách: nhân viên thấy cuộc này cần người.
+    // Ghi sau câu báo lỗi: tin cuối là "loi" thì hộp thư vẫn coi khách đang chờ người trả lời.
     await this.inbox.recordMessage(channel, contactId, { role: "loi", text: `Bot chưa trả lời được câu này (${e.message}). Cần người trả lời khách.` });
     return sent;
   }

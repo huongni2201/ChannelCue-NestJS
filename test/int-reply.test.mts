@@ -2,9 +2,12 @@
 import assert from "node:assert/strict";
 import { Readable } from "node:stream";
 import { test } from "node:test";
+import { withTestDb } from "./helpers/db.mts";
 
 const { http } = await import("../dist/backend/modules/chat-hub/lib/http.mjs");
 const { ReplyEngine } = await import("../dist/backend/modules/chat-hub/domain/reply-engine.mjs");
+const { Inbox } = await import("../dist/backend/modules/chat-hub/domain/inbox.mjs");
+const { openDatabase } = await import("../dist/backend/modules/chat-hub/database.mjs");
 
 type Out = { status?: number; content?: string } | Error;
 
@@ -44,6 +47,12 @@ test("RAG-02: câu hỏi giá, tồn kho không có nguồn bị chặn dù gõ 
     ["shop chuyen giao hang khong", true], ["gia dung khong shop", true], ["đồ gia dụng có những gì", false], ["thuốc gia truyền nhà mình", false],
     ["bn tien vay shop", true], ["ib gia em voi", true], ["cai nay bn", true], ["dạ shop ơi\ngia sao", true],
     ["nhà em gia đình đông người", false], ["nha em gia dinh dong nguoi", false], ["em muốn tham gia nhóm", false],
+    ["bn shop", true], ["cai nay bn a", true], ["bn ạ", true], ["bn z shop", true], ["bn mot cai", true], ["bnhiu vay shop", true], ["nhiu tien", true], ["bao tien", true],
+    ["het hang chua", true], ["con size M ko", true], ["freeship ko", true], ["phiship", true], ["nhiêu tiền vậy", true], ["còn size M không", true],
+    ["Em ở Gia Lai, shop tư vấn mẫu giúp em", false], ["nhà em ở Gia Lâm", false], ["Chị tên Gia Hân nha", false], ["Shop có bán gia vị không", false],
+    ["cá phi lê còn tươi không", false], ["có hành phi không shop", false], ["cá rô phi ạ", false], ["sản phẩm không có phụ gia đúng không", false],
+    ["em muốn gia nhập hội", false], ["Cảm ơn bn", false], ["o gia lai", false], ["danh gia 5 sao", false], ["gia su", false], ["gia tri", false],
+    ["me gia roi mac co hop khong", false], ["chao bn", false], ["ok bn", false], ["shop bn?", false],
     ["anh ay la phi cong", false], ["cho bn hoi cua hang o dau", false], ["shop oi cho minh hoi", false],
   ];
   await withAi(() => ({ content: "dạ" }), async (calls) => {
@@ -160,3 +169,34 @@ test("UX-04: khung thử bot trả lý do bot im và các đoạn đã dùng", a
     assert.match((await ask({ search })).reason, /câu trống/);
   });
 });
+
+test("INT-01/I2: HTTP 200 mà không có chữ nào cũng là AI hỏng: thử model dự phòng, rồi báo cần người", async () => {
+  for (const content of ["", "<think>đang nghĩ", "[[NHO: Tên=A]]"]) {
+    await withAi(() => ({ content }), async (calls) => {
+      const { engine, messages } = makeEngine({ config: { model: "chinh", fallbackModel: "phu", onErrorReply: "Xin lỗi" } });
+      assert.equal(await engine.reply("web", "u", "Bên em có bán áo không ạ?"), "Xin lỗi", content);
+      assert.deepEqual(calls.map((c) => c.model), ["chinh", "phu"], content);
+      assert.match(engine.apiError, /câu trống/);
+      assert.deepEqual(messages.map((m) => m.role), ["khach", "bot", "loi"]);
+    });
+  }
+});
+
+test("INT-01/M2: chạy thử bot bị lỗi không bật cảnh báo khách thật", async () => {
+  await withAi(() => ({ status: 500 }), async () => {
+    const { engine } = makeEngine();
+    await engine.reply("thu", "u", "Bên em có bán áo không ạ?");
+    assert.equal(engine.apiError, "");
+  });
+});
+
+test("INT-01/I3: câu báo lỗi đã gửi nhưng cuộc chat vẫn được tính là khách đang chờ", withTestDb(async () => {
+  const inbox = new Inbox(await openDatabase());
+  await inbox.recordMessage("web", "u", { role: "khach", text: "hỏi" });
+  await inbox.recordMessage("web", "u", { role: "bot", text: "Xin lỗi" });
+  await inbox.recordMessage("web", "u", { role: "loi", text: "Cần người trả lời khách." });
+  await inbox.recordMessage("web", "u", { role: "ghi_chu", text: "ghi chú" });
+  assert.equal((await inbox.listConversations())[0].last_role, "khach");
+  await inbox.recordMessage("web", "u", { role: "nhan_vien", text: "Dạ" });
+  assert.equal((await inbox.listConversations())[0].last_role, "nhan_vien");
+}));

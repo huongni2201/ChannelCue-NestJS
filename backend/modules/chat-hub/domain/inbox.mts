@@ -124,7 +124,7 @@ export class Inbox {
   async listConversations(query = "", limit = 100, staffId = null) {
     const q = `%${query}%`;
     return (await this.db.all(`SELECT key, channel, contact_id, name, kind, unread_count, last_message, updated_at, human_takeover_until, assignee, tags, resolved,
-          (SELECT role FROM messages WHERE messages.conversation_key = conversations.key AND role NOT IN ('loi', 'ghi_chu') ORDER BY id DESC LIMIT 1) AS last_role
+          (SELECT CASE role WHEN 'loi' THEN 'khach' ELSE role END FROM messages WHERE messages.conversation_key = conversations.key AND role <> 'ghi_chu' ORDER BY id DESC LIMIT 1) AS last_role
         FROM conversations WHERE channel != 'thu' AND ($1 = '' OR fold(name) LIKE fold($2) OR fold(last_message) LIKE fold($3) OR fold(contact_id) LIKE fold($4))
           AND ($5::text IS NULL OR assignee IS NULL OR assignee = $6) ORDER BY updated_at DESC LIMIT $7`, [query, q, q, q, staffId, staffId, limit]))
       .map((c) => ({ ...c, tags: parseTags(c.tags), humanActive: c.human_takeover_until > Date.now() }));
