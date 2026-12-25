@@ -13,8 +13,8 @@ export const MAX_PASSAGES = 3;
 export const MAX_CHARS = 2400;
 
 export type Match = { id: number; source: string; content: string; strong: boolean };
-/** `labelled`: đoạn do app tự dựng (kho, đơn) đã có nhãn. */
-export type Passage = { source: string; text: string; strong?: boolean; labelled?: boolean };
+/** `labelled`: đoạn do app tự dựng (kho, đơn) đã có nhãn. `savedAt`: ngày lưu tài liệu. */
+export type Passage = { source: string; text: string; strong?: boolean; labelled?: boolean; savedAt?: number };
 
 /** Tối đa MAX_PASSAGES đoạn và MAX_CHARS ký tự. */
 export function packPassages(matches: Match[]) {
@@ -79,20 +79,25 @@ export class KnowledgeBase {
   }
 
   async save(name: string, text: string) {
-    const baseName = path.basename(String(name || "tai-lieu")).replace(/[^\p{L}\p{N}._-]+/gu, "-").slice(0, 80);
-    const fileName = /\.(txt|md|csv)$/i.test(baseName) ? baseName : baseName + ".txt";
-    await this.db.transaction(async () => {
+    const safe = path.basename(String(name || "tai-lieu")).replace(/[^\p{L}\p{N}._-]+/gu, "-");
+    // Đuôi PDF/Word/Excel nằm trong tên để hai tệp khác đuôi không đè nhau; tên dài thì cắt phần tên, giữ đuôi.
+    const extension = /\.(pdf|docx|xlsx)$/i.exec(safe)?.[0] ?? "";
+    const baseName = safe.slice(0, safe.length - extension.length).slice(0, 80 - extension.length) + extension;
+    const fileName = /\.(txt|md|csv|pdf|docx|xlsx)$/i.test(baseName) ? baseName : baseName + ".txt";
+    const replaced = await this.db.transaction(async () => {
+      const existed = !!(await this.db.get("SELECT 1 FROM documents WHERE name=$1", [fileName]));
       await this.db.exec(`INSERT INTO documents(name,content,saved_at) VALUES($1,$2,$3)
         ON CONFLICT(name) DO UPDATE SET content=excluded.content,saved_at=excluded.saved_at`, [fileName, String(text), Date.now()]);
       await this.indexDocument(fileName, String(text || ""));
+      return existed;
     });
     void this.rag?.sync();
-    return fileName;
+    return { name: fileName, replaced };
   }
 
   // Tên tài liệu vào chỉ mục cùng nội dung: khách hỏi "đổi trả" vẫn tìm ra tệp "chinh-sach-doi-tra".
   private async indexDocument(name: string, text: string) {
-    const title = indexText(name.replace(/\.(txt|md|csv)$/i, ""));
+    const title = indexText(name.replace(/\.(txt|md|csv|pdf|docx|xlsx)$/i, ""));
     await this.db.exec("DELETE FROM document_chunks WHERE document_name=$1", [name]);
     const chunks = splitIntoPassages(text).map(content => ({ document_name: name, content, normalized: `${title} ${indexText(content)}` }));
     for (let i = 0; i < chunks.length; i += 500) await insertChunks(this.db, chunks.slice(i, i + 500));
@@ -124,7 +129,11 @@ export class KnowledgeBase {
   /** Đoạn khớp từ khoá, theo hạng FTS. */
   private async matches(question: string, extra: string[], limit: number): Promise<Match[]> {
     const synonyms = expandSynonyms(question);
-    const terms = [...new Set([...tokenize(question), ...[...synonyms, ...extra].flatMap(tokenize)])].slice(0, 40);
+    const asked = [...new Set(tokenize(question))];
+    const reworded = [...new Set(extra.flatMap(tokenize))].filter((t) => !asked.includes(t));
+    const terms = [...new Set([...asked, ...synonyms.flatMap(tokenize), ...reworded])].slice(0, 40);
+    // Đủ mạnh cần khớp một nửa số từ của câu hỏi; câu dài thì 4 từ là đủ (đo bằng test/rag-eval.mts).
+    const needed = Math.min(Math.ceil(asked.length / 2), 4);
     // "địa chỉ", "cửa hàng" có chữ trùng từ đệm → đoạn chứa nguyên cụm đồng nghĩa cũng là khớp.
     const phrases = synonyms.filter((p) => p.includes(" ")).map(foldText);
     if (!terms.length) return [];
@@ -135,7 +144,8 @@ export class KnowledgeBase {
       const matches = terms.filter((x) => rowTokens.has(x));
       const content = ` ${foldText(row.content).split(/[^a-z0-9]+/).filter(Boolean).join(" ")} `;
       // strong = đủ chắc để AI tự gửi; khớp một từ dài chỉ đủ để soạn nháp.
-      const strong = matches.length >= 2 || phrases.some((p) => content.includes(` ${p} `));
+      const covered = asked.filter((t) => rowTokens.has(t)).length >= needed || reworded.filter((t) => rowTokens.has(t)).length >= 2;
+      const strong = (matches.length >= 2 && covered) || phrases.some((p) => content.includes(` ${p} `));
       return strong || matches.length >= Math.min(2, terms.length) || matches.some((x) => x.length >= 5) ? [{ id: Number(row.id), source: String(row.document_name), content: String(row.content), strong }] : [];
     });
   }

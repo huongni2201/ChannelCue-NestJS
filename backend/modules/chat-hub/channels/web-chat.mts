@@ -1,8 +1,10 @@
 import { extractImages } from "../lib/web-content.mjs";
+import { openReminded } from "../domain/reminded.mjs";
 import type { Channel } from "./channel.mjs";
 
 // shortcut: trần chung cả khung chat, đếm trong RAM (khởi động lại là tính lại); shop đông hơn thì đưa vào cấu hình.
 const MAX_WEB_MESSAGES_PER_DAY = 500;
+const REPLY_WINDOW_MS = 24 * 3600e3;   // khung chat không có đăng nhập: không trả lại lịch sử cũ hơn
 
 export class WebChat implements Channel {
   private day = "";
@@ -12,16 +14,12 @@ export class WebChat implements Channel {
   readonly replyEngine: import("../domain/reply-engine.mjs").ReplyEngine;
   readonly inbox: import("../domain/inbox.mjs").Inbox;
   readonly reportError: (channel: string, error: string) => void;
-  mailboxes: Map<string, Record<string, any>[]>;
-  lastMessageId: number;
   status: string;
 
   constructor({ replyEngine, inbox, reportError }: Pick<WebChat, "replyEngine" | "inbox" | "reportError">) {
     this.replyEngine = replyEngine;
     this.inbox = inbox;
     this.reportError = reportError;
-    this.mailboxes = new Map();   // mã khách → [{ id, chu, anh, luc }] (hình dạng widget đọc qua /web/poll)
-    this.lastMessageId = Date.now();
     this.status = "sẵn sàng";
   }
 
@@ -32,22 +30,22 @@ export class WebChat implements Channel {
     return this.usedToday++ < MAX_WEB_MESSAGES_PER_DAY;
   }
 
-  async send(contactId: string, fullText: string) {
-    const { text, images } = extractImages(fullText);
-    const mailbox = this.mailboxes.get(contactId) || [];
-    mailbox.push({ id: ++this.lastMessageId, chu: text, anh: images, luc: Date.now() });
-    this.mailboxes.set(contactId, mailbox.slice(-50));
+  /** Không đẩy gì: mọi nơi gọi send() đều ghi tin vào hộp thư, khung chat hỏi lấy từ đó. */
+  async send() {}
+
+  /** Câu trả lời khung chat chưa có, dạng widget đọc: { id, chu, anh }. */
+  async pollMessages(contactId: string, after: number) {
+    const rows = await this.inbox.repliesSince(`web:${contactId}`, after, Date.now() - REPLY_WINDOW_MS);
+    return rows.map((r) => {
+      const { text, images } = extractImages(r.text);
+      return { id: Number(r.id), chu: text, anh: images };
+    });
   }
 
-  pollMessages(contactId: string, after: number) {
-    const cutoff = Date.now() - 2 * 3600e3;
-    for (const [k, mailbox] of this.mailboxes) if (!mailbox.length || mailbox[mailbox.length - 1].luc < cutoff) this.mailboxes.delete(k);
-    return (this.mailboxes.get(contactId) || []).filter((t) => t.id > after);
-  }
-
-  async receive(contactId: string, text: string, name?: string) {
-    const answer = await this.replyEngine.reply("web", contactId, text, {
-      messageId: `web:${contactId}:${Date.now()}`, conversationName: name || `Khách web ${contactId.slice(0, 4)}`, kind: "rieng" });
-    if (answer) await this.send(contactId, answer);
+  /** `messageId` do widget sinh: trình duyệt gửi lại cùng mã thì không trả lời lần nữa, kể cả sau khi mở lại app. */
+  async receive(contactId: string, text: string, name?: string, messageId?: string) {
+    if (messageId && !(await openReminded(this.inbox.db).add("web", `${contactId}:${messageId}`))) return;
+    await this.replyEngine.reply("web", contactId, text, {
+      messageId: `web:${contactId}:${messageId || Date.now()}`, conversationName: name || `Khách web ${contactId.slice(0, 4)}`, kind: "rieng" });
   }
 }

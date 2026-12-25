@@ -183,3 +183,28 @@ test('post-channels: bài từ Sheet chỉ có media (không có anh) vẫn gử
     assert.deepEqual(await postChannels.find('ig:9').publish({ noiDung: 'hi', media: ['https://m.x/a.mp4'] }), { loi: 'Instagram bắt buộc có ảnh — dán link ảnh cho bài này' });
   } finally { http.post = original; }
 });
+
+test('đăng bài: quá hạn hoặc đứt kết nối sau khi gửi là "chưa rõ", không gọi là lỗi; chưa gửi được thì vẫn là lỗi', async (t) => {
+  const { postChannels } = setup({ facebook: { pages: [{ id: '111', name: 'Shop', token: 'p' }] }, dangBai: {
+    telegram: [{ id: 't1', token: 'bot', chat: '@c' }], wordpress: [{ id: 'w1', url: 'https://x.test', user: 'u', mk: 'm' }],
+    threads: [{ id: 'th1', token: 'th' }], buffer: [{ id: 'c1', service: 'facebook' }], bufferKey: 'k' } });
+  const ids = ['fb:111', 'tg:t1', 'wp:w1', 'th:th1', 'bf:c1'];
+  const fail = (code: string) => Object.assign(new Error(code), { code });
+  let reply: (url: string) => unknown = () => { throw fail('ECONNABORTED'); };
+  t.mock.method(http, 'post', async (url: string) => reply(url));
+  const publish = (id: string) => postChannels.find(id).publish({ noiDung: 'Tin mới' });
+  // Instagram/Threads: lần gọi đầu chỉ tạo bản nháp, mất mạng lúc đó chưa có gì lên trang
+  const draftOk = (url: string) => (url.endsWith('/me/threads') ? { status: 200, data: { id: 'draft' } } : null);
+  for (const id of ids) {
+    reply = (url) => draftOk(url) ?? (() => { throw fail('ECONNABORTED'); })();
+    const r = await publish(id);
+    assert.equal(r.chuaRo, true, id);
+    assert.match(r.loi, /kiểm tra trên trang trước khi đăng lại/, id);
+    reply = (url) => draftOk(url) ?? { status: 504, data: '<html>' };
+    assert.equal((await publish(id)).chuaRo, true, id + ' 504');
+    reply = () => { throw fail('ECONNREFUSED'); };
+    assert.deepEqual(await publish(id), { loi: 'ECONNREFUSED' }, id);
+  }
+  reply = () => { throw fail('ECONNABORTED'); };
+  assert.deepEqual(await publish('th:th1'), { loi: 'ECONNABORTED' });
+});

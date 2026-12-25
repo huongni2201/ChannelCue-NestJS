@@ -45,8 +45,12 @@ async function replyTurn(engine: ReplyEngine, draft: Partial<PlaygroundDraft>) {
   const history = recent.map((h) => ({ role: h.role, content: h.content.slice(0, REPLY_LIMITS.charsPerMessage) }));
   const previous = [...recent].reverse().find((h) => h.role === "user")?.content ?? "";
   const { incomingText, searchText } = searchQueryFor(message, previous);
-  const { passages, excluded } = await passagesFor(engine, draft, searchText);
-  const hasKnowledge = (await engine.knowledgeBase.list()).length > 0 || ((await engine.erp?.listProducts())?.length || 0) > 0;
+  const matched = await passagesFor(engine, draft, searchText);
+  const documents = await engine.knowledgeBase.list();
+  // Kèm ngày lưu như lượt thật, để nhãn [TÀI LIỆU] giống hệt.
+  const passages = matched.passages.map((p) => ({ ...p, savedAt: documents.find((d) => d.name === p.source)?.saved_at }));
+  const { excluded } = matched;
+  const hasKnowledge = documents.length > 0 || ((await engine.erp?.listProducts())?.length || 0) > 0;
 
   const notes = ["Prompt hệ thống do máy chủ RevidAPI ghép, không quan sát được.", "Bản xem trước không đọc nội dung link, không gửi ảnh và không kèm đơn hàng của khách."];
   if (draft.passages && !draft.passages.length) notes.push("Bản nháp không có đoạn tài liệu nào (không tự tra kho).");

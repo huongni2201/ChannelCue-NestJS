@@ -8,6 +8,8 @@ export const formatShortTime = (timestamp: number) => {
     : date.toLocaleDateString("vi-VN", { day: "2-digit", month: "2-digit" });
 };
 
+export const formatDateTime = (timestamp: number) => new Date(timestamp).toLocaleString("vi-VN");
+
 export const formatDuration = (seconds: number | null) =>
   seconds == null ? "—" : seconds < 60 ? seconds + " giây" : seconds < 3600 ? Math.round(seconds / 60) + " phút" : (seconds / 3600).toFixed(1) + " giờ";
 

@@ -17,6 +17,8 @@ function makeEngine(configPatch: Record<string, unknown> = {}, kb: { search?: ()
   const inbox = {
     recordMessage: async (channel: string, contactId: string, o: { role: string; text: string }) => { messages.push({ channel, contactId, role: o.role, text: o.text }); return `${channel}:${contactId}`; },
     isTakenOver: async () => false,
+    hasSeen: async () => false,
+    markSeen: async () => true,
     getConversation: async () => ({}),
     recentMessages: async () => [],
     readMemory: async () => ({}),
@@ -104,13 +106,13 @@ test('reply: AI quá hạn (không có mã HTTP) thì thử model dự phòng', 
   } finally { f.restore(); }
 });
 
-test('reply: lỗi 403 → bot im và báo apiError; 402 → im; lỗi khác → câu khi lỗi', async () => {
-  for (const [status, expectAnswer, expectApiError] of [[403, null, 'lỗi 403'], [402, null, ''], [500, 'Xin lỗi, lỗi rồi', '']] as const) {
+test('reply: lỗi 403, 402 → bot im; lỗi khác → câu khi lỗi; lỗi nào cũng báo apiError', async () => {
+  for (const [status, expectAnswer] of [[403, null], [402, null], [500, 'Xin lỗi, lỗi rồi']] as const) {
     const f = mockFetch(() => ({ status }));
     try {
       const { engine } = makeEngine({ onErrorReply: 'Xin lỗi, lỗi rồi' });
       assert.equal(await engine.reply('web', 'u', 'Bên em có bán áo không ạ?'), expectAnswer, 'status ' + status);
-      assert.equal(engine.apiError, expectApiError, 'apiError ' + status);
+      assert.match(engine.apiError, new RegExp('lỗi ' + status), 'apiError ' + status);
     } finally { f.restore(); }
   }
 });
@@ -123,21 +125,6 @@ test('reply: ghi nhớ SĐT/tên khách tự xưng; dòng [[NHO:]] của model �
     assert.deepEqual(memories[0], ['web:u', { 'SĐT': '0912345678', 'Tên': 'Lan' }]);
     assert.deepEqual(memories[1], ['web:u', { Size: 'M' }]);
     assert.equal((f.calls[0].ghi_nho as Record<string, string>)['Tên'], 'Lan');
-  } finally { f.restore(); }
-});
-
-test('reply: câu trả lời đệm chỉ dùng lại trong đúng cuộc và đúng người hỏi', async () => {
-  let n = 0;
-  const f = mockFetch(() => ({ content: `Trả lời ${++n}` }));
-  try {
-    const { engine } = makeEngine({}, { search: async () => [{ source: 'ship.txt', text: 'giao 2-3 ngày' }] });
-    const ask = (contact: string, senderId?: string) => engine.reply('web', contact, 'Phí ship bao nhiêu vậy shop?', { senderId });
-    assert.equal(await ask('a'), 'Trả lời 1');
-    assert.equal(await ask('a'), 'Trả lời 1');
-    assert.equal(await ask('b'), 'Trả lời 2');
-    assert.equal(await ask('nhom', 'u1'), 'Trả lời 3');
-    assert.equal(await ask('nhom', 'u2'), 'Trả lời 4');
-    assert.equal(f.calls.length, 4);
   } finally { f.restore(); }
 });
 
@@ -218,18 +205,6 @@ test('reply: đoạn yếu không lọt vào câu gửi cùng đoạn mạnh', a
     const { engine } = makeEngine({}, { search: async () => [{ source: 'ship.txt', text: 'giao 2-3 ngày', strong: true }, { source: 'khac.txt', text: 'CHƯA XÁC THỰC', strong: false }] });
     await engine.reply('web', 'x', 'Ship bao lâu vậy shop?');
     assert.deepEqual(f.calls[0].doan, ['[TÀI LIỆU: ship.txt]\ngiao 2-3 ngày']);
-  } finally { f.restore(); }
-});
-
-test('reply: kho đổi trong lúc AI trả lời thì không đệm câu cũ', async () => {
-  const f = mockFetch(() => ({ content: 'Giao 2-3 ngày ạ' }));
-  try {
-    let generation = 0;
-    const { engine } = makeEngine({}, { search: async () => [{ source: 'ship.txt', text: 'giao 2-3 ngày' }], version: async () => `fts:${generation}` });
-    const ask = engine.askModel.bind(engine);
-    engine.askModel = async (turn: Record<string, unknown>) => { const r = await ask(turn); generation++; return r; };
-    await engine.reply('web', 'a', 'Phí ship bao nhiêu vậy shop?');
-    assert.equal(engine.answerCache.size, 0);
   } finally { f.restore(); }
 });
 

@@ -9,7 +9,7 @@
 Prompt viết trong mã không sửa được ở đây.
 
 - Nháp không ảnh hưởng bot. Bản đã phát hành chỉ đọc.
-- Phát hành ghi qua đúng đường lưu sẵn có; khoá đệm câu trả lời Kênh Chat có persona nên câu cũ không bị dùng lại.
+- Phát hành ghi qua đúng đường lưu sẵn có; lượt trả lời sau đọc ngay chỉ dẫn mới.
 - Gửi kèm fingerprint đang thấy; ai đó đã sửa thì 409, không đè.
 - Khôi phục tạo **phiên bản mới** từ bản cũ; lịch sử không mất.
 - Lưu ở trang cấu hình như trước vẫn được: nội dung mới được ghi thành một phiên bản đã phát hành khi Inspector đọc tới.

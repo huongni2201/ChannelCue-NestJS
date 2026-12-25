@@ -103,28 +103,18 @@ test('tìm tài liệu lỗi vẫn trả lời khách', run(async ({ engine, kb 
   assert.ok(await engine.reply('web', 'u', 'Phí ship bao nhiêu?'));
 }));
 
-test('AI lỗi mà bot im thì cuộc được đánh dấu cần người', run(async ({ engine, ai, notes }) => {
+test('AI lỗi mà bot im thì cuộc được đánh dấu cần người', run(async ({ engine, ai, inbox }) => {
   ai.handler = async () => ({ status: 500 });
   assert.equal(await engine.reply('web', 'u', 'chào shop'), null);
   ai.handler = async () => ({ content: '' });
   assert.equal(await engine.reply('web', 'u2', 'chào shop'), null);
-  assert.equal((await notes()).filter((n) => n.includes('Cần người trả lời')).length, 2);
+  assert.equal((await inbox.listConversations()).filter((c) => c.last_message.includes('Cần người trả lời')).length, 2);
 }));
 
 test('câu chào không gọi mở rộng từ khoá', run(async ({ engine, kb, calls }) => {
   await kb.save('ship.txt', 'Phí giao hàng 30.000đ.');
   await engine.reply('web', 'u', 'Chào shop');
   assert.deepEqual(calls.map((c) => c.path), ['tra-loi']);
-}));
-
-test('đổi persona thì không dùng câu đã đệm', run(async ({ engine, erp, config, answers }) => {
-  await erp.writeMany([shirt()]);
-  const ask = () => engine.reply('web', 'u', 'Áo thun cotton đen giá bao nhiêu?');
-  await ask(); await ask();
-  assert.equal(answers().length, 1);
-  config.persona = 'Xưng mình.';
-  await ask();
-  assert.equal(answers().length, 2);
 }));
 
 test('lịch sử không lặp câu đang trả lời, có câu trả lời trước và nhãn người nói', run(async ({ engine, inbox, ai, answers }) => {

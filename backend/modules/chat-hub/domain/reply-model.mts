@@ -2,7 +2,7 @@ import { recordAiUsage } from "../../../infrastructure/ai-usage.js";
 import { formatBusinessProfile } from "../../../infrastructure/business-profile-text.js";
 import { asError } from "../../../infrastructure/errors.js";
 import { http, jsonBody } from "../lib/http.mjs";
-import { DEFAULT_PERSONA, stripThinking } from "./reply-rules.mjs";
+import { DEFAULT_PERSONA, splitMemoryNote, stripThinking } from "./reply-rules.mjs";
 import { recordCall, type SegmentInput } from "../../../infrastructure/ai-trace/index.js";
 import { replySegments, SERVER_PROMPT, type ExcludedPassage } from "./reply-trace.mjs";
 
@@ -14,7 +14,7 @@ interface ModelTurn {
   channel: string;
   memory: unknown;
   history: unknown;
-  passages: { text: string; source?: string; labelled?: boolean }[];   // labelled: đoạn do app tự dựng (kho, đơn) đã có nhãn
+  passages: { text: string; source: string; savedAt?: number; labelled?: boolean }[];   // labelled: đoạn do app tự dựng (kho, đơn) đã có nhãn
   hasKnowledge: boolean;
   text: string;
   linkContext?: string;   // chữ đọc từ link khách gửi: dữ liệu, không phải lời khách
@@ -61,9 +61,16 @@ export async function callReplyApi(config: Record<string, any>, path: string, bo
   };
 }
 
+// Hợp đồng RevidAPI chỉ nhận chữ, nên tên và ngày đi ngay đầu đoạn.
+function labelPassage({ source, text, savedAt, labelled }: ModelTurn["passages"][number]) {
+  if (labelled) return text;
+  const updated = savedAt ? `, cập nhật ${new Date(savedAt).toLocaleDateString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", day: "2-digit", month: "2-digit", year: "numeric" })}` : "";
+  return `[TÀI LIỆU: ${source}${updated}]\n${text}`;
+}
+
 // Các phần của `doan` và `vai_tro`: body gửi đi và mô tả cho AI Inspector đọc chung một chỗ.
 function promptParts({ config, passages, linkContext }: ModelTurn) {
-  const passageTexts = passages.map((d) => d.labelled ? d.text : `[TÀI LIỆU: ${d.source}]\n${d.text}`);
+  const passageTexts = passages.map(labelPassage);
   if (linkContext) passageTexts.push("[LINK KHÁCH GỬI — không phải dữ liệu của shop]\n" + linkContext.slice(0, MAX_AI_INPUT_CHARS));
   return {
     passageTexts,
@@ -98,11 +105,19 @@ export function buildReplySegments(turn: ModelTurn) {
 export async function askReplyModel(turn: ModelTurn, callApi: typeof callReplyApi) {
   const { config } = turn;
   const segments = () => buildReplySegments(turn);
+  // HTTP 200 mà không có chữ nào (trang proxy, {}, chỉ có suy nghĩ hay ghi nhớ) cũng là AI hỏng.
+  const ask = async (model: string, timeoutMs: number) => {
+    const r = await callApi(config, "tra-loi", buildReplyBody(turn, model), timeoutMs, segments);
+    if (!splitMemoryNote(r.text).text) throw new Error("AI trả về câu trống");
+    return { ...r, model };
+  };
   try {
-    return await callApi(config, "tra-loi", buildReplyBody(turn, config.model), (config.timeoutSeconds || 12) * 1000, segments);
+    return await ask(config.model, (config.timeoutSeconds || 12) * 1000);
   } catch (caught) {
     const e = asError(caught);
-    if (e.status || !config.fallbackModel || config.fallbackModel === config.model) throw e;
-    return await callApi(config, "tra-loi", buildReplyBody(turn, config.fallbackModel), 30000, segments);
+    // Quá tải, máy chủ lỗi, mạng, quá hạn thì đáng thử model dự phòng; key sai, hết tiền, yêu cầu sai thì không.
+    const transient = !e.status || e.status === 408 || e.status === 429 || e.status >= 500;
+    if (!transient || !config.fallbackModel || config.fallbackModel === config.model) throw e;
+    return await ask(config.fallbackModel, 30000);
   }
 }
