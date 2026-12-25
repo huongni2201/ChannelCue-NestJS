@@ -23,7 +23,7 @@ const SEEN_MESSAGE_MS = 600_000;
 // Giá, giao hàng, bảo hành, khuyến mãi, tồn kho: không có nguồn thì tuyệt đối không để AI đoán.
 const NEEDS_SOURCE = /(?<!\p{L})(?:giá|bao nhiêu|phí|ship|giao hàng|bảo hành|đổi trả|hoàn tiền|khuyến mãi|giảm giá|còn hàng)(?!\p{L})/iu;
 // Cùng các cụm trên khi khách gõ không dấu (kèm "bn tiền"). Chạy trên chữ gốc nên "già", "giả" không khớp; loại "gia đình", "phi công"…
-const NEEDS_SOURCE_PLAIN = /(?<!\p{L})(?<!(?:tham|quoc|quốc|chuyen|chuyên) )(?:gia(?! (?:dinh|đình|dung|dụng|công|truyền))|bao nhieu|phi(?! (?:cong|công))|giao hang|bao hanh|doi tra|hoan tien|khuyen mai|giam gia|con hang|bn(?=\s*(?:tien|tiền|vay|vậy|\d|\?|$)))(?!\p{L})/imu;
+const NEEDS_SOURCE_PLAIN = /(?<!\p{L})(?:(?<!(?:tham|quoc|quốc|chuyên) )gia(?! (?:dinh|đình|dụng|công|truyền))|bao nhieu|phi(?! (?:cong|công))|giao hang|bao hanh|doi tra|hoan tien|khuyen mai|giam gia|con hang|bn(?=\s*(?:tien|tiền|vay|vậy|\d|\?|$)))(?!\p{L})/imu;
 const needsSourceFor = (text: string) => { const t = text.normalize("NFC"); return NEEDS_SOURCE.test(t) || NEEDS_SOURCE_PLAIN.test(t); };
 const ADMITS_UNKNOWN = /chưa có thông tin|không có thông tin|chưa rõ|để em (?:kiểm tra|báo)/iu;
 

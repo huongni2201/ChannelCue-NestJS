@@ -41,6 +41,7 @@ test("RAG-02: câu hỏi giá, tồn kho không có nguồn bị chặn dù gõ 
     ["Áo khoác da giá bao nhiêu?", true], ["ao khoac da gia bao nhieu?", true], ["AO KHOAC GIA SAO", true],
     ["phi ship ve hue", true], ["giao hang toi da nang mat may ngay", true], ["bao hanh the nao shop", true], ["co doi tra khong", true],
     ["shop co hoan tien khong", true], ["dang khuyen mai gi vay", true], ["co giam gia khong shop", true], ["mau nay con hang khong", true],
+    ["shop chuyen giao hang khong", true], ["gia dung khong shop", true], ["đồ gia dụng có những gì", false], ["thuốc gia truyền nhà mình", false],
     ["bn tien vay shop", true], ["ib gia em voi", true], ["cai nay bn", true], ["dạ shop ơi\ngia sao", true],
     ["nhà em gia đình đông người", false], ["nha em gia dinh dong nguoi", false], ["em muốn tham gia nhóm", false],
     ["anh ay la phi cong", false], ["cho bn hoi cua hang o dau", false], ["shop oi cho minh hoi", false],
