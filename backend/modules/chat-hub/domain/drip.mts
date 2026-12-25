@@ -1,5 +1,6 @@
 // Phễu nhắc lại khách im lặng theo thẻ (drip follow-up).
 import type { Channel } from "../channels/channel.mjs";
+import { isTimeout } from "../lib/http.mjs";
 
 const MIN_MINUTES = 30;
 const MAX_MINUTES = 4320;
@@ -7,6 +8,15 @@ const FB_WINDOW_MS = 24 * 3600e3;
 const LOOKBACK_MS = 4 * 86400e3;
 const MAX_PER_ROUND = 20;
 const MAX_ATTEMPTS = 3;
+const SEND_DEADLINE_MS = 120_000;
+
+// Hạn tổng cho một lượt gửi: kênh không đi qua client HTTP chung (Zalo cá nhân) cũng không được giữ cả vòng nhắc.
+function withDeadline(work: Promise<unknown>) {
+  return new Promise<unknown>((resolve, reject) => {
+    const timer = setTimeout(() => reject(Object.assign(new Error("Quá hạn gửi, không rõ kết quả"), { code: "ECONNABORTED" })), SEND_DEADLINE_MS);
+    work.then(resolve, reject).finally(() => clearTimeout(timer));
+  });
+}
 
 const parseTags = (s: unknown): string[] => {
   try {
@@ -174,13 +184,14 @@ export async function runDrip(o: {
     if (!claim) continue;
     const owner = [item.key, item.ruleId, claim.attempts];
     try {
-      await o.channels.require(item.channel).send(item.contactId, item.text);
+      await withDeadline(o.channels.require(item.channel).send(item.contactId, item.text));
     } catch (err) {
       const msg = (err instanceof Error ? err.message : String(err)).slice(0, 500);
+      // Hết giờ thì giữ sending = 1: có thể khách đã nhận, không tự gửi lại.
       await o.db.exec(
-        `UPDATE drip_sent SET sending = 0, error = $4
+        `UPDATE drip_sent SET sending = $5, error = $4
          WHERE conversation_key = $1 AND rule_id = $2 AND attempts = $3 AND sending = 1`,
-        [...owner, msg],
+        [...owner, msg, isTimeout(err) ? 1 : 0],
       );
       failed++;
       continue;

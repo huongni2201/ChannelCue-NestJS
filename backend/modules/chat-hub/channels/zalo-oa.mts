@@ -4,7 +4,7 @@ import { SentTracker } from "./sent-tracker.mjs";
 import { staffReplied, reportSendFailure } from "./shared.mjs";
 import type { WebhookChannel } from "./channel.mjs";
 import { openIncoming, type Incoming } from "../domain/incoming.mjs";
-import { http, jsonBody } from "../lib/http.mjs";
+import { http, jsonBody, isTimeout } from "../lib/http.mjs";
 
 // Lỗi Zalo OA hay gặp, dịch ra việc chủ cần làm.
 const OA_ERRORS: Record<string, string> = {
@@ -129,7 +129,7 @@ export class ZaloOA implements WebhookChannel {
     const post = () => http.post("https://openapi.zalo.me/v3.0/oa/message/cs",
       { recipient: { user_id: contactId }, message },
       { headers: { access_token: this.getConfig().zaloOA?.accessToken || oa.accessToken } },
-    ).then((r) => (r.data && typeof r.data === "object" ? r.data : { error: -1, message: "phản hồi lạ" }), () => ({ error: -1, message: "mất mạng" }));
+    ).then((r) => (r.data && typeof r.data === "object" ? r.data : { error: -1, message: "phản hồi lạ" }), (e) => { if (isTimeout(e)) throw e; return { error: -1, message: "mất mạng" }; });
     if (!this.getConfig().zaloOA?.accessToken) await this.refreshToken();
     if (!this.getConfig().zaloOA?.accessToken) throw new Error(this.tokenError || "Chưa có access token — dán Refresh token ở Kết nối kênh → Zalo OA.");
     let j = await post();
