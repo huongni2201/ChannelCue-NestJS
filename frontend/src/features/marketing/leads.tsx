@@ -49,8 +49,8 @@ function LeadCard({ lead: l, onChange }: { lead: Lead; onChange: () => Promise<v
 
   const setStatus = async (status: string) => { if (await act(() => api("PATCH", `/api/mk/leads/${l.id}`, { status, reply }))) await onChange(); };
   const send = async () => {
-    await api("PATCH", `/api/mk/leads/${l.id}`, { reply }).catch(() => {});
-    await act(() => api("POST", `/api/mk/leads/${l.id}/send`, { dryRun: false }), "Đã đưa vào hàng gửi");
+    // Gửi kèm đúng câu đang hiện: không để khách nhận bản cũ khi bước lưu lỗi.
+    await act(() => api("POST", `/api/mk/leads/${l.id}/send`, { dryRun: false, reply }), "Đã đưa vào hàng gửi");
     setTimeout(() => void onChange(), 800);
   };
   const rewrite = async () => {

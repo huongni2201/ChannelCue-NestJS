@@ -153,13 +153,17 @@ export function approve(ids: string[]) {
   return out;
 }
 
+// Tin đang gửi không bỏ qua hay xoá được: trình duyệt vẫn gửi, mất bản ghi là mất cả hạn mức lẫn dấu đã nhắn.
+const SENDING = "tin đang được gửi, đợi gửi xong đã";
+
 export function skip(ids: string[]) {
   const d = db();
   const list = Array.isArray(ids) ? ids : [ids];
+  if (list.length === 1 && d.outreach.items.some((x: { id: string; status: string }) => x.id === list[0] && x.status === "sending")) throw new Error(SENDING);
   const out: Record<string, unknown>[] = [];
   for (const it of d.outreach.items) {
     if (!list.includes(it.id)) continue;
-    if (it.status === "sent") continue;
+    if (it.status === "sent" || it.status === "sending") continue;
     it.status = "skipped";
     out.push(it);
   }
@@ -169,6 +173,7 @@ export function skip(ids: string[]) {
 
 export function remove(itemId: string) {
   const d = db();
+  if (d.outreach.items.some((x: { id: string; status: string }) => x.id === itemId && x.status === "sending")) throw new Error(SENDING);
   const before = d.outreach.items.length;
   d.outreach.items = d.outreach.items.filter((x: { id: string }) => x.id !== itemId);
   saveDb();

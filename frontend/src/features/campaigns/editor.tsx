@@ -60,6 +60,8 @@ function Form({ campaign: c, preset, lookups, onClose, onSaved }: { campaign?: C
     api<{ profile?: { name?: string; picture?: string }; pages?: Identity[] }>("GET", `/api/accounts/${accountId}/destinations?cached=1`)
       .then((d) => [{ id: "", name: d.profile?.name || "Trang cá nhân", picture: d.profile?.picture }, ...(d.pages ?? [])])
       .catch(() => [{ id: "", name: "Trang cá nhân" }])
+      // Page đã lưu mà lần này không đọc được vẫn phải giữ, không lặng lẽ đổi sang trang cá nhân.
+      .then((list) => [...list, ...[...actAs].filter((id) => id && !list.some((x) => x.id === id)).map((id) => ({ id, name: `Page không đọc được (${id})` }))])
       .then((list) => { if (live) { setIdentities(list); setIdentitiesReady(true); } });
     return () => { live = false; };
   }, [accountId]);
@@ -98,14 +100,18 @@ function Form({ campaign: c, preset, lookups, onClose, onSaved }: { campaign?: C
     setImages((s) => { const n = new Set(s); if (on) n.add(url); else n.delete(url); return n; });
     if (on && rateRef.current === 0) { rateRef.current = 50; setRate(50); toast("Đã đặt tỉ lệ bình luận có ảnh 50% — kéo thanh để đổi"); }
   };
+  const [uploading, setUploading] = useState(0);
   const upload = async (files: FileList | null) => {
-    for (const f of Array.from(files ?? [])) {
-      if (f.size > 15e6) { toast(`${f.name}: ảnh quá 15MB`); continue; }
+    const list = Array.from(files ?? []);
+    setUploading((n) => n + list.length);
+    for (const f of list) {
+      if (f.size > 15e6) { toast(`${f.name}: ảnh quá 15MB`); setUploading((n) => n - 1); continue; }
       try {
         const { url } = await api<{ url: string }>("POST", "/api/media/upload", { dataUrl: await fileToDataUrl(f) });
         setUploaded((u) => [...u, url]);
         setImage(url, true);
       } catch (e) { toast((e as Error).message); }
+      finally { setUploading((n) => n - 1); }
     }
   };
   const imageList = [...new Set([...(v.images ?? []), ...lookups.studioImages, ...uploaded])];
@@ -203,7 +209,7 @@ function Form({ campaign: c, preset, lookups, onClose, onSaved }: { campaign?: C
 
       <div className={cn("mt-4 flex justify-end gap-2")}>
         <Button size="sm" variant="ghost" onClick={onClose}>Huỷ</Button>
-        <Button size="sm" variant="default" disabled={saving} onClick={save}>Lưu</Button>
+        <Button size="sm" variant="default" disabled={saving || uploading > 0 || !identitiesReady} onClick={save}>{uploading > 0 ? `Đang tải ${uploading} ảnh…` : "Lưu"}</Button>
       </div>
     </div>
   );

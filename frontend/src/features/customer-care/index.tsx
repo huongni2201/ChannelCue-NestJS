@@ -35,7 +35,7 @@ export function OutreachTab() {
     if (query.trim()) qs.set("q", query.trim());
     return get<OutreachData>("/api/outreach?" + qs, signal);
   }, [status, query]);
-  const { data, error, reload: load } = useRemote(read);
+  const { data, error, reload: load } = useRemote(read, undefined, { keepPrevious: true });
   useEffect(() => { if (!accountId && fb[0]) setAccountId(fb[0].id); }, [fb, accountId]);
   useEffect(() => { if (data && !limit) setLimit(data.settings.perRun); }, [data, limit]);
 

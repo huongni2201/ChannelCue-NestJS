@@ -155,6 +155,7 @@ export async function agentStatus() {
     aiProblem: ai.problem,
     systemPrompt: sys,
     toolCount: Object.keys(TOOLS).length,
+    approvalLocked: care.getCareMode() !== "tu-dong",
   };
 }
 

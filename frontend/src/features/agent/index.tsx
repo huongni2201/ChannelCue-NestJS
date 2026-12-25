@@ -24,6 +24,7 @@ const POLL_MS = 3000;
 
 type Limits = Record<(typeof LIMITS)[number][0], number>;
 interface AgentStatus {
+  approvalLocked?: boolean;
   enabled: boolean; requireApproval: boolean; limits: Limits; brief: string;
   usage: { posts: number; comments: number; images: number; videos: number };
   aiReady?: boolean; aiProvider?: string; aiProblem?: string;
@@ -59,7 +60,8 @@ export function AgentTab() {
       {error && <p role="alert">{error} <Button onClick={() => void Promise.all([loadStatus(), loadRuns(), loadTasks()])}>Thử lại</Button></p>}
       <div className="grid gap-1.5">
         <Checkbox checked={status.enabled} onChange={(e) => { void patch({ enabled: e.target.checked }).then(() => loadRuns()); }}><b>{status.enabled ? "Trợ lý đang bật" : "Trợ lý đang tắt"}</b></Checkbox>
-        <Checkbox checked={status.requireApproval} onChange={(e) => patch({ requireApproval: e.target.checked }, e.target.checked ? "Trợ lý chỉ soạn nháp, chờ bạn duyệt" : "Trợ lý tự đăng, tự gửi không cần duyệt")}>Bài, tin nhắn và bình luận của trợ lý phải chờ tôi duyệt</Checkbox>
+        <Checkbox checked={status.requireApproval} disabled={status.approvalLocked} onChange={(e) => { if (e.target.checked || confirm("Trợ lý sẽ tự đăng, tự gửi mà không hỏi lại. Tiếp tục?")) void patch({ requireApproval: e.target.checked }, e.target.checked ? "Trợ lý chỉ soạn nháp, chờ bạn duyệt" : "Trợ lý tự đăng, tự gửi không cần duyệt"); }}>Bài, tin nhắn và bình luận của trợ lý phải chờ tôi duyệt</Checkbox>
+        {status.approvalLocked && <div className="text-muted-foreground">Chế độ chăm sóc đang yêu cầu duyệt. Muốn trợ lý tự làm, đổi chế độ sang tự động ở thanh trên.</div>}
         <div className="text-muted-foreground">AI: <b className="text-foreground">{status.aiReady ? (status.aiProvider || "Đã sẵn sàng") : "Chưa cấu hình"}</b></div>
         <UsageLine status={status} />
       </div>

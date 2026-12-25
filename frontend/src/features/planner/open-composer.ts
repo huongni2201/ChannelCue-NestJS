@@ -1,6 +1,7 @@
 import { navigateTo } from "@/dashboard/navigation";
 import { apiBlob } from "@/dashboard/api";
 import { createStore } from "@/shared/lib/store";
+import { clearDraft, readDraft } from "@/features/planner/composer/draft";
 import type { Media, PostFormat, Target } from "@/features/planner/post-model";
 
 export type { Media as ComposerMedia };
@@ -12,6 +13,11 @@ export const composerRequest = createStore<ComposerPreset | null>(null);
 
 /** Go to the Facebook posting tab, seeded with `preset`. */
 export function openComposer(preset: ComposerPreset = {}) {
+  const replaces = !preset.postId && Object.values(preset).some((v) => (Array.isArray(v) ? v.length : v));
+  if (replaces && readDraft("new")) {
+    if (confirm("Đang có bài soạn dở. Thay bằng nội dung mới?")) clearDraft("new");
+    else preset = {};
+  }
   composerRequest.set(preset);
   navigateTo("post-facebook");
 }

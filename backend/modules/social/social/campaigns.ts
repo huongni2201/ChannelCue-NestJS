@@ -73,7 +73,7 @@ function clean(input: Record<string, any>, prev: {dryRun?: boolean; id?: string}
     aiMode: !!pick("aiMode", false),
     aiPrompt: String(pick("aiPrompt", "") || "").trim() || DEFAULT_AI_PROMPT,
     model: String(pick("model", "") || "").trim(),
-    actAs: (() => { const v = pick("actAs", [""]); const a = (Array.isArray(v) ? v : [v]).map((x) => String(x ?? "")); return a.length ? [...new Set(a)] : [""]; })(),
+    actAs: (() => { const v = pick("actAs", [""]); const a = (Array.isArray(v) ? v : [v]).map((x) => String(x ?? "")); if (!a.length) throw new Error("chọn ít nhất một danh tính để bình luận"); return [...new Set(a)]; })(),
     images: list(pick("images", [])).filter((u) => /^\/media\//.test(u)),
     imageRate: Math.min(100, Math.max(0, Number(pick("imageRate", 0)) || 0)),
     reaction: ["", "like", "love", "care", "haha", "wow"].includes(pick("reaction", "")) ? pick("reaction", "") : "",

@@ -66,8 +66,8 @@ export function OutreachCard({ item: it, ...h }: { item: OutreachItem } & Handle
         {it.profileUrl && <a className={linkBtn} href={it.profileUrl} target="_blank" rel="noopener noreferrer">Trang cá nhân ↗</a>}
         {it.postUrl && <a className={linkBtn} href={it.postUrl} target="_blank" rel="noopener noreferrer">Bài gốc ↗</a>}
         {it.threadUrl && <a className={linkBtn} href={it.threadUrl} target="_blank" rel="noopener noreferrer">Hội thoại ↗</a>}
-        {st !== "sent" && <Button className="ml-auto" onClick={h.skip}>Bỏ qua</Button>}
-        <Button className={cn(st === "sent" && "ml-auto", "text-destructive")} onClick={h.remove}>Xoá</Button>
+        {st !== "sent" && st !== "sending" && <Button className="ml-auto" onClick={h.skip}>Bỏ qua</Button>}
+        {st !== "sending" && <Button className={cn(st === "sent" && "ml-auto", "text-destructive")} onClick={h.remove}>Xoá</Button>}
       </div>
     </article>
   );

@@ -53,9 +53,10 @@ export function recoverLeadSends() {
   return n;
 }
 
-export function sendLeadReply(lid: string, { dryRun = false } = {}) {
+export function sendLeadReply(lid: string, { dryRun = false, reply }: { dryRun?: boolean; reply?: string } = {}) {
   const l = db().leads.find((x: { id: string }) => x.id === lid);
   if (!l) throw new Error("không tìm thấy khách");
+  if (reply !== undefined) l.reply = String(reply).slice(0, 1000);
   if (l.status === "sent" && !dryRun) throw new Error("đã trả lời khách này rồi");
   if (!l.commentUrl) throw new Error("bình luận này không có link riêng — mở bài để trả lời tay");
   if (!l.reply.trim()) throw new Error("chưa có câu trả lời");
