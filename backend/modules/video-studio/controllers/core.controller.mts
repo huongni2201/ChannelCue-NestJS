@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { getWebChatStatus, getWebMediaStatus, getWebVideoStatus, researchMarket } from '../trend-research.mjs';
 import { Dung, type DungContext, ErrorsFilter } from '../gateway.mjs';
-import { OUTPUT_DIR, jobs, queue, processes, checkSearchQuery, respond, state, capabilities } from '../service.mjs';
+import { OUTPUT_DIR, jobs, queue, processes, killRender, checkSearchQuery, respond, state, capabilities } from '../service.mjs';
 
 /** Video Studio — Trạng thái, tìm kiếm, kết quả và tệp video. */
 @Controller('video-studio')
@@ -88,7 +88,7 @@ export class VideoCoreController {
         v.trangThai = 'da-dung';
         v.loi = 'Đã dừng';
         const tt = processes.get(stopMatch[1]);
-        if (tt) try { process.kill(-tt.pid, 'SIGTERM'); } catch { tt.kill('SIGTERM'); }
+        if (tt) killRender(tt);
       }
       return respond(res, 200, v, cors);
     }
