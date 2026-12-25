@@ -1,0 +1,45 @@
+// Hồi quy đợt "reply-2": mất câu trả lời khi app dừng, chống trùng, CRM lỗi, nhật ký quyết định.
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { withTestDb } from "./helpers/db.mts";
+
+const { openDatabase } = await import("../dist/backend/modules/chat-hub/database.mjs");
+const { Inbox } = await import("../dist/backend/modules/chat-hub/domain/inbox.mjs");
+const { ReplyEngine } = await import("../dist/backend/modules/chat-hub/domain/reply-engine.mjs");
+
+/** Một lần "mở app": hộp thư thật trên DB thử, AI giả. */
+function boot(db: any, ai: () => Promise<{ text: string; tokens: number }> = async () => ({ text: "dạ", tokens: 0 })) {
+  const inbox = new Inbox(db);
+  const engine = new ReplyEngine({ getConfig: () => ({ enabled: true }), patchConfig: () => {}, inbox, logEvent: () => {},
+    knowledgeBase: { list: async () => [], search: async () => [] } as never, tickets: {} as never });
+  engine.quietMs = 0;
+  engine.callApi = ai as never;
+  return { inbox, engine };
+}
+const roles = async (db: any, key: string) => (await db.all("SELECT role FROM messages WHERE conversation_key = $1 ORDER BY id", [key])).map((m: { role: string }) => m.role);
+
+test("ARC-02: dừng giữa lúc AI nghĩ, mở lại thì cuộc được đánh dấu cần người, không gọi AI", withTestDb(async () => {
+  const db = await openDatabase();
+  let calls = 0, asked!: () => void;
+  const thinking = new Promise<void>((done) => { asked = done; });
+  void boot(db, () => { calls++; asked(); return new Promise<never>(() => {}); }).engine.reply("fb", "p:1", "Bên em có bán áo không ạ?");
+  await thinking;
+  const { inbox } = boot(db);
+  await inbox.recordMessage("fb", "p:2", { role: "khach", text: "xong rồi" });
+  await inbox.recordMessage("fb", "p:2", { role: "bot", text: "dạ" });
+  await inbox.recordMessage("zalo", "nhom", { role: "khach", text: "tán gẫu", kind: "nhom" });
+  await inbox.recordMessage("fb", "p:bo-qua", { role: "khach", text: "alo" });
+  await inbox.recordMessage("fb", "p:nhan-vien", { role: "khach", text: "alo" });
+  await inbox.takeOver("fb:p:nhan-vien");
+  await inbox.recordMessage("fb", "p:cu", { role: "khach", text: "hỏi từ hôm kia" });
+  await db.exec("UPDATE messages SET sent_at = $1 WHERE conversation_key = 'fb:p:cu'", [Date.now() - 25 * 3600e3]);
+
+  await inbox.flagUnanswered(["fb:p:bo-qua"]);
+  await inbox.flagUnanswered(["fb:p:bo-qua"]);   // mở app lần nữa: không đánh dấu chồng
+
+  assert.equal(calls, 1);
+  assert.deepEqual(await roles(db, "fb:p:1"), ["khach", "loi"]);
+  assert.match((await inbox.getConversation("fb:p:1"))!.last_message, /Cần người trả lời/);
+  assert.deepEqual(await roles(db, "fb:p:2"), ["khach", "bot"]);
+  for (const key of ["zalo:nhom", "fb:p:bo-qua", "fb:p:nhan-vien", "fb:p:cu"]) assert.deepEqual(await roles(db, key), ["khach"], key);
+}));

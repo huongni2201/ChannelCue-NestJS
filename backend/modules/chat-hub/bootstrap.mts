@@ -136,6 +136,8 @@ export async function bootstrap() {
     const list = config.get().autoAssign ? (config.get().staff || []) : [];
     return list.length ? list.reduce((a: { id: string }, b: { id: string }) => ((tai[b.id] || 0) < (tai[a.id] || 0) ? b : a)).id : null;
   };
+  // Trước khi kênh nhận tin mới: cuộc nào đang chờ trả lời từ lần chạy trước thì báo cho nhân viên.
+  if (getConfig().enabled) await inbox.flagUnanswered(getConfig().ignoreList).catch((e) => reportError("hop-thu", e.message));
   const replayIncoming = await incoming.pending((e) => reportError("tin-cho", e.message));   // đọc trước khi kênh nhận tin mới
   channels.startAll();
   void replayIncoming();

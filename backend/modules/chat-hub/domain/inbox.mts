@@ -8,6 +8,7 @@ import { isCrmStage } from "./crm.mjs";
 
 export const TAKEOVER_MINUTES = 120;
 const RETENTION_DAYS = 90;
+const UNANSWERED_WINDOW_MS = 24 * 3600e3;   // khách nhắn lâu hơn thì đánh dấu cũng không kịp trả lời nữa
 
 const parseTags = (s: string) => { try { return JSON.parse(s || "[]"); } catch { return []; } };
 
@@ -60,6 +61,18 @@ export class Inbox {
       await this.afterRecord?.(channel, contactId, { role, text: String(text), name: name ?? (await conversation())?.name });
       return key;
     });
+  }
+
+  // App dừng giữa lúc AI đang nghĩ thì câu trả lời mất luôn: lúc mở lại chỉ đánh dấu cần người, không tự hỏi AI hay gửi bù.
+  // `skip` = danh sách bỏ qua. Nhóm không tính: tin không gọi tên bot vốn không được trả lời.
+  async flagUnanswered(skip: string[] = []) {
+    const rows = await this.db.all(`SELECT c.key, c.channel, c.contact_id FROM conversations c
+        JOIN messages m ON m.id = (SELECT max(id) FROM messages WHERE conversation_key = c.key AND role <> 'ghi_chu')
+      WHERE m.role = 'khach' AND m.sent_at > $1 AND c.human_takeover_until <= $2 AND c.resolved = 0
+        AND c.channel <> 'thu' AND coalesce(c.kind, '') <> 'nhom'`, [Date.now() - UNANSWERED_WINDOW_MS, Date.now()]);
+    for (const c of rows.filter((r) => !skip.includes(r.key))) {
+      await this.recordMessage(c.channel, c.contact_id, { role: "loi", text: "App dừng khi khách chưa được trả lời. Cần người trả lời khách." });
+    }
   }
 
   /** n tin gần nhất (cũ → mới) để làm ngữ cảnh cho AI. */
