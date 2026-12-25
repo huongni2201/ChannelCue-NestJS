@@ -212,12 +212,15 @@ tasks.registerHandler("op", async (task) => {
     source: task.createdBy === "ai" ? "agent" : task.createdBy === "schedule" ? "scheduler" : "manual",
     mode: "server",
   });
+  // Lệnh ghi không có mã trả về là "chưa rõ": nền tảng có thể đã nhận, gửi lại là làm hai lần.
+  const method = String(getOp(task.platform ?? "", opId, { customOps: getDb().customOps })?.method || "GET").toUpperCase();
+  const unsure = !rec.ok && !rec.status && !rec.limit && method !== "GET" && method !== "HEAD";
   return {
     ok: Boolean(rec.ok),
     result: { runId: rec.id, status: rec.status, error: rec.error || rec.statusText || null },
     error: rec.ok ? null : rec.error || rec.statusText || `HTTP ${rec.status || "?"}`,
     // Lỗi mạng/hạn mức thì thử lại có ích; 4xx vì sai tham số thì không.
-    retryable: !(rec.status !== undefined && rec.status >= 400 && rec.status < 500 && rec.status !== 429),
+    retryable: !unsure && !(rec.status !== undefined && rec.status >= 400 && rec.status < 500 && rec.status !== 429),
   };
 });
 

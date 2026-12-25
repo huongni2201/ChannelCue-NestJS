@@ -165,20 +165,22 @@ export async function claimNext(): Promise<Claim | null> {
 }
 
 /** Ghi kết quả. Lỗi thì thử lại có giãn cách; hết lượt thì `dead` (không tự hồi sinh). */
-type Outcome = { ok: boolean; result?: unknown; error?: string | null; retryable?: boolean };
+/** `deferMs`: chưa làm được gì (ví dụ hết hạn mức) — xếp lại sau chừng đó, không tính lượt. */
+type Outcome = { ok: boolean; result?: unknown; error?: string | null; retryable?: boolean; deferMs?: number };
 
 export async function finishTask(claim: Claim, outcome: Outcome): Promise<Task | null> {
   const { id, owner, attempts, maxAttempts } = claim;
-  const { ok, result, error, retryable = true } = outcome;
-  const retry = !ok && retryable && attempts < maxAttempts;
+  const { ok, result, error, retryable = true, deferMs } = outcome;
+  const defer = !ok && Boolean(deferMs);
+  const retry = !ok && (defer || (retryable && attempts < maxAttempts));
   const status = ok ? 'done' : retry ? 'queued' : attempts >= maxAttempts ? 'dead' : 'failed';
-  const wait = RETRY_BACKOFF_MS[Math.min(attempts, RETRY_BACKOFF_MS.length - 1)];
+  const wait = deferMs || RETRY_BACKOFF_MS[Math.min(attempts, RETRY_BACKOFF_MS.length - 1)];
   const { rows } = await query(
-    `UPDATE cc_tasks SET status=$3, result=$4, error=$5, locked_by=NULL, locked_until=NULL,
+    `UPDATE cc_tasks SET status=$3, result=$4, error=$5, locked_by=NULL, locked_until=NULL, attempts=attempts-$7,
        finished_at=CASE WHEN $3='queued' THEN NULL ELSE now() END,
        not_before=CASE WHEN $3='queued' THEN now_plus($6) ELSE not_before END
      WHERE id=$1 AND locked_by=$2 AND status='running' RETURNING *`,
-    [id, owner, status, result == null ? null : JSON.stringify(result), ok ? null : String(error || 'lỗi không rõ'), wait]);
+    [id, owner, status, result == null ? null : JSON.stringify(result), ok ? null : String(error || 'lỗi không rõ'), wait, defer ? 1 : 0]);
   if (rows.length) return rowToTask(rows[0]);
   // Việc đã huỷ lúc đang chạy: handler xong rồi mới nhả khoá (trigger theo locked_by).
   await query("UPDATE cc_tasks SET locked_by=NULL, locked_until=NULL WHERE id=$1 AND locked_by=$2 AND status='cancelled'", [id, owner]);
@@ -242,8 +244,8 @@ async function runHandler(task: Claim): Promise<Record<string, unknown>> {
     else qLog.warn(`Việc ${task.id} (${task.kind}) thất bại (${saved?.status}) sau ${durationMs}ms: ${saved?.error}`, { taskId: task.id, attempts: task.attempts });
     return { id: task.id, kind: task.kind, ok, status: saved?.status };
   } catch (err) {
-    const e = err as Error & { retryable?: boolean };
-    const saved = await finishTask(task, { ok: false, error: e.message, retryable: e.retryable !== false });
+    const e = err as Error & { retryable?: boolean; deferMs?: number };
+    const saved = await finishTask(task, { ok: false, error: e.message, retryable: e.retryable !== false, deferMs: e.deferMs });
     const durationMs = Date.now() - started;
     qLog.error(`Việc "${task.what}" (${task.kind}) lỗi sau ${durationMs}ms: ${e.message}`, errorMeta(e, { taskId: task.id, status: saved?.status, attempts: task.attempts }));
     return { id: task.id, kind: task.kind, ok: false, status: saved?.status, error: e.message };
