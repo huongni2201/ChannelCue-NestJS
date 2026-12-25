@@ -143,3 +143,42 @@ test('CB-04: chỉ hộp thư và câu chủ trả lời theo vé mới đánh d
   await engine.reply('telegram', 'chu', '#1001 Dạ còn ạ');
   assert.deepEqual(byStaff, [true, true]);
 }));
+
+const badToken = { status: 400, data: { error: { code: 190, message: 'Error validating access token' } } };
+const good = async () => ({ status: 200, data: { success: true } });
+
+test('CB-06: gửi gặp mã 190 thì trạng thái báo lỗi token tên Trang, gửi được thì xanh lại', fanpage(async () => {
+  const s = await shop();
+  s.graph.answer = async () => badToken;
+  await s.customer('a');
+  assert.equal(s.page.status, 'lỗi token: Shop');
+  s.graph.answer = good;
+  await s.page.send('p1:a', 'alo');
+  assert.equal(s.page.status, 'đang chạy');
+}));
+
+test('CB-06: kiểm lúc khởi động và đăng ký Trang gặp mã 190 cũng báo lỗi; đăng ký được thì xoá', fanpage(async () => {
+  const s = await shop();
+  const me = (answer: { status: number; data: unknown }) => mock.method(http, 'get', async () => answer);
+  const ok = { status: 200, data: { id: 'p1', name: 'Shop' } };
+  me(badToken);
+  await s.page.start();
+  s.page.stop();
+  assert.match(s.page.status, /lỗi/);
+  me(ok);
+  s.graph.answer = good;
+  await s.page.findPage(s.config.facebook.pages[0]);
+  assert.equal(s.page.status, 'đang chạy');
+  s.graph.answer = async () => badToken;
+  await s.page.findPage(s.config.facebook.pages[0]);
+  assert.match(s.page.status, /lỗi/);
+}));
+
+test('CB-06: lỗi khác 190 (quá 24 giờ, mất mạng) không báo lỗi token', fanpage(async () => {
+  const s = await shop();
+  s.graph.answer = windowClosed;
+  await s.customer('a');
+  mock.method(http, 'get', async () => { throw new Error('mất mạng'); });
+  await s.page.findPage(s.config.facebook.pages[0]);
+  assert.equal(s.page.status, 'đang chạy');
+}));

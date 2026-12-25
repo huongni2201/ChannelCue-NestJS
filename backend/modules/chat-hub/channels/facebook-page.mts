@@ -10,6 +10,7 @@ import { openIncoming, type Incoming } from "../domain/incoming.mjs";
 // ---------------- Facebook Fanpage (Messenger) ----------------
 // Gắn vào mọi tin app này gửi; Meta trả lại nguyên trong tin vọng, nên nhận ra được cả khi vọng về trước lúc lệnh gửi trả xong.
 const OWN_MESSAGE = "channelcue";
+const BAD_TOKEN_CODE = 190;   // Graph: token hết hạn, bị thu hồi hoặc sai
 
 export class FacebookPage implements WebhookChannel {
   readonly id = "fb";
@@ -23,6 +24,7 @@ export class FacebookPage implements WebhookChannel {
   private resubscribeTimer?: ReturnType<typeof setTimeout>;
   private running = false;
   private lastSubscribeError = "";
+  private readonly badTokenPages = new Set<string>();   // Page ID có token bị Meta từ chối ở lần gọi gần nhất
 
   constructor({ replyEngine, inbox, getConfig, reportError, incoming = openIncoming() }: Pick<FacebookPage, "replyEngine" | "inbox" | "getConfig" | "reportError"> & { incoming?: Incoming }) {
     this.incoming = incoming;
@@ -34,7 +36,18 @@ export class FacebookPage implements WebhookChannel {
     this.customerNames = new Map();   // psid -> tên khách (đỡ gọi Graph nhiều lần)
   }
 
-  get status() { return (this.getConfig().facebook?.pages || []).length ? "đang chạy" : "chưa nối"; }
+  get status() {
+    const pages: Record<string, any>[] = this.getConfig().facebook?.pages || [];
+    if (!pages.length) return "chưa nối";
+    const bad = pages.filter((p) => this.badTokenPages.has(String(p.id))).map((p) => p.name || p.ten || p.id);
+    return bad.length ? "lỗi token: " + bad.join(", ") : "đang chạy";   // màn Cảnh báo bắt chữ "lỗi"
+  }
+
+  /** Lỗi khác 190 không nói gì về token nên giữ nguyên trạng thái; không lỗi thì token dùng được. */
+  private noteToken(pageId: unknown, error?: { code?: number }) {
+    if (error?.code === BAD_TOKEN_CODE) this.badTokenPages.add(String(pageId));
+    else if (!error) this.badTokenPages.delete(String(pageId));
+  }
 
   // Meta huỷ đăng ký Trang khi webhook lỗi liên tục chừng 1 giờ (máy tắt qua đêm, đường hầm rớt) và không tự bật lại.
   async start() {
@@ -75,9 +88,11 @@ export class FacebookPage implements WebhookChannel {
   async findPage(t: Record<string, any>) {
     try {
       const me = jsonBody(await http.get(FACEBOOK_GRAPH + "me", { params: { fields: "id,name", access_token: t.token } }));
-      if (me.error) return `Trang ${t.ten || t.id}: token không dùng được — ${me.error.message}`;
+      if (me.error) { this.noteToken(t.id, me.error); return `Trang ${t.ten || t.id}: token không dùng được — ${me.error.message}`; }
       if (String(me.id) !== String(t.id)) return `Trang ${t.ten || t.id}: token này là của "${me.name}" (ID ${me.id}), không phải Page ID đã nhập. Cần Page Access Token, không phải User token.`;
+      this.noteToken(t.id);
       const subscription = jsonBody(await http.post(`${FACEBOOK_GRAPH}${t.id}/subscribed_apps`, null, { params: { subscribed_fields: "messages,messaging_postbacks,message_echoes,standby", access_token: t.token } }));
+      this.noteToken(t.id, subscription.error);
       if (!subscription.success) return `Trang ${me.name}: chưa đăng ký nhận tin được — ${subscription.error?.message || "không rõ"}. Token cần quyền pages_messaging và pages_manage_metadata.`;
       return null;
     } catch (caught) { const e = asError(caught); return `Trang ${t.ten || t.id}: không gọi được Facebook — ${e.message}`; }
@@ -113,6 +128,7 @@ export class FacebookPage implements WebhookChannel {
     if (!r.ok && byStaff && [10, 551, 2018278].includes(r.j?.error?.code ?? r.j?.error?.error_subcode)) {
       r = await post({ messaging_type: "MESSAGE_TAG", tag: "HUMAN_AGENT" });
     }
+    this.noteToken(page.id, r.ok ? undefined : r.j?.error ?? {});
     if (!r.ok) {
       const error = r.j?.error?.message || "lỗi không rõ";
       throw new Error(/24|window|outside/i.test(error)
