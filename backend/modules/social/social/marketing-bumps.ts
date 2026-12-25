@@ -7,6 +7,9 @@ import { account, db, headless, num, pushHist, queueOnce, running } from "./mark
 
 /* ───────────────────────────── 3. bumps ───────────────────────────── */
 
+/** Phần chạm trình duyệt, tách ra để test thay bằng hàm giả (không bao giờ mở Facebook thật). */
+export const io = { bumpPost };
+
 const bumpCap = () => num(getDb().settings.bumpDailyCap, 30, 1, 200);
 
 const bumpsToday = () => {
@@ -69,7 +72,7 @@ export async function runBump(b: Record<string, any>, slot = "") {
   const pickT = (pool.length ? pool : b.comments.map((c: string, i: number) => ({ c, i })))[Math.floor(Math.random() * (pool.length || b.comments.length))];
   const text = spin(pickT.c);
   try {
-    const res = await bumpPost(acc, b.postUrl, { text, deleteText: b.deleteOld ? b.lastComment || "" : "", dryRun: b.dryRun, headless: headless() });
+    const res = await io.bumpPost(acc, b.postUrl, { text, deleteText: b.deleteOld ? b.lastComment || "" : "", dryRun: b.dryRun, headless: headless() });
     if (!b.dryRun) { b.lastComment = text; recordAction(acc.id, b.postUrl); }
     pushHist(b, { status: b.dryRun ? "dry" : "ok", slot, text, template: pickT.i, deleted: res.deleted, foundOld: res.found, shot: res.shot });
   } catch (caught) {
@@ -83,5 +86,14 @@ export async function runBump(b: Record<string, any>, slot = "") {
 export function runBumpNow(bid: string) {
   const b = db().bumps.find((x: { id: string }) => x.id === bid);
   if (!b) throw new Error("không tìm thấy lịch úp");
-  return queueOnce(`bump:${bid}`, () => runBump(b, "chạy tay"), b.accountId);
+  return queueBump(b, "chạy tay", true);
+}
+
+/** Hàng đợi chỉ giữ mã lịch: tới lượt mới đọc lại, vì lịch có thể đã bị xoá, tắt hay đổi tài khoản. */
+export function queueBump({ id: bid, accountId }: Record<string, any>, slot: string, manual = false) {
+  return queueOnce(`bump:${bid}`, async () => {
+    const b = db().bumps.find((x: { id: string }) => x.id === bid);
+    // Đổi tài khoản thì bỏ lượt: hàng đợi đang giữ khoá của tài khoản cũ.
+    if (b && b.accountId === accountId && (manual || b.active)) await runBump(b, slot);
+  }, accountId);
 }
