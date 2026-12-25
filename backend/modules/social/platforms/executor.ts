@@ -75,7 +75,7 @@ const DEFAULT_UA =
 
 /** Header đưa vào kết quả chạy (được lưu vào lịch sử): giấu cookie và token. */
 export function redactHeaders(headers: Record<string, unknown>) {
-  return Object.fromEntries(Object.entries(headers).map(([k, v]) => [k, /^(set-)?cookie$|^authorization$/i.test(k) ? "***" : v]));
+  return Object.fromEntries(Object.entries(headers).map(([k, v]) => [k, /^(set-)?cookie$|^(proxy-)?authorization$/i.test(k) ? "***" : v]));
 }
 
 // Tên miền được nhận cookie của từng nền tảng (khớp chính nó hoặc tên miền con).

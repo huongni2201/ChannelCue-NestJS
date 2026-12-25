@@ -102,7 +102,7 @@ export async function persist(db: State, sections?: Iterable<string>) {
 }
 
 // Lịch sử chạy bản cũ giữ header chứa cookie/token.
-const SECRET_HEADERS = ['$.request.headers.cookie', '$.request.headers.authorization', '$.response.headers."set-cookie"'];
+const SECRET_HEADERS = ['$.request.headers.cookie', '$.request.headers.authorization', '$.request.headers."proxy-authorization"', '$.response.headers."set-cookie"'];
 
 export async function openStore(initial: State) {
   let leftPlaintext = false;

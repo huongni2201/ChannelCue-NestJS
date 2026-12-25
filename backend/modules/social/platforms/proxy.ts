@@ -287,22 +287,34 @@ export async function requestViaProxy(proxyUrl: string, { url, method = "GET", h
   }
 
   if (isHttps) {
+    const raw = socket;
     socket = await new Promise<import("node:tls").TLSSocket>((resolve, reject) => {
       // readResponse may have detached listeners; reuse the existing socket stream.
-      const tlsSocket = tls.connect({ socket, servername: host });
-      tlsSocket.once("secureConnect", () => resolve(tlsSocket));
-      tlsSocket.once("error", (err) => reject(new Error(`tls via proxy failed: ${err.message}`)));
+      const tlsSocket = tls.connect({ socket: raw, servername: host });
+      const fail = (message: string) => {
+        clearTimeout(timer);
+        tlsSocket.destroy();
+        raw.destroy();
+        reject(new Error(message));
+      };
+      const onClose = () => fail("tls via proxy failed: connection closed");
+      const timer = setTimeout(() => fail(`tls via proxy timeout after ${timeoutMs}ms`), timeoutMs);
+      tlsSocket.once("secureConnect", () => {
+        clearTimeout(timer);
+        tlsSocket.off("close", onClose);
+        resolve(tlsSocket);
+      });
+      tlsSocket.on("error", (err) => fail(`tls via proxy failed: ${err.message}`));
+      tlsSocket.once("close", onClose);
     });
-  } else if (proxy.auth) {
-    headers["proxy-authorization"] = proxy.auth;
   }
-
-  if (proxy.auth && isHttps) headers["proxy-authorization"] = proxy.auth;
 
   // Over a SOCKS tunnel the proxy is invisible, so http targets use origin-form like https ones.
   const path = isHttps || proxy.socks ? `${target.pathname}${target.search}` : target.href;
   const lines = [`${method} ${path} HTTP/1.1`, `Host: ${target.host}`];
   const finalHeaders = { ...headers };
+  // Plain http goes through the proxy itself; https already authenticated on CONNECT, and the target must not see it.
+  if (proxy.auth && !isHttps) finalHeaders["proxy-authorization"] = proxy.auth;
   if (body != null && finalHeaders["content-length"] === undefined) {
     finalHeaders["content-length"] = String(Buffer.byteLength(body));
   }
