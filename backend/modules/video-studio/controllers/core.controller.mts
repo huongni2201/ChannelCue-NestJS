@@ -3,7 +3,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { getWebChatStatus, getWebMediaStatus, getWebVideoStatus, researchMarket } from '../trend-research.mjs';
 import { Dung, type DungContext, ErrorsFilter } from '../gateway.mjs';
-import { OUTPUT_DIR, jobs, queue, processes, checkSearchQuery, respond, state, capabilities } from '../service.mjs';
+import { readJsonBody } from '../create-helpers.mjs';
+import { OUTPUT_DIR, jobs, queue, processes, killRender, checkSearchQuery, respond, state, capabilities } from '../service.mjs';
 
 /** Video Studio — Trạng thái, tìm kiếm, kết quả và tệp video. */
 @Controller('video-studio')
@@ -33,8 +34,7 @@ export class VideoCoreController {
       if (!fromOwnPage) return respond(res, 403, { loi: 'Mở Video Studio trên máy để dùng AI trình duyệt đã cấu hình' }, cors);
       const webChat = getWebChatStatus();
       if (!webChat.ready) return respond(res, 400, { loi: webChat.problem || 'Chưa cấu hình AI trình duyệt ở Cài đặt' }, cors);
-      let body = ''; for await (const c of req) { body += c; if (body.length > 32768) return respond(res, 413, { loi: 'Yêu cầu quá lớn' }, cors); }
-      let t; try { t = JSON.parse(body || '{}'); } catch { return respond(res, 400, { loi: 'JSON hỏng' }, cors); }
+      let t; try { t = await readJsonBody(req, 32768); } catch (e: any) { return respond(res, e?.status || 400, { loi: e instanceof Error ? e.message : 'JSON hỏng' }, cors); }
       if (typeof t.tuKhoa !== 'string' || !t.tuKhoa.trim() || t.tuKhoa.length > 200) return respond(res, 400, { loi: 'Nhập từ khoá' }, cors);
       const q = { tuKhoa: t.tuKhoa.trim(), huong: t.huong, khung: t.khung, doDai: t.doDai, khuVuc: t.khuVuc, doiThu: t.doiThu, thuongHieu: t.thuongHieu, taiLieu: t.taiLieu, nen: t.nen };
       const error = checkSearchQuery(q); if (error) return respond(res, 400, { loi: error }, cors);
@@ -88,7 +88,7 @@ export class VideoCoreController {
         v.trangThai = 'da-dung';
         v.loi = 'Đã dừng';
         const tt = processes.get(stopMatch[1]);
-        if (tt) try { process.kill(-tt.pid, 'SIGTERM'); } catch { tt.kill('SIGTERM'); }
+        if (tt) killRender(tt);
       }
       return respond(res, 200, v, cors);
     }

@@ -18,20 +18,22 @@ export interface CreateVideoProps {
   onStartJob: (job: Watched, message: string) => void;
   onJobError: (message: string) => void;
   onOpenInEdit: (exportedFile: string, topic: string) => void;
+  onNewProject?: () => void;
 }
 
 export function useCreateState({
   draft, setDraft: setDraftProp, capabilities, scriptBrowserAi, imageBrowserAi, videoBrowserAi, watched, finished, jobLog, jobMessage,
-  onStartJob, onJobError, onOpenInEdit,
+  onStartJob, onJobError, onOpenInEdit, onNewProject,
 }: CreateVideoProps) {
 
   // Pipeline chạy qua nhiều await: các bước đọc bản nháp mới nhất qua ref (cập nhật ngay khi setDraft), không đọc `draft` cũ của lần render.
   const draftRef = useRef(draft);
   draftRef.current = draft;
   const setDraft: Dispatch<SetStateAction<CreateDraft>> = (u) => {
-    const next = typeof u === "function" ? u(draftRef.current) : u;
-    draftRef.current = next;
-    setDraftProp(next);
+    const apply = (d: CreateDraft) => (typeof u === "function" ? u(d) : u);
+    draftRef.current = apply(draftRef.current);
+    // Đưa hàm cập nhật lên trang cha, không đưa cả object: cập nhật của trang cha chưa render lại không bị ghi đè.
+    setDraftProp(apply);
   };
   const [pipeRun, setPipeRun] = useState<PipeId | "">("");
   const [pipeErr, setPipeErr] = useState<Partial<Record<PipeId, string>>>({});
@@ -172,5 +174,6 @@ export function useCreateState({
     onStartJob,
     onJobError,
     onOpenInEdit,
+    onNewProject,
   };
 }

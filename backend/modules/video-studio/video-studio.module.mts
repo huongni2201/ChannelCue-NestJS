@@ -10,7 +10,7 @@ import { VideoRequestsController } from './controllers/requests.controller.mjs';
 import type { OrchestrationOptions } from './orchestration/contracts.mjs';
 import { Orchestrator, setOrchestrator } from './orchestration/worker.mjs';
 import { GatewayMiddleware } from './gateway.mjs';
-import { processes } from './service.mjs';
+import { state, stopRenders } from './service.mjs';
 import { setWebChatBridge, type WebChatBridge } from './trend-research.mjs';
 
 /** Cầu nối AI trình duyệt do AppModule cấp; Video Studio không tự import module AI của Social. */
@@ -23,10 +23,10 @@ class VideoStudioRuntime {
     setWebChatBridge(bridge);
     const jobs = options && new Orchestrator(options);
     lifecycle.register('video-studio', {
-      start: async () => { if (jobs) { await jobs.start(); setOrchestrator(jobs); } },
+      start: async () => { state.stopping = false; if (jobs) { await jobs.start(); setOrchestrator(jobs); } },
       // Tiến trình render đang chạy chết cùng ứng dụng, không mồ côi.
       stop: async () => {
-        for (const child of processes.values()) child.kill('SIGTERM');
+        await stopRenders();
         setOrchestrator(null);
         await jobs?.stop();
         setWebChatBridge(null);

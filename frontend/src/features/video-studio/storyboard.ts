@@ -73,6 +73,12 @@ export function defaultSheetsFor(duration: ProductDuration): StoryboardSheet[] {
     : [{ sheetIndex: 0, status: "idle" }];
 }
 
+/** Mọi thứ trỏ tới tệp trong thư mục dự án: đổi `projectId` thì phải bỏ. */
+export const projectFilesReset = (d: CreateDraft): Partial<CreateDraft> => ({
+  scenes: [], scenesScript: undefined, selectedSceneId: "", storyboardSheets: defaultSheetsFor(d.productDuration),
+  logoAssetId: "", musicFileName: "", musicLabel: "", exportedFile: "",
+});
+
 export function buildLocalProductScenes(draft: CreateDraft): StoryboardScene[] {
   const spec = productSpec(draft.productDuration);
   const total = spec.scenes;

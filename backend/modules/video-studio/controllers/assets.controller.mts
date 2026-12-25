@@ -8,6 +8,14 @@ import { assertProductUrl, downloadProductImages, fetchProductInfo } from '../pr
 import { ASSET_CONTENT_TYPES, readJsonBody } from '../create-helpers.mjs';
 import { orchestrator } from '../orchestration/worker.mjs';
 
+/** Rút gọn tên gốc (giữ đuôi) để tệp lưu được trên mọi hệ tệp: giới hạn 255 byte UTF-8 ở macOS/Linux. */
+function shortenName(name: string) {
+  const ext = path.extname(name);
+  const stem = [...name.slice(0, name.length - ext.length)].slice(0, 100);
+  while (Buffer.byteLength(stem.join('')) > 200) stem.pop();
+  return stem.join('') + ext;
+}
+
 /** Video Studio — Tệp dự án và tạo từ URL sản phẩm. */
 @Controller('video-studio')
 @UseFilters(ErrorsFilter)
@@ -16,11 +24,12 @@ export class VideoAssetsController {
   @Dung()
   async uploadCreateAsset(ctx: DungContext) {
     const { req, res, cors, fromOwnPage, u } = ctx;
-    const match = /^\/create\/assets\/([0-9a-f]{32})\/([^/]{1,120})$/.exec(u.pathname);
+    // Không giới hạn độ dài ở đây: tên tiếng Việt mã hoá phần trăm dài gấp 6-9 lần. Cắt sau khi giải mã.
+    const match = /^\/create\/assets\/([0-9a-f]{32})\/([^/]+)$/.exec(u.pathname);
     if (!match) return respond(res, 404, { loi: 'Không có' }, cors);
     if (!fromOwnPage) return respond(res, 403, { loi: 'Chỉ cho phép tải tư liệu từ giao diện Video Studio trên máy' }, cors);
     const projectId = match[1];
-    const cleanName = decodeURIComponent(match[2]).replace(/[^\p{L}\p{N}._ -]/gu, '_');
+    const cleanName = shortenName(decodeURIComponent(match[2]).replace(/[^\p{L}\p{N}._ -]/gu, '_'));
     const ext = path.extname(cleanName).toLowerCase();
     if (cleanName.startsWith('.') || !Object.hasOwn(ASSET_CONTENT_TYPES, ext)) {
       return respond(res, 400, { loi: 'Chỉ nhận ảnh (JPG, PNG, WEBP), video (MP4, MOV, WEBM) hoặc nhạc nền (MP3, M4A)' }, cors);
@@ -64,7 +73,7 @@ export class VideoAssetsController {
   @Dung()
   getCreateAsset(ctx: DungContext) {
     const { req, res, cors, u } = ctx;
-    const match = /^\/create\/assets\/([0-9a-f]{32})\/([^/]{1,180})$/.exec(u.pathname);
+    const match = /^\/create\/assets\/([0-9a-f]{32})\/([^/]+)$/.exec(u.pathname);
     if (!match) return respond(res, 404, { loi: 'Không có' }, cors);
     const fileName = path.basename(decodeURIComponent(match[2]));
     const full = path.join(PRODUCTS_DIR, match[1], fileName);

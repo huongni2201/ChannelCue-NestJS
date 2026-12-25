@@ -28,6 +28,8 @@ interface RenderSpec {
   includeSubtitles: boolean;
   /** Đọc lời thoại bằng giọng TTS và lấy thời lượng thật của giọng làm nhịp cho cảnh. */
   voiceover?: boolean;
+  /** Giữ âm thanh của clip ở cảnh không có giọng đọc. */
+  keepClipAudio?: boolean;
   logoFile?: string;
   musicFile?: string;
   hookText?: string;
@@ -50,6 +52,9 @@ const jobId = path.basename(arg.ra, '.mp4');
 const jobRel = `jobs/${jobId}`;
 const jobDir = path.join('public', jobRel);
 const STALE_JOB_MS = 24 * 3600_000;
+// Tệp có thể bị xoá trong lúc chờ hàng: dừng thay vì dựng thiếu.
+const missing = [spec.logoFile, spec.musicFile, ...spec.scenes.map((s) => s.mediaFile)].find((f) => f && !fs.existsSync(f));
+if (missing) throw new Error(`Lỗi: thiếu tệp ${path.basename(missing)}`);
 fs.mkdirSync(jobDir, { recursive: true });
 // Việc cũ bị dừng/lỗi giữ lại để soi; quá 24 giờ thì dọn.
 for (const d of fs.readdirSync('public/jobs')) {
@@ -58,7 +63,7 @@ for (const d of fs.readdirSync('public/jobs')) {
 }
 
 let logoRel = '';
-if (spec.logoFile && fs.existsSync(spec.logoFile)) {
+if (spec.logoFile) {
   const name = `sb-logo${path.extname(spec.logoFile) || '.png'}`;
   fs.copyFileSync(spec.logoFile, path.join(jobDir, name));
   logoRel = `${jobRel}/${name}`;
@@ -67,7 +72,7 @@ if (spec.logoFile && fs.existsSync(spec.logoFile)) {
 log(`Chuẩn bị ${spec.scenes.length} cảnh (${spec.format})`);
 
 const VOICE_TAIL_SECONDS = 0.12;
-const MAX_SCENE_SECONDS = 60;
+const MAX_SCENE_SECONDS = 600; // đủ cho lời dài nhất buildRenderSpec nhận; thấp hơn sẽ cắt cụt giọng đọc
 let voice: Awaited<ReturnType<typeof openVoice>> | undefined;
 if (spec.voiceover) {
   try { voice = await openVoice(spec.language); }
@@ -80,7 +85,7 @@ for (let i = 0; i < spec.scenes.length; i++) {
   let nguon: 'anh' | 'clip' | 'nen' = 'nen';
   let hinh = '';
   let clipGiay: number | undefined;
-  if (sc.mediaFile && fs.existsSync(sc.mediaFile)) {
+  if (sc.mediaFile) {
     const name = `sb-media-${i}${path.extname(sc.mediaFile) || (sc.mediaType === 'video' ? '.mp4' : '.png')}`;
     const dest = path.join(jobDir, name);
     fs.copyFileSync(sc.mediaFile, dest);
@@ -144,6 +149,7 @@ fs.writeFileSync(propsFile, JSON.stringify({
   logo: logoRel || undefined,
   nghiGiay: typeof spec.pauseSeconds === 'number' ? spec.pauseSeconds : 0.25,
   kieuChuyen: spec.transitionStyle || 'auto',
+  giuTiengClip: spec.keepClipAudio !== false,
   ...(spec.hookText ? { hookText: spec.hookText } : {}),
 }, null, 2));
 
@@ -168,9 +174,11 @@ const whooshPath = path.resolve('public', 'sfx', 'whoosh.mp3');
 const sfx = fs.existsSync(whooshPath)
   ? sfxCues(renderedScenes, pauseSec, transitionSec).map((at) => ({ file: whooshPath, at }))
   : [];
-const music = spec.musicFile && fs.existsSync(spec.musicFile) ? spec.musicFile : undefined;
+const music = spec.musicFile;
 const musicVolume = typeof spec.musicVolume === 'number' ? spec.musicVolume : 0.25;
-ffmpeg(...finalMixArgs({ video: outPath, out: tmpPath, music, musicVolume, sfx, hasVoice: renderedScenes.some((sc) => !!sc.am) }));
+// Đọc từ tệp đã dựng: tiếng có thể đến từ giọng đọc hoặc từ clip, mà clip cũng có thể câm.
+const hasAudio = !!execFileSync(process.execPath, [REMOTION, 'ffprobe', '-v', 'error', '-select_streams', 'a', '-show_entries', 'stream=index', '-of', 'csv=p=0', path.resolve(outPath)]).toString().trim();
+ffmpeg(...finalMixArgs({ video: outPath, out: tmpPath, music, musicVolume, sfx, hasAudio }));
 fs.renameSync(tmpPath, outPath);
 fs.rmSync(arg.spec, { force: true });
 fs.rmSync(jobDir, { recursive: true, force: true });

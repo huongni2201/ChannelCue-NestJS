@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRemote } from "@/shared/lib/use-remote";
 import { read, type Job } from "./api";
+import { readRenderJob } from "./job-lost";
 
 export interface Watched { id: string; prefixLog: string[] }
 
@@ -13,7 +14,7 @@ export function useJob(watched: Watched | null, onFinish: (job: Job) => void) {
   const finish = useRef(onFinish);
   finish.current = onFinish;
   const load = useCallback((signal: AbortSignal) => watched
-    ? read<Job>("jobs/" + encodeURIComponent(watched.id), signal)
+    ? readRenderJob(read<Job>("jobs/" + encodeURIComponent(watched.id), signal))
     : Promise.resolve(null), [watched]);
   const { data: job } = useRemote(load, job => watched && !isTerminal(job) ? 2500 : undefined);
   useEffect(() => {

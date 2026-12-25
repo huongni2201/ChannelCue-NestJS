@@ -10,6 +10,7 @@ import { Icon, type IconName } from "./components/icons";
 import { cn } from "./components/ui";
 import { Research } from "./research";
 import { CreateVideo } from "./create-video";
+import { DRAFT_KEY, restoreDraft, serializeDraft } from "./draft-storage";
 import { EditVideo } from "./edit-video";
 import { VideoLabTab } from "@/features/lab/video";
 import { useJob, type Watched } from "./use-job";
@@ -80,6 +81,12 @@ function initialCreateDraft(): CreateDraft {
   };
 }
 
+/** localStorage có thể bị chặn hoặc đầy: khi đó chỉ mất khả năng khôi phục, trang vẫn dùng được. */
+function loadCreateDraft(): CreateDraft {
+  try { return restoreDraft(localStorage.getItem(DRAFT_KEY), initialCreateDraft()); }
+  catch { return initialCreateDraft(); }
+}
+
 function initialEditDraft(): EditDraft {
   return {
     url: "",
@@ -108,7 +115,12 @@ export function StudioPage() {
   const [reloadResults, setReloadResults] = useState(0);
 
   const [research, setResearch] = useState<ResearchState>(initialResearch);
-  const [createDraft, setCreateDraft] = useState<CreateDraft>(initialCreateDraft);
+  const [createDraft, setCreateDraft] = useState<CreateDraft>(loadCreateDraft);
+  // Đổi số này để dựng lại trang tạo video (bỏ mọi trạng thái của dự án cũ).
+  const [createSession, setCreateSession] = useState(0);
+  useEffect(() => {
+    try { localStorage.setItem(DRAFT_KEY, serializeDraft(createDraft)); } catch { /* xem loadCreateDraft */ }
+  }, [createDraft]);
   const [editDraft, setEditDraft] = useState<EditDraft>(initialEditDraft);
 
   const [createWatched, setCreateWatched] = useState<Watched | null>(null);
@@ -174,6 +186,14 @@ export function StudioPage() {
       selectedAngles: brief.angleOptions.slice(0, 3),
     }));
     navigateTab("create");
+  };
+
+  const handleNewProject = () => {
+    setCreateDraft(initialCreateDraft());
+    setCreateWatched(null);
+    setCreateFinished(null);
+    setCreateJobMessage({ text: "" });
+    setCreateSession((n) => n + 1);
   };
 
   const handleOpenExportedInEdit = (exportedPath: string, topic: string) => {
@@ -253,8 +273,10 @@ export function StudioPage() {
           />
         )}
 
-        {tab === "create" && (
+        {/* Giữ mounted: yêu cầu AI đang chờ, hàng hook và nhạc nền không mất khi đổi tab. */}
+        <div hidden={tab !== "create"}>
           <CreateVideo
+            key={createSession}
             draft={createDraft}
             setDraft={setCreateDraft}
             capabilities={machineObj?.khaNang}
@@ -263,7 +285,7 @@ export function StudioPage() {
             videoBrowserAi={machineObj?.aiVideoTrinhDuyet}
             watched={createWatched}
             finished={createFinished}
-            jobLog={createLog}
+            jobLog={createWatched ? createLog : ""}
             jobMessage={createJobMessage}
             onStartJob={(job, msg) => {
               setCreateWatched(job);
@@ -273,8 +295,9 @@ export function StudioPage() {
             }}
             onJobError={(msg) => setCreateJobMessage({ text: msg, error: true })}
             onOpenInEdit={handleOpenExportedInEdit}
+            onNewProject={handleNewProject}
           />
-        )}
+        </div>
 
         {/* Giữ mounted để đổi tab không mất nội dung đang nhập. */}
         {aiProviders && <div hidden={tab !== "ai"}><AiVideo providers={aiProviders} /></div>}

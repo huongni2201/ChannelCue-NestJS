@@ -2,7 +2,7 @@
 import { z } from 'zod';
 import fs from 'node:fs';
 import path from 'node:path';
-import { execFileSync, spawn } from 'node:child_process';
+import { type ChildProcess, execFileSync, spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { BACKEND_DIR, ROOT } from '../../infrastructure/store.js';
 import { PORT } from '../../infrastructure/runtime.js';
@@ -22,10 +22,10 @@ const PRODUCTS_DIR = path.join(DATA_ROOT, 'products');
 fs.mkdirSync(PRODUCTS_DIR, { recursive: true });
 const ALLOWED_ORIGINS = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
 
-export const state = { isRunning: false };
+export const state = { isRunning: false, stopping: false };
 const jobs = new Map();       // id → { trangThai, nhatKy[], tep, loi, cheDo, taoLuc, moTa }
 const queue: { id: string; thamSo: { specFile: string } }[] = [];             // mỗi việc có public/jobs/<id>/ riêng; vẫn chạy lần lượt vì Remotion đã dùng hết CPU
-const processes = new Map();  // id → tiến trình dựng đang chạy, để nút Dừng giết được
+const processes = new Map<string, ChildProcess>();  // id → tiến trình dựng đang chạy, để nút Dừng giết được
 
 function capabilities() {
   const hasGeminiKey = !!process.env.GEMINI_API_KEY?.trim();
@@ -278,15 +278,35 @@ function sliceGrid4x4(inputImagePath: string, outDir: string, prefix: string, tr
   return sliceGrid(inputImagePath, outDir, prefix, 4, trimBorder);
 }
 
+/** POSIX: giết cả nhóm tiến trình. Windows: giết tiến trình dựng thì job object của nó kéo theo ffmpeg/Chrome. */
+function killRender(child: ChildProcess) {
+  if (process.platform !== 'win32' && child.pid) {
+    try { process.kill(-child.pid, 'SIGTERM'); return; } catch { /* nhóm đã thoát */ }
+  }
+  child.kill('SIGTERM');
+}
+
+/** Tắt ứng dụng: bỏ việc đang chờ, giết việc đang chạy và chờ (có hạn) cho nó đóng. */
+async function stopRenders(timeoutMs = 5000) {
+  state.stopping = true;
+  queue.length = 0;
+  await Promise.all([...processes.values()].map((child) => new Promise<void>((done) => {
+    const timer = setTimeout(done, timeoutMs);
+    child.once('close', () => { clearTimeout(timer); done(); });
+    killRender(child);
+  })));
+}
+
 function runNext() {
-  if (state.isRunning || !queue.length) return;
+  if (state.isRunning || state.stopping || !queue.length) return;
   state.isRunning = true;
   const item = queue.shift()!;
   const { id, thamSo: params } = item;
   const job = jobs.get(id); job.trangThai = 'dang-chay';
   const file = path.join(OUTPUT_DIR, `${id}.mp4`);
   const args = [path.join(import.meta.dirname, 'render-storyboard.mjs'), '--spec', String(params.specFile), '--ra', file];
-  const child = spawn(process.execPath, args, { cwd: APP_DIR, env: { ...process.env }, detached: true });
+  // Windows: không tách tiến trình để nó chết cùng ứng dụng kể cả khi ứng dụng sập. POSIX: tách để giết được cả nhóm.
+  const child = spawn(process.execPath, args, { cwd: APP_DIR, env: { ...process.env }, detached: process.platform !== 'win32' });
   processes.set(id, child);
   const appendLog = (b: Buffer | string) => { for (const d of b.toString().split('\n')) if (d.trim() && !/^\s+at /.test(d)) job.nhatKy.push(d); job.nhatKy = job.nhatKy.slice(-60); };
   child.stdout.on('data', appendLog); child.stderr.on('data', appendLog);
@@ -314,6 +334,6 @@ function checkSearchQuery(t: Record<string, unknown>) {
 const respond = (res: import("node:http").ServerResponse, status: number, json: unknown, cors: Record<string, string>) => { res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', ...cors }); res.end(JSON.stringify(json)); };
 
 export {
-  PORT, APP_DIR, OUTPUT_DIR, PRODUCTS_DIR, ALLOWED_ORIGINS, jobs, queue, processes, runNext,
+  PORT, APP_DIR, OUTPUT_DIR, PRODUCTS_DIR, ALLOWED_ORIGINS, jobs, queue, processes, runNext, killRender, stopRenders,
   checkSearchQuery, respond, capabilities, callAiJson, extractJsonObject, sliceGrid, sliceGrid4x4,
 };

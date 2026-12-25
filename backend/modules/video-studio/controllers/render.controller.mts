@@ -63,24 +63,27 @@ export class VideoRenderController {
       }
       const createType = ['product', 'long', 'standard'].includes(String(t.createType)) ? String(t.createType) : 'standard';
       const modeLabel = createType === 'product' ? 'video-san-pham' : createType === 'long' ? 'video-dai' : 'tao-video';
-      const ids: string[] = [];
-      for (let i = 0; i < hooks.length; i++) {
-        const hook = hooks[i];
-        const variantScenes = withHook(baseScenes, hook);
-        const { dir, spec } = buildRenderSpec({ ...t, scenes: variantScenes, hookText: hook.title }, projectId);
-        const id = randomBytes(16).toString('hex');
-        const specFile = path.join(dir, `.spec-${id}.json`);
-        fs.writeFileSync(specFile, JSON.stringify(spec, null, 2));
-        jobs.set(id, {
-          trangThai: 'cho',
-          nhatKy: [],
-          cheDo: modeLabel,
-          taoLuc: Date.now(),
-          moTa: `hook-${i + 1} · ${hook.title}`.slice(0, 80),
-        });
-        queue.push({ id, thamSo: { specFile } });
-        ids.push(id);
+      // Ghi đủ spec rồi mới xếp hàng: lỗi giữa chừng không để lại việc mồ côi hay việc trùng khi thử lại.
+      const batch: { id: string; specFile: string; moTa: string }[] = [];
+      try {
+        for (let i = 0; i < hooks.length; i++) {
+          const hook = hooks[i];
+          const variantScenes = withHook(baseScenes, hook);
+          const { dir, spec } = buildRenderSpec({ ...t, scenes: variantScenes, hookText: hook.title }, projectId);
+          const id = randomBytes(16).toString('hex');
+          const specFile = path.join(dir, `.spec-${id}.json`);
+          batch.push({ id, specFile, moTa: `hook-${i + 1} · ${hook.title}`.slice(0, 80) });
+          fs.writeFileSync(specFile, JSON.stringify(spec, null, 2));
+        }
+      } catch (e) {
+        for (const { specFile } of batch) fs.rmSync(specFile, { force: true });
+        throw e;
       }
+      for (const { id, specFile, moTa } of batch) {
+        jobs.set(id, { trangThai: 'cho', nhatKy: [], cheDo: modeLabel, taoLuc: Date.now(), moTa });
+        queue.push({ id, thamSo: { specFile } });
+      }
+      const ids = batch.map(({ id }) => id);
       runNext();
       return respond(res, 200, { ids }, cors);
     } catch (e: any) {

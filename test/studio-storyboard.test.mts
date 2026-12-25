@@ -80,3 +80,13 @@ test('buildLocalScenes: sản phẩm theo bảng, video dài gắn mọi ảnh m
   const long = buildLocalScenes(draft({ assets: [{ id: 'i1', kind: 'image' }, { id: 'l', kind: 'logo' }] }), false);
   assert.ok(long.every((s) => s.refAssetIds?.join() === 'i1'));
 });
+
+test('projectFilesReset: đổi dự án (nhập link sản phẩm) bỏ mọi thứ trỏ tới tệp của dự án cũ, giữ kịch bản', async () => {
+  const { projectFilesReset } = await import('../frontend/src/features/video-studio/storyboard.ts');
+  const old = { productDuration: 30, scriptHook: 'giữ', scenes: [{ id: 's1' }], scenesScript: 'k', selectedSceneId: 's1', logoAssetId: 'l',
+    storyboardSheets: [{ sheetIndex: 0, status: 'ready', videoFileName: 'cu.mp4' }], musicFileName: 'm.mp3', musicLabel: 'm', exportedFile: '/files/a.mp4' };
+  assert.deepEqual({ ...old, ...projectFilesReset(old as never) }, {
+    productDuration: 30, scriptHook: 'giữ', scenes: [], scenesScript: undefined, selectedSceneId: '', logoAssetId: '',
+    storyboardSheets: [{ sheetIndex: 0, status: 'idle' }], musicFileName: '', musicLabel: '', exportedFile: '',
+  });
+});

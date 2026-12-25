@@ -206,6 +206,14 @@ export function StepExport({ c }: { c: CreateController }) {
         Đọc lời thoại bằng giọng AI
       </Switch>
 
+      <Switch
+        checked={draft.keepClipAudio !== false}
+        onChange={(on) => patchDraft({ keepClipAudio: on })}
+        description="Âm thanh của video AI hoặc video bạn tải lên. Cảnh có giọng đọc AI thì tắt tiếng clip."
+      >
+        Giữ tiếng gốc của clip
+      </Switch>
+
       <div className="stepFooter">
         <Button variant="outline" onClick={() => patchDraft({ step: 3 })}>
           <Icon name="arrowLeft" size={15} />

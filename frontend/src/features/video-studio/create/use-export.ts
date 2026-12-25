@@ -22,8 +22,6 @@ export function useExport(s: ReturnType<typeof useCreateState>) {
   const [hookVariants, setHookVariants] = useState<HookVariantDraft[]>([]);
   const [variantJobs, setVariantJobs] = useState<VariantJobState[]>([]);
   const [variantError, setVariantError] = useState("");
-  const [musicFileName, setMusicFileName] = useState("");
-  const [musicLabel, setMusicLabel] = useState("");
   const [musicError, setMusicError] = useState("");
 
   async function uploadMusicFile(file: File | null): Promise<string> {
@@ -36,9 +34,10 @@ export function useExport(s: ReturnType<typeof useCreateState>) {
     setMusicError("");
     setBusyAction("upload-music");
     try {
-      const up = await uploadCreateAsset(draftRef.current.projectId, file);
-      setMusicFileName(up.fileName);
-      setMusicLabel(up.ten || file.name);
+      const projectId = draftRef.current.projectId;
+      const up = await uploadCreateAsset(projectId, file);
+      // Đổi dự án trong lúc tải: tệp nằm ở thư mục cũ, không gắn vào dự án mới.
+      if (draftRef.current.projectId === projectId) patchDraft({ musicFileName: up.fileName, musicLabel: up.ten || file.name });
       return "";
     } catch (e) {
       const msg = e instanceof Error ? e.message : "Tải nhạc nền lỗi";
@@ -50,8 +49,7 @@ export function useExport(s: ReturnType<typeof useCreateState>) {
   }
 
   function clearMusicFile() {
-    setMusicFileName("");
-    setMusicLabel("");
+    patchDraft({ musicFileName: "", musicLabel: "" });
     setMusicError("");
   }
 
@@ -102,8 +100,9 @@ export function useExport(s: ReturnType<typeof useCreateState>) {
         musicVolume: draft.musicVolume / 100,
         includeSubtitles: draft.includeSubtitles,
         voiceover: draft.voiceover === true,
+        keepClipAudio: draft.keepClipAudio !== false,
         logoFileName: logo?.fileName || "",
-        ...(musicFileName ? { musicFileName } : {}),
+        ...(draft.musicFileName ? { musicFileName: draft.musicFileName } : {}),
         scenes: segments,
       },
     } as const;
@@ -217,8 +216,8 @@ export function useExport(s: ReturnType<typeof useCreateState>) {
     updateHookVariant,
     startExportVariants,
     finishVariantJob,
-    musicFileName,
-    musicLabel,
+    musicFileName: s.draft.musicFileName || "",
+    musicLabel: s.draft.musicLabel || "",
     musicError,
     uploadMusicFile,
     clearMusicFile,

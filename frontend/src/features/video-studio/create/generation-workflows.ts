@@ -25,9 +25,12 @@ export interface SheetResult {
   tiles: { index: number; row: number; col: number; fileName: string; url: string }[];
 }
 
+/** Đổi một trong các mục này trong lúc chờ AI thì phản hồi thuộc yêu cầu cũ. */
+const SCRIPT_INPUTS = ["projectId", "sourceMode", "topic", "existingScript", "scriptHook", "scriptBody", "scriptCta"] as const;
+
 /** Each workflow returns "" on success, else the error text (the pipeline stops on it). */
-export async function generateScript(draft: CreateDraft, deps: UiDeps & { isProduct: boolean; canAi: boolean }): Promise<string> {
-  const { isProduct, canAi, request, patchDraft, setBusyAction, setNotice, fail } = deps;
+export async function generateScript(draft: CreateDraft, deps: UiDeps & { isProduct: boolean; canAi: boolean; latest: () => CreateDraft }): Promise<string> {
+  const { isProduct, canAi, latest, request, patchDraft, setBusyAction, setNotice, fail } = deps;
   const imageAssets = draft.assets.filter((a) => a.kind === "image");
   if (isProduct && imageAssets.length === 0) {
     return fail("Video tạo sản phẩm bắt buộc phải tải ít nhất 1 ảnh mẫu sản phẩm trước khi AI lên content.");
@@ -60,6 +63,11 @@ export async function generateScript(draft: CreateDraft, deps: UiDeps & { isProd
       sceneDuration: draft.longSceneDuration,
       language: draft.language,
     });
+    const now = latest();
+    if (SCRIPT_INPUTS.some((key) => now[key] !== draft[key])) {
+      setBusyAction("");
+      return fail("Nội dung đã đổi trong lúc AI viết nên kết quả không được áp dụng. Bấm tạo lại nếu vẫn cần.");
+    }
     patchDraft({ scriptHook: res.hook, scriptBody: res.body, scriptCta: res.cta });
     setNotice({ text: "AI đã lên xong content. Bạn có thể chỉnh trực tiếp rồi bấm tạo storyboard / scene." });
     setBusyAction("");
