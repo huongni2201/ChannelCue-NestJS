@@ -1,5 +1,5 @@
 import { getDb, saveDb, log } from "../../../infrastructure/store.js";
-import { nowIso, id, truncate } from "../../../infrastructure/util.js";
+import { nowIso, id, truncate, mergeSetCookie, parseCookies } from "../../../infrastructure/util.js";
 import { sanitizeUrl } from "../../../infrastructure/logger.js";
 import { getOp, validateParams } from "../platforms/ops.js";
 import { getAccount } from "../accounts/accounts.js";
@@ -87,7 +87,7 @@ export async function runOp({ accountId, opId, params = {}, source = "ui", jobId
   account.stats.runs += 1;
   if (result.ok) account.stats.ok += 1;
   else account.stats.fail += 1;
-  if (saveCookies && "nextCookies" in result && result.nextCookies) { account.cookies = { ...result.nextCookies }; delete account.cookies.i_user; }
+  if (saveCookies && "setCookies" in result && result.setCookies?.length) { account.cookies = mergeSetCookie(parseCookies(account.cookies), result.setCookies); delete account.cookies.i_user; }
   saveDb();
 
   const raw = {

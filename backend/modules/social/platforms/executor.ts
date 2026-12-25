@@ -1,6 +1,6 @@
 import { asError } from "../../../infrastructure/errors.js";
 import crypto from "node:crypto";
-import { cookieHeader, mergeSetCookie, parseCookies, renderTemplate, truncate } from "../../../infrastructure/util.js";
+import { cookieHeader, parseCookies, renderTemplate, truncate } from "../../../infrastructure/util.js";
 import { createLogger, errorMeta, sanitizeUrl } from "../../../infrastructure/logger.js";
 import { http } from "../../../infrastructure/http.js";
 import { getPacks } from "./ops.js";
@@ -300,7 +300,8 @@ const DOMAIN_CHECK_REDIRECT = /^https:\/\/(www|web|m)\.facebook\.com\/[^?#]*\?.*
 
 /**
  * Execute one operation manifest against a signed-in account.
- * Returns the network result and the refreshed cookie jar (never mutates the account).
+ * Returns the network result and only the cookies the server set (never mutates the account):
+ * the caller merges them into the jar as it is *then*, so a login done meanwhile is kept.
  */
 export async function executeOp({ account, op, params = {}, settings = {} as { zaloServiceMap?: Record<string, string>; requestTimeoutMs?: number }, extraHeaders = {} }: {
   account: Record<string, any>;
@@ -310,7 +311,7 @@ export async function executeOp({ account, op, params = {}, settings = {} as { z
   extraHeaders?: Record<string, any>;
 }) {
   const prepared = prepareRequest({ account, op, params, settings, extraHeaders });
-  const { url, method, headers, cookies } = prepared;
+  const { url, method, headers } = prepared;
   const body = prepared.body;
   const timeoutMs = Number(op.timeoutMs || account.timeoutMs || settings.requestTimeoutMs || 30000);
   const started = Date.now();
@@ -318,6 +319,7 @@ export async function executeOp({ account, op, params = {}, settings = {} as { z
   let statusText = "";
   let respHeaders: Record<string, unknown> = {};
   let bodyText = "";
+  const setCookies: string[] = [];
 
   const send = async (target: string) => {
     if (account.proxy) {
@@ -335,7 +337,10 @@ export async function executeOp({ account, op, params = {}, settings = {} as { z
       statusText = resp.statusText;
       respHeaders = typeof resp.headers.toJSON === "function" ? resp.headers.toJSON() : resp.headers;
       bodyText = Buffer.from(resp.data).toString("utf8");
+      target = resp.request?.res?.responseUrl || target;
     }
+    // Cookie do tên miền lạ đặt không được trộn vào tài khoản.
+    if (ownsHost(account.platform, hostOf(target))) setCookies.push(...([] as string[]).concat((respHeaders["set-cookie"] as string | string[] | undefined) || []));
   };
 
   try {
@@ -358,11 +363,9 @@ export async function executeOp({ account, op, params = {}, settings = {} as { z
       status: 0, statusText: errorMsg, body: "", headers: {}, request: undefined,
       error: errorMsg,
       durationMs,
-      nextCookies: cookies,
+      setCookies: [] as string[],
     };
   }
-
-  const nextCookies = mergeSetCookie(cookies, respHeaders["set-cookie"] as string | string[] | undefined);
 
   const expect = op.expect || {};
   let ok = status >= 200 && status < 400;
@@ -413,7 +416,7 @@ export async function executeOp({ account, op, params = {}, settings = {} as { z
     durationMs: Date.now() - started,
     headers: redactHeaders(Object.fromEntries(Object.entries(respHeaders).map(([k, v]) => [k, Array.isArray(v) ? v : String(v)]))),
     body: truncate(bodyText),
-    nextCookies,
+    setCookies,
     request: {
       method,
       url,

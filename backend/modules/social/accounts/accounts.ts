@@ -1,7 +1,7 @@
 import { asError } from "../../../infrastructure/errors.js";
 import { automationBlock } from "./guard.js";
 import { getDb, saveDb, log, healOrphans, accountIdentity } from "../../../infrastructure/store.js";
-import { id, nowIso, parseCookies, maskSecret } from "../../../infrastructure/util.js";
+import { id, nowIso, parseCookies, maskSecret, mergeSetCookie } from "../../../infrastructure/util.js";
 import { http } from "../../../infrastructure/http.js";
 import { getPacks, getOp } from "../platforms/ops.js";
 import { executeOp, maskAccount, prepareRequest } from "../platforms/executor.js";
@@ -142,9 +142,11 @@ export async function checkAccount(accountId: string) {
   const paused = automationBlock(account.id);
   if (paused) return { ok: false, verdict: "blocked", status: 0, statusText: paused, error: paused, bodyPreview: "" };
   if (account.platform === "facebook") {
+    const jarBefore = JSON.stringify(account.cookies);
     const browser = await checkFacebookSession(account).catch((err) => { log("warn", `Kiểm tra bằng trình duyệt lỗi, dùng HTTP: ${err.message}`, { accountId }); return null; });
     if (browser) {
-      if (browser.ok) { account.cookies = { ...browser.cookies }; delete account.cookies.i_user; }
+      // Đăng nhập lại hoặc đồng bộ cookie trong lúc kiểm tra: giữ bộ mới, bỏ bộ của lượt kiểm tra cũ.
+      if (browser.ok && JSON.stringify(account.cookies) === jarBefore) { account.cookies = { ...browser.cookies }; delete account.cookies.i_user; }
       account.lastCheckedAt = nowIso();
       account.status = browser.ok ? "ok" : "bad";
       account.statusText = browser.ok ? "Còn phiên (kiểm tra bằng trình duyệt)" : browser.error;
@@ -176,8 +178,8 @@ export async function checkAccount(accountId: string) {
   if (!op) throw new Error(`platform ${account.platform} không có op kiểm tra`);
 
   const d = getDb();
-  const result: {ok: boolean; nextCookies: object; verdict?: string; status?: number; statusText?: string; error?: string; body?: string} = await executeOp({ account, op, params: {}, settings: d.settings });
-  account.cookies = { ...result.nextCookies }; delete account.cookies.i_user;
+  const result: {ok: boolean; setCookies: string[]; verdict?: string; status?: number; statusText?: string; error?: string; body?: string} = await executeOp({ account, op, params: {}, settings: d.settings });
+  account.cookies = mergeSetCookie(parseCookies(account.cookies), result.setCookies); delete account.cookies.i_user;
   account.lastCheckedAt = nowIso();
   // A blocked request says nothing about the session — don't flag it "bad".
   account.status = result.ok ? "ok" : result.verdict === "blocked" ? "blocked" : "bad";
