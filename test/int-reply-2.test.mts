@@ -43,3 +43,44 @@ test("ARC-02: dừng giữa lúc AI nghĩ, mở lại thì cuộc được đán
   assert.deepEqual(await roles(db, "fb:p:2"), ["khach", "bot"]);
   for (const key of ["zalo:nhom", "fb:p:bo-qua", "fb:p:nhan-vien", "fb:p:cu"]) assert.deepEqual(await roles(db, key), ["khach"], key);
 }));
+
+test("ARC-03: cùng mã tin gửi lại sau khi mở lại app thì 0 lượt gửi", withTestDb(async () => {
+  const db = await openDatabase();
+  let calls = 0;
+  const ai = async () => { calls++; return { text: "dạ", tokens: 0 }; };
+  const send = (engine: InstanceType<typeof ReplyEngine>) => engine.reply("fb", "p:1", "Bên em có bán áo không ạ?", { messageId: "fb:m1" });
+  assert.equal(await send(boot(db, ai).engine), "dạ");
+  const second = boot(db, ai);
+  assert.equal(await send(second.engine), null);
+  await second.inbox.recordMessage("fb", "p:1", { role: "khach", text: "gửi lại", messageId: "fb:m1" });   // đường lưu thẳng (Zalo OA đang khoá gửi, nhóm Telegram)
+  assert.equal(calls, 1);
+  assert.deepEqual(await roles(db, "fb:p:1"), ["khach", "bot"]);
+}));
+
+test("ARC-03: lưu tin lỗi thì mã tin không bị đánh dấu, lần thử lại vẫn trả lời", withTestDb(async () => {
+  const db = await openDatabase();
+  const first = boot(db);
+  first.inbox.autoTags = () => { throw new Error("đĩa đầy"); };
+  await assert.rejects(first.engine.reply("fb", "p:1", "alo shop", { messageId: "fb:m2" }), /đĩa đầy/);
+  assert.equal(await boot(db).engine.reply("fb", "p:1", "alo shop", { messageId: "fb:m2" }), "dạ");
+}));
+
+test("ARC-03: lệnh của chủ gửi lại không chạy lần hai; dấu mã tin được dọn sau 7 ngày", withTestDb(async () => {
+  const db = await openDatabase();
+  let linked = 0;
+  const owner = () => {
+    const inbox = new Inbox(db);
+    const engine = new ReplyEngine({ getConfig: () => ({ enabled: true, ownerCode: "NOICHU" }), patchConfig: () => { linked++; }, inbox, logEvent: () => {},
+      knowledgeBase: {} as never, tickets: {} as never });
+    return { inbox, send: () => engine.reply("telegram", "1", "NOICHU", { messageId: "tg:1:1" }) };
+  };
+  assert.match((await owner().send())!, /Đã nối/);
+  const later = owner();
+  assert.equal(await later.send(), null);
+  assert.equal(linked, 1);
+  await later.inbox.pruneOld();
+  assert.equal(await later.inbox.hasSeen("tg:1:1"), true);
+  await db.exec("UPDATE reminded SET reminded_at = $1", [new Date(Date.now() - 8 * 86400e3).toISOString()]);
+  await later.inbox.pruneOld();
+  assert.equal(await later.inbox.hasSeen("tg:1:1"), false);
+}));

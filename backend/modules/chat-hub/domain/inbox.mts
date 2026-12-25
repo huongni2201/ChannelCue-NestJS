@@ -9,6 +9,7 @@ import { isCrmStage } from "./crm.mjs";
 export const TAKEOVER_MINUTES = 120;
 const RETENTION_DAYS = 90;
 const UNANSWERED_WINDOW_MS = 24 * 3600e3;   // khách nhắn lâu hơn thì đánh dấu cũng không kịp trả lời nữa
+const SEEN_KEEP_MS = 7 * 86400e3;   // nền tảng không gửi lại tin cũ hơn mức này
 
 const parseTags = (s: string) => { try { return JSON.parse(s || "[]"); } catch { return []; } };
 
@@ -18,17 +19,26 @@ export class Inbox {
   afterRecord?: (channel: string, contactId: string, message: { role: string; text: string; name: string }) => Promise<void>;
   constructor(readonly db: import("./erp-repository.mjs").Database) {}
 
+  // Mã tin đã nhận (chống webhook gửi lại, kể cả sau khi mở lại app): dùng bảng reminded, khoá (kind, item_key) là duy nhất.
+  async hasSeen(messageId: string) { return !!(await this.db.get("SELECT 1 FROM reminded WHERE kind = 'tin-den' AND item_key = $1", [messageId])); }
+  /** false = mã này đã có. */
+  async markSeen(messageId: string) {
+    return !!(await this.db.get("INSERT INTO reminded(kind, item_key) VALUES ('tin-den', $1) ON CONFLICT DO NOTHING RETURNING item_key", [messageId]));
+  }
+
   async pruneOld() {
+    await this.db.exec("DELETE FROM reminded WHERE kind = 'tin-den' AND reminded_at < $1", [new Date(Date.now() - SEEN_KEEP_MS).toISOString()]);
     const cutoff = Date.now() - RETENTION_DAYS * 86400e3;
     await this.db.exec("DELETE FROM messages WHERE sent_at < $1", [cutoff]);
     // Cuộc đã gắn thẻ giữ lại (không còn tin) để danh sách khách cho remarketing không mất nhóm.
     await this.db.exec("DELETE FROM conversations WHERE updated_at < $1 AND tags = '[]' AND key NOT IN (SELECT customer_key FROM crm_customer)", [cutoff]);
   }
 
-  /** role: khach | bot | nhan_vien | loi (ghi chú cho chủ: tin không gửi tới khách được). Trả khoá cuộc. */
-  recordMessage(channel: string, contactId: string, { role, text, name, kind, tokens, source }: {role: string; text: string; name?: string | null; kind?: string; tokens?: number; source?: string }) {
+  /** role: khach | bot | nhan_vien | loi (ghi chú cho chủ: tin không gửi tới khách được). Trả khoá cuộc. Có `messageId` đã ghi rồi thì bỏ qua. */
+  recordMessage(channel: string, contactId: string, { role, text, name, kind, tokens, source, messageId }: {role: string; text: string; name?: string | null; kind?: string; tokens?: number; source?: string; messageId?: string }) {
     return this.db.transaction(async () => {
       const key = `${channel}:${contactId}`;
+      if (messageId && !(await this.markSeen(messageId))) return key;   // cùng giao dịch: ghi tin lỗi thì mã cũng chưa bị đánh dấu
       const now = Date.now();
       if (role === "nhan_vien" && String(text).trim().length >= 15) {
         // Nhân viên trả lời tay câu khách vừa hỏi (≤ 30 phút) → cặp hỏi–đáp chờ chủ duyệt cho bot học.

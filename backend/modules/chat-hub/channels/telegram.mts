@@ -73,7 +73,7 @@ export class Telegram implements Channel {
     const telegramConfig = this.getConfig().telegram || {};
     const isMentioned = !isGroup || (telegramConfig.replyInGroups && (messageText.includes("@") || (telegramConfig.mentionName && messageText.toLowerCase().includes(telegramConfig.mentionName.toLowerCase()))));
     if (!isMentioned) {
-      await this.inbox.recordMessage("telegram", m.chat.id, { role: "khach", text: `${name}: ${m.photo ? "[ảnh] " : ""}${messageText}`, name: m.chat.title, kind: "nhom" });
+      await this.inbox.recordMessage("telegram", m.chat.id, { role: "khach", text: `${name}: ${m.photo ? "[ảnh] " : ""}${messageText}`, name: m.chat.title, kind: "nhom", messageId: `tg:${m.chat.id}:${m.message_id}` });
       return;
     }
     const images: string[] = [];

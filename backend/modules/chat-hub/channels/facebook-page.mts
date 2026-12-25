@@ -145,7 +145,7 @@ export class FacebookPage implements WebhookChannel {
         for (const a of attachments.filter((x: Record<string, any>) => x.type === "image" && x.payload?.url && !x.payload?.sticker_id).slice(0, 2)) {
           const dataUri = await imageDataUri(a.payload.url, { keepLink: true }); if (dataUri) images.push(dataUri);
         }
-        const answer = await this.replyEngine.reply("fb", contactId, text, { messageId: "fb:" + m.message.mid, conversationName: name ? `${name} · ${page.name || "Fanpage"}` : null, images, onQueued: onSaved });
+        const answer = await this.replyEngine.reply("fb", contactId, text, { messageId: m.message.mid ? "fb:" + m.message.mid : undefined, conversationName: name ? `${name} · ${page.name || "Fanpage"}` : null, images, onQueued: onSaved });
         if (!answer) continue;
         await this.send(contactId, answer).catch((err) => reportSendFailure(this.inbox, this.reportError, "fb", contactId, `${page.name || e.id} — ${err.message}`));
       }

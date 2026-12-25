@@ -106,12 +106,16 @@ export class ReplyEngine {
     const config = this.getConfig();
     text = String(text || "").trim();
     images = (images || []).filter(Boolean).slice(0, MAX_IMAGES_PER_MESSAGE);   // data URI hoặc link https của ảnh khách gửi
-    if ((!text && !images.length) || this.isDuplicate(messageId)) return null;
+    if ((!text && !images.length) || this.isDuplicate(messageId)) return null;   // RAM: hai lượt cùng lúc; DB: gửi lại sau khi mở lại app
+    if (messageId && await this.inbox.hasSeen(messageId)) return null;
     const ownerReply = await this.handleOwnerMessage(channel, contactId, text, conversationName || senderName);
-    if (ownerReply !== undefined) return ownerReply;
+    if (ownerReply !== undefined) {
+      if (messageId) await this.inbox.markSeen(messageId);
+      return ownerReply;
+    }
 
     const loggedText = [images.length ? `[${images.length} ảnh]` : "", text].filter(Boolean).join(" ");
-    const key = await this.inbox.recordMessage(channel, contactId, { role: "khach", text: (senderName ? `${senderName}: ` : "") + loggedText, name: conversationName, kind });
+    const key = await this.inbox.recordMessage(channel, contactId, { role: "khach", text: (senderName ? `${senderName}: ` : "") + loggedText, name: conversationName, kind, messageId });
 
     const blocker = await this.replyBlocker(key);
     if (blocker === "silent") {
