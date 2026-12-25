@@ -9,6 +9,7 @@ function pushToRevid() {
   const sh = TAB ? ss.getSheetByName(TAB) : ss.getSheets()[0];
   const csv = sh.getDataRange().getDisplayValues().map((r) => r.map((c) => '"' + String(c).replace(/"/g, '""') + '"').join(",")).join("\\n");
   const r = UrlFetchApp.fetch(TARGET, { method: "post", contentType: "application/json", muteHttpExceptions: true,
+    headers: { "x-sheet-secret": SECRET },
     payload: JSON.stringify({ ma: SECRET, loai: KIND, khoa: ss.getId() + "#" + sh.getSheetId(), csv }) });
   console.log(r.getResponseCode() + " " + r.getContentText());
 }
