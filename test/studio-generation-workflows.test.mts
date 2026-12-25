@@ -13,11 +13,12 @@ const draft = (over: Record<string, unknown> = {}) => ({
 }) as never;
 
 /** Fake deps that log every UI call in order; `reply` decides what the HTTP call does. */
-function fakes(opts: { canAi?: boolean; isProduct?: boolean; reply?: () => Promise<unknown> } = {}) {
+function fakes(opts: { canAi?: boolean; isProduct?: boolean; reply?: () => Promise<unknown>; latest?: () => unknown } = {}) {
   const log: [string, unknown][] = [];
   const deps = {
     isProduct: opts.isProduct ?? true,
     canAi: opts.canAi ?? true,
+    latest: opts.latest,
     request: (path: string, body: unknown) => { log.push(['request', { path, body }]); return (opts.reply ?? (async () => ({})))(); },
     patchDraft: (p: unknown) => { log.push(['patch', p]); },
     setBusyAction: (a: string) => { log.push(['busy', a]); },
@@ -42,8 +43,9 @@ test('generateScript: sản phẩm không có ảnh mẫu, chưa cấu hình AI 
 });
 
 test('generateScript: thành công thì busy → notice → request → patch kịch bản → notice → hết busy', async () => {
-  const f = fakes({ reply: async () => ({ hook: 'H', body: 'B', cta: 'C' }) });
-  assert.equal(await generateScript(draft({ sourceMode: 'script', existingScript: 'dán sẵn' }), f.deps), '');
+  const d = draft({ sourceMode: 'script', existingScript: 'dán sẵn' });
+  const f = fakes({ latest: () => d, reply: async () => ({ hook: 'H', body: 'B', cta: 'C' }) });
+  assert.equal(await generateScript(d, f.deps), '');
   assert.deepEqual(f.kinds(), ['busy', 'notice', 'request', 'patch', 'notice', 'busy']);
   const req = f.log[2][1] as { path: string; body: Record<string, unknown> };
   assert.equal(req.path, 'create/script');
@@ -54,9 +56,18 @@ test('generateScript: thành công thì busy → notice → request → patch k�
   assert.deepEqual(f.log[5], ['busy', '']);
 });
 
+test('generateScript: người dùng sửa nội dung trong lúc AI viết: không ghi đè bản nháp', async () => {
+  for (const edit of [{ scriptHook: 'tự viết' }, { topic: 'Chủ đề từ báo cáo' }, { projectId: 'p2' }]) {
+    const f = fakes({ latest: () => draft(edit), reply: async () => ({ hook: 'H', body: 'B', cta: 'C' }) });
+    assert.match(await generateScript(draft(), f.deps), /không được áp dụng/);
+    assert.deepEqual(f.kinds(), ['busy', 'notice', 'request', 'busy', 'fail']);
+  }
+});
+
 test('generateScript: video dài dùng longTargetDuration, nguồn ý tưởng thì không gửi kịch bản có sẵn; AI lỗi thì hết busy rồi mới fail', async () => {
-  let f = fakes({ isProduct: false, reply: async () => ({ hook: '', body: '', cta: '' }) });
-  await generateScript(draft({ createType: 'long', existingScript: 'bỏ qua' }), f.deps);
+  const long = draft({ createType: 'long', existingScript: 'bỏ qua' });
+  let f = fakes({ isProduct: false, latest: () => long, reply: async () => ({ hook: '', body: '', cta: '' }) });
+  await generateScript(long, f.deps);
   const body = (f.log.find(([k]) => k === 'request')![1] as { body: Record<string, unknown> }).body;
   assert.equal(body.targetDuration, 60);
   assert.equal(body.existingScript, '');

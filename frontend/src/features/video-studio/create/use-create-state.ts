@@ -29,9 +29,10 @@ export function useCreateState({
   const draftRef = useRef(draft);
   draftRef.current = draft;
   const setDraft: Dispatch<SetStateAction<CreateDraft>> = (u) => {
-    const next = typeof u === "function" ? u(draftRef.current) : u;
-    draftRef.current = next;
-    setDraftProp(next);
+    const apply = (d: CreateDraft) => (typeof u === "function" ? u(d) : u);
+    draftRef.current = apply(draftRef.current);
+    // Đưa hàm cập nhật lên trang cha, không đưa cả object: cập nhật của trang cha chưa render lại không bị ghi đè.
+    setDraftProp(apply);
   };
   const [pipeRun, setPipeRun] = useState<PipeId | "">("");
   const [pipeErr, setPipeErr] = useState<Partial<Record<PipeId, string>>>({});

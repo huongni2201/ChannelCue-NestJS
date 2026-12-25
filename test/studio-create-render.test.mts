@@ -89,7 +89,8 @@ test('"Tạo video": các hành động chỉnh bản nháp chạy đúng qua ho
     let latest: any = start;
     let controller: any;
     const props = {
-      draft: start, setDraft: (next: unknown) => { latest = next; }, watched: null, finished: null, jobLog: '', jobMessage: { text: '' },
+      // Giống useState của trang cha: nhận cả giá trị lẫn hàm cập nhật.
+      draft: start, setDraft: (next: unknown) => { latest = typeof next === 'function' ? next(latest) : next; }, watched: null, finished: null, jobLog: '', jobMessage: { text: '' },
       onStartJob: () => {}, onJobError: () => {}, onOpenInEdit: () => {},
     };
     const Probe = () => { controller = useCreateVideo(props); return null; };
@@ -100,6 +101,8 @@ test('"Tạo video": các hành động chỉnh bản nháp chạy đúng qua ho
       assert.equal(typeof controller[name], 'function', name);
     }
     const ids = () => latest.scenes.map((s: { id: string }) => s.id);
+    // Trang cha cập nhật trước khi component render lại (kết quả render, "Tạo video từ báo cáo"): không được bị ghi đè.
+    latest = { ...latest, targetAudience: 'từ trang cha' };
 
     controller.moveScene('scene-0', 1);
     assert.deepEqual(ids(), ['scene-1', 'scene-0', 'scene-2']);
@@ -112,6 +115,7 @@ test('"Tạo video": các hành động chỉnh bản nháp chạy đúng qua ho
     assert.equal(latest.createType, 'long');
     controller.changeProductDuration(60);
     assert.equal(latest.productDuration, 60);
+    assert.equal(latest.targetAudience, 'từ trang cha');
     assert.equal(controller.isProduct, true);
     assert.equal(controller.imageAssets.length, 2);
     assert.equal(controller.pipeDoneCount, 2, 'xong bước nội dung (đã có hook/body/cta) và bước cảnh (đã có 3 cảnh)');

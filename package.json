@@ -15,7 +15,7 @@
     "dev:frontend": "vite frontend",
     "start": "node --env-file-if-exists=.env --enable-source-maps dist/backend/server.js",
     "typecheck": "tsc -p tsconfig.check.json && tsc -p backend/modules/chat-hub/tsconfig.widget.json --noEmit",
-    "test:e2e": "node test/dashboard-smoke.mts && node test/frontend-state-smoke.mts && node test/connection-smoke.mts && node test/product-smoke.mts && node --test test/server-e2e.mts",
+    "test:e2e": "node test/dashboard-smoke.mts && node test/frontend-state-smoke.mts && node test/connection-smoke.mts && node test/product-smoke.mts && node test/video-studio-smoke.mts && node --test test/server-e2e.mts",
     "backup": "node --env-file-if-exists=.env dist/backend/backup-cli.js",
     "test:desktop:e2e": "node test/desktop-smoke.mts",
     "verify:release": "node test/release-package.mts",

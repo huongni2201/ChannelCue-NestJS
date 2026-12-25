@@ -253,7 +253,8 @@ export function StudioPage() {
           />
         )}
 
-        {tab === "create" && (
+        {/* Giữ mounted: yêu cầu AI đang chờ, hàng hook và nhạc nền không mất khi đổi tab. */}
+        <div hidden={tab !== "create"}>
           <CreateVideo
             draft={createDraft}
             setDraft={setCreateDraft}
@@ -274,7 +275,7 @@ export function StudioPage() {
             onJobError={(msg) => setCreateJobMessage({ text: msg, error: true })}
             onOpenInEdit={handleOpenExportedInEdit}
           />
-        )}
+        </div>
 
         {/* Giữ mounted để đổi tab không mất nội dung đang nhập. */}
         {aiProviders && <div hidden={tab !== "ai"}><AiVideo providers={aiProviders} /></div>}

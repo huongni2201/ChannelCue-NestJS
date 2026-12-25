@@ -110,7 +110,7 @@ export function useProductGeneration(s: ReturnType<typeof useCreateState> & Retu
   }
 
   function generateScript(): Promise<string> {
-    return runScriptWorkflow(draftRef.current, { ...ui, isProduct, canAi: canAiScript });
+    return runScriptWorkflow(draftRef.current, { ...ui, isProduct, canAi: canAiScript, latest: () => draftRef.current });
   }
   /** Put scenes into the draft and jump to the scene step. */
   function showScenes(scenes: StoryboardScene[]) {
