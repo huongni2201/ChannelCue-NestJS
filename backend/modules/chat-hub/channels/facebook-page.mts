@@ -173,6 +173,10 @@ export class FacebookPage implements WebhookChannel {
 
   /** Ghi từng tin xuống đĩa rồi mới trả về hàm xử lý. */
   accept(body: Record<string, any>) {
+    // Sự kiện trong một gói được xử lý lần lượt (mỗi cái có thể chờ AI), nên ghi giờ của mọi khách ngay từ đây.
+    for (const e of body?.entry || []) for (const m of [...(e.messaging || []), ...(e.standby || [])]) {
+      if (m.sender && (m.message ? !m.message.is_echo : m.postback)) this.noteCustomer(`${e.id}:${m.sender.id}`, m.timestamp);
+    }
     return this.incoming.accept("fb", (body?.entry || []).flatMap(({ messaging = [], standby = [], ...e }: Record<string, any>) => [
       ...messaging.map((m: unknown) => ({ entry: [{ ...e, messaging: [m] }] })),
       ...standby.map((m: unknown) => ({ entry: [{ ...e, standby: [m] }] })),

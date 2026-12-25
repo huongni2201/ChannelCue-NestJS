@@ -298,3 +298,24 @@ test('I1: sendVia báo lỗi kênh khi tin không phải người gõ bị từ 
   assert.deepEqual(s.calls.sent.map((b) => b.tag ?? b.messaging_type), ['RESPONSE', 'HUMAN_AGENT']);
   assert.equal(reported.length, 1);
 }));
+
+test('CB-02: webhook gộp nhiều khách, tin tự động tới khi khách trước còn đang được trả lời vẫn không làm bot im', fanpage(async () => {
+  const s = await shop();
+  s.engine.quietMs = 100;
+  const at = Date.now();
+  const from = (psid: string, event: Record<string, unknown>) => ({ sender: { id: psid }, recipient: { id: 'p1' }, timestamp: at, ...event });
+  const run = await s.page.accept({ entry: [{ id: 'p1', messaging: [
+    from('a', { message: { mid: 'a1', text: 'Chào' } }),
+    from('b', { message: { mid: 'b1', text: 'Chào' } }),
+    from('c', { postback: { title: 'Bắt đầu' } }),
+  ] }] });
+  const turns = run();
+  await s.echo('b', { app_id: INBOX, text: 'Tin chào tự động' }, 'messaging', at + 1000);
+  await s.echo('c', { app_id: INBOX, text: 'Tin chào tự động' }, 'messaging', at + 1000);
+  await turns;
+  for (const psid of ['b', 'c']) {
+    assert.equal(await takeoverUntil(s, psid), 0, psid);
+    assert.ok(!(await s.roles(psid)).includes('nhan_vien'), psid);
+  }
+  assert.equal(s.calls.ai, 3);
+}));
