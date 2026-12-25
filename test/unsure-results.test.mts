@@ -36,3 +36,11 @@ test('chiến dịch: lỗi chưa rõ thì lượt sau không bình luận bài 
     await store.flushDb();
   }
 }));
+
+test('trình duyệt đóng ngay sau khi bấm Đăng thì không tính là đã đăng', async () => {
+  const closed = async () => { throw new Error('Target page, context or browser has been closed'); };
+  const locator: Record<string, unknown> = { waitFor: closed, isVisible: closed };
+  for (const name of ['getByRole', 'filter', 'first', 'last']) locator[name] = () => locator;
+  await assert.rejects(browser.submitComposer({ shot: async () => '' } as never, locator as never, { click: async () => {} } as never, 0),
+    (e: Error & { unsure?: boolean }) => e.unsure === true);
+});
