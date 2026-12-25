@@ -69,24 +69,30 @@ export function loadDb(): State {
   return db;
 }
 
-/** Khách xoá rồi thêm lại tài khoản → id mới, chiến dịch/hộp thư còn trỏ id cũ và báo
- *  "tài khoản đã bị xoá" mãi. Nối id cũ sang tài khoản cùng nền tảng khi chỉ có đúng một. */
+/** Mã người dùng thật trên nền tảng, lấy từ cookie; rỗng nếu không biết. */
+export const accountIdentity = (a: any): string => String(a?.cookies?.c_user || a?.cookies?.ds_user_id || a?.cookies?.uid_tt || "");
+
+/** Xoá rồi thêm lại đúng tài khoản đó → id mới, chiến dịch/hộp thư còn trỏ id cũ: nối sang id mới.
+ *  Khác mã người dùng thì KHÔNG nối, kẻo bài của nick này bị đăng bằng nick khác. */
 const LINKED = ["campaigns", "posts", "engagements", "inbox", "inboxState", "actionLog"];
+
+// Đi từng chuỗi (và tên khoá) thay vì JSON.stringify cả mảng: bài kèm ảnh/video lớn vượt giới hạn độ dài chuỗi của Node.
+function mapStrings(v: unknown, fn: (s: string) => string): unknown {
+  if (typeof v === "string") return v.startsWith("data:") ? v : fn(v);
+  if (Array.isArray(v)) return v.map((x) => mapStrings(x, fn));
+  if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).map(([k, x]) => [fn(k), mapStrings(x, fn)]));
+  return v;
+}
+
 export function healOrphans() {
   if (!db) return 0;
-  const live = new Set((db.accounts || []).map((a) => a.id));
-  const plat: Record<string, string> = {};
-  for (const it of [...(db.inbox || []), ...(db.actionLog || [])]) if (it?.accountId && it.platform) plat[it.accountId] ||= it.platform;
-  for (const c of db.campaigns || []) if (c?.accountId) plat[c.accountId] ||= "facebook";
-  const orphans = new Set<string>();
-  for (const k of LINKED) for (const m of JSON.stringify(db[k] ?? null).matchAll(/acc_[0-9a-f]{16}/g)) if (!live.has(m[0])) orphans.add(m[0]);
   let fixed = 0;
-  for (const old of orphans) {
-    const p = plat[old];
-    const cand: any[] = p ? db.accounts.filter((a: any) => a.platform === p) : [];
-    if (cand.length !== 1) continue;
-    for (const k of LINKED) if (db[k] != null) db[k] = JSON.parse(JSON.stringify(db[k]).split(old).join(cand[0].id));
-    (db.logs ||= []).push({ id: id("log"), at: nowIso(), level: "info", message: `Đã nối dữ liệu của tài khoản cũ sang ${cand[0].label || cand[0].id}` });
+  for (const [old, was] of Object.entries<{ platform: string; identity: string }>(db.removedAccounts || {})) {
+    const same: any = db.accounts.find((a: any) => a.platform === was.platform && accountIdentity(a) === was.identity);
+    if (!same) continue;
+    for (const k of LINKED) if (db[k] != null) db[k] = mapStrings(db[k], (s) => s.split(old).join(same.id));
+    delete db.removedAccounts[old];
+    (db.logs ||= []).push({ id: id("log"), at: nowIso(), level: "info", message: `Đã nối dữ liệu của tài khoản cũ sang ${same.label || same.id}` });
     fixed++;
   }
   if (fixed) saveDb();

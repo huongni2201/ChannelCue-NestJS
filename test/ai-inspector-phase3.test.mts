@@ -78,7 +78,7 @@ test('Playground, regression, gợi ý: preview/mock không gọi AI; live tắt
     await withApi(async (api, port) => {
       const preview = await api('POST', '/preview', { scope: SCOPE, draft: { message: 'Giá cây kim tiền?', persona: 'Nháp chưa lưu' } });
       assert.equal(preview.status, 200);
-      assert.deepEqual([preview.body.mode, preview.body.response, preview.body.request.vai_tro], ['preview', null, 'Nháp chưa lưu']);
+      assert.deepEqual([preview.body.mode, preview.body.response, preview.body.request.vai_tro.split('\n')[0]], ['preview', null, 'Nháp chưa lưu']);
 
       const source = await api('GET', `/playground/draft?scope=${SCOPE}`);
       assert.equal(source.body.draft.persona, 'Xưng em.');

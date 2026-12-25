@@ -7,6 +7,11 @@ import { staffReplied, reportSendFailure } from "./shared.mjs";
 import type { Channel } from "./channel.mjs";
 
 // ---------------- Zalo cá nhân (zca-js, không chính thức) ----------------
+const RETRY_MIN_MS = 30_000, RETRY_MAX_MS = 600_000;
+
+// zca-js ném ZcaApiError khi Zalo trả lời nhưng không nhận phiên; lỗi khác là mạng, thử lại được.
+const sessionRejected = (e: Error) => e.name === "ZcaApiError" && !e.message.startsWith("Failed to fetch");
+
 export class ZaloPersonal implements Channel {
   readonly id: string;
   readonly sessionFile: string;
@@ -18,6 +23,7 @@ export class ZaloPersonal implements Channel {
   qr: string | null;
   private generation = 0;
   private reconnectTimer?: ReturnType<typeof setTimeout>;
+  private retryDelay = RETRY_MIN_MS;
   sentTracker: SentTracker;
   botSentAt: Map<string, number>;
   api: Awaited<ReturnType<import("zca-js").Zalo["login"]>> | null;
@@ -52,9 +58,18 @@ export class ZaloPersonal implements Channel {
       await this._attachListeners(await new Zalo({ selfListen: true }).login(credentials), generation);
     } catch (e) {
       if (generation !== this.generation) return;
-      this.status = "mất phiên — quét QR lại";
-      this.reportError(this.id, "Không mở lại được phiên: " + asError(e).message);
+      const error = asError(e);
+      this.reportError(this.id, "Không mở lại được phiên: " + error.message);
+      if (sessionRejected(error)) { this.status = "mất phiên — quét QR lại"; return; }
+      this.status = "mất kết nối mạng — đang thử lại";
+      this._scheduleReconnect(generation, this.retryDelay);
+      this.retryDelay = Math.min(this.retryDelay * 2, RETRY_MAX_MS);
     }
+  }
+
+  private _scheduleReconnect(generation: number, delay: number) {
+    clearTimeout(this.reconnectTimer);
+    this.reconnectTimer = setTimeout(() => { if (generation === this.generation) void this.start(); }, delay);
   }
 
   async scanQr() {
@@ -112,6 +127,7 @@ export class ZaloPersonal implements Channel {
     this.api = api;
     this.qr = null;
     this.status = "đang chạy";
+    this.retryDelay = RETRY_MIN_MS;
     try {
       const ctx = api.getContext?.();
       if (ctx?.cookie && !fs.existsSync(this.sessionFile)) {
@@ -169,20 +185,25 @@ export class ZaloPersonal implements Channel {
     api.listener.on("closed", () => {
       if (generation !== this.generation || this.api !== api) return;
       this.status = "mất kết nối (có thể do mở Zalo Web) — đang nối lại";
-      clearTimeout(this.reconnectTimer);
-      this.reconnectTimer = setTimeout(() => { if (generation === this.generation) void this.start(); }, 30000);
+      this._scheduleReconnect(generation, RETRY_MIN_MS);
     });
     api.listener.on("error", (e) => this.reportError(this.id, "Listener lỗi: " + asError(e).message));
     api.listener.start();
   }
 
+  /** Tắt app: chỉ ngắt, giữ phiên để lần sau tự nối lại. */
   stop() {
     this.generation++;
     clearTimeout(this.reconnectTimer);
     this.qr = null;
     try { this.api?.listener?.stop(); } catch { /* đã dừng */ }
     this.api = null;
-    if (fs.existsSync(this.sessionFile)) fs.unlinkSync(this.sessionFile);
     this.status = "chưa nối";
+  }
+
+  /** Người dùng bấm ngắt kết nối: đăng xuất, xoá phiên. */
+  disconnect() {
+    this.stop();
+    if (fs.existsSync(this.sessionFile)) fs.unlinkSync(this.sessionFile);
   }
 }

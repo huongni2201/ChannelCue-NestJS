@@ -24,6 +24,6 @@ export class ChannelsController {
     const { zaloAccounts, zaloPersonal } = this.svc;
 
     const { url } = ctx;
-    (zaloAccounts[url.searchParams.get("account") ?? ""] || zaloPersonal).stop(); return ctx.json(200, {});
+    (zaloAccounts[url.searchParams.get("account") ?? ""] || zaloPersonal).disconnect(); return ctx.json(200, {});
   }
 }

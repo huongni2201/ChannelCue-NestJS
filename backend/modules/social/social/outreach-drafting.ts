@@ -1,5 +1,7 @@
 import { fingerprint, type SegmentInput } from "../../../infrastructure/ai-trace/index.js";
 import { render, renderVariants } from "../../../infrastructure/spin.js";
+import { dataBlock } from "../ai/webchat/prompt.js";
+import { maskPhones } from "./leads.js";
 import { DEFAULT_TEMPLATES, INTENT_TEMPLATES, MAX_LEN, PHONE_TEMPLATE, detectIntent, getSettings } from "./outreach-settings.js";
 import type { DraftOptions } from "./outreach-settings.js";
 
@@ -134,14 +136,13 @@ const AI_SYSTEM = [
   "- Chỉ trả về nội dung tin nhắn, không giải thích, không đặt trong ngoặc kép.",
 ].join("\n");
 
-function aiUserPrompt(settings: Record<string, any>, ctx: Record<string,string>) {
+export function aiUserPrompt(settings: Record<string, any>, ctx: Record<string,string>) {
   const base = settings.aiPrompt?.trim();
   if (base) return render(base, ctx, { maxLength: 1500 });
   return [
     `Tên người nhận: ${ctx.author || "chưa rõ"}`,
     ctx.group ? `Nhóm Facebook: ${ctx.group}` : "",
-    ctx.phone ? `Số điện thoại họ để lại: ${ctx.phone}` : "",
-    ctx.snippet ? `Bài viết của họ: "${ctx.snippet}"` : "",
+    ctx.snippet ? dataBlock("Bài viết của họ", maskPhones(ctx.snippet)) : "",
     "Viết 1 tin nhắn chào hàng phù hợp.",
   ]
     .filter(Boolean)

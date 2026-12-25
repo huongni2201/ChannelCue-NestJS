@@ -24,7 +24,7 @@ export class SettingsController {
     const cur = config.get();
     patchConfig({
       enabled: !!m.enabled, model: String(m.model || cur.model), fallbackModel: String(m.fallbackModel ?? cur.fallbackModel ?? ""),
-      timeoutSeconds: Math.min(90, Math.max(8, Number(m.timeoutSeconds) || 12)), maxOutputTokens: Math.min(2000, Math.max(300, Number(m.maxOutputTokens) || 800)),
+      timeoutSeconds: Math.min(90, Math.max(8, Number(m.timeoutSeconds) || 12)), maxOutputTokens: Math.min(2000, Math.max(600, Number(m.maxOutputTokens) || 800)),
       persona: String(m.persona || "").slice(0, 3000), activeHours: String(m.activeHours || ""), afterHoursReply: String(m.afterHoursReply || "").slice(0, 500),
       onErrorReply: String(m.onErrorReply || "").slice(0, 500), apiKey: keepIfMasked(m.apiKey, cur.apiKey) || cur.apiKey,
       askOwnerWhenUnsure: !!m.askOwnerWhenUnsure, waitingReply: String(m.waitingReply ?? cur.waitingReply ?? "").slice(0, 500),

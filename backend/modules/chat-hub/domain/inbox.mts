@@ -26,7 +26,7 @@ export class Inbox {
   }
 
   /** role: khach | bot | nhan_vien | loi (ghi chú cho chủ: tin không gửi tới khách được). Trả khoá cuộc. */
-  recordMessage(channel: string, contactId: string, { role, text, name, kind, tokens, source }: {role: string; text: string; name?: string | null; kind?: string; tokens?: number; source?: string }) {
+  recordMessage(channel: string, contactId: string, { role, text, name, kind, tokens, source, onSaved }: {role: string; text: string; name?: string | null; kind?: string; tokens?: number; source?: string; onSaved?: (messageId: number) => void }) {
     return this.db.transaction(async () => {
       const key = `${channel}:${contactId}`;
       const now = Date.now();
@@ -57,8 +57,9 @@ export class Inbox {
         const id = this.pickAssignee(await this.loadStaff());
         if (id) await this.assign(key, id);
       }
-      const inserted = await this.db.get("INSERT INTO messages (conversation_key, role, text, sent_at, tokens, source) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id", [key, role, String(text), now, tokens ?? null, source ?? null]);
-      if (role === "bot") linkMessage("outgoing", Number(inserted?.id), String(text));
+      const saved = await this.db.get("INSERT INTO messages (conversation_key, role, text, sent_at, tokens, source) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id", [key, role, String(text), now, tokens ?? null, source ?? null]);
+      if (saved) onSaved?.(Number(saved.id));
+      if (saved && role === "bot") linkMessage("outgoing", Number(saved.id), String(text));
       await this.afterRecord?.(channel, contactId, { role, text: String(text), name: name ?? (await conversation())?.name });
       return key;
     });
@@ -72,11 +73,11 @@ export class Inbox {
 
   /** Như recentMessages, kèm giờ gửi — cho AI Inspector. */
   async recentMessagesForTrace(key: string, n: number) {
-    return (await this.db.all("SELECT role, text, sent_at FROM messages WHERE conversation_key = $1 AND role NOT IN ('loi', 'ghi_chu') ORDER BY id DESC LIMIT $2", [key, n])).reverse() as { role: string; text: string; sent_at: number }[];
+    return (await this.db.all("SELECT id, role, text, sent_at FROM messages WHERE conversation_key = $1 AND role NOT IN ('loi', 'ghi_chu') ORDER BY id DESC LIMIT $2", [key, n])).reverse() as { id: number; role: string; text: string; sent_at: number }[];
   }
 
-  async recentMessages(key: string, n: number) {
-    return (await this.db.all("SELECT role, text FROM messages WHERE conversation_key = $1 AND role NOT IN ('loi', 'ghi_chu') ORDER BY id DESC LIMIT $2", [key, n])).reverse();
+  async recentMessages(key: string, n: number): Promise<{ id: number; role: string; text: string; source: string | null }[]> {
+    return ((await this.db.all("SELECT id, role, text, source FROM messages WHERE conversation_key = $1 AND role NOT IN ('loi', 'ghi_chu') ORDER BY id DESC LIMIT $2", [key, n])) as { id: number; role: string; text: string; source: string | null }[]).reverse();
   }
 
   async getConversation(key: string) { return await this.db.get("SELECT * FROM conversations WHERE key = $1", [key]); }

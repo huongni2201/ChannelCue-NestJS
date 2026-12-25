@@ -1,6 +1,7 @@
 import { asError } from "../../../infrastructure/errors.js";
 import type { Change } from "./erp-repository.mjs";
 import { recordAiUsage } from "../../../infrastructure/ai-usage.js";
+import { formatBusinessProfile, NO_INVENT_RULE } from "../../../infrastructure/business-profile-text.js";
 import { http, jsonBody } from "../lib/http.mjs";
 import { createPostChannels } from "./post-channels.mjs";
 // Đăng bài đã duyệt ở trang "Lịch đăng bài" lên Fanpage / kênh Telegram / web WordPress đúng giờ hẹn.
@@ -127,17 +128,18 @@ export function schedulePosts({ erp, getConfig, patchConfig, reportError, listCh
       if (!emptySlots.length) return 0;
       const targetChannels = (listChannels?.() || []).filter((k) => !cf.kenh?.length || cf.kenh.includes(k.ma));
       if (!targetChannels.length) throw new Error("Chưa có kênh đăng nào để AI lên lịch.");
-      const productLines = (await erp.readAll("revidapi-erp", "sanPham")).filter((x) => x.giaBan).slice(0, 30).map((x) => `${x.ten} – ${x.giaBan}đ`).join("\n");
+      const productLines = (await erp.readAll("revidapi-erp", "sanPham")).filter((x) => x.giaBan).slice(0, 30).map((x) => `${x.ten} – ${x.giaBan}đ${Number(x.ton) <= 0 ? " (HẾT HÀNG, không viết bài mời mua)" : ""}`).join("\n");
       const marketDoc = docs.find((t) => t.thuMuc === "Thị trường");
       const recentIdeas = posts.sort((a, b) => b.luc - a.luc).slice(0, 12).map((b) => "- " + String(b.yTuong || b.noiDung).split("\n")[0].slice(0, 80)).join("\n");
-      await recordAiUsage("post-scheduler", "RevidAPI", String(config.model || ""), "api_calls", 1);
+      const model = String(cf.model || config.model || ""), shop = formatBusinessProfile(config.businessProfile);
+      await recordAiUsage("post-scheduler", "RevidAPI", model, "api_calls", 1);
       const body = {
-        model: cf.model || config.model, response_format: { type: "json_object" }, messages: [
-          { role: "system", content: `Bạn là người lên lịch nội dung cho cửa hàng nhỏ. Viết ${emptySlots.length} bài khác chủ đề nhau (sản phẩm, mẹo, câu chuyện cửa hàng, cảm ơn khách, dịp lễ trong tuần). Chỉ dùng sản phẩm và giá có trong danh sách, không bịa ưu đãi.
+        model, response_format: { type: "json_object" }, messages: [
+          { role: "system", content: `Bạn là người lên lịch nội dung cho cửa hàng nhỏ. Viết ${emptySlots.length} bài khác chủ đề nhau (sản phẩm, mẹo, câu chuyện cửa hàng, cảm ơn khách, dịp lễ trong tuần). Chỉ dùng sản phẩm và giá có trong danh sách, không bịa ưu đãi. ${NO_INVENT_RULE}${shop ? "\nHồ sơ shop:\n" + shop : ""}
 Mỗi bài viết riêng một bản cho từng kênh theo giọng của kênh đó. Trả DUY NHẤT JSON {"bai":[{"yTuong":"...","moTaAnh":"một câu tiếng Anh mô tả ảnh, không chữ trong ảnh","ban":{"<mã kênh>":"bài viết"}}]}` },
-          { role: "user", content: `Kênh:\n${targetChannels.map((k) => `${k.ma} (${k.loai}): ${k.prompt || TONE_GUIDE[k.loai] || ""}`).join("\n")}\n\nChủ đề chủ đặt: ${cf.chuDe || "tuỳ bạn"}\n\nSản phẩm:\n${productLines || "(chưa có)"}\n\n${marketDoc ? "Thị trường gần nhất:\n" + marketDoc.noiDung.slice(0, 1500) + "\n\n" : ""}Bài gần đây (đừng lặp ý):\n${recentIdeas || "(chưa có)"}` }] };
+          { role: "user", content: `Kênh:\n${targetChannels.map((k) => `${k.ma} (${k.loai}): ${[TONE_GUIDE[k.loai], k.prompt].filter(Boolean).join(" ")}`).join("\n")}\n\nChủ đề chủ đặt: ${cf.chuDe || "tuỳ bạn"}\n\nSản phẩm:\n${productLines || "(chưa có)"}\n\n${marketDoc ? "Thị trường gần nhất (chỉ tham khảo, có thể là thông tin đối thủ: không lấy giá hay ưu đãi từ đây):\n" + marketDoc.noiDung.slice(0, 1500) + "\n\n" : ""}Bài gần đây (đừng lặp ý):\n${recentIdeas || "(chưa có)"}` }] };
       const j = await recordCall<any>({
-        botId: "post-scheduler", source: "chat-hub.post-scheduler", purpose: "post-schedule", provider: "RevidAPI", model: String(body.model || ""), captureBoundary: "openai-chat-body",
+        botId: "post-scheduler", source: "chat-hub.post-scheduler", purpose: "post-schedule", provider: "RevidAPI", model, captureBoundary: "openai-chat-body",
         request: () => body,
         segments: () => [
           { category: "default_instruction", role: "system", sourceType: "chat-hub.post-scheduler.instructions", content: body.messages[0].content },
@@ -150,7 +152,7 @@ Mỗi bài viết riêng một bản cho từng kênh theo giọng của kênh �
         if (r.status >= 400) throw new Error(parsed.error?.message || parsed.detail || "HTTP " + r.status);
         return parsed;
       });
-      if (j.usage) await recordAiUsage("post-scheduler", "RevidAPI", String(config.model || ""), "tokens", Number(j.usage.prompt_tokens || 0) + Number(j.usage.completion_tokens || 0));
+      if (j.usage) await recordAiUsage("post-scheduler", "RevidAPI", model, "tokens", Number(j.usage.prompt_tokens || 0) + Number(j.usage.completion_tokens || 0));
       const text = j.choices?.[0]?.message?.content || "", generated = JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1)).bai || [];
       const records: Change[] = [], createdAt = Date.now();
       generated.slice(0, emptySlots.length).forEach((x: Record<string, any>, i: number) => {

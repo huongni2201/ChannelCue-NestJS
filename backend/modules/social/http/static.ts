@@ -46,7 +46,7 @@ export function serveGeneratedFile(res: import("node:http").ServerResponse, path
     if (!f) send(res, 404, "not found"); else sendFile(res, f.full, f.type);
     return true;
   }
-  const media = pathname.match(/^\/media\/([\w.-]+\.(png|jpg|jpeg|webp|mp4|webm|mov))$/);
+  const media = pathname.match(/^\/media\/([\w.-]+\.(png|jpg|jpeg|webp|gif|avif|bmp|mp4|webm|mov))$/);
   if (media) {
     const full = path.join(MEDIA_DIR, media[1]);
     if (!fs.existsSync(full)) send(res, 404, "not found");

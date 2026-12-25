@@ -50,6 +50,9 @@ test('trace REDACTED có persona, tài liệu, lần gọi; không lộ SĐT hay
     assert.equal(segments.find((s) => s.category === 'system')!.content, '', 'không bịa prompt phía máy chủ');
     assert.deepEqual(trace.retrieval.flatMap((r) => r.chunks).filter((c) => c.included).map((c) => c.source), ['gia.txt'], 'tab Kiến thức có đoạn đã dùng');
     assert.ok(trace.memory, 'tab Bộ nhớ có dữ liệu của lượt thật');
+    // Đoạn mô tả khớp body gửi đi: quy tắc dữ liệu có mặt ở cả hai.
+    const rules = segments.find((s) => s.sourceType === 'chat-hub.data-rules')!;
+    assert.ok(String(model.calls[0].body.vai_tro).includes(rules.content!));
     const stored = JSON.stringify([trace, segments, await store.callDetail(trace.calls[0].id)]);
     assert.ok(!stored.includes('0987654321') && !stored.includes(config.apiKey));
   } finally { model.restore(); }

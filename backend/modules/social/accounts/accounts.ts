@@ -1,6 +1,6 @@
 import { asError } from "../../../infrastructure/errors.js";
 import { automationBlock } from "./guard.js";
-import { getDb, saveDb, log, healOrphans } from "../../../infrastructure/store.js";
+import { getDb, saveDb, log, healOrphans, accountIdentity } from "../../../infrastructure/store.js";
 import { id, nowIso, parseCookies, maskSecret } from "../../../infrastructure/util.js";
 import { http } from "../../../infrastructure/http.js";
 import { getPacks, getOp } from "../platforms/ops.js";
@@ -98,6 +98,16 @@ export async function deleteAccount(accountId: string) {
   const idx = d.accounts.findIndex((a) => a.id === accountId);
   if (idx === -1) throw new Error("không tìm thấy account");
   const [removed] = d.accounts.splice(idx, 1);
+  // Nhớ mã người dùng để chỉ nối lại khi thêm đúng tài khoản này.
+  const identity = accountIdentity(removed);
+  if (identity) (d.removedAccounts ||= {})[removed.id] = { platform: removed.platform, identity };
+  // Bài hẹn chỉ còn nick này thì về nháp, không để chạy tiếp.
+  let drafted = 0;
+  for (const p of d.posts || []) {
+    if (p.status !== "scheduled" || !p.targets?.length || !p.targets.every((t: { accountId: string }) => t.accountId === removed.id)) continue;
+    p.status = "draft";
+    drafted++;
+  }
   saveDb();
   // Drop the browser profile too — it holds this account's live session.
   const profileId = removed.extra?.profileId;
@@ -108,7 +118,7 @@ export async function deleteAccount(accountId: string) {
     } catch {}
   }
   log("info", `Xoá account ${removed.label} (${removed.platform})`);
-  return { id: removed.id };
+  return { id: removed.id, drafted };
 }
 
 export function accountSecrets(account: Record<string, any>) {

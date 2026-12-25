@@ -19,10 +19,16 @@ export function mockModel(handler: (body: Record<string, unknown>, n: number) =>
 
 export function makeEngine(configPatch: Record<string, unknown> = {}, passages: { source: string; text: string; strong?: boolean }[] = [{ source: 'gia.txt', text: 'Cây kim tiền 150.000đ', strong: true }]) {
   const config: Record<string, any> = { enabled: true, apiBaseUrl: 'http://api.test', apiKey: 'sk-live-TEST1111222233334444', model: 'model-a', persona: 'Xưng em.', ...configPatch };
-  const messages: { key: string; role: string; text: string }[] = [];
+  const messages: { id: number; key: string; role: string; text: string }[] = [];
   const writes: string[] = [];
   const inbox = {
-    recordMessage: async (channel: string, contactId: string, o: { role: string; text: string }) => { writes.push('message'); messages.push({ key: `${channel}:${contactId}`, role: o.role, text: o.text }); return `${channel}:${contactId}`; },
+    recordMessage: async (channel: string, contactId: string, o: { role: string; text: string; onSaved?: (id: number) => void }) => {
+      writes.push('message');
+      messages.push({ id: messages.length + 1, key: `${channel}:${contactId}`, role: o.role, text: o.text });
+      o.onSaved?.(messages.length);
+      return `${channel}:${contactId}`;
+    },
+    addNote: async () => { writes.push('note'); },
     isTakenOver: async () => false,
     getConversation: async () => ({}),
     recentMessages: async (key: string, n: number) => messages.filter((m) => m.key === key).slice(-n),

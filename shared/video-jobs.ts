@@ -1,6 +1,9 @@
 // Kiểu dữ liệu thuần của hàng đợi tạo video qua AI, dùng chung backend và dashboard.
 import type { WebProvider } from "./ai-video-provider.js";
 
+/** Đầu câu báo lỗi khi yêu cầu tạo video (tốn lượt) có thể đã tới AI: không được tự gửi lại. */
+export const MAY_HAVE_SENT = "Yêu cầu tạo video có thể đã được gửi";
+
 export type VideoProviderId = WebProvider | "claude";
 export type VideoOperation = "generate" | "edit";
 export type VideoAspect = "9:16" | "1:1" | "16:9";

@@ -25,7 +25,7 @@ test('bài giữ url tệp trên đĩa, bỏ url lạ', withTestDb(async () => {
     assert.equal(good.media![0].url, '/media/sheet-1.mp4');
     assert.equal(good.media![0].dataUrl, '');
     const bad = createPost({ content: 'x', targets, media: [{ name: 'a', type: 'image/png', dataUrl: 'data:image/png;base64,AA==', url: '/media/../secret' }] });
-    assert.equal('url' in bad.media![0], false);
+    assert.match(bad.media![0].url!, /^\/media\/post-[0-9a-f]{32}\.png$/);   // url lạ bị bỏ, ảnh được ghi ra tệp mới
   } finally {
     await store.flushDb();
   }
