@@ -11,7 +11,7 @@ import { BumpTab } from "@/features/marketing/bump";
 import { AdaptPanel } from "./adapt-panel";
 import { BestTime } from "./best-time";
 import { postsApi } from "./api";
-import { postRequest, type SaveMode } from "./post-request";
+import { postRequest, publishedChanged, type SaveMode } from "./post-request";
 import { composerRequest, type ComposerPreset } from "@/features/planner/open-composer";
 import { navigateTo } from "@/dashboard/navigation";
 import { cn } from "@/shared/lib/utils";
@@ -135,7 +135,16 @@ function Composer({ request, existing, onReset }: { request: ComposerPreset; exi
     scope, format, aiRewrite, link, background, content, media, postUrl,
     firstCommentText, firstCommentDelay, targets: pickedList, category, evergreen, at,
   }, mode);
-  const save = (mode: SaveMode) => run(() => postsApi.save(existing?.id, formBody(mode)), mode === "draft" ? "Đã lưu nháp" : mode === "now" ? "Đã đưa vào hàng chờ đăng" : "Đã hẹn giờ");
+  const save = (mode: SaveMode) => {
+    const posted = mode === "draft" ? 0 : Object.values(existing?.results ?? {}).filter((r) => r.status === "ok" || r.status === "pending").length;
+    let changed = false;
+    // Thời gian không hợp lệ: bỏ qua ở đây, run() bên dưới báo lỗi.
+    try { changed = !!posted && publishedChanged(existing!, formBody(mode)); } catch { /* xem trên */ }
+    if (changed && !confirm(`Nội dung đã đổi nên bài sẽ đăng lại từ đầu, kể cả ${posted} nơi đã đăng. Tiếp tục?`)) return;
+    return run(() => postsApi.save(existing?.id, formBody(mode)), mode === "draft" ? "Đã lưu nháp"
+      : posted && !changed ? "Đã lưu. Nơi đã đăng không đăng lại, chỉ đăng nơi còn thiếu."
+      : mode === "now" ? "Đã đưa vào hàng chờ đăng" : "Đã hẹn giờ");
+  };
 
   const tabs = (
     <Segmented<FbScope | "bump"> label="Kiểu đăng trên Facebook" className="justify-self-start"

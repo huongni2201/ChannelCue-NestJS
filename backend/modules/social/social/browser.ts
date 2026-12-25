@@ -102,26 +102,34 @@ async function attachMedia(dialog: import("playwright-core").Locator, media: Med
   return files.reduce((bytes, file) => bytes + fs.statSync(file).size, 0);
 }
 
+/** Đã bấm gửi thì mọi lỗi (trình duyệt sập, trang mất) đều là "chưa rõ đã lên chưa": không được tự làm lại. */
+export async function afterSubmit<T>(fn: () => Promise<T>): Promise<T> {
+  try { return await fn(); }
+  catch (caught) { throw Object.assign(asError(caught), { unsure: true }); }
+}
+
 // Bấm Đăng (qua màn "Cài đặt bài viết" nếu có) rồi chờ hộp soạn bài đóng.
 export async function submitComposer(s: Pick<Awaited<ReturnType<typeof openSession>>, "shot">, page: Page, postBtn: import("playwright-core").Locator, waitMs = 90_000) {
   await postBtn.click();
-  // Profile/Page composer: "Tiếp/Next" opens a "Post settings" screen with the real Post button.
-  const anyDialog = page.getByRole("dialog");
-  const finalBtn = anyDialog.getByRole("button", { name: /^(Đăng|Post)$/i }).last();
-  if (await finalBtn.waitFor({ timeout: 6000 }).then(() => true, () => false)) {
-    // Nút biến mất hay mờ quá lâu thì để vòng chờ dưới quyết định: nó báo "chưa rõ đã lên chưa", không đăng lại.
-    await waitUntilEnabled(finalBtn, waitMs).catch(() => {});
-    await jitter(600, 1200);
-    await finalBtn.click().catch(() => {});
-  }
-  // Done when no composer/settings dialog is left (uploads can take a while).
-  const composerOpen = () => page.getByRole("dialog").filter({ hasText: /Tạo bài viết|Create post|Cài đặt bài viết|Post settings/i }).first().isVisible().catch(() => false);
-  const until = Date.now() + waitMs;
-  while (Date.now() < until && (await composerOpen())) await sleep(1500);
-  if (await composerOpen()) {
-    const shot = await s.shot("post-stuck");
-    throw Object.assign(new Error("bấm Đăng nhưng hộp soạn bài không đóng"), { shot, unsure: true });
-  }
+  await afterSubmit(async () => {
+    // Profile/Page composer: "Tiếp/Next" opens a "Post settings" screen with the real Post button.
+    const anyDialog = page.getByRole("dialog");
+    const finalBtn = anyDialog.getByRole("button", { name: /^(Đăng|Post)$/i }).last();
+    if (await finalBtn.waitFor({ timeout: 6000 }).then(() => true, () => false)) {
+      // Nút biến mất hay mờ quá lâu thì để vòng chờ dưới quyết định: nó báo "chưa rõ đã lên chưa", không đăng lại.
+      await waitUntilEnabled(finalBtn, waitMs).catch(() => {});
+      await jitter(600, 1200);
+      await finalBtn.click().catch(() => {});
+    }
+    // Done when no composer/settings dialog is left (uploads can take a while).
+    const composerOpen = () => page.getByRole("dialog").filter({ hasText: /Tạo bài viết|Create post|Cài đặt bài viết|Post settings/i }).first().isVisible();
+    const until = Date.now() + waitMs;
+    while (Date.now() < until && (await composerOpen())) await sleep(1500);
+    if (await composerOpen()) {
+      const shot = await s.shot("post-stuck");
+      throw Object.assign(new Error("bấm Đăng nhưng hộp soạn bài không đóng"), { shot, unsure: true });
+    }
+  });
 }
 
 /** Link trỏ đúng một bài (không phải trang nhóm/trang cá nhân): chỉ link loại này mới được bình luận vào. */
@@ -217,11 +225,13 @@ export async function createReel(account: BrowserAccount, where: Destination, { 
     // Nút Đăng mờ khi video còn đang xử lý → chờ bật.
     for (let i = 0; i < 60 && (await postBtn.getAttribute("aria-disabled").catch(() => null)) === "true"; i++) await sleep(2000);
     await postBtn.click();
-    const until = Date.now() + 120_000;
-    while (Date.now() < until && /\/reels\/create/.test(page.url()) && (await postBtn.isVisible().catch(() => false))) await sleep(2000);
-    if (/\/reels\/create/.test(page.url()) && (await postBtn.isVisible().catch(() => false))) {
-      throw Object.assign(new Error("bấm Đăng Reel nhưng trang không chuyển"), { shot: await s.shot("reel-stuck"), unsure: true });
-    }
+    await afterSubmit(async () => {
+      const until = Date.now() + 120_000;
+      while (Date.now() < until && /\/reels\/create/.test(page.url()) && (await postBtn.isVisible())) await sleep(2000);
+      if (/\/reels\/create/.test(page.url()) && (await postBtn.isVisible())) {
+        throw Object.assign(new Error("bấm Đăng Reel nhưng trang không chuyển"), { shot: await s.shot("reel-stuck") });
+      }
+    });
     await jitter(1500, 2500);
     return { ok: true, url: page.url().includes("/reels/create") ? "" : page.url() };
   } catch (caught) {
@@ -266,9 +276,11 @@ export async function createStory(account: BrowserAccount, where: Destination, {
     }
     if (dryRun) return { ok: true, dryRun: true, shot: await s.shot("dryrun-story") };
     await share.click();
-    const until = Date.now() + 90_000;
-    while (Date.now() < until && (await share.isVisible().catch(() => false))) await sleep(2000);
-    if (await share.isVisible().catch(() => false)) throw Object.assign(new Error("bấm Chia sẻ lên tin nhưng chưa xong"), { shot: await s.shot("story-stuck"), unsure: true });
+    await afterSubmit(async () => {
+      const until = Date.now() + 90_000;
+      while (Date.now() < until && (await share.isVisible())) await sleep(2000);
+      if (await share.isVisible()) throw Object.assign(new Error("bấm Chia sẻ lên tin nhưng chưa xong"), { shot: await s.shot("story-stuck") });
+    });
     await jitter(1500, 2500);
     return { ok: true, url: "" };
   } catch (caught) {
@@ -299,8 +311,10 @@ export async function createComment(account: BrowserAccount, postUrl: string, { 
     await jitter(300, 800);
     await typeHuman(page, text ?? "");
     if (dryRun) return { ok: true, dryRun: true, shot: await s.shot("dryrun-comment") };
-    await page.keyboard.press("Enter");
-    await jitter(2500, 4000);
+    await afterSubmit(async () => {
+      await page.keyboard.press("Enter");
+      await jitter(2500, 4000);
+    });
     return { ok: true, url: postUrl };
   } catch (caught) {
     const err = asError(caught);
@@ -481,10 +495,12 @@ export async function engagePost(account: BrowserAccount, postUrl: string, { rea
         out.image = true;
       }
       if (!dryRun) {
-        await page.keyboard.press("Enter");
-        await jitter(2500, 4000);
-        const blocked = await page.getByText(/tạm thời bị chặn|temporarily blocked|can't use this feature|không thể dùng tính năng này|đã bị hạn chế/i).first().isVisible().catch(() => false);
-        if (blocked) throw new Error("Facebook tạm thời bị chặn bình luận");
+        await afterSubmit(async () => {
+          await page.keyboard.press("Enter");
+          await jitter(2500, 4000);
+          const blocked = await page.getByText(/tạm thời bị chặn|temporarily blocked|can't use this feature|không thể dùng tính năng này|đã bị hạn chế/i).first().isVisible();
+          if (blocked) throw new Error("Facebook tạm thời bị chặn bình luận");
+        });
         out.commented = true;
       }
     }
@@ -751,10 +767,12 @@ export async function bumpPost(account: BrowserAccount, postUrl: string, { text,
     await jitter(300, 800);
     await typeHuman(page, text ?? "");
     if (dryRun) { out.shot = await s.shot("dryrun-bump"); return out; }
-    await page.keyboard.press("Enter");
-    await jitter(2500, 4000);
-    const blocked = await page.getByText(/tạm thời bị chặn|temporarily blocked|can't use this feature|không thể dùng tính năng này/i).first().isVisible().catch(() => false);
-    if (blocked) throw new Error("Facebook tạm thời bị chặn bình luận");
+    await afterSubmit(async () => {
+      await page.keyboard.press("Enter");
+      await jitter(2500, 4000);
+      const blocked = await page.getByText(/tạm thời bị chặn|temporarily blocked|can't use this feature|không thể dùng tính năng này/i).first().isVisible();
+      if (blocked) throw new Error("Facebook tạm thời bị chặn bình luận");
+    });
     out.commented = true;
     return out;
   } catch (caught) {

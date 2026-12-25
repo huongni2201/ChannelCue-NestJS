@@ -47,6 +47,7 @@ test('firstCommentTask: chỉ khi status ok và có url; notBefore = now + delay
     [e.kind, e.notBefore, e.dedupeKey, e.payload?.actAs],
     ['post.first-comment', new Date(60_000).toISOString(), 'first:p1:a1:page:pg1', 'pg1'],
   );
+  assert.equal(e.maxAttempts, 1, 'bình luận lỗi hay đứt giữa chừng không được tự làm lại');
 
   const prof = firstCommentTask(post, { accountId: 'a1', type: 'profile', targetId: 'u1' }, { status: 'ok', url: 'https://www.facebook.com/groups/9/posts/1' }, 0);
   assert.equal(prof?.payload?.actAs, '');

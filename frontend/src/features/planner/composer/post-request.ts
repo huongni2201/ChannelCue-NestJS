@@ -44,6 +44,11 @@ export function postRequest(draft: Draft, mode: SaveMode, now = new Date()) {
   };
 }
 
+type Published = { content: string; format: string; link?: string; background?: number; postUrl?: string; media?: Media[] };
+const published = (p: Published) => JSON.stringify([p.content.trim(), p.format, p.format === "link" ? p.link : "", p.background || 0, p.postUrl || "", (p.media ?? []).map((m) => m.url || m.dataUrl)]);
+/** Thứ hiện trên Facebook có đổi không: backend đăng lại bài từ đầu khi có. */
+export const publishedChanged = (before: Published, after: Published) => published(before) !== published(after);
+
 export const DEFAULT_BEST_HOURS = [11, 19, 21];
 
 export function nextBestSlot(hours: number[], now: Date): Date {

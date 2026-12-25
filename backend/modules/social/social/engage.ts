@@ -35,7 +35,7 @@ export function createJob(input: Record<string, any>) {
   db().engagements.unshift(job);
   db().engagements = db().engagements.slice(0, 50);
   saveDb();
-  enqueueTask(() => runJob(job.id), job.accountIds?.[0]);
+  enqueueTask(() => runJob(job.id), job.accountIds);
   return job;
 }
 
@@ -82,7 +82,7 @@ async function runJob(jid: string) {
       Object.assign(it, { status: j.dryRun ? "dry" : "ok", at: nowIso(), text, already: r.already, shot: shotPath(r.shot) });
     } catch (caught) {
       const err = asError(caught);
-      Object.assign(it, { status: "failed", at: nowIso(), text, error: err.message, shot: shotPath(err.shot) });
+      Object.assign(it, { status: "failed", at: nowIso(), text, error: err.unsure ? `${err.message}. Bình luận có thể đã lên: kiểm tra trước khi chạy lại.` : err.message, shot: shotPath(err.shot) });
       log("error", `Tương tác ${it.url}: ${err.message}`);
       const blocked = noteFailure(it.accountId, err);
       if (err.fatal || blocked) j.items.filter((x: { accountId: string; status: string }) => x.accountId === it.accountId && x.status === "pending").forEach((x: Record<string, any>) => Object.assign(x, { status: "failed", error: blocked ? "Facebook chặn, tài khoản nghỉ 24 giờ" : "tài khoản lỗi đăng nhập" }));
@@ -104,7 +104,7 @@ export function resumeEngagements() {
       else Object.assign(it, { status: "failed", error: "app tắt giữa lúc đăng — mở bài kiểm tra trước khi chạy lại" });
     });
     j.status = "queued";
-    enqueueTask(() => runJob(j.id), j.accountIds?.[0]);
+    enqueueTask(() => runJob(j.id), j.accountIds);
   }
   saveDb();
 }

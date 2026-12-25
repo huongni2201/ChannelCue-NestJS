@@ -1,5 +1,6 @@
 import { query, tx } from './db.js';
 import { seal, unseal } from './secret-box.js';
+import { sanitizeUrl } from './logger.js';
 
 // The existing schedulers mutate a shared in-memory model; initDb's exclusive SQLite lock keeps a second process out.
 type State = Record<string, unknown>;
@@ -102,7 +103,7 @@ export async function persist(db: State, sections?: Iterable<string>) {
 }
 
 // Lịch sử chạy bản cũ giữ header chứa cookie/token.
-const SECRET_HEADERS = ['$.request.headers.cookie', '$.request.headers.authorization', '$.response.headers."set-cookie"'];
+const SECRET_HEADERS = ['$.request.headers.cookie', '$.request.headers.authorization', '$.request.headers."proxy-authorization"', '$.response.headers."set-cookie"'];
 
 export async function openStore(initial: State) {
   let leftPlaintext = false;
@@ -115,6 +116,14 @@ export async function openStore(initial: State) {
     const found = SECRET_HEADERS.map((p) => `coalesce(json_extract(payload,'${p}'),'***') <> '***'`).join(' OR ');
     const scrubbed = await c.query(`UPDATE cc_runs SET payload=json_remove(payload,${SECRET_HEADERS.map((p) => `'${p}'`).join(',')}) WHERE ${found}`);
     leftPlaintext = scrubbed.rowCount > 0;
+    // Và token Graph nằm trên URL đã lưu.
+    const leaked = await c.query<{ seq: number; payload: string }>("SELECT seq,payload FROM cc_runs WHERE payload LIKE '%access_token=%'");
+    for (const { seq, payload } of leaked.rows) {
+      const clean = sanitizeUrl(payload);
+      if (clean === payload) continue;
+      await c.query('UPDATE cc_runs SET payload=$2 WHERE seq=$1', [seq, clean]);
+      leftPlaintext = true;
+    }
     const { rows } = await c.query<StateRow>('SELECT section,slot,payload FROM cc_state ORDER BY section,slot');
     let state: State = Object.create(null);
     if (!rows.length) {

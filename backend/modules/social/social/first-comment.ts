@@ -78,6 +78,8 @@ export function firstCommentTask(
     refOf: post.id,
     dedupeKey: `first:${post.id}:${targetKey}`,
     notBefore,
+    // Bình luận công khai: lỗi giữa chừng có thể đã gửi, thử lại là thành hai bình luận.
+    maxAttempts: 1,
     payload: {
       postId: post.id,
       targetKey,
@@ -128,7 +130,8 @@ export async function runFirstComment(
     });
   } catch (err: any) {
     noteFailure(payload.accountId, err);
-    saveResult("failed", err?.message || String(err));
+    const message = err?.message || String(err);
+    saveResult("failed", err?.unsure ? `${message}. Bình luận có thể đã lên: mở bài kiểm tra.` : message);
     throw err;
   }
 

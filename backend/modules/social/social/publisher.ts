@@ -131,6 +131,8 @@ export async function publishPost(postId: string, { onlyFailed = false } = {}) {
   // Mỗi nhóm một bản viết lại bằng AI, xong hết mới bắt đầu đăng (chạy trong hàng đợi trình duyệt này).
   if (post.aiRewrite && post.kind !== "comment") await rewritePost(post, (post.recycledFrom ? todo : todo.filter((t) => t.type === "group")).map(tKey));
   for (const [i, t] of todo.entries()) {
+    // Bị huỷ hoặc rút lại giữa chừng: dừng trước nơi kế tiếp.
+    if (post.status !== "publishing") break;
     const k = tKey(t);
     results[k] = { status: "running", at: nowIso() };
     saveDb();
@@ -160,6 +162,11 @@ export async function publishPost(postId: string, { onlyFailed = false } = {}) {
     saveDb();
     if (i < todo.length - 1) await io.jitter(GROUP_JITTER_MIN_MS, GROUP_JITTER_MAX_MS);
   }
+  if (post.status !== "publishing") {
+    if (Object.values(results).some((r) => r.status === "ok" || r.status === "pending")) post.retryOnly = true;
+    saveDb();
+    return post;
+  }
   const rs = post.targets.map((t) => results[tKey(t)]?.status);
   const good = rs.filter((s) => s === "ok" || s === "pending").length;
   const skipped = rs.filter((s) => s === "skipped").length;
@@ -186,25 +193,37 @@ export async function publishPost(postId: string, { onlyFailed = false } = {}) {
   return post;
 }
 
-type BrowserJob = { keys: string[]; run: () => Promise<unknown> };
+type BrowserJob = { keys: string[]; locks: string[]; run: () => Promise<unknown>; blocked?: boolean };
+const LOCK_RETRY_MS = 2000;
 const waiting: BrowserJob[] = [];
 const runningAccounts = new Set<string>();
 let activeJobs = 0;
 
-function enqueue(run: BrowserJob["run"], accounts: string | string[] = "__global__") {
-  const keys = Array.isArray(accounts) ? accounts : [accounts];
-  waiting.push({ run, keys: keys.length ? keys : ["__global__"] });
+/** `held`: việc bền đã giữ khoá tài khoản từ lúc được nhận, không khoá lần nữa. */
+function enqueue(run: BrowserJob["run"], accounts: string | string[] = [], held = false) {
+  const ids = [accounts].flat();
+  waiting.push({ run, keys: ids.length ? ids : ["__global__"], locks: held ? [] : ids });
   drain();
+}
+
+/** Giữ cùng khoá trong DB với hàng đợi bền trong lúc chạy. Đang bận thì trả việc về đầu hàng, thử lại sau. */
+async function runLocked(job: BrowserJob) {
+  if (!job.locks.length) return job.run();
+  const got = await tasks.withAccountLock(job.locks, "việc chạy trong trình duyệt", job.run);
+  if (got.ok) return;
+  job.blocked = true;
+  waiting.unshift(job);
+  setTimeout(() => { job.blocked = false; drain(); }, LOCK_RETRY_MS);
 }
 
 function drain() {
   while (activeJobs < maxConcurrentBrowsers()) {
-    const i = waiting.findIndex(job => job.keys.every(key => !runningAccounts.has(key)));
+    const i = waiting.findIndex(job => !job.blocked && job.keys.every(key => !runningAccounts.has(key)));
     if (i < 0) return;
     const [job] = waiting.splice(i, 1);
     job.keys.forEach(key => runningAccounts.add(key));
     activeJobs++;
-    Promise.resolve().then(job.run)
+    Promise.resolve().then(() => runLocked(job))
       .catch(e => log("error", "Hàng chờ: " + e.message))
       .finally(() => {
         job.keys.forEach(key => runningAccounts.delete(key));
@@ -215,12 +234,12 @@ function drain() {
 }
 
 /**
- * Hàng đợi trình duyệt theo từng tài khoản (RAM):
+ * Hàng đợi trình duyệt theo từng tài khoản (RAM, khoá tài khoản trong cc_account_locks):
  * - Cùng 1 tài khoản chạy tuần tự (tránh mở 2 phiên song song trên cùng 1 nick).
  * - Các tài khoản khác nhau chạy song song tối đa `settings.maxConcurrentBrowsers` (mặc định 4).
  * Ý định đăng bài bền vững nằm trong cc_tasks (loại post.publish).
  */
-export const enqueueTask = enqueue;
+export const enqueueTask = (run: BrowserJob["run"], accounts?: string | string[]) => enqueue(run, accounts);
 
 /** Xếp bài vào hàng đợi bền. Bài đã có việc đang sống thì không tạo thêm. */
 export async function queuePost(postId: string, opts: { accountId?: string; onlyFailed?: boolean } = {}) {
@@ -263,6 +282,16 @@ function postAccounts(postId: string | null) {
 
 tasks.registerTaskAccounts("post.publish", task => postAccounts(task.refOf));
 
+// Ý định đăng còn nằm ở bài: để nguyên "scheduled" thì nhịp sau xếp lại và đăng.
+tasks.registerCancelHandler("post.publish", (task) => {
+  const post = findPost(task.refOf);
+  if (post?.status !== "scheduled" && post?.status !== "publishing") return;
+  post.status = "draft";
+  post.note = "Đã huỷ đăng, bài về nháp.";
+  delete post.retryAfter;
+  saveDb();
+});
+
 tasks.registerHandler("post.publish", (task) =>
   new Promise((resolve, reject) => {
     const accounts = task.accounts;
@@ -272,6 +301,8 @@ tasks.registerHandler("post.publish", (task) =>
           reject(new Error("Danh sách tài khoản đã thay đổi, cần nhận lại việc"));
           return;
         }
+        // Bị huỷ trong lúc chờ tới lượt (kể cả bài đăng lại đang ở "partial"/"failed").
+        if ((await tasks.getTask(task.id))?.status === "cancelled") return resolve({ ok: true, result: { skipped: true } });
         // Kiểm lúc chạy chứ không lúc sửa: việc có thể đã đợi lâu, và bài bị đổi từ nhiều nơi.
         const current = findPost(task.refOf);
         if (current && isHeld(current)) {
@@ -287,6 +318,7 @@ tasks.registerHandler("post.publish", (task) =>
         );
       },
       accounts,
+      true,
     );
   }),
 );

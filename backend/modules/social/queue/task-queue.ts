@@ -1,6 +1,6 @@
 import { query, tx } from '../../../infrastructure/db.js';
 import { createLogger, errorMeta } from '../../../infrastructure/logger.js';
-import { lockAccount, startHeartbeat, LOCK_LEASE_MS } from './account-locks.js';
+import { lockAccount, startHeartbeat, reviveLiveLocks, LOCK_LEASE_MS } from './account-locks.js';
 import { randomUUID } from 'node:crypto';
 import { id } from '../../../infrastructure/util.js';
 
@@ -136,6 +136,7 @@ export function registerTaskAccounts(kind: string, resolve: (task: Task) => stri
 /** Chọn và khóa toàn bộ tài khoản trong cùng giao dịch, kể cả bài đã sửa sau khi xếp lịch. */
 export async function claimNext(): Promise<Claim | null> {
   return tx(async () => {
+    await reviveLiveLocks();
     const busy = new Set((await query<{ account_id: string }>(
       'SELECT account_id FROM cc_account_locks WHERE locked_until > now()'
     )).rows.map(row => row.account_id));
@@ -178,20 +179,32 @@ export async function finishTask(claim: Claim, outcome: Outcome): Promise<Task |
        not_before=CASE WHEN $3='queued' THEN now_plus($6) ELSE not_before END
      WHERE id=$1 AND locked_by=$2 AND status='running' RETURNING *`,
     [id, owner, status, result == null ? null : JSON.stringify(result), ok ? null : String(error || 'lỗi không rõ'), wait]);
-  return rows.length ? rowToTask(rows[0]) : getTask(id);
+  if (rows.length) return rowToTask(rows[0]);
+  // Việc đã huỷ lúc đang chạy: handler xong rồi mới nhả khoá (trigger theo locked_by).
+  await query("UPDATE cc_tasks SET locked_by=NULL, locked_until=NULL WHERE id=$1 AND locked_by=$2 AND status='cancelled'", [id, owner]);
+  return getTask(id);
+}
+
+const cancelHandlers = new Map<string, (task: Task) => void>();
+/** Loại việc mà ý định còn lưu ở nơi khác (bài đăng): huỷ việc thì rút cả ý định đó. */
+export function registerCancelHandler(kind: string, fn: (task: Task) => void) {
+  cancelHandlers.set(kind, fn);
 }
 
 export async function cancelTask(taskId: string, { reason = 'người dùng huỷ' }: { reason?: string } = {}):
   Promise<{ ok: boolean; task?: Task; reason?: string; warning?: string }> {
   // shortcut: huỷ không ngắt được trình duyệt đang chạy, chỉ chặn chạy lại và cảnh báo; thêm tín hiệu dừng khi cần ngắt thật.
+  // Việc đang chạy giữ nguyên locked_by (nên chưa nhả khoá tài khoản) tới khi finishTask.
   const wasRunning = (await getTask(taskId))?.status === 'running';
   // Điều kiện trạng thái nằm trong UPDATE: việc vừa kết thúc ở giữa chừng không bị huỷ đè.
   const { rows } = await query(
-    `UPDATE cc_tasks SET status='cancelled', error=$2, finished_at=now(), locked_by=NULL, locked_until=NULL
+    `UPDATE cc_tasks SET status='cancelled', error=$2, finished_at=now(),
+       locked_by=CASE WHEN status='running' THEN locked_by END, locked_until=CASE WHEN status='running' THEN locked_until END
        WHERE id=$1 AND status IN ('queued','running','blocked') RETURNING *`,
     [taskId, String(reason)]);
   if (rows.length) {
     const task = rowToTask(rows[0]);
+    cancelHandlers.get(task.kind)?.(task);
     return { ok: true, task, ...(wasRunning ? { warning: 'Việc đang chạy nên lượt này vẫn chạy nốt, chỉ không chạy lại. Kiểm tra trên nền tảng.' } : {}) };
   }
   const task = await getTask(taskId);
@@ -294,13 +307,16 @@ export async function pump({ concurrency = 1 }: { concurrency?: number | (() => 
 }
 
 /**
- * Đưa việc đang `running` về `queued`. `all: true` dùng lúc khởi động (khóa độc quyền của SQLite bảo đảm chỉ có một tiến trình)
+ * Đưa việc đang `running` về `queued`; việc đã hết lượt thì `failed`, vì lượt dở dang có thể đã ghi ra ngoài. `all: true` dùng lúc khởi động (khóa độc quyền của SQLite bảo đảm chỉ có một tiến trình)
  * và xoá luôn mọi khóa tài khoản; mặc định chỉ lấy việc quá hạn `locked_until`.
  */
 export async function recoverStale({ all = false }: { all?: boolean } = {}): Promise<number> {
   return tx(async (c) => {
-    const r = await c.query(
-      `UPDATE cc_tasks SET status='queued', locked_by=NULL, locked_until=NULL WHERE status='running' ${all ? '' : 'AND locked_until < now()'}`);
+    const stale = `status='running' ${all ? '' : 'AND locked_until < now()'}`;
+    await c.query(
+      `UPDATE cc_tasks SET status='failed', error=$1, finished_at=now(), locked_by=NULL, locked_until=NULL WHERE ${stale} AND attempts >= max_attempts`,
+      ['bị đứt giữa chừng và đã hết lượt: kiểm tra kết quả trên nền tảng trước khi làm lại']);
+    const r = await c.query(`UPDATE cc_tasks SET status='queued', locked_by=NULL, locked_until=NULL WHERE ${stale}`);
     await c.query(all ? 'DELETE FROM cc_account_locks' : 'DELETE FROM cc_account_locks WHERE locked_until <= now()');
     return r.rowCount ?? 0;
   });

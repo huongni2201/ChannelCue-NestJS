@@ -1,9 +1,9 @@
 import { asError } from "../../../infrastructure/errors.js";
 import { saveDb, log } from "../../../infrastructure/store.js";
 import * as tasks from "../queue/tasks.js";
-import { db, queueOnce } from "./marketing-shared.js";
+import { db } from "./marketing-shared.js";
 import { runRadarNow } from "./marketing-radar.js";
-import { runBump } from "./marketing-bumps.js";
+import { queueBump } from "./marketing-bumps.js";
 export { groupApproval, checkApprovals, listApprovals } from "./marketing-approvals.js";
 export { listRadars, saveRadar, deleteRadar, runRadarNow } from "./marketing-radar.js";
 export { listLeads, updateLead, rewriteLead, sendLeadReply } from "./marketing-leads.js";
@@ -15,7 +15,7 @@ export { startGroupSearch, startKeywordScan, listGroupScans, JOIN_DAILY, joinsTo
 /** Mỗi giờ úp chạy một lần mỗi ngày, trong 20 phút sau giờ hẹn (qua được lần khởi động lại ngắn). */
 export function runDueBumps(
   now = Date.now(),
-  run = (b: Record<string, any>, slot: string) => { queueOnce(`bump:${b.id}`, () => runBump(b, slot), b.accountId); },
+  run: (b: Record<string, any>, slot: string) => unknown = queueBump,
 ) {
   const day = new Date(now).toDateString();
   for (const b of db().bumps) {

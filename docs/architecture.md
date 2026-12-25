@@ -93,6 +93,8 @@ frontend/
 
 Social giữ một tác vụ cho mỗi bài. Khi nhận việc, hàng đợi đọc danh sách đích hiện tại và khóa tất cả tài khoản trong cùng giao dịch SQLite. Mỗi lượt có một mã riêng. Cứ 5 phút, tác vụ gia hạn khóa 15 phút. Trigger trong `002-lock-owner.sql` giải phóng khóa theo mã khi kết thúc hoặc thu hồi việc.
 
+Hàng đợi trình duyệt trong RAM (`enqueueTask`) giữ cùng các khóa đó trong lúc chạy; tài khoản đang bận thì việc chờ rồi thử lại. Lời gọi chạy thẳng đi qua `withAccountLock` (`runOpLocked`, `runJobNow`).
+
 Kênh Chat dùng `ErpRepository` cho giao dịch và con trỏ đồng bộ, `ErpSync` cho CSV, Sheets và Drive. Bảng `erp_calendar` do trigger cập nhật từ tài liệu gốc. Scheduler truy vấn theo hạn, gọi kênh bên ngoài giao dịch, sau đó đọc lại và ghi kết quả trong một giao dịch ngắn. Bài đã xóa hoặc chuyển thư mục được bỏ qua.
 
 ## Soạn lịch đăng từ Google Sheet
