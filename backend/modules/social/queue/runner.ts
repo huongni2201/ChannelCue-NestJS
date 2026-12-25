@@ -1,5 +1,6 @@
 import { getDb, saveDb, log } from "../../../infrastructure/store.js";
 import { nowIso, id, truncate } from "../../../infrastructure/util.js";
+import { sanitizeUrl } from "../../../infrastructure/logger.js";
 import { getOp, validateParams } from "../platforms/ops.js";
 import { getAccount } from "../accounts/accounts.js";
 import { executeOp, prepareRequest } from "../platforms/executor.js";
@@ -89,7 +90,7 @@ export async function runOp({ accountId, opId, params = {}, source = "ui", jobId
   if (saveCookies && "nextCookies" in result && result.nextCookies) { account.cookies = { ...result.nextCookies }; delete account.cookies.i_user; }
   saveDb();
 
-  const record = {
+  const raw = {
     ...run,
     ok: result.ok,
     status: result.status,
@@ -102,6 +103,8 @@ export async function runOp({ accountId, opId, params = {}, source = "ui", jobId
     },
     error: result.error || null,
   };
+  // Graph nhận token trên URL (cả `paging.next` trong phản hồi): che trước khi lưu và trả về.
+  const record: typeof raw = JSON.parse(sanitizeUrl(JSON.stringify(raw)));
   await appendRun(record);
   log(result.ok ? "info" : "warn", `${account.label} → ${op.label || opId}: ${result.ok ? "OK" : "FAIL"} (${result.status || result.error})`, {
     runId: record.id,

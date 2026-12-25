@@ -10,7 +10,8 @@ import { withTestDb } from './helpers/db.mts';
 process.env.REVID_DATA_DIR = path.join(os.tmpdir(), `cc-proxy-secrets-${process.pid}`);
 const { requestViaProxy } = await import('../dist/backend/modules/social/platforms/proxy.js');
 const store = await import('../dist/backend/infrastructure/store.js');
-const { tailRuns } = await import('../dist/backend/infrastructure/state-store.js');
+const { query } = await import('../dist/backend/infrastructure/db.js');
+const { appendRun, tailRuns, openStore } = await import('../dist/backend/infrastructure/state-store.js');
 const { runOp } = await import('../dist/backend/modules/social/queue/runner.js');
 
 const BASIC = Buffer.from('proxyuser:proxypass').toString('base64');
@@ -80,6 +81,30 @@ test('lịch sử chạy không giữ mật khẩu proxy', async (t) => {
       const rec = await runOp({ accountId: 'a', opId: 'http.request', params: { url: 'https://www.facebook.com/x', body: '{}' } });
       assert.equal(rec.ok, true);
       assert.doesNotMatch(JSON.stringify([rec, await tailRuns()]), new RegExp(BASIC));
+    } finally {
+      await store.flushDb();
+    }
+  })();
+});
+
+test('lịch sử chạy không giữ token Facebook, kể cả trong thân phản hồi và bản ghi cũ', async (t) => {
+  const token = 'EAAfaketoken123';
+  const proxy = await fakeProxy(t, { body: JSON.stringify({ paging: { next: `https://graph.facebook.com/x?access_token=${token}&after=1` } }) });
+  plainTunnel(t);
+  await withTestDb(async () => {
+    await store.initializeStore();
+    try {
+      store.getDb().accounts = [account({ proxy: proxy.url, extra: { accessToken: token } })];
+      const rec = await runOp({ accountId: 'a', opId: 'http.request', params: { url: 'https://graph.facebook.com/me', body: '{}' } });
+      assert.match(proxy.seen.join(''), new RegExp(`access_token=${token}`), 'request thật vẫn phải mang token');
+      assert.doesNotMatch(JSON.stringify([rec, await tailRuns()]), new RegExp(token));
+
+      await appendRun({ id: 'cu', at: new Date().toISOString(), request: { url: `https://graph.facebook.com/me?access_token=${token}`, headers: { 'proxy-authorization': `Basic ${BASIC}` } } });
+      await openStore({});
+      const { rows } = await query("SELECT payload FROM cc_runs WHERE json_extract(payload,'$.id')='cu'");
+      const old = JSON.parse(rows[0].payload as string);
+      assert.equal(old.request.url, 'https://graph.facebook.com/me?access_token=[ẩn]');
+      assert.deepEqual(old.request.headers, {});
     } finally {
       await store.flushDb();
     }

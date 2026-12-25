@@ -21,7 +21,7 @@ const LEVEL_ORDER: Record<LogLevel, number> = {
 };
 
 const SECRET_KEY = /cookie|token|secret|password|passwd|api_?key|apikey|authorization|^xs$|^c_user$|^fr$|^datr$/i;
-const SENSITIVE_QUERY = /([?&](?:access_token|token|api_key|apikey|secret|password|auth|key)=)([^&#\s]+)/gi;
+const SENSITIVE_QUERY = /([?&](?:access_token|token|api_key|apikey|secret|password|auth|key)=)([^&#\s"\\]+)/gi;
 const MAX_LOG_FILE_BYTES = 5 * 1024 * 1024;
 const MAX_ROTATED_FILES = 3;
 
