@@ -36,14 +36,20 @@ function createHelpers(svc: AppServices) {
           return ctx.json(200, { so: 0 });
         }
         try {
-          const count = await erp.importSheet(link, kind, { allowMassDelete: dongY === true });
+          const report = {};
+          const count = await erp.importSheet(link, kind, { allowMassDelete: dongY === true, report });
           patchConfig({ sheets: [...others, { link, loai: kind }] });
-          return ctx.json(200, { so: count, seq: await erp.currentSeq() });
+          return ctx.json(200, { ...report, so: count, seq: await erp.currentSeq() });
         } catch (caught) { const e = asError(caught); return ctx.json(400, { loi: e.message }); }
       }
       // Trang Nạp dữ liệu: bảng hàng hoá / khách hàng đọc từ Excel trên trình duyệt gửi lên dạng CSV.
       if (p === "/api/erp/nhap-csv" && req.method === "POST") {
-        try { const { csv, loai: kind } = JSON.parse((await ctx.readBody(2e7)).toString() || "{}"); return ctx.json(200, { so: await erp.importCsv(String(csv || ""), kind), seq: await erp.currentSeq() }); }
+        try {
+          const { csv, loai: kind } = JSON.parse((await ctx.readBody(2e7)).toString() || "{}");
+          const report = {};
+          const count = await erp.importCsv(String(csv || ""), kind, "", { report });
+          return ctx.json(200, { ...report, so: count, seq: await erp.currentSeq() });
+        }
         catch (caught) { const e = asError(caught); return ctx.json(400, { loi: e.message }); }
       }
       if (p === "/api/erp/sheet-script") {

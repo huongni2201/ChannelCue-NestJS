@@ -21,13 +21,17 @@ export function sheetSource(link: string) {
   return { csvUrl, key: (m ? m[1] : csvUrl) + "#" + gid };
 }
 
+/** Kết quả một lần nhập, để hiện cho chủ shop. */
+export interface ImportReport { giaTrong?: number }
+export interface ImportOptions { allowMassDelete?: boolean; report?: ImportReport }
+
 export class ErpSync {
   constructor(private readonly records: ErpRepository, private readonly log: (kind: string, text: string) => void,
     private readonly makeId: () => string) {}
 
   // ---------- Google Sheet (link công khai) ----------
   /** Kéo CSV từ Google Sheet đã chia sẻ "Bất kỳ ai có đường liên kết" → bảng sản phẩm hoặc khách hàng. */
-  async importSheet(link: string, kind: string, options?: { allowMassDelete?: boolean }) {
+  async importSheet(link: string, kind: string, options?: ImportOptions) {
     const { csvUrl, key } = sheetSource(link);
     if (!/^https:\/\//.test(csvUrl)) throw new Error("Cần link Google Sheet.");   // không nhận file: — body từ web không được đọc tệp trên máy
     const text = await http.get(csvUrl, { timeout: 20000, responseType: "text" }).then((r) => {
@@ -38,10 +42,10 @@ export class ErpSync {
   }
 
   /** `the`: khoá của Sheet nguồn. Có thì dòng nào trước đây từ Sheet đó mà nay không còn trên Sheet sẽ bị xoá theo. */
-  async importCsv(text: string, kind: string, sourceKey = "", options: { allowMassDelete?: boolean } = {}) {
+  async importCsv(text: string, kind: string, sourceKey = "", { allowMassDelete = false, report = {} }: ImportOptions = {}) {
     try {
-      const count = await this.applyCsv(text, kind, sourceKey, options);
-      if (sourceKey) await this.records.markSheetOk(sourceKey);
+      const count = await this.applyCsv(text, kind, sourceKey, allowMassDelete, report);
+      if (sourceKey) await this.records.markSheetOk(sourceKey, report);
       return count;
     } catch (caught) {
       if (sourceKey) await this.records.markSheetError(sourceKey, asError(caught).message);
@@ -49,7 +53,7 @@ export class ErpSync {
     }
   }
 
-  private async applyCsv(text: string, kind: string, sourceKey: string, { allowMassDelete = false }: { allowMassDelete?: boolean }) {
+  private async applyCsv(text: string, kind: string, sourceKey: string, allowMassDelete: boolean, report: ImportReport) {
     // Bảng thật hay bỏ trống dòng/cột đầu, tiêu đề không ở dòng 1, ô nhóm gộp: tự dò dòng tiêu đề và điền xuống.
     const rawRows = readCsv(text).filter((r) => r.some((x) => x.trim()));
     if (rawRows.length < 2) throw new Error("Sheet trống.");
@@ -80,6 +84,7 @@ export class ErpSync {
       if (c.gia < 0) throw new Error(`Không tìm thấy cột giá bán nên chưa nhập, dữ liệu cũ giữ nguyên. Tiêu đề đang thấy: ${rawRows[headerIndex].map((h) => h.trim()).filter(Boolean).join(", ")}. Đặt tên cột giá là “Giá bán” hoặc “Đơn giá”.`);
       if (c.nhom < 0 && joinColumns.length > 1) c.nhom = joinColumns[0];
       const unreadable: string[] = [];
+      let blankPrices = 0;
       // Sản phẩm đã có phiếu kho là tồn do app quản lý: số 0 của nó là số thật.
       const tracked = new Set((await this.records.readAll("revidapi-erp", "phieuKho")).map((p) => p.spId));
       for (const r of rows.slice(1)) {
@@ -99,11 +104,16 @@ export class ErpSync {
         };
         // Không có cột tồn hay ô trống = chưa biết, không phải 0 (số 0 không phiếu kho là do bản cũ tự điền).
         const noStock = ["", "-"].includes((r[c.ton] || "").trim()) && !existing?.ton && !tracked.has(existing?.id);
+        // Ô giá trống là chủ shop đã bỏ giá: xoá giá (0 = chưa có giá), đừng giữ giá lần trước.
+        const noPrice = ["", "-"].includes((r[c.gia] || "").trim());
+        if (noPrice) blankPrices++;
         const v = { id: existing?.id || this.makeId(), ma: code || existing?.ma || "SP" + (list.length + changes.length + 1), ten: name || existing?.ten, dvt: (c.dvt >= 0 && r[c.dvt]) || existing?.dvt || "cái",
-          nhom: (c.nhom >= 0 && r[c.nhom]) || existing?.nhom || "Chung", giaVon: toInt(c.von, existing?.giaVon || 0), giaBan: toInt(c.gia, existing?.giaBan || 0), ton: noStock ? null : toInt(c.ton, existing?.ton ?? null), tonMin: existing?.tonMin ?? 5, tao: existing?.tao || now, sua: now, ...sheetOwner(sourceKey, existing) };
+          nhom: (c.nhom >= 0 && r[c.nhom]) || existing?.nhom || "Chung", giaVon: toInt(c.von, existing?.giaVon || 0), giaBan: noPrice ? 0 : toInt(c.gia, existing?.giaBan || 0), ton: noStock ? null : toInt(c.ton, existing?.ton ?? null), tonMin: existing?.tonMin ?? 5, tao: existing?.tao || now, sua: now, ...sheetOwner(sourceKey, existing) };
         changes.push({ db: "revidapi-erp", kho: "sanPham", id: v.id, v });
         if (!existing) list.push(v);   // dòng sau cùng mã trong lần nhập này cập nhật bản vừa tạo, không đẻ mã trùng
       }
+      report.giaTrong = blankPrices;
+      if (blankPrices) this.log("sheet", `Google Sheet: ${blankPrices} ô giá trống, bot sẽ không báo giá các mã đó`);
       if (unreadable.length) this.log("sheet", `Google Sheet: ${unreadable.length} ô số không đọc được, giữ số cũ — ${unreadable.slice(0, 5).join("; ")}`);
     } else if (kind === "lienHe") {
       const list = await this.records.readAll("revidapi-crm", "lienHe");

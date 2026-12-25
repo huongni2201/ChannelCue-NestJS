@@ -46,11 +46,11 @@ export class ErpRepository {
 
   // ---------- Trạng thái đồng bộ Google Sheet ----------
   async sheetSyncStates() {
-    return new Map((await this.db.all("SELECT key, last_ok_at, last_error FROM sheet_sync")).map((r) => [String(r.key), r]));
+    return new Map((await this.db.all("SELECT key, last_ok_at, last_error, report FROM sheet_sync")).map((r) => [String(r.key), r]));
   }
-  async markSheetOk(key: string) {
-    await this.db.exec(`INSERT INTO sheet_sync(key, last_ok_at) VALUES($1, $2)
-      ON CONFLICT(key) DO UPDATE SET last_ok_at=excluded.last_ok_at, last_error=''`, [key, Date.now()]);
+  async markSheetOk(key: string, report: object) {
+    await this.db.exec(`INSERT INTO sheet_sync(key, last_ok_at, report) VALUES($1, $2, $3)
+      ON CONFLICT(key) DO UPDATE SET last_ok_at=excluded.last_ok_at, last_error='', report=excluded.report`, [key, Date.now(), JSON.stringify(report)]);
   }
   async markSheetError(key: string, message: string) {
     await this.db.exec(`INSERT INTO sheet_sync(key, last_error) VALUES($1, $2)

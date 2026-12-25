@@ -22,9 +22,9 @@ export function SheetCard() {
     finally { setBusy(false); sheets.reload(); }
   };
   const load = (sheet: SheetLink, confirmDelete = false) => run(async () => {
-    const { so } = await api.sheets.add(sheet, confirmDelete);
+    const { so, giaTrong } = await api.sheets.add(sheet, confirmDelete);
     setLink("");
-    return `Đã nhập ${so} dòng`;
+    return `Đã nhập ${so} dòng` + (giaTrong ? `, ${giaTrong} ô giá trống (bot sẽ không báo giá các mã đó)` : "");
   });
 
   return (
@@ -43,6 +43,7 @@ export function SheetCard() {
           {sheet.loi?.includes("chưa xoá") && <Button size="sm" disabled={busy} onClick={() => confirm("Xoá các dòng không còn trên Sheet?") && load(sheet, true)}>Đồng ý xoá</Button>}
           <Button size="sm" disabled={busy} onClick={() => run(async () => { await api.sheets.remove(sheet); return "Đã gỡ, dữ liệu đã nhập vẫn giữ"; })}>Gỡ</Button>
           {sheet.loi && <span className="w-full text-destructive">{sheet.loi}</span>}
+          {!!sheet.giaTrong && <span className="w-full text-muted-foreground">{sheet.giaTrong} ô giá trống: bot không báo giá các mã đó.</span>}
         </div>
       ))}
     </Card>

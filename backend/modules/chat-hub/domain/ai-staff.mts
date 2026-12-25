@@ -48,7 +48,7 @@ const CONTEXT_BUILDERS: Record<string, (doc: ReadRecords, today: string) => Prom
         + d.dong.map((x: { spId: string; ten: string; sl: number; gia: number }) => { const sp = products.find((s) => s.id === x.spId); return `${x.ten} x${x.sl} giá ${x.gia} (tồn ${sp?.ton ?? "?"})`; }).join(", ")
         + ` | ship ${d.phiShip || 0} | ${d.ghiChu || ""}`).join("\n")
       + `\n\nHội thoại khách chưa xong (${openChats.length}):\n` + openChats.map((h) => `[${h.kenh}] ${h.ten}: ` + h.tin.map((t: { tu: string; chu: string }) => `${t.tu}: ${t.chu}`).join(" / ")).join("\n")
-      + "\n\nHàng hoá (mã | tên | giá bán | tồn):\n" + products.map((s) => `${s.ma} | ${s.ten} | ${s.giaBan} | ${s.ton ?? "?"}`).join("\n");
+      + "\n\nHàng hoá (mã | tên | giá bán | tồn):\n" + products.map((s) => `${s.ma} | ${s.ten} | ${s.giaBan || "?"} | ${s.ton ?? "?"}`).join("\n");
   },
   async keToan(doc: ReadRecords, today: string) {
     const since = day(Date.parse(today) - 30 * 864e5), byCategory: Record<string, number> = {};
@@ -65,7 +65,7 @@ const CONTEXT_BUILDERS: Record<string, (doc: ReadRecords, today: string) => Prom
   },
   async marketing(doc: ReadRecords) {
     const chats = (await doc(OPS_DB, "hoiThoai")).sort((a, b) => b.sua - a.sua);
-    return "Hàng hoá (mã | tên | nhóm | giá bán | tồn):\n" + (await doc(ERP, "sanPham")).map((s) => `${s.ma} | ${s.ten} | ${s.nhom} | ${s.giaBan} | ${s.ton ?? "?"}`).join("\n")
+    return "Hàng hoá (mã | tên | nhóm | giá bán | tồn):\n" + (await doc(ERP, "sanPham")).map((s) => `${s.ma} | ${s.ten} | ${s.nhom} | ${s.giaBan || "?"} | ${s.ton ?? "?"}`).join("\n")
       + `\n\nKhách nhắn gần đây:\n` + chats.map((h) => `${h.ten}: ` + h.tin.filter((t: { tu: string }) => t.tu === "khach").map((t: { chu: string }) => t.chu).join(" / ")).join("\n")
       + `\n\nSố khách trong CRM: ${(await doc("revidapi-crm", "lienHe")).length}`;
   },

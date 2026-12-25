@@ -111,3 +111,15 @@ test('GS-05: hàng từ Sheet có sẵn trước khi nâng cấp chưa được 
   assert.match(text, /chưa đồng bộ thành công lần nào/);
   assert.doesNotMatch(text, /hiện tại|còn 3/);
 }));
+
+test('GS-06: ô giá để trống thì xoá giá cũ, bot không báo giá, kết quả nhập đếm số ô trống', withErp(async (erp) => {
+  await erp.importCsv('Mã,Tên,Giá,Tồn\nA1,Áo thun,250000,3\nA2,Quần jean,300000,1\nA3,Mũ len,50000,1\n', 'sanPham', KEY);
+  const report = { giaTrong: 0 };
+  await erp.importCsv('Mã,Tên,Giá,Tồn\nA1,Áo thun,,3\nA2,Quần jean,-,1\nA3,Mũ len,50000,1\n', 'sanPham', KEY, { report });
+  assert.deepEqual((await products(erp)).map((s) => s.giaBan), [0, 0, 50000]);
+  const text = await answer(erp, 'áo thun');
+  assert.match(text, /chưa có giá/);
+  assert.doesNotMatch(text, /250\.000|giá 0đ/);
+  assert.equal(report.giaTrong, 2);
+  assert.equal((await erp.sheetHealth([{ link: LINK }])).sheets[0].giaTrong, 2);
+}));

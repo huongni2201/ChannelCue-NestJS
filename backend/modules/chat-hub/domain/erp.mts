@@ -4,7 +4,7 @@ import { tokenize } from "./knowledge-base.mjs";
 import { stripDiacritics } from "../lib/text.mjs";
 import { POST_FOLDER } from "./post-calendar.mjs";
 import { ErpRepository, type Change, type Database } from "./erp-repository.mjs";
-import { ErpSync, sheetSource } from "./erp-sync.mjs";
+import { ErpSync, sheetSource, type ImportOptions, type ImportReport } from "./erp-sync.mjs";
 export { findDriveFolder } from "./erp-sync.mjs";
 
 const CHANNEL_LABELS: Record<string, string> = { zalo: "zalo", zalo2: "zalo", zalo3: "zalo", "zalo-oa": "zalo", fb: "facebook", telegram: "telegram", web: "web" };
@@ -33,8 +33,8 @@ export class Erp extends ErpRepository {
     this.sync = new ErpSync(this, log, makeId);
   }
 
-  importSheet(link: string, kind: string, options?: { allowMassDelete?: boolean }) { return this.sync.importSheet(link, kind, options); }
-  importCsv(text: string, kind: string, sourceKey = "", options?: { allowMassDelete?: boolean }) { return this.sync.importCsv(text, kind, sourceKey, options); }
+  importSheet(link: string, kind: string, options?: ImportOptions) { return this.sync.importSheet(link, kind, options); }
+  importCsv(text: string, kind: string, sourceKey = "", options?: ImportOptions) { return this.sync.importCsv(text, kind, sourceKey, options); }
   exportCsv(db: string, store: string) { return this.sync.exportCsv(db, store); }
   forgetSheet(link: string) { return this.deleteSheetSync(sheetSource(link).key); }
 
@@ -43,7 +43,8 @@ export class Erp extends ErpRepository {
     const states = await this.sheetSyncStates();
     const state = (key: string) => {
       const row = states.get(key);
-      return { loi: String(row?.last_error || ""), lucCuoi: Number(row?.last_ok_at || 0), cu: isStale(row?.last_ok_at) };
+      const report: ImportReport = JSON.parse(String(row?.report || "{}"));
+      return { ...report, loi: String(row?.last_error || ""), lucCuoi: Number(row?.last_ok_at || 0), cu: isStale(row?.last_ok_at) };
     };
     const savedKeys = new Set(saved.map((s) => sheetSource(s.link).key));
     return {
@@ -79,7 +80,8 @@ export class Erp extends ErpRepository {
     const syncedAt = scored.map(({ s }) => states.get(s.nguonSheet)).map((row) => row && Number(row.last_ok_at || 0));
     const lines = scored.map(({ s }, i) => {
       const stock = syncedAt[i] !== undefined && isStale(syncedAt[i]) ? "chưa rõ tồn kho (dữ liệu cũ)" : s.ton == null ? "chưa rõ tồn kho" : s.ton > 0 ? `còn ${s.ton}` : "HẾT HÀNG";
-      return `- ${s.ten} (mã ${s.ma}): giá ${formatMoney(s.giaBan)}/${s.dvt || "cái"}, ${stock}`;
+      const price = s.giaBan > 0 ? `giá ${formatMoney(s.giaBan)}/${s.dvt || "cái"}` : "chưa có giá (không báo giá)";
+      return `- ${s.ten} (mã ${s.ma}): ${price}, ${stock}`;
     });
     const sheetTimes = syncedAt.filter((t) => t !== undefined);
     const oldest = sheetTimes.length ? Math.min(...sheetTimes) : Date.now();
