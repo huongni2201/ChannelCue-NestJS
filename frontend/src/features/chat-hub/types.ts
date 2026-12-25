@@ -31,7 +31,8 @@ export interface AppStatus {
   config: BotConfig & { staff?: Staff[]; tags?: CustomerTag[]; templates?: CannedReply[] };
   webhook: { origin?: string; error?: string; zaloOA: string; facebook: string; woocommerce: string };
   oaError?: string; apiError?: string;
-  wooCatchUp?: { on: boolean; syncedAt: number; error: string };
+  woo?: { on: boolean; syncedAt: number; error: string; receivedAt: number; rejectedAt: number };
+  webReceivedAt?: number;
   channels: Record<string, string> /* channel key -> status text */;
   qr?: string; qrByAccount?: Record<string, string>;
   documents: { name: string; chunks: number; chars: number }[];

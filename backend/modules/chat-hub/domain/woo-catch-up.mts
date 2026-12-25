@@ -13,9 +13,17 @@ export type WooSettings = { secret?: string; url?: string; consumerKey?: string;
 const catchUpOn = (w: WooSettings) => !!(w.url && w.consumerKey && w.consumerSecret);
 const gmt = (ms: number) => new Date(ms).toISOString().slice(0, 19);
 
-export async function readWooCatchUp(db: Database, woo: WooSettings) {
-  const row = await db.get("SELECT synced_at, error FROM woo_sync WHERE id = 1");
-  return { on: catchUpOn(woo), syncedAt: Number(row?.synced_at) || 0, error: String(row?.error || "") };
+/** Trạng thái cho thẻ kết nối: kéo bù đơn và lần cuối webhook tới. */
+export async function readWooStatus(db: Database, woo: WooSettings) {
+  const row = await db.get("SELECT synced_at, error, received_at, rejected_at FROM woo_sync WHERE id = 1");
+  return { on: catchUpOn(woo), syncedAt: Number(row?.synced_at) || 0, error: String(row?.error || ""),
+    receivedAt: Number(row?.received_at) || 0, rejectedAt: Number(row?.rejected_at) || 0 };
+}
+
+/** `accepted` = chữ ký đúng. */
+export async function markWooWebhook(db: Database, accepted: boolean) {
+  const column = accepted ? "received_at" : "rejected_at";
+  await db.exec(`INSERT INTO woo_sync(id, ${column}) VALUES(1, $1) ON CONFLICT(id) DO UPDATE SET ${column} = excluded.${column}`, [Date.now()]);
 }
 
 export function createWooCatchUp({ db, erp, getConfig, reportError }: {

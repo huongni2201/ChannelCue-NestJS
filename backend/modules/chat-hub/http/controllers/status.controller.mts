@@ -1,6 +1,6 @@
 import { All, Inject } from "@nestjs/common";
 import { publicConfig } from "../../config.mjs";
-import { readWooCatchUp } from "../../domain/woo-catch-up.mjs";
+import { readWooStatus } from "../../domain/woo-catch-up.mjs";
 import type { AppServices } from "../../bootstrap.mjs";
 import { ChatHubController, Access, RawHandler, SERVICES } from "../nest/support.mjs";
 import type { RequestContext } from "../context.mjs";
@@ -21,7 +21,7 @@ export class StatusController {
       config: publicConfig(cfg),
       channels,
       kenhDang: listPostChannels(),
-      wooCatchUp: await readWooCatchUp(db, cfg.woocommerce),
+      woo: await readWooStatus(db, cfg.woocommerce), webReceivedAt: await inbox.lastCustomerAt("web"),
       oaError: zaloOA.error || "", apiError: replyEngine.apiError || "",
       qr: zaloPersonal.qr, qrByAccount: Object.fromEntries(ZALO_ACCOUNT_IDS.map((k) => [k, zaloAccounts[k].qr])), documents: await knowledgeBase.list(), unreadTotal: await inbox.totalUnread(),
       webhook: { origin: tunnel.origin, error: tunnel.error || "", facebook: "/webhook/facebook", zaloOA: "/webhook/zalo-oa", woocommerce: "/webhook/woocommerce" },

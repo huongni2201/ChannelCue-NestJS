@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
+import { createHmac } from 'node:crypto';
 import { test } from 'node:test';
 import { withTestDb } from './helpers/db.mts';
 import { startMainServer } from './helpers/main-server.mts';
 
 const { openDatabase } = await import('../dist/backend/modules/chat-hub/database.mjs');
 const { Erp } = await import('../dist/backend/modules/chat-hub/domain/erp.mjs');
-const { createWooCatchUp, readWooCatchUp } = await import('../dist/backend/modules/chat-hub/domain/woo-catch-up.mjs');
+const { createWooCatchUp, readWooStatus } = await import('../dist/backend/modules/chat-hub/domain/woo-catch-up.mjs');
 const { publicConfig } = await import('../dist/backend/modules/chat-hub/config.mjs');
 const { http } = await import('../dist/backend/modules/chat-hub/lib/http.mjs');
 
@@ -22,7 +23,7 @@ test('không có khoá REST: không gọi mạng', withTestDb(async () => {
   try {
     await createWooCatchUp({ db, erp: new Erp(db), getConfig: () => ({ woocommerce: { secret: 'hook' } }), reportError: () => {} })();
     assert.equal(get.mock.callCount(), 0);
-    assert.equal((await readWooCatchUp(db, { secret: 'hook' })).on, false);
+    assert.equal((await readWooStatus(db, { secret: 'hook' })).on, false);
   } finally { get.mock.restore(); }
 }));
 
@@ -51,7 +52,7 @@ test('đơn lỡ được kéo bù đúng một lần, đơn đã có không nh�
     assert.equal(await erp.currentSeq(), seq, 'chạy lại không ghi gì');
     assert.deepEqual(await ids(), ['woo-1', 'woo-2']);
     assert.equal(calls.at(-1)![1].params.modified_after, '2026-12-20T09:59:03');   // mới nhất (…:03) lùi 60 giây
-    const state = await readWooCatchUp(db, KEYS);
+    const state = await readWooStatus(db, KEYS);
     assert.ok(state.on && state.syncedAt && !state.error);
   } finally { get.mock.restore(); }
 }));
@@ -66,11 +67,11 @@ test('cửa hàng trả lỗi: ghi lỗi, không dời mốc, lần sau kéo l�
   try {
     await run();
     assert.match(errors[0], /401.*Sai khoá/);
-    assert.match((await readWooCatchUp(db, KEYS)).error, /401/);
+    assert.match((await readWooStatus(db, KEYS)).error, /401/);
     reply = page([]);
     await run();
     assert.equal(since[1].slice(0, 16), since[0].slice(0, 16));
-    assert.equal((await readWooCatchUp(db, KEYS)).error, '');
+    assert.equal((await readWooStatus(db, KEYS)).error, '');
   } finally { get.mock.restore(); }
 }));
 
@@ -93,6 +94,32 @@ test('lưu khoá REST qua API: che lại, lưu lại giữ khoá cũ, từ chố
     await save(undefined);
     const after = await status();
     assert.deepEqual(after.config.woocommerce, first);
-    assert.equal(after.wooCatchUp.on, true);
+    assert.equal(after.woo.on, true);
+  } finally { await close(); }
+}));
+
+test('trạng thái: webhook đúng và sai chữ ký cập nhật đúng hai mốc, khung chat web có mốc tin gần nhất', withTestDb(async (schema) => {
+  const { base, close } = await startMainServer(schema, { enabled: false, woocommerce: { secret: 'hook' } });
+  const chat = base + '/chat-hub';
+  const status = async () => (await (await fetch(chat + '/api/status')).json()) as any;
+  const deliver = async (signature?: string) => {
+    const body = JSON.stringify(wooOrder(5));
+    return (await fetch(base + '/webhook/woocommerce', { method: 'POST', body, headers: { 'x-wc-webhook-signature': signature ?? createHmac('sha256', 'hook').update(body).digest('base64') } })).status;
+  };
+  try {
+    let s = await status();
+    assert.deepEqual([s.woo.receivedAt, s.woo.rejectedAt, s.webReceivedAt], [0, 0, 0]);
+    assert.equal(await deliver('sai'), 403);
+    s = await status();
+    assert.ok(s.woo.rejectedAt > 0);
+    assert.equal(s.woo.receivedAt, 0);
+    const rejectedAt = s.woo.rejectedAt;
+    assert.equal(await deliver(), 200);
+    s = await status();
+    assert.ok(s.woo.receivedAt >= rejectedAt);
+    assert.equal(s.woo.rejectedAt, rejectedAt);
+    await fetch(chat + '/web/tin', { method: 'POST', body: JSON.stringify({ ma: 'a1b2c3d4e5f6a7b8c9d0', chu: 'xin chào', id: 'msg00000001' }) });
+    for (let i = 0; i < 40 && !(await status()).webReceivedAt; i++) await new Promise((done) => setTimeout(done, 50));
+    assert.ok((await status()).webReceivedAt > 0);
   } finally { await close(); }
 }));
