@@ -54,7 +54,8 @@ async function waitHealthy(ms) {
   while (Date.now() < end) {
     if (!child) throw new Error("Backend đã tắt trước khi sẵn sàng. Xem nhật ký ở thư mục dữ liệu (logs/desktop-backend.log).");
     const status = await health();
-    if (status?.ok && status.pid === child?.pid) return;
+    // Chỉ cần lõi (Social) sẵn sàng: Chat Hub hoặc Video Studio lỗi thì dashboard hiện ở trang Cảnh báo.
+    if (status?.tasks?.booted && status.pid === child?.pid) return;
     await new Promise((r) => setTimeout(r, 400));
   }
   throw new Error("Backend không phản hồi sau 60 giây.");
