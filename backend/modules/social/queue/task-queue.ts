@@ -1,6 +1,6 @@
 import { query, tx } from '../../../infrastructure/db.js';
 import { createLogger, errorMeta } from '../../../infrastructure/logger.js';
-import { lockAccount, startHeartbeat, LOCK_LEASE_MS } from './account-locks.js';
+import { lockAccount, startHeartbeat, reviveLiveLocks, LOCK_LEASE_MS } from './account-locks.js';
 import { randomUUID } from 'node:crypto';
 import { id } from '../../../infrastructure/util.js';
 
@@ -136,6 +136,7 @@ export function registerTaskAccounts(kind: string, resolve: (task: Task) => stri
 /** Chọn và khóa toàn bộ tài khoản trong cùng giao dịch, kể cả bài đã sửa sau khi xếp lịch. */
 export async function claimNext(): Promise<Claim | null> {
   return tx(async () => {
+    await reviveLiveLocks();
     const busy = new Set((await query<{ account_id: string }>(
       'SELECT account_id FROM cc_account_locks WHERE locked_until > now()'
     )).rows.map(row => row.account_id));

@@ -9,7 +9,7 @@ process.env.REVID_DATA_DIR = path.join(os.tmpdir(), `cc-exclusive-${process.pid}
 const store = await import('../dist/backend/infrastructure/store.js');
 const { query } = await import('../dist/backend/infrastructure/db.js');
 const queue = await import('../dist/backend/modules/social/queue/task-queue.js');
-const { lockAccount, unlockAccount, isAccountLocked } = await import('../dist/backend/modules/social/queue/account-locks.js');
+const { lockAccount, unlockAccount, isAccountLocked, renewLease } = await import('../dist/backend/modules/social/queue/account-locks.js');
 const jobs = await import('../dist/backend/modules/social/queue/jobs.js');
 const { runOpLocked } = await import('../dist/backend/modules/social/queue/runner.js');
 const { enqueueTask } = await import('../dist/backend/modules/social/social/publisher.js');
@@ -77,4 +77,28 @@ test('job.run khoá đủ mọi tài khoản; chạy tay và gọi thẳng cũng
   } finally {
     await store.flushDb();
   }
+}));
+
+test('khoá quá hạn mà chưa ai lấy thì gia hạn được', withTestDb(async () => {
+  const lock = await lockAccount('a');
+  assert.ok(lock.ok);
+  await query('UPDATE cc_account_locks SET locked_until=now_plus(-1000)');
+  await renewLease(lock.owner);
+  assert.equal(await isAccountLocked('a'), true);
+}));
+
+test('máy ngủ quá hạn khoá: việc còn chạy không bị việc khác giành tài khoản', withTestDb(async () => {
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  queue.registerHandler('ngu', async () => { await gate; return { ok: true }; });
+  await queue.enqueue({ kind: 'ngu', what: 'đang đăng', accountId: 'a' });
+  const running = queue.drain({ max: 1 });
+  await sleep(50);
+  await queue.enqueue({ kind: 'ngu', what: 'việc sau', accountId: 'a' });
+  await query('UPDATE cc_account_locks SET locked_until=now_plus(-1000)');
+  assert.equal(await queue.claimNext(), null);
+  await query('UPDATE cc_account_locks SET locked_until=now_plus(-1000)');
+  assert.equal((await lockAccount('a')).ok, false);
+  release();
+  await running;
 }));
