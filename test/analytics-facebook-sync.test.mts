@@ -106,11 +106,11 @@ test('sync Facebook: cửa sổ ngày 89 ngày lần đầu, 14 ngày các lần
   }
 }));
 
-test('sync Facebook: lượt xem một bài lỗi thì bài đó là 0, các bài khác vẫn có', withTestDb(async () => {
+test('sync Facebook: lượt xem một bài lỗi thì bài đó là chưa đo, các bài khác vẫn có', withTestDb(async () => {
   const { fetcher } = graph({ postViews: { '123_1': err(100, 'không có metric') } });
   await syncFacebook(page, { fetcher, now: NOW, firstRun: true });
   const posts = (await getSummary('facebook', 'p1', 0)).posts;
-  assert.equal(posts.find((p) => p.id === '123_1')?.views, 0);
+  assert.equal(posts.find((p) => p.id === '123_1')?.views, null);
   assert.equal(posts.find((p) => p.id === '123_3')?.views, 5);
 }));
 

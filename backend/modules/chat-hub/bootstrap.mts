@@ -156,7 +156,8 @@ export async function bootstrap() {
   const DIST_DIR = import.meta.dirname;
 
   // Xác thực domain của Zalo: Zalo không nhận webhook ở domain chưa xác thực. Khách dán
-  // thẻ meta (hoặc chỉ mã) / tệp HTML Zalo đưa; ta trả lại đúng chỗ Zalo sẽ đọc.
+  // tệp HTML Zalo đưa (hoặc thẻ meta/mã, được gói vào tệp đó); ta phục vụ đúng tên tệp.
+  // Trang chủ "/" không mở ra Internet nên cách xác thực bằng thẻ meta không dùng được.
   function zaloVerifyMeta() {
     const s = String(config.get().zaloOA?.verifyContent || "").trim();
     if (/^[A-Za-z0-9_-]{8,200}$/.test(s)) return `<meta name="zalo-platform-site-verification" content="${s}" />`;

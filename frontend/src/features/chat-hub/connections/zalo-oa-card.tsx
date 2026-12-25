@@ -29,10 +29,10 @@ export function ZaloOaCard() {
           {isTemporary && <Muted>Đây là đường hầm tạm: địa chỉ đổi mỗi lần bot khởi động lại, phải xác thực và dán webhook lại.</Muted>}
         </li>
         <li><b>Xác thực domain</b> — Zalo chỉ gửi webhook tới domain đã xác thực.
-          <Muted className="mt-2">Ứng dụng Zalo → Xác thực domain → nhập domain của webhook ở bước 2 → chọn <b>thẻ meta</b> → dán thẻ Zalo đưa vào ô dưới → Lưu → bấm Xác thực bên Zalo. Chọn <b>tệp HTML</b> thì điền thêm tên tệp.</Muted>
+          <Muted className="mt-2">Ứng dụng Zalo → Xác thực domain → nhập domain của webhook ở bước 2 → chọn <b>tệp HTML</b> → điền tên tệp Zalo đưa và dán nội dung tệp vào hai ô dưới → Lưu → bấm Xác thực bên Zalo.</Muted>
           <div className={fieldGrid}>
-            <Field label="Thẻ meta / nội dung tệp xác thực"><Textarea rows={2} className="min-h-11" {...textField("oaVerifyContent")} /></Field>
-            <Field label="Tên tệp HTML (chỉ khi chọn cách tệp)"><Input placeholder="zalo_verifierABC123.html" {...textField("oaVerifyFileName")} /></Field>
+            <Field label="Nội dung tệp xác thực"><Textarea rows={2} className="min-h-11" {...textField("oaVerifyContent")} /></Field>
+            <Field label="Tên tệp HTML"><Input placeholder="zalo_verifierABC123.html" {...textField("oaVerifyFileName")} /></Field>
           </div>
         </li>
       </ol>

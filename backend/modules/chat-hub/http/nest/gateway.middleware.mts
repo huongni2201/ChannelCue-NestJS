@@ -30,7 +30,7 @@ export class GatewayMiddleware implements NestMiddleware {
       else httpLog.debug(`${req.method} ${path} → ${status} (${durationMs}ms)`);
     });
     if (!this.lifecycle.isReady("chat-hub")) return respondNotReady(req, res, "chat-hub");
-    const { DASHBOARD_ORIGINS, zaloVerifyFile, zaloVerifyMeta } = this.svc;
+    const { DASHBOARD_ORIGINS, zaloVerifyFile } = this.svc;
     const origin = req.headers.origin;
     if (origin && DASHBOARD_ORIGINS.has(origin) && path.startsWith("/api/")) {
       res.setHeader("Access-Control-Allow-Origin", origin);
@@ -41,12 +41,7 @@ export class GatewayMiddleware implements NestMiddleware {
     if (OPEN_PATH.test(path)) return next();
     const zaloFile = zaloVerifyFile(path);
     if (zaloFile) { res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }); return res.end(zaloFile); }
-    if (viaTunnel(req)) {
-      // Trang chủ qua đường hầm chỉ chứa thẻ meta xác thực của Zalo, không lộ trang quản trị.
-      const meta = path === "/" ? zaloVerifyMeta() : "";
-      if (meta) { res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }); return res.end(`<!doctype html><html><head>${meta}</head><body></body></html>`); }
-      res.writeHead(404); return res.end();
-    }
+    if (viaTunnel(req)) { res.writeHead(404); return res.end(); }
     // Không còn đăng nhập hay phân vai: ai tới được đây (không qua đường hầm) đều là chủ máy.
     Object.assign(req, { session: { vai: "chu" } });
     next();

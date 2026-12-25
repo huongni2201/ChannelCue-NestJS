@@ -55,7 +55,7 @@ test('parsePosts: reaction, bình luận, chia sẻ, lượt xem; thiếu trư�
   assert.deepEqual(posts[0], { id: '123_1', title: 'Bài A: mẫu áo mới', url: 'https://www.facebook.com/123/posts/1', postedOn: '2026-11-20', takenOn: '2026-11-25', views: 500, likes: 10, comments: 2, shares: 3 });
   assert.equal(posts[1].title, '', 'bài không có message');
   assert.equal(posts[1].shares, 0, 'bài không có shares');
-  assert.equal(posts[1].views, 0, 'bài không có trong bảng lượt xem');
+  assert.equal(posts[1].views, -1, 'bài không đo được là chưa đo, không phải 0');
   assert.equal(posts[2].title.length, 200, 'tiêu đề cắt 200 ký tự');
 });
 

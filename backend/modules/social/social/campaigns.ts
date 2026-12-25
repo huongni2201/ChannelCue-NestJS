@@ -145,6 +145,9 @@ export async function runCampaign(c: Record<string, any>, io = { readGroupFeed, 
   }
   const how = campaignHow(c);
   const dry = how === "dry";
+  // Người dùng tắt chiến dịch hay đổi chế độ giữa lượt thì dừng trước bình luận kế tiếp.
+  const wasActive = c.active;
+  const stopped = () => (wasActive && !c.active) || campaignHow(c) !== how;
   const auto = getCareMode() === "tu-dong";
   c.lastRunAt = nowIso();
   saveDb();
@@ -164,6 +167,7 @@ export async function runCampaign(c: Record<string, any>, io = { readGroupFeed, 
     record(c, { status: "scan", group: g.name, note: `đọc ${posts.length} bài, ${hits.length} bài khớp` });
     for (const p of hits) {
       if (todayCount(c) >= c.dailyLimit) break;
+      if (stopped()) return;
       if (how === "live") {
         try {
           checkAccount(account.id);
@@ -197,6 +201,7 @@ export async function runCampaign(c: Record<string, any>, io = { readGroupFeed, 
         continue;
       }
       await io.jitter(15_000, 40_000);
+      if (stopped()) return;
       // Ghi trước khi đăng: app tắt giữa chừng thì lượt sau không bình luận bài này lần hai.
       if (!dry) { c.done[p.url] = nowIso(); saveDb(); }
       try {

@@ -737,7 +737,7 @@ test('chạy tiếp so với bản đã lưu, tối đa 2 lần thử lại, t�
   const ask = async () => { calls++; return text; };
   const out = await rewriteMany(jobs(1), { previous, ask });
   assert.equal(calls, 3);
-  assert.equal(out[0].ok, false);
+  assert.ok(out[0].ok && out[0].note);   // hết lượt thử thì dùng bản ít giống nhất, không trả về bài gốc
   calls = 0;
   assert.deepEqual(await rewriteMany(jobs(1), { previous, ask, shouldStop: () => calls > 0 }), []);
   assert.equal(calls, 1);

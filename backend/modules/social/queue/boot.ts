@@ -86,7 +86,7 @@ async function snapshotParts() {
  * Phục hồi trạng thái sau khi tiến trình chết giữa chừng.
  * Chạy ĐỒNG BỘ và xong trước `listen()` để không có request nào thấy dữ liệu nửa vời.
  */
-function recover() {
+export function recover() {
   const db = getDb();
   let restored = 0;
 
@@ -121,6 +121,18 @@ function recover() {
   // Lượt nhắn lại khách dở dang không tự chạy tiếp; để "running" thì không tạo được lượt mới.
   for (const r of db.remarketing?.runs || []) {
     if (r.status === "running") { r.status = "stopped"; r.note = "máy chủ khởi động lại"; restored++; }
+  }
+
+  // Việc của Lab, Studio, Thử đồ và xin vào nhóm chạy trong bộ nhớ: khởi động lại là mất.
+  const dead = "máy chủ khởi động lại";
+  for (const x of [...(db.lab?.research || []), ...(db.lab?.videos || []), ...(db.studio || []), ...(db.tryons || [])]) {
+    if (x.status === "running" || x.status === "queued") { x.status = "error"; x.error = dead; restored++; }
+  }
+  for (const v of db.lab?.videos || []) {
+    if (v.render?.status === "running") { Object.assign(v.render, { status: "error", error: dead, step: "" }); restored++; }
+  }
+  for (const s of db.groupScans || []) {
+    for (const g of s.items || []) if (g.joinState === "queued") { g.joinState = "failed"; g.joinError = dead; restored++; }
   }
 
   restored += recoverApprovals() + recoverLeadSends();

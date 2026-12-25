@@ -48,6 +48,7 @@ export async function rewriteMany(jobs: RewriteJob[], opts: RewriteOptions): Pro
   for (const { key, text } of jobs) {
     if (opts.shouldStop?.()) break;
     let result: RewriteOutcome;
+    let spare: { text: string; pairs: Set<string>; score: number } | null = null;   // bản hợp lệ ít giống nhất
     if (blocked) {
       result = { key, ok: false, error: blocked };
     } else {
@@ -67,7 +68,11 @@ export async function rewriteMany(jobs: RewriteJob[], opts: RewriteOptions): Pro
             break;
           }
           const pairs = phrases(reply);
-          if (accepted.some(previous => dice(previous, pairs) >= SIMILARITY_LIMIT)) continue;
+          const score = Math.max(0, ...accepted.map(previous => dice(previous, pairs)));
+          if (score >= SIMILARITY_LIMIT) {
+            if (!spare || score < spare.score) spare = { text: reply, pairs, score };
+            continue;
+          }
           accepted.push(pairs);
           result = { key, ok: true, text: reply };
           break;
@@ -77,6 +82,11 @@ export async function rewriteMany(jobs: RewriteJob[], opts: RewriteOptions): Pro
         if (e instanceof RateLimitError) blocked = error || "AI hết hạn mức";
         result = { key, ok: false, error };
       }
+    }
+    // Một bản còn hơi giống vẫn tốt hơn việc mọi nhóm lỗi cùng đăng nguyên bài gốc.
+    if (!result.ok && spare) {
+      accepted.push(spare.pairs);
+      result = { key, ok: true, text: spare.text, note: "còn khá giống bản của nhóm khác" };
     }
     index++;
     out.push(result);

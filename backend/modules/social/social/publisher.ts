@@ -46,6 +46,7 @@ type TargetResult = {
   firstComment?: { status: string; at: string; error?: string };
 };
 type ScheduledPost = {
+  rewriteNote?: string;
   id: string;
   kind: string;
   status: string;
@@ -185,7 +186,7 @@ export async function publishPost(postId: string, { onlyFailed = false } = {}) {
     return post;
   }
   post.status = good === rs.length ? "published" : good ? "partial" : "failed";
-  post.note = "";
+  post.note = post.rewriteNote || "";
   delete post.retryAfter;
   delete post.retryOnly;
   post.publishedAt = nowIso();

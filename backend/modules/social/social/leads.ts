@@ -169,7 +169,7 @@ export async function scanGroup(input: Record<string, any>) {
   }
 }
 
-export function listLeads({ status, q }: {status?: string | null; q?: string | null} = {}) {
+export function listLeads({ status, q, limit = 300 }: {status?: string | null; q?: string | null; limit?: number} = {}) {
   const db = getDb();
   let out = (db.leads || []).map((l: { phones: string[]; phone: string; author: string; status: string }) => {
     // lead từ radar cũ (fbaimkt-style) có schema khác — chuẩn hoá về schema mới
@@ -183,7 +183,7 @@ export function listLeads({ status, q }: {status?: string | null; q?: string | n
     const s = q.toLowerCase();
     out = out.filter((l: { author: string; text: string; phones: string[] }) => `${l.author} ${l.text} ${l.phones.join(" ")}`.toLowerCase().includes(s));
   }
-  return out.slice(0, 300);
+  return out.slice(0, limit);
 }
 
 export function updateLead(leadId: string, patch: Record<string, any>) {
@@ -284,7 +284,7 @@ export function ingestLeads(input: {leads?: Record<string, any>[]; stats?: Recor
 /** Xuất CSV để mở thẳng trong Excel (có BOM UTF-8). */
 export function leadsCsv() {
   const rows = [["Ngày", "Nhóm", "Tác giả", "SĐT", "Trong bình luận", "Trạng thái", "Nội dung", "Link"]];
-  for (const l of listLeads({})) {
+  for (const l of listLeads({ limit: Infinity })) {   // tệp xuất phải đủ, màn hình mới cắt bớt
     rows.push([
       l.at, l.groupId, l.author, (l.phones||[]).join("; "),
       l.inComments ? "có" : "", l.status, (l.text || "").replace(/\s+/g, " ").slice(0, 200), l.postUrl,

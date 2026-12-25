@@ -3,7 +3,7 @@ export interface Summary {
   updatedAt: string | null;
   lastImport: { at: string; ok: boolean; error?: string } | null;
   days: Record<string, string | number>[];
-  posts: { id: string; title: string; url: string; postedOn: string; views: number; likes: number; comments: number; shares: number }[];
+  posts: { id: string; title: string; url: string; postedOn: string; views: number | null; likes: number; comments: number; shares: number }[];
   activity: { day: string; hour: number; value: number }[];
   gender: { key: string; value: number }[];
   territory: { key: string; value: number }[];

@@ -5,7 +5,7 @@ export type Summary = {
   updatedAt: string | null;
   lastImport: { at: string; ok: boolean; error?: string } | null;
   days: Record<string, string | number>[];
-  posts: { id: string; title: string; url: string; postedOn: string; views: number; likes: number; comments: number; shares: number }[];
+  posts: { id: string; title: string; url: string; postedOn: string; views: number | null; likes: number; comments: number; shares: number }[];
   activity: { day: string; hour: number; value: number }[];
   gender: { key: string; value: number }[];
   territory: { key: string; value: number }[];
@@ -38,7 +38,7 @@ export async function saveBundle(platform: string, account: string, bundle: Pars
            value->>'views', value->>'likes', value->>'comments', value->>'shares' FROM json_each($3) WHERE true
          ON CONFLICT (platform, account, post_id, taken_on) DO UPDATE SET
            title = excluded.title, url = excluded.url, posted_on = excluded.posted_on,
-           views = excluded.views, likes = excluded.likes, comments = excluded.comments, shares = excluded.shares`,
+           views = CASE WHEN CAST(excluded.views AS integer) < 0 THEN an_post_snapshot.views ELSE excluded.views END, likes = excluded.likes, comments = excluded.comments, shares = excluded.shares`,
         [platform, account, posts.map((r) => ({ id: r.id, takenOn: r.takenOn, title: r.title, url: r.url, postedOn: r.postedOn,
           views: String(r.views), likes: String(r.likes), comments: String(r.comments), shares: String(r.shares) }))]);
     }
@@ -81,7 +81,7 @@ export async function getSummary(platform: string, account: string, days: number
          AND taken_on = (SELECT max(taken_on) FROM an_post_snapshot WHERE platform = $1 AND account = $2)
      ORDER BY views DESC, post_id`, who)).rows.map((r) => ({
     id: r.post_id, title: r.title, url: r.url, postedOn: r.posted_on,
-    views: Number(r.views), likes: Number(r.likes), comments: Number(r.comments), shares: Number(r.shares),
+    views: Number(r.views) < 0 ? null : Number(r.views), likes: Number(r.likes), comments: Number(r.comments), shares: Number(r.shares),
   }));
 
   const latestOf = async (kind: string) => (await query<{ key: string; value: string }>(

@@ -48,6 +48,7 @@ export function HuntTab() {
       </Card>
       <Card className="grid gap-2">
         <h3 className="m-0 text-[15px] font-semibold">Lead ({leads.length}) <a href="/api/leads/export.csv" className="ml-2 text-sm text-primary">⬇ CSV</a></h3>
+        {leads.length >= 300 && <p className="m-0 text-muted-foreground">Màn hình chỉ hiện 300 lead mới nhất; tệp CSV có đủ.</p>}
         <div className="overflow-auto"><Table>
           <thead><tr><Th>Ngày</Th><Th>Tác giả</Th><Th>SĐT</Th><Th>Nội dung</Th><Th>Ý định</Th><Th>Nguồn</Th><Th>Trạng thái</Th><Th /></tr></thead>
           <tbody>
