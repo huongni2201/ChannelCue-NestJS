@@ -294,13 +294,16 @@ export async function pump({ concurrency = 1 }: { concurrency?: number | (() => 
 }
 
 /**
- * Đưa việc đang `running` về `queued`. `all: true` dùng lúc khởi động (khóa độc quyền của SQLite bảo đảm chỉ có một tiến trình)
+ * Đưa việc đang `running` về `queued`; việc đã hết lượt thì `failed`, vì lượt dở dang có thể đã ghi ra ngoài. `all: true` dùng lúc khởi động (khóa độc quyền của SQLite bảo đảm chỉ có một tiến trình)
  * và xoá luôn mọi khóa tài khoản; mặc định chỉ lấy việc quá hạn `locked_until`.
  */
 export async function recoverStale({ all = false }: { all?: boolean } = {}): Promise<number> {
   return tx(async (c) => {
-    const r = await c.query(
-      `UPDATE cc_tasks SET status='queued', locked_by=NULL, locked_until=NULL WHERE status='running' ${all ? '' : 'AND locked_until < now()'}`);
+    const stale = `status='running' ${all ? '' : 'AND locked_until < now()'}`;
+    await c.query(
+      `UPDATE cc_tasks SET status='failed', error=$1, finished_at=now(), locked_by=NULL, locked_until=NULL WHERE ${stale} AND attempts >= max_attempts`,
+      ['bị đứt giữa chừng và đã hết lượt: kiểm tra kết quả trên nền tảng trước khi làm lại']);
+    const r = await c.query(`UPDATE cc_tasks SET status='queued', locked_by=NULL, locked_until=NULL WHERE ${stale}`);
     await c.query(all ? 'DELETE FROM cc_account_locks' : 'DELETE FROM cc_account_locks WHERE locked_until <= now()');
     return r.rowCount ?? 0;
   });

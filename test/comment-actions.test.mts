@@ -288,3 +288,19 @@ test('planCommentAction đánh dấu tin đã có luật xử lý', withTestDb(a
     await store.flushDb();
   }
 }));
+
+test('bước đã xong được lưu ngay, không đợi cả ba bước', withTestDb(async () => {
+  await store.initializeStore();
+  try {
+    seedAccount('a1');
+    const item = seedInboxItem('i1') as { status?: string; auto?: { steps: { step: string; status: string }[] } };
+    let seen: unknown;
+    await runCommentAction({ ...basePayload, dryRun: false }, {
+      ...okDeps,
+      dm: async () => { seen = [item.status, item.auto?.steps.map((s) => `${s.step}=${s.status}`)]; return { ok: true }; },
+    });
+    assert.deepEqual(seen, ['replied', ['reply=ok']]);
+  } finally {
+    await store.flushDb();
+  }
+}));

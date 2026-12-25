@@ -198,3 +198,13 @@ test('huỷ việc đang chạy thì báo rõ lượt này vẫn chạy nốt; v
   assert.match(String((await cancelTask(a.id)).warning), /vẫn chạy nốt/);
   assert.equal((await cancelTask(b.id)).warning, undefined);
 }));
+
+test('khởi động lại: việc đã hết lượt không được nhặt lại, chuyển lỗi để kiểm tra tay', withTestDb(async () => {
+  const once = await mk({ maxAttempts: 1 });
+  await claimNext();
+  assert.equal(await recoverStale({ all: true }), 0);
+  assert.equal(await claimNext(), null);
+  const t = await getTask(once.id);
+  assert.equal(t?.status, 'failed');
+  assert.match(t?.error ?? '', /kiểm tra/);
+}));

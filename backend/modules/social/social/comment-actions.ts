@@ -136,7 +136,14 @@ export async function runCommentAction(
   }
 
   const steps: StepResult[] = [];
+  // Lưu sau từng bước: việc không chạy lại, nên đứt giữa chừng thì hộp thư vẫn phải cho thấy bước nào đã xong.
+  const keep = () => {
+    item.auto = { ruleId: payload.ruleId, steps, at: nowIso() };
+    if (steps.some((s) => s.step === "reply" && s.status === "ok")) item.status = "replied";
+    saveDb();
+  };
   for (const s of plan) {
+    if (steps.length) keep();
     try {
       checkAccount(payload.accountId, Date.now(), s.checkOpts);
     } catch (err: any) {
@@ -170,9 +177,8 @@ export async function runCommentAction(
     }
   }
 
+  keep();
   const at = nowIso();
-  item.auto = { ruleId: payload.ruleId, steps, at };
-  if (steps.some((s) => s.step === "reply" && s.status === "ok")) item.status = "replied";
   d.commentAutoLog ||= [];
   const cutoff = Date.now() - LOG_KEEP_MS;
   // Chạy thử không ghi nhật ký chống trùng, để khi bật chạy thật vẫn xử lý các bình luận đó.
