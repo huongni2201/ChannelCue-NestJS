@@ -88,3 +88,14 @@ test('Telegram: ghi tin trước khi báo đã nhận, sập thì lần mở sau
   await (await incoming.pending(noop))();
   assert.deepEqual(seen, ['alo']);
 }));
+
+test('lô nhiều tin: tin đầu lỗi thì tin sau vẫn xử lý ngay, tin lỗi được giữ lại và báo ra', withTestDb(async () => {
+  const db = await openDatabase(), seen: string[] = [];
+  const page = fbPage(openIncoming(db), seen, async (text, saved) => { if (text === 'hỏng') throw new Error('ERP lỗi'); saved?.(); return null; });
+  const handle = await page.accept(event('hỏng', 'còn hàng không'));
+  await assert.rejects(handle(), /ERP lỗi/);
+  assert.deepEqual(seen, ['hỏng', 'còn hàng không']);
+  const left = await db.all('SELECT payload FROM incoming_events');
+  assert.equal(left.length, 1);
+  assert.match(left[0].payload, /hỏng/);
+}));
