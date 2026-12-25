@@ -136,6 +136,11 @@ export class Erp extends ErpRepository {
   /** Đơn Woo → đơn CHỜ DUYỆT (id cố định theo mã Woo nên Woo gửi lại/cập nhật không sinh đơn trùng). Chưa trừ kho. */
   async receiveWooOrder(o: Record<string, any>) {
     if (!o || !o.id || !Array.isArray(o.line_items)) return null;
+    // Webhook và kéo bù chạy song song: đọc và ghi phải cùng một giao dịch.
+    return this.db.transaction(() => this.applyWooOrder(o));
+  }
+
+  private async applyWooOrder(o: Record<string, any>) {
     const id = "woo-" + o.id, existing = await this.readOne("revidapi-erp", "donHang", id);
     const cancelled = /cancelled|refunded|failed|trash/.test(o.status || "");
     const isPaid = !!o.date_paid || /processing|completed/.test(o.status || "") && o.payment_method !== "cod";
@@ -155,7 +160,7 @@ export class Erp extends ErpRepository {
     const sp = await this.readAll("revidapi-erp", "sanPham");
     const b = o.billing || {}, sh = o.shipping || {};
     const name = [b.first_name, b.last_name].filter(Boolean).join(" ").trim() || [sh.first_name, sh.last_name].filter(Boolean).join(" ").trim() || "Khách website";
-    const lines = o.line_items.map((l) => {
+    const lines = o.line_items.map((l: Record<string, any>) => {
       const m = sp.find((x) => l.sku && x.ma === l.sku) || sp.find((x) => x.ten?.toLowerCase() === String(l.name || "").toLowerCase());
       const quantity = Number(l.quantity) || 1;
       // subtotal = trước giảm giá. price/total đã trừ mã giảm giá, mà đơn còn trừ `giam` nữa.
@@ -167,6 +172,7 @@ export class Erp extends ErpRepository {
       thanhToan: o.payment_method === "cod" ? "cong-no" : "chuyen-khoan", daThu: isPaid ? Number(o.total) || 0 : 0,
       trangThai: cancelled ? "huy" : "cho", ghiChu: `Website #${o.number || o.id} (${o.payment_method_title || o.payment_method || ""}, ${o.status || ""})${address ? " — " + address : ""}${o.customer_note ? " — Khách ghi: " + o.customer_note : ""}`,
       tao: existing?.tao || Date.now() };
+    if (existing && JSON.stringify(order) === JSON.stringify(existing)) return existing;   // gửi lại / kéo bù lại: không ghi nữa
     await this.writeMany([{ db: "revidapi-erp", kho: "donHang", id, v: order }], "woocommerce");
     this.log("don", `Đơn website ${order.so}: ${name} — ${lines.length} món${cancelled ? " (huỷ)" : ""}`);
     return order;

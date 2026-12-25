@@ -1,5 +1,6 @@
 import { All, Inject } from "@nestjs/common";
 import { publicConfig } from "../../config.mjs";
+import { readWooCatchUp } from "../../domain/woo-catch-up.mjs";
 import type { AppServices } from "../../bootstrap.mjs";
 import { ChatHubController, Access, RawHandler, SERVICES } from "../nest/support.mjs";
 import type { RequestContext } from "../context.mjs";
@@ -12,7 +13,7 @@ export class StatusController {
   @Access("public")
   @RawHandler()
   async anyApiStatus(ctx: RequestContext) {
-    const { config, knowledgeBase, inbox, replyEngine, ZALO_ACCOUNT_IDS, zaloAccounts, zaloPersonal, zaloOA, facebookPage, telegram, listPostChannels, tunnel } = this.svc;
+    const { db, config, knowledgeBase, inbox, replyEngine, ZALO_ACCOUNT_IDS, zaloAccounts, zaloPersonal, zaloOA, facebookPage, telegram, listPostChannels, tunnel } = this.svc;
 
     const cfg = config.get();
     const channels = { zalo: zaloPersonal.status, zalo2: zaloAccounts.zalo2.status, zalo3: zaloAccounts.zalo3.status, zaloOA: zaloOA.status, facebook: facebookPage.status, telegram: telegram.status };
@@ -20,6 +21,7 @@ export class StatusController {
       config: publicConfig(cfg),
       channels,
       kenhDang: listPostChannels(),
+      wooCatchUp: await readWooCatchUp(db, cfg.woocommerce),
       oaError: zaloOA.error || "", apiError: replyEngine.apiError || "",
       qr: zaloPersonal.qr, qrByAccount: Object.fromEntries(ZALO_ACCOUNT_IDS.map((k) => [k, zaloAccounts[k].qr])), documents: await knowledgeBase.list(), unreadTotal: await inbox.totalUnread(),
       webhook: { origin: tunnel.origin, error: tunnel.error || "", facebook: "/webhook/facebook", zaloOA: "/webhook/zalo-oa", woocommerce: "/webhook/woocommerce" },
