@@ -4,6 +4,7 @@ import path from "node:path";
 import type { AppServices } from "../../bootstrap.mjs";
 import { Access, ChatHubController, RawHandler, SERVICES } from "../nest/support.mjs";
 import type { RequestContext } from "../context.mjs";
+import { sendFile } from '../../../../infrastructure/send-file.js';
 
 /** Bảng bán hàng: có cả ở /board (đường công khai qua tunnel) lẫn /chat-hub/board. */
 @ChatHubController("")
@@ -30,8 +31,7 @@ export class BoardController {
     const file = path.resolve(rootDir, "." + decodeURIComponent(p.slice(6) || "/index.html").replace(/\/$/, "/index.html"));
     if (!file.startsWith(rootDir + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) { res.writeHead(404); return res.end(); }
     const MIME_TYPES: Record<string, string> = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".json": "application/json", ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".webp": "image/webp", ".ico": "image/x-icon", ".woff2": "font/woff2", ".wasm": "application/wasm", ".mp3": "audio/mpeg" };
-    res.writeHead(200, { "Content-Type": MIME_TYPES[path.extname(file).toLowerCase()] || "application/octet-stream", "Cache-Control": file.includes(path.sep + "assets" + path.sep) ? "public, max-age=31536000, immutable" : "no-cache" });
     // Không chèn API key vào HTML: khóa chỉ ở server, khách tự nhập trong bảng nếu cần.
-    return fs.createReadStream(file).pipe(res);
+    return sendFile(res, file, { "Content-Type": MIME_TYPES[path.extname(file).toLowerCase()] || "application/octet-stream", "Cache-Control": file.includes(path.sep + "assets" + path.sep) ? "public, max-age=31536000, immutable" : "no-cache" });
   }
 }

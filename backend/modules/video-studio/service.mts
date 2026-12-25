@@ -309,7 +309,9 @@ function runNext() {
   const child = spawn(process.execPath, args, { cwd: APP_DIR, env: { ...process.env }, detached: process.platform !== 'win32' });
   processes.set(id, child);
   const appendLog = (b: Buffer | string) => { for (const d of b.toString().split('\n')) if (d.trim() && !/^\s+at /.test(d)) job.nhatKy.push(d); job.nhatKy = job.nhatKy.slice(-60); };
-  child.stdout.on('data', appendLog); child.stderr.on('data', appendLog);
+  child.stdout?.on('data', appendLog); child.stderr?.on('data', appendLog);
+  // Hệ điều hành từ chối tạo tiến trình: 'close' vẫn chạy sau đó và đánh dấu việc lỗi.
+  child.on('error', (e) => appendLog(`Error: ${e.message}`));
   child.on('close', (exitCode) => {
     processes.delete(id);
     if (job.trangThai === 'da-dung') { state.isRunning = false; return runNext(); }

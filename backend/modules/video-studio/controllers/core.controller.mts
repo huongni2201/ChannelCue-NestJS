@@ -5,6 +5,7 @@ import { getWebChatStatus, getWebMediaStatus, getWebVideoStatus, researchMarket 
 import { Dung, type DungContext, ErrorsFilter } from '../gateway.mjs';
 import { readJsonBody } from '../create-helpers.mjs';
 import { OUTPUT_DIR, jobs, queue, processes, killRender, checkSearchQuery, respond, state, capabilities } from '../service.mjs';
+import { sendFile } from '../../../infrastructure/send-file.js';
 
 /** Video Studio — Trạng thái, tìm kiếm, kết quả và tệp video. */
 @Controller('video-studio')
@@ -107,14 +108,9 @@ export class VideoCoreController {
   @All("files/:name")
   @Dung()
   videoFile(ctx: DungContext) {
-    const { req, res, cors, u } = ctx;
+    const { res, cors, u } = ctx;
     const f = /^\/files\/([0-9a-f]{32}\.mp4)$/.exec(u.pathname);
-    if (f && fs.existsSync(path.join(OUTPUT_DIR, f[1]))) {
-      const p = path.join(OUTPUT_DIR, f[1]); const n = fs.statSync(p).size;
-      const r = /bytes=(\d+)-(\d*)/.exec(req.headers.range || '');
-      if (r) { const a = +r[1], b = Math.min(r[2] ? +r[2] : n - 1, n - 1); if (a > b) { res.writeHead(416, { ...cors, 'Content-Range': `bytes */${n}` }); return res.end(); } res.writeHead(206, { ...cors, 'Content-Type': 'video/mp4', 'Accept-Ranges': 'bytes', 'Content-Range': `bytes ${a}-${b}/${n}`, 'Content-Length': b - a + 1 }); return fs.createReadStream(p, { start: a, end: b }).pipe(res); }
-      res.writeHead(200, { ...cors, 'Content-Type': 'video/mp4', 'Content-Length': n, 'Accept-Ranges': 'bytes' }); return fs.createReadStream(p).pipe(res);
-    }
+    if (f && fs.existsSync(path.join(OUTPUT_DIR, f[1]))) return sendFile(res, path.join(OUTPUT_DIR, f[1]), { ...cors, 'Content-Type': 'video/mp4' });
     return respond(res, 404, { loi: 'Không có' }, cors);
   }
 }
