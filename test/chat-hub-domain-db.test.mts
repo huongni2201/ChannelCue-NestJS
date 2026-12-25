@@ -264,3 +264,14 @@ test('đơn nhân viên đã sửa: lần thu tiền mới nhất vẫn chặn �
   await erp.receiveWooOrder(at(12));
   assert.equal((await erp.receiveWooOrder(at(11, { status: 'cancelled' })))!.trangThai, 'cho');
 }));
+
+test('đơn Woo đọc lại mà web không đổi trạng thái: không ghi đè tiền và trạng thái nhân viên đã sửa', withDb(async (db) => {
+  const erp = new Erp(db);
+  const order = (await erp.receiveWooOrder(wooOrder()))!;
+  await editOrder(erp, order, { daThu: 0, trangThai: 'huy' });
+  await erp.receiveWooOrder(wooOrder());
+  await editOrder(erp, { ...order, wooTt: order.wooTt }, { daThu: 0 });
+  await erp.receiveWooOrder(wooOrder());
+  const saved = await erp.readOne('revidapi-erp', 'donHang', order.id);
+  assert.equal(saved.daThu, 0);
+}));
