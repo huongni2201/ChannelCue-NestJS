@@ -12,10 +12,17 @@ export const io = { bumpPost };
 
 const bumpCap = () => num(getDb().settings.bumpDailyCap, 30, 1, 200);
 
-const bumpsToday = () => {
+// Bộ đếm ngày riêng: xoá lịch không trả lại lượt, và giữ chỗ trước khi mở trình duyệt để các tài khoản chạy song song không vượt trần.
+function bumpDay(): { day: string; n: number } {
+  const d = getDb();
   const day = new Date().toDateString();
-  return db().bumps.reduce((n: number, b: Record<string, any>) => n + (b.history || []).filter((h: { status: string; at: string }) => (h.status === "ok") && new Date(h.at).toDateString() === day).length, 0);
-};
+  if (d.bumpDay?.day !== day) {
+    // Chưa có bộ đếm của hôm nay (ngày mới hoặc vừa cập nhật app): lấy từ lịch sử.
+    const n = db().bumps.reduce((sum: number, b: Record<string, any>) => sum + (b.history || []).filter((h: { status: string; at: string }) => h.status === "ok" && new Date(h.at).toDateString() === day).length, 0);
+    d.bumpDay = { day, n };
+  }
+  return d.bumpDay;
+}
 
 function cleanBump(input: Record<string, any>, prev = {}) {
   const pick = fieldPicker(input, prev);
@@ -40,7 +47,7 @@ function cleanBump(input: Record<string, any>, prev = {}) {
 
 const bumpView = (b: Record<string, any>) => ({ ...b, running: running.has(`bump:${b.id}`) });
 
-export const listBumps = () => ({ items: db().bumps.map(bumpView), today: bumpsToday(), cap: bumpCap() });
+export const listBumps = () => ({ items: db().bumps.map(bumpView), today: bumpDay().n, cap: bumpCap() });
 
 export function saveBump(input: Record<string, any>) {
   const d = db();
@@ -64,19 +71,23 @@ export async function runBump(b: Record<string, any>, slot = "") {
   const acc = account(b.accountId);
   if (!acc) throw new Error("tài khoản đã bị xoá");
   if (!b.dryRun) {
-    if (bumpsToday() >= bumpCap()) { pushHist(b, { status: "skip", note: `đã đủ ${bumpCap()} lượt úp hôm nay` }); saveDb(); return; }
+    if (bumpDay().n >= bumpCap()) { pushHist(b, { status: "skip", note: `đã đủ ${bumpCap()} lượt úp hôm nay` }); saveDb(); return; }
     try { checkAccount(acc.id); } catch (caught) { const err = asError(caught); pushHist(b, { status: "skip", note: err.message }); saveDb(); return; }
   }
   const used = (b.history || []).filter((h: { text: string }) => h.text).slice(0, Math.max(0, b.comments.length - 1)).map((h: { template: string }) => h.template);
   const pool = b.comments.map((c: string, i: number) => ({ c, i })).filter((x: { i: number }) => !used.includes(x.i));
   const pickT = (pool.length ? pool : b.comments.map((c: string, i: number) => ({ c, i })))[Math.floor(Math.random() * (pool.length || b.comments.length))];
   const text = spin(pickT.c);
+  const reserved = b.dryRun ? null : bumpDay();
+  if (reserved) { reserved.n++; saveDb(); }
   try {
     const res = await io.bumpPost(acc, b.postUrl, { text, deleteText: b.deleteOld ? b.lastComment || "" : "", dryRun: b.dryRun, headless: headless() });
     if (!b.dryRun) { b.lastComment = text; recordAction(acc.id, b.postUrl); }
     pushHist(b, { status: b.dryRun ? "dry" : "ok", slot, text, template: pickT.i, deleted: res.deleted, foundOld: res.found, shot: res.shot });
   } catch (caught) {
     const err = asError(caught);
+    // Chắc chắn chưa gửi thì trả lại chỗ đã giữ.
+    if (reserved && !err.unsure) reserved.n--;
     pushHist(b, { status: "failed", slot, error: err.message, shot: err.shot });
     if (noteFailure(acc.id, err)) { b.active = false; log("warn", `Úp bài ${b.label}: Facebook chặn, đã tắt và cho tài khoản nghỉ 24 giờ`); }
   }

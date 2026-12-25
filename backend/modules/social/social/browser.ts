@@ -767,10 +767,12 @@ export async function bumpPost(account: BrowserAccount, postUrl: string, { text,
     await jitter(300, 800);
     await typeHuman(page, text ?? "");
     if (dryRun) { out.shot = await s.shot("dryrun-bump"); return out; }
-    await page.keyboard.press("Enter");
-    await jitter(2500, 4000);
-    const blocked = await page.getByText(/tạm thời bị chặn|temporarily blocked|can't use this feature|không thể dùng tính năng này/i).first().isVisible().catch(() => false);
-    if (blocked) throw new Error("Facebook tạm thời bị chặn bình luận");
+    await afterSubmit(async () => {
+      await page.keyboard.press("Enter");
+      await jitter(2500, 4000);
+      const blocked = await page.getByText(/tạm thời bị chặn|temporarily blocked|can't use this feature|không thể dùng tính năng này/i).first().isVisible();
+      if (blocked) throw new Error("Facebook tạm thời bị chặn bình luận");
+    });
     out.commented = true;
     return out;
   } catch (caught) {

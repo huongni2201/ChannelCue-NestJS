@@ -61,3 +61,35 @@ test('chạy tay một lịch đang tắt thì vẫn úp', dbTest(async () => {
   await release();
   assert.deepEqual(calls, ['a']);
 }));
+
+test('trần ngày 1: hai tài khoản chạy song song chỉ có một lượt, xoá lịch không trả lại lượt', dbTest(async () => {
+  const { d, calls } = seed();
+  d.settings.bumpDailyCap = 1;
+  d.bumps = [bump('x', 'a'), bump('y', 'b')] as never;
+  const releaseA = hold('a'), releaseB = hold('b');
+  runDueBumps(at8);
+  await Promise.all([releaseA(), releaseB()]);
+  assert.equal(calls.length, 1);
+
+  deleteBump('x');
+  deleteBump('y');
+  d.bumps = [bump('z', 'b')] as never;
+  const release = hold('b');
+  runBumpNow('z');
+  await release();
+  assert.equal(calls.length, 1);
+}));
+
+test('lượt úp lỗi chắc chắn chưa gửi thì trả lại chỗ, lỗi chưa rõ thì vẫn tính', dbTest(async () => {
+  const { d } = seed();
+  d.settings.bumpDailyCap = 1;
+  d.bumps = [bump('x', 'a')] as never;
+  let calls = 0, unsure = false;
+  io.bumpPost = (async () => { calls++; throw Object.assign(new Error('hỏng'), { unsure }); }) as never;
+  const once = async () => { const release = hold('a'); runBumpNow('x'); await release(); };
+  await once();
+  unsure = true;
+  await once();
+  await once();
+  assert.equal(calls, 2);
+}));
