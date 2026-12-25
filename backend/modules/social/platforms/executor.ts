@@ -426,12 +426,17 @@ export async function executeOp({ account, op, params = {}, settings = {} as { z
   };
 }
 
+export const maskProxy = (proxy: unknown) => String(proxy || "").replace(/\/\/[^/]*@/, "//***@");
+
+/** Bản gửi ra giao diện: không kèm `extra` (token, khoá phiên), cookie và mật khẩu proxy bị che. */
 export function maskAccount(account: Record<string, any>): Record<string, any> {
   if (!account) return account;
+  const { extra, ...rest } = account;
   return {
-    ...account,
+    ...rest,
+    proxy: maskProxy(account.proxy),
     cookies: Object.fromEntries(Object.entries(account.cookies || {}).map(([k, v]) => [k, `${String(v).slice(0, 4)}***`])),
-    hasExtra: Boolean(account.extra && Object.keys(account.extra).length),
-    extraKeys: Object.keys(account.extra || {}),
+    hasExtra: Boolean(extra && Object.keys(extra).length),
+    extraKeys: Object.keys(extra || {}),
   };
 }

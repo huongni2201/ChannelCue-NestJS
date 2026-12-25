@@ -4,7 +4,7 @@ import { getDb, saveDb, log, healOrphans, accountIdentity } from "../../../infra
 import { id, nowIso, parseCookies, maskSecret, mergeSetCookie } from "../../../infrastructure/util.js";
 import { http } from "../../../infrastructure/http.js";
 import { getPacks, getOp } from "../platforms/ops.js";
-import { executeOp, maskAccount, prepareRequest } from "../platforms/executor.js";
+import { executeOp, maskAccount, maskProxy, prepareRequest } from "../platforms/executor.js";
 import { requestViaProxy } from "../platforms/proxy.js";
 import { checkFacebookSession, openAiSession, scrollJoinedGroups } from "../social/browser.js";
 import { WEB_PROVIDERS, readAiSettings } from "../ai/webchat/settings.js";
@@ -20,7 +20,7 @@ export function listAccounts({ platform }: {platform?: string | null} = {}) {
       platform: a.platform,
       label: a.label,
       note: a.note || "",
-      proxy: a.proxy || "",
+      proxy: maskProxy(a.proxy),
       userAgent: a.userAgent || "",
       status: a.status || "unknown",
       statusText: a.statusText || "",
@@ -82,6 +82,10 @@ export function updateAccount(accountId: string, patch: Record<string, unknown> 
     const jar = parseCookies(patch.cookies);
     account.cookies = { ...account.cookies, ...jar };
     delete account.cookies.i_user;
+  }
+  // Giao diện chỉ thấy proxy đã che: còn "***@" nghĩa là giữ tên đăng nhập và mật khẩu cũ.
+  if (typeof patch.proxy === "string" && patch.proxy.includes("//***@")) {
+    patch = { ...patch, proxy: patch.proxy.replace("***@", /\/\/([^/]*@)/.exec(account.proxy || "")?.[1] ?? "") };
   }
   for (const key of ["label", "note", "proxy", "userAgent", "platform"]) {
     if (patch[key] !== undefined && patch[key] !== "") account[key] = patch[key];
