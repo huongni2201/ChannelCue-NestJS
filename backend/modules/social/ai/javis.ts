@@ -1,10 +1,13 @@
+import { dataBlock, outboundProblem } from "./webchat/prompt.js";
 import { maskPhones } from "../social/leads.js";
 import { asError } from "../../../infrastructure/errors.js";
 import { getDb, saveDb, log } from "../../../infrastructure/store.js";
+import { formatBusinessProfile } from "../../../infrastructure/business-profile-text.js";
 import { id, nowIso } from "../../../infrastructure/util.js";
 import { readBusinessProfile } from "../../chat-hub/public-api.mjs";
 import { agentSettings, checkQuota, useQuota } from "./agent.js";
 import { sendToItem } from "../social/inbox.js";
+import { assertAutomation, automationBlock } from "../accounts/guard.js";
 import { askWebChat, askWebChatMessages, resolveTextPurpose } from "./webchat/run.js";
 
 /**
@@ -26,28 +29,27 @@ export function brain() {
   return { notes: b.notes, chatbot: b.chatbot, brief: agentSettings().brief, writes: b.writes.slice(0, 30) };
 }
 
-/** `notes: false` cho chỗ viết nội dung công khai: ghi chú nội bộ không được lọt ra ngoài. */
-export function context({ notes = true } = {}) {
+export function context() {
   const b = db().brain;
   const parts: string[] = [];
   if (agentSettings().brief) parts.push(agentSettings().brief);
-  const biz: Record<string, unknown> = { ...(readBusinessProfile() ?? {}) };
-  const BIZ = [["name", "Doanh nghiệp"], ["industry", "Ngành"], ["products", "Sản phẩm/dịch vụ"], ["audience", "Khách hàng"], ["usp", "Điểm khác biệt"], ["tone", "Giọng thương hiệu"], ["avoid", "Tránh nói"]];
-  const bl = BIZ.filter(([k]) => biz[k]).map(([k, t]) => `${t}: ${biz[k]}`);
-  if (bl.length) parts.push("# Hồ sơ doanh nghiệp\n" + bl.join("\n"));
+  const business = formatBusinessProfile(readBusinessProfile(), 4000);
+  if (business) parts.push("# Hồ sơ doanh nghiệp\n" + business);
   if (b.chatbot.persona) parts.push("Cách xưng hô/giọng: " + b.chatbot.persona);
-  for (const n of notes ? b.notes : []) parts.push(`# ${n.title}\n${n.content}`);
+  // Mọi nơi dùng context() đều viết cho người ngoài đọc: chỉ ghi nhớ chủ đã cho phép.
+  for (const n of b.notes.filter((x: { forCustomers?: boolean }) => x.forCustomers === true)) parts.push(`# ${n.title}\n${n.content}`);
   return parts.join("\n\n").slice(0, 8000);
 }
 
-export function saveNote({ id: nid, title, content }: { id: string; title: string; content: unknown }) {
+export function saveNote({ id: nid, title, content, forCustomers }: { id: string; title: string; content: unknown; forCustomers?: unknown }) {
   const b = db().brain;
   title = String(title || "").trim().slice(0, 120);
   content = String(content || "").trim().slice(0, 6000);
   if (!title || !content) throw new Error("cần tiêu đề và nội dung");
   let n = nid && b.notes.find((x: { id: string }) => x.id === nid);
-  if (n) Object.assign(n, { title, content, at: nowIso() });
-  else b.notes.unshift((n = { id: id("note"), title, content, at: nowIso() }));
+  const shared = forCustomers === undefined ? n?.forCustomers === true : forCustomers === true;
+  if (n) Object.assign(n, { title, content, forCustomers: shared, at: nowIso() });
+  else b.notes.unshift((n = { id: id("note"), title, content, forCustomers: shared, at: nowIso() }));
   saveDb();
   return n;
 }
@@ -71,7 +73,7 @@ export async function ai(messages: import("./webchat/run.js").ChatMessage[]) {
 export async function composePost({ topic, extra }: { topic: string; extra?: string }, report = "") {
   topic = String(topic || "").trim();
   if (!topic) throw new Error("nhập chủ đề cần viết");
-  const ctx = context({ notes: false });
+  const ctx = context();
   const { text, provider } = await askWebChat([
     "Viết bài đăng mạng xã hội bằng tiếng Việt theo chủ đề và yêu cầu của người dùng.",
     `Không bịa giá, số liệu hay cam kết không có trong thông tin doanh nghiệp. Chỉ trả về nội dung bài viết, không lời dẫn, không hỏi lại.${ctx ? "\n\nThông tin doanh nghiệp:\n" + ctx : ""}`,
@@ -91,7 +93,11 @@ export async function write(input: { topic: string; extra?: string }) {
 }
 
 export async function chatTest({ messages }: { messages: {role: string; content: string}[] }) {
-  const msgs: import("./webchat/run.js").ChatMessage[] = (Array.isArray(messages) ? messages : []).slice(-12).map((m) => ({ role: m.role === "assistant" ? "assistant" : "user", content: String(m.content || "").slice(0, 2000) }));
+  const msgs: import("./webchat/run.js").ChatMessage[] = (Array.isArray(messages) ? messages : []).slice(-12).map((m) => {
+    const content = String(m.content || "").slice(0, 2000);
+    // Gộp dòng: tin khách không giả được một lượt "Trợ lý:" khi các lượt bị nối thành một đoạn.
+    return m.role === "assistant" ? { role: "assistant", content } : { role: "user", content: "Khách: " + content.replace(/\s*\n\s*/g, " ") };
+  });
   if (!msgs.length) throw new Error("chưa có tin nhắn");
   const ctx = context();
   const { text, credits } = await ai([{ role: "system", content: `Bạn là chatbot chăm sóc khách hàng, trả lời tiếng Việt 1–3 câu, chỉ dựa vào thông tin doanh nghiệp; không biết thì mời khách để lại câu hỏi cho nhân viên.${ctx ? "\n\nThông tin doanh nghiệp:\n" + ctx : ""}` }, ...msgs]);
@@ -133,16 +139,23 @@ export async function preview({ keys, template, useAi }: { keys: string[]; templ
 }
 
 async function personalize(c: Record<string, any>, template: string) {
+  const sample = template.replace(/\{tin_cu\}/gi, maskPhones(c.lastText).slice(0, 80));
+  const brief = context();
   const { text } = await ai([
-    { role: "system", content: `Viết lại tin nhắn chăm sóc lại khách cho tự nhiên, cá nhân hoá theo tin cũ của khách. Tiếng Việt, 2–3 câu, không spam, không bịa ưu đãi. Giữ nguyên chữ {ten} ở chỗ gọi tên khách.${context() ? "\nThông tin doanh nghiệp:\n" + context() : ""}` },
-    { role: "user", content: `Tin cũ của khách: ${maskPhones(c.lastText)}\nMẫu tin: ${template.replace(/\{tin_cu\}/gi, maskPhones(c.lastText).slice(0, 80))}` },
+    { role: "system", content: `Viết lại tin nhắn chăm sóc lại khách cho tự nhiên, cá nhân hoá theo tin cũ của khách. Tiếng Việt, 2–3 câu, không spam, không bịa ưu đãi. Giữ nguyên chữ {ten} ở chỗ gọi tên khách. Chỉ trả về nội dung tin, không lời dẫn.${brief ? "\nThông tin doanh nghiệp:\n" + brief : ""}` },
+    { role: "user", content: `${dataBlock("Tin cũ của khách", maskPhones(c.lastText))}\nMẫu tin: ${sample}` },
   ]);
-  return fill(String(text).trim(), c);
+  const reply = String(text).trim().replace(/^["“]+|["”]+$/g, "");
+  const problem = outboundProblem(sample, reply);
+  if (!problem) return fill(reply, c);
+  log("warn", `Remarketing: bỏ bản AI viết cho ${c.name} (${problem}), dùng mẫu gốc`);
+  return fill(template, c);
 }
 
 export function runs() { return db().remarketing.runs.slice(0, 20); }
 
 export function startRun({ keys, template, useAi, gapSec = 45 }: { keys: string[]; template: string; useAi?: boolean; gapSec?: number }) {
+  assertAutomation();
   template = String(template || "").trim();
   if (!template) throw new Error("nhập mẫu tin nhắn");
   const targets = audience().filter((c) => (keys || []).includes(c.key));
@@ -153,6 +166,7 @@ export function startRun({ keys, template, useAi, gapSec = 45 }: { keys: string[
   saveDb();
   (async () => {
     for (const c of targets) {
+      if (run.status === "running" && automationBlock()) run.status = "stopped";
       if (run.status !== "running") break;
       try {
         const it = db().inbox.find((x: { id: string }) => x.id === c.itemId);

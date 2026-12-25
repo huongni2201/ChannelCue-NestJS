@@ -16,7 +16,9 @@ test("real server E2E: compact dashboard, full draft attachment and CRM write", 
   try {
     const full=await (await fetch(server.base+"/api/state")).json();
     const compact=await (await fetch(server.base+"/api/state?compact=1")).json();
-    assert.equal(full.posts[0].media[0].dataUrl,png);
+    const {url}=full.posts[0].media[0];   // bài cũ còn base64 được chuyển ra tệp lúc khởi động
+    assert.match(url,/^\/media\/post-[0-9a-f]{32}\.png$/);
+    assert.equal(full.posts[0].media[0].dataUrl,"");
     assert.equal(compact.posts[0].media[0].dataUrl,undefined);
     const page=await browser.newPage({viewport:{width:1366,height:800}});
     const errors:string[]=[];
@@ -25,7 +27,8 @@ test("real server E2E: compact dashboard, full draft attachment and CRM write", 
     await page.goto(server.base+"/post/calendar");
     await page.getByText("Bài nháp kiểm thử",{exact:true}).click();
     await page.getByAltText("fixture.png").first().waitFor();
-    assert.equal(await page.getByAltText("fixture.png").first().getAttribute("src"),png);
+    assert.equal(await page.getByAltText("fixture.png").first().getAttribute("src"),url);
+    await page.waitForFunction(()=>(document.querySelector('img[alt="fixture.png"]') as HTMLImageElement|null)?.naturalWidth! > 0);
     await page.goto(server.base+"/inbox/customers");
     await page.getByText("Khách E2E",{exact:true}).waitFor();
     await page.getByRole("button",{name:"Khách mới",exact:true}).click();

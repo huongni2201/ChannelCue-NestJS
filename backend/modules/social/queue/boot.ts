@@ -8,6 +8,7 @@ import { startMarketing } from "../social/marketing.js";
 import { startAgent } from "../ai/agent.js";
 import { startScheduler as startJobScheduler, stopScheduler as stopJobScheduler } from "./jobs.js";
 import { resumeEngagements } from "../social/engage.js";
+import { moveMediaToFiles } from "../social/posts.js";
 import { releaseStale } from "../social/outreach.js";
 import { startHealth } from "../accounts/health.js";
 import { startEvergreen } from "../social/evergreen.js";
@@ -86,6 +87,9 @@ async function snapshotParts() {
 function recover() {
   const db = getDb();
   let restored = 0;
+
+  const moved = moveMediaToFiles();
+  if (moved) log("info", `Đã chuyển ảnh/video của ${moved} bài ra thư mục media`);
 
   // Bài đang đăng dở → trả về hàng đợi kèm cờ chỉ-thử-lại (tránh đăng trùng).
   for (const p of db.posts || []) {

@@ -4,7 +4,7 @@ import { http } from "../lib/http.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
-import { stripDiacritics } from "../lib/text.mjs";
+import { parseAmount, stripDiacritics } from "../lib/text.mjs";
 
 // Chỉ bản ghi do Sheet tạo ra mới thuộc về Sheet (và mới bị xoá theo Sheet).
 const sheetOwner = (sourceKey: string, existing?: { nguonSheet?: string }) => {
@@ -58,6 +58,7 @@ export class ErpSync {
       const joinColumns = c.ten < 0 ? textColumn.filter((j) => j < priceBoundary && j !== c.ma) : [];
       if (c.ten < 0 && c.ma < 0 && !joinColumns.length) throw new Error("Không tìm thấy cột tên hàng. Dòng tiêu đề cần có “Tên” hoặc “Mã”.");
       if (c.nhom < 0 && joinColumns.length > 1) c.nhom = joinColumns[0];
+      const unreadable: string[] = [];
       for (const r of rows.slice(1)) {
         const code = (r[c.ma] || "").trim(), name = (c.ten >= 0 ? r[c.ten] || "" : joinColumns.map((j) => (r[j] || "").trim()).filter(Boolean).reduce((a, x) => a && stripDiacritics(x.toLowerCase()).replace(/\W/g, "").startsWith(stripDiacritics(a.toLowerCase()).replace(/\W/g, "")) ? x : (a ? a + " " : "") + x, "")).trim();
         if (c.ten < 0 && joinColumns.length > 1 && !(r[joinColumns[joinColumns.length - 1]] || "").trim()) continue;   // dòng chỉ có tên nhóm / dòng tổng
@@ -65,12 +66,20 @@ export class ErpSync {
         if (changes.some((d) => d.v?.ten === name)) continue;
         if (!code && !name) continue;
         const existing = list.find((s) => (code && s.ma === code) || (!code && s.ten === name));
-        const toInt = (i: number, fallback: number) => (i >= 0 && r[i]?.trim() ? Math.round(Number(r[i].replace(/\s/g, "").replace(/\.(?=\d{3}(\D|$))/g, "").replace(",", ".").replace(/[^\d.-]/g, ""))) || 0 : fallback);
+        // Ô không đọc được thì giữ giá cũ và báo, đừng ghi số đoán vào giá bot sẽ đọc cho khách.
+        const toInt = (i: number, fallback: number) => {
+          const cell = i >= 0 ? (r[i] || "").trim() : "";
+          if (!cell || cell === "-") return fallback;
+          const value = parseAmount(cell);
+          if (value === null) { unreadable.push(`${name || code}: “${cell}”`); return fallback; }
+          return Math.round(value);
+        };
         const v = { id: existing?.id || this.makeId(), ma: code || existing?.ma || "SP" + (list.length + changes.length + 1), ten: name || existing?.ten, dvt: (c.dvt >= 0 && r[c.dvt]) || existing?.dvt || "cái",
           nhom: (c.nhom >= 0 && r[c.nhom]) || existing?.nhom || "Chung", giaVon: toInt(c.von, existing?.giaVon || 0), giaBan: toInt(c.gia, existing?.giaBan || 0), ton: toInt(c.ton, existing?.ton || 0), tonMin: existing?.tonMin ?? 5, tao: existing?.tao || now, sua: now, ...sheetOwner(sourceKey, existing) };
         changes.push({ db: "revidapi-erp", kho: "sanPham", id: v.id, v });
         if (!existing) list.push(v);   // dòng sau cùng mã trong lần nhập này cập nhật bản vừa tạo, không đẻ mã trùng
       }
+      if (unreadable.length) this.log("sheet", `Google Sheet: ${unreadable.length} ô số không đọc được, giữ số cũ — ${unreadable.slice(0, 5).join("; ")}`);
     } else if (kind === "lienHe") {
       const list = await this.records.readAll("revidapi-crm", "lienHe");
       const c = { ten: column("ten", "hoten", "tenkhach", "khachhang"), sdt: column("sdt", "dienthoai", "sodienthoai", "phone"), email: column("email", "mail"), ct: column("congty", "company", "donvi") };

@@ -97,6 +97,8 @@ Kênh Chat dùng `ErpRepository` cho giao dịch và con trỏ đồng bộ, `Er
 
 ## Soạn lịch đăng từ Google Sheet
 
+Ảnh/video của mọi bài đăng nằm trong `DATA_DIR/media`; SQLite chỉ giữ `media[].url`. `createPost`/`updatePost` ghi data URL ra `media/post-<hash>`, xoá tệp khi không còn bài nào dùng, và lúc khởi động chuyển bài cũ còn base64 ra tệp.
+
 Sheet là cửa soạn thứ hai, bài vẫn đi qua `createPost`/`updatePost` và publisher. Một Apps Script **riêng** của chủ (không gắn trong Sheet, vì người sửa Sheet đọc được mã gắn kèm) chạy 5 phút một lần:
 
 1. `POST /webhook/post-sheet` gửi dòng; `social/social/sheet-posts.ts` nối ID dòng với bài trong `db.postSheet` và trả kết quả hoặc phần tệp còn thiếu.

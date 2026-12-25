@@ -1,8 +1,9 @@
 import { noFormula } from "../../../../infrastructure/util.js";
-import { All, Inject, Post } from "@nestjs/common";
+import { All, Get, Inject, Post } from "@nestjs/common";
 import crypto from "node:crypto";
 import { CRM_STAGES, isCrmStage, parseCrmChange } from "../../domain/crm.mjs";
 import { foldText } from "../../lib/text.mjs";
+import { AI_STAFF, HR_DB } from "../../domain/ai-staff.mjs";
 import { DEPARTMENTS } from "../../domain/permissions.mjs";
 import type { AppServices } from "../../bootstrap.mjs";
 import { ChatHubController, Access, RawHandler, SERVICES } from "../nest/support.mjs";
@@ -44,6 +45,34 @@ export class StaffController {
       return ctx.json(200, {});
     }
     return ctx.json(400, { loi: "Việc không hợp lệ." });
+  }
+
+  /** Việc riêng và model chủ đặt cho nhân viên AI (lưu trong hồ sơ Nhân sự của họ). */
+  @Get("api/ai-staff")
+  @Access("public")
+  @RawHandler()
+  async getApiAiStaff(ctx: RequestContext) {
+    const staff = await Promise.all(AI_STAFF.map(async (ai) => {
+      const own = await this.svc.erp.readOne(HR_DB, "nhanVien", ai.id);
+      return { id: ai.id, name: String(own?.ten || ai.ten), task: String(own?.aiNhiemVu || ""), model: String(own?.aiModel || "") };
+    }));
+    return ctx.json(200, { staff });
+  }
+
+  @Post("api/ai-staff")
+  @Access("public")
+  @RawHandler()
+  async postApiAiStaff(ctx: RequestContext) {
+    let input: unknown;
+    try { input = JSON.parse((await ctx.readBody(2e4)).toString()); }
+    catch { return ctx.json(400, { loi: "Dữ liệu không hợp lệ." }); }
+    const m = (input ?? {}) as { id?: unknown; task?: unknown; model?: unknown };
+    const ai = AI_STAFF.find((a) => a.id === m.id);
+    const own = ai && await this.svc.erp.readOne(HR_DB, "nhanVien", ai.id);
+    if (!ai || !own) return ctx.json(404, { loi: "Không có nhân viên AI này." });
+    const v = { ...own, aiNhiemVu: String(m.task || "").trim().slice(0, 2000), aiModel: String(m.model || "").trim().slice(0, 100) };
+    await this.svc.erp.writeMany([{ db: HR_DB, kho: "nhanVien", id: ai.id, v }], "dashboard");
+    return ctx.json(200, {});
   }
 
   @Post("api/customers/crm")

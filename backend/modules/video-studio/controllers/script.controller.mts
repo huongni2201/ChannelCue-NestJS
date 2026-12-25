@@ -6,6 +6,8 @@ import { PRODUCTS_DIR, respond, callAiJson, scriptSchema } from '../service.mjs'
 import { type ProductInfo } from '../product-url.mjs';
 import { ALL_ANGLES, ANGLES, angleSystemPrompt, angleUserPrompt, anglesSchema, type Angle } from '../angles.mjs';
 import { productStoryboardSpec, readJsonBody } from '../create-helpers.mjs';
+import { NO_INVENT_RULE } from '../../../infrastructure/business-profile-text.js';
+import { shortVideoSeconds } from '../../../infrastructure/video-prompt.js';
 
 /** Video Studio — Góc nhìn và kịch bản. */
 @Controller('video-studio')
@@ -90,25 +92,25 @@ export class VideoScriptController {
         ? (productDurations.includes(Number(t.targetDuration)) ? Number(t.targetDuration) : 30)
         : createType === 'long'
           ? Math.min(600, Math.max(30, Number(t.targetDuration) || 90))
-          : Math.min(180, Math.max(10, Number(t.targetDuration) || 35));
+          : shortVideoSeconds(t.targetDuration);
       const lang = String(t.language || 'vi');
       const systemPrompt = createType === 'product'
         ? 'Bạn là biên kịch video quảng cáo sản phẩm chuyên nghiệp cho doanh nghiệp Việt Nam. '
           + 'Quan sát kỹ ảnh mẫu sản phẩm được gửi kèm để mô tả đúng đặc điểm sản phẩm (không bịa sai màu sắc/kiểu dáng). '
           + 'Trả về DUY NHẤT JSON dạng {"hook":"1 câu mở thu hút","body":"nội dung chính ngắn gọn đúng nhịp thời lượng, mỗi ý xuống dòng","cta":"1 câu kêu gọi hành động rõ ràng"}. '
-          + 'Viết tự nhiên để đọc thành tiếng, không chèn ký hiệu markdown hay emoji dư thừa.'
+          + 'Viết tự nhiên để đọc thành tiếng, không chèn ký hiệu markdown hay emoji dư thừa. ' + NO_INVENT_RULE
         : createType === 'long'
           ? 'Bạn là biên kịch video dài (storytelling / giải thích / bán hàng chuyên sâu) cho doanh nghiệp Việt Nam. '
             + 'Trả về DUY NHẤT JSON dạng {"hook":"đoạn mở đầu hấp dẫn 5-10 giây đầu","body":"nội dung triển khai theo từng phân đoạn rõ ràng, mỗi phân đoạn 1-2 câu xuống dòng để dễ chia thành các scene 5-10 giây","cta":"lời kết và kêu gọi hành động rõ ràng"}. '
-            + 'Viết tự nhiên để đọc thành tiếng, không chèn ký hiệu markdown hay emoji dư thừa.'
+            + 'Viết tự nhiên để đọc thành tiếng, không chèn ký hiệu markdown hay emoji dư thừa. ' + NO_INVENT_RULE
           : 'Bạn là biên kịch video ngắn cho doanh nghiệp Việt Nam. Trả về DUY NHẤT JSON dạng '
             + '{"hook":"1-2 câu mở thu hút trong 3 giây đầu","body":"nội dung chính ngắn gọn, mỗi ý xuống dòng","cta":"1 câu kêu gọi hành động rõ ràng"}. '
-            + 'Viết tự nhiên để đọc thành tiếng, không chèn ký hiệu markdown hay emoji dư thừa.';
+            + 'Viết tự nhiên để đọc thành tiếng, không chèn ký hiệu markdown hay emoji dư thừa. ' + NO_INVENT_RULE;
       const sb = createType === 'product' ? productStoryboardSpec(duration) : null;
       const userPrompt = [
         `Chủ đề / sản phẩm: ${topic || '(theo kịch bản gốc)'}`,
         sb
-          ? `Loại video: Video sản phẩm từ ảnh mẫu · Thời lượng chính xác: ${duration} giây (${sb.sheetCount === 2 ? `2 storyboard ${sb.gridLabel} = ${sb.expectedScenes} cảnh` : `1 storyboard ${sb.gridLabel} = ${sb.expectedScenes} cảnh`}). Độ dài lời thoại phải vừa khít ${duration} giây.`
+          ? `Loại video: Video sản phẩm từ ảnh mẫu · Thời lượng chính xác: ${duration} giây (1 storyboard ${sb.gridLabel} = ${sb.expectedScenes} cảnh). Độ dài lời thoại phải vừa khít ${duration} giây.`
           : createType === 'long'
             ? `Loại video: Video dài · Tổng thời lượng mục tiêu: ~${duration} giây · Mỗi scene kéo dài ${Math.max(5, Math.min(10, Number(t.sceneDuration) || 6))} giây.`
             : '',

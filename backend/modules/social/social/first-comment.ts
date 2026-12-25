@@ -2,7 +2,7 @@ import { getDb, saveDb, log } from "../../../infrastructure/store.js";
 import { nowIso } from "../../../infrastructure/util.js";
 import { checkAccount, recordAction, noteFailure } from "../accounts/guard.js";
 import { registerHandler, type EnqueueInput } from "../queue/task-queue.js";
-import { createComment } from "./browser.js";
+import { createComment, isPostLink } from "./browser.js";
 
 const MIN_DELAY_SEC = 30;
 const MAX_DELAY_SEC = 600;
@@ -63,7 +63,7 @@ export function firstCommentTask(
   if (!fc) return null;
   if (result?.status !== "ok") return null;
   const url = String(result?.url || "").trim();
-  if (!url) return null;
+  if (!isPostLink(url)) return null;
 
   const targetKey = `${target.accountId}:${target.type}:${target.targetId}`;
   const actAs = target.type === "page" ? String(target.targetId || "") : "";

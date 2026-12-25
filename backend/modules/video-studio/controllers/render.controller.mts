@@ -6,6 +6,7 @@ import { Dung, type DungContext, ErrorsFilter } from '../gateway.mjs';
 import { jobs, queue, runNext, respond, callAiJson } from '../service.mjs';
 import { clampVariantCount, hooksSchema, withHook, type SpecSceneInput } from '../hook-variants.mjs';
 import { readJsonBody, buildRenderSpec } from '../create-helpers.mjs';
+import { NO_INVENT_RULE } from '../../../infrastructure/business-profile-text.js';
 
 /** Video Studio — Hook, biến thể và render. */
 @Controller('video-studio')
@@ -27,7 +28,7 @@ export class VideoRenderController {
         'Bạn là chuyên gia viết câu mở (hook) 3 giây đầu cho video bán hàng ngắn tiếng Việt. '
         + `Hãy tạo đúng ${count} biến thể hook khác nhau hoàn toàn về góc tiếp cận cho cùng một thân bài. `
         + 'Trả về DUY NHẤT JSON dạng {"hooks":[{"text":"lời thoại đọc trong 3 giây đầu","title":"chữ in đậm hiển thị trên màn hình, tối đa 40 ký tự"}]}. '
-        + 'Không chèn markdown hay emoji dư thừa.';
+        + 'Không chèn markdown hay emoji dư thừa. ' + NO_INVENT_RULE;
       const userPrompt = [
         topic ? `Chủ đề / sản phẩm: ${topic.slice(0, 200)}` : '',
         body ? `Nội dung chính:\n${body.slice(0, 3000)}` : '',

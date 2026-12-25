@@ -32,7 +32,7 @@ test("buildVideoGenerationPrompt đặt quy chuẩn đạo diễn ở đầu, th
   assert.ok(contentIdx > contentMarkerIdx, "prompt nội dung phải nằm sau [CONTENT PROMPT]");
   assert.match(out, /dài khoảng 6 giây/);
   assert.match(out, /tỉ lệ khung hình 9:16/);
-  assert.match(out, /Target Veo 3/);
+  assert.doesNotMatch(out, /Target Veo/);
 });
 
 test("buildVideoGenerationPrompt hỗ trợ chế độ image-to-video và storyboard-grid", () => {
@@ -44,7 +44,7 @@ test("buildVideoGenerationPrompt hỗ trợ chế độ image-to-video và story
     targetModel: "kling",
   });
   assert.match(i2v, /Reference Lock \(Image-to-Video\)/);
-  assert.match(i2v, /Target Kling/);
+  assert.doesNotMatch(i2v, /Target Kling/);
 
   const grid = buildVideoGenerationPrompt("Shot 1 (0-2s): Open box.", {
     duration: 15,
@@ -79,7 +79,7 @@ test("Muse giữ ảnh gốc và lời thoại, chỉ áp dụng quy tắc lư�
 test("Wan phân biệt chuyển động chủ thể với máy cố định và giữ nguyên hành động", () => {
   const brief = "Máy cố định. Nắp bật lên rồi dừng ở góc vuông.";
   const out = buildVideoGenerationPrompt(brief, { targetModel: "wan", hasReferenceImage: true });
-  assert.match(out, /Target Qwen\/Wan: use direct verbs/);
+  assert.doesNotMatch(out, /Target Qwen/);
   assert.match(out, /Keep a locked shot still/);
   assert.ok(out.endsWith(brief));
   assert.match(VIDEO_STORYBOARD_DIRECTOR_PREFIX, /Tách chuyển động chủ thể/);

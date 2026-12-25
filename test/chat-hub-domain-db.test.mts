@@ -168,12 +168,12 @@ test('schedulePosts / scheduleOwnerReport khởi động với dữ liệu rỗn
   scheduleOwnerReport({ erp, getConfig: () => ({}), sendVia: async () => {}, reportError: () => {}, remindedStore: reminded });
 }));
 
-test('erp: bài "Lịch đăng bài" không vào kho tri thức của bot (bản đã lỡ nạp thì gỡ)', async () => {
+test('erp: tài liệu nội bộ không vào kho tri thức của bot (bản đã lỡ nạp thì gỡ)', async () => {
   const calls: string[] = [];
   const erp = new Erp(null, { knowledgeBase: { save: async (n: string) => { calls.push('save ' + n); }, remove: async (n: string) => { calls.push('remove ' + n); } } });
   await erp.syncDocument({ v: { id: 'post-1', thuMuc: 'Lịch đăng bài', ten: 't', noiDung: '{}' } });
   await erp.syncDocument({ v: { id: 'tl1', thuMuc: 'Thị trường', ten: 'x', noiDung: 'y' } });
-  assert.deepEqual(calls, ['remove noi-bo-post-1.md', 'save noi-bo-tl1.md']);
+  assert.deepEqual(calls, ['remove noi-bo-post-1.md', 'remove noi-bo-tl1.md']);
 });
 
 test('ERP: chỉ lấy bài đến hạn và kênh đang chờ, không phục hồi bản đã xóa', withDb(async db => {

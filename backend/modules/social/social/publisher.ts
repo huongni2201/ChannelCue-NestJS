@@ -43,6 +43,7 @@ type TargetResult = {
   shot?: string;
   /** Bị ngắt hoặc lỗi sau khi đã bấm Đăng, chưa rõ đã lên chưa: chỉ đăng lại khi người dùng bấm. */
   unsure?: boolean;
+  firstComment?: { status: string; at: string; error?: string };
 };
 type ScheduledPost = {
   id: string;
@@ -137,6 +138,9 @@ export async function publishPost(postId: string, { onlyFailed = false } = {}) {
       const r = await publishTarget(post, t);
       results[k] = { status: r.pending ? "pending" : "ok", at: nowIso(), url: r.url || "" };
       const fc = firstCommentTask(post, t, results[k]);
+      if (!fc && !r.pending && post.kind !== "comment" && post.firstComment?.text) {
+        results[k].firstComment = { status: "failed", at: nowIso(), error: "Không lấy được link bài vừa đăng nên chưa bình luận đầu. Mở bài rồi bình luận tay." };
+      }
       if (fc) {
         await tasks.enqueue(fc).catch((e) => log("error", `Xếp bình luận đầu ${post.id}: ${e.message}`));
       }

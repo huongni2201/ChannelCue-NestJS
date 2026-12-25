@@ -1,6 +1,7 @@
 // Workflows of the long-video flow of "Tạo video": scene image (phase 1), scene video (phase 2) and the loops that run
 // them one after another. Same shape as storyboard-workflow.ts: the hook passes in its setters and the HTTP call, so there
 // is no React and no HTTP client here and tests drive them with fakes (test/studio-long-workflow.test.mts).
+import { MAY_HAVE_SENT } from "../../../../../shared/video-jobs.ts";
 import type { CreateDraft, StoryboardScene } from "../api";
 
 export interface LongDeps {
@@ -59,6 +60,7 @@ export async function generateLongSceneVideo(
     updateScene(scene.id, { videoStatus: "error", videoError: "Cần tạo ảnh cho phân cảnh này trước khi tạo video" });
     return false;
   }
+  if (scene.videoError?.includes(MAY_HAVE_SENT) && !window.confirm(`Lượt trước có thể đã gửi. Gửi lại có thể bị tính lượt hai lần. Gửi lại?`)) return false;
   const dur = clampDuration(Number(scene.duration) || 6);
   updateScene(scene.id, { videoStatus: "preparing", videoError: undefined, status: "preparing", error: undefined });
   try {

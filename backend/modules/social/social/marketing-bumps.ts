@@ -44,7 +44,7 @@ export function saveBump(input: Record<string, any>) {
   const prev = input.id ? d.bumps.find((x: { id: string }) => x.id === input.id) : null;
   const b = cleanBump(input, prev || {});
   if (prev) Object.assign(prev, b);
-  else d.bumps.unshift({ id: id("bump"), createdAt: nowIso(), history: [], lastSlot: "", ...b });
+  else d.bumps.unshift({ id: id("bump"), createdAt: nowIso(), history: [], ...b });
   if (input.bumpDailyCap !== undefined) getDb().settings.bumpDailyCap = num(input.bumpDailyCap, 30, 1, 200);
   saveDb();
   return bumpView(prev || d.bumps[0]);

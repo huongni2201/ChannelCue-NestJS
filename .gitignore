@@ -17,3 +17,6 @@ backend/modules/video-studio/public/
 
 # Khoá API cá nhân, không commit
 API Key.txt
+
+# Bản sao làm việc của phiên review, không commit
+.cc-review-*/

@@ -9,11 +9,11 @@ export const platformOf = (id: string) => PLATFORM[id] ?? { name: id, color: "#8
 export interface InboxAccount { id: string; label: string; platform: string; live?: string; lastPollAt?: string; nextAt?: string; error?: string }
 export interface InboxItem {
   id: string; accountId: string; platform: string; kind: "comment" | "message"; status: string; author?: string; at?: string;
-  text: string; url?: string; suggestion?: string; sources?: string[]; reply?: { at: string; text: string };
+  text: string; url?: string; threadId?: string; postUrl?: string; suggestion?: string; sources?: string[]; reply?: { at: string; text: string };
 }
 export interface InboxData { items: InboxItem[]; accounts: InboxAccount[] }
 
-/** All items from one person on one account, oldest first. */
+/** All items of one chat on one account, oldest first. */
 export interface Thread { key: string; accountId: string; platform: string; author: string; items: InboxItem[]; unread: number; lastAt: number; last: InboxItem }
 
 const ms = (t?: string) => { const value = t ? Date.parse(t) : NaN; return Number.isNaN(value) ? 0 : value; };
@@ -21,7 +21,9 @@ const ms = (t?: string) => { const value = t ? Date.parse(t) : NaN; return Numbe
 export function groupThreads(items: InboxItem[]): Thread[] {
   const byKey = new Map<string, InboxItem[]>();
   for (const it of items) {
-    const key = `${it.accountId}|${it.author || "Ẩn danh"}`;
+    // Tên hiển thị trùng nhau rất thường: gộp theo đoạn chat; thiếu mã thì theo bài + tên, không tên thì không gộp.
+    const who = it.threadId || (it.author ? `${it.postUrl ?? ""}|${it.author}` : `?${it.id}`);
+    const key = `${it.accountId}|${it.kind}|${who}`;
     const list = byKey.get(key);
     if (list) list.push(it); else byKey.set(key, [it]);
   }

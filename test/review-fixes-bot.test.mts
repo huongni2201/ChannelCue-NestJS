@@ -15,7 +15,7 @@ function makeEngine({ docs = [] as object[], passages = [] as object[] } = {}) {
   const inbox = {
     recordMessage: async (channel: string, contactId: string, o: { role: string; text: string }) => { messages.push(o.role); return `${channel}:${contactId}`; },
     isTakenOver: async () => takenOver, getConversation: async () => ({}), recentMessages: async () => [],
-    readMemory: async () => ({}), saveMemory: async (_p: string, m: unknown) => m, saveLesson: async () => {},
+    readMemory: async () => ({}), saveMemory: async (_p: string, m: unknown) => m, saveLesson: async () => {}, addNote: async () => {},
   };
   const config = { enabled: true, apiBaseUrl: "http://api.test", apiKey: "key" };
   const engine = new ReplyEngine({ getConfig: () => config, patchConfig: () => {}, inbox, logEvent: () => {},
@@ -41,7 +41,7 @@ test("từ khoá hỏi nhanh khớp nguyên từ: 'hi' không khớp 'ship'", ()
 test("kho trống mà hỏi giá, chính sách: báo khách chờ, không gọi AI", async () => {
   await withAi(["bịa 10k"], async (calls) => {
     const { engine } = makeEngine();
-    assert.match(String(await engine.reply("web", "u", "Phí ship bao nhiêu vậy shop?")), /kiểm tra lại/);
+    assert.match(String(await engine.reply("web", "u", "Phí ship bao nhiêu vậy shop?")), /xin tên và số điện thoại/);   // không ai được báo thì không hứa "báo ngay"
     assert.equal(calls(), 0);
   });
 });

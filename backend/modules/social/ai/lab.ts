@@ -117,7 +117,7 @@ async function doResearch(r: Record<string, any>) {
   r.step = "AI đang nghiên cứu & tổng hợp…"; saveDb();
   const prompt = [
     "Bạn là chuyên viên nghiên cứu nội dung mạng xã hội cho doanh nghiệp Việt Nam. Hãy dùng khả năng tìm kiếm web (nếu có) và kiến thức cập nhật, không bịa số liệu.",
-    javis.context({ notes: false }) || "",
+    javis.context() || "",
     `Chủ đề: ${r.topic}`,
     r.goal ? `Mục tiêu bài đăng: ${r.goal}` : "",
     "Trả lời bằng tiếng Việt với hai mục Markdown: ## Tóm tắt và ## Góc viết. Tóm tắt 5–8 điểm chính, đề xuất 3 góc viết. Chỉ nghiên cứu, chưa soạn bài.",

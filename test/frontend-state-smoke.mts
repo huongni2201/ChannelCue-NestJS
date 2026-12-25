@@ -18,6 +18,9 @@ try {
   let blockCare = false;
   const waiting = Promise.withResolvers<void>();
   const release = Promise.withResolvers<void>();
+  const chats = ['A', 'B'].map(id => ({ key: 'zalo:' + id, channel: 'zalo', contact_id: id, name: 'Khách chat ' + id, unread_count: 0, last_message: 'hỏi giá', updated_at: Date.now(), tags: [] }));
+  const chatSends: unknown[] = [];
+  const failSend = Promise.withResolvers<void>();
   page.on('pageerror', e => errors.push(e.message));
   await page.route('**/*', async route => {
     const req = route.request();
@@ -73,6 +76,14 @@ try {
         status: { ready: false, providers: [] }, defaultPrompt: '',
       } });
     }
+    if (path === '/chat-hub/api/status') return route.fulfill({ json: { config: { zalo: {}, zaloOA: {}, telegram: {}, facebook: {} }, channels: {} } });
+    if (path === '/chat-hub/api/inbox') return route.fulfill({ json: chats });
+    if (path === '/chat-hub/api/inbox/messages') return route.fulfill({ json: { conversation: chats.find(c => c.key === url.searchParams.get('key')), messages: [] } });
+    if (path === '/chat-hub/api/inbox/send') {
+      chatSends.push(req.postDataJSON());
+      await failSend.promise;
+      return route.fulfill({ status: 502, json: { loi: 'Kênh chat mất kết nối' } });
+    }
     return route.fulfill({ json: {} });
   });
 
@@ -126,8 +137,28 @@ try {
   await page.getByText(/Mất kết nối tạm thời/).waitFor({ timeout: 7500 });
   await page.getByText('Kết quả mô phỏng').waitFor({ timeout: 7500 });
   assert.equal(polls, 3);
+  // Chữ soạn cho khách A không được sang ô của khách B, kể cả khi lượt gửi A lỗi muộn.
+  await page.goto('http://localhost/inbox/chat');
+  const open = (id: string) => page.getByRole('button', { name: new RegExp('Khách chat ' + id) }).first().click();
+  const reply = page.getByLabel('Nội dung trả lời');
+  const header = (id: string) => page.getByRole('group', { name: 'Thẻ khách' }).waitFor().then(() => page.getByText('Khách chat ' + id).nth(1).waitFor());
+  await open('A'); await header('A');
+  await reply.fill('giá riêng cho A');
+  await open('B'); await header('B');
+  assert.equal(await reply.inputValue(), '');
+  await open('A'); await header('A');
+  assert.equal(await reply.inputValue(), 'giá riêng cho A');
+  await reply.press('Enter');
+  await open('B'); await header('B');
+  assert.equal(await page.getByRole('button', { name: 'Gửi', exact: true }).isDisabled(), false);
+  failSend.resolve();
+  await page.getByText('Kênh chat mất kết nối').waitFor();
+  assert.equal(await reply.inputValue(), '');
+  await open('A'); await header('A');
+  assert.equal(await reply.inputValue(), 'giá riêng cho A');
+  assert.deepEqual(chatSends, [{ key: 'zalo:A', text: 'giá riêng cho A' }]);
   assert.deepEqual(errors, []);
-  console.log('Passed dashboard refresh race, independent error recovery, account change, failed draft save and try-on polling');
+  console.log('Passed dashboard refresh race, independent error recovery, account change, failed draft save, try-on polling and per-customer chat drafts');
 } finally {
   await browser.close();
 }

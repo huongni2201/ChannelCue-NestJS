@@ -73,7 +73,7 @@ export function ThreadView({ thread, accountLabel, onBack, onChange }: Props) {
                 <div className={cn("min-w-0", !left && "text-right")}>
                   <div className={cn("inline-block whitespace-pre-wrap break-words rounded-2xl px-3 py-2 text-left text-sm",
                     left ? "border bg-card" : "bg-primary text-primary-foreground", last && (left ? "rounded-bl-[4px]" : "rounded-br-[4px]"))}>{b.text}</div>
-                  {last && <div className="mt-0.5 px-1 text-[11px] text-muted-foreground" title={clock(b.at)}>{left ? "" : "Bạn · "}{clockTime(b.at)}{left && b.item.status === "new" ? " · Mới" : ""}{left && b.item.status === "ignored" ? " · Đã bỏ qua" : ""}</div>}
+                  {(last || (left && b.item.author !== next?.item.author)) && <div className="mt-0.5 px-1 text-[11px] text-muted-foreground" title={clock(b.at)}>{left ? (b.item.author && b.item.author !== thread.author ? `${b.item.author} · ` : "") : "Bạn · "}{clockTime(b.at)}{left && b.item.status === "new" ? " · Mới" : ""}{left && b.item.status === "ignored" ? " · Đã bỏ qua" : ""}</div>}
                 </div>
               </div>
             </Fragment>
@@ -109,6 +109,7 @@ function Composer({ item, onChange }: { item: InboxItem; onChange: () => void })
 
   return (
     <div className="grid gap-2 border-t bg-card px-4 py-3">
+      <div className="truncate text-[12px] text-muted-foreground" title={item.text}>Đang trả lời {item.author || "Ẩn danh"}: “{item.text}”</div>
       {sources && <div className="break-words text-[12px] text-muted-foreground">{sources.length ? `AI soạn theo tài liệu: ${sources.join(", ")}` : "AI soạn: chưa có trong tài liệu, cần bạn xem"}</div>}
       <Textarea rows={2} className="min-h-0" aria-label="Nội dung trả lời" value={draft} onChange={(e) => { setDraft(e.target.value); setArmed(false); }} placeholder="Viết câu trả lời…" />
       <div className="flex flex-wrap gap-1.5">
