@@ -69,3 +69,30 @@ test('nâng cấp từ 001 lập lịch cho dữ liệu cũ, giữ nguyên tài 
   assert.deepEqual((await query('SELECT v FROM erp ORDER BY seq')).rows.map(r => r.v), values);
   assert.deepEqual(await runMigrations(), []);
 }, { migrate: false }));
+
+test('việc nền tạo trong tx, chạy sau COMMIT: tx của nó lỗi thì vẫn hoàn tác', withTestDb(async () => {
+  const insert = "INSERT INTO cc_account_locks(account_id, locked_until) VALUES ($1, now())";
+  let later!: Promise<unknown>;
+  await tx(async () => {
+    later = new Promise((done) => setImmediate(() => done(tx(async (c) => {
+      await c.query(insert, ['nen']);
+      throw new Error('boom');
+    }).catch((e: Error) => e.message))));
+  });
+  assert.equal(await later, 'boom');
+  assert.equal((await query('SELECT * FROM cc_account_locks')).rowCount, 0);
+}));
+
+test('việc nền tạo trong tx cũ không chen vào giao dịch đang mở sau đó', withTestDb(async () => {
+  const insert = "INSERT INTO cc_account_locks(account_id, locked_until) VALUES ($1, now())";
+  let wake!: () => void, background!: Promise<unknown>;
+  const woken = new Promise<void>((done) => { wake = done; });
+  await tx(async () => { background = woken.then(() => query(insert, ['nen'])); });
+  await assert.rejects(tx(async () => {
+    wake();
+    await new Promise((done) => setImmediate(done));
+    throw new Error('boom');
+  }), /boom/);
+  await background;
+  assert.deepEqual((await query('SELECT account_id FROM cc_account_locks')).rows.map((r) => r.account_id), ['nen']);
+}));

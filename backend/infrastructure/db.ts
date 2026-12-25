@@ -19,7 +19,8 @@ let openedFile: string | undefined;
 /** Thư mục của DB đang mở (chưa mở hoặc `:memory:` thì của DB mặc định). */
 export const dbDir = () => path.dirname(openedFile && openedFile !== ':memory:' ? openedFile : defaultDbFile());
 const stmts = new Map<string, StatementSync>();
-const inTx = new AsyncLocalStorage<true>();
+// Việc nền (setImmediate, promise không chờ) thừa kế ngữ cảnh này kể cả sau COMMIT, nên phải ghi giao dịch còn mở hay không.
+const inTx = new AsyncLocalStorage<{ open: boolean }>();
 let txActive = false;
 let waiters: (() => void)[] = [];
 const wait = () => new Promise<void>((resolve) => waiters.push(resolve));
@@ -79,19 +80,20 @@ const client: Client = { query: async (text, params) => run(text, params) };
 
 /** Câu lệnh ngoài giao dịch chờ giao dịch đang mở xong, để không chui vào giữa nó (chỉ có một kết nối). */
 export async function query<R = Row>(text: string, params?: unknown[]): Promise<QueryResult<R>> {
-  while (txActive && !inTx.getStore()) await wait();
+  while (txActive && !inTx.getStore()?.open) await wait();
   return run<R>(text, params);
 }
 
 /** Giao dịch tuần tự: mỗi lúc một cái; lồng nhau thì dùng chung giao dịch ngoài. */
 export async function tx<T>(fn: (client: Client) => Promise<T>): Promise<T> {
-  if (inTx.getStore()) return fn(client);
+  if (inTx.getStore()?.open) return fn(client);
   while (txActive) await wait();
   txActive = true;
+  const scope = { open: true };
   try {
     run('BEGIN IMMEDIATE');
     try {
-      const out = await inTx.run(true, () => fn(client));
+      const out = await inTx.run(scope, () => fn(client));
       run('COMMIT');
       return out;
     } catch (err) {
@@ -99,6 +101,7 @@ export async function tx<T>(fn: (client: Client) => Promise<T>): Promise<T> {
       throw err;
     }
   } finally {
+    scope.open = false;
     txActive = false;
     const w = waiters; waiters = [];
     for (const resolve of w) resolve();
