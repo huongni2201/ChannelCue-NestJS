@@ -41,7 +41,7 @@ Tất cả đi qua một listener. Controller đăng ký theo thứ tự import 
 
 | Module | URL | Middleware / lỗi / fallback |
 |---|---|---|
-| Chat Hub | `/chat-hub/…` (API, `/web/…` widget, `/save-page`, `/pages/…`, `/board`); công khai ở gốc: `/webhook/…`, `/board`, `/web-widget.js`, `/zalo_verifier…` | `GatewayMiddleware` (CORS dashboard, tệp xác minh Zalo, chặn tunnel, 503 khi chưa sẵn sàng) chỉ cho route của module; lỗi `{ loi }` qua `ErrorsFilter` đặt trên từng controller; fallback 404 cho `/chat-hub/…` (JSON ở `/api/`, trống nơi khác) và cho `/webhook/…`, `/web-widget.js`; body đọc thô trong handler (chữ ký webhook) |
+| Chat Hub | `/chat-hub/…` (API, `/web/…` widget, `/board`); công khai ở gốc: `/webhook/…`, `/board`, `/web-widget.js`, `/zalo_verifier…` | `GatewayMiddleware` (CORS dashboard, tệp xác minh Zalo, chặn tunnel, 503 khi chưa sẵn sàng) chỉ cho route của module; lỗi `{ loi }` qua `ErrorsFilter` đặt trên từng controller; fallback 404 cho `/chat-hub/…` (JSON ở `/api/`, trống nơi khác) và cho `/webhook/…`, `/web-widget.js`; body đọc thô trong handler (chữ ký webhook) |
 | Video Studio | `/video-studio/…` (`machine`, `search`, `results`, `jobs/:id`, `create/…`, `files/:name`) | `GatewayMiddleware` riêng (Host local, CORS local, origin của chính trang); lỗi `{ loi }`; fallback 404 `{ loi: 'Không có' }`; upload đọc stream thô |
 | Social | `/api/health`, `/api/state`, `/api/runs`, còn lại router Social (`handleRequest`: API, media, dashboard SPA, 404) | Guard toàn cục trong `server.ts` (`denyForwardedRequest`, Host/Origin, CORS) chạy trước mọi module |
 

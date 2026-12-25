@@ -28,7 +28,8 @@ export function serveStatic(req: import("node:http").IncomingMessage, res: impor
 }
 
 function sendFile(res: import("node:http").ServerResponse, file: string, contentType: string) {
-  res.writeHead(200, { "content-type": contentType });
+  // HTML sinh ra lúc chạy (báo cáo lab) không được chạy script cùng origin với API quản trị.
+  res.writeHead(200, { "content-type": contentType, ...(contentType.startsWith("text/html") ? { "content-security-policy": "sandbox" } : {}) });
   return fs.createReadStream(file).pipe(res);
 }
 
