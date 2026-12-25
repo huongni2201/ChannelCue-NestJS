@@ -6,14 +6,18 @@ const root=path.resolve(import.meta.dirname,"..");
 const stage=path.join(root,"desktop/stage/app");
 const packed=path.join(root,"desktop/dist/win-unpacked/resources/app");
 for(const dir of [stage,packed]){
-  for(const file of ["dist/backend/server.js","dist/backend/backup-cli.js","dist/backend/modules/chat-hub/client/web-widget.js","backend/modules/video-studio/src/Root.tsx","backend/modules/video-studio/props.json","backend/modules/social/comment-prompt.txt","frontend/build/index.html","node_modules/@nestjs/core/package.json","node_modules/ffmpeg-static/ffmpeg.exe"])assert.ok(fs.statSync(path.join(dir,file)).isFile(),file);
-  for(const file of ["data","backend/modules/chat-hub/data","backend/modules/video-studio/output","backend/modules/video-studio/products","backend/modules/video-studio/public",".env","dist/cue-home.png","dist/phase4-final-product.log"])assert.ok(!fs.existsSync(path.join(dir,file)),file+" must not be packaged");
+  for(const file of ["dist/backend/server.js","dist/backend/backup-cli.js","dist/backend/modules/chat-hub/client/web-widget.js","backend/modules/video-studio/src/Root.tsx","backend/modules/social/comment-prompt.txt","frontend/build/index.html","node_modules/@nestjs/core/package.json","node_modules/ffmpeg-static/ffmpeg.exe"])assert.ok(fs.statSync(path.join(dir,file)).isFile(),file);
+  for(const file of ["backend/modules/video-studio/props.json","data","backend/modules/chat-hub/data","backend/modules/video-studio/output","backend/modules/video-studio/products","backend/modules/video-studio/public",".env","dist/cue-home.png","dist/phase4-final-product.log"])assert.ok(!fs.existsSync(path.join(dir,file)),file+" must not be packaged");
   assert.deepEqual(fs.readdirSync(path.join(dir,"dist")).sort(),["backend","shared"]);
-  const props=JSON.parse(fs.readFileSync(path.join(dir,"backend/modules/video-studio/props.json"),"utf8"));
-  assert.deepEqual(props.scenes,[{error:"",source:"platform",mediaPath:"",seconds:1}]);
+  for (const file of ["backend/modules/video-studio/tsconfig.json", "backend/modules/video-studio/src/index.ts", "backend/modules/video-studio/src/Reup.tsx"]) {
+    assert.deepEqual(fs.readFileSync(path.join(dir, file)), fs.readFileSync(path.join(root, file)), file);
+  }
+  for (const pkg of ["class-variance-authority", "clsx", "tailwind-merge"]) {
+    assert.ok(!fs.existsSync(path.join(dir, "node_modules", pkg)), pkg + " should only be bundled in the dashboard");
+  }
   assert.deepEqual(fs.readFileSync(path.join(dir,"frontend/build/index.html")),fs.readFileSync(path.join(root,"frontend/build/index.html")));
   // Bộ cài đóng từ `dist/` có sẵn: so nội dung từng tệp để không phát hành backend hay migration cũ.
-  for(const tree of ["dist/backend","dist/shared","backend/migrations","backend/ops"]){
+  for(const tree of ["backend/modules/video-studio/src","dist/backend","dist/shared","backend/migrations","backend/ops"]){
     for(const entry of fs.readdirSync(path.join(dir,tree),{recursive:true,withFileTypes:true})){
       if(!entry.isFile())continue;
       const rel=path.relative(dir,path.join(entry.parentPath,entry.name));

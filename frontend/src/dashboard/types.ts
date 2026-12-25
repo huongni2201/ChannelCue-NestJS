@@ -19,7 +19,7 @@ export interface Job {
   id: string; name: string; platform: string; opId: string; accountIds: string[]; running?: boolean; lastRunAt?: string;
   lastResult?: { ok: number; fail: number; total: number }; schedule?: { type: string; everySec?: number };
 }
-export interface OpParam { name: string; label?: string; type?: string; required?: boolean; example?: string; default?: string }
+interface OpParam { name: string; label?: string; type?: string; required?: boolean; example?: string; default?: string }
 export interface Operation { id: string; label?: string; category?: string; method?: string; referenceOnly?: boolean; referenceReason?: string; captureNeeded?: boolean; notes?: string; params?: OpParam[] }
 
 /** Shape of GET /api/state (only the fields the app reads). */

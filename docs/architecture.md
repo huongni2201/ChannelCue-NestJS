@@ -113,8 +113,9 @@ Quy tắc an toàn: chỉ chủ đặt `duyet` (mã duyệt chỉ do trigger s�
 
 ## Kiểm tra và test
 
-- `npm run typecheck` dùng chung danh sách tệp với bản build backend và kiểm tra thêm widget. Lệnh build frontend kiểm tra riêng.
-- `npm test` = typecheck + build + build:web + toàn bộ `test/*.test.mts` (không cần dịch vụ ngoài; mỗi test dùng một file SQLite tạm).
+- `npm run typecheck` kiểm tra backend, mã dùng chung, widget và [mã dựng video](../backend/modules/video-studio/tsconfig.json). Remotion biên dịch JSX khi dựng video. [Root.tsx](../backend/modules/video-studio/src/Root.tsx) khai báo cảnh mặc định. Mỗi lượt dựng truyền tệp `props.json` riêng trong thư mục công việc. Tệp mẫu `backend/modules/video-studio/props.json` không được nạp mặc định hoặc đóng gói vào desktop.
+- Dashboard dùng `npm run build:frontend` để kiểm tra kiểu và đóng gói giao diện. `class-variance-authority`, `clsx` và `tailwind-merge` chỉ dùng ở bước build web. Giữ React và Remotion trong phụ thuộc chạy vì desktop cần dựng video. NestJS yêu cầu `rxjs` qua peer dependency.
+- `npm test` chạy typecheck, build backend và widget, build web rồi chạy toàn bộ `test/*.test.mts`. [Thiết lập môi trường test](../test/helpers/env.mts) tách thư mục dữ liệu tạm cho từng tiến trình. Các ca cần SQLite dùng [withTestDb](../test/helpers/db.mts) để tạo DB riêng.
 - Test nằm chung ở `test/`, đặt tên theo khu vực (`chat-hub-*`, `dashboard-*`, `video-studio-*`, `analytics-*`…). Mã thuần của frontend (không React, không alias `@/`, import có đuôi `.ts`) test được trực tiếp, xem `studio-storyboard.test.mts`.
 
 ## Nợ kỹ thuật đã biết (ưu tiên giảm dần)

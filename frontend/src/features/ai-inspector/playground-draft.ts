@@ -39,7 +39,7 @@ export const newCase = (input: PlaygroundDraft): Omit<TestCase, "id"> => ({
 // Hợp đồng chưa có cờ "editable": scope chỉ xem được hiểu là maxLength <= 0.
 export const canEditScope = (scope: Pick<PromptScope, "maxLength">) => scope.maxLength > 0;
 
-export interface RunComparison { caseId: string; caseName: string; a: TestStatus | null; b: TestStatus | null; changed: boolean }
+interface RunComparison { caseId: string; caseName: string; a: TestStatus | null; b: TestStatus | null; changed: boolean }
 
 export function compareRuns(a: TestRun, b: TestRun): RunComparison[] {
   const left = new Map(a.results.map((r) => [r.caseId, r]));

@@ -1,7 +1,7 @@
 // Bài đang soạn dở: rời trang hay tải lại vẫn còn. Tệp mới chọn (dataUrl) chỉ giữ trong bộ nhớ vì quá lớn để lưu.
 import type { Media, PostFormat, Target } from "@/features/planner/post-model";
 
-export interface ComposerDraft {
+interface ComposerDraft {
   content: string; link: string; postUrl: string; at: string; firstCommentText: string;
   format: PostFormat; scope: string; accountId: string; media: Media[]; picked: [string, Target][];
 }

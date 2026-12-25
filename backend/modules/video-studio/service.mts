@@ -370,6 +370,6 @@ function checkSearchQuery(t: Record<string, unknown>) {
 const respond = (res: import("node:http").ServerResponse, status: number, json: unknown, cors: Record<string, string>) => { res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', ...cors }); res.end(JSON.stringify(json)); };
 
 export {
-  PORT, APP_DIR, OUTPUT_DIR, PRODUCTS_DIR, ALLOWED_ORIGINS, jobs, queue, processes, runNext, killRender, stopRenders,
+  PORT, OUTPUT_DIR, PRODUCTS_DIR, ALLOWED_ORIGINS, jobs, queue, processes, runNext, killRender, stopRenders,
   checkSearchQuery, respond, capabilities, callAiJson, extractJsonObject, sliceGrid, PUBLIC_DIR, removeJobFiles,
 };

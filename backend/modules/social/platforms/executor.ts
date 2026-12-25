@@ -11,7 +11,7 @@ const execLog = createLogger("executor");
  * Default Zalo service hosts (fallback until /api/login/getServerInfo returns
  * the real zpw_service_map_v3 for the signed-in session).
  */
-export const ZALO_DEFAULT_SERVICES = {
+const ZALO_DEFAULT_SERVICES = {
   friend: "https://friend.chat.zalo.me",
   group: "https://group.chat.zalo.me",
   jr: "https://jr.chat.zalo.me",
@@ -31,7 +31,7 @@ export const ZALO_DEFAULT_SERVICES = {
  * (UTF-8; md5 fallback when the key is not exactly 32 bytes). Output is base64.
  * Matches encodeAES() recovered from the n8n Zalo SDK (`zalo-api` bundled lib).
  */
-export function encodeZaloParams(secretKey: string, payload: Record<string, any>) {
+function encodeZaloParams(secretKey: string, payload: Record<string, any>) {
   const plaintext = JSON.stringify(payload ?? {});
   let keyBytes = Buffer.from(String(secretKey), "utf8");
   if (keyBytes.length !== 32) keyBytes = crypto.createHash("md5").update(keyBytes).digest();

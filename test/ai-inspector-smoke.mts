@@ -75,7 +75,6 @@ try {
   const page = await context.newPage();
   page.setDefaultTimeout(4000);
   const errors: string[] = [];
-  const injected = new Set<string>(); // paths we answer with HTTP 500 on purpose
   const seen: { method: string; url: string; body: unknown }[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error' && !(m.text().includes('500') && /failed-once|ai-inspector\/(traces\?|messages\/6\/)/.test(m.location().url))) errors.push(`${m.text()} ${m.location().url}`); });

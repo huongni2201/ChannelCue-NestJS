@@ -8,7 +8,7 @@ const GREETINGS = new Set(["chao", "hi", "hello", "alo"]);
 const FILLERS = new Set(["xin", "shop", "ad", "admin", "em", "e", "anh", "a", "chi", "c", "ban", "oi", "nhe", "nha", "minh"]);
 const MAX_AGE_MS = 24 * 3600_000;
 
-export interface AutoReplyItem {
+interface AutoReplyItem {
   text?: string;
   platform?: string;
   sources?: string[];
@@ -24,7 +24,7 @@ export interface AutoReplyItem {
   grounded?: boolean;
 }
 
-export interface AutoReplyContext {
+interface AutoReplyContext {
   now: number;
   newerFromSameThread: boolean;
   /** null = Kênh Chat chưa sẵn sàng. */

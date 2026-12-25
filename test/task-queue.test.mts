@@ -64,6 +64,7 @@ test('việc có notBefore trong tương lai chưa được nhận', withTestDb(
 test('finishTask lỗi retryable: về queued có notBefore tương lai; hết lượt thì dead', withTestDb(async () => {
   const t = await mk({ maxAttempts: 2, accountId: 'a' });
   const attempt1 = await claimNext();
+  assert.equal(attempt1?.id, t.id);
   const r1 = await finishTask(attempt1!, { ok: false, error: 'lỗi mạng' });
   assert.equal(r1?.status, 'queued');
   assert.ok(Date.parse(r1!.notBefore!) > Date.now());
@@ -78,6 +79,7 @@ test('finishTask lỗi retryable: về queued có notBefore tương lai; hết l
 test('finishTask ok:false retryable:false thì failed', withTestDb(async () => {
   const t = await mk();
   const claim = await claimNext();
+  assert.equal(claim?.id, t.id);
   assert.equal((await finishTask(claim!, { ok: false, error: 'sai tham số', retryable: false }))?.status, 'failed');
 }));
 
@@ -140,6 +142,7 @@ test('queueCounts trả số việc theo trạng thái cho /api/health', withTes
   const t = await mk({ maxAttempts: 1 });
   await claimNext();
   const claim = await claimNext();
+  assert.equal(claim?.id, t.id);
   await finishTask(claim!, { ok: false, error: 'x' });
   const c = await queueCounts();
   assert.deepEqual(c, { queued: 0, running: 1, blocked: 0, dead: 1 });

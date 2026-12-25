@@ -5,7 +5,7 @@ import { useRemote } from "@/shared/lib/use-remote";
 
 export interface Note { id: string; title: string; content: string; at?: string; forCustomers?: boolean }
 export interface WriteRecord { topic: string; text: string; at?: string; credits?: number; provider?: string }
-export interface Brain { notes: Note[]; writes: WriteRecord[]; chatbot: { autoSuggest: boolean; persona: string }; model?: string }
+interface Brain { notes: Note[]; writes: WriteRecord[]; chatbot: { autoSuggest: boolean; persona: string }; model?: string }
 
 export const time = (t?: string) => (t ? new Date(t).toLocaleString("vi-VN") : "—");
 

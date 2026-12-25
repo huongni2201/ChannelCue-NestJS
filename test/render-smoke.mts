@@ -9,7 +9,14 @@ import path from "node:path";
 const root = path.resolve(import.meta.dirname, "..");
 const dir = fs.mkdtempSync(path.join(tmpdir(), "cc-render-"));
 const spec = path.join(dir, "spec.json"), out = path.join(dir, "out.mp4");
-fs.writeFileSync(spec, JSON.stringify({ projectId: "smoke", format: "9:16", includeSubtitles: true, voiceover: false, scenes: [{ id: "1", duration: 2, narration: "Thử dựng video", mediaType: "none" }] }));
+fs.writeFileSync(spec, JSON.stringify({
+  projectId: "smoke", format: "9:16", includeSubtitles: true, voiceover: false,
+  pauseSeconds: 0, transitionStyle: "auto",
+  scenes: [
+    { id: "1", duration: 1, narration: "Cảnh đầu", mediaType: "none" },
+    { id: "2", duration: 1, narration: "Cảnh cuối", mediaType: "none" },
+  ],
+}));
 try {
   execFileSync(process.execPath, [path.join(root, "dist/backend/modules/video-studio/render-storyboard.mjs"), "--spec", spec, "--out", out],
     { cwd: path.join(root, "backend/modules/video-studio"), env: { ...process.env, VIDEO_STUDIO_DATA: dir }, stdio: "inherit", timeout: 600_000 });

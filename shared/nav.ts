@@ -1,7 +1,7 @@
 // Navigation hubs contain tabs; a tab may group several pages ("views").
 // A page key is a tab id, or "inbox:message" / "inbox:comment" (one tab, two kinds).
 
-export interface NavTab { key: string; label: string; slug: string; views?: [key: string, label: string, slug: string][] }
+interface NavTab { key: string; label: string; slug: string; views?: [key: string, label: string, slug: string][] }
 export interface Hub { id: string; icon: string; name: string; tabs: NavTab[] }
 
 // slug = the tab's part of its URL: /<hub id>/<slug>. A hub with a single tab lives at /<hub id> alone.

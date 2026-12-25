@@ -1,6 +1,5 @@
 // Hồi quy cho các mục "Should fix" của đợt review.
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
 import { createServer } from 'node:http';
 import os from 'node:os';
 import path from 'node:path';

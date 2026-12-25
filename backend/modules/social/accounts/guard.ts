@@ -8,11 +8,11 @@ import { nowIso } from "../../../infrastructure/util.js";
  * - cool-down after Facebook shows a block/checkpoint (account.blockedUntil)
  * - one comment per post across every campaign and job (d.commentedUrls)
  */
-export const DEFAULT_HOURLY = 6;
-export const DEFAULT_DAILY = 25;
+const DEFAULT_HOURLY = 6;
+const DEFAULT_DAILY = 25;
 // Trả lời người đã nhắn mình khác với chủ động đăng/nhắn: đếm riêng (kind "reply"), trần rộng hơn.
-export const REPLY_HOURLY = 20;
-export const REPLY_DAILY = 100;
+const REPLY_HOURLY = 20;
+const REPLY_DAILY = 100;
 const COOLDOWN_MS = 24 * 3600_000;
 const KEEP_MS = 30 * 86400_000;
 
@@ -46,7 +46,7 @@ export function assertAutomation(accountId = "") {
 
 /** Trần đọc/đúp mỗi tài khoản mỗi ngày cho việc quét trong trình duyệt của app. */
 export const DAILY_CAPS = { readPosts: 1200, readComments: 600, bumps: 30 };
-export type CapField = keyof typeof DAILY_CAPS;
+type CapField = keyof typeof DAILY_CAPS;
 
 export function capUsage(accountId: string): Record<CapField, number> {
   const d = getDb();

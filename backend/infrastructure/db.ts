@@ -8,12 +8,12 @@ import { assertNoMaintenance } from './maintenance-marker.js';
 const dbLog = createLogger('db');
 
 type Row = Record<string, any>;
-export interface QueryResult<R = Row> { rows: R[]; rowCount: number }
+interface QueryResult<R = Row> { rows: R[]; rowCount: number }
 export interface Client { query<R = Row>(text: string, params?: unknown[]): Promise<QueryResult<R>> }
 
 // Chạy từ dist/backend/infrastructure → ba cấp lên là thư mục gốc của repo (cùng công thức với store.ts, tránh import vòng).
 const DATA = process.env.REVID_DATA_DIR ? path.resolve(process.env.REVID_DATA_DIR) : path.resolve(import.meta.dirname, '../../../data');
-export const defaultDbFile = () => process.env.CHANNELCUE_DB || path.join(DATA, 'channelcue.db');
+const defaultDbFile = () => process.env.CHANNELCUE_DB || path.join(DATA, 'channelcue.db');
 
 let conn: DatabaseSync | undefined;
 let openedFile: string | undefined;

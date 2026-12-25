@@ -332,7 +332,7 @@ const JSTR = '("(?:[^"\\\\]|\\\\.)*")';
  * switcher embedded in /pages/. The cookie session may currently be "acting as"
  * a Page (i_user cookie); that Page is included too.
  */
-export async function listManagedPages(accountId: string) {
+async function listManagedPages(accountId: string) {
   const account = getAccount(accountId);
   if (!account) throw new Error("không tìm thấy account");
   if (account.platform !== "facebook") throw new Error("chỉ hỗ trợ Facebook");

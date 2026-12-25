@@ -41,7 +41,7 @@ import { InspectorSettingsPage } from "@/features/ai-inspector/settings";
 
 // Page key -> its React `component`. `keepMounted` pages stay mounted (hidden) once opened, so their state survives tab switches;
 // the others mount only while active so their timers stop. Every key in nav.ts must have an entry here.
-export interface PageDef { component: ComponentType; keepMounted?: boolean }
+interface PageDef { component: ComponentType; keepMounted?: boolean }
 
 export const PAGES: Record<string, PageDef> = {
   agent: { component: AgentTab },

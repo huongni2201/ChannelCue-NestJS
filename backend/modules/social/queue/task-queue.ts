@@ -6,9 +6,9 @@ import { id } from '../../../infrastructure/util.js';
 
 const qLog = createLogger('task-queue');
 
-export const PRIORITY = { high: 0, normal: 1, low: 2 } as const;
-export const CREATED_BY = ['human', 'ai', 'schedule'] as const;
-export const STATUSES = ['queued', 'running', 'blocked', 'done', 'failed', 'dead', 'cancelled'] as const;
+const PRIORITY = { high: 0, normal: 1, low: 2 } as const;
+const CREATED_BY = ['human', 'ai', 'schedule'] as const;
+const STATUSES = ['queued', 'running', 'blocked', 'done', 'failed', 'dead', 'cancelled'] as const;
 
 const LIVE = "('queued','running','blocked')";
 const DEFAULT_MAX_ATTEMPTS = 3;

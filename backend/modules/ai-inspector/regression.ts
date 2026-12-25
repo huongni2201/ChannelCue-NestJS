@@ -118,7 +118,7 @@ function check(assertion: Assertion, result: PlaygroundResult | null, blocked: s
   }
 }
 
-export function caseStatus(checks: TestCheck[]): TestStatus {
+function caseStatus(checks: TestCheck[]): TestStatus {
   for (const status of ['FAIL', 'BLOCKED', 'PASS'] as const) if (checks.some((c) => c.status === status)) return status;
   return 'SKIPPED';
 }

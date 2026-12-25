@@ -150,7 +150,7 @@ function limitContent(data: Content, settings: InspectorSettings): { data: Conte
   return { data: out, truncated };
 }
 
-export interface TraceRecords {
+interface TraceRecords {
   trace: Record<string, unknown>;
   calls: Record<string, unknown>[];
   segments: Record<string, unknown>[];

@@ -20,7 +20,7 @@ export function LinkButton({ variant = "default", size, className, ...props }: A
   return <a className={cn(buttonVariants({ variant, size }), "no-underline", className)} {...props} />;
 }
 
-export type AlertVariant = "error" | "warning" | "info" | "success";
+type AlertVariant = "error" | "warning" | "info" | "success";
 
 export function Alert({ variant = "info", className, children, ...props }: HTMLAttributes<HTMLDivElement> & { variant?: AlertVariant }) {
   const iconName = variant === "error" || variant === "warning" ? "alert" : variant === "success" ? "check" : "info";

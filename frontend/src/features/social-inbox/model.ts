@@ -1,12 +1,12 @@
 // Shapes and helpers of the Hộp thư tab: the server sends one flat item per message/comment; the UI groups them into chats.
 
-export const PLATFORM: Record<string, { name: string; color: string }> = {
+const PLATFORM: Record<string, { name: string; color: string }> = {
   facebook: { name: "Facebook", color: "var(--fb)" },
   zalo: { name: "Zalo", color: "var(--zalo)" },
 };
 export const platformOf = (id: string) => PLATFORM[id] ?? { name: id, color: "#888" };
 
-export interface InboxAccount { id: string; label: string; platform: string; live?: string; lastPollAt?: string; nextAt?: string; error?: string }
+interface InboxAccount { id: string; label: string; platform: string; live?: string; lastPollAt?: string; nextAt?: string; error?: string }
 export interface InboxItem {
   id: string; accountId: string; platform: string; kind: "comment" | "message"; status: string; author?: string; at?: string;
   text: string; url?: string; threadId?: string; postUrl?: string; suggestion?: string; sources?: string[]; reply?: { at: string; text: string };

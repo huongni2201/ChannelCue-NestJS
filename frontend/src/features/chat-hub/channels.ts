@@ -2,7 +2,7 @@
 
 interface ChannelInfo { name: string; color: string; badge: string }
 
-export const CHANNELS: Record<string, ChannelInfo> = {
+const CHANNELS: Record<string, ChannelInfo> = {
   zalo: { name: "Zalo", color: "var(--zalo)", badge: "Z" },
   zalo2: { name: "Zalo 2", color: "var(--zalo)", badge: "Z2" },
   zalo3: { name: "Zalo 3", color: "var(--zalo)", badge: "Z3" },

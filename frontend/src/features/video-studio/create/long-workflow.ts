@@ -4,7 +4,7 @@
 import { MAY_HAVE_SENT } from "../../../../../shared/video-jobs.ts";
 import type { CreateDraft, StoryboardScene } from "../api";
 
-export interface LongDeps {
+interface LongDeps {
   /** POST create/<path>. */
   request: <T>(path: string, body: Record<string, unknown>) => Promise<T>;
   updateScene: (id: string, patch: Partial<StoryboardScene>) => void;

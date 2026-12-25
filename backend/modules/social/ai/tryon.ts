@@ -7,8 +7,8 @@ import { makeWebMedia, resolveTryOnPurpose, webTryOnStatus } from "./webchat/run
 import { aiAccounts } from "./webchat/pool.js";
 import type { Provider } from "./webchat/settings.js";
 
-export const TRYON_ASPECTS = ["1:1", "16:9", "9:16", "4:3", "3:4", "3:2", "2:3"] as const;
-export type TryOnAspect = (typeof TRYON_ASPECTS)[number];
+const TRYON_ASPECTS = ["1:1", "16:9", "9:16", "4:3", "3:4", "3:2", "2:3"] as const;
+type TryOnAspect = (typeof TRYON_ASPECTS)[number];
 
 export const DEFAULT_TRYON_PROMPT =
   "A high-quality fashion editorial photo of the person from the first image wearing the exact outfit from the second image. " +
@@ -34,7 +34,7 @@ export interface TryOnJob {
   doneAt?: string;
 }
 
-export interface TryOnLibraryItem {
+interface TryOnLibraryItem {
   url: string;
   kind: "model" | "outfit" | "result" | "studio";
   label: string;

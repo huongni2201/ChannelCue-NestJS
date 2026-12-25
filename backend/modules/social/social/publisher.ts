@@ -21,7 +21,7 @@ export const io = { createPost: browserPost, createReel, createStory, createComm
  * post.status: scheduled → publishing → published | partial | failed
  */
 const TICK_MS = 30_000;
-export const DEFAULT_MAX_CONCURRENT_BROWSERS = 4;
+const DEFAULT_MAX_CONCURRENT_BROWSERS = 4;
 const GROUP_JITTER_MIN_MS = 30_000;
 const GROUP_JITTER_MAX_MS = 60_000;
 
@@ -73,7 +73,7 @@ function findPost(postId: string | null): ScheduledPost | undefined {
   return safeDb()?.posts?.find((post: ScheduledPost) => post.id === postId);
 }
 
-export const tKey = (t: PostTarget) => `${t.accountId}:${t.type}:${t.targetId}`;
+const tKey = (t: PostTarget) => `${t.accountId}:${t.type}:${t.targetId}`;
 
 function headless() {
   return getDb().settings.browserHeadless !== false;

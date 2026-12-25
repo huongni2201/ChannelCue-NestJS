@@ -109,9 +109,11 @@ async function runLoop(run: Record<string, any>) {
       addTool({ name: String(act.tool), description: tool.desc, arguments: act.args || {}, durationMs: Date.now() - toolStartedAt, ...result });
     try {
       // Chế độ chăm sóc: chỉ "AI tự chăm sóc" mới được gửi thật; còn lại vào hàng chờ duyệt.
-      const out = care.isSendAction(act.tool, act.args || {}) && (run.readExternal || care.getCareMode() !== "automatic" || !care.canAutoSend(act.tool, act.args || {}))
-        ? care.enqueueAgentAction(act.tool, act.args || {}, run)
-        : await tool.run(act.args || {}, run);
+      const needsApproval = care.isSendAction(act.tool) &&
+        (run.readExternal || care.getCareMode() !== "automatic" || !care.canAutoSend(act.tool, st.args));
+      const out = needsApproval
+        ? care.enqueueAgentAction(act.tool, st.args, run)
+        : await tool.run(st.args, run);
       const status = out && typeof out === "object" && "queued" in out && out.queued ? "queued" as const : "ok" as const;
       Object.assign(cur, { status, result: out });
       traceTool({ status, result: out });

@@ -5,7 +5,7 @@ import { postFunnel } from "./post-report.js";
 import { listIdeas, CATEGORY_KEYS, type IdeaCategory } from "./ideas.js";
 
 const MIN_POSTS = 5;
-export interface CategoryResult { category: IdeaCategory; posts: number; comments: number; phones: number }
+interface CategoryResult { category: IdeaCategory; posts: number; comments: number; phones: number }
 
 export function categoryResults(since: number): CategoryResult[] {
   const db = getDb();

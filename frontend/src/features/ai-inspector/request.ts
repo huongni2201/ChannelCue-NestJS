@@ -1,6 +1,6 @@
 // Đọc payload gửi nhà cung cấp (kiểu `unknown`) mà không làm phẳng cấu trúc của nó; tìm trong cây JSON. Thuần.
 
-export interface Part { kind: "text" | "media" | "data"; text: string }
+interface Part { kind: "text" | "media" | "data"; text: string }
 export interface Block { field: string; role: string | null; parts: Part[] }
 
 const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);

@@ -78,7 +78,7 @@ function winRegistryChrome() {
 }
 
 /** Real Google Chrome — preferred, because its UA/CH headers are ordinary. */
-export function realChromePath() {
+function realChromePath() {
   if (process.env.CHROME_PATH && fs.existsSync(process.env.CHROME_PATH)) return process.env.CHROME_PATH;
   const cands = process.platform === "win32"
     ? winRoots().map((r) => path.join(r, "Google", "Chrome", "Application", "chrome.exe"))
@@ -103,7 +103,7 @@ export function realChromePath() {
 }
 
 /** Playwright's downloaded Chromium — fallback when Chrome isn't installed. */
-export function bundledChromiumPath() {
+function bundledChromiumPath() {
   const roots = [
     process.env.PLAYWRIGHT_BROWSERS_PATH,
     path.join(os.homedir(), "Library/Caches/ms-playwright"),
@@ -138,7 +138,7 @@ export function browserExecutable() {
 
 let _version: string | undefined;
 /** Installed Chrome major version, used to build a matching UA when headless. */
-export function chromeVersion() {
+function chromeVersion() {
   if (_version !== undefined) return _version;
   const bin = browserExecutable();
   if (!bin) return (_version = "131.0.0.0");

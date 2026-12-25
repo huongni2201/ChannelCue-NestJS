@@ -48,7 +48,7 @@ const VIDEO_ENCODE_ARGS = [
 
 const AUDIO_ENCODE_ARGS = ['-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart'];
 
-export interface FinalMixOptions {
+interface FinalMixOptions {
   video: string;
   out: string;
   music?: string;

@@ -76,7 +76,7 @@ export function bindPostSheet(handlers: PostSheet) {
 }
 export const postSheet = () => activePostSheet;
 
-export type KnowledgePassage = { source: string; text: string; strong?: boolean };
+type KnowledgePassage = { source: string; text: string; strong?: boolean };
 type KnowledgeSearch = (question: string) => Promise<KnowledgePassage[]>;
 
 let activeSearch: KnowledgeSearch | undefined;
@@ -91,7 +91,7 @@ export async function searchKnowledge(question: string): Promise<KnowledgePassag
   return activeSearch ? activeSearch(question) : null;
 }
 
-export type KnowledgeGap = { id: string; question: string };
+type KnowledgeGap = { id: string; question: string };
 let activeGaps: ((days: number) => Promise<KnowledgeGap[]>) | undefined;
 /** Câu khách hỏi mà bot chưa có đáp án. Trả hàm gỡ. */
 export function bindKnowledgeGaps(list: (days: number) => Promise<KnowledgeGap[]>) {

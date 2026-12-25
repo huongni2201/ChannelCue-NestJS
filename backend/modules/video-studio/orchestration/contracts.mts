@@ -1,6 +1,6 @@
 import type { VideoCapability, VideoOperation, VideoOutput, VideoProviderId } from '../../../../shared/video-jobs.js';
 
-export interface VideoTurn {
+interface VideoTurn {
   jobId: string;
   operation: VideoOperation;
   accountId: string;
@@ -10,7 +10,7 @@ export interface VideoTurn {
   output: VideoOutput;
 }
 
-export interface VideoTurnHooks {
+interface VideoTurnHooks {
   /** Gọi NGAY TRƯỚC thao tác gửi không thu hồi được. Ném lỗi nếu việc đã bị huỷ → không được gửi. */
   onSend(): Promise<void>;
   onSent(): Promise<void>;

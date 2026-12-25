@@ -1,6 +1,6 @@
 import { postKey } from "../accounts/guard.js";
 
-export interface PostFunnelRow {
+interface PostFunnelRow {
   postUrl: string;
   title: string;
   comments: number;
@@ -9,7 +9,7 @@ export interface PostFunnelRow {
   phones: number;
 }
 
-export interface FunnelPost {
+interface FunnelPost {
   content?: string;
   results?: Record<string, { status?: string; url?: string }>;
 }

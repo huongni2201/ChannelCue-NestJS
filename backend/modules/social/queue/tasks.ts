@@ -178,7 +178,7 @@ export function tickNow() {
   return { ticks: loopTicks - before, tickers: tickers.size };
 }
 
-export function isRunning() {
+function isRunning() {
   return Boolean(loopTimer);
 }
 

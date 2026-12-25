@@ -15,7 +15,7 @@ import { askWebChat, makeWebMedia, resolveTextPurpose } from "./webchat/run.js";
  * AI Research (tìm + đọc nguồn rồi viết bài), Hồ sơ doanh nghiệp, Video Lab
  * (phân tích video bằng rea-video chạy trên máy, rồi AI viết kịch bản làm lại / dựng lại).
  */
-export const LAB_DIR = path.join(DATA_DIR, "lab");
+const LAB_DIR = path.join(DATA_DIR, "lab");
 import { readBusinessProfile, updateBusinessBrand } from "../../chat-hub/public-api.mjs";
 const EXE = process.platform === "win32" ? ".exe" : "";
 
@@ -52,7 +52,7 @@ function remotionFfprobe() {
   const dir = fs.readdirSync(scope).find((d) => d.startsWith("compositor-") && fs.existsSync(path.join(scope, d, "ffprobe" + EXE)));
   return dir ? path.join(scope, dir, "ffprobe" + EXE) : "";
 }
-export const FFMPEG = binOf(() => String(awaitImport("ffmpeg-static") || ""), "ffmpeg");
+const FFMPEG = binOf(() => String(awaitImport("ffmpeg-static") || ""), "ffmpeg");
 export const FFPROBE = binOf(remotionFfprobe, "ffprobe");
 
 function reaBin() {

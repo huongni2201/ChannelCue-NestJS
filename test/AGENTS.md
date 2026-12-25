@@ -14,7 +14,7 @@ Chạy từ gốc repo bằng Node theo `.nvmrc`. Đọc script trong `package.j
 | Việc chạy trong trình duyệt (quét, gửi tin, ghi request) | `npm run build`, sau đó `node --test test/desktop-tasks.test.mts`. Thay `browserTasks.io` bằng hàm giả, không mở Facebook thật |
 | Nhiều module, hợp đồng chung hoặc chuẩn bị phát hành | `npm test` chạy typecheck, build backend, web và test. Kiểm tra desktop riêng nếu có thay đổi liên quan |
 
-`npm test` không nạp `.env` và sẽ ghi lại HTML, ZIP đang được Git theo dõi. Nếu đầu ra đã có thay đổi cần giữ hoặc môi trường trỏ đến dịch vụ thật, dùng bản sao cô lập chứa đủ thay đổi đang review, kể cả tệp mới. Tránh đặt bản sao trong thư mục được đóng gói. Ghi nhận bản mã được kiểm tra và xem lại trạng thái Git sau khi chạy.
+`npm test` không nạp `.env` và sẽ ghi lại `frontend/build/index.html` đang được Git theo dõi. Nếu đầu ra đã có thay đổi cần giữ hoặc môi trường trỏ đến dịch vụ thật, dùng bản sao cô lập chứa đủ thay đổi đang review, kể cả tệp mới. Tránh đặt bản sao trong thư mục được đóng gói. Ghi nhận bản mã được kiểm tra và xem lại trạng thái Git sau khi chạy.
 
 ## Thiết kế test hồi quy
 

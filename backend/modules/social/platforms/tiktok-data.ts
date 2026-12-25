@@ -143,14 +143,14 @@ const num = (v: unknown) => {
 const str = (v: unknown) => (typeof v === "string" ? v.trim() : v === undefined || v === null ? "" : String(v).trim());
 
 /** 12.345 — định dạng số kiểu Việt Nam (tự làm, không phụ thuộc ICU/locale). */
-export function formatCount(v: unknown) {
+function formatCount(v: unknown) {
   const n = Number(v);
   if (!Number.isFinite(n)) return "0";
   return Math.floor(n).toLocaleString("en-US").replace(/,/g, ".");
 }
 
 /** Độ dài video: 95 → "1:35". 0/không hợp lệ → "". */
-export function clockText(seconds: number) {
+function clockText(seconds: number) {
   const total = Math.round(Number(seconds) || 0);
   if (total <= 0) return "";
   const m = Math.floor(total / 60);

@@ -4,7 +4,7 @@
 import { buildLocalScenes, hasReportContent, mapAiScenes, productSpec, storyboardScript, type AiScene } from "../storyboard.ts";
 import type { CreateDraft, StoryboardScene } from "../api";
 
-export interface StoryboardDeps {
+interface StoryboardDeps {
   isProduct: boolean;
   canAi: boolean;
   /** POST create/storyboard. */

@@ -1,11 +1,10 @@
 // Nghiên cứu thị trường bằng AI trình duyệt (ChatGPT, Gemini, Muse...) cấu hình trong Cài đặt — không dùng API.
 
-const DAY_MS = 8.64e7;
 const RESEARCH_TIMEOUT_MS = 300_000;
 
 type Log = (message: string) => void;
 
-export interface WebChatStatus {
+interface WebChatStatus {
   ready: boolean;
   provider: string;
   providerLabel?: string;
@@ -14,7 +13,7 @@ export interface WebChatStatus {
   providers?: { id: string; label: string }[];
 }
 
-export interface WebChatMediaResult {
+interface WebChatMediaResult {
   buf: Buffer;
   type: string;
   provider: string;
@@ -30,7 +29,7 @@ export interface WebChatBridge {
 
 let webChatBridge: WebChatBridge | null = null;
 
-/** ChannelCue gắn cầu nối web chat AI (src/ai/webchat/run.ts) khi nạp Video Studio. */
+/** video-studio.module.mts gắn cầu nối khi khởi động và tháo khi dừng. */
 export function setWebChatBridge(bridge: WebChatBridge | null) {
   webChatBridge = bridge;
 }
@@ -107,7 +106,7 @@ export async function makeWebChatMedia(kind: 'image' | 'video', prompt: string, 
   return webChatBridge.makeMedia(kind, prompt, opts);
 }
 
-export interface ResearchVideo {
+interface ResearchVideo {
   id: string;
   platform: string;
   title: string;
@@ -213,9 +212,6 @@ function inferPlatform(rawPlatform: unknown, link: string): string {
   return 'tiktok';
 }
 
-export const filterByLength = <T extends { seconds: number | null }>(videos: T[], d?: string) =>
-  (!d || d === 'all' ? videos : videos.filter((b) => b.seconds == null || (d === 'short' ? b.seconds < 60 : d === 'medium' ? b.seconds >= 60 && b.seconds <= 180 : b.seconds > 180)));
-
 const platformsOf = (schedule: any) => {
   const n = (Array.isArray(schedule.platform) ? schedule.platform : []).filter((x: string) => Object.hasOwn(PLATFORMS, x));
   return n.length ? n : Object.keys(PLATFORMS);
@@ -310,7 +306,7 @@ function normalizeVideos(rawList: unknown): ResearchVideo[] {
 
 const TRANSIENT_AI_LINE_RE = /^(?:(?:đang\s+)?(?:tìm\s+kiếm|tra\s+cứu|nghiên\s+cứu|suy\s+nghĩ|tư\s+duy|phân\s+tích|tổng\s+hợp|xử\s+lý|chuẩn\s+bị|tải|đọc|kiểm\s+tra|tạo(?:\s+(?:câu\s+trả\s+lời|phản\s+hồi|báo\s+cáo|nội\s+dung))?)(?:\s+(?:trên\s+web|trên\s+mạng|thông\s+tin|nguồn|dữ\s+liệu|kết\s+quả|thêm))?|(?:hiển\s+thị|ẩn|xem)\s+quá\s+trình\s+(?:tư\s+duy|suy\s+nghĩ)|quá\s+trình\s+(?:tư\s+duy|suy\s+nghĩ)|(?:đợi|chờ|vui\s+lòng\s+(?:đợi|chờ))(?:\s+một\s+chút|\s+chút)?|(?:searching|browsing)(?:\s+(?:the\s+web|online|for\s+[^\n]{1,80}))?|(?:thinking|reasoning|analyzing|analysing|processing|loading|researching|reading|checking|looking\s+up|working\s+on\s+it|generating(?:\s+(?:a\s+)?response)?)|(?:show|hide)\s+thinking|thought\s+for\s+[^\n]{1,30}|(?:just\s+a\s+(?:sec|second|moment)|one\s+moment|please\s+wait))[\s.…:]*$/i;
 
-export function isTransientAiReply(text: string): boolean {
+function isTransientAiReply(text: string): boolean {
   const cleaned = String(text || '').replace(/\u00a0/g, ' ').trim();
   if (!cleaned) return true;
   if (cleaned.length > 240 || /^#{1,6}\s/m.test(cleaned) || /[{\[]/.test(cleaned)) return false;
@@ -406,7 +402,7 @@ export function parseResearchReply(rawText: string): { videos: ResearchVideo[]; 
   return { videos, reportMarkdown: text };
 }
 
-export interface ResearchMarketResult {
+interface ResearchMarketResult {
   total: number;
   items: ResearchVideo[];
   trending: number;

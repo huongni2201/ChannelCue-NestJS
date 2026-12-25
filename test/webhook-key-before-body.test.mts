@@ -4,7 +4,6 @@ import { test } from 'node:test';
 
 // Webhook công khai: sai khoá thì từ chối trước khi đọc body; sai nhiều lần thì chặn theo IP.
 const { WebhooksController } = await import('../dist/backend/modules/chat-hub/http/controllers/webhooks.controller.mjs');
-const { RequestContext } = await import('../dist/backend/modules/chat-hub/http/context.mjs');
 const { buildSheetScript } = await import('../dist/backend/modules/chat-hub/lib/sheet-script.mjs');
 
 const sheet = { code: 'khoa-dung', kind: 'products', key: 'a'.repeat(24) + '#0', csv: 'ma,ten\n1,a' };

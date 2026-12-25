@@ -67,7 +67,7 @@ export function deleteBump(bid: string) {
   return { ok: true };
 }
 
-export async function runBump(b: Record<string, any>, slot = "") {
+async function runBump(b: Record<string, any>, slot = "") {
   const acc = account(b.accountId);
   if (!acc) throw new Error("tài khoản đã bị xoá");
   if (!b.dryRun) {

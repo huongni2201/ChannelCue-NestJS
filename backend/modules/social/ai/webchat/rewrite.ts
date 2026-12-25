@@ -3,7 +3,7 @@ import { RateLimitError, type RewriteJob, type RewriteOutcome } from "./types.js
 import type { Provider } from "./settings.js";
 import { askWebChat } from "./run.js";
 
-export interface RewriteOptions {
+interface RewriteOptions {
   previous?: Record<string, { status?: string; text?: string }>;
   ask?: (prompt: string) => Promise<string>;
   shouldStop?: () => boolean;

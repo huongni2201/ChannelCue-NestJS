@@ -14,7 +14,7 @@ import { state, stopRenders } from './service.mjs';
 import { setWebChatBridge, type WebChatBridge } from './trend-research.mjs';
 
 /** Cầu nối AI trình duyệt do AppModule cấp; Video Studio không tự import module AI của Social. */
-export const WEB_CHAT_BRIDGE = Symbol('WEB_CHAT_BRIDGE');
+const WEB_CHAT_BRIDGE = Symbol('WEB_CHAT_BRIDGE');
 const ORCHESTRATION = Symbol('VIDEO_ORCHESTRATION');
 
 @Injectable()

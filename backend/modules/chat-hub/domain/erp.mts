@@ -23,7 +23,7 @@ const isStale = (lastOkAt: unknown) => !lastOkAt || Date.now() - Number(lastOkAt
 
 // Bot chỉ đọc tài liệu chủ chủ động dành cho khách: thư mục "Trả lời khách" hoặc tệp nhập từ Google Drive.
 // Còn lại (báo cáo, công nợ, đối thủ, tài liệu AI viết) là nội bộ. AI không ghi được vào hai nơi này (xem DOC_FOLDER ở ai-staff).
-export const CUSTOMER_FOLDER = "Trả lời khách";
+const CUSTOMER_FOLDER = "Trả lời khách";
 const SHEET_ROW_STALE_MS = 24 * 3600e3;
 const chatRecordId = (key: string) => "kc-" + key.replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 80);
 const isForCustomers = (folder: unknown) => folder === CUSTOMER_FOLDER || String(folder || "").startsWith("Drive/");

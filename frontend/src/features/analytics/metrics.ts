@@ -1,5 +1,8 @@
 // Hàm thuần cho tab Phân tích. Không import gì để test chạy thẳng bằng Node.
 
+/** "2026-11-07" → "7/11" */
+export const shortDay = (iso: string) => `${Number(iso.slice(8, 10))}/${Number(iso.slice(5, 7))}`;
+
 type Day = Record<string, string | number>;
 
 /** Tổng một metric qua các ngày; ngày thiếu metric tính là 0. */

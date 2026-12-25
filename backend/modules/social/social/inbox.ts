@@ -266,7 +266,7 @@ export async function replyFacebook(acc: BrowserAccount, it: Record<string, any>
 }
 
 /** Gửi tin vào đúng đoạn chat Messenger của khách. */
-export async function replyMessenger(acc: BrowserAccount, it: Record<string, any>, text: string, { dryRun = false } = {}) {
+async function replyMessenger(acc: BrowserAccount, it: Record<string, any>, text: string, { dryRun = false } = {}) {
   const s = await openSession(acc, { headless: true });
   const { page } = s;
   try {

@@ -11,15 +11,15 @@ const http = createHttp({});
 const id = encodeURIComponent;
 
 export interface SettingsInfo { settings: InspectorSettings; storageBytes: number; traceCount: number }
-export interface Facets { bots: string[]; providers: string[]; models: string[] }
+interface Facets { bots: string[]; providers: string[]; models: string[] }
 export interface MessageTraces { items: TraceSummary[]; captureLevel: CaptureLevel }
-export interface CallRequest { request: unknown; parameters: Record<string, unknown>; captureBoundary: CaptureBoundary }
-export interface CallResponse { response: ModelCallResponse | null; postProcessed: string | null; finalMessage: string | null }
+interface CallRequest { request: unknown; parameters: Record<string, unknown>; captureBoundary: CaptureBoundary }
+interface CallResponse { response: ModelCallResponse | null; postProcessed: string | null; finalMessage: string | null }
 
-export interface PlaygroundSource { draft: PlaygroundDraft; notes: string[] }
-export interface PlaygroundRun { draft: PlaygroundDraft; mode: RunMode; mockResponse?: string; confirmLive?: boolean }
-export interface TestRunRequest { scope: string; caseIds?: string[]; versionId?: string; mode: RunMode; confirmLive?: boolean }
-export interface VersionInput { content: string; changeSummary: string }
+interface PlaygroundSource { draft: PlaygroundDraft; notes: string[] }
+interface PlaygroundRun { draft: PlaygroundDraft; mode: RunMode; mockResponse?: string; confirmLive?: boolean }
+interface TestRunRequest { scope: string; caseIds?: string[]; versionId?: string; mode: RunMode; confirmLive?: boolean }
+interface VersionInput { content: string; changeSummary: string }
 
 export const inspectorApi = {
   settings: (signal?: AbortSignal) => http.get<SettingsInfo>(`${BASE}/settings`, signal),

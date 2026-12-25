@@ -132,7 +132,7 @@ export async function runStats() {
  * The request keeps the page cookies, TLS fingerprint and IP, which is what
  * Facebook/TikTok anti-automation checks look at.
  */
-export async function executeInBrowser({ account, op, params, settings }: { account: Record<string, any>; op: Record<string, any>; params: Record<string, any>; settings: Record<string, any> }) {
+async function executeInBrowser({ account, op, params, settings }: { account: Record<string, any>; op: Record<string, any>; params: Record<string, any>; settings: Record<string, any> }) {
   const prepared = prepareRequest({ account, op, params, settings, includeCookieHeader: false });
   if (Buffer.isBuffer(prepared.body)) {
     return {

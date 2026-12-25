@@ -46,10 +46,10 @@ export interface Video { title?: string; image?: string; platform?: string; chan
 export interface Report { text?: string; error?: string }
 export interface SearchResult { total: number; items: Video[]; trending?: number; query?: string[]; platformError?: string[]; report?: Report | null; provider?: string }
 export interface Job { status: "pending" | "running" | "completed" | "error" | "stopped"; logs: string[]; error?: string; file?: string; mode?: string; warning?: string[] }
-export interface QueueJob { id: string; status: string; mode?: string; last: string; error?: string; file?: string; description?: string }
+interface QueueJob { id: string; status: string; mode?: string; last: string; error?: string; file?: string; description?: string }
 export interface Results { items: { file: string; timestamp: number }[]; recentJobs?: QueueJob[] }
 
-export interface Frame { x: number; y: number; w: number; h: number }
+interface Frame { x: number; y: number; w: number; h: number }
 
 export interface SearchForm {
   keywords: string; region: string; competitors: string; brand: string;
@@ -125,7 +125,7 @@ export interface StoryboardScene {
   error?: string;
 }
 
-export interface LinkVideoDraft {
+interface LinkVideoDraft {
   url: string;
   mode: "automatic" | "translate" | "rewrite" | "create";
   style: string;
@@ -180,7 +180,7 @@ export interface CreateDraft {
   musicLabel?: string;
 }
 
-export interface DubOptions {
+interface DubOptions {
   language: string;
   speed: number;
   originalVoice: number;

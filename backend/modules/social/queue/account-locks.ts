@@ -3,7 +3,7 @@ import { query, tx } from '../../../infrastructure/db.js';
 
 export const LOCK_LEASE_MS = 15 * 60_000;
 
-export type LockInfo = { accountId: string; taskId: string | null; what: string; since: string };
+type LockInfo = { accountId: string; taskId: string | null; what: string; since: string };
 type LockRow = { account_id: string; task_id: string | null; what: string; since: string };
 const toInfo = (r: LockRow): LockInfo => ({ accountId: r.account_id, taskId: r.task_id, what: r.what, since: r.since });
 

@@ -10,7 +10,7 @@ export class ApiError extends Error {
   }
 }
 
-export interface HttpOptions {
+interface HttpOptions {
   /** Prefix for every URL ("" = same path as the page, so the UI also works behind a prefix such as /video-studio/). */
   baseURL?: string;
   /** Message when the body has none. */

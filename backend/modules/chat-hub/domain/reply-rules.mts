@@ -1,6 +1,6 @@
 import { stripDiacritics } from "../lib/text.mjs";
 // Nhờ model ghi thêm điều mới biết về khách: dòng [[NHO: Khoá=giá trị; ...]] — tách ra, không gửi khách.
-export const MEMORY_NOTE = /\[\[NHO:([\s\S]*?)\]\]/;
+const MEMORY_NOTE = /\[\[NHO:([\s\S]*?)\]\]/;
 
 export const DEFAULT_HOLD_REPLY = "Dạ câu này em xin phép kiểm tra lại rồi báo anh/chị ngay ạ.";
 // Không báo được cho ai thì không hứa "báo ngay": xin cách liên hệ (trong nhóm thì không xin số giữa đám đông).

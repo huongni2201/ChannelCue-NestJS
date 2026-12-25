@@ -21,7 +21,7 @@ export interface CommentRule {
   createdAt: string;
 }
 
-export interface AutoStep {
+interface AutoStep {
   step: "hide" | "reply" | "dm";
   status: "ok" | "dry" | "skipped" | "failed";
   error?: string;

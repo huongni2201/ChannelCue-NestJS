@@ -11,14 +11,14 @@ const BUSY_WINDOW_MS = 3 * 3_600_000;
 const TICK_MS = 10 * 60_000;
 const SCHEDULE_LEAD_MS = 5 * 60_000;
 
-export interface EvergreenTarget {
+interface EvergreenTarget {
   accountId: string;
   type: string;
   targetId: string;
   targetName: string;
 }
 
-export interface EvergreenSlot {
+interface EvergreenSlot {
   id: string;
   target: EvergreenTarget;
   hours: number[];

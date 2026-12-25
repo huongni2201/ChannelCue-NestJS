@@ -7,7 +7,7 @@ function field(source: unknown, key: string): unknown {
 }
 
 /** Video từng dùng chung lựa chọn ảnh, cấu hình chung hoặc nghiên cứu. */
-export function videoProvider(settings: unknown): WebProvider | "" {
+function videoProvider(settings: unknown): WebProvider | "" {
   const uses = field(settings, "aiUse");
   const saved = (key: string) => field(field(uses, key), "provider");
   for (const value of [saved("video"), saved("media")]) {

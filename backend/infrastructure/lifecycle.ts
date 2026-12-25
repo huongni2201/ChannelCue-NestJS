@@ -4,7 +4,7 @@ import { createLogger, errorMeta } from './logger.js';
 const log = createLogger('lifecycle');
 
 /** Mỗi module nghiệp vụ có nền chạy riêng (kênh chat, timer, tiến trình render…) đăng ký start/stop ở đây. */
-export interface ManagedModule {
+interface ManagedModule {
   start(): Promise<void> | void;
   stop?(): Promise<void> | void;
 }

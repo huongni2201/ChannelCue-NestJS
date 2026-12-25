@@ -5,8 +5,6 @@ import type { TestContext } from 'node:test';
 import { initDb, closeDb } from '../../dist/backend/infrastructure/db.js';
 import { runMigrations } from '../../dist/backend/infrastructure/migrate.js';
 
-export const HAS_DB = true;
-
 /** Chạy `fn` trên một file SQLite tạm riêng (đã migrate); xoá cả thư mục tạm sau khi xong. `file` = đường dẫn DB. */
 export function withTestDb(fn: (file: string) => Promise<void>, { migrate = true } = {}) {
   return async (_t?: TestContext) => {

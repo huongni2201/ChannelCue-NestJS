@@ -18,7 +18,7 @@ export async function extractPdfText(buffer: Buffer) {
 }
 
 // Word (.docx) là tệp zip chứa XML: tự mở zip bằng zlib, không cần thư viện.
-export function openZip(buffer: Buffer) {
+function openZip(buffer: Buffer) {
   let end = buffer.length - 22;   // vị trí bản ghi "end of central directory"
   while (end >= 0 && buffer.readUInt32LE(end) !== 0x06054b50) end--;
   if (end < 0) throw new Error("không phải zip");
@@ -34,7 +34,7 @@ export function openZip(buffer: Buffer) {
   }
   return entries;
 }
-export const decodeXmlEntities = (x: string) => x.replace(/&#x([0-9a-f]+);/gi, (_: string, h: string) => String.fromCodePoint(parseInt(h, 16))).replace(/&#(\d+);/g, (_: string, d: string) => String.fromCodePoint(+d)).replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, "&");
+const decodeXmlEntities = (x: string) => x.replace(/&#x([0-9a-f]+);/gi, (_: string, h: string) => String.fromCodePoint(parseInt(h, 16))).replace(/&#(\d+);/g, (_: string, d: string) => String.fromCodePoint(+d)).replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, "&");
 
 export function extractDocxText(buffer: Buffer) {
   const xml = openZip(buffer).get("word/document.xml")?.();

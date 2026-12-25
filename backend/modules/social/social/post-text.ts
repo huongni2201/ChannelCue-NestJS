@@ -1,6 +1,6 @@
 export const MAX_BACKGROUND_CHARS = 130;
 
-export interface Rewrite {
+interface Rewrite {
   text: string;
   provider: string;
   at: string;

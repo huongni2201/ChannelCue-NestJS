@@ -13,7 +13,7 @@ const remotion = () => path.join(path.dirname(createRequire(import.meta.url).res
 const EXT: Record<string, string> = { 'video/mp4': '.mp4', 'video/webm': '.webm', 'video/quicktime': '.mov' };
 const MAX_BYTES = 500 * 1024 * 1024;
 
-export interface VideoInfo { durationSec: number; width: number; height: number; hasAudio: boolean }
+interface VideoInfo { durationSec: number; width: number; height: number; hasAudio: boolean }
 
 /** `null`: tệp không phải video dùng được. `'unrunnable'`: không chạy nổi ffprobe, chưa biết tệp ra sao. */
 export async function probeVideo(file: string): Promise<VideoInfo | null | 'unrunnable'> {

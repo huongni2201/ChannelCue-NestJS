@@ -8,7 +8,7 @@ export interface BusinessProfile { name: string; industry: string; searchKeyword
 export interface Staff { id: string; name: string }
 export interface AiStaffSetting { id: string; name: string; task: string; model: string }
 export interface PostSchedule { enabled: boolean; autoApprove: boolean; days: number; perDay: number; hours: string; topic: string; model: string; channel: string[] }
-export interface PostChannel { code: string; name: string; kind: string; prompt?: string }
+interface PostChannel { code: string; name: string; kind: string; prompt?: string }
 export interface FacebookPage { id: string; name: string; token: string }
 
 export interface BotConfig {

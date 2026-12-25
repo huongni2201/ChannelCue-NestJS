@@ -18,8 +18,8 @@ export interface Media { name: string; type: string; dataUrl: string; url?: stri
 /** Tệp lớn nằm trên đĩa máy chủ (url); tệp chọn trong app còn ở dạng base64. */
 export const mediaSrc = (m: Media) => m.url || m.dataUrl;
 export interface Target { accountId: string; type: TargetType; targetId: string; targetName: string; picture: string }
-export interface FirstComment { text: string; delaySec: number }
-export interface PostResult { status?: string; at?: string; error?: string; shot?: string; firstComment?: { status?: string; at?: string; error?: string } }
+interface FirstComment { text: string; delaySec: number }
+interface PostResult { status?: string; at?: string; error?: string; shot?: string; firstComment?: { status?: string; at?: string; error?: string } }
 export interface Post {
   id: string; kind: PostKind; aiRewrite?: boolean; format: PostFormat; link: string; background: number; content: string; media: Media[]; postUrl: string;
   firstComment?: FirstComment | null;

@@ -14,7 +14,7 @@ export interface JobRow {
   status: VideoJobStatus; error_code: string; error: string; result_asset_id: string; tries: number; owner: string;
   created_at: string; updated_at: string; attempts: number;
 }
-export interface AssetRow {
+interface AssetRow {
   id: string; project_id: string; file_name: string; name: string; kind: VideoAsset['kind']; size: number; warnings: string;
   origin: VideoAsset['origin']; parent_id: string; job_id: string;
 }

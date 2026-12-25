@@ -30,6 +30,15 @@ async function setup() {
 const approve = (tool: string, args: object) => { care.setCareMode('review'); return care.approvePending(`ag:${care.enqueueAgentAction(tool, args).approvalId}`); };
 const dmDraft = (profileUrl: string) => ({ settings: {}, templates: [], items: [{ id: 'dm_1', status: 'draft', text: 'chào', author: 'An', accountId: 'fb1', profileUrl }] });
 
+test('phân biệt thao tác gửi trực tiếp với đọc dữ liệu và tạo bài chờ duyệt', () => {
+  for (const tool of ['engage', 'reply_message', 'send_outreach', 'join_groups']) {
+    assert.equal(care.isSendAction(tool), true, tool);
+  }
+  for (const tool of ['list_channels', 'check_posts', 'create_post']) {
+    assert.equal(care.isSendAction(tool), false, tool);
+  }
+});
+
 test('cài mới ở chế độ "tôi duyệt": bài trợ lý tạo phải chờ duyệt', dbTest(async () => {
   const d = await setup();
   assert.equal(care.getCareMode(), 'review');

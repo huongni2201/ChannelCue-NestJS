@@ -1,4 +1,4 @@
-export interface PollOptions<T> {
+interface PollOptions<T> {
   read: (signal: AbortSignal) => Promise<T>;
   done: (value: T) => boolean;
   intervalMs: number;

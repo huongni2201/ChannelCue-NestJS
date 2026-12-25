@@ -17,7 +17,7 @@ export const DATA_DIR = process.env.REVID_DATA_DIR
   : path.join(ROOT, "data");
 
 /** Trạng thái Social lưu trong SQLite. Các mảng là dữ liệu thô nhiều dạng nên để `any`; thêm khoá mới không cần sửa kiểu. */
-export interface State {
+interface State {
   version: number;
   createdAt: string;
   settings: Record<string, any>;

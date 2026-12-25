@@ -236,7 +236,20 @@ Mỗi tài khoản có trường `proxy` dạng `http://user:pass@host:port` (h�
 npm test
 ```
 
-`npm test` kiểm tra kiểu, build backend và giao diện và chạy các ca kiểm tra cục bộ. TypeScript bật `strict` cho toàn bộ backend trong `tsconfig.json`, mã dùng chung và widget chat. Frontend có cấu hình riêng.
+`npm test` kiểm tra kiểu, build backend, widget và dashboard, rồi chạy các tệp `test/*.test.mts` với dữ liệu tạm. Các bài kiểm thử trình duyệt và desktop chạy riêng bằng `npm run test:e2e` và `npm run test:desktop:e2e`.
+
+Để kiểm tra nhanh, chạy `npm run typecheck` cho backend, mã dùng chung, widget và mã dựng video Remotion, hoặc `npm run build:frontend` cho dashboard. Cả hai đều bật `strict`, `noUnusedLocals` và `noUnusedParameters`. Trước khi xóa một hàm được export, hãy kiểm tra cả nơi gọi và các điểm đăng ký động vì TypeScript có thể bỏ qua export không còn nơi dùng.
+
+Sau khi `npm test` thành công, chạy các lệnh sau từ gốc repo trên Windows có Chrome và đã cài phụ thuộc trong `desktop/`.
+
+```bash
+npm run test:e2e
+npm --prefix desktop run pack
+npm run verify:release -- --unpacked
+npm run test:desktop:e2e
+```
+
+Bộ E2E trình duyệt kiểm tra dashboard, dựng MP4 hai cảnh và chạy server với DB tạm. Bước `pack` tạo lại `desktop/dist/win-unpacked`. Bài thử Electron mở ứng dụng ba lần với hồ sơ tạm, kiểm tra lưu cài đặt, sao lưu, khôi phục và dừng backend. Để xác minh cả bộ cài NSIS, chạy `npm run desktop:dist` rồi `npm run verify:release`.
 
 Khi sửa backend, chạy `npm run build` để tạo lại các tệp chạy. Khi sửa giao diện, chạy `npm run build:frontend` (ghi `frontend/build/`, đã commit) và `npm run dev:frontend` để xem trực tiếp trong lúc sửa (cổng 5173, gọi API ở 8788). Lệnh `npm run dev` theo dõi đầu ra đã build. Các URL JavaScript trong HTML vẫn trỏ tới tệp đã biên dịch. Repo dùng gói JavaScript đóng sẵn của giao diện nghiên cứu Dựng video.
 

@@ -13,7 +13,7 @@ export function listJobs() {
   return getDb().jobs;
 }
 
-export function getJob(jobId: string) {
+function getJob(jobId: string) {
   return getDb().jobs.find((j) => j.id === jobId) || null;
 }
 

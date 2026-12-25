@@ -14,8 +14,8 @@ const DAYS = 7;
 const RATIO: Record<IdeaCategory, number> = { "huu-ich": 4, "cau-chuyen": 3, "tuong-tac": 2, "ban-hang": 1 };
 let busy = false;
 
-export interface PlanTarget { accountId: string; type: "page"; targetId: string; targetName: string }
-export interface PagePlan { enabled: boolean; target: PlanTarget | null; lastError?: string }
+interface PlanTarget { accountId: string; type: "page"; targetId: string; targetName: string }
+interface PagePlan { enabled: boolean; target: PlanTarget | null; lastError?: string }
 
 export function pagePlan(): PagePlan {
   return (getDb().settings.pagePlan ||= { enabled: false, target: null });

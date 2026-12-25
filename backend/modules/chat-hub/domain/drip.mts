@@ -37,11 +37,11 @@ export interface Database {
   get(sql: string, params?: unknown[]): Promise<any>;
 }
 
-export interface DripChannels {
+interface DripChannels {
   require(id: string): Pick<Channel, "send">;
 }
 
-export interface DripInbox {
+interface DripInbox {
   recordMessage(channel: string, contactId: string, msg: any): Promise<unknown>;
 }
 
@@ -65,7 +65,7 @@ export interface ConvState {
   lastOutboundAt: number | null;
 }
 
-export interface DripDue {
+interface DripDue {
   key: string;
   channel: string;
   contactId: string;

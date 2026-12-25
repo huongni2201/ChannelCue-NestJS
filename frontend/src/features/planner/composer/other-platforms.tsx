@@ -12,8 +12,8 @@ import { useDestinations } from "./use-destinations";
 import { Block, Body, Chips, ContentBox, MediaField } from "./fields";
 import { ScheduleBar } from "./schedule-bar";
 
-export type OtherPlatform = Exclude<Platform, "facebook">;
-export const LABEL: Record<OtherPlatform, string> = { instagram: "Instagram", tiktok: "TikTok", youtube: "YouTube" };
+type OtherPlatform = Exclude<Platform, "facebook">;
+const LABEL: Record<OtherPlatform, string> = { instagram: "Instagram", tiktok: "TikTok", youtube: "YouTube" };
 
 const TYPES: Record<OtherPlatform, readonly (readonly [string, string])[]> = {
   instagram: [["photo", "Ảnh"], ["carousel", "Nhiều ảnh"], ["reel", "Reel"], ["story", "Story"]],

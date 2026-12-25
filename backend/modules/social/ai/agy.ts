@@ -20,9 +20,9 @@ const IMAGE_FILE = /\.(jpe?g|png|webp)$/i;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Chạy agy với `input` qua stdin, trả stdout. Test thay bằng bản giả. */
-export type AgyRun = (args: string[], input: string, cwd: string, timeoutMs: number) => Promise<string>;
+type AgyRun = (args: string[], input: string, cwd: string, timeoutMs: number) => Promise<string>;
 /** `background`: việc nền (tự gợi ý, viết lại bài, radar) nhường chỗ cho việc người dùng đang chờ. */
-export interface AgyOptions { files?: string[]; timeoutMs?: number; run?: AgyRun; brainRoot?: string; background?: boolean }
+interface AgyOptions { files?: string[]; timeoutMs?: number; run?: AgyRun; brainRoot?: string; background?: boolean }
 
 /** Đường dẫn chương trình agy, "" khi chưa cài. */
 export function agyPath(env: NodeJS.ProcessEnv = process.env): string {

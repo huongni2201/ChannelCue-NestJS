@@ -13,14 +13,14 @@ const clip = (value: unknown, max = 300) => String(value || "").trim().slice(0, 
 const fetchJson = (url: string) => http.get(url, { timeout: 20e3 }).then(jsonBody, (e) => ({ error: { message: e.message } }));
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-export type PostBody = { content: string; image?: string; media?: string[] };
+type PostBody = { content: string; image?: string; media?: string[] };
 /** Ảnh/video của bài: `media` (nhiều link) nếu có, không thì `anh` cũ. */
-export const mediaOf = (b: PostBody): string[] => (b.media?.length ? b.media : b.image ? [b.image] : []);
+const mediaOf = (b: PostBody): string[] => (b.media?.length ? b.media : b.image ? [b.image] : []);
 const isVideoUrl = (u: string) => /\.(mp4|mov|webm|m4v)(\?|$)/i.test(u);
 /** Kênh chỉ biết một ảnh (`anh`): lấy ảnh đầu trong media của bài, bỏ qua video. */
 const asImage = (b: PostBody): PostBody => ({ ...b, image: mediaOf(b).find((u) => !isVideoUrl(u)) });
 /** { id } khi đăng được, { loi } khi lỗi — kênh API và kênh trình duyệt trả cùng dạng. */
-export type PublishResult = { id?: string; link?: string; error?: string; pending?: boolean; unknown?: boolean };   // cho: đã gửi, nền tảng còn xử lý; chuaRo: không biết kênh đã nhận chưa
+type PublishResult = { id?: string; link?: string; error?: string; pending?: boolean; unknown?: boolean };   // cho: đã gửi, nền tảng còn xử lý; chuaRo: không biết kênh đã nhận chưa
 const UNSURE = "Chưa rõ đã đăng chưa (quá hạn hoặc mất kết nối sau khi gửi) — kiểm tra trên trang trước khi đăng lại. Nếu chưa có bài thì tạo bài mới, duyệt lại bài này không đăng kênh này";
 /** Yêu cầu có thể đã tới máy chủ. Mã khác (không tìm thấy máy chủ, bị từ chối kết nối, lỗi chứng chỉ) là chưa gửi. */
 const MAYBE_SENT = /^(ECONNABORTED|ETIMEDOUT|ECONNRESET|EPIPE|ERR_NETWORK|ERR_BAD_RESPONSE)$/;
@@ -33,10 +33,10 @@ async function send(url: string, body: unknown, config: Parameters<typeof http.p
 }
 export type PostChannelInfo = { code: string; name: string; kind: string; expiresAt?: number; loggedIn?: boolean; prompt?: string };
 /** Bản sao `dangBai` đã chuẩn hóa: các connector sửa nó rồi ghi lại bằng patchConfig({ dangBai }). */
-export type Posting = { prompt: Record<string, string>; telegram: any[]; wordpress: any[]; threads: any[]; browser: any[]; buffer: any[]; bufferKey: string };
+type Posting = { prompt: Record<string, string>; telegram: any[]; wordpress: any[]; threads: any[]; browser: any[]; buffer: any[]; bufferKey: string };
 type Connect = (m: Record<string, any>) => Promise<string | null>;
 
-export interface PostChannelKind {
+interface PostChannelKind {
   prefix: string;
   /** Giá trị `loai` trong yêu cầu nối kênh mà loại này xử lý; để trống nếu không có luồng nối riêng (Instagram đi kèm Fanpage). */
   connectAs?: readonly string[];

@@ -2,7 +2,7 @@
 const { http } = await import('../../dist/backend/modules/chat-hub/lib/http.mjs');
 const { ReplyEngine } = await import('../../dist/backend/modules/chat-hub/domain/reply-engine.mjs');
 
-export type Posted = { url: string; body: Record<string, unknown>; headers: unknown };
+type Posted = { url: string; body: Record<string, unknown>; headers: unknown };
 
 export function mockModel(handler: (body: Record<string, unknown>, n: number) => { status?: number; content?: string } | Error | Promise<{ status?: number; content?: string }> = () => ({ content: 'Dạ còn ạ' })) {
   const calls: Posted[] = [];

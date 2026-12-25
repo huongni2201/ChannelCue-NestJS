@@ -251,7 +251,7 @@ export function renderVariants(template: unknown, ctx: Context = {}, n = 5, opts
 }
 
 /** Chuẩn hoá khoảng trắng: gộp space, bỏ space thừa trước dấu câu. */
-export function tidy(s: unknown) {
+function tidy(s: unknown) {
   return String(s ?? "")
     .replace(/[ \t\u00a0]+/g, " ")
     .replace(/ *\n */g, "\n")
@@ -262,7 +262,7 @@ export function tidy(s: unknown) {
 }
 
 /** Cắt theo ranh giới từ, không vượt max ký tự. */
-export function cutWords(s: unknown, max: number) {
+function cutWords(s: unknown, max: number) {
   const t = String(s ?? "");
   if (t.length <= max) return t;
   const cut = t.slice(0, max + 1);

@@ -3,8 +3,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { MEDIA_DIR } from "../../../infrastructure/media.js";
 
-export interface SheetFile { id: string; rev: string; size: number; type: string; name?: string }
-export interface SheetProgress { done: boolean; offset: number }
+interface SheetFile { id: string; rev: string; size: number; type: string; name?: string }
+interface SheetProgress { done: boolean; offset: number }
 
 const EXT: Record<string, string> = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "video/mp4": "mp4", "video/quicktime": "mov" };
 const MAX_FILE = 1024 ** 3;

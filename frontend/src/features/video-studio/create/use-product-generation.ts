@@ -6,7 +6,7 @@ import { generateStoryboard as runStoryboardWorkflow } from "./storyboard-workfl
 import type { useCreateState } from "./use-create-state";
 import type { useUploads } from "./use-uploads";
 
-export type ScriptAngleKey = "review" | "compare" | "pain" | "deal";
+type ScriptAngleKey = "review" | "compare" | "pain" | "deal";
 
 export const ANGLE_LABELS: Record<ScriptAngleKey, string> = {
   review: "Review thật",
@@ -15,7 +15,7 @@ export const ANGLE_LABELS: Record<ScriptAngleKey, string> = {
   deal: "Săn deal",
 };
 
-export interface AngleScript {
+interface AngleScript {
   angle: ScriptAngleKey;
   hook: string;
   body: string;

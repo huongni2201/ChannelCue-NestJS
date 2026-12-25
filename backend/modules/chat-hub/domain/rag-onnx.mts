@@ -5,7 +5,7 @@ import path from "node:path";
 import type { RagModels } from "./rag-worker.mjs";
 
 interface ModelFiles { model: string; tokenizer: string; tokenizerConfig: string; maxTokens?: number }
-export interface Manifest {
+interface Manifest {
   license: string;
   embedding: ModelFiles & { dimensions: number; queryPrefix?: string; passagePrefix?: string };
   reranker?: ModelFiles;

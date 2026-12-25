@@ -5,7 +5,7 @@ import { toast } from "@/shared/ui/toast";
 import { useRemote } from "@/shared/lib/use-remote";
 import { api, get } from "@/dashboard/api";
 import { cn } from "@/shared/lib/utils";
-import { engagementRate } from "./metrics";
+import { engagementRate, shortDay } from "./metrics";
 import type { Summary, SyncStatus } from "./types";
 
 // Phần dùng chung của các tab Phân tích (TikTok, Facebook).
@@ -17,7 +17,6 @@ const TERMINAL = ["done", "failed", "dead", "cancelled"];
 export const nf = (n: number) => n.toLocaleString("vi-VN");
 export const percent = (v: number) => `${(v * 100).toLocaleString("vi-VN", { maximumFractionDigits: 1 })}%`;
 export const when = (iso: string) => new Date(iso).toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" });
-export const shortDay = (iso: string) => `${Number(iso.slice(8, 10))}/${Number(iso.slice(5, 7))}`;
 export const selectClass = "h-9 rounded-lg border border-input bg-card px-2.5 text-sm";
 
 /**

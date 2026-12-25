@@ -5,7 +5,6 @@ import { clearDraft, readDraft } from "@/features/planner/composer/draft";
 import type { Media, PostFormat, Target } from "@/features/planner/post-model";
 import { readDataUrl } from "@/shared/lib/read-data-url";
 
-export type { Media as ComposerMedia };
 /** What the composer opens with. `postId` edits an existing post; everything else seeds a new one. */
 export interface ComposerPreset { postId?: string; scheduledAt?: Date; kind?: "post" | "comment"; postUrl?: string; targets?: Target[]; content?: string; media?: Media[]; format?: PostFormat }
 

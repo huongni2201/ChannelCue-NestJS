@@ -3,7 +3,7 @@ import { call, uploadCreateAsset, type Job } from "../api";
 import { productSpec } from "../storyboard";
 import type { useCreateState } from "./use-create-state";
 
-export interface HookVariantDraft {
+interface HookVariantDraft {
   text: string;
   title: string;
 }

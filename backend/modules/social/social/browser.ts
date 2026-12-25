@@ -366,7 +366,7 @@ export async function readGroupFeed(account: BrowserAccount, groupId: string, { 
 
 /** Link bài trên trang cá nhân / fanpage: /<tên>/posts/<id>, permalink.php?story_fbid=…,
  *  /<tên>/videos/<id>, /reel/<id>. Giữ query cho permalink.php vì id bài nằm ở đó. */
-export const TIMELINE_POST_RE = "facebook\\.com\\/(?:(?!groups\\/)[^/?#]+\\/posts\\/[\\w]+|permalink\\.php\\?story_fbid=[\\w]+(?:&|&amp;)id=\\d+|story\\.php\\?story_fbid=[\\w]+(?:&|&amp;)id=\\d+|(?!groups\\/)[^/?#]+\\/videos\\/\\d+|reel\\/\\d+)";
+const TIMELINE_POST_RE = "facebook\\.com\\/(?:(?!groups\\/)[^/?#]+\\/posts\\/[\\w]+|permalink\\.php\\?story_fbid=[\\w]+(?:&|&amp;)id=\\d+|story\\.php\\?story_fbid=[\\w]+(?:&|&amp;)id=\\d+|(?!groups\\/)[^/?#]+\\/videos\\/\\d+|reel\\/\\d+)";
 
 /** Bài mới nhất trên trang cá nhân hoặc fanpage (đọc như người xem, không đăng gì). */
 export async function readTimelinePosts(account: BrowserAccount, pageUrl: string, { limit = 5, headless = true, actAs = "" } = {}) {
@@ -470,7 +470,7 @@ export function spin(text: string) {
   return s;
 }
 
-export const REACTIONS: Record<string, RegExp> = { like: /^(Thích|Like)$/i, love: /^(Yêu thích|Love)$/i, care: /^(Thương thương|Care)$/i, haha: /^Haha$/i, wow: /^Wow$/i, sad: /^(Buồn|Sad)$/i, angry: /^(Phẫn nộ|Angry)$/i };
+const REACTIONS: Record<string, RegExp> = { like: /^(Thích|Like)$/i, love: /^(Yêu thích|Love)$/i, care: /^(Thương thương|Care)$/i, haha: /^Haha$/i, wow: /^Wow$/i, sad: /^(Buồn|Sad)$/i, angry: /^(Phẫn nộ|Angry)$/i };
 
 /**
  * Engage with one post in a single session: react and/or comment.
@@ -544,37 +544,6 @@ export async function engagePost(account: BrowserAccount, postUrl: string, { rea
 
 
 const COMMENT_BOX = '[contenteditable="true"][aria-label*="Bình luận" i], [contenteditable="true"][aria-label*="comment" i], [contenteditable="true"][aria-label*="Viết câu trả lời" i], [contenteditable="true"][aria-label*="Phản hồi" i], [contenteditable="true"][aria-label*="reply" i]';
-const POST_LINK_RE = /\/groups\/[^/]+\/(posts|permalink)\/\d+/;
-
-/** Links of my own posts in a group, newest first (from "Nội dung của bạn"). */
-export async function findMyGroupPosts(account: BrowserAccount, groupId: string, { headless = true, pending = false, limit = 10 } = {}) {
-  const s = await openSession(account, { headless });
-  const { page } = s;
-  try {
-    await page.goto(`https://www.facebook.com/groups/${groupId}/${pending ? "my_pending_content" : "my_posted_content"}`, { waitUntil: "domcontentloaded" });
-    await assertLoggedIn(page);
-    await jitter(3500, 5000);
-    await dismissPopups(page);
-    const out = await page.evaluate((reSrc) => {
-      const re = new RegExp(reSrc);
-      const seen = new Set(), list: {url: string; text: string}[] = [];
-      for (const a of document.querySelectorAll<HTMLAnchorElement>("a[href]")) {
-        if (!re.test(a.href)) continue;
-        const url = a.href.split("?")[0].replace(/\/$/, "");
-        if (seen.has(url)) continue;
-        seen.add(url);
-        const art = a.closest('div[role="article"]') || a.closest('[role="feed"] > div');
-        const msg = art?.querySelector<HTMLElement>('[data-ad-rendering-role="story_message"], [data-ad-preview="message"], [dir="auto"]');
-        list.push({ url, text: (msg?.innerText || "").slice(0, 300) });
-      }
-      const empty = /chưa có|no posts|không có bài viết|nothing to show/i.test(document.body.innerText.slice(0, 20000));
-      return { list, empty };
-    }, POST_LINK_RE.source);
-    return { posts: out.list.slice(0, limit), empty: out.empty && !out.list.length };
-  } finally {
-    await s.close();
-  }
-}
 
 /**
  * Does this group hold posts for admin approval? Looks at my pending posts and the
@@ -649,7 +618,7 @@ export async function replyToComment(account: BrowserAccount, commentUrl: string
 
 export const HIDE_COMMENT_LABEL = /^(Ẩn bình luận|Hide comment)$/i;
 export const PRIVATE_REPLY_LABEL = /^(Nhắn tin|Gửi tin nhắn|Message|Send message)$/i;
-export const COMMENT_MENU_LABEL = /(Chỉnh sửa hoặc xóa|Chỉnh sửa hoặc xoá|Hành động|More|Thêm)/i;
+const COMMENT_MENU_LABEL = /(Chỉnh sửa hoặc xóa|Chỉnh sửa hoặc xoá|Hành động|More|Thêm)/i;
 
 /** Ẩn và nhắn riêng là thao tác ghi: không chắc đúng bình luận thì báo lỗi, không đoán. */
 export async function locateCommentArticle(page: Page, commentUrl: string) {

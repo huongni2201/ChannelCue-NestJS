@@ -2,7 +2,7 @@
 // shortcut: nhận tên và địa chỉ trong văn bản tự do bằng trường có tên và từ khoá; muốn bắt mọi tên riêng cần NER.
 import { foldVi } from '../util.js';
 
-export const MASK = '[đã ẩn]';
+const MASK = '[đã ẩn]';
 
 const SECRET_KEY = /cookie|passw(or)?d|mat_?khau|secret|api[_-]?key|authorization|credential|private[_-]?key|(access|refresh|bot|page|auth|session|id|user|verify)[_-]?token(?!s|_?count)|^token$|^(xs|c_user|datr|fr|sb|otp|pin)$/i;
 // So sau khi bỏ dấu và đổi khoảng trắng thành "_": "Địa chỉ" → dia_chi, "SĐT" → sdt.
@@ -10,7 +10,7 @@ const PII_KEY = /^(ten_?nguoi|ten_?khach(_?hang)?|customer_?name|sender_?name|di
 const PII_BOX = /^(ghi_?nho|customer_?memory|customer_?profile|customer_?info|khach_?hang)$/;
 
 const keyName = (key: string) => foldVi(key).trim().replace(/[\s-]+/g, '_');
-export const isSecretKey = (key: string) => SECRET_KEY.test(keyName(key));
+const isSecretKey = (key: string) => SECRET_KEY.test(keyName(key));
 const isPiiKey = (key: string) => PII_KEY.test(keyName(key));
 const isPiiBox = (key: string) => PII_BOX.test(keyName(key));
 
@@ -92,7 +92,7 @@ export function maskPersonal(content: string): string {
   }).join('\n');
 }
 
-export function maskLeaves(value: unknown): unknown {
+function maskLeaves(value: unknown): unknown {
   if (value === null || value === undefined || value === '') return value;
   if (Array.isArray(value)) return value.map(maskLeaves);
   if (typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([k, v]) => [redactPatterns(k), maskLeaves(v)]));
@@ -115,7 +115,7 @@ function collect(value: unknown, found: Set<string>, mode: 'none' | 'field' | 'b
   }
 }
 
-export interface Redactor {
+interface Redactor {
   text(value: string): string;
   value(value: unknown): unknown;
 }

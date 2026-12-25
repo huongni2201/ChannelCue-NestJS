@@ -15,7 +15,7 @@ export function listApprovals(accountId: string) {
   return account(accountId)?.groupMeta || {};
 }
 
-export function setApproval(acc: Record<string, any>, gid: string, approval: string, why: string) {
+function setApproval(acc: Record<string, any>, gid: string, approval: string, why: string) {
   acc.groupMeta ||= {};
   acc.groupMeta[gid] = { ...(acc.groupMeta[gid] || {}), approval, why, at: nowIso() };
   saveDb();

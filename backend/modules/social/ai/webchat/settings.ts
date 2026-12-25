@@ -11,9 +11,9 @@ export const PROVIDER_LABELS: Record<Provider, string> = {
 };
 
 export type Purpose = AiPurpose;
-export const PURPOSES = AI_PURPOSES;
+const PURPOSES = AI_PURPOSES;
 
-export interface AiSettings {
+interface AiSettings {
   provider: Provider | "";
   headless: boolean;
   browserPath: string;

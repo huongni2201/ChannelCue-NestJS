@@ -84,7 +84,7 @@ export const api = {
 
 export interface SheetReport { columns?: Record<string, string>; skipped?: number; invalidCells?: string[]; missingPrices?: number }
 export interface SheetPreview extends SheetReport { count: number; title: string[]; sample: string[][] }
-export interface SheetState extends SheetReport { key?: string; error?: string; lastSyncAt?: number; stale?: boolean; warning?: boolean }
+interface SheetState extends SheetReport { key?: string; error?: string; lastSyncAt?: number; stale?: boolean; warning?: boolean }
 export interface SheetLink extends SheetState { link: string; kind: "products" | "contacts" }
 
 export interface CustomerFilter { search: string; tagId: string; withPhone: boolean; stage?: string }

@@ -40,7 +40,7 @@ export const configToDraft = (config: BotConfig): Draft => ({
   wooUrl: config.woocommerce?.url || "", wooKey: config.woocommerce?.consumerKey || "", wooSecret: config.woocommerce?.consumerSecret || "",
 });
 
-export const draftToConfigPayload = (draft: Draft, current: { ignoreList?: unknown[] } | undefined) => ({
+const draftToConfigPayload = (draft: Draft, current: { ignoreList?: unknown[] } | undefined) => ({
   enabled: draft.enabled, apiKey: draft.apiKey, model: draft.model, persona: draft.persona, maxOutputTokens: +draft.maxOutputTokens,
   fallbackModel: draft.fallbackModel, timeoutSeconds: +draft.timeoutSeconds,
   activeHours: draft.activeHours, afterHoursReply: draft.afterHoursReply, onErrorReply: draft.onErrorReply, askOwnerWhenUnsure: draft.askOwnerWhenUnsure, waitingReply: draft.waitingReply,

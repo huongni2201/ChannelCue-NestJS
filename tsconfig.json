@@ -6,6 +6,8 @@
     "sourceMap": true,
     "noEmitOnError": true,
     "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
     "paths": { "zca-js": ["./node_modules/zca-js/dist/index.d.ts"] },
     "skipLibCheck": true,
     "rootDir": ".",

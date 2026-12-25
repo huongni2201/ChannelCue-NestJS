@@ -2,7 +2,7 @@ import { query } from "./db.js";
 
 const KEEP_MS = 400 * 86400_000;   // hơn một năm để còn so cùng kỳ
 let prunedDay = "";
-export type UsageUnit = "tokens" | "api_calls" | "browser_tasks";
+type UsageUnit = "tokens" | "api_calls" | "browser_tasks";
 export async function recordAiUsage(source: string, provider: string, model: string, unit: UsageUnit, quantity: number) {
   if (!Number.isSafeInteger(quantity) || quantity < 0) return;
   // Accounting failure must never cause a successful external operation to be retried.
@@ -24,7 +24,7 @@ export async function aiUsageReport(days: number) {
   return { since, totals, daily };
 }
 
-export const USAGE_UNITS = ["tokens", "api_calls", "browser_tasks"] as const;
+const USAGE_UNITS = ["tokens", "api_calls", "browser_tasks"] as const;
 export function parseUsageBudget(value: unknown): Record<UsageUnit, number> | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const data = value as Record<string, unknown>;

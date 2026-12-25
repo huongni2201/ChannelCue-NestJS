@@ -4,9 +4,9 @@ import { asError } from "../../../infrastructure/errors.js";
  * (agent.requireApproval, chatbot.autoSuggest, outreach.autoSend, và việc
  * trợ lý AI tự gửi bình luận/tin nhắn).
  *
- *  - "tay"     Người chăm sóc: AI không soạn sẵn, không gửi gì. Mọi hành động
+ *  - "manual"  Người chăm sóc: AI không soạn sẵn, không gửi gì. Mọi hành động
  *              gửi đi mà trợ lý AI muốn làm đều vào hàng chờ duyệt.
- *  - "duyet"   AI soạn, người duyệt (mặc định): AI soạn câu trả lời, bài, tin
+ *  - "review"  AI soạn, người duyệt (mặc định): AI soạn câu trả lời, bài, tin
  *              chăm khách; không gì ra ngoài khi chưa bấm Duyệt.
  *  - "automatic" AI chăm sóc: AI tự gửi trong giới hạn an toàn (guard theo ngày).
  *
@@ -20,13 +20,12 @@ import { autoSendVerdict, needsHuman } from "./auto-reply-policy.js";
 import { claimSend } from "./send-lock.js";
 import { isAccountLocked } from "../queue/account-locks.js";
 
-export const MODES = ["manual", "review", "automatic"];
-export const MODE_LABEL: Record<string, string> = { manual: "Người chăm sóc", review: "AI soạn, tôi duyệt", "automatic": "AI tự chăm sóc" };
+const MODES = ["manual", "review", "automatic"];
+const MODE_LABEL: Record<string, string> = { manual: "Người chăm sóc", review: "AI soạn, tôi duyệt", "automatic": "AI tự chăm sóc" };
 
 /** Các tool của trợ lý AI có gửi thứ gì đó ra ngoài cho người thật. */
-export function isSendAction(tool: string, args: { action?: string } = {}) {
-  if (["engage", "reply_message", "send_outreach", "join_groups"].includes(tool)) return true;
-  return false;
+export function isSendAction(tool: string) {
+  return ["engage", "reply_message", "send_outreach", "join_groups"].includes(tool);
 }
 
 function db() {

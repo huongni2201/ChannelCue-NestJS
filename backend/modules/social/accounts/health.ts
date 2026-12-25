@@ -12,23 +12,23 @@ const CHECK_INTERVAL_MS = 6 * 3600_000;
 const JITTER_MS = 3600_000;
 const TICKER_INTERVAL_MS = 10 * 60_000;
 
-export type HealthStatus = "ok" | "expired" | "checkpoint" | "resting" | "error";
+type HealthStatus = "ok" | "expired" | "checkpoint" | "resting" | "error";
 
-export interface Health {
+interface Health {
   status: HealthStatus;
   note: string;
   checkedAt: string;
   nextAt: string;
 }
 
-export interface SessionCheckResult {
+interface SessionCheckResult {
   ok: boolean;
   verdict?: string;
   url?: string;
   error?: string;
 }
 
-export interface HealthCheckOptions {
+interface HealthCheckOptions {
   checker?: (account: any) => Promise<SessionCheckResult>;
   rand?: () => number;
 }

@@ -5,7 +5,7 @@ import { MsEdgeTTS, OUTPUT_FORMAT } from 'msedge-tts';
 
 const VOICES: Record<string, string> = { vi: 'vi-VN-HoaiMyNeural', en: 'en-US-AriaNeural' };
 
-export const voiceFor = (lang?: string): string => VOICES[String(lang || 'vi').slice(0, 2)] ?? VOICES.vi;
+const voiceFor = (lang?: string): string => VOICES[String(lang || 'vi').slice(0, 2)] ?? VOICES.vi;
 
 export async function openVoice(lang?: string): Promise<MsEdgeTTS> {
   const tts = new MsEdgeTTS();

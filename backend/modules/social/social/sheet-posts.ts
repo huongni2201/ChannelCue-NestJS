@@ -1,10 +1,9 @@
 // Dòng Google Sheet ↔ bài trong Lịch đăng. Sheet là nguồn nội dung; app chỉ ghi kết quả về.
 import { getDb, saveDb, flushDb } from "../../../infrastructure/store.js";
 import { createPost, updatePost, type Post } from "./posts.js";
-import { checkSheetFile, sheetMediaName, sheetMediaProgress, type SheetFile } from "./sheet-media.js";
+import { checkSheetFile, sheetMediaName, sheetMediaProgress } from "./sheet-media.js";
 
-export interface SheetRow { id: string; status: string; rev: string; at?: string; content?: string; targets?: string[]; files?: SheetFile[] }
-export interface RowReply { id: string; result: string; full?: true; need?: { fileId: string; offset: number }[] }
+interface RowReply { id: string; result: string; full?: true; need?: { fileId: string; offset: number }[] }
 interface Target { accountId: string; type: string; targetId: string; targetName: string }
 type Link = { postId: string; applied: string };
 

@@ -47,7 +47,7 @@ export function diffLines(a: string, b: string): DiffRow[] {
   return rows.concat(left.slice(left.length - tail).map(same));
 }
 
-export interface SegmentDiff { key: string; type: DiffType; a: PromptSegment | null; b: PromptSegment | null }
+interface SegmentDiff { key: string; type: DiffType; a: PromptSegment | null; b: PromptSegment | null }
 
 function keyed(segments: PromptSegment[]) {
   const seen = new Map<string, number>();

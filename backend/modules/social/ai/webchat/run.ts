@@ -21,7 +21,7 @@ export function aiProblem(purpose: Purpose = "rewrite"): string {
   return "";
 }
 
-export interface WebChatStatus {
+interface WebChatStatus {
   ready: boolean;
   provider: Provider | "";
   providerLabel: string;
@@ -115,7 +115,7 @@ export function webTextStatus(preferred: Purpose = "write"): WebChatStatus {
   return webChatStatus(resolveTextPurpose(preferred));
 }
 
-export interface AskOptions {
+interface AskOptions {
   timeoutMs?: number;
   purpose?: Purpose;
   files?: string[];

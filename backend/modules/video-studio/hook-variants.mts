@@ -11,7 +11,7 @@ export interface SpecSceneInput {
   opening?: string;
 }
 
-export interface HookVariant {
+interface HookVariant {
   text: string;
   title: string;
 }

@@ -7,7 +7,7 @@ import type { BusinessProfile } from "./business-profile.mjs";
 // giao AI Marketing phân tích. Báo cáo luôn chờ chủ duyệt; duyệt xong thì AI Điều hành chia việc cho các phòng.
 // Không tự đăng bình luận: AI chỉ soạn câu trả lời mẫu, người thật đăng sau khi chủ duyệt.
 const OPS_DB = "revidapi-operations";
-export const MARKET_REPORT_TITLE = "Nghiên cứu thị trường";
+const MARKET_REPORT_TITLE = "Nghiên cứu thị trường";
 
 // Bình luận đang hỏi mua: đánh dấu để Bán hàng lọc ra khách tiềm năng.
 const BUYING_INTENT = /giá|bao nhiêu|bn\b|địa chỉ|ở đâu|chỗ nào|ship|giao|inbox|\bib\b|đặt|order|còn không|có quán|bên .* k/i;
@@ -22,7 +22,7 @@ async function callApi(key: string, path: string, body: Record<string, any>) {
 }
 
 /** Một đợt gom: ~3 lượt tìm TikTok + bình luận 4 video nhiều tương tác + hashtag đang lên + TikTok Shop ≈ 9 lượt. */
-export async function gatherMarketData(key: string, profile: BusinessProfile) {
+async function gatherMarketData(key: string, profile: BusinessProfile) {
   const sections: string[] = [], usage = { calls: 0 };
   const g = async (d: string, t: Record<string, any>) => { usage.calls++; return callApi(key, d, t); };
   const video: Record<string, any>[] = [];

@@ -3,7 +3,7 @@
 // tự im cho cuộc đó. Token của kênh nằm trong config.json trên máy khách, không gửi AI.
 
 /** Giá trị `loai` của tin gửi đi ("rieng" | "nhom"...) — mỗi kênh tự hiểu phần nó cần. */
-export type SendKind = string;
+type SendKind = string;
 
 export interface Channel {
   /** "zalo" | "zalo2" | "zalo3" | "zalo-oa" | "fb" | "telegram" | "web" — khóa lưu trong hộp thư (cột `kenh`). */

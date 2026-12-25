@@ -6,7 +6,7 @@ import type { Passage } from "./knowledge-base.mjs";
 export const STOCK_SOURCE = "Kho hàng";
 export const ORDER_SOURCE = "Đơn hàng";
 export const PERSONA_SOURCE = "chat-hub.config.persona";
-export const LINK_SOURCE = "chat-hub.link";
+const LINK_SOURCE = "chat-hub.link";
 
 /** Prompt hệ thống do máy chủ RevidAPI ghép: chỉ ghi là có, không bịa nội dung. */
 export const SERVER_PROMPT: SegmentInput = {
@@ -25,7 +25,7 @@ const passageSegment = (p: Passage, reason?: string): SegmentInput => ({
   sourceReference: p.source, content: p.text, included: !reason, exclusionReason: reason ?? null,
 });
 
-export interface ReplySegmentInput {
+interface ReplySegmentInput {
   text: string; maxChars: number; linkContext: string; images: number; passages: Passage[]; excluded: ExcludedPassage[];
   persona: string; defaultPersona: string; dataRules: string; profile: string;
   history: unknown; historyLengths: number[]; memory: unknown; senderName?: string | null;
@@ -75,7 +75,7 @@ export function retrievalChunks(found: Passage[], used: Passage[]): RetrievalChu
   });
 }
 
-export interface StockProduct { code?: unknown; name?: unknown; salePrice?: unknown; stock?: unknown; unit?: unknown }
+interface StockProduct { code?: unknown; name?: unknown; salePrice?: unknown; stock?: unknown; unit?: unknown }
 
 export function stockRecord(found: { text: string; _sp: StockProduct[] } | null | undefined, durationMs: number, error: string | null = null): ExternalDataRecord {
   const records = found?._sp.map(({ code, name, salePrice, stock, unit }) => ({ code, name, salePrice, stock, unit })) ?? [];

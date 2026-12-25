@@ -10,7 +10,7 @@ import { fmtTime, OUTCOME_LABELS } from "./format";
 import { Empty, goToPage, Remote } from "./parts";
 import { TraceView } from "./trace-view";
 
-export type InspectorTarget = { messageId: number; conversationId: string } | { traceId: string };
+type InspectorTarget = { messageId: number; conversationId: string } | { traceId: string };
 
 function NoTrace({ level, onPage }: { level: CaptureLevel; onPage: (target: string) => void }) {
   return (

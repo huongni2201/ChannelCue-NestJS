@@ -17,13 +17,6 @@ import { listInbox } from "./inbox.js";
  * Chỉ ĐỌC. Không tự chạy gì, không sửa db — nhờ vậy gọi từ route nào cũng an toàn.
  */
 
-/** Ai khởi xướng. Giữ đúng ba giá trị để UI tô ba màu. */
-export const WHO = {
-  human: { key: "human", label: "Người điều phối", short: "Người" },
-  ai: { key: "ai", label: "Trợ lý AI", short: "AI" },
-  schedule: { key: "schedule", label: "Lịch tự động", short: "Lịch" },
-};
-
 const STATUS_LABEL: Record<string, string> = {
   draft: "Nháp",
   review: "Chờ duyệt",

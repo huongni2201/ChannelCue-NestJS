@@ -11,20 +11,20 @@ const LOG_KEEP_MS = 3 * 86400_000;
 const DELAY_MIN_MS = 20_000;
 const DELAY_SPAN_MS = 70_000;
 
-export type StepResult = {
+type StepResult = {
   step: "hide" | "reply" | "dm";
   status: "ok" | "dry" | "skipped" | "failed";
   error?: string;
   shot?: string;
 };
 
-export interface ActionDeps {
+interface ActionDeps {
   hide: typeof hideComment;
   reply: typeof replyToComment;
   dm: typeof privateReplyComment;
 }
 
-export type CommentActionPayload = {
+type CommentActionPayload = {
   itemId: string;
   ruleId: string;
   accountId: string;

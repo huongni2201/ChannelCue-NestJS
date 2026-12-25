@@ -1,5 +1,5 @@
 import { AbsoluteFill, Audio, Img, Loop, OffthreadVideo, Sequence, interpolate, spring, staticFile, useCurrentFrame, useVideoConfig } from 'remotion';
-import { TransitionSeries, linearTiming } from '@remotion/transitions';
+import { TransitionSeries, linearTiming, type TransitionPresentation } from '@remotion/transitions';
 import { slide } from '@remotion/transitions/slide';
 import { wipe } from '@remotion/transitions/wipe';
 import { fade } from '@remotion/transitions/fade';
@@ -8,7 +8,7 @@ import { loadFont } from '@remotion/google-fonts/BeVietnamPro';
 
 const { fontFamily: FONT } = loadFont('normal', { weights: ['900'], subsets: ['vietnamese', 'latin'] });
 
-export type Scene = {
+type Scene = {
   narration: string;
   source: 'original' | 'pexels' | 'image' | 'clip' | 'background';
   from?: number;
@@ -44,14 +44,22 @@ export const totalFrames = (p: Props) => {
   return p.scenes.reduce((s, c) => s + sceneFrames(c, pause), 0);
 };
 
-const TRANSITIONS = [slide({ direction: 'from-right' }), wipe({ direction: 'from-left' }), fade(), slide({ direction: 'from-bottom' }), flip(), wipe({ direction: 'from-top-right' })];
-
-function pickTransition(i: number, transitionStyle?: Props['transitionStyle']) {
-  if (transitionStyle === 'fade') return fade();
-  if (transitionStyle === 'slide') return slide({ direction: 'from-right' });
-  if (transitionStyle === 'wipe') return wipe({ direction: 'from-left' });
-  return TRANSITIONS[i % TRANSITIONS.length];
+// Giữ đúng kiểu tham số của từng hiệu ứng trước khi đưa vào danh sách.
+function transition<P extends Record<string, unknown>>(presentation: TransitionPresentation<P>) {
+  return (index: number, durationInFrames: number) => (
+    <TransitionSeries.Transition key={`t${index}`} presentation={presentation} timing={linearTiming({ durationInFrames })} />
+  );
 }
+
+const fixed = {
+  slide: transition(slide({ direction: 'from-right' })),
+  wipe: transition(wipe({ direction: 'from-left' })),
+  fade: transition(fade()),
+};
+const automatic = [
+  fixed.slide, fixed.wipe, fixed.fade,
+  transition(slide({ direction: 'from-bottom' })), transition(flip()), transition(wipe({ direction: 'from-top-right' })),
+];
 
 function SceneMedia({ c, i, frames, keepAudio }: { c: Scene; i: number; frames: number; keepAudio?: boolean }) {
   const f = useCurrentFrame();
@@ -186,13 +194,10 @@ export const Reup = ({ scenes, showSubtitles = true, logo, pauseSeconds, transit
             </TransitionSeries.Sequence>,
           ];
           if (i < scenes.length - 1 && nextTr > 0) {
-            sceneElements.push(
-              <TransitionSeries.Transition
-                key={`t${i}`}
-                presentation={pickTransition(i, transitionStyle)}
-                timing={linearTiming({ durationInFrames: nextTr })}
-              />,
-            );
+            const renderTransition = transitionStyle === 'slide' || transitionStyle === 'wipe' || transitionStyle === 'fade'
+              ? fixed[transitionStyle]
+              : automatic[i % automatic.length];
+            sceneElements.push(renderTransition(i, nextTr));
           }
           return sceneElements;
         })}

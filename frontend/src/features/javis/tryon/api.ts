@@ -18,7 +18,7 @@ export interface TryOnJob {
   doneAt?: string;
 }
 
-export interface TryOnStatus {
+interface TryOnStatus {
   ready: boolean;
   provider: string;
   providerLabel: string;
@@ -28,20 +28,20 @@ export interface TryOnStatus {
   providers: { id: string; label: string }[];
 }
 
-export interface TryOnResponse {
+interface TryOnResponse {
   jobs: TryOnJob[];
   status: TryOnStatus;
   defaultPrompt: string;
 }
 
-export interface LibraryItem {
+interface LibraryItem {
   url: string;
   kind: "model" | "outfit" | "result" | "studio";
   label: string;
   createdAt: string;
 }
 
-export type TryOnInput = Pick<TryOnJob, "modelUrl" | "outfitUrl" | "aspectRatio" | "autoAspect" | "note" | "customPrompt">;
+type TryOnInput = Pick<TryOnJob, "modelUrl" | "outfitUrl" | "aspectRatio" | "autoAspect" | "note" | "customPrompt">;
 
 export async function readJobs(signal: AbortSignal) {
   const data = await get<TryOnResponse>("/api/tryon", signal);

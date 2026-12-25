@@ -1,1 +1,15 @@
-{"compilerOptions":{"jsx":"react-jsx","module":"esnext","moduleResolution":"bundler","resolveJsonModule":true,"esModuleInterop":true,"strict":true,"skipLibCheck":true}}
+{
+  "compilerOptions": {
+    "jsx": "react-jsx",
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "strict": true,
+    "skipLibCheck": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noEmit": true
+  },
+  "include": [
+    "src"
+  ]
+}

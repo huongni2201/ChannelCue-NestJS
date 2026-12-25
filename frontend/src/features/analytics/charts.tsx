@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { heatmapGrid, niceMax } from "./metrics";
+import { heatmapGrid, niceMax, shortDay } from "./metrics";
 
 // Biểu đồ SVG tự vẽ: bộ cài là một file index.html nên không kéo thêm thư viện. Mọi thành phần chỉ nhận dữ liệu qua props.
 const SERIES_A = "var(--primary)";
@@ -8,9 +8,6 @@ const GRID = "var(--border)";
 const INK = "var(--muted-foreground)";
 
 const nf = (n: number) => n.toLocaleString("vi-VN", { maximumFractionDigits: 2 });
-/** "2026-11-07" → "7/11" */
-const shortDay = (iso: string) => `${Number(iso.slice(8, 10))}/${Number(iso.slice(5, 7))}`;
-
 export function LineChart({ points, label = "Biểu đồ đường" }: { points: { x: string; y: number }[]; label?: string }) {
   const [hover, setHover] = useState<number | null>(null);
   const W = 640, H = 200, L = 38, R = 10, T = 10, B = 22;

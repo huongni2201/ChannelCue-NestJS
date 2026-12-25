@@ -5,7 +5,7 @@
 import { getDb, saveDb, log } from "../../../infrastructure/store.js";
 import { id, nowIso } from "../../../infrastructure/util.js";
 
-export const SCAN_ACTIONS = ["feed", "comments", "groups", "bump"];
+const SCAN_ACTIONS = ["feed", "comments", "groups", "bump"];
 // Giữ vài chục việc đã xong để còn tra "đã gửi cho ai, lúc nào, kết quả gì".
 const KEEP_DONE = 30;
 

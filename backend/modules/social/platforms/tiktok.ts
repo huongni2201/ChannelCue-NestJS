@@ -30,8 +30,6 @@
  * và `video.oembed` (endpoint công khai) là thật sự gọi được từ server.
  */
 
-export const PLATFORM = "tiktok";
-
 /* ══════════════════════════════ 1. Endpoint ══════════════════════════════ */
 
 /* ═══════════════════════════ 2. Danh mục thao tác ═══════════════════════════ */

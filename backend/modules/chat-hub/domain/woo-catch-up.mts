@@ -9,7 +9,7 @@ export const WOO_CATCH_UP_MS = 15 * 60e3;
 const FIRST_LOOKBACK_MS = 7 * 86400e3;
 const OVERLAP_MS = 60e3;
 
-export type WooSettings = { secret?: string; url?: string; consumerKey?: string; consumerSecret?: string };
+type WooSettings = { secret?: string; url?: string; consumerKey?: string; consumerSecret?: string };
 const catchUpOn = (w: WooSettings) => !!(w.url && w.consumerKey && w.consumerSecret);
 const gmt = (ms: number) => new Date(ms).toISOString().slice(0, 19);
 

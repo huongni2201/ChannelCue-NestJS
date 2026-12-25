@@ -4,7 +4,7 @@
  */
 import { openSession, assertLoggedIn, dismissPopups, jitter, type BrowserAccount } from "./browser-session.js";
 
-export type DmResult = { ok: boolean; sent: boolean; error?: string; to?: string };
+type DmResult = { ok: boolean; sent: boolean; error?: string; to?: string };
 
 const fold = (s: string) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/gi, "d").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 

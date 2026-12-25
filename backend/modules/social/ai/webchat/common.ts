@@ -25,7 +25,7 @@ const OVERLAY_BUTTON_SELECTOR = '.cdk-overlay-container button, .cdk-overlay-con
 const OVERLAY_ACCEPT_RE = /^(?:đồng\s*ý|tôi\s+đồng\s*ý|chấp\s+nhận(?:\s+tất\s+cả)?|xác\s+nhận|tiếp\s+tục|đã\s+hiểu|cho\s+phép|agree|i\s+agree|accept(?:\s+all)?|confirm|continue|got\s+it|allow|ok|okay)$/i;
 const OVERLAY_DISMISS_RE = /^(?:đóng|bỏ\s+qua|không,?\s*cảm\s+ơn|để\s+sau|close|dismiss|no\s+thanks|not\s+now|skip)$/i;
 
-export interface OverlayButtonCandidate {
+interface OverlayButtonCandidate {
   index: number;
   text: string;
   ariaLabel?: string;
@@ -373,7 +373,7 @@ export async function hasVisibleSelector(page: Page, selector: string, scopeSele
   }, [selector, scopeSelector || ""] as const).catch(() => false);
 }
 
-export interface ExtractedReply {
+interface ExtractedReply {
   fullText: string;
   codeBlocks: { lang: string; code: string }[];
 }

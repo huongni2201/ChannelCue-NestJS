@@ -72,7 +72,7 @@ const ttCount = (label = "Số lượng mỗi trang", def = 20) => ({
  * extracted manifests. Manifests merged later take precedence by id.
  */
 /** Gói thao tác của một nền tảng (manifest + built-in + custom). Trường thô theo manifest nên để any. */
-export type OpPack = Record<string, any> & { ops: Record<string, any>[] };
+type OpPack = Record<string, any> & { ops: Record<string, any>[] };
 const BUILTIN: Record<string, OpPack> = {
   facebook: {
     platform: "facebook",

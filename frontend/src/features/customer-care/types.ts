@@ -6,7 +6,7 @@ export interface OutreachItem {
 export interface OutreachSettings {
   hourly: number; daily: number; perRun: number; autoSend: boolean; requirePhone: boolean; useAi: boolean; templates?: string[];
 }
-export interface OutreachStats { total?: number; draft?: number; approved?: number; sent?: number; leftToday: number; sentToday?: number; variantCount?: number }
+interface OutreachStats { total?: number; draft?: number; approved?: number; sent?: number; leftToday: number; sentToday?: number; variantCount?: number }
 export interface OutreachData { items: OutreachItem[]; stats: OutreachStats; settings: OutreachSettings }
 
 export const STATUS_LABEL: Record<string, string> = { draft: "Nháp", approved: "Chờ gửi", sending: "Đang gửi", sent: "Đã gửi", failed: "Lỗi", skipped: "Bỏ qua" };

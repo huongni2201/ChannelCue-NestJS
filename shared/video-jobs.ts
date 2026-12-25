@@ -13,7 +13,7 @@ export type VideoJobStatus =
   | "review" | "approved" | "blocked" | "needs_check" | "failed" | "cancelled";
 
 /** `unverified`: chạy được nhưng chưa có biên bản thử thật. */
-export type AccountState = "unverified" | "ready" | "logged_out" | "quota" | "unsupported";
+type AccountState = "unverified" | "ready" | "logged_out" | "quota" | "unsupported";
 
 export interface VideoCapability {
   provider: VideoProviderId;

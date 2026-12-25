@@ -1,7 +1,7 @@
 // Lọc, gộp và tính token cho các đoạn prompt. Thuần.
 import type { PromptSegment, SegmentCategory } from "@shared/ai-inspector";
 
-export interface SegmentFilter { query: string; source: string; role: string }
+interface SegmentFilter { query: string; source: string; role: string }
 
 export const bySequence = (a: PromptSegment, b: PromptSegment) => a.sequence - b.sequence;
 
@@ -24,7 +24,7 @@ export const includedTokens = (segments: PromptSegment[]) => sumKnown(segments.f
 export const tokenShare = (segment: PromptSegment, total: number | null) =>
   segment.included && segment.tokenCount != null && total ? segment.tokenCount / total : null;
 
-export interface CategoryTokens { category: SegmentCategory; tokens: number | null; share: number | null; missing: number }
+interface CategoryTokens { category: SegmentCategory; tokens: number | null; share: number | null; missing: number }
 
 export function tokensByCategory(segments: PromptSegment[]): CategoryTokens[] {
   const total = includedTokens(segments).total;

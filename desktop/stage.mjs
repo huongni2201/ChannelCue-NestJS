@@ -31,7 +31,6 @@ copy("backend/ops", "backend/ops", src => fs.statSync(src).isDirectory() || /\.j
 copy("backend/modules/social/comment-prompt.txt");
 copy("backend/modules/video-studio/src", "backend/modules/video-studio/src", src => fs.statSync(src).isDirectory() || /\.(?:ts|tsx|css|json)$/.test(src));
 copy("backend/modules/video-studio/tsconfig.json");
-fs.writeFileSync(path.join(app,"backend/modules/video-studio/props.json"), JSON.stringify({scenes:[{narration:"",source:"background",mediaPath:"",seconds:1}],format:"9:16",showSubtitles:false}));
 fs.mkdirSync(path.join(app,"frontend/build"),{recursive:true});
 copy("frontend/build/index.html");
 copy("package.json");

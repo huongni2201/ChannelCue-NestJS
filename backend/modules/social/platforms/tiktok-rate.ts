@@ -30,7 +30,7 @@ const WRITE_ACTIONS = new Set([
 ]);
 
 /** Thao tác này thuộc nhóm nhịp nào ("read" | "write" | "publish"). */
-export function kindOfAction(action: string) {
+function kindOfAction(action: string) {
   const id = String(action || "").trim();
   if (PUBLISH_ACTIONS.has(id)) return "publish";
   if (WRITE_ACTIONS.has(id)) return "write";

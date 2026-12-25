@@ -9,12 +9,12 @@ const MAX_DELAY_SEC = 600;
 const DEFAULT_DELAY_SEC = 45;
 const MAX_TEXT_LEN = 2000;
 
-export interface FirstComment {
+interface FirstComment {
   text: string;
   delaySec: number;
 }
 
-export interface FirstCommentPayload {
+interface FirstCommentPayload {
   postId: string;
   targetKey: string;
   accountId: string;
@@ -23,7 +23,7 @@ export interface FirstCommentPayload {
   text: string;
 }
 
-export interface FirstCommentDeps {
+interface FirstCommentDeps {
   comment: typeof createComment;
 }
 

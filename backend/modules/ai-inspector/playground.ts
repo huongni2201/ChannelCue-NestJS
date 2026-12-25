@@ -40,7 +40,7 @@ const toSegment = (s: PromptPreview['segments'][number], i: number): PromptSegme
   };
 };
 
-export const MOCK_REPLY = '[MOCK] Phản hồi giả lập — không phải model trả lời.';
+const MOCK_REPLY = '[MOCK] Phản hồi giả lập — không phải model trả lời.';
 
 export async function runDraft(draft: Partial<PlaygroundDraft> & { scope: string }, mode: RunMode, options: { mockResponse?: string | null; confirmLive?: boolean } = {}): Promise<PlaygroundResult> {
   const owner = requireOwner(draft.scope);

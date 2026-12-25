@@ -122,7 +122,7 @@ function toCall(r: Row): ModelCallSummary {
 const CALL_SUMMARY = `id, trace_id, parent_call_id, sequence, attempt_number, purpose, provider, model, status, error, started_at,
   completed_at, duration_ms, input_tokens, output_tokens, cached_tokens, total_tokens, usage_source, capture_boundary, estimated_cost`;
 
-export async function traceCalls(traceId: string): Promise<ModelCallSummary[]> {
+async function traceCalls(traceId: string): Promise<ModelCallSummary[]> {
   return (await query(`SELECT ${CALL_SUMMARY} FROM ai_model_calls WHERE trace_id = $1 ORDER BY sequence`, [traceId])).rows.map(toCall);
 }
 

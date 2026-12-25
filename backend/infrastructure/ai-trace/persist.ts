@@ -40,7 +40,7 @@ export async function flushTraces(): Promise<void> {
   while (draining) await draining;
 }
 
-export function insert(client: Client, table: string, row: Record<string, unknown>) {
+function insert(client: Client, table: string, row: Record<string, unknown>) {
   const columns = Object.keys(row);
   return client.query(`INSERT INTO ${table}(${columns.join(',')}) VALUES(${columns.map((_, i) => `$${i + 1}`).join(',')})`, columns.map((c) => row[c]));
 }

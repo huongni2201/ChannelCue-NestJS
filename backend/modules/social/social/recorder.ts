@@ -8,7 +8,7 @@ import { getAccount } from "../accounts/accounts.js";
 import { openSession, type BrowserAccount } from "./browser-session.js";
 import { onPlatform } from "./browser-tasks.js";
 
-export type Captured = { method: string; url: string; requestHeaders: Record<string, string>; requestBody: string | null; status: number; at: string };
+type Captured = { method: string; url: string; requestHeaders: Record<string, string>; requestBody: string | null; status: number; at: string };
 
 const LIMIT = 200;
 const AUTO_STOP_MS = 15 * 60_000;

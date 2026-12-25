@@ -6,9 +6,9 @@ import type { ConfigStore } from "../config.mjs";
 // Facebook/Zalo chỉ gửi webhook tới địa chỉ HTTPS công khai. Có tên miền riêng thì dùng nó;
 // không thì tự mở đường hầm Cloudflare miễn phí nếu máy đã cài cloudflared (không đi kèm bộ cài).
 // Không có cả hai thì Telegram và Zalo cá nhân vẫn chạy — hai kênh đó không cần webhook.
-export interface TunnelState { origin: string; error?: string; proc?: ChildProcess | null }
+interface TunnelState { origin: string; error?: string; proc?: ChildProcess | null }
 
-export interface QuickTunnelOptions { state: TunnelState; config: ConfigStore; dataDir: string; appDir: string; port: number }
+interface QuickTunnelOptions { state: TunnelState; config: ConfigStore; dataDir: string; appDir: string; port: number }
 
 export function createTunnelState(): TunnelState {
   return { origin: "" };

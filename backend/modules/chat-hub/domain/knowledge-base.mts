@@ -10,7 +10,7 @@ import { expandSynonyms } from "./synonyms.mjs";
 const PASSAGE_LENGTH = 700;
 const CHUNK_OVERLAP = 120;
 export const MAX_PASSAGES = 3;
-export const MAX_CHARS = 2400;
+const MAX_CHARS = 2400;
 
 export type Match = { id: number; source: string; content: string; strong: boolean };
 /** `labelled`: đoạn do app tự dựng (kho, đơn) đã có nhãn. `savedAt`: ngày lưu tài liệu. */

@@ -117,10 +117,6 @@ export function listItems({ status, q, limit = 100 }: {status?: string | null; q
   return out.slice(0, Math.max(1, Math.min(Number(limit) || 100, 500)));
 }
 
-export function getItem(itemId: string) {
-  return (db().outreach.items || []).find((x: { id: string }) => x.id === itemId) || null;
-}
-
 export function updateItem(itemId: string, patch: Record<string, string> = {}) {
   const d = db();
   const it = d.outreach.items.find((x: { id: string }) => x.id === itemId);
@@ -178,15 +174,6 @@ export function remove(itemId: string) {
   d.outreach.items = d.outreach.items.filter((x: { id: string }) => x.id !== itemId);
   saveDb();
   return before !== d.outreach.items.length;
-}
-
-/** Xoá toàn bộ tin đã huỷ/đã gửi (dọn danh sách). */
-export function clear({ statuses = ["skipped", "sent", "failed"] } = {}) {
-  const d = db();
-  const before = d.outreach.items.length;
-  d.outreach.items = d.outreach.items.filter((x: { status: string }) => !statuses.includes(x.status));
-  saveDb();
-  return before - d.outreach.items.length;
 }
 
 /* --------------------------------- gửi tin -------------------------------- */

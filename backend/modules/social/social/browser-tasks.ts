@@ -26,7 +26,7 @@ type Task = Record<string, any>;
 export const io = { sendDm, readGroupFeed, readPostComments, scrollJoinedGroups, bumpPost, gap: () => jitter(10_000, 30_000) };
 
 /** Tài khoản Facebook duy nhất (nếu có đúng một) để khỏi bắt người dùng chọn. */
-export function onlyFacebookAccountId() {
+function onlyFacebookAccountId() {
   const fbs = (getDb().accounts || []).filter((a) => a.platform === "facebook");
   return fbs.length === 1 ? fbs[0].id : null;
 }
@@ -123,7 +123,7 @@ const RUN: Record<string, (task: Task, account: BrowserAccount) => Promise<Task>
 };
 
 /** Nhóm quét được → gộp vào danh sách nhóm đã tham gia của tài khoản. */
-export function mergeScannedGroups(accountId: string, result: Record<string, any>) {
+function mergeScannedGroups(accountId: string, result: Record<string, any>) {
   const account = getDb().accounts?.find((a) => a.id === accountId);
   const got = Array.isArray(result?.groups) ? result.groups : [];
   if (!account || !result?.ok || !got.length) return 0;
@@ -222,7 +222,7 @@ export function runAutoScan(now = Date.now()) {
 
 const HOME: Record<string, string> = { facebook: "https://www.facebook.com/", tiktok: "https://www.tiktok.com/", zalo: "https://chat.zalo.me/" };
 
-export function platformDomain(platform: string) {
+function platformDomain(platform: string) {
   return String(getPacks({ customOps: getDb().customOps })[platform]?.cookieDomain || `${platform}.com`).replace(/^\./, "");
 }
 

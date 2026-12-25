@@ -176,7 +176,7 @@ export function writeLog(level: LogLevel, message: string, meta: unknown = null,
   return entry;
 }
 
-export interface ScopedLogger {
+interface ScopedLogger {
   debug: (message: string, meta?: unknown) => LogEntry | null;
   info: (message: string, meta?: unknown) => LogEntry | null;
   warn: (message: string, meta?: unknown) => LogEntry | null;

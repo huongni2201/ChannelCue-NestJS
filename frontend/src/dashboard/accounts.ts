@@ -49,5 +49,5 @@ export async function browserLogin(
 export const selectedPlatform = createStore("");
 
 /** Dialogs for account CRUD, mounted once in the shell (<AccountDialogsHost/>). */
-export type AccountDialog = { kind: "add" } | { kind: "bulk" } | { kind: "edit"; id: string } | { kind: "channel"; id: string; tab?: "info" | "groups" } | { kind: "job" };
+type AccountDialog = { kind: "add" } | { kind: "bulk" } | { kind: "edit"; id: string } | { kind: "channel"; id: string; tab?: "info" | "groups" } | { kind: "job" };
 export const accountDialog = createStore<AccountDialog | null>(null);

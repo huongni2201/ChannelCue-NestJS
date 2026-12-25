@@ -2,7 +2,12 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 // File thuần của giao diện, Node chạy thẳng .ts (không import gì khác).
-const { sum, periodChange, lastDays, engagementRate, niceMax, heatmapGrid } = await import('../frontend/src/features/analytics/metrics.ts');
+const { sum, periodChange, lastDays, engagementRate, niceMax, heatmapGrid, shortDay } = await import('../frontend/src/features/analytics/metrics.ts');
+
+test('bảng và biểu đồ dùng cùng ngày/tháng, giữ ngày gốc khi có múi giờ', () => {
+  assert.equal(shortDay('2026-01-09'), '9/1');
+  assert.equal(shortDay('2026-12-31T23:30:00-05:00'), '31/12');
+});
 
 const days = [
   { day: '2026-11-01', views: 10, likes: 1 },

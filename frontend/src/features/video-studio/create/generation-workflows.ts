@@ -5,7 +5,7 @@ import { MAY_HAVE_SENT } from "../../../../../shared/video-jobs.ts";
 import { productSpec } from "../storyboard.ts";
 import type { CreateDraft, StoryboardSheet } from "../api";
 
-export interface UiDeps {
+interface UiDeps {
   /** POST create/<path>. */
   request: <T>(path: string, body: Record<string, unknown>) => Promise<T>;
   patchDraft: (patch: Partial<CreateDraft>) => void;
@@ -14,11 +14,11 @@ export interface UiDeps {
   /** Shows the error and returns it. */
   fail: (text: string) => string;
 }
-export interface SheetDeps extends UiDeps {
+interface SheetDeps extends UiDeps {
   canAi: boolean;
   updateSheet: (sheetIndex: 0 | 1, patch: Partial<StoryboardSheet>) => void;
 }
-export interface SheetResult {
+interface SheetResult {
   sheetIndex: 0 | 1;
   sheetFileName: string;
   sheetUrl: string;

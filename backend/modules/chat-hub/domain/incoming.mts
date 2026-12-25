@@ -7,7 +7,7 @@ import { asError } from "../../../infrastructure/errors.js";
 const MAX_REPLAYS = 3;   // tin làm hỏng bộ xử lý không được lặp mãi qua các lần mở app
 const KEEP_FAILED_MS = 7 * 24 * 3600e3;
 
-export type IncomingHandler = (event: any, onSaved: () => void) => Promise<unknown>;
+type IncomingHandler = (event: any, onSaved: () => void) => Promise<unknown>;
 
 /** Không có `db` (test kênh riêng lẻ) thì chỉ chuyển tin cho bộ xử lý, không ghi. */
 export function openIncoming(db?: import("./erp-repository.mjs").Database) {

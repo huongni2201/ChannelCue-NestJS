@@ -33,7 +33,7 @@ export function send(res: ServerResponse, status: number, body: unknown, headers
 
 // Không có đăng nhập, nên Origin là hàng rào duy nhất: chỉ chính dashboard (cổng này + Vite dev 5173).
 // Thêm origin khác qua ALLOWED_ORIGINS.
-export function allowedOrigins() {
+function allowedOrigins() {
   const port = process.env.PORT || 8788;
   const extra = (process.env.ALLOWED_ORIGINS || "").split(",").map((s) => s.trim()).filter(Boolean);
   return new Set([...["127.0.0.1", "localhost"].flatMap((h) => [`http://${h}:${port}`, `http://${h}:5173`]), ...extra]);

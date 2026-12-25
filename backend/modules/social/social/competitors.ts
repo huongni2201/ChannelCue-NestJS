@@ -8,7 +8,7 @@ import { emit } from "../ai/studio.js";
 import * as tasks from "../queue/tasks.js";
 import { readTimelinePosts } from "./browser.js";
 
-export const MAX_COMPETITORS = 20;
+const MAX_COMPETITORS = 20;
 const MAX_POSTS_KEPT = 40;
 const SCAN_POST_LIMIT = 10;
 const HISTORY_WINDOW = 20;
@@ -17,14 +17,14 @@ const SCAN_INTERVAL_MS = 24 * 3_600_000;
 const SCAN_JITTER_MS = 2 * 3_600_000;
 const TICK_MS = 30 * 60_000;
 
-export interface CompetitorPost {
+interface CompetitorPost {
   url: string;
   text: string;
   reactions: number | null;
   seenAt: string;
 }
 
-export interface Competitor {
+interface Competitor {
   id: string;
   url: string;
   label: string;
@@ -36,7 +36,7 @@ export interface Competitor {
 
 export { parseCount } from "./parse-count.js";
 
-export function medianReactions(history: CompetitorPost[]): number | null {
+function medianReactions(history: CompetitorPost[]): number | null {
   const nums = (history || [])
     .slice(0, HISTORY_WINDOW)
     .map((p) => p?.reactions)

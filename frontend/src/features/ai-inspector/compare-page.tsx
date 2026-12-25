@@ -4,7 +4,7 @@ import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import { Card } from "@/shared/ui/card";
 import { Segmented } from "@/shared/ui/choice";
-import { Field, Select, Textarea } from "@/shared/ui/input";
+import { Select, Textarea } from "@/shared/ui/input";
 import { Table, Td, Th } from "@/shared/ui/table";
 import { inspectorApi } from "./api";
 import { delta, diffLines, diffSegments, differentConditions, fmtDelta, stableJson, textSnapshot, traceSnapshot, versionSnapshot, type Snapshot } from "./compare";

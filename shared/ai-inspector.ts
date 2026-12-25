@@ -20,7 +20,7 @@ export type CaptureBoundary =
   | 'gemini-api-body'
   | 'media-prompt';
 
-export const SEGMENT_CATEGORIES = [
+const SEGMENT_CATEGORIES = [
   'system', 'developer', 'default_instruction', 'custom_instruction', 'persona', 'business_rule', 'rag',
   'external_data', 'customer_profile', 'memory', 'history', 'tool_definition', 'tool_result',
   'user_message', 'output_contract', 'fallback_instruction', 'unknown',

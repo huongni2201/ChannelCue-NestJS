@@ -14,7 +14,7 @@ const MAX_POST_VIEWS = 25;
 const FATAL_CODES = new Set([190, 200, 10]);
 const INVALID_METRIC = 100;
 
-export type Fetcher = (url: string, params: Record<string, string | number>) => Promise<{ status: number; data: any }>;
+type Fetcher = (url: string, params: Record<string, string | number>) => Promise<{ status: number; data: any }>;
 const defaultFetcher: Fetcher = (url, params) => http.get(url, { params, timeout: 30_000 });
 
 const graphError = (res: { status: number; data: any }) => res.data?.error ?? (res.status >= 400 ? { code: res.status, message: `HTTP ${res.status}` } : null);

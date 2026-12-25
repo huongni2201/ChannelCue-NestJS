@@ -6,9 +6,9 @@
  * sau đó mới nối phần prompt nội dung cụ thể của người dùng / kịch bản.
  */
 
-export type VideoPromptMode = "single" | "image-to-video" | "storyboard-grid";
+type VideoPromptMode = "single" | "image-to-video" | "storyboard-grid";
 
-export interface VideoGenerationPromptOptions {
+interface VideoGenerationPromptOptions {
   duration?: number;
   aspectRatio?: string;
   mode?: VideoPromptMode;

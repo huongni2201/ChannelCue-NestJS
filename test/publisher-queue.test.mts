@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { query } from '../dist/backend/infrastructure/db.js';
-import { listTasks, drain, getTask, registerHandler } from '../dist/backend/modules/social/queue/task-queue.js';
+import { listTasks, drain, registerHandler } from '../dist/backend/modules/social/queue/task-queue.js';
 import { queuePost, queueState, tick, enqueueTask, maxConcurrentBrowsers } from '../dist/backend/modules/social/social/publisher.js';
 import { withTestDb } from './helpers/db.mts';
 
