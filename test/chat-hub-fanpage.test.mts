@@ -69,3 +69,33 @@ test('CB-02: tin vọng từ hộp thư Trang, app khác hoặc không có app_i
   }
   assert.equal(s.calls.ai, 0);
 }));
+
+test('CB-03: app khác trả lời thì bot im và lịch sử có câu đó', fanpage(async () => {
+  const s = await shop();
+  await s.echo('a', { app_id: 555, text: 'Bot khác: giá 100k' });
+  await s.customer('a', 'Ok shop');
+  assert.equal(s.calls.ai, 0);
+  assert.deepEqual((await s.inbox.listMessages('fb:p1:a')).map((m: { text: string }) => m.text), ['Bot khác: giá 100k', 'Ok shop']);
+}));
+
+test('CB-03: sự kiện standby được ghi vào lịch sử nhưng không bao giờ trả lời', fanpage(async () => {
+  const s = await shop();
+  await s.customer('a', 'Còn hàng không', 'standby');
+  assert.deepEqual(await s.roles('a'), ['khach']);
+  await s.echo('a', { app_id: 555, text: 'Còn ạ' }, 'standby');
+  assert.deepEqual(await s.roles('a'), ['khach', 'nhan_vien']);
+  assert.equal(s.calls.ai, 0);
+  assert.equal(s.calls.sent.length, 0);
+}));
+
+test('CB-03: webhook giữ lại sự kiện standby, và đăng ký Trang có xin trường standby', fanpage(async () => {
+  const s = await shop();
+  await (await s.page.accept({ entry: [{ id: 'p1', standby: [{ sender: { id: 'b' }, recipient: { id: 'p1' }, message: { mid: 's1', text: 'alo' } }] }] }))();
+  assert.deepEqual(await s.roles('b'), ['khach']);
+  assert.equal(s.calls.ai, 0);
+  let fields = '';
+  mock.method(http, 'get', async () => ({ status: 200, data: { id: 'p1', name: 'Shop' } }));
+  mock.method(http, 'post', async (_u: string, _b: unknown, o: { params: { subscribed_fields: string } }) => { fields = o.params.subscribed_fields; return { status: 200, data: { success: true } }; });
+  await s.page.findPage(s.config.facebook.pages[0]);
+  assert.ok(fields.split(',').includes('standby'));
+}));

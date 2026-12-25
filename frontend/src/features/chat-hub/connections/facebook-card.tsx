@@ -18,7 +18,8 @@ export function FacebookCard() {
     <Card className={cardClass}>
       <ChannelHeader color="var(--fb)" logo="f" name="Fanpage" labels={["Dán token", "Messenger"]} statusBadge={<ChannelStatusBadge status={status.channels.facebook} />} />
       <Muted>Tạo app ở developers.facebook.com → thêm Messenger → nối Trang → lấy Page Access Token. Không cần xác thực domain.</Muted>
-      <Field label={<>Callback URL (dán vào Webhooks của app → đối tượng <b>Page</b> → bật <code>messages</code>, <code>messaging_postbacks</code>, <code>message_echoes</code>; muốn trả lời bình luận bật thêm <code>feed</code>)</>}><code>{baseUrl + status.webhook.facebook}</code></Field>
+      <Muted>Trang đang dùng bot khác (Botcake, Pancake…) hoặc tin trả lời tự động của Meta thì tắt đi, để khách chỉ nhận một câu trả lời.</Muted>
+      <Field label={<>Callback URL (dán vào Webhooks của app → đối tượng <b>Page</b> → bật <code>messages</code>, <code>messaging_postbacks</code>, <code>message_echoes</code>, <code>standby</code>; muốn trả lời bình luận bật thêm <code>feed</code>)</>}><code>{baseUrl + status.webhook.facebook}</code></Field>
       {isTemporary && <Muted>Đây là đường hầm tạm: địa chỉ đổi mỗi lần bot khởi động lại, phải dán lại vào Facebook. Dùng lâu dài: ghi <code>BACKEND_URL=https://tên-miền-của-bạn</code> vào tệp <code>.env</code> rồi khởi động lại.</Muted>}
       <Field label="Verify token"><code>{status.config.facebook.verifyToken}</code></Field>
       <Field label="App Secret (để kiểm chữ ký — nên nhập)"><Input placeholder="Chưa nhập thì ai cũng gửi tin giả được" {...textField("fbAppSecret")} /></Field>

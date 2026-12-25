@@ -77,7 +77,7 @@ export class FacebookPage implements WebhookChannel {
       const me = jsonBody(await http.get(FACEBOOK_GRAPH + "me", { params: { fields: "id,name", access_token: t.token } }));
       if (me.error) return `Trang ${t.ten || t.id}: token không dùng được — ${me.error.message}`;
       if (String(me.id) !== String(t.id)) return `Trang ${t.ten || t.id}: token này là của "${me.name}" (ID ${me.id}), không phải Page ID đã nhập. Cần Page Access Token, không phải User token.`;
-      const subscription = jsonBody(await http.post(`${FACEBOOK_GRAPH}${t.id}/subscribed_apps`, null, { params: { subscribed_fields: "messages,messaging_postbacks,message_echoes", access_token: t.token } }));
+      const subscription = jsonBody(await http.post(`${FACEBOOK_GRAPH}${t.id}/subscribed_apps`, null, { params: { subscribed_fields: "messages,messaging_postbacks,message_echoes,standby", access_token: t.token } }));
       if (!subscription.success) return `Trang ${me.name}: chưa đăng ký nhận tin được — ${subscription.error?.message || "không rõ"}. Token cần quyền pages_messaging và pages_manage_metadata.`;
       return null;
     } catch (caught) { const e = asError(caught); return `Trang ${t.ten || t.id}: không gọi được Facebook — ${e.message}`; }
@@ -121,14 +121,19 @@ export class FacebookPage implements WebhookChannel {
 
   /** Ghi từng tin xuống đĩa rồi mới trả về hàm xử lý. */
   accept(body: Record<string, any>) {
-    return this.incoming.accept("fb", (body?.entry || []).flatMap((e: Record<string, any>) => (e.messaging || []).map((m: unknown) => ({ entry: [{ ...e, messaging: [m] }] }))));
+    return this.incoming.accept("fb", (body?.entry || []).flatMap(({ messaging = [], standby = [], ...e }: Record<string, any>) => [
+      ...messaging.map((m: unknown) => ({ entry: [{ ...e, messaging: [m] }] })),
+      ...standby.map((m: unknown) => ({ entry: [{ ...e, standby: [m] }] })),
+    ]));
   }
 
   async handleWebhook(body: Record<string, any>, onSaved?: () => void) {
     for (const e of body?.entry || []) {
       const page = this.findConfiguredPage(e.id);
       if (!page) continue;
-      for (const m of e.messaging || []) {
+      // standby: app khác đang giữ cuộc chat (Handover Protocol) → chỉ ghi lại, không bao giờ trả lời.
+      const standby = new Set<unknown>(e.standby || []);
+      for (const m of [...(e.messaging || []), ...(e.standby || [])]) {
         // Ảnh: attachments type=image; link chia sẻ: type=fallback có payload.url.
         // Khách bấm "Bắt đầu" / nút menu: coi tiêu đề nút là tin nhắn.
         if (m.postback && !m.message) m.message = { text: m.postback.title || m.postback.payload, mid: "pb:" + m.timestamp + ":" + m.sender?.id };
@@ -144,11 +149,16 @@ export class FacebookPage implements WebhookChannel {
         if (!text && !hasImages) continue;
         const contactId = `${e.id}:${m.sender.id}`;
         const name = await this.fetchCustomerName(page, m.sender.id);
+        const conversationName = name ? `${name} · ${page.name || "Fanpage"}` : null;
+        if (standby.has(m)) {
+          await this.inbox.recordMessage("fb", contactId, { role: "khach", text: (hasImages ? "[ảnh] " : "") + text, name: conversationName });
+          continue;
+        }
         const images: string[] = [];
         for (const a of attachments.filter((x: Record<string, any>) => x.type === "image" && x.payload?.url && !x.payload?.sticker_id).slice(0, 2)) {
           const dataUri = await imageDataUri(a.payload.url, { keepLink: true }); if (dataUri) images.push(dataUri);
         }
-        const answer = await this.replyEngine.reply("fb", contactId, text, { messageId: "fb:" + m.message.mid, conversationName: name ? `${name} · ${page.name || "Fanpage"}` : null, images, onQueued: onSaved });
+        const answer = await this.replyEngine.reply("fb", contactId, text, { messageId: "fb:" + m.message.mid, conversationName, images, onQueued: onSaved });
         if (!answer) continue;
         await this.send(contactId, answer).catch((err) => reportSendFailure(this.inbox, this.reportError, "fb", contactId, `${page.name || e.id} — ${err.message}`));
       }
