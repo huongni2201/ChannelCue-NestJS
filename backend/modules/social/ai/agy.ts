@@ -21,7 +21,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Chạy agy với `input` qua stdin, trả stdout. Test thay bằng bản giả. */
 export type AgyRun = (args: string[], input: string, cwd: string, timeoutMs: number) => Promise<string>;
-export interface AgyOptions { files?: string[]; timeoutMs?: number; run?: AgyRun; brainRoot?: string }
+/** `background`: việc nền (tự gợi ý, viết lại bài, radar) nhường chỗ cho việc người dùng đang chờ. */
+export interface AgyOptions { files?: string[]; timeoutMs?: number; run?: AgyRun; brainRoot?: string; background?: boolean }
 
 /** Đường dẫn chương trình agy, "" khi chưa cài. */
 export function agyPath(env: NodeJS.ProcessEnv = process.env): string {
@@ -70,20 +71,40 @@ function findResult(stdout: string): AgyResult | null {
 }
 
 /** Trên Windows `kill()` chỉ dừng agy, tiến trình con vẫn sống và giữ thư mục việc: phải dừng cả cây. */
-function killTree(child: ChildProcess): void {
+export function killTree(child: ChildProcess): void {
   if (process.platform !== "win32" || !child.pid) { child.kill("SIGKILL"); return; }
   spawn("taskkill", ["/PID", String(child.pid), "/T", "/F"], { windowsHide: true, stdio: "ignore" }).on("error", () => child.kill());
+}
+
+const running = new Set<ChildProcess>();
+
+/** App tắt: dừng mọi agy đang chạy. */
+export function stopAgy(): void {
+  for (const child of running) killTree(child);
+}
+
+/** Thư mục việc còn sót từ lần tắt giữa chừng. Chỉ xoá bản cũ hơn 1 giờ, tránh đụng việc đang chạy của tiến trình khác. */
+export function cleanStaleAgyDirs(root = os.tmpdir()): void {
+  for (const name of fs.readdirSync(root)) {
+    if (!name.startsWith("cc-agy-")) continue;
+    const dir = path.join(root, name);
+    try {
+      if (Date.now() - fs.statSync(dir).mtimeMs > 3_600_000) fs.rmSync(dir, { recursive: true, force: true });
+    } catch { /* tiến trình khác vừa xoá hoặc đang giữ: để lần sau */ }
+  }
 }
 
 /** Chạy agy; chỉ trả stdout khi có dòng `result`, không thì ném lỗi agy báo. Không bao giờ chờ quá `timeoutMs + graceMs`. */
 export function spawnAgy(exe: string, args: string[], input: string, cwd: string, timeoutMs: number, graceMs = KILL_GRACE_MS): Promise<string> {
   return new Promise((resolve, reject) => {
     const child = spawn(exe, args, { cwd, windowsHide: true });
+    running.add(child);
     let out = "", err = "", settled = false;
     let exitTimer: NodeJS.Timeout | undefined;
     const settle = (finish: () => void) => {
       if (settled) return;
       settled = true;
+      running.delete(child);
       clearTimeout(timer);
       clearTimeout(exitTimer);
       child.stdout.destroy();
@@ -128,11 +149,25 @@ function parseResult(stdout: string): AgyResult {
   return result;
 }
 
-let queue: Promise<unknown> = Promise.resolve();
-function queued<T>(job: () => Promise<T>): Promise<T> {
-  const next = queue.then(job, job);
-  queue = next.catch(() => {});
-  return next;
+const pending: { background: boolean; start: () => Promise<unknown> }[] = [];
+let working = false;
+function pump() {
+  if (working) return;
+  const item = pending.shift();
+  if (!item) return;
+  working = true;
+  void item.start().finally(() => { working = false; pump(); });
+}
+
+/** agy chạy từng việc một; việc người dùng đang chờ chen lên trước mọi việc nền. */
+function queued<T>(job: () => Promise<T>, background = false): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const item = { background, start: () => Promise.resolve().then(job).then(resolve, reject) };
+    const at = background ? -1 : pending.findIndex((p) => p.background);
+    if (at < 0) pending.push(item);
+    else pending.splice(at, 0, item);
+    pump();
+  });
 }
 
 function checkImages(files: string[]): string[] {
@@ -190,7 +225,7 @@ function runJob<T>(
     } finally {
       removeDir(dir);
     }
-  });
+  }, opts.background);
 }
 
 /** Việc chữ. Có ảnh đính kèm thì chép vào thư mục việc và mở quyền đọc (trừ các thư mục nhạy cảm). */

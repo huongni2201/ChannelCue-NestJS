@@ -103,9 +103,13 @@ test('giao việc trình duyệt chỉ ghi phần bridge, không ghi lại cả 
 test('khung chat web có trần số tin mỗi ngày, sang ngày mới tính lại', () => {
   const web = new WebChat({ replyEngine: {} as never, inbox: {} as never, reportError: () => {} });
   const day1 = Date.UTC(2030, 0, 1, 5);
-  for (let i = 0; i < 500; i++) assert.equal(web.allowToday(day1), true);
-  assert.equal(web.allowToday(day1), false);
-  assert.equal(web.allowToday(day1 + 48 * 3600e3), true);
+  for (let i = 0; i < 500; i++) assert.equal(web.allowToday(`ip${i % 10}`, day1), true);
+  assert.equal(web.allowToday("ip-moi", day1), false);
+  assert.equal(web.allowToday("ip-moi", day1 + 48 * 3600e3), true);
+  // Một máy chỉ được 100 tin, không ăn hết lượt của khách khác.
+  for (let i = 0; i < 100; i++) web.allowToday("tham", day1 + 96 * 3600e3);
+  assert.equal(web.allowToday("tham", day1 + 96 * 3600e3), false);
+  assert.equal(web.allowToday("khac", day1 + 96 * 3600e3), true);
 });
 
 test('Telegram: một khách chờ AI không chặn khách khác', async () => {

@@ -14,7 +14,7 @@ export function useBrain() {
   const load = useCallback((signal: AbortSignal) => get<Brain>("/api/brain", signal), []);
   const { data, reload, error } = useRemote(load);
   useEffect(() => { if (error) toast(error); }, [error]);
-  return { brain: data ?? null, reload };
+  return { brain: data ?? null, reload, error };
 }
 
 /** Run an async action, report errors as a toast. Returns whether it succeeded. */

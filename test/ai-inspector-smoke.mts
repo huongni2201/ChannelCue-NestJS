@@ -241,6 +241,7 @@ try {
   const removeButton = page.getByRole('button', { name: /^Xoá trace / }).first();
   await removeButton.click();
   assert.equal(removed().length, 0);
+  await removeButton.getByText('Bấm lần nữa', { exact: false }).waitFor();   // nút lên nòng trễ một nhịp, nhấp đúp không xoá
   const reloaded = page.waitForResponse((r) => r.url().includes('/api/ai-inspector/traces?'));
   await removeButton.click();
   await reloaded;

@@ -12,9 +12,9 @@ import { useConversationList } from "./use-conversation-list";
 /** `className` overrides the default box (sized for the Dashboard's padded page area). */
 export function InboxPage({ className }: { className?: string } = {}) {
   const { tick, selectedConversation: selectedKey, selectConversation } = useApp();
-  const list = useConversationList();
   const [filter, setFilter] = useState<FilterId>("all");
   const [tagFilter, setTagFilter] = useState("");
+  const list = useConversationList(filter, tagFilter);
   const selectedRef = useRef(selectedKey);
   selectedRef.current = selectedKey;
 
@@ -40,9 +40,9 @@ export function InboxPage({ className }: { className?: string } = {}) {
   const chat = conversation.conversation;
   return (
     <section className={cn("grid h-[calc(100vh-12rem)] min-h-[480px] overflow-hidden rounded-xl border md:grid-cols-[340px_1fr]", className)}>
-      <ConversationList conversations={visible} totalCount={list.conversations.length} search={list.search} onSearch={list.setSearch}
+      <ConversationList conversations={visible} narrowed={filter !== "all" || !!tagFilter || !!list.search.trim()} search={list.search} onSearch={list.setSearch}
         filter={filter} onFilter={setFilter} tagFilter={tagFilter} onTagFilter={setTagFilter}
-        selectedKey={selectedKey} onSelect={selectConversation} hiddenOnMobile={!!chat} />
+        selectedKey={selectedKey} onSelect={selectConversation} hiddenOnMobile={!!chat} onMore={list.more} loading={list.loading} error={list.error} />
       <div className={cn("flex min-h-0 flex-col bg-background", !chat && "max-md:hidden")}>
         {chat ? (
           <ConversationView conversation={chat} messages={conversation.messages} messagesEl={conversation.messagesEl} memory={conversation.memory}

@@ -6,7 +6,7 @@ import { http } from "./http.mjs";
 //   bot nên luôn tải ở đây chứ không đưa link đi.
 // - Ảnh bot gửi: link ảnh (.jpg/.png/.webp) mà AI chép từ tài liệu được tách ra gửi thành ảnh.
 import dns from "node:dns/promises";
-import { isPrivateIp as isInternalIp } from "../../../infrastructure/net-guard.js";
+import { isPrivateIp as isInternalIp, publicAgents } from "../../../infrastructure/net-guard.js";
 
 export { isInternalIp };
 
@@ -31,6 +31,8 @@ async function fetchLimited(url: string, { maxBytes, timeoutMs = 8000, headers =
     if (!(await isSafeUrl(target))) throw new Error("địa chỉ không hợp lệ");
     const r = await http.get(target, {
       maxRedirects: 0, timeout: timeoutMs, responseType: "stream",
+      // Đi thẳng (không qua proxy trong env) để agent kiểm đúng IP của trang đích.
+      httpAgent: publicAgents.http, httpsAgent: publicAgents.https, proxy: false,
       headers: { "User-Agent": "Mozilla/5.0 (ChannelCue)", "Accept-Language": "vi,en;q=0.8", ...headers },
     });
     const stream = r.data;

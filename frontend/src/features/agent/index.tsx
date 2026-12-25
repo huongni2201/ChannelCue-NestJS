@@ -6,6 +6,7 @@ import { toast } from "@/shared/ui/toast";
 import { api, get } from "@/dashboard/api";
 import { useRemote } from "@/shared/lib/use-remote";
 import { cn } from "@/shared/lib/utils";
+import { ConfirmButton } from "@/shared/ui/action-button";
 
 const TOOL_LABEL: Record<string, string> = {
   list_channels: "Xem kênh đăng",
@@ -24,6 +25,7 @@ const POLL_MS = 3000;
 
 type Limits = Record<(typeof LIMITS)[number][0], number>;
 interface AgentStatus {
+  approvalLocked?: boolean;
   enabled: boolean; requireApproval: boolean; limits: Limits; brief: string;
   usage: { posts: number; comments: number; images: number; videos: number };
   aiReady?: boolean; aiProvider?: string; aiProblem?: string;
@@ -59,7 +61,8 @@ export function AgentTab() {
       {error && <p role="alert">{error} <Button onClick={() => void Promise.all([loadStatus(), loadRuns(), loadTasks()])}>Thử lại</Button></p>}
       <div className="grid gap-1.5">
         <Checkbox checked={status.enabled} onChange={(e) => { void patch({ enabled: e.target.checked }).then(() => loadRuns()); }}><b>{status.enabled ? "Trợ lý đang bật" : "Trợ lý đang tắt"}</b></Checkbox>
-        <Checkbox checked={status.requireApproval} onChange={(e) => patch({ requireApproval: e.target.checked }, e.target.checked ? "Trợ lý chỉ soạn nháp, chờ bạn duyệt" : "Trợ lý tự đăng, tự gửi không cần duyệt")}>Bài, tin nhắn và bình luận của trợ lý phải chờ tôi duyệt</Checkbox>
+        <Checkbox checked={status.requireApproval} disabled={status.approvalLocked} onChange={(e) => { if (e.target.checked || confirm("Trợ lý sẽ tự đăng, tự gửi mà không hỏi lại. Tiếp tục?")) void patch({ requireApproval: e.target.checked }, e.target.checked ? "Trợ lý chỉ soạn nháp, chờ bạn duyệt" : "Trợ lý tự đăng, tự gửi không cần duyệt"); }}>Bài, tin nhắn và bình luận của trợ lý phải chờ tôi duyệt</Checkbox>
+        {status.approvalLocked && <div className="text-muted-foreground">Chế độ chăm sóc đang yêu cầu duyệt. Muốn trợ lý tự làm, đổi chế độ sang tự động ở thanh trên.</div>}
         <div className="text-muted-foreground">AI: <b className="text-foreground">{status.aiReady ? (status.aiProvider || "Đã sẵn sàng") : "Chưa cấu hình"}</b></div>
         <UsageLine status={status} />
       </div>
@@ -100,7 +103,7 @@ function StepView({ step: s }: { step: Step }) {
   if (s.type === "error") return <div className="rounded-lg bg-destructive-soft p-2.5"><b>Lỗi định dạng</b> <span className="text-muted-foreground">{s.error}</span></div>;
   return (
     <div className={cn("rounded-lg bg-muted p-2.5", s.status === "failed" && "bg-destructive-soft")}>
-      <div className="flex gap-2"><b>{TOOL_LABEL[s.tool ?? ""] || s.tool}</b><span className="text-muted-foreground">{s.status === "running" ? "đang chạy…" : s.status === "failed" ? "lỗi" : ""}</span></div>
+      <div className="flex gap-2"><b>{TOOL_LABEL[s.tool ?? ""] || s.tool}</b><span className="text-muted-foreground">{s.status === "running" ? "đang chạy…" : s.status === "failed" ? "lỗi" : s.status === "queued" ? "đã xếp hàng, chưa xong" : ""}</span></div>
       {s.thought && <div className="text-muted-foreground">{s.thought}</div>}
       {s.status === "failed" ? <div className="text-destructive">{s.error}</div> : s.result && (
         <>
@@ -118,7 +121,7 @@ function RunCard({ run: r, onStop, onDelete }: { run: Run; onStop: () => void; o
       <header className="flex items-center gap-3">
         <div><strong>{r.goal}</strong><div className="text-muted-foreground">{new Date(r.createdAt).toLocaleString("vi-VN")}{r.taskId ? " · việc định kỳ" : ""}</div></div>
         <span className={cn("ml-auto rounded-full px-2.5 py-0.5 text-xs", RUN_PILL[r.status])}>{RUN_LABEL[r.status] || r.status}</span>
-        {r.status === "running" ? <Button size="sm" onClick={onStop}>Dừng</Button> : <Button size="sm" variant="ghost" onClick={onDelete}>Xoá</Button>}
+        {r.status === "running" ? <Button size="sm" onClick={onStop}>Dừng</Button> : <ConfirmButton size="sm" variant="ghost" onConfirm={onDelete} />}
       </header>
       <div className="grid gap-2">
         {r.steps.map((s, i) => <StepView key={i} step={s} />)}
@@ -144,7 +147,7 @@ function TasksCard({ tasks, reload }: { tasks: Task[]; reload: () => Promise<voi
           <div key={t.id} className="flex items-center gap-3">
             <span>{t.goal}</span>
             <span className="text-muted-foreground">mỗi {t.everyMin >= 60 ? `${t.everyMin / 60} giờ` : `${t.everyMin} phút`}{t.lastRunAt ? `, lần cuối ${new Date(t.lastRunAt).toLocaleString("vi-VN")}` : ""}</span>
-            <Button size="sm" variant="ghost" className="ml-auto" onClick={() => remove(t.id)}>Xoá</Button>
+            <ConfirmButton size="sm" variant="ghost" className="ml-auto" onConfirm={() => remove(t.id)} />
           </div>
         ))}
         {!tasks.length && <div className="text-muted-foreground">Chưa có việc định kỳ.</div>}

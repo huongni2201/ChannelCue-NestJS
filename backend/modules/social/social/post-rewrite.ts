@@ -9,18 +9,26 @@ import { rewriteMany } from "../ai/webchat/rewrite.js";
  */
 export async function rewritePost(post: Record<string, any>, keys: string[]) {
   const todo = keys.filter((k) => post.rewrites?.[k]?.status !== "ok");
+  delete post.rewriteNote;
   if (!todo.length) return;
   const problem = aiProblem();
-  if (problem) { log("warn", `Bỏ qua viết lại AI: ${problem}`); return; }
+  if (problem) {
+    // Ghi lên bài để người dùng biết nội dung gốc đã được đăng, không chỉ có trong nhật ký.
+    post.note = post.rewriteNote = `Chưa viết lại bằng AI (${problem}), đã dùng nội dung gốc.`;
+    saveDb();
+    log("warn", `Bỏ qua viết lại AI: ${problem}`);
+    return;
+  }
   post.rewrites ||= {};
   await rewriteMany(todo.map((key) => ({ key, text: post.content })), {
     previous: post.rewrites,
     onResult: (o, provider) => {
       const base = { provider: provider || webChatStatus("rewrite").provider, at: nowIso() };
-      post.rewrites[o.key] = o.ok ? { ...base, text: o.text, status: "ok" } : { ...base, text: "", status: "failed", error: o.error };
+      post.rewrites[o.key] = o.ok ? { ...base, text: o.text, status: "ok", ...(o.note ? { note: o.note } : {}) } : { ...base, text: "", status: "failed", error: o.error };
       saveDb();
     },
   });
   const ok = keys.filter((k) => post.rewrites[k]?.status === "ok").length;
+  if (ok < keys.length) post.note = post.rewriteNote = `${keys.length - ok}/${keys.length} nơi dùng nội dung gốc vì viết lại lỗi.`;
   log("info", `Đã viết lại ${ok}/${keys.length} bản bằng AI, phần còn lại đăng bản gốc`);
 }

@@ -1,5 +1,5 @@
 import { asError } from "../../../infrastructure/errors.js";
-import { maskPhones, normProfileUrl } from "./leads.js";
+import { maskPhones, normProfileUrl, capLeads } from "./leads.js";
 import { getDb, saveDb } from "../../../infrastructure/store.js";
 import { id, nowIso, splitLines as list, fieldPicker } from "../../../infrastructure/util.js";
 import { readPostComments, readTimelinePosts } from "./browser.js";
@@ -80,13 +80,13 @@ function parseJson(text: string) {
   return JSON.parse(m[0]);
 }
 
-const radarDeps = { readPostComments, ask: (messages: Parameters<typeof askWebChatMessages>[0]): Promise<{ text: string }> => askWebChatMessages(messages, { purpose: resolveTextPurpose("write"), timeoutMs: 180_000 }) };
+const radarDeps = { readPostComments, ask: (messages: Parameters<typeof askWebChatMessages>[0]): Promise<{ text: string }> => askWebChatMessages(messages, { purpose: resolveTextPurpose("write"), timeoutMs: 180_000, background: true }) };
 export async function runRadar(r: Record<string, any>, deps: Partial<typeof radarDeps> = {}) {
   const io = { ...radarDeps, ...deps };
   const acc = account(r.accountId);
   if (!acc) throw new Error("tài khoản đã bị xoá");
   const ai = webTextStatus("write");
-  if (!deps.ask && !ai.ready) throw new Error(ai.problem || "chưa cấu hình AI trình duyệt ở Cài đặt để AI lọc khách");
+  if (!deps.ask && !ai.ready) throw new Error(ai.problem || "chưa cấu hình AI ở Cài đặt để AI lọc khách");
   r.lastRunAt = nowIso();
   r.seen ||= {};
   saveDb();
@@ -122,7 +122,10 @@ export async function runRadar(r: Record<string, any>, deps: Partial<typeof rada
       try {
         const input = batch.map((c, i) => `${i + 1}. ${maskPhones(c.text).slice(0, 400)}`).join("\n");
         const res = await io.ask([{ role: "system", content: RADAR_PROMPT.replace("{product}", r.product) }, { role: "user", content: input }]);
-        items = parseJson(res.text).items || [];
+        const parsed = parseJson(res.text)?.items;
+        // Sai kiểu thì không đánh dấu đã đọc: lượt sau chấm lại, không mất cả lô.
+        if (!Array.isArray(parsed)) throw new Error("AI trả sai định dạng");
+        items = parsed;
       } catch (caught) {
         const err = asError(caught);
         pushHist(r, { status: "failed", url: p.url, error: `AI lỗi: ${err.message}` });
@@ -140,7 +143,7 @@ export async function runRadar(r: Record<string, any>, deps: Partial<typeof rada
       }
     }
   }
-  db().leads = db().leads.slice(0, 2000);
+  db().leads = capLeads(db().leads);
   const keys = Object.entries<string>(r.seen).sort((a, b) => (a[1] < b[1] ? 1 : -1)).slice(0, 5000);
   r.seen = Object.fromEntries(keys);
   pushHist(r, { status: "ok", note: `${auto.length ? `${auto.length} bài mới từ trang · ` : ""}đọc ${read} bình luận, thêm ${found} khách tiềm năng`, credits });

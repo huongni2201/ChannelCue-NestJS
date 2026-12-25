@@ -95,6 +95,10 @@ export class ErpSync {
       }
     };
     const now = Date.now(), changes: Change[] = [];
+    // Dòng giống hệt bản đang lưu thì không ghi lại: ghi lại làm seq tăng và mọi câu trả lời đệm hết hiệu lực.
+    const unchanged = new Set<Change>();
+    const isSame = (before: Record<string, unknown> | undefined, after: Record<string, unknown>) =>
+      !!before && Object.keys(after).every((k) => k === "sua" || JSON.stringify(after[k]) === JSON.stringify(before[k]));
     if (kind === "sanPham") {
       const list = await this.records.readAll("revidapi-erp", "sanPham");
       const c = { ma: column("ma", "masp", "sku", "mahang"), ten: column("ten", "tensp", "tensanpham", "tenhang"), gia: column("giaban", "gia", "price", "ban", "giabanle", "giabanvnd"), von: column("giavon", "von", "cost", "nhap", "gianhap"),
@@ -113,6 +117,10 @@ export class ErpSync {
       report.cot = found({ "Mã": c.ma, "Tên": c.ten, "Giá bán": c.gia, "Giá vốn": c.von, "Tồn": c.ton, "ĐVT": c.dvt, "Nhóm": c.nhom });
       if (joinColumns.length) report.cot["Tên"] = joinColumns.map((j) => headers[j]).join(" + ");
       const unreadable: string[] = [];
+      const byCode = new Map<string, any>(), byName = new Map<string, any>();
+      // Tra theo mã/tên; bản mới hơn của cùng một mặt hàng thay bản cũ để dòng sau so với bản vừa nhập.
+      const remember = (s: any) => { if (s.ma && (byCode.get(s.ma)?.id ?? s.id) === s.id) byCode.set(s.ma, s); if ((byName.get(s.ten)?.id ?? s.id) === s.id) byName.set(s.ten, s); };
+      list.forEach(remember);
       let blankPrices = 0;
       // Sản phẩm đã có phiếu kho là tồn do app quản lý: số 0 của nó là số thật.
       const tracked = new Set((await this.records.readAll("revidapi-erp", "phieuKho")).map((p) => p.spId));
@@ -120,10 +128,9 @@ export class ErpSync {
         const code = (r[c.ma] || "").trim(), name = (c.ten >= 0 ? r[c.ten] || "" : joinColumns.map((j) => (r[j] || "").trim()).filter(Boolean).reduce((a, x) => a && stripDiacritics(x.toLowerCase()).replace(/\W/g, "").startsWith(stripDiacritics(a.toLowerCase()).replace(/\W/g, "")) ? x : (a ? a + " " : "") + x, "")).trim();
         if (c.ten < 0 && joinColumns.length > 1 && !(r[joinColumns[joinColumns.length - 1]] || "").trim()) continue;   // dòng chỉ có tên nhóm / dòng tổng
         if (c.ten < 0 && ![c.gia, c.von].some((i) => i >= 0 && (r[i] || "").trim())) continue;
-        if (changes.some((d) => d.v?.ten === name)) continue;
         if (!code && !name) continue;
         accepted++;
-        const existing = list.find((s) => (code && s.ma === code) || (!code && s.ten === name));
+        const existing = code ? byCode.get(code) : byName.get(name);
         // Ô không đọc được thì giữ giá cũ và báo, đừng ghi số đoán vào giá bot sẽ đọc cho khách.
         const toInt = <T,>(i: number, fallback: T): number | T => {
           const cell = i >= 0 ? (r[i] || "").trim() : "";
@@ -139,8 +146,11 @@ export class ErpSync {
         if (noPrice) blankPrices++;
         const v = { id: existing?.id || this.makeId(), ma: code || existing?.ma || "SP" + (list.length + changes.length + 1), ten: name || existing?.ten, dvt: (c.dvt >= 0 && r[c.dvt]) || existing?.dvt || "cái",
           nhom: (c.nhom >= 0 && r[c.nhom]) || existing?.nhom || "Chung", giaVon: toInt(c.von, existing?.giaVon || 0), giaBan: noPrice ? 0 : toInt(c.gia, existing?.giaBan || 0), ton: noStock ? null : toInt(c.ton, existing?.ton ?? null), tonMin: existing?.tonMin ?? 5, tao: existing?.tao || now, sua: now, ...sheetOwner(sourceKey, existing) };
-        changes.push({ db: "revidapi-erp", kho: "sanPham", id: v.id, v });
+        const change = { db: "revidapi-erp", kho: "sanPham", id: v.id, v };
+        changes.push(change);
+        if (isSame(existing, v)) unchanged.add(change);
         if (!existing) list.push(v);   // dòng sau cùng mã trong lần nhập này cập nhật bản vừa tạo, không đẻ mã trùng
+        remember(v);
       }
       report.giaTrong = blankPrices;
       report.oLoi = unreadable.slice(0, 20);
@@ -157,7 +167,9 @@ export class ErpSync {
         const existing = list.find((l) => phone && l.sdt === phone) ?? list.find((l) => l.ten === name && (!phone || !l.sdt));   // cùng tên khác số là hai người
         const v = { id: existing?.id || this.makeId(), ten: name, sdt: phone || existing?.sdt || "", email: (r[c.email] || existing?.email || "").trim(), congTy: (r[c.ct] || existing?.congTy || "").trim(),
           nhan: existing?.nhan || ["Từ Google Sheet"], ghiChu: existing?.ghiChu || "", tao: existing?.tao || now, sua: now, ...sheetOwner(sourceKey, existing) };
-        changes.push({ db: "revidapi-crm", kho: "lienHe", id: v.id, v });
+        const change = { db: "revidapi-crm", kho: "lienHe", id: v.id, v };
+        changes.push(change);
+        if (isSame(existing, v)) unchanged.add(change);
         if (!existing) list.push(v);
       }
     } else throw new Error("Loại phải là sanPham hoặc lienHe.");
@@ -174,13 +186,14 @@ export class ErpSync {
       const gone = owned.filter((x) => !kept.has(x.id) && !String(x.ghiChu || "").startsWith("Tự tạo từ Kênh Chat"));
       // Mất quá nửa thường là Sheet bị lọc/xoá nhầm: vẫn ghi phần cập nhật, chờ người xác nhận mới xoá.
       if (!allowMassDelete && gone.length > 5 && gone.length > owned.length / 2) {
-        await this.records.writeMany(changes, "google-sheet");
+        await this.records.writeMany(changes.filter((d) => !unchanged.has(d)), "google-sheet");
         throw new Error(`Sheet thiếu ${gone.length}/${owned.length} dòng so với lần trước nên chưa xoá. Kiểm tra Sheet, nếu đúng thì bấm «Đồng ý xoá».`);
       }
       for (const x of gone) { changes.push({ db, kho: store, id: x.id, v: null }); removed++; }
     }
     if (removed) this.log("sheet", `Google Sheet: xoá ${removed} dòng không còn trên Sheet`);
-    await this.records.writeMany(changes, "google-sheet");   // một giao dịch: tất cả hoặc không dòng nào
+    const writes = changes.filter((d) => !unchanged.has(d));
+    await this.records.writeMany(writes, "google-sheet");   // một giao dịch: tất cả hoặc không dòng nào
     return changes.length - removed;
   }
 
@@ -199,6 +212,7 @@ export class ErpSync {
     if (!folder || !fs.existsSync(folder)) throw new Error("Không thấy thư mục: " + folder);
     const list = await this.records.readAll("revidapi-vanhanh", "taiLieu");
     const changes: Change[] = [];
+    const seen = new Set<string>();
     const walk = (d: string, depth = 0) => {
       for (const name of fs.readdirSync(d)) {
         if (name.startsWith(".")) continue;
@@ -207,11 +221,16 @@ export class ErpSync {
         if (!/\.(txt|md|csv)$/i.test(name) || st.size > 2e6) continue;
         const id = "drive-" + crypto.createHash("sha1").update(path.relative(folder, p)).digest("hex").slice(0, 16);
         const existing = list.find((x) => x.id === id);
-        if (existing && existing.sua >= st.mtimeMs) continue;
+        seen.add(id);
+        if (existing && existing.sua >= Math.round(st.mtimeMs)) continue;
         changes.push({ db: "revidapi-vanhanh", kho: "taiLieu", id, v: { id, thuMuc: "Drive/" + (path.relative(folder, d) || "Gốc"), ten: name.replace(/\.(txt|md|csv)$/i, ""), noiDung: fs.readFileSync(p, "utf8"), sua: Math.round(st.mtimeMs) } });
       }
     };
-    walk(folder);
+    walk(folder);   // ném lỗi nếu có chỗ không đọc được, khi đó không gỡ gì
+    const gone = list.filter((x) => String(x.id).startsWith("drive-") && !seen.has(String(x.id)));
+    // Chốt chặn như Sheet: mất quá nửa trong một lần thường là thư mục chưa đồng bộ xong.
+    if (gone.length > 5 && gone.length > (gone.length + seen.size) / 2) this.log("loi", `Google Drive: ${gone.length} tệp biến mất cùng lúc, chưa gỡ. Kiểm tra thư mục đồng bộ.`);
+    else changes.push(...gone.map((x) => ({ db: "revidapi-vanhanh", kho: "taiLieu", id: String(x.id), v: null })));
     if (changes.length) await this.records.writeMany(changes, "google-drive");
     return changes.length;
   }

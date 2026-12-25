@@ -5,6 +5,9 @@ import { normalizeBusinessProfile } from "./domain/business-profile.mjs";
 import { DEFAULT_PERSONA } from "./domain/reply-rules.mjs";
 import { seal, unseal } from "../../infrastructure/secret-box.js";
 import type { ChatHubConfig } from "./types.mjs";
+import { createLogger } from "../../infrastructure/logger.js";
+
+const log = createLogger("chat-hub");
 
 export const DEFAULT_CONFIG = {
   enabled: true,
@@ -58,6 +61,37 @@ export function publicConfig(CH: Record<string, any>) {
     web: { ...DEFAULT_CONFIG.web, ...CH.web },
   };
 }
+export const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
+
+type Shape = "string" | "number" | "boolean" | "list" | "records" | { [key: string]: Shape };
+const CONFIG_SHAPE: { [key: string]: Shape } = {
+  enabled: "boolean", askOwnerWhenUnsure: "boolean", unlinkOwner: "boolean",
+  apiKey: "string", model: "string", fallbackModel: "string", persona: "string", activeHours: "string", afterHoursReply: "string", onErrorReply: "string", waitingReply: "string",
+  timeoutSeconds: "number", maxOutputTokens: "number", quickReplies: "records", ignoreList: "list",
+  zalo: { replyInGroups: "boolean", mentionName: "string" },
+  telegram: { replyInGroups: "boolean", mentionName: "string", token: "string" },
+  web: { name: "string", color: "string", greeting: "string" },
+  zaloOA: { appId: "string", secretKey: "string", oaSecretKey: "string", refreshToken: "string", accessToken: "string", verifyFileName: "string", verifyContent: "string" },
+  facebook: { appSecret: "string", pages: "records" },
+};
+function fits(value: unknown, shape: Shape): boolean {
+  if (value === undefined || value === null) return true;
+  if (typeof shape === "object") return isRecord(value) && Object.entries(shape).every(([key, inner]) => fits(value[key], inner));
+  if (shape === "list") return Array.isArray(value);
+  if (shape === "records") return Array.isArray(value) && value.every(isRecord);
+  if (shape === "number") return typeof value === "number" || typeof value === "string";
+  return typeof value === shape;
+}
+const given = (v: unknown) => Object.fromEntries(Object.entries(isRecord(v) ? v : {}).filter(([, x]) => x !== null));
+
+/** Form cài đặt: mục vắng (hoặc null, ví dụ ô số bỏ trống) giữ giá trị đang lưu; có mục sai kiểu thì trả null. */
+export function mergeConfigChange(current: Record<string, any>, input: Record<string, unknown>): Record<string, any> | null {
+  if (!fits(input, CONFIG_SHAPE)) return null;
+  const merged: Record<string, any> = { ...current, unlinkOwner: false, ...given(input) };
+  for (const [key, shape] of Object.entries(CONFIG_SHAPE)) if (typeof shape === "object") merged[key] = { ...current[key], ...given(input[key]) };
+  return merged;
+}
+
 // Ô nào khách để nguyên "••••xxxx" thì giữ giá trị cũ.
 export const keepIfMasked = <T, U>(incoming: T, current: U): T | U => (typeof incoming === "string" && incoming.startsWith("••••") ? current : incoming);
 
@@ -75,13 +109,29 @@ const sealOnce = (s: string) => (s.startsWith("enc1:") ? s : seal(s));
 /** Giải một giá trị đọc từ cau-hinh.json; chữ thường (tệp cũ) giữ nguyên, không giải được thì null. */
 export const openSecret = (s: string) => (s.startsWith("enc1:") ? unseal(s) : s);
 
+/** Đọc cau-hinh.json. Tệp hỏng thì dùng bản tốt gần nhất (`.bak`) và giữ tệp hỏng ở `.hong`; không có bản tốt thì dừng module, không ghi đè. */
+function readConfig(file: string): unknown {
+  const parse = (from: string) => JSON.parse(fs.readFileSync(from, "utf8"));
+  try {
+    return parse(file);
+  } catch (error) {
+    let good: unknown;
+    try { good = parse(file + ".bak"); }
+    catch { throw new Error(`Tệp ${file} bị hỏng và không có bản tốt để thay. Sửa hoặc khôi phục tệp này rồi mở lại.`, { cause: error }); }
+    fs.copyFileSync(file, file + ".hong");
+    fs.copyFileSync(file + ".bak", file);
+    log.warn("cau-hinh.json bị hỏng, đang dùng bản tốt gần nhất. Kiểm tra lại cấu hình Kênh Chat.", { kept: file + ".hong" });
+    return good;
+  }
+}
+
 /** Cấu hình nằm trong cau-hinh.json (bí mật được mã hoá, chmod 0600, ghi atomic). Tên tệp giữ nguyên; khóa bên trong là tiếng Anh. */
 export class ConfigStore {
   private cfg: ChatHubConfig;
 
   constructor(private readonly file: string, env: NodeJS.ProcessEnv) {
     let unreadable = false;
-    const stored = fs.existsSync(file) ? mapSecrets(JSON.parse(fs.readFileSync(file, "utf8")), (s) => openSecret(s) ?? (unreadable = true, "")) : {};
+    const stored = fs.existsSync(file) ? mapSecrets(readConfig(file), (s) => openSecret(s) ?? (unreadable = true, "")) : {};
     // Mã hoá trên máy/tài khoản khác: giữ bản gốc trước khi ghi đè, ô bỏ trống để người dùng nhập lại.
     if (unreadable) fs.copyFileSync(file, `${file}.khong-giai-duoc`);
     const CH: ChatHubConfig = { ...DEFAULT_CONFIG, ...stored };
@@ -102,7 +152,8 @@ export class ConfigStore {
   patch(partial: Record<string, unknown>): void {
     const next = { ...this.cfg, ...partial };
     const tmp = this.file + ".tmp";
-    fs.writeFileSync(tmp, JSON.stringify(mapSecrets(next, sealOnce), null, 2), { mode: 0o600 });
+    fs.writeFileSync(tmp, JSON.stringify(mapSecrets(next, sealOnce), null, 2), { mode: 0o600, flush: true });
+    if (fs.existsSync(this.file)) fs.copyFileSync(this.file, this.file + ".bak");
     fs.renameSync(tmp, this.file);
     this.cfg = next;
   }

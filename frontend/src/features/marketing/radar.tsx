@@ -19,7 +19,7 @@ export function RadarTab() {
   const [editing, setEditing] = useState<Radar | "new" | null>(null);
   const accountName = useAccountName();
   const fbs = useFbAccounts();
-  if (error && !list) return <LoadError message={error} />;
+  if (error && !list) return <LoadError message={error} retry={reload} />;
   if (!list) return null;
 
   const active = list.filter((r) => r.active).length;
@@ -74,14 +74,16 @@ function RadarForm({ radar: r, fbs, onClose, onSaved }: { radar?: Radar; fbs: { 
   const [active, setActive] = useState(v.active);
   const [identities, setIdentities] = useState<{ id: string; name: string; label: string }[]>([{ id: "", name: "", label: "Trang cá nhân" }]);
 
+  const [asked, setAsked] = useState({ id: "", n: 0 });
+  const reads = asked.id === accountId ? asked.n : 0;
   useEffect(() => {
     let live = true;
-    api<{ profile?: { name?: string }; pages?: { id: string; name: string }[] }>("GET", `/api/accounts/${accountId}/destinations?cached=1`)
+    api<{ profile?: { name?: string }; pages?: { id: string; name: string }[] }>("GET", `/api/accounts/${accountId}/destinations${reads ? "" : "?cached=1"}`)
       .then((d) => [{ id: "", name: "", label: `${d.profile?.name || "Trang cá nhân"} (cá nhân)` }, ...(d.pages ?? []).map((p) => ({ id: p.id, name: p.name, label: `${p.name} (fanpage)` }))])
       .catch(() => [{ id: "", name: "", label: "Trang cá nhân" }])
       .then((list) => { if (live) setIdentities(list); });
     return () => { live = false; };
-  }, [accountId]);
+  }, [accountId, reads]);
 
   const save = async () => {
     const old = new Map(v.posts.map((p) => [p.url, p])); // keep titles already fetched for known posts
@@ -93,12 +95,12 @@ function RadarForm({ radar: r, fbs, onClose, onSaved }: { radar?: Radar; fbs: { 
       <h2 className="mb-1 text-base font-semibold">{r ? "Sửa radar" : "Theo dõi bình luận"}</h2>
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Tên"><Input value={name} onChange={(e) => setName(e.target.value)} placeholder="VD: Bài sale tháng 11" /></Field>
-        <Field label="Tài khoản đọc"><Select value={accountId} onChange={(e) => { setAccountId(e.target.value); setActAs(""); }}>{accountSelect(fbs)}</Select></Field>
+        <Field label="Tài khoản đọc"><Select value={accountId} onChange={(e) => { setAccountId(e.target.value); setActAs(""); }}>{accountSelect(fbs, accountId)}</Select></Field>
       </div>
       <Field label="Theo dõi bài mới của trang cá nhân / fanpage (mỗi dòng một link trang, tối đa 5)"><Textarea rows={2} className="min-h-0" value={sources} onChange={(e) => setSources(e.target.value)} placeholder={"https://www.facebook.com/ten-fanpage\nhttps://www.facebook.com/profile.php?id=…"} /></Field>
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Mỗi lượt lấy bao nhiêu bài mới nhất"><Input type="number" min={1} max={20} value={latestN} onChange={(e) => setLatestN(Number(e.target.value))} /></Field>
-        <Field label="Đọc và trả lời dưới tên"><Select value={actAs} onChange={(e) => setActAs(e.target.value)}>{identities.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}</Select></Field>
+        <Field label="Đọc và trả lời dưới tên"><Select value={actAs} onChange={(e) => setActAs(e.target.value)}>{identities.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}</Select>{identities.length === 1 && <Button size="sm" variant="ghost" onClick={() => setAsked({ id: accountId, n: reads + 1 })}>Đọc danh sách Page</Button>}</Field>
       </div>
       <Field label="Hoặc dán link bài cụ thể (bài trong nhóm, trang cá nhân hay fanpage đều được; mỗi dòng một link, tối đa 30)"><Textarea rows={3} className="min-h-0" value={postsText} onChange={(e) => setPostsText(e.target.value)} placeholder={"https://www.facebook.com/groups/…/posts/…\nhttps://www.facebook.com/ten-fanpage/posts/…"} /></Field>
       <Field label="Bạn bán gì? (AI dựa vào đây để biết ai là khách)"><Textarea rows={3} className="min-h-0" value={product} onChange={(e) => setProduct(e.target.value)} placeholder="VD: Máy lọc nước gia đình, giá 3–8 triệu, giao toàn quốc" /></Field>

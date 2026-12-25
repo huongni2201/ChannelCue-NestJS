@@ -24,4 +24,4 @@ export interface WebChatSession {
 export class RateLimitError extends Error {}
 
 export interface RewriteJob { key: string; text: string }
-export type RewriteOutcome = { key: string; ok: true; text: string } | { key: string; ok: false; error: string };
+export type RewriteOutcome = { key: string; ok: true; text: string; note?: string } | { key: string; ok: false; error: string };

@@ -1,4 +1,4 @@
-// Kênh Chat API. The backend stays the chat-hub app, reached through the /chat-hub proxy in backend/src/embedded-apps.ts.
+// Kênh Chat API. The backend stays the chat-hub app, served under /chat-hub by backend/modules/chat-hub.
 import { createHttp, ApiError } from "@/shared/lib/http";
 import type { BusinessProfile, AppStatus, BotReport, Conversation, ConversationDetail, CustomerList, LearningQueues, StaffStats, AiStaffSetting, PostSchedule } from "./types";
 
@@ -19,7 +19,8 @@ export const api = {
   status: { get: (signal?: AbortSignal) => http.get<AppStatus>("/api/status", signal) },
   config: { save: (payload: unknown) => http.call<{ canhBao?: string }>("/api/config", payload) },
   inbox: {
-    list: (search: string, signal?: AbortSignal) => http.get<Conversation[]>("/api/inbox?search=" + encodeURIComponent(search), signal),
+    list: (search: string, signal?: AbortSignal, limit = 100, filter = "", tag = "") =>
+      http.get<Conversation[]>(`/api/inbox?limit=${limit}&filter=${filter}&tag=${encodeURIComponent(tag)}&search=` + encodeURIComponent(search), signal),
     messages: (key: string, signal?: AbortSignal) => http.get<ConversationDetail>("/api/inbox/messages?key=" + encodeURIComponent(key), signal),
     send: (key: string, text: string) => http.call("/api/inbox/send", { key, text }),
     addNote: (key: string, text: string) => http.call("/api/inbox/note", { key, text }),
@@ -27,7 +28,8 @@ export const api = {
     setHumanTakeover: (key: string, on: boolean) => http.call("/api/inbox/takeover", { key, enabled: on }),
     setResolved: (key: string, resolved: boolean) => http.call("/api/inbox/resolved", { key, resolved }),
     setTags: (key: string, tagIds: string[]) => http.call("/api/inbox/tags", { key, tags: tagIds }),
-    saveMemory: (key: string, memory: Record<string, string>) => http.call("/api/inbox/memory", { key, memory }),
+    saveMemory: (key: string, memory: Record<string, string>, known: string[]) => http.call("/api/inbox/memory", { key, memory, known }),
+    markRead: (key: string) => http.call("/api/inbox/read", { key }),
   },
   zalo: {
     requestQr: (account: string) => http.call(`/api/zalo/qr?account=${encodeURIComponent(account)}`, {}),

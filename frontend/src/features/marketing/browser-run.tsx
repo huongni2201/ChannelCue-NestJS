@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import { Button } from "@/shared/ui/button";
 import { Card } from "@/shared/ui/card";
 import { Field, Input, Select, Textarea } from "@/shared/ui/input";
@@ -67,15 +67,21 @@ export function BrowserRun({ fbs }: { fbs: { id: string; label: string }[] }) {
   const [message, setMessage] = useState("");
   const [groups, setGroups] = useState<{ id: string; name: string }[] | null>(null);
 
+  const groupsCall = useRef(0); // chỉ lượt đọc mới nhất được ghi: phản hồi chậm của tài khoản cũ bị bỏ
   const loadGroups = async (fresh?: boolean) => {
+    const call = ++groupsCall.current;
     if (!accountId) return setGroups([]);
     setGroups(null);
     try {
       const base = `/api/accounts/${accountId}/groups`;
       let d = await api<{ groups?: { id: string; name: string }[] }>("GET", `${base}?cached=1`);
-      if (fresh || !d.groups?.length) d = await api("GET", base);
-      setGroups(d.groups ?? []);
-    } catch { setGroups([]); }
+      if (fresh) d = await api("GET", base);
+      if (call === groupsCall.current) setGroups(d.groups ?? []);
+    } catch (e) {
+      if (call !== groupsCall.current) return;
+      setGroups([]);
+      toast(`Không đọc được nhóm: ${(e as Error).message}`);
+    }
   };
   useEffect(() => { if (action === "feed") void loadGroups(); }, [action, accountId]); // eslint-disable-line react-hooks/exhaustive-deps
 

@@ -33,7 +33,12 @@ export function openIncoming(db?: import("./erp-repository.mjs").Database) {
       for (const event of events) {
         rows.push({ event, id: (await db?.get("INSERT INTO incoming_events(channel, payload) VALUES($1, $2) RETURNING id", [channel, JSON.stringify(event)]))?.id });
       }
-      return async () => { for (const { event, id } of rows) await run(channel, event, id); };
+      return async () => {
+        // Một tin lỗi không được giữ chân các tin sau trong lô; lỗi vẫn ném ra sau cùng để nơi gọi ghi nhật ký.
+        const failures: Error[] = [];
+        for (const { event, id } of rows) await run(channel, event, id).catch((caught) => failures.push(asError(caught)));
+        if (failures.length) throw new AggregateError(failures, failures.map((e) => e.message).join("; "));
+      };
     },
 
     /** Số tin xử lý hỏng còn giữ và lỗi gần nhất. */

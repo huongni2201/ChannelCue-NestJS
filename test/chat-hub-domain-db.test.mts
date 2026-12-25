@@ -52,6 +52,8 @@ test('Inbox: recordMessage tạo cuộc, tin chưa đọc, gắn thẻ và ngư�
   assert.equal((await inbox.listConversations('', 100, 'nv-khac')).length, 0);
   const messages = await inbox.listMessages(key);
   assert.equal(messages[0].text, 'Cho em giá sỉ với');
+  assert.ok((await inbox.getConversation(key)).unread_count > 0, 'đọc tin không tự đánh dấu đã đọc');
+  await inbox.markRead(key);
   assert.equal((await inbox.getConversation(key)).unread_count, 0);
   assert.equal((await inbox.recentMessages(key, 5)).length, 1);
 }));

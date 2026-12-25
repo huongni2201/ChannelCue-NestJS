@@ -21,7 +21,7 @@ const FILTERS: [string, string][] = [["new", "Mới"], ["saved", "Tiềm năng"]
 export function LeadsTab() {
   const { data: all, error, reload } = usePolled<Lead[]>("/api/mk/leads");
   const [filter, setFilter] = useState("new");
-  if (error && !all) return <LoadError message={error} />;
+  if (error && !all) return <LoadError message={error} retry={reload} />;
   if (!all) return null;
 
   const count = (s: string) => all.filter((l) => l.status === s).length;
@@ -49,8 +49,8 @@ function LeadCard({ lead: l, onChange }: { lead: Lead; onChange: () => Promise<v
 
   const setStatus = async (status: string) => { if (await act(() => api("PATCH", `/api/mk/leads/${l.id}`, { status, reply }))) await onChange(); };
   const send = async () => {
-    await api("PATCH", `/api/mk/leads/${l.id}`, { reply }).catch(() => {});
-    await act(() => api("POST", `/api/mk/leads/${l.id}/send`, { dryRun: false }), "Đã đưa vào hàng gửi");
+    // Gửi kèm đúng câu đang hiện: không để khách nhận bản cũ khi bước lưu lỗi.
+    await act(() => api("POST", `/api/mk/leads/${l.id}/send`, { dryRun: false, reply }), "Đã đưa vào hàng gửi");
     setTimeout(() => void onChange(), 800);
   };
   const rewrite = async () => {

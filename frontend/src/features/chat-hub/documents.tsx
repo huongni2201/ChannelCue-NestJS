@@ -9,6 +9,9 @@ import { toast } from "@/shared/ui/toast";
 import { PageShell } from "./page-shell";
 import { SheetCard } from "./sheet-card";
 
+// Text files travel as JSON, capped at 5 MB by the server.
+const MAX_TEXT_FILE = 4e6;
+
 /** Upload strategy per file type; the first matching entry wins. */
 const FILE_HANDLERS: { test: RegExp; handle: (file: File) => Promise<SavedDocument> }[] = [
   { test: /\.pdf$/i, handle: (file) => api.documents.uploadPdf(file) },
@@ -27,11 +30,18 @@ export function DocumentsPage() {
   const fileInput = useRef<HTMLInputElement>(null);
   const [text, setText] = useState(""), [name, setName] = useState(""), [url, setUrl] = useState("");
   const [progress, setProgress] = useState("");
+  const [busy, setBusy] = useState(false);
 
   const add = async () => {
+    const files = [...(fileInput.current?.files ?? [])];
+    if (!files.length && !text.trim() && !url.trim()) return toast("Chọn tệp, dán chữ hoặc nhập địa chỉ trang web trước.");
+    if (text.trim() && url.trim()) return toast("Chỉ điền một trong hai: chữ dán hoặc địa chỉ trang web.");
+    const tooBig = files.find((file) => !/\.(pdf|docx|xlsx)$/i.test(file.name) && file.size > MAX_TEXT_FILE);
+    if (tooBig) return toast(tooBig.name + ": tệp chữ tối đa 4 MB.");
+    setBusy(true);
     try {
       const saved: SavedDocument[] = [];
-      for (const file of [...(fileInput.current?.files ?? [])]) {
+      for (const file of files) {
         setProgress("Đang đọc " + file.name + "…");
         saved.push(await uploadFile(file));
       }
@@ -47,20 +57,22 @@ export function DocumentsPage() {
       toast((replaced.length ? "Đã thêm tài liệu. Đã thay bản cũ: " + replaced.join(", ") : "Đã thêm tài liệu")
         + (old.length ? ". Còn bản cũ " + old.join(", ") + " — nếu cùng tài liệu thì xoá để bot không đọc nội dung cũ" : "")); reloadStatus();
     } catch (e) { setProgress(""); toast((e as Error).message); }
+    finally { setBusy(false); }
   };
   const remove = async (docName: string) => {
     if (!confirm("Xoá tài liệu " + docName + "?")) return;
-    await api.documents.remove(docName); reloadStatus(); toast("Đã xoá " + docName);
+    try { await api.documents.remove(docName); reloadStatus(); toast("Đã xoá " + docName); }
+    catch (e) { toast((e as Error).message); }
   };
 
   return (
     <PageShell title="Tài liệu" description="Bảng giá, chính sách, FAQ, catalogue… Bot chỉ đưa cho AI tối đa 3 đoạn khớp nhất với câu hỏi, nên tài liệu dài bao nhiêu cũng không làm tăng tiền mỗi tin.">
       <Card className="mt-4">
-        <Field label="Chọn tệp PDF, .txt, .md, .csv (tới 60 MB)"><Input ref={fileInput} type="file" accept=".pdf,.docx,.xlsx,.txt,.md,.csv" multiple /></Field>
+        <Field label="Chọn tệp PDF, Word, Excel (tới 60 MB) hoặc .txt, .md, .csv (tới 4 MB)"><Input ref={fileInput} type="file" accept=".pdf,.docx,.xlsx,.txt,.md,.csv" multiple /></Field>
         <Field label="…hoặc dán chữ"><Textarea placeholder="Dán bảng giá, chính sách…" value={text} onChange={(e) => setText(e.target.value)} /></Field>
         <Field label="Tên (khi dán chữ)"><Input placeholder="bang-gia" value={name} onChange={(e) => setName(e.target.value)} /></Field>
         <Field label="…hoặc đọc từ trang web"><Input placeholder="https://shop-cua-ban.vn/chinh-sach" value={url} onChange={(e) => setUrl(e.target.value)} /></Field>
-        <div className="mt-3 flex flex-wrap items-center gap-2"><Button variant="default" onClick={add}>Thêm tài liệu</Button><span role="status" className="text-[13px] text-muted-foreground">{progress}</span></div>
+        <div className="mt-3 flex flex-wrap items-center gap-2"><Button variant="default" disabled={busy} onClick={add}>Thêm tài liệu</Button><span role="status" className="text-[13px] text-muted-foreground">{progress}</span></div>
       </Card>
       <SheetCard />
       <Card className="mt-3.5">

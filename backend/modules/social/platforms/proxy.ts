@@ -9,8 +9,27 @@ import zlib from "node:zlib";
  * user/pass per RFC 1929). The target hostname is always resolved by the proxy.
  */
 
+const BAD_PROXY = "proxy sai định dạng — dùng host:port, host:port:user:pass hoặc http://user:pass@host:port";
+
+/** Đưa mọi dạng proxy người bán hay đưa về một URL. Sai thì ném lỗi: không bao giờ lặng lẽ đi thẳng bằng IP thật. */
+export function normalizeProxy(input: unknown): string {
+  const text = String(input || "").trim();
+  if (!text) return "";
+  const scheme = /^([a-z0-9]+):\/\//i.exec(text)?.[1].toLowerCase();
+  const rest = scheme ? text.slice(scheme.length + 3) : text;
+  const sold = /^([^\s:/@]+):(\d{1,5}):([^\s:/@]+):([^\s/@]+)$/.exec(rest);
+  const address = sold ? `${encodeURIComponent(sold[3])}:${encodeURIComponent(sold[4])}@${sold[1]}:${sold[2]}` : rest.replace(/\/$/, "");
+  const protocol = scheme || "http";
+  if (!["http", "https", "socks5", "socks5h"].includes(protocol) || /\s/.test(address) || (!scheme && !/:\d{1,5}$/.test(address))) throw new Error(BAD_PROXY);
+  try {
+    const u = new URL(`${protocol}://${address}`);
+    if (!u.hostname || (u.pathname && u.pathname !== "/")) throw new Error(BAD_PROXY);
+  } catch { throw new Error(BAD_PROXY); }
+  return `${protocol}://${address}`;
+}
+
 function parseProxy(proxyUrl: string) {
-  const u = new URL(proxyUrl);
+  const u = new URL(normalizeProxy(proxyUrl));
   const socks = u.protocol === "socks5:" || u.protocol === "socks5h:";
   const secure = u.protocol === "https:";
   const user = u.username ? decodeURIComponent(u.username) : null;
@@ -287,22 +306,34 @@ export async function requestViaProxy(proxyUrl: string, { url, method = "GET", h
   }
 
   if (isHttps) {
+    const raw = socket;
     socket = await new Promise<import("node:tls").TLSSocket>((resolve, reject) => {
       // readResponse may have detached listeners; reuse the existing socket stream.
-      const tlsSocket = tls.connect({ socket, servername: host });
-      tlsSocket.once("secureConnect", () => resolve(tlsSocket));
-      tlsSocket.once("error", (err) => reject(new Error(`tls via proxy failed: ${err.message}`)));
+      const tlsSocket = tls.connect({ socket: raw, servername: host });
+      const fail = (message: string) => {
+        clearTimeout(timer);
+        tlsSocket.destroy();
+        raw.destroy();
+        reject(new Error(message));
+      };
+      const onClose = () => fail("tls via proxy failed: connection closed");
+      const timer = setTimeout(() => fail(`tls via proxy timeout after ${timeoutMs}ms`), timeoutMs);
+      tlsSocket.once("secureConnect", () => {
+        clearTimeout(timer);
+        tlsSocket.off("close", onClose);
+        resolve(tlsSocket);
+      });
+      tlsSocket.on("error", (err) => fail(`tls via proxy failed: ${err.message}`));
+      tlsSocket.once("close", onClose);
     });
-  } else if (proxy.auth) {
-    headers["proxy-authorization"] = proxy.auth;
   }
-
-  if (proxy.auth && isHttps) headers["proxy-authorization"] = proxy.auth;
 
   // Over a SOCKS tunnel the proxy is invisible, so http targets use origin-form like https ones.
   const path = isHttps || proxy.socks ? `${target.pathname}${target.search}` : target.href;
   const lines = [`${method} ${path} HTTP/1.1`, `Host: ${target.host}`];
   const finalHeaders = { ...headers };
+  // Plain http goes through the proxy itself; https already authenticated on CONNECT, and the target must not see it.
+  if (proxy.auth && !isHttps) finalHeaders["proxy-authorization"] = proxy.auth;
   if (body != null && finalHeaders["content-length"] === undefined) {
     finalHeaders["content-length"] = String(Buffer.byteLength(body));
   }

@@ -1,4 +1,4 @@
-import { getDb, tailLogs } from "../../infrastructure/store.js";
+import { getDb, saveFailing, tailLogs } from "../../infrastructure/store.js";
 import { nowIso } from "../../infrastructure/util.js";
 import { listPlatforms } from "./platforms/ops.js";
 import { agyPath } from "./ai/agy.js";
@@ -19,7 +19,12 @@ const appLog = createLogger("app");
 export { cors };
 
 
-export async function dashboardHealth(apps: Record<string, { ok: boolean }>) {
+/** Trạng thái module cho health và trang Cảnh báo; thêm `storage` khi đang không ghi được dữ liệu. */
+export const appStatus = (apps: Record<string, { ok: boolean }>): Record<string, { ok: boolean }> =>
+  (saveFailing() ? { ...apps, storage: { ok: false } } : apps);
+
+export async function dashboardHealth(modules: Record<string, { ok: boolean }>) {
+  const apps = appStatus(modules);
   const ok = Object.values(apps).every((app) => app.ok);
   return { ok, name: "ChannelCue", at: nowIso(), pid: process.pid, tasks: await boot.status(), queue: await tasks.queueCounts(), apps };
 }
@@ -49,6 +54,8 @@ export function denyForwardedRequest(req: import("node:http").IncomingMessage, r
   const pathname = new URL(req.url || "/", "http://127.0.0.1").pathname;
   const deny = (msg: string) => { res.writeHead(403, { "Content-Type": "text/plain; charset=utf-8" }); res.end(msg); return true; };
   if (viaTunnel) {
+    // Express định tuyến theo đường dẫn thô: đường thô khác bản đã kiểm thì không cho qua.
+    if ((req.url || "/").split("?")[0] !== pathname) return deny("Đường dẫn không hợp lệ.");
     return /^\/(chat-hub\/|webhook\/|board\/|board$|web-widget\.js|zalo_verifier)/.test(pathname) ? false : deny("Chỉ mở trên máy này.");
   }
   // Chống DNS rebinding: trên máy này Host phải là địa chỉ local.

@@ -4,11 +4,13 @@ import type { Channel } from "./channel.mjs";
 
 // shortcut: trần chung cả khung chat, đếm trong RAM (khởi động lại là tính lại); shop đông hơn thì đưa vào cấu hình.
 const MAX_WEB_MESSAGES_PER_DAY = 500;
+const MAX_PER_VISITOR_PER_DAY = 100;
 const REPLY_WINDOW_MS = 24 * 3600e3;   // khung chat không có đăng nhập: không trả lại lịch sử cũ hơn
 
 export class WebChat implements Channel {
   private day = "";
   private usedToday = 0;
+  private usedByIp = new Map<string, number>();
   readonly id = "web";
 
   readonly replyEngine: import("../domain/reply-engine.mjs").ReplyEngine;
@@ -24,9 +26,13 @@ export class WebChat implements Channel {
   }
 
   /** Chặn script đốt tiền AI bằng nhiều IP/mã khách: đếm chung mọi tin trong ngày. */
-  allowToday(now = Date.now()) {
+  allowToday(ip: string, now = Date.now()) {
     const today = new Date(now).toLocaleDateString("sv-SE");
-    if (today !== this.day) { this.day = today; this.usedToday = 0; }
+    if (today !== this.day) { this.day = today; this.usedToday = 0; this.usedByIp.clear(); }
+    // Một máy không được dùng hết lượt chung của mọi khách.
+    const mine = (this.usedByIp.get(ip) || 0) + 1;
+    if (mine > MAX_PER_VISITOR_PER_DAY) return false;
+    this.usedByIp.set(ip, mine);
     return this.usedToday++ < MAX_WEB_MESSAGES_PER_DAY;
   }
 

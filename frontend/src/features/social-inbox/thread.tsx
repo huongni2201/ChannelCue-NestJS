@@ -81,29 +81,42 @@ export function ThreadView({ thread, accountLabel, onBack, onChange }: Props) {
         })}
       </div>
 
-      {target ? <Composer key={target.id} item={target} onChange={onChange} /> : <div className="border-t px-4 py-3 text-center text-[13px] text-muted-foreground">Đã trả lời hết tin trong cuộc này.</div>}
+      {target ? <Composer key={thread.key} threadKey={thread.key} item={target} onChange={onChange} /> : <div className="border-t px-4 py-3 text-center text-[13px] text-muted-foreground">Đã trả lời hết tin trong cuộc này.</div>}
     </div>
   );
 }
 
-/** Reply box for one message: AI draft, two-step send, skip. */
-function Composer({ item, onChange }: { item: InboxItem; onChange: () => void }) {
-  const [draft, setDraft] = useState(item.suggestion ?? "");
+/** Chữ đang gõ của từng cuộc: tin mới tới hay đổi cuộc không được làm mất. */
+const drafts = new Map<string, string>();
+
+/** Reply box for one conversation: AI draft, two-step send, skip. */
+function Composer({ threadKey, item, onChange }: { threadKey: string; item: InboxItem; onChange: () => void }) {
+  const [draft, setDraft] = useState(() => drafts.get(threadKey) ?? item.suggestion ?? "");
+  const [offer, setOffer] = useState(""); // câu AI soạn khi ô đã có chữ
+  const typed = useRef(drafts.get(threadKey) ?? "");
+  const write = (text: string) => { drafts.set(threadKey, text); typed.current = text; setDraft(text); setArmed(false); };
   const [sources, setSources] = useState(item.suggestion ? item.sources : undefined); // undefined = chưa có câu AI soạn
   const [armed, setArmed] = useArmed(); // sending needs a second click
   const [busy, setBusy] = useState(false);
   const [asking, setAsking] = useState(false);
+  // Khách nhắn thêm: trả lời sang tin mới, giữ chữ đang gõ, bắt xác nhận gửi lại.
+  useEffect(() => {
+    setArmed(false);
+    setOffer("");
+    setSources(item.suggestion ? item.sources : undefined);
+    if (!drafts.get(threadKey)) setDraft(item.suggestion ?? "");
+  }, [item.id, item.suggestion]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const run = async (fn: () => Promise<unknown>, reload = true) => {
     setBusy(true);
     try { await fn(); if (reload) onChange(); } catch (e) { toast((e as Error).message); } finally { setBusy(false); }
   };
   // The draft comes from the browser AI (opens a chat window), so it takes a while.
-  const suggest = () => { setAsking(true); void run(async () => { const next = await api<InboxItem>("POST", `/api/inbox/${item.id}/suggest`); setDraft(next.suggestion || ""); setSources(next.sources ?? []); }, false).finally(() => setAsking(false)); };
+  const suggest = () => { setAsking(true); void run(async () => { const next = await api<InboxItem>("POST", `/api/inbox/${item.id}/suggest`); const text = next.suggestion || ""; if (typed.current.trim()) setOffer(text); else { setDraft(text); setSources(next.sources ?? []); } }, false).finally(() => setAsking(false)); };
   const send = () => {
     if (!draft.trim()) return toast("Nội dung trả lời đang trống");
     if (!armed) return setArmed(true);
-    return run(async () => { await api("POST", `/api/inbox/${item.id}/reply`, { text: draft.trim() }); toast("Đã gửi trả lời"); });
+    return run(async () => { await api("POST", `/api/inbox/${item.id}/reply`, { text: draft.trim() }); toast("Đã gửi trả lời"); drafts.delete(threadKey); typed.current = ""; setDraft(""); });
   };
   const ignore = () => run(() => api("PATCH", `/api/inbox/${item.id}`, { status: "ignored" }));
 
@@ -111,7 +124,8 @@ function Composer({ item, onChange }: { item: InboxItem; onChange: () => void })
     <div className="grid gap-2 border-t bg-card px-4 py-3">
       <div className="truncate text-[12px] text-muted-foreground" title={item.text}>Đang trả lời {item.author || "Ẩn danh"}: “{item.text}”</div>
       {sources && <div className="break-words text-[12px] text-muted-foreground">{sources.length ? `AI soạn theo tài liệu: ${sources.join(", ")}` : "AI soạn: chưa có trong tài liệu, cần bạn xem"}</div>}
-      <Textarea rows={2} className="min-h-0" aria-label="Nội dung trả lời" value={draft} onChange={(e) => { setDraft(e.target.value); setArmed(false); }} placeholder="Viết câu trả lời…" />
+      <Textarea rows={2} className="min-h-0" aria-label="Nội dung trả lời" value={draft} onChange={(e) => write(e.target.value)} placeholder="Viết câu trả lời…" />
+      {offer && <div className="rounded-lg bg-muted px-3 py-2 text-[13px]">AI gợi ý: {offer} <Button size="sm" variant="ghost" onClick={() => { write(offer); setOffer(""); }}>Dùng câu này</Button></div>}
       <div className="flex flex-wrap gap-1.5">
         <Button size="sm" disabled={busy} onClick={suggest}>{asking ? "Đang hỏi AI…" : "✦ AI gợi ý"}</Button>
         <Button size="sm" variant="ghost" disabled={busy} onClick={ignore}>Bỏ qua</Button>

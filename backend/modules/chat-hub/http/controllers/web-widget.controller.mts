@@ -38,10 +38,10 @@ export class WebWidgetController {
       if (hits > 15) return respond(429, { loi: "Anh/chị nhắn nhanh quá, chờ một chút rồi gửi lại nhé." });
       if (hits === 1) setTimeout(() => WEB_RATE.delete(ip), 60e3).unref();
       WEB_RATE.set(ip, hits);
-      const m = JSON.parse((await ctx.readBody(8192)).toString() || "{}");   // m.chu / m.ma: tên trường widget gửi lên
+      const m = await ctx.readJson(8192);   // m.chu / m.ma: tên trường widget gửi lên
       const text = String(m.chu || "").trim().slice(0, 1000);
-      if (!isValid(m.ma) || !text) return respond(400, { loi: "Tin trống." });
-      if (!webChat.allowToday()) return respond(429, { loi: "Hôm nay khung chat đã nhận quá nhiều tin. Anh/chị vui lòng liên hệ shop qua kênh khác." });
+      if (typeof m.ma !== "string" || !isValid(m.ma) || !text) return respond(400, { loi: "Tin trống." });
+      if (!webChat.allowToday(ip)) return respond(429, { loi: "Hôm nay khung chat đã nhận quá nhiều tin. Anh/chị vui lòng liên hệ shop qua kênh khác." });
       respond(200, { ok: true });
       const messageId = /^[a-z0-9]{8,40}$/.test(String(m.id || "")) ? String(m.id) : undefined;   // widget cũ không gửi mã
       return webChat.receive(m.ma, text, undefined, messageId).catch((e) => reportError("web", e.message));

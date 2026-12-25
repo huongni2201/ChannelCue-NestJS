@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { toast } from "@/shared/ui/toast";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import { Card } from "@/shared/ui/card";
@@ -22,7 +23,7 @@ export function GroupsTab() {
   const { data: jobs, error, reload } = usePolled<ScanJob[]>("/api/mk/groupscans");
   const [view, setView] = useState<View>("search");
   const fbs = useFbAccounts();
-  if (error && !jobs) return <LoadError message={error} />;
+  if (error && !jobs) return <LoadError message={error} retry={reload} />;
   if (!jobs) return null;
 
   const searches = jobs.filter((j) => j.kind === "search"), scans = jobs.filter((j) => j.kind === "scan");
@@ -78,7 +79,8 @@ function JobCard({ job: j, onJoined }: { job: ScanJob; onJoined: () => void }) {
   const [picked, setPicked] = useState(new Set<string>());
   const joinable = j.items.filter(canJoin);
   const join = async (groups: { id: string; url: string }[]) => {
-    if (await act(() => api("POST", "/api/mk/groups/join", { accountId: j.accountId, groups }), `Đã xếp lịch xin vào ${groups.length} nhóm, chạy ngầm`)) { setPicked(new Set()); onJoined(); }
+    const r = await act(() => api<{ queued: number }>("POST", "/api/mk/groups/join", { accountId: j.accountId, groups }));
+    if (r) { toast(`Đã xếp lịch xin vào ${r.queued}/${groups.length} nhóm${r.queued < groups.length ? " (giới hạn mỗi ngày)" : ""}, chạy ngầm`); setPicked(new Set()); onJoined(); }
   };
   const toggle = (id: string) => setPicked((p) => { const n = new Set(p); if (!n.delete(id)) n.add(id); return n; });
 

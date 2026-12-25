@@ -1,4 +1,5 @@
 import { useState, type RefObject } from "react";
+import { toast } from "@/shared/ui/toast";
 import { InspectorDrawer } from "@/features/ai-inspector/drawer";
 import { api } from "../api";
 import { useApp } from "../context";
@@ -19,7 +20,7 @@ interface Props {
   conversation: Conversation;
   messages: Message[];
   messagesEl: RefObject<HTMLDivElement | null>;
-  memory: { text: string; setText: (value: string) => void; summary: string; inputRef: RefObject<HTMLTextAreaElement | null> };
+  memory: { text: string; setText: (value: string) => void; summary: string; inputRef: RefObject<HTMLTextAreaElement | null>; known: () => string[]; markSaved: () => void };
   run: RunAction;
   onBack: () => void;
   onSent: () => Promise<void>;
@@ -53,7 +54,12 @@ export function ConversationView({ conversation: c, messages, messagesEl, memory
         <summary className="flex cursor-pointer items-center gap-1.5 text-[13px] font-medium text-muted-foreground"><Icon name="brain" size={14} className="text-primary" />Ghi nhớ về khách <span className="font-normal">{memory.summary}</span></summary>
         <p className="my-1.5 text-[13px] text-muted-foreground">Bot tự ghi SĐT, email, tên, địa chỉ khi khách nhắn và dùng ở mọi lượt sau. Mỗi dòng <code>Mục: nội dung</code>.</p>
         <Textarea ref={memory.inputRef} className="min-h-[70px]" value={memory.text} onChange={(e) => memory.setText(e.target.value)} placeholder={MEMORY_PLACEHOLDER} />
-        <div className="mt-1.5"><Button size="sm" onClick={() => { memory.inputRef.current?.blur(); run(() => api.inbox.saveMemory(c.key, parseMemory(memory.text)), "Đã lưu ghi nhớ"); }}>Lưu ghi nhớ</Button></div>
+        <div className="mt-1.5"><Button size="sm" onClick={() => {
+          const bad = memory.text.split("\n").find((line) => line.trim() && !/^[^:]*\S[^:]*:/.test(line));
+          if (bad) return toast(`Chưa lưu. Mỗi dòng cần dạng "Mục: nội dung": ${bad}`);
+          memory.inputRef.current?.blur();
+          run(async () => { await api.inbox.saveMemory(c.key, parseMemory(memory.text), memory.known()); memory.markSaved(); }, "Đã lưu ghi nhớ");
+        }}>Lưu ghi nhớ</Button></div>
       </details>
       <div ref={messagesEl} aria-live="polite" className="flex flex-1 flex-col gap-2 overflow-auto p-[18px]">
         {messages.map((message, index) => (

@@ -97,11 +97,11 @@ test('sửa tài liệu chưa đồng bộ xong thì dùng FTS', withRag(async (
   assert.equal((await kb.search('không ưng thì sao')).length, 1);
 }));
 
-test('xoá khi đang nhúng: bỏ kết quả muộn, không còn vector mồ côi', withRag(async ({ kb, db, start }) => {
+test('xoá khi đang nhúng: bỏ kết quả muộn, không còn vector mồ côi', withRag(async ({ dir, kb, db, start }) => {
   const rag = await start({ passageDelayMs: 200 });
   await kb.save('quy-dinh', 'Hoàn tiền trong 7 ngày.');
   const syncing = rag.sync();
-  await new Promise((resolve) => setTimeout(resolve, 50));
+  await embedding(dir);
   await kb.remove('quy-dinh.txt');
   await syncing;
   await rag.sync();
@@ -201,11 +201,13 @@ test('RAG_MODE mặc định FTS; thiếu thư mục model thì không bật', w
 
 const calls = (dir: string) => existsSync(path.join(dir, 'calls.log')) ? readFileSync(path.join(dir, 'calls.log'), 'utf8').split('\n').filter(Boolean) : [];
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+/** Chờ worker thật sự bắt đầu một lượt nhúng, không đoán bằng thời gian cố định. */
+const embedding = async (dir: string) => { while (!existsSync(path.join(dir, 'started.log'))) await wait(5); };
 
 test('đóng khi đang nhúng: chờ lượt đang chạy xong rồi mới thoát worker', withRag(async ({ dir, kb, start }) => {
   const rag = await start({ passageDelayMs: 300 });
   await kb.save('a', 'Giao hàng.');
-  await wait(100);
+  await embedding(dir);
   await rag.close();
   assert.deepEqual(calls(dir), ['passage']);
 }));
@@ -217,7 +219,8 @@ test('câu hỏi quá hạn khi còn xếp hàng thì worker bỏ qua', withRag(
   try {
     await rag.start();
     await Promise.all(['giao', 'hàng', 'đổi'].map((q) => kb.search(q)));
-    await wait(1000);
+    await kb.save('moc', 'Mốc.'); // worker xử lý tuần tự: nhúng xong đoạn này tức là các câu hỏi xếp trước đã qua lượt
+    await rag.sync();
     assert.equal(calls(dir).filter((c) => c === 'query').length, 1);
   } finally { await rag.close(); }
 }));

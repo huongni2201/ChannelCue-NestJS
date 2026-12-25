@@ -85,14 +85,19 @@ export async function bootstrap() {
   // Thư mục Google Drive trên máy: quét 5 phút một lần, tệp mới/sửa vào Tài liệu nội bộ.
   // Google Sheet đã nhập: kéo lại ngay khi mở app rồi mỗi 5 phút, sửa trên Sheet thì app tự theo.
   // Lỗi đã được lưu theo Sheet (sheet_sync) để hiện ở thẻ Google Sheet và màn Cảnh báo.
-  const syncSheets = () => { for (const sh of config.get().sheets || []) erp.importSheet(sh.link, sh.loai).catch(() => {}); };
-  syncSheets();
-  setInterval(async () => {
-    const folder = config.get().driveFolder; if (folder) try { await erp.scanFolder(folder); } catch { /* ổ Drive chưa mở */ }
-    syncSheets();
-  }, 5 * 60e3).unref();
+  let syncing = false;   // vòng trước còn chạy (Sheet lớn, mạng chậm) thì bỏ nhịp này
+  const syncSources = async (scanDrive: boolean) => {
+    if (syncing) return;
+    syncing = true;
+    try {
+      const folder = config.get().driveFolder; if (scanDrive && folder) try { await erp.scanFolder(folder); } catch { /* ổ Drive chưa mở */ }
+      for (const sh of config.get().sheets || []) await erp.importSheet(sh.link, sh.loai).catch(() => {});
+    } finally { syncing = false; }
+  };
+  void syncSources(false);
+  setInterval(() => void syncSources(true), 5 * 60e3).unref();
   // Nhân viên AI nhận việc được giao ở trang Công việc, quét 15 giây một lần.
-  const aiStaff = new AiStaff({ erp, getConfig, logEvent, reportError });
+  const aiStaff = new AiStaff({ erp, getConfig, logEvent, reportError, isPaused });
   await aiStaff.ensureStaffRecords();
   // Có việc mới/đổi người làm là AI nhận ngay, không chờ vòng quét; vòng 15 giây chỉ để nhặt việc còn sót sau khi khởi động lại.
   { const writeMany = erp.writeMany.bind(erp); erp.writeMany = async (changes, source) => { const result = await writeMany(changes, source); if (changes.some((d) => d.kho === "congViec")) setImmediate(() => aiStaff.runRound().catch(e => reportError("ai", e.message))); return result; }; }
@@ -167,7 +172,8 @@ export async function bootstrap() {
   const DIST_DIR = import.meta.dirname;
 
   // Xác thực domain của Zalo: Zalo không nhận webhook ở domain chưa xác thực. Khách dán
-  // thẻ meta (hoặc chỉ mã) / tệp HTML Zalo đưa; ta trả lại đúng chỗ Zalo sẽ đọc.
+  // tệp HTML Zalo đưa (hoặc thẻ meta/mã, được gói vào tệp đó); ta phục vụ đúng tên tệp.
+  // Trang chủ "/" không mở ra Internet nên cách xác thực bằng thẻ meta không dùng được.
   function zaloVerifyMeta() {
     const s = String(config.get().zaloOA?.verifyContent || "").trim();
     if (/^[A-Za-z0-9_-]{8,200}$/.test(s)) return `<meta name="zalo-platform-site-verification" content="${s}" />`;

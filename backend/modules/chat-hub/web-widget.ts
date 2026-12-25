@@ -45,6 +45,7 @@ interface WidgetMessage {
     '.tin{max-width:82%;padding:8px 11px;border-radius:14px;font-size:14px;line-height:1.45;white-space:pre-wrap;word-wrap:break-word}' +
     '.tin.ban{align-self:flex-end;background:' + COLOR + ';color:#fff;border-bottom-right-radius:4px}' +
     '.tin.shop{align-self:flex-start;background:#fff;border:1px solid #e3e5e8;border-bottom-left-radius:4px}' +
+    '.tin.loi{opacity:.55}' +
     '.tin img{max-width:100%;border-radius:8px;display:block;margin-top:4px}.go{font-size:12px;color:#6b7280;align-self:flex-start}' +
     'form{display:flex;gap:6px;padding:10px;border-top:1px solid #e3e5e8;background:#fff}' +
     'textarea{flex:1;resize:none;border:1px solid #d0d4d9;border-radius:10px;padding:8px 10px;font-size:14px;height:40px;max-height:100px;color:#1f2328;background:#fff}' +
@@ -56,7 +57,7 @@ interface WidgetMessage {
     '<div class="ds" aria-live="polite"></div><form><textarea rows="1" placeholder="Nhập tin nhắn…" aria-label="Tin nhắn" maxlength="1000"></textarea><button>Gửi</button></form></div>';
   var $ = function <T extends HTMLElement>(s: string) { return shadow.querySelector<T>(s)!; };
   $(".dau span").textContent = C.ten || "Tư vấn";
-  var list = $(".ds"), input = $<HTMLTextAreaElement>("textarea"), typing: HTMLDivElement | null = null;
+  var list = $(".ds"), input = $<HTMLTextAreaElement>("textarea"), typing: HTMLDivElement | null = null, typingTimer: number | undefined;
 
   // side: "ban" = khách, "shop" = cửa hàng (tên lớp CSS, giữ nguyên)
   function addMessage(side: "ban" | "shop", text?: string, images?: string[]) {
@@ -64,30 +65,45 @@ interface WidgetMessage {
     if (text) bubble.textContent = text;
     (images || []).forEach(function (src) { if (/^(https:|data:image\/)/.test(src)) { var img = document.createElement("img"); img.src = src; img.alt = ""; bubble.appendChild(img); } });
     list.insertBefore(bubble, typing && typing.parentNode ? typing : null); list.scrollTop = list.scrollHeight;
+    return bubble;
   }
   function setTyping(on: boolean) {
     if (on && !typing) { typing = document.createElement("div"); typing.className = "go"; typing.textContent = "Đang trả lời…"; list.appendChild(typing); list.scrollTop = list.scrollHeight; }
     if (!on && typing) { typing.remove(); typing = null; }
+    // Bot có thể im hợp lệ (nhân viên đang trả lời, ngoài giờ…): đừng treo "Đang trả lời" mãi.
+    clearTimeout(typingTimer);
+    if (on) typingTimer = setTimeout(function () { setTyping(false); addMessage("shop", "Shop đã nhận tin và sẽ trả lời sớm ạ."); }, 45000);
   }
+  var polling = false;
+  // Chỉ một lượt hỏi và một timer: hỏi chồng nhau thì tin hiện hai lần và số vòng lặp tăng mãi.
   function poll() {
     clearTimeout(pollTimer);
-    fetch(ORIGIN + "/web/tin?ma=" + visitorId + "&sau=" + lastId).then(function (r) { return r.json(); }).then(function (j: { tin?: WidgetMessage[] }) {
-      (j.tin || []).forEach(function (m) { lastId = Math.max(lastId, m.id); setTyping(false); addMessage("shop", m.chu, m.anh); });
-    }).catch(function () {}).finally(function () { if (isOpen || hasChatted) pollTimer = setTimeout(poll, isOpen ? (typing ? 1500 : 4000) : 20000); });
+    if (polling) return;
+    polling = true;
+    var abort = new AbortController(), limit = setTimeout(function () { abort.abort(); }, 20000);
+    fetch(ORIGIN + "/web/tin?ma=" + visitorId + "&sau=" + lastId, { signal: abort.signal }).then(function (r) { return r.json(); }).then(function (j: { tin?: WidgetMessage[] }) {
+      (j.tin || []).forEach(function (m) { if (m.id <= lastId) return; lastId = m.id; setTyping(false); addMessage("shop", m.chu, m.anh); });
+    }).catch(function () {}).finally(function () { polling = false; clearTimeout(limit); if (isOpen || hasChatted) pollTimer = setTimeout(poll, isOpen ? (typing ? 1500 : 4000) : 20000); });
   }
   function toggle() {
     isOpen = !isOpen; $(".khung").hidden = !isOpen;
     if (isOpen) { if (!list.children.length && C.chao) addMessage("shop", C.chao); input.focus(); poll(); }
   }
-  $(".nut").onclick = toggle; $(".dong").onclick = toggle;
-  input.addEventListener("keydown", function (e) { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); $<HTMLFormElement>("form").requestSubmit(); } });
+  $(".nut").onclick = toggle; $(".dong").onclick = function () { toggle(); $(".nut").focus(); };
+  $(".khung").addEventListener("keydown", function (e) { if (e.key === "Escape" && isOpen) { toggle(); $(".nut").focus(); } });
+  input.addEventListener("keydown", function (e) { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $<HTMLFormElement>("form").requestSubmit(); } });
   $("form").onsubmit = function (e) {
     e.preventDefault();
     var text = input.value.trim(); if (!text) return;
-    input.value = ""; addMessage("ban", text); hasChatted = true; try { localStorage.setItem("kc_da", "1"); } catch (e) {} setTyping(true);
+    input.value = ""; var bubble = addMessage("ban", text); hasChatted = true; try { localStorage.setItem("kc_da", "1"); } catch (e) {} setTyping(true);
+    // Gửi lỗi: đánh dấu tin, trả chữ về ô để bấm Gửi lại; không hiện lỗi thô của trình duyệt.
+    var failed = function (message?: string) {
+      setTyping(false); bubble.classList.add("loi"); bubble.title = "Chưa gửi được";
+      if (!input.value) input.value = text;
+      addMessage("shop", message || "Chưa gửi được, bấm Gửi để thử lại.");
+    };
     fetch(ORIGIN + "/web/tin", { method: "POST", headers: { "Content-Type": "text/plain" }, body: JSON.stringify({ ma: visitorId, chu: text, id: randomId(), trang: location.href }) })
-      .then(function (r) { if (!r.ok) return r.json().then(function (j) { throw new Error(j.loi || "Lỗi"); }); poll(); })
-      .catch(function (err) { setTyping(false); addMessage("shop", err.message || "Chưa gửi được, thử lại sau ít phút."); });
+      .then(function (r) { if (r.ok) return poll(); return r.json().then(function (j) { failed(j.loi); }, function () { failed(); }); }, function () { failed(); });
   };
   (document.body || document.documentElement).appendChild(host);
   // Đã từng chat: lấy tin nhân viên trả lời trong lúc khách rời trang (máy chủ trả tin trong 24 giờ).

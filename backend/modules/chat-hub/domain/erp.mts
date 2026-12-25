@@ -80,9 +80,15 @@ export class Erp extends ErpRepository {
     return removed;
   }
 
+  private productCache?: { version: number; list: any[] };
+
   // ---------- Bot đọc hàng thật ----------
   async listProducts() {
-    return (await this.readAll("revidapi-erp", "sanPham")).map((s) => ({ ...s, _tu: new Set(tokenize(`${s.ten} ${s.ma} ${s.nhom}`)) }));
+    // Mỗi tin khách đều hỏi: chỉ đọc và tách từ lại khi kho hàng đổi.
+    const version = await this.catalogVersion();
+    if (this.productCache?.version !== version) this.productCache = { version,
+      list: (await this.readAll("revidapi-erp", "sanPham")).map((s) => ({ ...s, _tu: new Set(tokenize(`${s.ten} ${s.ma} ${s.nhom}`)) })) };
+    return this.productCache!.list;
   }
 
   /** Dòng giá/tồn của các mã khớp câu khách hỏi — đưa vào ngữ cảnh như một đoạn tài liệu. */

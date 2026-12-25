@@ -5,7 +5,7 @@ import { hhmm, normTarget, targetName, type Post } from "./post-model";
 
 const STATUS_STYLE: Record<string, string> = {
   draft: "bg-muted text-muted-foreground", review: "outline outline-2 -outline-offset-2 outline-dashed outline-warning",
-  published: "bg-primary-soft text-success", failed: "bg-destructive-soft text-destructive", publishing: "outline outline-2 -outline-offset-2 outline-dashed outline-primary/40",
+  published: "bg-primary-soft text-success", partial: "bg-warning-soft text-warning", failed: "bg-destructive-soft text-destructive", publishing: "outline outline-2 -outline-offset-2 outline-dashed outline-primary/40",
 };
 
 /** One scheduled post/comment as a compact chip: stacked target avatars, time, first words. */

@@ -35,6 +35,10 @@ const turnText = (x: unknown) => hidePhones(x).slice(0, MAX_TURN_CHARS);
 const BUDGET = Number(process.env.AI_NGAN_SACH) || 40;
 // Kết quả của các phòng được AI Điều hành duyệt; sai thì trả về làm lại tối đa từng này lần.
 const MAX_REWORKS = 1;
+// Trần ký tự ngữ cảnh mỗi phòng, để mục tiêu lớn không đổ cả kho và mọi cuộc chat vào một lượt gọi.
+const MAX_CONTEXT_CHARS = 20000;
+const capContext = (text: string) => text.length <= MAX_CONTEXT_CHARS ? text
+  : text.slice(0, MAX_CONTEXT_CHARS) + "\n… (đã cắt bớt: đừng coi phần thấy được là toàn bộ)";
 const wordSet = (x: unknown) => new Set(String(x || "").toLowerCase().normalize("NFC").split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 1));
 const similarity = (a: string, b: string) => { const A = wordSet(a), B = wordSet(b); let c = 0; for (const w of A) if (B.has(w)) c++; return c / Math.max(1, Math.min(A.size, B.size)); };
 
@@ -83,7 +87,7 @@ const CONTEXT_BUILDERS: Record<string, (doc: ReadRecords, today: string) => Prom
   async dieuHanh(doc: ReadRecords, today: string, ...rest) {
     // Mỗi phòng tự cắt bớt cho vừa ngữ cảnh; dòng "Tổng" đứng đầu nên không mất, và ghi rõ đã cắt để AI không lấy phần thấy được làm tổng.
     const humanStaff = (await doc(HR_DB, "nhanVien")).filter((n) => !n.nghi && !n.id.startsWith("ai-")).map((n) => `${n.id} | ${n.ten} | ${n.phongBan} | ${n.chucVu || ""}`).join("\n");
-    return (await Promise.all(["kho", "banHang", "keToan", "marketing", "nhanSu"].map(async (dept) => `### ${DEPARTMENTS[dept].ten}\n` + await CONTEXT_BUILDERS[dept](doc, today, ...rest)))).join("\n\n")
+    return (await Promise.all(["kho", "banHang", "keToan", "marketing", "nhanSu"].map(async (dept) => `### ${DEPARTMENTS[dept].ten}\n` + capContext(await CONTEXT_BUILDERS[dept](doc, today, ...rest))))).join("\n\n")
       + `\n\n### Nhân viên người (id | tên | phòng | chức vụ)\n${humanStaff}`;
   },
   async nhanSu(doc: ReadRecords, today: string) {
@@ -124,8 +128,10 @@ export class AiStaff {
   readonly logEvent: (event: Record<string, unknown>) => void;
   readonly reportError: (channel: string, error: string) => void;
   running: Set<string>;
+  readonly isPaused: () => boolean;
 
-  constructor({ erp, getConfig, logEvent, reportError }: Pick<AiStaff, "erp" | "getConfig" | "logEvent" | "reportError">) {
+  constructor({ erp, getConfig, logEvent, reportError, isPaused = () => false }: Pick<AiStaff, "erp" | "getConfig" | "logEvent" | "reportError"> & { isPaused?: () => boolean }) {
+    this.isPaused = isPaused;
     this.erp = erp;
     this.getConfig = getConfig;
     this.logEvent = logEvent;
@@ -144,6 +150,7 @@ export class AiStaff {
   }
 
   async runRound() {
+    if (this.isPaused()) return;   // Dừng khẩn cấp: không nhận việc mới, không gọi AI
     for (const v of await this.erp.readAll(OPS_DB, "congViec")) {
       const ai = AI_STAFF.find((a) => a.id === v.nguoiId);
       if (!ai || this.running.has(v.id)) continue;
@@ -187,7 +194,7 @@ export class AiStaff {
       const doc = async (db: string, kho: string): Promise<Record<string, any>[]> => (canRead(perms, db, kho) ? (await this.erp.readAll<Record<string, any>>(db, kho)).map((x) => redactForView(perms, x) as Record<string, any>) : []);
       const today = day(Date.now());
       const creatableKinds = ["congViec", "donDuyet", "taiLieu"].filter((k) => perms.ghi.includes("vanhanh/" + k));
-      const data = await CONTEXT_BUILDERS[ai.boPhan]?.(doc, today) || "";
+      const data = ai.boPhan === "dieuHanh" ? await CONTEXT_BUILDERS.dieuHanh(doc, today) : capContext(await CONTEXT_BUILDERS[ai.boPhan]?.(doc, today) || "");
       const context = `Hôm nay ${today}. Bạn là ${ai.ten}, bộ phận ${perms.ten}. Bộ phận bạn CHỈ được tạo: ${creatableKinds.join(", ")}.`
         + ` Việc cần loại khác thì nói rõ trong baoCao là bạn không có quyền, đừng nói đã làm.\n\n` + data;
       const result = await this.callAi(context, `Việc được giao: ${task.ten}\n${task.moTa || ""}`, false, ai);

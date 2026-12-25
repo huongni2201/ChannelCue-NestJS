@@ -8,7 +8,7 @@ import { statusBadge } from "./status-badge";
 import type { CreateController } from "./use-create-video";
 import type { VariantJobState } from "./use-export";
 
-function HookVariantJobRow({ item, onFinish }: { item: VariantJobState; onFinish: (id: string, job: Job) => void }) {
+function HookVariantJobRow({ item, onFinish, onStop }: { item: VariantJobState; onFinish: (id: string, job: Job) => void; onStop: () => void }) {
   const watched = useMemo(() => ({ id: item.id, prefixLog: [] }), [item.id]);
   const log = useJob(item.job ? null : watched, (job) => onFinish(item.id, job));
   const label = `hook-${item.index + 1}`;
@@ -27,6 +27,11 @@ function HookVariantJobRow({ item, onFinish }: { item: VariantJobState; onFinish
                 : lastLine || "Đang chờ / dựng video…"}
         </p>
       </div>
+      {!item.job && (
+        <div className="ccActions">
+          <Button variant="ghost" size="sm" onClick={onStop}>Dừng {label}</Button>
+        </div>
+      )}
       {item.job?.tep && (
         <div className="ccActions">
           <LinkButton variant="outline" size="sm" href={rel(item.job.tep)} download={`${label}.mp4`}>
@@ -42,7 +47,7 @@ function HookVariantJobRow({ item, onFinish }: { item: VariantJobState; onFinish
 export function StepExport({ c }: { c: CreateController }) {
   const {
     busyAction, cancelBatchRef, canAiScript, canAiVideo, isExporting, isProduct, isLong, gridLabel, scenesPerSheet, expectedSheets,
-    totalDuration, longVideosReady, allProductVideosReady, patchDraft, generateSheetVideo, runSheets, pipeBusy, startExport, stopExport,
+    totalDuration, longVideosReady, allProductVideosReady, patchDraft, generateSheetVideo, runSheets, pipeBusy, startExport, stopExport, stopVariants,
     aspectClass, draft, videoBrowserAi, jobLog, jobMessage, onOpenInEdit,
     hookCount, setHookCount, hookVariants, variantJobs, variantError, generateHookVariants, updateHookVariant, startExportVariants, finishVariantJob,
     musicFileName, musicLabel, musicError, uploadMusicFile, clearMusicFile,
@@ -206,6 +211,14 @@ export function StepExport({ c }: { c: CreateController }) {
         Đọc lời thoại bằng giọng AI
       </Switch>
 
+      <Switch
+        checked={draft.keepClipAudio !== false}
+        onChange={(on) => patchDraft({ keepClipAudio: on })}
+        description="Âm thanh của video AI hoặc video bạn tải lên. Cảnh có giọng đọc AI thì tắt tiếng clip."
+      >
+        Giữ tiếng gốc của clip
+      </Switch>
+
       <div className="stepFooter">
         <Button variant="outline" onClick={() => patchDraft({ step: 3 })}>
           <Icon name="arrowLeft" size={15} />
@@ -296,8 +309,11 @@ export function StepExport({ c }: { c: CreateController }) {
           )}
           {variantJobs.length > 0 && (
             <div style={{ display: "grid", gap: 8, marginTop: 10 }}>
+              {variantJobs.some((v) => !v.job) && (
+                <Button variant="outline" size="sm" onClick={() => void stopVariants(variantJobs.filter((v) => !v.job).map((v) => v.id))}>Dừng tất cả</Button>
+              )}
               {variantJobs.map((item) => (
-                <HookVariantJobRow key={item.id} item={item} onFinish={finishVariantJob} />
+                <HookVariantJobRow key={item.id} item={item} onFinish={finishVariantJob} onStop={() => void stopVariants([item.id])} />
               ))}
             </div>
           )}

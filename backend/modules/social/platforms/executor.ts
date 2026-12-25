@@ -1,6 +1,6 @@
 import { asError } from "../../../infrastructure/errors.js";
 import crypto from "node:crypto";
-import { cookieHeader, mergeSetCookie, parseCookies, renderTemplate, truncate } from "../../../infrastructure/util.js";
+import { cookieHeader, parseCookies, renderTemplate, truncate } from "../../../infrastructure/util.js";
 import { createLogger, errorMeta, sanitizeUrl } from "../../../infrastructure/logger.js";
 import { http } from "../../../infrastructure/http.js";
 import { getPacks } from "./ops.js";
@@ -68,14 +68,14 @@ function coerceParam(value: unknown, type = "string") {
   }
   return value;
 }
-import { requestViaProxy } from "./proxy.js";
+import { requestViaProxy, normalizeProxy } from "./proxy.js";
 
 const DEFAULT_UA =
   "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
 /** Header đưa vào kết quả chạy (được lưu vào lịch sử): giấu cookie và token. */
 export function redactHeaders(headers: Record<string, unknown>) {
-  return Object.fromEntries(Object.entries(headers).map(([k, v]) => [k, /^(set-)?cookie$|^authorization$/i.test(k) ? "***" : v]));
+  return Object.fromEntries(Object.entries(headers).map(([k, v]) => [k, /^(set-)?cookie$|^(proxy-)?authorization$/i.test(k) ? "***" : v]));
 }
 
 // Tên miền được nhận cookie của từng nền tảng (khớp chính nó hoặc tên miền con).
@@ -300,7 +300,8 @@ const DOMAIN_CHECK_REDIRECT = /^https:\/\/(www|web|m)\.facebook\.com\/[^?#]*\?.*
 
 /**
  * Execute one operation manifest against a signed-in account.
- * Returns the network result and the refreshed cookie jar (never mutates the account).
+ * Returns the network result and only the cookies the server set (never mutates the account):
+ * the caller merges them into the jar as it is *then*, so a login done meanwhile is kept.
  */
 export async function executeOp({ account, op, params = {}, settings = {} as { zaloServiceMap?: Record<string, string>; requestTimeoutMs?: number }, extraHeaders = {} }: {
   account: Record<string, any>;
@@ -310,7 +311,7 @@ export async function executeOp({ account, op, params = {}, settings = {} as { z
   extraHeaders?: Record<string, any>;
 }) {
   const prepared = prepareRequest({ account, op, params, settings, extraHeaders });
-  const { url, method, headers, cookies } = prepared;
+  const { url, method, headers } = prepared;
   const body = prepared.body;
   const timeoutMs = Number(op.timeoutMs || account.timeoutMs || settings.requestTimeoutMs || 30000);
   const started = Date.now();
@@ -318,6 +319,7 @@ export async function executeOp({ account, op, params = {}, settings = {} as { z
   let statusText = "";
   let respHeaders: Record<string, unknown> = {};
   let bodyText = "";
+  const setCookies: string[] = [];
 
   const send = async (target: string) => {
     if (account.proxy) {
@@ -335,7 +337,10 @@ export async function executeOp({ account, op, params = {}, settings = {} as { z
       statusText = resp.statusText;
       respHeaders = typeof resp.headers.toJSON === "function" ? resp.headers.toJSON() : resp.headers;
       bodyText = Buffer.from(resp.data).toString("utf8");
+      target = resp.request?.res?.responseUrl || target;
     }
+    // Cookie do tên miền lạ đặt không được trộn vào tài khoản.
+    if (ownsHost(account.platform, hostOf(target))) setCookies.push(...([] as string[]).concat((respHeaders["set-cookie"] as string | string[] | undefined) || []));
   };
 
   try {
@@ -358,11 +363,9 @@ export async function executeOp({ account, op, params = {}, settings = {} as { z
       status: 0, statusText: errorMsg, body: "", headers: {}, request: undefined,
       error: errorMsg,
       durationMs,
-      nextCookies: cookies,
+      setCookies: [] as string[],
     };
   }
-
-  const nextCookies = mergeSetCookie(cookies, respHeaders["set-cookie"] as string | string[] | undefined);
 
   const expect = op.expect || {};
   let ok = status >= 200 && status < 400;
@@ -413,7 +416,7 @@ export async function executeOp({ account, op, params = {}, settings = {} as { z
     durationMs: Date.now() - started,
     headers: redactHeaders(Object.fromEntries(Object.entries(respHeaders).map(([k, v]) => [k, Array.isArray(v) ? v : String(v)]))),
     body: truncate(bodyText),
-    nextCookies,
+    setCookies,
     request: {
       method,
       url,
@@ -423,12 +426,22 @@ export async function executeOp({ account, op, params = {}, settings = {} as { z
   };
 }
 
+export function maskProxy(proxy: unknown): string {
+  let url = String(proxy || "");
+  // Dữ liệu cũ lưu dạng user:pass@host hoặc host:port:user:pass: đưa về URL rồi mới che.
+  try { url = normalizeProxy(url); } catch { /* sai định dạng: che phần trước @ bên dưới */ }
+  return url.replace(/^([a-z0-9]+:\/\/)?[^/]*@/i, "$1***@");
+}
+
+/** Bản gửi ra giao diện: không kèm `extra` (token, khoá phiên), cookie và mật khẩu proxy bị che. */
 export function maskAccount(account: Record<string, any>): Record<string, any> {
   if (!account) return account;
+  const { extra, ...rest } = account;
   return {
-    ...account,
+    ...rest,
+    proxy: maskProxy(account.proxy),
     cookies: Object.fromEntries(Object.entries(account.cookies || {}).map(([k, v]) => [k, `${String(v).slice(0, 4)}***`])),
-    hasExtra: Boolean(account.extra && Object.keys(account.extra).length),
-    extraKeys: Object.keys(account.extra || {}),
+    hasExtra: Boolean(extra && Object.keys(extra).length),
+    extraKeys: Object.keys(extra || {}),
   };
 }

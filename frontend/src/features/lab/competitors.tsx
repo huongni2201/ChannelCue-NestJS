@@ -8,6 +8,7 @@ import { Button } from "@/shared/ui/button";
 import { Card } from "@/shared/ui/card";
 import { Input, Select } from "@/shared/ui/input";
 import { toast } from "@/shared/ui/toast";
+import { LoadFailed } from "@/shared/ui/load-failed";
 
 interface CompetitorPost {
   url: string;
@@ -55,10 +56,12 @@ export function CompetitorsSection() {
   const load = useCallback(async () => {
     setList(await api<Competitor[]>("GET", "/api/competitors"));
   }, []);
+  const [loadError, setLoadError] = useState("");
+  const retryLoad = () => load().then(() => setLoadError(""), (e: Error) => setLoadError(e.message));
 
   useEffect(() => {
-    load().catch((e: Error) => toast(e.message));
-  }, [load]);
+    void retryLoad();
+  }, [load]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!accountId && fbAccounts[0]?.id) setAccountId(fbAccounts[0].id);
@@ -78,18 +81,16 @@ export function CompetitorsSection() {
     return items.sort((a, b) => b.ratio - a.ratio);
   }, [list]);
 
-  const openVideoStudio = (post: CompetitorPost) => {
+  const openVideoStudio = async (post: CompetitorPost) => {
     const topic = summarizeTopic(post.text);
-    const params = new URLSearchParams(location.search);
-    params.set("topic", topic);
-    history.replaceState(history.state, "", `${location.pathname}?${params.toString()}`);
-    navigator.clipboard?.writeText(topic).catch(() => {});
+    const copied = await navigator.clipboard?.writeText(topic).then(() => true, () => false);
     navigateTo("video-studio");
-    toast("Đã mở Video Studio với chủ đề bài viết");
+    toast(copied ? "Đã chép chủ đề, dán vào Dựng video" : `Chưa chép được chủ đề: ${topic}`);
   };
 
   return (
     <Card className="grid gap-3">
+      {loadError && <LoadFailed error={loadError} retry={retryLoad} />}
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <div>
           <h3 className="m-0 text-[13px] font-semibold">Theo dõi Page đối thủ</h3>

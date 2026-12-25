@@ -53,7 +53,7 @@ export function TopLine({ desc, children }: { desc: ReactNode; children?: ReactN
 export { Segmented as Seg } from "@/shared/ui/choice";
 
 export const Empty = ({ children }: { children: ReactNode }) => <div className="py-8 text-center text-muted-foreground">{children}</div>;
-export const LoadError = ({ message }: { message: string }) => <Alert variant="error">{message}</Alert>;
+export const LoadError = ({ message, retry }: { message: string; retry: () => unknown }) => <Alert variant="error">{message} <Button size="sm" onClick={() => void retry()}>Thử lại</Button></Alert>;
 
 export function StatusPill({ on, onLabel, offLabel }: { on: boolean; onLabel: string; offLabel: string }) {
   return <span className={cn("ml-auto rounded-full px-2.5 py-0.5 text-xs", on ? "bg-primary-soft text-success" : "bg-muted text-muted-foreground")}>{on ? onLabel : offLabel}</span>;
@@ -64,7 +64,11 @@ export const ConfirmDelete = ({ onConfirm }: { onConfirm: () => void }) => {
   return <Button size="sm" variant="ghost" className="ml-auto text-destructive" onClick={() => (armed ? onConfirm() : setArmed(true))}>{armed ? "Bấm lần nữa để xoá" : "Xoá"}</Button>;
 };
 
-export const accountSelect = (accounts: { id: string; label: string }[]) => accounts.map((a) => <option key={a.id} value={a.id}>{a.label}</option>);
+export const accountSelect = (accounts: { id: string; label: string }[], current?: string) => [
+  // Id đã xoá phải hiện ra, không thì ô chọn trông như đang là tài khoản đầu tiên.
+  ...(current && !accounts.some((a) => a.id === current) ? [<option key={current} value={current} disabled>— tài khoản đã xoá, chọn lại —</option>] : []),
+  ...accounts.map((a) => <option key={a.id} value={a.id}>{a.label}</option>),
+];
 
 /* ----------------------------------- group picker ----------------------------------- */
 export interface PickedGroup { id: string; name: string }
@@ -77,6 +81,8 @@ export function GroupPicker({ accountId, picked, onChange, label, withCheck }: {
   const [meta, setMeta] = useState<Approvals>({});
   const [state, setState] = useState<"loading" | "ok" | { error: string }>("loading");
   const [query, setQuery] = useState("");
+  const [asked, setAsked] = useState({ id: "", n: 0 }); // chỉ đọc thật khi bấm nút, đúng tài khoản đã bấm
+  const reads = asked.id === accountId ? asked.n : 0;
 
   useEffect(() => {
     let live = true;
@@ -85,13 +91,13 @@ export function GroupPicker({ accountId, picked, onChange, label, withCheck }: {
       try {
         const base = `/api/accounts/${accountId}/groups`;
         let d = await api<{ groups?: GroupInfo[] }>("GET", `${base}?cached=1`);
-        if (!d.groups?.length) d = await api<{ groups?: GroupInfo[] }>("GET", base);
+        if (reads) d = await api<{ groups?: GroupInfo[] }>("GET", base);
         const approvals: Approvals = withCheck ? await api<Approvals>("GET", `/api/mk/approvals/${accountId}`).catch(() => ({})) : {};
         if (live) { setGroups(d.groups ?? []); setMeta(approvals); setState("ok"); }
       } catch (e) { if (live) { setGroups([]); setState({ error: (e as Error).message }); } }
     })();
     return () => { live = false; };
-  }, [accountId, withCheck]);
+  }, [accountId, withCheck, reads]);
 
   const matching = filterGroups(groups, query); // accent-insensitive; "Chọn hết"/"Ngẫu nhiên" only act on these
   const shown = filterGroups([...picked.values()].filter((g) => !groups.some((x) => x.id === g.id)), query).concat(matching); // picked groups missing from the list stay visible
@@ -114,13 +120,14 @@ export function GroupPicker({ accountId, picked, onChange, label, withCheck }: {
           {[10, 20, 50, 100].map((n) => <Button key={n} size="sm" variant="ghost" disabled={!selectable.length} onClick={() => selectRandom(n)} title={`Bốc ${Math.min(n, selectable.length)} nhóm ngẫu nhiên, thay lựa chọn hiện có`}>{n}</Button>)}
         </span>
         <Button size="sm" variant="ghost" onClick={() => onChange(new Map())}>Bỏ chọn</Button>
+        <Button size="sm" variant="ghost" disabled={state === "loading"} onClick={() => setAsked({ id: accountId, n: reads + 1 })}>Đọc danh sách nhóm</Button>
         {withCheck && <Button size="sm" variant="ghost" onClick={check}>Kiểm tra nhóm cần duyệt</Button>}
       </div>
       {state === "ok" && <div className="mt-1 text-xs">{query ? `${matching.length}/${groups.length} nhóm khớp` : `${groups.length} nhóm`}{withCheck && ` · ${selectable.length} nhóm chọn được (bỏ nhóm cần duyệt)`}</div>}
       <div className="mt-1.5 grid max-h-48 gap-1 overflow-auto sm:grid-cols-2">
         {state === "loading" && <span>đang đọc nhóm…</span>}
         {typeof state === "object" && <span className="text-destructive sm:col-span-2">{state.error}</span>}
-        {state === "ok" && !shown.length && <span>Không có nhóm</span>}
+        {state === "ok" && !shown.length && <span>Chưa có nhóm nào được đọc.</span>}
         {state !== "loading" && shown.map((g) => {
           const a = meta[g.id];
           return (

@@ -1,6 +1,6 @@
 import { createHttp } from "@/shared/lib/http";
 
-// The Video Studio backend lives under /video-studio/ (see backend/src/embedded-apps.ts); the page itself is a Dashboard tab.
+// The Video Studio backend lives under /video-studio/ (backend/modules/video-studio); the page itself is a Dashboard tab.
 // The bridge adds the machine API key itself, so no key is handled here.
 const PREFIX = "/video-studio";
 const http = createHttp({ baseURL: PREFIX, errorField: "loi", fallbackError: (status) => `Lỗi ${status}` });
@@ -45,7 +45,7 @@ export interface Machine {
 export interface Video { tieuDe?: string; anh?: string; nen?: string; kenh?: string; xem?: number | null; xemGio?: number | null; thich?: number | null; ngay?: string | number; giay?: number | null; link: string }
 export interface Report { chu?: string; loi?: string }
 export interface SearchResult { tong: number; ds: Video[]; noi?: number; truyVan?: string[]; loiNen?: string[]; baoCao?: Report | null; nhaCungCap?: string }
-export interface Job { trangThai: "cho" | "dang-chay" | "xong" | "loi" | "da-dung"; nhatKy: string[]; loi?: string; tep?: string; cheDo?: string }
+export interface Job { trangThai: "cho" | "dang-chay" | "xong" | "loi" | "da-dung"; nhatKy: string[]; loi?: string; tep?: string; cheDo?: string; canhBao?: string[] }
 export interface QueueJob { id: string; trangThai: string; cheDo?: string; cuoi: string; loi?: string; tep?: string; moTa?: string }
 export interface Results { ds: { tep: string; luc: number }[]; viec?: QueueJob[] }
 
@@ -164,6 +164,8 @@ export interface CreateDraft {
   includeSubtitles: boolean;
   /** Đọc lời thoại bằng giọng TTS và lấy thời lượng giọng làm nhịp cho cảnh. */
   voiceover: boolean;
+  /** Giữ âm thanh của clip ở cảnh không có giọng đọc; bỏ trống = bật. */
+  keepClipAudio?: boolean;
   scriptHook: string;
   scriptBody: string;
   scriptCta: string;
@@ -173,6 +175,9 @@ export interface CreateDraft {
   selectedSceneId: string;
   linkDraft: LinkVideoDraft;
   exportedFile: string;
+  /** Nhạc nền đã tải lên thư mục của dự án. */
+  musicFileName?: string;
+  musicLabel?: string;
 }
 
 export interface DubOptions {

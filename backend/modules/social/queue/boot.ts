@@ -3,7 +3,9 @@ import { getDb, saveDb, log } from "../../../infrastructure/store.js";
 import { startPublisher, queueState, maxConcurrentBrowsers } from "../social/publisher.js";
 import { startCampaigns } from "../social/campaigns.js";
 import { startInbox } from "../social/inbox.js";
-import { startCare } from "../social/customer-care.js";
+import { startCare, recoverApprovals } from "../social/customer-care.js";
+import { recoverLeadSends } from "../social/marketing-leads.js";
+import { stopAgy, cleanStaleAgyDirs } from "../ai/agy.js";
 import { startMarketing } from "../social/marketing.js";
 import { startAgent } from "../ai/agent.js";
 import { startScheduler as startJobScheduler, stopScheduler as stopJobScheduler } from "./jobs.js";
@@ -84,7 +86,7 @@ async function snapshotParts() {
  * Phục hồi trạng thái sau khi tiến trình chết giữa chừng.
  * Chạy ĐỒNG BỘ và xong trước `listen()` để không có request nào thấy dữ liệu nửa vời.
  */
-function recover() {
+export function recover() {
   const db = getDb();
   let restored = 0;
 
@@ -115,6 +117,26 @@ function recover() {
       restored++;
     }
   }
+
+  // Lượt nhắn lại khách dở dang không tự chạy tiếp; để "running" thì không tạo được lượt mới.
+  for (const r of db.remarketing?.runs || []) {
+    if (r.status === "running") { r.status = "stopped"; r.note = "máy chủ khởi động lại"; restored++; }
+  }
+
+  // Việc của Lab, Studio, Thử đồ và xin vào nhóm chạy trong bộ nhớ: khởi động lại là mất.
+  const dead = "máy chủ khởi động lại";
+  for (const x of [...(db.lab?.research || []), ...(db.lab?.videos || []), ...(db.studio || []), ...(db.tryons || [])]) {
+    if (x.status === "running" || x.status === "queued") { x.status = "error"; x.error = dead; restored++; }
+  }
+  for (const v of db.lab?.videos || []) {
+    if (v.render?.status === "running") { Object.assign(v.render, { status: "error", error: dead, step: "" }); restored++; }
+  }
+  for (const s of db.groupScans || []) {
+    for (const g of s.items || []) if (g.joinState === "queued") { g.joinState = "failed"; g.joinError = dead; restored++; }
+  }
+
+  restored += recoverApprovals() + recoverLeadSends();
+  try { cleanStaleAgyDirs(); } catch (caught) { log("warn", `Không dọn được thư mục agy cũ: ${asError(caught).message}`); }
 
   // Engagement / campaign dở dang → giữ nguyên, resumeEngagements() sẽ đẩy lại.
   if (restored) {
@@ -213,6 +235,7 @@ export async function boot({ quiet = false } = {}) {
 export function shutdown() {
   try { stopJobScheduler(); } catch {  }
   try { tasks.stop(); } catch {  }
+  stopAgy();
   unbindPostSheet?.();
   state.booted = false;
   return { ok: true };

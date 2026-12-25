@@ -1,5 +1,5 @@
 import { createContext, useContext, useMemo } from "react";
-import { InboxContext } from "@/features/social-inbox/inbox-source";
+import { InboxContext } from "./inbox-source";
 import { useApp } from "./app-context";
 import { useDashboardSource } from "./use-dashboard-source";
 import { readActivity, readMarketing } from "./queries";

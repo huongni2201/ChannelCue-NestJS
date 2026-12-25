@@ -144,17 +144,23 @@ export class Inbox {
   async getConversation(key: string) { return await this.db.get("SELECT * FROM conversations WHERE key = $1", [key]); }
 
   // `staffId` = id nhân viên đang xem: chỉ thấy cuộc của mình và cuộc chưa giao ai. Chủ truyền null.
-  async listConversations(query = "", limit = 100, staffId = null) {
+  // `filter` như các nút ở Hộp thư ("" = mọi cuộc, kể cả đã xong); lọc ở đây để cuộc cũ không lọt khỏi trang đầu.
+  async listConversations(query = "", limit = 100, staffId = null, filter = "", tag = "") {
     const q = `%${query}%`;
     return (await this.db.all(`SELECT key, channel, contact_id, name, kind, unread_count, last_message, updated_at, human_takeover_until, assignee, tags, resolved,
           (SELECT CASE role WHEN 'loi' THEN 'khach' ELSE role END FROM messages WHERE messages.conversation_key = conversations.key AND role <> 'ghi_chu' ORDER BY id DESC LIMIT 1) AS last_role
         FROM conversations WHERE channel != 'thu' AND ($1 = '' OR fold(name) LIKE fold($2) OR fold(last_message) LIKE fold($3) OR fold(contact_id) LIKE fold($4))
-          AND ($5::text IS NULL OR assignee IS NULL OR assignee = $6) ORDER BY updated_at DESC LIMIT $7`, [query, q, q, q, staffId, staffId, limit]))
+          AND ($5::text IS NULL OR assignee IS NULL OR assignee = $6)
+          AND ($8 = '' OR ($9 = 'done' AND resolved = 1) OR ($10 <> 'done' AND coalesce(resolved, 0) = 0
+            AND ($11 <> 'unread' OR unread_count > 0) AND ($12 <> 'human' OR human_takeover_until > $13) AND ($14 <> 'unassigned' OR assignee IS NULL)))
+          AND ($15 = '' OR EXISTS (SELECT 1 FROM json_each(coalesce(nullif(tags, ''), '[]')) WHERE value = $16))
+        ORDER BY updated_at DESC LIMIT $7`, [query, q, q, q, staffId, staffId, limit, filter, filter, filter, filter, filter, Date.now(), filter, tag, tag]))
       .map((c) => ({ ...c, tags: parseTags(c.tags), humanActive: c.human_takeover_until > Date.now() }));
   }
 
+  async markRead(key: string) { await this.db.exec("UPDATE conversations SET unread_count = 0 WHERE key = $1", [key]); }
+
   async listMessages(key: string, limit = 200) {
-    await this.db.exec("UPDATE conversations SET unread_count = 0 WHERE key = $1", [key]);
     return (await this.db.all("SELECT id, role, text, sent_at, tokens, source FROM messages WHERE conversation_key = $1 ORDER BY id DESC LIMIT $2", [key, limit])).reverse();
   }
 
@@ -210,7 +216,9 @@ export class Inbox {
     });
   }
   async listLessons(status: string) { return await this.db.all("SELECT id, question, answer, status, conversation_key, created_at FROM learned_answers WHERE status = $1 ORDER BY created_at DESC LIMIT 300", [status]); }
-  async editLesson(id: number, { question, answer, status }: { question: string; answer: string; status: string }) {
+  /** Mọi câu đã duyệt (không trần): dùng để dựng tệp kiến thức; listLessons chỉ cho giao diện. */
+  async approvedLessons() { return await this.db.all("SELECT question, answer FROM learned_answers WHERE status = 'duyet' ORDER BY created_at DESC"); }
+  async editLesson(id: number, { question, answer, status }: { question?: string; answer?: string; status?: string }) {
     if (status === "xoa") return await this.db.exec("DELETE FROM learned_answers WHERE id = $1", [id]);
     await this.db.exec("UPDATE learned_answers SET question = coalesce($1, question), answer = coalesce($2, answer), status = coalesce($3, status), created_at = $4 WHERE id = $5", [question ?? null, answer ?? null, status ?? null, Date.now(), id]);
   }

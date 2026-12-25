@@ -5,7 +5,6 @@ import { GatewayMiddleware } from "./http/nest/gateway.middleware.mjs";
 import { SERVICES } from "./http/nest/support.mjs";
 import { WebhooksController } from "./http/controllers/webhooks.controller.mjs";
 import { WebWidgetController } from "./http/controllers/web-widget.controller.mjs";
-import { StaticController } from "./http/controllers/static.controller.mjs";
 import { BoardController } from "./http/controllers/board.controller.mjs";
 import { StatusController } from "./http/controllers/status.controller.mjs";
 import { ErpController } from "./http/controllers/erp.controller.mjs";
@@ -20,7 +19,7 @@ import { PostSheetController } from "./http/controllers/post-sheet.controller.mj
 import { FallbackController, PublicFallbackController } from "./http/controllers/fallback.controller.mjs";
 
 // Fallback phải đứng cuối: nó trả lời mọi thứ các controller trên không nhận.
-const CONTROLLERS = [WebhooksController, WebWidgetController, StaticController, BoardController, StatusController, ErpController,
+const CONTROLLERS = [WebhooksController, WebWidgetController, BoardController, StatusController, ErpController,
   PostChannelsController, SettingsController, ChannelsController, DocumentsController, InboxController,
   StaffController, ReportsController, PostSheetController, FallbackController, PublicFallbackController];
 

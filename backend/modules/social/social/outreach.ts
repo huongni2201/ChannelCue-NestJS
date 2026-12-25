@@ -44,7 +44,15 @@ function itemFromLead(lead: Record<string, any>, draft: Record<string, any>, ext
  * input: { leadIds?: string[], limit?: number, accountId?: string, useAi?: boolean }
  * Trả { created, skipped, items }.
  */
-export async function draftBatch(input: {limit?: number; leadIds?: string[]; useAi?: boolean; accountId?: string} = {}) {
+export function draftBatch(input: {limit?: number; leadIds?: string[]; useAi?: boolean; accountId?: string} = {}) {
+  // Một lượt soạn tại một thời điểm: hai lượt chồng nhau cùng thấy khách chưa có tin.
+  const next = drafting.then(() => draftNow(input), () => draftNow(input));
+  drafting = next;
+  return next;
+}
+let drafting: Promise<unknown> = Promise.resolve();
+
+async function draftNow(input: {limit?: number; leadIds?: string[]; useAi?: boolean; accountId?: string}) {
   const d = db();
   const settings = getSettings();
   const limit = Math.max(1, Math.min(Math.floor(Number(input.limit) || 10), 100));
@@ -82,9 +90,12 @@ export async function draftBatch(input: {limit?: number; leadIds?: string[]; use
       skipped.push({ leadId: lead.id, reason: "mẫu tin rỗng" });
       continue;
     }
+    // Kiểm lại sau khi chờ AI: khách có thể vừa được soạn bằng đường khác.
+    if (d.outreach.items.some((it: { leadId: string; status: string }) => it.leadId === lead.id && ["draft", "approved", "sending", "sent"].includes(it.status))) continue;
     const item = itemFromLead(lead, draft, { accountId: input.accountId });
     d.outreach.items.unshift(item);
     created.push(item);
+    saveDb();   // lưu từng tin: tắt giữa chừng không mất nháp đã tốn lượt AI
   }
 
   d.outreach.items = d.outreach.items.slice(0, MAX_ITEMS);
@@ -131,6 +142,9 @@ export function approve(ids: string[]) {
   for (const it of d.outreach.items) {
     if (!list.includes(it.id)) continue;
     if (!["draft", "failed"].includes(it.status)) continue;
+    // Tin có thể đã gửi: chỉ duyệt lại khi chọn riêng tin đó, không theo lô.
+    if (it.maybeSent && list.length > 1) continue;
+    delete it.maybeSent;
     it.status = "approved";
     it.approvedAt = nowIso();
     out.push(it);
@@ -139,13 +153,17 @@ export function approve(ids: string[]) {
   return out;
 }
 
+// Tin đang gửi không bỏ qua hay xoá được: trình duyệt vẫn gửi, mất bản ghi là mất cả hạn mức lẫn dấu đã nhắn.
+const SENDING = "tin đang được gửi, đợi gửi xong đã";
+
 export function skip(ids: string[]) {
   const d = db();
   const list = Array.isArray(ids) ? ids : [ids];
+  if (list.length === 1 && d.outreach.items.some((x: { id: string; status: string }) => x.id === list[0] && x.status === "sending")) throw new Error(SENDING);
   const out: Record<string, unknown>[] = [];
   for (const it of d.outreach.items) {
     if (!list.includes(it.id)) continue;
-    if (it.status === "sent") continue;
+    if (it.status === "sent" || it.status === "sending") continue;
     it.status = "skipped";
     out.push(it);
   }
@@ -155,6 +173,7 @@ export function skip(ids: string[]) {
 
 export function remove(itemId: string) {
   const d = db();
+  if (d.outreach.items.some((x: { id: string; status: string }) => x.id === itemId && x.status === "sending")) throw new Error(SENDING);
   const before = d.outreach.items.length;
   d.outreach.items = d.outreach.items.filter((x: { id: string }) => x.id !== itemId);
   saveDb();
@@ -286,7 +305,7 @@ export async function queueSend(itemId: string, { accountId = null } = {}) {
   assertAutomation(acc);
   const q = quota(acc, { kind: "dm", hourly: settings.hourly, daily: settings.daily });
   if (q.left === 0) {
-    throw new Error(`tài khoản đã hết hạn mức nhắn tin (${q.usedDay}/${q.daily} trong 24 giờ)`);
+    throw Object.assign(new Error(`tài khoản đã hết hạn mức nhắn tin (${q.usedDay}/${q.daily} trong 24 giờ)`), { limit: true });
   }
 
   const target = dmTarget(it);
@@ -350,6 +369,7 @@ export function abortSend(itemId: string, reason: string, { maybeSent = false } 
   const it = db().outreach.items.find((x: { id: string }) => x.id === itemId);
   if (!it || it.status === "sent") return;
   it.status = maybeSent ? "failed" : "approved";
+  if (maybeSent) it.maybeSent = true;
   it.error = String(reason).slice(0, 500);
   delete it.sendingAt;
   saveDb();

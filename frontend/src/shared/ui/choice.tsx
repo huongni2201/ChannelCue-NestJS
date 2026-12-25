@@ -14,8 +14,17 @@ export function Chip({ active, className, type = "button", ...p }: ComponentProp
 export function Segmented<T extends string>({ options, value, onChange, label, className }: { options: readonly (readonly [T, ReactNode])[]; value: T; onChange: (v: T) => void; label?: string; className?: string }) {
   return (
     <div role="tablist" aria-label={label} className={cn("inline-flex flex-wrap gap-0.5 rounded-[10px] border border-border/60 bg-muted p-[3px]", className)}>
-      {options.map(([k, text]) => (
+      {options.map(([k, text], i) => (
         <button key={k} type="button" role="tab" aria-selected={k === value} onClick={() => onChange(k)}
+          tabIndex={k === value || (i === 0 && !options.some(([o]) => o === value)) ? 0 : -1}
+          onKeyDown={(e) => {
+            const step = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+            if (!step) return;
+            e.preventDefault();
+            const next = (i + step + options.length) % options.length;
+            onChange(options[next][0]);
+            (e.currentTarget.parentElement?.children[next] as HTMLElement | undefined)?.focus();
+          }}
           className={cn("cursor-pointer rounded-lg px-3 py-1 text-[13px] font-medium text-muted-foreground transition-colors duration-150 hover:text-foreground", k === value && "bg-card font-semibold text-foreground shadow-xs")}>{text}</button>
       ))}
     </div>

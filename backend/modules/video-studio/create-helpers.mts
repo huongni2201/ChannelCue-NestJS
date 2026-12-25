@@ -54,6 +54,7 @@ export const ASSET_CONTENT_TYPES: Record<string, string> = {
 
 export async function readJsonBody(req: any, limit = 65536) {
   let body = '';
+  req.setEncoding('utf8'); // giải mã liền mạch: gói tin có thể cắt giữa một ký tự nhiều byte
   for await (const c of req) {
     body += c;
     if (body.length > limit) throw Object.assign(new Error('Yêu cầu quá lớn'), { status: 413 });
@@ -61,6 +62,9 @@ export async function readJsonBody(req: any, limit = 65536) {
   try { return JSON.parse(body || '{}'); }
   catch { throw Object.assign(new Error('JSON hỏng'), { status: 400 }); }
 }
+
+/** Video sản phẩm gộp lời cả bảng (tới 25 cảnh × 300 ký tự) vào một đoạn. */
+const MAX_NARRATION_CHARS = 8000;
 
 export function buildRenderSpec(t: Record<string, any>, projectId: string) {
   const createType = ['product', 'long', 'standard'].includes(String(t.createType)) ? String(t.createType) : 'standard';
@@ -71,20 +75,30 @@ export function buildRenderSpec(t: Record<string, any>, projectId: string) {
   }
   const dir = path.join(PRODUCTS_DIR, projectId);
   fs.mkdirSync(dir, { recursive: true });
-  const resolveAsset = (fileName?: string) => {
+  const resolveAsset = (fileName: unknown, label: string) => {
     if (!fileName || typeof fileName !== 'string') return undefined;
-    const safe = path.basename(fileName);
-    const full = path.join(dir, safe);
-    return fs.existsSync(full) ? full : undefined;
+    const full = path.join(dir, path.basename(fileName));
+    // Thiếu tệp mà vẫn dựng thì ra nền trống báo "hoàn tất".
+    if (!fs.statSync(full, { throwIfNoEntry: false })?.isFile()) {
+      throw Object.assign(new Error(`Thiếu tệp ${label}. Tải lại hoặc tạo lại trước khi xuất.`), { status: 400 });
+    }
+    return full;
   };
-  const scenes = t.scenes.map((s: any, idx: number) => ({
-    id: String(s?.id || `scene-${idx}`),
-    duration: Math.max(0.4, Math.min(30, Number(s?.duration) || 3)),
-    narration: String(s?.narration || '').slice(0, 600),
-    mediaType: s?.mediaType === 'video' ? 'video' : s?.mediaType === 'image' ? 'image' : 'none',
-    mediaFile: resolveAsset(s?.mediaFileName),
-    fitClip: s?.fitClip === true,
-  }));
+  const scenes = t.scenes.map((s: any, idx: number) => {
+    const narration = String(s?.narration || '');
+    // Không cắt im lặng: phần cuối (thường là CTA) sẽ mất khỏi giọng đọc và phụ đề.
+    if (narration.length > MAX_NARRATION_CHARS) {
+      throw Object.assign(new Error(`Lời thoại cảnh ${idx + 1} dài ${narration.length} ký tự, tối đa ${MAX_NARRATION_CHARS}. Hãy rút gọn hoặc tách cảnh.`), { status: 400 });
+    }
+    return {
+      id: String(s?.id || `scene-${idx}`),
+      duration: Math.max(0.4, Math.min(30, Number(s?.duration) || 3)),
+      narration,
+      mediaType: s?.mediaType === 'video' ? 'video' : s?.mediaType === 'image' ? 'image' : 'none',
+      mediaFile: resolveAsset(s?.mediaFileName, `của cảnh ${idx + 1}`),
+      fitClip: s?.fitClip === true,
+    };
+  });
   const hookText = typeof t.hookText === 'string' && t.hookText.trim() ? t.hookText.trim().slice(0, 40) : undefined;
   return {
     dir,
@@ -95,11 +109,12 @@ export function buildRenderSpec(t: Record<string, any>, projectId: string) {
       transitionStyle,
       pauseSeconds: createType === 'product' || createType === 'long' ? 0 : 0.25,
       language: String(t.language || 'vi'),
-      musicVolume: Math.min(1, Math.max(0, Number(t.musicVolume) || 0.25)),
+      musicVolume: Math.min(1, Math.max(0, Number.isFinite(Number(t.musicVolume ?? NaN)) ? Number(t.musicVolume) : 0.25)),
       includeSubtitles: t.includeSubtitles !== false,
       voiceover: t.voiceover === true,
-      logoFile: resolveAsset(t.logoFileName),
-      musicFile: resolveAsset(t.musicFileName),
+      keepClipAudio: t.keepClipAudio !== false,
+      logoFile: resolveAsset(t.logoFileName, 'logo'),
+      musicFile: resolveAsset(t.musicFileName, 'nhạc nền'),
       ...(hookText ? { hookText } : {}),
       scenes,
     },

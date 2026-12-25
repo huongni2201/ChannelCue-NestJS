@@ -119,6 +119,8 @@ export interface AskOptions {
   timeoutMs?: number;
   purpose?: Purpose;
   files?: string[];
+  /** Việc nền: agy xếp sau yêu cầu người dùng đang chờ. */
+  background?: boolean;
   /** Nguồn của từng phần prompt, chỉ cho AI Inspector: không đổi chữ được gửi. */
   segments?: () => SegmentInput[];
 }
@@ -155,7 +157,7 @@ export async function askWebChat(prompt: string, opts?: AskOptions): Promise<{ t
       return { text: await d.readReply(page, opts), provider };
     }), { files: opts?.files, segments: opts?.segments }, (r) => ({ parsed: r.text }));
   }
-  const { text } = await traced(purpose, "agy", prompt, () => viaAgy(purpose, () => askAgy(prompt, { timeoutMs: opts?.timeoutMs, files: opts?.files })),
+  const { text } = await traced(purpose, "agy", prompt, () => viaAgy(purpose, () => askAgy(prompt, { timeoutMs: opts?.timeoutMs, files: opts?.files, background: opts?.background })),
     { files: opts?.files, segments: opts?.segments }, (r) => ({ parsed: r.text, tokens: r.tokens }));
   return { text, provider: "agy" };
 }

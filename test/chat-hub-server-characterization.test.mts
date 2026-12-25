@@ -28,6 +28,9 @@ test('Kênh Chat dưới /chat-hub giữ hành vi route, không đăng nhập, c
     assert.equal(unknown.status, 404);
     assert.deepEqual(await unknown.json(), { loi: 'Không có đường dẫn này.' });
     assert.equal((await fetch(chat + '/khong-co')).status, 404);
+    // Đã bỏ lưu/phục vụ trang HTML tuỳ ý cùng origin với dashboard.
+    assert.equal((await post(chat + '/save-page', { ten: 'x', html: '<p>x</p>' })).status, 404);
+    assert.equal((await fetch(chat + '/pages/x.html')).status, 404);
     for (const p of ['/api/login', '/api/logout']) assert.equal((await post(chat + p, {})).status, 404, p);
 
     // Qua đường hầm (Internet) chỉ còn webhook và widget: API và trang quản trị không lộ

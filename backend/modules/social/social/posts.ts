@@ -126,7 +126,7 @@ function clean(input: Record<string, any>, prev: Record<string, any> = {}) {
     throw new Error("bình luận cần link bài viết Facebook");
   }
 
-  const scheduledAt = input.scheduledAt ?? prev.scheduledAt ?? null;
+  const scheduledAt = (input.scheduledAt !== undefined ? input.scheduledAt : prev.scheduledAt) ?? null; // null = bỏ giờ hẹn
   if (scheduledAt && Number.isNaN(Date.parse(scheduledAt))) throw new Error("giờ hẹn không hợp lệ");
   let status = input.status ?? prev.status ?? (scheduledAt ? "scheduled" : "draft");
   if (!STATUSES.has(status)) throw new Error("status không hợp lệ");
@@ -188,14 +188,20 @@ export function createPost(input: Record<string, any>) {
   return post;
 }
 
+/** Phần bài thực sự hiện trên Facebook, để so hai bản. */
+const published = (p: Record<string, any>) => JSON.stringify([p.kind, p.content, p.format, p.link || "", p.background || 0, p.postUrl || "", (p.media ?? []).map((m: Media) => m.url || m.dataUrl)]);
+
 export function updatePost(postId: string, patch: Record<string, any>) {
   const d = db();
   const post = d.posts.find((p: { id: string }) => p.id === postId);
   if (!post) throw new Error("không tìm thấy bài viết");
   if (post.status === "publishing") throw new Error("bài đang được đăng, đợi xong rồi sửa");
   const next = clean(patch, post);
-  // Re-scheduling an edited post starts its results over.
-  if (next.status === "scheduled" && patch.content !== undefined) { delete post.results; delete post.retryOnly; }
+  // Đăng lại từ đầu chỉ khi thứ đăng lên đổi thật. Lưu lại y nguyên (đổi giờ, thêm nhóm) giữ kết quả để không đăng trùng.
+  if (next.status === "scheduled") {
+    if (published(next) !== published(post)) { delete post.results; delete post.retryOnly; }
+    else if (Object.values<{ status?: string }>(post.results ?? {}).some((r) => r.status === "ok" || r.status === "pending")) post.retryOnly = true;
+  }
   if (next.content !== post.content) delete post.rewrites; // bản viết lại là của nội dung cũ
   const before = post.media;
   Object.assign(post, next, { updatedAt: nowIso() });

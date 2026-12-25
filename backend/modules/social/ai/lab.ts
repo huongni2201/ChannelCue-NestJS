@@ -7,6 +7,7 @@ import { id, nowIso } from "../../../infrastructure/util.js";
 import { MEDIA_DIR, saveMediaBuffer } from "../../../infrastructure/media.js";
 import { buildVideoGenerationPrompt, withVideoDirectorSystemPrompt } from "../../../infrastructure/video-prompt.js";
 import * as javis from "./javis.js";
+import { killTree } from "./agy.js";
 import { isTransientStatusText } from "./webchat/common.js";
 import { askWebChat, makeWebMedia, resolveTextPurpose } from "./webchat/run.js";
 
@@ -78,7 +79,7 @@ function run(cmd: string, args: string[], { cwd, timeout = 30 * 60_000 }: {cwd?:
     let out = "", err = "";
     p.stdout.on("data", (b) => { out += b; if (out.length > 2e6) out = out.slice(-1e6); });
     p.stderr.on("data", (b) => { err += b; if (err.length > 2e6) err = err.slice(-1e6); });
-    const t = setTimeout(() => p.kill(), timeout);
+    const t = setTimeout(() => killTree(p), timeout); // Windows: kill() chỉ dừng cha
     p.on("error", (e) => { clearTimeout(t); reject(e); });
     p.on("close", (code) => { clearTimeout(t); code === 0 ? resolve(out) : reject(new Error((err || out).trim().split("\n").slice(-4).join(" ").slice(0, 400) || `thoát mã ${code}`)); });
   });
@@ -202,25 +203,29 @@ export async function remakeScript(vid: string, { topic }: { topic: string }) {
 }
 
 /** Dựng thật: mỗi cảnh một lượt video AI qua trình duyệt rồi nối bằng ffmpeg. */
-export function renderRemake(vid: string) {
+export function renderRemake(vid: string, media = makeWebMedia) {
   const v = findVideo(vid);
   if (!v.remake?.shots?.length) throw new Error("chưa có kịch bản");
   if (v.render?.status === "running") throw new Error("đang dựng rồi");
+  // Dựng lại bản đã xong nghĩa là muốn cảnh mới; còn lại dùng tiếp các cảnh đã tạo, không tốn thêm lượt AI.
+  if (v.render?.status === "done") for (const s of v.remake.shots) delete s.mediaId;
   v.render = { status: "running", step: "Bắt đầu…", at: nowIso() };
   saveDb();
   (async () => {
     const dir = path.join(LAB_DIR, v.id);
     const parts: string[] = [];
     for (const [i, s] of v.remake.shots.entries()) {
+      if (s.mediaId && fs.existsSync(path.join(MEDIA_DIR, s.mediaId))) { parts.push(path.join(MEDIA_DIR, s.mediaId)); continue; }
       v.render.step = `Tạo cảnh ${i + 1}/${v.remake.shots.length} bằng AI trình duyệt…`; saveDb();
       const dur = Math.max(5, Math.min(10, Math.round(Number(s.duration) || 5)));
-      const r = await makeWebMedia(
+      const r = await media(
         "video",
         buildVideoGenerationPrompt(s.prompt, { duration: dur, aspectRatio: "9:16", mode: "single" }),
       );
       const saved = saveMediaBuffer(r.buf, r.type);
       v.render.model = r.provider;
       v.render.duration = dur;
+      s.mediaId = saved.mediaId; saveDb();
       parts.push(path.join(MEDIA_DIR, saved.mediaId));
     }
     v.render.step = "Đang nối cảnh…"; saveDb();

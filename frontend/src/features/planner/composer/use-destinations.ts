@@ -17,7 +17,7 @@ export function useDestinations(accountId: string) {
     const cached = cache.get(accountId);
     if (cached && !fresh) return cached;
     const url = "/api/accounts/" + encodeURIComponent(accountId) + "/destinations";
-    const raw = await get<Destinations>(url + (fresh ? "" : "?cached=1"), signal);
+    const raw = await get<Destinations>(url + (fresh ? "" : "?cached=1"), signal, fresh ? 0 : undefined);
     const data = { ...raw, pages: raw.pages ?? [], groups: raw.groups ?? [], instagram: raw.instagram ?? [] };
     if (![data.pages, data.groups, data.instagram].every(Array.isArray)) throw new Error("Danh sách nơi đăng không hợp lệ");
     if (!signal.aborted) cache.set(accountId, data);

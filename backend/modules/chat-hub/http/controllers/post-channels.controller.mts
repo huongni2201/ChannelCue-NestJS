@@ -3,6 +3,7 @@ import { Inject, Post } from "@nestjs/common";
 import type { AppServices } from "../../bootstrap.mjs";
 import { ChatHubController, Access, RawHandler, SERVICES } from "../nest/support.mjs";
 import type { RequestContext } from "../context.mjs";
+import { isRecord } from "../../config.mjs";
 
 const clip = (value: unknown, max = 300) => String(value || "").trim().slice(0, max);
 
@@ -16,11 +17,11 @@ export class PostChannelsController {
   async postApiKenhDang(ctx: RequestContext) {
     const { config, patchConfig, browserPool, postChannels } = this.svc;
     const listPostChannels = () => postChannels.list();
-    const m = JSON.parse((await ctx.readBody(2e4)).toString() || "{}");
+    const m = await ctx.readJson(2e4);
     const posting = postChannels.posting();
-    if (m.lichTuDong) {   // chế độ AI tự lên lịch: bật/tắt, số ngày, bài/ngày, giờ, kênh, tự duyệt
+    if (isRecord(m.lichTuDong)) {   // chế độ AI tự lên lịch: bật/tắt, số ngày, bài/ngày, giờ, kênh, tự duyệt
       const l = m.lichTuDong;
-      patchConfig({ lichTuDong: { bat: !!l.bat, tuDuyet: !!l.tuDuyet, soNgay: +l.soNgay || 7, moiNgay: +l.moiNgay || 1, gio: clip(l.gio, 5) || "19:00", chuDe: clip(l.chuDe, 500), model: clip(l.model, 100), kenh: Array.isArray(l.kenh) ? l.kenh.map(String) : [] } });
+      patchConfig({ lichTuDong: { bat: !!l.bat, tuDuyet: !!l.tuDuyet, soNgay: Number(l.soNgay) || 7, moiNgay: Number(l.moiNgay) || 1, gio: clip(l.gio, 5) || "19:00", chuDe: clip(l.chuDe, 500), model: clip(l.model, 100), kenh: Array.isArray(l.kenh) ? l.kenh.map(String) : [] } });
       if (!l.chayNgay) return ctx.json(200, { kenhDang: listPostChannels() });
       try { return ctx.json(200, { kenhDang: listPostChannels(), so: await this.svc.postScheduler.lapNgay() }); } catch (caught) { const e = asError(caught); return ctx.json(400, { loi: e.message }); }
     }
@@ -39,9 +40,9 @@ export class PostChannelsController {
       try { await browserPool.openLogin(browserChannel.id, browserChannel.loai); } catch (caught) { const e = asError(caught); return ctx.json(400, { loi: "Không mở được Chrome: " + e.message.split("\n")[0] }); }
       return ctx.json(200, { kenhDang: listPostChannels() });
     }
-    const connect = postChannels.connectorFor(m.loai);
+    const connect = postChannels.connectorFor(String(m.loai || ""));
     if (!connect) return ctx.json(400, { loi: "Loại kênh không hỗ trợ." });
-    const error = await connect(m, posting);
+    const error = await connect(m);
     if (error) return ctx.json(400, { loi: error });
     return ctx.json(200, { kenhDang: listPostChannels() });
   }

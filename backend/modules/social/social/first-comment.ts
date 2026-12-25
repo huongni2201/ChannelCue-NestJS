@@ -78,6 +78,8 @@ export function firstCommentTask(
     refOf: post.id,
     dedupeKey: `first:${post.id}:${targetKey}`,
     notBefore,
+    // Bình luận công khai: lỗi giữa chừng có thể đã gửi, thử lại là thành hai bình luận.
+    maxAttempts: 1,
     payload: {
       postId: post.id,
       targetKey,
@@ -89,10 +91,13 @@ export function firstCommentTask(
   };
 }
 
+const DEFER_MS = 30 * 60_000, DEFER_FOR_MS = 24 * 3_600_000;
+
 /** Đăng bình luận đầu vào bài vừa đăng, qua hạn mức an toàn và lưu kết quả lên bài. */
 export async function runFirstComment(
   payload: FirstCommentPayload,
   deps: FirstCommentDeps = defaultDeps,
+  queuedAt = nowIso(),
 ): Promise<{ ok: boolean }> {
   const d = getDb();
   const account = (d.accounts || []).find((a: { id: string }) => a.id === payload.accountId);
@@ -116,8 +121,10 @@ export async function runFirstComment(
   try {
     checkAccount(payload.accountId, Date.now(), { kind: "comment" });
   } catch (err: any) {
-    saveResult(err?.limit ? "skipped" : "failed", err?.message || String(err));
-    throw err;
+    // Hết hạn mức: chưa gửi gì nên lùi lại thay vì bỏ, tối đa một ngày.
+    const later = Boolean(err?.limit) && Date.now() - Date.parse(queuedAt) < DEFER_FOR_MS;
+    saveResult(err?.limit ? "skipped" : "failed", `${err?.message || String(err)}${later ? " — sẽ tự thử lại sau 30 phút" : ""}`);
+    throw later ? Object.assign(err, { deferMs: DEFER_MS }) : err;
   }
 
   try {
@@ -128,7 +135,8 @@ export async function runFirstComment(
     });
   } catch (err: any) {
     noteFailure(payload.accountId, err);
-    saveResult("failed", err?.message || String(err));
+    const message = err?.message || String(err);
+    saveResult("failed", err?.unsure ? `${message}. Bình luận có thể đã lên: mở bài kiểm tra.` : message);
     throw err;
   }
 
@@ -138,4 +146,4 @@ export async function runFirstComment(
   return { ok: true };
 }
 
-registerHandler("post.first-comment", (t) => runFirstComment(t.payload as unknown as FirstCommentPayload));
+registerHandler("post.first-comment", (t) => runFirstComment(t.payload as unknown as FirstCommentPayload, defaultDeps, t.queuedAt));

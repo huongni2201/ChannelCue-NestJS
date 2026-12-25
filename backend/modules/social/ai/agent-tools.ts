@@ -13,7 +13,7 @@ import * as inbox from "../social/inbox.js";
 import * as leads from "../social/leads.js";
 import * as outreach from "../social/outreach.js";
 import * as marketing from "../social/marketing.js";
-import { runOp } from "../queue/runner.js";
+import { runOpLocked } from "../queue/runner.js";
 import * as tiktok from "../platforms/tiktok.js";
 import { agentSettings, guard, spend } from "./agent-state.js";
 
@@ -45,7 +45,9 @@ export const TOOLS: Record<string, AgentTool> = {
       for (const a of getDb().accounts) {
         const row: Record<string, unknown> = { accountId: a.id, platform: a.platform, name: a.profileName || a.label };
         if (a.platform === "facebook") {
-          const d = await listDestinations(a.id, { cached: true }).catch(() => null);
+          let d = await listDestinations(a.id, { cached: true }).catch(() => null);
+          // Trợ lý làm việc người dùng giao: chưa từng đọc thì đọc một lần.
+          if (d && !d.at) d = await listDestinations(a.id).catch(() => d);
           row.profile = d?.profile?.id;
           row.pages = (d?.pages || []).map((p: { id: string; name: string }) => ({ id: p.id, name: p.name }));
           row.groups = (d?.groups || []).slice(0, 60).map((g: { id: string; name: string }) => ({ id: g.id, name: g.name }));
@@ -89,7 +91,7 @@ export const TOOLS: Record<string, AgentTool> = {
       const media = (a.media_ids || []).map(mediaToAttachment);
       const hasVideo = media.some((m: { type: string }) => m.type.startsWith("video"));
       const at = a.scheduledAt && Date.parse(a.scheduledAt) > Date.now() ? a.scheduledAt : new Date().toISOString();
-      const p = createPost({ content: a.content || "", media, targets, format: media.length ? (hasVideo ? "video" : "photo") : "status", scheduledAt: at, status: agentSettings().requireApproval ? "review" : "scheduled", source: "agent" });
+      const p = createPost({ content: a.content || "", media, targets, format: media.length ? (hasVideo ? "video" : "photo") : "status", scheduledAt: at, status: agentSettings().requireApproval || run.readExternal ? "review" : "scheduled", source: "agent" });
       Object.assign(p, { agentRun: run.id });
       saveDb();
       spend(run, 0, "posts", targets.length);
@@ -111,7 +113,7 @@ export const TOOLS: Record<string, AgentTool> = {
       const account = getDb().accounts.find((x) => x.id === accountId);
       if (!account) throw new Error("không có tài khoản này");
       const posts = await new Promise<Awaited<ReturnType<typeof readGroupFeed>>>((res, rej) => enqueueTask(() => readGroupFeed(account, String(groupId), { limit: Math.min(20, limit), headless: getDb().settings.browserHeadless !== false }).then(res, rej), account.id));
-      return posts.map((p) => ({ url: p.url, author: p.author, text: String(p.text || "").slice(0, 300) }));
+      return posts.map((p) => ({ url: p.url, author: p.author, text: leads.maskPhones(p.text).slice(0, 300) }));
     },
   },
   engage: {
@@ -119,7 +121,7 @@ export const TOOLS: Record<string, AgentTool> = {
     args: '{"urls":["https://facebook.com/..."],"accountIds":["acc_.."],"reaction":"like","comments":["..."]}',
     async run(a, run: Record<string, any>) {
       const n = (a.urls || []).length * (a.accountIds || []).length;
-      if (a.comments?.length && agentSettings().requireApproval && !run.approved) return { note: "chưa đăng: đang bật chờ duyệt, người dùng tự đăng bình luận", comments: a.comments, urls: a.urls };
+      if (a.comments?.length && (agentSettings().requireApproval || run.readExternal) && !run.approved) return { note: "chưa đăng: đang bật chờ duyệt, người dùng tự đăng bình luận", comments: a.comments, urls: a.urls };
       if (a.comments?.length) guard("comments", n);
       const j = createEngage({ ...a, dryRun: false, confirmLive: true });
       if (a.comments?.length) spend(run, 0, "comments", j.items.length);
@@ -142,7 +144,7 @@ export const TOOLS: Record<string, AgentTool> = {
       return {
         unread: r.unread,
         accounts: r.accounts.map((a) => ({ accountId: a.id, platform: a.platform, name: a.label, live: a.live, error: a.error || undefined })),
-        items: r.items.slice(0, Math.min(50, limit)).map((m: Record<string, any>) => ({ id: m.id, platform: m.platform, kind: m.kind, author: m.author, text: String(m.text || "").slice(0, 400), status: m.status, accountId: m.accountId, at: m.at, suggestion: m.suggestion || undefined })),
+        items: r.items.slice(0, Math.min(50, limit)).map((m: Record<string, any>) => ({ id: m.id, platform: m.platform, kind: m.kind, author: m.author, text: leads.maskPhones(m.text).slice(0, 400), status: m.status, accountId: m.accountId, at: m.at, suggestion: m.suggestion || undefined })),
       };
     },
   },
@@ -161,7 +163,7 @@ export const TOOLS: Record<string, AgentTool> = {
     async run({ itemId, text }: { itemId?: string; text?: string } = {}, run: Record<string, any> = {}) {
       if (!itemId || !text) throw new Error("cần itemId và text");
       if (getDb().inbox.find((x: { id: string }) => x.id === itemId)?.status === "replied") throw new Error("tin này đã được trả lời");
-      if (agentSettings().requireApproval && !run.approved) {
+      if ((agentSettings().requireApproval || run.readExternal) && !run.approved) {
         const draft = getDb().inbox.find((x: { id: string }) => x.id === itemId);
         if (!draft) throw new Error("không tìm thấy tin");
         draft.suggestion = text;
@@ -175,11 +177,11 @@ export const TOOLS: Record<string, AgentTool> = {
 
   /* ─────────── Săn khách + chăm khách (mọi kênh) ─────────── */
   list_leads: {
-    desc: "Danh sách khách tiềm năng đã săn được (từ quét nhóm, radar bình luận, quét trong app). Có sẵn số điện thoại, nhóm, nội dung bài.",
+    desc: "Danh sách khách tiềm năng đã săn được (từ quét nhóm, radar bình luận, quét trong app). Có nhóm, nội dung bài (số điện thoại bị che, hasPhone cho biết khách có để số).",
     args: '{"status":"new|contacted|won|lost|(trống)","q":"từ khoá","limit":30}',
     async run({ status, q, limit = 30 }: { status?: string; q?: string; limit?: number } = {}) {
       const rows = leads.listLeads({ status: status || undefined, q: q || undefined });
-      return rows.slice(0, Math.min(100, limit)).map((l: Record<string, any>) => ({ id: l.id, author: l.author, phones: l.phones || [], text: String(l.text || "").slice(0, 250), group: l.group || l.groupName || "", postUrl: l.postUrl, status: l.status, at: l.at }));
+      return rows.slice(0, Math.min(100, limit)).map((l: Record<string, any>) => ({ id: l.id, author: l.author, hasPhone: Boolean(l.phones?.length), text: leads.maskPhones(l.text).slice(0, 250), group: l.group || l.groupName || "", postUrl: l.postUrl, status: l.status, at: l.at }));
     },
   },
   search_groups: {
@@ -225,7 +227,7 @@ export const TOOLS: Record<string, AgentTool> = {
     args: '{"leadIds":[".."],"limit":10,"useAi":false}',
     async run({ leadIds, limit = 10, useAi }: { leadIds?: string[]; limit?: number; useAi?: boolean } = {}) {
       const r = await outreach.draftBatch({ leadIds, limit: Math.min(50, limit), useAi });
-      return { created: r.created, skipped: r.skipped, items: (r.items || []).map((i) => ({ id: i.id, leadId: i.leadId, text: String(i.text || "").slice(0, 300), status: i.status })) };
+      return { created: r.created, skipped: r.skipped, items: (r.items || []).map((i) => ({ id: i.id, leadId: i.leadId, text: leads.maskPhones(i.text).slice(0, 300), status: i.status })) };
     },
   },
   outreach_stats: {
@@ -323,7 +325,7 @@ export const TOOLS: Record<string, AgentTool> = {
     async run({ accountId }: { accountId?: string } = {}) {
       const id = accountId || firstAccountOf("tiktok");
       if (!id) throw new Error("không có tài khoản TikTok nào trong app");
-      const rec = await runOp({ accountId: id, opId: "account.check", params: {}, source: "agent" });
+      const rec = await runOpLocked({ accountId: id, opId: "account.check", params: {}, source: "agent" });
       const body = bodyOf(rec);
       const alive = rec.ok ? tiktok.isValidSession(body) : false;
       return {
@@ -345,7 +347,7 @@ export const TOOLS: Record<string, AgentTool> = {
       const h = tiktok.normHandle(handle);
       const id = accountId || firstAccountOf("tiktok");
       if (!id) throw new Error("cần ít nhất một tài khoản TikTok trong app để chạy");
-      const rec = await runOp({ accountId: id, opId: "account.profile", params: { handle: h }, source: "agent" });
+      const rec = await runOpLocked({ accountId: id, opId: "account.profile", params: { handle: h }, source: "agent" });
       if (!rec.ok) return { handle: "@" + h, ok: false, error: rec.error, status: rec.status };
       // Thân là HTML trang hồ sơ → bóc bằng parseProfileHtml của src/platforms/tiktok.js.
       const parsed = tiktok.parseProfileHtml(bodyOf(rec));
@@ -366,7 +368,7 @@ export const TOOLS: Record<string, AgentTool> = {
       const u = tiktok.normHandle(username);
       const id = accountId || firstAccountOf("tiktok");
       if (!id) throw new Error("cần ít nhất một tài khoản TikTok trong app để chạy");
-      const rec = await runOp({ accountId: id, opId: "video.detail", params: { username: u, videoId }, source: "agent" });
+      const rec = await runOpLocked({ accountId: id, opId: "video.detail", params: { username: u, videoId }, source: "agent" });
       if (!rec.ok) return { ok: false, error: rec.error, status: rec.status, url: tiktok.videoUrl(u, videoId) };
       return { ok: true, url: tiktok.videoUrl(u, videoId), video: jsonOf(rec) ?? bodyOf(rec).slice(0, 2000) };
     },
@@ -384,7 +386,7 @@ export const TOOLS: Record<string, AgentTool> = {
         if (r.status >= 400) throw new Error(`oembed lỗi ${r.status}`);
         return { ok: true, source: "gọi trực tiếp (chưa có tài khoản TikTok)", data: r.data };
       }
-      const rec = await runOp({ accountId: tmp.id, opId: "video.oembed", params: { url }, source: "agent" });
+      const rec = await runOpLocked({ accountId: tmp.id, opId: "video.oembed", params: { url }, source: "agent" });
       return { ok: rec.ok, error: rec.error || null, data: jsonOf(rec) ?? bodyOf(rec).slice(0, 2000) };
     },
   },
@@ -414,4 +416,10 @@ function userIdOf(body: string | Record<string, any>) {
     if (typeof body === "string") return JSON.parse(body)?.data?.user_id ?? null;
     return body?.data?.user_id ?? body?.user_id ?? null;
   } catch { return null; }
+}
+
+// Các công cụ đưa chữ do người lạ viết vào lượt chạy: từ đó bài đăng và tương tác phải qua người duyệt.
+for (const name of ["read_group", "list_inbox", "draft_reply", "list_leads", "list_group_scans", "draft_outreach", "run_radar", "tiktok_profile", "tiktok_video", "tiktok_oembed"]) {
+  const { run } = TOOLS[name];
+  TOOLS[name].run = (args, state) => { state.readExternal = true; return run(args, state); };
 }

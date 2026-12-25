@@ -8,13 +8,13 @@ import { api, get } from "@/dashboard/api";
 import { useRemote } from "@/shared/lib/use-remote";
 import { openComposerOnCalendar, urlsToMedia } from "@/features/planner/open-composer";
 import { JobBadge, time } from "./job-status";
+import { readDataUrl } from "@/shared/lib/read-data-url";
 
 interface Remake { topic?: string; hook?: string; caption?: string; shots: { duration: number; text: string; prompt: string }[] }
 interface LabVideo {
   id: string; source: string; status: string; at?: string; step?: string; error?: string;
   meta?: { shots?: number; duration?: number }; remake?: Remake; render?: { status?: string; step?: string; error?: string; url?: string };
 }
-const readDataUrl = (f: File) => new Promise<string>((ok) => { const r = new FileReader(); r.onload = () => ok(r.result as string); r.readAsDataURL(f); });
 
 export function VideoLabTab() {
 

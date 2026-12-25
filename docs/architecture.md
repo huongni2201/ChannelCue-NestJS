@@ -2,13 +2,14 @@
 
 Xem [quy tắc làm việc theo thư mục](../AGENTS.md) trước khi thay đổi mã và [hướng dẫn kiểm thử](../test/AGENTS.md) để chọn cách xác nhận.
 
-Một repo, một `package.json`. Ba thư mục cấp một, mỗi thư mục có một vai trò (AI Inspector đi qua cả ba, xem [tài liệu riêng](ai-prompt-inspector/README.md)):
+Một repo; mã ứng dụng dùng một `package.json` ở gốc, vỏ cài đặt `desktop/` có `package.json` riêng. Các thư mục cấp một (AI Inspector đi qua `backend/`, `frontend/` và `shared/`, xem [tài liệu riêng](ai-prompt-inspector/README.md)):
 
 | Thư mục | Vai trò | Biên dịch / build |
 |---|---|---|
 | `backend/` | Máy chủ Node.js 26 (một ứng dụng NestJS, ba module nghiệp vụ) | `npm run build` → `dist/backend` (một `tsconfig.json`; widget của chat-hub có `tsconfig.widget.json` riêng vì chạy trên trình duyệt) |
 | `frontend/` | Giao diện web (Vite + React 19 + Tailwind) | `npm run build:frontend` → `frontend/build/*` (đã commit) |
-| `shared/` | Mã thuần dùng cả hai phía (`nav.ts`, `lead-text.ts`) | Được hai bên import trực tiếp |
+| `shared/` | Mã thuần dùng cả hai phía (`nav.ts`, `lead-text.ts`, `ai-video-provider.ts`, `video-jobs.ts`) | Được hai bên import trực tiếp |
+| `desktop/` | Vỏ Electron và bộ cài Windows | `npm --prefix desktop run dist` |
 
 Quy tắc phụ thuộc (đừng phá): `frontend` và `backend` **không import mã của nhau**. Backend chỉ *đọc* `frontend/build` và `frontend/assets`; hai phía chỉ nói chuyện qua HTTP. Mã dùng chung phải nằm trong `shared/` và không có phụ thuộc runtime (không React, không Node API).
 
@@ -30,7 +31,7 @@ backend/
 ```
 
 - Một tiến trình, một cổng, một `tsconfig.json`, một `dist/backend`. Mỗi module sở hữu controller, workflow và dữ liệu của nó; `AppModule` nối dependency. Chat Hub và Video Studio giữ đuôi `.mts`; đường dẫn gốc lấy từ `infrastructure/store.ts`, log đi qua `infrastructure/logger.ts` với scope `chat-hub:…` / `video-studio:…`.
-- **Vòng đời**: `server.ts` chạy migration → tạo app → mở cổng → `AppLifecycle.startAll()` (Social boot trước, lỗi thì dừng cả app; Chat Hub và Video Studio khởi động song song, lỗi chỉ hiện ở `/api/health` → `apps.<module>.ok=false`, route của module đó trả 503 cho tới khi sẵn sàng). Tắt: `stopAll()` (module nghiệp vụ trước, Social sau), `app.close()`, rồi đóng DB.
+- **Vòng đời**: `server.ts` chạy migration (database có schema mới hơn thì từ chối mở; trước khi nâng cấp database đã có dữ liệu thì chụp `<db>.before-migration-v<N>`) → tạo app → mở cổng → `AppLifecycle.startAll()` (Social boot trước, lỗi thì dừng cả app; Chat Hub và Video Studio khởi động song song, lỗi chỉ hiện ở `/api/health` → `apps.<module>.ok=false`, route của module đó trả 503 cho tới khi sẵn sàng; bản desktop chỉ chờ Social sẵn sàng rồi mở cửa sổ). Tắt: `stopAll()` (module nghiệp vụ trước, Social sau), `app.close()`, rồi đóng DB.
 - Queue Social (`queue/`) và hàng đợi render của Video Studio (`service.mts`) giữ cơ chế riêng vì yêu cầu lưu trữ và chạy đồng thời khác nhau.
 - **Việc tạo video qua AI** (`video-studio/orchestration/`, thử nghiệm sau cờ `VIDEO_ORCHESTRATION=1`): trạng thái nằm hết trong SQLite (`video_projects/assets/jobs/job_attempts`, migration 007), mỗi tài khoản một việc một lúc, việc đã (có thể đã) gửi không bao giờ tự gửi lại mà vào `needs_check`. `VideoProvider` là điểm ghép: `AppModule` nối ChatGPT, Gemini và Muse từ `social/ai/webchat/video.ts`; Video Studio không import driver. Không đi qua trình dựng trên máy; tệp AI trả về giữ nguyên byte trong `products/<dự án>/`.
 - `ROOT`, `BACKEND_DIR`, `FRONTEND_BUILD`, `FRONTEND_ASSETS` ở `backend/infrastructure/store.ts` là nơi duy nhất tính đường dẫn gốc; đừng ghép `"modules"`/`"src"` bằng tay. Cổng lấy từ `infrastructure/runtime.ts`.
@@ -42,7 +43,7 @@ Tất cả đi qua một listener. Controller đăng ký theo thứ tự import 
 
 | Module | URL | Middleware / lỗi / fallback |
 |---|---|---|
-| Chat Hub | `/chat-hub/…` (API, `/web/…` widget, `/save-page`, `/pages/…`, `/board`); công khai ở gốc: `/webhook/…`, `/board`, `/web-widget.js`, `/zalo_verifier…` | `GatewayMiddleware` (CORS dashboard, tệp xác minh Zalo, chặn tunnel, 503 khi chưa sẵn sàng) chỉ cho route của module; lỗi `{ loi }` qua `ErrorsFilter` đặt trên từng controller; fallback 404 cho `/chat-hub/…` (JSON ở `/api/`, trống nơi khác) và cho `/webhook/…`, `/web-widget.js`; body đọc thô trong handler (chữ ký webhook) |
+| Chat Hub | `/chat-hub/…` (API, `/web/…` widget, `/board`); công khai ở gốc: `/webhook/…`, `/board`, `/web-widget.js`, `/zalo_verifier…` | `GatewayMiddleware` (CORS dashboard, tệp xác minh Zalo, chặn tunnel, 503 khi chưa sẵn sàng) chỉ cho route của module; lỗi `{ loi }` qua `ErrorsFilter` đặt trên từng controller; fallback 404 cho `/chat-hub/…` (JSON ở `/api/`, trống nơi khác) và cho `/webhook/…`, `/web-widget.js`; body đọc thô trong handler (chữ ký webhook) |
 | Video Studio | `/video-studio/…` (`machine`, `search`, `results`, `jobs/:id`, `create/…`, `files/:name`) | `GatewayMiddleware` riêng (Host local, CORS local, origin của chính trang); lỗi `{ loi }`; fallback 404 `{ loi: 'Không có' }`; upload đọc stream thô |
 | Social | `/api/health`, `/api/state`, `/api/runs`, còn lại router Social (`handleRequest`: API, media, dashboard SPA, 404) | Guard toàn cục trong `server.ts` (`denyForwardedRequest`, Host/Origin, CORS) chạy trước mọi module |
 
@@ -69,7 +70,7 @@ frontend/
     app/                                   lắp dashboard: app.tsx, layout/ (sidebar, topbar), routing/ (registry.tsx = bảng đăng ký trang, page-host.tsx)
     dashboard/                             hạ tầng dùng chung của dashboard: app-context, api.ts (client Social), navigation, types, badge/care, tài khoản
     features/<nhóm>/                       mỗi nghiệp vụ một thư mục (UI, hook, state, API): agent, analytics, approvals, campaigns, chat-hub, customer-care,
-                                           engage, javis, lab, marketing, orchestrator, planner, social-inbox, system, video-studio
+                                           engage, ideas, javis, lab, marketing, orchestrator, planner, social-inbox, system, video-studio
     features/chat-hub/                     trang Kênh Chat: api.ts (HTTP), context.tsx (trạng thái), mỗi trang một tệp
     features/planner/open-composer.ts      giao diện mở composer (Javis, Lab, shell gọi qua đây)
     features/video-studio/                 tab Dựng video (studio-page.tsx → StudioPage, giữ mounted khi đổi tab; CSS riêng style.css); storyboard.ts là luật thuần có test
@@ -78,7 +79,7 @@ frontend/
   build/                                   đầu ra đã commit — không sửa tay
 ```
 
-`desktop/` (ngoài `frontend/`): vỏ Electron cho bản cài Windows. `main.cjs` chạy backend bằng Node 26 đi kèm, mở dashboard trong cửa sổ app và để biểu tượng ở khay; `stage.mjs` gom bản chạy của backend, `electron-builder.yml` + `after-pack.cjs` tạo bộ cài. Dữ liệu người dùng ở `%APPDATA%\ChannelCue\data` (qua `REVID_DATA_DIR`, `KENH_DATA`, `VIDEO_STUDIO_DATA`).
+`desktop/` (ngoài `frontend/`): vỏ Electron cho bản cài Windows. `main.cjs` chạy backend bằng Node 26 đi kèm, mở dashboard trong cửa sổ app và để biểu tượng ở khay; `stage.mjs` gom bản chạy của backend, `electron-builder.yml` + `after-pack.cjs` tạo bộ cài. Dữ liệu người dùng ở `%APPDATA%\channelcue-desktop\data` (qua `REVID_DATA_DIR`, `KENH_DATA`, `VIDEO_STUDIO_DATA`).
 
 - **Chiều import** (`app` → `features` → `dashboard` → `shared`): `app` được lắp feature; feature dùng `dashboard` và `shared`; `dashboard` chỉ dùng `shared`; `shared` không import tầng nào khác. Feature gọi feature khác chỉ qua giao diện công khai nhỏ của bên sở hữu (`planner/open-composer.ts`, `campaigns/index.tsx`). `shared/` ở gốc repo (như `nav.ts`) dùng chung với backend.
 - **Một client HTTP**: mọi lời gọi qua `shared/lib/http.ts` (`createHttp`). Mỗi backend khai tên trường báo lỗi (`error` cho Social, `loi` cho Kênh Chat/Dựng video); lỗi luôn là `ApiError(message, status)`. Đừng gọi `axios`/`fetch` trực tiếp trong tab.
@@ -93,6 +94,8 @@ frontend/
 ## Đăng bài và khóa tài khoản
 
 Social giữ một tác vụ cho mỗi bài. Khi nhận việc, hàng đợi đọc danh sách đích hiện tại và khóa tất cả tài khoản trong cùng giao dịch SQLite. Mỗi lượt có một mã riêng. Cứ 5 phút, tác vụ gia hạn khóa 15 phút. Trigger trong `002-lock-owner.sql` giải phóng khóa theo mã khi kết thúc hoặc thu hồi việc.
+
+Hàng đợi trình duyệt trong RAM (`enqueueTask`) giữ cùng các khóa đó trong lúc chạy; tài khoản đang bận thì việc chờ rồi thử lại. Lời gọi chạy thẳng đi qua `withAccountLock` (`runOpLocked`, `runJobNow`).
 
 Kênh Chat dùng `ErpRepository` cho giao dịch và con trỏ đồng bộ, `ErpSync` cho CSV, Sheets và Drive. Bảng `erp_calendar` do trigger cập nhật từ tài liệu gốc. Scheduler truy vấn theo hạn, gọi kênh bên ngoài giao dịch, sau đó đọc lại và ghi kết quả trong một giao dịch ngắn. Bài đã xóa hoặc chuyển thư mục được bỏ qua.
 
@@ -167,7 +170,7 @@ Sau khi build giao diện, chạy `node test/dashboard-smoke.mts` bằng Chrome 
 ## Sao lưu, khôi phục và phát hành
 
 - Desktop cung cấp menu khay Sao lưu dữ liệu và Khôi phục dữ liệu. Backend nhận IPC shutdown, dừng module và ghi trạng thái SQLite; thao tác dữ liệu chỉ chạy khi backend đã thoát thành công. Nếu dùng server ngoài, đóng server trước khi dùng CLI.
-- CLI `npm run backup -- create <thư mục mới>` tạo một thư mục bao gồm snapshot SQLite nhất quán, media, profiles, lab, shots, .env trong thư mục Social, dữ liệu Chat Hub và dữ liệu Video Studio được quản lý. Log và thư mục dựng tạm không nằm trong bản sao. Bản sao chứa thông tin đăng nhập, giữ riêng tư. Dùng `npm run backup -- verify <thư mục>` kiểm tra SHA-256, cấu trúc và SQLite, rồi `npm run backup -- restore <thư mục>` khi server dừng. Khi khôi phục, dữ liệu trước đó giữ với hậu tố `.cc-before-...`. Nếu đường dẫn trong .env của bản sao khác máy đích, khôi phục bị từ chối để tránh mở nhầm DB. Nếu thao tác bị dừng bất thường hoặc hoàn tác chưa đầy đủ, marker `.maintenance` chặn khởi động để đối chiếu dữ liệu cũ trước khi tiếp tục.
+- CLI `npm run backup -- create <thư mục mới>` tạo một thư mục bao gồm snapshot SQLite nhất quán, media, profiles, lab, shots, .env trong thư mục Social, dữ liệu Chat Hub và dữ liệu Video Studio được quản lý. Log và thư mục dựng tạm không nằm trong bản sao. Bản sao chứa thông tin đăng nhập, giữ riêng tư. Dùng `npm run backup -- verify <thư mục>` kiểm tra SHA-256, cấu trúc và SQLite, rồi `npm run backup -- restore <thư mục>` khi server dừng. Khi khôi phục, dữ liệu trước đó giữ với hậu tố `.cc-before-...`. Nếu đường dẫn trong .env của bản sao khác máy đích, khôi phục bị từ chối để tránh mở nhầm DB. Marker `.maintenance` ghi loại thao tác và pid. Sao lưu bị ngắt thì marker tự được dọn ở lần mở sau (sao lưu không sửa dữ liệu gốc); khôi phục bị dừng bất thường hoặc hoàn tác chưa đầy đủ thì marker chặn khởi động để đối chiếu dữ liệu cũ trước khi tiếp tục. Khôi phục vẫn chạy được khi database hiện tại đã hỏng.
 - Dashboard polling gọi `/api/state?compact=1` bỏ payload đính kèm. Khi mở bài cần sửa, frontend lấy đầy đủ qua `GET /api/posts/:id`. API state cũ vẫn trả nguyên dữ liệu.
 - `desktop/stage.mjs` chọn đầu ra biên dịch khớp nguồn và tài nguyên runtime cần thiết, thay cho chép toàn bộ dist hoặc backend. Chỉ dùng Node 26. Bộ cài không đưa dữ liệu runtime, log và ảnh kiểm thử vào gói.
 - E2E chạy với `npm run test:e2e` sau build, gồm Chrome với fixture và một server thật dùng DB tạm. Bộ desktop đã đóng gói kiểm qua `npm run test:desktop:e2e`.

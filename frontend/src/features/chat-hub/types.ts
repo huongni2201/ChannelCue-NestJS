@@ -1,5 +1,5 @@
 // Shapes of the JSON the Kênh Chat server sends and receives.
-// Type names are English; FIELD NAMES still mirror the backend JSON (Vietnamese) — see apps/chat-hub/GLOSSARY.md.
+// Type names are English; FIELD NAMES still mirror the backend JSON (Vietnamese) — see backend/modules/chat-hub/GLOSSARY.md.
 
 export interface CustomerTag { id: string; name: string; color: string; keywords?: string /* auto-tag keywords */ }
 export interface CannedReply { shortcut: string; text: string }

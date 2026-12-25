@@ -1,7 +1,7 @@
 import { api } from "@/dashboard/api";
 import { useEffect, useState } from "react";
 import { AppProvider, useApp } from "../dashboard/app-context";
-import { InboxProvider } from "../features/social-inbox/inbox-source";
+import { InboxProvider } from "../dashboard/inbox-source";
 import { openComposer } from "../features/planner/open-composer";
 import { ErrorBoundary } from "../shared/ui/error-boundary";
 import { PageHost } from "./routing/page-host";

@@ -33,7 +33,9 @@ Test không cần dịch vụ ngoài: mỗi test tự tạo một file SQLite t�
 
 ### Bản desktop (Windows)
 
-Người dùng cuối cài file `ChannelCue-Setup-<phiên bản>.exe` (cài cho riêng người dùng, không cần quyền quản trị). Vỏ Electron trong `desktop/` khởi động backend bằng Node 26 đi kèm, mở dashboard trong cửa sổ app và để biểu tượng ở khay hệ thống; đóng cửa sổ chỉ ẩn xuống khay để lịch đăng bài vẫn chạy, thoát hẳn ở menu khay. Backend chỉ nghe `127.0.0.1:8788`. Dữ liệu (SQLite, log, media, video) nằm ở `%APPDATA%\ChannelCue\data`; muốn đặt biến môi trường thì tạo file `.env` ở đó. Cần Google Chrome cài sẵn (Playwright dùng Chrome của máy).
+Người dùng cuối cài file `ChannelCue-Setup-<phiên bản>.exe` (cài cho riêng người dùng, không cần quyền quản trị). Vỏ Electron trong `desktop/` khởi động backend bằng Node 26 đi kèm, mở dashboard trong cửa sổ app và để biểu tượng ở khay hệ thống; đóng cửa sổ chỉ ẩn xuống khay để lịch đăng bài vẫn chạy, thoát hẳn ở menu khay. Backend chỉ nghe `127.0.0.1:8788`. Dữ liệu (SQLite, log, media, video) nằm ở `%APPDATA%\channelcue-desktop\data`; muốn đặt biến môi trường thì tạo file `.env` ở đó. Cần Google Chrome cài sẵn (Playwright dùng Chrome của máy).
+
+Hai chương trình sau **không đi kèm bộ cài**, chỉ cài khi cần: `cloudflared` (mở địa chỉ HTTPS cho webhook Facebook/Zalo OA khi bạn không có tên miền riêng: `winget install Cloudflare.cloudflared`) và `agy` (nhà cung cấp AI dòng lệnh, cài rồi đăng nhập riêng theo hướng dẫn của Google).
 
 ```sh
 npm ci                      # một lần, ở thư mục gốc
@@ -243,7 +245,7 @@ Khi sửa backend, chạy `npm run build` để tạo lại các tệp chạy. K
 - Đăng nhập trực tiếp cần máy có GUI (mở được cửa sổ Chrome); chạy server không màn hình thì dán cookie.
 - Profile Chrome chỉ mở được 1 phiên tại một thời điểm — đang chạy job của kênh đó thì không mở lại profile đó được (Facebook: chờ hồ sơ rảnh tối đa 90 giây, không mở phiên thứ hai bằng cookie; nền tảng khác dùng context tạm).
 - Endpoint các op GraphQL của Facebook/TikTok phụ thuộc `doc_id` lấy từ mục Ghi request; khi nền tảng đổi doc_id, op cần cập nhật.
-- Hàng đợi chạy trong process server: tắt app là dừng.
+- Hàng đợi chạy trong process server: tắt app thì việc ngừng chạy, vẫn nằm trong SQLite và chạy tiếp ở lần mở sau.
 - Chưa có UI quản lý phiên bản op / rollback.
 
 

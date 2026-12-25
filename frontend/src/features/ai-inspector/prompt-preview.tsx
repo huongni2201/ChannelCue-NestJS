@@ -33,7 +33,7 @@ export function PromptPreviewButton({ scope, draft }: { scope: string; draft: Om
     <>
       <Button onClick={() => setOpen(true)}>Xem trước Prompt</Button>
       <Button variant="ghost" onClick={() => { seedPlayground({ scope, override: draft }); goToPage("ai-inspector:playground"); }}>Thử trong Playground</Button>
-      <Dialog open={open} onClose={close} label="Xem trước Prompt" className="w-[min(96vw,860px)] text-left">
+      <Dialog discardable open={open} onClose={close} label="Xem trước Prompt" className="w-[min(96vw,860px)] text-left">
         <div className="mb-2 flex items-center justify-between gap-2">
           <h2 className="text-base font-bold">Xem trước Prompt</h2>
           <Button size="sm" variant="ghost" onClick={close}>Đóng</Button>

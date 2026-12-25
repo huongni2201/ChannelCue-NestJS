@@ -151,10 +151,10 @@ export function CommentRulesPanel() {
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState<RuleForm | null>(null);
 
-  const loadPages = useCallback(async (accountId: string) => {
+  const loadPages = useCallback(async (accountId: string, fresh = false) => {
     if (!accountId) return;
     try {
-      const dest = await api<{ pages?: PageOption[] }>("GET", `/api/accounts/${accountId}/destinations?cached=1`);
+      const dest = await api<{ pages?: PageOption[] }>("GET", `/api/accounts/${accountId}/destinations${fresh ? "" : "?cached=1"}`);
       setPagesByAccount((prev) => ({ ...prev, [accountId]: dest.pages ?? [] }));
     } catch {
       setPagesByAccount((prev) => (accountId in prev ? prev : { ...prev, [accountId]: [] }));
@@ -310,6 +310,7 @@ export function CommentRulesPanel() {
                   <option key={p.id} value={p.id}>{p.name}</option>
                 ))}
               </Select>
+              {!formPages.length && <Button size="sm" variant="ghost" type="button" onClick={() => void loadPages(form.accountId, true)}>Đọc danh sách Page</Button>}
             </label>
           </div>
 

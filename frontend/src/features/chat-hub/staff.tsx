@@ -15,6 +15,7 @@ import { TagChip } from "./tag-chip";
 export function StaffPage() {
   const { status, staff, tags, reloadStatus } = useApp();
   const [newName, setNewName] = useState("");
+  const [adding, setAdding] = useState(false);
   const [days, setDays] = useState("7");
   const readStats = useCallback((signal: AbortSignal) => api.stats.get(days, signal), [days]);
   const readBot = useCallback((signal: AbortSignal) => api.reports.bot(days, signal), [days]);
@@ -37,7 +38,7 @@ export function StaffPage() {
       <Card className="mt-3">
         <div className="flex flex-wrap items-center gap-2">
           <Input className="w-auto flex-1" placeholder="Tên nhân viên, vd. Lan" aria-label="Tên nhân viên" maxLength={40} value={newName} onChange={(e) => setNewName(e.target.value)} />
-          <Button variant="default" onClick={() => run(() => api.staff.add(newName), () => setNewName(""))}>Thêm</Button>
+          <Button variant="default" disabled={adding} onClick={async () => { setAdding(true); await run(() => api.staff.add(newName), () => setNewName("")); setAdding(false); }}>Thêm</Button>
         </div>
         <Table className="mt-2.5">
           <tbody>

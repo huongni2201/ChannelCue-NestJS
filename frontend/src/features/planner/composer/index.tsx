@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, useRef } from "react";
 import { get } from "@/dashboard/api";
 import { useRemote } from "@/shared/lib/use-remote";
 import { useApp } from "@/dashboard/app-context";
@@ -11,8 +11,8 @@ import { BumpTab } from "@/features/marketing/bump";
 import { AdaptPanel } from "./adapt-panel";
 import { BestTime } from "./best-time";
 import { postsApi } from "./api";
-import { postRequest, type SaveMode } from "./post-request";
-import { composerRequest, type ComposerPreset } from "@/features/planner/open-composer";
+import { postRequest, publishedChanged, type SaveMode } from "./post-request";
+import { composerRequest, type ComposerPreset, isSeeded } from "@/features/planner/open-composer";
 import { navigateTo } from "@/dashboard/navigation";
 import { cn } from "@/shared/lib/utils";
 import { Picture } from "../picture";
@@ -22,6 +22,7 @@ import {
 } from "../post-model";
 import { DestinationPicker } from "./destinations";
 import { Block, Body, Chips, ContentBox, MediaField } from "./fields";
+import { clearDraft, readDraft, writeDraft } from "./draft";
 import { OtherPlatformForm } from "./other-platforms";
 import { Preview } from "./preview";
 import { ScheduleBar } from "./schedule-bar";
@@ -69,26 +70,39 @@ function Composer({ request, existing, onReset }: { request: ComposerPreset; exi
     return { targets, firstAccount: targets[0]?.accountId || (accounts.find((a) => a.platform === "facebook") ?? accounts[0])?.id || "" };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const draftId = existing?.id ?? "new";
+  // Nội dung chuyển sang từ nơi khác thắng nháp cũ (openComposer đã hỏi trước khi thay).
+  const draft = useMemo(() => (!existing && isSeeded(request) ? undefined : readDraft(draftId)), []); // eslint-disable-line react-hooks/exhaustive-deps
+  const saved = useRef(false); // đã lưu bài lên máy chủ thì không ghi nháp nữa
   const [bumping, setBumping] = useState(false);
-  const [scope, setScope] = useState<FbScope>(initialComment ? "comment" : initial.targets.some((t) => t.type === "group") ? "group"
-    : initial.targets.length && initial.targets.every((t) => t.type === "profile") ? "profile" : "page");
-  const [format, setFormat] = useState<PostFormat>(existing?.format || request.format || (request.media?.length ? "photo" : "status"));
-  const [link, setLink] = useState(existing?.link || "");
+  const [scope, setScope] = useState<FbScope>((draft?.scope as FbScope | undefined) ?? (initialComment ? "comment" : initial.targets.some((t) => t.type === "group") ? "group"
+    : initial.targets.length && initial.targets.every((t) => t.type === "profile") ? "profile" : "page"));
+  const [format, setFormat] = useState<PostFormat>(draft?.format ?? (existing?.format || request.format || (request.media?.length ? "photo" : "status")));
+  const [link, setLink] = useState(draft?.link ?? existing?.link ?? "");
   const [background, setBackground] = useState(existing?.background || 1);
-  const [content, setContent] = useState(existing?.content || request.content || "");
-  const [media, setMedia] = useState<Media[]>(existing ? [...existing.media] : [...(request.media ?? [])]);
-  const [postUrl, setPostUrl] = useState(existing?.postUrl || request.postUrl || "");
-  const [at, setAt] = useState(() => { const d = existing?.scheduledAt ? new Date(existing.scheduledAt) : request.scheduledAt; return d ? toLocalInput(d) : ""; });
-  const [picked, setPicked] = useState(() => new Map<string, Target>(initial.targets.map((t) => [targetKey(t), t])));
-  const [accountId, setAccountId] = useState(initial.firstAccount);
+  const [content, setContent] = useState(draft?.content ?? (existing?.content || request.content || ""));
+  const [media, setMedia] = useState<Media[]>(draft?.media ?? (existing ? [...existing.media] : [...(request.media ?? [])]));
+  const [postUrl, setPostUrl] = useState(draft?.postUrl ?? (existing?.postUrl || request.postUrl || ""));
+  const [at, setAt] = useState(() => { if (draft) return draft.at; const d = existing?.scheduledAt ? new Date(existing.scheduledAt) : request.scheduledAt; return d ? toLocalInput(d) : ""; });
+  const [picked, setPicked] = useState(() => new Map<string, Target>(draft?.picked ?? initial.targets.map((t) => [targetKey(t), t])));
+  const [accountId, setAccountId] = useState(draft?.accountId || initial.firstAccount);
   const [armedDelete, setArmedDelete] = useArmed();
   const [busy, setBusy] = useState(false);
   const [aiRewrite, setAiRewrite] = useState(!!existing?.aiRewrite);
-  const [firstCommentText, setFirstCommentText] = useState(existing?.firstComment?.text || "");
+  const [firstCommentText, setFirstCommentText] = useState(draft?.firstCommentText ?? existing?.firstComment?.text ?? "");
   const [firstCommentDelay, setFirstCommentDelay] = useState(String(existing?.firstComment?.delaySec || 60));
   const [category, setCategory] = useState((existing as EvergreenPost | undefined)?.category || "");
   const [evergreen, setEvergreen] = useState(!!(existing as EvergreenPost | undefined)?.evergreen);
   const [adaptOpen, setAdaptOpen] = useState(false);
+
+  useEffect(() => {
+    if (saved.current) return;
+    const changed = existing
+      ? content !== existing.content || link !== (existing.link || "") || media.length !== existing.media.length
+      : !!(content || media.length || link || postUrl || firstCommentText);
+    if (changed) writeDraft(draftId, { content, link, postUrl, at, firstCommentText, format, scope, accountId, media, picked: [...picked] });
+    else clearDraft(draftId);
+  });
 
   const comment = scope === "comment";
   const effectiveFormat: PostFormat = comment ? "status" : format;
@@ -117,7 +131,7 @@ function Composer({ request, existing, onReset }: { request: ComposerPreset; exi
   };
 
   // Editing a scheduled post goes back to the calendar it came from; a new post starts a blank form.
-  const finish = async (message: string) => { toast(message); await reload(); if (existing) navigateTo("calendar"); else onReset(); };
+  const finish = async (message: string) => { saved.current = true; clearDraft(draftId); toast(message); await reload(); if (existing) navigateTo("calendar"); else onReset(); };
   const run = async (fn: () => Promise<unknown>, message: string) => {
     if (busy) return;
     setBusy(true);
@@ -135,7 +149,16 @@ function Composer({ request, existing, onReset }: { request: ComposerPreset; exi
     scope, format, aiRewrite, link, background, content, media, postUrl,
     firstCommentText, firstCommentDelay, targets: pickedList, category, evergreen, at,
   }, mode);
-  const save = (mode: SaveMode) => run(() => postsApi.save(existing?.id, formBody(mode)), mode === "draft" ? "Đã lưu nháp" : mode === "now" ? "Đã đưa vào hàng chờ đăng" : "Đã hẹn giờ");
+  const save = (mode: SaveMode) => {
+    const posted = mode === "draft" ? 0 : Object.values(existing?.results ?? {}).filter((r) => r.status === "ok" || r.status === "pending").length;
+    let changed = false;
+    // Thời gian không hợp lệ: bỏ qua ở đây, run() bên dưới báo lỗi.
+    try { changed = !!posted && publishedChanged(existing!, formBody(mode)); } catch { /* xem trên */ }
+    if (changed && !confirm(`Nội dung đã đổi nên bài sẽ đăng lại từ đầu, kể cả ${posted} nơi đã đăng. Tiếp tục?`)) return;
+    return run(() => postsApi.save(existing?.id, formBody(mode)), mode === "draft" ? "Đã lưu nháp"
+      : posted && !changed ? "Đã lưu. Nơi đã đăng không đăng lại, chỉ đăng nơi còn thiếu."
+      : mode === "now" ? "Đã đưa vào hàng chờ đăng" : "Đã hẹn giờ");
+  };
 
   const tabs = (
     <Segmented<FbScope | "bump"> label="Kiểu đăng trên Facebook" className="justify-self-start"

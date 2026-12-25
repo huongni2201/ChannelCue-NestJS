@@ -74,7 +74,7 @@ function clean(input: Record<string, any>, prev: {dryRun?: boolean; id?: string}
     aiMode: !!pick("aiMode", false),
     aiPrompt: String(pick("aiPrompt", "") || "").trim() || DEFAULT_AI_PROMPT,
     model: String(pick("model", "") || "").trim(),
-    actAs: (() => { const v = pick("actAs", [""]); const a = (Array.isArray(v) ? v : [v]).map((x) => String(x ?? "")); return a.length ? [...new Set(a)] : [""]; })(),
+    actAs: (() => { const v = pick("actAs", [""]); const a = (Array.isArray(v) ? v : [v]).map((x) => String(x ?? "")); if (!a.length) throw new Error("chọn ít nhất một danh tính để bình luận"); return [...new Set(a)]; })(),
     images: list(pick("images", [])).filter((u) => /^\/media\//.test(u)),
     imageRate: Math.min(100, Math.max(0, Number(pick("imageRate", 0)) || 0)),
     reaction: ["", "like", "love", "care", "haha", "wow"].includes(pick("reaction", "")) ? pick("reaction", "") : "",
@@ -111,9 +111,11 @@ export function deleteCampaign(cid: string) {
   return { ok: true };
 }
 
-function todayCount(c: Record<string, any>) {
+export function todayCount(c: Record<string, any>) {
   const day = new Date().toDateString();
-  return (c.history || []).filter((h: { status: string; at: string }) => (h.status === "ok" || h.status === "dry" || h.status === "queued") && new Date(h.at).toDateString() === day).length;
+  // Đếm theo bài: bình luận chờ duyệt có một dòng lúc xếp hàng và một dòng lúc đăng.
+  const counted = (c.history || []).filter((h: { status: string; at: string }) => (h.status === "ok" || h.status === "dry" || h.status === "queued") && new Date(h.at).toDateString() === day);
+  return new Set(counted.map((h: { url?: string; at: string }) => h.url || h.at)).size;
 }
 
 function record(c: Record<string, any>, entry: Record<string, any>) {
@@ -140,10 +142,13 @@ export async function runCampaign(c: Record<string, any>, io = { readGroupFeed, 
   }
   if (c.aiMode) {
     const ai = webTextStatus("write");
-    if (!ai.ready) throw new Error(ai.problem || "chưa cấu hình AI trình duyệt ở Cài đặt để AI viết bình luận");
+    if (!ai.ready) throw new Error(ai.problem || "chưa cấu hình AI ở Cài đặt để AI viết bình luận");
   }
   const how = campaignHow(c);
   const dry = how === "dry";
+  // Người dùng tắt chiến dịch hay đổi chế độ giữa lượt thì dừng trước bình luận kế tiếp.
+  const wasActive = c.active;
+  const stopped = () => (wasActive && !c.active) || campaignHow(c) !== how;
   const auto = getCareMode() === "tu-dong";
   c.lastRunAt = nowIso();
   saveDb();
@@ -163,6 +168,7 @@ export async function runCampaign(c: Record<string, any>, io = { readGroupFeed, 
     record(c, { status: "scan", group: g.name, note: `đọc ${posts.length} bài, ${hits.length} bài khớp` });
     for (const p of hits) {
       if (todayCount(c) >= c.dailyLimit) break;
+      if (stopped()) return;
       if (how === "live") {
         try {
           checkAccount(account.id);
@@ -177,7 +183,7 @@ export async function runCampaign(c: Record<string, any>, io = { readGroupFeed, 
         const sys = commentSystemPrompt(c.aiPrompt, (await import("../ai/javis.js")).context(), recent);
         try {
           for (let k = 0; k < 2; k++) {
-            const r = await askWebChatMessages([{ role: "system", content: sys }, { role: "user", content: dataBlock("Bài viết cần bình luận", input.slice(0, 4000)) }], { purpose: resolveTextPurpose("write"), timeoutMs: 180_000 });
+            const r = await askWebChatMessages([{ role: "system", content: sys }, { role: "user", content: dataBlock("Bài viết cần bình luận", input.slice(0, 4000)) }], { purpose: resolveTextPurpose("write"), timeoutMs: 180_000, background: true });
             text = r.text.trim().replace(/^["“]|["”]$/g, "");
             if (!text) throw new Error("AI trả về rỗng");
             if (!recent.some((t: string) => overlap(t, text) > 0.6)) break;
@@ -196,6 +202,7 @@ export async function runCampaign(c: Record<string, any>, io = { readGroupFeed, 
         continue;
       }
       await io.jitter(15_000, 40_000);
+      if (stopped()) return;
       // Ghi trước khi đăng: app tắt giữa chừng thì lượt sau không bình luận bài này lần hai.
       if (!dry) { c.done[p.url] = nowIso(); saveDb(); }
       try {
@@ -207,8 +214,9 @@ export async function runCampaign(c: Record<string, any>, io = { readGroupFeed, 
         record(c, { status: dry ? "dry" : "ok", group: g.name, url: p.url, text, actAs, image: img, snippet });
       } catch (caught) {
         const err = asError(caught);
-        delete c.done[p.url];   // app còn sống: lượt sau thử lại như cũ
-        record(c, { status: "failed", group: g.name, url: p.url, error: err.message });
+        // Chưa rõ đã gửi chưa thì giữ dấu "đã làm"; lỗi chắc chắn chưa gửi thì lượt sau thử lại.
+        if (!err.unsure) delete c.done[p.url];
+        record(c, { status: "failed", group: g.name, url: p.url, error: err.unsure ? `${err.message}. Bình luận có thể đã lên: kiểm tra trên Facebook.` : err.message });
         if (noteFailure(account.id, err)) { c.active = false; saveDb(); log("warn", `Chiến dịch ${c.name}: Facebook chặn, đã tắt chiến dịch và cho tài khoản nghỉ 24 giờ`); return; }
         if (err.fatal) return;
       }
@@ -227,7 +235,8 @@ export async function postCampaignComment(a: Record<string, string> = {}) {
   const img = a.image ? path.join(MEDIA_DIR, path.basename(a.image)) : "";
   const c = db().campaigns.find((x: { id: string }) => x.id === a.campaignId);
   try {
-    await engagePost(account, a.url, { comment: a.text, actAs: a.actAs || "", image: img, reaction: a.reaction || "", dryRun: false, headless: getDb().settings.browserHeadless !== false });
+    const run = await tasks.withAccountLock(account.id, "đăng bình luận đã duyệt", () => engagePost(account, a.url, { comment: a.text, actAs: a.actAs || "", image: img, reaction: a.reaction || "", dryRun: false, headless: getDb().settings.browserHeadless !== false }));
+    if (!run.ok) throw new Error(run.reason);
   } catch (caught) {
     const err = asError(caught);
     if (c) record(c, { status: "failed", group: a.group, url: a.url, error: err.message });

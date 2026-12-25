@@ -51,18 +51,23 @@ function Form({ campaign: c, preset, lookups, onClose, onSaved }: { campaign?: C
   const [autoApprove, setAutoApprove] = useState(v.autoApprove ?? false);
   const [saving, setSaving] = useState(false);
 
+  // Đọc thật trên Facebook chỉ khi bấm nút; mở form chỉ đọc cache.
+  const [asked, setAsked] = useState({ id: "", n: 0 });
+  const reads = asked.id === accountId ? asked.n : 0;
   // Identities (personal profile + pages) the account can comment as.
   const [identities, setIdentities] = useState<Identity[]>([]);
   const [identitiesReady, setIdentitiesReady] = useState(false);
   useEffect(() => {
     let live = true;
     setIdentitiesReady(false);
-    api<{ profile?: { name?: string; picture?: string }; pages?: Identity[] }>("GET", `/api/accounts/${accountId}/destinations?cached=1`)
+    api<{ profile?: { name?: string; picture?: string }; pages?: Identity[] }>("GET", `/api/accounts/${accountId}/destinations${reads ? "" : "?cached=1"}`)
       .then((d) => [{ id: "", name: d.profile?.name || "Trang cá nhân", picture: d.profile?.picture }, ...(d.pages ?? [])])
       .catch(() => [{ id: "", name: "Trang cá nhân" }])
+      // Page đã lưu mà lần này không đọc được vẫn phải giữ, không lặng lẽ đổi sang trang cá nhân.
+      .then((list) => [...list, ...[...actAs].filter((id) => id && !list.some((x) => x.id === id)).map((id) => ({ id, name: `Page không đọc được (${id})` }))])
       .then((list) => { if (live) { setIdentities(list); setIdentitiesReady(true); } });
     return () => { live = false; };
-  }, [accountId]);
+  }, [accountId, reads]); // eslint-disable-line react-hooks/exhaustive-deps
   const who = identities.find((x) => actAs.has(x.id)) ?? identities[0];
 
   // Groups the chosen identity has joined (cached first; a live read when the cache is empty).
@@ -75,11 +80,11 @@ function Form({ campaign: c, preset, lookups, onClose, onSaved }: { campaign?: C
     setGroupsState("loading");
     const base = `/api/accounts/${accountId}/groups?actAs=${encodeURIComponent(who?.id ?? "")}`;
     api<{ groups?: Group[] }>("GET", base + "&cached=1")
-      .then((d) => (d.groups?.length ? d : api<{ groups?: Group[] }>("GET", base)))
+      .then((d) => (reads ? api<{ groups?: Group[] }>("GET", base) : d))
       .then((d) => { if (live) { setGroups(d.groups ?? []); setGroupsState("ok"); } })
       .catch((e: Error) => { if (live) { setGroups([]); setGroupsState({ error: e.message }); } });
     return () => { live = false; };
-  }, [accountId, who?.id, identitiesReady]);
+  }, [accountId, who?.id, identitiesReady, reads]);
 
   const toggleIdentity = (id: string, on: boolean) => {
     const next = new Set(actAs);
@@ -98,14 +103,18 @@ function Form({ campaign: c, preset, lookups, onClose, onSaved }: { campaign?: C
     setImages((s) => { const n = new Set(s); if (on) n.add(url); else n.delete(url); return n; });
     if (on && rateRef.current === 0) { rateRef.current = 50; setRate(50); toast("Đã đặt tỉ lệ bình luận có ảnh 50% — kéo thanh để đổi"); }
   };
+  const [uploading, setUploading] = useState(0);
   const upload = async (files: FileList | null) => {
-    for (const f of Array.from(files ?? [])) {
-      if (f.size > 15e6) { toast(`${f.name}: ảnh quá 15MB`); continue; }
+    const list = Array.from(files ?? []);
+    setUploading((n) => n + list.length);
+    for (const f of list) {
+      if (f.size > 15e6) { toast(`${f.name}: ảnh quá 15MB`); setUploading((n) => n - 1); continue; }
       try {
         const { url } = await api<{ url: string }>("POST", "/api/media/upload", { dataUrl: await fileToDataUrl(f) });
         setUploaded((u) => [...u, url]);
         setImage(url, true);
       } catch (e) { toast((e as Error).message); }
+      finally { setUploading((n) => n - 1); }
     }
   };
   const imageList = [...new Set([...(v.images ?? []), ...lookups.studioImages, ...uploaded])];
@@ -149,11 +158,12 @@ function Form({ campaign: c, preset, lookups, onClose, onSaved }: { campaign?: C
       {identities.length > 1 && <Alert variant="error">Tài khoản này đang quản trị Page. Comment dạo bị báo spam có thể ảnh hưởng cả Page chính, nên dùng tài khoản riêng.</Alert>}
 
       <div className={section}>Nhóm <b className="text-foreground">{picked.size ? `(${picked.size} đã chọn)` : ""}</b> <span>· nhóm mà {who?.name || "tài khoản"} đã tham gia</span>
+        <Button size="sm" variant="ghost" className="mt-1" disabled={groupsState === "loading"} onClick={() => setAsked({ id: accountId, n: reads + 1 })}>Đọc Page và nhóm từ Facebook</Button>
         <Input className="mt-1" value={groupQuery} onChange={(e) => setGroupQuery(e.target.value)} placeholder="Tìm nhóm…" />
         <div className="mt-1.5 grid max-h-48 gap-1 overflow-auto sm:grid-cols-2">
           {groupsState === "loading" && <span>đang đọc nhóm…</span>}
           {typeof groupsState === "object" && <span className="text-destructive sm:col-span-2">Không đọc được nhóm của {who?.name}: {groupsState.error}</span>}
-          {groupsState === "ok" && !shownGroups.length && <span>Không có nhóm</span>}
+          {groupsState === "ok" && !shownGroups.length && <span>Chưa có nhóm nào được đọc.</span>}
           {groupsState === "ok" && shownGroups.map((g) => (
             <label key={g.id} className={choice}>
               <input type="checkbox" className="accent-primary" checked={picked.has(g.id)} onChange={(e) => setPicked((p) => { const n = new Map(p); if (e.target.checked) n.set(g.id, { id: g.id, name: g.name }); else n.delete(g.id); return n; })} />
@@ -203,7 +213,7 @@ function Form({ campaign: c, preset, lookups, onClose, onSaved }: { campaign?: C
 
       <div className={cn("mt-4 flex justify-end gap-2")}>
         <Button size="sm" variant="ghost" onClick={onClose}>Huỷ</Button>
-        <Button size="sm" variant="default" disabled={saving} onClick={save}>Lưu</Button>
+        <Button size="sm" variant="default" disabled={saving || uploading > 0 || !identitiesReady} onClick={save}>{uploading > 0 ? `Đang tải ${uploading} ảnh…` : "Lưu"}</Button>
       </div>
     </div>
   );

@@ -1,11 +1,11 @@
 import { asError } from "../../../infrastructure/errors.js";
 import { automationBlock } from "./guard.js";
 import { getDb, saveDb, log, healOrphans, accountIdentity } from "../../../infrastructure/store.js";
-import { id, nowIso, parseCookies, maskSecret } from "../../../infrastructure/util.js";
+import { id, nowIso, parseCookies, maskSecret, mergeSetCookie } from "../../../infrastructure/util.js";
 import { http } from "../../../infrastructure/http.js";
 import { getPacks, getOp } from "../platforms/ops.js";
-import { executeOp, maskAccount, prepareRequest } from "../platforms/executor.js";
-import { requestViaProxy } from "../platforms/proxy.js";
+import { executeOp, maskAccount, maskProxy, prepareRequest } from "../platforms/executor.js";
+import { requestViaProxy, normalizeProxy } from "../platforms/proxy.js";
 import { checkFacebookSession, openAiSession, scrollJoinedGroups } from "../social/browser.js";
 import { WEB_PROVIDERS, readAiSettings } from "../ai/webchat/settings.js";
 import { driverFor } from "../ai/webchat/index.js";
@@ -20,7 +20,7 @@ export function listAccounts({ platform }: {platform?: string | null} = {}) {
       platform: a.platform,
       label: a.label,
       note: a.note || "",
-      proxy: a.proxy || "",
+      proxy: maskProxy(a.proxy),
       userAgent: a.userAgent || "",
       status: a.status || "unknown",
       statusText: a.statusText || "",
@@ -51,13 +51,16 @@ export function createAccount({ platform, label, cookies, proxy, userAgent, note
   if (!Object.keys(jar).length) throw new Error("không có cookie nào được cung cấp");
 
   const d = getDb();
+  // Cùng một người dùng Facebook thì cập nhật kênh cũ: hai bản cùng c_user tự đá phiên nhau và đếm hạn mức riêng.
+  const twin = platform === "facebook" && jar.c_user ? d.accounts.find((a) => a.platform === platform && a.cookies?.c_user === jar.c_user) : null;
+  if (twin) return updateAccount(twin.id, { cookies, ...(proxy ? { proxy } : {}), ...(userAgent ? { userAgent } : {}), ...(extra ? { extra } : {}) });
   const account = {
     id: id("acc"),
     platform,
     label: String(label || `${pack.accountLabel || pack.label} ${d.accounts.filter((a) => a.platform === platform).length + 1}`),
     note: note || "",
     cookies: jar,
-    proxy: proxy || "",
+    proxy: normalizeProxy(proxy),
     userAgent: userAgent || "",
     docIds: docIds || {},
     extra: extra && typeof extra === "object" ? extra : {},
@@ -80,11 +83,20 @@ export function updateAccount(accountId: string, patch: Record<string, unknown> 
   if (!account) throw new Error("không tìm thấy account");
   if (patch.cookies !== undefined) {
     const jar = parseCookies(patch.cookies);
+    if (account.platform === "facebook" && account.cookies?.c_user && jar.c_user && jar.c_user !== account.cookies.c_user) {
+      throw new Error(`đây là tài khoản Facebook khác (id ${jar.c_user}, kênh này là ${account.cookies.c_user}) — thêm thành kênh mới, không ghi đè`);
+    }
     account.cookies = { ...account.cookies, ...jar };
     delete account.cookies.i_user;
   }
+  // Giao diện chỉ thấy proxy đã che: còn "***@" nghĩa là giữ tên đăng nhập và mật khẩu cũ.
+  if (typeof patch.proxy === "string" && patch.proxy.includes("//***@")) {
+    patch = { ...patch, proxy: patch.proxy.replace("***@", /\/\/([^/]*@)/.exec(normalizeProxy(account.proxy))?.[1] ?? "") };
+  }
+  if (patch.proxy !== undefined) patch = { ...patch, proxy: normalizeProxy(patch.proxy) };
   for (const key of ["label", "note", "proxy", "userAgent", "platform"]) {
-    if (patch[key] !== undefined && patch[key] !== "") account[key] = patch[key];
+    // Chuỗi rỗng xoá được proxy và ghi chú; các trường khác giữ nguyên.
+    if (patch[key] !== undefined && (patch[key] !== "" || key === "proxy" || key === "note")) account[key] = patch[key];
   }
   if (patch.docIds && typeof patch.docIds === "object") account.docIds = { ...account.docIds, ...patch.docIds };
   if (patch.extra && typeof patch.extra === "object") account.extra = { ...(account.extra || {}), ...patch.extra };
@@ -114,8 +126,10 @@ export async function deleteAccount(accountId: string) {
   if (profileId) {
     try {
       const { removeProfile } = await import("./profiles.js");
-      removeProfile(profileId);
-    } catch {}
+      if (!removeProfile(profileId)) log("warn", `Chưa xoá được hồ sơ trình duyệt của ${removed.label} (còn đang mở?). Đóng Chrome rồi xoá thư mục hồ sơ ${profileId}.`);
+    } catch (err) {
+      log("warn", `Chưa xoá được hồ sơ trình duyệt của ${removed.label}: ${(err as Error).message}`);
+    }
   }
   log("info", `Xoá account ${removed.label} (${removed.platform})`);
   return { id: removed.id, drafted };
@@ -142,9 +156,11 @@ export async function checkAccount(accountId: string) {
   const paused = automationBlock(account.id);
   if (paused) return { ok: false, verdict: "blocked", status: 0, statusText: paused, error: paused, bodyPreview: "" };
   if (account.platform === "facebook") {
+    const jarBefore = JSON.stringify(account.cookies);
     const browser = await checkFacebookSession(account).catch((err) => { log("warn", `Kiểm tra bằng trình duyệt lỗi, dùng HTTP: ${err.message}`, { accountId }); return null; });
     if (browser) {
-      if (browser.ok) { account.cookies = { ...browser.cookies }; delete account.cookies.i_user; }
+      // Đăng nhập lại hoặc đồng bộ cookie trong lúc kiểm tra: giữ bộ mới, bỏ bộ của lượt kiểm tra cũ.
+      if (browser.ok && JSON.stringify(account.cookies) === jarBefore) { account.cookies = { ...browser.cookies }; delete account.cookies.i_user; }
       account.lastCheckedAt = nowIso();
       account.status = browser.ok ? "ok" : "bad";
       account.statusText = browser.ok ? "Còn phiên (kiểm tra bằng trình duyệt)" : browser.error;
@@ -176,8 +192,8 @@ export async function checkAccount(accountId: string) {
   if (!op) throw new Error(`platform ${account.platform} không có op kiểm tra`);
 
   const d = getDb();
-  const result: {ok: boolean; nextCookies: object; verdict?: string; status?: number; statusText?: string; error?: string; body?: string} = await executeOp({ account, op, params: {}, settings: d.settings });
-  account.cookies = { ...result.nextCookies }; delete account.cookies.i_user;
+  const result: {ok: boolean; setCookies: string[]; verdict?: string; status?: number; statusText?: string; error?: string; body?: string} = await executeOp({ account, op, params: {}, settings: d.settings });
+  account.cookies = mergeSetCookie(parseCookies(account.cookies), result.setCookies); delete account.cookies.i_user;
   account.lastCheckedAt = nowIso();
   // A blocked request says nothing about the session — don't flag it "bad".
   account.status = result.ok ? "ok" : result.verdict === "blocked" ? "blocked" : "bad";
@@ -354,8 +370,14 @@ export async function listDestinations(accountId: string, { cached = false } = {
   }
   let pages = account.pagesCache;
   let groups = account.groupsCache;
-  if (!cached || !pages) pages = await listManagedPages(accountId).catch((e) => ({ error: e.message, pages: [], profile: null }));
-  if (!cached || !groups) groups = await listJoinedGroups(accountId).catch((e) => ({ error: e.message, groups: [] }));
+  // `cached` chỉ đọc cache: mở trang hay mở form không được tự mở trình duyệt bằng tài khoản thật.
+  if (!cached) {
+    pages = await listManagedPages(accountId).catch((e) => ({ error: e.message, pages: [], profile: null }));
+    groups = await listJoinedGroups(accountId).catch((e) => ({ error: e.message, groups: [] }));
+  }
+  const readAt = cached ? pages?.at || groups?.at || null : nowIso();
+  pages ||= { pages: [], profile: null };
+  groups ||= { groups: [] };
   return {
     profile: pages.profile || { id: account.cookies?.c_user || "", name: account.label, picture: "" },
     pages: pages.pages || [],
@@ -363,6 +385,6 @@ export async function listDestinations(accountId: string, { cached = false } = {
     groupsHasMore: Boolean(groups.hasMore),
     instagram: [],
     errors: [pages.error, groups.error].filter(Boolean),
-    at: nowIso(),
+    at: readAt,
   };
 }

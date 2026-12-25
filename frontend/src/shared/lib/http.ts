@@ -56,7 +56,8 @@ export function createHttp({ baseURL = "", errorField, fallbackError = (status) 
 
   return {
     request,
-    get: <T = unknown>(url: string, signal?: AbortSignal) => request<T>({ method: "GET", url, signal }),
+    /** Đọc nền có hạn: một kết nối treo không được làm lượt tải định kỳ đứng mãi. 0 = không giới hạn. */
+    get: <T = unknown>(url: string, signal?: AbortSignal, timeout = 30_000) => request<T>({ method: "GET", url, signal, timeout }),
     blob: (url: string) => request<Blob>({ method: "GET", url, responseType: "blob" }),
     json,
     /** GET without a body, POST with one. */

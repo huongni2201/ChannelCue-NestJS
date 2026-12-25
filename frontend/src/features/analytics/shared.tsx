@@ -87,7 +87,7 @@ export function Kpi({ label, value, children }: { label: string; value: string; 
 
 type SortKey = "views" | "likes" | "comments" | "shares" | "rate" | "postedOn";
 type Post = Summary["posts"][number];
-const sortValue = (p: Post, key: SortKey) => key === "rate" ? engagementRate(p) : key === "postedOn" ? Date.parse(p.postedOn) : p[key];
+const sortValue = (p: Post, key: SortKey) => key === "rate" ? engagementRate(p) : key === "postedOn" ? Date.parse(p.postedOn) : p[key] ?? -1;
 
 /** Bảng top bài, sắp xếp được bằng chuột và bàn phím. `likesLabel`: "Tim" (TikTok) hoặc "Reaction" (Facebook). */
 export function PostsTable({ posts, noun, likesLabel }: { posts: Post[]; noun: string; likesLabel: string }) {
@@ -112,9 +112,9 @@ export function PostsTable({ posts, noun, likesLabel }: { posts: Post[]; noun: s
               <tr key={p.id}>
                 <Td className="max-w-[320px] truncate"><a href={p.url} target="_blank" rel="noreferrer" className="text-primary hover:underline" title={p.title}>{p.title || p.id}</a></Td>
                 <Td className="whitespace-nowrap">{shortDay(p.postedOn)}</Td>
-                <Td className="tabular-nums">{nf(p.views)}</Td><Td className="tabular-nums">{nf(p.likes)}</Td>
+                <Td className="tabular-nums">{p.views === null ? "chưa đo" : nf(p.views)}</Td><Td className="tabular-nums">{nf(p.likes)}</Td>
                 <Td className="tabular-nums">{nf(p.comments)}</Td><Td className="tabular-nums">{nf(p.shares)}</Td>
-                <Td className="tabular-nums">{percent(engagementRate(p))}</Td>
+                <Td className="tabular-nums">{p.views === null ? "—" : percent(engagementRate(p))}</Td>
               </tr>
             ))}
           </tbody>

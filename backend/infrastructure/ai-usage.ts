@@ -1,5 +1,7 @@
 import { query } from "./db.js";
 
+const KEEP_MS = 400 * 86400_000;   // hơn một năm để còn so cùng kỳ
+let prunedDay = "";
 export type UsageUnit = "tokens" | "api_calls" | "browser_tasks";
 export async function recordAiUsage(source: string, provider: string, model: string, unit: UsageUnit, quantity: number) {
   if (!Number.isSafeInteger(quantity) || quantity < 0) return;
@@ -7,6 +9,11 @@ export async function recordAiUsage(source: string, provider: string, model: str
   try {
     await query("INSERT INTO ai_usage_events(at, source, provider, model, unit, quantity) VALUES ($1,$2,$3,$4,$5,$6)",
       [Date.now(), source, provider, model, unit, quantity]);
+    const today = new Date().toDateString();
+    if (prunedDay !== today) {
+      await query("DELETE FROM ai_usage_events WHERE at < $1", [Date.now() - KEEP_MS]);
+      prunedDay = today;
+    }
   } catch { /* DB unavailable: leave operation result intact */ }
 }
 

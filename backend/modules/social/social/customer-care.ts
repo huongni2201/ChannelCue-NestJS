@@ -18,6 +18,7 @@ import { id, nowIso } from "../../../infrastructure/util.js";
 import { hasActiveZaloPersonal } from "../../chat-hub/public-api.mjs";
 import { autoSendVerdict, needsHuman } from "./auto-reply-policy.js";
 import { claimSend } from "./send-lock.js";
+import { isAccountLocked } from "../queue/account-locks.js";
 
 export const MODES = ["tay", "duyet", "tu-dong"];
 export const MODE_LABEL: Record<string, string> = { tay: "Người chăm sóc", duyet: "AI soạn, tôi duyệt", "tu-dong": "AI tự chăm sóc" };
@@ -49,7 +50,8 @@ export function setCareMode(mode: string) {
   d.brain ||= {};
   d.brain.chatbot ||= { autoSuggest: false, persona: "" };
   d.brain.chatbot.autoSuggest = mode !== "tay";
-  if (d.outreach?.settings) d.outreach.settings.autoSend = mode === "tu-dong";
+  d.outreach ||= { settings: {}, items: [] };
+  (d.outreach.settings ||= {}).autoSend = mode === "tu-dong";
   saveDb();
   log("info", `Chế độ chăm sóc: ${MODE_LABEL[mode]}`);
   return careState();
@@ -84,7 +86,8 @@ export function enqueueAgentAction(tool: string, args = {}, run: {id?: string; g
   const d = db();
   const item = { id: id("dy"), tool, args, runId: run.id || null, goal: String(run.goal || "").slice(0, 200), at: nowIso(), status: "pending" };
   d.approvals.unshift(item);
-  d.approvals = d.approvals.slice(0, 500);
+  // Cắt lịch sử cũ nhưng không bao giờ bỏ mục còn chờ duyệt.
+  d.approvals = d.approvals.filter((x: { status: string }, i: number) => i < 500 || x.status === "pending" || x.status === "running");
   saveDb();
   return { queued: true, approvalId: item.id, note: `chế độ "${MODE_LABEL[getCareMode()]}": đã đưa vào hàng chờ duyệt, chưa gửi gì` };
 }
@@ -105,12 +108,31 @@ function inboxVerdict(it: Record<string, any>, inbox: Record<string, any>[]) {
 }
 
 /** Gom mọi thứ đang chờ người duyệt, mới nhất trước. */
+/** App tắt giữa lúc gửi mục đã duyệt: trả về hàng chờ kèm cảnh báo, để người xem quyết định. */
+export function recoverApprovals() {
+  let n = 0;
+  for (const a of db().approvals) {
+    if (a.status !== "running") continue;
+    a.status = "pending";
+    a.error = "app tắt giữa lúc gửi: kiểm tra đã gửi chưa rồi mới duyệt lại";
+    n++;
+  }
+  if (n) saveDb();
+  return n;
+}
+
 export function listPending() {
   const d = db();
+  // Gom theo cuộc một lần: mỗi tin chỉ cần so với cuộc của nó, không quét cả hộp thư.
+  const threads = new Map<string, Record<string, any>[]>();
+  for (const x of d.inbox || []) {
+    const list = threads.get(threadOf(x));
+    if (list) list.push(x); else threads.set(threadOf(x), [x]);
+  }
   const out: {id: string; kind: string; at?: string; [key: string]: unknown}[] = [];
   for (const a of d.approvals) {
     if (a.status !== "pending") continue;
-    out.push({ id: `ag:${a.id}`, kind: "agent", title: TOOL_LABEL[a.tool] || a.tool, text: summarize(a.tool, a.args), note: a.tool === "campaign_comment" ? `${a.goal || "Chiến dịch"} · ${a.args.group || ""} · bài: ${String(a.args.snippet || "").slice(0, 100)}` : a.goal ? `Trợ lý AI · ${a.goal}` : "Trợ lý AI", url: a.args?.url || "", at: a.at });
+    out.push({ id: `ag:${a.id}`, kind: "agent", title: TOOL_LABEL[a.tool] || a.tool, text: summarize(a.tool, a.args), note: (a.error ? `⚠ ${a.error} · ` : "") + (a.tool === "campaign_comment" ? `${a.goal || "Chiến dịch"} · ${a.args.group || ""} · bài: ${String(a.args.snippet || "").slice(0, 100)}` : a.goal ? `Trợ lý AI · ${a.goal}` : "Trợ lý AI"), url: a.args?.url || "", at: a.at });
   }
   for (const p of d.posts || []) {
     if (p.status !== "review") continue;
@@ -122,7 +144,7 @@ export function listPending() {
   }
   for (const it of d.inbox || []) {
     if (it.status !== "new" || !it.suggestion) continue;
-    const verdict = inboxVerdict(it, d.inbox);
+    const verdict = inboxVerdict(it, threads.get(threadOf(it)) || []);
     out.push({ id: `ib:${it.id}`, kind: "inbox", title: `${it.kind === "comment" ? "Trả lời bình luận" : "Trả lời tin nhắn"} · ${it.author || "khách"}`, text: it.suggestion, note: `Khách: ${String(it.text || "").slice(0, 120)}${verdict.auto ? "" : ` · Cần bạn duyệt: ${verdict.reason}`}`, auto: verdict.auto, sources: it.sources || [], at: it.createdAt });
   }
   return out.sort((x, y) => String(y.at || "").localeCompare(String(x.at || "")));
@@ -159,6 +181,8 @@ export async function approvePending(key: string, { text }: {text?: string} = {}
     const a = d.approvals.find((x: { id: string; status: string }) => x.id === rid && x.status === "pending");
     if (!a) throw new Error("mục này đã được xử lý hoặc không còn");
     if (text && (a.tool === "reply_message" || a.tool === "campaign_comment")) a.args.text = String(text);
+    // Kiểm trước khi đổi trạng thái: tài khoản bận thì mục vẫn chờ duyệt, không thành lỗi.
+    if (a.tool === "campaign_comment" && await isAccountLocked(a.args.accountId)) throw new Error("tài khoản đang chạy việc khác, đợi xong rồi duyệt lại");
     a.status = "running"; saveDb();
     try {
       if (a.tool === "campaign_comment") {
@@ -193,7 +217,13 @@ export async function approvePending(key: string, { text }: {text?: string} = {}
     if (!it) throw new Error("không tìm thấy tin chăm khách");
     if (text) outreach.updateItem(rid, { text: String(text) });
     outreach.approve([rid]);
-    const r = await outreach.queueSend(rid, {});
+    let r;
+    try { r = await outreach.queueSend(rid, {}); }
+    catch (caught) {
+      // Chưa xếp được (hết hạn mức, công tắc dừng…): trả về nháp, không để kẹt ở "approved" vì không gì tự gửi tin đó.
+      outreach.updateItem(rid, { status: "draft" });
+      throw caught;
+    }
     return { ok: true, status: r.item?.status || "approved" };
   }
   const it = d.inbox.find((x: { id: string }) => x.id === rid);
@@ -237,6 +267,7 @@ export async function rejectPending(key: string) {
 function autoApproved(key: string) {
   const d = db();
   const item = d.approvals.find((a: { id: string }) => `ag:${a.id}` === key);
+  if (item?.error) return false; // có thể đã gửi: chỉ người dùng mới được duyệt lại
   return (d.campaigns || []).some((c: { id: string; autoApprove?: boolean }) => c.id === item?.args?.campaignId && c.autoApprove === true);
 }
 

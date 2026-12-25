@@ -61,7 +61,7 @@ test('webhook Facebook: ghi tin xuống đĩa xong mới trả 200', withTestDb(
   const order: string[] = [];
   const controller = new WebhooksController({
     reportError: noop,
-    facebookPage: { verifySignature: () => true, accept: async () => { await new Promise((r) => setTimeout(r, 10)); order.push('đã ghi'); return async () => { order.push('xử lý'); }; } },
+    facebookPage: { verifySignature: () => true, accept: async () => { await new Promise((r) => setImmediate(r)); order.push('đã ghi'); return async () => { order.push('xử lý'); }; } },
   } as never);
   // @RawHandler đổi chữ ký thành (req, res) như express gọi.
   const req = Object.assign(Readable.from([Buffer.from('{}')]), { method: 'POST', headers: {}, url: '/webhook/facebook', socket: {} });
@@ -87,4 +87,15 @@ test('Telegram: ghi tin trước khi báo đã nhận, sập thì lần mở sau
   bot(incoming, async (text) => { seen.push(text); return null; });
   await (await incoming.pending(noop))();
   assert.deepEqual(seen, ['alo']);
+}));
+
+test('lô nhiều tin: tin đầu lỗi thì tin sau vẫn xử lý ngay, tin lỗi được giữ lại và báo ra', withTestDb(async () => {
+  const db = await openDatabase(), seen: string[] = [];
+  const page = fbPage(openIncoming(db), seen, async (text, saved) => { if (text === 'hỏng') throw new Error('ERP lỗi'); saved?.(); return null; });
+  const handle = await page.accept(event('hỏng', 'còn hàng không'));
+  await assert.rejects(handle(), /ERP lỗi/);
+  assert.deepEqual(seen, ['hỏng', 'còn hàng không']);
+  const left = await db.all('SELECT payload FROM incoming_events');
+  assert.equal(left.length, 1);
+  assert.match(left[0].payload, /hỏng/);
 }));

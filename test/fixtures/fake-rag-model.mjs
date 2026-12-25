@@ -23,6 +23,7 @@ export async function load(dir) {
     dimensions: 5,
     thresholds: opt.thresholds ?? { cosine: 0.5 },
     async embed(texts, kind) {
+      fs.appendFileSync(path.join(dir,'started.log'), `${kind}\n`);
       await sleep((kind === 'query' ? opt.queryDelayMs : opt.passageDelayMs) ?? 0);
       // Ghi lại việc đã tính xong để test biết worker làm gì.
       fs.appendFileSync(path.join(dir, 'calls.log'), `${kind}\n`);

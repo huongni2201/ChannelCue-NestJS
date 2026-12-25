@@ -38,5 +38,5 @@ export function checkApprovals(accountId: string, groupIds: string[]) {
       }
       await sleep(2000 + Math.random() * 3000);
     }
-  });
+  }, acc.id);
 }

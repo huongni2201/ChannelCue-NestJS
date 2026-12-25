@@ -3,6 +3,7 @@ import path from "node:path";
 import { createHash, randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import { parseEnv } from "node:util";
+import { assertNoMaintenance, maintenancePath, type MaintenanceAction } from "./infrastructure/maintenance-marker.js";
 
 const ROOT = path.resolve(import.meta.dirname, "../..");
 export interface BackupLayout { database: string; social: string; chat: string; studio: string }
@@ -28,7 +29,6 @@ const targets = (layout: BackupLayout) => [
   {name:"chat",target:layout.chat},
   ...["output","products","store","preview","ket-qua","lich.json","khoa"].map(name=>({name:"studio/"+name,target:path.join(layout.studio,name)})),
 ];
-export const maintenancePath = (database: string) => database + ".maintenance";
 type Entry = {path:string; bytes:number; sha256:string};
 type Manifest = {format:1; createdAt:string; files:Entry[]; sections:string[]};
 const manifestName = "manifest.json";
@@ -71,29 +71,40 @@ function integrity(file:string) {
 }
 class RecoveryRequired extends Error {}
 
-async function maintenance<T>(layout:BackupLayout, action:(db:DatabaseSync|null)=>Promise<T>) {
+// SQLITE_CORRUPT (11) và SQLITE_NOTADB (26).
+const isDamaged = (error: unknown) => [11, 26].includes(Number((error as { errcode?: number }).errcode) & 0xff);
+
+async function maintenance<T>(layout:BackupLayout, kind:MaintenanceAction, action:(db:DatabaseSync|null, damaged:boolean)=>Promise<T>) {
   fs.mkdirSync(path.dirname(layout.database),{recursive:true});
   const marker=maintenancePath(layout.database);
-  const fd=fs.openSync(marker,"wx",0o600);
+  assertNoMaintenance(layout.database);
+  fs.writeFileSync(marker,JSON.stringify({action:kind,pid:process.pid}),{flag:"wx",mode:0o600});
   let db:DatabaseSync|null=null;
+  let damaged = false;
   let keepMarker = false;
   try {
     if(fs.existsSync(layout.database)){
       db=new DatabaseSync(layout.database);
-      db.exec("PRAGMA busy_timeout=1000; PRAGMA locking_mode=EXCLUSIVE; PRAGMA journal_mode=WAL");
-      db.exec("BEGIN EXCLUSIVE; COMMIT");
+      try {
+        db.exec("PRAGMA busy_timeout=1000; PRAGMA locking_mode=EXCLUSIVE; PRAGMA journal_mode=WAL");
+        db.exec("BEGIN EXCLUSIVE; COMMIT");
+      } catch(error) {
+        // DB hỏng thì không khoá được; khôi phục vẫn phải chạy, tệp hỏng được giữ lại với hậu tố .cc-before.
+        if (kind !== "restore" || !isDamaged(error)) throw error;
+        db.close(); db = null; damaged = true;
+      }
     }
-    return await action(db);
+    return await action(db, damaged);
   } catch(error) {
     keepMarker = error instanceof RecoveryRequired;
     throw error;
-  } finally {try{db?.close();}catch{} fs.closeSync(fd); if (!keepMarker) fs.unlinkSync(marker);}
+  } finally {try{db?.close();}catch{} if (!keepMarker) fs.rmSync(marker,{force:true});}
 }
 export async function createBackup(layout:BackupLayout, archive:string) {
   archive=path.resolve(archive); checkLayout(layout,archive);
   if(fs.existsSync(archive)) throw new Error("Thư mục sao lưu đã tồn tại.");
   fs.mkdirSync(archive,{recursive:false,mode:0o700});
-  return maintenance(layout,async db=>{
+  return maintenance(layout,"create",async db=>{
     if(!db) throw new Error("Không tìm thấy database.");
     db.prepare("VACUUM INTO ?").run(path.join(archive,"state.sqlite"));
     integrity(path.join(archive,"state.sqlite"));
@@ -141,15 +152,16 @@ export async function restoreBackup(layout:BackupLayout,archive:string) {
   archive=path.resolve(archive);
   const manifest=await verifyBackup(layout,archive);
   checkEnvironmentPaths(layout,archive);
-  return maintenance(layout,async db=>{
+  return maintenance(layout,"restore",async (db,damaged)=>{
     checkEnvironmentPaths(layout,archive);
     // Checkpoint and release the database handle before moving it on Windows.
     db?.exec("PRAGMA wal_checkpoint(TRUNCATE)"); db?.close();
-    if (fs.existsSync(layout.database + "-wal") || fs.existsSync(layout.database + "-shm")) throw new Error("Tệp SQLite phụ còn tồn tại. Cần đóng mọi tiến trình trước khi khôi phục.");
+    const sidecars = ["-wal","-shm"].map(end=>({name:end,target:layout.database+end}));
+    if (!damaged && sidecars.some(x=>fs.existsSync(x.target))) throw new Error("Tệp SQLite phụ còn tồn tại. Cần đóng mọi tiến trình trước khi khôi phục.");
     const suffix=".cc-before-"+randomUUID();
     const changes: {target:string; old:string; staged:string; moved:boolean; installed:boolean}[]=[];
     try {
-      for(const {name,target} of targets(layout)){
+      for(const {name,target} of [...targets(layout), ...(damaged ? sidecars : [])]){
         fs.mkdirSync(path.dirname(target),{recursive:true});
         const entry={target,old:target+suffix,staged:target+".cc-new-"+randomUUID(),moved:false,installed:false};
         changes.push(entry);

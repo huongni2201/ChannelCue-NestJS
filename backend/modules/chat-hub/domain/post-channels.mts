@@ -34,7 +34,7 @@ async function send(url: string, body: unknown, config: Parameters<typeof http.p
 export type PostChannelInfo = { ma: string; ten: string; loai: string; het?: number; dn?: boolean; prompt?: string };
 /** Bản sao `dangBai` đã chuẩn hóa: các connector sửa nó rồi ghi lại bằng patchConfig({ dangBai }). */
 export type Posting = { prompt: Record<string, string>; telegram: any[]; wordpress: any[]; threads: any[]; trinhDuyet: any[]; buffer: any[]; bufferKey: string };
-type Connect = (m: Record<string, any>, posting: Posting) => Promise<string | null>;
+type Connect = (m: Record<string, any>) => Promise<string | null>;
 
 export interface PostChannelKind {
   prefix: string;
@@ -163,7 +163,7 @@ export function createPostChannels({ getConfig, patchConfig, browserPool }: { ge
     patchConfig(patchPages([...getConfig().facebook.pages.filter((x: { id: string }) => x.id !== page.id), page]));
     return null;
   }
-  async function connectThreads(m: Record<string, any>, p: Posting) {
+  async function connectThreads(m: Record<string, any>) {
     const secret = clip(m.appSecret, 100), userToken = clip(m.token, 800);
     if (!userToken) return "Cần Threads Access Token.";
     let token = userToken, expiresAt = Date.now() + 3600e3;
@@ -175,47 +175,51 @@ export function createPostChannels({ getConfig, patchConfig, browserPool }: { ge
     const me = await fetchJson(`https://graph.threads.net/v1.0/me?fields=id,username&access_token=${encodeURIComponent(token)}`);
     if (!me.id) return "Threads từ chối token: " + (me.error?.message || "không rõ");
     if (token === userToken && !secret) expiresAt = Date.now() + 50 * 864e5;   // khách dán sẵn token dài hạn
+    const p = posting();   // đọc sau khi chờ mạng để không ghi đè kênh vừa lưu
     p.threads = [...p.threads.filter((x) => x.id !== me.id), { id: me.id, ten: me.username, token, het: expiresAt }];
     patchConfig({ dangBai: p });
     return null;
   }
-  async function connectTelegram(m: Record<string, any>, p: Posting) {
+  async function connectTelegram(m: Record<string, any>) {
     const token = clip(m.token, 100) || getConfig().telegram?.token || "", chat = clip(m.chat, 100);
     if (!token || !chat) return "Cần Bot token và @kênh hoặc chat_id.";
     const r = await http.get(`https://api.telegram.org/bot${token}/getChat`, { params: { chat_id: chat }, timeout: 15e3 }).then(jsonBody, (e) => ({ description: e.message }));
     if (!r.ok) return "Telegram từ chối: " + (r.description || "không rõ") + ". Bot phải là admin của kênh.";
+    const p = posting();
     p.telegram = [...p.telegram.filter((x) => x.chat !== chat), { id: String(r.result.id), ten: clip(m.ten, 80) || r.result.title || chat, token, chat }];
     patchConfig({ dangBai: p });
     return null;
   }
-  async function connectWordpress(m: Record<string, any>, p: Posting) {
+  async function connectWordpress(m: Record<string, any>) {
     const url = clip(m.url, 200).replace(/\/+$/, ""), user = clip(m.user, 80), appPassword = clip(m.mk, 100);
     if (!/^https?:\/\//.test(url) || !user || !appPassword) return "Cần địa chỉ web, tên đăng nhập và Application Password.";
     const r = await http.get(url + "/wp-json/wp/v2/users/me", { params: { context: "edit" }, headers: { Authorization: "Basic " + Buffer.from(user + ":" + appPassword.replace(/\s+/g, "")).toString("base64") }, timeout: 20e3 })
       .then((x) => ({ ok: x.status < 400, j: jsonBody(x) }), (e) => ({ ok: false, j: { message: e.message } }));
     if (!r.ok) return "WordPress từ chối: " + (r.j.message || "sai tài khoản");
-    const id = new URL(url).host;
+    const id = new URL(url).host, p = posting();
     p.wordpress = [...p.wordpress.filter((x) => x.id !== id), { id, ten: clip(m.ten, 80) || id, url, user, mk: appPassword.replace(/\s+/g, "") }];
     patchConfig({ dangBai: p });
     return null;
   }
-  async function connectBuffer(m: Record<string, any>, p: Posting) {
-    const typed = clip(m.key, 200) || p.bufferKey;   // không gửi khoá = dùng khoá đã lưu (BUFFER_API_KEY trong .env)
+  async function connectBuffer(m: Record<string, any>) {
+    const saved = posting().bufferKey, typed = clip(m.key, 200) || saved;   // không gửi khoá = dùng khoá đã lưu (BUFFER_API_KEY trong .env)
     if (!typed) return "Cần khoá API Buffer.";
-    const key = keepIfMasked(typed, p.bufferKey);
+    const key = keepIfMasked(typed, saved);
     try {
       const orgs = (await bufferGql(key, "query Orgs { account { organizations { id } } }")).account?.organizations || [];
       const channels = (await Promise.all(orgs.map((o: { id: string }) => bufferGql(key, "query Channels($organizationId: OrganizationId!) { channels(input: { organizationId: $organizationId }) { id name displayName service } }", { organizationId: o.id }))))
         .flatMap((d) => d.channels || []);
+      const p = posting();
       p.bufferKey = key;
       p.buffer = channels.filter((c) => c.service === "tiktok").map((c) => ({ id: c.id, ten: c.displayName || c.name, service: c.service }));
       patchConfig({ dangBai: p });
       return p.buffer.length ? null : "Khoá đúng nhưng Buffer chưa có kênh TikTok nào — nối TikTok trong Buffer trước.";
     } catch (caught) { const e = asError(caught); return "Buffer từ chối khoá: " + e.message; }
   }
-  async function connectBrowser(m: Record<string, any>, p: Posting) {
+  async function connectBrowser(m: Record<string, any>) {
     const channel = { id: m.loai + "-" + Date.now().toString(36), loai: m.loai, ten: clip(m.ten, 80) || BROWSER_KINDS[m.loai].name, dn: false };
     try { await browserPool.openLogin(channel.id, channel.loai); } catch (caught) { const e = asError(caught); return "Không mở được Chrome: " + e.message.split("\n")[0]; }
+    const p = posting();
     patchConfig({ dangBai: { ...p, trinhDuyet: [...p.trinhDuyet, channel] } });
     return null;
   }

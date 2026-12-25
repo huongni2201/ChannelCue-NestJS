@@ -5,9 +5,10 @@ import { getDb, saveDb, log } from "../../../infrastructure/store.js";
 import { formatBusinessProfile } from "../../../infrastructure/business-profile-text.js";
 import { id, nowIso } from "../../../infrastructure/util.js";
 import { readBusinessProfile } from "../../chat-hub/public-api.mjs";
-import { agentSettings, checkQuota, useQuota } from "./agent.js";
+import { agentSettings, checkQuota, useQuota } from "./agent-state.js";
 import { sendToItem } from "../social/inbox.js";
-import { assertAutomation, automationBlock } from "../accounts/guard.js";
+import { assertAutomation, automationBlock, checkAccount, quota } from "../accounts/guard.js";
+import { claimSend } from "../social/send-lock.js";
 import { askWebChat, askWebChatMessages, resolveTextPurpose } from "./webchat/run.js";
 import type { SegmentInput } from "../../../infrastructure/ai-trace/index.js";
 
@@ -175,38 +176,57 @@ async function personalize(c: Record<string, any>, template: string) {
 
 export function runs() { return db().remarketing.runs.slice(0, 20); }
 
-export function startRun({ keys, template, useAi, gapSec = 45 }: { keys: string[]; template: string; useAi?: boolean; gapSec?: number }) {
+export function startRun({ keys, template, useAi, gapSec = 45 }: { keys: string[]; template: string; useAi?: boolean; gapSec?: number }, deps = { personalize, send: sendToItem }) {
   assertAutomation();
+  if (db().remarketing.runs.some((r: { status: string }) => r.status === "running")) throw new Error("đang có một lượt nhắn lại đang gửi — dừng lượt đó hoặc đợi xong");
   template = String(template || "").trim();
   if (!template) throw new Error("nhập mẫu tin nhắn");
   const targets = audience().filter((c) => (keys || []).includes(c.key));
   if (!targets.length) throw new Error("chưa chọn khách nào");
   if (targets.length > 50) throw new Error("tối đa 50 khách mỗi lượt để tránh bị khoá tài khoản");
-  const run = { id: id("rm"), status: "running", total: targets.length, sent: 0, failed: 0, template, useAi: !!useAi, at: nowIso(), log: [] as {name: string; ok: boolean; text?: string; error?: string}[] };
+  const run = { id: id("rm"), status: "running", total: targets.length, sent: 0, failed: 0, template, useAi: !!useAi, at: nowIso(), note: "", pending: [] as string[], log: [] as {name: string; ok: boolean; text?: string; error?: string}[] };
+  const left = [...new Set(targets.map((c) => c.accountId))].reduce((sum, account) => sum + quota(account, { kind: "dm" }).left, 0);
+  if (left < targets.length) run.note = `Hạn mức còn khoảng ${left} tin, phần còn lại sẽ chờ gửi tiếp.`;
   db().remarketing.runs.unshift(run);
   saveDb();
   (async () => {
-    for (const c of targets) {
+    const exhausted = new Set<string>();   // tài khoản đã hết hạn mức trong lượt này
+    for (const [index, c] of targets.entries()) {
       if (run.status === "running" && automationBlock()) run.status = "stopped";
       if (run.status !== "running") break;
+      // Đã được nhắn (lượt khác, tay) sau khi lượt này tạo thì thôi.
+      if ((db().remarketing.sentAt[c.key] || "") >= run.at) continue;
+      if (exhausted.has(c.accountId)) { run.pending.push(c.key); continue; }
+      let release: (() => void) | null = null;
       try {
         const it = db().inbox.find((x: { id: string }) => x.id === c.itemId);
         if (!it) throw new Error("không còn tin gốc");
-        const text = useAi ? await personalize(c, template) : fill(template, c);
-        await sendToItem(it, text);
+        // Kiểm hạn mức TRƯỚC khi tốn lượt AI.
+        checkAccount(it.accountId, Date.now(), { kind: "dm" });
+        checkQuota("comments", 1);
+        release = claimSend(it.id);
+        if (!release) throw new Error("tin này đang được gửi ở chỗ khác");
+        const text = useAi ? await deps.personalize(c, template) : fill(template, c);
+        await deps.send(it, text);
         db().remarketing.sentAt[c.key] = nowIso();
         run.sent++;
         run.log.push({ name: c.name, ok: true, text });
         import("./studio.js").then((m) => m.emit("remarketing.sent", { name: c.name, text })).catch(() => {});
       } catch (caught) {
-        const e = asError(caught);
+        const e = asError(caught) as Error & { limit?: boolean };
+        if (/vượt giới hạn|vượt trần/.test(e.message)) {   // hạn mức chung trong ngày: dừng cả lượt
+          run.pending.push(...targets.slice(index).map((t) => t.key));
+          run.note = e.message;
+          break;
+        }
+        if (e.limit) { exhausted.add(c.accountId); run.pending.push(c.key); run.note = e.message; saveDb(); continue; }
         run.failed++;
         run.log.push({ name: c.name, ok: false, error: e.message });
-      }
+      } finally { release?.(); }
       saveDb();
-      await new Promise((s) => setTimeout(s, (Number(gapSec) || 45) * 1000 * (0.8 + Math.random() * 0.4)));
+      if (index < targets.length - 1) await new Promise((s) => setTimeout(s, (Number(gapSec) || 45) * 1000 * (0.8 + Math.random() * 0.4)));
     }
-    if (run.status === "running") run.status = "done";
+    if (run.status === "running") run.status = run.pending.length ? "stopped" : "done";
     saveDb();
     log("info", `Remarketing ${run.id}: gửi ${run.sent}/${run.total}, lỗi ${run.failed}`);
   })();

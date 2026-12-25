@@ -4,6 +4,7 @@ import { DATA_DIR, FRONTEND_BUILD } from "../../../infrastructure/store.js";
 import * as lab from "../ai/lab.js";
 import { MEDIA_DIR } from "../../../infrastructure/media.js";
 import { send } from "./router.js";
+import { sendFile as streamFile } from "../../../infrastructure/send-file.js";
 import { dashboardKeyAtPath } from "../../../../shared/nav.js";
 
 // Giao diện dashboard: một tệp React đã build (frontend/ → frontend/build/index.html), có sẵn trong repo.
@@ -20,16 +21,15 @@ export function serveStatic(req: import("node:http").IncomingMessage, res: impor
   // Các đường dẫn dashboard dùng chung React shell.
   if ((req.method === "GET" || req.method === "HEAD") && (pathname === "/index.html" || dashboardKeyAtPath(pathname))) {
     if (!fs.existsSync(DASHBOARD_FILE)) return send(res, 404, "Chưa có giao diện dashboard. Chạy `npm run build:frontend`.");
-    res.writeHead(200, { "content-type": HTML, "cache-control": "no-cache" });
-    fs.createReadStream(DASHBOARD_FILE).pipe(res);
+    streamFile(res, DASHBOARD_FILE, { "content-type": HTML, "cache-control": "no-cache" });
     return;
   }
   return send(res, 404, "not found");
 }
 
 function sendFile(res: import("node:http").ServerResponse, file: string, contentType: string) {
-  res.writeHead(200, { "content-type": contentType });
-  return fs.createReadStream(file).pipe(res);
+  // HTML sinh ra lúc chạy (báo cáo lab) không được chạy script cùng origin với API quản trị.
+  streamFile(res, file, { "content-type": contentType, ...(contentType.startsWith("text/html") ? { "content-security-policy": "sandbox" } : {}) });
 }
 
 // File sinh ra lúc chạy: ảnh chụp màn hình, file lab, media. Trả true nếu pathname thuộc nhóm này.

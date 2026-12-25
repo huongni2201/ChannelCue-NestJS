@@ -8,6 +8,7 @@
   "scripts": {
     "dev": "electron .",
     "stage": "node stage.mjs",
+    "pack": "npm run stage && electron-builder --win --dir",
     "dist": "npm run stage && electron-builder --win"
   },
   "devDependencies": {

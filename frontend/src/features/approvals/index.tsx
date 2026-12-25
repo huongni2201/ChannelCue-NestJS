@@ -7,6 +7,7 @@ import { toast } from "@/shared/ui/toast";
 import { api } from "@/dashboard/api";
 import { CARE_EVENT, refreshBadges } from "@/dashboard/badge-events";
 import type { CareMode } from "@/dashboard/types";
+import { LoadFailed } from "@/shared/ui/load-failed";
 
 const HINT: Record<CareMode, string> = {
   tay: "Bạn tự trả lời và đăng. AI không soạn sẵn, không gửi gì.",
@@ -33,8 +34,7 @@ export function ApprovalsTab() {
     return () => window.removeEventListener(CARE_EVENT, load);
   }, [load]);
 
-  if (error) return <Card className="py-8 text-center text-muted-foreground">{error}</Card>;
-  if (!data) return null;
+  if (!data) return error ? <LoadFailed error={error} retry={load} /> : null;
 
   // The edited text is sent only for items that show a textarea; returns whether the item was handled.
   const decide = async (item: Item, action: "ok" | "bo", text?: string) => {
@@ -42,16 +42,20 @@ export function ApprovalsTab() {
     catch (e) { toast((e as Error).message); return false; }
   };
   const approveAll = async () => {
+    const kinds = new Map<string, number>();
+    for (const item of data.items) kinds.set(KIND[item.kind] || item.kind, (kinds.get(KIND[item.kind] || item.kind) ?? 0) + 1);
+    if (!confirm(`Duyệt ${data.items.length} mục (${[...kinds].map(([k, c]) => `${c} ${k.toLowerCase()}`).join(", ")})? Duyệt là gửi đi.`)) return;
     setBulk(true);
-    let n = 0;
-    for (const item of data.items) if (await decide(item, "ok", isEditable(item) ? edits[item.id] ?? item.text : undefined)) n++;
-    toast(`Đã duyệt ${n} mục`);
+    let n = 0, failed = 0;
+    for (const item of data.items) if (await decide(item, "ok", isEditable(item) ? edits[item.id] ?? item.text : undefined)) n++; else failed++;
+    toast(failed ? `Đã duyệt ${n} mục, lỗi ${failed} mục (còn lại trong danh sách)` : `Đã duyệt ${n} mục`);
     setBulk(false);
     await load();
   };
 
   return (
     <div className="grid gap-3.5">
+      {error && <LoadFailed error={error} retry={load} />}
       <Card className="flex items-center gap-3">
         <div><h3 className="m-0 text-[13px] font-semibold">{data.label}</h3><p className="m-0 text-muted-foreground">{HINT[data.mode]}</p></div>
         {data.items.length > 1 && <Button size="sm" className="ml-auto" disabled={bulk} onClick={approveAll}>Duyệt tất cả ({data.items.length})</Button>}
@@ -73,7 +77,7 @@ function ApprovalCard({ item: it, text, onText, onDecide }: { item: Item; text: 
     <Card className="grid gap-2">
       <div className="flex flex-wrap items-center gap-2"><Badge variant="info">{KIND[it.kind] || it.kind}</Badge><b>{it.title}</b><span className="text-muted-foreground">{it.at ? new Date(it.at).toLocaleString("vi-VN") : ""}</span></div>
       {it.note && <div className="rounded-lg bg-warning-soft px-3 py-1.5 text-[13px]">{it.note}</div>}
-      {isEditable(it) ? <Textarea rows={3} value={text} onChange={(e) => onText(e.target.value)} /> : <div className="whitespace-pre-wrap break-words">{it.text}</div>}
+      {isEditable(it) ? <Textarea rows={3} aria-label={`Nội dung: ${it.title}`} value={text} onChange={(e) => onText(e.target.value)} /> : <div className="whitespace-pre-wrap break-words">{it.text}</div>}
       {it.kind === "inbox" && <div className="break-words text-[12px] text-muted-foreground">{it.sources?.length ? `Theo tài liệu: ${it.sources.join(", ")}` : it.auto ? "Lời chào, không cần tài liệu" : "Chưa có trong tài liệu, cần bạn xem"}</div>}
       <div className="flex justify-end gap-1.5"><Button size="sm" variant="ghost" disabled={busy} onClick={() => act("bo")}>Bỏ qua</Button><Button size="sm" variant="default" disabled={busy} onClick={() => act("ok")}>Duyệt & gửi</Button></div>
     </Card>

@@ -1,21 +1,28 @@
-import { useState } from "react";
-import { useApp } from "@/dashboard/app-context";
+import { useCallback, useState } from "react";
+import { get } from "@/dashboard/api";
+import { useRemote } from "@/shared/lib/use-remote";
+import { LoadFailed } from "@/shared/ui/load-failed";
 import { Badge } from "@/shared/ui/badge";
 import { Card } from "@/shared/ui/card";
 import { Input, Select } from "@/shared/ui/input";
 import { Table, Td, Th } from "@/shared/ui/table";
 import { isoDateTime } from "@/dashboard/accounts";
 
+interface LogLine { id: string; at: string; level: string; scope?: string; message: string; meta?: unknown }
+
 export const levelBadge = (level: string) => <Badge variant={level === "error" ? "error" : level === "warn" ? "warn" : level === "debug" ? "default" : "info"}>{level}</Badge>;
 
 export function LogsTab() {
-  const { state } = useApp();
+  // Trang Nhật ký đọc đủ số log đã lưu, không chỉ phần kèm theo trạng thái chung.
+  const read = useCallback((signal: AbortSignal) => get<LogLine[]>("/api/logs?limit=500", signal), []);
+  const { data: logs = [], error, reload } = useRemote(read, 5000);
   const [level, setLevel] = useState("");
   const [filter, setFilter] = useState("");
   const q = filter.toLowerCase();
-  const list = (state?.logs ?? []).filter((l) => (!level || l.level === level) && (!q || l.message.toLowerCase().includes(q) || (l.scope || "").toLowerCase().includes(q)));
+  const list = logs.filter((l) => (!level || l.level === level) && (!q || l.message.toLowerCase().includes(q) || (l.scope || "").toLowerCase().includes(q)));
   return (
     <div className="grid gap-3.5">
+      {error && <LoadFailed error={error} retry={reload} />}
       <Card className="flex flex-wrap items-center gap-2">
         <Select className="w-40" value={level} onChange={(e) => setLevel(e.target.value)}><option value="">Tất cả mức</option><option value="debug">debug</option><option value="info">info</option><option value="warn">warn</option><option value="error">error</option></Select>
         <Input className="min-w-0 flex-1" value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Lọc nội dung hoặc module…" />

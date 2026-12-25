@@ -4,6 +4,7 @@ import { Checkbox, Input, Textarea } from "@/shared/ui/input";
 import { toast } from "@/shared/ui/toast";
 import { api } from "@/dashboard/api";
 import type { OutreachSettings } from "./types";
+import { ConfirmButton } from "@/shared/ui/action-button";
 
 const SEP = "\n\n---\n\n";
 const splitTemplates = (raw: string) => (raw.trim() ? raw.split(/\n\s*---\s*\n/).map((x) => x.trim()).filter(Boolean) : []);
@@ -57,7 +58,7 @@ export function OutreachSettingsPanel({ settings: s, onSaved }: { settings: Outr
       </label>
       <div className="mt-2 flex flex-wrap items-center gap-2">
         <Button variant="default" onClick={save}>Lưu mẫu & cấu hình</Button>
-        <Button onClick={() => patch({ templateOverride: "", customTemplates: [] }, "Đã khôi phục mẫu mặc định")}>Khôi phục mẫu mặc định</Button>
+        <ConfirmButton label="Khôi phục mẫu mặc định" armedLabel="Bấm lần nữa để xoá mẫu tự viết" onConfirm={() => patch({ templateOverride: "", customTemplates: [] }, "Đã khôi phục mẫu mặc định")} />
         <Button onClick={showPreview}>Xem thử 3 câu</Button>
         <span className="ml-auto text-muted-foreground">Mẫu tách nhau bằng dòng <code>---</code>. Để trống = dùng mẫu mặc định.</span>
       </div>

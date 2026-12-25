@@ -48,6 +48,7 @@ export function HuntTab() {
       </Card>
       <Card className="grid gap-2">
         <h3 className="m-0 text-[15px] font-semibold">Lead ({leads.length}) <a href="/api/leads/export.csv" className="ml-2 text-sm text-primary">⬇ CSV</a></h3>
+        {leads.length >= 300 && <p className="m-0 text-muted-foreground">Màn hình chỉ hiện 300 lead mới nhất; tệp CSV có đủ.</p>}
         <div className="overflow-auto"><Table>
           <thead><tr><Th>Ngày</Th><Th>Tác giả</Th><Th>SĐT</Th><Th>Nội dung</Th><Th>Ý định</Th><Th>Nguồn</Th><Th>Trạng thái</Th><Th /></tr></thead>
           <tbody>
@@ -95,7 +96,7 @@ function LeadRow({ lead: l, onDeleted }: { lead: Lead; onDeleted: () => Promise<
       <Td>{l.phones?.length ? l.phones.map((p) => <a key={p} className="mr-1 text-primary" href={`tel:${p}`}>{p}</a>) : muted}</Td>
       <Td className="max-w-[360px] break-words">{l.postUrl && <><a className="text-primary" href={l.postUrl} target="_blank" rel="noopener noreferrer">↗</a>{" "}</>}{(l.text || "").slice(0, 120)}</Td>
       <Td className="text-muted-foreground">{INTENT[l.intent ?? ""] || "—"}</Td><Td className="text-muted-foreground">{sourceOf(l)}</Td>
-      <Td><Select className="w-auto" value={status} onChange={(e) => change(e.target.value)}>{STATUS.map(([k, t]) => <option key={k} value={k}>{t}</option>)}</Select></Td>
+      <Td><Select className="w-auto" aria-label="Trạng thái khách" value={status} onChange={(e) => change(e.target.value)}>{STATUS.map(([k, t]) => <option key={k} value={k}>{t}</option>)}</Select></Td>
       <Td><Button size="sm" onClick={async () => { if (confirm("Xoá lead này?")) { try { await api("DELETE", `/api/leads/${l.id}`); await onDeleted(); } catch (e) { toast((e as Error).message); } } }}>✕</Button></Td>
     </tr>
   );
@@ -111,7 +112,10 @@ function ScanForm({ fb, onDone }: { fb: { id: string; label: string }[]; onDone:
   const [readComments, setReadComments] = useState(true);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
-  const [nonce, setNonce] = useState(0);
+  // Lượt đọc thật gắn với đúng tài khoản đã bấm: đổi tài khoản không tự quét tiếp.
+  const [asked, setAsked] = useState({ id: "", n: 0 });
+  const nonce = asked.id === accountId ? asked.n : 0;
+  const refresh = () => setAsked({ id: accountId ?? "", n: nonce + 1 });
 
   useEffect(() => {
     if (!accountId) return;
@@ -122,7 +126,6 @@ function ScanForm({ fb, onDone }: { fb: { id: string; label: string }[]; onDone:
         const base = `/api/accounts/${accountId}/groups`;
         type R = { groups: { id: string; name: string }[]; at?: number };
         let r = await api<R>("GET", `${base}${nonce ? "" : "?cached=1"}`);
-        if (!r.at && !nonce) r = await api<R>("GET", base);
         if (live) setGroups(r.groups);
       } catch (e) { if (live) { setGroups([]); setGroupError((e as Error).message); } }
     })();
@@ -147,14 +150,14 @@ function ScanForm({ fb, onDone }: { fb: { id: string; label: string }[]; onDone:
   return (
     <div>
       <div className="flex flex-wrap items-center gap-2">
-        <Select className="w-auto" value={accountId} onChange={(e) => { setAccountId(e.target.value); setChoice(""); }}>{fb.map((a) => <option key={a.id} value={a.id}>{a.label}</option>)}</Select>
-        <Select className="max-w-[320px] flex-1" value={choice} onChange={(e) => { if (e.target.value === "__reload") return setNonce((n) => n + 1); setChoice(e.target.value); }}>
-          <option value="">{groups ? (groupError ? `Lỗi tải nhóm: ${groupError}` : groups.length ? `— Chọn nhóm (${groups.length}) —` : "Chưa lấy được nhóm nào") : "Đang tải nhóm…"}</option>
+        <Select className="w-auto" aria-label="Tài khoản quét" value={accountId} onChange={(e) => { setAccountId(e.target.value); setChoice(""); }}>{fb.map((a) => <option key={a.id} value={a.id}>{a.label}</option>)}</Select>
+        <Select className="max-w-[320px] flex-1" aria-label="Nhóm cần quét" value={choice} onChange={(e) => { if (e.target.value === "__reload") return refresh(); setChoice(e.target.value); }}>
+          <option value="">{groups ? (groupError ? `Lỗi tải nhóm: ${groupError}` : groups.length ? `— Chọn nhóm (${groups.length}) —` : "Chưa đọc nhóm: chọn ↻ Tải lại danh sách nhóm") : "Đang tải nhóm…"}</option>
           {groups?.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
           <option value="__other">Nhóm khác (dán link)…</option><option value="__reload">{groupError ? "↻ Thử lại" : "↻ Tải lại danh sách nhóm"}</option>
         </Select>
-        {choice === "__other" && <Input className="w-56" value={link} onChange={(e) => setLink(e.target.value)} placeholder="Dán link nhóm" />}
-        <Input className="min-w-[200px] flex-1" value={keywords} onChange={(e) => setKeywords(e.target.value)} placeholder="Từ khoá, cách nhau dấu phẩy (vd: cần, mua, tìm)" />
+        {choice === "__other" && <Input className="w-56" aria-label="Link nhóm" value={link} onChange={(e) => setLink(e.target.value)} placeholder="Dán link nhóm" />}
+        <Input className="min-w-[200px] flex-1" aria-label="Từ khoá" value={keywords} onChange={(e) => setKeywords(e.target.value)} placeholder="Từ khoá, cách nhau dấu phẩy (vd: cần, mua, tìm)" />
         <Checkbox checked={readComments} onChange={(e) => setReadComments(e.target.checked)}>đọc bình luận</Checkbox>
         <Button variant="default" disabled={busy} onClick={scan}>Quét bằng server</Button>
       </div>

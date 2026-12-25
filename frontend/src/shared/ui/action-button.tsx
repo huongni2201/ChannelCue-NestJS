@@ -1,12 +1,18 @@
-import { useEffect, useState, type ComponentProps } from "react";
+import { useEffect, useState, type ComponentProps, useCallback } from "react";
 import { Button } from "@/shared/ui/button";
 import { toast } from "@/shared/ui/toast";
 
 /** "Click again to confirm" state: arms on first click and disarms by itself after `ms`. */
 export function useArmed(ms = 4000) {
-  const [armed, setArmed] = useState(false);
-  useEffect(() => { if (!armed) return; const t = setTimeout(() => setArmed(false), ms); return () => clearTimeout(t); }, [armed, ms]);
-  return [armed, setArmed] as const;
+  // Lên nòng trễ một nhịp: nhấp đúp không được vừa hỏi vừa xác nhận luôn.
+  const [state, setState] = useState<"off" | "arming" | "armed">("off");
+  useEffect(() => {
+    if (state === "off") return;
+    const t = setTimeout(() => setState(state === "arming" ? "armed" : "off"), state === "arming" ? 350 : ms);
+    return () => clearTimeout(t);
+  }, [state, ms]);
+  const setArmed = useCallback((on: boolean) => setState(on ? "arming" : "off"), []);
+  return [state === "armed", setArmed] as const;
 }
 
 /** Button for a slow async action: disabled with "Đang chạy…" while it runs; errors become a toast. */

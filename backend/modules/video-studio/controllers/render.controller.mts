@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { Dung, type DungContext, ErrorsFilter } from '../gateway.mjs';
-import { jobs, queue, runNext, respond, callAiJson } from '../service.mjs';
+import { jobs, queue, runNext, respond, callAiJson, state } from '../service.mjs';
 import { clampVariantCount, hooksSchema, withHook, type SpecSceneInput } from '../hook-variants.mjs';
 import { readJsonBody, buildRenderSpec } from '../create-helpers.mjs';
 import { NO_INVENT_RULE } from '../../../infrastructure/business-profile-text.js';
@@ -64,24 +64,27 @@ export class VideoRenderController {
       }
       const createType = ['product', 'long', 'standard'].includes(String(t.createType)) ? String(t.createType) : 'standard';
       const modeLabel = createType === 'product' ? 'video-san-pham' : createType === 'long' ? 'video-dai' : 'tao-video';
-      const ids: string[] = [];
-      for (let i = 0; i < hooks.length; i++) {
-        const hook = hooks[i];
-        const variantScenes = withHook(baseScenes, hook);
-        const { dir, spec } = buildRenderSpec({ ...t, scenes: variantScenes, hookText: hook.title }, projectId);
-        const id = randomBytes(16).toString('hex');
-        const specFile = path.join(dir, `.spec-${id}.json`);
-        fs.writeFileSync(specFile, JSON.stringify(spec, null, 2));
-        jobs.set(id, {
-          trangThai: 'cho',
-          nhatKy: [],
-          cheDo: modeLabel,
-          taoLuc: Date.now(),
-          moTa: `hook-${i + 1} · ${hook.title}`.slice(0, 80),
-        });
-        queue.push({ id, thamSo: { specFile } });
-        ids.push(id);
+      // Ghi đủ spec rồi mới xếp hàng: lỗi giữa chừng không để lại việc mồ côi hay việc trùng khi thử lại.
+      const batch: { id: string; specFile: string; moTa: string }[] = [];
+      try {
+        for (let i = 0; i < hooks.length; i++) {
+          const hook = hooks[i];
+          const variantScenes = withHook(baseScenes, hook);
+          const { dir, spec } = buildRenderSpec({ ...t, scenes: variantScenes, hookText: hook.title }, projectId);
+          const id = randomBytes(16).toString('hex');
+          const specFile = path.join(dir, `.spec-${id}.json`);
+          batch.push({ id, specFile, moTa: `hook-${i + 1} · ${hook.title}`.slice(0, 80) });
+          fs.writeFileSync(specFile, JSON.stringify(spec, null, 2));
+        }
+      } catch (e) {
+        for (const { specFile } of batch) fs.rmSync(specFile, { force: true });
+        throw e;
       }
+      for (const { id, specFile, moTa } of batch) {
+        jobs.set(id, { trangThai: 'cho', nhatKy: [], cheDo: modeLabel, taoLuc: Date.now(), moTa });
+        queue.push({ id, thamSo: { specFile } });
+      }
+      const ids = batch.map(({ id }) => id);
       runNext();
       return respond(res, 200, { ids }, cors);
     } catch (e: any) {
@@ -104,9 +107,10 @@ export class VideoRenderController {
       fs.writeFileSync(specFile, JSON.stringify(spec, null, 2));
       const modeLabel = spec.createType === 'product' ? 'video-san-pham' : spec.createType === 'long' ? 'video-dai' : 'tao-video';
       jobs.set(id, { trangThai: 'cho', nhatKy: [], cheDo: modeLabel, taoLuc: Date.now(), moTa: String(t.topic || `Storyboard (${spec.scenes.length} cảnh)`).slice(0, 80) });
+      const truoc = queue.length + (state.isRunning ? 1 : 0); // tính trước khi runNext lấy việc ra khỏi hàng
       queue.push({ id, thamSo: { specFile } });
       runNext();
-      return respond(res, 200, { id, truoc: queue.length - 1 }, cors);
+      return respond(res, 200, { id, truoc }, cors);
     } catch (e: any) {
       return respond(res, e?.status || 500, { loi: e instanceof Error ? e.message : 'Không xếp được lệnh xuất video' }, cors);
     }

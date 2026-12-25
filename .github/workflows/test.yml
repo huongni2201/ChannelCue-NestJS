@@ -19,3 +19,22 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run test:e2e
+      - name: Bản dashboard đã commit khớp mã nguồn
+        run: git diff --exit-code -- frontend/build
+      - run: npm audit --omit=dev --audit-level=high
+
+  desktop:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm --prefix desktop ci
+      - run: npm run build
+      - run: npm run build:web
+      - run: npm --prefix desktop run pack
+      - run: npm run verify:release -- --unpacked
+      - run: npm run test:desktop:e2e

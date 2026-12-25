@@ -113,7 +113,6 @@ export function joinGroups(accountId: string, groups: GroupDestination[], { dryR
     if (left <= 0) throw new Error(`hôm nay tài khoản đã xin vào ${JOIN_DAILY} nhóm, mai làm tiếp để tránh bị khoá`);
     gs.splice(left);
   }
-  for (const g of gs) markGroup(acc, g.id, "queued");
   const r = queueOnce(`join:${acc.id}`, async () => {
     for (const [i, g] of gs.entries()) {
       if (i) await sleep((40 + Math.random() * 50) * 1000);
@@ -125,10 +124,16 @@ export function joinGroups(accountId: string, groups: GroupDestination[], { dryR
       } catch (caught) {
         const err = asError(caught);
         markGroup(acc, g.id, "failed", { joinError: err.message.slice(0, 200) });
-        if (noteFailure(acc.id, err)) { log("warn", "Tham gia nhóm: Facebook chặn, dừng và cho tài khoản nghỉ 24 giờ"); break; }
+        if (noteFailure(acc.id, err)) {
+          for (const rest of gs.slice(i + 1)) markGroup(acc, rest.id, "failed", { joinError: "chưa xin: Facebook chặn giữa lượt" });
+          log("warn", "Tham gia nhóm: Facebook chặn, dừng và cho tài khoản nghỉ 24 giờ");
+          break;
+        }
       }
     }
-  });
+  }, acc.id);
   if (r.already) throw new Error("tài khoản này đang xin vào nhóm, chờ lượt trước xong");
+  // Đánh dấu sau khi chắc chắn đã xếp được: lượt bị từ chối không được để nhóm kẹt "đang xin vào".
+  for (const g of gs) markGroup(acc, g.id, "queued");
   return { queued: gs.length, dryRun, left: dryRun ? null : JOIN_DAILY - joinsToday(acc) - gs.length };
 }

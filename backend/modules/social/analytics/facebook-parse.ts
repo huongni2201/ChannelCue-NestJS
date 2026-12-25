@@ -42,7 +42,7 @@ export function parsePageInsights(response: GraphInsights, errors: Record<string
   return { daily, warnings };
 }
 
-/** `views` = lượt xem từng bài (post_media_view) theo id bài; bài không có trong bảng tính là 0. */
+/** `views` = lượt xem từng bài (post_media_view) theo id bài; bài không đo được là -1 ("chưa đo"), không phải 0. */
 export function parsePosts(response: { data?: GraphPost[] }, takenOn: string, views: Record<string, number>): ParsedBundle["posts"] {
   return (response?.data ?? []).map((p) => ({
     id: p.id,
@@ -50,7 +50,7 @@ export function parsePosts(response: { data?: GraphPost[] }, takenOn: string, vi
     url: p.permalink_url ?? "",
     postedOn: p.created_time ? isoDay(parseTime(p.created_time)) : takenOn,
     takenOn,
-    views: views[p.id] ?? 0,
+    views: views[p.id] ?? -1,
     likes: p.reactions?.summary?.total_count ?? 0,
     comments: p.comments?.summary?.total_count ?? 0,
     shares: p.shares?.count ?? 0,

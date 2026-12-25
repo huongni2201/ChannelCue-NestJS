@@ -125,6 +125,14 @@ export async function runJob(jobId: string, { source = "manual" } = {}) {
   return summary;
 }
 
+/** Chạy tay từ giao diện: giữ khoá mọi tài khoản của job, giống lượt chạy qua hàng đợi. */
+export async function runJobNow(jobId: string, opts: { source?: string } = {}) {
+  const job = getJob(jobId);
+  if (!job) throw new Error("không tìm thấy job");
+  const got = await tasks.withAccountLock(job.accountIds, `Chạy job ${job.name}`, () => runJob(jobId, opts));
+  return got.ok ? got.value : { skipped: true, reason: got.reason };
+}
+
 /** Minimal interval scheduler for jobs with schedule.type === "interval". */
 export function startScheduler() {
   if (schedulerTimer) return;
@@ -204,16 +212,20 @@ tasks.registerHandler("op", async (task) => {
     source: task.createdBy === "ai" ? "agent" : task.createdBy === "schedule" ? "scheduler" : "manual",
     mode: "server",
   });
+  // Lệnh ghi không có mã trả về là "chưa rõ": nền tảng có thể đã nhận, gửi lại là làm hai lần.
+  const method = String(getOp(task.platform ?? "", opId, { customOps: getDb().customOps })?.method || "GET").toUpperCase();
+  const unsure = !rec.ok && !rec.status && !rec.limit && method !== "GET" && method !== "HEAD";
   return {
     ok: Boolean(rec.ok),
     result: { runId: rec.id, status: rec.status, error: rec.error || rec.statusText || null },
     error: rec.ok ? null : rec.error || rec.statusText || `HTTP ${rec.status || "?"}`,
     // Lỗi mạng/hạn mức thì thử lại có ích; 4xx vì sai tham số thì không.
-    retryable: !(rec.status !== undefined && rec.status >= 400 && rec.status < 500 && rec.status !== 429),
+    retryable: !unsure && !(rec.status !== undefined && rec.status >= 400 && rec.status < 500 && rec.status !== 429),
   };
 });
 
 // Job tới hạn do ticker xếp vào hàng đợi bền; handler chạy nó.
+tasks.registerTaskAccounts("job.run", (task) => getJob(task.refOf ?? "")?.accountIds ?? []);
 tasks.registerHandler("job.run", async (task) => {
   if (!task.refOf) throw new Error("Thiếu jobId");
   // Lần nhận thứ hai nghĩa là lần trước đứt giữa chừng: chạy lại từ đầu sẽ lặp thao tác thật.

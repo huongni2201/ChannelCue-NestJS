@@ -95,13 +95,13 @@ function BulkImport({ onClose }: { onClose: () => void }) {
 function EditAccount({ id, onClose }: { id: string; onClose: () => void }) {
   const { state, reload } = useApp();
   const account = state?.accounts.find((a) => a.id === id);
-  const [secrets, setSecrets] = useState<{ cookiePreview?: string[]; extra?: Record<string, unknown> } | null>(null);
+  const [secrets, setSecrets] = useState<{ cookiePreview?: string[]; extra?: Record<string, unknown>; error?: string } | null>(null);
   const [form, setForm] = useState({ label: account?.label ?? "", note: account?.note ?? "", cookies: "", proxy: account?.proxy ?? "", extra: "" });
-  useEffect(() => { api<NonNullable<typeof secrets>>("GET", `/api/accounts/${id}/secrets`).catch(() => ({ cookiePreview: [], extra: {} })).then(setSecrets); }, [id]);
+  useEffect(() => { api<NonNullable<typeof secrets>>("GET", `/api/accounts/${id}/secrets`).catch((e: Error) => ({ cookiePreview: [], extra: {}, error: e.message })).then(setSecrets); }, [id]);
   if (!account || !secrets) return null;
 
   const extraRows = Object.entries(secrets.extra ?? {});
-  const extraHint = extraRows.length ? `Đang có: ${extraRows.map(([k, v]) => `${k}=${v}`).join(", ")}. Nhập JSON mới để ghi đè (bỏ trống = giữ nguyên).` : "Chưa có extra. Zalo cần zaloSecretKey (32 ký tự) để mã hoá params ở chế độ server.";
+  const extraHint = secrets.error ? `Không đọc được extra hiện có: ${secrets.error}` : extraRows.length ? `Đang có: ${extraRows.map(([k, v]) => `${k}=${v}`).join(", ")}. Nhập JSON mới để ghi đè (bỏ trống = giữ nguyên).` : "Chưa có extra. Zalo cần zaloSecretKey (32 ký tự) để mã hoá params ở chế độ server.";
   const save = async () => {
     const body: Record<string, unknown> = {};
     if (form.label.trim()) body.label = form.label.trim();
@@ -136,13 +136,14 @@ function ChannelDrawer({ id, initialTab = "info", onClose }: { id: string; initi
   const [tab, setTab] = useState(initialTab);
   const [checking, setChecking] = useState(false);
   const [groups, setGroups] = useState<GroupList | { error: string } | "loading" | null>(null);
+  const [reads, setReads] = useState(0);
   useEffect(() => {
     if (tab !== "groups" || !account) return;
     let live = true;
     setGroups("loading");
-    api<GroupList>("GET", `/api/accounts/${id}/groups`).then((r) => live && setGroups(r)).catch((e: Error) => live && setGroups({ error: e.message }));
+    api<GroupList>("GET", `/api/accounts/${id}/groups${reads ? "" : "?cached=1"}`).then((r) => live && setGroups(r)).catch((e: Error) => live && setGroups({ error: e.message }));
     return () => { live = false; };
-  }, [tab, id]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [tab, id, reads]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!account) return null;
 
   const isFb = account.platform === "facebook";
@@ -172,7 +173,7 @@ function ChannelDrawer({ id, initialTab = "info", onClose }: { id: string; initi
         </dl>
       ) : groups === "loading" || !groups ? <div className="py-6 text-center text-muted-foreground">Đang tải danh sách group…</div>
         : "error" in groups ? <div className="rounded-lg bg-destructive-soft px-3 py-2 text-destructive">Không tải được group: {groups.error}</div>
-        : !groups.groups.length ? <div className="py-6 text-center text-muted-foreground">Không thấy group nào. Kiểm tra đăng nhập rồi thử lại.</div>
+        : !groups.groups.length ? <div className="py-6 text-center text-muted-foreground">Chưa có group nào được đọc.<br /><Button size="sm" className="mt-2" onClick={() => setReads((n) => n + 1)}>Đọc danh sách nhóm</Button></div>
         : (
           <div>
             <p className="mb-2">{groups.groups.length} group{groups.hasMore ? " đầu tiên (khi tải bằng cookie, Facebook chỉ trả trang đầu)" : ""}.</p>

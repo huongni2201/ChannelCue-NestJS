@@ -29,7 +29,9 @@ export function TagsTemplatesPage() {
     setRows((rows) => rows.map((row) => (row.rowKey === rowKey ? { ...row, ...patch } : row)));
   const removeRow = <T,>(setRows: RowsSetter<T>, rowKey: number) => setRows((rows) => rows.filter((row) => row.rowKey !== rowKey));
 
+  const [saving, setSaving] = useState(false);
   const save = async () => {
+    setSaving(true);
     try {
       await api.tagsAndTemplates.save({
         tags: tagRows.map(({ id, color, name, keywords }) => ({ id: id || "", color, name, keywords })),
@@ -42,10 +44,12 @@ export function TagsTemplatesPage() {
       setDripRows(withKeys(fresh.config.drip || []));
       toast("Đã lưu thẻ, câu mẫu và luật nhắc");
     } catch (e) { toast((e as Error).message); }
+    finally { setSaving(false); }
   };
 
   return (
     <PageShell title="Thẻ & câu mẫu" description={<>Thẻ để phân loại khách (một khách gắn nhiều thẻ, lọc theo thẻ ở Hộp thư). Ô từ khoá: khách nhắn có cụm đó (không cần dấu, cách nhau dấu phẩy) thì thẻ tự gắn. Câu mẫu: trong ô trả lời gõ <code>/</code> + tên tắt để chèn nhanh. Nhân viên dùng chung.</>}>
+      <fieldset disabled={saving} className="m-0 min-w-0 border-0 p-0">
       <Card className="mt-4">
         <b>Thẻ khách</b>
         <Table className="mt-2"><tbody>
@@ -54,7 +58,7 @@ export function TagsTemplatesPage() {
               <Td className="w-[46px]"><Input type="color" className="h-8 w-[38px] p-0.5" aria-label="Màu thẻ" value={row.color || DEFAULT_TAG_COLOR} onChange={(e) => updateRow(setTagRows, row.rowKey, { color: e.target.value })} /></Td>
               <Td><Input placeholder="Tên thẻ, vd. Khách VIP" maxLength={30} aria-label="Tên thẻ" value={row.name || ""} onChange={(e) => updateRow(setTagRows, row.rowKey, { name: e.target.value })} /></Td>
               <Td><Input placeholder="Tự gắn khi khách nhắn: giá sỉ, đại lý" maxLength={300} aria-label="Từ khoá tự gắn thẻ" value={row.keywords || ""} onChange={(e) => updateRow(setTagRows, row.rowKey, { keywords: e.target.value })} /></Td>
-              <Td className="w-[60px]"><Button size="sm" onClick={() => removeRow(setTagRows, row.rowKey)}>Xoá</Button></Td>
+              <Td className="w-[60px]"><Button size="sm" onClick={() => { if (!row.id || confirm(`Xoá thẻ "${row.name || ""}"? Khi bấm Lưu, thẻ bị gỡ khỏi mọi cuộc chat.`)) removeRow(setTagRows, row.rowKey); }}>Xoá</Button></Td>
             </tr>
           ))}
         </tbody></Table>
@@ -92,7 +96,8 @@ export function TagsTemplatesPage() {
         </tbody></Table>
         <div className="mt-3"><Button size="sm" onClick={() => setDripRows((rows) => [...rows, { rowKey: nextKey.current++, id: "d" + Date.now().toString(36) + nextKey.current, afterMinutes: DEFAULT_DRIP_MINUTES, active: true }])}>+ Thêm luật nhắc</Button></div>
       </Card>
-      <div className="mt-3"><Button variant="default" onClick={save}>Lưu</Button></div>
+      <div className="mt-3"><Button variant="default" onClick={save}>{saving ? "Đang lưu…" : "Lưu"}</Button></div>
+      </fieldset>
     </PageShell>
   );
 }

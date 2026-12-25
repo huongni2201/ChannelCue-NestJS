@@ -78,6 +78,7 @@ export class ReplyEngine {
   quietMs = REPLY_QUIET_MS;
   isPaused: () => boolean = () => false;   // bootstrap gắn công tắc "Dừng khẩn cấp"
   private readonly bursts = new Map<string, { texts: string[]; images: string[]; ids: number[]; since: number; seq: number }>();
+  private readonly afterHoursSent = new Map<string, number>();
   private readonly answering = new Map<string, Promise<unknown>>();
   recentImages: Map<string, { images: string[], at: number }>;
 
@@ -194,6 +195,12 @@ export class ReplyEngine {
     if (blocker === "after-hours") {
       trace.outcome = "ngoai-gio";
       trace.reason = `Ngoài giờ hoạt động (${config.activeHours}): ${config.afterHoursReply ? "khách chỉ nhận câu ngoài giờ." : "câu ngoài giờ đang trống nên bot im."}`;
+      // Mỗi cuộc một lần trong 6 giờ, không lặp lại câu ngoài giờ cho từng tin.
+      if (Date.now() - (this.afterHoursSent.get(key) ?? 0) < 6 * 3600_000) {
+        trace.reason = "Ngoài giờ hoạt động: khách đã nhận câu ngoài giờ trong 6 giờ qua.";
+        return null;
+      }
+      this.afterHoursSent.set(key, Date.now());
       return await this.recordBotMessage(key, config.afterHoursReply);
     }
     const pending = this.collectBurst(key, text, images, channel === "thu" ? 0 : this.quietMs, savedId);
@@ -325,7 +332,12 @@ export class ReplyEngine {
 
   // Tin có ảnh thì nhớ lại; tin chữ ngay sau đó (trong 2 phút) nhận ảnh vừa gửi.
   attachRecentImages(key: string, images: string[]) {
-    if (images.length) { this.recentImages.set(key, { images, at: Date.now() }); return images; }
+    if (images.length) {
+      // Ảnh dạng data URI khá nặng: bỏ mục quá hạn của mọi cuộc.
+      for (const [other, item] of this.recentImages) if (item.at <= Date.now() - RECENT_IMAGE_MS) this.recentImages.delete(other);
+      this.recentImages.set(key, { images, at: Date.now() });
+      return images;
+    }
     const recent = this.recentImages.get(key);
     if (recent && recent.at > Date.now() - RECENT_IMAGE_MS) { this.recentImages.delete(key); return recent.images; }
     return images;

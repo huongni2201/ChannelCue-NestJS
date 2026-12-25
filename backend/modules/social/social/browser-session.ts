@@ -14,6 +14,7 @@ import {
   unlockProfile,
 } from "../accounts/profiles.js";
 import { assertAutomation, noteFailure } from "../accounts/guard.js";
+import { normalizeProxy } from "../platforms/proxy.js";
 
 /**
  * Real-browser driver for Facebook: loads an account's cookies into a fresh
@@ -32,14 +33,11 @@ export interface BrowserAccount {
   extra?: {profileId?: string; loginMode?: string; imei?: string; z_uuid?: string};
 }
 
-function parseProxy(p?: string) {
-  if (!p) return undefined;
-  try {
-    const u = new URL(p.includes("://") ? p : `http://${p}`);
-    return { server: `${u.protocol}//${u.host}`, username: decodeURIComponent(u.username) || undefined, password: decodeURIComponent(u.password) || undefined };
-  } catch {
-    return undefined;
-  }
+export function parseProxy(p?: string) {
+  const normalized = normalizeProxy(p);   // ném lỗi khi sai, không mở Chrome không proxy
+  if (!normalized) return undefined;
+  const u = new URL(normalized);
+  return { server: `${u.protocol}//${u.host}`, username: decodeURIComponent(u.username) || undefined, password: decodeURIComponent(u.password) || undefined };
 }
 
 export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -92,25 +90,32 @@ export async function openSession(account: BrowserAccount, { actAs = "", headles
         throw err;
       });
 
-    await context.addInitScript(stealthScript).catch(() => {});
+    // Chuẩn bị phiên hỏng giữa chừng: đóng Chrome và nhả hồ sơ, không để "đang bận" tới khi khởi động lại.
+    try {
+      await context.addInitScript(stealthScript).catch(() => {});
 
-    // The profile is the source of truth: Facebook rotates cookies there, so
-    // pull the live jar back into the database instead of overwriting the
-    // profile with a possibly stale copy.
-    const live = await liveJar(context, cookieDomain(account.platform));
-    if (Object.keys(live).length) syncAccountCookies(account, live);
+      // The profile is the source of truth: Facebook rotates cookies there, so
+      // pull the live jar back into the database instead of overwriting the
+      // profile with a possibly stale copy.
+      const live = await liveJar(context, cookieDomain(account.platform));
+      if (Object.keys(live).length) syncAccountCookies(account, live);
 
-    const jar: Record<string, string> = { ...(account.cookies || {}) };
-    if (actAs) jar.i_user = actAs;
-    else delete jar.i_user;
-    if (!Object.keys(live).length) await seedCookies(context, jar, cookieDomain(account.platform)).catch(() => {});
-    else if (account.platform === "facebook") {
-      await context.clearCookies({ name: "i_user" }).catch(() => {});
-      if (actAs) await seedCookies(context, { i_user: actAs }, COOKIE_DOMAINS.facebook).catch(() => {});
+      const jar: Record<string, string> = { ...(account.cookies || {}) };
+      if (actAs) jar.i_user = actAs;
+      else delete jar.i_user;
+      if (!Object.keys(live).length) await seedCookies(context, jar, cookieDomain(account.platform)).catch(() => {});
+      else if (account.platform === "facebook") {
+        await context.clearCookies({ name: "i_user" }).catch(() => {});
+        if (actAs) await seedCookies(context, { i_user: actAs }, COOKIE_DOMAINS.facebook).catch(() => {});
+      }
+      const page = context.pages()[0] || (await context.newPage());
+      page.setDefaultTimeout(25000);
+      return wrapSession({ context, page, profileId, accountId: account.id });
+    } catch (err) {
+      await context.close().catch(() => {});
+      unlockProfile(profileId);
+      throw err;
     }
-    const page = context.pages()[0] || (await context.newPage());
-    page.setDefaultTimeout(25000);
-    return wrapSession({ context, page, profileId, accountId: account.id });
   }
 
   const browser = await chromium.launch({
@@ -119,21 +124,26 @@ export async function openSession(account: BrowserAccount, { actAs = "", headles
     args: STEALTH_ARGS,
     ignoreDefaultArgs: ["--enable-automation"],
   });
-  const context = await browser.newContext({
-    userAgent: account.userAgent || (headless ? realUserAgent() : undefined),
-    locale,
-    timezoneId: "Asia/Saigon",
-    viewport: { width: 1280, height: 900 },
-    proxy: parseProxy(account.proxy),
-  });
-  await context.addInitScript(stealthScript).catch(() => {});
-  const jar: Record<string, string> = { ...(account.cookies || {}) };
-  if (actAs) jar.i_user = actAs;
-  else delete jar.i_user; // act as the person, not whatever Page was last selected
-  await seedCookies(context, jar, cookieDomain(account.platform)).catch(async (err) => { await browser.close().catch(() => {}); throw err; });
-  const page = await context.newPage();
-  page.setDefaultTimeout(22000);
-  return wrapSession({ context, page, browser, accountId: account.id });
+  try {
+    const context = await browser.newContext({
+      userAgent: account.userAgent || (headless ? realUserAgent() : undefined),
+      locale,
+      timezoneId: "Asia/Saigon",
+      viewport: { width: 1280, height: 900 },
+      proxy: parseProxy(account.proxy),
+    });
+    await context.addInitScript(stealthScript).catch(() => {});
+    const jar: Record<string, string> = { ...(account.cookies || {}) };
+    if (actAs) jar.i_user = actAs;
+    else delete jar.i_user; // act as the person, not whatever Page was last selected
+    await seedCookies(context, jar, cookieDomain(account.platform));
+    const page = await context.newPage();
+    page.setDefaultTimeout(22000);
+    return wrapSession({ context, page, browser, accountId: account.id });
+  } catch (err) {
+    await browser.close().catch(() => {});
+    throw err;
+  }
 }
 
 /**
@@ -212,6 +222,13 @@ async function seedCookies(context: BrowserContext, jar: Record<string, string>,
   if (cookies.length) await context.addCookies(cookies);
 }
 
+const SHOTS_KEPT = 200;
+/** Ảnh chụp lỗi chỉ giữ số mới nhất; tên bắt đầu bằng mốc thời gian nên xếp theo tên là theo tuổi. */
+export function pruneShots(dir: string, keep = SHOTS_KEPT) {
+  const old = fs.readdirSync(dir).filter((n) => /^\d{13}-.*\.png$/.test(n)).sort().slice(0, -keep);
+  for (const name of old) fs.rmSync(path.join(dir, name), { force: true });
+}
+
 function wrapSession({ context, page, browser, profileId, accountId }: {context: BrowserContext; page: Page; browser?: Browser; profileId?: string; accountId: string}) {
   return {
     page,
@@ -229,6 +246,7 @@ function wrapSession({ context, page, browser, profileId, accountId }: {context:
       fs.mkdirSync(dir, { recursive: true });
       const file = path.join(dir, `${Date.now()}-${name}.png`);
       await page.screenshot({ path: file }).catch(() => {});
+      pruneShots(dir);
       return file;
     },
   };

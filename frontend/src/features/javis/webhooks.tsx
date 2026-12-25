@@ -8,7 +8,7 @@ import { useRemote } from "@/shared/lib/use-remote";
 import { attempt, time } from "./brain-data";
 import { useArmed } from "@/shared/ui/action-button";
 
-const EVENT_NAME: Record<string, string> = { "inbox.new": "Có tin nhắn/bình luận mới", "remarketing.sent": "Đã gửi remarketing", "studio.done": "Tạo ảnh/video xong" };
+const EVENT_NAME: Record<string, string> = { "inbox.new": "Có tin nhắn/bình luận mới", "remarketing.sent": "Đã gửi remarketing", "studio.done": "Tạo ảnh/video xong", "competitor.viral": "Bài của đối thủ tăng đột biến" };
 interface Hook { id: string; url: string; events: string[]; lastAt?: string; lastStatus?: string | number }
 
 export function WebhooksTab() {

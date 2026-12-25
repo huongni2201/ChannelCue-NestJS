@@ -10,8 +10,9 @@ process.env.REVID_DATA_DIR = dataDir;
 after(() => rmSync(dataDir, { recursive: true, force: true }));
 
 const store = await import('../dist/backend/infrastructure/store.js');
-const { publishPost, queuePost, publishNow, io: publisherIo } = await import('../dist/backend/modules/social/social/publisher.js');
-const { drain } = await import('../dist/backend/modules/social/queue/task-queue.js');
+const { publishPost, queuePost, publishNow, tick, io: publisherIo } = await import('../dist/backend/modules/social/social/publisher.js');
+const { drain, cancelTask, listTasks } = await import('../dist/backend/modules/social/queue/task-queue.js');
+const { isAccountLocked } = await import('../dist/backend/modules/social/queue/account-locks.js');
 const { submitComposer } = await import('../dist/backend/modules/social/social/browser.js');
 
 test('bài bị ngắt giữa chừng: việc cũ chạy lại không đăng lại nơi đã xong', withTestDb(async () => {
@@ -134,3 +135,43 @@ test('hộp soạn bài kẹt sau khi bấm Đăng thì báo là chưa rõ đã 
   await assert.rejects(submitComposer({ shot: async () => 'x.png' } as never, locator as never, locator as never, 0),
     (e: { unsure?: boolean; shot?: string }) => e.unsure === true && e.shot === 'x.png');
 });
+
+for (const when of ['đang chờ', 'đang chạy'] as const) {
+  test(`huỷ việc đăng ${when} thì bài về nháp và không đăng thêm`, withTestDb(async () => {
+    await store.initializeStore();
+    const real = { ...publisherIo };
+    try {
+      const d = store.getDb();
+      d.accounts = [{ id: 'a', platform: 'facebook' }] as never;
+      d.posts = [{ id: 'c', status: 'scheduled', scheduledAt: '2026-01-01T00:00:00.000Z', content: 'x',
+        targets: [{ accountId: 'a', type: 'group', targetId: '1' }, { accountId: 'a', type: 'group', targetId: '2' }] }];
+      const cancel = async () => cancelTask((await listTasks({ kind: 'post.publish', live: true }))[0].id);
+      const calls: string[] = [];
+      const lockedAfterCancel: boolean[] = [];
+      publisherIo.jitter = async () => {};
+      publisherIo.createPost = (async (_a: unknown, where: { targetId: string }) => {
+        calls.push(where.targetId);
+        await cancel();
+        lockedAfterCancel.push(await isAccountLocked('a'));
+        return { ok: true, url: 'https://fb/x' };
+      }) as never;
+
+      await queuePost('c');
+      if (when === 'đang chờ') await cancel();
+      await drain({ max: 1 });
+      await tick();
+      await drain({ max: 1 });
+
+      assert.deepEqual(calls, when === 'đang chờ' ? [] : ['1']);
+      assert.equal(d.posts[0].status, 'draft');
+      assert.equal(await isAccountLocked('a'), false);
+      if (when === 'đang chạy') {
+        assert.deepEqual(lockedAfterCancel, [true], 'trình duyệt chưa dừng thì chưa nhả khoá');
+        assert.equal(d.posts[0].retryOnly, true, 'đăng lại sau này không lặp nơi đã xong');
+      }
+    } finally {
+      Object.assign(publisherIo, real);
+      await store.flushDb();
+    }
+  }));
+}

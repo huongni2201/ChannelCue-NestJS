@@ -1,0 +1,45 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
+import { after, test } from 'node:test';
+
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cc-video-names-'));
+process.env.VIDEO_STUDIO_DATA = tmp;
+const { startStudioApp } = await import('./helpers/studio-app.mts');
+const app = await startStudioApp();
+after(async () => { await app.close(); fs.rmSync(tmp, { recursive: true, force: true }); });
+
+const project = '4'.repeat(32);
+const OWN = { 'sec-fetch-site': 'same-origin' };
+const upload = (name: string) => fetch(`${app.base}/create/assets/${project}/${encodeURIComponent(name)}`, { method: 'POST', headers: OWN, body: 'ảnh' });
+
+test('tải lên rồi đọc lại tệp tên tiếng Việt dài; tên quá dài được rút ngắn và giữ đuôi', async () => {
+  const names = [
+    'Ảnh sản phẩm áo thun nữ cổ tròn màu trắng.jpg',
+    'Ảnh chụp thử sản phẩm áo khoác gió hai lớp chống nước cho nam và nữ mẫu mới.jpg',
+    `${'Ưu đãi đặc biệt '.repeat(12)}.jpg`,
+  ];
+  for (const name of names) {
+    const res = await upload(name);
+    assert.equal(res.status, 200, name);
+    const saved = await res.json() as { url: string; fileName: string; ten: string };
+    assert.ok(saved.ten.endsWith('.jpg'));
+    assert.ok([...saved.ten].length <= 104 && Buffer.byteLength(saved.fileName) <= 220, saved.ten);
+    if (name.length < 100) assert.equal(saved.ten, name);
+    const read = await fetch(app.base + saved.url, { headers: OWN });
+    assert.equal(read.status, 200, name);
+    assert.equal(await read.text(), 'ảnh');
+  }
+});
+
+test('mã phần trăm hỏng trong tên tệp: 400, không phải 500', async () => {
+  const { port } = new URL(app.base);
+  const status = (method: string) => new Promise<number>((resolve, reject) => {
+    http.request({ port, method, path: `/video-studio/create/assets/${project}/%E0%A4%A.jpg`, headers: OWN }, (res) => { res.resume(); resolve(res.statusCode!); })
+      .on('error', reject).end();
+  });
+  assert.equal(await status('POST'), 400);
+  assert.equal(await status('GET'), 400);
+});

@@ -25,8 +25,8 @@ export function periodChange(days: Day[], metric: string, size: number): { curre
   return { current, previous, pct: previous === 0 ? null : Math.round(((current - previous) / previous) * 100) };
 }
 
-export function engagementRate(p: { views: number; likes: number; comments: number; shares: number }): number {
-  return p.views > 0 ? (p.likes + p.comments + p.shares) / p.views : 0;
+export function engagementRate(p: { views: number | null; likes: number; comments: number; shares: number }): number {
+  return p.views && p.views > 0 ? (p.likes + p.comments + p.shares) / p.views : 0;
 }
 
 /** Làm tròn lên 1, 2, 5 × 10ⁿ để trục biểu đồ có số đẹp. */
