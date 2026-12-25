@@ -19,9 +19,10 @@ interface Props {
   tagFilter: string; onTagFilter: (tagId: string) => void;
   selectedKey: string | null; onSelect: (key: string) => void;
   hiddenOnMobile: boolean;
+  onMore?: () => void;
 }
 
-export function ConversationList({ conversations, totalCount, search, onSearch, filter, onFilter, tagFilter, onTagFilter, selectedKey, onSelect, hiddenOnMobile }: Props) {
+export function ConversationList({ conversations, totalCount, search, onSearch, filter, onFilter, tagFilter, onTagFilter, selectedKey, onSelect, hiddenOnMobile, onMore }: Props) {
   const { staff, tags, bell } = useApp();
 
   return (
@@ -60,6 +61,7 @@ export function ConversationList({ conversations, totalCount, search, onSearch, 
             </button>
           </li>
         ))}
+        {onMore && <li className="p-2 text-center"><Chip active={false} onClick={onMore}>Xem thêm cuộc cũ</Chip></li>}
         {!conversations.length && <li className="m-auto max-w-[340px] p-5 text-center text-muted-foreground">
           {totalCount ? "Không có cuộc nào khớp bộ lọc." : "Chưa có tin nhắn. Kết nối kênh ở mục Kết nối, khách nhắn là thấy ở đây."}</li>}
       </ul>

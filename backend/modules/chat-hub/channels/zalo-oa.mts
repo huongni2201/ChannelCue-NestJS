@@ -118,7 +118,7 @@ export class ZaloOA implements WebhookChannel {
 
   async send(contactId: string, fullText: string) {
     const { text, images } = extractImages(fullText);
-    if (text) await this._sendRaw(contactId, { text: text.slice(0, 2000) }, text);
+    if (text) await this._sendRaw(contactId, { text: text.slice(0, 2000) }, text.slice(0, 2000));
     // Ảnh: tin dạng template media, Zalo tự tải từ link công khai.
     await sendImages(this.inbox, this.reportError, "zalo-oa", contactId, images, !!text, (url) => this._sendRaw(contactId, { attachment: { type: "template", payload: { template_type: "media", elements: [{ media_type: "image", url }] } } }));
   }

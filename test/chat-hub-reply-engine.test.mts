@@ -103,8 +103,8 @@ test('reply: AI quá hạn (không có mã HTTP) thì thử model dự phòng', 
   } finally { f.restore(); }
 });
 
-test('reply: lỗi 403 → bot im và báo apiError; 402 → im; lỗi khác → câu khi lỗi', async () => {
-  for (const [status, expectAnswer, expectApiError] of [[403, null, 'lỗi 403'], [402, null, ''], [500, 'Xin lỗi, lỗi rồi', '']] as const) {
+test('reply: lỗi 403 → bot im và báo apiError; 402 → im và báo apiError; lỗi khác → câu khi lỗi', async () => {
+  for (const [status, expectAnswer, expectApiError] of [[403, null, 'lỗi 403'], [402, null, 'lỗi 402'], [500, 'Xin lỗi, lỗi rồi', '']] as const) {
     const f = mockFetch(() => ({ status }));
     try {
       const { engine } = makeEngine({ onErrorReply: 'Xin lỗi, lỗi rồi' });

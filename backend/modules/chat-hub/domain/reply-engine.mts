@@ -43,6 +43,7 @@ export class ReplyEngine {
   quietMs = REPLY_QUIET_MS;
   isPaused: () => boolean = () => false;   // bootstrap gắn công tắc "Dừng khẩn cấp"
   private readonly bursts = new Map<string, { texts: string[]; images: string[]; since: number; seq: number }>();
+  private readonly afterHoursSent = new Map<string, number>();
   private readonly answering = new Map<string, Promise<unknown>>();
   recentImages: Map<string, { images: string[], at: number }>;
   answerCache: Map<string, { text: string, at: number }>;
@@ -114,7 +115,12 @@ export class ReplyEngine {
 
     const blocker = await this.replyBlocker(key);
     if (blocker === "silent") return null;
-    if (blocker === "after-hours") return await this.recordBotMessage(key, config.afterHoursReply);
+    if (blocker === "after-hours") {
+      // Mỗi cuộc một lần trong 6 giờ, không lặp lại câu ngoài giờ cho từng tin.
+      if (Date.now() - (this.afterHoursSent.get(key) ?? 0) < 6 * 3600_000) return null;
+      this.afterHoursSent.set(key, Date.now());
+      return await this.recordBotMessage(key, config.afterHoursReply);
+    }
     const pending = this.collectBurst(key, text, images, channel === "thu" ? 0 : this.quietMs);
     onQueued?.();
     const burst = await pending;
@@ -270,7 +276,8 @@ export class ReplyEngine {
     this.logEvent({ kenh: channel, cuoc: contactId, vao: text, loi: e.message });
     if ((await this.replyBlocker(key)) === "silent") return null;
     if (e.status === 403) { this.apiError = e.message; return null; }   // key không thuộc gói Pro: bot im, panel báo
-    return e.status === 402 ? null : await this.recordBotMessage(key, config.onErrorReply);
+    if (e.status === 402) { this.apiError = e.message; return null; }   // hết credit: khách không nhận gì, chủ thấy cảnh báo
+    return await this.recordBotMessage(key, config.onErrorReply);
   }
 
   // Bot không trả lời được → gửi câu hỏi cho chủ qua Zalo/Telegram cá nhân, kèm số vé #NNNN.

@@ -16,7 +16,7 @@ export class InboxController {
     const { inbox } = this.svc;
 
     const { url } = ctx;
-    return ctx.json(200, await inbox.listConversations(String(url.searchParams.get("search") || "").slice(0, 100), 100));
+    return ctx.json(200, await inbox.listConversations(String(url.searchParams.get("search") || "").slice(0, 100), Math.min(1000, Math.max(100, Number(url.searchParams.get("limit")) || 100))));
   }
 
   @All("api/inbox/messages")
@@ -47,6 +47,7 @@ export class InboxController {
     if (previous && Date.now() - previous < 8000) return ctx.json(200, { trung: true });
     recentSends.set(sendKey, Date.now());
     for (const [k, t] of recentSends) if (Date.now() - t > 60000) recentSends.delete(k);
+    await inbox.takeOver(c.key);   // người đã vào cuộc → bot im, kể cả trong lúc đang gửi
     try {
       await channel.send(c.contact_id, content, c.kind);
     } catch (caught) {
@@ -54,8 +55,12 @@ export class InboxController {
       recentSends.delete(sendKey);
       return ctx.json(400, { loi: "Chưa gửi được: " + e.message });
     }
-    await inbox.recordMessage(c.channel, c.contact_id, { role: "nhan_vien", text: content, source: "Chủ shop" });
-    await inbox.takeOver(c.key);   // người đã vào cuộc → bot im trong lúc này
+    try {
+      await inbox.recordMessage(c.channel, c.contact_id, { role: "nhan_vien", text: content, source: "Chủ shop" });
+    } catch (caught) {
+      // Khách đã nhận: báo "chưa gửi" sẽ làm người dùng gửi lần hai.
+      return ctx.json(200, { canhBao: "Đã gửi nhưng chưa ghi được vào hộp thư: " + asError(caught).message });
+    }
     return ctx.json(200, {});
   }
 
@@ -146,7 +151,7 @@ export class InboxController {
     if (status === "duyet" && !String(answer ?? (await inbox.db.get("SELECT answer FROM learned_answers WHERE id = $1", [id]))?.answer ?? "").trim())
       return ctx.json(400, { loi: "Cần câu trả lời trước khi duyệt." });
     await inbox.editLesson(Number(id), { question, answer, status });
-    const approved = await inbox.listLessons("duyet");
+    const approved = await inbox.approvedLessons();
     if (approved.length) await knowledgeBase.save("hoi-dap-da-hoc.txt", approved.map((h) => `Hỏi: ${h.question}\nĐáp: ${h.answer}`).join("\n\n"));
     else await knowledgeBase.remove("hoi-dap-da-hoc.txt");
     return ctx.json(200, {});

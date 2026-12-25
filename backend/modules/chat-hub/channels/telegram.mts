@@ -14,6 +14,8 @@ export class Telegram implements Channel {
   readonly getConfig: () => Record<string, any>;
   readonly reportError: (channel: string, error: string) => void;
   offset: number;
+  polledToken: string;
+  username: string;
   running: boolean;
   private chats = new Map<string, Promise<void>>();
   status: string;
@@ -28,6 +30,8 @@ export class Telegram implements Channel {
     this.getConfig = getConfig;
     this.reportError = reportError;
     this.offset = 0;
+    this.polledToken = "";
+    this.username = "";
     this.running = false;
     this.status = "chưa nối";
   }
@@ -76,7 +80,7 @@ export class Telegram implements Channel {
       return;
     }
     const telegramConfig = this.getConfig().telegram || {};
-    const isMentioned = !isGroup || (telegramConfig.replyInGroups && (messageText.includes("@") || (telegramConfig.mentionName && messageText.toLowerCase().includes(telegramConfig.mentionName.toLowerCase()))));
+    const isMentioned = !isGroup || (telegramConfig.replyInGroups && ((this.username && messageText.toLowerCase().includes("@" + this.username.toLowerCase())) || (this.username && m.reply_to_message?.from?.username === this.username) || (telegramConfig.mentionName && messageText.toLowerCase().includes(telegramConfig.mentionName.toLowerCase()))));
     if (!isMentioned) {
       await this.inbox.recordMessage("telegram", m.chat.id, { role: "khach", text: `${name}: ${m.photo ? "[ảnh] " : ""}${messageText}`, name: m.chat.title, kind: "nhom" });
       return;
@@ -103,6 +107,13 @@ export class Telegram implements Channel {
       const token = this.getConfig().telegram?.token;
       if (!token) { this.status = "chưa nối"; await sleep(5000); continue; }
       try {
+        // update_id là dãy riêng của từng bot: đổi token thì đọc lại từ đầu.
+        if (token !== this.polledToken) { this.polledToken = token; this.offset = 0; this.username = ""; }
+        // Trong nhóm cần username của bot để biết khi nào được gọi tên.
+        if (!this.username && this.getConfig().telegram?.replyInGroups) {
+          const me = (await http.get(`https://api.telegram.org/bot${token}/getMe`, { timeout: 15000 })).data;
+          this.username = String(me?.result?.username || "");
+        }
         const j = (await http.get(`https://api.telegram.org/bot${token}/getUpdates`, { params: { timeout: 50, offset: this.offset }, timeout: 60000 })).data;
         if (!j.ok) { this.status = "token sai"; await sleep(15000); continue; }
         this.status = "đang chạy";

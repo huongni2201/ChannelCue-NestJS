@@ -7,11 +7,13 @@ const SEARCH_DEBOUNCE_MS = 250;
 /** Server-side search over conversations; `reload` re-runs the current search. */
 export function useConversationList() {
   const [search, setSearch] = useState("");
+  const [limit, setLimit] = useState(100);
   const load = useCallback(async (signal: AbortSignal) => {
     await new Promise(resolve => setTimeout(resolve, SEARCH_DEBOUNCE_MS));
     signal.throwIfAborted();
-    return api.inbox.list(search.trim(), signal);
-  }, [search]);
+    return api.inbox.list(search.trim(), signal, limit);
+  }, [search, limit]);
   const { data: conversations = [], reload, error } = useRemote(load);
-  return { conversations, search, setSearch, reload, error };
+  const more = conversations.length >= limit && limit < 1000 ? () => setLimit((n) => n + 100) : undefined;
+  return { conversations, search, setSearch, reload, error, more };
 }

@@ -63,8 +63,9 @@ export class ErpSync {
         const code = (r[c.ma] || "").trim(), name = (c.ten >= 0 ? r[c.ten] || "" : joinColumns.map((j) => (r[j] || "").trim()).filter(Boolean).reduce((a, x) => a && stripDiacritics(x.toLowerCase()).replace(/\W/g, "").startsWith(stripDiacritics(a.toLowerCase()).replace(/\W/g, "")) ? x : (a ? a + " " : "") + x, "")).trim();
         if (c.ten < 0 && joinColumns.length > 1 && !(r[joinColumns[joinColumns.length - 1]] || "").trim()) continue;   // dòng chỉ có tên nhóm / dòng tổng
         if (c.ten < 0 && ![c.gia, c.von].some((i) => i >= 0 && (r[i] || "").trim())) continue;
-        if (changes.some((d) => d.v?.ten === name)) continue;
         if (!code && !name) continue;
+        // Trùng theo mã nếu có mã, theo tên nếu không: hai mã cùng tên là hai mặt hàng.
+        if (changes.some((d) => code ? d.v?.ma === code : d.v?.ten === name)) continue;
         const existing = list.find((s) => (code && s.ma === code) || (!code && s.ten === name));
         // Ô không đọc được thì giữ giá cũ và báo, đừng ghi số đoán vào giá bot sẽ đọc cho khách.
         const toInt = (i: number, fallback: number) => {
@@ -128,6 +129,7 @@ export class ErpSync {
     if (!folder || !fs.existsSync(folder)) throw new Error("Không thấy thư mục: " + folder);
     const list = await this.records.readAll("revidapi-vanhanh", "taiLieu");
     const changes: Change[] = [];
+    const seen = new Set<string>();
     const walk = (d: string, depth = 0) => {
       for (const name of fs.readdirSync(d)) {
         if (name.startsWith(".")) continue;
@@ -136,11 +138,16 @@ export class ErpSync {
         if (!/\.(txt|md|csv)$/i.test(name) || st.size > 2e6) continue;
         const id = "drive-" + crypto.createHash("sha1").update(path.relative(folder, p)).digest("hex").slice(0, 16);
         const existing = list.find((x) => x.id === id);
-        if (existing && existing.sua >= st.mtimeMs) continue;
+        seen.add(id);
+        if (existing && existing.sua >= Math.round(st.mtimeMs)) continue;
         changes.push({ db: "revidapi-vanhanh", kho: "taiLieu", id, v: { id, thuMuc: "Drive/" + (path.relative(folder, d) || "Gốc"), ten: name.replace(/\.(txt|md|csv)$/i, ""), noiDung: fs.readFileSync(p, "utf8"), sua: Math.round(st.mtimeMs) } });
       }
     };
-    walk(folder);
+    walk(folder);   // ném lỗi nếu có chỗ không đọc được, khi đó không gỡ gì
+    const gone = list.filter((x) => String(x.id).startsWith("drive-") && !seen.has(String(x.id)));
+    // Chốt chặn như Sheet: mất quá nửa trong một lần thường là thư mục chưa đồng bộ xong.
+    if (gone.length > 5 && gone.length > (gone.length + seen.size) / 2) this.log("loi", `Google Drive: ${gone.length} tệp biến mất cùng lúc, chưa gỡ. Kiểm tra thư mục đồng bộ.`);
+    else changes.push(...gone.map((x) => ({ db: "revidapi-vanhanh", kho: "taiLieu", id: String(x.id), v: null })));
     if (changes.length) await this.records.writeMany(changes, "google-drive");
     return changes.length;
   }

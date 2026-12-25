@@ -41,7 +41,7 @@ export class WebWidgetController {
       const m = await ctx.readJson(8192);   // m.chu / m.ma: tên trường widget gửi lên
       const text = String(m.chu || "").trim().slice(0, 1000);
       if (typeof m.ma !== "string" || !isValid(m.ma) || !text) return respond(400, { loi: "Tin trống." });
-      if (!webChat.allowToday()) return respond(429, { loi: "Hôm nay khung chat đã nhận quá nhiều tin. Anh/chị vui lòng liên hệ shop qua kênh khác." });
+      if (!webChat.allowToday(ip)) return respond(429, { loi: "Hôm nay khung chat đã nhận quá nhiều tin. Anh/chị vui lòng liên hệ shop qua kênh khác." });
       respond(200, { ok: true });
       return webChat.receive(m.ma, text).catch((e) => reportError("web", e.message));
     }
