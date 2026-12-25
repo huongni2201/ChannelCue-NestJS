@@ -97,3 +97,13 @@ test("INT-01: bảng mã lỗi AI: số lượt gọi, câu gửi khách, cảnh
     assert.deepEqual(messages.map((m) => m.role), ["khach", "bot"]);
   });
 });
+
+test("RAG-04: khách đổi sang hàng khác rồi hỏi lại đúng câu cũ thì AI được hỏi lại", async () => {
+  await withAi((_body, n) => ({ content: `Trả lời ${n}` }), async () => {
+    const { engine } = makeEngine({ search: async () => [{ source: "gia.txt", text: "bảng giá" }] });
+    const ask = (text: string) => engine.reply("web", "u", text);
+    assert.equal(await ask("Giá gửi hàng về Huế là bao nhiêu?"), "Trả lời 1");
+    assert.equal(await ask("Thôi mình xem sang mẫu quần jean xanh"), "Trả lời 2");
+    assert.equal(await ask("Giá gửi hàng về Huế là bao nhiêu?"), "Trả lời 3");
+  });
+});

@@ -2,7 +2,6 @@ import crypto from "node:crypto";
 import { asError } from "../../../infrastructure/errors.js";
 import { callReplyApi, askReplyModel } from "./reply-model.mjs";
 import { parseTaskCommand } from "./owner-report.mjs";
-import { stripDiacritics } from "../lib/text.mjs";
 import { expandLinks, imageDataUri } from "../lib/web-content.mjs";
 import { DEFAULT_HOLD_REPLY, extractCustomerFacts, findQuickAnswer, isTruncatedAnswer, isWithinHours, splitMemoryNote } from "./reply-rules.mjs";
 export { isTruncatedAnswer, stripThinking } from "./reply-rules.mjs";
@@ -19,8 +18,6 @@ const REPLY_QUIET_MS = 3000;
            // khách ngừng gõ chừng này mới trả lời
 const RECENT_IMAGE_MS = 120_000;
          // ảnh vừa gửi gắn vào câu hỏi ngay sau
-const ANSWER_CACHE_MS = 6 * 3600e3;
-
 const SEEN_MESSAGE_MS = 600_000;
 
 // Giá, giao hàng, bảo hành, khuyến mãi, tồn kho: không có nguồn thì tuyệt đối không để AI đoán.
@@ -48,7 +45,6 @@ export class ReplyEngine {
   private readonly bursts = new Map<string, { texts: string[]; images: string[]; since: number; seq: number }>();
   private readonly answering = new Map<string, Promise<unknown>>();
   recentImages: Map<string, { images: string[], at: number }>;
-  answerCache: Map<string, { text: string, at: number }>;
 
   constructor({ getConfig, patchConfig, knowledgeBase, inbox, logEvent, tickets }: Pick<ReplyEngine, "getConfig" | "patchConfig" | "knowledgeBase" | "inbox" | "logEvent" | "tickets">) {
     this.getConfig = getConfig;
@@ -61,7 +57,6 @@ export class ReplyEngine {
     this.apiError = "";           // lỗi gần nhất từ RevidAPI (key không thuộc gói Pro…), bảng trạng thái hiển thị
     this.seenMessages = new Map();     // chống xử lý trùng một tin (webhook gửi lại)
     this.recentImages = new Map();   // khoá cuộc -> { images, at }
-    this.answerCache = new Map();    // cuộc + người hỏi + câu hỏi chung (giá, ship, giờ mở cửa…) → câu trả lời, 6 giờ
   }
 
   isDuplicate(messageId?: string) {
@@ -140,11 +135,6 @@ export class ReplyEngine {
     if (quickAnswer) return await this.recordBotMessage(key, quickAnswer, { tokens: 0, source: "hỏi nhanh" });
 
     const question = await this.prepareQuestion(text, images, key);
-    // Câu trả lời dựng từ lịch sử và bộ nhớ riêng của khách: không bao giờ dùng chung giữa cuộc hay người hỏi.
-    if (question.cacheKey) question.cacheKey = [key, senderId || "", question.cacheKey].join("|");
-    const cached = question.cacheKey && this.answerCache.get(question.cacheKey);
-    if (cached && Date.now() - cached.at < ANSWER_CACHE_MS) return await this.recordBotMessage(key, cached.text, { tokens: 0, source: "nhớ đệm" });
-
     const found = question.searchText ? await this.searchDocuments(config, question.searchText) : { passages: [], tokens: 0 };
     // Kênh Chat tự gửi: bằng chứng yếu không được vào câu trả lời, chỉ có yếu thì coi như thiếu kiến thức.
     const passages = found.passages.filter((p) => p.strong !== false);
@@ -200,7 +190,7 @@ export class ReplyEngine {
     return images;
   }
 
-  // Dựng câu hỏi gửi AI: đọc link, thêm ảnh từ link, chữ để tìm tài liệu, khoá đệm.
+  // Dựng câu hỏi gửi AI: đọc link, thêm ảnh từ link, chữ để tìm tài liệu.
   // `images` được thêm ảnh lấy từ link (mutate tại chỗ, như cũ).
   async prepareQuestion(text: string, images: string[], key: string) {
     // Link trong tin: đọc trang ngay trên máy này rồi ghép vào tin gửi AI (trước đây AI chỉ thấy chữ URL).
@@ -210,11 +200,7 @@ export class ReplyEngine {
     // Câu cụt ("cái này còn ko", "size M thì sao") không đủ từ để tìm: ghép tin khách vừa nhắn trước đó.
     const previous = (await this.inbox.recentMessages(key, 4)).slice(0, -1).reverse().find((t) => t.role === "khach")?.text || "";
     const searchText = isTruncatedAnswer(incomingText) && previous ? `${previous.replace(/https?:\/\/\S+|\[\d ảnh\]/g, " ").slice(0, 300)} ${incomingText}` : incomingText;
-    // Câu hỏi chung, không ảnh/link, không phụ thuộc câu trước → dùng lại câu trả lời cũ, 0 token.
-    const cacheKey = !images.length && !linked.images.length && linked.text === text && !isTruncatedAnswer(incomingText)
-      ? stripDiacritics(incomingText.toLowerCase()).replace(/[^a-z0-9]+/g, " ").trim() + "|" + (await this.knowledgeBase.version?.()) + "|" + (await this.knowledgeBase.list()).map((d) => d.name + d.chars + d.saved_at).join(",") + "|" + (await this.erp?.catalogVersion() || 0) + "|" + JSON.stringify(this.getConfig().businessProfile ?? null)
-      : null;
-    return { linkedText: linked.text, incomingText, searchText, cacheKey, version: await this.knowledgeBase.version?.() };
+    return { linkedText: linked.text, incomingText, searchText };
   }
 
   // Tài liệu thiếu: ghi bài học "thieu" để chủ bổ sung, rồi hỏi chủ. Trả true khi đã báo được chủ.
@@ -247,9 +233,9 @@ export class ReplyEngine {
     return askReplyModel(turn as Parameters<typeof askReplyModel>[0], (...args) => this.callApi(...args));
   }
 
-  // Gọi AI rồi ghi kết quả: nhớ thêm về khách, báo chỗ tài liệu thiếu, đệm câu trả lời, ghi tin bot.
+  // Gọi AI rồi ghi kết quả: nhớ thêm về khách, báo chỗ tài liệu thiếu, ghi tin bot.
   async answerWithAi(turn: Record<string, any>) {
-    const { key, person, memory, passages, searchTokens, hasKnowledge, incomingText, cacheKey, version, conversationName, senderName, kind } = turn;
+    const { key, person, passages, searchTokens, hasKnowledge, incomingText, conversationName, senderName, kind } = turn;
     const r = await this.askModel(turn);
     // AI nghĩ mất vài giây: nhân viên có thể vừa tiếp quản hoặc bot vừa bị tắt.
     if ((await this.replyBlocker(key)) === "silent") return null;
@@ -259,12 +245,6 @@ export class ReplyEngine {
     if (!answer) return null;
     // Tìm thấy đoạn nhưng không đúng ý → vẫn là chỗ tài liệu thiếu.
     if (hasKnowledge && passages.length && ADMITS_UNKNOWN.test(answer)) await this.reportKnowledgeGap(key, incomingText, conversationName || senderName, kind);
-    // Chỉ đệm câu không nhắc tên/thông tin riêng của khách.
-    // Kho đổi trong lúc AI nghĩ thì câu này đã cũ.
-    if (cacheKey && passages.length && version === await this.knowledgeBase.version?.() && !Object.values(memory || {}).some((v) => v && answer.includes(String(v)))) {
-      if (this.answerCache.size > 300) this.answerCache.delete(this.answerCache.keys().next().value!);
-      this.answerCache.set(cacheKey, { text: answer, at: Date.now() });
-    }
     return await this.recordBotMessage(key, answer, { tokens: r.tokens + searchTokens, source: [...new Set(passages.map((d: { source: string }) => d.source))].join(", ") });
   }
 
