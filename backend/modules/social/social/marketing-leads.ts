@@ -2,6 +2,7 @@ import { asError } from "../../../infrastructure/errors.js";
 import { saveDb } from "../../../infrastructure/store.js";
 import { nowIso } from "../../../infrastructure/util.js";
 import { replyToComment } from "./browser.js";
+import { maskPhones } from "./leads.js";
 import { askWebChatMessages, resolveTextPurpose } from "../ai/webchat/run.js";
 import { checkAccount, recordAction, noteFailure } from "../accounts/guard.js";
 import { account, db, headless, queueOnce } from "./marketing-shared.js";
@@ -32,7 +33,7 @@ export async function rewriteLead(lid: string) {
   const r = db().radars.find((x: { id: string }) => x.id === l.radarId);
   const res = await askWebChatMessages([
     { role: "system", content: `Viết lại câu trả lời bình luận Facebook cho người bán "${r?.product || ""}". 1-2 câu, tự nhiên, khác câu cũ, tiếng Việt. Chỉ trả câu trả lời.` },
-    { role: "user", content: `Bình luận của khách: ${l.text}\nCâu cũ: ${l.reply}` },
+    { role: "user", content: `Bình luận của khách: ${maskPhones(l.text)}\nCâu cũ: ${l.reply}` },
   ], { purpose: resolveTextPurpose("write"), timeoutMs: 180_000 });
   l.reply = res.text.trim().replace(/^["“]|["”]$/g, "");
   saveDb();

@@ -1,4 +1,5 @@
 import { render, renderVariants } from "../../../infrastructure/spin.js";
+import { maskPhones } from "./leads.js";
 import { DEFAULT_TEMPLATES, INTENT_TEMPLATES, MAX_LEN, PHONE_TEMPLATE, detectIntent, getSettings } from "./outreach-settings.js";
 import type { DraftOptions } from "./outreach-settings.js";
 
@@ -127,7 +128,7 @@ const AI_SYSTEM = [
   "Bạn là nhân viên kinh doanh người Việt, viết tin nhắn chào hàng qua Facebook Messenger.",
   "Yêu cầu bắt buộc:",
   "- Tiếng Việt, lịch sự, ngắn gọn (tối đa 400 ký tự), không dùng emoji.",
-  "- Xưng 'em', gọi người nhận theo tên nếu có.",
+  "- Xưng 'em', gọi người nhận theo tên nếu có; tên được ghi là [TEN] thì giữ đúng chuỗi đó.",
   "- Nêu đúng nhu cầu đọc được từ bài viết của họ, không bịa sản phẩm.",
   "- Kết thúc bằng một câu hỏi để họ trả lời.",
   "- Chỉ trả về nội dung tin nhắn, không giải thích, không đặt trong ngoặc kép.",
@@ -139,7 +140,6 @@ function aiUserPrompt(settings: Record<string, any>, ctx: Record<string,string>)
   return [
     `Tên người nhận: ${ctx.author || "chưa rõ"}`,
     ctx.group ? `Nhóm Facebook: ${ctx.group}` : "",
-    ctx.phone ? `Số điện thoại họ để lại: ${ctx.phone}` : "",
     ctx.snippet ? `Bài viết của họ: "${ctx.snippet}"` : "",
     "Viết 1 tin nhắn chào hàng phù hợp.",
   ]
@@ -155,13 +155,15 @@ export async function draftFromAi(lead: Record<string, any>, settings = getSetti
   if (!settings.useAi) throw new Error("chưa bật AI");
   const { askWebChatMessages, resolveTextPurpose } = await import("../ai/webchat/run.js");
   const ctx = buildContext(lead, opts.context);
+  // Tên và số điện thoại của khách không rời máy: số bị che, tên điền vào sau khi AI trả lời.
+  const hidden = { ...ctx, author: ctx.author ? "[TEN]" : "", phone: "", snippet: maskPhones(ctx.snippet) };
   const messages: import("../ai/webchat/run.js").ChatMessage[] = [
     { role: "system", content: AI_SYSTEM },
-    { role: "user", content: aiUserPrompt(settings, ctx) },
+    { role: "user", content: aiUserPrompt(settings, hidden) },
   ];
   const r = await askWebChatMessages(messages, { purpose: resolveTextPurpose("write"), timeoutMs: 180_000 });
   let text = String(r.text || "").trim();
-  text = text.replace(/^["'“”]+|["'“”]+$/g, "").trim();
+  text = text.replace(/^["'“”]+|["'“”]+$/g, "").trim().replaceAll("[TEN]", ctx.author || "anh/chị");
   if (!text) throw new Error("AI không trả về nội dung");
   return { text: text.slice(0, MAX_LEN), model: r.provider, credits: 0 };
 }

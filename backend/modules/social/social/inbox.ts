@@ -1,5 +1,6 @@
 import type { BrowserAccount } from "./browser.js";
 import { asError } from "../../../infrastructure/errors.js";
+import { maskPhones } from "./leads.js";
 import { getDb, saveDb, log } from "../../../infrastructure/store.js";
 import { id, nowIso } from "../../../infrastructure/util.js";
 import * as tasks from "../queue/tasks.js";
@@ -424,9 +425,11 @@ export async function suggestNow(itemId: string, deps = { ask: askWebChat, searc
   const { text } = await deps.ask([
     `Bạn trả lời ${where} thay cho chủ tài khoản. Tiếng Việt, ngắn gọn (1–3 câu), lịch sự, tự nhiên, không bịa thông tin giá/cam kết. Chỉ trả về nội dung câu trả lời, không lời dẫn, không hỏi lại.${brief ? "\nThông tin doanh nghiệp: " + brief : ""}`,
     knowledge,
-    `\n${it.author || "Khách"}: ${it.text}`,
+    "Muốn gọi tên khách thì viết đúng [TEN], app sẽ điền tên thật.",
+    // Tên và số điện thoại của khách không rời máy.
+    `\nKhách: ${maskPhones(it.text)}`,
   ].join("\n"), { purpose: "write" });
-  it.suggestion = String(text).trim().replace(/^"|"$/g, "");
+  it.suggestion = String(text).trim().replace(/^"|"$/g, "").replaceAll("[TEN]", it.author || "anh/chị");
   it.sources = [...new Set(passages.map((p) => p.source))];
   it.grounded = passages.some((p) => p.strong !== false);
   it.suggestedAt = nowIso();
