@@ -22,6 +22,7 @@ let win = null;
 let tray = null;
 let quitting = false;
 let starting = null;
+let startupError = "";
 let maintenance = false;
 let quitReady = false;
 let logStream = null;
@@ -52,7 +53,7 @@ const portBusy = () => new Promise((resolve) => {
 async function waitHealthy(ms) {
   const end = Date.now() + ms;
   while (Date.now() < end) {
-    if (!child) throw new Error("Backend đã tắt trước khi sẵn sàng. Xem nhật ký ở thư mục dữ liệu (logs/desktop-backend.log).");
+    if (!child) throw new Error(`Backend đã tắt trước khi sẵn sàng. ${startupError}\nXem nhật ký ở thư mục dữ liệu (logs/desktop-backend.log).`);
     const status = await health();
     // Chỉ cần lõi (Social) sẵn sàng: Chat Hub hoặc Video Studio lỗi thì dashboard hiện ở trang Cảnh báo.
     if (status?.tasks?.booted && status.pid === child?.pid) return;
@@ -76,6 +77,7 @@ async function launchBackend() {
   logStream = stream;
   const serverJs = path.join(APP_DIR, "dist", "backend", "server.js");
   if (!fs.existsSync(serverJs)) throw new Error(`Không thấy ${serverJs}. Chạy npm run build trước.`);
+  startupError = "";
   child = spawn(NODE_BIN, [`--env-file-if-exists=${path.join(DATA_DIR, ".env")}`, "--enable-source-maps", serverJs], {
     cwd: APP_DIR,
     windowsHide: true,
@@ -91,6 +93,7 @@ async function launchBackend() {
   const launched = child;
   launched.stdout.pipe(stream, { end: false });
   launched.stderr.pipe(stream, { end: false });
+  launched.on("message", (m) => { if (m?.startupError) startupError = String(m.startupError); });
   launched.on("error", (e) => {
     stream.write(`\n[desktop] không chạy được Node: ${e.message}\n`);
     if (!launched.pid && child === launched) child = null;
@@ -162,32 +165,44 @@ function backupCommand(action, folder) {
   });
 }
 
-async function maintainData(action) {
-  if (maintenance || quitting) return;
-  if (!child) { dialog.showErrorBox("ChannelCue","Hãy thoát máy chủ đang chạy bên ngoài trước khi sao lưu hoặc khôi phục."); return; }
+/** `restart`: bật lại backend sau khi xong (hộp thoại lỗi khởi động tự bật lấy). Trả true nếu thao tác thành công. */
+async function maintainData(action, restart = true) {
+  if (maintenance || starting || quitting) return false;
   maintenance = true;
-  let selected;
-  try { selected = await dialog.showOpenDialog({properties:["openDirectory"],title:action==="create"?"Chọn thư mục chứa bản sao":"Chọn thư mục bản sao có manifest.json"}); } catch(e) { maintenance = false; dialog.showErrorBox("ChannelCue",e.message); return; }
-  if (selected.canceled) { maintenance = false; return; }
-  const folder = action==="create" ? path.join(selected.filePaths[0], "ChannelCue-"+new Date().toISOString().replace(/[:.]/g,"-")) : selected.filePaths[0];
-  if (action==="restore") {
-    const answer = await dialog.showMessageBox({type:"warning",buttons:["Huỷ","Khôi phục"],defaultId:0,cancelId:0,message:"Khôi phục dữ liệu từ bản sao đã chọn?",detail:"Dữ liệu hiện tại sẽ được đổi tên giữ lại. Các tác vụ đang chạy sẽ dừng."});
-    if (answer.response!==1) { maintenance = false; return; }
-  }
   let stopped = false;
   try {
+    // Không có tiến trình con mà vẫn có người trả lời: máy chủ bên ngoài. Không ai trả lời: backend của app đã chết, vẫn làm được.
+    if (!child && await health()) throw new Error("Hãy thoát máy chủ đang chạy bên ngoài trước khi sao lưu hoặc khôi phục.");
+    const selected = await dialog.showOpenDialog({properties:["openDirectory"],title:action==="create"?"Chọn thư mục chứa bản sao":"Chọn thư mục bản sao có manifest.json"});
+    if (selected.canceled) return false;
+    const folder = action==="create" ? path.join(selected.filePaths[0], "ChannelCue-"+new Date().toISOString().replace(/[:.]/g,"-")) : selected.filePaths[0];
+    if (action==="restore") {
+      const answer = await dialog.showMessageBox({type:"warning",buttons:["Huỷ","Khôi phục"],defaultId:0,cancelId:0,message:"Khôi phục dữ liệu từ bản sao đã chọn?",detail:"Dữ liệu hiện tại sẽ được đổi tên giữ lại. Các tác vụ đang chạy sẽ dừng."});
+      if (answer.response!==1) return false;
+    }
     const clean = await stopBackend(false);
     stopped = !child;
     if (!clean) throw new Error("Backend chưa dừng sạch. Chưa thay đổi dữ liệu.");
     const output = await backupCommand(action,folder);
     await dialog.showMessageBox({type:"info",message:action==="create"?"Đã sao lưu":"Đã khôi phục",detail:folder+(action==="restore"?"\nBản dữ liệu cũ được giữ với hậu tố .cc-before-"+ "\n"+output:"\nBản sao chứa dữ liệu phiên và thông tin bí mật. Hãy giữ riêng tư.")});
-  } catch(e) { dialog.showErrorBox("ChannelCue",e.message); }
+    return true;
+  } catch(e) { dialog.showErrorBox("ChannelCue",e.message); return false; }
   finally {
     try {
-      if (stopped) {
+      if (stopped && restart) {
         try {await startBackend();win?.reload();} catch(e){dialog.showErrorBox("ChannelCue",e.message);}
       }
     } finally { maintenance=false; }
+  }
+}
+
+/** Hộp thoại lỗi khởi động: lúc này chưa có khay nên đây là đường duy nhất để khôi phục. Trả true để thử khởi động lại. */
+async function recoverFromStartupError(error) {
+  for (;;) {
+    const { response } = await dialog.showMessageBox({ type: "error", title: "ChannelCue", message: "ChannelCue không khởi động được", detail: error.message, buttons: ["Thoát", "Khôi phục từ bản sao", "Mở thư mục nhật ký"], defaultId: 0, cancelId: 0, noLink: true });
+    if (response === 1) { if (await maintainData("restore", false)) return true; }
+    else if (response === 2) await shell.openPath(path.join(DATA_DIR, "logs"));
+    else return false;
   }
 }
 
@@ -238,14 +253,11 @@ function createTray() {
 }
 
 app.whenReady().then(async () => {
-  try {
-    await startBackend();
-  } catch (e) {
-    dialog.showErrorBox("ChannelCue không khởi động được", e.message);
-    quitting = true;
-    await stopBackend();
-    app.quit();
-    return;
+  for (;;) {
+    try { await startBackend(); break; }
+    catch (e) {
+      if (!(await recoverFromStartupError(e))) { quitting = true; app.quit(); return; }
+    }
   }
   createTray();
   createWindow();

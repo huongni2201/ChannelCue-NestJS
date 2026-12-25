@@ -71,5 +71,7 @@ try {
   await app.get(AppLifecycle).startAll();
 } catch (err) {
   log.error('Khởi động thất bại', errorMeta(err));
-  process.exit(1);
+  // App desktop đưa lý do này vào hộp thoại lỗi, kèm nút khôi phục.
+  if (process.send) process.send({ startupError: err instanceof Error ? err.message : String(err) }, () => process.exit(1));
+  else process.exit(1);
 }
