@@ -15,7 +15,7 @@ function pushToRevid() {
 
 function install() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
-  ScriptApp.getProjectTriggers().forEach((t) => ScriptApp.deleteTrigger(t));
+  ScriptApp.getProjectTriggers().filter((t) => t.getHandlerFunction() === "pushToRevid").forEach((t) => ScriptApp.deleteTrigger(t));
   ScriptApp.newTrigger("pushToRevid").forSpreadsheet(ss).onChange().create();
   ScriptApp.newTrigger("pushToRevid").forSpreadsheet(ss).onEdit().create();
   ScriptApp.newTrigger("pushToRevid").timeBased().everyMinutes(5).create();

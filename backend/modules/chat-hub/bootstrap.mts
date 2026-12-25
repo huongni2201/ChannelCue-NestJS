@@ -11,6 +11,7 @@ import { openJournal } from "./domain/journal.mjs";
 import { openIncoming } from "./domain/incoming.mjs";
 import { openTickets } from "./domain/tickets.mjs";
 import { openReminded } from "./domain/reminded.mjs";
+import { createWooCatchUp, WOO_CATCH_UP_MS } from "./domain/woo-catch-up.mjs";
 import { Erp } from "./domain/erp.mjs";
 import { ReplyEngine } from "./domain/reply-engine.mjs";
 import { AiStaff } from "./domain/ai-staff.mjs";
@@ -71,11 +72,22 @@ export async function bootstrap() {
   const isPaused = () => !!getDb().settings.automationPaused;
   replyEngine.isPaused = isPaused;
   inbox.afterRecord = async (channel, contactId, o) => await erp.recordChatMessage(channel, contactId, o);
+  inbox.onCrmError = (e) => reportError("crm", "Chưa chép được tin sang CRM, sẽ thử lại: " + e.message);
+  const retryCrm = () => inbox.retryCrm().catch((e) => reportError("crm", e.message));
+  void retryCrm();
+  setInterval(retryCrm, 5 * 60e3).unref();
+  // Đơn website bị lỡ lúc máy tắt: kéo bù khi mở app rồi mỗi 15 phút (chỉ khi đã nhập khoá REST).
+  const catchUpWoo = createWooCatchUp({ db, erp, getConfig, reportError });
+  void catchUpWoo();
+  setInterval(() => void catchUpWoo(), WOO_CATCH_UP_MS).unref();
   // Thư mục Google Drive trên máy: quét 5 phút một lần, tệp mới/sửa vào Tài liệu nội bộ.
-  // Google Sheet đã nhập: kéo lại cùng vòng 5 phút, sửa trên Sheet thì app tự theo.
+  // Google Sheet đã nhập: kéo lại ngay khi mở app rồi mỗi 5 phút, sửa trên Sheet thì app tự theo.
+  // Lỗi đã được lưu theo Sheet (sheet_sync) để hiện ở thẻ Google Sheet và màn Cảnh báo.
+  const syncSheets = () => { for (const sh of config.get().sheets || []) erp.importSheet(sh.link, sh.loai).catch(() => {}); };
+  syncSheets();
   setInterval(async () => {
     const folder = config.get().driveFolder; if (folder) try { await erp.scanFolder(folder); } catch { /* ổ Drive chưa mở */ }
-    for (const sh of config.get().sheets || []) erp.importSheet(sh.link, sh.loai).then(() => { sh.loi = ""; }, (e) => { sh.loi = e.message; });
+    syncSheets();
   }, 5 * 60e3).unref();
   // Nhân viên AI nhận việc được giao ở trang Công việc, quét 15 giây một lần.
   const aiStaff = new AiStaff({ erp, getConfig, logEvent, reportError });
@@ -115,7 +127,7 @@ export async function bootstrap() {
   const facebookPage = channels.register(new FacebookPage(channelDeps));
   const telegram = channels.register(new Telegram(channelDeps));
   const webChat = channels.register(new WebChat(channelDeps));
-  replyEngine.sendVia = async (channel, contactId, text, kind) => channels.require(channel).send(contactId, text, kind);
+  replyEngine.sendVia = channels.sender(reportError);
   scheduleOwnerReport({ erp, getConfig, sendVia: replyEngine.sendVia, reportError, remindedStore: openReminded(db) });
   // Kênh đăng qua trình duyệt (FB cá nhân, TikTok, YouTube): ghi trạng thái đăng nhập vào cấu hình khi cookie đổi.
   const browserPool = createBrowserPool({ folder: path.join(DATA, "trinh-duyet"), reportError, onLoginChange: (id: string, dn) => {
@@ -137,6 +149,8 @@ export async function bootstrap() {
     const list = config.get().autoAssign ? (config.get().staff || []) : [];
     return list.length ? list.reduce((a: { id: string }, b: { id: string }) => ((tai[b.id] || 0) < (tai[a.id] || 0) ? b : a)).id : null;
   };
+  // Trước khi kênh nhận tin mới: cuộc nào đang chờ trả lời từ lần chạy trước thì báo cho nhân viên.
+  if (getConfig().enabled) await inbox.flagUnanswered(getConfig().ignoreList).catch((e) => reportError("hop-thu", e.message));
   const replayIncoming = await incoming.pending((e) => reportError("tin-cho", e.message));   // đọc trước khi kênh nhận tin mới
   channels.startAll();
   void replayIncoming();
@@ -209,7 +223,7 @@ export async function bootstrap() {
   const unbindGaps = bindKnowledgeGaps(async (days) => (await inbox.listLessons("thieu"))
     .filter((l) => Date.now() - Number(l.created_at) <= days * 86400e3)
     .map((l) => ({ id: String(l.id), question: String(l.question) })));
-  return { stop, APP_DIR, FRONTEND_BUILD, DATA, PORT, config, getConfig, patchConfig, journal, logEvent, reportError, db, knowledgeBase, inbox, replyEngine, erp, aiStaff, DASHBOARD_ORIGINS, LICENSE_STATE, checkLicense, ZALO_ACCOUNT_IDS, channels, channelDeps, zaloAccounts, zaloPersonal, zaloOA, recentSends, facebookPage, telegram, webChat, browserPool, postChannels, postScheduler, WEB_RATE, listPostChannels, zaloVerifyMeta, zaloVerifyFile, readUiFile, DIST_DIR, CONFIG_FILE, tunnel };
+  return { stop, APP_DIR, FRONTEND_BUILD, DATA, PORT, config, getConfig, patchConfig, journal, logEvent, reportError, db, incoming, knowledgeBase, inbox, replyEngine, erp, aiStaff, DASHBOARD_ORIGINS, LICENSE_STATE, checkLicense, ZALO_ACCOUNT_IDS, channels, channelDeps, zaloAccounts, zaloPersonal, zaloOA, recentSends, facebookPage, telegram, webChat, browserPool, postChannels, postScheduler, WEB_RATE, listPostChannels, zaloVerifyMeta, zaloVerifyFile, readUiFile, DIST_DIR, CONFIG_FILE, tunnel };
 }
 
 export type AppServices = Awaited<ReturnType<typeof bootstrap>>;

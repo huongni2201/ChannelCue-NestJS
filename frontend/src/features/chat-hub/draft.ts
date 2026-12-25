@@ -9,6 +9,7 @@ export interface Draft {
   fbAppSecret: string; fbPages: FacebookPage[];
   tgToken: string; tgReplyInGroups: boolean; tgMentionName: string;
   widgetName: string; widgetColor: string; widgetGreeting: string;
+  wooUrl: string; wooKey: string; wooSecret: string;
 }
 export type DraftTextKey = { [K in keyof Draft]: Draft[K] extends string ? K : never }[keyof Draft];
 export type DraftFlagKey = { [K in keyof Draft]: Draft[K] extends boolean ? K : never }[keyof Draft];
@@ -26,6 +27,7 @@ export const configToDraft = (config: BotConfig): Draft => ({
   fbAppSecret: config.facebook.appSecret || "", fbPages: (config.facebook.pages || []).map((page) => ({ ...page })),
   tgToken: config.telegram.token, tgReplyInGroups: config.telegram.replyInGroups, tgMentionName: config.telegram.mentionName,
   widgetName: config.web?.name || "", widgetColor: config.web?.color || "#2f9e44", widgetGreeting: config.web?.greeting || "",
+  wooUrl: config.woocommerce?.url || "", wooKey: config.woocommerce?.consumerKey || "", wooSecret: config.woocommerce?.consumerSecret || "",
 });
 
 export const draftToConfigPayload = (draft: Draft, current: { ignoreList?: unknown[] } | undefined) => ({
@@ -40,4 +42,5 @@ export const draftToConfigPayload = (draft: Draft, current: { ignoreList?: unkno
   facebook: { appSecret: draft.fbAppSecret, pages: draft.fbPages },
   telegram: { token: draft.tgToken, replyInGroups: draft.tgReplyInGroups, mentionName: draft.tgMentionName },
   web: { name: draft.widgetName, color: draft.widgetColor, greeting: draft.widgetGreeting },
+  woocommerce: { url: draft.wooUrl, consumerKey: draft.wooKey, consumerSecret: draft.wooSecret },
 });

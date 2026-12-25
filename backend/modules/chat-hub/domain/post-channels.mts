@@ -20,7 +20,17 @@ const isVideoUrl = (u: string) => /\.(mp4|mov|webm|m4v)(\?|$)/i.test(u);
 /** Kênh chỉ biết một ảnh (`anh`): lấy ảnh đầu trong media của bài, bỏ qua video. */
 const asImage = (b: PostBody): PostBody => ({ ...b, anh: mediaOf(b).find((u) => !isVideoUrl(u)) });
 /** { id } khi đăng được, { loi } khi lỗi — kênh API và kênh trình duyệt trả cùng dạng. */
-export type PublishResult = { id?: string; link?: string; loi?: string; cho?: boolean };   // cho: đã gửi, nền tảng còn xử lý
+export type PublishResult = { id?: string; link?: string; loi?: string; cho?: boolean; chuaRo?: boolean };   // cho: đã gửi, nền tảng còn xử lý; chuaRo: không biết kênh đã nhận chưa
+const UNSURE = "Chưa rõ đã đăng chưa (quá hạn hoặc mất kết nối sau khi gửi) — kiểm tra trên trang trước khi đăng lại. Nếu chưa có bài thì tạo bài mới, duyệt lại bài này không đăng kênh này";
+/** Yêu cầu có thể đã tới máy chủ. Mã khác (không tìm thấy máy chủ, bị từ chối kết nối, lỗi chứng chỉ) là chưa gửi. */
+const MAYBE_SENT = /^(ECONNABORTED|ETIMEDOUT|ECONNRESET|EPIPE|ERR_NETWORK|ERR_BAD_RESPONSE)$/;
+const sendError = (caught: unknown): PublishResult => { const e = asError(caught); return MAYBE_SENT.test(e.code || "") ? { loi: UNSURE, chuaRo: true } : { loi: e.message }; };
+/** POST lên kênh đăng; cổng trung gian báo quá hạn (502/504/524) cũng là "chưa rõ". */
+async function send(url: string, body: unknown, config: Parameters<typeof http.post>[2]) {
+  const r = await http.post(url, body, config);
+  if ([502, 504, 524].includes(r.status)) throw Object.assign(new Error("HTTP " + r.status), { code: "ERR_BAD_RESPONSE" });
+  return r;
+}
 export type PostChannelInfo = { ma: string; ten: string; loai: string; het?: number; dn?: boolean; prompt?: string };
 /** Bản sao `dangBai` đã chuẩn hóa: các connector sửa nó rồi ghi lại bằng patchConfig({ dangBai }). */
 export type Posting = { prompt: Record<string, string>; telegram: any[]; wordpress: any[]; threads: any[]; trinhDuyet: any[]; buffer: any[]; bufferKey: string };
@@ -47,14 +57,17 @@ export function createPostChannels({ getConfig, patchConfig, browserPool }: { ge
 
   // ---- Đăng bài ----
   async function postForm(url: string, form: Record<string, string>) {
-    const r = await http.post(url, new URLSearchParams(form), { timeout: 60e3 });
+    const r = await send(url, new URLSearchParams(form), { timeout: 60e3 });
     return r.data && typeof r.data === "object" ? r.data : { error: { message: "HTTP " + r.status } };
   }
   // Instagram/Threads: tạo container rồi publish; container ảnh có khi chưa sẵn, thử lại vài lần.
   async function publishTwoStep(createStep: {url: string; form: Record<string, string>}, publishUrl: string, token: string): Promise<PublishResult> {
+    let container;
+    // Mới tạo bản nháp: hỏng ở bước này thì chưa có gì lên trang.
+    try { container = await postForm(createStep.url, { ...createStep.form, access_token: token }); }
+    catch (caught) { return { loi: asError(caught).message }; }
+    if (!container.id) return { loi: container.error?.message || "Không tạo được bài" };
     try {
-      const container = await postForm(createStep.url, { ...createStep.form, access_token: token });
-      if (!container.id) return { loi: container.error?.message || "Không tạo được bài" };
       for (let i = 0; i < 6; i++) {
         await sleep(i ? 5e3 : 2e3);
         const published = await postForm(publishUrl, { creation_id: container.id, access_token: token });
@@ -62,7 +75,7 @@ export function createPostChannels({ getConfig, patchConfig, browserPool }: { ge
         if (!/not ready|9007|chưa sẵn/i.test(JSON.stringify(published.error || {}))) return { loi: published.error?.message || "Không xuất bản được" };
       }
       return { loi: "Không xuất bản được sau 6 lần thử" };
-    } catch (caught) { const e = asError(caught); return { loi: e.message }; }
+    } catch (caught) { return sendError(caught); }
   }
   const postInstagram = (t: Record<string, any>, b: PostBody) => !b.anh ? Promise.resolve({ loi: "Instagram bắt buộc có ảnh — dán link ảnh cho bài này" })
     : publishTwoStep({ url: GRAPH + t.ig + "/media", form: { image_url: b.anh, caption: b.noiDung.slice(0, 2200) } }, GRAPH + t.ig + "/media_publish", t.token);
@@ -72,35 +85,35 @@ export function createPostChannels({ getConfig, patchConfig, browserPool }: { ge
     const form = new URLSearchParams({ access_token: page.token });
     if (b.anh) { form.set("url", b.anh); form.set("caption", b.noiDung); } else form.set("message", b.noiDung);
     try {
-      const r = await http.post(GRAPH + page.id + (b.anh ? "/photos" : "/feed"), form, { timeout: 60e3 });
+      const r = await send(GRAPH + page.id + (b.anh ? "/photos" : "/feed"), form, { timeout: 60e3 });
       const d = jsonBody(r);
       return d.id ? { id: d.post_id || d.id } : { loi: d.error?.message || "HTTP " + r.status };
-    } catch (caught) { const e = asError(caught); return { loi: e.message }; }
+    } catch (caught) { return sendError(caught); }
   }
   async function postTelegram(k: Record<string, any>, b: PostBody): Promise<PublishResult> {
     const text = b.noiDung.slice(0, b.anh ? 1024 : 4096);
     try {
-      const r = await http.post(`https://api.telegram.org/bot${k.token}/${b.anh ? "sendPhoto" : "sendMessage"}`,
+      const r = await send(`https://api.telegram.org/bot${k.token}/${b.anh ? "sendPhoto" : "sendMessage"}`,
         b.anh ? { chat_id: k.chat, photo: b.anh, caption: text } : { chat_id: k.chat, text: text }, { timeout: 60e3 });
       const d = jsonBody(r);
       return d.ok ? { id: String(d.result.message_id) } : { loi: d.description || "HTTP " + r.status };
-    } catch (caught) { const e = asError(caught); return { loi: e.message }; }
+    } catch (caught) { return sendError(caught); }
   }
   async function postWordpress(k: Record<string, any>, b: PostBody): Promise<PublishResult> {
     const [head, ...body] = b.noiDung.trim().split("\n");
     const esc = (x: string) => x.replace(/&/g, "&amp;").replace(/</g, "&lt;");
     const html = (b.anh ? `<p><img src="${esc(b.anh)}" alt="" /></p>` : "") + body.join("\n").split(/\n{2,}/).filter((x) => x.trim()).map((x) => `<p>${esc(x).replace(/\n/g, "<br/>")}</p>`).join("");
     try {
-      const r = await http.post(k.url + "/wp-json/wp/v2/posts", { title: head.slice(0, 200), content: html || esc(head), status: "publish" }, {
+      const r = await send(k.url + "/wp-json/wp/v2/posts", { title: head.slice(0, 200), content: html || esc(head), status: "publish" }, {
         timeout: 60e3, headers: { Authorization: "Basic " + Buffer.from(k.user + ":" + k.mk).toString("base64") } });
       const d = jsonBody(r);
       return d.id ? { id: String(d.id), link: d.link } : { loi: d.message || "HTTP " + r.status };
-    } catch (caught) { const e = asError(caught); return { loi: e.message }; }
+    } catch (caught) { return sendError(caught); }
   }
 
   // Buffer (TikTok...): GraphQL một địa chỉ. Buffer tự tải video từ link công khai lúc đăng.
   async function bufferGql(key: string, query: string, variables = {}) {
-    const r = await http.post("https://api.buffer.com", { query, variables }, { timeout: 60e3, headers: { Authorization: "Bearer " + key } });
+    const r = await send("https://api.buffer.com", { query, variables }, { timeout: 60e3, headers: { Authorization: "Bearer " + key } });
     const d = jsonBody(r);
     if (d?.errors?.length) throw new Error(d.errors[0].message);
     if (r.status >= 400) throw new Error("HTTP " + r.status);
@@ -114,7 +127,7 @@ export function createPostChannels({ getConfig, patchConfig, browserPool }: { ge
         assets: media.map((url) => (isVideoUrl(url) ? { video: { url } } : { image: { url } })) };
       const d = await bufferGql(posting().bufferKey, "mutation CreatePost($input: CreatePostInput!) { createPost(input: $input) { __typename ... on PostActionSuccess { post { id } } ... on MutationError { message } } }", { input });
       return d.createPost?.post?.id ? { id: d.createPost.post.id, cho: true } : { loi: d.createPost?.message || "Buffer không tạo được bài" };
-    } catch (caught) { const e = asError(caught); return { loi: e.message }; }
+    } catch (caught) { return sendError(caught); }
   }
   async function statusBuffer(_t: Record<string, any>, postId: string): Promise<PublishResult> {
     try {

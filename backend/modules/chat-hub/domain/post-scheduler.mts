@@ -7,7 +7,7 @@ import { createPostChannels } from "./post-channels.mjs";
 // Đăng bài đã duyệt ở trang "Lịch đăng bài" lên Fanpage / kênh Telegram / web WordPress đúng giờ hẹn.
 // Bài nằm trong taiLieu (thư mục "Lịch đăng bài"), noiDung là JSON. Chỉ đăng bài tt="duyet" và luc đã tới.
 import { POST_FOLDER } from "./post-calendar.mjs";
-type ChannelResult = { id?: string; cho?: boolean; loi?: string; dang?: boolean };
+type ChannelResult = { id?: string; cho?: boolean; loi?: string; dang?: boolean; chuaRo?: boolean };
 const OPS_DB = "revidapi-vanhanh", MAX_WAIT = 6 * 3600e3;   // bài Buffer chờ quá lâu thì dừng hỏi
 
 const TONE_GUIDE: Record<string, string> = { facebook: "Fanpage: 60-120 chữ, thân thiện, câu đầu gây chú ý, kết bằng câu hỏi, 3 hashtag.", instagram: "Instagram: 40-90 chữ, xuống dòng thoáng, 5-8 hashtag cuối bài.",
@@ -61,6 +61,7 @@ export function schedulePosts({ erp, getConfig, patchConfig, reportError, listCh
           const chosen = b.kenh?.length ? b.kenh : pages[0] ? ["fb:" + pages[0].id] : [];
           if (!chosen.length) continue;   // chưa chọn kênh nào: giữ nguyên chờ, không báo lỗi
           const results = { ...(b.ketQua || {}) };
+          const attempted = new Set<string>();
           // Ghi lại: đọc bản mới nhất và chỉ chép kênh vừa đổi, giữ nguyên mọi sửa của chủ trong lúc đăng (nhất là huỷ).
           const save = async (keys: string[], final: boolean) => {
             let error = "", state = "";
@@ -87,18 +88,21 @@ export function schedulePosts({ erp, getConfig, patchConfig, reportError, listCh
               continue;
             }
             if (prev?.dang) { results[channelId] = { loi: "App tắt giữa lúc đăng — kiểm tra kênh, thiếu thì duyệt lại" }; continue; }
-            if (prev?.id || !publishing) continue;   // đã lên Trang này rồi, thử lại chỉ đăng chỗ lỗi
+            // đã lên Trang này rồi (hoặc chưa rõ đã lên chưa): duyệt lại chỉ đăng chỗ lỗi chắc chắn
+            if (prev?.id || prev?.chuaRo || !publishing) continue;
             if (isPaused()) continue posts;   // dừng khẩn cấp: giữ "duyet", bật lại sẽ đăng phần còn thiếu
             const text = b.banRieng?.[channelId]?.trim() || b.noiDung, media = b.mediaRieng?.[channelId] ?? b.media;
             // Ghi dấu trước khi gọi kênh. Kênh ném lỗi nghĩa là app còn sống → gỡ dấu, nhịp sau thử lại như cũ.
             results[channelId] = { dang: true };
+            attempted.add(channelId);
             if (!(await save([channelId], false))) continue posts;
             const r = target ? await target.publish({ ...b, noiDung: text, media }).catch(async (e: unknown) => { delete results[channelId]; await save([channelId], false); throw e; }) : { loi: "Kênh chưa nối hoặc đã gỡ" };
             results[channelId] = r.cho ? { ...r, desde: Date.now() } : r;
             if (r.id && !(await save([channelId], false))) continue posts;
           }
-          const changedKeys = Object.keys(results).filter((k) => JSON.stringify(results[k]) !== JSON.stringify(b.ketQua?.[k]));
-          if (!changedKeys.length) continue;
+          // Kết quả y như lần trước vẫn phải ghi: trên đĩa đang là dấu "đang đăng".
+          const changedKeys = Object.keys(results).filter((k) => attempted.has(k) || JSON.stringify(results[k]) !== JSON.stringify(b.ketQua?.[k]));
+          if (!publishing && !changedKeys.length) continue;   // duyệt lại mà không còn gì để đăng thì vẫn chốt trạng thái
           const saved = await save(changedKeys, true);
           if (!saved) continue;
           const { error, state } = saved;

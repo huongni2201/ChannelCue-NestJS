@@ -46,6 +46,7 @@ try {
   async function measure(name: string, search: (q: string) => Promise<{ text: string; strong?: boolean }[]>) {
     const times: number[] = [];
     const hit = new Map<string, [number, number]>();
+    const sure = new Map<string, number>();   // theo nhóm: số câu có đoạn mạnh chứa đáp án
     let answerable = 0, top = 0, mrr = 0, missing = 0, falseAnswer = 0, falseSend = 0;
     for (const c of cases) {
       const started = performance.now();
@@ -60,9 +61,11 @@ try {
       if (rank >= 0) { top++; mrr += 1 / (rank + 1); }
       const g = hit.get(c.group) ?? [0, 0];
       hit.set(c.group, [g[0] + (rank >= 0 ? 1 : 0), g[1] + 1]);
+      sure.set(c.group, (sure.get(c.group) ?? 0) + (strong.some((p) => p.text.includes(c.expect)) ? 1 : 0));
     }
     console.log(`\n[${name}] đúng top3 ${share(top, answerable)}, MRR@3 ${(mrr / answerable).toFixed(3)}, trả nhầm khi thiếu đáp án ${share(falseAnswer, missing)}, bằng chứng mạnh sai ${falseSend}`);
     console.log('  theo nhóm: ' + [...hit].map(([g, [ok, n]]) => `${g} ${share(ok, n)}`).join(', '));
+    console.log('  mạnh đúng: ' + [...hit].map(([g, [, n]]) => `${g} ${sure.get(g)}/${n}`).join(', '));
     console.log(`  câu đầu ${times[0].toFixed(1)} ms; nóng p50 ${percentile(times.slice(1), 0.5)} ms, p95 ${percentile(times.slice(1), 0.95)} ms`);
   }
 

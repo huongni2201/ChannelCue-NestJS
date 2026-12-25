@@ -15,7 +15,7 @@ function createHelpers(svc: AppServices) {
       // Không còn đăng nhập hay phân vai: ai tới được đây đều là chủ máy (xem GatewayMiddleware).
       if (p === "/api/erp/toi") return ctx.json(200, { vai: "chu", ten: "Chủ", boPhan: "", tenBoPhan: "Chủ" });
       if (p === "/api/erp/doi") return ctx.json(200, await erp.changesSince(Number(url.searchParams.get("tu"))));
-      if (p === "/api/erp/dem") return ctx.json(200, { seq: await erp.currentSeq(), dem: await erp.countRecords(), drive: config.get().driveFolder || "", driveGoiY: findDriveFolder(), sheets: config.get().sheets || [] });
+      if (p === "/api/erp/dem") return ctx.json(200, { seq: await erp.currentSeq(), dem: await erp.countRecords(), drive: config.get().driveFolder || "", driveGoiY: findDriveFolder(), ...await erp.sheetHealth(config.get().sheets || []) });
       if (p === "/api/erp/ghi" && req.method === "POST") {
         const { doi: changes, may: machineId } = JSON.parse((await ctx.readBody(64e6)).toString() || "{}");
         if (!Array.isArray(changes)) return ctx.json(400, { loi: "Thiếu doi." });
@@ -27,24 +27,32 @@ function createHelpers(svc: AppServices) {
         return res.end(csv);
       }
       if (p === "/api/erp/sheet" && req.method === "POST") {
-        const { link, loai: kind, dongY, go } = JSON.parse((await ctx.readBody(8192)).toString() || "{}");
+        const { link, loai: kind, dongY, go, xem, boTheoDoi } = JSON.parse((await ctx.readBody(8192)).toString() || "{}");
+        // Sheet không có trong danh sách đã lưu: xoá trạng thái đồng bộ, dữ liệu giữ nguyên và từ đó do app quản lý.
+        if (boTheoDoi) { await erp.deleteSheetSync(String(boTheoDoi)); return ctx.json(200, { so: 0 }); }
         const others = (config.get().sheets || []).filter((x: { link: string; loai: string }) => !(x.link === link && x.loai === kind));
         // Gỡ chỉ ngừng đồng bộ; dữ liệu đã nhập giữ nguyên.
-        if (go) { patchConfig({ sheets: others }); return ctx.json(200, { so: 0 }); }
-        try {
-          const count = await erp.importSheet(link, kind, { allowMassDelete: dongY === true });
-          patchConfig({ sheets: [...others, { link, loai: kind }] });
-          return ctx.json(200, { so: count, seq: await erp.currentSeq() });
-        } catch (caught) {
-          const e = asError(caught);
-          const saved = (config.get().sheets || []).find((x: { link: string; loai: string }) => x.link === link && x.loai === kind);
-          if (saved) saved.loi = e.message;
-          return ctx.json(400, { loi: e.message });
+        if (go) {
+          patchConfig({ sheets: others });
+          if (!others.some((x: { link: string }) => x.link === link)) await erp.forgetSheet(link);
+          return ctx.json(200, { so: 0 });
         }
+        try {
+          const report = {};
+          const preview = xem === true;   // xem trước: đọc và báo cột, không lưu gì
+          const count = await erp.importSheet(link, kind, { allowMassDelete: dongY === true, preview, report });
+          if (!preview) patchConfig({ sheets: [...others, { link, loai: kind }] });
+          return ctx.json(200, { ...report, so: count, seq: await erp.currentSeq() });
+        } catch (caught) { const e = asError(caught); return ctx.json(400, { loi: e.message }); }
       }
       // Trang Nạp dữ liệu: bảng hàng hoá / khách hàng đọc từ Excel trên trình duyệt gửi lên dạng CSV.
       if (p === "/api/erp/nhap-csv" && req.method === "POST") {
-        try { const { csv, loai: kind } = JSON.parse((await ctx.readBody(2e7)).toString() || "{}"); return ctx.json(200, { so: await erp.importCsv(String(csv || ""), kind), seq: await erp.currentSeq() }); }
+        try {
+          const { csv, loai: kind } = JSON.parse((await ctx.readBody(2e7)).toString() || "{}");
+          const report = {};
+          const count = await erp.importCsv(String(csv || ""), kind, "", { report });
+          return ctx.json(200, { ...report, so: count, seq: await erp.currentSeq() });
+        }
         catch (caught) { const e = asError(caught); return ctx.json(400, { loi: e.message }); }
       }
       if (p === "/api/erp/sheet-script") {

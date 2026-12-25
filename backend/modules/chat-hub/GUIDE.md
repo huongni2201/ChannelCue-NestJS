@@ -16,6 +16,7 @@ nên với Zalo OA/Fanpage phải xác thực và dán webhook lại. Zalo cá n
 Mọi tin của Zalo, Zalo OA, Fanpage, Telegram về **một hộp thư**: lọc chưa đọc, tìm theo tên/nội dung.
 - Bấm **Tôi trả lời** (hoặc gửi một tin từ hộp thư) → bot nghỉ cuộc đó 2 giờ, rồi tự trả lại.
 - Nhân viên trả lời thẳng trên điện thoại (Zalo, Meta Business Suite) cũng được nhận ra → bot tự im.
+- Fanpage: mọi tin Trang gửi mà không phải do ChannelCue gửi (hộp thư Trang, bot/app khác, tin trả lời tự động của Meta) đều làm bot nghỉ cuộc đó 2 giờ. Riêng tin tự động của Meta (trả lời tức thì, vắng mặt) tới trong 5 giây sau khi khách mở cuộc chat thì không làm bot im; hộp thư ghi là "tự động Meta".
 - Lịch sử giữ 90 ngày.
 
 ### Chia khách cho nhân viên
@@ -97,10 +98,11 @@ Zalo OA chỉ cho trả lời người đã **quan tâm (follow) OA** và nhắn
 ### Facebook Fanpage
 1. developers.facebook.com → tạo app (loại Business) → thêm sản phẩm **Messenger**.
 2. Nối Trang → tạo **Page Access Token**; ghi **Page ID**.
-3. Messenger → Webhooks: dán **Callback URL** và **Verify token** từ trang quản trị, đăng ký trường `messages`.
-4. Trang quản trị → Fanpage → Thêm Trang → dán Page ID, Token. Nên dán cả **App Secret** để bot kiểm chữ ký.
+3. Messenger → Webhooks: dán **Callback URL** và **Verify token** từ trang quản trị, đăng ký trường `messages`, `messaging_postbacks`, `message_echoes`, `standby` (thiếu `message_echoes` thì bot không biết nhân viên đã trả lời).
+4. Trang quản trị → Fanpage → Thêm Trang → dán Page ID, Token. **Bắt buộc** dán cả **App Secret** để bot kiểm chữ ký; thiếu thì không nhận được tin nào.
    Bấm **Lưu**: bot tự kiểm token đúng Trang chưa và tự đăng ký Trang nhận tin (subscribed_apps). Báo lỗi thì đọc dòng cảnh báo — thường là dán nhầm User token thay vì Page token.
 5. Muốn trả lời người ngoài (không phải admin app) thì app phải qua duyệt quyền `pages_messaging` của Meta.
+6. Mỗi Trang chỉ nên có một bot trả lời. Đang dùng Botcake, Pancake hay bot khác thì tắt bên đó; nếu không, khách nhận hai câu và ChannelCue tự im 2 giờ mỗi khi bên kia trả lời. Nên tắt cả tin trả lời tự động của Meta để khách chỉ nhận một câu.
 
 ### Telegram
 Nhắn @BotFather → `/newbot` → dán token. Xong.
@@ -109,7 +111,7 @@ Nhắn @BotFather → `/newbot` → dán token. Xong.
 Mục Kết nối → thẻ **Website** → chép dòng `<script src="https://<địa chỉ bot>/web/widget.js" async></script>` dán vào trước `</body>` của website (WordPress: plugin "Insert Headers and Footers" hoặc "WPCode"). Góc phải dưới hiện nút chat; khách nhắn là bot trả lời, tin về Hộp thư với nhãn Website, bạn trả lời tay từ Hộp thư thì khách thấy ngay trên trang.
 - Đổi tên khung, màu, câu chào ngay ở thẻ đó rồi Lưu (website cập nhật sau tối đa 5 phút).
 - Đường hầm tạm (trycloudflare) đổi địa chỉ mỗi lần bot khởi động lại, phải dán lại mã.
-- Mỗi IP nhắn tối đa 15 tin/phút; tin trả lời giữ 2 giờ để khách quay lại trang vẫn thấy.
+- Mỗi IP nhắn tối đa 15 tin/phút; khách quay lại trang trong 24 giờ vẫn thấy câu trả lời, kể cả khi app vừa mở lại.
 
 ## Soạn lịch đăng từ Google Sheet
 

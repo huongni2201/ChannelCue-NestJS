@@ -1,9 +1,21 @@
+import crypto from "node:crypto";
 import { Inject, Post } from "@nestjs/common";
 import { http, jsonBody } from "../../lib/http.mjs";
 import { extractPdfText, extractDocxText, extractXlsxText } from "../../lib/documents.mjs";
 import type { AppServices } from "../../bootstrap.mjs";
 import { ChatHubController, Access, RawHandler, SERVICES } from "../nest/support.mjs";
 import type { RequestContext } from "../context.mjs";
+import type { ReplyTrace } from "../../domain/reply-engine.mjs";
+
+/** Tên mặc định của một trang web: tên miền + đường dẫn, để trang sau không đè trang trước. */
+function pageName(url: string) {
+  const u = new URL(url);
+  let rest = u.pathname + u.search;
+  try { rest = decodeURI(rest); } catch { /* mã hoá hỏng thì giữ nguyên */ }
+  const name = (u.hostname + rest).replace(/\/+$/, "").replace(/[^\p{L}\p{N}._-]+/gu, "-");
+  // save() cắt tên ở 80 ký tự: địa chỉ dài thì thêm mã băm để hai trang không trùng tên.
+  return name.length <= 70 ? name : name.slice(0, 60) + "-" + crypto.createHash("sha1").update(url).digest("hex").slice(0, 8);
+}
 
 @ChatHubController()
 export class DocumentsController {
@@ -24,8 +36,8 @@ export class DocumentsController {
     if (text.replace(/\s/g, "").length < 50) {
       return ctx.json(400, { loi: "PDF này là ảnh chụp (không có lớp chữ). Hãy dùng bản PDF xuất từ Word/Excel." });
     }
-    const name = await knowledgeBase.save(String(url.searchParams.get("name") || "tai-lieu").replace(/\.pdf$/i, ""), text);
-    return ctx.json(200, { name, chars: text.length });
+    const saved = await knowledgeBase.save(String(url.searchParams.get("name") || "tai-lieu"), text);
+    return ctx.json(200, { ...saved, chars: text.length });
   }
 
   @Post("api/documents/office")
@@ -43,8 +55,8 @@ export class DocumentsController {
       return ctx.json(400, { loi: "Không đọc được tệp. Chỉ nhận .docx/.xlsx — tệp .doc/.xls đời cũ hãy mở bằng Word/Excel rồi Lưu thành .docx/.xlsx." });
     }
     if (text.replace(/\s/g, "").length < 10) return ctx.json(400, { loi: "Tệp không có chữ để đọc." });
-    const name = await knowledgeBase.save(originalName.replace(/\.(docx|xlsx)$/i, ""), text);
-    return ctx.json(200, { name, chars: text.length });
+    const saved = await knowledgeBase.save(originalName, text);
+    return ctx.json(200, { ...saved, chars: text.length });
   }
 
   @Post("api/documents")
@@ -63,7 +75,7 @@ export class DocumentsController {
       if (!text) return ctx.json(400, { loi: j?.error?.message || "Không đọc được trang này." });
     }
     if (!text.trim()) return ctx.json(400, { loi: "Tài liệu trống." });
-    return ctx.json(200, { name: await knowledgeBase.save(m.name || (m.url ? new URL(m.url).hostname : "tai-lieu"), text) });
+    return ctx.json(200, await knowledgeBase.save(m.name || (m.url ? pageName(m.url) : "tai-lieu"), text));
   }
 
   @Post("api/documents/delete")
@@ -81,10 +93,11 @@ export class DocumentsController {
     const { inbox, replyEngine } = this.svc;
     const { text } = JSON.parse((await ctx.readBody(2e4)).toString() || "{}");
     const contactId = "quan-tri-" + Date.now();   // mỗi lần thử là một cuộc mới, không lẫn lịch sử
-    const reply = await replyEngine.reply("thu", contactId, text, { conversationName: "Thử bot" });
+    const trace: ReplyTrace = {};
+    const reply = await replyEngine.reply("thu", contactId, text, { conversationName: "Thử bot", trace });
     const last = await inbox.db.get("SELECT role, source FROM messages WHERE conversation_key = $1 ORDER BY id DESC LIMIT 1", ["thu:" + contactId]);
     await inbox.db.exec("DELETE FROM messages WHERE conversation_key = $1", ["thu:" + contactId]);
     await inbox.db.exec("DELETE FROM conversations WHERE key = $1", ["thu:" + contactId]);
-    return ctx.json(200, { reply, sources: last?.role === "bot" ? String(last.source || "").split(", ").filter(Boolean) : [] });
+    return ctx.json(200, { reply, sources: last?.role === "bot" ? String(last.source || "").split(", ").filter(Boolean) : [], reason: trace.reason || "", passages: trace.passages || [] });
   }
 }
