@@ -84,8 +84,16 @@ export class ErpSync {
     const isNumber = (x: unknown) => /^[\d.,\s-]+$/.test(String(x).trim());
     // cột chữ (đa số ô không phải số) — dùng khi bảng không có cột "Tên"
     const textColumn = head.map((_, j) => j).filter((j) => { const o = rows.slice(1).map((r) => (r[j] || "").trim()).filter(Boolean); return o.length && o.filter((x) => !isNumber(x)).length > o.length / 2; });
-    const previous: Record<number, string> = {};
-    for (const r of rows.slice(1)) for (const j of textColumn.slice(0, 1)) { if ((r[j] || "").trim()) previous[j] = r[j]; else if (r.some((x, k) => k > j && x.trim())) r[j] = previous[j] || ""; }
+    // Ô nhóm gộp: điền xuống cột chữ đầu tiên, không bao giờ là cột mã (dòng tổng/ghi chú sẽ mượn mã và ghi đè món phía trên).
+    // `own` là cột phân biệt từng món: chỉ điền cho dòng có mã riêng, cùng lý do.
+    const fillDown = (codeAt: number, own = -1) => {
+      const j = textColumn.find((x) => x !== codeAt); if (j === undefined) return;
+      let previous = "";
+      for (const r of rows.slice(1)) {
+        if ((r[j] || "").trim()) previous = r[j];
+        else if ((j !== own || (r[codeAt] || "").trim()) && r.some((x, k) => k > j && x.trim())) r[j] = previous;
+      }
+    };
     const now = Date.now(), changes: Change[] = [];
     if (kind === "sanPham") {
       const list = await this.records.readAll("revidapi-erp", "sanPham");
@@ -99,6 +107,9 @@ export class ErpSync {
       // Thiếu cột giá thì dừng trước khi ghi: ghi tiếp là giữ giá cũ mãi và hàng mới thành 0đ.
       if (c.gia < 0) throw new Error(`Không tìm thấy cột giá bán nên chưa nhập, dữ liệu cũ giữ nguyên. Tiêu đề đang thấy: ${rawRows[headerIndex].map((h) => h.trim()).filter(Boolean).join(", ")}. Đặt tên cột giá là “Giá bán” hoặc “Đơn giá”.`);
       if (c.nhom < 0 && joinColumns.length > 1) c.nhom = joinColumns[0];
+      fillDown(c.ma, c.ten >= 0 ? c.ten : joinColumns.at(-1));
+      // Lần trước Sheet có cột tồn mà nay mất (bị xoá, đổi tên): số cũ không còn ai cập nhật nên là chưa biết.
+      const lostStock = c.ton < 0 && !!sourceKey && !!JSON.parse(String((await this.records.sheetSyncStates()).get(sourceKey)?.report || "{}")).cot?.["Tồn"];
       report.cot = found({ "Mã": c.ma, "Tên": c.ten, "Giá bán": c.gia, "Giá vốn": c.von, "Tồn": c.ton, "ĐVT": c.dvt, "Nhóm": c.nhom });
       if (joinColumns.length) report.cot["Tên"] = joinColumns.map((j) => headers[j]).join(" + ");
       const unreadable: string[] = [];
@@ -122,7 +133,7 @@ export class ErpSync {
           return Math.round(value);
         };
         // Không có cột tồn hay ô trống = chưa biết, không phải 0 (số 0 không phiếu kho là do bản cũ tự điền).
-        const noStock = ["", "-"].includes((r[c.ton] || "").trim()) && !existing?.ton && !tracked.has(existing?.id);
+        const noStock = ["", "-"].includes((r[c.ton] || "").trim()) && (lostStock || !existing?.ton) && !tracked.has(existing?.id);
         // Ô giá trống là chủ shop đã bỏ giá: xoá giá (0 = chưa có giá), đừng giữ giá lần trước.
         const noPrice = ["", "-"].includes((r[c.gia] || "").trim());
         if (noPrice) blankPrices++;
@@ -137,6 +148,7 @@ export class ErpSync {
       const list = await this.records.readAll("revidapi-crm", "lienHe");
       const c = { ten: column("ten", "hoten", "tenkhach", "khachhang"), sdt: column("sdt", "dienthoai", "sodienthoai", "phone"), email: column("email", "mail"), ct: column("congty", "company", "donvi") };
       if (c.ten < 0) throw new Error("Sheet cần cột “Tên”.");
+      fillDown(column("ma", "masp", "sku", "mahang"));
       report.cot = found({ "Tên": c.ten, "SĐT": c.sdt, "Email": c.email, "Công ty": c.ct });
       for (const r of rows.slice(1)) {
         const name = (r[c.ten] || "").trim(); if (!name) continue;

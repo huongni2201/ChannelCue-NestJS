@@ -45,7 +45,7 @@ export const api = {
   },
   sheets: {
     health: (signal?: AbortSignal) => http.get<{ sheets: SheetLink[]; sheetRieng?: SheetState[] }>("/api/erp/dem", signal),
-    list: (signal?: AbortSignal) => api.sheets.health(signal).then((r) => r.sheets),
+    forget: (key: string) => http.call("/api/erp/sheet", { boTheoDoi: key }),
     preview: ({ link, loai }: SheetLink) => http.call<SheetPreview>("/api/erp/sheet", { link, loai, xem: true }),
     add: ({ link, loai }: SheetLink, confirmDelete: boolean) => http.call<{ so: number; giaTrong?: number }>("/api/erp/sheet", { link, loai, dongY: confirmDelete }),
     remove: ({ link, loai }: SheetLink) => http.call("/api/erp/sheet", { link, loai, go: true }),
@@ -73,7 +73,7 @@ export const api = {
 
 export interface SheetReport { cot?: Record<string, string>; boQua?: number; oLoi?: string[]; giaTrong?: number }
 export interface SheetPreview extends SheetReport { so: number; tieuDe: string[]; mau: string[][] }
-export interface SheetState extends SheetReport { key?: string; loi?: string; lucCuoi?: number; cu?: boolean }
+export interface SheetState extends SheetReport { key?: string; loi?: string; lucCuoi?: number; cu?: boolean; canhBao?: boolean }
 export interface SheetLink extends SheetState { link: string; loai: "sanPham" | "lienHe" }
 
 export interface CustomerFilter { search: string; tagId: string; withPhone: boolean; stage?: string }

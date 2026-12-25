@@ -24,7 +24,7 @@ function ReportNotes({ report, kind }: { report: SheetReport; kind: SheetLink["l
 
 /** Nối Google Sheet: xem trước, nhập, sau đó máy chủ tự kéo lại mỗi 5 phút. */
 export function SheetCard() {
-  const sheets = useRemote(api.sheets.list);
+  const sheets = useRemote(api.sheets.health);
   const [link, setLink] = useState("");
   const [kind, setKind] = useState<SheetLink["loai"]>("sanPham");
   const [busy, setBusy] = useState(false);
@@ -87,7 +87,7 @@ export function SheetCard() {
         <Button size="sm" disabled={busy} onClick={copyScript}>Lấy mã cho Sheet riêng tư</Button>
       </div>
       {manual && <textarea readOnly aria-label="Mã Apps Script để sao chép" className="mt-2 h-40 w-full rounded-lg border bg-muted p-2 font-mono text-xs" value={manual} onFocus={(e) => e.currentTarget.select()} />}
-      {(sheets.data ?? []).map((sheet) => (
+      {(sheets.data?.sheets ?? []).map((sheet) => (
         <div key={sheet.loai + sheet.link} className="mt-3 flex flex-wrap items-center gap-2 text-[13px]">
           <span className="min-w-0 flex-1 truncate" title={sheet.link}>{KINDS[sheet.loai]}: {sheet.link}</span>
           <Button size="sm" disabled={busy} onClick={() => load(sheet)}>Nhập lại</Button>
@@ -96,6 +96,15 @@ export function SheetCard() {
           <span className="w-full text-muted-foreground">{sheet.lucCuoi ? `Đồng bộ thành công lần cuối: ${new Date(sheet.lucCuoi).toLocaleString("vi-VN")}` : "Chưa đồng bộ thành công lần nào"}{sheet.cu && " (dữ liệu đã cũ)"}</span>
           {sheet.loi && <span className="w-full text-destructive">Lỗi gần nhất: {sheet.loi}</span>}
           <ReportNotes report={sheet} kind={sheet.loai} />
+        </div>
+      ))}
+      {!!sheets.data?.sheetRieng?.length && <h3 className="mt-4 text-[13px] font-semibold">Sheet đang theo dõi ngoài danh sách link (Sheet riêng tư, Sheet đã gỡ)</h3>}
+      {(sheets.data?.sheetRieng ?? []).map(({ key = "", lucCuoi, loi }) => (
+        <div key={key} className="mt-2 flex flex-wrap items-center gap-2 text-[13px]">
+          <span className="min-w-0 flex-1 truncate" title={key}>{key}</span>
+          <Button size="sm" disabled={busy} onClick={() => confirm("Bỏ theo dõi Sheet này? Dữ liệu vẫn giữ, bot sẽ coi giá và tồn là do app quản lý.") && run(async () => { await api.sheets.forget(key); return "Đã bỏ theo dõi"; })}>Bỏ theo dõi</Button>
+          <span className="w-full text-muted-foreground">{lucCuoi ? `Đồng bộ thành công lần cuối: ${new Date(lucCuoi).toLocaleString("vi-VN")}` : "Chưa đồng bộ thành công lần nào"}</span>
+          {loi && <span className="w-full text-destructive">Lỗi gần nhất: {loi}</span>}
         </div>
       ))}
     </Card>

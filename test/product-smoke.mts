@@ -17,8 +17,8 @@ try {
     if(url.pathname==="/chat-hub/api/customers"){ const filter=url.searchParams.get("stage"); const rows=filter&&filter!==stage?[]:[{key:"zalo:x",name:"Khách mẫu",channel:"zalo",stage,crmNote:note,memory:{},tags:[],updatedAt:Date.now(),hasConversation:true}]; return route.fulfill({json:{total:rows.length,customers:rows,counts:{new:stage==="new"?1:0,qualified:0,proposal:stage==="proposal"?1:0,won:0,lost:0}}}); }
     if(url.pathname==="/api/ai-usage/rates"){rates=req.postDataJSON(); return route.fulfill({json:{rates}});}
     if(url.pathname==="/api/ai-usage/budget"){budget=req.postDataJSON();return route.fulfill({json:{budget}});}
-    if(url.pathname==="/chat-hub/api/erp/sheet"){ const data=req.postDataJSON(); if(data.link.includes("thieu-cot")) return route.fulfill({status:400,json:{loi:"Không tìm thấy cột giá bán. Tiêu đề đang thấy: Mã, Tên"}}); sheetCalls.push(data.xem?"preview":"save"); return route.fulfill({json:{so:2,cot:{"Tên":"Tên","Giá bán":"Đơn giá"},boQua:1,oLoi:["Quần: “Liên hệ”"],giaTrong:0,tieuDe:["Tên","Đơn giá"],mau:[["Áo","100000"],["Quần","Liên hệ"]]}}); }
-    const json=url.pathname==="/chat-hub/api/erp/dem"?{sheets:[{link:"https://docs.google.com/spreadsheets/d/mau",loai:"sanPham",loi:"Google trả HTTP 403",lucCuoi:Date.UTC(2026,11,1),cu:true,boQua:2}],sheetRieng:[]}:url.pathname==="/api/state"?{accounts:[{id:"fb",label:"Page mẫu",platform:"facebook",health:{status:"checkpoint",note:"Cần xác minh"}}],jobs:[],settings:{},platforms:[],stats:{},bridge:{queued:0},logs:[],posts:[]}:
+    if(url.pathname==="/chat-hub/api/erp/sheet"){ const data=req.postDataJSON(); if(data.link?.includes("thieu-cot")) return route.fulfill({status:400,json:{loi:"Không tìm thấy cột giá bán. Tiêu đề đang thấy: Mã, Tên"}}); sheetCalls.push(data.boTheoDoi?"forget":data.xem?"preview":"save"); return route.fulfill({json:{so:2,cot:{"Tên":"Tên","Giá bán":"Đơn giá"},boQua:1,oLoi:["Quần: “Liên hệ”"],giaTrong:0,tieuDe:["Tên","Đơn giá"],mau:[["Áo","100000"],["Quần","Liên hệ"]]}}); }
+    const json=url.pathname==="/chat-hub/api/erp/dem"?{sheets:[{link:"https://docs.google.com/spreadsheets/d/mau",loai:"sanPham",loi:"Google trả HTTP 403",lucCuoi:Date.UTC(2026,11,1),cu:true,canhBao:true,boQua:2}],sheetRieng:[{key:"rieng#0",lucCuoi:0,loi:"",cu:true,canhBao:false}]}:url.pathname==="/api/state"?{accounts:[{id:"fb",label:"Page mẫu",platform:"facebook",health:{status:"checkpoint",note:"Cần xác minh"}}],jobs:[],settings:{},platforms:[],stats:{},bridge:{queued:0},logs:[],posts:[]}:
       url.pathname==="/api/alerts/status"?{apps:{social:{ok:true},"video-studio":{ok:false}}}:
       url.pathname==="/api/ai-usage"?{totals:[{source:"chat-hub",provider:"RevidAPI",model:"demo",unit:"tokens",quantity:150,events:1}],daily:[],dailyBudget:budget,rates,today:{tokens:150,api_calls:1,browser_tasks:0},agent:{today:{credits:1},limits:{creditsPerDay:300}}}:
       url.pathname==="/chat-hub/api/status"?{config:{zalo:{},zaloOA:{},telegram:{},facebook:{},businessProfile:{name:"Gỗ",industry:"Nội thất",searchKeywords:["bàn"],competitors:[],products:"Bàn mẫu"}},channels:{zalo:"chưa nối"},documents:[]}:
@@ -57,6 +57,10 @@ try {
   await page.goto("http://localhost/inbox/documents");
   await page.getByText("Lỗi gần nhất: Google trả HTTP 403").waitFor();
   await page.getByText("Bỏ qua 2 dòng",{exact:false}).waitFor();
+  page.once("dialog",d=>void d.accept());
+  await page.getByRole("button",{name:"Bỏ theo dõi"}).click();
+  await page.getByText("Đã bỏ theo dõi").waitFor();
+  assert.deepEqual(sheetCalls.splice(0),["forget"]);
   const link=page.getByLabel("Google Sheet (đã chia sẻ “Bất kỳ ai có đường liên kết”)");
   await link.fill("https://docs.google.com/spreadsheets/d/thieu-cot");
   await page.getByRole("button",{name:"Xem trước"}).click();

@@ -37,7 +37,7 @@ export function AlertsTab() {
   for (const [id, channel] of Object.entries(chat.data?.channels ?? {})) if (/lỗi|mất phiên|mất kết nối|hết hạn|từ chối/i.test(channel)) add({ id: "channel:"+id, title: id, message: channel, level: "error", page: "chat-hub:connections" });
   if (chat.data?.apiError) add({ id: "chat-api", title: "AI Kênh Chat", message: chat.data.apiError, level: "error", page: "chat-hub:reply-settings" });
   [...(sheetSync.data?.sheets ?? []), ...(sheetSync.data?.sheetRieng ?? [])].forEach((sheet, i) => {
-    if (!sheet.loi && !sheet.cu) return;
+    if (!sheet.canhBao) return;
     const last = sheet.lucCuoi ? "Đồng bộ thành công lần cuối " + new Date(sheet.lucCuoi).toLocaleString("vi-VN") : "Chưa đồng bộ thành công";
     add({ id: "sheet:" + i, title: "Google Sheet không đồng bộ được", message: [sheet.loi, last].filter(Boolean).join(". "), level: "error", page: "chat-hub:documents" });
   });

@@ -27,7 +27,9 @@ function createHelpers(svc: AppServices) {
         return res.end(csv);
       }
       if (p === "/api/erp/sheet" && req.method === "POST") {
-        const { link, loai: kind, dongY, go, xem } = JSON.parse((await ctx.readBody(8192)).toString() || "{}");
+        const { link, loai: kind, dongY, go, xem, boTheoDoi } = JSON.parse((await ctx.readBody(8192)).toString() || "{}");
+        // Sheet không có trong danh sách đã lưu: xoá trạng thái đồng bộ, dữ liệu giữ nguyên và từ đó do app quản lý.
+        if (boTheoDoi) { await erp.deleteSheetSync(String(boTheoDoi)); return ctx.json(200, { so: 0 }); }
         const others = (config.get().sheets || []).filter((x: { link: string; loai: string }) => !(x.link === link && x.loai === kind));
         // Gỡ chỉ ngừng đồng bộ; dữ liệu đã nhập giữ nguyên.
         if (go) {

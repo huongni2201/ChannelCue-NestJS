@@ -36,7 +36,8 @@ const CONTEXT_BUILDERS: Record<string, (doc: ReadRecords, today: string) => Prom
     const sold: Record<string, number> = {};
     for (const p of await doc(ERP, "phieuKho")) if (p.loai === "ban" && p.ngay >= since) sold[p.spId] = (sold[p.spId] || 0) - p.sl;
     const sp = await doc(ERP, "sanPham"), lowStock = sp.filter((s) => s.ton != null && s.ton < (s.tonMin ?? 0));
-    return `Tổng: ${sp.length} mã, ${sp.reduce((a, s) => a + (s.ton || 0), 0)} cái tồn; dưới tồn tối thiểu: ${lowStock.map((s) => `${s.ma} ${s.ton}/${s.tonMin}`).join(", ") || "không"}.\n`
+    const unknown = sp.filter((s) => s.ton == null).length;
+    return `Tổng: ${sp.length} mã, ${sp.reduce((a, s) => a + (s.ton || 0), 0)} cái tồn${unknown ? ` (${unknown} mã chưa rõ tồn, không tính)` : ""}; dưới tồn tối thiểu: ${lowStock.map((s) => `${s.ma} ${s.ton}/${s.tonMin}`).join(", ") || "không"}.\n`
       + "Hàng hoá (mã | tên | tồn | tồn tối thiểu | giá vốn | đã bán 30 ngày):\n" + sp
       .map((s) => `${s.ma} | ${s.ten} | ${s.ton ?? "?"} | ${s.tonMin ?? 0} | ${s.giaVon ?? "?"} | ${sold[s.id] || 0}`).join("\n");
   },

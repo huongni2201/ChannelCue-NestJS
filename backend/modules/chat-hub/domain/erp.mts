@@ -13,6 +13,7 @@ const localPhone = (p: unknown) => String(p || "").replace(/\D/g, "").replace(/^
 const ORDER_VERB = /(?<!\p{L})(chốt|chot|đặt|dat hang|lấy|lay|ship cho|gửi cho|mua)(?!\p{L})/iu;
 const ORDER_SURE = /(?<!\p{L})(?:(?:chốt|chot|đặt|dat hang|ship cho|gửi cho)(?!\p{L})|(?:lấy|lay|mua)\s+\d)/iu;
 const ORDER_NEGATED = /(?<!\p{L})(?:chưa|không|ko|chẳng|đừng|huỷ|hủy)\s+(?:\p{L}+\s+)?(?:chốt|chot|đặt|lấy|lay|mua|ship|gửi)(?!\p{L})/iu;
+const NO_PRICE = "CHƯA CÓ GIÁ — báo giá cho khách trước khi duyệt. ";
 const QUESTION = /\?|(?<!\p{L})(?:không|ko)\s*$/iu;
 const makeId = () => Date.now().toString(36) + crypto.randomBytes(4).toString("hex");
 const today = () => new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
@@ -38,7 +39,7 @@ export class Erp extends ErpRepository {
   exportCsv(db: string, store: string) { return this.sync.exportCsv(db, store); }
   forgetSheet(link: string) { return this.deleteSheetSync(sheetSource(link).key); }
 
-  /** Sheet đã lưu kèm lỗi, lần thành công cuối, cờ quá hạn; `sheetRieng`: Sheet riêng tư (Apps Script đẩy lên) đang lỗi hoặc ngừng gửi. */
+  /** Sheet đã lưu kèm lỗi, lần thành công cuối, cờ quá hạn; `sheetRieng`: mọi trạng thái đồng bộ không thuộc link đã lưu (Sheet riêng tư, Sheet đã gỡ). */
   async sheetHealth<T extends { link: string }>(saved: T[]) {
     const states = await this.sheetSyncStates();
     const state = (key: string) => {
@@ -47,9 +48,10 @@ export class Erp extends ErpRepository {
       return { ...report, loi: String(row?.last_error || ""), lucCuoi: Number(row?.last_ok_at || 0), cu: isStale(row?.last_ok_at) };
     };
     const savedKeys = new Set(saved.map((s) => sheetSource(s.link).key));
+    // `canhBao`: Sheet đã lưu lỗi hoặc quá hạn; Sheet khác thì lỗi, hoặc từng đồng bộ được rồi ngừng.
     return {
-      sheets: saved.map((s) => ({ ...s, ...state(sheetSource(s.link).key) })),
-      sheetRieng: [...states.keys()].filter((key) => !savedKeys.has(key)).map((key) => ({ key, ...state(key) })).filter((s) => s.lucCuoi && (s.loi || s.cu)),
+      sheets: saved.map((s) => { const x = state(sheetSource(s.link).key); return { ...s, ...x, canhBao: !!x.loi || x.cu }; }),
+      sheetRieng: [...states.keys()].filter((key) => !savedKeys.has(key)).map((key) => { const x = state(key); return { key, ...x, canhBao: !!x.loi || (!!x.lucCuoi && x.cu) }; }),
     };
   }
   scanFolder(folder: string) { return this.sync.scanFolder(folder); }
@@ -144,7 +146,8 @@ export class Erp extends ErpRepository {
       const dong = [{ ...line, ...product, sl: asked ? Number(asked[1]) : line.sl }];
       const sdt = phone || existing.sdt;
       if (JSON.stringify(dong) === existing.botDong && sdt === existing.sdt) return;
-      await this.writeMany([{ db: "revidapi-erp", kho: "donHang", id: existing.id, v: { ...existing, dong, botDong: JSON.stringify(dong), sdt } }], "kenh-chat");
+      const ghiChu = (dong[0].gia > 0 ? "" : NO_PRICE) + String(existing.ghiChu).replace(NO_PRICE, "");
+      await this.writeMany([{ db: "revidapi-erp", kho: "donHang", id: existing.id, v: { ...existing, dong, botDong: JSON.stringify(dong), sdt, ghiChu } }], "kenh-chat");
       this.log("don", `Cập nhật đơn chờ ${existing.so}: ${name} — ${dong[0].sl} × ${dong[0].ten}`);
       return;
     }
@@ -157,8 +160,9 @@ export class Erp extends ErpRepository {
     const orderNo = "CHO-" + Date.now().toString().slice(-6);
     const id = makeId();
     const dong = [{ spId: sp.id, ten: sp.ten, sl: quantity, gia: sp.giaBan, giaVon: sp.giaVon }];
+    const warning = sp.giaBan > 0 ? "" : NO_PRICE;
     const order = { id, so: orderNo, ngay: today(), lienHeId: contactId, tenKhach: name, sdt: phone || contact?.sdt || "", dong, botDong: JSON.stringify(dong),
-      giam: 0, phiShip: 0, thanhToan: "cong-no", daThu: 0, trangThai: "cho", ghiChu: `Bot tạo từ chat (${chatId}). Khách: "${String(text).slice(0, 120)}"`, tao: Date.now() };
+      giam: 0, phiShip: 0, thanhToan: "cong-no", daThu: 0, trangThai: "cho", ghiChu: `${warning}Bot tạo từ chat (${chatId}). Khách: "${String(text).slice(0, 120)}"`, tao: Date.now() };
     await this.writeMany([{ db: "revidapi-erp", kho: "donHang", id, v: order }], "kenh-chat");
     this.log("don", `Đơn chờ duyệt ${orderNo}: ${name} — ${quantity} × ${sp.ten}`);
   }
