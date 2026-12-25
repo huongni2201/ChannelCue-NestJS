@@ -14,6 +14,10 @@ import { AppModule } from './app.module.js';
 
 const log = createLogger('server');
 
+// App desktop giết tiến trình sau 15s: kết nối còn treo bị cắt sau CUT, module treo thì lưu rồi thoát sau LIMIT.
+const CUT_CONNECTIONS_MS = 3000;
+const CLOSE_LIMIT_MS = 12_000;
+
 let app: NestExpressApplication | undefined;
 let closing = false;
 
@@ -21,10 +25,17 @@ async function close(signal = 'shutdown') {
   if (closing) return;
   closing = true;
   log.info(`Đang tắt máy chủ (${signal})…`);
+  setTimeout(() => {
+    log.error('Tắt máy chủ quá hạn');
+    void saveDbNow().finally(() => process.exit(1));
+  }, CLOSE_LIMIT_MS).unref();
   try {
     if (app) {
       await app.get(AppLifecycle).stopAll();
+      const server = app.getHttpServer();
+      const cut = setTimeout(() => server.closeAllConnections(), CUT_CONNECTIONS_MS);
       await app.close();
+      clearTimeout(cut);
     }
     await saveDbNow();
     await closeStore();
