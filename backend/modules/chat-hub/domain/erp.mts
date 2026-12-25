@@ -4,7 +4,7 @@ import { tokenize } from "./knowledge-base.mjs";
 import { stripDiacritics } from "../lib/text.mjs";
 import { POST_FOLDER } from "./post-calendar.mjs";
 import { ErpRepository, type Change, type Database } from "./erp-repository.mjs";
-import { ErpSync } from "./erp-sync.mjs";
+import { ErpSync, sheetSource } from "./erp-sync.mjs";
 export { findDriveFolder } from "./erp-sync.mjs";
 
 const CHANNEL_LABELS: Record<string, string> = { zalo: "zalo", zalo2: "zalo", zalo3: "zalo", "zalo-oa": "zalo", fb: "facebook", telegram: "telegram", web: "web" };
@@ -17,6 +17,9 @@ const QUESTION = /\?|(?<!\p{L})(?:không|ko)\s*$/iu;
 const makeId = () => Date.now().toString(36) + crypto.randomBytes(4).toString("hex");
 const today = () => new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
 const formatMoney = (n: number) => Number(n || 0).toLocaleString("vi-VN") + "đ";
+// Sheet được kéo lại mỗi 5 phút: quá 30 phút không thành công thì dữ liệu không còn được coi là hiện tại.
+const SHEET_STALE_MS = 30 * 60e3;
+const isStale = (lastOkAt: unknown) => !lastOkAt || Date.now() - Number(lastOkAt) > SHEET_STALE_MS;
 
 export class Erp extends ErpRepository {
   private readonly sync: ErpSync;
@@ -33,6 +36,21 @@ export class Erp extends ErpRepository {
   importSheet(link: string, kind: string, options?: { allowMassDelete?: boolean }) { return this.sync.importSheet(link, kind, options); }
   importCsv(text: string, kind: string, sourceKey = "", options?: { allowMassDelete?: boolean }) { return this.sync.importCsv(text, kind, sourceKey, options); }
   exportCsv(db: string, store: string) { return this.sync.exportCsv(db, store); }
+  forgetSheet(link: string) { return this.deleteSheetSync(sheetSource(link).key); }
+
+  /** Sheet đã lưu kèm lỗi, lần thành công cuối, cờ quá hạn; `sheetRieng`: Sheet riêng tư (Apps Script đẩy lên) đang lỗi hoặc ngừng gửi. */
+  async sheetHealth<T extends { link: string }>(saved: T[]) {
+    const states = await this.sheetSyncStates();
+    const state = (key: string) => {
+      const row = states.get(key);
+      return { loi: String(row?.last_error || ""), lucCuoi: Number(row?.last_ok_at || 0), cu: isStale(row?.last_ok_at) };
+    };
+    const savedKeys = new Set(saved.map((s) => sheetSource(s.link).key));
+    return {
+      sheets: saved.map((s) => ({ ...s, ...state(sheetSource(s.link).key) })),
+      sheetRieng: [...states.keys()].filter((key) => !savedKeys.has(key)).map((key) => ({ key, ...state(key) })).filter((s) => s.lucCuoi && (s.loi || s.cu)),
+    };
+  }
   scanFolder(folder: string) { return this.sync.scanFolder(folder); }
 
   async syncDocument(d: Change) {
@@ -56,8 +74,19 @@ export class Erp extends ErpRepository {
     const scored = (await this.listProducts()).map((s) => ({ s, d: queryTokens.filter((t) => s._tu.has(t)).length + (queryTokens.includes(stripDiacritics(String(s.ma).toLowerCase())) ? 3 : 0) }))
       .filter((x) => x.d >= Math.min(2, queryTokens.length) || x.d >= 3).sort((a, b) => b.d - a.d).slice(0, max);
     if (!scored.length) return null;
-    const lines = scored.map(({ s }) => `- ${s.ten} (mã ${s.ma}): giá ${formatMoney(s.giaBan)}/${s.dvt || "cái"}, ${s.ton == null ? "chưa rõ tồn kho" : s.ton > 0 ? `còn ${s.ton}` : "HẾT HÀNG"}`);
-    return { source: "Kho hàng", text: `Giá bán và tồn kho hiện tại (cập nhật ${new Date().toLocaleString("vi-VN")}):\n` + lines.join("\n"), _sp: scored.map((x) => x.s) };
+    // Hàng từ Sheet chỉ mới bằng lần đồng bộ thành công cuối; hàng không có trạng thái đồng bộ do app tự quản.
+    const states = await this.sheetSyncStates();
+    const syncedAt = scored.map(({ s }) => states.get(s.nguonSheet)).map((row) => row && Number(row.last_ok_at || 0));
+    const lines = scored.map(({ s }, i) => {
+      const stock = syncedAt[i] !== undefined && isStale(syncedAt[i]) ? "chưa rõ tồn kho (dữ liệu cũ)" : s.ton == null ? "chưa rõ tồn kho" : s.ton > 0 ? `còn ${s.ton}` : "HẾT HÀNG";
+      return `- ${s.ten} (mã ${s.ma}): giá ${formatMoney(s.giaBan)}/${s.dvt || "cái"}, ${stock}`;
+    });
+    const sheetTimes = syncedAt.filter((t) => t !== undefined);
+    const oldest = sheetTimes.length ? Math.min(...sheetTimes) : Date.now();
+    const time = oldest ? new Date(oldest).toLocaleString("vi-VN") : "";
+    const header = !sheetTimes.some(isStale) ? `Giá bán và tồn kho hiện tại (cập nhật ${time}):`
+      : `Giá bán và tồn kho (${time ? `đồng bộ lần cuối ${time}` : "chưa đồng bộ thành công lần nào"}, dữ liệu đã cũ, có thể đã thay đổi):`;
+    return { source: "Kho hàng", text: header + "\n" + lines.join("\n"), _sp: scored.map((x) => x.s) };
   }
 
   // ---------- Tin khách → Hộp chat + CRM ----------

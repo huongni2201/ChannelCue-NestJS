@@ -1,3 +1,4 @@
+import { asError } from "../../../infrastructure/errors.js";
 import { noFormula } from "../../../infrastructure/util.js";
 import type { Change, ErpRepository } from "./erp-repository.mjs";
 import { http } from "../lib/http.mjs";
@@ -12,6 +13,14 @@ const sheetOwner = (sourceKey: string, existing?: { nguonSheet?: string }) => {
   return nguonSheet ? { nguonSheet } : {};
 };
 
+/** Link người dùng dán → địa chỉ CSV và khoá nguồn "<id>#<gid>". */
+export function sheetSource(link: string) {
+  const m = /\/spreadsheets\/d\/([A-Za-z0-9_-]{20,})/.exec(link || "");
+  const gid = /[#&?]gid=(\d+)/.exec(link || "")?.[1] || "0";
+  const csvUrl = m ? `https://docs.google.com/spreadsheets/d/${m[1]}/export?format=csv&gid=${gid}` : String(link);
+  return { csvUrl, key: (m ? m[1] : csvUrl) + "#" + gid };
+}
+
 export class ErpSync {
   constructor(private readonly records: ErpRepository, private readonly log: (kind: string, text: string) => void,
     private readonly makeId: () => string) {}
@@ -19,19 +28,28 @@ export class ErpSync {
   // ---------- Google Sheet (link công khai) ----------
   /** Kéo CSV từ Google Sheet đã chia sẻ "Bất kỳ ai có đường liên kết" → bảng sản phẩm hoặc khách hàng. */
   async importSheet(link: string, kind: string, options?: { allowMassDelete?: boolean }) {
-    const m = /\/spreadsheets\/d\/([A-Za-z0-9_-]{20,})/.exec(link || "");
-    const gid = /[#&?]gid=(\d+)/.exec(link || "")?.[1] || "0";
-    const csvUrl = m ? `https://docs.google.com/spreadsheets/d/${m[1]}/export?format=csv&gid=${gid}` : String(link);
+    const { csvUrl, key } = sheetSource(link);
     if (!/^https:\/\//.test(csvUrl)) throw new Error("Cần link Google Sheet.");   // không nhận file: — body từ web không được đọc tệp trên máy
     const text = await http.get(csvUrl, { timeout: 20000, responseType: "text" }).then((r) => {
         if (r.status >= 400) throw new Error(`Google trả HTTP ${r.status} — sheet đã chia sẻ “Bất kỳ ai có đường liên kết” chưa?`);
         const t: string = r.data; if (/^\s*</.test(t)) throw new Error("Sheet chưa mở công khai (Google trả trang đăng nhập)."); return t;
-      });
-    return await this.importCsv(text, kind, (m ? m[1] : csvUrl) + "#" + gid, options);
+      }).catch(async (caught) => { await this.records.markSheetError(key, asError(caught).message); throw caught; });
+    return await this.importCsv(text, kind, key, options);
   }
 
   /** `the`: khoá của Sheet nguồn. Có thì dòng nào trước đây từ Sheet đó mà nay không còn trên Sheet sẽ bị xoá theo. */
-  async importCsv(text: string, kind: string, sourceKey = "", { allowMassDelete = false } = {}) {
+  async importCsv(text: string, kind: string, sourceKey = "", options: { allowMassDelete?: boolean } = {}) {
+    try {
+      const count = await this.applyCsv(text, kind, sourceKey, options);
+      if (sourceKey) await this.records.markSheetOk(sourceKey);
+      return count;
+    } catch (caught) {
+      if (sourceKey) await this.records.markSheetError(sourceKey, asError(caught).message);
+      throw caught;
+    }
+  }
+
+  private async applyCsv(text: string, kind: string, sourceKey: string, { allowMassDelete = false }: { allowMassDelete?: boolean }) {
     // Bảng thật hay bỏ trống dòng/cột đầu, tiêu đề không ở dòng 1, ô nhóm gộp: tự dò dòng tiêu đề và điền xuống.
     const rawRows = readCsv(text).filter((r) => r.some((x) => x.trim()));
     if (rawRows.length < 2) throw new Error("Sheet trống.");

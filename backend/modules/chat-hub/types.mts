@@ -19,7 +19,7 @@ export interface ChatHubConfig {
   staff?: { id: string; name?: string; department?: unknown }[];
   autoAssign?: boolean;
   driveFolder?: string;
-  sheets?: { link: string; loai: string; loi?: string }[];
+  sheets?: { link: string; loai: string }[];
   /** Phần còn lại (kênh, mật khẩu, token…) chưa gõ kiểu. */
   [key: string]: any;
 }

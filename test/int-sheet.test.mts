@@ -1,10 +1,13 @@
 // Nhập Google Sheet: giá, tồn, độ mới của dữ liệu (GS-02…GS-10, UX-02). Mạng luôn giả.
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { readFileSync } from 'node:fs';
+import { mock, test } from 'node:test';
 import { withTestDb } from './helpers/db.mts';
 
 const { Erp } = await import('../dist/backend/modules/chat-hub/domain/erp.mjs');
 const { openDatabase } = await import('../dist/backend/modules/chat-hub/database.mjs');
+const { http } = await import('../dist/backend/modules/chat-hub/lib/http.mjs');
+const { query } = await import('../dist/backend/infrastructure/db.js');
 
 type Db = Awaited<ReturnType<typeof openDatabase>>;
 const withErp = (fn: (erp: InstanceType<typeof Erp>, db: Db) => Promise<void>) => withTestDb(async () => {
@@ -51,4 +54,60 @@ test('GS-03: số 0 do bản cũ tự điền được sửa lại, số 0 có p
     { db: 'revidapi-erp', kho: 'phieuKho', id: 'pk1', v: { id: 'pk1', spId: 's2', sl: -1, tonSau: 0 } }], 'google-sheet');
   await erp.importCsv('Mã,Tên,Giá\nA1,Áo thun,100000\nA2,Quần jean,100000\n', 'sanPham', 'sheet#0');
   assert.deepEqual((await products(erp)).map((s) => s.ton), [null, 0]);
+}));
+
+const LINK = 'https://docs.google.com/spreadsheets/d/abcdefghijklmnopqrstuvwx/edit#gid=0';
+const KEY = 'abcdefghijklmnopqrstuvwx#0';
+const T0 = Date.UTC(2026, 11, 1, 3, 0, 0);
+const at = (ms: number) => new Date(ms).toLocaleString('vi-VN');
+const sheetResponse = (status: number, data: string) => mock.method(http, 'get', async () => ({ status, data }));
+
+test('GS-05: đồng bộ lỗi thì giờ trong câu là lần thành công cuối, quá hạn thì không nói như giá hiện tại', withErp(async (erp, db) => {
+  mock.timers.enable({ apis: ['Date'], now: T0 });
+  try {
+    sheetResponse(200, 'Mã,Tên,Giá,Tồn\nA1,Áo thun,100000,3\n');
+    await erp.importSheet(LINK, 'sanPham');
+    mock.timers.setTime(T0 + 10 * 60e3);
+    sheetResponse(403, '');
+    await assert.rejects(erp.importSheet(LINK, 'sanPham'), /403/);
+    const fresh = await answer(erp, 'áo thun');
+    assert.ok(fresh.includes(`cập nhật ${at(T0)}`), fresh);
+    assert.match(fresh, /còn 3/);
+
+    mock.timers.setTime(T0 + 31 * 60e3);
+    const stale = await answer(new Erp(db, { log: () => {} }), 'áo thun');   // đối tượng mới: trạng thái đọc từ đĩa
+    assert.ok(stale.includes(at(T0)) && !stale.includes(at(T0 + 31 * 60e3)), stale);
+    assert.match(stale, /dữ liệu đã cũ/);
+    assert.doesNotMatch(stale, /hiện tại|còn 3|HẾT HÀNG/);
+
+    const health = await erp.sheetHealth([{ link: LINK, loai: 'sanPham' }]);
+    assert.match(health.sheets[0].loi, /403/);
+    assert.deepEqual([health.sheets[0].lucCuoi, health.sheets[0].cu, health.sheetRieng.length], [T0, true, 0]);
+
+    sheetResponse(200, 'Mã,Tên,Giá,Tồn\nA1,Áo thun,100000,3\n');
+    await erp.importSheet(LINK, 'sanPham');
+    const [again] = (await erp.sheetHealth([{ link: LINK, loai: 'sanPham' }])).sheets;
+    assert.deepEqual([again.loi, again.cu], ['', false]);
+  } finally { mock.timers.reset(); mock.restoreAll(); }
+}));
+
+test('GS-05: Sheet riêng (Apps Script đẩy lên) ngừng gửi thì cũng cảnh báo; gỡ Sheet thì thôi', withErp(async (erp) => {
+  mock.timers.enable({ apis: ['Date'], now: T0 });
+  try {
+    await erp.importCsv('Mã,Tên,Giá\nA1,Áo thun,100000\n', 'sanPham', KEY);
+    assert.equal((await erp.sheetHealth([])).sheetRieng.length, 0);
+    mock.timers.setTime(T0 + 31 * 60e3);
+    assert.equal((await erp.sheetHealth([])).sheetRieng[0].key, KEY);
+    await erp.forgetSheet(LINK);
+    assert.equal((await erp.sheetHealth([])).sheetRieng.length, 0);
+  } finally { mock.timers.reset(); }
+}));
+
+test('GS-05: hàng từ Sheet có sẵn trước khi nâng cấp chưa được coi là mới cho tới lần đồng bộ đầu', withErp(async (erp) => {
+  await erp.writeMany([{ db: 'revidapi-erp', kho: 'sanPham', id: 's1', v: { id: 's1', ma: 'A1', ten: 'Áo thun', giaBan: 100000, ton: 3, nguonSheet: KEY } }], 'google-sheet');
+  await query('DROP TABLE sheet_sync');
+  await query(readFileSync(new URL('../backend/migrations/030-sheet-sync.sql', import.meta.url), 'utf8'));
+  const text = await answer(erp, 'áo thun');
+  assert.match(text, /chưa đồng bộ thành công lần nào/);
+  assert.doesNotMatch(text, /hiện tại|còn 3/);
 }));

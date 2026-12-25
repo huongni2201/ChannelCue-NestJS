@@ -44,7 +44,8 @@ export const api = {
     remove: (name: string) => http.call("/api/documents/delete", { name }),
   },
   sheets: {
-    list: (signal?: AbortSignal) => http.get<{ sheets: SheetLink[] }>("/api/erp/dem", signal).then((r) => r.sheets),
+    health: (signal?: AbortSignal) => http.get<{ sheets: SheetLink[]; sheetRieng?: SheetState[] }>("/api/erp/dem", signal),
+    list: (signal?: AbortSignal) => api.sheets.health(signal).then((r) => r.sheets),
     add: ({ link, loai }: SheetLink, confirmDelete: boolean) => http.call<{ so: number }>("/api/erp/sheet", { link, loai, dongY: confirmDelete }),
     remove: ({ link, loai }: SheetLink) => http.call("/api/erp/sheet", { link, loai, go: true }),
   },
@@ -68,7 +69,8 @@ export const api = {
   },
 };
 
-export interface SheetLink { link: string; loai: "sanPham" | "lienHe"; loi?: string }
+export interface SheetState { key?: string; loi?: string; lucCuoi?: number; cu?: boolean }
+export interface SheetLink extends SheetState { link: string; loai: "sanPham" | "lienHe" }
 
 export interface CustomerFilter { search: string; tagId: string; withPhone: boolean; stage?: string }
 const customerQuery = ({ search, tagId, withPhone, stage }: CustomerFilter) =>
