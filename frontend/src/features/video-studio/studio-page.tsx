@@ -285,7 +285,7 @@ export function StudioPage() {
             videoBrowserAi={machineObj?.aiVideoTrinhDuyet}
             watched={createWatched}
             finished={createFinished}
-            jobLog={createLog}
+            jobLog={createWatched ? createLog : ""}
             jobMessage={createJobMessage}
             onStartJob={(job, msg) => {
               setCreateWatched(job);
