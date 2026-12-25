@@ -4,7 +4,7 @@ import { AppLifecycle } from '../../infrastructure/lifecycle.js';
 import { saveDbNow } from '../../infrastructure/store.js';
 import { tailRuns } from '../../infrastructure/state-store.js';
 import { boot, shutdown } from './queue/boot.js';
-import { handleRequest, dashboardHealth, dashboardState } from './app.js';
+import { handleRequest, dashboardHealth, dashboardState, appStatus } from './app.js';
 
 @Controller('api')
 class StatusController {
@@ -20,7 +20,7 @@ class StatusController {
 
   @Get('alerts/status')
   @Header('Cache-Control', 'no-store')
-  alertsStatus() { return { apps: this.lifecycle.status() }; }
+  alertsStatus() { return { apps: appStatus(this.lifecycle.status()) }; }
 
   @Get('state')
   @Header('Cache-Control', 'no-store')

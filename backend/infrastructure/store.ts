@@ -107,6 +107,12 @@ let pending: Promise<void> | null | undefined;
 let dirty: Set<string> | null = null;
 let lastFull = 0;
 const FULL_EVERY_MS = 30_000; // lưới an toàn: chỗ nào quên saveDb() vẫn được ghi trong vòng chừng này
+const SAVE_DELAY_MS = 120;
+const MAX_RETRY_MS = 30_000;
+let failures = 0; // số lần ghi lỗi liên tiếp: khoảng chờ nhân đôi để đĩa đầy không thành vòng lặp nóng
+
+/** true khi lần ghi state gần nhất lỗi: dữ liệu mới chỉ còn trong bộ nhớ. */
+export const saveFailing = () => failures > 0;
 
 export function saveDb(...sections: string[]) {
   revision++;
@@ -118,7 +124,7 @@ export function saveDb(...sections: string[]) {
       console.error("[store] SQLite:", err.message);
       saveDb();
     });
-  }, 120);
+  }, Math.min(MAX_RETRY_MS, SAVE_DELAY_MS * 2 ** failures));
 }
 
 export async function flushDb() {
@@ -131,8 +137,8 @@ export async function flushDb() {
       const scope = full || !dirty ? undefined : [...dirty];
       dirty = new Set();
       pending = persist(loadDb(), scope)
-        .then(() => { saved = target; if (full) lastFull = Date.now(); })
-        .catch((err) => { dirty = null; throw err; })
+        .then(() => { saved = target; failures = 0; if (full) lastFull = Date.now(); })
+        .catch((err) => { dirty = null; failures++; throw err; })
         .finally(() => { pending = null; });
     }
     await pending;
