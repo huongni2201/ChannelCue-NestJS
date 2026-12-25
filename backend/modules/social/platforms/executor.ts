@@ -68,7 +68,7 @@ function coerceParam(value: unknown, type = "string") {
   }
   return value;
 }
-import { requestViaProxy } from "./proxy.js";
+import { requestViaProxy, normalizeProxy } from "./proxy.js";
 
 const DEFAULT_UA =
   "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
@@ -426,7 +426,12 @@ export async function executeOp({ account, op, params = {}, settings = {} as { z
   };
 }
 
-export const maskProxy = (proxy: unknown) => String(proxy || "").replace(/\/\/[^/]*@/, "//***@");
+export function maskProxy(proxy: unknown): string {
+  let url = String(proxy || "");
+  // Dữ liệu cũ lưu dạng user:pass@host hoặc host:port:user:pass: đưa về URL rồi mới che.
+  try { url = normalizeProxy(url); } catch { /* sai định dạng: che phần trước @ bên dưới */ }
+  return url.replace(/^([a-z0-9]+:\/\/)?[^/]*@/i, "$1***@");
+}
 
 /** Bản gửi ra giao diện: không kèm `extra` (token, khoá phiên), cookie và mật khẩu proxy bị che. */
 export function maskAccount(account: Record<string, any>): Record<string, any> {

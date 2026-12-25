@@ -91,7 +91,7 @@ export function updateAccount(accountId: string, patch: Record<string, unknown> 
   }
   // Giao diện chỉ thấy proxy đã che: còn "***@" nghĩa là giữ tên đăng nhập và mật khẩu cũ.
   if (typeof patch.proxy === "string" && patch.proxy.includes("//***@")) {
-    patch = { ...patch, proxy: patch.proxy.replace("***@", /\/\/([^/]*@)/.exec(account.proxy || "")?.[1] ?? "") };
+    patch = { ...patch, proxy: patch.proxy.replace("***@", /\/\/([^/]*@)/.exec(normalizeProxy(account.proxy))?.[1] ?? "") };
   }
   if (patch.proxy !== undefined) patch = { ...patch, proxy: normalizeProxy(patch.proxy) };
   for (const key of ["label", "note", "proxy", "userAgent", "platform"]) {

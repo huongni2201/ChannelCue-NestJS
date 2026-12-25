@@ -110,3 +110,12 @@ test('lịch sử chạy không giữ token Facebook, kể cả trong thân ph�
     }
   })();
 });
+
+test('proxy lưu từ bản cũ (không có http://) vẫn được che mật khẩu', async () => {
+  const { maskProxy } = await import('../dist/backend/modules/social/platforms/executor.js');
+  for (const raw of ['user:bimat@1.2.3.4:8080', '1.2.3.4:8080:user:bimat', 'ftp user:bimat@1.2.3.4', 'http://user:bimat@1.2.3.4:8080']) {
+    assert.doesNotMatch(maskProxy(raw), /bimat/, raw);
+  }
+  assert.equal(maskProxy('http://user:bimat@1.2.3.4:8080'), 'http://***@1.2.3.4:8080');
+  assert.equal(maskProxy(''), '');
+});

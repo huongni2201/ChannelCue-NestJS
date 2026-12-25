@@ -419,7 +419,7 @@ function userIdOf(body: string | Record<string, any>) {
 }
 
 // Các công cụ đưa chữ do người lạ viết vào lượt chạy: từ đó bài đăng và tương tác phải qua người duyệt.
-for (const name of ["read_group", "list_inbox", "draft_reply", "list_leads", "list_group_scans", "draft_outreach", "run_radar"]) {
+for (const name of ["read_group", "list_inbox", "draft_reply", "list_leads", "list_group_scans", "draft_outreach", "run_radar", "tiktok_profile", "tiktok_video", "tiktok_oembed"]) {
   const { run } = TOOLS[name];
   TOOLS[name].run = (args, state) => { state.readExternal = true; return run(args, state); };
 }
