@@ -6,6 +6,7 @@ import * as tasks from "../queue/tasks.js";
 import { openSession, jitter, replyToComment, commentLink } from "./browser.js";
 import { checkQuota, useQuota } from "../ai/agent.js";
 import { askWebChat } from "../ai/webchat/run.js";
+import { dataBlock } from "../ai/webchat/prompt.js";
 import { automationBlock, checkAccount, recordAction, noteFailure, postKey } from "../accounts/guard.js";
 import { hasActiveRules, listRules, type CommentItem } from "./comment-rules.js";
 import { hasActiveZaloPersonal, searchKnowledge } from "../../chat-hub/public-api.mjs";
@@ -424,7 +425,7 @@ export async function suggestNow(itemId: string, deps = { ask: askWebChat, searc
   const { text } = await deps.ask([
     `Bạn trả lời ${where} thay cho chủ tài khoản. Tiếng Việt, ngắn gọn (1–3 câu), lịch sự, tự nhiên, không bịa thông tin giá/cam kết. Chỉ trả về nội dung câu trả lời, không lời dẫn, không hỏi lại.${brief ? "\nThông tin doanh nghiệp: " + brief : ""}`,
     knowledge,
-    `\n${it.author || "Khách"}: ${it.text}`,
+    "\n" + dataBlock("Tin khách cần trả lời", `${it.author || "Khách"}: ${it.text}`),
   ].join("\n"), { purpose: "write" });
   it.suggestion = String(text).trim().replace(/^"|"$/g, "");
   it.sources = [...new Set(passages.map((p) => p.source))];

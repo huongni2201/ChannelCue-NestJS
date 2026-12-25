@@ -2,7 +2,6 @@ import { asError } from "../../../infrastructure/errors.js";
 import crypto from "node:crypto";
 import { tokenize } from "./knowledge-base.mjs";
 import { stripDiacritics } from "../lib/text.mjs";
-import { POST_FOLDER } from "./post-calendar.mjs";
 import { ErpRepository, type Change, type Database } from "./erp-repository.mjs";
 import { ErpSync, sheetSource, type ImportOptions, type ImportReport } from "./erp-sync.mjs";
 export { findDriveFolder } from "./erp-sync.mjs";
@@ -22,12 +21,20 @@ const formatMoney = (n: number) => Number(n || 0).toLocaleString("vi-VN") + "đ"
 const SHEET_STALE_MS = 30 * 60e3;
 const isStale = (lastOkAt: unknown) => !lastOkAt || Date.now() - Number(lastOkAt) > SHEET_STALE_MS;
 
+// Bot chỉ đọc tài liệu chủ chủ động dành cho khách: thư mục "Trả lời khách" hoặc tệp nhập từ Google Drive.
+// Còn lại (báo cáo, công nợ, đối thủ, tài liệu AI viết) là nội bộ. AI không ghi được vào hai nơi này (xem DOC_FOLDER ở ai-staff).
+export const CUSTOMER_FOLDER = "Trả lời khách";
+const SHEET_ROW_STALE_MS = 24 * 3600e3;
+const chatRecordId = (key: string) => "kc-" + key.replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 80);
+const isForCustomers = (folder: unknown) => folder === CUSTOMER_FOLDER || String(folder || "").startsWith("Drive/");
+const knowledgeName = (id: unknown) => "noi-bo-" + String(id).slice(0, 40) + ".md";
+
 export class Erp extends ErpRepository {
   private readonly sync: ErpSync;
   private readonly knowledgeBase;
   private readonly log;
 
-  constructor(db: Database, { knowledgeBase, log = () => {} }: { knowledgeBase?: Pick<import("./knowledge-base.mjs").KnowledgeBase, "save" | "remove">; log?: (kind: string, text: string) => void } = {}) {
+  constructor(db: Database, { knowledgeBase, log = () => {} }: { knowledgeBase?: Pick<import("./knowledge-base.mjs").KnowledgeBase, "save" | "remove"> & Partial<Pick<import("./knowledge-base.mjs").KnowledgeBase, "list">>; log?: (kind: string, text: string) => void } = {}) {
     super(db, change => this.syncDocument(change));
     this.knowledgeBase = knowledgeBase;
     this.log = log;
@@ -58,11 +65,19 @@ export class Erp extends ErpRepository {
 
   async syncDocument(d: Change) {
     if (!this.knowledgeBase) return;
-    const name = (x: {id?: unknown}) => "noi-bo-" + String(x.id).slice(0, 40) + ".md";
-    // Lịch đăng bài là JSON nội bộ (kết quả đăng, bản riêng từng kênh): không cho bot đọc; ghi lại thì gỡ bản cũ đã lỡ nạp.
-    if (d.v?.thuMuc === POST_FOLDER) await this.knowledgeBase.remove(name(d.v));
-    else if (d.v) await this.knowledgeBase.save(name(d.v), `# ${d.v.ten}\n(${d.v.thuMuc})\n\n${d.v.noiDung || ""}`);
-    else await this.knowledgeBase.remove(name({ id: d.id }));
+    if (d.v && isForCustomers(d.v.thuMuc)) await this.knowledgeBase.save(knowledgeName(d.v.id), `# ${d.v.ten}\n(${d.v.thuMuc})\n\n${d.v.noiDung || ""}`);
+    else await this.knowledgeBase.remove(knowledgeName(d.v?.id ?? d.id));
+  }
+
+  /** Gỡ tài liệu nội bộ bản cũ đã nạp vào kho của bot. Chạy lại được. */
+  async pruneKnowledge() {
+    if (!this.knowledgeBase?.list) return 0;
+    const allowed = new Set((await this.readAll("revidapi-vanhanh", "taiLieu")).filter((t) => isForCustomers(t.thuMuc)).map((t) => knowledgeName(t.id)));
+    let removed = 0;
+    for (const { name } of await this.knowledgeBase.list()) {
+      if (name.startsWith("noi-bo-") && !allowed.has(name)) { await this.knowledgeBase.remove(name); removed++; }
+    }
+    return removed;
   }
 
   // ---------- Bot đọc hàng thật ----------
@@ -86,11 +101,23 @@ export class Erp extends ErpRepository {
       return `- ${s.ten} (mã ${s.ma}): ${price}, ${stock}`;
     });
     const sheetTimes = syncedAt.filter((t) => t !== undefined);
-    const oldest = sheetTimes.length ? Math.min(...sheetTimes) : Date.now();
-    const time = oldest ? new Date(oldest).toLocaleString("vi-VN") : "";
-    const header = !sheetTimes.some(isStale) ? `Giá bán và tồn kho hiện tại (cập nhật ${time}):`
-      : `Giá bán và tồn kho (${time ? `đồng bộ lần cuối ${time}` : "chưa đồng bộ thành công lần nào"}, dữ liệu đã cũ, có thể đã thay đổi):`;
-    return { source: "Kho hàng", text: header + "\n" + lines.join("\n"), _sp: scored.map((x) => x.s) };
+    // Giờ ghi trên đoạn là giờ đồng bộ Sheet, hoặc giờ hàng đổi — không phải giờ khách hỏi.
+    const updated = sheetTimes.length ? Math.min(...sheetTimes) : Math.max(0, ...scored.map(({ s }) => Number(s.sua) || 0));
+    const time = updated ? new Date(updated).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" }) : "";
+    // Hàng Sheet chưa có trạng thái đồng bộ (dữ liệu từ bản cũ): xét theo giờ hàng đổi.
+    const oldRow = scored.some(({ s }, i) => s.nguonSheet && syncedAt[i] === undefined && Date.now() - (Number(s.sua) || 0) > SHEET_ROW_STALE_MS);
+    const header = !oldRow && !sheetTimes.some(isStale) ? `[KHO] Giá bán và tồn kho hiện tại (${time ? "cập nhật lúc " + time : "không rõ lúc cập nhật"}):`
+      : `[KHO] Giá bán và tồn kho (${time ? `đồng bộ lần cuối ${time}` : "chưa đồng bộ thành công lần nào"}, dữ liệu có thể đã cũ):`;
+    return { source: "Kho hàng", labelled: true, text: header + "\n" + lines.join("\n"), _sp: scored.map((x) => x.s) };
+  }
+
+  /** Đơn bot đã ghi cho đúng cuộc này (mới nhất trước) — để AI không đoán trạng thái đơn. */
+  async chatOrders(key: string, max = 3) {
+    const mark = `(${chatRecordId(key)})`;
+    const status: Record<string, string> = { cho: "CHỜ shop xác nhận", xong: "shop đã xác nhận", huy: "đã huỷ" };
+    return (await this.readAll("revidapi-erp", "donHang")).filter((d) => d.ghiChu?.includes(mark))
+      .sort((a, b) => (b.tao || 0) - (a.tao || 0)).slice(0, max)
+      .map((d) => `${d.so}: ${(d.dong || []).map((l: { sl: number; ten: string }) => `${l.sl} × ${l.ten}`).join(", ")} — ${status[d.trangThai] || d.trangThai}`);
   }
 
   // ---------- Tin khách → Hộp chat + CRM ----------
@@ -98,7 +125,7 @@ export class Erp extends ErpRepository {
   async recordChatMessage(channel: string, contactCode: string, { role, text, name, at = Date.now() }: { role: string; text: string; name?: string; at?: number }) {
     if (channel === "thu" || !["khach", "bot", "nhan_vien"].includes(role)) return;
     try {
-      const key = `${channel}:${contactCode}`, id = "kc-" + key.replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 80);
+      const key = `${channel}:${contactCode}`, id = chatRecordId(key);
       const existing = await this.readOne("revidapi-vanhanh", "hoiThoai", id);
       // Kênh web không có tên tài khoản: lấy từ câu "mình là Anh Tuấn", "tên em là Lan".
       const statedName = role === "khach" && /(?:[Mm]ình|[Ee]m|[Tt]ôi|[Tt]ui|[Tt]ên)\s+(?:tên\s+)?là\s+((?:[Aa]nh|[Cc]hị|[Ee]m|[Cc]ô|[Cc]hú|[Bb]ác)?\s*\p{Lu}\p{Ll}*(?:\s+\p{Lu}\p{Ll}*){0,3})/u.exec(text)?.[1].trim();
@@ -129,7 +156,11 @@ export class Erp extends ErpRepository {
       const status = role === "khach" ? (existing?.tt === "dang" ? "dang" : "moi") : "dang";
       changes.push({ db: "revidapi-vanhanh", kho: "hoiThoai", id, v: { id, kenh: CHANNEL_LABELS[channel] || "web", ten: customerName, lienHeId: contactId, nguoiId: existing?.nguoiId || "", tt: status, tin: message, sua: Date.now() } });
       await this.writeMany(changes, "kenh-chat");
-      if (role === "khach") await this.createPendingOrder(key, id, contactId, customerName, text, phone);
+      // Lỗi tạo đơn không được làm mất tin khách và câu trả lời: báo người làm tay.
+      if (role === "khach") await this.createPendingOrder(key, id, contactId, customerName, text, phone).catch(async (caught) => {
+        this.log("loi", "Tạo đơn chờ từ chat: " + asError(caught).message);
+        await this.db.exec("INSERT INTO messages (conversation_key, role, text, sent_at, source) VALUES ($1, 'ghi_chu', $2, $3, 'don')", [key, "⚠ Chưa tạo được đơn từ tin này, cần tạo tay.", Date.now()]);
+      });
     } catch (caught) { const e = asError(caught); this.log("loi", "Ghi tin vào Hộp chat: " + e.message); throw e; }
   }
 

@@ -1,0 +1,383 @@
+{
+  "rejected": [
+    {
+      "path": "/v1/chat/completions",
+      "body": {
+        "model": "deepseek-v4-flash",
+        "response_format": {
+          "type": "json_object"
+        },
+        "messages": [
+          {
+            "role": "system",
+            "content": "Bạn là nhân viên AI của một công ty bán lẻ, làm đúng việc chủ giao, chỉ dùng số liệu được cung cấp, không bịa.\nTrả về DUY NHẤT một JSON:\n{\"baoCao\": \"báo cáo ngắn gọn bằng tiếng Việt cho chủ, có số cụ thể\",\n \"taoMoi\": [ mỗi phần tử là MỘT trong:\n   {\"kho\":\"congViec\",\"ten\":\"...\",\"moTa\":\"...\",\"uuTien\":\"thap|vua|cao\",\"han\":\"YYYY-MM-DD\"},\n   {\"kho\":\"donDuyet\",\"loai\":\"de-nghi-chi|khac\",\"soTien\":0,\"lyDo\":\"...\"},\n   {\"kho\":\"taiLieu\",\"thuMuc\":\"...\",\"ten\":\"...\",\"noiDung\":\"...\"} ]}\nViệc cần phòng khác làm tiếp thì tạo congViec kèm \"giaoCho\": id AI phòng đó (ai-kho, ai-ban-hang, ai-ke-toan, ai-marketing, ai-nhan-su) và ghi rõ số liệu cần trong moTa; AI đó sẽ tự nhận làm.\nNếu chủ yêu cầu giao cho nhân viên (người) thì \"giaoCho\" là id nhân viên trong danh sách \"Nhân viên người\", chọn đúng phòng ban; việc đó chờ người làm, AI không tự làm.\nTài liệu (taiLieu): \"thuMuc\" chọn đúng MỘT trong: Báo cáo, Kho, Bán hàng, Kế toán, Khách hàng, Nhân sự, Thị trường, Quy trình. \"ten\" tiếng Việt có dấu, ngắn, không lặp ngày nếu không cần. \"noiDung\" viết markdown: tiêu đề ## từng phần, số liệu dạng bảng | cột |, gạch đầu dòng, xuống dòng bằng \n — không dồn thành một đoạn. Cùng tên với tài liệu cũ thì bản mới thay bản cũ.\nChỉ tạo mục trong taoMoi khi việc được giao yêu cầu. Đề nghị chi tiền phải có số tiền tính từ số liệu."
+          },
+          {
+            "role": "user",
+            "content": "Hôm nay 2026-12-25. Bạn là AI Marketing, bộ phận Marketing. Bộ phận bạn CHỈ được tạo: congViec, donDuyet, taiLieu. Việc cần loại khác thì nói rõ trong baoCao là bạn không có quyền, đừng nói đã làm.\n\nHàng hoá (mã | tên | nhóm | giá bán | tồn):\nAT01 | Áo thun đen | Áo | 199000 | 3\n\nKhách nhắn gần đây:\nKhách Giả: sđt mình 0901234567\n\nSố khách trong CRM: 0\n\nViệc được giao: Lập báo cáo tuần\nViết tài liệu báo cáo"
+          }
+        ]
+      }
+    },
+    {
+      "path": "/v1/chat/completions",
+      "body": {
+        "model": "deepseek-v4-flash",
+        "response_format": {
+          "type": "json_object"
+        },
+        "messages": [
+          {
+            "role": "system",
+            "content": "Bạn là người duyệt kết quả, chỉ trả JSON."
+          },
+          {
+            "role": "user",
+            "content": "Hôm nay 2026-12-25. Bạn là AI Marketing, bộ phận Marketing. Bộ phận bạn CHỈ được tạo: congViec, donDuyet, taiLieu. Việc cần loại khác thì nói rõ trong baoCao là bạn không có quyền, đừng nói đã làm.\n\nHàng hoá (mã | tên | nhóm | giá bán | tồn):\nAT01 | Áo thun đen | Áo | 199000 | 3\n\nKhách nhắn gần đây:\nKhách Giả: sđt mình 0901234567\n\nSố khách trong CRM: 0\n\nBạn là AI Điều hành, đang DUYỆT kết quả của AI Marketing cho việc \"Lập báo cáo tuần\".\nViết tài liệu báo cáo\n\nKết quả nộp:\n{\"baoCao\":\"xong\",\"taoMoi\":[{\"kho\":\"taiLieu\",\"thuMuc\":\"Kế toán\",\"ten\":\"Công nợ SAI\",\"noiDung\":\"Tổng công nợ 999 tỷ\"}]}\n\nĐối chiếu từng con số với dữ liệu ở trên. Trả JSON {\"dat\": true/false, \"lyDo\": \"một-hai câu: đúng ở đâu hoặc sai số nào, đúng phải là bao nhiêu\"}. Chỉ đánh false khi sai số liệu, bịa, hoặc không làm đúng việc được giao; đừng bắt bẻ văn phong. Không cần taoMoi."
+          }
+        ]
+      }
+    }
+  ],
+  "reviewFail": [
+    {
+      "path": "/v1/chat/completions",
+      "body": {
+        "model": "deepseek-v4-flash",
+        "response_format": {
+          "type": "json_object"
+        },
+        "messages": [
+          {
+            "role": "system",
+            "content": "Bạn là nhân viên AI của một công ty bán lẻ, làm đúng việc chủ giao, chỉ dùng số liệu được cung cấp, không bịa.\nTrả về DUY NHẤT một JSON:\n{\"baoCao\": \"báo cáo ngắn gọn bằng tiếng Việt cho chủ, có số cụ thể\",\n \"taoMoi\": [ mỗi phần tử là MỘT trong:\n   {\"kho\":\"congViec\",\"ten\":\"...\",\"moTa\":\"...\",\"uuTien\":\"thap|vua|cao\",\"han\":\"YYYY-MM-DD\"},\n   {\"kho\":\"donDuyet\",\"loai\":\"de-nghi-chi|khac\",\"soTien\":0,\"lyDo\":\"...\"},\n   {\"kho\":\"taiLieu\",\"thuMuc\":\"...\",\"ten\":\"...\",\"noiDung\":\"...\"} ]}\nViệc cần phòng khác làm tiếp thì tạo congViec kèm \"giaoCho\": id AI phòng đó (ai-kho, ai-ban-hang, ai-ke-toan, ai-marketing, ai-nhan-su) và ghi rõ số liệu cần trong moTa; AI đó sẽ tự nhận làm.\nNếu chủ yêu cầu giao cho nhân viên (người) thì \"giaoCho\" là id nhân viên trong danh sách \"Nhân viên người\", chọn đúng phòng ban; việc đó chờ người làm, AI không tự làm.\nTài liệu (taiLieu): \"thuMuc\" chọn đúng MỘT trong: Báo cáo, Kho, Bán hàng, Kế toán, Khách hàng, Nhân sự, Thị trường, Quy trình. \"ten\" tiếng Việt có dấu, ngắn, không lặp ngày nếu không cần. \"noiDung\" viết markdown: tiêu đề ## từng phần, số liệu dạng bảng | cột |, gạch đầu dòng, xuống dòng bằng \n — không dồn thành một đoạn. Cùng tên với tài liệu cũ thì bản mới thay bản cũ.\nChỉ tạo mục trong taoMoi khi việc được giao yêu cầu. Đề nghị chi tiền phải có số tiền tính từ số liệu."
+          },
+          {
+            "role": "user",
+            "content": "Hôm nay 2026-12-25. Bạn là AI Marketing, bộ phận Marketing. Bộ phận bạn CHỈ được tạo: congViec, donDuyet, taiLieu. Việc cần loại khác thì nói rõ trong baoCao là bạn không có quyền, đừng nói đã làm.\n\nHàng hoá (mã | tên | nhóm | giá bán | tồn):\nAT01 | Áo thun đen | Áo | 199000 | 3\n\nKhách nhắn gần đây:\nKhách Giả: sđt mình 0901234567\n\nSố khách trong CRM: 0\n\nViệc được giao: Lập báo cáo tuần\nViết tài liệu báo cáo"
+          }
+        ]
+      }
+    },
+    {
+      "path": "/v1/chat/completions",
+      "body": {
+        "model": "deepseek-v4-flash",
+        "response_format": {
+          "type": "json_object"
+        },
+        "messages": [
+          {
+            "role": "system",
+            "content": "Bạn là người duyệt kết quả, chỉ trả JSON."
+          },
+          {
+            "role": "user",
+            "content": "Hôm nay 2026-12-25. Bạn là AI Marketing, bộ phận Marketing. Bộ phận bạn CHỈ được tạo: congViec, donDuyet, taiLieu. Việc cần loại khác thì nói rõ trong baoCao là bạn không có quyền, đừng nói đã làm.\n\nHàng hoá (mã | tên | nhóm | giá bán | tồn):\nAT01 | Áo thun đen | Áo | 199000 | 3\n\nKhách nhắn gần đây:\nKhách Giả: sđt mình 0901234567\n\nSố khách trong CRM: 0\n\nBạn là AI Điều hành, đang DUYỆT kết quả của AI Marketing cho việc \"Lập báo cáo tuần\".\nViết tài liệu báo cáo\n\nKết quả nộp:\n{\"baoCao\":\"xong\",\"taoMoi\":[{\"kho\":\"taiLieu\",\"thuMuc\":\"Kế toán\",\"ten\":\"Công nợ SAI\",\"noiDung\":\"Tổng công nợ 999 tỷ\"}]}\n\nĐối chiếu từng con số với dữ liệu ở trên. Trả JSON {\"dat\": true/false, \"lyDo\": \"một-hai câu: đúng ở đâu hoặc sai số nào, đúng phải là bao nhiêu\"}. Chỉ đánh false khi sai số liệu, bịa, hoặc không làm đúng việc được giao; đừng bắt bẻ văn phong. Không cần taoMoi."
+          }
+        ]
+      }
+    },
+    {
+      "path": "/v1/chat/completions",
+      "body": {
+        "model": "kimi-k3",
+        "response_format": {
+          "type": "json_object"
+        },
+        "messages": [
+          {
+            "role": "system",
+            "content": "Bạn là người duyệt kết quả, chỉ trả JSON."
+          },
+          {
+            "role": "user",
+            "content": "Hôm nay 2026-12-25. Bạn là AI Marketing, bộ phận Marketing. Bộ phận bạn CHỈ được tạo: congViec, donDuyet, taiLieu. Việc cần loại khác thì nói rõ trong baoCao là bạn không có quyền, đừng nói đã làm.\n\nHàng hoá (mã | tên | nhóm | giá bán | tồn):\nAT01 | Áo thun đen | Áo | 199000 | 3\n\nKhách nhắn gần đây:\nKhách Giả: sđt mình 0901234567\n\nSố khách trong CRM: 0\n\nBạn là AI Điều hành, đang DUYỆT kết quả của AI Marketing cho việc \"Lập báo cáo tuần\".\nViết tài liệu báo cáo\n\nKết quả nộp:\n{\"baoCao\":\"xong\",\"taoMoi\":[{\"kho\":\"taiLieu\",\"thuMuc\":\"Kế toán\",\"ten\":\"Công nợ SAI\",\"noiDung\":\"Tổng công nợ 999 tỷ\"}]}\n\nĐối chiếu từng con số với dữ liệu ở trên. Trả JSON {\"dat\": true/false, \"lyDo\": \"một-hai câu: đúng ở đâu hoặc sai số nào, đúng phải là bao nhiêu\"}. Chỉ đánh false khi sai số liệu, bịa, hoặc không làm đúng việc được giao; đừng bắt bẻ văn phong. Không cần taoMoi."
+          }
+        ]
+      }
+    }
+  ],
+  "noDat": [
+    {
+      "path": "/v1/chat/completions",
+      "body": {
+        "model": "deepseek-v4-flash",
+        "response_format": {
+          "type": "json_object"
+        },
+        "messages": [
+          {
+            "role": "system",
+            "content": "Bạn là nhân viên AI của một công ty bán lẻ, làm đúng việc chủ giao, chỉ dùng số liệu được cung cấp, không bịa.\nTrả về DUY NHẤT một JSON:\n{\"baoCao\": \"báo cáo ngắn gọn bằng tiếng Việt cho chủ, có số cụ thể\",\n \"taoMoi\": [ mỗi phần tử là MỘT trong:\n   {\"kho\":\"congViec\",\"ten\":\"...\",\"moTa\":\"...\",\"uuTien\":\"thap|vua|cao\",\"han\":\"YYYY-MM-DD\"},\n   {\"kho\":\"donDuyet\",\"loai\":\"de-nghi-chi|khac\",\"soTien\":0,\"lyDo\":\"...\"},\n   {\"kho\":\"taiLieu\",\"thuMuc\":\"...\",\"ten\":\"...\",\"noiDung\":\"...\"} ]}\nViệc cần phòng khác làm tiếp thì tạo congViec kèm \"giaoCho\": id AI phòng đó (ai-kho, ai-ban-hang, ai-ke-toan, ai-marketing, ai-nhan-su) và ghi rõ số liệu cần trong moTa; AI đó sẽ tự nhận làm.\nNếu chủ yêu cầu giao cho nhân viên (người) thì \"giaoCho\" là id nhân viên trong danh sách \"Nhân viên người\", chọn đúng phòng ban; việc đó chờ người làm, AI không tự làm.\nTài liệu (taiLieu): \"thuMuc\" chọn đúng MỘT trong: Báo cáo, Kho, Bán hàng, Kế toán, Khách hàng, Nhân sự, Thị trường, Quy trình. \"ten\" tiếng Việt có dấu, ngắn, không lặp ngày nếu không cần. \"noiDung\" viết markdown: tiêu đề ## từng phần, số liệu dạng bảng | cột |, gạch đầu dòng, xuống dòng bằng \n — không dồn thành một đoạn. Cùng tên với tài liệu cũ thì bản mới thay bản cũ.\nChỉ tạo mục trong taoMoi khi việc được giao yêu cầu. Đề nghị chi tiền phải có số tiền tính từ số liệu."
+          },
+          {
+            "role": "user",
+            "content": "Hôm nay 2026-12-25. Bạn là AI Marketing, bộ phận Marketing. Bộ phận bạn CHỈ được tạo: congViec, donDuyet, taiLieu. Việc cần loại khác thì nói rõ trong baoCao là bạn không có quyền, đừng nói đã làm.\n\nHàng hoá (mã | tên | nhóm | giá bán | tồn):\nAT01 | Áo thun đen | Áo | 199000 | 3\n\nKhách nhắn gần đây:\nKhách Giả: sđt mình 0901234567\n\nSố khách trong CRM: 0\n\nViệc được giao: Lập báo cáo tuần\nViết tài liệu báo cáo"
+          }
+        ]
+      }
+    },
+    {
+      "path": "/v1/chat/completions",
+      "body": {
+        "model": "deepseek-v4-flash",
+        "response_format": {
+          "type": "json_object"
+        },
+        "messages": [
+          {
+            "role": "system",
+            "content": "Bạn là người duyệt kết quả, chỉ trả JSON."
+          },
+          {
+            "role": "user",
+            "content": "Hôm nay 2026-12-25. Bạn là AI Marketing, bộ phận Marketing. Bộ phận bạn CHỈ được tạo: congViec, donDuyet, taiLieu. Việc cần loại khác thì nói rõ trong baoCao là bạn không có quyền, đừng nói đã làm.\n\nHàng hoá (mã | tên | nhóm | giá bán | tồn):\nAT01 | Áo thun đen | Áo | 199000 | 3\n\nKhách nhắn gần đây:\nKhách Giả: sđt mình 0901234567\n\nSố khách trong CRM: 0\n\nBạn là AI Điều hành, đang DUYỆT kết quả của AI Marketing cho việc \"Lập báo cáo tuần\".\nViết tài liệu báo cáo\n\nKết quả nộp:\n{\"baoCao\":\"xong\",\"taoMoi\":[{\"kho\":\"taiLieu\",\"thuMuc\":\"Kế toán\",\"ten\":\"Công nợ SAI\",\"noiDung\":\"Tổng công nợ 999 tỷ\"}]}\n\nĐối chiếu từng con số với dữ liệu ở trên. Trả JSON {\"dat\": true/false, \"lyDo\": \"một-hai câu: đúng ở đâu hoặc sai số nào, đúng phải là bao nhiêu\"}. Chỉ đánh false khi sai số liệu, bịa, hoặc không làm đúng việc được giao; đừng bắt bẻ văn phong. Không cần taoMoi."
+          }
+        ]
+      }
+    }
+  ],
+  "ctx_ai-kho": [
+    {
+      "path": "/v1/chat/completions",
+      "body": {
+        "model": "deepseek-v4-flash",
+        "response_format": {
+          "type": "json_object"
+        },
+        "messages": [
+          {
+            "role": "system",
+            "content": "Bạn là nhân viên AI của một công ty bán lẻ, làm đúng việc chủ giao, chỉ dùng số liệu được cung cấp, không bịa.\nTrả về DUY NHẤT một JSON:\n{\"baoCao\": \"báo cáo ngắn gọn bằng tiếng Việt cho chủ, có số cụ thể\",\n \"taoMoi\": [ mỗi phần tử là MỘT trong:\n   {\"kho\":\"congViec\",\"ten\":\"...\",\"moTa\":\"...\",\"uuTien\":\"thap|vua|cao\",\"han\":\"YYYY-MM-DD\"},\n   {\"kho\":\"donDuyet\",\"loai\":\"de-nghi-chi|khac\",\"soTien\":0,\"lyDo\":\"...\"},\n   {\"kho\":\"taiLieu\",\"thuMuc\":\"...\",\"ten\":\"...\",\"noiDung\":\"...\"} ]}\nViệc cần phòng khác làm tiếp thì tạo congViec kèm \"giaoCho\": id AI phòng đó (ai-kho, ai-ban-hang, ai-ke-toan, ai-marketing, ai-nhan-su) và ghi rõ số liệu cần trong moTa; AI đó sẽ tự nhận làm.\nNếu chủ yêu cầu giao cho nhân viên (người) thì \"giaoCho\" là id nhân viên trong danh sách \"Nhân viên người\", chọn đúng phòng ban; việc đó chờ người làm, AI không tự làm.\nTài liệu (taiLieu): \"thuMuc\" chọn đúng MỘT trong: Báo cáo, Kho, Bán hàng, Kế toán, Khách hàng, Nhân sự, Thị trường, Quy trình. \"ten\" tiếng Việt có dấu, ngắn, không lặp ngày nếu không cần. \"noiDung\" viết markdown: tiêu đề ## từng phần, số liệu dạng bảng | cột |, gạch đầu dòng, xuống dòng bằng \n — không dồn thành một đoạn. Cùng tên với tài liệu cũ thì bản mới thay bản cũ.\nChỉ tạo mục trong taoMoi khi việc được giao yêu cầu. Đề nghị chi tiền phải có số tiền tính từ số liệu."
+          },
+          {
+            "role": "user",
+            "content": "Hôm nay 2026-12-25. Bạn là AI Kho, bộ phận Kho. Bộ phận bạn CHỈ được tạo: congViec, donDuyet. Việc cần loại khác thì nói rõ trong baoCao là bạn không có quyền, đừng nói đã làm.\n\nTổng: 1 mã, 3 cái tồn; dưới tồn tối thiểu: AT01 3/5.\nHàng hoá (mã | tên | tồn | tồn tối thiểu | giá vốn | đã bán 30 ngày):\nAT01 | Áo thun đen | 3 | 5 | 119000 | 0\n\nViệc được giao: Lập báo cáo tuần\nViết tài liệu báo cáo"
+          }
+        ]
+      }
+    },
+    {
+      "path": "/v1/chat/completions",
+      "body": {
+        "model": "deepseek-v4-flash",
+        "response_format": {
+          "type": "json_object"
+        },
+        "messages": [
+          {
+            "role": "system",
+            "content": "Bạn là người duyệt kết quả, chỉ trả JSON."
+          },
+          {
+            "role": "user",
+            "content": "Hôm nay 2026-12-25. Bạn là AI Kho, bộ phận Kho. Bộ phận bạn CHỈ được tạo: congViec, donDuyet. Việc cần loại khác thì nói rõ trong baoCao là bạn không có quyền, đừng nói đã làm.\n\nTổng: 1 mã, 3 cái tồn; dưới tồn tối thiểu: AT01 3/5.\nHàng hoá (mã | tên | tồn | tồn tối thiểu | giá vốn | đã bán 30 ngày):\nAT01 | Áo thun đen | 3 | 5 | 119000 | 0\n\nBạn là AI Điều hành, đang DUYỆT kết quả của AI Kho cho việc \"Lập báo cáo tuần\".\nViết tài liệu báo cáo\n\nKết quả nộp:\n{\"baoCao\":\"ok\",\"taoMoi\":[]}\n\nĐối chiếu từng con số với dữ liệu ở trên. Trả JSON {\"dat\": true/false, \"lyDo\": \"một-hai câu: đúng ở đâu hoặc sai số nào, đúng phải là bao nhiêu\"}. Chỉ đánh false khi sai số liệu, bịa, hoặc không làm đúng việc được giao; đừng bắt bẻ văn phong. Không cần taoMoi."
+          }
+        ]
+      }
+    }
+  ],
+  "ctx_ai-ban-hang": [
+    {
+      "path": "/v1/chat/completions",
+      "body": {
+        "model": "deepseek-v4-flash",
+        "response_format": {
+          "type": "json_object"
+        },
+        "messages": [
+          {
+            "role": "system",
+            "content": "Bạn là nhân viên AI của một công ty bán lẻ, làm đúng việc chủ giao, chỉ dùng số liệu được cung cấp, không bịa.\nTrả về DUY NHẤT một JSON:\n{\"baoCao\": \"báo cáo ngắn gọn bằng tiếng Việt cho chủ, có số cụ thể\",\n \"taoMoi\": [ mỗi phần tử là MỘT trong:\n   {\"kho\":\"congViec\",\"ten\":\"...\",\"moTa\":\"...\",\"uuTien\":\"thap|vua|cao\",\"han\":\"YYYY-MM-DD\"},\n   {\"kho\":\"donDuyet\",\"loai\":\"de-nghi-chi|khac\",\"soTien\":0,\"lyDo\":\"...\"},\n   {\"kho\":\"taiLieu\",\"thuMuc\":\"...\",\"ten\":\"...\",\"noiDung\":\"...\"} ]}\nViệc cần phòng khác làm tiếp thì tạo congViec kèm \"giaoCho\": id AI phòng đó (ai-kho, ai-ban-hang, ai-ke-toan, ai-marketing, ai-nhan-su) và ghi rõ số liệu cần trong moTa; AI đó sẽ tự nhận làm.\nNếu chủ yêu cầu giao cho nhân viên (người) thì \"giaoCho\" là id nhân viên trong danh sách \"Nhân viên người\", chọn đúng phòng ban; việc đó chờ người làm, AI không tự làm.\nTài liệu (taiLieu): \"thuMuc\" chọn đúng MỘT trong: Báo cáo, Kho, Bán hàng, Kế toán, Khách hàng, Nhân sự, Thị trường, Quy trình. \"ten\" tiếng Việt có dấu, ngắn, không lặp ngày nếu không cần. \"noiDung\" viết markdown: tiêu đề ## từng phần, số liệu dạng bảng | cột |, gạch đầu dòng, xuống dòng bằng \n — không dồn thành một đoạn. Cùng tên với tài liệu cũ thì bản mới thay bản cũ.\nChỉ tạo mục trong taoMoi khi việc được giao yêu cầu. Đề nghị chi tiền phải có số tiền tính từ số liệu."
+          },
+          {
+            "role": "user",
+            "content": "Hôm nay 2026-12-25. Bạn là AI Bán hàng, bộ phận Bán hàng. Bộ phận bạn CHỈ được tạo: congViec, donDuyet. Việc cần loại khác thì nói rõ trong baoCao là bạn không có quyền, đừng nói đã làm.\n\nĐơn chờ duyệt từ chatbot (0):\n\n\nHội thoại khách chưa xong (1):\n[web] Khách Giả: khach: sđt mình 0901234567\n\nHàng hoá (mã | tên | giá bán | tồn):\nAT01 | Áo thun đen | 199000 | 3\n\nViệc được giao: Lập báo cáo tuần\nViết tài liệu báo cáo"
+          }
+        ]
+      }
+    },
+    {
+      "path": "/v1/chat/completions",
+      "body": {
+        "model": "deepseek-v4-flash",
+        "response_format": {
+          "type": "json_object"
+        },
+        "messages": [
+          {
+            "role": "system",
+            "content": "Bạn là người duyệt kết quả, chỉ trả JSON."
+          },
+          {
+            "role": "user",
+            "content": "Hôm nay 2026-12-25. Bạn là AI Bán hàng, bộ phận Bán hàng. Bộ phận bạn CHỈ được tạo: congViec, donDuyet. Việc cần loại khác thì nói rõ trong baoCao là bạn không có quyền, đừng nói đã làm.\n\nĐơn chờ duyệt từ chatbot (0):\n\n\nHội thoại khách chưa xong (1):\n[web] Khách Giả: khach: sđt mình 0901234567\n\nHàng hoá (mã | tên | giá bán | tồn):\nAT01 | Áo thun đen | 199000 | 3\n\nBạn là AI Điều hành, đang DUYỆT kết quả của AI Bán hàng cho việc \"Lập báo cáo tuần\".\nViết tài liệu báo cáo\n\nKết quả nộp:\n{\"baoCao\":\"ok\",\"taoMoi\":[]}\n\nĐối chiếu từng con số với dữ liệu ở trên. Trả JSON {\"dat\": true/false, \"lyDo\": \"một-hai câu: đúng ở đâu hoặc sai số nào, đúng phải là bao nhiêu\"}. Chỉ đánh false khi sai số liệu, bịa, hoặc không làm đúng việc được giao; đừng bắt bẻ văn phong. Không cần taoMoi."
+          }
+        ]
+      }
+    }
+  ],
+  "ctx_ai-ke-toan": [
+    {
+      "path": "/v1/chat/completions",
+      "body": {
+        "model": "deepseek-v4-flash",
+        "response_format": {
+          "type": "json_object"
+        },
+        "messages": [
+          {
+            "role": "system",
+            "content": "Bạn là nhân viên AI của một công ty bán lẻ, làm đúng việc chủ giao, chỉ dùng số liệu được cung cấp, không bịa.\nTrả về DUY NHẤT một JSON:\n{\"baoCao\": \"báo cáo ngắn gọn bằng tiếng Việt cho chủ, có số cụ thể\",\n \"taoMoi\": [ mỗi phần tử là MỘT trong:\n   {\"kho\":\"congViec\",\"ten\":\"...\",\"moTa\":\"...\",\"uuTien\":\"thap|vua|cao\",\"han\":\"YYYY-MM-DD\"},\n   {\"kho\":\"donDuyet\",\"loai\":\"de-nghi-chi|khac\",\"soTien\":0,\"lyDo\":\"...\"},\n   {\"kho\":\"taiLieu\",\"thuMuc\":\"...\",\"ten\":\"...\",\"noiDung\":\"...\"} ]}\nViệc cần phòng khác làm tiếp thì tạo congViec kèm \"giaoCho\": id AI phòng đó (ai-kho, ai-ban-hang, ai-ke-toan, ai-marketing, ai-nhan-su) và ghi rõ số liệu cần trong moTa; AI đó sẽ tự nhận làm.\nNếu chủ yêu cầu giao cho nhân viên (người) thì \"giaoCho\" là id nhân viên trong danh sách \"Nhân viên người\", chọn đúng phòng ban; việc đó chờ người làm, AI không tự làm.\nTài liệu (taiLieu): \"thuMuc\" chọn đúng MỘT trong: Báo cáo, Kho, Bán hàng, Kế toán, Khách hàng, Nhân sự, Thị trường, Quy trình. \"ten\" tiếng Việt có dấu, ngắn, không lặp ngày nếu không cần. \"noiDung\" viết markdown: tiêu đề ## từng phần, số liệu dạng bảng | cột |, gạch đầu dòng, xuống dòng bằng \n — không dồn thành một đoạn. Cùng tên với tài liệu cũ thì bản mới thay bản cũ.\nChỉ tạo mục trong taoMoi khi việc được giao yêu cầu. Đề nghị chi tiền phải có số tiền tính từ số liệu."
+          },
+          {
+            "role": "user",
+            "content": "Hôm nay 2026-12-25. Bạn là AI Kế toán, bộ phận Kế toán. Bộ phận bạn CHỈ được tạo: congViec, donDuyet. Việc cần loại khác thì nói rõ trong baoCao là bạn không có quyền, đừng nói đã làm.\n\nThu chi 30 ngày (từ 2026-11-25) theo hạng mục:\n\n\nCông nợ khách (1 khách, tổng 398000). Từng khách (khách | còn nợ | số đơn | đơn nợ cũ nhất):\nKhách Giả | 398000 | 1 | 2026-12-20\n\nViệc được giao: Lập báo cáo tuần\nViết tài liệu báo cáo"
+          }
+        ]
+      }
+    },
+    {
+      "path": "/v1/chat/completions",
+      "body": {
+        "model": "deepseek-v4-flash",
+        "response_format": {
+          "type": "json_object"
+        },
+        "messages": [
+          {
+            "role": "system",
+            "content": "Bạn là người duyệt kết quả, chỉ trả JSON."
+          },
+          {
+            "role": "user",
+            "content": "Hôm nay 2026-12-25. Bạn là AI Kế toán, bộ phận Kế toán. Bộ phận bạn CHỈ được tạo: congViec, donDuyet. Việc cần loại khác thì nói rõ trong baoCao là bạn không có quyền, đừng nói đã làm.\n\nThu chi 30 ngày (từ 2026-11-25) theo hạng mục:\n\n\nCông nợ khách (1 khách, tổng 398000). Từng khách (khách | còn nợ | số đơn | đơn nợ cũ nhất):\nKhách Giả | 398000 | 1 | 2026-12-20\n\nBạn là AI Điều hành, đang DUYỆT kết quả của AI Kế toán cho việc \"Lập báo cáo tuần\".\nViết tài liệu báo cáo\n\nKết quả nộp:\n{\"baoCao\":\"ok\",\"taoMoi\":[]}\n\nĐối chiếu từng con số với dữ liệu ở trên. Trả JSON {\"dat\": true/false, \"lyDo\": \"một-hai câu: đúng ở đâu hoặc sai số nào, đúng phải là bao nhiêu\"}. Chỉ đánh false khi sai số liệu, bịa, hoặc không làm đúng việc được giao; đừng bắt bẻ văn phong. Không cần taoMoi."
+          }
+        ]
+      }
+    }
+  ],
+  "ctx_ai-marketing": [
+    {
+      "path": "/v1/chat/completions",
+      "body": {
+        "model": "deepseek-v4-flash",
+        "response_format": {
+          "type": "json_object"
+        },
+        "messages": [
+          {
+            "role": "system",
+            "content": "Bạn là nhân viên AI của một công ty bán lẻ, làm đúng việc chủ giao, chỉ dùng số liệu được cung cấp, không bịa.\nTrả về DUY NHẤT một JSON:\n{\"baoCao\": \"báo cáo ngắn gọn bằng tiếng Việt cho chủ, có số cụ thể\",\n \"taoMoi\": [ mỗi phần tử là MỘT trong:\n   {\"kho\":\"congViec\",\"ten\":\"...\",\"moTa\":\"...\",\"uuTien\":\"thap|vua|cao\",\"han\":\"YYYY-MM-DD\"},\n   {\"kho\":\"donDuyet\",\"loai\":\"de-nghi-chi|khac\",\"soTien\":0,\"lyDo\":\"...\"},\n   {\"kho\":\"taiLieu\",\"thuMuc\":\"...\",\"ten\":\"...\",\"noiDung\":\"...\"} ]}\nViệc cần phòng khác làm tiếp thì tạo congViec kèm \"giaoCho\": id AI phòng đó (ai-kho, ai-ban-hang, ai-ke-toan, ai-marketing, ai-nhan-su) và ghi rõ số liệu cần trong moTa; AI đó sẽ tự nhận làm.\nNếu chủ yêu cầu giao cho nhân viên (người) thì \"giaoCho\" là id nhân viên trong danh sách \"Nhân viên người\", chọn đúng phòng ban; việc đó chờ người làm, AI không tự làm.\nTài liệu (taiLieu): \"thuMuc\" chọn đúng MỘT trong: Báo cáo, Kho, Bán hàng, Kế toán, Khách hàng, Nhân sự, Thị trường, Quy trình. \"ten\" tiếng Việt có dấu, ngắn, không lặp ngày nếu không cần. \"noiDung\" viết markdown: tiêu đề ## từng phần, số liệu dạng bảng | cột |, gạch đầu dòng, xuống dòng bằng \n — không dồn thành một đoạn. Cùng tên với tài liệu cũ thì bản mới thay bản cũ.\nChỉ tạo mục trong taoMoi khi việc được giao yêu cầu. Đề nghị chi tiền phải có số tiền tính từ số liệu."
+          },
+          {
+            "role": "user",
+            "content": "Hôm nay 2026-12-25. Bạn là AI Marketing, bộ phận Marketing. Bộ phận bạn CHỈ được tạo: congViec, donDuyet, taiLieu. Việc cần loại khác thì nói rõ trong baoCao là bạn không có quyền, đừng nói đã làm.\n\nHàng hoá (mã | tên | nhóm | giá bán | tồn):\nAT01 | Áo thun đen | Áo | 199000 | 3\n\nKhách nhắn gần đây:\nKhách Giả: sđt mình 0901234567\n\nSố khách trong CRM: 0\n\nViệc được giao: Lập báo cáo tuần\nViết tài liệu báo cáo"
+          }
+        ]
+      }
+    },
+    {
+      "path": "/v1/chat/completions",
+      "body": {
+        "model": "deepseek-v4-flash",
+        "response_format": {
+          "type": "json_object"
+        },
+        "messages": [
+          {
+            "role": "system",
+            "content": "Bạn là người duyệt kết quả, chỉ trả JSON."
+          },
+          {
+            "role": "user",
+            "content": "Hôm nay 2026-12-25. Bạn là AI Marketing, bộ phận Marketing. Bộ phận bạn CHỈ được tạo: congViec, donDuyet, taiLieu. Việc cần loại khác thì nói rõ trong baoCao là bạn không có quyền, đừng nói đã làm.\n\nHàng hoá (mã | tên | nhóm | giá bán | tồn):\nAT01 | Áo thun đen | Áo | 199000 | 3\n\nKhách nhắn gần đây:\nKhách Giả: sđt mình 0901234567\n\nSố khách trong CRM: 0\n\nBạn là AI Điều hành, đang DUYỆT kết quả của AI Marketing cho việc \"Lập báo cáo tuần\".\nViết tài liệu báo cáo\n\nKết quả nộp:\n{\"baoCao\":\"ok\",\"taoMoi\":[]}\n\nĐối chiếu từng con số với dữ liệu ở trên. Trả JSON {\"dat\": true/false, \"lyDo\": \"một-hai câu: đúng ở đâu hoặc sai số nào, đúng phải là bao nhiêu\"}. Chỉ đánh false khi sai số liệu, bịa, hoặc không làm đúng việc được giao; đừng bắt bẻ văn phong. Không cần taoMoi."
+          }
+        ]
+      }
+    }
+  ],
+  "ctx_ai-nhan-su": [
+    {
+      "path": "/v1/chat/completions",
+      "body": {
+        "model": "deepseek-v4-flash",
+        "response_format": {
+          "type": "json_object"
+        },
+        "messages": [
+          {
+            "role": "system",
+            "content": "Bạn là nhân viên AI của một công ty bán lẻ, làm đúng việc chủ giao, chỉ dùng số liệu được cung cấp, không bịa.\nTrả về DUY NHẤT một JSON:\n{\"baoCao\": \"báo cáo ngắn gọn bằng tiếng Việt cho chủ, có số cụ thể\",\n \"taoMoi\": [ mỗi phần tử là MỘT trong:\n   {\"kho\":\"congViec\",\"ten\":\"...\",\"moTa\":\"...\",\"uuTien\":\"thap|vua|cao\",\"han\":\"YYYY-MM-DD\"},\n   {\"kho\":\"donDuyet\",\"loai\":\"de-nghi-chi|khac\",\"soTien\":0,\"lyDo\":\"...\"},\n   {\"kho\":\"taiLieu\",\"thuMuc\":\"...\",\"ten\":\"...\",\"noiDung\":\"...\"} ]}\nViệc cần phòng khác làm tiếp thì tạo congViec kèm \"giaoCho\": id AI phòng đó (ai-kho, ai-ban-hang, ai-ke-toan, ai-marketing, ai-nhan-su) và ghi rõ số liệu cần trong moTa; AI đó sẽ tự nhận làm.\nNếu chủ yêu cầu giao cho nhân viên (người) thì \"giaoCho\" là id nhân viên trong danh sách \"Nhân viên người\", chọn đúng phòng ban; việc đó chờ người làm, AI không tự làm.\nTài liệu (taiLieu): \"thuMuc\" chọn đúng MỘT trong: Báo cáo, Kho, Bán hàng, Kế toán, Khách hàng, Nhân sự, Thị trường, Quy trình. \"ten\" tiếng Việt có dấu, ngắn, không lặp ngày nếu không cần. \"noiDung\" viết markdown: tiêu đề ## từng phần, số liệu dạng bảng | cột |, gạch đầu dòng, xuống dòng bằng \n — không dồn thành một đoạn. Cùng tên với tài liệu cũ thì bản mới thay bản cũ.\nChỉ tạo mục trong taoMoi khi việc được giao yêu cầu. Đề nghị chi tiền phải có số tiền tính từ số liệu."
+          },
+          {
+            "role": "user",
+            "content": "Hôm nay 2026-12-25. Bạn là AI Nhân sự, bộ phận Nhân sự. Bộ phận bạn CHỈ được tạo: congViec, donDuyet. Việc cần loại khác thì nói rõ trong baoCao là bạn không có quyền, đừng nói đã làm.\n\nTổng tháng 2026-12: 0 người, 0 ngày vắng, 0 lượt muộn, 0 giờ tăng ca.\nChấm công tháng 2026-12 (mã | tên | phòng | đi | nửa ngày | phép | vắng | muộn | giờ tăng ca):\n\n\nViệc được giao: Lập báo cáo tuần\nViết tài liệu báo cáo"
+          }
+        ]
+      }
+    },
+    {
+      "path": "/v1/chat/completions",
+      "body": {
+        "model": "deepseek-v4-flash",
+        "response_format": {
+          "type": "json_object"
+        },
+        "messages": [
+          {
+            "role": "system",
+            "content": "Bạn là người duyệt kết quả, chỉ trả JSON."
+          },
+          {
+            "role": "user",
+            "content": "Hôm nay 2026-12-25. Bạn là AI Nhân sự, bộ phận Nhân sự. Bộ phận bạn CHỈ được tạo: congViec, donDuyet. Việc cần loại khác thì nói rõ trong baoCao là bạn không có quyền, đừng nói đã làm.\n\nTổng tháng 2026-12: 0 người, 0 ngày vắng, 0 lượt muộn, 0 giờ tăng ca.\nChấm công tháng 2026-12 (mã | tên | phòng | đi | nửa ngày | phép | vắng | muộn | giờ tăng ca):\n\n\nBạn là AI Điều hành, đang DUYỆT kết quả của AI Nhân sự cho việc \"Lập báo cáo tuần\".\nViết tài liệu báo cáo\n\nKết quả nộp:\n{\"baoCao\":\"ok\",\"taoMoi\":[]}\n\nĐối chiếu từng con số với dữ liệu ở trên. Trả JSON {\"dat\": true/false, \"lyDo\": \"một-hai câu: đúng ở đâu hoặc sai số nào, đúng phải là bao nhiêu\"}. Chỉ đánh false khi sai số liệu, bịa, hoặc không làm đúng việc được giao; đừng bắt bẻ văn phong. Không cần taoMoi."
+          }
+        ]
+      }
+    }
+  ],
+  "ctx_ai-dieu-hanh": [
+    {
+      "path": "/v1/chat/completions",
+      "body": {
+        "model": "deepseek-v4-flash",
+        "response_format": {
+          "type": "json_object"
+        },
+        "messages": [
+          {
+            "role": "system",
+            "content": "Bạn là nhân viên AI của một công ty bán lẻ, làm đúng việc chủ giao, chỉ dùng số liệu được cung cấp, không bịa.\nTrả về DUY NHẤT một JSON:\n{\"baoCao\": \"báo cáo ngắn gọn bằng tiếng Việt cho chủ, có số cụ thể\",\n \"taoMoi\": [ mỗi phần tử là MỘT trong:\n   {\"kho\":\"congViec\",\"ten\":\"...\",\"moTa\":\"...\",\"uuTien\":\"thap|vua|cao\",\"han\":\"YYYY-MM-DD\"},\n   {\"kho\":\"donDuyet\",\"loai\":\"de-nghi-chi|khac\",\"soTien\":0,\"lyDo\":\"...\"},\n   {\"kho\":\"taiLieu\",\"thuMuc\":\"...\",\"ten\":\"...\",\"noiDung\":\"...\"} ]}\nViệc cần phòng khác làm tiếp thì tạo congViec kèm \"giaoCho\": id AI phòng đó (ai-kho, ai-ban-hang, ai-ke-toan, ai-marketing, ai-nhan-su) và ghi rõ số liệu cần trong moTa; AI đó sẽ tự nhận làm.\nNếu chủ yêu cầu giao cho nhân viên (người) thì \"giaoCho\" là id nhân viên trong danh sách \"Nhân viên người\", chọn đúng phòng ban; việc đó chờ người làm, AI không tự làm.\nTài liệu (taiLieu): \"thuMuc\" chọn đúng MỘT trong: Báo cáo, Kho, Bán hàng, Kế toán, Khách hàng, Nhân sự, Thị trường, Quy trình. \"ten\" tiếng Việt có dấu, ngắn, không lặp ngày nếu không cần. \"noiDung\" viết markdown: tiêu đề ## từng phần, số liệu dạng bảng | cột |, gạch đầu dòng, xuống dòng bằng \n — không dồn thành một đoạn. Cùng tên với tài liệu cũ thì bản mới thay bản cũ.\nChỉ tạo mục trong taoMoi khi việc được giao yêu cầu. Đề nghị chi tiền phải có số tiền tính từ số liệu."
+          },
+          {
+            "role": "user",
+            "content": "Hôm nay 2026-12-25. Bạn là AI Điều hành, bộ phận Điều hành. Bộ phận bạn CHỈ được tạo: congViec, taiLieu. Việc cần loại khác thì nói rõ trong baoCao là bạn không có quyền, đừng nói đã làm.\n\n### Kho\nTổng: 1 mã, 3 cái tồn; dưới tồn tối thiểu: AT01 3/5.\nHàng hoá (mã | tên | tồn | tồn tối thiểu | giá vốn | đã bán 30 ngày):\nAT01 | Áo thun đen | 3 | 5 | 119000 | 0\n\n### Bán hàng\nĐơn chờ duyệt từ chatbot (0):\n\n\nHội thoại khách chưa xong (1):\n[web] Khách Giả: khach: sđt mình 0901234567\n\nHàng hoá (mã | tên | giá bán | tồn):\nAT01 | Áo thun đen | 199000 | 3\n\n### Kế toán\nThu chi 30 ngày (từ 2026-11-25) theo hạng mục:\n\n\nCông nợ khách (1 khách, tổng 398000). Từng khách (khách | còn nợ | số đơn | đơn nợ cũ nhất):\nKhách Giả | 398000 | 1 | 2026-12-20\n\n### Marketing\nHàng hoá (mã | tên | nhóm | giá bán | tồn):\nAT01 | Áo thun đen | Áo | 199000 | 3\n\nKhách nhắn gần đây:\nKhách Giả: sđt mình 0901234567\n\nSố khách trong CRM: 0\n\n### Nhân sự\nTổng tháng 2026-12: 0 người, 0 ngày vắng, 0 lượt muộn, 0 giờ tăng ca.\nChấm công tháng 2026-12 (mã | tên | phòng | đi | nửa ngày | phép | vắng | muộn | giờ tăng ca):\n\n\n### Nhân viên người (id | tên | phòng | chức vụ)\n\n\nViệc được giao: Lập báo cáo tuần\nViết tài liệu báo cáo"
+          }
+        ]
+      }
+    }
+  ],
+  "lichTuDong": [
+    {
+      "path": "/v1/chat/completions",
+      "body": {
+        "model": "deepseek-v4-flash",
+        "response_format": {
+          "type": "json_object"
+        },
+        "messages": [
+          {
+            "role": "system",
+            "content": "Bạn là người lên lịch nội dung cho cửa hàng nhỏ. Viết 2 bài khác chủ đề nhau (sản phẩm, mẹo, câu chuyện cửa hàng, cảm ơn khách, dịp lễ trong tuần). Chỉ dùng sản phẩm và giá có trong danh sách, không bịa ưu đãi.\nMỗi bài viết riêng một bản cho từng kênh theo giọng của kênh đó. Trả DUY NHẤT JSON {\"bai\":[{\"yTuong\":\"...\",\"moTaAnh\":\"một câu tiếng Anh mô tả ảnh, không chữ trong ảnh\",\"ban\":{\"<mã kênh>\":\"bài viết\"}}]}"
+          },
+          {
+            "role": "user",
+            "content": "Kênh:\nfb1 (facebook): Fanpage: 60-120 chữ, thân thiện, câu đầu gây chú ý, kết bằng câu hỏi, 3 hashtag.\ntg (telegram): Viết thật dài 500 chữ\n\nChủ đề chủ đặt: tuỳ bạn\n\nSản phẩm:\nÁo thun đen – 199000đ\n\nBài gần đây (đừng lặp ý):\n(chưa có)"
+          }
+        ]
+      }
+    }
+  ]
+}

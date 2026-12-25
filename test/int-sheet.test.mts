@@ -64,7 +64,7 @@ test('GS-03: số 0 do bản cũ tự điền được sửa lại, số 0 có p
 const LINK = 'https://docs.google.com/spreadsheets/d/abcdefghijklmnopqrstuvwx/edit#gid=0';
 const KEY = 'abcdefghijklmnopqrstuvwx#0';
 const T0 = Date.UTC(2026, 11, 1, 3, 0, 0);
-const at = (ms: number) => new Date(ms).toLocaleString('vi-VN');
+const at = (ms: number) => new Date(ms).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' });
 const sheetResponse = (status: number, data: string) => mock.method(http, 'get', async () => ({ status, data }));
 
 test('GS-05: đồng bộ lỗi thì giờ trong câu là lần thành công cuối, quá hạn thì không nói như giá hiện tại', withErp(async (erp, db) => {
@@ -76,13 +76,13 @@ test('GS-05: đồng bộ lỗi thì giờ trong câu là lần thành công cu�
     sheetResponse(403, '');
     await assert.rejects(erp.importSheet(LINK, 'sanPham'), /403/);
     const fresh = await answer(erp, 'áo thun');
-    assert.ok(fresh.includes(`cập nhật ${at(T0)}`), fresh);
+    assert.ok(fresh.includes(`cập nhật lúc ${at(T0)}`), fresh);
     assert.match(fresh, /còn 3/);
 
     mock.timers.setTime(T0 + 31 * 60e3);
     const stale = await answer(new Erp(db, { log: () => {} }), 'áo thun');   // đối tượng mới: trạng thái đọc từ đĩa
     assert.ok(stale.includes(at(T0)) && !stale.includes(at(T0 + 31 * 60e3)), stale);
-    assert.match(stale, /dữ liệu đã cũ/);
+    assert.match(stale, /có thể đã cũ/);
     assert.doesNotMatch(stale, /hiện tại|còn 3|HẾT HÀNG/);
 
     const health = await erp.sheetHealth([{ link: LINK, loai: 'sanPham' }]);

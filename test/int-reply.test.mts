@@ -18,7 +18,7 @@ function makeEngine({ config: patch = {} as Record<string, unknown>, docs = [] a
   const inbox = {
     recordMessage: async (channel: string, contactId: string, m: { role: string; text: string; source?: string }) => { messages.push(m); return `${channel}:${contactId}`; },
     isTakenOver: async () => false, getConversation: async () => ({}), recentMessages: async () => [],
-    readMemory: async () => ({}), saveMemory: async (_p: string, m: unknown) => m, saveLesson: async () => {},
+    addNote: async () => {}, readMemory: async () => ({}), saveMemory: async (_p: string, m: unknown) => m, saveLesson: async () => {},
   };
   const engine = new ReplyEngine({ getConfig: () => config, patchConfig: () => {}, inbox, logEvent: () => {},
     knowledgeBase: { list: async () => docs, search }, tickets: { create: async () => ({ ticketNo: 1 }), get: async () => null, close: async () => {} } });
@@ -128,9 +128,9 @@ test("RAG-05: mỗi đoạn gửi AI kèm tên tài liệu và ngày cập nhậ
     const { engine, messages } = makeEngine({ docs, search: async () => passages });
     await engine.reply("web", "u", "đổi trả trong mấy ngày");
     assert.deepEqual(calls[0].doan, [
-      "[doi-tra-moi.txt, cập nhật 20/12/2026] Đổi trả 30 ngày",
-      "[doi-tra-cu.txt, cập nhật 05/01/2025] Đổi trả 7 ngày",
-      "[Kho hàng] Áo: giá 100k",
+      "[TÀI LIỆU: doi-tra-moi.txt, cập nhật 20/12/2026]\nĐổi trả 30 ngày",
+      "[TÀI LIỆU: doi-tra-cu.txt, cập nhật 05/01/2025]\nĐổi trả 7 ngày",
+      "[TÀI LIỆU: Kho hàng]\nÁo: giá 100k",
     ]);
     assert.equal(messages.at(-1)!.source, "doi-tra-moi.txt, doi-tra-cu.txt, Kho hàng");
   });

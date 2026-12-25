@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import type { DripRule } from "./domain/drip.mjs";
 import { normalizeBusinessProfile } from "./domain/business-profile.mjs";
+import { DEFAULT_PERSONA } from "./domain/reply-rules.mjs";
 import { seal, unseal } from "../../infrastructure/secret-box.js";
 import type { ChatHubConfig } from "./types.mjs";
 
@@ -13,7 +14,7 @@ export const DEFAULT_CONFIG = {
   fallbackModel: "kimi-k3",   // nguồn chính trễ quá timeoutSeconds thì thử model này
   timeoutSeconds: 12,
   maxOutputTokens: 800,   // model có suy nghĩ ăn ~300 token trước khi ra chữ
-  persona: "Bạn là nhân viên tư vấn của cửa hàng. Xưng 'em', gọi khách là 'anh/chị'.",
+  persona: DEFAULT_PERSONA,
   activeHours: "",
   afterHoursReply: "",
   onErrorReply: "",

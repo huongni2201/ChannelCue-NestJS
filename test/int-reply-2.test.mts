@@ -93,8 +93,8 @@ test("ARC-04: CRM lỗi thì tin khách vẫn còn; làm bù sau đúng một l�
   const db = await openDatabase();
   const erp = new Erp(db, { log: () => {} });
   await erp.writeMany([{ db: "revidapi-erp", kho: "sanPham", id: "sp1", v: { id: "sp1", ma: "AO1", ten: "Áo thun trắng", giaBan: 120000, ton: 5 } }], "test");
-  const createOrder = erp.createPendingOrder.bind(erp);
-  erp.createPendingOrder = async () => { throw new Error("bản ghi CRM hỏng"); };
+  const writeMany = erp.writeMany.bind(erp);
+  erp.writeMany = async () => { throw new Error("bản ghi CRM hỏng"); };
   const { inbox, engine } = boot(db);
   const errors: string[] = [];
   inbox.afterRecord = (channel, contactId, message) => erp.recordChatMessage(channel, contactId, message);
@@ -107,7 +107,7 @@ test("ARC-04: CRM lỗi thì tin khách vẫn còn; làm bù sau đúng một l�
   assert.equal((await erp.readAll("revidapi-vanhanh", "hoiThoai")).length, 0);
   assert.equal(await engine.reply("fb", "p:2", "Bên em có bán áo không ạ?"), "dạ");   // CRM hỏng vẫn trả lời khách
 
-  erp.createPendingOrder = createOrder;
+  erp.writeMany = writeMany;
   await inbox.retryCrm();
   await inbox.retryCrm();
   const chats = await erp.readAll("revidapi-vanhanh", "hoiThoai");
