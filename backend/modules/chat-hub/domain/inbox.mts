@@ -84,6 +84,12 @@ export class Inbox {
     return (await this.db.all("SELECT id, role, text, sent_at, tokens, source FROM messages WHERE conversation_key = $1 ORDER BY id DESC LIMIT $2", [key, limit])).reverse();
   }
 
+  /** Tin đã gửi cho khách (bot + nhân viên) sau mã `after`, tối đa 50 tin mới nhất. */
+  async repliesSince(key: string, after: number, since: number) {
+    return (await this.db.all(`SELECT id, text FROM messages WHERE conversation_key = $1 AND id > $2 AND sent_at >= $3 AND role IN ('bot', 'nhan_vien')
+      ORDER BY id DESC LIMIT 50`, [key, after, since])).reverse();
+  }
+
   async isTakenOver(key: string) {
     const c = await this.db.get("SELECT human_takeover_until FROM conversations WHERE key = $1", [key]);
     return !!c && c.human_takeover_until > Date.now();
