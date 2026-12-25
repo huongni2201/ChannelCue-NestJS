@@ -175,6 +175,9 @@ export interface CreateDraft {
   selectedSceneId: string;
   linkDraft: LinkVideoDraft;
   exportedFile: string;
+  /** Nhạc nền đã tải lên thư mục của dự án. */
+  musicFileName?: string;
+  musicLabel?: string;
 }
 
 export interface DubOptions {

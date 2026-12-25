@@ -23,7 +23,7 @@ const FLOW_TYPES: { id: CreateVideoType; title: string; badge: string; desc: str
 ];
 
 export function Rail({ c }: { c: CreateController }) {
-  const { pipeRun, pipeErr, isExporting, isProduct, gridLabel, steps, patchDraft, switchFlowType, runPipeline, stopPipeline, pipeBusy, pipeDoneCount, draft, finished } = c;
+  const { pipeRun, pipeErr, isExporting, isProduct, gridLabel, steps, patchDraft, switchFlowType, runPipeline, stopPipeline, pipeBusy, pipeDoneCount, draft, finished, onNewProject } = c;
   return (
     <aside className="createRail" aria-label="Tiến độ dự án">
       <Card className="railCard">
@@ -78,6 +78,17 @@ export function Rail({ c }: { c: CreateController }) {
             })}
           </ol>
         </nav>
+
+        {onNewProject && (
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={pipeBusy || isExporting}
+            onClick={() => { if (window.confirm("Bắt đầu dự án mới? Bản nháp đang soạn sẽ bị bỏ. Video đã xuất vẫn còn trong Thư viện video.")) onNewProject(); }}
+          >
+            Dự án mới
+          </Button>
+        )}
       </Card>
 
       {isProduct && (

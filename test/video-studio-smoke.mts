@@ -78,8 +78,23 @@ try {
   await page.waitForTimeout(3000);
   assert.equal(polls, settled, 'không hỏi tiếp việc đã mất');
 
+  // P2-077: tải lại trang giữ bản nháp; "Dự án mới" bỏ nó.
+  await page.reload();
+  await tab('Tạo video');
+  await page.getByRole('button', { name: 'Ghép & xuất video dài MP4' }).waitFor();
+  await page.getByRole('button', { name: /Kịch bản & ảnh mẫu/ }).click();
+  assert.equal(await hook.inputValue(), 'Hook của AI');
+  page.once('dialog', (dialog) => void dialog.accept());
+  await page.getByRole('button', { name: 'Dự án mới' }).click();
+  await page.getByRole('radio', { name: 'Video dài' }).click();
+  assert.equal(await page.getByLabel('Chủ đề video dài').inputValue(), '');
+  await page.reload();
+  await tab('Tạo video');
+  await page.getByRole('radio', { name: 'Video dài' }).click();
+  assert.equal(await page.getByLabel('Chủ đề video dài').inputValue(), '');
+
   assert.deepEqual(errors, []);
-  console.log('Passed Video Studio tab switching and lost render job');
+  console.log('Passed Video Studio tab switching, lost render job and draft restore');
 } finally {
   await browser.close();
 }
