@@ -42,7 +42,10 @@ export function DocumentsPage() {
       if (fileInput.current) fileInput.current.value = "";
       setText(""); setUrl(""); setName(""); setProgress("");
       const replaced = saved.filter((doc) => doc.replaced).map((doc) => doc.name);
-      toast(replaced.length ? "Đã thêm tài liệu. Đã thay bản cũ: " + replaced.join(", ") : "Đã thêm tài liệu"); reloadStatus();
+      // Trước đây tệp PDF/Word/Excel được lưu thành .txt: bản đó còn lại thì bot đọc cả giá cũ.
+      const old = saved.map((doc) => doc.name.replace(/\.(pdf|docx|xlsx)$/i, ".txt")).filter((n, i) => n !== saved[i].name && status.documents.some((d) => d.name === n));
+      toast((replaced.length ? "Đã thêm tài liệu. Đã thay bản cũ: " + replaced.join(", ") : "Đã thêm tài liệu")
+        + (old.length ? ". Còn bản cũ " + old.join(", ") + " — nếu cùng tài liệu thì xoá để bot không đọc nội dung cũ" : "")); reloadStatus();
     } catch (e) { setProgress(""); toast((e as Error).message); }
   };
   const remove = async (docName: string) => {
