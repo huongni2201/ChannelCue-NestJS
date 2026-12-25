@@ -25,6 +25,9 @@ const SEEN_MESSAGE_MS = 600_000;
 
 // Giá, giao hàng, bảo hành, khuyến mãi, tồn kho: không có nguồn thì tuyệt đối không để AI đoán.
 const NEEDS_SOURCE = /(?<!\p{L})(?:giá|bao nhiêu|phí|ship|giao hàng|bảo hành|đổi trả|hoàn tiền|khuyến mãi|giảm giá|còn hàng)(?!\p{L})/iu;
+// Cùng các cụm trên khi khách gõ không dấu (kèm "bn tiền"). Chạy trên chữ gốc nên "già", "giả" không khớp; loại "gia đình", "phi công"…
+const NEEDS_SOURCE_PLAIN = /(?<!\p{L})(?<!(?:tham|quoc|quốc|chuyen|chuyên) )(?:gia(?! (?:dinh|đình|dung|dụng|công|truyền))|bao nhieu|phi(?! (?:cong|công))|giao hang|bao hanh|doi tra|hoan tien|khuyen mai|giam gia|con hang|bn(?=\s*(?:tien|tiền|vay|vậy|\d|\?|$)))(?!\p{L})/imu;
+const needsSourceFor = (text: string) => { const t = text.normalize("NFC"); return NEEDS_SOURCE.test(t) || NEEDS_SOURCE_PLAIN.test(t); };
 const ADMITS_UNKNOWN = /chưa có thông tin|không có thông tin|chưa rõ|để em (?:kiểm tra|báo)/iu;
 
 const QUESTION_PATTERN = /\?|(?<!\p{L})(?:không|ko|k|chưa|gì|nào|sao|bao nhiêu|bao lâu|mấy|đâu|có .+ ko)(?!\p{L})/iu;
@@ -148,7 +151,7 @@ export class ReplyEngine {
     const searchTokens = found.tokens;
     const hasKnowledge = (await this.knowledgeBase.list()).length > 0 || ((await this.erp?.listProducts())?.length || 0) > 0;
     // Tài liệu không có gì: đừng để AI đoán. Hỏi chủ, báo khách chờ.
-    const needsSource = !images.length && NEEDS_SOURCE.test(question.incomingText);
+    const needsSource = !images.length && needsSourceFor(question.incomingText);
     if (!passages.length && (needsSource || (hasKnowledge && QUESTION_PATTERN.test(question.incomingText)))) {
       const told = await this.reportKnowledgeGap(key, question.incomingText, conversationName || senderName, kind);
       if (told || needsSource) return await this.recordBotMessage(key, config.waitingReply || DEFAULT_HOLD_REPLY);
