@@ -46,3 +46,29 @@ test('tắt ứng dụng khi còn việc chờ: giết việc đang chạy, khô
   // Windows: không tách tiến trình, để việc đang dựng chết cùng ứng dụng kể cả khi ứng dụng sập.
   assert.equal(spawned[0].detached, process.platform !== 'win32');
 });
+
+test('xếp lô biến thể hook mà ghi spec lần hai lỗi: không còn việc nào trong hàng, không còn tệp spec', async (t) => {
+  const { queue, jobs, state } = await import('../dist/backend/modules/video-studio/service.mjs');
+  const app = await startStudioApp();
+  t.after(() => app.close());
+  const dir = path.join(tmp, 'products', '2'.repeat(32));
+  const jobsBefore = jobs.size;
+  const spawnedBefore = spawned.length;
+  const write = fs.writeFileSync;
+  let specWrites = 0;
+  t.mock.method(fs, 'writeFileSync', (file: string, ...rest: [string]) => {
+    if (String(file).includes('.spec-') && ++specWrites === 2) throw new Error('ENOSPC: đĩa đầy');
+    return write(file, ...rest);
+  });
+  const res = await fetch(`${app.base}/create/render-variants`, {
+    method: 'POST',
+    headers: { 'sec-fetch-site': 'same-origin', 'content-type': 'application/json' },
+    body: JSON.stringify({ projectId: '2'.repeat(32), scenes: [{ narration: 'a' }], hooks: [{ text: 'h1', title: 't1' }, { text: 'h2', title: 't2' }] }),
+  });
+  assert.equal(res.status, 500);
+  assert.equal(queue.length, 0);
+  assert.equal(jobs.size, jobsBefore);
+  assert.equal(spawned.length, spawnedBefore);
+  assert.equal(state.isRunning, false);
+  assert.deepEqual(fs.readdirSync(dir).filter((f) => f.startsWith('.spec-')), []);
+});
