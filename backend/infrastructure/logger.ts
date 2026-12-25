@@ -21,7 +21,7 @@ const LEVEL_ORDER: Record<LogLevel, number> = {
 };
 
 const SECRET_KEY = /cookie|token|secret|password|passwd|api_?key|apikey|authorization|^xs$|^c_user$|^fr$|^datr$/i;
-const SENSITIVE_QUERY = /([?&](?:access_token|token|api_key|apikey|secret|password|auth|key)=)([^&#\s]+)/gi;
+const SENSITIVE_QUERY = /([?&](?:access_token|fb_exchange_token|refresh_token|input_token|token|api_key|apikey|client_secret|appsecret_proof|secret|password|auth|key)=)([^&#\s]+)/gi;
 const MAX_LOG_FILE_BYTES = 5 * 1024 * 1024;
 const MAX_ROTATED_FILES = 3;
 
@@ -68,12 +68,13 @@ export function sanitizeUrl(raw: string): string {
 
 export function redact(v: unknown, depth = 0): unknown {
   if (typeof v === "string") return sanitizeUrl(v);
-  if (depth > 4 || v == null || typeof v !== "object") return v;
+  if (v == null || typeof v !== "object") return v;
+  if (depth > 4) return "[…]";
   if (v instanceof Error) {
     return {
       name: v.name,
       message: sanitizeUrl(v.message),
-      stack: v.stack ? v.stack.split("\n").slice(0, 8).join("\n") : undefined,
+      stack: v.stack ? sanitizeUrl(v.stack.split("\n").slice(0, 8).join("\n")) : undefined,
       ...((v as { code?: unknown }).code !== undefined ? { code: (v as { code?: unknown }).code } : {}),
     };
   }
@@ -151,7 +152,7 @@ export function writeLog(level: LogLevel, message: string, meta: unknown = null,
     at: nowIso(),
     level: norm,
     ...(scope ? { scope } : {}),
-    message: String(message),
+    message: sanitizeUrl(String(message)),
     ...(redactedMeta !== undefined ? { meta: redactedMeta } : {}),
   };
 

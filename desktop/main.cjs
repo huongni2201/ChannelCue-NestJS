@@ -25,7 +25,6 @@ let starting = null;
 let startupError = "";
 let maintenance = false;
 let quitReady = false;
-let logStream = null;
 let restartedAt = 0;
 
 if (!app.requestSingleInstanceLock()) app.quit();
@@ -62,6 +61,13 @@ async function waitHealthy(ms) {
   throw new Error("Backend không phản hồi sau 60 giây.");
 }
 
+/** Ghi log backend; xoay ngay khi quá 5 MB chứ không đợi lần mở app sau. */
+function appendLog(chunk) {
+  const file = path.join(DATA_DIR, "logs", "desktop-backend.log");
+  try { if (fs.statSync(file).size > 5e6) fs.renameSync(file, file + ".old"); } catch { /* chưa có log, hoặc đang bị khoá: ghi tiếp */ }
+  try { fs.appendFileSync(file, chunk); } catch { /* đĩa đầy: bỏ dòng này, không làm app sập */ }
+}
+
 /** Mọi nơi bật backend đi qua đây để không bao giờ có hai lượt chạy chồng nhau. Trả true nếu vừa bật tiến trình mới. */
 function startBackend() {
   return (starting ||= launchBackend().finally(() => { starting = null; }));
@@ -71,10 +77,6 @@ async function launchBackend() {
   if (await health()) return false; // đã có ChannelCue chạy (ví dụ `npm start`): dùng luôn, không bật bản thứ hai
   if (await portBusy()) throw new Error(`Cổng ${PORT} đang bị chương trình khác dùng. Tắt nó hoặc đặt biến môi trường PORT.`);
   fs.mkdirSync(path.join(DATA_DIR, "logs"), { recursive: true, mode: 0o700 });
-  const logFile = path.join(DATA_DIR, "logs", "desktop-backend.log");
-  try { if (fs.statSync(logFile).size > 5e6) fs.renameSync(logFile, logFile + ".old"); } catch { /* chưa có log */ }
-  const stream = fs.createWriteStream(logFile, { flags: "a" });
-  logStream = stream;
   const serverJs = path.join(APP_DIR, "dist", "backend", "server.js");
   if (!fs.existsSync(serverJs)) throw new Error(`Không thấy ${serverJs}. Chạy npm run build trước.`);
   startupError = "";
@@ -91,16 +93,14 @@ async function launchBackend() {
     },
   });
   const launched = child;
-  launched.stdout.pipe(stream, { end: false });
-  launched.stderr.pipe(stream, { end: false });
+  launched.stdout.on("data", appendLog);
+  launched.stderr.on("data", appendLog);
   launched.on("message", (m) => { if (m?.startupError) startupError = String(m.startupError); });
   launched.on("error", (e) => {
-    stream.write(`\n[desktop] không chạy được Node: ${e.message}\n`);
+    appendLog(`\n[desktop] không chạy được Node: ${e.message}\n`);
     if (!launched.pid && child === launched) child = null;
   });
   launched.on("exit", (code) => {
-    stream.end();
-    if (logStream === stream) logStream = null;
     if (child === launched) child = null;
     // Tự tắt (thoát, sao lưu, khởi động lại) hoặc chết lúc khởi động (nơi gọi startBackend báo lỗi).
     if (quitting || launched.expected || !launched.healthy) return;
