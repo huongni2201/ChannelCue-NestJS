@@ -4,6 +4,9 @@ import type { DripRule } from "./domain/drip.mjs";
 import { normalizeBusinessProfile } from "./domain/business-profile.mjs";
 import { seal, unseal } from "../../infrastructure/secret-box.js";
 import type { ChatHubConfig } from "./types.mjs";
+import { createLogger } from "../../infrastructure/logger.js";
+
+const log = createLogger("chat-hub");
 
 export const DEFAULT_CONFIG = {
   enabled: true,
@@ -104,13 +107,29 @@ const sealOnce = (s: string) => (s.startsWith("enc1:") ? s : seal(s));
 /** Giải một giá trị đọc từ cau-hinh.json; chữ thường (tệp cũ) giữ nguyên, không giải được thì null. */
 export const openSecret = (s: string) => (s.startsWith("enc1:") ? unseal(s) : s);
 
+/** Đọc cau-hinh.json. Tệp hỏng thì dùng bản tốt gần nhất (`.bak`) và giữ tệp hỏng ở `.hong`; không có bản tốt thì dừng module, không ghi đè. */
+function readConfig(file: string): unknown {
+  const parse = (from: string) => JSON.parse(fs.readFileSync(from, "utf8"));
+  try {
+    return parse(file);
+  } catch (error) {
+    let good: unknown;
+    try { good = parse(file + ".bak"); }
+    catch { throw new Error(`Tệp ${file} bị hỏng và không có bản tốt để thay. Sửa hoặc khôi phục tệp này rồi mở lại.`, { cause: error }); }
+    fs.copyFileSync(file, file + ".hong");
+    fs.copyFileSync(file + ".bak", file);
+    log.warn("cau-hinh.json bị hỏng, đang dùng bản tốt gần nhất. Kiểm tra lại cấu hình Kênh Chat.", { kept: file + ".hong" });
+    return good;
+  }
+}
+
 /** Cấu hình nằm trong cau-hinh.json (bí mật được mã hoá, chmod 0600, ghi atomic). Tên tệp giữ nguyên; khóa bên trong là tiếng Anh. */
 export class ConfigStore {
   private cfg: ChatHubConfig;
 
   constructor(private readonly file: string, env: NodeJS.ProcessEnv) {
     let unreadable = false;
-    const stored = fs.existsSync(file) ? mapSecrets(JSON.parse(fs.readFileSync(file, "utf8")), (s) => openSecret(s) ?? (unreadable = true, "")) : {};
+    const stored = fs.existsSync(file) ? mapSecrets(readConfig(file), (s) => openSecret(s) ?? (unreadable = true, "")) : {};
     // Mã hoá trên máy/tài khoản khác: giữ bản gốc trước khi ghi đè, ô bỏ trống để người dùng nhập lại.
     if (unreadable) fs.copyFileSync(file, `${file}.khong-giai-duoc`);
     const CH: ChatHubConfig = { ...DEFAULT_CONFIG, ...stored };
@@ -131,7 +150,8 @@ export class ConfigStore {
   patch(partial: Record<string, unknown>): void {
     const next = { ...this.cfg, ...partial };
     const tmp = this.file + ".tmp";
-    fs.writeFileSync(tmp, JSON.stringify(mapSecrets(next, sealOnce), null, 2), { mode: 0o600 });
+    fs.writeFileSync(tmp, JSON.stringify(mapSecrets(next, sealOnce), null, 2), { mode: 0o600, flush: true });
+    if (fs.existsSync(this.file)) fs.copyFileSync(this.file, this.file + ".bak");
     fs.renameSync(tmp, this.file);
     this.cfg = next;
   }

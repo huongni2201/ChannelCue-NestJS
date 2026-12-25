@@ -1,4 +1,4 @@
-import { getDb, tailLogs } from "../../infrastructure/store.js";
+import { getDb, saveFailing, tailLogs } from "../../infrastructure/store.js";
 import { nowIso } from "../../infrastructure/util.js";
 import { listPlatforms } from "./platforms/ops.js";
 import { agyPath } from "./ai/agy.js";
@@ -19,7 +19,12 @@ const appLog = createLogger("app");
 export { cors };
 
 
-export async function dashboardHealth(apps: Record<string, { ok: boolean }>) {
+/** Trạng thái module cho health và trang Cảnh báo; thêm `storage` khi đang không ghi được dữ liệu. */
+export const appStatus = (apps: Record<string, { ok: boolean }>): Record<string, { ok: boolean }> =>
+  (saveFailing() ? { ...apps, storage: { ok: false } } : apps);
+
+export async function dashboardHealth(modules: Record<string, { ok: boolean }>) {
+  const apps = appStatus(modules);
   const ok = Object.values(apps).every((app) => app.ok);
   return { ok, name: "ChannelCue", at: nowIso(), pid: process.pid, tasks: await boot.status(), queue: await tasks.queueCounts(), apps };
 }

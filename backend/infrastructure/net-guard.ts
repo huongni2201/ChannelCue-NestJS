@@ -1,43 +1,42 @@
+import dns from "node:dns";
+import http from "node:http";
+import https from "node:https";
 import net from "node:net";
 
 // Địa chỉ nội bộ/dành riêng: dùng chung cho mọi chỗ tải link do người ngoài đưa.
-function isPrivateIpv4(ip: string): boolean {
-  const parts = ip.split('.').map(Number);
-  if (parts.length !== 4 || parts.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) return true;
-  const [a, b] = parts;
-  if (a === 0 || a === 10 || a === 127) return true;
-  if (a === 100 && b >= 64 && b <= 127) return true;
-  if (a === 169 && b === 254) return true;
-  if (a === 172 && b >= 16 && b <= 31) return true;
-  if (a === 192 && b === 168) return true;
-  if (a === 192 && b === 0 && (parts[2] === 0 || parts[2] === 2)) return true;
-  if (a === 198 && (b === 18 || b === 19)) return true;
-  if (a >= 224) return true;
-  return false;
-}
+// BlockList phân tích địa chỉ (mọi cách viết) và áp luật IPv4 cho cả dạng ::ffff:a.b.c.d.
+const PRIVATE = new net.BlockList();
+for (const [address, prefix] of [
+  ["0.0.0.0", 8], ["10.0.0.0", 8], ["100.64.0.0", 10], ["127.0.0.0", 8], ["169.254.0.0", 16], ["172.16.0.0", 12],
+  ["192.0.0.0", 24], ["192.0.2.0", 24], ["192.88.99.0", 24], ["192.168.0.0", 16], ["198.18.0.0", 15],
+  ["198.51.100.0", 24], ["203.0.113.0", 24], ["224.0.0.0", 3],
+] as const) PRIVATE.addSubnet(address, prefix, "ipv4");
+for (const [address, prefix] of [
+  ["::", 96],                                            // ::, ::1 và dạng IPv4-compatible cũ
+  ["::ffff:0:0:0", 96], ["64:ff9b::", 96], ["64:ff9b:1::", 48], ["2002::", 16], ["2001::", 32],   // chuyển tiếp: translated, NAT64, 6to4, Teredo
+  ["100::", 64], ["2001:db8::", 32], ["3fff::", 20], ["5f00::", 16],
+  ["fc00::", 7], ["fe80::", 10], ["fec0::", 10], ["ff00::", 8],
+] as const) PRIVATE.addSubnet(address, prefix, "ipv6");
 
 export function isPrivateIp(rawIp: string): boolean {
-  const ip = String(rawIp || '').trim().toLowerCase().replace(/^\[|\]$/g, '').split('%')[0];
+  const ip = String(rawIp || "").trim().replace(/^\[|\]$/g, "").split("%")[0];
   const family = net.isIP(ip);
-  if (family === 4) return isPrivateIpv4(ip);
-  if (family === 6) {
-    if (ip === '::' || ip === '::1') return true;
-    const mappedV4 = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(ip);
-    if (mappedV4) return isPrivateIpv4(mappedV4[1]);
-    const mappedHex = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(ip);
-    if (mappedHex) {
-      const hi = parseInt(mappedHex[1], 16);
-      const lo = parseInt(mappedHex[2], 16);
-      return isPrivateIpv4(`${(hi >> 8) & 255}.${hi & 255}.${(lo >> 8) & 255}.${lo & 255}`);
-    }
-    const firstHextet = parseInt(ip.split(':')[0] || '0', 16);
-    if ((firstHextet & 0xfe00) === 0xfc00) return true; // fc00::/7 ULA
-    if ((firstHextet & 0xffc0) === 0xfe80) return true; // fe80::/10 link-local
-    if ((firstHextet & 0xff00) === 0xff00) return true; // ff00::/8 multicast
-    return false;
-  }
-  return true;
+  return !family || PRIVATE.check(ip, family === 4 ? "ipv4" : "ipv6");
 }
+
+// `lookup` của chính kết nối: IP được kiểm đúng là IP sẽ nối tới, DNS đổi câu trả lời giữa chừng không lọt.
+// IP viết thẳng trong URL không qua lookup: nơi gọi vẫn phải kiểm trước.
+const publicLookup: net.LookupFunction = (hostname, options, done) => {
+  dns.lookup(hostname, { ...options, all: true }, (error, addresses) => {
+    if (error) return done(error, "");
+    if (!addresses.length || addresses.some((a) => isPrivateIp(a.address))) return done(new Error("địa chỉ không hợp lệ"), "");
+    if (options.all) return done(null, addresses);
+    done(null, addresses[0].address, addresses[0].family);
+  });
+};
+
+/** Agent cho mọi request tới link do người ngoài đưa. */
+export const publicAgents = { http: new http.Agent({ lookup: publicLookup }), https: new https.Agent({ lookup: publicLookup }) };
 
 // Cloudflare gửi cf-connecting-ip; Caddy/nginx và các đường hầm khác gửi một trong các header chuyển tiếp còn lại.
 // shortcut: đường hầm không gửi header nào và đổi Host thành 127.0.0.1 thì vẫn lọt; cần thì tách cổng riêng cho webhook.

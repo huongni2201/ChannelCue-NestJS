@@ -2,9 +2,10 @@ import dns from 'node:dns/promises';
 import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
+import axios from 'axios';
 import { chromium } from 'playwright-core';
 import { browserExecutable } from '../social/accounts/profiles.js';
-import { isPrivateIp } from '../../infrastructure/net-guard.js';
+import { isPrivateIp, publicAgents } from '../../infrastructure/net-guard.js';
 
 export { isPrivateIp };
 
@@ -301,14 +302,15 @@ export async function downloadProductImages(images: string[], dir: string): Prom
       const imgUrl = new URL(raw);
       if (imgUrl.protocol !== 'https:' || imgUrl.username || imgUrl.password) continue;
       await assertPublicHost(imgUrl.hostname);
-      const res = await fetch(imgUrl.href, { redirect: 'error', signal: AbortSignal.timeout(15_000) });
-      if (!res.ok) continue;
-      const ext = imageExtFromContentType(res.headers.get('content-type') || '');
+      // Chuyển hướng và mã lỗi đều ném; agent kiểm IP ngay lúc kết nối.
+      const res = await axios.get<Buffer>(imgUrl.href, {
+        responseType: 'arraybuffer', maxRedirects: 0, maxContentLength: MAX_IMAGE_BYTES, signal: AbortSignal.timeout(15_000),
+        httpsAgent: publicAgents.https, proxy: false,
+      });
+      const ext = imageExtFromContentType(String(res.headers['content-type'] || ''));
       if (!ext) continue;
-      const declaredLen = Number(res.headers.get('content-length') || '0');
-      if (declaredLen > MAX_IMAGE_BYTES) continue;
-      const buf = Buffer.from(await res.arrayBuffer());
-      if (!buf.length || buf.length > MAX_IMAGE_BYTES) continue;
+      const buf = Buffer.from(res.data);
+      if (!buf.length) continue;
       const fileName = `ref-${saved.length}.${ext}`;
       fs.writeFileSync(path.join(dir, fileName), buf);
       saved.push(fileName);

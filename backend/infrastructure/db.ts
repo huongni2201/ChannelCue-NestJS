@@ -3,6 +3,7 @@ import path from 'node:path';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { DatabaseSync, type StatementSync } from 'node:sqlite';
 import { createLogger } from './logger.js';
+import { assertNoMaintenance } from './maintenance-marker.js';
 
 const dbLog = createLogger('db');
 
@@ -57,7 +58,7 @@ function run<R>(text: string, params: unknown[] = []): QueryResult<R> {
 export async function initDb({ file = defaultDbFile() }: { file?: string } = {}) {
   if (conn) return;
   if (!file) throw new Error('Thiếu đường dẫn file SQLite.');
-  if (file !== ':memory:' && fs.existsSync(file + '.maintenance')) throw new Error('Đang sao lưu hoặc khôi phục dữ liệu.');
+  if (file !== ':memory:') assertNoMaintenance(file);
   if (file !== ':memory:') fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
   const db = new DatabaseSync(file);
   try {
