@@ -128,7 +128,11 @@ export class KnowledgeBase {
   /** Đoạn khớp từ khoá, theo hạng FTS. */
   private async matches(question: string, extra: string[], limit: number): Promise<Match[]> {
     const synonyms = expandSynonyms(question);
-    const terms = [...new Set([...tokenize(question), ...[...synonyms, ...extra].flatMap(tokenize)])].slice(0, 40);
+    const asked = [...new Set(tokenize(question))];
+    const reworded = [...new Set(extra.flatMap(tokenize))].filter((t) => !asked.includes(t));
+    const terms = [...new Set([...asked, ...synonyms.flatMap(tokenize), ...reworded])].slice(0, 40);
+    // Đủ mạnh cần khớp một nửa số từ của câu hỏi; câu dài thì 4 từ là đủ (đo bằng test/rag-eval.mts).
+    const needed = Math.min(Math.ceil(asked.length / 2), 4);
     // "địa chỉ", "cửa hàng" có chữ trùng từ đệm → đoạn chứa nguyên cụm đồng nghĩa cũng là khớp.
     const phrases = synonyms.filter((p) => p.includes(" ")).map(foldText);
     if (!terms.length) return [];
@@ -139,7 +143,8 @@ export class KnowledgeBase {
       const matches = terms.filter((x) => rowTokens.has(x));
       const content = ` ${foldText(row.content).split(/[^a-z0-9]+/).filter(Boolean).join(" ")} `;
       // strong = đủ chắc để AI tự gửi; khớp một từ dài chỉ đủ để soạn nháp.
-      const strong = matches.length >= 2 || phrases.some((p) => content.includes(` ${p} `));
+      const covered = asked.filter((t) => rowTokens.has(t)).length >= needed || reworded.filter((t) => rowTokens.has(t)).length >= 2;
+      const strong = (matches.length >= 2 && covered) || phrases.some((p) => content.includes(` ${p} `));
       return strong || matches.length >= Math.min(2, terms.length) || matches.some((x) => x.length >= 5) ? [{ id: Number(row.id), source: String(row.document_name), content: String(row.content), strong }] : [];
     });
   }

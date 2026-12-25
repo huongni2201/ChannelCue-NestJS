@@ -1,5 +1,7 @@
 // Hồi quy đợt "reply-2": mất câu trả lời khi app dừng, chống trùng, CRM lỗi, nhật ký quyết định.
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { test } from "node:test";
 import { withTestDb } from "./helpers/db.mts";
 
@@ -152,4 +154,32 @@ test("RAG-06: hai đuôi tệp và hai trang cùng website thành tài liệu ri
     assert.equal(names[1], "shop.vn-chinh-sach-doi-tra.txt");
     assert.equal((await add({ url: urls[1] })).replaced, true);
   } finally { http.post = realPost; }
+}));
+
+test("RAG-08: ngưỡng tối thiểu từng nhóm và trần 'mạnh mà sai' trên tập eval (FTS)", withTestDb(async () => {
+  const data = JSON.parse(readFileSync(path.join(import.meta.dirname, "fixtures/rag-eval.json"), "utf8")) as { docs: Record<string, string>; intents: { split: string; expect: string; questions: [string, string][] }[] };
+  const kb = new KnowledgeBase(await openDatabase());
+  for (const [name, text] of Object.entries(data.docs)) await kb.save(name, text);
+  let wrongStrong = 0;
+  const found: Record<string, number> = {}, sure: Record<string, number> = {};
+  for (const intent of data.intents.filter((i) => i.split === "eval")) for (const [group, question] of intent.questions) {
+    const passages = await kb.search(question);
+    const strong = passages.filter((p) => p.strong !== false);
+    const right = (list: { text: string }[]) => !!intent.expect && list.some((p) => p.text.includes(intent.expect));
+    if (strong.length && !right(strong)) wrongStrong++;
+    if (right(passages)) found[group] = (found[group] || 0) + 1;
+    if (right(strong)) sure[group] = (sure[group] || 0) + 1;
+  }
+  assert.ok(wrongStrong <= 6, `bằng chứng mạnh sai ${wrongStrong}`);
+  for (const [group, min] of Object.entries({ same: 10, paraphrase: 7, nodiacritics: 10, typo: 8, price: 2, negation: 2, sku: 3 })) assert.ok((found[group] || 0) >= min, `tìm thấy ${group}: ${found[group]}`);
+  for (const [group, min] of Object.entries({ same: 10, paraphrase: 2, nodiacritics: 10, typo: 8, price: 1, negation: 2, sku: 3 })) assert.ok((sure[group] || 0) >= min, `mạnh đúng ${group}: ${sure[group]}`);
+}));
+
+test("RAG-08: từ khoá AI mở rộng phải khớp ít nhất hai từ mới đủ mạnh", withTestDb(async () => {
+  const kb = new KnowledgeBase(await openDatabase());
+  await kb.save("ship", "Giao các tỉnh qua bưu điện trong ba ngày.");
+  const question = "gửi về quê mình thì bao lâu tới nơi vậy bạn ơi";
+  const strongWith = async (extra: string[]) => (await kb.search(question, extra)).some((p) => p.strong);
+  assert.equal(await strongWith([]), false);
+  assert.equal(await strongWith(["bưu điện"]), true);
 }));
