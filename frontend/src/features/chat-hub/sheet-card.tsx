@@ -14,6 +14,14 @@ export function SheetCard() {
   const [link, setLink] = useState("");
   const [kind, setKind] = useState<SheetLink["loai"]>("sanPham");
   const [busy, setBusy] = useState(false);
+  const [manual, setManual] = useState("");   // mã hiện ra khi không sao chép được
+
+  const copyScript = () => run(async () => {
+    const { script, tamThoi } = await api.sheets.script(kind);
+    const warning = tamThoi ? ". Địa chỉ app là tạm: mở lại app thì phải lấy mã mới" : "";
+    try { await navigator.clipboard.writeText(script); setManual(""); return "Đã sao chép mã" + warning; }
+    catch { setManual(script); return "Không sao chép được, bôi đen mã bên dưới" + warning; }
+  });
 
   const run = async (work: () => Promise<string>) => {
     setBusy(true);
@@ -36,6 +44,11 @@ export function SheetCard() {
         </Select>
       </Field>
       <div className="mt-3"><Button variant="default" disabled={busy || !link.trim()} onClick={() => load({ link: link.trim(), loai: kind })}>Nối và nhập</Button></div>
+      <div className="mt-3 flex flex-wrap items-center gap-2 text-[13px] text-muted-foreground">
+        <span className="min-w-0 flex-1">Sheet không muốn chia sẻ công khai: dán mã vào Tiện ích mở rộng → Apps Script, rồi chạy hàm <code>install</code> một lần. Không chia sẻ mã vì có khoá của app.</span>
+        <Button size="sm" disabled={busy} onClick={copyScript}>Lấy mã cho Sheet riêng tư</Button>
+      </div>
+      {manual && <textarea readOnly aria-label="Mã Apps Script để sao chép" className="mt-2 h-40 w-full rounded-lg border bg-muted p-2 font-mono text-xs" value={manual} onFocus={(e) => e.currentTarget.select()} />}
       {(sheets.data ?? []).map((sheet) => (
         <div key={sheet.loai + sheet.link} className="mt-3 flex flex-wrap items-center gap-2 text-[13px]">
           <span className="min-w-0 flex-1 truncate" title={sheet.link}>{KINDS[sheet.loai]}: {sheet.link}</span>

@@ -2,12 +2,14 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { mock, test } from 'node:test';
+import vm from 'node:vm';
 import { withTestDb } from './helpers/db.mts';
 
 const { Erp } = await import('../dist/backend/modules/chat-hub/domain/erp.mjs');
 const { openDatabase } = await import('../dist/backend/modules/chat-hub/database.mjs');
 const { http } = await import('../dist/backend/modules/chat-hub/lib/http.mjs');
 const { query } = await import('../dist/backend/infrastructure/db.js');
+const { buildSheetScript } = await import('../dist/backend/modules/chat-hub/lib/sheet-script.mjs');
 
 type Db = Awaited<ReturnType<typeof openDatabase>>;
 const withErp = (fn: (erp: InstanceType<typeof Erp>, db: Db) => Promise<void>) => withTestDb(async () => {
@@ -143,3 +145,24 @@ test('GS-10: hai lượt nhập cùng lúc chạy lần lượt, không đẻ h�
   await erp.importCsv(manyRows(4), 'sanPham', KEY);   // lượt lỗi không làm kẹt hàng đợi
   assert.equal((await products(erp)).length, 4);
 }));
+
+test('GS-09: hàm install của mã Apps Script chỉ xoá trigger của mình', () => {
+  let triggers = ['hamCuaChuShop', 'pushToRevid'];
+  const builder = (name: string) => ({
+    forSpreadsheet: () => builder(name), timeBased: () => builder(name), onChange: () => builder(name), onEdit: () => builder(name), everyMinutes: () => builder(name),
+    create: () => { triggers.push(name); },
+  });
+  const sheet = { getSheetId: () => 0, getDataRange: () => ({ getDisplayValues: () => [['Mã']] }) };
+  const context = vm.createContext({
+    console: { log: () => {} },
+    SpreadsheetApp: { getActiveSpreadsheet: () => ({ getId: () => 'ss', getSheets: () => [sheet] }) },
+    UrlFetchApp: { fetch: () => ({ getResponseCode: () => 200, getContentText: () => 'ok' }) },
+    ScriptApp: {
+      getProjectTriggers: () => triggers.map((name) => ({ name, getHandlerFunction: () => name })),
+      deleteTrigger: (t: { name: string }) => { triggers.splice(triggers.indexOf(t.name), 1); },
+      newTrigger: builder,
+    },
+  });
+  vm.runInContext(buildSheetScript('https://example.test/webhook/google-sheet', 'bi-mat-gia', 'sanPham') + '\ninstall(); install();', context);
+  assert.deepEqual(triggers, ['hamCuaChuShop', 'pushToRevid', 'pushToRevid', 'pushToRevid']);
+});
