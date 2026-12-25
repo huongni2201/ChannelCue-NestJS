@@ -222,6 +222,13 @@ async function seedCookies(context: BrowserContext, jar: Record<string, string>,
   if (cookies.length) await context.addCookies(cookies);
 }
 
+const SHOTS_KEPT = 200;
+/** Ảnh chụp lỗi chỉ giữ số mới nhất; tên bắt đầu bằng mốc thời gian nên xếp theo tên là theo tuổi. */
+export function pruneShots(dir: string, keep = SHOTS_KEPT) {
+  const old = fs.readdirSync(dir).filter((n) => /^\d{13}-.*\.png$/.test(n)).sort().slice(0, -keep);
+  for (const name of old) fs.rmSync(path.join(dir, name), { force: true });
+}
+
 function wrapSession({ context, page, browser, profileId, accountId }: {context: BrowserContext; page: Page; browser?: Browser; profileId?: string; accountId: string}) {
   return {
     page,
@@ -239,6 +246,7 @@ function wrapSession({ context, page, browser, profileId, accountId }: {context:
       fs.mkdirSync(dir, { recursive: true });
       const file = path.join(dir, `${Date.now()}-${name}.png`);
       await page.screenshot({ path: file }).catch(() => {});
+      pruneShots(dir);
       return file;
     },
   };

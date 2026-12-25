@@ -115,7 +115,7 @@ export function webTextStatus(preferred: Purpose = "write"): WebChatStatus {
 }
 
 /** Gửi yêu cầu văn bản qua nhà cung cấp đã chọn. */
-export async function askWebChat(prompt: string, opts?: { timeoutMs?: number; purpose?: Purpose; files?: string[] }): Promise<{ text: string; provider: Provider }> {
+export async function askWebChat(prompt: string, opts?: { timeoutMs?: number; purpose?: Purpose; files?: string[]; background?: boolean }): Promise<{ text: string; provider: Provider }> {
   const purpose = opts?.purpose ?? "research";
   if (purpose === "video") throw new Error("Không dùng cấu hình video cho văn bản");
   if (readAiSettings(getDb().settings, purpose).provider !== "agy") {
@@ -124,14 +124,14 @@ export async function askWebChat(prompt: string, opts?: { timeoutMs?: number; pu
       return { text: await d.readReply(page, opts), provider };
     });
   }
-  const { text } = await viaAgy(purpose, () => askAgy(prompt, { timeoutMs: opts?.timeoutMs, files: opts?.files }));
+  const { text } = await viaAgy(purpose, () => askAgy(prompt, { timeoutMs: opts?.timeoutMs, files: opts?.files, background: opts?.background }));
   return { text, provider: "agy" };
 }
 
 /** Gửi danh sách tin nhắn (system/user/assistant) qua nhà cung cấp đã chọn. */
 export async function askWebChatMessages(
   messages: ChatMessage[],
-  opts?: { timeoutMs?: number; purpose?: Purpose; files?: string[] },
+  opts?: { timeoutMs?: number; purpose?: Purpose; files?: string[]; background?: boolean },
 ) {
   const parts: string[] = [];
   for (const m of messages || []) {

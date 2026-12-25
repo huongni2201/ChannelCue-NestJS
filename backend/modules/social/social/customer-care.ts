@@ -123,6 +123,12 @@ export function recoverApprovals() {
 
 export function listPending() {
   const d = db();
+  // Gom theo cuộc một lần: mỗi tin chỉ cần so với cuộc của nó, không quét cả hộp thư.
+  const threads = new Map<string, Record<string, any>[]>();
+  for (const x of d.inbox || []) {
+    const list = threads.get(threadOf(x));
+    if (list) list.push(x); else threads.set(threadOf(x), [x]);
+  }
   const out: {id: string; kind: string; at?: string; [key: string]: unknown}[] = [];
   for (const a of d.approvals) {
     if (a.status !== "pending") continue;
@@ -138,7 +144,7 @@ export function listPending() {
   }
   for (const it of d.inbox || []) {
     if (it.status !== "new" || !it.suggestion) continue;
-    const verdict = inboxVerdict(it, d.inbox);
+    const verdict = inboxVerdict(it, threads.get(threadOf(it)) || []);
     out.push({ id: `ib:${it.id}`, kind: "inbox", title: `${it.kind === "comment" ? "Trả lời bình luận" : "Trả lời tin nhắn"} · ${it.author || "khách"}`, text: it.suggestion, note: `Khách: ${String(it.text || "").slice(0, 120)}${verdict.auto ? "" : ` · Cần bạn duyệt: ${verdict.reason}`}`, auto: verdict.auto, sources: it.sources || [], at: it.createdAt });
   }
   return out.sort((x, y) => String(y.at || "").localeCompare(String(x.at || "")));

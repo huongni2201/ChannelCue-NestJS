@@ -11,7 +11,7 @@ export interface RewriteOptions {
 }
 
 async function askRewrite(prompt: string) {
-  return askWebChat(prompt, { purpose: "rewrite", timeoutMs: 180_000 });
+  return askWebChat(prompt, { purpose: "rewrite", timeoutMs: 180_000, background: true });
 }
 
 const MAX_RETRIES = 2;

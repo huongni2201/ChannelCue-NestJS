@@ -69,9 +69,10 @@ function addItem(item: Record<string, any>) {
   d.inbox.unshift(entry);
   if (d.inbox.length > MAX_ITEMS) d.inbox.length = MAX_ITEMS;
   saveDb();
-  if (d.brain?.chatbot?.autoSuggest && entry.platform && !entry.fromSelf) {
+  // Bình luận cũ từ lần quét đầu không cần gợi ý: chỉ làm kẹt hàng AI.
+  if (d.brain?.chatbot?.autoSuggest && entry.platform && !entry.fromSelf && !entry.backlog) {
     const nid = entry.id;
-    setTimeout(() => suggestReply(nid).catch((e) => log("error", `Tự gợi ý: ${e.message}`)), 2000);
+    setTimeout(() => suggestReply(nid, { background: true }).catch((e) => log("error", `Tự gợi ý: ${e.message}`)), 2000);
   }
   import("../ai/studio.js").then((m) => m.emit("inbox.new", { platform: entry.platform, author: entry.author, text: entry.text })).catch(() => {});
   if (entry.platform === "facebook" && entry.kind === "comment" && !entry.fromSelf) {
@@ -407,8 +408,11 @@ export function startInbox() {
 // Gợi ý chạy qua web chat AI (mở trình duyệt, chậm, nặng): xếp hàng từng việc một để nhiều tin về cùng lúc không mở nhiều cửa sổ.
 let suggestQueue: Promise<unknown> = Promise.resolve();
 
-export function suggestReply(itemId: string) {
-  const run = suggestQueue.then(() => suggestNow(itemId));
+export function suggestReply(itemId: string, { background = false } = {}) {
+  // Người bấm thì làm ngay; chỉ gợi ý tự động xếp hàng nối đuôi nhau.
+  if (!background) return suggestNow(itemId);
+  const ask: typeof askWebChat = (prompt, opts) => askWebChat(prompt, { ...opts, background: true });
+  const run = suggestQueue.then(() => suggestNow(itemId, { ask, search: searchKnowledge }));
   suggestQueue = run.catch(() => {});
   return run;
 }

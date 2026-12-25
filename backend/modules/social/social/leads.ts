@@ -152,7 +152,7 @@ export async function scanGroup(input: Record<string, any>) {
         old.authorUrl ||= lead.authorUrl;
       }
     }
-    db.leads = db.leads.slice(0, 2000);
+    db.leads = capLeads(db.leads);
     scan.status = "done";
     scan.found = found;
     scan.newLeads = fresh;
@@ -167,6 +167,18 @@ export async function scanGroup(input: Record<string, any>) {
     log("error", `Săn khách lỗi: ${err.message}`);
     throw err;
   }
+}
+
+const LEAD_CAP = 2000;
+/** Vượt trần thì bỏ khách mới hoặc đã bỏ qua cũ nhất trước; khách đã lưu, đã liên hệ được giữ. */
+export function capLeads<T extends { status?: string }>(leads: T[], max = LEAD_CAP): T[] {
+  let drop = leads.length - max;
+  if (drop <= 0) return leads;
+  const gone = new Set<T>();
+  for (let i = leads.length - 1; i >= 0 && drop > 0; i--) {
+    if (["new", "ignored", "skipped", undefined].includes(leads[i].status)) { gone.add(leads[i]); drop--; }
+  }
+  return leads.filter((l) => !gone.has(l)).slice(0, max);
 }
 
 export function listLeads({ status, q, limit = 300 }: {status?: string | null; q?: string | null; limit?: number} = {}) {
@@ -261,7 +273,7 @@ export function ingestLeads(input: {leads?: Record<string, any>[]; stats?: Recor
     created++;
   }
 
-  db.leads = db.leads.slice(0, 2000);
+  db.leads = capLeads(db.leads);
   const scan = {
     id: scanId,
     at: nowIso(),

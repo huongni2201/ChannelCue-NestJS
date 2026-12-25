@@ -131,10 +131,13 @@ export async function publishPost(postId: string, { onlyFailed = false } = {}) {
   const todo = [...new Map(post.targets.map((t) => [tKey(t), t])).values()].filter((t) => !results[tKey(t)]?.unsure && (!skipDone || !["ok", "pending"].includes(results[tKey(t)]?.status)));
   // Mỗi nhóm một bản viết lại bằng AI, xong hết mới bắt đầu đăng (chạy trong hàng đợi trình duyệt này).
   if (post.aiRewrite && post.kind !== "comment") await rewritePost(post, (post.recycledFrom ? todo : todo.filter((t) => t.type === "group")).map(tKey));
+  const exhausted = new Map<string, string>();   // tài khoản đã chạm trần trong lượt này
   for (const [i, t] of todo.entries()) {
     // Bị huỷ hoặc rút lại giữa chừng: dừng trước nơi kế tiếp.
     if (post.status !== "publishing") break;
     const k = tKey(t);
+    const full = exhausted.get(t.accountId);
+    if (full) { results[k] = { status: "skipped", at: nowIso(), error: full }; continue; }
     results[k] = { status: "running", at: nowIso() };
     saveDb();
     try {
@@ -151,6 +154,7 @@ export async function publishPost(postId: string, { onlyFailed = false } = {}) {
     } catch (caught) {
       const err = asError(caught);
       const skip = err.limit === true;
+      if (skip) exhausted.set(t.accountId, err.message);
       results[k] = {
         status: skip ? "skipped" : "failed",
         at: nowIso(),
@@ -161,7 +165,8 @@ export async function publishPost(postId: string, { onlyFailed = false } = {}) {
       log(skip ? "warn" : "error", `${skip ? "Tạm hoãn" : "Đăng lên"} ${t.targetName || t.type}: ${err.message}`);
     }
     saveDb();
-    if (i < todo.length - 1) await io.jitter(GROUP_JITTER_MIN_MS, GROUP_JITTER_MAX_MS);
+    // Nơi bị hoãn không mở trình duyệt nên không cần nghỉ.
+    if (i < todo.length - 1 && results[k].status !== "skipped") await io.jitter(GROUP_JITTER_MIN_MS, GROUP_JITTER_MAX_MS);
   }
   if (post.status !== "publishing") {
     if (Object.values(results).some((r) => r.status === "ok" || r.status === "pending")) post.retryOnly = true;

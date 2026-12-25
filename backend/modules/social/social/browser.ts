@@ -21,8 +21,21 @@ async function typeHuman(page: Page, text: string) {
   await page.keyboard.press("Backspace");
 }
 
+const TEMP_PREFIX = "revid-media-";
+const TEMP_KEEP_MS = 60 * 60_000;   // lâu hơn mọi lượt đăng
+
+/** Dọn thư mục tạm của các lượt đăng trước (kể cả còn sót từ bản cũ). */
+function sweepTempMedia(now = Date.now()) {
+  for (const name of fs.readdirSync(os.tmpdir())) {
+    if (!name.startsWith(TEMP_PREFIX)) continue;
+    const dir = path.join(os.tmpdir(), name);
+    try { if (now - fs.statSync(dir).mtimeMs > TEMP_KEEP_MS) fs.rmSync(dir, { recursive: true, force: true }); } catch { /* đang bị giữ: lần sau dọn */ }
+  }
+}
+
 export async function mediaPaths(media: MediaFile[]) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "revid-media-"));
+  sweepTempMedia();
+  let dir = "";
   return media.map((m, i) => {
     if (m.url) {
       const stored = path.join(MEDIA_DIR, path.basename(m.url));
@@ -31,6 +44,7 @@ export async function mediaPaths(media: MediaFile[]) {
     }
     const [, b64 = ""] = String(m.dataUrl).split(",");
     const ext = ((m.type || "").split("/")[1] || "bin").replace(/[^a-z0-9]/gi, "");
+    dir ||= fs.mkdtempSync(path.join(os.tmpdir(), TEMP_PREFIX));
     const file = path.join(dir, `${i}-${(m.name || "file").replace(/[^\w.-]/g, "_")}`.replace(/(\.[a-z0-9]+)?$/i, `.${ext}`));
     fs.writeFileSync(file, Buffer.from(b64, "base64"));
     return file;
