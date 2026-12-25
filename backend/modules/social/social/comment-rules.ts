@@ -31,6 +31,7 @@ export interface CommentItem {
   postUrl: string;
   createdAt: string;
   fromSelf?: boolean;
+  backlog?: boolean;    // có sẵn từ lần quét đầu
 }
 
 export interface CommentAction {
@@ -70,7 +71,7 @@ export function matchRule(
   now = Date.now(),
   rng: () => number = Math.random,
 ): CommentAction | null {
-  if (!item || item.fromSelf) return null;
+  if (!item || item.fromSelf || item.backlog) return null;
 
   const itemPostKey = postKey(item.postUrl);
   const itemAt = Date.parse(item.createdAt);

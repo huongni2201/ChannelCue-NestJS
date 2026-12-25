@@ -6,7 +6,7 @@ import * as tasks from "../queue/tasks.js";
 import { openSession, jitter, replyToComment, commentLink } from "./browser.js";
 import { checkQuota, useQuota } from "../ai/agent.js";
 import { askWebChat } from "../ai/webchat/run.js";
-import { checkAccount, recordAction, noteFailure, postKey } from "../accounts/guard.js";
+import { automationBlock, checkAccount, recordAction, noteFailure, postKey } from "../accounts/guard.js";
 import { hasActiveRules, listRules, type CommentItem } from "./comment-rules.js";
 import { hasActiveZaloPersonal, searchKnowledge } from "../../chat-hub/public-api.mjs";
 import { claimSend } from "./send-lock.js";
@@ -109,6 +109,16 @@ function fbPostUrls(accId: string) {
     }
   }
   return [...urls].slice(-10); // newest 10 at most
+}
+
+const JUST_PUBLISHED_MS = 24 * 3600_000;
+
+/** Bình luận có sẵn từ lần quét đầu? Bài app vừa đăng thì không: khách chỉ vừa bình luận. */
+// shortcut: bài cũ chưa có bình luận ở lần quét đầu thì đợt bình luận đầu tiên bị coi là cũ; lưu mốc đã quét theo bài nếu cần.
+export function isBacklog(state: Record<string, unknown>, accId: string, url: string, now = Date.now()) {
+  if (!firstScanOf(state, url)) return false;
+  return !(db().posts || []).some((p: { results?: Record<string, { url?: string; at?: string }> }) => Object.entries(p.results || {})
+    .some(([k, r]) => k.startsWith(accId + ":") && r?.url === url && now - Date.parse(r.at || "") < JUST_PUBLISHED_MS));
 }
 
 export function watchedPostUrls(accountId: string): string[] {
@@ -216,7 +226,7 @@ async function pollFacebook(acc: BrowserAccount) {
         }
         return out;
       });
-      const backlog = rows.length > 0 && firstScanOf((db().inboxState[acc.id] ||= {}), url);
+      const backlog = rows.length > 0 && isBacklog((db().inboxState[acc.id] ||= {}), acc.id, url);
       for (const r of rows) {
         if (self && new RegExp(`[?&]id=${self}(&|$)|/${self}(/|\\?|$)`).test(r.authorHref)) continue;
         const cid = (r.href.match(/comment_id=(\d+)/) || [])[1];
@@ -428,6 +438,9 @@ export async function suggestNow(itemId: string, deps = { ask: askWebChat, searc
 export async function sendToItem(it: Record<string, any>, text: string, { kind = "dm" } = {}) {
   const acc = db().accounts.find((a) => a.id === it.accountId);
   if (!acc) throw new Error("tài khoản đã bị xoá");
+  // Zalo gửi qua API nên không đi qua openSession: phải chặn dừng khẩn cấp ngay tại đây.
+  const why = automationBlock(acc.id);
+  if (why) throw Object.assign(new Error(why), { limit: true, notSent: true });
   checkQuota("comments", 1);
   // Hạn mức an toàn dùng chung với chăm khách: trả lời hộp thư cũng là nhắn tin.
   checkAccount(acc.id, Date.now(), { kind });

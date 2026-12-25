@@ -34,7 +34,7 @@ export function InboxPage({ className }: { className?: string } = {}) {
     [list.conversations, tagFilter, filter]);
 
   const run: RunAction = async (action, message, keepScroll = false) => {
-    try { await action(); if (selectedKey) await load(selectedKey, keepScroll); if (message) toast(message); } catch (e) { toast((e as Error).message); }
+    try { await action(); if (selectedKey && selectedKey === selectedRef.current) await load(selectedKey, keepScroll); if (message) toast(message); } catch (e) { toast((e as Error).message); }
   };
 
   const chat = conversation.conversation;
@@ -46,7 +46,7 @@ export function InboxPage({ className }: { className?: string } = {}) {
       <div className={cn("flex min-h-0 flex-col bg-background", !chat && "max-md:hidden")}>
         {chat ? (
           <ConversationView conversation={chat} messages={conversation.messages} messagesEl={conversation.messagesEl} memory={conversation.memory}
-            run={run} onBack={() => { closeConversation(); reloadList(); }} onSent={() => load(chat.key)} />
+            run={run} onBack={() => { closeConversation(); reloadList(); }} onSent={async () => { if (selectedRef.current === chat.key) await load(chat.key); }} />
         ) : (
           <div className="m-auto max-w-[340px] p-6 text-center text-muted-foreground">
             <div className="mx-auto mb-3 grid size-12 place-items-center rounded-2xl bg-primary-soft text-primary">

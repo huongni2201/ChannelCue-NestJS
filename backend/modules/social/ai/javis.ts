@@ -5,6 +5,7 @@ import { id, nowIso } from "../../../infrastructure/util.js";
 import { readBusinessProfile } from "../../chat-hub/public-api.mjs";
 import { agentSettings, checkQuota, useQuota } from "./agent.js";
 import { sendToItem } from "../social/inbox.js";
+import { assertAutomation, automationBlock } from "../accounts/guard.js";
 import { askWebChat, askWebChatMessages, resolveTextPurpose } from "./webchat/run.js";
 
 /**
@@ -143,6 +144,7 @@ async function personalize(c: Record<string, any>, template: string) {
 export function runs() { return db().remarketing.runs.slice(0, 20); }
 
 export function startRun({ keys, template, useAi, gapSec = 45 }: { keys: string[]; template: string; useAi?: boolean; gapSec?: number }) {
+  assertAutomation();
   template = String(template || "").trim();
   if (!template) throw new Error("nhập mẫu tin nhắn");
   const targets = audience().filter((c) => (keys || []).includes(c.key));
@@ -153,6 +155,7 @@ export function startRun({ keys, template, useAi, gapSec = 45 }: { keys: string[
   saveDb();
   (async () => {
     for (const c of targets) {
+      if (run.status === "running" && automationBlock()) run.status = "stopped";
       if (run.status !== "running") break;
       try {
         const it = db().inbox.find((x: { id: string }) => x.id === c.itemId);

@@ -588,12 +588,12 @@ export const HIDE_COMMENT_LABEL = /^(Ẩn bình luận|Hide comment)$/i;
 export const PRIVATE_REPLY_LABEL = /^(Nhắn tin|Gửi tin nhắn|Message|Send message)$/i;
 export const COMMENT_MENU_LABEL = /(Chỉnh sửa hoặc xóa|Chỉnh sửa hoặc xoá|Hành động|More|Thêm)/i;
 
-async function locateCommentArticle(page: Page, commentUrl: string) {
+/** Ẩn và nhắn riêng là thao tác ghi: không chắc đúng bình luận thì báo lỗi, không đoán. */
+export async function locateCommentArticle(page: Page, commentUrl: string) {
   const link = commentLink(commentUrl);
   let art = link ? page.locator(`div[role="article"][aria-label]:has(${link})`).last() : null;
   if (!art || !(await art.count())) art = link ? page.locator(`div[role="article"]:has(${link})`).last() : null;
-  if (!art || !(await art.count())) art = page.locator('div[role="article"][aria-label]').last();
-  if (!(await art.count())) throw new Error("không tìm thấy bình luận (có thể đã bị xoá)");
+  if (!art || !(await art.count())) throw new Error("không tìm thấy bình luận (có thể đã bị xoá)");
   return art;
 }
 

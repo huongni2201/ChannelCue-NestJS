@@ -1,6 +1,7 @@
 import { readBusinessProfile } from "../../chat-hub/public-api.mjs";
 import { asError } from "../../../infrastructure/errors.js";
 import { saveDb, log } from "../../../infrastructure/store.js";
+import { assertAutomation, automationBlock } from "../accounts/guard.js";
 import { id, nowIso } from "../../../infrastructure/util.js";
 import * as tasks from "../queue/tasks.js";
 import { askWebChatMessages, resolveTextPurpose, webTextStatus } from "./webchat/run.js";
@@ -43,10 +44,11 @@ function parseAction(text: string) {
 const short = (v: unknown) => { const s = JSON.stringify(v); return s.length > 4000 ? s.slice(0, 4000) + "…(cắt bớt)" : s; };
 
 async function runLoop(run: Record<string, any>) {
+  const halted = () => stopFlags.has(run.id) || !agentSettings().enabled || Boolean(automationBlock());
   const messages: import("./webchat/run.js").ChatMessage[] = [{ role: "system", content: systemPrompt() }, { role: "user", content: run.goal }];
   const step = (x: Record<string, any>) => { run.steps.push({ at: nowIso(), ...x }); saveDb(); };
   for (let i = 0; i < MAX_STEPS; i++) {
-    if (stopFlags.has(run.id) || !agentSettings().enabled) throw new Error("đã dừng");
+    if (halted()) throw new Error("đã dừng");
     const r = await askWebChatMessages(messages, { purpose: resolveTextPurpose("write"), timeoutMs: 180_000 });
     const act = parseAction(r.text);
     messages.push({ role: "assistant", content: r.text });
@@ -54,6 +56,7 @@ async function runLoop(run: Record<string, any>) {
     if (act.final) { step({ type: "final", thought: act.thought, text: act.final }); return act.final; }
     const tool = TOOLS[act.tool];
     if (!tool) { step({ type: "error", thought: act.thought, error: `không có công cụ ${act.tool}` }); messages.push({ role: "user", content: `Lỗi: không có công cụ "${act.tool}".` }); continue; }
+    if (halted()) throw new Error("đã dừng");   // có thể vừa bấm dừng trong lúc chờ AI
     const st = { type: "tool", thought: act.thought, tool: act.tool, args: act.args || {}, status: "running" };
     run.steps.push({ at: nowIso(), ...st }); saveDb();
     const cur = run.steps[run.steps.length - 1];
@@ -76,6 +79,7 @@ async function runLoop(run: Record<string, any>) {
 }
 
 export function startRun(goal: string, { taskId = null } = {}) {
+  assertAutomation();
   goal = String(goal || "").trim();
   if (!goal) throw new Error("hãy nhập việc cần làm");
   if (!agentSettings().enabled) throw new Error("trợ lý đang tắt (công tắc dừng khẩn cấp)");
@@ -117,7 +121,7 @@ export function saveTask(input: Record<string, any>) {
 export function deleteTask(tid: string) { const d = db(); d.agentTasks = d.agentTasks.filter((t: { id: string }) => t.id !== tid); saveDb(); return { ok: true }; }
 
 function tick() {
-  if (!agentSettings().enabled) return;
+  if (!agentSettings().enabled || automationBlock()) return;
   const now = Date.now();
   for (const t of db().agentTasks) {
     if (!t.active) continue;
