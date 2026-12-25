@@ -176,6 +176,12 @@ export function CalendarTab() {
   const start = isWeek ? startOfWeek(anchor) : startOfWeek(new Date(anchor.getFullYear(), anchor.getMonth(), 1));
   const end = addDays(start, isWeek ? 7 : 42);
   const inRange = posts.filter((p) => p.scheduledAt && new Date(p.scheduledAt) >= start && new Date(p.scheduledAt) < end);
+  const byHour = new Map<string, typeof inRange>(); // lịch tuần có 168 ô: không lọc lại toàn bộ bài cho từng ô
+  for (const p of inRange) {
+    const t = new Date(p.scheduledAt!), key = `${t.toDateString()} ${t.getHours()}`;
+    const list = byHour.get(key);
+    if (list) list.push(p); else byHour.set(key, [p]);
+  }
   const drafts = posts.filter((p) => !p.scheduledAt);
   const today = startOfDay(new Date());
   const last = addDays(end, -1);
@@ -244,7 +250,7 @@ export function CalendarTab() {
                   <div className="border-b pr-1 pt-0.5 text-right text-[11px] text-muted-foreground" style={{ height: HOUR_PX }}>{String(h).padStart(2, "0")}:00</div>
                   {Array.from({ length: 7 }, (_, i) => {
                     const day = addDays(start, i);
-                    const here = inRange.filter((p) => { const t = new Date(p.scheduledAt!); return sameDay(t, day) && t.getHours() === h; });
+                    const here = byHour.get(`${day.toDateString()} ${h}`) ?? [];
                     const past = new Date(day).setHours(h + 1) < Date.now();
                     return <div key={i} {...slotButton(() => pickSlot(at(day, h)), `Đặt bài ${day.getDate()}/${day.getMonth() + 1} lúc ${h} giờ`)} className={cn("grid cursor-pointer content-start gap-0.5 overflow-auto border-b border-l p-0.5 hover:bg-muted/50", past && "bg-muted/40")} style={{ height: HOUR_PX }}>
                       {here.length > 1 && <span className="pointer-events-none justify-self-end text-[10px] font-semibold text-primary">{here.length} bài</span>}

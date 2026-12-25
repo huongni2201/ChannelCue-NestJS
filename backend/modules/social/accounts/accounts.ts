@@ -370,8 +370,14 @@ export async function listDestinations(accountId: string, { cached = false } = {
   }
   let pages = account.pagesCache;
   let groups = account.groupsCache;
-  if (!cached || !pages) pages = await listManagedPages(accountId).catch((e) => ({ error: e.message, pages: [], profile: null }));
-  if (!cached || !groups) groups = await listJoinedGroups(accountId).catch((e) => ({ error: e.message, groups: [] }));
+  // `cached` chỉ đọc cache: mở trang hay mở form không được tự mở trình duyệt bằng tài khoản thật.
+  if (!cached) {
+    pages = await listManagedPages(accountId).catch((e) => ({ error: e.message, pages: [], profile: null }));
+    groups = await listJoinedGroups(accountId).catch((e) => ({ error: e.message, groups: [] }));
+  }
+  const readAt = cached ? pages?.at || groups?.at || null : nowIso();
+  pages ||= { pages: [], profile: null };
+  groups ||= { groups: [] };
   return {
     profile: pages.profile || { id: account.cookies?.c_user || "", name: account.label, picture: "" },
     pages: pages.pages || [],
@@ -379,6 +385,6 @@ export async function listDestinations(accountId: string, { cached = false } = {
     groupsHasMore: Boolean(groups.hasMore),
     instagram: [],
     errors: [pages.error, groups.error].filter(Boolean),
-    at: nowIso(),
+    at: readAt,
   };
 }

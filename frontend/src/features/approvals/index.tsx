@@ -77,7 +77,7 @@ function ApprovalCard({ item: it, text, onText, onDecide }: { item: Item; text: 
     <Card className="grid gap-2">
       <div className="flex flex-wrap items-center gap-2"><Badge variant="info">{KIND[it.kind] || it.kind}</Badge><b>{it.title}</b><span className="text-muted-foreground">{it.at ? new Date(it.at).toLocaleString("vi-VN") : ""}</span></div>
       {it.note && <div className="rounded-lg bg-warning-soft px-3 py-1.5 text-[13px]">{it.note}</div>}
-      {isEditable(it) ? <Textarea rows={3} value={text} onChange={(e) => onText(e.target.value)} /> : <div className="whitespace-pre-wrap break-words">{it.text}</div>}
+      {isEditable(it) ? <Textarea rows={3} aria-label={`Nội dung: ${it.title}`} value={text} onChange={(e) => onText(e.target.value)} /> : <div className="whitespace-pre-wrap break-words">{it.text}</div>}
       {it.kind === "inbox" && <div className="break-words text-[12px] text-muted-foreground">{it.sources?.length ? `Theo tài liệu: ${it.sources.join(", ")}` : it.auto ? "Lời chào, không cần tài liệu" : "Chưa có trong tài liệu, cần bạn xem"}</div>}
       <div className="flex justify-end gap-1.5"><Button size="sm" variant="ghost" disabled={busy} onClick={() => act("bo")}>Bỏ qua</Button><Button size="sm" variant="default" disabled={busy} onClick={() => act("ok")}>Duyệt & gửi</Button></div>
     </Card>

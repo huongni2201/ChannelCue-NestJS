@@ -5,7 +5,7 @@ import { getDb, saveDb, log } from "../../../infrastructure/store.js";
 import { id, nowIso } from "../../../infrastructure/util.js";
 import * as tasks from "../queue/tasks.js";
 import { openSession, jitter, replyToComment, commentLink, afterSubmit, assertSent } from "./browser.js";
-import { checkQuota, useQuota } from "../ai/agent.js";
+import { checkQuota, useQuota } from "../ai/agent-state.js";
 import { askWebChat } from "../ai/webchat/run.js";
 import { automationBlock, checkAccount, recordAction, noteFailure, postKey } from "../accounts/guard.js";
 import { hasActiveRules, listRules, type CommentItem } from "./comment-rules.js";

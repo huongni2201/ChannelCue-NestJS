@@ -57,7 +57,7 @@ export function ImageLibrary({ libraryFor, onPick, onClose }: Props) {
                 onClick={() => onPick(it.url)}
                 className="group grid cursor-pointer gap-1 overflow-hidden rounded-xl border bg-card p-1 text-left transition-colors hover:border-primary"
               >
-                <img src={it.url} alt={it.label} className="aspect-[3/4] w-full rounded-lg object-cover" />
+                <img loading="lazy" src={it.url} alt={it.label} className="aspect-[3/4] w-full rounded-lg object-cover" />
                 <span className="truncate px-1 text-[11px] text-muted-foreground group-hover:text-foreground">
                   {it.label}
                 </span>

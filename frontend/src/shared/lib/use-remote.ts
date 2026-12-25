@@ -24,7 +24,11 @@ export function useRemote<T>(load: Loader<T>, interval?: number | ((data?: T) =>
     if (!background) setSnapshot(prev => ({ load, data: keepPrevious || prev.load === load ? prev.data : undefined, loading: true }));
     try {
       const data = await load(signal);
-      if (!signal.aborted) { setSnapshot({ load, data, loading: false }); return data; }
+      if (!signal.aborted) {
+        // Lượt poll không đổi gì thì không render lại cả cây (trạng thái chung được tải mỗi vài giây).
+        setSnapshot(prev => background && prev.load === load && !prev.loading && !prev.error && JSON.stringify(prev.data) === JSON.stringify(data) ? prev : { load, data, loading: false });
+        return data;
+      }
       signal.throwIfAborted();
     } catch (cause) {
       const error = cause instanceof Error ? cause.message : "Không tải được dữ liệu";

@@ -4,7 +4,7 @@ import net from 'node:net';
 import path from 'node:path';
 import axios from 'axios';
 import { chromium } from 'playwright-core';
-import { browserExecutable } from '../social/accounts/profiles.js';
+import { browserExecutable } from '../social/public-api.js';
 import { isPrivateIp, publicAgents } from '../../infrastructure/net-guard.js';
 
 export { isPrivateIp };

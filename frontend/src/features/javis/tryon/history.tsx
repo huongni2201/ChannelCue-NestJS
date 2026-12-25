@@ -45,7 +45,7 @@ export function JobHistory({ jobs, activeJob, setSelectedId, deleteJob }: Props)
               )}
             >
               <div className="relative size-14 shrink-0 overflow-hidden rounded-lg bg-muted">
-                {thumb && <img src={thumb} alt="" className="size-full object-cover" />}
+                {thumb && <img loading="lazy" src={thumb} alt="" className="size-full object-cover" />}
                 {(j.status === "running" || j.status === "queued") && (
                   <div className="absolute inset-0 grid place-items-center bg-background/70 text-[10px] font-semibold">
                     Đang tạo

@@ -101,3 +101,4 @@ export function bindKnowledgeGaps(list: (days: number) => Promise<KnowledgeGap[]
 export async function listKnowledgeGaps(days: number): Promise<KnowledgeGap[]> {
   return activeGaps ? activeGaps(days) : [];
 }
+export { foldText } from "./lib/text.mjs";

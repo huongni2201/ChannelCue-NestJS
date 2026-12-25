@@ -126,7 +126,7 @@ function clean(input: Record<string, any>, prev: Record<string, any> = {}) {
     throw new Error("bình luận cần link bài viết Facebook");
   }
 
-  const scheduledAt = input.scheduledAt ?? prev.scheduledAt ?? null;
+  const scheduledAt = (input.scheduledAt !== undefined ? input.scheduledAt : prev.scheduledAt) ?? null; // null = bỏ giờ hẹn
   if (scheduledAt && Number.isNaN(Date.parse(scheduledAt))) throw new Error("giờ hẹn không hợp lệ");
   let status = input.status ?? prev.status ?? (scheduledAt ? "scheduled" : "draft");
   if (!STATUSES.has(status)) throw new Error("status không hợp lệ");

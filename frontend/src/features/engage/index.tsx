@@ -12,7 +12,7 @@ import { cn } from "@/shared/lib/utils";
 import { useArmed } from "@/shared/ui/action-button";
 
 const REACTS: [string, string][] = [["", "Không thả"], ["like", "👍 Thích"], ["love", "❤️ Yêu thích"], ["care", "🥰 Thương thương"], ["haha", "😆 Haha"], ["wow", "😮 Wow"], ["sad", "😢 Buồn"], ["angry", "😡 Phẫn nộ"]];
-const ITEM_LABEL: Record<string, string> = { pending: "Chờ", running: "Đang làm", ok: "Xong", dry: "Chạy thử", failed: "Lỗi" };
+const ITEM_LABEL: Record<string, string> = { pending: "Chờ", running: "Đang làm", ok: "Xong", dry: "Chạy thử", failed: "Lỗi", skip: "Bỏ qua" };
 const ITEM_COLOR: Record<string, string> = { ok: "text-success", failed: "text-destructive", dry: "text-primary", running: "text-warning" };
 const JOB_LABEL: Record<string, string> = { queued: "Trong hàng chờ", running: "Đang chạy", done: "Hoàn tất", stopped: "Đã dừng" };
 const JOB_PILL: Record<string, string> = { queued: "bg-warning-soft text-warning", running: "bg-warning-soft text-warning", done: "bg-primary-soft text-success", stopped: "bg-muted text-muted-foreground" };
@@ -58,16 +58,16 @@ export function EngageTab() {
       <p className="mb-4 max-w-[62ch] text-muted-foreground">Thả cảm xúc và bình luận vào một loạt bài bằng nhiều tài khoản. Dán link bài, chọn việc cần làm, chọn tài khoản.</p>
       <form onSubmit={submit} className={cn(cardClass, "grid gap-6 p-5 md:grid-cols-[3fr_2fr]")}>
         <div className="flex flex-col gap-2">
-          <label className="mt-1.5 text-[13px] font-semibold">Link bài viết <span className="font-normal text-muted-foreground">mỗi dòng một link</span></label>
-          <Textarea rows={5} value={urls} onChange={(e) => setUrls(e.target.value)} placeholder="https://www.facebook.com/groups/…/posts/…" />
+          <label htmlFor="engage-urls" className="mt-1.5 text-[13px] font-semibold">Link bài viết <span className="font-normal text-muted-foreground">mỗi dòng một link</span></label>
+          <Textarea id="engage-urls" rows={5} value={urls} onChange={(e) => setUrls(e.target.value)} placeholder="https://www.facebook.com/groups/…/posts/…" />
           <label className="mt-1.5 text-[13px] font-semibold">Cảm xúc</label>
           <div className="flex flex-wrap gap-1.5">
             {REACTS.map(([k, label]) => (
               <Chip key={k} active={k === reaction} onClick={() => setReaction(k)}>{label}</Chip>
             ))}
           </div>
-          <label className="mt-1.5 text-[13px] font-semibold">Bình luận <span className="font-normal text-muted-foreground">mỗi dòng một mẫu, chọn ngẫu nhiên; hỗ trợ {"{chào|hi}"}. Để trống nếu chỉ thả cảm xúc</span></label>
-          <Textarea rows={3} value={comments} onChange={(e) => setComments(e.target.value)} placeholder="{Hay quá|Cảm ơn bạn} đã chia sẻ!" />
+          <label htmlFor="engage-comments" className="mt-1.5 text-[13px] font-semibold">Bình luận <span className="font-normal text-muted-foreground">mỗi dòng một mẫu, chọn ngẫu nhiên; hỗ trợ {"{chào|hi}"}. Để trống nếu chỉ thả cảm xúc</span></label>
+          <Textarea id="engage-comments" rows={3} value={comments} onChange={(e) => setComments(e.target.value)} placeholder="{Hay quá|Cảm ơn bạn} đã chia sẻ!" />
         </div>
         <div className="flex flex-col gap-2">
           <label className="mt-1.5 text-[13px] font-semibold">Tài khoản thực hiện</label>
@@ -121,7 +121,7 @@ function JobCard({ job: j, accounts, onChange }: { job: Job; accounts: { id: str
         <span className={cn("ml-auto rounded-full px-2.5 py-0.5 text-xs", JOB_PILL[j.status])}>{JOB_LABEL[j.status] || j.status}</span>
       </header>
       <div className="h-1.5 overflow-hidden rounded-[3px] bg-muted"><i className="block h-full bg-primary transition-[width] duration-500" style={{ width: `${(done / j.items.length) * 100}%` }} /></div>
-      <div className="text-xs text-muted-foreground">{done}/{j.items.length} lượt · {count("ok")} xong · {count("dry")} thử · {count("failed")} lỗi</div>
+      <div className="text-xs text-muted-foreground">{done}/{j.items.length} lượt · {count("ok")} xong · {count("dry")} thử · {count("failed")} lỗi · {count("skip")} bỏ qua</div>
       <div className="grid max-h-60 gap-1 overflow-auto text-xs">
         {j.items.map((it, i) => {
           const a = accounts.find((x) => x.id === it.accountId);

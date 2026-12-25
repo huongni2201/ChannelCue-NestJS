@@ -3,7 +3,7 @@ import { asError } from "../../../infrastructure/errors.js";
 import { getDb, saveDb, log } from "../../../infrastructure/store.js";
 import { id, nowIso } from "../../../infrastructure/util.js";
 import { readBusinessProfile } from "../../chat-hub/public-api.mjs";
-import { agentSettings, checkQuota, useQuota } from "./agent.js";
+import { agentSettings, checkQuota, useQuota } from "./agent-state.js";
 import { sendToItem } from "../social/inbox.js";
 import { assertAutomation, automationBlock, checkAccount, quota } from "../accounts/guard.js";
 import { claimSend } from "../social/send-lock.js";

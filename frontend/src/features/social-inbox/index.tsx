@@ -8,7 +8,7 @@ import { cn } from "@/shared/lib/utils";
 import { Avatar, ThreadView } from "./thread";
 import { AutoStepChips, CommentRulesPanel, type InboxAuto } from "./comment-rules";
 import { THREAD_FILTERS, clock, groupThreads, platformOf, preview, shortTime, threadMatches, type ThreadFilter } from "./model";
-import { InboxContext } from "./inbox-source";
+import { InboxContext } from "@/dashboard/inbox-source";
 import { PostFunnelPanel } from "./post-funnel";
 
 export const InboxMessages = () => <InboxTab kind="message" />;

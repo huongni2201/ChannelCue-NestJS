@@ -75,7 +75,7 @@ export function BrowserRun({ fbs }: { fbs: { id: string; label: string }[] }) {
     try {
       const base = `/api/accounts/${accountId}/groups`;
       let d = await api<{ groups?: { id: string; name: string }[] }>("GET", `${base}?cached=1`);
-      if (fresh || !d.groups?.length) d = await api("GET", base);
+      if (fresh) d = await api("GET", base);
       if (call === groupsCall.current) setGroups(d.groups ?? []);
     } catch (e) {
       if (call !== groupsCall.current) return;

@@ -136,13 +136,14 @@ function ChannelDrawer({ id, initialTab = "info", onClose }: { id: string; initi
   const [tab, setTab] = useState(initialTab);
   const [checking, setChecking] = useState(false);
   const [groups, setGroups] = useState<GroupList | { error: string } | "loading" | null>(null);
+  const [reads, setReads] = useState(0);
   useEffect(() => {
     if (tab !== "groups" || !account) return;
     let live = true;
     setGroups("loading");
-    api<GroupList>("GET", `/api/accounts/${id}/groups`).then((r) => live && setGroups(r)).catch((e: Error) => live && setGroups({ error: e.message }));
+    api<GroupList>("GET", `/api/accounts/${id}/groups${reads ? "" : "?cached=1"}`).then((r) => live && setGroups(r)).catch((e: Error) => live && setGroups({ error: e.message }));
     return () => { live = false; };
-  }, [tab, id]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [tab, id, reads]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!account) return null;
 
   const isFb = account.platform === "facebook";
@@ -172,7 +173,7 @@ function ChannelDrawer({ id, initialTab = "info", onClose }: { id: string; initi
         </dl>
       ) : groups === "loading" || !groups ? <div className="py-6 text-center text-muted-foreground">Đang tải danh sách group…</div>
         : "error" in groups ? <div className="rounded-lg bg-destructive-soft px-3 py-2 text-destructive">Không tải được group: {groups.error}</div>
-        : !groups.groups.length ? <div className="py-6 text-center text-muted-foreground">Không thấy group nào. Kiểm tra đăng nhập rồi thử lại.</div>
+        : !groups.groups.length ? <div className="py-6 text-center text-muted-foreground">Chưa có group nào được đọc.<br /><Button size="sm" className="mt-2" onClick={() => setReads((n) => n + 1)}>Đọc danh sách nhóm</Button></div>
         : (
           <div>
             <p className="mb-2">{groups.groups.length} group{groups.hasMore ? " đầu tiên (khi tải bằng cookie, Facebook chỉ trả trang đầu)" : ""}.</p>

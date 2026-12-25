@@ -33,7 +33,11 @@ export function GroupFeedTab() {
   const [groups, setGroups] = useState<Group[] | null>(null);
   const [error, setError] = useState("");
   const [query, setQuery] = useState("");
-  const [nonce, setNonce] = useState(0);
+  // Lượt đọc thật gắn với đúng tài khoản đã bấm: đổi tài khoản không tự quét tiếp.
+  const [asked, setAsked] = useState({ id: "", n: 0 });
+  const nonce = asked.id === accountId ? asked.n : 0;
+  const refresh = () => setAsked({ id: accountId ?? "", n: nonce + 1 });
+  const [unread, setUnread] = useState(false);
 
   useEffect(() => {
     if (!accountId) return;
@@ -46,10 +50,9 @@ export function GroupFeedTab() {
         let r: List | undefined = !fresh ? groupLists.get(accountId) : undefined;
         if (!r) {
           r = await api<List>("GET", `/api/accounts/${accountId}/groups${fresh ? "" : "?cached=1"}`);
-          if (!r.at && !fresh) r = await api<List>("GET", `/api/accounts/${accountId}/groups`);
-          groupLists.set(accountId, r);
+          if (r.at) groupLists.set(accountId, r);
         }
-        if (live) setGroups(r.groups);
+        if (live) { setGroups(r.groups); setUnread(!r.at); }
       } catch (e) { if (live) { setGroups([]); setError((e as Error).message); } }
     })();
     setGroups(null);
@@ -62,7 +65,7 @@ export function GroupFeedTab() {
     <div className="grid gap-4 md:grid-cols-[240px_1fr]">
       <aside className="grid content-start gap-2">
         <div className="flex flex-wrap gap-1.5">{fbs.map((a) => <button key={a.id} title={a.label} onClick={() => selection.set({ accountId: a.id, groupId: null })} className={cn("rounded-full p-1", a.id === accountId && "bg-primary-soft ring-2 ring-primary")}><AccountAvatar account={a} className="size-8" /></button>)}</div>
-        <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Tìm group…" />
+        <Input aria-label="Tìm group" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Tìm group…" />
         <div className="grid max-h-[60vh] gap-1 overflow-auto">
           {!groups && !error && <div className="text-muted-foreground">Đang tải…</div>}
           {error && <div className="rounded-lg bg-destructive-soft px-3 py-2 text-destructive">{error}</div>}
@@ -71,7 +74,7 @@ export function GroupFeedTab() {
               <Picture src={g.picture} name={g.name} className="size-7" /><span className="min-w-0 truncate text-[13px]">{g.name}</span>
             </button>
           ))}
-          {groups && <Button size="sm" variant="ghost" onClick={() => setNonce((n) => n + 1)}>{error ? "Thử lại" : "Tải lại danh sách"}</Button>}
+          {groups && <Button size="sm" variant="ghost" onClick={refresh}>{error ? "Thử lại" : unread ? "Đọc danh sách nhóm" : "Tải lại danh sách"}</Button>}
         </div>
       </aside>
       <div className="min-w-0">{group && accountId ? <GroupPanel key={`${accountId}:${group.id}`} accountId={accountId} group={group} /> : <div className="py-8 text-center text-muted-foreground">Chọn một group bên trái để xem bài và lên lịch bình luận.</div>}</div>
@@ -109,7 +112,7 @@ function GroupPanel({ accountId, group }: { accountId: string; group: Group }) {
       <AutoCommentBox accountId={accountId} group={group} />
       <Card className="grid gap-2">
         <h3 className="m-0 text-[13px] font-semibold">Bình luận vào một bài</h3>
-        <div className="flex gap-2"><Input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="Dán link bài viết trong group này" />
+        <div className="flex gap-2"><Input aria-label="Link bài viết" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="Dán link bài viết trong group này" />
           <Button size="sm" onClick={() => FACEBOOK_POST.test(url.trim()) ? openComposer({ kind: "comment", postUrl: url.trim(), targets: target }) : toast("Dán link bài viết Facebook")}>Viết bình luận</Button></div>
       </Card>
       <h3 className="m-0 text-[13px] font-semibold">Bài viết trong group</h3>

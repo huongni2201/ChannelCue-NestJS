@@ -45,7 +45,9 @@ export const TOOLS: Record<string, AgentTool> = {
       for (const a of getDb().accounts) {
         const row: Record<string, unknown> = { accountId: a.id, platform: a.platform, name: a.profileName || a.label };
         if (a.platform === "facebook") {
-          const d = await listDestinations(a.id, { cached: true }).catch(() => null);
+          let d = await listDestinations(a.id, { cached: true }).catch(() => null);
+          // Trợ lý làm việc người dùng giao: chưa từng đọc thì đọc một lần.
+          if (d && !d.at) d = await listDestinations(a.id).catch(() => d);
           row.profile = d?.profile?.id;
           row.pages = (d?.pages || []).map((p: { id: string; name: string }) => ({ id: p.id, name: p.name }));
           row.groups = (d?.groups || []).slice(0, 60).map((g: { id: string; name: string }) => ({ id: g.id, name: g.name }));

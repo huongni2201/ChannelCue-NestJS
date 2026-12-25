@@ -106,17 +106,17 @@ export function OutreachTab() {
 
       <Card className="grid gap-2.5">
         <div className="flex flex-wrap items-center gap-2">
-          <Select className="w-auto" value={accountId} disabled={!fb.length} onChange={(e) => setAccountId(e.target.value)}>
+          <Select className="w-auto" aria-label="Tài khoản gửi" value={accountId} disabled={!fb.length} onChange={(e) => setAccountId(e.target.value)}>
             {fb.length ? fb.map((a) => <option key={a.id} value={a.id}>{a.label}</option>) : <option value="">— chưa có tài khoản Facebook —</option>}
           </Select>
-          <Input className="w-[90px]" type="number" min={1} max={100} value={limit || settings.perRun} title="Số tin soạn mỗi lượt" onChange={(e) => setLimit(Number(e.target.value))} />
+          <Input className="w-[90px]" aria-label="Số tin soạn mỗi lượt" type="number" min={1} max={100} value={limit || settings.perRun} title="Số tin soạn mỗi lượt" onChange={(e) => setLimit(Number(e.target.value))} />
           <Button variant="default" disabled={drafting} onClick={draft}><Icon name="edit" size={14} />{drafting ? "Đang soạn…" : "Soạn tin cho lead mới"}</Button>
           <Button onClick={approveAll}><Icon name="check" size={14} />Duyệt tất cả nháp</Button>
           <a className={`${buttonVariants({ variant: "outline" })} ml-auto`} href="/api/outreach/export.csv" download><Icon name="download" size={14} />Xuất CSV</a>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Input className="max-w-[340px] flex-1" placeholder="Tìm theo tên, SĐT, nội dung, nhóm…" value={query} onChange={(e) => setQuery(e.target.value)} />
-          <Select className="w-auto" value={status} onChange={(e) => setStatus(e.target.value)}>
+          <Input className="max-w-[340px] flex-1" aria-label="Tìm tin" placeholder="Tìm theo tên, SĐT, nội dung, nhóm…" value={query} onChange={(e) => setQuery(e.target.value)} />
+          <Select className="w-auto" aria-label="Lọc theo trạng thái" value={status} onChange={(e) => setStatus(e.target.value)}>
             <option value="">Tất cả trạng thái</option>
             {STATUS_ORDER.map((s) => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}
           </Select>

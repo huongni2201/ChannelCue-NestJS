@@ -103,7 +103,7 @@ function StepView({ step: s }: { step: Step }) {
   if (s.type === "error") return <div className="rounded-lg bg-destructive-soft p-2.5"><b>Lỗi định dạng</b> <span className="text-muted-foreground">{s.error}</span></div>;
   return (
     <div className={cn("rounded-lg bg-muted p-2.5", s.status === "failed" && "bg-destructive-soft")}>
-      <div className="flex gap-2"><b>{TOOL_LABEL[s.tool ?? ""] || s.tool}</b><span className="text-muted-foreground">{s.status === "running" ? "đang chạy…" : s.status === "failed" ? "lỗi" : ""}</span></div>
+      <div className="flex gap-2"><b>{TOOL_LABEL[s.tool ?? ""] || s.tool}</b><span className="text-muted-foreground">{s.status === "running" ? "đang chạy…" : s.status === "failed" ? "lỗi" : s.status === "queued" ? "đã xếp hàng, chưa xong" : ""}</span></div>
       {s.thought && <div className="text-muted-foreground">{s.thought}</div>}
       {s.status === "failed" ? <div className="text-destructive">{s.error}</div> : s.result && (
         <>

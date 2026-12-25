@@ -45,16 +45,20 @@ export function OtherPlatformForm({ platform }: { platform: OtherPlatform }) {
   const igList = useDestinations(platform === "instagram" ? fbId : "").data?.instagram;
   const who: Who[] = platform === "instagram" ? igList ?? [] : accounts.filter((a) => a.platform === platform).map((a) => ({ id: a.id, name: a.profileName || a.label, picture: a.picture }));
 
-  const [type, setType] = useState(TYPES[platform][0][0]);
+  // Chưa đăng được nhưng chữ đã gõ không được mất: nháp nằm trên máy này (không gồm tệp).
+  const [saved] = useState((): Partial<Record<"type" | "text" | "title" | "tags" | "place" | "privacy" | "at", string>> => {
+    try { return JSON.parse(localStorage.getItem(`draft:${platform}`) || "{}"); } catch { return {}; }
+  });
+  const [type, setType] = useState(saved.type ?? TYPES[platform][0][0]);
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [media, setMedia] = useState<Media[]>([]);
   const [thumb, setThumb] = useState<Media[]>([]);
-  const [text, setText] = useState("");
-  const [title, setTitle] = useState("");
-  const [tags, setTags] = useState("");
-  const [place, setPlace] = useState("");
-  const [privacy, setPrivacy] = useState("public");
-  const [at, setAt] = useState("");
+  const [text, setText] = useState(saved.text ?? "");
+  const [title, setTitle] = useState(saved.title ?? "");
+  const [tags, setTags] = useState(saved.tags ?? "");
+  const [place, setPlace] = useState(saved.place ?? "");
+  const [privacy, setPrivacy] = useState(saved.privacy ?? "public");
+  const [at, setAt] = useState(saved.at ?? "");
   const [comments, setComments] = useState(true), [duet, setDuet] = useState(true), [stitch, setStitch] = useState(false);
 
   const spec = MEDIA[`${platform}:${type}`];
@@ -64,7 +68,7 @@ export function OtherPlatformForm({ platform }: { platform: OtherPlatform }) {
 
   const form = (
     <>
-      <Alert>Mới có giao diện soạn bài. Đăng lên {LABEL[platform]} chưa hoạt động: nút Đăng chỉ báo chưa hỗ trợ.</Alert>
+      <Alert>Mới có giao diện soạn bài. Đăng lên {LABEL[platform]} chưa hoạt động: nút Đăng chỉ báo chưa hỗ trợ. "Lưu nháp" giữ chữ trên máy này.</Alert>
       <Block label="Đăng lên" aside={who.length ? `${picked.size} đã chọn` : undefined}>
         {who.length ? (
           <div className="flex flex-wrap gap-1.5">
@@ -123,11 +127,15 @@ export function OtherPlatformForm({ platform }: { platform: OtherPlatform }) {
     </>
   );
   const unsupported = () => toast(`Chưa hỗ trợ đăng lên ${LABEL[platform]}. Hiện mới có giao diện soạn bài.`);
+  const saveDraft = () => {
+    try { localStorage.setItem(`draft:${platform}`, JSON.stringify({ type, text, title, tags, place, privacy, at })); toast("Đã lưu nháp trên máy này (chưa gồm tệp)"); }
+    catch { toast("Không lưu được nháp: bộ nhớ trình duyệt đầy hoặc bị chặn"); }
+  };
   return (
     <div className="grid gap-4">
       <Body form={form} preview={preview} />
       <ScheduleBar at={at} setAt={setAt}>
-        <Button size="sm" onClick={unsupported}>Lưu nháp</Button>
+        <Button size="sm" onClick={saveDraft}>Lưu nháp</Button>
         <Button size="sm" onClick={unsupported}>Đăng ngay</Button>
         <Button size="sm" variant="default" onClick={unsupported}>Hẹn giờ</Button>
       </ScheduleBar>

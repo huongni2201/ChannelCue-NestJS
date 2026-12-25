@@ -1,7 +1,7 @@
 import { createContext, type ReactNode } from "react";
 import { get } from "@/dashboard/api";
 import { useDashboardSource } from "@/dashboard/use-dashboard-source";
-import type { InboxData } from "./model";
+import type { InboxData } from "@/features/social-inbox/model";
 
 async function readInbox(signal: AbortSignal) {
   const data = await get<InboxData>("/api/inbox", signal);

@@ -1,4 +1,4 @@
-import { foldText } from "../../chat-hub/lib/text.mjs";
+import { foldText } from "../../chat-hub/public-api.mjs";
 
 /** Chế độ "AI tự chăm sóc" chỉ tự gửi câu có căn cứ; còn lại nằm ở Chờ duyệt kèm lý do. */
 
