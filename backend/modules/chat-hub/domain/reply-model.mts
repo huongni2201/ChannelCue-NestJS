@@ -11,7 +11,7 @@ interface ModelTurn {
   channel: string;
   memory: unknown;
   history: unknown;
-  passages: { text: string }[];
+  passages: { source: string; text: string; savedAt?: number }[];
   hasKnowledge: boolean;
   linkedText: string;
 }
@@ -33,13 +33,19 @@ export async function callReplyApi(config: Record<string, any>, path: string, bo
   };
 }
 
+// Hợp đồng RevidAPI chỉ nhận chữ, nên tên và ngày đi ngay đầu đoạn.
+function labelPassage({ source, text, savedAt }: ModelTurn["passages"][number]) {
+  const updated = savedAt ? `, cập nhật ${new Date(savedAt).toLocaleDateString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", day: "2-digit", month: "2-digit", year: "numeric" })}` : "";
+  return `[${source}${updated}] ${text}`;
+}
+
 export async function askReplyModel(turn: ModelTurn, callApi: typeof callReplyApi) {
   const { config, images, senderName, channel, memory, history, passages, hasKnowledge, linkedText } = turn;
   const profile = config.businessProfile;
   const brand = profile ? [profile.name, profile.industry, profile.products, profile.tone, profile.avoid].filter(Boolean).join("\n").slice(0, 1200) : "";
   const persona = brand ? String(config.persona || "") + "\nHồ sơ doanh nghiệp:\n" + brand : config.persona;
   const body = (model: string) => ({
-    cau: linkedText.slice(0, MAX_AI_INPUT_CHARS), anh: images.length ? images : undefined, doan: passages.map((d: { text: string }) => d.text), co_tai_lieu: hasKnowledge, vai_tro: persona, lich_su: history,
+    cau: linkedText.slice(0, MAX_AI_INPUT_CHARS), anh: images.length ? images : undefined, doan: passages.map(labelPassage), co_tai_lieu: hasKnowledge, vai_tro: persona, lich_su: history,
     ten_nguoi: senderName || undefined, ghi_nho: memory, kenh: channel, model, max_tokens: Math.max(config.maxOutputTokens || 800, 600),
   });
   try {

@@ -137,9 +137,11 @@ export class ReplyEngine {
     const question = await this.prepareQuestion(text, images, key);
     const found = question.searchText ? await this.searchDocuments(config, question.searchText) : { passages: [], tokens: 0 };
     // Kênh Chat tự gửi: bằng chứng yếu không được vào câu trả lời, chỉ có yếu thì coi như thiếu kiến thức.
-    const passages = found.passages.filter((p) => p.strong !== false);
+    const documents = await this.knowledgeBase.list();
+    // Kèm ngày lưu để AI biết bản nào mới khi hai tài liệu nói trái nhau.
+    const passages = found.passages.filter((p) => p.strong !== false).map((p) => ({ ...p, savedAt: documents.find((d) => d.name === p.source)?.saved_at }));
     const searchTokens = found.tokens;
-    const hasKnowledge = (await this.knowledgeBase.list()).length > 0 || ((await this.erp?.listProducts())?.length || 0) > 0;
+    const hasKnowledge = documents.length > 0 || ((await this.erp?.listProducts())?.length || 0) > 0;
     // Tài liệu không có gì: đừng để AI đoán. Hỏi chủ, báo khách chờ.
     const needsSource = needsSourceFor(question.incomingText);
     if (!passages.length && (needsSource || (hasKnowledge && QUESTION_PATTERN.test(question.incomingText)))) {

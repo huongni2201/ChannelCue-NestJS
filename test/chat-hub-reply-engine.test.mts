@@ -201,7 +201,7 @@ test('reply: đoạn yếu không lọt vào câu gửi cùng đoạn mạnh', a
   try {
     const { engine } = makeEngine({}, { search: async () => [{ source: 'ship.txt', text: 'giao 2-3 ngày', strong: true }, { source: 'khac.txt', text: 'CHƯA XÁC THỰC', strong: false }] });
     await engine.reply('web', 'x', 'Ship bao lâu vậy shop?');
-    assert.deepEqual(f.calls[0].doan, ['giao 2-3 ngày']);
+    assert.deepEqual(f.calls[0].doan, ['[ship.txt] giao 2-3 ngày']);
   } finally { f.restore(); }
 });
 

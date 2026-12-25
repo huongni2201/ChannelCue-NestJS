@@ -107,3 +107,19 @@ test("RAG-04: khách đổi sang hàng khác rồi hỏi lại đúng câu cũ t
     assert.equal(await ask("Giá gửi hàng về Huế là bao nhiêu?"), "Trả lời 3");
   });
 });
+
+test("RAG-05: mỗi đoạn gửi AI kèm tên tài liệu và ngày cập nhật", async () => {
+  const day = (d: string) => Date.parse(d + "T03:00:00Z");
+  const docs = [{ name: "doi-tra-cu.txt", saved_at: day("2025-01-05") }, { name: "doi-tra-moi.txt", saved_at: day("2026-12-20") }];
+  const passages = [{ source: "doi-tra-moi.txt", text: "Đổi trả 30 ngày" }, { source: "doi-tra-cu.txt", text: "Đổi trả 7 ngày" }, { source: "Kho hàng", text: "Áo: giá 100k" }];
+  await withAi(() => ({ content: "dạ" }), async (calls) => {
+    const { engine, messages } = makeEngine({ docs, search: async () => passages });
+    await engine.reply("web", "u", "đổi trả trong mấy ngày");
+    assert.deepEqual(calls[0].doan, [
+      "[doi-tra-moi.txt, cập nhật 20/12/2026] Đổi trả 30 ngày",
+      "[doi-tra-cu.txt, cập nhật 05/01/2025] Đổi trả 7 ngày",
+      "[Kho hàng] Áo: giá 100k",
+    ]);
+    assert.equal(messages.at(-1)!.source, "doi-tra-moi.txt, doi-tra-cu.txt, Kho hàng");
+  });
+});
