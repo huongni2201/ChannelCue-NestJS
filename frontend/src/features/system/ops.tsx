@@ -65,7 +65,8 @@ export function OpsTab() {
 function OpDetail({ platform, op }: { platform: string; op: Operation }) {
   const { state, reload } = useApp();
   const accounts = (state?.accounts ?? []).filter((a) => a.platform === platform);
-  const [accountId, setAccountId] = useState(accounts[0]?.id ?? "");
+  const [chosen, setAccountId] = useState(accounts[0]?.id ?? "");
+  const accountId = accounts.some((a) => a.id === chosen) ? chosen : accounts[0]?.id ?? ""; // tài khoản vừa xoá thì lấy cái còn lại
   const [values, setValues] = useState<Record<string, string>>(() => Object.fromEntries((op.params ?? []).map((p) => [p.name, String(p.default ?? "")])));
   const [files, setFiles] = useState<Record<string, File | undefined>>({});
   const [browserMode, setBrowserMode] = useState(false);

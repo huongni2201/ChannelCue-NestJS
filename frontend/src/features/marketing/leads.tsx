@@ -21,7 +21,7 @@ const FILTERS: [string, string][] = [["new", "Mới"], ["saved", "Tiềm năng"]
 export function LeadsTab() {
   const { data: all, error, reload } = usePolled<Lead[]>("/api/mk/leads");
   const [filter, setFilter] = useState("new");
-  if (error && !all) return <LoadError message={error} />;
+  if (error && !all) return <LoadError message={error} retry={reload} />;
   if (!all) return null;
 
   const count = (s: string) => all.filter((l) => l.status === s).length;

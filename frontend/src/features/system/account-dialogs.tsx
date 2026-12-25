@@ -95,13 +95,13 @@ function BulkImport({ onClose }: { onClose: () => void }) {
 function EditAccount({ id, onClose }: { id: string; onClose: () => void }) {
   const { state, reload } = useApp();
   const account = state?.accounts.find((a) => a.id === id);
-  const [secrets, setSecrets] = useState<{ cookiePreview?: string[]; extra?: Record<string, unknown> } | null>(null);
+  const [secrets, setSecrets] = useState<{ cookiePreview?: string[]; extra?: Record<string, unknown>; error?: string } | null>(null);
   const [form, setForm] = useState({ label: account?.label ?? "", note: account?.note ?? "", cookies: "", proxy: account?.proxy ?? "", extra: "" });
-  useEffect(() => { api<NonNullable<typeof secrets>>("GET", `/api/accounts/${id}/secrets`).catch(() => ({ cookiePreview: [], extra: {} })).then(setSecrets); }, [id]);
+  useEffect(() => { api<NonNullable<typeof secrets>>("GET", `/api/accounts/${id}/secrets`).catch((e: Error) => ({ cookiePreview: [], extra: {}, error: e.message })).then(setSecrets); }, [id]);
   if (!account || !secrets) return null;
 
   const extraRows = Object.entries(secrets.extra ?? {});
-  const extraHint = extraRows.length ? `Đang có: ${extraRows.map(([k, v]) => `${k}=${v}`).join(", ")}. Nhập JSON mới để ghi đè (bỏ trống = giữ nguyên).` : "Chưa có extra. Zalo cần zaloSecretKey (32 ký tự) để mã hoá params ở chế độ server.";
+  const extraHint = secrets.error ? `Không đọc được extra hiện có: ${secrets.error}` : extraRows.length ? `Đang có: ${extraRows.map(([k, v]) => `${k}=${v}`).join(", ")}. Nhập JSON mới để ghi đè (bỏ trống = giữ nguyên).` : "Chưa có extra. Zalo cần zaloSecretKey (32 ký tự) để mã hoá params ở chế độ server.";
   const save = async () => {
     const body: Record<string, unknown> = {};
     if (form.label.trim()) body.label = form.label.trim();

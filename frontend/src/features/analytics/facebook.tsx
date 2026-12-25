@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useCallback } from "react";
 import { Alert } from "@/shared/ui/alert";
 import { Button } from "@/shared/ui/button";
 import { Card } from "@/shared/ui/card";
@@ -6,6 +6,7 @@ import { api } from "@/dashboard/api";
 import { LineChart, StackedBars } from "./charts";
 import { lastDays, periodChange, sum } from "./metrics";
 import { Delta, Kpi, nf, PostsTable, RANGES, selectClass, useAnalyticsSource, when } from "./shared";
+import { LoadFailed } from "@/shared/ui/load-failed";
 
 interface PageInfo { id: string; name: string }
 
@@ -17,11 +18,13 @@ export function FacebookAnalyticsTab() {
   const [pageId, setPageId] = useState("");
   const [range, setRange] = useState(60);
 
-  useEffect(() => {
+  const loadPages = useCallback(() => {
+    setPagesError("");
     api<PageInfo[]>("GET", "/api/analytics/facebook/pages")
       .then((list) => { setPages(list); setPageId((cur) => cur || list[0]?.id || ""); })
       .catch((e) => setPagesError((e as Error).message));
   }, []);
+  useEffect(loadPages, [loadPages]);
 
   const { summary, error, syncing, startSync } = useAnalyticsSource({ base: "/api/analytics/facebook", idParam: "page", id: pageId, range, doneText: "Đã cập nhật số liệu Facebook" });
 
@@ -33,7 +36,7 @@ export function FacebookAnalyticsTab() {
     return { shown, change, followers };
   }, [summary, range]);
 
-  if (pagesError) return <Alert variant="error">{pagesError}</Alert>;
+  if (pagesError) return <LoadFailed error={pagesError} retry={loadPages} />;
   if (!pages) return <Card className="text-sm text-muted-foreground">Đang tải danh sách Page…</Card>;
   if (!pages.length) {
     return (

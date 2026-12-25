@@ -12,9 +12,17 @@ import { useDestinations } from "./composer/use-destinations";
 import { PostChip } from "./post-chip";
 import { SheetPanel } from "./sheet-panel";
 import { addDays, sameDay, startOfDay, startOfWeek, type Post } from "./post-model";
+import { ConfirmButton } from "@/shared/ui/action-button";
 
 const DAYS = ["T2", "T3", "T4", "T5", "T6", "T7", "CN"];
 const HOUR_PX = 48;
+/** Ô lịch bấm được cả bằng bàn phím (bên trong có nút bài nên không dùng <button>). */
+const slotButton = (pick: () => void, label: string) => ({
+  role: "button", tabIndex: 0, "aria-label": label, onClick: pick,
+  onKeyDown: (e: { key: string; target: EventTarget; currentTarget: EventTarget; preventDefault: () => void }) => {
+    if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); pick(); }
+  },
+});
 const CATEGORIES = ["Mẹo hay", "Review", "Hài hước", "Bán hàng"] as const;
 
 type EvergreenPost = Post & { category?: string; evergreen?: boolean; recycledFrom?: string };
@@ -33,6 +41,7 @@ function EvergreenPanel({ onClose }: { onClose: () => void }) {
   const [accountId, setAccountId] = useState(fbAccounts[0]?.id || "");
   const [targetVal, setTargetVal] = useState("profile:");
   const [hoursText, setHoursText] = useState("11, 19, 21");
+  const hoursTyped = useRef(false); // đã tự gõ giờ thì gợi ý không đè
   const [category, setCategory] = useState("");
   const [saving, setSaving] = useState(false);
   const { data: dests } = useDestinations(accountId);
@@ -73,7 +82,7 @@ function EvergreenPanel({ onClose }: { onClose: () => void }) {
     if (!bestKey) return;
     let alive = true;
     api<{ hours: number[] }>("GET", `/api/analytics/best-time?platform=facebook&account=${encodeURIComponent(bestKey)}`)
-      .then((res) => { if (alive && Array.isArray(res?.hours) && res.hours.length) setHoursText(res.hours.join(", ")); })
+      .then((res) => { if (alive && !hoursTyped.current && Array.isArray(res?.hours) && res.hours.length) setHoursText(res.hours.join(", ")); })
       .catch(() => {});
     return () => { alive = false; };
   }, [bestKey]);
@@ -127,7 +136,7 @@ function EvergreenPanel({ onClose }: { onClose: () => void }) {
         <Select aria-label="Nơi đăng Evergreen" value={selectedTarget?.value || "profile:"} onChange={(e) => setTargetVal(e.target.value)}>
           {targetOptions.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
         </Select>
-        <Input aria-label="Khung giờ (0-23)" value={hoursText} onChange={(e) => setHoursText(e.target.value)} placeholder="11, 19, 21" />
+        <Input aria-label="Khung giờ (0-23)" value={hoursText} onChange={(e) => { hoursTyped.current = true; setHoursText(e.target.value); }} placeholder="11, 19, 21" />
         <Select aria-label="Chủ đề Evergreen" value={category} onChange={(e) => setCategory(e.target.value)}>
           <option value="">Tất cả chủ đề</option>
           {CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
@@ -141,7 +150,7 @@ function EvergreenPanel({ onClose }: { onClose: () => void }) {
               <span className="font-semibold">{s.target.targetName || s.target.targetId || s.target.accountId}</span>
               <span className="text-muted-foreground">{s.hours.map((h) => `${h}h`).join(" · ")}</span>
               <span className="rounded-full bg-muted px-2 py-0.5 text-xs">{s.category || "Tất cả chủ đề"}</span>
-              <Button size="sm" variant="ghost" className="ml-auto text-destructive" onClick={() => removeSlot(s.id)}>Xoá</Button>
+              <ConfirmButton size="sm" variant="ghost" className="ml-auto text-destructive" onConfirm={() => removeSlot(s.id)} />
             </div>
           ))}
         </div>
@@ -237,7 +246,10 @@ export function CalendarTab() {
                     const day = addDays(start, i);
                     const here = inRange.filter((p) => { const t = new Date(p.scheduledAt!); return sameDay(t, day) && t.getHours() === h; });
                     const past = new Date(day).setHours(h + 1) < Date.now();
-                    return <div key={i} onClick={() => pickSlot(at(day, h))} className={cn("grid cursor-pointer content-start gap-0.5 overflow-hidden border-b border-l p-0.5 hover:bg-muted/50", past && "bg-muted/40")} style={{ height: HOUR_PX }}>{here.map(renderChip)}</div>;
+                    return <div key={i} {...slotButton(() => pickSlot(at(day, h)), `Đặt bài ${day.getDate()}/${day.getMonth() + 1} lúc ${h} giờ`)} className={cn("grid cursor-pointer content-start gap-0.5 overflow-auto border-b border-l p-0.5 hover:bg-muted/50", past && "bg-muted/40")} style={{ height: HOUR_PX }}>
+                      {here.length > 1 && <span className="pointer-events-none justify-self-end text-[10px] font-semibold text-primary">{here.length} bài</span>}
+                      {here.map(renderChip)}
+                    </div>;
                   })}
                 </div>
               ))}
@@ -249,7 +261,7 @@ export function CalendarTab() {
                 const day = addDays(start, i);
                 const here = inRange.filter((p) => sameDay(new Date(p.scheduledAt!), day));
                 return (
-                  <div key={i} onClick={() => pickSlot(at(day, 9))} className={cn("grid min-h-24 cursor-pointer content-start gap-0.5 border-b border-l p-1 hover:bg-muted/50", day.getMonth() !== anchor.getMonth() && "bg-muted/40 text-muted-foreground", sameDay(day, today) && "bg-primary-soft")}>
+                  <div key={i} {...slotButton(() => pickSlot(at(day, 9)), `Đặt bài ngày ${day.getDate()}/${day.getMonth() + 1}`)} className={cn("grid min-h-24 cursor-pointer content-start gap-0.5 border-b border-l p-1 hover:bg-muted/50", day.getMonth() !== anchor.getMonth() && "bg-muted/40 text-muted-foreground", sameDay(day, today) && "bg-primary-soft")}>
                     <div className="text-xs font-semibold">{day.getDate()}</div>
                     {here.slice(0, 3).map(renderChip)}
                     {here.length > 3 && <button className="text-left text-xs text-primary" onClick={(e) => { e.stopPropagation(); setView("week"); setAnchor(day); }}>+{here.length - 3} bài nữa</button>}

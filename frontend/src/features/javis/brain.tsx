@@ -6,12 +6,14 @@ import { toast } from "@/shared/ui/toast";
 import { api } from "@/dashboard/api";
 import { attempt, time, useBrain, type Note } from "./brain-data";
 import { useArmed } from "@/shared/ui/action-button";
+import { LoadFailed } from "@/shared/ui/load-failed";
 
 export function BrainTab() {
-  const { brain, reload } = useBrain();
+  const { brain, reload, error: brainError } = useBrain();
+  const reloadBrain = reload;
   const [form, setForm] = useState({ id: "", title: "", content: "" });
 
-  if (!brain) return null;
+  if (!brain) return brainError ? <LoadFailed error={brainError} retry={reloadBrain} /> : null;
   const saveNote = async () => {
     if (await attempt(() => api("POST", "/api/brain/notes", form))) { toast("Đã lưu ghi nhớ"); setForm({ id: "", title: "", content: "" }); await reload(); }
   };

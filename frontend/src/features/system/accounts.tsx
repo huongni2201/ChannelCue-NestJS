@@ -48,7 +48,7 @@ export function AccountsTab() {
     await reload();
   };
   const remove = async (a: Account) => {
-    if (!confirm("Xoá tài khoản này?")) return;
+    if (!confirm(`Xoá tài khoản "${a.label}"? Đăng nhập đã lưu sẽ mất, bài đã hẹn cho tài khoản này chuyển về nháp.`)) return;
     try {
       const { drafted } = await api<{ drafted: number }>("DELETE", `/api/accounts/${a.id}`);
       toast(drafted ? `Đã xoá tài khoản. ${drafted} bài hẹn chuyển về nháp.` : "Đã xoá tài khoản");

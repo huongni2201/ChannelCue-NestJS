@@ -19,7 +19,7 @@ export function RadarTab() {
   const [editing, setEditing] = useState<Radar | "new" | null>(null);
   const accountName = useAccountName();
   const fbs = useFbAccounts();
-  if (error && !list) return <LoadError message={error} />;
+  if (error && !list) return <LoadError message={error} retry={reload} />;
   if (!list) return null;
 
   const active = list.filter((r) => r.active).length;
@@ -93,7 +93,7 @@ function RadarForm({ radar: r, fbs, onClose, onSaved }: { radar?: Radar; fbs: { 
       <h2 className="mb-1 text-base font-semibold">{r ? "Sửa radar" : "Theo dõi bình luận"}</h2>
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Tên"><Input value={name} onChange={(e) => setName(e.target.value)} placeholder="VD: Bài sale tháng 11" /></Field>
-        <Field label="Tài khoản đọc"><Select value={accountId} onChange={(e) => { setAccountId(e.target.value); setActAs(""); }}>{accountSelect(fbs)}</Select></Field>
+        <Field label="Tài khoản đọc"><Select value={accountId} onChange={(e) => { setAccountId(e.target.value); setActAs(""); }}>{accountSelect(fbs, accountId)}</Select></Field>
       </div>
       <Field label="Theo dõi bài mới của trang cá nhân / fanpage (mỗi dòng một link trang, tối đa 5)"><Textarea rows={2} className="min-h-0" value={sources} onChange={(e) => setSources(e.target.value)} placeholder={"https://www.facebook.com/ten-fanpage\nhttps://www.facebook.com/profile.php?id=…"} /></Field>
       <div className="grid gap-3 sm:grid-cols-2">

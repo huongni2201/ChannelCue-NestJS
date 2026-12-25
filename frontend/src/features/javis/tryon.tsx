@@ -116,6 +116,7 @@ export function TryOnTab() {
   };
 
   const deleteJob = async (jobId: string) => {
+    if (!confirm("Xoá lượt này khỏi lịch sử?")) return;
     try {
       await removeJob(jobId);
       if (selectedId === jobId) setSelectedId("");

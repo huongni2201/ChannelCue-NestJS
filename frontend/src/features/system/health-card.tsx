@@ -38,7 +38,8 @@ export function HealthCard() {
     }
   };
 
-  if (error) return <Card role="alert" className="flex items-center justify-between gap-2 text-destructive">
+  // Đã có số liệu thì một lượt poll hỏng không được xoá cả thẻ.
+  if (error && !items.length) return <Card role="alert" className="flex items-center justify-between gap-2 text-destructive">
     Không cập nhật được trạng thái tài khoản.
     <Button size="sm" onClick={() => void reload()}>Thử lại</Button>
   </Card>;

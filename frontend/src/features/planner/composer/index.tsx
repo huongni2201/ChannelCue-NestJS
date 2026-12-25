@@ -12,7 +12,7 @@ import { AdaptPanel } from "./adapt-panel";
 import { BestTime } from "./best-time";
 import { postsApi } from "./api";
 import { postRequest, publishedChanged, type SaveMode } from "./post-request";
-import { composerRequest, type ComposerPreset } from "@/features/planner/open-composer";
+import { composerRequest, type ComposerPreset, isSeeded } from "@/features/planner/open-composer";
 import { navigateTo } from "@/dashboard/navigation";
 import { cn } from "@/shared/lib/utils";
 import { Picture } from "../picture";
@@ -71,7 +71,8 @@ function Composer({ request, existing, onReset }: { request: ComposerPreset; exi
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const draftId = existing?.id ?? "new";
-  const draft = useMemo(() => readDraft(draftId), []); // eslint-disable-line react-hooks/exhaustive-deps
+  // Nội dung chuyển sang từ nơi khác thắng nháp cũ (openComposer đã hỏi trước khi thay).
+  const draft = useMemo(() => (!existing && isSeeded(request) ? undefined : readDraft(draftId)), []); // eslint-disable-line react-hooks/exhaustive-deps
   const saved = useRef(false); // đã lưu bài lên máy chủ thì không ghi nháp nữa
   const [bumping, setBumping] = useState(false);
   const [scope, setScope] = useState<FbScope>((draft?.scope as FbScope | undefined) ?? (initialComment ? "comment" : initial.targets.some((t) => t.type === "group") ? "group"

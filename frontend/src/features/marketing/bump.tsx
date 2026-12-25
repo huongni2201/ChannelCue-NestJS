@@ -22,7 +22,7 @@ export function BumpTab() {
   const [editing, setEditing] = useState<Bump | "new" | null>(null);
   const accountName = useAccountName();
   const fbs = useFbAccounts();
-  if (error && !d) return <LoadError message={error} />;
+  if (error && !d) return <LoadError message={error} retry={reload} />;
   if (!d) return null;
 
   const active = d.items.filter((b) => b.active);
@@ -87,7 +87,7 @@ function BumpForm({ bump: b, fbs, cap, onClose, onSaved }: { bump?: Bump; fbs: {
       <h2 className="mb-1 text-base font-semibold">{b ? "Sửa lịch úp" : "Lịch úp bài"}</h2>
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Tên gợi nhớ"><Input value={label} onChange={(e) => setLabel(e.target.value)} placeholder="VD: Bài bán máy lọc nước" /></Field>
-        <Field label="Tài khoản"><Select value={accountId} onChange={(e) => setAccountId(e.target.value)}>{accountSelect(fbs)}</Select></Field>
+        <Field label="Tài khoản"><Select value={accountId} onChange={(e) => setAccountId(e.target.value)}>{accountSelect(fbs, accountId)}</Select></Field>
       </div>
       <Field label="Link bài của bạn"><Input value={postUrl} onChange={(e) => setPostUrl(e.target.value)} placeholder="https://www.facebook.com/groups/…/posts/…" /></Field>
       <Field label="Giờ úp (mỗi dòng một giờ, dạng 08:30)"><Textarea rows={3} className="min-h-0" value={times} onChange={(e) => setTimes(e.target.value)} /></Field>

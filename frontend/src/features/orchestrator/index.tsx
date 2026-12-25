@@ -51,14 +51,14 @@ export function OrchestratorTab() {
   const { data: queue } = useRemote(readQueue, REFRESH_MS);
   const next = nextResult?.next ?? null;
 
-  if (error) return <Alert variant="error">Không tải được bảng điều phối: {error} <Button onClick={load}>Thử lại</Button></Alert>;
-  if (!data) return null;
+  if (!data) return error ? <Alert variant="error">Không tải được bảng điều phối: {error} <Button onClick={load}>Thử lại</Button></Alert> : null;
   const c = data.counts ?? {};
   const rows = data.rows ?? [];
   const stats: [string, number, string][] = [["Tổng việc đang treo", c.total, ""], ["Đang chạy ngay", c.live, "text-warning"], ["Người điều phối", c.human, ""], ["Trợ lý AI", c.ai, "text-accent"], ["Lịch tự động", c.schedule, ""]];
 
   return (
     <div className="grid gap-3.5">
+      {error && <Alert variant="error">Không cập nhật được: {error} <Button onClick={load}>Thử lại</Button></Alert>}
       <div className="flex items-start gap-3">
         <p className="text-muted-foreground">Mọi việc đang treo trong hệ thống — gộp từ bài hẹn giờ, chiến dịch, tương tác, chăm khách, lượt chạy AI, job tự động và hộp thư. Mỗi dòng gắn nhãn <b>ai</b> khởi xướng.</p>
         <Button size="sm" className="ml-auto shrink-0" onClick={() => { void load().then(() => toast("Đã làm mới")); }}><Icon name="refresh" size={14} />Làm mới</Button>

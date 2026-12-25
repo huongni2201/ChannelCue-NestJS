@@ -10,6 +10,7 @@ import { useRemote } from "@/shared/lib/use-remote";
 import { createStore } from "@/shared/lib/store";
 import { attempt, time } from "./brain-data";
 import { useArmed } from "@/shared/ui/action-button";
+import { LoadFailed } from "@/shared/ui/load-failed";
 
 const DEFAULT_TEMPLATE = "Chào {ten}, hôm trước mình có hỏi về \"{tin_cu}\". Bên em vẫn giữ thông tin cho mình, mình cần tư vấn thêm thì nhắn em nhé!";
 const REFRESH_MS = 30_000;
@@ -61,7 +62,7 @@ export function RemarketingTab() {
     if (await start(body)) selection.set([]);
   };
 
-  if (!audience) return null;
+  if (!audience) return error ? <LoadFailed error={error} retry={reloadAudience} /> : null;
   return (
     <div className="grid gap-3.5">
       <p className="text-muted-foreground">Nhắn lại khách đã từng nhắn tin hoặc bình luận. Gửi lần lượt, cách nhau khoảng 45 giây, tối đa 50 khách mỗi lượt, tính vào giới hạn bình luận/ngày.</p>

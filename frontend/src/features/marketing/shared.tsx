@@ -53,7 +53,7 @@ export function TopLine({ desc, children }: { desc: ReactNode; children?: ReactN
 export { Segmented as Seg } from "@/shared/ui/choice";
 
 export const Empty = ({ children }: { children: ReactNode }) => <div className="py-8 text-center text-muted-foreground">{children}</div>;
-export const LoadError = ({ message }: { message: string }) => <Alert variant="error">{message}</Alert>;
+export const LoadError = ({ message, retry }: { message: string; retry: () => unknown }) => <Alert variant="error">{message} <Button size="sm" onClick={() => void retry()}>Thử lại</Button></Alert>;
 
 export function StatusPill({ on, onLabel, offLabel }: { on: boolean; onLabel: string; offLabel: string }) {
   return <span className={cn("ml-auto rounded-full px-2.5 py-0.5 text-xs", on ? "bg-primary-soft text-success" : "bg-muted text-muted-foreground")}>{on ? onLabel : offLabel}</span>;
@@ -64,7 +64,11 @@ export const ConfirmDelete = ({ onConfirm }: { onConfirm: () => void }) => {
   return <Button size="sm" variant="ghost" className="ml-auto text-destructive" onClick={() => (armed ? onConfirm() : setArmed(true))}>{armed ? "Bấm lần nữa để xoá" : "Xoá"}</Button>;
 };
 
-export const accountSelect = (accounts: { id: string; label: string }[]) => accounts.map((a) => <option key={a.id} value={a.id}>{a.label}</option>);
+export const accountSelect = (accounts: { id: string; label: string }[], current?: string) => [
+  // Id đã xoá phải hiện ra, không thì ô chọn trông như đang là tài khoản đầu tiên.
+  ...(current && !accounts.some((a) => a.id === current) ? [<option key={current} value={current} disabled>— tài khoản đã xoá, chọn lại —</option>] : []),
+  ...accounts.map((a) => <option key={a.id} value={a.id}>{a.label}</option>),
+];
 
 /* ----------------------------------- group picker ----------------------------------- */
 export interface PickedGroup { id: string; name: string }

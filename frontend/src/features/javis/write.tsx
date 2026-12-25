@@ -13,19 +13,22 @@ import { openComposerOnCalendar, urlsToMedia } from "@/features/planner/open-com
 import { createStore } from "@/shared/lib/store";
 import { ResearchDetails, useResearch, type Research } from "@/features/lab/research";
 import { attempt, time, useBrain, type WriteRecord } from "./brain-data";
+import { ConfirmButton } from "@/shared/ui/action-button";
+import { LoadFailed } from "@/shared/ui/load-failed";
 
 // Kept in a store so picked images survive switching tabs.
 const pickedImages = createStore<string[]>([]);
 
 export function WriteTab() {
-  const { brain, reload } = useBrain();
+  const { brain, reload, error: brainError } = useBrain();
+  const reloadBrain = reload;
   const [research, setResearch] = useState(false);
   const reports = useResearch();
   const picked = pickedImages.use();
   const [topic, setTopic] = useState("");
   const [extra, setExtra] = useState("");
   const [busy, setBusy] = useState(false);
-  if (!brain) return null;
+  if (!brain) return brainError ? <LoadFailed error={brainError} retry={reloadBrain} /> : null;
 
   const history: (WriteRecord | Research)[] = [...brain.writes, ...(reports.data ?? [])];
   history.sort((a, b) => (b.at ?? "").localeCompare(a.at ?? ""));
@@ -148,7 +151,7 @@ function Studio() {
                   <label className="flex items-center gap-1 text-[13px]"><input type="checkbox" className="accent-primary" checked={picked.includes(j.url!)} onChange={() => togglePick(j.url!)} /> chọn</label>
                 </>}
               </>}
-              {j.status !== "running" && <Button size="sm" variant="ghost" onClick={async () => { if (await attempt(() => api("DELETE", `/api/studio/${j.id}`))) await loadJobs(); }}>Xoá</Button>}
+              {j.status !== "running" && <ConfirmButton size="sm" variant="ghost" onConfirm={async () => { if (await attempt(() => api("DELETE", `/api/studio/${j.id}`))) await loadJobs(); }} />}
             </div>
           </Card>
         ))}

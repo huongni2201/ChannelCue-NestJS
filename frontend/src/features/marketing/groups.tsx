@@ -22,7 +22,7 @@ export function GroupsTab() {
   const { data: jobs, error, reload } = usePolled<ScanJob[]>("/api/mk/groupscans");
   const [view, setView] = useState<View>("search");
   const fbs = useFbAccounts();
-  if (error && !jobs) return <LoadError message={error} />;
+  if (error && !jobs) return <LoadError message={error} retry={reload} />;
   if (!jobs) return null;
 
   const searches = jobs.filter((j) => j.kind === "search"), scans = jobs.filter((j) => j.kind === "scan");

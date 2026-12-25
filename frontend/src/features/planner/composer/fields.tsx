@@ -1,12 +1,12 @@
-import { useState, type ReactNode } from "react";
+import { useState, type ReactNode, useRef } from "react";
 import { Chip } from "@/shared/ui/choice";
 import { Textarea } from "@/shared/ui/input";
 import { toast } from "@/shared/ui/toast";
 import { cn } from "@/shared/lib/utils";
 import { mediaSrc, type Media } from "../post-model";
+import { readDataUrl } from "@/shared/lib/read-data-url";
 
 const MAX_IMAGE_MB = 4, MAX_VIDEO_MB = 30;
-const readDataUrl = (f: File) => new Promise<string>((ok) => { const r = new FileReader(); r.onload = () => ok(r.result as string); r.readAsDataURL(f); });
 
 /** Form column + preview column used by every platform. */
 export const Body = ({ form, preview }: { form: ReactNode; preview: ReactNode }) => (
@@ -44,14 +44,16 @@ export function ContentBox({ value, onChange, placeholder, max, rows }: { value:
 /** Drop zone + thumbnails. `multiple` false keeps only the latest file. */
 export function MediaField({ media, setMedia, accept, hint, multiple = true }: { media: Media[]; setMedia: (m: Media[]) => void; accept: string; hint: string; multiple?: boolean }) {
   const [over, setOver] = useState(false);
+  const latest = useRef(media);
+  latest.current = media; // hai lượt thêm tệp chồng nhau không đè nhau
   const add = async (files: FileList | File[] | null) => {
     const added: Media[] = [];
     for (const file of Array.from(files ?? [])) {
       const max = file.type.startsWith("video") ? MAX_VIDEO_MB : MAX_IMAGE_MB;
       if (file.size > max * 1024 * 1024) { toast(`${file.name} lớn hơn ${max}MB`); continue; }
-      added.push({ name: file.name, type: file.type, dataUrl: await readDataUrl(file) });
+      try { added.push({ name: file.name, type: file.type, dataUrl: await readDataUrl(file) }); } catch (e) { toast(`${file.name}: ${(e as Error).message}`); }
     }
-    setMedia(multiple ? [...media, ...added] : added.slice(-1).length ? added.slice(-1) : media);
+    setMedia(multiple ? [...latest.current, ...added] : added.length ? added.slice(-1) : latest.current);
   };
   return (
     <div className="grid gap-2">

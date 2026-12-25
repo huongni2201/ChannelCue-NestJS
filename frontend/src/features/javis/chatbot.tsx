@@ -7,13 +7,14 @@ import { api } from "@/dashboard/api";
 import { createStore } from "@/shared/lib/store";
 import { cn } from "@/shared/lib/utils";
 import { attempt, useBrain } from "./brain-data";
+import { LoadFailed } from "@/shared/ui/load-failed";
 
 interface Message { role: "user" | "assistant"; content: string }
 // Kept in a store so the test conversation survives switching tabs.
 const chatLog = createStore<Message[]>([]);
 
 export function ChatbotTab() {
-  const { brain } = useBrain();
+  const { brain, reload: reloadBrain, error: brainError } = useBrain();
   const log = chatLog.use();
   const [auto, setAuto] = useState(false);
   const [persona, setPersona] = useState("");
@@ -34,7 +35,7 @@ export function ChatbotTab() {
     } catch (e) { chatLog.set((l) => l.slice(0, -1)); setInput(text); toast((e as Error).message); } finally { setBusy(false); }
   };
 
-  if (!brain) return null;
+  if (!brain) return brainError ? <LoadFailed error={brainError} retry={reloadBrain} /> : null;
   return (
     <div className="grid gap-3.5">
       <Card className="grid gap-2">

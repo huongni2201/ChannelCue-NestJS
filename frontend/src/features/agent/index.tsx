@@ -6,6 +6,7 @@ import { toast } from "@/shared/ui/toast";
 import { api, get } from "@/dashboard/api";
 import { useRemote } from "@/shared/lib/use-remote";
 import { cn } from "@/shared/lib/utils";
+import { ConfirmButton } from "@/shared/ui/action-button";
 
 const TOOL_LABEL: Record<string, string> = {
   list_channels: "Xem kênh đăng",
@@ -120,7 +121,7 @@ function RunCard({ run: r, onStop, onDelete }: { run: Run; onStop: () => void; o
       <header className="flex items-center gap-3">
         <div><strong>{r.goal}</strong><div className="text-muted-foreground">{new Date(r.createdAt).toLocaleString("vi-VN")}{r.taskId ? " · việc định kỳ" : ""}</div></div>
         <span className={cn("ml-auto rounded-full px-2.5 py-0.5 text-xs", RUN_PILL[r.status])}>{RUN_LABEL[r.status] || r.status}</span>
-        {r.status === "running" ? <Button size="sm" onClick={onStop}>Dừng</Button> : <Button size="sm" variant="ghost" onClick={onDelete}>Xoá</Button>}
+        {r.status === "running" ? <Button size="sm" onClick={onStop}>Dừng</Button> : <ConfirmButton size="sm" variant="ghost" onConfirm={onDelete} />}
       </header>
       <div className="grid gap-2">
         {r.steps.map((s, i) => <StepView key={i} step={s} />)}
@@ -146,7 +147,7 @@ function TasksCard({ tasks, reload }: { tasks: Task[]; reload: () => Promise<voi
           <div key={t.id} className="flex items-center gap-3">
             <span>{t.goal}</span>
             <span className="text-muted-foreground">mỗi {t.everyMin >= 60 ? `${t.everyMin / 60} giờ` : `${t.everyMin} phút`}{t.lastRunAt ? `, lần cuối ${new Date(t.lastRunAt).toLocaleString("vi-VN")}` : ""}</span>
-            <Button size="sm" variant="ghost" className="ml-auto" onClick={() => remove(t.id)}>Xoá</Button>
+            <ConfirmButton size="sm" variant="ghost" className="ml-auto" onConfirm={() => remove(t.id)} />
           </div>
         ))}
         {!tasks.length && <div className="text-muted-foreground">Chưa có việc định kỳ.</div>}
