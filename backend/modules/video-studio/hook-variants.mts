@@ -7,6 +7,8 @@ export interface SpecSceneInput {
   mediaType: string;
   mediaFileName?: string;
   fitClip?: boolean;
+  /** Video sản phẩm: một đoạn gộp lời cả bảng; đây là phần lời của cảnh 1. */
+  opening?: string;
 }
 
 export interface HookVariant {
@@ -23,11 +25,14 @@ export function clampVariantCount(n: unknown): number {
 
 export function withHook(scenes: SpecSceneInput[], hook: HookVariant): SpecSceneInput[] {
   if (!scenes.length) return [];
-  const { duration: _drop, ...first } = scenes[0];
-  return [
-    { ...first, narration: String(hook.text || '').trim() },
-    ...scenes.slice(1).map((s) => ({ ...s })),
-  ];
+  const text = String(hook.text || '').trim();
+  const { opening, ...head } = scenes[0];
+  const rest = scenes.slice(1).map((s) => ({ ...s }));
+  if (typeof opening === 'string' && head.narration.startsWith(opening)) {
+    return [{ ...head, narration: `${text} ${head.narration.slice(opening.length).trim()}`.trim() }, ...rest];
+  }
+  const { duration: _drop, ...first } = head;
+  return [{ ...first, narration: text }, ...rest];
 }
 
 export const hooksSchema: z.ZodType<{ hooks: HookVariant[] }, unknown> = z.object({

@@ -1,3 +1,5 @@
+import { MAY_HAVE_SENT } from "../../../../../shared/video-jobs.js";
+import { asError } from "../../../../infrastructure/errors.js";
 import { getDb } from "../../../../infrastructure/store.js";
 import { createLogger, errorMeta } from "../../../../infrastructure/logger.js";
 import { recordAiUsage } from "../../../../infrastructure/ai-usage.js";
@@ -151,8 +153,17 @@ export async function makeWebMedia(kind: MediaKind, prompt: string, opts?: { fil
     const { buf, type } = await viaAgy(purpose, () => makeAgyImage(prompt, { files: opts?.files }));
     return { buf, type, provider: "agy" };
   }
-  return inChat(purpose, async (d, page, provider) => {
-    await d.send(page, prompt, { files: opts?.files });
-    return { ...(await d.readMedia(page, kind)), provider };
-  });
+  return inChat(purpose, async (d, page, provider) => ({ ...(await sendForMedia(d, page, kind, prompt, opts?.files)), provider }));
+}
+
+/** Video tốn lượt: gửi đúng một lần (đính ảnh hỏng thì không gửi); lỗi sau khi gửi được đánh dấu để không ai tự gửi lại. */
+export async function sendForMedia(d: Pick<WebChatDriver, "send" | "readMedia">, page: Page, kind: MediaKind, prompt: string, files?: string[]) {
+  let sent = false;
+  try {
+    await d.send(page, prompt, { files, ...(kind === "video" ? { beforeSubmit: async () => { sent = true; } } : {}) });
+    return await d.readMedia(page, kind);
+  } catch (caught) {
+    if (!sent) throw caught;
+    throw Object.assign(new Error(`${MAY_HAVE_SENT}. Kiểm tra trên trang AI trước khi tạo lại. Lỗi: ${asError(caught).message}`, { cause: caught }), { code: "may_have_sent" });
+  }
 }

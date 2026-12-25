@@ -1,6 +1,7 @@
 // Workflows "AI viết kịch bản", "tạo ảnh storyboard của một bảng" và "tạo video của một bảng" of the Tạo video page.
 // Same shape as storyboard-workflow.ts: the hook passes in its setters and the HTTP call, so there is no React and no
 // HTTP client here and tests drive them with fakes (test/studio-generation-workflows.test.mts).
+import { MAY_HAVE_SENT } from "../../../../../shared/video-jobs.ts";
 import { productSpec } from "../storyboard.ts";
 import type { CreateDraft, StoryboardSheet } from "../api";
 
@@ -118,6 +119,7 @@ export async function generateSheetVideo(draft: CreateDraft, sheetIndex: 0 | 1, 
   if (!canAi) return fail("Chưa cấu hình Browser AI web ở Cài đặt để tạo video AI.");
   if (!sheet?.fileName) return fail(`Bảng ${sheetIndex + 1} chưa có ảnh storyboard ${spec.gridLabel} để gửi cho AI video.`);
   const slice = draft.scenes.slice(sheetIndex * spec.scenesPerSheet, (sheetIndex + 1) * spec.scenesPerSheet);
+  if (sheet.videoError?.includes(MAY_HAVE_SENT) && !window.confirm("Lượt trước có thể đã gửi. Gửi lại có thể bị tính lượt hai lần. Gửi lại?")) return fail(sheet.videoError);
   setBusyAction(`video-${sheetIndex}`);
   updateSheet(sheetIndex, { videoStatus: "generating", videoError: undefined });
   setNotice({ text: `Đang gửi prompt + ảnh storyboard ${spec.gridLabel} Bảng ${sheetIndex + 1} cho AI video (có thể mất vài phút)…` });

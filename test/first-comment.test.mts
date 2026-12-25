@@ -37,18 +37,18 @@ test('firstCommentTask: chỉ khi status ok và có url; notBefore = now + delay
   const post = { id: 'p1', firstComment: { text: 'link', delaySec: 60 } };
   const t = { accountId: 'a1', type: 'page', targetId: 'pg1' };
   assert.equal(firstCommentTask(post, t, { status: 'pending' }), null);
-  assert.equal(firstCommentTask(post, t, { status: 'pending', url: 'https://fb.com/x' }), null);
+  assert.equal(firstCommentTask(post, t, { status: 'pending', url: 'https://www.facebook.com/groups/9/posts/1' }), null);
   assert.equal(firstCommentTask(post, t, { status: 'ok' }), null);
   assert.equal(firstCommentTask(post, t, { status: 'ok', url: '' }), null);
 
-  const e = firstCommentTask(post, t, { status: 'ok', url: 'https://fb.com/x' }, 0);
+  const e = firstCommentTask(post, t, { status: 'ok', url: 'https://www.facebook.com/groups/9/posts/1' }, 0);
   assert.ok(e);
   assert.deepEqual(
     [e.kind, e.notBefore, e.dedupeKey, e.payload?.actAs],
     ['post.first-comment', new Date(60_000).toISOString(), 'first:p1:a1:page:pg1', 'pg1'],
   );
 
-  const prof = firstCommentTask(post, { accountId: 'a1', type: 'profile', targetId: 'u1' }, { status: 'ok', url: 'https://fb.com/x' }, 0);
+  const prof = firstCommentTask(post, { accountId: 'a1', type: 'profile', targetId: 'u1' }, { status: 'ok', url: 'https://www.facebook.com/groups/9/posts/1' }, 0);
   assert.equal(prof?.payload?.actAs, '');
 });
 

@@ -70,6 +70,7 @@ export function useExport(s: ReturnType<typeof useCreateState>) {
             id: `sheet-${i}`,
             duration: part.reduce((sum, s) => sum + (Number(s.duration) || 0), 0),
             narration: part.map((s) => s.narration.trim()).filter(Boolean).join(" "),
+            opening: part[0]?.narration.trim() ?? "",
             mediaType: "video",
             mediaFileName: sh?.videoFileName || "",
             fitClip: true,

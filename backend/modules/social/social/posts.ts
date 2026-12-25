@@ -1,4 +1,8 @@
+import fs from "node:fs";
+import path from "node:path";
 import { getDb, saveDb, log } from "../../../infrastructure/store.js";
+import { MEDIA_DIR, storeDataUrl } from "../../../infrastructure/media.js";
+import { asError } from "../../../infrastructure/errors.js";
 import { id, nowIso } from "../../../infrastructure/util.js";
 import { aiProblem } from "../ai/webchat/run.js";
 import { normalizeFirstComment } from "./first-comment.js";
@@ -47,6 +51,35 @@ function db() {
   const d = getDb();
   d.posts ||= [];
   return d;
+}
+
+type Media = NonNullable<Post["media"]>[number];
+
+// Trạng thái chỉ giữ đường dẫn tệp; url chỉ nhận tên phẳng trong MEDIA_DIR, không cho trỏ ra ngoài.
+function toStoredMedia(m: Media): Media {
+  const name = String(m.name || "anh"), type = String(m.type || ""), dataUrl = String(m.dataUrl || "");
+  const url = /^\/media\/[\w-][\w.-]*$/.test(String(m.url || "")) ? String(m.url) : storeDataUrl(dataUrl);
+  return url ? { name, type, dataUrl: "", url } : { name, type, dataUrl };
+}
+
+/** Xoá tệp do bài đăng tạo ra khi không còn bài nào dùng. */
+function dropUnusedMedia(before: Post["media"]) {
+  const used = new Set(db().posts.flatMap((p: Post) => (p.media || []).map((m) => m.url)));
+  for (const { url } of before || []) if (url?.startsWith("/media/post-") && !used.has(url)) fs.rmSync(path.join(MEDIA_DIR, path.basename(url)), { force: true });
+}
+
+/** Bài cũ còn base64: chuyển ra tệp. Chạy lại được; bài nào ghi lỗi thì giữ nguyên, lần sau thử tiếp. */
+export function moveMediaToFiles() {
+  let moved = 0;
+  for (const post of db().posts as Post[]) {
+    if (!post.media?.some((m) => String(m.dataUrl || "").startsWith("data:"))) continue;
+    try {
+      post.media = post.media.map(toStoredMedia);
+      moved++;
+    } catch (caught) { log("error", `Không chuyển được ảnh/video của bài ${post.id} ra tệp: ${asError(caught).message}`); }
+  }
+  if (moved) saveDb();
+  return moved;
 }
 
 function clean(input: Record<string, any>, prev: Record<string, any> = {}) {
@@ -115,11 +148,7 @@ function clean(input: Record<string, any>, prev: Record<string, any> = {}) {
     link: format === "link" ? link : "",
     background: kind === "comment" ? 0 : background,
     content,
-    media: media.map((m: { name: string; type: string; dataUrl: string; url?: string }) => ({
-      name: String(m.name || "anh"), type: String(m.type || ""), dataUrl: String(m.dataUrl || ""),
-      // Tệp đã nằm trong MEDIA_DIR: chỉ nhận tên phẳng, không cho trỏ ra ngoài.
-      ...(/^\/media\/[\w-][\w.-]*$/.test(String(m.url || "")) ? { url: String(m.url) } : {}),
-    })),
+    media: media.map(toStoredMedia),
     targets,
     postUrl: kind === "comment" ? postUrl : "",
     firstComment,
@@ -168,7 +197,9 @@ export function updatePost(postId: string, patch: Record<string, any>) {
   // Re-scheduling an edited post starts its results over.
   if (next.status === "scheduled" && patch.content !== undefined) { delete post.results; delete post.retryOnly; }
   if (next.content !== post.content) delete post.rewrites; // bản viết lại là của nội dung cũ
+  const before = post.media;
   Object.assign(post, next, { updatedAt: nowIso() });
+  dropUnusedMedia(before);
   saveDb();
   return post;
 }
@@ -195,10 +226,12 @@ export async function approvePost(postId: string, patch: Record<string, any> = {
 
 export function deletePost(postId: string) {
   const d = db();
-  if (d.posts.find((p: { id: string }) => p.id === postId)?.status === "publishing") throw new Error("bài đang được đăng, đợi xong rồi xoá");
+  const post = d.posts.find((p: { id: string }) => p.id === postId);
+  if (post?.status === "publishing") throw new Error("bài đang được đăng, đợi xong rồi xoá");
   const before = d.posts.length;
   d.posts = d.posts.filter((p: { id: string }) => p.id !== postId);
   if (d.posts.length === before) throw new Error("không tìm thấy bài viết");
+  dropUnusedMedia(post.media);
   saveDb();
   return { ok: true };
 }

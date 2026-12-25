@@ -124,6 +124,21 @@ export async function submitComposer(s: Pick<Awaited<ReturnType<typeof openSessi
   }
 }
 
+/** Link trỏ đúng một bài (không phải trang nhóm/trang cá nhân): chỉ link loại này mới được bình luận vào. */
+export const isPostLink = (url: string) => /^https:\/\/(www|m|web)\.facebook\.com\/((([^/?]+\/(posts|videos))|(groups\/[^/?]+\/(posts|permalink))|reel)\/\w+|(permalink|story)\.php\?(.*&)?story_fbid=\w+|photo(\.php)?\/?\?(.*&)?fbid=\d+)/.test(url);
+
+/** Link bài vừa tạo, đọc từ phản hồi GraphQL `story_create` của Facebook (mỗi dòng một JSON). */
+export function postLinkFromResponse(body: string): string | null {
+  for (const line of body.split("\n")) {
+    if (!line.includes('"story_create"')) continue;
+    try {
+      const url = JSON.parse(line.replace(/^for \(;;\);/, ""))?.data?.story_create?.story?.url;
+      if (typeof url === "string" && isPostLink(url)) return url;
+    } catch { /* dòng không phải JSON */ }
+  }
+  return null;
+}
+
 export async function createPost(account: BrowserAccount, where: Destination, { text = "", media = [] as MediaFile[], link = "", background = 0, dryRun = false, headless = true } = {}) {
   const s = await openSession(account, { actAs: where.type === "page" ? where.targetId : "", headless });
   const { page } = s;
@@ -155,10 +170,14 @@ export async function createPost(account: BrowserAccount, where: Destination, { 
       const shot = await s.shot("dryrun-post");
       return { ok: true, dryRun: true, shot };
     }
+    let postLink = "";
+    page.on("response", (res) => {
+      if (res.url().includes("/api/graphql")) void res.text().then((t) => { postLink ||= postLinkFromResponse(t) || ""; }).catch(() => {});
+    });
     await submitComposer(s, page, postBtn, uploadWait || undefined);
     await jitter(1500, 2500);
     const pending = await page.getByText(/đang chờ phê duyệt|pending approval|đang chờ quản trị viên/i).first().isVisible().catch(() => false);
-    return { ok: true, pending, url };
+    return { ok: true, pending, url: postLink || url };
   } catch (caught) {
     const err = asError(caught);
     if (!err.shot) err.shot = await s.shot("post-error");
