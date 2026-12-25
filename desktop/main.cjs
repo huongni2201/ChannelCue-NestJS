@@ -27,8 +27,15 @@ let maintenance = false;
 let quitReady = false;
 let restartedAt = 0;
 
-if (!app.requestSingleInstanceLock()) app.quit();
-app.on("second-instance", () => showWindow());
+// Bộ cài (build/installer.nsh) gọi exe với cờ này để bản đang chạy tự tắt êm trước khi bị ghi đè.
+const QUIT_FLAG = "--quit-app";
+const exitNow = !app.requestSingleInstanceLock() || process.argv.includes(QUIT_FLAG);
+if (exitNow) app.quit();
+app.on("second-instance", (_e, argv) => {
+  if (!argv.includes(QUIT_FLAG)) return showWindow();
+  quitting = true;
+  app.quit();
+});
 
 // Mọi cửa sổ (kể cả cửa sổ con như báo cáo /lab) chỉ ở lại dashboard; liên kết web/thư mở bằng ứng dụng mặc định, giao thức khác bị bỏ.
 const external = (url) => { try { return new URL(url).origin !== ORIGIN; } catch { return false; } };
@@ -240,6 +247,8 @@ function createWindow() {
   // Đóng cửa sổ chỉ ẩn xuống khay để lịch đăng bài vẫn chạy; thoát hẳn ở menu khay.
   win.on("close", (e) => { if (!quitting) { e.preventDefault(); win.hide(); } });
   win.on("closed", () => { win = null; });
+  // Tắt máy/đăng xuất Windows không phát before-quit: báo backend lưu và tắt ngay.
+  win.on("session-end", () => { quitting = true; void stopBackend(false); });
 }
 
 function createTray() {
@@ -260,6 +269,7 @@ function createTray() {
 }
 
 app.whenReady().then(async () => {
+  if (exitNow) return;
   session.defaultSession.setPermissionRequestHandler((_contents, permission, done) => done(PERMISSIONS.has(permission)));
   for (;;) {
     try { await startBackend(); break; }
