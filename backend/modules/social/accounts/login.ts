@@ -1,3 +1,4 @@
+import { parseProxy } from "../social/browser-session.js";
 import { chromium } from "playwright-core";
 import { getDb, log } from "../../../infrastructure/store.js";
 import { getPacks } from "../platforms/ops.js";
@@ -291,12 +292,3 @@ async function isMuseSignedInPage(context: import("playwright-core").BrowserCont
   return false;
 }
 
-function parseProxy(p: string) {
-  if (!p) return undefined;
-  try {
-    const u = new URL(p.includes("://") ? p : `http://${p}`);
-    return { server: `${u.protocol}//${u.host}`, username: decodeURIComponent(u.username) || undefined, password: decodeURIComponent(u.password) || undefined };
-  } catch {
-    return undefined;
-  }
-}

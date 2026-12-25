@@ -14,6 +14,7 @@ import {
   unlockProfile,
 } from "../accounts/profiles.js";
 import { assertAutomation, noteFailure } from "../accounts/guard.js";
+import { normalizeProxy } from "../platforms/proxy.js";
 
 /**
  * Real-browser driver for Facebook: loads an account's cookies into a fresh
@@ -32,14 +33,11 @@ export interface BrowserAccount {
   extra?: {profileId?: string; loginMode?: string; imei?: string; z_uuid?: string};
 }
 
-function parseProxy(p?: string) {
-  if (!p) return undefined;
-  try {
-    const u = new URL(p.includes("://") ? p : `http://${p}`);
-    return { server: `${u.protocol}//${u.host}`, username: decodeURIComponent(u.username) || undefined, password: decodeURIComponent(u.password) || undefined };
-  } catch {
-    return undefined;
-  }
+export function parseProxy(p?: string) {
+  const normalized = normalizeProxy(p);   // ném lỗi khi sai, không mở Chrome không proxy
+  if (!normalized) return undefined;
+  const u = new URL(normalized);
+  return { server: `${u.protocol}//${u.host}`, username: decodeURIComponent(u.username) || undefined, password: decodeURIComponent(u.password) || undefined };
 }
 
 export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));

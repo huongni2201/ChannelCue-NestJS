@@ -118,6 +118,11 @@ function recover() {
     }
   }
 
+  // Lượt nhắn lại khách dở dang không tự chạy tiếp; để "running" thì không tạo được lượt mới.
+  for (const r of db.remarketing?.runs || []) {
+    if (r.status === "running") { r.status = "stopped"; r.note = "máy chủ khởi động lại"; restored++; }
+  }
+
   restored += recoverApprovals() + recoverLeadSends();
   try { cleanStaleAgyDirs(); } catch (caught) { log("warn", `Không dọn được thư mục agy cũ: ${asError(caught).message}`); }
 

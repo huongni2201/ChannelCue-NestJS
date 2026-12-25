@@ -5,7 +5,7 @@ import { id, nowIso, parseCookies, maskSecret, mergeSetCookie } from "../../../i
 import { http } from "../../../infrastructure/http.js";
 import { getPacks, getOp } from "../platforms/ops.js";
 import { executeOp, maskAccount, maskProxy, prepareRequest } from "../platforms/executor.js";
-import { requestViaProxy } from "../platforms/proxy.js";
+import { requestViaProxy, normalizeProxy } from "../platforms/proxy.js";
 import { checkFacebookSession, openAiSession, scrollJoinedGroups } from "../social/browser.js";
 import { WEB_PROVIDERS, readAiSettings } from "../ai/webchat/settings.js";
 import { driverFor } from "../ai/webchat/index.js";
@@ -51,13 +51,16 @@ export function createAccount({ platform, label, cookies, proxy, userAgent, note
   if (!Object.keys(jar).length) throw new Error("không có cookie nào được cung cấp");
 
   const d = getDb();
+  // Cùng một người dùng Facebook thì cập nhật kênh cũ: hai bản cùng c_user tự đá phiên nhau và đếm hạn mức riêng.
+  const twin = platform === "facebook" && jar.c_user ? d.accounts.find((a) => a.platform === platform && a.cookies?.c_user === jar.c_user) : null;
+  if (twin) return updateAccount(twin.id, { cookies, ...(proxy ? { proxy } : {}), ...(userAgent ? { userAgent } : {}), ...(extra ? { extra } : {}) });
   const account = {
     id: id("acc"),
     platform,
     label: String(label || `${pack.accountLabel || pack.label} ${d.accounts.filter((a) => a.platform === platform).length + 1}`),
     note: note || "",
     cookies: jar,
-    proxy: proxy || "",
+    proxy: normalizeProxy(proxy),
     userAgent: userAgent || "",
     docIds: docIds || {},
     extra: extra && typeof extra === "object" ? extra : {},
@@ -80,6 +83,9 @@ export function updateAccount(accountId: string, patch: Record<string, unknown> 
   if (!account) throw new Error("không tìm thấy account");
   if (patch.cookies !== undefined) {
     const jar = parseCookies(patch.cookies);
+    if (account.platform === "facebook" && account.cookies?.c_user && jar.c_user && jar.c_user !== account.cookies.c_user) {
+      throw new Error(`đây là tài khoản Facebook khác (id ${jar.c_user}, kênh này là ${account.cookies.c_user}) — thêm thành kênh mới, không ghi đè`);
+    }
     account.cookies = { ...account.cookies, ...jar };
     delete account.cookies.i_user;
   }
@@ -87,8 +93,10 @@ export function updateAccount(accountId: string, patch: Record<string, unknown> 
   if (typeof patch.proxy === "string" && patch.proxy.includes("//***@")) {
     patch = { ...patch, proxy: patch.proxy.replace("***@", /\/\/([^/]*@)/.exec(account.proxy || "")?.[1] ?? "") };
   }
+  if (patch.proxy !== undefined) patch = { ...patch, proxy: normalizeProxy(patch.proxy) };
   for (const key of ["label", "note", "proxy", "userAgent", "platform"]) {
-    if (patch[key] !== undefined && patch[key] !== "") account[key] = patch[key];
+    // Chuỗi rỗng xoá được proxy và ghi chú; các trường khác giữ nguyên.
+    if (patch[key] !== undefined && (patch[key] !== "" || key === "proxy" || key === "note")) account[key] = patch[key];
   }
   if (patch.docIds && typeof patch.docIds === "object") account.docIds = { ...account.docIds, ...patch.docIds };
   if (patch.extra && typeof patch.extra === "object") account.extra = { ...(account.extra || {}), ...patch.extra };

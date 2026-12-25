@@ -108,6 +108,18 @@ export async function afterSubmit<T>(fn: () => Promise<T>): Promise<T> {
   catch (caught) { throw Object.assign(asError(caught), { unsure: true }); }
 }
 
+/** Gửi xong thì ô soạn trống lại; còn chữ hoặc Facebook báo chặn thì không được tính là đã gửi. */
+export async function assertSent(page: Pick<Page, "waitForTimeout" | "getByText">, box: Pick<import("playwright-core").Locator, "innerText">, tries = 24) {
+  let cleared = false;
+  for (let i = 0; i < tries && !cleared; i++) {
+    await page.waitForTimeout(500);
+    cleared = !(await box.innerText().then((v) => v.trim(), () => "?"));
+  }
+  if (!cleared) throw new Error("đã gõ nhưng chưa thấy tin được gửi — kiểm tra tay trước khi gửi lại");
+  const blocked = await page.getByText(/tạm thời bị chặn|temporarily blocked|can't use this feature|không thể dùng tính năng này/i).first().isVisible().catch(() => false);
+  if (blocked) throw new Error("Facebook tạm thời bị chặn");
+}
+
 // Bấm Đăng (qua màn "Cài đặt bài viết" nếu có) rồi chờ hộp soạn bài đóng.
 export async function submitComposer(s: Pick<Awaited<ReturnType<typeof openSession>>, "shot">, page: Page, postBtn: import("playwright-core").Locator, waitMs = 90_000) {
   await postBtn.click();
@@ -314,6 +326,7 @@ export async function createComment(account: BrowserAccount, postUrl: string, { 
     await afterSubmit(async () => {
       await page.keyboard.press("Enter");
       await jitter(2500, 4000);
+      await assertSent(page, box);
     });
     return { ok: true, url: postUrl };
   } catch (caught) {
@@ -605,10 +618,11 @@ export async function replyToComment(account: BrowserAccount, commentUrl: string
     await box.click();
     await typeHuman(page, text ?? "");
     if (dryRun) return { ok: true, dryRun: true, shot: await s.shot("dryrun-reply") };
-    await page.keyboard.press("Enter");
-    await jitter(2500, 4000);
-    const blocked = await page.getByText(/tạm thời bị chặn|temporarily blocked|can't use this feature|không thể dùng tính năng này/i).first().isVisible().catch(() => false);
-    if (blocked) throw new Error("Facebook tạm thời bị chặn bình luận");
+    await afterSubmit(async () => {
+      await page.keyboard.press("Enter");
+      await jitter(2500, 4000);
+      await assertSent(page, box);
+    });
     return { ok: true };
   } catch (caught) {
     const err = asError(caught);

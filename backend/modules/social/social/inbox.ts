@@ -4,7 +4,7 @@ import { maskPhones } from "./leads.js";
 import { getDb, saveDb, log } from "../../../infrastructure/store.js";
 import { id, nowIso } from "../../../infrastructure/util.js";
 import * as tasks from "../queue/tasks.js";
-import { openSession, jitter, replyToComment, commentLink } from "./browser.js";
+import { openSession, jitter, replyToComment, commentLink, afterSubmit, assertSent } from "./browser.js";
 import { checkQuota, useQuota } from "../ai/agent.js";
 import { askWebChat } from "../ai/webchat/run.js";
 import { automationBlock, checkAccount, recordAction, noteFailure, postKey } from "../accounts/guard.js";
@@ -283,8 +283,11 @@ export async function replyMessenger(acc: BrowserAccount, it: Record<string, any
       if (i < lines.length - 1) await page.keyboard.press("Shift+Enter");
     }
     if (dryRun) return { ok: true, dryRun: true, shot: await s.shot("dryrun-messenger") };
-    await page.keyboard.press("Enter");
-    await jitter(2500, 4000);
+    await afterSubmit(async () => {
+      await page.keyboard.press("Enter");
+      await jitter(2500, 4000);
+      await assertSent(page, box);
+    });
     return { ok: true };
   } finally {
     await s.close();

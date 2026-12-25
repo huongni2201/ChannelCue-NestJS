@@ -211,7 +211,13 @@ export async function approvePending(key: string, { text }: {text?: string} = {}
     if (!it) throw new Error("không tìm thấy tin chăm khách");
     if (text) outreach.updateItem(rid, { text: String(text) });
     outreach.approve([rid]);
-    const r = await outreach.queueSend(rid, {});
+    let r;
+    try { r = await outreach.queueSend(rid, {}); }
+    catch (caught) {
+      // Chưa xếp được (hết hạn mức, công tắc dừng…): trả về nháp, không để kẹt ở "approved" vì không gì tự gửi tin đó.
+      outreach.updateItem(rid, { status: "draft" });
+      throw caught;
+    }
     return { ok: true, status: r.item?.status || "approved" };
   }
   const it = d.inbox.find((x: { id: string }) => x.id === rid);
