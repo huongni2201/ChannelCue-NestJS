@@ -3,14 +3,14 @@ import { createHttp } from "@/shared/lib/http";
 // The Video Studio backend lives under /video-studio/ (backend/modules/video-studio); the page itself is a Dashboard tab.
 // The bridge adds the machine API key itself, so no key is handled here.
 const PREFIX = "/video-studio";
-const http = createHttp({ baseURL: PREFIX, errorField: "loi", fallbackError: (status) => `Lỗi ${status}` });
+const http = createHttp({ baseURL: PREFIX, fallbackError: (status) => `Lỗi ${status}` });
 
 export const read = http.get;
 
 export const call = <T>(path: string, body?: unknown): Promise<T> => http.call<T>(path, body);
 
 export const uploadCreateAsset = (projectId: string, file: File) =>
-  http.upload<{ ok: boolean; assetId?: string; ten: string; fileName: string; kind: "image" | "video"; url: string }>(
+  http.upload<{ ok: boolean; assetId?: string; name: string; fileName: string; kind: "image" | "video"; url: string }>(
     `create/assets/${projectId}/${encodeURIComponent(file.name)}`, file, {}, (status) => `Tải tệp lỗi ${status}`);
 
 /** The server answers with paths such as "/files/x.mp4"; give them the /video-studio prefix so the browser can load them. */
@@ -19,10 +19,10 @@ export const rel = (path: string) => `${PREFIX}/${path.replace(/^\//, "")}`;
 export type StudioTab = "research" | "create" | "ai" | "edit" | "lab";
 
 export interface Capabilities {
-  aiKichBan: boolean;
-  anhAi: boolean;
+  scriptAI: boolean;
+  aiImage: boolean;
   videoAi: boolean;
-  xuatVideo: boolean;
+  exportVideo: boolean;
 }
 
 export interface BrowserAiStatus {
@@ -35,25 +35,25 @@ export interface BrowserAiStatus {
 }
 
 export interface Machine {
-  aiTrinhDuyet?: BrowserAiStatus;
-  aiAnhTrinhDuyet?: BrowserAiStatus;
-  aiVideoTrinhDuyet?: BrowserAiStatus;
-  thuMuc: string;
-  khaNang?: Capabilities;
+  browserAI?: BrowserAiStatus;
+  browserImageAI?: BrowserAiStatus;
+  browserVideoAI?: BrowserAiStatus;
+  folder: string;
+  capabilities?: Capabilities;
 }
 
-export interface Video { tieuDe?: string; anh?: string; nen?: string; kenh?: string; xem?: number | null; xemGio?: number | null; thich?: number | null; ngay?: string | number; giay?: number | null; link: string }
-export interface Report { chu?: string; loi?: string }
-export interface SearchResult { tong: number; ds: Video[]; noi?: number; truyVan?: string[]; loiNen?: string[]; baoCao?: Report | null; nhaCungCap?: string }
-export interface Job { trangThai: "cho" | "dang-chay" | "xong" | "loi" | "da-dung"; nhatKy: string[]; loi?: string; tep?: string; cheDo?: string; canhBao?: string[] }
-export interface QueueJob { id: string; trangThai: string; cheDo?: string; cuoi: string; loi?: string; tep?: string; moTa?: string }
-export interface Results { ds: { tep: string; luc: number }[]; viec?: QueueJob[] }
+export interface Video { title?: string; image?: string; platform?: string; channel?: string; preview?: number | null; viewsPerHour?: number | null; likes?: number | null; date?: string | number; seconds?: number | null; link: string }
+export interface Report { text?: string; error?: string }
+export interface SearchResult { total: number; items: Video[]; trending?: number; query?: string[]; platformError?: string[]; report?: Report | null; provider?: string }
+export interface Job { status: "pending" | "running" | "completed" | "error" | "stopped"; logs: string[]; error?: string; file?: string; mode?: string; warning?: string[] }
+export interface QueueJob { id: string; status: string; mode?: string; last: string; error?: string; file?: string; description?: string }
+export interface Results { items: { file: string; timestamp: number }[]; recentJobs?: QueueJob[] }
 
 export interface Frame { x: number; y: number; w: number; h: number }
 
 export interface SearchForm {
-  tuKhoa: string; khuVuc: string; doiThu: string; thuongHieu: string;
-  huong: "top" | "trend" | "tai-lieu"; taiLieu: string; khung: number; doDai: string; nen: string[];
+  keywords: string; region: string; competitors: string; brand: string;
+  direction: "top" | "trend" | "document"; documents: string; frame: number; duration: string; platform: string[];
 }
 
 export interface ResearchState {
@@ -127,11 +127,11 @@ export interface StoryboardScene {
 
 export interface LinkVideoDraft {
   url: string;
-  cheDo: "tu-dong" | "dich" | "viet-lai" | "tao-moi";
-  kieu: string;
-  canhDoiSong: "pexels" | "anh-ai" | "video-ai";
-  giong: string;
-  giong2: string;
+  mode: "automatic" | "translate" | "rewrite" | "create";
+  style: string;
+  lifestyleScenes: "pexels" | "anh-ai" | "video-ai";
+  voice: string;
+  secondVoice: string;
   previewFile: string;
   previewUrl: string;
 }
@@ -181,28 +181,28 @@ export interface CreateDraft {
 }
 
 export interface DubOptions {
-  ngonNgu: string;
-  tocDo: number;
-  giongGoc: number;
-  nhac: number;
-  kieuPhuDe: string;
-  viTri: number;
-  coChu: number;
-  phong: number;
-  tocDoVideo: number;
-  chenPhuDe: boolean;
-  latNgang: boolean;
-  xoaMetadata: boolean;
+  language: string;
+  speed: number;
+  originalVoice: number;
+  music: number;
+  subtitleStyle: string;
+  position: number;
+  hasText: number;
+  room: number;
+  videoSpeed: number;
+  showSubtitles: boolean;
+  flipHorizontal: boolean;
+  removeMetadata: boolean;
 }
 
 export interface EditDraft {
   url: string;
   localOutputFile: string;
-  nganh: string;
-  cheDo: string;
-  giong: string;
-  giong2: string;
-  gocNoiDung: string;
+  industry: string;
+  mode: string;
+  voice: string;
+  secondVoice: string;
+  contentAngle: string;
   autoBlur: boolean;
   dub: DubOptions;
   frames: Frame[];
@@ -223,9 +223,9 @@ export const formatMinutes = (seconds?: number | null) => (seconds == null ? "" 
 
 /** Request body of /search, same keys the bridge validates. Empty optional fields are left out. */
 export function searchBody(form: SearchForm) {
-  const body: Record<string, unknown> = { tuKhoa: form.tuKhoa.trim(), huong: form.huong, khung: form.khung, doDai: form.doDai, nen: form.nen };
-  for (const key of ["khuVuc", "doiThu", "thuongHieu"] as const) if (form[key].trim()) body[key] = form[key].trim();
-  if (form.huong === "tai-lieu" && form.taiLieu.trim()) body.taiLieu = form.taiLieu.trim();
+  const body: Record<string, unknown> = { keywords: form.keywords.trim(), direction: form.direction, frame: form.frame, duration: form.duration, platform: form.platform };
+  for (const key of ["region", "competitors", "brand"] as const) if (form[key].trim()) body[key] = form[key].trim();
+  if (form.direction === "document" && form.documents.trim()) body.documents = form.documents.trim();
   return body;
 }
 

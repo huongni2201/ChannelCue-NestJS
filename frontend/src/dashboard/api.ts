@@ -1,6 +1,6 @@
 import { createHttp, type Method } from "../shared/lib/http.ts";
 
-const social = createHttp({ errorField: "error" });
+const social = createHttp({});
 
 /** JSON call to the Social API. Throws Error(message) with the server's `error` field, or "HTTP <status>". */
 const writing = new Map<string, Promise<unknown>>();

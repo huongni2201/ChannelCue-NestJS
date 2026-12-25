@@ -58,7 +58,7 @@ test("khởi động lại: việc dở của Lab, Studio và nhóm đang xin v�
 
 test("tắt chiến dịch giữa lượt: không bình luận thêm", fresh(async () => {
   const db = store.getDb() as Record<string, any>;
-  db.settings.careMode = "tu-dong";
+  db.settings.careMode = "automatic";
   db.accounts = [{ id: "a", platform: "facebook", cookies: {} }];
   const c = { id: "c", name: "c", accountId: "a", active: true, autoApprove: true, keywords: [], groups: [{ id: "g", name: "g" }], actAs: [], comments: ["chào"], images: [], imageRate: 0, dailyLimit: 10 };
   let posted = 0;

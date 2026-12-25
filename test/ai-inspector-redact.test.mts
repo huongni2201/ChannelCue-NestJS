@@ -28,7 +28,7 @@ test('che khoá, token, cookie, mật khẩu, URL, liên hệ, thẻ và địa 
     ['ship về 45 đường Trần Phú, quận Hải Châu giúp em', 'Trần Phú'],
     ['mình ở phường Bến Nghé, quận 1 đó', 'Bến Nghé'],
     ['Tên khách: Trần Văn Bình, hỏi giá', 'Trần Văn Bình'],
-    ['{"ten_nguoi":"Bình Minh","sdt":"x"}', 'Bình Minh'],
+    ['{"ten_nguoi":"Bình Minh","phoneNumber":"x"}', 'Bình Minh'],
   ];
   for (const [input, secret] of cases) assert.ok(!text(input).includes(secret), `${input} → ${text(input)}`);
 });

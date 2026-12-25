@@ -79,7 +79,7 @@ export class KnowledgeBase {
   }
 
   async save(name: string, text: string) {
-    const safe = path.basename(String(name || "tai-lieu")).replace(/[^\p{L}\p{N}._-]+/gu, "-");
+    const safe = path.basename(String(name || "document")).replace(/[^\p{L}\p{N}._-]+/gu, "-");
     // Đuôi PDF/Word/Excel nằm trong tên để hai tệp khác đuôi không đè nhau; tên dài thì cắt phần tên, giữ đuôi.
     const extension = /\.(pdf|docx|xlsx)$/i.exec(safe)?.[0] ?? "";
     const baseName = safe.slice(0, safe.length - extension.length).slice(0, 80 - extension.length) + extension;

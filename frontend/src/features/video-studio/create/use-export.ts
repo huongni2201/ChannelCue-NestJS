@@ -37,7 +37,7 @@ export function useExport(s: ReturnType<typeof useCreateState>) {
       const projectId = draftRef.current.projectId;
       const up = await uploadCreateAsset(projectId, file);
       // Đổi dự án trong lúc tải: tệp nằm ở thư mục cũ, không gắn vào dự án mới.
-      if (draftRef.current.projectId === projectId) patchDraft({ musicFileName: up.fileName, musicLabel: up.ten || file.name });
+      if (draftRef.current.projectId === projectId) patchDraft({ musicFileName: up.fileName, musicLabel: up.name || file.name });
       return "";
     } catch (e) {
       const msg = e instanceof Error ? e.message : "Tải nhạc nền lỗi";
@@ -117,10 +117,10 @@ export function useExport(s: ReturnType<typeof useCreateState>) {
     setBusyAction("export");
     try {
       patchDraft({ exportedFile: "" });
-      const { id, truoc } = await call<{ id: string; truoc: number }>("create/render", built.payload);
+      const { id, jobsAhead } = await call<{ id: string; jobsAhead: number }>("create/render", built.payload);
       onStartJob(
         { id, prefixLog: [] },
-        truoc ? `Đã xếp hàng xuất MP4, còn ${truoc} việc phía trước…` : isLong ? "Đang ghép các clip 5–10s, giọng đọc và chuyển cảnh thành video dài…" : "Đang ghép clip video AI, phụ đề và logo thành MP4…",
+        jobsAhead ? `Đã xếp hàng xuất MP4, còn ${jobsAhead} việc phía trước…` : isLong ? "Đang ghép các clip 5–10s, giọng đọc và chuyển cảnh thành video dài…" : "Đang ghép clip video AI, phụ đề và logo thành MP4…",
       );
       setBusyAction("");
       return "";

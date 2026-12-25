@@ -8,7 +8,7 @@ import { asError } from "../../../infrastructure/errors.js";
  *              gửi đi mà trợ lý AI muốn làm đều vào hàng chờ duyệt.
  *  - "duyet"   AI soạn, người duyệt (mặc định): AI soạn câu trả lời, bài, tin
  *              chăm khách; không gì ra ngoài khi chưa bấm Duyệt.
- *  - "tu-dong" AI chăm sóc: AI tự gửi trong giới hạn an toàn (guard theo ngày).
+ *  - "automatic" AI chăm sóc: AI tự gửi trong giới hạn an toàn (guard theo ngày).
  *
  * Hàng chờ duyệt thống nhất gom 4 nguồn: hành động của trợ lý AI, bài chờ
  * duyệt, tin chăm khách đang là nháp, câu trả lời AI đã soạn trong hộp thư.
@@ -20,8 +20,8 @@ import { autoSendVerdict, needsHuman } from "./auto-reply-policy.js";
 import { claimSend } from "./send-lock.js";
 import { isAccountLocked } from "../queue/account-locks.js";
 
-export const MODES = ["tay", "duyet", "tu-dong"];
-export const MODE_LABEL: Record<string, string> = { tay: "Người chăm sóc", duyet: "AI soạn, tôi duyệt", "tu-dong": "AI tự chăm sóc" };
+export const MODES = ["manual", "review", "automatic"];
+export const MODE_LABEL: Record<string, string> = { manual: "Người chăm sóc", review: "AI soạn, tôi duyệt", "automatic": "AI tự chăm sóc" };
 
 /** Các tool của trợ lý AI có gửi thứ gì đó ra ngoài cho người thật. */
 export function isSendAction(tool: string, args: { action?: string } = {}) {
@@ -38,20 +38,20 @@ function db() {
 
 export function getCareMode() {
   const m = db().settings.careMode;
-  return MODES.includes(m) ? m : "duyet";
+  return MODES.includes(m) ? m : "review";
 }
 
 export function setCareMode(mode: string) {
-  if (!MODES.includes(mode)) throw new Error(`chế độ không hợp lệ: ${mode} (chọn tay | duyet | tu-dong)`);
+  if (!MODES.includes(mode)) throw new Error(`chế độ không hợp lệ: ${mode} (chọn thủ công, chờ duyệt hoặc tự động)`);
   const d = db();
   d.settings.careMode = mode;
   d.settings.agent ||= {};
-  d.settings.agent.requireApproval = mode !== "tu-dong";
+  d.settings.agent.requireApproval = mode !== "automatic";
   d.brain ||= {};
   d.brain.chatbot ||= { autoSuggest: false, persona: "" };
-  d.brain.chatbot.autoSuggest = mode !== "tay";
+  d.brain.chatbot.autoSuggest = mode !== "manual";
   d.outreach ||= { settings: {}, items: [] };
-  (d.outreach.settings ||= {}).autoSend = mode === "tu-dong";
+  (d.outreach.settings ||= {}).autoSend = mode === "automatic";
   saveDb();
   log("info", `Chế độ chăm sóc: ${MODE_LABEL[mode]}`);
   return careState();
@@ -192,7 +192,7 @@ export async function approvePending(key: string, { text }: {text?: string} = {}
         useQuota("comments", 1);
       } else {
         const { __runTool } = await import("../ai/agent.js");
-        a.result = await __runTool(a.tool, a.args, { id: `duyet_${a.id}`, credits: 0, approved: true });
+        a.result = await __runTool(a.tool, a.args, { id: `approval_${a.id}`, credits: 0, approved: true });
         // Gửi theo lô mà không tin nào vào hàng thì không được ghi là xong.
         const rows = Array.isArray(a.result) ? a.result : [];
         if (rows.length && rows.every((r: { queued?: boolean }) => r.queued === false)) throw new Error(String(rows[0].error));
@@ -228,7 +228,7 @@ export async function approvePending(key: string, { text }: {text?: string} = {}
   }
   const it = d.inbox.find((x: { id: string }) => x.id === rid);
   if (!it) throw new Error("không tìm thấy tin");
-  const release = it.status === "new" ? claimSend(`duyet:${rid}`) : null;
+  const release = it.status === "new" ? claimSend(`approval:${rid}`) : null;
   if (!release) throw new Error("tin này đã được trả lời hoặc đang gửi");
   try {
     // Hạn mức do sendReply trừ, không trừ thêm ở đây.
@@ -261,7 +261,7 @@ export async function rejectPending(key: string) {
   return { ok: true };
 }
 
-/* --------------------------- tự chăm sóc (tu-dong) -------------------------- */
+/* --------------------------- tự chăm sóc (automatic) -------------------------- */
 
 /** Bình luận chiến dịch chỉ tự duyệt khi chiến dịch đó bật `autoApprove`. */
 function autoApproved(key: string) {
@@ -273,19 +273,19 @@ function autoApproved(key: string) {
 
 let busy = false;
 /**
- * Chỉ chạy khi chế độ "tu-dong": tự gửi câu trả lời AI đã soạn và tin chăm
+ * Chỉ chạy khi chế độ "automatic": tự gửi câu trả lời AI đã soạn và tin chăm
  * khách nháp. Mỗi vòng tối đa 3 việc, mọi lượt đi qua guard theo ngày của
  * trợ lý — hết hạn mức thì dừng, không cố.
  */
 export async function autoTick(deps: SendDeps = defaultSend) {
-  if (busy || getCareMode() !== "tu-dong" || db().settings.automationPaused) return { skipped: true };
+  if (busy || getCareMode() !== "automatic" || db().settings.automationPaused) return { skipped: true };
   busy = true;
   const done: {id: string; ok: boolean; error?: string}[] = [];
   try {
     const items = listPending().filter((x) => (x.kind === "inbox" && x.auto) || (x.kind === "outreach" && outreachAutoSend()) || (x.kind === "agent" && x.title === TOOL_LABEL.campaign_comment && autoApproved(x.id))).slice(0, 3);
     for (const x of items) {
       // Mỗi lượt gửi mất nhiều giây: xét lại chế độ và tin ngay trước khi gửi.
-      if (getCareMode() !== "tu-dong" || db().settings.automationPaused) break;
+      if (getCareMode() !== "automatic" || db().settings.automationPaused) break;
       if (x.kind === "outreach" && !outreachAutoSend()) continue;
       if (x.kind === "inbox" && !listPending().some((y) => y.id === x.id && y.auto)) continue;
       try {
@@ -315,5 +315,5 @@ export async function autoTick(deps: SendDeps = defaultSend) {
 
 export async function startCare() {
   const tasks = await import("../queue/tasks.js");
-  tasks.registerTicker("cham-soc", 120_000, () => autoTick().catch(() => {}));
+  tasks.registerTicker("customer-care", 120_000, () => autoTick().catch(() => {}));
 }

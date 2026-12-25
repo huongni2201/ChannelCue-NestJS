@@ -75,7 +75,7 @@ export function toText(sheets) {
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
-  const [input = "tour-data/danh-sach-tour.xlsx", output = "tour-data/lich-tour-cho-bot.txt"] = process.argv.slice(2);
+  const [input = "tour-data/tour-list.xlsx", output = "tour-data/tour-schedule-for-bot.txt"] = process.argv.slice(2);
   try {
     const text = toText(await readXlsxFile(fs.readFileSync(input)));
     fs.writeFileSync(output, text, "utf8");

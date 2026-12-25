@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { withTestDb, voiSchema } from './helpers/db.mts';
+import { withTestDb, withSchema } from './helpers/db.mts';
 import {
   dueFollowUps,
   loadConvStates,
@@ -18,7 +18,7 @@ type Db = Awaited<ReturnType<typeof openDatabase>>;
 
 const withDb = (fn: (db: Db, inbox: InstanceType<typeof Inbox>) => Promise<void>) =>
   withTestDb(async (schema) => {
-    await voiSchema(schema, async () => {
+    await withSchema(schema, async () => {
       const db = await openDatabase();
       const inbox = new Inbox(db);
       try { await fn(db, inbox); } finally { await db.close(); }
@@ -50,7 +50,7 @@ async function seedConversation(
   );
   if (o.customerAgoMin != null) {
     await db.exec(
-      `INSERT INTO messages (conversation_key, role, text, sent_at) VALUES ($1, 'khach', 'Xin giá ạ', $2)`,
+      `INSERT INTO messages (conversation_key, role, text, sent_at) VALUES ($1, 'customer', 'Xin giá ạ', $2)`,
       [o.key, base - o.customerAgoMin * 60_000],
     );
   }
@@ -167,7 +167,7 @@ test('runDrip: tối đa 20 tin mỗi vòng và loadConvStates bỏ kênh thu / 
   for (let i = 1; i <= 22; i++) {
     await seedConversation(db, { key: `zalo:c${i}`, tags: ['hoi-gia'], customerAgoMin: 200, outboundAgoMin: 150, now });
   }
-  await seedConversation(db, { key: 'thu:demo', tags: ['hoi-gia'], customerAgoMin: 200, outboundAgoMin: 150, now });
+  await seedConversation(db, { key: 'sandbox:demo', tags: ['hoi-gia'], customerAgoMin: 200, outboundAgoMin: 150, now });
   await seedConversation(db, { key: 'zalo:old', tags: ['hoi-gia'], customerAgoMin: 6 * 24 * 60, outboundAgoMin: 5 * 24 * 60, updatedAgoMin: 5 * 24 * 60, now });
 
   const states = await loadConvStates(db, now - 4 * 86400e3);

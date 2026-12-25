@@ -10,7 +10,7 @@ export const SERVICES = Symbol("SERVICES");
  * public: every other route; the tunnel check already kept Internet requests out, so there is no login.
  */
 export type AccessLevel = "open" | "public";
-export const ACCESS_KEY = "kenh:access";
+export const ACCESS_KEY = "chat:access";
 export const Access = (level: AccessLevel) => SetMetadata(ACCESS_KEY, level);
 
 /** Paths served before the tunnel/session gate. Keep in sync with the `open` controllers. */

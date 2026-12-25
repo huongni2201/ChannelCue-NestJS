@@ -6,9 +6,9 @@ import { cn } from "@/shared/lib/utils";
 import { hubOf, tabOf, viewsOf, keysOf, TITLES } from "@shared/nav";
 
 const CARE: [CareMode, string, string][] = [
-  ["tay", "Tự tay", "Bạn tự trả lời và đăng. AI không soạn sẵn, không gửi gì."],
-  ["duyet", "AI soạn, tôi duyệt", "AI soạn sẵn câu trả lời, bài, tin chăm khách. Không gì được gửi khi bạn chưa bấm Duyệt."],
-  ["tu-dong", "AI tự làm", "AI tự trả lời và gửi trong giới hạn mỗi ngày ở Trợ lý AI. Bạn vẫn xem lại được ở Nhật ký."],
+  ["manual", "Tự tay", "Bạn tự trả lời và đăng. AI không soạn sẵn, không gửi gì."],
+  ["review", "AI soạn, tôi duyệt", "AI soạn sẵn câu trả lời, bài, tin chăm khách. Không gì được gửi khi bạn chưa bấm Duyệt."],
+  ["automatic", "AI tự làm", "AI tự trả lời và gửi trong giới hạn mỗi ngày ở Trợ lý AI. Bạn vẫn xem lại được ở Nhật ký."],
 ];
 
 interface Props {
@@ -55,7 +55,7 @@ export function Topbar({ activeKey, badges, care, queued, paused, onTogglePause,
                 onClick={() => pick(mode, hint)}
                 className={cn(
                   "min-h-7 cursor-pointer whitespace-nowrap rounded-md px-3 text-xs font-medium text-muted-foreground transition-colors duration-150 hover:text-foreground",
-                  mode === care.mode && (mode === "tu-dong" ? "bg-primary font-semibold text-primary-foreground shadow-xs hover:text-primary-foreground" : "bg-card font-semibold text-foreground shadow-xs"),
+                  mode === care.mode && (mode === "automatic" ? "bg-primary font-semibold text-primary-foreground shadow-xs hover:text-primary-foreground" : "bg-card font-semibold text-foreground shadow-xs"),
                 )}
               >
                 {label}

@@ -9,8 +9,8 @@ const { ZaloPersonal } = await import('../dist/backend/modules/chat-hub/channels
 test('Zalo cá nhân mất kết nối thì sau 30 giây tự gọi start() để nối lại, không văng lỗi', async () => {
   const errors: string[] = [];
   const channel = new ZaloPersonal({
-    id: 'zalo', sessionFile: '/nonexistent/zalo-phien.json', replyEngine: {}, inbox: {}, getConfig: () => ({}),
-    reportError: (_kenh: string, message: string) => errors.push(message),
+    id: 'zalo', sessionFile: '/nonexistent/zalo-session.json', replyEngine: {}, inbox: {}, getConfig: () => ({}),
+    reportError: (_channel: string, message: string) => errors.push(message),
   });
   const handlers: Record<string, () => void> = {};
   await channel._attachListeners({ listener: { on: (event: string, fn: () => void) => { handlers[event] = fn; }, start: () => {} } });
@@ -29,7 +29,7 @@ test('Zalo cá nhân mất kết nối thì sau 30 giây tự gọi start() đ�
 
 test('QR cũ sau khi tạo QR mới hoặc ngắt không được cập nhật phiên', async () => {
   const channel = new ZaloPersonal({
-    id: 'zalo', sessionFile: '/nonexistent/zalo-phien.json', replyEngine: {}, inbox: {}, getConfig: () => ({}),
+    id: 'zalo', sessionFile: '/nonexistent/zalo-session.json', replyEngine: {}, inbox: {}, getConfig: () => ({}),
     reportError: () => {},
   });
   const callbacks: ((event: unknown) => void)[] = [];
@@ -66,7 +66,7 @@ const sessionChannel = (sessionFile: string, errors: string[] = []) => new ZaloP
 });
 const withSession = async (fn: (file: string) => Promise<void> | void) => {
   const dir = mkdtempSync(path.join(tmpdir(), 'cc-zalo-'));
-  const file = path.join(dir, 'zalo-phien.json');
+  const file = path.join(dir, 'zalo-session.json');
   writeFileSync(file, JSON.stringify({ cookie: [], imei: 'x', userAgent: 'x' }));
   try { await fn(file); } finally { rmSync(dir, { recursive: true, force: true }); }
 };

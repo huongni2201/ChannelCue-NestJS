@@ -109,7 +109,7 @@ async function runLoop(run: Record<string, any>) {
       addTool({ name: String(act.tool), description: tool.desc, arguments: act.args || {}, durationMs: Date.now() - toolStartedAt, ...result });
     try {
       // Chế độ chăm sóc: chỉ "AI tự chăm sóc" mới được gửi thật; còn lại vào hàng chờ duyệt.
-      const out = care.isSendAction(act.tool, act.args || {}) && (run.readExternal || care.getCareMode() !== "tu-dong" || !care.canAutoSend(act.tool, act.args || {}))
+      const out = care.isSendAction(act.tool, act.args || {}) && (run.readExternal || care.getCareMode() !== "automatic" || !care.canAutoSend(act.tool, act.args || {}))
         ? care.enqueueAgentAction(act.tool, act.args || {}, run)
         : await tool.run(act.args || {}, run);
       const status = out && typeof out === "object" && "queued" in out && out.queued ? "queued" as const : "ok" as const;
@@ -204,7 +204,7 @@ export async function agentStatus() {
     aiProblem: ai.problem,
     systemPrompt: sys,
     toolCount: Object.keys(TOOLS).length,
-    approvalLocked: care.getCareMode() !== "tu-dong",
+    approvalLocked: care.getCareMode() !== "automatic",
   };
 }
 

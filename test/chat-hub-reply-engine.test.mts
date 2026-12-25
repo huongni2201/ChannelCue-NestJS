@@ -38,7 +38,7 @@ test('reply: câu khớp "hỏi nhanh" trả ngay, không gọi AI, ghi tin khá
   const { engine, messages } = makeEngine({ quickReplies: [{ when: 'giờ mở cửa|mấy giờ mở', reply: '8h-21h hằng ngày ạ' }] });
   const answer = await engine.reply('web', 'u1', 'Giờ mở cửa thế nào?');
   assert.equal(answer, '8h-21h hằng ngày ạ');
-  assert.deepEqual(messages.map((m) => m.role), ['khach', 'bot']);
+  assert.deepEqual(messages.map((m) => m.role), ['customer', 'bot']);
 });
 
 test('reply: gọi AI qua HTTP, trả nội dung và ghi tin bot', async () => {
@@ -54,14 +54,14 @@ test('reply: gọi AI qua HTTP, trả nội dung và ghi tin bot', async () => {
     assert.equal(answer, 'Dạ shop có ạ');
     assert.equal(calls[0].url, 'http://api.test/v1/kenh-chat/tra-loi');
     assert.equal(calls[0].body.kenh, 'telegram');
-    assert.deepEqual(messages.map((m) => m.role), ['khach', 'bot']);
+    assert.deepEqual(messages.map((m) => m.role), ['customer', 'bot']);
   } finally { http.post = realPost; }
 });
 
 test('reply: tin trùng messageId bị bỏ; bot tắt thì không trả lời', async () => {
-  const dup = makeEngine({ quickReplies: [{ when: 'chao', reply: 'xin chào' }] });
-  assert.equal(await dup.engine.reply('web', 'u', 'chao', { messageId: 'm1' }), 'xin chào');
-  assert.equal(await dup.engine.reply('web', 'u', 'chao', { messageId: 'm1' }), null);
+  const dup = makeEngine({ quickReplies: [{ when: 'greeting', reply: 'xin chào' }] });
+  assert.equal(await dup.engine.reply('web', 'u', 'greeting', { messageId: 'm1' }), 'xin chào');
+  assert.equal(await dup.engine.reply('web', 'u', 'greeting', { messageId: 'm1' }), null);
   const off = makeEngine({ enabled: false });
   assert.equal(await off.engine.reply('web', 'u', 'xin chào bạn'), null);
 });
@@ -73,7 +73,7 @@ test('reply: tài liệu không có đoạn khớp thì ghi bài học "thieu" v
   );
   const answer = await engine.reply('zalo', 'c1', 'Bên em có ship COD không?');
   assert.match(answer, /kiểm tra lại/);
-  assert.equal(lessons[0][2], 'thieu');
+  assert.equal(lessons[0][2], 'missing');
   assert.equal(sent[0][0], 'telegram');
   assert.match(String(sent[0][2]), /#1001/);
 });
@@ -94,7 +94,7 @@ function mockFetch(handler: (body: Record<string, unknown>) => { status?: number
 test('reply: ngoài giờ làm việc trả câu ngoài giờ, không gọi AI', async () => {
   const { engine, messages } = makeEngine({ activeHours: '00:00-00:00', afterHoursReply: 'Shop nghỉ rồi ạ' });
   assert.equal(await engine.reply('web', 'u', 'shop ơi còn hàng không'), 'Shop nghỉ rồi ạ');
-  assert.deepEqual(messages.map((m) => m.role), ['khach', 'bot']);
+  assert.deepEqual(messages.map((m) => m.role), ['customer', 'bot']);
 });
 
 test('reply: AI quá hạn (không có mã HTTP) thì thử model dự phòng', async () => {
@@ -134,7 +134,7 @@ test('reply: tắt bot trong lúc AI đang nghĩ (cấu hình thay bằng đối
   Object.assign(engine, { getConfig: () => current });
   engine.callApi = async () => { current = { ...current, enabled: false }; return { text: 'Dạ có ạ', tokens: 1 }; };
   assert.equal(await engine.reply('web', 'u', 'xin chào bạn'), null);
-  assert.deepEqual(messages.map((m) => m.role), ['khach']);
+  assert.deepEqual(messages.map((m) => m.role), ['customer']);
 });
 
 test('reply: tắt bot trong lúc tìm tài liệu thì không gửi cả câu "chờ em"', async () => {
@@ -143,7 +143,7 @@ test('reply: tắt bot trong lúc tìm tài liệu thì không gửi cả câu "
   Object.assign(engine, { getConfig: () => current });
   engine.searchDocuments = async () => { current = { ...current, enabled: false }; return { passages: [], tokens: 0 }; };
   assert.equal(await engine.reply('web', 'u', 'Giá bao nhiêu vậy?'), null);
-  assert.deepEqual(messages.map((m) => m.role), ['khach']);
+  assert.deepEqual(messages.map((m) => m.role), ['customer']);
 });
 
 test('handleOwnerMessage: mã nối chủ ghi ownerChannel; người lạ không phải chủ thì undefined', async () => {
@@ -156,33 +156,33 @@ test('handleOwnerMessage: mã nối chủ ghi ownerChannel; người lạ không
 // ---- báo cáo và lệnh việc của chủ ----
 function fakeErp(tasks: object[] = []) {
   const writes: unknown[][] = [];
-  const staff = [{ id: 'nv1', ten: 'Nguyễn Lan', ma: 'NV01' }];
+  const staff = [{ id: 'nv1', name: 'Nguyễn Lan', code: 'NV01' }];
   return {
     writes,
-    readAll: async (_db: string, kho: string) => (kho === 'nhanVien' ? staff : kho === 'congViec' ? tasks : []),
+    readAll: async (_db: string, store: string) => (store === 'staff' ? staff : store === 'tasks' ? tasks : []),
     writeMany: async (...a: unknown[]) => { writes.push(a); },
   };
 }
 
 test('parseTaskCommand: #viec tạo việc giao đúng người, #ds liệt kê, #xong đóng việc', async () => {
   const erp = fakeErp();
-  const created = await parseTaskCommand(erp, '#viec Gọi nhà cung cấp @Lan 30/10', Date.UTC(2026, 9, 1)) as { tra: string; viec: { nguoiId: string; han: string } };
-  assert.match(created.tra, /Đã tạo việc/);
-  assert.equal(created.viec.nguoiId, 'nv1');
-  assert.equal(created.viec.han, '2026-10-30');
+  const created = await parseTaskCommand(erp, '#viec Gọi nhà cung cấp @Lan 30/10', Date.UTC(2026, 9, 1)) as { answer: string; task: { assigneeId: string; deadline: string } };
+  assert.match(created.answer, /Đã tạo việc/);
+  assert.equal(created.task.assigneeId, 'nv1');
+  assert.equal(created.task.deadline, '2026-10-30');
   assert.equal(erp.writes.length, 1);
 
-  const open = fakeErp([{ id: 'cv-abcd', ten: 'Đóng sổ', tt: 'can-lam', nguoiId: 'nv1', han: '2026-10-30' }]);
+  const open = fakeErp([{ id: 'cv-abcd', name: 'Đóng sổ', status: 'todo', assigneeId: 'nv1', deadline: '2026-10-30' }]);
   assert.match(String(await parseTaskCommand(open, '#ds', Date.now())), /Đóng sổ/);
-  const done = await parseTaskCommand(open, '#xong abcd', Date.now()) as { tra: string };
-  assert.match(done.tra, /Đã đánh dấu xong/);
+  const done = await parseTaskCommand(open, '#xong abcd', Date.now()) as { answer: string };
+  assert.match(done.answer, /Đã đánh dấu xong/);
   assert.equal(await parseTaskCommand(open, 'tin thường', Date.now()), null);
 });
 
 test('buildReport và remindDueSoon: dựng báo cáo, nhắc việc tới hạn ngày mai đúng một lần', async () => {
   const now = Date.UTC(2026, 9, 29, 3);
   const tomorrow = '2026-10-30';
-  const erp = fakeErp([{ id: 'cv-1234', ten: 'Nộp thuế', tt: 'can-lam', nguoiId: 'nv1', han: tomorrow }]);
+  const erp = fakeErp([{ id: 'cv-1234', name: 'Nộp thuế', status: 'todo', assigneeId: 'nv1', deadline: tomorrow }]);
   assert.match(await buildReport(erp, 'toi', now), /Tổng kết ngày/);
   const reminded = new Set<string>();
   assert.match(String(await remindDueSoon(erp, now, reminded)), /Nộp thuế/);
@@ -226,9 +226,9 @@ test('searchDocuments: chỉ có đoạn yếu vẫn mở rộng từ khoá đ�
 });
 
 test('reply: đang dừng khẩn cấp thì bot ghi tin khách nhưng không trả lời; khung thử bot vẫn chạy', async () => {
-  const { engine, messages } = makeEngine({ quickReplies: [{ when: 'chao', reply: 'xin chào' }] });
+  const { engine, messages } = makeEngine({ quickReplies: [{ when: 'greeting', reply: 'xin chào' }] });
   engine.isPaused = () => true;
-  assert.equal(await engine.reply('web', 'u', 'chao'), null);
-  assert.deepEqual(messages.map((m) => m.role), ['khach']);
-  assert.equal(await engine.reply('thu', 'u', 'chao'), 'xin chào');
+  assert.equal(await engine.reply('web', 'u', 'greeting'), null);
+  assert.deepEqual(messages.map((m) => m.role), ['customer']);
+  assert.equal(await engine.reply('sandbox', 'u', 'greeting'), 'xin chào');
 });

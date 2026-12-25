@@ -7,12 +7,12 @@ import { autoTick, setCareMode, enqueueAgentAction } from "../dist/backend/modul
 
 test("comment dạo chờ duyệt theo mặc định; AI trả SKIP thì bỏ bài", withTestDb(async () => {
   await initializeStore();
-  setCareMode("tu-dong");
+  setCareMode("automatic");
   assert.equal(campaignHow({}), "queue");
   assert.equal(campaignHow({ autoApprove: true }), "live");
-  setCareMode("duyet");
+  setCareMode("review");
   assert.equal(campaignHow({ autoApprove: true }), "queue");
-  setCareMode("tay");
+  setCareMode("manual");
   assert.equal(campaignHow({ dryRun: true }), "dry");
   assert.equal(campaignHow({}), "queue");
 
@@ -33,7 +33,7 @@ test("comment dạo chờ duyệt theo mặc định; AI trả SKIP thì bỏ b�
 
 test("autoTick không tự duyệt bình luận của chiến dịch thiếu autoApprove", withTestDb(async () => {
   await initializeStore();
-  setCareMode("tu-dong");
+  setCareMode("automatic");
   getDb().campaigns = [{ id: "c1" }];
   enqueueAgentAction("campaign_comment", { campaignId: "c1", text: "x" });
   const out = await autoTick();

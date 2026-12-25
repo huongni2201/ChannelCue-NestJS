@@ -8,7 +8,7 @@ const { ConfigStore, publicConfig, keepIfMasked } = await import('../dist/backen
 
 const tempFile = () => {
   const dir = mkdtempSync(path.join(os.tmpdir(), 'kenh-config-'));
-  return { dir, file: path.join(dir, 'cau-hinh.json') };
+  return { dir, file: path.join(dir, 'config.json') };
 };
 
 test('ConfigStore sinh bí mật còn thiếu, ghi chmod 0600 và giữ ổn định ở lần nạp sau', () => {
@@ -27,11 +27,11 @@ test('ConfigStore sinh bí mật còn thiếu, ghi chmod 0600 và giữ ổn đ�
 test('ConfigStore áp BUFFER_API_KEY (thắng giá trị đã lưu, giữ cấu hình đăng bài khác) và bỏ mật khẩu cũ trong tệp', () => {
   const { dir, file } = tempFile();
   try {
-    writeFileSync(file, JSON.stringify({ password: 'cu', dangBai: { bufferKey: 'cu', buffer: [{ id: 'c1' }] } }));
+    writeFileSync(file, JSON.stringify({ password: 'stale', publishing: { bufferKey: 'stale', buffer: [{ id: 'c1' }] } }));
     const cfg = new ConfigStore(file, { BUFFER_API_KEY: 'k1' }).get();
     assert.equal(cfg.password, undefined);
-    assert.equal(cfg.dangBai.bufferKey, 'k1');
-    assert.deepEqual(cfg.dangBai.buffer, [{ id: 'c1' }]);
+    assert.equal(cfg.publishing.bufferKey, 'k1');
+    assert.deepEqual(cfg.publishing.buffer, [{ id: 'c1' }]);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
@@ -60,12 +60,12 @@ test('patch ghi atomic, đọc lại được và không để file .tmp', () =>
 
 test('publicConfig che bí mật, bỏ password và dangBai', () => {
   const view = publicConfig({
-    apiKey: 'abcdefgh', password: 'x', dangBai: { telegram: [{ token: 'secret' }] },
+    apiKey: 'abcdefgh', password: 'x', publishing: { telegram: [{ token: 'secret' }] },
     telegram: { token: '123456789' }, zaloOA: { accessToken: 'tok12345' },
     facebook: { appSecret: 'sec98765', pages: [{ id: '1', token: 'pagetoken' }] }, staff: [{ id: 'n', name: 'A', department: 'x', passwordHash: 'hash' }],
   });
   assert.equal(view.password, undefined);
-  assert.equal(view.dangBai, undefined);
+  assert.equal(view.publishing, undefined);
   assert.equal(view.apiKey, '••••efgh');
   assert.equal(view.telegram.token, '••••6789');
   assert.equal(view.zaloOA.accessToken, '••••2345');
@@ -75,8 +75,8 @@ test('publicConfig che bí mật, bỏ password và dangBai', () => {
 });
 
 test('keepIfMasked giữ giá trị cũ khi ô còn nguyên ••••xxxx', () => {
-  assert.equal(keepIfMasked('••••1234', 'goc'), 'goc');
-  assert.equal(keepIfMasked('moi', 'goc'), 'moi');
-  assert.equal(keepIfMasked(undefined, 'goc'), undefined);
+  assert.equal(keepIfMasked('••••1234', 'original'), 'original');
+  assert.equal(keepIfMasked('moi', 'original'), 'moi');
+  assert.equal(keepIfMasked(undefined, 'original'), undefined);
 });
 

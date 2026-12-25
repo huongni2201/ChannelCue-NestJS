@@ -7,7 +7,7 @@ import { startMainServer } from './helpers/main-server.mts';
 const FB_SECRET = 'fb-secret';
 
 /** Chạy server chính (Kênh Chat nằm dưới /chat-hub; webhook công khai ở gốc) với cấu hình Kênh Chat cho test. */
-async function startKenhServer(schema: string) {
+async function startChatServer(schema: string) {
   const { base, close } = await startMainServer(schema, {
     staff: [{ id: 'n1', name: 'A', department: 'ban-hang' }],
     facebook: { appSecret: FB_SECRET, pages: [] },
@@ -20,16 +20,16 @@ const post = (url: string, body: unknown, headers: Record<string, string> = {}) 
   fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: typeof body === 'string' ? body : JSON.stringify(body) });
 
 test('Kênh Chat dưới /chat-hub giữ hành vi route, không đăng nhập, chặn đường hầm và webhook', withTestDb(async (schema) => {
-  const { base, chat, close } = await startKenhServer(schema);
+  const { base, chat, close } = await startChatServer(schema);
   try {
     // Không còn đăng nhập: chạy trên máy này là dùng được mọi route
-    for (const p of ['/api/status', '/api/customers', '/api/inbox', '/api/erp/doi', '/api/journal', '/api/stats']) assert.equal((await fetch(chat + p)).status, 200, p);
+    for (const p of ['/api/status', '/api/customers', '/api/inbox', '/api/erp/changes', '/api/journal', '/api/stats']) assert.equal((await fetch(chat + p)).status, 200, p);
     const unknown = await fetch(chat + '/api/khong-co');
     assert.equal(unknown.status, 404);
-    assert.deepEqual(await unknown.json(), { loi: 'Không có đường dẫn này.' });
+    assert.deepEqual(await unknown.json(), { error: 'Không có đường dẫn này.' });
     assert.equal((await fetch(chat + '/khong-co')).status, 404);
     // Đã bỏ lưu/phục vụ trang HTML tuỳ ý cùng origin với dashboard.
-    assert.equal((await post(chat + '/save-page', { ten: 'x', html: '<p>x</p>' })).status, 404);
+    assert.equal((await post(chat + '/save-page', { name: 'x', html: '<p>x</p>' })).status, 404);
     assert.equal((await fetch(chat + '/pages/x.html')).status, 404);
     for (const p of ['/api/login', '/api/logout']) assert.equal((await post(chat + p, {})).status, 404, p);
 
@@ -47,7 +47,7 @@ test('Kênh Chat dưới /chat-hub giữ hành vi route, không đăng nhập, c
     assert.equal(ping.status, 200);
     assert.equal(await ping.text(), 'ok');
     assert.equal((await post(base + '/webhook/woocommerce', { id: 1 })).status, 403);
-    assert.equal((await post(base + '/webhook/google-sheet', { ma: 'sai', csv: '' })).status, 403);
+    assert.equal((await post(base + '/webhook/google-sheet', { code: 'sai', csv: '' })).status, 403);
     // ERP vẫn nhận webhook, còn API ghi bài từ Sheet đã ngừng hoạt động.
     assert.equal((await post(chat + '/api/sheet-sync/posts', {})).status, 404);
     assert.equal((await post(chat + '/api/post-channels', { sheetSync: { webhook: 'https://example.com' } })).status, 400);
@@ -77,11 +77,11 @@ test('Kênh Chat dưới /chat-hub giữ hành vi route, không đăng nhập, c
     const widget = await fetch(chat + '/web/widget.js');
     assert.equal(widget.status, 200);
     assert.match(await widget.text(), /^window\.__KC=/);
-    const badCode = await fetch(chat + '/web/tin?ma=sai');
+    const badCode = await fetch(chat + '/web/messages?code=sai');
     assert.equal(badCode.status, 400);
-    assert.deepEqual(await badCode.json(), { loi: 'sai mã' });
+    assert.deepEqual(await badCode.json(), { error: 'sai mã' });
     // OPTIONS của widget từ trang web khác
-    const preflight = await fetch(chat + '/web/tin', { method: 'OPTIONS' });
+    const preflight = await fetch(chat + '/web/messages', { method: 'OPTIONS' });
     assert.equal(preflight.status, 204);
     assert.equal(preflight.headers.get('access-control-allow-origin'), '*');
   } finally {
@@ -90,10 +90,10 @@ test('Kênh Chat dưới /chat-hub giữ hành vi route, không đăng nhập, c
 }));
 
 test('các route GET chính đọc được, bí mật bị che trong cấu hình', withTestDb(async (schema) => {
-  const { chat, close } = await startKenhServer(schema);
+  const { chat, close } = await startChatServer(schema);
   try {
     const get = (p: string) => fetch(chat + p);
-    for (const p of ['/api/inbox', '/api/customers', '/api/learning', '/api/journal', '/api/erp/toi', '/api/erp/dem', '/api/erp/doi']) {
+    for (const p of ['/api/inbox', '/api/customers', '/api/learning', '/api/journal', '/api/erp/me', '/api/erp/count', '/api/erp/changes']) {
       assert.equal((await get(p)).status, 200, p);
     }
     assert.deepEqual(Object.keys(await (await get('/api/status')).json()).sort().slice(0, 3), ['apiError', 'channels', 'config']);
@@ -111,7 +111,7 @@ test('các route GET chính đọc được, bí mật bị che trong cấu hìn
 }));
 
 test('hồ sơ doanh nghiệp: từ chối dữ liệu thiếu, giữ bản đã lưu đến khi xoá rõ ràng', withTestDb(async schema => {
-  const { chat, close } = await startKenhServer(schema);
+  const { chat, close } = await startChatServer(schema);
   try {
     const path = chat + '/api/business-profile';
     const read = async () => (await (await fetch(chat + '/api/status')).json()).config.businessProfile;
@@ -135,7 +135,7 @@ test('CRM, hồ sơ dùng chung và báo cáo AI qua API thật với dữ liệ
   await recordAiUsage('test','fake','m','tokens',123);
   await recordAiUsage('test','fake','m','api_calls',1);
   await recordAiUsage('test','fake','m','tokens',7);
-  const { base, chat, close } = await startKenhServer(schema);
+  const { base, chat, close } = await startChatServer(schema);
   try {
     const crm = chat + '/api/customers/crm';
     assert.equal((await post(crm, {key:'zalo:demo',stage:'wrong',note:''})).status,400);

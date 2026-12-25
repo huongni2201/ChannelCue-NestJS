@@ -6,34 +6,34 @@ import { keepIfMasked } from "../config.mjs";
 
 // Kênh đăng bài (Fanpage, Instagram, Threads, Telegram, WordPress, kênh trình duyệt). Mỗi loại là một PostChannelKind
 // gom đủ 4 việc: liệt kê, tìm theo mã, đăng, nối/gỡ. Thêm loại mới = thêm một phần tử vào `kinds` ở createPostChannels.
-// Mã kênh `ma` = "<prefix>:<id>" (vd "fb:123") và khóa trong cau-hinh.json giữ nguyên để dữ liệu cũ vẫn chạy.
+// Mã kênh `ma` = "<prefix>:<id>" (vd "fb:123") và khóa trong config.json giữ nguyên để dữ liệu cũ vẫn chạy.
 
 const THREADS = "https://graph.threads.net/v1.0/";
 const clip = (value: unknown, max = 300) => String(value || "").trim().slice(0, max);
 const fetchJson = (url: string) => http.get(url, { timeout: 20e3 }).then(jsonBody, (e) => ({ error: { message: e.message } }));
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-export type PostBody = { noiDung: string; anh?: string; media?: string[] };
+export type PostBody = { content: string; image?: string; media?: string[] };
 /** Ảnh/video của bài: `media` (nhiều link) nếu có, không thì `anh` cũ. */
-export const mediaOf = (b: PostBody): string[] => (b.media?.length ? b.media : b.anh ? [b.anh] : []);
+export const mediaOf = (b: PostBody): string[] => (b.media?.length ? b.media : b.image ? [b.image] : []);
 const isVideoUrl = (u: string) => /\.(mp4|mov|webm|m4v)(\?|$)/i.test(u);
 /** Kênh chỉ biết một ảnh (`anh`): lấy ảnh đầu trong media của bài, bỏ qua video. */
-const asImage = (b: PostBody): PostBody => ({ ...b, anh: mediaOf(b).find((u) => !isVideoUrl(u)) });
+const asImage = (b: PostBody): PostBody => ({ ...b, image: mediaOf(b).find((u) => !isVideoUrl(u)) });
 /** { id } khi đăng được, { loi } khi lỗi — kênh API và kênh trình duyệt trả cùng dạng. */
-export type PublishResult = { id?: string; link?: string; loi?: string; cho?: boolean; chuaRo?: boolean };   // cho: đã gửi, nền tảng còn xử lý; chuaRo: không biết kênh đã nhận chưa
+export type PublishResult = { id?: string; link?: string; error?: string; pending?: boolean; unknown?: boolean };   // cho: đã gửi, nền tảng còn xử lý; chuaRo: không biết kênh đã nhận chưa
 const UNSURE = "Chưa rõ đã đăng chưa (quá hạn hoặc mất kết nối sau khi gửi) — kiểm tra trên trang trước khi đăng lại. Nếu chưa có bài thì tạo bài mới, duyệt lại bài này không đăng kênh này";
 /** Yêu cầu có thể đã tới máy chủ. Mã khác (không tìm thấy máy chủ, bị từ chối kết nối, lỗi chứng chỉ) là chưa gửi. */
 const MAYBE_SENT = /^(ECONNABORTED|ETIMEDOUT|ECONNRESET|EPIPE|ERR_NETWORK|ERR_BAD_RESPONSE)$/;
-const sendError = (caught: unknown): PublishResult => { const e = asError(caught); return MAYBE_SENT.test(e.code || "") ? { loi: UNSURE, chuaRo: true } : { loi: e.message }; };
+const sendError = (caught: unknown): PublishResult => { const e = asError(caught); return MAYBE_SENT.test(e.code || "") ? { error: UNSURE, unknown: true } : { error: e.message }; };
 /** POST lên kênh đăng; cổng trung gian báo quá hạn (502/504/524) cũng là "chưa rõ". */
 async function send(url: string, body: unknown, config: Parameters<typeof http.post>[2]) {
   const r = await http.post(url, body, config);
   if ([502, 504, 524].includes(r.status)) throw Object.assign(new Error("HTTP " + r.status), { code: "ERR_BAD_RESPONSE" });
   return r;
 }
-export type PostChannelInfo = { ma: string; ten: string; loai: string; het?: number; dn?: boolean; prompt?: string };
+export type PostChannelInfo = { code: string; name: string; kind: string; expiresAt?: number; loggedIn?: boolean; prompt?: string };
 /** Bản sao `dangBai` đã chuẩn hóa: các connector sửa nó rồi ghi lại bằng patchConfig({ dangBai }). */
-export type Posting = { prompt: Record<string, string>; telegram: any[]; wordpress: any[]; threads: any[]; trinhDuyet: any[]; buffer: any[]; bufferKey: string };
+export type Posting = { prompt: Record<string, string>; telegram: any[]; wordpress: any[]; threads: any[]; browser: any[]; buffer: any[]; bufferKey: string };
 type Connect = (m: Record<string, any>) => Promise<string | null>;
 
 export interface PostChannelKind {
@@ -49,8 +49,8 @@ export interface PostChannelKind {
 
 export function createPostChannels({ getConfig, patchConfig, browserPool }: { getConfig: () => any; patchConfig: (p: Record<string, unknown>) => void; browserPool?: any }) {
   const posting = (): Posting => {
-    const p = getConfig().dangBai;
-    return { prompt: p?.prompt || {}, telegram: [...(p?.telegram || [])], wordpress: [...(p?.wordpress || [])], threads: [...(p?.threads || [])], trinhDuyet: [...(p?.trinhDuyet || [])], buffer: [...(p?.buffer || [])], bufferKey: p?.bufferKey || "" };
+    const p = getConfig().publishing;
+    return { prompt: p?.prompt || {}, telegram: [...(p?.telegram || [])], wordpress: [...(p?.wordpress || [])], threads: [...(p?.threads || [])], browser: [...(p?.browser || [])], buffer: [...(p?.buffer || [])], bufferKey: p?.bufferKey || "" };
   };
   const pages = () => getConfig().facebook?.pages || [];
   const patchPages = (next: Record<string, any>[]) => ({ facebook: { ...getConfig().facebook, pages: next } });
@@ -65,49 +65,49 @@ export function createPostChannels({ getConfig, patchConfig, browserPool }: { ge
     let container;
     // Mới tạo bản nháp: hỏng ở bước này thì chưa có gì lên trang.
     try { container = await postForm(createStep.url, { ...createStep.form, access_token: token }); }
-    catch (caught) { return { loi: asError(caught).message }; }
-    if (!container.id) return { loi: container.error?.message || "Không tạo được bài" };
+    catch (caught) { return { error: asError(caught).message }; }
+    if (!container.id) return { error: container.error?.message || "Không tạo được bài" };
     try {
       for (let i = 0; i < 6; i++) {
         await sleep(i ? 5e3 : 2e3);
         const published = await postForm(publishUrl, { creation_id: container.id, access_token: token });
         if (published.id) return { id: published.id };
-        if (!/not ready|9007|chưa sẵn/i.test(JSON.stringify(published.error || {}))) return { loi: published.error?.message || "Không xuất bản được" };
+        if (!/not ready|9007|chưa sẵn/i.test(JSON.stringify(published.error || {}))) return { error: published.error?.message || "Không xuất bản được" };
       }
-      return { loi: "Không xuất bản được sau 6 lần thử" };
+      return { error: "Không xuất bản được sau 6 lần thử" };
     } catch (caught) { return sendError(caught); }
   }
-  const postInstagram = (t: Record<string, any>, b: PostBody) => !b.anh ? Promise.resolve({ loi: "Instagram bắt buộc có ảnh — dán link ảnh cho bài này" })
-    : publishTwoStep({ url: GRAPH + t.ig + "/media", form: { image_url: b.anh, caption: b.noiDung.slice(0, 2200) } }, GRAPH + t.ig + "/media_publish", t.token);
-  const postThreads = (k: Record<string, any>, b: PostBody) => publishTwoStep({ url: THREADS + "me/threads", form: b.anh ? { media_type: "IMAGE", image_url: b.anh, text: b.noiDung.slice(0, 500) } : { media_type: "TEXT", text: b.noiDung.slice(0, 500) } },
+  const postInstagram = (t: Record<string, any>, b: PostBody) => !b.image ? Promise.resolve({ error: "Instagram bắt buộc có ảnh — dán link ảnh cho bài này" })
+    : publishTwoStep({ url: GRAPH + t.ig + "/media", form: { image_url: b.image, caption: b.content.slice(0, 2200) } }, GRAPH + t.ig + "/media_publish", t.token);
+  const postThreads = (k: Record<string, any>, b: PostBody) => publishTwoStep({ url: THREADS + "me/threads", form: b.image ? { media_type: "IMAGE", image_url: b.image, text: b.content.slice(0, 500) } : { media_type: "TEXT", text: b.content.slice(0, 500) } },
     THREADS + "me/threads_publish", k.token);
   async function postFacebook(page: Record<string, any>, b: PostBody): Promise<PublishResult> {
     const form = new URLSearchParams({ access_token: page.token });
-    if (b.anh) { form.set("url", b.anh); form.set("caption", b.noiDung); } else form.set("message", b.noiDung);
+    if (b.image) { form.set("url", b.image); form.set("caption", b.content); } else form.set("message", b.content);
     try {
-      const r = await send(GRAPH + page.id + (b.anh ? "/photos" : "/feed"), form, { timeout: 60e3 });
+      const r = await send(GRAPH + page.id + (b.image ? "/photos" : "/feed"), form, { timeout: 60e3 });
       const d = jsonBody(r);
-      return d.id ? { id: d.post_id || d.id } : { loi: d.error?.message || "HTTP " + r.status };
+      return d.id ? { id: d.post_id || d.id } : { error: d.error?.message || "HTTP " + r.status };
     } catch (caught) { return sendError(caught); }
   }
   async function postTelegram(k: Record<string, any>, b: PostBody): Promise<PublishResult> {
-    const text = b.noiDung.slice(0, b.anh ? 1024 : 4096);
+    const text = b.content.slice(0, b.image ? 1024 : 4096);
     try {
-      const r = await send(`https://api.telegram.org/bot${k.token}/${b.anh ? "sendPhoto" : "sendMessage"}`,
-        b.anh ? { chat_id: k.chat, photo: b.anh, caption: text } : { chat_id: k.chat, text: text }, { timeout: 60e3 });
+      const r = await send(`https://api.telegram.org/bot${k.token}/${b.image ? "sendPhoto" : "sendMessage"}`,
+        b.image ? { chat_id: k.chat, photo: b.image, caption: text } : { chat_id: k.chat, text: text }, { timeout: 60e3 });
       const d = jsonBody(r);
-      return d.ok ? { id: String(d.result.message_id) } : { loi: d.description || "HTTP " + r.status };
+      return d.ok ? { id: String(d.result.message_id) } : { error: d.description || "HTTP " + r.status };
     } catch (caught) { return sendError(caught); }
   }
   async function postWordpress(k: Record<string, any>, b: PostBody): Promise<PublishResult> {
-    const [head, ...body] = b.noiDung.trim().split("\n");
+    const [head, ...body] = b.content.trim().split("\n");
     const esc = (x: string) => x.replace(/&/g, "&amp;").replace(/</g, "&lt;");
-    const html = (b.anh ? `<p><img src="${esc(b.anh)}" alt="" /></p>` : "") + body.join("\n").split(/\n{2,}/).filter((x) => x.trim()).map((x) => `<p>${esc(x).replace(/\n/g, "<br/>")}</p>`).join("");
+    const html = (b.image ? `<p><img src="${esc(b.image)}" alt="" /></p>` : "") + body.join("\n").split(/\n{2,}/).filter((x) => x.trim()).map((x) => `<p>${esc(x).replace(/\n/g, "<br/>")}</p>`).join("");
     try {
       const r = await send(k.url + "/wp-json/wp/v2/posts", { title: head.slice(0, 200), content: html || esc(head), status: "publish" }, {
-        timeout: 60e3, headers: { Authorization: "Basic " + Buffer.from(k.user + ":" + k.mk).toString("base64") } });
+        timeout: 60e3, headers: { Authorization: "Basic " + Buffer.from(k.user + ":" + k.appPassword).toString("base64") } });
       const d = jsonBody(r);
-      return d.id ? { id: String(d.id), link: d.link } : { loi: d.message || "HTTP " + r.status };
+      return d.id ? { id: String(d.id), link: d.link } : { error: d.message || "HTTP " + r.status };
     } catch (caught) { return sendError(caught); }
   }
 
@@ -121,12 +121,12 @@ export function createPostChannels({ getConfig, patchConfig, browserPool }: { ge
   }
   async function postBuffer(t: Record<string, any>, b: PostBody): Promise<PublishResult> {
     const media = mediaOf(b);
-    if (t.service === "tiktok" && !media.some(isVideoUrl)) return { loi: "TikTok bắt buộc có video — dán link video cho bài này" };
+    if (t.service === "tiktok" && !media.some(isVideoUrl)) return { error: "TikTok bắt buộc có video — dán link video cho bài này" };
     try {
-      const input = { channelId: t.id, text: b.noiDung.slice(0, 2200), schedulingType: "automatic", mode: "shareNow",
+      const input = { channelId: t.id, text: b.content.slice(0, 2200), schedulingType: "automatic", mode: "shareNow",
         assets: media.map((url) => (isVideoUrl(url) ? { video: { url } } : { image: { url } })) };
       const d = await bufferGql(posting().bufferKey, "mutation CreatePost($input: CreatePostInput!) { createPost(input: $input) { __typename ... on PostActionSuccess { post { id } } ... on MutationError { message } } }", { input });
-      return d.createPost?.post?.id ? { id: d.createPost.post.id, cho: true } : { loi: d.createPost?.message || "Buffer không tạo được bài" };
+      return d.createPost?.post?.id ? { id: d.createPost.post.id, pending: true } : { error: d.createPost?.message || "Buffer không tạo được bài" };
     } catch (caught) { return sendError(caught); }
   }
   async function statusBuffer(_t: Record<string, any>, postId: string): Promise<PublishResult> {
@@ -134,9 +134,9 @@ export function createPostChannels({ getConfig, patchConfig, browserPool }: { ge
       const d = await bufferGql(posting().bufferKey, "query PostStatus($input: PostInput!) { post(input: $input) { id status externalLink error { message } } }", { input: { id: postId } });
       const post = d.post;
       if (post?.status === "sent") return { id: postId, link: post.externalLink || "" };
-      if (post?.status === "error") return { id: postId, loi: post.error?.message || "Buffer báo lỗi khi đăng" };   // giữ id: kênh bị khoá, không đăng lại
-      return { id: postId, cho: true };
-    } catch { return { id: postId, cho: true }; }   // lỗi mạng/5xx lúc hỏi: vẫn đang chờ, tuyệt đối không mất id
+      if (post?.status === "error") return { id: postId, error: post.error?.message || "Buffer báo lỗi khi đăng" };   // giữ id: kênh bị khoá, không đăng lại
+      return { id: postId, pending: true };
+    } catch { return { id: postId, pending: true }; }   // lỗi mạng/5xx lúc hỏi: vẫn đang chờ, tuyệt đối không mất id
   }
 
   // ---- Nối kênh: trả chuỗi lỗi hiển thị cho người dùng, hoặc null khi xong ----
@@ -148,12 +148,12 @@ export function createPostChannels({ getConfig, patchConfig, browserPool }: { ge
     const accounts = await fetchJson(`${GRAPH}me/accounts?fields=id,name,access_token,instagram_business_account{id,username}&limit=100&access_token=${encodeURIComponent(longLived.access_token)}`);
     if (accounts.error) return "Facebook từ chối: " + accounts.error.message;
     if (!accounts.data?.length) return "Tài khoản này không quản lý Trang nào, hoặc token thiếu quyền pages_show_list / pages_manage_posts.";
-    const existing = pages(), fetched = accounts.data.map((p: Record<string, any>) => ({ ...existing.find((x: { id: string }) => x.id === p.id), id: p.id, name: p.name, token: p.access_token, ig: p.instagram_business_account?.id, igTen: p.instagram_business_account?.username }));
+    const existing = pages(), fetched = accounts.data.map((p: Record<string, any>) => ({ ...existing.find((x: { id: string }) => x.id === p.id), id: p.id, name: p.name, token: p.access_token, ig: p.instagram_business_account?.id, instagramName: p.instagram_business_account?.username }));
     patchConfig({ facebook: { ...getConfig().facebook, appId, appSecret: keepIfMasked(secret, getConfig().facebook?.appSecret), pages: [...existing.filter((x: { id: string }) => !fetched.some((y: { id: string }) => y.id === x.id)), ...fetched] } });
     return null;
   }
   async function connectFacebookPage(m: Record<string, any>) {
-    const page = { id: clip(m.id, 40), name: clip(m.ten, 80), token: clip(m.token, 600) };
+    const page = { id: clip(m.id, 40), name: clip(m.name, 80), token: clip(m.token, 600) };
     if (!/^\d{5,}$/.test(page.id) || !page.token) return "Cần ID Trang (dãy số) và Page Access Token.";
     // Chỉ kiểm token đúng Trang; đăng bài không cần quyền nhắn tin như findPage đòi.
     const me = await http.get(GRAPH + "me", { params: { fields: "id,name", access_token: page.token }, timeout: 15e3 }).then(jsonBody, (e) => ({ error: e }));
@@ -176,8 +176,8 @@ export function createPostChannels({ getConfig, patchConfig, browserPool }: { ge
     if (!me.id) return "Threads từ chối token: " + (me.error?.message || "không rõ");
     if (token === userToken && !secret) expiresAt = Date.now() + 50 * 864e5;   // khách dán sẵn token dài hạn
     const p = posting();   // đọc sau khi chờ mạng để không ghi đè kênh vừa lưu
-    p.threads = [...p.threads.filter((x) => x.id !== me.id), { id: me.id, ten: me.username, token, het: expiresAt }];
-    patchConfig({ dangBai: p });
+    p.threads = [...p.threads.filter((x) => x.id !== me.id), { id: me.id, name: me.username, token, expiresAt: expiresAt }];
+    patchConfig({ publishing: p });
     return null;
   }
   async function connectTelegram(m: Record<string, any>) {
@@ -186,19 +186,19 @@ export function createPostChannels({ getConfig, patchConfig, browserPool }: { ge
     const r = await http.get(`https://api.telegram.org/bot${token}/getChat`, { params: { chat_id: chat }, timeout: 15e3 }).then(jsonBody, (e) => ({ description: e.message }));
     if (!r.ok) return "Telegram từ chối: " + (r.description || "không rõ") + ". Bot phải là admin của kênh.";
     const p = posting();
-    p.telegram = [...p.telegram.filter((x) => x.chat !== chat), { id: String(r.result.id), ten: clip(m.ten, 80) || r.result.title || chat, token, chat }];
-    patchConfig({ dangBai: p });
+    p.telegram = [...p.telegram.filter((x) => x.chat !== chat), { id: String(r.result.id), name: clip(m.name, 80) || r.result.title || chat, token, chat }];
+    patchConfig({ publishing: p });
     return null;
   }
   async function connectWordpress(m: Record<string, any>) {
-    const url = clip(m.url, 200).replace(/\/+$/, ""), user = clip(m.user, 80), appPassword = clip(m.mk, 100);
+    const url = clip(m.url, 200).replace(/\/+$/, ""), user = clip(m.user, 80), appPassword = clip(m.appPassword, 100);
     if (!/^https?:\/\//.test(url) || !user || !appPassword) return "Cần địa chỉ web, tên đăng nhập và Application Password.";
     const r = await http.get(url + "/wp-json/wp/v2/users/me", { params: { context: "edit" }, headers: { Authorization: "Basic " + Buffer.from(user + ":" + appPassword.replace(/\s+/g, "")).toString("base64") }, timeout: 20e3 })
       .then((x) => ({ ok: x.status < 400, j: jsonBody(x) }), (e) => ({ ok: false, j: { message: e.message } }));
     if (!r.ok) return "WordPress từ chối: " + (r.j.message || "sai tài khoản");
     const id = new URL(url).host, p = posting();
-    p.wordpress = [...p.wordpress.filter((x) => x.id !== id), { id, ten: clip(m.ten, 80) || id, url, user, mk: appPassword.replace(/\s+/g, "") }];
-    patchConfig({ dangBai: p });
+    p.wordpress = [...p.wordpress.filter((x) => x.id !== id), { id, name: clip(m.name, 80) || id, url, user, appPassword: appPassword.replace(/\s+/g, "") }];
+    patchConfig({ publishing: p });
     return null;
   }
   async function connectBuffer(m: Record<string, any>) {
@@ -211,48 +211,48 @@ export function createPostChannels({ getConfig, patchConfig, browserPool }: { ge
         .flatMap((d) => d.channels || []);
       const p = posting();
       p.bufferKey = key;
-      p.buffer = channels.filter((c) => c.service === "tiktok").map((c) => ({ id: c.id, ten: c.displayName || c.name, service: c.service }));
-      patchConfig({ dangBai: p });
+      p.buffer = channels.filter((c) => c.service === "tiktok").map((c) => ({ id: c.id, name: c.displayName || c.name, service: c.service }));
+      patchConfig({ publishing: p });
       return p.buffer.length ? null : "Khoá đúng nhưng Buffer chưa có kênh TikTok nào — nối TikTok trong Buffer trước.";
     } catch (caught) { const e = asError(caught); return "Buffer từ chối khoá: " + e.message; }
   }
   async function connectBrowser(m: Record<string, any>) {
-    const channel = { id: m.loai + "-" + Date.now().toString(36), loai: m.loai, ten: clip(m.ten, 80) || BROWSER_KINDS[m.loai].name, dn: false };
-    try { await browserPool.openLogin(channel.id, channel.loai); } catch (caught) { const e = asError(caught); return "Không mở được Chrome: " + e.message.split("\n")[0]; }
+    const channel = { id: m.kind + "-" + Date.now().toString(36), kind: m.kind, name: clip(m.name, 80) || BROWSER_KINDS[m.kind].name, loggedIn: false };
+    try { await browserPool.openLogin(channel.id, channel.kind); } catch (caught) { const e = asError(caught); return "Không mở được Chrome: " + e.message.split("\n")[0]; }
     const p = posting();
-    patchConfig({ dangBai: { ...p, trinhDuyet: [...p.trinhDuyet, channel] } });
+    patchConfig({ publishing: { ...p, browser: [...p.browser, channel] } });
     return null;
   }
 
   /** Loại lưu danh sách riêng trong `dangBai.<key>`: danh sách, tìm theo id và gỡ kênh giống hệt nhau. */
-  function listedKind(key: "telegram" | "wordpress" | "threads" | "trinhDuyet" | "buffer", o: {
+  function listedKind(key: "telegram" | "wordpress" | "threads" | "browser" | "buffer", o: {
     prefix: string; connectAs?: readonly string[]; connect?: Connect;
-    info: (t: Record<string, any>) => Omit<PostChannelInfo, "ma">; name: (t: Record<string, any>) => string; publish: (t: Record<string, any>, b: PostBody) => Promise<PublishResult>; status?: (t: Record<string, any>, postId: string) => Promise<PublishResult>;
+    info: (t: Record<string, any>) => Omit<PostChannelInfo, "code">; name: (t: Record<string, any>) => string; publish: (t: Record<string, any>, b: PostBody) => Promise<PublishResult>; status?: (t: Record<string, any>, postId: string) => Promise<PublishResult>;
   }): PostChannelKind {
-    const entries = () => getConfig().dangBai?.[key] || [];
+    const entries = () => getConfig().publishing?.[key] || [];
     return {
       prefix: o.prefix, connectAs: o.connectAs, connect: o.connect,
-      list: () => entries().map((t: { id: string }) => ({ ma: o.prefix + ":" + t.id, ...o.info(t) })),
+      list: () => entries().map((t: { id: string }) => ({ code: o.prefix + ":" + t.id, ...o.info(t) })),
       find: (id) => { const t = entries().find((x: { id: string }) => x.id === id); return t && { name: o.name(t), publish: (b) => o.publish(t, b), status: o.status?.bind(o, t) }; },
-      remove: (id) => { const p = posting(); return { dangBai: { ...p, [key]: p[key].filter((t) => t.id !== id) } }; },
+      remove: (id) => { const p = posting(); return { publishing: { ...p, [key]: p[key].filter((t) => t.id !== id) } }; },
     };
   }
 
   const kinds: PostChannelKind[] = [
     { prefix: "fb", connectAs: ["facebook"], connect: (m) => (m.appSecret ? connectFacebookApp(m) : connectFacebookPage(m)),
-      list: () => pages().map((t: { id: string; name: string }) => ({ ma: "fb:" + t.id, ten: t.name || "Fanpage " + t.id, loai: "facebook" })),
+      list: () => pages().map((t: { id: string; name: string }) => ({ code: "fb:" + t.id, name: t.name || "Fanpage " + t.id, kind: "facebook" })),
       find: (id) => { const t = pages().find((x: { id: string }) => x.id === id); return t && { name: t.name || id, publish: (b) => postFacebook(t, asImage(b)) }; },
       remove: (id) => patchPages(pages().filter((t: { id: string }) => t.id !== id)) },
     { prefix: "ig",   // Instagram đi kèm Trang Facebook: nối cùng Fanpage, gỡ chỉ xóa phần ig của Trang đó
-      list: () => pages().filter((t: { ig: string }) => t.ig).map((t: { ig: string; igTen: string }) => ({ ma: "ig:" + t.ig, ten: "@" + (t.igTen || t.ig), loai: "instagram" })),
-      find: (id) => { const t = pages().find((x: { ig: string }) => x.ig === id); return t && { name: "Instagram " + (t.igTen || id), publish: (b) => postInstagram(t, asImage(b)) }; },
-      remove: (id) => patchPages(pages().map((t: { ig: string }) => (t.ig === id ? { ...t, ig: undefined, igTen: undefined } : t))) },
-    listedKind("threads", { prefix: "th", connectAs: ["threads"], connect: connectThreads, info: (t) => ({ ten: "@" + t.ten, loai: "threads", het: t.het }), name: (t) => "Threads " + t.ten, publish: (t, b) => postThreads(t, asImage(b)) }),
-    listedKind("telegram", { prefix: "tg", connectAs: ["telegram"], connect: connectTelegram, info: (t) => ({ ten: t.ten, loai: "telegram" }), name: (t) => t.ten, publish: (t, b) => postTelegram(t, asImage(b)) }),
-    listedKind("wordpress", { prefix: "wp", connectAs: ["wordpress"], connect: connectWordpress, info: (t) => ({ ten: t.ten, loai: "wordpress" }), name: (t) => t.ten, publish: (t, b) => postWordpress(t, asImage(b)) }),
-    listedKind("trinhDuyet", { prefix: "td", connectAs: Object.keys(BROWSER_KINDS).filter((k) => k !== "tiktok"), connect: connectBrowser, info: (t) => ({ ten: t.ten, loai: t.loai, dn: !!t.dn }), name: (t) => t.ten,
+      list: () => pages().filter((t: { ig: string }) => t.ig).map((t: { ig: string; instagramName: string }) => ({ code: "ig:" + t.ig, name: "@" + (t.instagramName || t.ig), kind: "instagram" })),
+      find: (id) => { const t = pages().find((x: { ig: string }) => x.ig === id); return t && { name: "Instagram " + (t.instagramName || id), publish: (b) => postInstagram(t, asImage(b)) }; },
+      remove: (id) => patchPages(pages().map((t: { ig: string }) => (t.ig === id ? { ...t, ig: undefined, instagramName: undefined } : t))) },
+    listedKind("threads", { prefix: "th", connectAs: ["threads"], connect: connectThreads, info: (t) => ({ name: "@" + t.name, kind: "threads", expiresAt: t.expiresAt }), name: (t) => "Threads " + t.name, publish: (t, b) => postThreads(t, asImage(b)) }),
+    listedKind("telegram", { prefix: "tg", connectAs: ["telegram"], connect: connectTelegram, info: (t) => ({ name: t.name, kind: "telegram" }), name: (t) => t.name, publish: (t, b) => postTelegram(t, asImage(b)) }),
+    listedKind("wordpress", { prefix: "wp", connectAs: ["wordpress"], connect: connectWordpress, info: (t) => ({ name: t.name, kind: "wordpress" }), name: (t) => t.name, publish: (t, b) => postWordpress(t, asImage(b)) }),
+    listedKind("browser", { prefix: "td", connectAs: Object.keys(BROWSER_KINDS).filter((k) => k !== "tiktok"), connect: connectBrowser, info: (t) => ({ name: t.name, kind: t.kind, loggedIn: !!t.loggedIn }), name: (t) => t.name,
       publish: (t, b) => browserPool.publish(t, b) }),
-    listedKind("buffer", { prefix: "bf", connectAs: ["buffer"], connect: connectBuffer, info: (t) => ({ ten: t.ten, loai: t.service }), name: (t) => t.ten, publish: postBuffer, status: statusBuffer }),
+    listedKind("buffer", { prefix: "bf", connectAs: ["buffer"], connect: connectBuffer, info: (t) => ({ name: t.name, kind: t.service }), name: (t) => t.name, publish: postBuffer, status: statusBuffer }),
   ];
   const byPrefix = (code: string) => { const [prefix, id] = String(code).split(/:(.*)/s); return { kind: kinds.find((k) => k.prefix === prefix), id }; };
 
@@ -260,8 +260,8 @@ export function createPostChannels({ getConfig, patchConfig, browserPool }: { ge
     posting,
     /** Mọi kênh đang nối, kèm system prompt riêng của từng kênh (không phải bí mật nên trả ra được). */
     list(): PostChannelInfo[] {
-      const prompts = getConfig().dangBai?.prompt || {};
-      return kinds.flatMap((k) => k.list()).map((c) => ({ ...c, prompt: prompts[c.ma] || "" }));
+      const prompts = getConfig().publishing?.prompt || {};
+      return kinds.flatMap((k) => k.list()).map((c) => ({ ...c, prompt: prompts[c.code] || "" }));
     },
     /** Kênh theo mã; undefined nếu đã gỡ, mã lạ, hoặc kênh trình duyệt khi máy chưa có trình duyệt. */
     find(code: string) {
@@ -275,8 +275,8 @@ export function createPostChannels({ getConfig, patchConfig, browserPool }: { ge
       return kind ? kind.remove(id) : null;
     },
     /** Hàm nối kênh cho giá trị `loai` của yêu cầu, hoặc null nếu không hỗ trợ. */
-    connectorFor(loai: string): Connect | null {
-      return kinds.find((k) => k.connectAs?.includes(loai))?.connect ?? null;
+    connectorFor(kind: string): Connect | null {
+      return kinds.find((k) => k.connectAs?.includes(kind))?.connect ?? null;
     },
   };
 }

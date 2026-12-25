@@ -92,7 +92,7 @@ test("INT-01: bảng mã lỗi AI: số lượt gọi, câu gửi khách, cảnh
       assert.equal(await engine.reply("web", "u", "Bên em có bán áo không ạ?"), sent, String(status));
       assert.deepEqual(calls.map((c) => c.model), called, String(status));
       assert.match(engine.apiError, status === "mạng" ? /timeout/ : new RegExp("lỗi " + status), String(status));
-      assert.deepEqual(messages.map((m) => m.role), sent ? ["khach", "bot", "loi"] : ["khach", "loi"], String(status));
+      assert.deepEqual(messages.map((m) => m.role), sent ? ["customer", "bot", "error"] : ["customer", "error"], String(status));
       assert.match(messages.at(-1)!.text, /Cần người trả lời/);
     });
   }
@@ -100,13 +100,13 @@ test("INT-01: bảng mã lỗi AI: số lượt gọi, câu gửi khách, cảnh
   await withAi(() => ({ status: 500 }), async () => {
     const { engine, messages } = makeEngine();
     assert.equal(await engine.reply("web", "u", "Bên em có bán áo không ạ?"), null);
-    assert.deepEqual(messages.map((m) => m.role), ["khach", "loi"]);
+    assert.deepEqual(messages.map((m) => m.role), ["customer", "error"]);
   });
   await withAi((body) => (body.model === "chinh" ? { status: 429 } : { content: "dạ" }), async () => {
     const { engine, messages } = makeEngine({ config: models });
     assert.equal(await engine.reply("web", "u", "Bên em có bán áo không ạ?"), "dạ");
     assert.equal(engine.apiError, "");
-    assert.deepEqual(messages.map((m) => m.role), ["khach", "bot"]);
+    assert.deepEqual(messages.map((m) => m.role), ["customer", "bot"]);
   });
 });
 
@@ -178,7 +178,7 @@ test("INT-01/I2: HTTP 200 mà không có chữ nào cũng là AI hỏng: thử m
       assert.equal(await engine.reply("web", "u", "Bên em có bán áo không ạ?"), "Xin lỗi", content);
       assert.deepEqual(calls.map((c) => c.model), ["chinh", "phu"], content);
       assert.match(engine.apiError, /câu trống/);
-      assert.deepEqual(messages.map((m) => m.role), ["khach", "bot", "loi"]);
+      assert.deepEqual(messages.map((m) => m.role), ["customer", "bot", "error"]);
     });
   }
 });
@@ -186,20 +186,20 @@ test("INT-01/I2: HTTP 200 mà không có chữ nào cũng là AI hỏng: thử m
 test("INT-01/M2: chạy thử bot bị lỗi không bật cảnh báo khách thật", async () => {
   await withAi(() => ({ status: 500 }), async () => {
     const { engine } = makeEngine();
-    await engine.reply("thu", "u", "Bên em có bán áo không ạ?");
+    await engine.reply("sandbox", "u", "Bên em có bán áo không ạ?");
     assert.equal(engine.apiError, "");
   });
 });
 
 test("INT-01/I3: câu báo lỗi đã gửi nhưng cuộc chat vẫn được tính là khách đang chờ", withTestDb(async () => {
   const inbox = new Inbox(await openDatabase());
-  await inbox.recordMessage("web", "u", { role: "khach", text: "hỏi" });
+  await inbox.recordMessage("web", "u", { role: "customer", text: "hỏi" });
   await inbox.recordMessage("web", "u", { role: "bot", text: "Xin lỗi" });
-  await inbox.recordMessage("web", "u", { role: "loi", text: "Cần người trả lời khách." });
-  await inbox.recordMessage("web", "u", { role: "ghi_chu", text: "ghi chú" });
-  assert.equal((await inbox.listConversations())[0].last_role, "khach");
-  await inbox.recordMessage("web", "u", { role: "nhan_vien", text: "Dạ" });
-  assert.equal((await inbox.listConversations())[0].last_role, "nhan_vien");
+  await inbox.recordMessage("web", "u", { role: "error", text: "Cần người trả lời khách." });
+  await inbox.recordMessage("web", "u", { role: "note", text: "ghi chú" });
+  assert.equal((await inbox.listConversations())[0].last_role, "customer");
+  await inbox.recordMessage("web", "u", { role: "staff", text: "Dạ" });
+  assert.equal((await inbox.listConversations())[0].last_role, "staff");
 }));
 
 test("RAG-11: mỗi tin khách để lại một dòng quyết định, không chứa nội dung tin", withTestDb(async () => {
@@ -212,7 +212,7 @@ test("RAG-11: mỗi tin khách để lại một dòng quyết định, không c
     }
   });
   const rows = (await inbox.recentDecisions()).reverse();
-  assert.deepEqual(rows.map((r) => [r.message_id, r.outcome]), [["m1", "tra-loi"], ["m2", "cau-cho"], ["m3", "loi"]]);
+  assert.deepEqual(rows.map((r) => [r.message_id, r.outcome]), [["m1", "tra-loi"], ["m2", "cau-cho"], ["m3", "error"]]);
   assert.equal(rows[0].model, "chinh");
   assert.doesNotMatch(JSON.stringify(rows), /cho hỏi|giá áo|câu làm/);
 }));
@@ -225,5 +225,5 @@ test("ARC-06: tin xử lý hỏng được đếm cho Cảnh báo, hết lượt
     if (!boot) await (await incoming.accept("web", [{ a: 1 }]))().catch(() => {});
     else await (await incoming.pending(() => {}))();
   }
-  assert.deepEqual(await openIncoming(db).failed(), { so: 1, loi: "CSDL bận" });
+  assert.deepEqual(await openIncoming(db).failed(), { count: 1, error: "CSDL bận" });
 }));

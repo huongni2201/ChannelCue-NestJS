@@ -1,6 +1,6 @@
 // Mỗi kênh làm ba việc: nhận tin → bộ não → gửi trả lời; `send()` để nhân viên trả lời từ
 // hộp thư; nhận ra khi nhân viên trả lời thẳng trên điện thoại (Zalo, Messenger) để bot
-// tự im cho cuộc đó. Token của kênh nằm trong cau-hinh.json trên máy khách, không gửi AI.
+// tự im cho cuộc đó. Token của kênh nằm trong config.json trên máy khách, không gửi AI.
 
 /** Giá trị `loai` của tin gửi đi ("rieng" | "nhom"...) — mỗi kênh tự hiểu phần nó cần. */
 export type SendKind = string;

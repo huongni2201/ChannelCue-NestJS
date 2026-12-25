@@ -1,7 +1,7 @@
 import { asError } from "../../../infrastructure/errors.js";
 import { http } from "./http.mjs";
 // Đăng bài qua trình duyệt thật cho kênh không có API mở cho shop nhỏ: Facebook cá nhân, TikTok, YouTube.
-// Mỗi kênh một hồ sơ Chrome riêng ở data/trinh-duyet/<id>: chủ đăng nhập một lần trong cửa sổ mở ra, cookie giữ lại cho các lần đăng sau.
+// Mỗi kênh một hồ sơ Chrome riêng ở data/browser/<id>: chủ đăng nhập một lần trong cửa sổ mở ra, cookie giữ lại cho các lần đăng sau.
 // Máy không lưu mật khẩu — chỉ giữ phiên đăng nhập như Chrome thường.
 import fs from "node:fs";
 import os from "node:os";
@@ -118,16 +118,16 @@ export function createBrowserPool({ folder, reportError, onLoginChange }: {
     let ctx, p, file;
     try {
       ctx = await openContext(k.id);
-      if (!(await isLoggedIn(ctx, k.loai))) return { loi: "Chưa đăng nhập — bấm \"Đăng nhập\" ở kênh này trong Lịch đăng bài" };
-      const src = b.media?.[0] || b.anh;
+      if (!(await isLoggedIn(ctx, k.kind))) return { error: "Chưa đăng nhập — bấm \"Đăng nhập\" ở kênh này trong Lịch đăng bài" };
+      const src = b.media?.[0] || b.image;
       file = src ? await downloadMedia(src) : null;
       p = await ctx.newPage();
-      await PUBLISHERS[k.loai](p, b.noiDung, file);
+      await PUBLISHERS[k.kind](p, b.content, file);
       return { id: "td-" + Date.now().toString(36) };
     } catch (caught) {
       const e = asError(caught);
-      reportError?.("dang-bai", `${BROWSER_KINDS[k.loai]?.name}: ${e.message.split("\n")[0]}`);
-      return { loi: e.message.split("\n")[0].slice(0, 200) };
+      reportError?.("publishing", `${BROWSER_KINDS[k.kind]?.name}: ${e.message.split("\n")[0]}`);
+      return { error: e.message.split("\n")[0].slice(0, 200) };
     } finally {
       if (file) fs.rm(file.f, () => {});
       await p?.close().catch(() => {});

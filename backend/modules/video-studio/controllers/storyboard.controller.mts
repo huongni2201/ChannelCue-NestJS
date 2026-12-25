@@ -4,7 +4,7 @@ import path from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { buildVideoGenerationPrompt, shortVideoSeconds, withVideoDirectorSystemPrompt } from '../../../infrastructure/video-prompt.js';
 import { getWebMediaStatus, getWebVideoStatus, makeWebChatMedia } from '../trend-research.mjs';
-import { Dung, type DungContext, ErrorsFilter } from '../gateway.mjs';
+import { VideoRoute, type VideoRequestContext, ErrorsFilter } from '../gateway.mjs';
 import { PRODUCTS_DIR, respond, callAiJson, sliceGrid, scenesSchema } from '../service.mjs';
 import { gridLabelOf, gridCodeOf, productStoryboardSpec, resolveGridSize, readJsonBody } from '../create-helpers.mjs';
 
@@ -21,10 +21,10 @@ export function dropOldSheetFiles(dir: string, sheetIndex: number, token: string
 @UseFilters(ErrorsFilter)
 export class VideoStoryboardController {
   @Post("create/storyboard")
-  @Dung()
-  async createStoryboard(ctx: DungContext) {
+  @VideoRoute()
+  async createStoryboard(ctx: VideoRequestContext) {
     const { req, res, cors, fromOwnPage } = ctx;
-    if (!fromOwnPage) return respond(res, 403, { loi: 'Mở Video Studio trên máy để tạo storyboard' }, cors);
+    if (!fromOwnPage) return respond(res, 403, { error: 'Mở Video Studio trên máy để tạo storyboard' }, cors);
     try {
       const t = await readJsonBody(req, 131072);
       const createType = ['product', 'long', 'standard'].includes(String(t.createType)) ? String(t.createType) : 'standard';
@@ -36,7 +36,7 @@ export class VideoStoryboardController {
       const painPoints = String(t.painPoints || '').trim();
       const contentAngle = String(t.contentAngle || '').trim();
       if (!hook && !body && !cta && !topic && !painPoints && !contentAngle) {
-        return respond(res, 400, { loi: 'Nhập kịch bản hoặc chủ đề trước khi tạo storyboard' }, cors);
+        return respond(res, 400, { error: 'Nhập kịch bản hoặc chủ đề trước khi tạo storyboard' }, cors);
       }
 
       const projectId = /^[0-9a-f]{32}$/.test(String(t.projectId || '')) ? String(t.projectId) : '';
@@ -50,7 +50,7 @@ export class VideoStoryboardController {
       if (createType === 'product') {
         const hasAssetImage = refImages.length > 0 || assets.some((a: any) => a?.kind === 'image');
         if (!hasAssetImage) {
-          return respond(res, 400, { loi: 'Video tạo sản phẩm bắt buộc phải có ít nhất 1 ảnh mẫu sản phẩm' }, cors);
+          return respond(res, 400, { error: 'Video tạo sản phẩm bắt buộc phải có ít nhất 1 ảnh mẫu sản phẩm' }, cors);
         }
         const productDurations = [10, 15, 30, 60];
         const duration = productDurations.includes(Number(t.targetDuration)) ? Number(t.targetDuration) : 30;
@@ -163,22 +163,22 @@ export class VideoStoryboardController {
       })).filter((s: any) => s.narration || s.visualPrompt);
       return respond(res, 200, { scenes }, cors);
     } catch (e: any) {
-      return respond(res, e?.status || 502, { loi: e instanceof Error ? e.message : 'Không tạo được storyboard' }, cors);
+      return respond(res, e?.status || 502, { error: e instanceof Error ? e.message : 'Không tạo được storyboard' }, cors);
     }
   }
 
   @Post("create/storyboard-sheet")
-  @Dung()
-  async createStoryboardSheet(ctx: DungContext) {
+  @VideoRoute()
+  async createStoryboardSheet(ctx: VideoRequestContext) {
     const { req, res, cors, fromOwnPage } = ctx;
-    if (!fromOwnPage) return respond(res, 403, { loi: 'Mở Video Studio trên máy để tạo ảnh storyboard' }, cors);
+    if (!fromOwnPage) return respond(res, 403, { error: 'Mở Video Studio trên máy để tạo ảnh storyboard' }, cors);
     try {
       const t = await readJsonBody(req, 131072);
       const projectId = String(t.projectId || '');
       const sheetIndex = Math.max(0, Math.min(1, Number(t.sheetIndex) || 0));
       const format = ['9:16', '1:1', '16:9'].includes(String(t.format)) ? String(t.format) : '9:16';
       const topic = String(t.topic || '').trim().slice(0, 200);
-      if (!/^[0-9a-f]{32}$/.test(projectId)) return respond(res, 400, { loi: 'Mã bản nháp không hợp lệ' }, cors);
+      if (!/^[0-9a-f]{32}$/.test(projectId)) return respond(res, 400, { error: 'Mã bản nháp không hợp lệ' }, cors);
 
       const rawScenesInput = Array.isArray(t.scenes) ? t.scenes : [];
       const gridSize = resolveGridSize(t, rawScenesInput.length);
@@ -188,7 +188,7 @@ export class VideoStoryboardController {
 
       const webMedia = getWebMediaStatus();
       if (!webMedia.ready) {
-        return respond(res, 400, { loi: webMedia.problem || `Cần cấu hình AI để tạo ảnh storyboard ${gridLabel}` }, cors);
+        return respond(res, 400, { error: webMedia.problem || `Cần cấu hình AI để tạo ảnh storyboard ${gridLabel}` }, cors);
       }
 
       const dir = path.join(PRODUCTS_DIR, projectId);
@@ -198,11 +198,11 @@ export class VideoStoryboardController {
         .map((f: string) => path.join(dir, path.basename(f)))
         .filter((p: string) => fs.existsSync(p) && /\.(jpe?g|png|webp)$/i.test(p));
       if (!refPaths.length) {
-        return respond(res, 400, { loi: `Cần ít nhất 1 ảnh mẫu sản phẩm để tạo storyboard ${gridLabel}` }, cors);
+        return respond(res, 400, { error: `Cần ít nhất 1 ảnh mẫu sản phẩm để tạo storyboard ${gridLabel}` }, cors);
       }
 
       const rawScenes = rawScenesInput.slice(0, panelCount);
-      if (!rawScenes.length) return respond(res, 400, { loi: 'Chưa có danh sách cảnh cho bảng storyboard này' }, cors);
+      if (!rawScenes.length) return respond(res, 400, { error: 'Chưa có danh sách cảnh cho bảng storyboard này' }, cors);
 
       const panelLines = Array.from({ length: panelCount }, (_, i) => {
         const row = Math.floor(i / gridSize) + 1;
@@ -244,24 +244,24 @@ export class VideoStoryboardController {
         provider: generated.provider,
       }, cors);
     } catch (e: any) {
-      return respond(res, e?.status || 502, { loi: e instanceof Error ? e.message : 'Tạo ảnh storyboard lỗi' }, cors);
+      return respond(res, e?.status || 502, { error: e instanceof Error ? e.message : 'Tạo ảnh storyboard lỗi' }, cors);
     }
   }
 
   // Video sản phẩm: đưa prompt video của cả bảng (kèm ảnh storyboard 3×3 / 4×4 / 5×5) cho AI video đã chọn ở Cài đặt, AI tự dựng clip.
 
   @Post("create/storyboard-video")
-  @Dung()
-  async createStoryboardVideo(ctx: DungContext) {
+  @VideoRoute()
+  async createStoryboardVideo(ctx: VideoRequestContext) {
     const { req, res, cors, fromOwnPage } = ctx;
-    if (!fromOwnPage) return respond(res, 403, { loi: 'Mở Video Studio trên máy để tạo video AI' }, cors);
+    if (!fromOwnPage) return respond(res, 403, { error: 'Mở Video Studio trên máy để tạo video AI' }, cors);
     try {
       const t = await readJsonBody(req, 131072);
       const projectId = String(t.projectId || '');
       const sheetIndex = Math.max(0, Math.min(1, Number(t.sheetIndex) || 0));
       const format = ['9:16', '1:1', '16:9'].includes(String(t.format)) ? String(t.format) : '9:16';
       const topic = String(t.topic || '').trim().slice(0, 200);
-      if (!/^[0-9a-f]{32}$/.test(projectId)) return respond(res, 400, { loi: 'Mã bản nháp không hợp lệ' }, cors);
+      if (!/^[0-9a-f]{32}$/.test(projectId)) return respond(res, 400, { error: 'Mã bản nháp không hợp lệ' }, cors);
 
       const rawScenesInput = Array.isArray(t.scenes) ? t.scenes : [];
       const gridSize = resolveGridSize(t, rawScenesInput.length);
@@ -270,15 +270,15 @@ export class VideoStoryboardController {
       const gridCode = gridCodeOf(gridSize);
 
       const webVideo = getWebVideoStatus();
-      if (!webVideo.ready) return respond(res, 400, { loi: webVideo.problem || 'Chưa cấu hình Browser AI web ở Cài đặt để tạo video AI' }, cors);
+      if (!webVideo.ready) return respond(res, 400, { error: webVideo.problem || 'Chưa cấu hình Browser AI web ở Cài đặt để tạo video AI' }, cors);
 
       const dir = path.join(PRODUCTS_DIR, projectId);
       const sheetPath = path.join(dir, path.basename(String(t.sheetFileName || '')));
       if (!/\.(jpe?g|png|webp)$/i.test(sheetPath) || !fs.existsSync(sheetPath)) {
-        return respond(res, 400, { loi: `Chưa có ảnh storyboard ${gridLabel} của bảng này — tạo ảnh storyboard trước` }, cors);
+        return respond(res, 400, { error: `Chưa có ảnh storyboard ${gridLabel} của bảng này — tạo ảnh storyboard trước` }, cors);
       }
       const rawScenes = rawScenesInput.slice(0, panelCount);
-      if (!rawScenes.length) return respond(res, 400, { loi: 'Chưa có danh sách cảnh cho bảng này' }, cors);
+      if (!rawScenes.length) return respond(res, 400, { error: 'Chưa có danh sách cảnh cho bảng này' }, cors);
 
       let clock = 0;
       const shots = rawScenes.map((sc: any, i: number) => {
@@ -310,15 +310,15 @@ export class VideoStoryboardController {
       fs.writeFileSync(path.join(dir, fileName), generated.buf);
       return respond(res, 200, { ok: true, sheetIndex, gridSize, fileName, url: `/create/assets/${projectId}/${fileName}`, provider: generated.provider }, cors);
     } catch (e: any) {
-      return respond(res, e?.status || 502, { loi: e instanceof Error ? e.message : 'Tạo video AI lỗi' }, cors);
+      return respond(res, e?.status || 502, { error: e instanceof Error ? e.message : 'Tạo video AI lỗi' }, cors);
     }
   }
 
   @Post("create/storyboard-slice")
-  @Dung()
-  async sliceStoryboardSheet(ctx: DungContext) {
+  @VideoRoute()
+  async sliceStoryboardSheet(ctx: VideoRequestContext) {
     const { req, res, cors, fromOwnPage } = ctx;
-    if (!fromOwnPage) return respond(res, 403, { loi: 'Mở Video Studio trên máy để cắt ảnh storyboard' }, cors);
+    if (!fromOwnPage) return respond(res, 403, { error: 'Mở Video Studio trên máy để cắt ảnh storyboard' }, cors);
     try {
       const t = await readJsonBody(req, 32768);
       const projectId = String(t.projectId || '');
@@ -326,12 +326,12 @@ export class VideoStoryboardController {
       const fileName = path.basename(String(t.fileName || ''));
       const gridSize = resolveGridSize(t);
       const gridLabel = gridLabelOf(gridSize);
-      if (!/^[0-9a-f]{32}$/.test(projectId)) return respond(res, 400, { loi: 'Mã bản nháp không hợp lệ' }, cors);
-      if (!fileName || !/\.(jpe?g|png|webp)$/i.test(fileName)) return respond(res, 400, { loi: `Cần tệp ảnh storyboard ${gridLabel} hợp lệ` }, cors);
+      if (!/^[0-9a-f]{32}$/.test(projectId)) return respond(res, 400, { error: 'Mã bản nháp không hợp lệ' }, cors);
+      if (!fileName || !/\.(jpe?g|png|webp)$/i.test(fileName)) return respond(res, 400, { error: `Cần tệp ảnh storyboard ${gridLabel} hợp lệ` }, cors);
 
       const dir = path.join(PRODUCTS_DIR, projectId);
       const fullPath = path.join(dir, fileName);
-      if (!fs.existsSync(fullPath)) return respond(res, 404, { loi: 'Không thấy tệp ảnh storyboard để cắt' }, cors);
+      if (!fs.existsSync(fullPath)) return respond(res, 404, { error: 'Không thấy tệp ảnh storyboard để cắt' }, cors);
 
       const token = randomBytes(5).toString('hex');
       const tiles = (await sliceGrid(fullPath, dir, `sb-s${sheetIndex}-${token}`, gridSize, false)).map((tile) => ({
@@ -349,15 +349,15 @@ export class VideoStoryboardController {
         tiles,
       }, cors);
     } catch (e: any) {
-      return respond(res, e?.status || 500, { loi: e instanceof Error ? e.message : 'Cắt ảnh storyboard lỗi' }, cors);
+      return respond(res, e?.status || 500, { error: e instanceof Error ? e.message : 'Cắt ảnh storyboard lỗi' }, cors);
     }
   }
 
   @Post("create/scene-media")
-  @Dung()
-  async prepareSceneMedia(ctx: DungContext) {
+  @VideoRoute()
+  async prepareSceneMedia(ctx: VideoRequestContext) {
     const { req, res, cors, fromOwnPage } = ctx;
-    if (!fromOwnPage) return respond(res, 403, { loi: 'Mở Video Studio trên máy để tạo ảnh/video AI' }, cors);
+    if (!fromOwnPage) return respond(res, 403, { error: 'Mở Video Studio trên máy để tạo ảnh/video AI' }, cors);
     try {
       const t = await readJsonBody(req, 65536);
       const projectId = String(t.projectId || '');
@@ -365,15 +365,15 @@ export class VideoStoryboardController {
       const prompt = String(t.prompt || '').trim();
       const motionPrompt = String(t.motionPrompt || '').trim();
       const format = ['9:16', '1:1', '16:9'].includes(String(t.format)) ? String(t.format) : '9:16';
-      if (!/^[0-9a-f]{32}$/.test(projectId)) return respond(res, 400, { loi: 'Mã bản nháp không hợp lệ' }, cors);
-      if (!prompt && !motionPrompt) return respond(res, 400, { loi: 'Nhập mô tả hình ảnh cho cảnh trước' }, cors);
+      if (!/^[0-9a-f]{32}$/.test(projectId)) return respond(res, 400, { error: 'Mã bản nháp không hợp lệ' }, cors);
+      if (!prompt && !motionPrompt) return respond(res, 400, { error: 'Nhập mô tả hình ảnh cho cảnh trước' }, cors);
       const dir = path.join(PRODUCTS_DIR, projectId);
       fs.mkdirSync(dir, { recursive: true });
 
       if (source === 'ai-image') {
         const webMedia = getWebMediaStatus();
         if (!webMedia.ready) {
-          return respond(res, 400, { loi: webMedia.problem || 'Cần cấu hình AI để tạo ảnh AI' }, cors);
+          return respond(res, 400, { error: webMedia.problem || 'Cần cấu hình AI để tạo ảnh AI' }, cors);
         }
         const refPaths = (Array.isArray(t.referenceFileNames) ? t.referenceFileNames : [])
           .filter((f: unknown) => typeof f === 'string' && f)
@@ -396,7 +396,7 @@ export class VideoStoryboardController {
       if (source === 'ai-video') {
         const webVideo = getWebVideoStatus();
         if (!webVideo.ready) {
-          return respond(res, 400, { loi: webVideo.problem || 'Chưa cấu hình Browser AI web ở Cài đặt để tạo video AI' }, cors);
+          return respond(res, 400, { error: webVideo.problem || 'Chưa cấu hình Browser AI web ở Cài đặt để tạo video AI' }, cors);
         }
         const requestedDuration = Math.max(5, Math.min(10, Math.round(Number(t.duration) || 5)));
         const imageFileName = typeof t.imageFileName === 'string' && t.imageFileName ? path.basename(t.imageFileName) : '';
@@ -430,9 +430,9 @@ export class VideoStoryboardController {
         }, cors);
       }
 
-      return respond(res, 400, { loi: 'Nguồn tạo tư liệu không hợp lệ' }, cors);
+      return respond(res, 400, { error: 'Nguồn tạo tư liệu không hợp lệ' }, cors);
     } catch (e: any) {
-      return respond(res, e?.status || 502, { loi: e instanceof Error ? e.message : 'Chuẩn bị clip lỗi' }, cors);
+      return respond(res, e?.status || 502, { error: e instanceof Error ? e.message : 'Chuẩn bị clip lỗi' }, cors);
     }
   }
 }

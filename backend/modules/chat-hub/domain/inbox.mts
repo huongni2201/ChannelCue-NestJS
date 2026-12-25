@@ -49,28 +49,28 @@ export class Inbox {
     await this.db.exec("DELETE FROM conversations WHERE updated_at < $1 AND tags = '[]' AND key NOT IN (SELECT customer_key FROM crm_customer)", [cutoff]);
   }
 
-  /** role: khach | bot | nhan_vien | loi (ghi chú cho chủ: tin không gửi tới khách được). Trả khoá cuộc. Có `messageId` đã ghi rồi thì bỏ qua. */
+  /** role: customer | bot | staff | error (ghi chú cho chủ: tin không gửi tới khách được). Trả khoá cuộc. Có `messageId` đã ghi rồi thì bỏ qua. */
   async recordMessage(channel: string, contactId: string, { role, text, name, kind, tokens, source, messageId, onSaved }: {role: string; text: string; name?: string | null; kind?: string; tokens?: number; source?: string; messageId?: string; onSaved?: (messageId: number) => void }) {
     const saved = await this.db.transaction(async () => {
       const key = `${channel}:${contactId}`;
       if (messageId && !(await this.markSeen(messageId))) return { key };   // cùng giao dịch: ghi tin lỗi thì mã cũng chưa bị đánh dấu
       const now = Date.now();
-      if (role === "nhan_vien" && String(text).trim().length >= 15) {
+      if (role === "staff" && String(text).trim().length >= 15) {
         // Nhân viên trả lời tay câu khách vừa hỏi (≤ 30 phút) → cặp hỏi–đáp chờ chủ duyệt cho bot học.
         // Thường bot đã trả lời trước (sai/thiếu) rồi nhân viên mới vào → lấy tin khách gần nhất trong 4 tin cuối.
-        const question = (await this.db.all("SELECT role, text, sent_at FROM messages WHERE conversation_key = $1 ORDER BY id DESC LIMIT 4", [key])).find((x) => x.role === "khach");
-        if (question && now - question.sent_at < 30 * 60e3) await this.saveLesson(question.text.replace(/^[^:\n]{1,40}: /, ""), text, "cho", key);
+        const question = (await this.db.all("SELECT role, text, sent_at FROM messages WHERE conversation_key = $1 ORDER BY id DESC LIMIT 4", [key])).find((x) => x.role === "customer");
+        if (question && now - question.sent_at < 30 * 60e3) await this.saveLesson(question.text.replace(/^[^:\n]{1,40}: /, ""), text, "pending", key);
       }
       await this.db.exec(`INSERT INTO conversations (key, channel, contact_id, name, kind, unread_count, last_message, updated_at)
           VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
         ON CONFLICT(key) DO UPDATE SET name = coalesce(excluded.name, conversations.name), kind = coalesce(excluded.kind, conversations.kind),
-          unread_count = CASE WHEN $9 = 'khach' THEN conversations.unread_count + 1 ELSE conversations.unread_count END,
-          resolved = CASE WHEN $10 = 'khach' THEN 0 ELSE conversations.resolved END,
-          last_message = excluded.last_message, updated_at = excluded.updated_at`, [key, channel, String(contactId), name ?? null, kind ?? null, role === "khach" ? 1 : 0, String(text).slice(0, 120), now, role, role]);
+          unread_count = CASE WHEN $9 = 'customer' THEN conversations.unread_count + 1 ELSE conversations.unread_count END,
+          resolved = CASE WHEN $10 = 'customer' THEN 0 ELSE conversations.resolved END,
+          last_message = excluded.last_message, updated_at = excluded.updated_at`, [key, channel, String(contactId), name ?? null, kind ?? null, role === "customer" ? 1 : 0, String(text).slice(0, 120), now, role, role]);
       // Đọc hàng cuộc chat một lần (khi cần) cho cả gắn thẻ, chia người phụ trách và afterRecord.
       let conv; const conversation = async () => (conv ??= await this.getConversation(key));
       // Tự gắn thẻ: tin khách chứa từ khoá của thẻ nào thì thêm thẻ đó (không bao giờ tự gỡ).
-      if (role === "khach" && channel !== "thu" && this.autoTags) {
+      if (role === "customer" && channel !== "sandbox" && this.autoTags) {
         const extra = this.autoTags(String(text));
         if (extra.length) {
           const current = parseTags((await conversation())?.tags);
@@ -78,7 +78,7 @@ export class Inbox {
         }
       }
       // Chia tự động: khách nhắn vào cuộc chưa ai phụ trách → giao cho nhân viên đang ít cuộc nhất.
-      if (role === "khach" && channel !== "thu" && this.pickAssignee && !(await conversation())?.assignee) {
+      if (role === "customer" && channel !== "sandbox" && this.pickAssignee && !(await conversation())?.assignee) {
         const id = this.pickAssignee(await this.loadStaff());
         if (id) await this.assign(key, id);
       }
@@ -118,27 +118,27 @@ export class Inbox {
   // `skip` = danh sách bỏ qua. Nhóm không tính: tin không gọi tên bot vốn không được trả lời.
   async flagUnanswered(skip: string[] = []) {
     const rows = await this.db.all(`SELECT c.key, c.channel, c.contact_id FROM conversations c
-        JOIN messages m ON m.id = (SELECT max(id) FROM messages WHERE conversation_key = c.key AND role <> 'ghi_chu')
-      WHERE m.role = 'khach' AND m.sent_at > $1 AND c.human_takeover_until <= $2 AND c.resolved = 0
-        AND c.channel <> 'thu' AND coalesce(c.kind, '') <> 'nhom'`, [Date.now() - UNANSWERED_WINDOW_MS, Date.now()]);
+        JOIN messages m ON m.id = (SELECT max(id) FROM messages WHERE conversation_key = c.key AND role <> 'note')
+      WHERE m.role = 'customer' AND m.sent_at > $1 AND c.human_takeover_until <= $2 AND c.resolved = 0
+        AND c.channel <> 'sandbox' AND coalesce(c.kind, '') <> 'group'`, [Date.now() - UNANSWERED_WINDOW_MS, Date.now()]);
     for (const c of rows.filter((r) => !skip.includes(r.key))) {
-      await this.recordMessage(c.channel, c.contact_id, { role: "loi", text: "App dừng khi khách chưa được trả lời. Cần người trả lời khách." });
+      await this.recordMessage(c.channel, c.contact_id, { role: "error", text: "App dừng khi khách chưa được trả lời. Cần người trả lời khách." });
     }
   }
 
   /** n tin gần nhất (cũ → mới) để làm ngữ cảnh cho AI. */
   async lastCustomerMessageId(key: string) {
-    const row = await this.db.get("SELECT id FROM messages WHERE conversation_key = $1 AND role = 'khach' ORDER BY id DESC LIMIT 1", [key]);
+    const row = await this.db.get("SELECT id FROM messages WHERE conversation_key = $1 AND role = 'customer' ORDER BY id DESC LIMIT 1", [key]);
     return row ? Number(row.id) : null;
   }
 
   /** Như recentMessages, kèm giờ gửi — cho AI Inspector. */
   async recentMessagesForTrace(key: string, n: number) {
-    return (await this.db.all("SELECT id, role, text, sent_at FROM messages WHERE conversation_key = $1 AND role NOT IN ('loi', 'ghi_chu') ORDER BY id DESC LIMIT $2", [key, n])).reverse() as { id: number; role: string; text: string; sent_at: number }[];
+    return (await this.db.all("SELECT id, role, text, sent_at FROM messages WHERE conversation_key = $1 AND role NOT IN ('error', 'note') ORDER BY id DESC LIMIT $2", [key, n])).reverse() as { id: number; role: string; text: string; sent_at: number }[];
   }
 
   async recentMessages(key: string, n: number): Promise<{ id: number; role: string; text: string; source: string | null }[]> {
-    return ((await this.db.all("SELECT id, role, text, source FROM messages WHERE conversation_key = $1 AND role NOT IN ('loi', 'ghi_chu') ORDER BY id DESC LIMIT $2", [key, n])) as { id: number; role: string; text: string; source: string | null }[]).reverse();
+    return ((await this.db.all("SELECT id, role, text, source FROM messages WHERE conversation_key = $1 AND role NOT IN ('error', 'note') ORDER BY id DESC LIMIT $2", [key, n])) as { id: number; role: string; text: string; source: string | null }[]).reverse();
   }
 
   async getConversation(key: string) { return await this.db.get("SELECT * FROM conversations WHERE key = $1", [key]); }
@@ -148,8 +148,8 @@ export class Inbox {
   async listConversations(query = "", limit = 100, staffId = null, filter = "", tag = "") {
     const q = `%${query}%`;
     return (await this.db.all(`SELECT key, channel, contact_id, name, kind, unread_count, last_message, updated_at, human_takeover_until, assignee, tags, resolved,
-          (SELECT CASE role WHEN 'loi' THEN 'khach' ELSE role END FROM messages WHERE messages.conversation_key = conversations.key AND role <> 'ghi_chu' ORDER BY id DESC LIMIT 1) AS last_role
-        FROM conversations WHERE channel != 'thu' AND ($1 = '' OR fold(name) LIKE fold($2) OR fold(last_message) LIKE fold($3) OR fold(contact_id) LIKE fold($4))
+          (SELECT CASE role WHEN 'error' THEN 'customer' ELSE role END FROM messages WHERE messages.conversation_key = conversations.key AND role <> 'note' ORDER BY id DESC LIMIT 1) AS last_role
+        FROM conversations WHERE channel != 'sandbox' AND ($1 = '' OR fold(name) LIKE fold($2) OR fold(last_message) LIKE fold($3) OR fold(contact_id) LIKE fold($4))
           AND ($5::text IS NULL OR assignee IS NULL OR assignee = $6)
           AND ($8 = '' OR ($9 = 'done' AND resolved = 1) OR ($10 <> 'done' AND coalesce(resolved, 0) = 0
             AND ($11 <> 'unread' OR unread_count > 0) AND ($12 <> 'human' OR human_takeover_until > $13) AND ($14 <> 'unassigned' OR assignee IS NULL)))
@@ -166,12 +166,12 @@ export class Inbox {
 
   /** Lúc khách nhắn gần nhất qua một kênh (ms), 0 nếu chưa có. */
   async lastCustomerAt(channel: string) {
-    return Number((await this.db.get("SELECT max(sent_at) AS at FROM messages WHERE conversation_key LIKE $1 AND role = 'khach'", [channel + ":%"]))?.at) || 0;
+    return Number((await this.db.get("SELECT max(sent_at) AS at FROM messages WHERE conversation_key LIKE $1 AND role = 'customer'", [channel + ":%"]))?.at) || 0;
   }
 
   /** Tin đã gửi cho khách (bot + nhân viên) sau mã `after`, tối đa 50 tin mới nhất. */
   async repliesSince(key: string, after: number, since: number) {
-    return (await this.db.all(`SELECT id, text FROM messages WHERE conversation_key = $1 AND id > $2 AND sent_at >= $3 AND role IN ('bot', 'nhan_vien')
+    return (await this.db.all(`SELECT id, text FROM messages WHERE conversation_key = $1 AND id > $2 AND sent_at >= $3 AND role IN ('bot', 'staff')
       ORDER BY id DESC LIMIT 50`, [key, after, since])).reverse();
   }
 
@@ -205,7 +205,7 @@ export class Inbox {
     });
   }
 
-  // ---- Bot tự học: status = 'cho' (chờ chủ duyệt) | 'duyet' (đưa vào tài liệu) | 'thieu' (tài liệu chưa có)
+  // ---- Bot tự học: status = 'pending' (chờ chủ duyệt) | 'approved' (đưa vào tài liệu) | 'missing' (tài liệu chưa có)
   async saveLesson(question: string, answer: string, status: string, key: string) {
     question = String(question || "").trim().slice(0, 600); answer = String(answer || "").trim().slice(0, 2000);
     if (question.length < 4) return;
@@ -217,15 +217,15 @@ export class Inbox {
   }
   async listLessons(status: string) { return await this.db.all("SELECT id, question, answer, status, conversation_key, created_at FROM learned_answers WHERE status = $1 ORDER BY created_at DESC LIMIT 300", [status]); }
   /** Mọi câu đã duyệt (không trần): dùng để dựng tệp kiến thức; listLessons chỉ cho giao diện. */
-  async approvedLessons() { return await this.db.all("SELECT question, answer FROM learned_answers WHERE status = 'duyet' ORDER BY created_at DESC"); }
+  async approvedLessons() { return await this.db.all("SELECT question, answer FROM learned_answers WHERE status = 'approved' ORDER BY created_at DESC"); }
   async editLesson(id: number, { question, answer, status }: { question?: string; answer?: string; status?: string }) {
-    if (status === "xoa") return await this.db.exec("DELETE FROM learned_answers WHERE id = $1", [id]);
+    if (status === "deleted") return await this.db.exec("DELETE FROM learned_answers WHERE id = $1", [id]);
     await this.db.exec("UPDATE learned_answers SET question = coalesce($1, question), answer = coalesce($2, answer), status = coalesce($3, status), created_at = $4 WHERE id = $5", [question ?? null, answer ?? null, status ?? null, Date.now(), id]);
   }
 
   // Ghi chú nội bộ: chỉ người trong shop thấy, không gửi khách, không vào ngữ cảnh AI, không đổi tin cuối.
   async addNote(key: string, text: string, source: string) {
-    await this.db.exec("INSERT INTO messages (conversation_key, role, text, sent_at, source) VALUES ($1, 'ghi_chu', $2, $3, $4)", [key, String(text).slice(0, 2000), Date.now(), source ?? null]);
+    await this.db.exec("INSERT INTO messages (conversation_key, role, text, sent_at, source) VALUES ($1, 'note', $2, $3, $4)", [key, String(text).slice(0, 2000), Date.now(), source ?? null]);
   }
   async setTags(key: string, tagIds: string[]) { await this.db.exec("UPDATE conversations SET tags = $1 WHERE key = $2", [JSON.stringify(tagIds), key]); }
   // Danh sách khách (trang Khách hàng, xuất CSV): mỗi người một dòng — người có ghi nhớ (kể cả thành viên
@@ -235,10 +235,10 @@ export class Inbox {
     const crm = new Map(rows.map(row => [row.customer_key, row]));
     return (await this.db.all(`
       SELECT n.person AS key, n.memory, max(n.updated_at, coalesce(c.updated_at, 0)) AS updated_at, c.name, c.tags, c.assignee, c.kind FROM customer_memory n LEFT JOIN conversations c ON c.key = n.person
-        WHERE n.person NOT LIKE 'thu:%'
+        WHERE n.person NOT LIKE 'sandbox:%'
       UNION ALL
       SELECT c.key, '{}', c.updated_at, c.name, c.tags, c.assignee, c.kind FROM conversations c
-        WHERE c.channel != 'thu' AND coalesce(c.kind, '') != 'nhom' AND c.key NOT IN (SELECT person FROM customer_memory)
+        WHERE c.channel != 'sandbox' AND coalesce(c.kind, '') != 'group' AND c.key NOT IN (SELECT person FROM customer_memory)
       ORDER BY updated_at DESC`)).map((r) => {
       let memory: Record<string, string> = {}; try { memory = JSON.parse(r.memory || "{}"); } catch {}
       const i = r.key.indexOf(":");
@@ -259,14 +259,14 @@ export class Inbox {
   // (từ tin khách đầu tiên chưa ai trả lời tới tin nhân viên kế tiếp); theo thẻ — số cuộc.
   async getStats(day = 7) {
     const cutoff = Date.now() - day * 86400e3, person: Record<string, { messages: number; conversations: Set<string>; totalMs: number; replies: number }> = {}, pending: Record<string, number> = {};
-    for (const t of await this.db.all("SELECT conversation_key, role, sent_at, source FROM messages WHERE sent_at > $1 AND role IN ('khach', 'nhan_vien') AND conversation_key NOT LIKE 'thu:%' ORDER BY id", [cutoff])) {
-      if (t.role === "khach") { pending[t.conversation_key] ??= t.sent_at; continue; }
+    for (const t of await this.db.all("SELECT conversation_key, role, sent_at, source FROM messages WHERE sent_at > $1 AND role IN ('customer', 'staff') AND conversation_key NOT LIKE 'sandbox:%' ORDER BY id", [cutoff])) {
+      if (t.role === "customer") { pending[t.conversation_key] ??= t.sent_at; continue; }
       const n = (person[t.source || "Chủ shop"] ??= { messages: 0, conversations: new Set(), totalMs: 0, replies: 0 });
       n.messages++; n.conversations.add(t.conversation_key);
       if (pending[t.conversation_key]) { n.totalMs += t.sent_at - pending[t.conversation_key]; n.replies++; delete pending[t.conversation_key]; }
     }
     const tagCounts: Record<string, number> = {};
-    for (const c of await this.db.all("SELECT tags FROM conversations WHERE updated_at > $1 AND channel != 'thu'", [cutoff])) for (const id of parseTags(c.tags)) tagCounts[id] = (tagCounts[id] || 0) + 1;
+    for (const c of await this.db.all("SELECT tags FROM conversations WHERE updated_at > $1 AND channel != 'sandbox'", [cutoff])) for (const id of parseTags(c.tags)) tagCounts[id] = (tagCounts[id] || 0) + 1;
     const byStaff = Object.fromEntries((await this.db.all("SELECT assignee, count(*) AS n, sum(resolved) AS resolved FROM conversations WHERE updated_at > $1 AND assignee IS NOT NULL GROUP BY assignee", [cutoff])).map((r) => [r.assignee, { conversations: r.n, resolved: r.resolved }]));
     return {
       people: Object.entries(person).map(([name, n]) => ({ name, messages: n.messages, conversations: n.conversations.size, avgReplySeconds: n.replies ? Math.round(n.totalMs / n.replies / 1000) : null })),
@@ -284,6 +284,6 @@ export class Inbox {
   async returnToBot(key: string) { await this.db.exec("UPDATE conversations SET human_takeover_until = 0 WHERE key = $1", [key]); }
 
   async totalUnread(staffId = null) {
-    return (await this.db.get("SELECT coalesce(sum(unread_count), 0) AS n FROM conversations WHERE channel != 'thu' AND ($1::text IS NULL OR assignee IS NULL OR assignee = $2)", [staffId, staffId]))?.n ?? 0;
+    return (await this.db.get("SELECT coalesce(sum(unread_count), 0) AS n FROM conversations WHERE channel != 'sandbox' AND ($1::text IS NULL OR assignee IS NULL OR assignee = $2)", [staffId, staffId]))?.n ?? 0;
   }
 }

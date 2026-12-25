@@ -75,24 +75,24 @@ export function retrievalChunks(found: Passage[], used: Passage[]): RetrievalChu
   });
 }
 
-export interface StockProduct { ma?: unknown; ten?: unknown; giaBan?: unknown; ton?: unknown; dvt?: unknown }
+export interface StockProduct { code?: unknown; name?: unknown; salePrice?: unknown; stock?: unknown; unit?: unknown }
 
 export function stockRecord(found: { text: string; _sp: StockProduct[] } | null | undefined, durationMs: number, error: string | null = null): ExternalDataRecord {
-  const records = found?._sp.map(({ ma, ten, giaBan, ton, dvt }) => ({ ma, ten, giaBan, ton, dvt })) ?? [];
+  const records = found?._sp.map(({ code, name, salePrice, stock, unit }) => ({ code, name, salePrice, stock, unit })) ?? [];
   return {
     source: STOCK_SOURCE, operation: "findProducts", at: Date.now(), mode: "live", lastSyncedAt: null,
-    recordCount: error ? null : records.length, records, fields: ["ma", "ten", "giaBan", "ton", "dvt"], includedText: found?.text ?? null,
+    recordCount: error ? null : records.length, records, fields: ["code", "name", "salePrice", "stock", "unit"], includedText: found?.text ?? null,
     durationMs, status: error ? "error" : found ? "ok" : "empty", error, tokenCount: null,
   };
 }
 
-const ROLES: Record<string, HistoryRecord["role"]> = { khach: "customer", bot: "bot", nhan_vien: "staff" };
+const ROLES: Record<string, HistoryRecord["role"]> = { customer: "customer", bot: "bot", staff: "staff" };
 
 /** Tra đơn của đúng cuộc này (chỉ gọi khi có đơn). */
 export function orderRecord(lines: string[]): ExternalDataRecord {
   return {
     source: ORDER_SOURCE, operation: "chatOrders", at: Date.now(), mode: "live", lastSyncedAt: null,
-    recordCount: lines.length, records: lines.map((don) => ({ don })), fields: ["don"], includedText: lines.join("\n"),
+    recordCount: lines.length, records: lines.map((order) => ({ order })), fields: ["order"], includedText: lines.join("\n"),
     durationMs: null, status: "ok", error: null, tokenCount: null,
   };
 }
@@ -105,7 +105,7 @@ export function historyRecords(rows: { id: number; role: string; text: string; s
     return {
       role: ROLES[row.role] ?? "system", text: row.text, sentAt: Number(row.sent_at) || null, included,
       exclusionReason: included ? null : current.has(id) ? "tin đang trả lời, đã nằm trong câu hỏi"
-        : lastCurrent && id > lastCurrent && row.role === "khach" ? "tin tới sau, lượt sau trả lời" : `quá ${maxMessages} tin gần nhất`,
+        : lastCurrent && id > lastCurrent && row.role === "customer" ? "tin tới sau, lượt sau trả lời" : `quá ${maxMessages} tin gần nhất`,
       truncated: included && row.text.length > maxChars,
     };
   });

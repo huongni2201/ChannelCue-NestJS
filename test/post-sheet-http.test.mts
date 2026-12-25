@@ -22,7 +22,7 @@ test('cửa nhận từ Sheet: sai mã bị chặn, đúng mã ghép được t�
     for (const [p, body] of [['/webhook/post-sheet', 'hỏng'], ['/webhook/post-sheet', '{}'], [media.replace('video%2Fmp4', 'image%2Fheif') + 0, 'abc']]) {
       const bad = await send(p, body);
       assert.equal(bad.status, 400, p);
-      assert.ok((await bad.json() as { loi: string }).loi);
+      assert.ok((await bad.json() as { error: string }).error);
     }
     assert.ok(!output().includes(KEY), 'không được ghi khoá vào log');
   } finally {

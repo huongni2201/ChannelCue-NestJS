@@ -97,7 +97,7 @@ Phạm vi: mã ngày 25/12/2026, số dòng theo commit `18490f2`. Một “prom
 | Người dùng không sửa được | Mọi prompt trừ P01, P08, P18, P36, P37, P40 và phần dữ liệu của P02, P22 |
 | Dùng ngoài dự kiến | P04 nằm trong lời khách; P09 tạo tài liệu rồi quay lại P05 qua kho tri thức; ghi nhớ của P22 đi vào nội dung công khai |
 
-Không có prompt nào chỉ tồn tại trên UI. Không có prompt trong `backend/migrations`. Tệp mẫu `backend/demo` không chứa persona hay prompt riêng.
+Không có prompt nào chỉ tồn tại trên UI. Không có prompt trong `backend/migrations`.
 
 ## Chỗ gọi AI không có prompt riêng
 

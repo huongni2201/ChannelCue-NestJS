@@ -7,7 +7,7 @@
 | Khi đụng tới | Đọc thêm |
 | --- | --- |
 | Luồng HTTP, lưu trữ, tiến trình nền, migration | [Backend](backend/AGENTS.md) và [kiến trúc](docs/architecture.md) |
-| Chat, bot, CRM, ERP, cấu hình hoặc dữ liệu mẫu trong `backend/demo` | [Chat Hub](backend/modules/chat-hub/AGENTS.md) |
+| Chat, bot, CRM, ERP hoặc cấu hình Chat Hub | [Chat Hub](backend/modules/chat-hub/AGENTS.md) |
 | Tài khoản, lịch đăng, queue, phân tích mạng xã hội | [Social](backend/modules/social/AGENTS.md) |
 | AI tạo nội dung, tài nguyên và render video | [Video Studio](backend/modules/video-studio/AGENTS.md) |
 | Dashboard, điều hướng trong `shared/`, giao diện tính năng | [Frontend](frontend/AGENTS.md) |

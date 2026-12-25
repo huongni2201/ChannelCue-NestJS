@@ -27,12 +27,12 @@ async function setup() {
   d.accounts = [{ id: 'fb1', platform: 'facebook', label: 'Nick thử', cookies: {}, extra: {} }];
   return d;
 }
-const approve = (tool: string, args: object) => { care.setCareMode('duyet'); return care.approvePending(`ag:${care.enqueueAgentAction(tool, args).approvalId}`); };
+const approve = (tool: string, args: object) => { care.setCareMode('review'); return care.approvePending(`ag:${care.enqueueAgentAction(tool, args).approvalId}`); };
 const dmDraft = (profileUrl: string) => ({ settings: {}, templates: [], items: [{ id: 'dm_1', status: 'draft', text: 'chào', author: 'An', accountId: 'fb1', profileUrl }] });
 
 test('cài mới ở chế độ "tôi duyệt": bài trợ lý tạo phải chờ duyệt', dbTest(async () => {
   const d = await setup();
-  assert.equal(care.getCareMode(), 'duyet');
+  assert.equal(care.getCareMode(), 'review');
   await agent.__runTool('create_post', { content: 'x', targets: [{ accountId: 'fb1', type: 'profile', targetId: 'fb1' }], scheduledAt: new Date(Date.now() + 86400e3).toISOString() });
   assert.equal(d.posts[0].status, 'review');
 }));

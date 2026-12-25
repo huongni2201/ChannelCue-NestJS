@@ -22,7 +22,7 @@ const baseDraft = {
   existingScript: '', reportBrief: null, selectedPains: [], selectedAngles: [], assets: [], logoAssetId: '', format: '9:16', productDuration: 30,
   longTargetDuration: 90, longSceneDuration: 6, targetDuration: 30, transitionStyle: 'auto', language: 'vi', voiceId: '', voiceSpeed: 1.05,
   musicVolume: 25, includeSubtitles: true, scriptHook: '', scriptBody: '', scriptCta: '', storyboardSheets: [{ sheetIndex: 0, status: 'idle' }],
-  scenes: [], selectedSceneId: '', linkDraft: { url: '', cheDo: 'tu-dong', kieu: 'lam-lai' }, exportedFile: '',
+  scenes: [], selectedSceneId: '', linkDraft: { url: '', mode: 'automatic', style: 'remake' }, exportedFile: '',
 };
 const filled = {
   topic: 'Cây cảnh mini', targetAudience: 'Dân văn phòng', scriptHook: 'Bạn có biết?', scriptBody: 'Ý một\nÝ hai', scriptCta: 'Mua ngay',
@@ -33,7 +33,7 @@ const longScenes = Array.from({ length: 6 }, (_, i) => scene(i, { duration: 6, s
 const readySheet = { sheetIndex: 0, status: 'ready', fileName: 'sheet0.png', url: '/files/sheet0.png', videoStatus: 'ready', videoFileName: 'sheet0.mp4', videoUrl: '/files/sheet0.mp4' };
 
 const draft = (over: Record<string, unknown>) => ({ ...baseDraft, ...over });
-const caps = { aiKichBan: true, anhAi: true, videoAi: false, xuatVideo: true };
+const caps = { scriptAI: true, aiImage: true, videoAi: false, exportVideo: true };
 const ai = (label: string) => ({ ready: true, provider: label, providerLabel: label, problem: '' });
 
 const scenarios: Record<string, { draft: unknown; props?: Record<string, unknown> }> = {
@@ -46,7 +46,7 @@ const scenarios: Record<string, { draft: unknown; props?: Record<string, unknown
   'product-4': { draft: draft({ ...filled, step: 4, scenes: productScenes, storyboardSheets: [readySheet], exportedFile: 'out.mp4' }), props: { capabilities: caps } },
   'product-60s-3': { draft: draft({ ...filled, step: 3, productDuration: 60, scenes: productScenes, storyboardSheets: [{ sheetIndex: 0, status: 'idle' }] }), props: { capabilities: caps } },
   'product-4-exporting': { draft: draft({ ...filled, step: 4, scenes: productScenes, storyboardSheets: [readySheet] }), props: { capabilities: caps, watched: { id: 'job1', kind: 'export' }, finished: null, jobLog: 'Đang xuất…' } },
-  'product-4-failed': { draft: draft({ ...filled, step: 4, scenes: productScenes, storyboardSheets: [readySheet] }), props: { capabilities: caps, watched: { id: 'job1', kind: 'export' }, finished: { trangThai: 'loi', nhatKy: [], loi: 'ffmpeg lỗi' }, jobMessage: { text: 'Xuất thất bại', error: true } } },
+  'product-4-failed': { draft: draft({ ...filled, step: 4, scenes: productScenes, storyboardSheets: [readySheet] }), props: { capabilities: caps, watched: { id: 'job1', kind: 'export' }, finished: { status: 'error', logs: [], error: 'ffmpeg lỗi' }, jobMessage: { text: 'Xuất thất bại', error: true } } },
   'long-1': { draft: draft({ ...filled, createType: 'long' }) },
   'long-2': { draft: draft({ ...filled, createType: 'long', step: 2, scenes: longScenes }), props: { capabilities: caps } },
   'long-3': { draft: draft({ ...filled, createType: 'long', step: 3, scenes: longScenes }), props: { capabilities: { ...caps, videoAi: true } } },

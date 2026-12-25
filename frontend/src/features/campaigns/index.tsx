@@ -55,7 +55,7 @@ export function CampaignsTab() {
       {list?.length === 0 && <div className="py-8 text-center text-muted-foreground">Chưa có chiến dịch nào.</div>}
       <div className="grid gap-3.5">
         {list?.map((c) => (
-          <CampaignCard key={c.id} c={c} needsApproval={mode === "tu-dong" && !c.autoApprove}
+          <CampaignCard key={c.id} c={c} needsApproval={mode === "automatic" && !c.autoApprove}
             onToggle={() => act(() => api("PATCH", `/api/campaigns/${c.id}`, { active: !c.active }))}
             onRun={() => act(() => api("POST", `/api/campaigns/${c.id}/run`), "Đã đưa vào hàng chờ, chạy ngầm vài phút")}
             onEdit={() => openEditor(c)}

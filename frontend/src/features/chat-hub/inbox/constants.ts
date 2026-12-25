@@ -15,14 +15,14 @@ export const FILTERS: { id: FilterId; label: string; matches: (c: Conversation) 
 export const matchesFilter = (c: Conversation, filterId: FilterId) =>
   (filterId === "done" ? !!c.resolved : !c.resolved) && FILTERS.find((f) => f.id === filterId)!.matches(c);
 
-export const ROLE_LABELS: Record<Message["role"], string> = { khach: "", bot: "Bot", nhan_vien: "Nhân viên", loi: "Cần xử lý", ghi_chu: "Ghi chú nội bộ" };
+export const ROLE_LABELS: Record<Message["role"], string> = { customer: "", bot: "Bot", staff: "Nhân viên", error: "Cần xử lý", note: "Ghi chú nội bộ" };
 
 export const BUBBLE_STYLES: Record<Message["role"], string> = {
-  khach: "self-start rounded-bl-sm border bg-card",
+  customer: "self-start rounded-bl-sm border bg-card",
   bot: "self-end rounded-br-sm bg-primary-soft",
-  nhan_vien: "self-end rounded-br-sm bg-primary text-primary-foreground",
-  loi: "self-end rounded-br-sm border border-destructive-border bg-destructive-soft text-[13px] text-destructive",
-  ghi_chu: "max-w-[85%] self-center border border-dashed border-warning bg-note text-[13px]",
+  staff: "self-end rounded-br-sm bg-primary text-primary-foreground",
+  error: "self-end rounded-br-sm border border-destructive-border bg-destructive-soft text-[13px] text-destructive",
+  note: "max-w-[85%] self-center border border-dashed border-warning bg-note text-[13px]",
 };
 
 /** The DB returns tag ids as a JSON string; the API as an array. */

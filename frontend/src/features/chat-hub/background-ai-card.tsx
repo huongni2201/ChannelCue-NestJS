@@ -14,8 +14,8 @@ export function BackgroundAiCard({ models }: { models: [value: string, label: st
   // Chỉ giữ ô người dùng đã sửa, để trang tự tải lại không đè chữ đang gõ.
   const [edits, setEdits] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
-  const schedule = status.config.lichTuDong;
-  const channels = status.kenhDang || [];
+  const schedule = status.config.autoSchedule;
+  const channels = status.publishingChannels || [];
 
   const edit = (key: string, value: string) => setEdits((current) => ({ ...current, [key]: value }));
   const save = async (keys: string[], action: () => Promise<unknown>, reload: () => Promise<unknown>) => {
@@ -37,25 +37,25 @@ export function BackgroundAiCard({ models }: { models: [value: string, label: st
       <p className="mt-1 text-sm text-muted-foreground">Những cài đặt AI tự dùng khi viết bài và làm việc được giao.</p>
 
       <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-sm">
-        {schedule?.bat ? (
+        {schedule?.enabled ? (
           <>
             <span>
-              Tự lên lịch bài: <b>đang bật</b> · {schedule.moiNgay} bài/ngày lúc {schedule.gio} · trước {schedule.soNgay} ngày · {schedule.tuDuyet ? "tự đăng, không chờ duyệt" : "chờ chủ duyệt"}
-              {schedule.chuDe && <> · chủ đề: {schedule.chuDe}</>}
+              Tự lên lịch bài: <b>đang bật</b> · {schedule.perDay} bài/ngày lúc {schedule.hours} · trước {schedule.days} ngày · {schedule.autoApprove ? "tự đăng, không chờ duyệt" : "chờ chủ duyệt"}
+              {schedule.topic && <> · chủ đề: {schedule.topic}</>}
             </span>
-            <Button variant="outline" disabled={busy} onClick={() => save([], () => api.backgroundAi.saveSchedule({ ...schedule, bat: false }), reloadChannels)}>Tắt lịch</Button>
+            <Button variant="outline" disabled={busy} onClick={() => save([], () => api.backgroundAi.saveSchedule({ ...schedule, enabled: false }), reloadChannels)}>Tắt lịch</Button>
           </>
         ) : <span>Tự lên lịch bài: đang tắt.</span>}
       </div>
 
       {channels.map((channel) => {
-        const key = "channel:" + channel.ma, value = edits[key] ?? channel.prompt ?? "";
+        const key = "channel:" + channel.code, value = edits[key] ?? channel.prompt ?? "";
         return (
-          <div key={channel.ma}>
-            <Field label={`Giọng viết riêng của ${channel.ten} (${channel.loai})`}>
+          <div key={channel.code}>
+            <Field label={`Giọng viết riêng của ${channel.name} (${channel.kind})`}>
               <Textarea className="min-h-16" maxLength={4000} value={value} onChange={(e) => edit(key, e.target.value)} />
             </Field>
-            {key in edits && <Button className="mt-2" disabled={busy} onClick={() => save([key], () => api.backgroundAi.saveChannelPrompt(channel.ma, value), reloadChannels)}>Lưu giọng kênh</Button>}
+            {key in edits && <Button className="mt-2" disabled={busy} onClick={() => save([key], () => api.backgroundAi.saveChannelPrompt(channel.code, value), reloadChannels)}>Lưu giọng kênh</Button>}
           </div>
         );
       })}

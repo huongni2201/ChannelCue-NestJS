@@ -109,7 +109,7 @@ async function launchBackend() {
       ...process.env,
       PORT: String(PORT),
       REVID_DATA_DIR: DATA_DIR,
-      KENH_DATA: path.join(DATA_DIR, "chat-hub"),
+      CHAT_HUB_DATA: path.join(DATA_DIR, "chat-hub"),
       VIDEO_STUDIO_DATA: path.join(DATA_DIR, "video-studio"),
     },
   });
@@ -177,7 +177,7 @@ function backupCommand(action, folder) {
     const cli = path.join(APP_DIR,"dist","backend","backup-cli.js");
     const task = spawn(NODE_BIN, [`--env-file-if-exists=${path.join(DATA_DIR,".env")}`,cli,action,folder], {
       cwd: APP_DIR, windowsHide:true,
-      env:{...process.env,REVID_DATA_DIR:DATA_DIR,KENH_DATA:path.join(DATA_DIR,"chat-hub"),VIDEO_STUDIO_DATA:path.join(DATA_DIR,"video-studio")},
+      env:{...process.env,REVID_DATA_DIR:DATA_DIR,CHAT_HUB_DATA:path.join(DATA_DIR,"chat-hub"),VIDEO_STUDIO_DATA:path.join(DATA_DIR,"video-studio")},
     });
     let output="", failure="";
     task.stdout.on("data", b => output+=String(b));

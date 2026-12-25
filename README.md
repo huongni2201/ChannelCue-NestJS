@@ -23,7 +23,7 @@ npm run build   # build backend (giao diện đã build sẵn trong frontend/bui
 npm start
 ```
 
-Mở http://127.0.0.1:8788. Backend dùng NestJS và Express, với parser riêng để phục vụ file, webhook và upload; Social, Kênh Chat và Dựng video là ba module trong cùng một ứng dụng NestJS. Các API cũ giữ nguyên URL. Trạng thái Social và lịch sử thực thi được lưu trong SQLite. Kênh Chat lưu hộp thư, tài liệu, ERP, nhật ký và vé trong cùng file SQLite (các file SQL ở `migrations/` tự chạy khi khởi động). Cấu hình có bí mật, phiên Zalo và phiên quản trị vẫn là file trong `KENH_DATA` và Dựng video quản lý tệp trên máy.
+Mở http://127.0.0.1:8788. Backend dùng NestJS và Express, với parser riêng để phục vụ file, webhook và upload; Social, Kênh Chat và Dựng video là ba module trong cùng một ứng dụng NestJS. Các API cũ giữ nguyên URL. Trạng thái Social và lịch sử thực thi được lưu trong SQLite. Kênh Chat lưu hộp thư, tài liệu, ERP, nhật ký và vé trong cùng file SQLite (các file SQL ở `migrations/` tự chạy khi khởi động). Cấu hình có bí mật, phiên Zalo và phiên quản trị vẫn là file trong `CHAT_HUB_DATA` và Dựng video quản lý tệp trên máy.
 
 ### Hàng đợi nằm trong SQLite
 

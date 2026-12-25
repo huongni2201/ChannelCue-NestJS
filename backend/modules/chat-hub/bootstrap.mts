@@ -39,10 +39,10 @@ import { PORT } from "../../infrastructure/runtime.js";
 export async function bootstrap() {
 
   const APP_DIR = path.join(BACKEND_DIR, "modules", "chat-hub");
-  const DATA = process.env.KENH_DATA || path.join(APP_DIR, "data");
+  const DATA = process.env.CHAT_HUB_DATA || path.join(APP_DIR, "data");
   fs.mkdirSync(DATA, { recursive: true, mode: 0o700 });
 
-  const CONFIG_FILE = path.join(DATA, "cau-hinh.json");
+  const CONFIG_FILE = path.join(DATA, "config.json");
   const config = new ConfigStore(CONFIG_FILE, process.env);
   migrateBusinessProfile(config, getDb().brain?.business);
   const getConfig = () => config.get();
@@ -51,25 +51,25 @@ export async function bootstrap() {
   // Nhật ký nằm trong bảng nhat_ky; trước khi mở DB chỉ in ra console. Nhật ký hỏng không được làm hỏng bot.
   let journal: ReturnType<typeof openJournal> | null = null;
   const logEvent = (o: Record<string, any>) => { journal?.write(o).catch(() => {}); };
-  const reportError = (channel: string, error: string) => { console.error(`[${channel}] ${error}`); logEvent({ kenh: channel, loi: error }); };
+  const reportError = (channel: string, error: string) => { console.error(`[${channel}] ${error}`); logEvent({ channel: channel, error: error }); };
 
   const db = await openKnowledgeBase(DATA);
   journal = openJournal(db);
   const knowledgeBase = new KnowledgeBase(db);
   if (getConfig().ragIndexVersion < 2) {
     try { await knowledgeBase.reindex(); patchConfig({ ragIndexVersion: 2 }); }
-    catch (e) { reportError("tai-lieu", "Lập lại chỉ mục tài liệu lỗi, lần khởi động sau thử lại: " + asError(e).message); }
+    catch (e) { reportError("document", "Lập lại chỉ mục tài liệu lỗi, lần khởi động sau thử lại: " + asError(e).message); }
   }
   // Nạp model chạy nền; chưa xong thì tìm bằng FTS.
   knowledgeBase.rag = ragFromEnv(db);
-  void knowledgeBase.rag?.start().catch(e => reportError("tai-lieu", asError(e).message));
+  void knowledgeBase.rag?.start().catch(e => reportError("document", asError(e).message));
   const inbox = new Inbox(db);
   await inbox.pruneOld();
   setInterval(() => inbox.pruneOld().catch(e => reportError("hop-thu", e.message)), 86400e3).unref();
   const replyEngine = new ReplyEngine({ getConfig, patchConfig, knowledgeBase, inbox, logEvent, tickets: openTickets(db) });
   // Dữ liệu công ty chung với bảng quản lý: bot đọc Kho/Tài liệu, tin khách đổ về Hộp chat + CRM.
-  const erp = new Erp(db, { knowledgeBase, log: (kind, text) => logEvent({ kenh: "erp", vao: text, loi: kind === "loi" ? text : undefined }) });
-  await erp.pruneKnowledge().catch(e => reportError("tai-lieu", asError(e).message));
+  const erp = new Erp(db, { knowledgeBase, log: (kind, text) => logEvent({ channel: "erp", input: text, error: kind === "error" ? text : undefined }) });
+  await erp.pruneKnowledge().catch(e => reportError("document", asError(e).message));
   replyEngine.erp = erp;
   const isPaused = () => !!getDb().settings.automationPaused;
   replyEngine.isPaused = isPaused;
@@ -91,7 +91,7 @@ export async function bootstrap() {
     syncing = true;
     try {
       const folder = config.get().driveFolder; if (scanDrive && folder) try { await erp.scanFolder(folder); } catch { /* ổ Drive chưa mở */ }
-      for (const sh of config.get().sheets || []) await erp.importSheet(sh.link, sh.loai).catch(() => {});
+      for (const sh of config.get().sheets || []) await erp.importSheet(sh.link, sh.kind).catch(() => {});
     } finally { syncing = false; }
   };
   void syncSources(false);
@@ -100,34 +100,34 @@ export async function bootstrap() {
   const aiStaff = new AiStaff({ erp, getConfig, logEvent, reportError, isPaused });
   await aiStaff.ensureStaffRecords();
   // Có việc mới/đổi người làm là AI nhận ngay, không chờ vòng quét; vòng 15 giây chỉ để nhặt việc còn sót sau khi khởi động lại.
-  { const writeMany = erp.writeMany.bind(erp); erp.writeMany = async (changes, source) => { const result = await writeMany(changes, source); if (changes.some((d) => d.kho === "congViec")) setImmediate(() => aiStaff.runRound().catch(e => reportError("ai", e.message))); return result; }; }
+  { const writeMany = erp.writeMany.bind(erp); erp.writeMany = async (changes, source) => { const result = await writeMany(changes, source); if (changes.some((d) => d.store === "tasks")) setImmediate(() => aiStaff.runRound().catch(e => reportError("ai", e.message))); return result; }; }
   await aiStaff.runRound();
   setInterval(() => aiStaff.runRound().catch(e => reportError("ai", e.message)), 15e3).unref();
-  if (process.env.TU_VAN_HANH === "1") await new OpsAdvisor({ erp, reportError, getConfig }).run();
+  if (process.env.AUTO_OPERATIONS === "1") await new OpsAdvisor({ erp, reportError, getConfig }).run();
   // Bảng quản lý chạy ở cổng khác trên máy này → cho phép gọi /api có kèm phiên.
-  const DASHBOARD_ORIGINS = new Set((process.env.KENH_BANG || "http://localhost:3011,http://127.0.0.1:3011,http://localhost:5173").split(",").map((s) => s.trim()));
+  const DASHBOARD_ORIGINS = new Set((process.env.ERP_DASHBOARD_URL || "http://localhost:3011,http://127.0.0.1:3011,http://localhost:5173").split(",").map((s) => s.trim()));
   // Bảng do chính máy này phát ở /board/ cũng là nguồn tin cậy.
   // Bản quyền: key phải còn dùng được thì mới mở bảng. Mỗi máy hỏi cổng 12 giờ một lần (nhẹ cho VPS);
   // chỉ khoá khi cổng trả 401/403 hai lượt liền, mạng lỗi thì vẫn cho dùng tiếp.
-  const LICENSE_STATE = { hong: 0, luc: 0 };
+  const LICENSE_STATE = { failed: 0, timestamp: 0 };
   async function checkLicense() {
-    if (!process.env.KENH_BANG_DIR || !config.get().apiKey) return;   // chỉ bảng /board cần bản quyền
-    LICENSE_STATE.luc = Date.now();
+    if (!process.env.ERP_DASHBOARD_DIR || !config.get().apiKey) return;   // chỉ bảng /board cần bản quyền
+    LICENSE_STATE.timestamp = Date.now();
     try {
       const r = await http.get("https://revidapi.com/v1/account", { headers: { Authorization: "Bearer " + config.get().apiKey }, timeout: 15e3 });
-      LICENSE_STATE.hong = r.status === 401 || r.status === 403 ? LICENSE_STATE.hong + 1 : r.status < 400 ? 0 : LICENSE_STATE.hong;
+      LICENSE_STATE.failed = r.status === 401 || r.status === 403 ? LICENSE_STATE.failed + 1 : r.status < 400 ? 0 : LICENSE_STATE.failed;
     } catch { /* mất mạng: giữ nguyên */ }
   }
   setTimeout(checkLicense, 10e3).unref();
   setInterval(checkLicense, 12 * 3600e3).unref();
-  if (process.env.KENH_BANG_DIR) for (const h of ["127.0.0.1", "localhost"]) DASHBOARD_ORIGINS.add(`http://${h}:${PORT}`);
+  if (process.env.ERP_DASHBOARD_DIR) for (const h of ["127.0.0.1", "localhost"]) DASHBOARD_ORIGINS.add(`http://${h}:${PORT}`);
   // Nhiều Zalo cá nhân chung một hộp thư: zalo (tài khoản 1, giữ tên tệp cũ), zalo2, zalo3.
   // Ô chưa quét QR không có tệp phiên nên không chạy gì.
   const ZALO_ACCOUNT_IDS = ["zalo", "zalo2", "zalo3"];
   const channels = new ChannelRegistry();
   const incoming = openIncoming(db);
   const channelDeps = { replyEngine: replyEngine, inbox: inbox, getConfig: getConfig, patchConfig: patchConfig, reportError: reportError, incoming };
-  const zaloAccounts = Object.fromEntries(ZALO_ACCOUNT_IDS.map((k) => [k, channels.register(new ZaloPersonal({ ...channelDeps, id: k, sessionFile: path.join(DATA, k + "-phien.json") }))]));
+  const zaloAccounts = Object.fromEntries(ZALO_ACCOUNT_IDS.map((k) => [k, channels.register(new ZaloPersonal({ ...channelDeps, id: k, sessionFile: path.join(DATA, k + "-session.json") }))]));
   const zaloPersonal = zaloAccounts.zalo;
   const zaloOA = channels.register(new ZaloOA(channelDeps));
   const recentSends = new Map();   // "khoa\nchu" → lúc gửi tay, chặn gửi trùng
@@ -137,9 +137,9 @@ export async function bootstrap() {
   replyEngine.sendVia = channels.sender(reportError);
   scheduleOwnerReport({ erp, getConfig, sendVia: replyEngine.sendVia, reportError, remindedStore: openReminded(db) });
   // Kênh đăng qua trình duyệt (FB cá nhân, TikTok, YouTube): ghi trạng thái đăng nhập vào cấu hình khi cookie đổi.
-  const browserPool = createBrowserPool({ folder: path.join(DATA, "trinh-duyet"), reportError, onLoginChange: (id: string, dn) => {
-    const d = getConfig().dangBai || {};
-    patchConfig({ dangBai: { ...d, trinhDuyet: (d.trinhDuyet || []).map((t: { id: string }) => t.id === id ? { ...t, dn } : t) } });
+  const browserPool = createBrowserPool({ folder: path.join(DATA, "browser"), reportError, onLoginChange: (id: string, dn) => {
+    const d = getConfig().publishing || {};
+    patchConfig({ publishing: { ...d, browser: (d.browser || []).map((t: { id: string }) => t.id === id ? { ...t, dn } : t) } });
   } });
   const postChannels = createPostChannels({ getConfig, patchConfig, browserPool });
   const listPostChannels = () => postChannels.list();
@@ -152,9 +152,9 @@ export async function bootstrap() {
     return (config.get().tags || []).filter((t: { keywords?: string }) => (t.keywords || "").split(",").map((x: string) => foldText(x).replace(/[^a-z0-9]+/g, " ").trim()).filter(Boolean)
       .some((x: string) => c.includes(" " + x + " "))).map((t: {id: string}) => t.id);
   };
-  inbox.pickAssignee = (tai) => {
+  inbox.pickAssignee = (workload) => {
     const list = config.get().autoAssign ? (config.get().staff || []) : [];
-    return list.length ? list.reduce((a: { id: string }, b: { id: string }) => ((tai[b.id] || 0) < (tai[a.id] || 0) ? b : a)).id : null;
+    return list.length ? list.reduce((a: { id: string }, b: { id: string }) => ((workload[b.id] || 0) < (workload[a.id] || 0) ? b : a)).id : null;
   };
   // Trước khi kênh nhận tin mới: cuộc nào đang chờ trả lời từ lần chạy trước thì báo cho nhân viên.
   if (getConfig().enabled) await inbox.flagUnanswered(getConfig().ignoreList).catch((e) => reportError("hop-thu", e.message));
@@ -178,8 +178,8 @@ export async function bootstrap() {
     const s = String(config.get().zaloOA?.verifyContent || "").trim();
     if (/^[A-Za-z0-9_-]{8,200}$/.test(s)) return `<meta name="zalo-platform-site-verification" content="${s}" />`;
     const m = /<meta\s+[^<>]*zalo-platform-site-verification[^<>]*>/i.exec(s);
-    const ma = m && /content\s*=\s*["']([A-Za-z0-9_-]{8,200})["']/i.exec(m[0]);
-    return ma ? `<meta name="zalo-platform-site-verification" content="${ma[1]}" />` : "";
+    const verificationMatch = m && /content\s*=\s*["']([A-Za-z0-9_-]{8,200})["']/i.exec(m[0]);
+    return verificationMatch ? `<meta name="zalo-platform-site-verification" content="${verificationMatch[1]}" />` : "";
   }
   function zaloVerifyFile(p: string) {
     const name = String(config.get().zaloOA?.verifyFileName || "").trim().replace(/^\/+/, "");
@@ -195,7 +195,7 @@ export async function bootstrap() {
       const e = asError(caught);
       if (!["ENOENT", "ENOTDIR"].includes(e.code || "")) throw e;
       res.writeHead(503, { ...cors, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
-      res.end(JSON.stringify({ loi: "Thiếu tệp giao diện Kênh Chat." }));
+      res.end(JSON.stringify({ error: "Thiếu tệp giao diện Kênh Chat." }));
       return null;
     }
   }
@@ -230,7 +230,7 @@ export async function bootstrap() {
     const passages = await knowledgeBase.search(question);
     return [...(product ? [{ source: product.source, text: product.text, strong: true }] : []), ...passages].slice(0, 4);
   });
-  const unbindGaps = bindKnowledgeGaps(async (days) => (await inbox.listLessons("thieu"))
+  const unbindGaps = bindKnowledgeGaps(async (days) => (await inbox.listLessons("missing"))
     .filter((l) => Date.now() - Number(l.created_at) <= days * 86400e3)
     .map((l) => ({ id: String(l.id), question: String(l.question) })));
   return { stop, APP_DIR, FRONTEND_BUILD, DATA, PORT, config, getConfig, patchConfig, journal, logEvent, reportError, db, incoming, knowledgeBase, inbox, replyEngine, erp, aiStaff, DASHBOARD_ORIGINS, LICENSE_STATE, checkLicense, ZALO_ACCOUNT_IDS, channels, channelDeps, zaloAccounts, zaloPersonal, zaloOA, recentSends, facebookPage, telegram, webChat, browserPool, postChannels, postScheduler, WEB_RATE, listPostChannels, zaloVerifyMeta, zaloVerifyFile, readUiFile, DIST_DIR, CONFIG_FILE, tunnel };

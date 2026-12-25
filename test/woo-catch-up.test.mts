@@ -32,7 +32,7 @@ test('đơn lỡ được kéo bù đúng một lần, đơn đã có không nh�
   const erp = new Erp(db);
   await erp.receiveWooOrder(wooOrder(1));   // đã nhận qua webhook
   await erp.receiveWooOrder(wooOrder(3));
-  await erp.writeMany([{ db: 'revidapi-erp', kho: 'donHang', id: 'woo-3', v: null }], 'bang');   // nhân viên xoá
+  await erp.writeMany([{ db: 'revidapi-erp', store: 'orders', id: 'woo-3', v: null }], 'bang');   // nhân viên xoá
   const calls: [string, any][] = [];
   const get = test.mock.method(http, 'get', async (url: string, options: any) => {
     calls.push([url, options]);
@@ -41,7 +41,7 @@ test('đơn lỡ được kéo bù đúng một lần, đơn đã có không nh�
   const run = createWooCatchUp({ db, erp, getConfig: () => ({ woocommerce: KEYS }), reportError: (_: string, e: string) => assert.fail(e) });
   try {
     await run();
-    const ids = async () => (await erp.readAll('revidapi-erp', 'donHang')).map((d) => d.id).sort();
+    const ids = async () => (await erp.readAll('revidapi-erp', 'orders')).map((d) => d.id).sort();
     assert.deepEqual(await ids(), ['woo-1', 'woo-2']);
     assert.equal(calls[0][0], 'https://shop.test/wp-json/wc/v3/orders');
     assert.deepEqual(calls[0][1].auth, { username: 'ck_test', password: 'cs_test' });
@@ -118,7 +118,7 @@ test('trạng thái: webhook đúng và sai chữ ký cập nhật đúng hai m�
     s = await status();
     assert.ok(s.woo.receivedAt >= rejectedAt);
     assert.equal(s.woo.rejectedAt, rejectedAt);
-    await fetch(chat + '/web/tin', { method: 'POST', body: JSON.stringify({ ma: 'a1b2c3d4e5f6a7b8c9d0', chu: 'xin chào', id: 'msg00000001' }) });
+    await fetch(chat + '/web/messages', { method: 'POST', body: JSON.stringify({ code: 'a1b2c3d4e5f6a7b8c9d0', text: 'xin chào', id: 'msg00000001' }) });
     for (let i = 0; i < 40 && !(await status()).webReceivedAt; i++) await new Promise((done) => setTimeout(done, 50));
     assert.ok((await status()).webReceivedAt > 0);
   } finally { await close(); }

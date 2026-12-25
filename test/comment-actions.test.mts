@@ -234,7 +234,7 @@ test('watchedPostUrls gộp bài app đăng và bài trong luật, không trùng
     });
     saveRule({
       accountId: 'a1',
-      keywords: ['gia'],
+      keywords: ['price'],
       dm: 'y',
       active: false,
       postUrls: ['https://www.facebook.com/page/posts/103'],

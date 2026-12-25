@@ -44,7 +44,7 @@ export function openIncoming(db?: import("./erp-repository.mjs").Database) {
     /** Số tin xử lý hỏng còn giữ và lỗi gần nhất. */
     async failed() {
       const row = await db?.get("SELECT count(*) AS n, (SELECT error FROM incoming_events WHERE failed_at IS NOT NULL ORDER BY failed_at DESC LIMIT 1) AS last FROM incoming_events WHERE failed_at IS NOT NULL");
-      return { so: Number(row?.n || 0), loi: String(row?.last || "") };
+      return { count: Number(row?.n || 0), error: String(row?.last || "") };
     },
 
     /** Đọc tin còn sót từ lần chạy trước. Gọi TRƯỚC khi nhận tin mới; trả về hàm xử lý chúng. */

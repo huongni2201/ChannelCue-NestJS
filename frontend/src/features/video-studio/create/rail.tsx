@@ -107,7 +107,7 @@ export function Rail({ c }: { c: CreateController }) {
           </div>
           <ol className="pipeList">
             {PIPE_STEPS.map((st, i) => {
-              const err = pipeErr[st.id] || (st.id === "export" && !isExporting && !draft.exportedFile && finished && finished.trangThai !== "xong" ? finished.loi || "Xuất video đã dừng" : "");
+              const err = pipeErr[st.id] || (st.id === "export" && !isExporting && !draft.exportedFile && finished && finished.status !== "completed" ? finished.error || "Xuất video đã dừng" : "");
               const running = pipeRun === st.id || (st.id === "export" && isExporting);
               const done = !err && !running && pipeDone(st.id, draft);
               return (

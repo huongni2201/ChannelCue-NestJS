@@ -9,65 +9,65 @@ import { loadFont } from '@remotion/google-fonts/BeVietnamPro';
 const { fontFamily: FONT } = loadFont('normal', { weights: ['900'], subsets: ['vietnamese', 'latin'] });
 
 export type Scene = {
-  loi: string;
-  nguon: 'goc' | 'pexels' | 'anh' | 'clip' | 'nen';
-  tu?: number;
-  den?: number;
-  hinh: string;
-  am?: string;
-  giay: number;
-  clipGiay?: number;
-  mo?: { tren: number; duoi: number; trai?: number; phai?: number; viet?: string }[];
+  narration: string;
+  source: 'original' | 'pexels' | 'image' | 'clip' | 'background';
+  from?: number;
+  until?: number;
+  mediaPath: string;
+  audioPath?: string;
+  seconds: number;
+  clipSeconds?: number;
+  blurRegions?: { top: number; bottom: number; left?: number; right?: number; replacementText?: string }[];
 };
 export type Props = {
-  canh: Scene[];
-  dinhDang?: '9:16' | '1:1' | '16:9';
-  chenPhuDe?: boolean;
+  scenes: Scene[];
+  format?: '9:16' | '1:1' | '16:9';
+  showSubtitles?: boolean;
   logo?: string;
-  nghiGiay?: number;
-  kieuChuyen?: 'auto' | 'fade' | 'slide' | 'wipe' | 'none';
+  pauseSeconds?: number;
+  transitionStyle?: 'auto' | 'fade' | 'slide' | 'wipe' | 'none';
   hookText?: string;
-  giuTiengClip?: boolean;
+  keepClipAudio?: boolean;
 };
 
 const FPS = 30;
 const TRANSITION_FRAMES = 10;           // khung chồng nhau tối đa khi chuyển cảnh
 const DEFAULT_PAUSE_SECONDS = 0.25;     // nghỉ sau mỗi câu
-const sceneFrames = (c: Scene, pauseSeconds = DEFAULT_PAUSE_SECONDS) => Math.max(12, Math.round((c.giay + pauseSeconds) * FPS));
-const transitionFramesBetween = (a: Scene, b: Scene, kieuChuyen?: Props['kieuChuyen'], pauseSeconds = DEFAULT_PAUSE_SECONDS) => {
-  if (kieuChuyen === 'none') return 0;
+const sceneFrames = (c: Scene, pauseSeconds = DEFAULT_PAUSE_SECONDS) => Math.max(12, Math.round((c.seconds + pauseSeconds) * FPS));
+const transitionFramesBetween = (a: Scene, b: Scene, transitionStyle?: Props['transitionStyle'], pauseSeconds = DEFAULT_PAUSE_SECONDS) => {
+  if (transitionStyle === 'none') return 0;
   const maxSafe = Math.floor(Math.min(sceneFrames(a, pauseSeconds), sceneFrames(b, pauseSeconds)) / 3);
   return Math.max(0, Math.min(TRANSITION_FRAMES, maxSafe));
 };
 export const totalFrames = (p: Props) => {
-  const pause = p.nghiGiay ?? DEFAULT_PAUSE_SECONDS;
-  return p.canh.reduce((s, c) => s + sceneFrames(c, pause), 0);
+  const pause = p.pauseSeconds ?? DEFAULT_PAUSE_SECONDS;
+  return p.scenes.reduce((s, c) => s + sceneFrames(c, pause), 0);
 };
 
 const TRANSITIONS = [slide({ direction: 'from-right' }), wipe({ direction: 'from-left' }), fade(), slide({ direction: 'from-bottom' }), flip(), wipe({ direction: 'from-top-right' })];
 
-function pickTransition(i: number, kieuChuyen?: Props['kieuChuyen']) {
-  if (kieuChuyen === 'fade') return fade();
-  if (kieuChuyen === 'slide') return slide({ direction: 'from-right' });
-  if (kieuChuyen === 'wipe') return wipe({ direction: 'from-left' });
+function pickTransition(i: number, transitionStyle?: Props['transitionStyle']) {
+  if (transitionStyle === 'fade') return fade();
+  if (transitionStyle === 'slide') return slide({ direction: 'from-right' });
+  if (transitionStyle === 'wipe') return wipe({ direction: 'from-left' });
   return TRANSITIONS[i % TRANSITIONS.length];
 }
 
-function SceneMedia({ c, i, frames, giuTieng }: { c: Scene; i: number; frames: number; giuTieng?: boolean }) {
+function SceneMedia({ c, i, frames, keepAudio }: { c: Scene; i: number; frames: number; keepAudio?: boolean }) {
   const f = useCurrentFrame();
   // Zoom chậm cho cảnh luôn chuyển động; video gốc phóng 1.35 neo trên để cắt phụ đề in cứng ở 3/4 khung.
   const z = interpolate(f, [0, Math.max(1, frames)], i % 2 ? [1.12, 1] : [1, 1.12]);
-  const isOriginal = c.nguon === 'goc';
+  const isOriginal = c.source === 'original';
   const mediaStyle = { width: '100%', height: '100%', objectFit: 'cover' as const, transformOrigin: isOriginal ? '50% 0%' : '50% 50%', transform: `scale(${(isOriginal ? 1.35 : 1) * z})` };
-  if (c.nguon === 'nen' || !c.hinh) {
+  if (c.source === 'background' || !c.mediaPath) {
     return (
       <AbsoluteFill style={{ background: 'radial-gradient(circle at 30% 25%, #234733 0%, #122119 65%, #0c1410 100%)', overflow: 'hidden' }} />
     );
   }
-  if (c.nguon === 'anh') return <AbsoluteFill style={{ backgroundColor: '#000', overflow: 'hidden' }}><Img src={staticFile(c.hinh)} style={{ width: '100%', height: '100%', objectFit: 'cover', filter: 'blur(40px) brightness(0.55)', transform: 'scale(1.2)' }} /><AbsoluteFill><Img src={staticFile(c.hinh)} style={{ ...mediaStyle, objectFit: 'contain' }} /></AbsoluteFill></AbsoluteFill>;
+  if (c.source === 'image') return <AbsoluteFill style={{ backgroundColor: '#000', overflow: 'hidden' }}><Img src={staticFile(c.mediaPath)} style={{ width: '100%', height: '100%', objectFit: 'cover', filter: 'blur(40px) brightness(0.55)', transform: 'scale(1.2)' }} /><AbsoluteFill><Img src={staticFile(c.mediaPath)} style={{ ...mediaStyle, objectFit: 'contain' }} /></AbsoluteFill></AbsoluteFill>;
   // Đoạn gốc chỉ là đoạn đã xác nhận có sản phẩm: chậm lại tới 0.6x, còn thiếu thì lặp trong đoạn, không bao giờ chạy lố sang cảnh người.
   const targetSec = frames / FPS;
-  const clipSeconds = isOriginal ? Math.max(0.5, (c.den ?? (c.tu || 0) + 3) - (c.tu || 0)) : (c.clipGiay && c.clipGiay > 0.3 ? c.clipGiay : 0);
+  const clipSeconds = isOriginal ? Math.max(0.5, (c.until ?? (c.from || 0) + 3) - (c.from || 0)) : (c.clipSeconds && c.clipSeconds > 0.3 ? c.clipSeconds : 0);
   const playbackRate = isOriginal
     ? Math.min(1, Math.max(0.6, clipSeconds / targetSec))
     : clipSeconds > 0 && clipSeconds < targetSec
@@ -75,14 +75,14 @@ function SceneMedia({ c, i, frames, giuTieng }: { c: Scene; i: number; frames: n
       : 1;
   const loopFrames = clipSeconds > 0 ? Math.max(1, Math.floor((clipSeconds / playbackRate) * FPS)) : 0;
   const shouldLoop = isOriginal || (loopFrames > 0 && loopFrames < frames - 2);
-  const video = <OffthreadVideo src={staticFile(c.hinh)} muted={!(giuTieng && c.nguon === 'clip' && !c.am)} playbackRate={playbackRate} startFrom={isOriginal ? Math.round((c.tu || 0) * FPS) : 0} style={mediaStyle} />;
+  const video = <OffthreadVideo src={staticFile(c.mediaPath)} muted={!(keepAudio && c.source === 'clip' && !c.audioPath)} playbackRate={playbackRate} startFrom={isOriginal ? Math.round((c.from || 0) * FPS) : 0} style={mediaStyle} />;
   // Dải chữ in sẵn của video khách: làm mờ ngay trên khung đã phóng, cùng toạ độ với video nên luôn trùng chữ.
-  const textBandsOverlay = c.mo?.length ? (
+  const textBandsOverlay = c.blurRegions?.length ? (
     <AbsoluteFill style={{ transformOrigin: mediaStyle.transformOrigin, transform: mediaStyle.transform, pointerEvents: 'none' }}>
-      {c.mo.map((d, k) => d.viet && d.phai != null && d.trai != null
+      {c.blurRegions.map((d, k) => d.replacementText && d.right != null && d.left != null
         // Làm lại: thay chữ gốc bằng nhãn tiếng Việt cùng chỗ, ôm sát chữ — không kẻ dải mờ ngang cả khung.
-        ? <div key={k} style={{ position: 'absolute', left: `${d.trai * 100}%`, width: `${(d.phai - d.trai) * 100}%`, top: `${d.tren * 100}%`, height: `${(d.duoi - d.tren) * 100}%`, display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: 10, background: 'rgba(255,255,255,.92)', color: '#111', fontWeight: 800, fontSize: 26, whiteSpace: 'nowrap', fontFamily: 'Be Vietnam Pro, sans-serif' }}>{d.viet}</div>
-        : <div key={k} style={{ position: 'absolute', left: `${(d.trai ?? 0) * 100}%`, width: `${((d.phai ?? 1) - (d.trai ?? 0)) * 100}%`, top: `${d.tren * 100}%`, height: `${(d.duoi - d.tren) * 100}%`, backdropFilter: 'blur(22px)', WebkitBackdropFilter: 'blur(22px)', background: 'rgba(0,0,0,.15)' }} />)}
+        ? <div key={k} style={{ position: 'absolute', left: `${d.left * 100}%`, width: `${(d.right - d.left) * 100}%`, top: `${d.top * 100}%`, height: `${(d.bottom - d.top) * 100}%`, display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: 10, background: 'rgba(255,255,255,.92)', color: '#111', fontWeight: 800, fontSize: 26, whiteSpace: 'nowrap', fontFamily: 'Be Vietnam Pro, sans-serif' }}>{d.replacementText}</div>
+        : <div key={k} style={{ position: 'absolute', left: `${(d.left ?? 0) * 100}%`, width: `${((d.right ?? 1) - (d.left ?? 0)) * 100}%`, top: `${d.top * 100}%`, height: `${(d.bottom - d.top) * 100}%`, backdropFilter: 'blur(22px)', WebkitBackdropFilter: 'blur(22px)', background: 'rgba(0,0,0,.15)' }} />)}
     </AbsoluteFill>
   ) : null;
   return (
@@ -95,8 +95,8 @@ function SceneMedia({ c, i, frames, giuTieng }: { c: Scene; i: number; frames: n
 }
 
 // Chia lời thành cụm 2-3 chữ như phụ đề TikTok; thời gian chia theo độ dài chữ (tiếng Việt mỗi chữ ≈ một âm tiết).
-function chunkWords(loi: string) {
-  const words = loi.replace(/\s+/g, ' ').trim().split(' ');
+function chunkWords(narration: string) {
+  const words = narration.replace(/\s+/g, ' ').trim().split(' ');
   const groups: string[][] = [];
   for (let k = 0; k < words.length;) {
     const n = words.length - k === 4 ? 2 : Math.min(3, words.length - k);
@@ -105,14 +105,14 @@ function chunkWords(loi: string) {
   return groups;
 }
 
-function Subtitle({ loi, giay }: { loi: string; giay: number }) {
+function Subtitle({ narration, seconds }: { narration: string; seconds: number }) {
   const f = useCurrentFrame();
   const { fps, height } = useVideoConfig();
-  if (!loi.trim()) return null;
-  const chunks = chunkWords(loi);
+  if (!narration.trim()) return null;
+  const chunks = chunkWords(narration);
   const wordWeight = (w: string) => 1 + w.replace(/[^\p{L}\p{N}]/gu, '').length * 0.08 + (/[,.!?…]$/.test(w) ? 0.6 : 0);
   const totalWeight = chunks.flat().reduce((s, w) => s + wordWeight(w), 0);
-  const framesPerWeight = (giay * fps) / totalWeight;
+  const framesPerWeight = (seconds * fps) / totalWeight;
   let cursor = 0, ci = chunks.length - 1, wi = 0, popStart = 0;
   outer: for (let a = 0; a < chunks.length; a++) {
     const chunkStart = cursor;
@@ -171,25 +171,25 @@ function HookBanner({ text }: { text: string }) {
   );
 }
 
-export const Reup = ({ canh, chenPhuDe = true, logo, nghiGiay, kieuChuyen = 'auto', hookText, giuTiengClip }: Props) => {
-  const pause = nghiGiay ?? DEFAULT_PAUSE_SECONDS;
+export const Reup = ({ scenes, showSubtitles = true, logo, pauseSeconds, transitionStyle = 'auto', hookText, keepClipAudio }: Props) => {
+  const pause = pauseSeconds ?? DEFAULT_PAUSE_SECONDS;
   let frameOffset = 0;
   return (
     <AbsoluteFill style={{ backgroundColor: '#000' }}>
       <TransitionSeries>
-        {canh.flatMap((c, i) => {
-          const nextTr = i < canh.length - 1 ? transitionFramesBetween(c, canh[i + 1], kieuChuyen, pause) : 0;
+        {scenes.flatMap((c, i) => {
+          const nextTr = i < scenes.length - 1 ? transitionFramesBetween(c, scenes[i + 1], transitionStyle, pause) : 0;
           const seqFrames = sceneFrames(c, pause) + nextTr;
           const sceneElements = [
             <TransitionSeries.Sequence key={`c${i}`} durationInFrames={seqFrames}>
-              <SceneMedia c={c} i={i} frames={seqFrames} giuTieng={giuTiengClip} />
+              <SceneMedia c={c} i={i} frames={seqFrames} keepAudio={keepClipAudio} />
             </TransitionSeries.Sequence>,
           ];
-          if (i < canh.length - 1 && nextTr > 0) {
+          if (i < scenes.length - 1 && nextTr > 0) {
             sceneElements.push(
               <TransitionSeries.Transition
                 key={`t${i}`}
-                presentation={pickTransition(i, kieuChuyen)}
+                presentation={pickTransition(i, transitionStyle)}
                 timing={linearTiming({ durationInFrames: nextTr })}
               />,
             );
@@ -197,13 +197,13 @@ export const Reup = ({ canh, chenPhuDe = true, logo, nghiGiay, kieuChuyen = 'aut
           return sceneElements;
         })}
       </TransitionSeries>
-      {canh.map((c, i) => {
+      {scenes.map((c, i) => {
         const dur = sceneFrames(c, pause);
         const from = frameOffset; frameOffset += dur;
         return (
           <Sequence key={`a${i}`} from={from} durationInFrames={dur}>
-            {c.am ? <Audio src={staticFile(c.am)} /> : null}
-            {chenPhuDe && c.loi ? <Subtitle loi={c.loi} giay={c.giay} /> : null}
+            {c.audioPath ? <Audio src={staticFile(c.audioPath)} /> : null}
+            {showSubtitles && c.narration ? <Subtitle narration={c.narration} seconds={c.seconds} /> : null}
           </Sequence>
         );
       })}

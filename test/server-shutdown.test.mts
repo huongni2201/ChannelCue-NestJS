@@ -11,8 +11,8 @@ const freePort = () => new Promise<number>((done) => { const s = net.createServe
 test('tắt máy chủ khi còn client không đọc tiếp và request gửi dở: vẫn thoát mã 0 trong hạn', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cc-shutdown-'));
   const port = await freePort();
-  const env: Record<string, string | undefined> = { ...process.env, PORT: String(port), REVID_DATA_DIR: dir, KENH_DATA: path.join(dir, 'chat'), VIDEO_STUDIO_DATA: path.join(dir, 'video'), CHANNELCUE_DB: path.join(dir, 'c.db'), KHONG_DUONG_HAM: '1' };
-  for (const key of ['GEMINI_API_KEY', 'REVIDAPI_KEY', 'BUFFER_API_KEY', 'TU_VAN_HANH', 'TU_VAN_HANH_DEMO']) delete env[key];
+  const env: Record<string, string | undefined> = { ...process.env, PORT: String(port), REVID_DATA_DIR: dir, CHAT_HUB_DATA: path.join(dir, 'chat'), VIDEO_STUDIO_DATA: path.join(dir, 'video'), CHANNELCUE_DB: path.join(dir, 'c.db'), DISABLE_TUNNEL: '1' };
+  for (const key of ['GEMINI_API_KEY', 'REVIDAPI_KEY', 'BUFFER_API_KEY', 'AUTO_OPERATIONS']) delete env[key];
   const child = fork(path.resolve(import.meta.dirname, '../dist/backend/server.js'), { env, execArgv: [], stdio: 'ignore' });
   const exited = new Promise<number | null>((done) => child.once('exit', done));
   const sockets: net.Socket[] = [];

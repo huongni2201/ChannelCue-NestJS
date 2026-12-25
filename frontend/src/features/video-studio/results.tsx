@@ -5,27 +5,27 @@ import { Icon } from "./components/icons";
 import { Badge, Button, Card, LinkButton, SectionHeader, type BadgeVariant } from "./components/ui";
 
 const STATUS_LABELS: Record<string, string> = {
-  cho: "Đang chờ",
-  "dang-chay": "Đang dựng",
-  xong: "Hoàn tất",
-  loi: "Lỗi",
-  "da-dung": "Đã dừng",
+  pending: "Đang chờ",
+  "running": "Đang dựng",
+  completed: "Hoàn tất",
+  error: "Lỗi",
+  "stopped": "Đã dừng",
 };
 
 const STATUS_VARIANT: Record<string, BadgeVariant> = {
-  cho: "warn",
-  "dang-chay": "warn",
-  xong: "ok",
-  loi: "error",
-  "da-dung": "error",
+  pending: "warn",
+  "running": "warn",
+  completed: "ok",
+  error: "error",
+  "stopped": "error",
 };
 
 /** Queue status + newest rendered videos. `reload` changes whenever a build starts or finishes. */
 export function ResultList({ folder, reload, onEditExported }: { folder: string; reload: number; onEditExported?: (fileName: string) => void }) {
   const load = useCallback((signal: AbortSignal) => read<Results>("results", signal), [reload]);
   const { data, error, reload: retry } = useRemote(load, 5000);
-  const items = data?.ds ?? [];
-  const queueJobs = data?.viec ?? [];
+  const items = data?.items ?? [];
+  const queueJobs = data?.recentJobs ?? [];
 
   return (
     <div className="pageStack">
@@ -43,15 +43,15 @@ export function ResultList({ folder, reload, onEditExported }: { folder: string;
             {queueJobs.map((job) => (
               <li key={job.id} className="queueItem">
                 <div className="queueHead">
-                  <span className="queueTitle">{job.moTa || `Job ${job.id.slice(0, 8)}`}</span>
-                  <Badge variant={STATUS_VARIANT[job.trangThai] || "default"}>
-                    {STATUS_LABELS[job.trangThai] || job.trangThai}
+                  <span className="queueTitle">{job.description || `Job ${job.id.slice(0, 8)}`}</span>
+                  <Badge variant={STATUS_VARIANT[job.status] || "default"}>
+                    {STATUS_LABELS[job.status] || job.status}
                   </Badge>
                 </div>
                 <div className="queueMeta">
                   <span className="monoId">{job.id.slice(0, 8)}</span>
-                  {job.cheDo && <span>Chế độ: {job.cheDo}</span>}
-                  {job.loi ? <span className="textError">{job.loi}</span> : job.cuoi ? <span>{job.cuoi}</span> : null}
+                  {job.mode && <span>Chế độ: {job.mode}</span>}
+                  {job.error ? <span className="textError">{job.error}</span> : job.last ? <span>{job.last}</span> : null}
                 </div>
               </li>
             ))}
@@ -68,14 +68,14 @@ export function ResultList({ folder, reload, onEditExported }: { folder: string;
         {items.length ? (
           <div className="resultGrid">
             {items.map((item) => {
-              const fileName = item.tep.split("/").pop() || "";
+              const fileName = item.file.split("/").pop() || "";
               return (
-                <div key={item.tep} className="resultCard">
-                  <video src={rel(item.tep)} controls preload="metadata" playsInline />
+                <div key={item.file} className="resultCard">
+                  <video src={rel(item.file)} controls preload="metadata" playsInline />
                   <div className="resultMeta">
-                    <span className="resultDate">{new Date(item.luc).toLocaleString("vi-VN")}</span>
+                    <span className="resultDate">{new Date(item.timestamp).toLocaleString("vi-VN")}</span>
                     <div className="ccActions">
-                      <LinkButton variant="outline" size="sm" href={rel(item.tep)} download={fileName}>
+                      <LinkButton variant="outline" size="sm" href={rel(item.file)} download={fileName}>
                         <Icon name="download" size={13} />
                         Tải MP4
                       </LinkButton>

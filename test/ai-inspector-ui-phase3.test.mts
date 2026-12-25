@@ -11,7 +11,7 @@ const segment = (over: Partial<PromptSegment>): PromptSegment => ({
 });
 const draft: PlaygroundDraft = {
   scope: 'chat-hub.persona', message: 'Giá?', persona: 'Mai', businessProfile: { name: 'Vườn' }, history: [{ role: 'user', content: 'chào' }], historyLimit: 6,
-  passages: [{ source: 'a.txt', text: 'x', enabled: true }], memory: { ghiChu: 'giả' }, senderName: 'Khách Giả', channel: 'zalo', model: 'm', maxTokens: 800, temperature: null, toolResults: { a: 1 },
+  passages: [{ source: 'a.txt', text: 'x', enabled: true }], memory: { note: 'giả' }, senderName: 'Khách Giả', channel: 'zalo', model: 'm', maxTokens: 800, temperature: null, toolResults: { a: 1 },
 };
 const kinds = (a: string, b: string) => diffLines(a, b).map((r) => `${r.type}:${r.a ?? ''}>${r.b ?? ''}`);
 

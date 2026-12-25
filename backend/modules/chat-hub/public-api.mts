@@ -1,4 +1,4 @@
-// Cửa duy nhất để module khác hỏi dữ liệu của Kênh Chat. Chat Hub giữ vị trí và cấu trúc cau-hinh.json; ngoài đây không ai được đọc tệp đó.
+// Cửa duy nhất để module khác hỏi dữ liệu của Kênh Chat. Chat Hub giữ vị trí và cấu trúc config.json; ngoài đây không ai được đọc tệp đó.
 import fs from "node:fs";
 import path from "node:path";
 import { BRAND_FIELDS, normalizeBusinessProfile, parseProfileChange } from "./domain/business-profile.mjs";
@@ -7,14 +7,14 @@ import { BACKEND_DIR } from "../../infrastructure/store.js";
 
 export type ConnectedFacebookPage = { id: string; name: string; token: string };
 
-const configFile = () => path.join(process.env.KENH_DATA || path.join(BACKEND_DIR, "modules", "chat-hub", "data"), "cau-hinh.json");
+const configFile = () => path.join(process.env.CHAT_HUB_DATA || path.join(BACKEND_DIR, "modules", "chat-hub", "data"), "config.json");
 
 /** Page đã nối trong Kênh Chat. File thiếu hoặc hỏng → rỗng. Token chỉ dùng ở máy chủ. */
 export function listConnectedFacebookPages(file: string = configFile()): ConnectedFacebookPage[] {
   try {
     const pages = JSON.parse(fs.readFileSync(file, "utf8"))?.facebook?.pages;
     return (Array.isArray(pages) ? pages : [])
-      .map((p) => ({ id: String(p?.id || ""), name: String(p?.name || p?.ten || p?.id), token: openSecret(String(p?.token || "")) || "" }))
+      .map((p) => ({ id: String(p?.id || ""), name: String(p?.name || p?.name || p?.id), token: openSecret(String(p?.token || "")) || "" }))
       .filter((p) => p.id && p.token);
   } catch {
     return [];

@@ -1,12 +1,12 @@
 # Bảng đối chiếu tên dữ liệu (Kênh Chat)
 
-Mã nguồn đã dùng tên tiếng Anh cho file, class, hàm; bảng và cột DB đã đổi (mục dưới). **Còn tiếng Việt:** giá trị lưu trong cột,
-dữ liệu ERP, `dangBai`/`sheets`, khóa `{loi: ...}` trong phản hồi lỗi, và gói tin gửi RevidAPI. Bảng này giúp đọc code mà không lạc.
+Tên trong mã, JSON nội bộ và SQLite dùng tiếng Anh. Giao diện, câu lệnh chat của người dùng, nhãn Sheet và tiêu đề CSV vẫn dùng tiếng Việt. Các khóa trong yêu cầu gửi RevidAPI theo hợp đồng của nhà cung cấp.
 
-## Bảng SQLite (migration `003-english-names.sql`)
+Dùng cơ sở dữ liệu mới, cấu hình trong `config.json` và các biến môi trường trong [mẫu cấu hình](../../../.env.example). Không có bước chuyển đổi từ phiên bản cũ.
 
-Đã đổi sang tiếng Anh. Hoàn tác: `migrations/down/003-english-names.down.sql`. Bảng `erp`, `erp_dem` giữ nguyên.
-JSON mà API trả về dùng đúng tên cột (snake_case) cho dữ liệu đọc thẳng từ DB.
+## Bảng SQLite
+
+Xem [lược đồ ban đầu](../../migrations/001-init.sql). Bảng `erp` chứa các bản ghi theo `db`, `store` và `id`. Bảng `erp_counters` giữ số thứ tự.
 
 | Bảng mới (cũ) | Nghĩa | Cột (cũ → mới) |
 |---|---|---|
@@ -20,18 +20,22 @@ JSON mà API trả về dùng đúng tên cột (snake_case) cho dữ liệu đ�
 | `journal` (`nhat_ky`) | nhật ký lỗi và sự kiện | `luc`→`logged_at`, `du_lieu`→`data` |
 | `reminded` (`da_nhac`) | đã nhắc rồi | `loai`→`kind`, `khoa`→`item_key`, `luc`→`reminded_at` |
 
-Giá trị lưu trong cột vẫn tiếng Việt: `role` = `khach`/`bot`/`nhan_vien`/`loi`/`ghi_chu`, `status` = `cho`/`duyet`/`thieu`,
-kênh thử `thu`, `kind` = `nhom`, khóa ghi nhớ khách (`Tên`, `SĐT`…).
+Tin nhắn có `role` thuộc `customer`, `bot`, `staff`, `error` hoặc `note`. Hàng đợi học dùng `pending`, `approved`, `missing`. Kênh thử là `sandbox`, nhóm là `group`.
 
-## JSON của API (đã đổi)
+## API hiện tại
 
-`/api/hop-thu*`, `/api/hoc*`, `/api/tai-lieu*`, `/api/thu`, `/api/thong-ke`, `/api/khach-hang` dùng tên tiếng Anh cho cả
-thân yêu cầu lẫn phản hồi (`key`, `text`, `memory`, `staffId`, `tags`, `resolved`, `enabled`, `question`, `answer`, `status`, `name`…).
-`/api/trang-thai`: `unreadTotal` (cũ `chuaDoc`), `documents` (cũ `taiLieu`). 
+Đường dẫn dưới đây tính từ `/chat-hub`. Lỗi HTTP trả trường `error`.
 
-## Khóa trong `cau-hinh.json` (đã đổi sang tiếng Anh)
+| Đường dẫn | Dữ liệu |
+| --- | --- |
+| `/web/messages` | Gửi `code`, `text`, `id`. Đọc bằng `code` và `after` |
+| `/api/erp/me` | `role`, `name`, `department`, `departmentName` |
+| `/api/erp/write` | `machineId` và `changes` gồm các phần tử có `db`, `store`, `id`, `v` |
+| `/api/erp/changes` | Tham số `from`. Kết quả có `seq`, `complete` và `changes` |
+| `/api/erp/count` | Số bản ghi, thông tin Drive và trạng thái đồng bộ Sheet |
+| `/api/erp/import-csv` | `csv` và `kind` |
 
-Tên tệp giữ `cau-hinh.json`. Không còn đọc khóa tiếng Việt: tệp cũ phải xoá hoặc đổi tay. Các khóa này cũng là hình dạng JSON của `/api/config` và `config` trong `/api/status`.
+## Khóa cấu hình
 
 | Cũ → mới | Nghĩa |
 |---|---|
@@ -47,24 +51,9 @@ Tên tệp giữ `cau-hinh.json`. Không còn đọc khóa tiếng Việt: tệp
 | `zalo`, `telegram`: `traLoiNhom`→`replyInGroups`, `tenGoi`→`mentionName` | trả lời trong nhóm |
 | `zaloOA`: `xacThucNoiDung`→`verifyContent`, `xacThucTen`→`verifyFileName`, `lamMoiLuc`→`refreshedAt` | xác thực domain Zalo OA |
 | `facebook`: `maXacMinh`→`verifyToken`, `trang`→`pages` `{ten→name}` | Fanpage |
-| `web`: `ten`→`name`, `mau`→`color`, `chao`→`greeting` | khung chat web (widget vẫn nhận `ten/mau/chao` qua `window.__KC`) |
-| `woocommerce.biMat`→`secret`, `sheetBiMat`→`sheetSecret` | bí mật ký webhook |
-| `driveThuMuc`→`driveFolder` | thư mục Drive |
-| `dangBai`, `sheets` | **giữ nguyên** (Lịch đăng bài và nhập Google Sheet) |
-
-`/api/status`: `cauHinh`→`config`, `kenh`→`channels`, `toi`→`viewer`, `nhanVien`→`staff`, `the`→`tags`, `mau`→`templates`, `loiOA`→`oaError`, `loiGoi`→`apiError`,
-`qrTk`→`qrByAccount`, `webhook.goc/loi`→`origin/error`, `diaChiNhanVien`→`staffUrls`. `kenhDang` giữ nguyên.
-
-## URL API
-
-Chỉ còn URL mới (query: `key`, `search`, `days`, `tag`, `withPhone`, `account`, `name`). Tên cũ trong ngoặc chỉ để tra cứu, server không nhận nữa.
-
-`/api/login` (cũ `dang-nhap`, thân `password`) · `/api/logout` · `/api/auto-login` (`tu-noi`) · `/api/status` (`trang-thai`) ·
-`/api/config` (`cau-hinh`) · `/api/inbox` + `/messages /send /note /memory /takeover /tags /resolved /assign` (`hop-thu*`) · `/api/learning` + `/review` (`hoc*`) ·
-`/api/documents` + `/pdf /office /delete` (`tai-lieu*`) · `/api/bot-test` (`thu`) · `/api/staff` (`nhan-vien`, thân `{action: add|remove|reset-password|auto-assign|bot-silent|department}`) ·
-`/api/customers` (`khach-hang`) · `/api/stats` (`thong-ke`) · `/api/journal` (`nhat-ky`) · `/api/tags-templates` (`the-mau`) ·
-`/api/zalo/disconnect` (`zalo/ngat`).
-**Giữ nguyên** vì bảng quản lý ngoài repo dùng: `/api/erp/*`, `/api/post-channels`, cookie `phien`, header `X-Phien`, và phản hồi đăng nhập `{phien, vai, ten, boPhan}`.
+| `web` | `name`, `color`, `greeting` |
+| `dangBai` → `publishing` | Cấu hình lịch đăng |
+| `sheets` | Mỗi phần tử có `link` và `kind` |
 
 ## Tên mã nguồn cũ → mới
 
@@ -94,14 +83,6 @@ Chỉ còn URL mới (query: `key`, `search`, `days`, `tag`, `withPhone`, `accou
 | bag `layCauHinh/ghiCauHinh/ghiNhatKy/bao` | `getConfig/patchConfig/logEvent/reportError` |
 | bag `hopThu/boNao/kho/nvAi/nhatKy/CONG/GOC` | `inbox/replyEngine/knowledgeBase/aiStaff/journal/PORT/APP_DIR` |
 
-## Quy ước còn lại
-
-- Tên biến cục bộ trong thân hàm đã dịch theo nghĩa; ba loại giữ nguyên: khóa dữ liệu (xem các bảng trên),
-  chuỗi hiển thị, và tên 1–2 chữ cái (`d`, `k`, `x`, `ds2`…).
-- Vài tên chuyên ngành trong `backend/demo/seed.mts` (dữ liệu mẫu), `domain/market.mts` (nghiên cứu thị trường) và
-  `domain/erp.mts` (cột CSV) chưa dịch vì mỗi tên gắn với một cột/khóa dữ liệu tiếng Việt cụ thể.
-- Cấu trúc `{ khoaDuLieu: tenBienMoi }` trong tham số destructure là cố ý: giữ khóa JSON, đổi tên biến.
-
 ## Sheet đăng bài
 
-`postSheetSecret` (cau-hinh.json) là khoá của cửa nhận Sheet đăng bài. `db.postSheet` nối ID dòng → `{postId, applied}`. Trạng thái trên Sheet giữ tiếng Việt: `nhap`, `duyet`, `huy`.
+`postSheetSecret` (config.json) là khoá của cửa nhận Sheet đăng bài. `db.postSheet` nối ID dòng → `{postId, applied}`. Sheet hiển thị `nhap`, `duyet`, `huy`. Script gửi `draft`, `approved`, `cancelled` tương ứng. Tạo lại script sau khi đổi phiên bản.

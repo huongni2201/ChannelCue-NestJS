@@ -52,7 +52,7 @@ export function AiVideo({ providers }: { providers: VideoCapability[] }) {
     for (const file of Array.from(files ?? [])) {
       const up = await uploadCreateAsset(projectId, file);
       if (!up.assetId) throw new Error("Máy chủ chưa bật điều phối video AI");
-      setImages((list) => [...list, { assetId: up.assetId!, name: up.ten, url: up.url }]);
+      setImages((list) => [...list, { assetId: up.assetId!, name: up.name, url: up.url }]);
     }
   });
 

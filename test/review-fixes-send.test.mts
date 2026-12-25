@@ -32,7 +32,7 @@ test("nút duyệt: mã có dấu hai chấm bị mã hoá trên URL vẫn tới
   await new Promise<void>((ok) => server.listen(0, "127.0.0.1", ok));
   try {
     const { port } = server.address() as { port: number };
-    const res = await fetch(`http://127.0.0.1:${port}/api/duyet/${encodeURIComponent("po:p1")}/bo`, { method: "POST" });
+    const res = await fetch(`http://127.0.0.1:${port}/api/approvals/${encodeURIComponent("po:p1")}/reject`, { method: "POST" });
     assert.equal(res.status, 200);
     assert.equal(getDb().posts[0].status, "draft");
   } finally { server.close(); }
@@ -48,7 +48,7 @@ test("màn duyệt trả đủ nội dung, không cắt", fresh(async () => {
 }));
 
 test("tắt tự động gửi thì tin chăm khách không vào hàng gửi", fresh(async () => {
-  setCareMode("tu-dong");
+  setCareMode("automatic");
   getDb().outreach = { settings: { autoSend: false }, items: [{ id: "o1", status: "draft", text: "chào", profileUrl: "https://www.facebook.com/profile.php?id=100000000000001" }] };
   assert.deepEqual((await autoTick()).done, []);
   assert.equal(getDb().outreach.items[0].status, "draft");
@@ -56,7 +56,7 @@ test("tắt tự động gửi thì tin chăm khách không vào hàng gửi", f
 }));
 
 test("chế độ người chăm sóc: chiến dịch không tự đăng", fresh(async () => {
-  setCareMode("tay");
+  setCareMode("manual");
   assert.equal(campaignHow({ dryRun: false, autoApprove: true }), "queue");
   assert.equal(campaignHow({ dryRun: true }), "dry");
 }));

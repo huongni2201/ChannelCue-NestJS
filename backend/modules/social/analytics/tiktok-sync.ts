@@ -21,7 +21,7 @@ export class NotLoggedInError extends Error {
   constructor() { super("Chưa đăng nhập TikTok — đăng nhập lại ở mục Tài khoản"); }
 }
 
-const SHOT_NAME = "tiktok-analytics-loi";
+const SHOT_NAME = "tiktok-analytics-error";
 
 /** Ảnh lỗi chứa trang số liệu riêng tư: chỉ giữ `keep` ảnh mới nhất (tên bắt đầu bằng mốc thời gian nên sắp theo tên là theo thời gian). */
 export async function pruneShots(dir: string, keep = 3): Promise<void> {

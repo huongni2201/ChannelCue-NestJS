@@ -31,9 +31,9 @@ function EntryCard({ entry, approved, onChanged }: { entry: LearnedEntry; approv
 }
 
 const QUEUES: { title: string; key: keyof LearningQueues; approved: boolean }[] = [
-  { title: "Chờ duyệt", key: "cho", approved: false },
-  { title: "Tài liệu chưa có", key: "thieu", approved: false },
-  { title: "Đã học", key: "duyet", approved: true },
+  { title: "Chờ duyệt", key: "pending", approved: false },
+  { title: "Tài liệu chưa có", key: "missing", approved: false },
+  { title: "Đã học", key: "approved", approved: true },
 ];
 
 export function LearningPage() {
@@ -42,7 +42,7 @@ export function LearningPage() {
   const refresh = () => { load(); reloadStatus(); };
 
   return (
-    <PageShell title="Bot tự học" description={<>Mỗi khi bạn trả lời tay một câu khách hỏi, cặp hỏi–đáp nằm ở đây chờ duyệt. Câu khách hỏi mà tài liệu chưa có cũng được ghi lại — điền câu trả lời rồi duyệt, lần sau bot tự trả lời đúng. Mọi câu đã duyệt gom vào tài liệu <code>hoi-dap-da-hoc.txt</code>.</>}>
+    <PageShell title="Bot tự học" description={<>Mỗi khi bạn trả lời tay một câu khách hỏi, cặp hỏi–đáp nằm ở đây chờ duyệt. Câu khách hỏi mà tài liệu chưa có cũng được ghi lại — điền câu trả lời rồi duyệt, lần sau bot tự trả lời đúng. Mọi câu đã duyệt gom vào tài liệu <code>learned-answers.txt</code>.</>}>
       {error && <p role="alert">{error} <button onClick={load}>Thử lại</button></p>}
       {QUEUES.map(({ title, key, approved }) => {
         const entries = queues?.[key];

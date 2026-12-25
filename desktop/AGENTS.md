@@ -2,7 +2,7 @@
 
 - `main.cjs` quản lý ứng dụng, cửa sổ và backend con. Giữ backend trên loopback, xử lý cổng bận và chờ đúng dịch vụ sẵn sàng trước khi mở dashboard. Khi thoát, chỉ dừng tiến trình do phiên này tạo.
 - Giữ `contextIsolation` và `sandbox` bật, `nodeIntegration` tắt. Nếu bổ sung giao tiếp với tiến trình chính, giới hạn chức năng, xác minh nguồn gửi và kiểm tra tham số.
-- Phân biệt tài nguyên cài đặt với thư mục người dùng. Đối chiếu `CHANNELCUE_DATA_DIR`, `REVID_DATA_DIR`, `KENH_DATA` và `VIDEO_STUDIO_DATA` khi đổi đường dẫn. Thử thư mục có dấu, khoảng trắng và dữ liệu có sẵn.
+- Phân biệt tài nguyên cài đặt với thư mục người dùng. Đối chiếu `CHANNELCUE_DATA_DIR`, `REVID_DATA_DIR`, `CHAT_HUB_DATA` và `VIDEO_STUDIO_DATA` khi đổi đường dẫn. Thử thư mục có dấu, khoảng trắng và dữ liệu có sẵn.
 - Khi thêm dữ liệu runtime, cập nhật bộ lọc trong `stage.mjs`. Trước khi đóng gói, kiểm tra cả cây `dist/` ở gốc vì script chép toàn bộ thư mục này. Loại bản sao kiểm thử, DB, log, khóa, phiên, video người dùng và file tạm khỏi bộ cài.
 - Dùng `npm run desktop` cho kiểm tra phát triển và `npm run desktop:dist` khi cần xác minh bộ cài, chạy từ gốc sau khi chuẩn bị phụ thuộc desktop. Kiểm tra mở lần đầu, mở lại, dữ liệu còn nguyên và đóng ứng dụng. Nêu rõ nếu chỉ kiểm tra được bước đóng gói.
 

@@ -18,11 +18,11 @@ function HookVariantJobRow({ item, onFinish, onStop }: { item: VariantJobState; 
       <div>
         <span className="sourceBannerTitle">{label} · {item.title}</span>
         <p className="ccMuted">
-          {item.job?.trangThai === "xong"
+          {item.job?.status === "completed"
             ? "Đã xuất xong"
-            : item.job?.trangThai === "loi"
-              ? `Lỗi: ${item.job.loi || "xuất thất bại"}`
-              : item.job?.trangThai === "da-dung"
+            : item.job?.status === "error"
+              ? `Lỗi: ${item.job.error || "xuất thất bại"}`
+              : item.job?.status === "stopped"
                 ? "Đã dừng"
                 : lastLine || "Đang chờ / dựng video…"}
         </p>
@@ -32,9 +32,9 @@ function HookVariantJobRow({ item, onFinish, onStop }: { item: VariantJobState; 
           <Button variant="ghost" size="sm" onClick={onStop}>Dừng {label}</Button>
         </div>
       )}
-      {item.job?.tep && (
+      {item.job?.file && (
         <div className="ccActions">
-          <LinkButton variant="outline" size="sm" href={rel(item.job.tep)} download={`${label}.mp4`}>
+          <LinkButton variant="outline" size="sm" href={rel(item.job.file)} download={`${label}.mp4`}>
             <Icon name="download" size={14} />
             Tải {label}.mp4
           </LinkButton>

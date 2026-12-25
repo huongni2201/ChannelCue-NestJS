@@ -62,8 +62,8 @@ export class WebhooksController {
     const signed = received.length === expected.length && crypto.timingSafeEqual(Buffer.from(received), Buffer.from(expected));
     await markWooWebhook(db, signed);
     if (!signed) { this.countFailure(ctx); res.writeHead(403); return res.end("sai chu ky"); }
-    try { const order = await erp.receiveWooOrder(JSON.parse(body.toString())); res.writeHead(200); return res.end(order ? "ok " + order.so : "bo qua"); }
-    catch (caught) { const e = asError(caught); reportError("woocommerce", e.message); res.writeHead(400); return res.end("loi"); }
+    try { const order = await erp.receiveWooOrder(JSON.parse(body.toString())); res.writeHead(200); return res.end(order ? "ok " + order.count : "bo qua"); }
+    catch (caught) { const e = asError(caught); reportError("woocommerce", e.message); res.writeHead(400); return res.end("error"); }
   }
 
   @Post("webhook/google-sheet")
@@ -74,17 +74,17 @@ export class WebhooksController {
 
     // Script mới gửi khoá ở header: sai thì từ chối mà không đọc body.
     const header = ctx.req.headers["x-sheet-secret"], legacy = header === undefined;
-    if (!legacy && !sameSecret(header, config.get().sheetSecret)) return ctx.json(403, { loi: "sai mã" });
-    if (legacy && this.throttled(ctx)) return ctx.json(429, { loi: "Sai mã quá nhiều lần, thử lại sau một phút." });
-    if (legacy && Number(ctx.req.headers["content-length"]) > LEGACY_SHEET_BYTES) return ctx.json(413, { loi: "Sheet lớn: lấy mã Apps Script mới trong app rồi cài lại." });
+    if (!legacy && !sameSecret(header, config.get().sheetSecret)) return ctx.json(403, { error: "sai mã" });
+    if (legacy && this.throttled(ctx)) return ctx.json(429, { error: "Sai mã quá nhiều lần, thử lại sau một phút." });
+    if (legacy && Number(ctx.req.headers["content-length"]) > LEGACY_SHEET_BYTES) return ctx.json(413, { error: "Sheet lớn: lấy mã Apps Script mới trong app rồi cài lại." });
     let trusted = !legacy;
     try {
-      const { ma: secret, loai: kind, khoa: key, csv } = JSON.parse((await ctx.readBody(legacy ? LEGACY_SHEET_BYTES : 2e7)).toString() || "{}");
+      const { code: secret, kind: kind, key: key, csv } = JSON.parse((await ctx.readBody(legacy ? LEGACY_SHEET_BYTES : 2e7)).toString() || "{}");
       trusted ||= sameSecret(secret, config.get().sheetSecret);
-      if (!trusted) { this.countFailure(ctx); return ctx.json(403, { loi: "sai mã" }); }
-      if (!/^[A-Za-z0-9_-]{20,}#\d+$/.test(String(key || ""))) return ctx.json(400, { loi: "thiếu khoá Sheet" });
-      return ctx.json(200, { so: await erp.importCsv(String(csv || ""), kind, key) });
-    } catch (caught) { if (!trusted) this.countFailure(ctx); const e = asError(caught); reportError("google-sheet", e.message); return ctx.json(400, { loi: e.message }); }
+      if (!trusted) { this.countFailure(ctx); return ctx.json(403, { error: "sai mã" }); }
+      if (!/^[A-Za-z0-9_-]{20,}#\d+$/.test(String(key || ""))) return ctx.json(400, { error: "thiếu khoá Sheet" });
+      return ctx.json(200, { count: await erp.importCsv(String(csv || ""), kind, key) });
+    } catch (caught) { if (!trusted) this.countFailure(ctx); const e = asError(caught); reportError("google-sheet", e.message); return ctx.json(400, { error: e.message }); }
   }
 
   @Post("webhook/post-sheet")
@@ -105,11 +105,11 @@ export class WebhooksController {
   private async postSheetCall(ctx: RequestContext, maxBytes: number, run: (sheet: PostSheet, body: Buffer) => unknown) {
     const { config, reportError } = this.svc;
     // So khoá trước khi đọc body: người lạ không được đẩy hàng chục MB vào bộ nhớ.
-    if (!sameSecret(ctx.req.headers["x-post-sheet-secret"], config.get().postSheetSecret)) return ctx.json(403, { loi: "sai mã" });
+    if (!sameSecret(ctx.req.headers["x-post-sheet-secret"], config.get().postSheetSecret)) return ctx.json(403, { error: "sai mã" });
     const sheet = postSheet();
-    if (!sheet) return ctx.json(503, { loi: "App đang khởi động, thử lại sau" });
+    if (!sheet) return ctx.json(503, { error: "App đang khởi động, thử lại sau" });
     try { return ctx.json(200, await run(sheet, await ctx.readBody(maxBytes))); }
-    catch (caught) { const e = asError(caught); reportError("post-sheet", e.message); return ctx.json(400, { loi: e.message }); }
+    catch (caught) { const e = asError(caught); reportError("post-sheet", e.message); return ctx.json(400, { error: e.message }); }
   }
 
   @All("webhook/zalo-oa")

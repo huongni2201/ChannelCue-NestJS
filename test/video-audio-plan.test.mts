@@ -15,7 +15,7 @@ test('keepTrimmed', () => {
 
 test('sfxCues: cộng dồn giay+pause, trừ phần chồng chuyển cảnh, bỏ cảnh đầu', () => {
   assert.deepEqual(
-    sfxCues([{ giay: 2 }, { giay: 3 }, { giay: 1 }], 0.25, 1 / 3).map((x) => +x.toFixed(2)),
+    sfxCues([{ seconds: 2 }, { seconds: 3 }, { seconds: 1 }], 0.25, 1 / 3).map((x) => +x.toFixed(2)),
     [1.92, 4.83],
   );
 });

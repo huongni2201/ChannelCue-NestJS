@@ -12,7 +12,7 @@ const { WebhooksController } = await import('../dist/backend/modules/chat-hub/ht
 const { http } = await import('../dist/backend/modules/chat-hub/lib/http.mjs');
 
 const noop = () => {};
-const event = (...texts: string[]) => ({ entry: [{ id: 'p1', messaging: texts.map((text, i) => ({ sender: { id: 'khach' }, message: { mid: 'm' + i, text } })) }] });
+const event = (...texts: string[]) => ({ entry: [{ id: 'p1', messaging: texts.map((text, i) => ({ sender: { id: 'customer' }, message: { mid: 'm' + i, text } })) }] });
 
 function fbPage(incoming: unknown, seen: string[], answer: (text: string, saved?: () => void) => Promise<null> = async () => null) {
   const page = new FacebookPage({

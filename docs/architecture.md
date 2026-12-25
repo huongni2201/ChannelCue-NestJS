@@ -24,7 +24,6 @@ backend/
     chat-hub/        Kênh Chat: channels/ (Zalo, Facebook, Telegram, Web), domain/ (hộp thư, bot, ERP), http/ (controllers Nest), chat-hub.module.mts
     video-studio/    Dựng video: controllers/, create-helpers.mts, service.mts, Remotion (src/), video-studio.module.mts
     ai-inspector/    API `/api/ai-inspector` (chỉ máy này): trace, phiên bản prompt, playground, kiểm thử
-  demo/              Hồ sơ mẫu, dữ liệu khởi tạo và giả lập bán hàng dành cho demo
   infrastructure/    runtime (PORT), store/SQLite/db/migrate, logger, AppLifecycle (khởi động/tắt module), trang 503 "chưa sẵn sàng", ai-trace/ (ghi nhận, che, lưu lượt gọi AI)
   migrations/        SQL, tự chạy khi khởi động
   ops/               manifest thao tác theo nền tảng (JSON)
@@ -35,7 +34,7 @@ backend/
 - Queue Social (`queue/`) và hàng đợi render của Video Studio (`service.mts`) giữ cơ chế riêng vì yêu cầu lưu trữ và chạy đồng thời khác nhau.
 - **Việc tạo video qua AI** (`video-studio/orchestration/`, thử nghiệm sau cờ `VIDEO_ORCHESTRATION=1`): trạng thái nằm hết trong SQLite (`video_projects/assets/jobs/job_attempts`, migration 007), mỗi tài khoản một việc một lúc, việc đã (có thể đã) gửi không bao giờ tự gửi lại mà vào `needs_check`. `VideoProvider` là điểm ghép: `AppModule` nối ChatGPT, Gemini và Muse từ `social/ai/webchat/video.ts`; Video Studio không import driver. Không đi qua trình dựng trên máy; tệp AI trả về giữ nguyên byte trong `products/<dự án>/`.
 - `ROOT`, `BACKEND_DIR`, `FRONTEND_BUILD`, `FRONTEND_ASSETS` ở `backend/infrastructure/store.ts` là nơi duy nhất tính đường dẫn gốc; đừng ghép `"modules"`/`"src"` bằng tay. Cổng lấy từ `infrastructure/runtime.ts`.
-- **Bảo mật**: không có đăng nhập. Từ Internet (qua tunnel) chỉ webhook, `/board`, tệp xác minh Zalo và `/chat-hub/…` được qua cổng chung (`denyForwardedRequest`); trong `/chat-hub/…` chỉ `OPEN_PATH` (webhook, `/web/…`) được trả lời, mọi thứ khác 404; Video Studio và API Social không mở ra Internet. Giữ nguyên ranh giới này khi thêm route. Token/khoá trong `cau-hinh.json` mã hoá bằng `secret-box` (đọc qua `ConfigStore` hoặc `public-api`, đừng đọc thẳng).
+- **Bảo mật**: không có đăng nhập. Từ Internet (qua tunnel) chỉ webhook, `/board`, tệp xác minh Zalo và `/chat-hub/…` được qua cổng chung (`denyForwardedRequest`); trong `/chat-hub/…` chỉ `OPEN_PATH` (webhook, `/web/…`) được trả lời, mọi thứ khác 404; Video Studio và API Social không mở ra Internet. Giữ nguyên ranh giới này khi thêm route. Token/khoá trong `config.json` mã hoá bằng `secret-box` (đọc qua `ConfigStore` hoặc `public-api`, đừng đọc thẳng).
 
 ### Route theo module
 
@@ -43,8 +42,8 @@ Tất cả đi qua một listener. Controller đăng ký theo thứ tự import 
 
 | Module | URL | Middleware / lỗi / fallback |
 |---|---|---|
-| Chat Hub | `/chat-hub/…` (API, `/web/…` widget, `/board`); công khai ở gốc: `/webhook/…`, `/board`, `/web-widget.js`, `/zalo_verifier…` | `GatewayMiddleware` (CORS dashboard, tệp xác minh Zalo, chặn tunnel, 503 khi chưa sẵn sàng) chỉ cho route của module; lỗi `{ loi }` qua `ErrorsFilter` đặt trên từng controller; fallback 404 cho `/chat-hub/…` (JSON ở `/api/`, trống nơi khác) và cho `/webhook/…`, `/web-widget.js`; body đọc thô trong handler (chữ ký webhook) |
-| Video Studio | `/video-studio/…` (`machine`, `search`, `results`, `jobs/:id`, `create/…`, `files/:name`) | `GatewayMiddleware` riêng (Host local, CORS local, origin của chính trang); lỗi `{ loi }`; fallback 404 `{ loi: 'Không có' }`; upload đọc stream thô |
+| Chat Hub | `/chat-hub/…` (API, `/web/…` widget, `/board`); công khai ở gốc: `/webhook/…`, `/board`, `/web-widget.js`, `/zalo_verifier…` | `GatewayMiddleware` (CORS dashboard, tệp xác minh Zalo, chặn tunnel, 503 khi chưa sẵn sàng) chỉ cho route của module; lỗi `{ error }` qua `ErrorsFilter` đặt trên từng controller; fallback 404 cho `/chat-hub/…` (JSON ở `/api/`, trống nơi khác) và cho `/webhook/…`, `/web-widget.js`; body đọc thô trong handler (chữ ký webhook) |
+| Video Studio | `/video-studio/…` (`machine`, `search`, `results`, `jobs/:id`, `create/…`, `files/:name`) | `GatewayMiddleware` riêng (Host local, CORS local, origin của chính trang); lỗi `{ error }`; fallback 404 `{ error: 'Không có' }`; upload đọc stream thô |
 | Social | `/api/health`, `/api/state`, `/api/runs`, còn lại router Social (`handleRequest`: API, media, dashboard SPA, 404) | Guard toàn cục trong `server.ts` (`denyForwardedRequest`, Host/Origin, CORS) chạy trước mọi module |
 
 ### Thêm tính năng ở backend
@@ -79,10 +78,10 @@ frontend/
   build/                                   đầu ra đã commit — không sửa tay
 ```
 
-`desktop/` (ngoài `frontend/`): vỏ Electron cho bản cài Windows. `main.cjs` chạy backend bằng Node 26 đi kèm, mở dashboard trong cửa sổ app và để biểu tượng ở khay; `stage.mjs` gom bản chạy của backend, `electron-builder.yml` + `after-pack.cjs` tạo bộ cài. Dữ liệu người dùng ở `%APPDATA%\channelcue-desktop\data` (qua `REVID_DATA_DIR`, `KENH_DATA`, `VIDEO_STUDIO_DATA`).
+`desktop/` (ngoài `frontend/`): vỏ Electron cho bản cài Windows. `main.cjs` chạy backend bằng Node 26 đi kèm, mở dashboard trong cửa sổ app và để biểu tượng ở khay; `stage.mjs` gom bản chạy của backend, `electron-builder.yml` + `after-pack.cjs` tạo bộ cài. Dữ liệu người dùng ở `%APPDATA%\channelcue-desktop\data` (qua `REVID_DATA_DIR`, `CHAT_HUB_DATA`, `VIDEO_STUDIO_DATA`).
 
 - **Chiều import** (`app` → `features` → `dashboard` → `shared`): `app` được lắp feature; feature dùng `dashboard` và `shared`; `dashboard` chỉ dùng `shared`; `shared` không import tầng nào khác. Feature gọi feature khác chỉ qua giao diện công khai nhỏ của bên sở hữu (`planner/open-composer.ts`, `campaigns/index.tsx`). `shared/` ở gốc repo (như `nav.ts`) dùng chung với backend.
-- **Một client HTTP**: mọi lời gọi qua `shared/lib/http.ts` (`createHttp`). Mỗi backend khai tên trường báo lỗi (`error` cho Social, `loi` cho Kênh Chat/Dựng video); lỗi luôn là `ApiError(message, status)`. Đừng gọi `axios`/`fetch` trực tiếp trong tab.
+- **Một client HTTP**: mọi lời gọi qua `shared/lib/http.ts` (`createHttp`). Cả ba module trả thông báo lỗi trong `error`. Client chuyển lỗi thành `ApiError(message, status)`. Đừng gọi `axios`/`fetch` trực tiếp trong tab.
 - Trang Kênh Chat trong dashboard tách *gọi API* (`api.ts`), *trạng thái* (`context.tsx`), *hiển thị* (các trang). Muốn thêm trang: tạo tệp trang, rồi thêm vào `shared/nav.ts` + `app/routing/registry.tsx`.
 
 ### Thêm một tab vào dashboard
@@ -124,7 +123,10 @@ Quy tắc an toàn: chỉ chủ đặt `duyet` (mã duyệt chỉ do trigger s�
 2. Trang "Tạo video" đã tách (`features/video-studio/create-video.tsx` 42 dòng; `create/` gồm 8 hook và 11 component). `step-source.tsx` có 142 dòng, `use-product-generation.ts` có 60 dòng. Các luồng tạo storyboard, viết kịch bản, tạo ảnh và video cho bảng đã tách thành workflow thuần với dependency được tiêm qua tham số trong `create/storyboard-workflow.ts` và `create/generation-workflows.ts`, có test `test/studio-storyboard-workflow.test.mts` và `test/studio-generation-workflows.test.mts`. Các hook chỉ nối state. Luồng video dài cũng đã tách theo mẫu này sang `create/long-workflow.ts`, với `use-long-pipeline.ts` nối state. Test `studio-create-render.test.mts` giữ nguyên HTML 14 tình huống và các hành động sửa bản nháp: chạy lại sau mỗi lần sửa; chỉ cập nhật snapshot (`UPDATE_SNAPSHOT=1`) khi cố ý đổi giao diện.
 3. Nguồn sự thật của tab nằm ở ba chỗ (`shared/nav.ts`, `TITLES`, `app/routing/registry.tsx`) và được test đối chiếu; có thể gộp thành một bảng khai báo.
 4. Hai bộ ô UI: `shared/ui` (dashboard) và `features/video-studio/components/ui.tsx` + `features/video-studio/style.css` (Dựng video; style.css toàn là class riêng, không reset toàn cục). Chuyển studio sang `shared/ui` khi viết lại bằng Tailwind.
-5. Tên trường dữ liệu của chat-hub/ERP bằng tiếng Việt (`khach`, `nhan_vien`, `loi`…) — là hợp đồng API, xem `backend/modules/chat-hub/GLOSSARY.md`; đổi tên cần migration.
+
+## Hợp đồng dữ liệu
+
+Các module dùng tên trường tiếng Anh. Xem [bảng đối chiếu Chat Hub và ERP](../backend/modules/chat-hub/GLOSSARY.md). Dùng cơ sở dữ liệu mới. Khi cập nhật máy chủ, triển khai đồng thời dashboard và widget, rồi tạo lại mã Google Sheets nếu có dùng.
 
 ## Xác nhận tin nhắc và trạng thái dashboard
 

@@ -31,7 +31,7 @@ route("PATCH", /^\/api\/outreach\/settings$/, async (req) => outreach.saveSettin
 
 route("GET", /^\/api\/outreach\/export\.csv$/, async () => ({
   status: 200,
-  headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": 'attachment; filename="tin-nhan.csv"' },
+  headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": 'attachment; filename="messages.csv"' },
   body: outreach.outreachCsv(),
 }));
 

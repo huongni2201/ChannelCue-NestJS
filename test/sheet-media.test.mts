@@ -35,7 +35,7 @@ test('khúc vượt kích thước đã khai bị từ chối', () => {
 });
 
 test('đổi rev hoặc size là tệp khác, đuôi theo loại tệp', () => {
-  assert.notEqual(sheetMediaName(f), sheetMediaName({ ...f, rev: 'khac' }));
+  assert.notEqual(sheetMediaName(f), sheetMediaName({ ...f, rev: 'other' }));
   assert.notEqual(sheetMediaName(f), sheetMediaName({ ...f, size: 7 }));
   assert.match(sheetMediaName(f), /^sheet-[0-9a-f]{20}\.mp4$/);
   assert.match(sheetMediaName({ ...f, type: 'video/quicktime' }), /\.mov$/);

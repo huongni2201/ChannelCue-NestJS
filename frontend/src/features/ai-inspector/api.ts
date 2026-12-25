@@ -7,7 +7,7 @@ import { createHttp } from "@/shared/lib/http";
 import { traceQuery } from "./query";
 
 const BASE = "/api/ai-inspector";
-const http = createHttp({ errorField: "error" });
+const http = createHttp({});
 const id = encodeURIComponent;
 
 export interface SettingsInfo { settings: InspectorSettings; storageBytes: number; traceCount: number }

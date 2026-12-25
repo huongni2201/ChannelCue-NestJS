@@ -10,7 +10,7 @@ for(const dir of [stage,packed]){
   for(const file of ["data","backend/modules/chat-hub/data","backend/modules/video-studio/output","backend/modules/video-studio/products","backend/modules/video-studio/public",".env","dist/cue-home.png","dist/phase4-final-product.log"])assert.ok(!fs.existsSync(path.join(dir,file)),file+" must not be packaged");
   assert.deepEqual(fs.readdirSync(path.join(dir,"dist")).sort(),["backend","shared"]);
   const props=JSON.parse(fs.readFileSync(path.join(dir,"backend/modules/video-studio/props.json"),"utf8"));
-  assert.deepEqual(props.canh,[{loi:"",nguon:"nen",hinh:"",giay:1}]);
+  assert.deepEqual(props.scenes,[{error:"",source:"platform",mediaPath:"",seconds:1}]);
   assert.deepEqual(fs.readFileSync(path.join(dir,"frontend/build/index.html")),fs.readFileSync(path.join(root,"frontend/build/index.html")));
   // Bộ cài đóng từ `dist/` có sẵn: so nội dung từng tệp để không phát hành backend hay migration cũ.
   for(const tree of ["dist/backend","dist/shared","backend/migrations","backend/ops"]){

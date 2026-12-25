@@ -4,7 +4,7 @@ import type { BusinessProfile, AppStatus, BotReport, Conversation, ConversationD
 
 export { ApiError };
 
-const http = createHttp({ baseURL: "/chat-hub", errorField: "loi", fallbackError: (status) => "Lỗi " + status });
+const http = createHttp({ baseURL: "/chat-hub", fallbackError: (status) => "Lỗi " + status });
 
 /** PDF/Word/Excel are sent raw; the file name travels in the query string. */
 /** `replaced`: đã có tài liệu cùng tên và nội dung cũ vừa bị thay. */
@@ -17,7 +17,7 @@ async function uploadFile(url: string, file: File) {
 
 export const api = {
   status: { get: (signal?: AbortSignal) => http.get<AppStatus>("/api/status", signal) },
-  config: { save: (payload: unknown) => http.call<{ canhBao?: string }>("/api/config", payload) },
+  config: { save: (payload: unknown) => http.call<{ warning?: string }>("/api/config", payload) },
   inbox: {
     list: (search: string, signal?: AbortSignal, limit = 100, filter = "", tag = "") =>
       http.get<Conversation[]>(`/api/inbox?limit=${limit}&filter=${filter}&tag=${encodeURIComponent(tag)}&search=` + encodeURIComponent(search), signal),
@@ -39,14 +39,14 @@ export const api = {
   backgroundAi: {
     staff: (signal?: AbortSignal) => http.get<{ staff: AiStaffSetting[] }>("/api/ai-staff", signal).then((r) => r.staff),
     saveStaff: ({ id, task, model }: Omit<AiStaffSetting, "name">) => http.call("/api/ai-staff", { id, task, model }),
-    saveSchedule: (schedule: PostSchedule) => http.call("/api/post-channels", { lichTuDong: schedule }),
-    saveChannelPrompt: (ma: string, prompt: string) => http.call("/api/post-channels", { ma, prompt }),
+    saveSchedule: (schedule: PostSchedule) => http.call("/api/post-channels", { autoSchedule: schedule }),
+    saveChannelPrompt: (code: string, prompt: string) => http.call("/api/post-channels", { code, prompt }),
   },
   botTest: { ask: (text: string) => http.call<{ reply: string | null; sources: string[]; reason: string; passages: { source: string; text: string }[] }>("/api/bot-test", { text }) },
   learning: {
     list: (signal?: AbortSignal) => http.get<LearningQueues>("/api/learning", signal),
     review: (entry: { id: string; question: string; answer: string }, action: "approve" | "discard") =>
-      http.call("/api/learning/review", { id: entry.id, question: entry.question, answer: entry.answer, status: action === "approve" ? "duyet" : "xoa" }),
+      http.call("/api/learning/review", { id: entry.id, question: entry.question, answer: entry.answer, status: action === "approve" ? "approved" : "deleted" }),
   },
   documents: {
     addText: (doc: { name?: string; text: string; url?: string }) => http.call<SavedDocument>("/api/documents", { name: doc.name, text: doc.text, url: doc.url }),
@@ -55,12 +55,12 @@ export const api = {
     remove: (name: string) => http.call("/api/documents/delete", { name }),
   },
   sheets: {
-    health: (signal?: AbortSignal) => http.get<{ sheets: SheetLink[]; sheetRieng?: SheetState[] }>("/api/erp/dem", signal),
-    forget: (key: string) => http.call("/api/erp/sheet", { boTheoDoi: key }),
-    preview: ({ link, loai }: SheetLink) => http.call<SheetPreview>("/api/erp/sheet", { link, loai, xem: true }),
-    add: ({ link, loai }: SheetLink, confirmDelete: boolean) => http.call<{ so: number; giaTrong?: number }>("/api/erp/sheet", { link, loai, dongY: confirmDelete }),
-    remove: ({ link, loai }: SheetLink) => http.call("/api/erp/sheet", { link, loai, go: true }),
-    script: (loai: SheetLink["loai"]) => http.get<{ script: string; tamThoi: boolean }>("/api/erp/sheet-script?loai=" + loai),
+    health: (signal?: AbortSignal) => http.get<{ sheets: SheetLink[]; standaloneSheets?: SheetState[] }>("/api/erp/count", signal),
+    forget: (key: string) => http.call("/api/erp/sheet", { untrackKey: key }),
+    preview: ({ link, kind }: SheetLink) => http.call<SheetPreview>("/api/erp/sheet", { link, kind, preview: true }),
+    add: ({ link, kind }: SheetLink, confirmDelete: boolean) => http.call<{ count: number; missingPrices?: number }>("/api/erp/sheet", { link, kind, allowMassDelete: confirmDelete }),
+    remove: ({ link, kind }: SheetLink) => http.call("/api/erp/sheet", { link, kind, remove: true }),
+    script: (kind: SheetLink["kind"]) => http.get<{ script: string; temporary: boolean }>("/api/erp/sheet-script?kind=" + kind),
   },
   stats: { get: (days: string, signal?: AbortSignal) => http.get<StaffStats>("/api/stats?days=" + days, signal) },
   reports: { bot: (days: string, signal?: AbortSignal) => http.get<BotReport>("/api/reports/bot?days=" + days, signal) },
@@ -82,10 +82,10 @@ export const api = {
   },
 };
 
-export interface SheetReport { cot?: Record<string, string>; boQua?: number; oLoi?: string[]; giaTrong?: number }
-export interface SheetPreview extends SheetReport { so: number; tieuDe: string[]; mau: string[][] }
-export interface SheetState extends SheetReport { key?: string; loi?: string; lucCuoi?: number; cu?: boolean; canhBao?: boolean }
-export interface SheetLink extends SheetState { link: string; loai: "sanPham" | "lienHe" }
+export interface SheetReport { columns?: Record<string, string>; skipped?: number; invalidCells?: string[]; missingPrices?: number }
+export interface SheetPreview extends SheetReport { count: number; title: string[]; sample: string[][] }
+export interface SheetState extends SheetReport { key?: string; error?: string; lastSyncAt?: number; stale?: boolean; warning?: boolean }
+export interface SheetLink extends SheetState { link: string; kind: "products" | "contacts" }
 
 export interface CustomerFilter { search: string; tagId: string; withPhone: boolean; stage?: string }
 const customerQuery = ({ search, tagId, withPhone, stage }: CustomerFilter) =>

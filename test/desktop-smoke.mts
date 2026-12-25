@@ -10,8 +10,8 @@ const root=fs.mkdtempSync(path.join(os.tmpdir(),"cc electron kiểm thử-"));
 const freePort=()=>new Promise<number>(resolve=>{const socket=net.createServer();socket.listen(0,"127.0.0.1",()=>{const {port}=socket.address() as net.AddressInfo;socket.close(()=>resolve(port));});});
 const port=await freePort(), debug=await freePort(), inspector=await freePort();
 const data=path.join(root,"data có dấu");
-const env={...process.env,PORT:String(port),CHANNELCUE_DATA_DIR:data,CHANNELCUE_DB:path.join(data,"channelcue.db"),CHANNELCUE_USER_DATA_DIR:path.join(root,"profile"),KHONG_DUONG_HAM:"1"};
-for(const key of ["GEMINI_API_KEY","REVIDAPI_KEY","BUFFER_API_KEY","TU_VAN_HANH","TU_VAN_HANH_DEMO","ELECTRON_RUN_AS_NODE"])delete env[key];
+const env={...process.env,PORT:String(port),CHANNELCUE_DATA_DIR:data,CHANNELCUE_DB:path.join(data,"channelcue.db"),CHANNELCUE_USER_DATA_DIR:path.join(root,"profile"),DISABLE_TUNNEL:"1"};
+for(const key of ["GEMINI_API_KEY","REVIDAPI_KEY","BUFFER_API_KEY","AUTO_OPERATIONS","ELECTRON_RUN_AS_NODE"])delete env[key];
 const base="http://127.0.0.1:"+port;
 const exe=process.env.CHANNELCUE_DESKTOP_EXE || path.resolve(import.meta.dirname,"../desktop/dist/win-unpacked/ChannelCue.exe");
 const wait=async<T>(fn:()=>Promise<T|undefined>,label:string)=>{
@@ -24,7 +24,7 @@ const dev=process.env.CHANNELCUE_DESKTOP_DEV==="1";
 const node=dev?process.execPath:path.join(path.dirname(exe),"resources","node","node.exe");
 const cli=dev?path.resolve(import.meta.dirname,"../dist/backend/backup-cli.js"):path.join(path.dirname(exe),"resources","app","dist","backend","backup-cli.js");
 const archive=path.join(root,"archive");
-const cliEnv={...env,REVID_DATA_DIR:data,KENH_DATA:path.join(data,"chat-hub"),VIDEO_STUDIO_DATA:path.join(data,"video-studio")};
+const cliEnv={...env,REVID_DATA_DIR:data,CHAT_HUB_DATA:path.join(data,"chat-hub"),VIDEO_STUDIO_DATA:path.join(data,"video-studio")};
 const backup=(action:string)=>execFileSync(node,[cli,action,archive],{env:cliEnv,encoding:"utf8",windowsHide:true});
 async function quitElectron(){
   const rows=await (await fetch("http://127.0.0.1:"+inspector+"/json/list")).json();

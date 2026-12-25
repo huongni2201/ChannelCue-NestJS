@@ -11,7 +11,7 @@ const dir = fs.mkdtempSync(path.join(tmpdir(), "cc-render-"));
 const spec = path.join(dir, "spec.json"), out = path.join(dir, "out.mp4");
 fs.writeFileSync(spec, JSON.stringify({ projectId: "smoke", format: "9:16", includeSubtitles: true, voiceover: false, scenes: [{ id: "1", duration: 2, narration: "Thử dựng video", mediaType: "none" }] }));
 try {
-  execFileSync(process.execPath, [path.join(root, "dist/backend/modules/video-studio/render-storyboard.mjs"), "--spec", spec, "--ra", out],
+  execFileSync(process.execPath, [path.join(root, "dist/backend/modules/video-studio/render-storyboard.mjs"), "--spec", spec, "--out", out],
     { cwd: path.join(root, "backend/modules/video-studio"), env: { ...process.env, VIDEO_STUDIO_DATA: dir }, stdio: "inherit", timeout: 600_000 });
   assert.ok(fs.statSync(out).size > 10_000, "MP4 rỗng hoặc quá nhỏ");
   console.log("Passed real 2s render");

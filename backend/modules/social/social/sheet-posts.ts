@@ -60,8 +60,8 @@ function describe(post: Post, status: string): string {
     // Chưa rõ đã lên chưa: câu lỗi đã dặn kiểm tra trên Facebook, thêm dòng mới là dễ đăng hai lần.
     case "failed": return results.some((r) => r.unsure) ? `Lỗi: ${error}` : `Lỗi: ${error}. Muốn đăng lại thì thêm dòng mới.`;
     default:
-      if (status === "huy") return "Đã huỷ";
-      if (status !== "duyet") return "Chưa duyệt";
+      if (status === "cancelled") return "Đã huỷ";
+      if (status !== "approved") return "Chưa duyệt";
       return done.length ? "Đã dừng sau khi đăng một phần. Muốn đăng bản mới thì thêm dòng mới." : "Đang giữ trong app";
   }
 }
@@ -82,7 +82,7 @@ const textList = (value: unknown) => (Array.isArray(value) ? value : []);
 
 function syncRow(row: Record<string, unknown>, targets: ReturnType<typeof sheetTargets>, now: number): Omit<RowReply, "id"> {
   const id = String(row.id), status = String(row.status), rev = String(row.rev ?? "");
-  if (!["nhap", "duyet", "huy"].includes(status) || !rev || rev.length > 100) throw new Error("Dòng thiếu trạng thái hoặc mã phiên bản");
+  if (!["draft", "approved", "cancelled"].includes(status) || !rev || rev.length > 100) throw new Error("Dòng thiếu trạng thái hoặc mã phiên bản");
   const db = getDb() as any;
   db.postSheet ||= {};
   const link: Link | undefined = db.postSheet[id];
@@ -94,15 +94,15 @@ function syncRow(row: Record<string, unknown>, targets: ReturnType<typeof sheetT
     // Sheet đã khác bản đang hẹn: dừng bản cũ ngay, kể cả khi bản mới còn phải tải tệp hay bị lỗi.
     const stopped = post.status === "scheduled";
     if (stopped) { hold(post); link.applied = ""; } // quay lại đúng bản cũ vẫn phải hẹn lại được
-    if (started(post) && !(stopped && status !== "duyet")) return { result: describe(post, status) };
+    if (started(post) && !(stopped && status !== "approved")) return { result: describe(post, status) };
   }
 
-  if (status !== "duyet") {
-    if (!link) return { result: status === "huy" ? "Đã huỷ" : "" };
+  if (status !== "approved") {
+    if (!link) return { result: status === "cancelled" ? "Đã huỷ" : "" };
     hold(post!);
     link.applied = applied;
     saveDb();
-    return { result: status === "huy" ? "Đã huỷ" : "Chưa duyệt" };
+    return { result: status === "cancelled" ? "Đã huỷ" : "Chưa duyệt" };
   }
   if (row.files === undefined) return { result: "", full: true };
 

@@ -16,12 +16,12 @@ export function keepTrimmed(originalSec: number, trimmedSec: number): boolean {
   return trimmedSec >= 0.3 && trimmedSec >= originalSec * 0.3;
 }
 
-export function sfxCues(scenes: { giay: number }[], pauseSec: number, transitionSec = 1 / 3): number[] {
+export function sfxCues(scenes: { seconds: number }[], pauseSec: number, transitionSec = 1 / 3): number[] {
   if (scenes.length <= 1) return [];
   const cues: number[] = [];
   let cursor = 0;
   for (let i = 0; i < scenes.length - 1; i++) {
-    cursor = Math.max(0, cursor + scenes[i].giay + pauseSec - transitionSec);
+    cursor = Math.max(0, cursor + scenes[i].seconds + pauseSec - transitionSec);
     cues.push(cursor);
   }
   return cues;

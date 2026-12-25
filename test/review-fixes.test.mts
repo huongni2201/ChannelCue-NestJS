@@ -26,7 +26,7 @@ function makeEngine(config: Record<string, any>) {
     getConfig: () => config, patchConfig: (p: object) => Object.assign(config, p),
     knowledgeBase: {} as never, inbox: { recordMessage: async () => 'k' } as never, logEvent: () => {}, tickets: {} as never,
   });
-  engine.erp = { readAll: async () => [{ id: 'nv1', ma: 'NV01', ten: 'An' }] } as never;
+  engine.erp = { readAll: async () => [{ id: 'nv1', code: 'NV01', name: 'An' }] } as never;
   return engine;
 }
 
@@ -109,7 +109,7 @@ test('khung chat web có trần số tin mỗi ngày, sang ngày mới tính l�
   // Một máy chỉ được 100 tin, không ăn hết lượt của khách khác.
   for (let i = 0; i < 100; i++) web.allowToday("tham", day1 + 96 * 3600e3);
   assert.equal(web.allowToday("tham", day1 + 96 * 3600e3), false);
-  assert.equal(web.allowToday("khac", day1 + 96 * 3600e3), true);
+  assert.equal(web.allowToday("other", day1 + 96 * 3600e3), true);
 });
 
 test('Telegram: một khách chờ AI không chặn khách khác', async () => {

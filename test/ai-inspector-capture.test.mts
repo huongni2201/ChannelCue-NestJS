@@ -48,8 +48,8 @@ async function reply(sent: ReturnType<typeof body>, answer = `Dạ chị ${NAME}
       addRetrieval({ originalQuery: sent.cau, searchQuery: sent.cau, rewrittenKeywords: ['áo'], method: 'fts', topK: 4, durationMs: 3, error: null,
         chunks: [{ source: 'bang-gia.txt', chunkId: '1', content: `Áo thun 199.000đ, gọi ${PHONE} để đặt`, score: null, scoreType: null, rank: 1, strong: true, included: true, exclusionReason: null, tokenCount: null, truncated: false }] });
     });
-    addExternal({ source: 'Kho hàng', operation: 'findProducts', at: Date.now(), mode: 'synced', lastSyncedAt: null, recordCount: 1, records: [{ ten: 'Áo thun', sdt: PHONE }], fields: ['ten', 'sdt'], includedText: 'Áo thun: còn 5', durationMs: 1, status: 'ok', error: null, tokenCount: null });
-    setMemory({ summary: `Khách ${NAME} hỏi áo`, customerMemory: { size: 'M', sdt: PHONE }, customerProfile: { ten: NAME }, messagesBefore: 8, messagesAfter: 6, budget: '6 tin', history: [{ role: 'customer', text: `Số mình ${PHONE}`, sentAt: 1, included: true, exclusionReason: null, truncated: false }] });
+    addExternal({ source: 'Kho hàng', operation: 'findProducts', at: Date.now(), mode: 'synced', lastSyncedAt: null, recordCount: 1, records: [{ name: 'Áo thun', phoneNumber: PHONE }], fields: ['name', 'phoneNumber'], includedText: 'Áo thun: còn 5', durationMs: 1, status: 'ok', error: null, tokenCount: null });
+    setMemory({ summary: `Khách ${NAME} hỏi áo`, customerMemory: { size: 'M', phoneNumber: PHONE }, customerProfile: { name: NAME }, messagesBefore: 8, messagesAfter: 6, budget: '6 tin', history: [{ role: 'customer', text: `Số mình ${PHONE}`, sentAt: 1, included: true, exclusionReason: null, truncated: false }] });
     const out = await recordCall({
       purpose: 'tra-loi', provider: 'RevidAPI', model: 'm1', captureBoundary: 'revidapi-kenh-chat-body', request: () => sent, parameters: { max_tokens: 600 },
       segments: () => segments(sent),
@@ -174,7 +174,7 @@ test('hai lượt song song không lẫn dữ liệu của nhau', inspector(asyn
 
 test('ghi trace lỗi: lượt trả lời vẫn chạy và trả kết quả', inspector(async () => {
   await query('DROP TABLE ai_prompt_segments');
-  assert.deepEqual(await reply(body(), 'xong'), { text: 'xong' });
+  assert.deepEqual(await reply(body(), 'completed'), { text: 'completed' });
   await flushTraces();
   // Giao dịch ghi bị huỷ nguyên khối: chỉ còn hàng 'running'.
   assert.deepEqual((await query('SELECT status FROM ai_traces')).rows.map((r) => r.status), ['running']);

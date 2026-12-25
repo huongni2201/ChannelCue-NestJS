@@ -8,12 +8,12 @@ import { startShell, waitFor } from './helpers/desktop-shell.mts';
 
 const tempConfig = () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cc-config-'));
-  return { dir, file: path.join(dir, 'cau-hinh.json') };
+  return { dir, file: path.join(dir, 'config.json') };
 };
 
 test('Chat Hub lỗi cấu hình: app desktop vẫn mở, health báo module lỗi, tệp gốc còn nguyên', async () => {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cc-shell-'));
-  const file = path.join(dataDir, 'chat-hub', 'cau-hinh.json');
+  const file = path.join(dataDir, 'chat-hub', 'config.json');
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, '{"persona": "cắt giữa chừ');
   const shell = await startShell({ dataDir });
@@ -26,7 +26,7 @@ test('Chat Hub lỗi cấu hình: app desktop vẫn mở, health báo module l�
   } finally { await shell.close(); }
 });
 
-test('cau-hinh.json hỏng nhưng còn bản tốt gần nhất: dùng bản đó và giữ lại tệp hỏng', () => {
+test('config.json hỏng nhưng còn bản tốt gần nhất: dùng bản đó và giữ lại tệp hỏng', () => {
   const { dir, file } = tempConfig();
   try {
     const store = new ConfigStore(file, {});
@@ -35,17 +35,17 @@ test('cau-hinh.json hỏng nhưng còn bản tốt gần nhất: dùng bản đ�
     fs.writeFileSync(file, '\0\0\0\0');
     const recovered = new ConfigStore(file, {});
     assert.equal(recovered.get().persona, 'bản một');
-    assert.equal(fs.readFileSync(file + '.hong', 'utf8'), '\0\0\0\0');
+    assert.equal(fs.readFileSync(file + '.corrupt', 'utf8'), '\0\0\0\0');
     assert.equal(new ConfigStore(file, {}).get().persona, 'bản một');
     assert.equal(JSON.parse(fs.readFileSync(file + '.bak', 'utf8')).persona, 'bản một');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
-test('cau-hinh.json hỏng và không có bản tốt: báo rõ, không ghi đè', () => {
+test('config.json hỏng và không có bản tốt: báo rõ, không ghi đè', () => {
   const { dir, file } = tempConfig();
   try {
     fs.writeFileSync(file, '{hỏng');
-    assert.throws(() => new ConfigStore(file, {}), /cau-hinh\.json bị hỏng/);
+    assert.throws(() => new ConfigStore(file, {}), /config\.json bị hỏng/);
     assert.equal(fs.readFileSync(file, 'utf8'), '{hỏng');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { Readable } from 'node:stream';
 import { test } from 'node:test';
-import { withTestDb, voiSchema } from './helpers/db.mts';
+import { withTestDb, withSchema } from './helpers/db.mts';
 
 const { botReport } = await import('../dist/backend/modules/chat-hub/domain/bot-report.mjs');
 const { ReportsController } = await import('../dist/backend/modules/chat-hub/http/controllers/reports.controller.mjs');
@@ -9,17 +9,17 @@ const { openDatabase } = await import('../dist/backend/modules/chat-hub/database
 
 test('botReport: tỉ lệ bot tự xử lý và thời gian phản hồi đầu', () => {
   const rows = [
-    { conversation_key: 'a', role: 'khach', sent_at: 0 },
+    { conversation_key: 'a', role: 'customer', sent_at: 0 },
     { conversation_key: 'a', role: 'bot', sent_at: 4000 },
-    { conversation_key: 'b', role: 'khach', sent_at: 0 },
-    { conversation_key: 'b', role: 'nhan_vien', sent_at: 60_000 },
+    { conversation_key: 'b', role: 'customer', sent_at: 0 },
+    { conversation_key: 'b', role: 'staff', sent_at: 60_000 },
     { conversation_key: 'c', role: 'bot', sent_at: 0 },
   ];
   const r = botReport(rows);
   assert.deepEqual([r.conversations, r.botOnly, r.botOnlyRate, r.avgFirstReplySec], [2, 1, 0.5, 32]);
   assert.deepEqual(r.byStaff, [
     { role: 'bot', replies: 2 },
-    { role: 'nhan_vien', replies: 1 },
+    { role: 'staff', replies: 1 },
   ]);
 });
 
@@ -33,12 +33,12 @@ test('botReport: bỏ qua ghi chú/lỗi, tin bot chủ động trước tin kh�
   const rows = [
     // Bot chủ động gửi trước rồi khách mới nhắn, sau đó bot mới trả lời
     { conversation_key: 'a', role: 'bot', sent_at: 1000 },
-    { conversation_key: 'a', role: 'khach', sent_at: 10_000 },
-    { conversation_key: 'a', role: 'ghi_chu', sent_at: 11_000 },
-    { conversation_key: 'a', role: 'loi', sent_at: 12_000 },
+    { conversation_key: 'a', role: 'customer', sent_at: 10_000 },
+    { conversation_key: 'a', role: 'note', sent_at: 11_000 },
+    { conversation_key: 'a', role: 'error', sent_at: 12_000 },
     { conversation_key: 'a', role: 'bot', sent_at: 20_000 },
     // Cuộc khách nhắn chưa ai trả lời → không tính botOnly, không tính avgFirstReplySec
-    { conversation_key: 'b', role: 'khach', sent_at: 5000 },
+    { conversation_key: 'b', role: 'customer', sent_at: 5000 },
     // Cuộc chỉ có bot (chủ động nhắn) → không tính vào conversations hay thời gian phản hồi
     { conversation_key: 'c', role: 'bot', sent_at: 5000 },
   ];
@@ -46,15 +46,15 @@ test('botReport: bỏ qua ghi chú/lỗi, tin bot chủ động trước tin kh�
   assert.deepEqual([r.conversations, r.botOnly, r.botOnlyRate, r.avgFirstReplySec], [2, 1, 0.5, 10]);
 });
 
-test('ReportsController: GET api/reports/bot lọc theo days và bỏ kênh thử bot (thu:)', withTestDb(async (schema) => {
-    await voiSchema(schema, async () => {
+test('ReportsController: GET api/reports/bot lọc theo days và bỏ kênh thử bot (sandbox:)', withTestDb(async (schema) => {
+    await withSchema(schema, async () => {
       const db = await openDatabase();
       try {
         const now = Date.now();
         const old = now - 20 * 86400e3;
         await db.exec(
           "INSERT INTO messages (conversation_key, role, text, sent_at) VALUES ($1, $2, $3, $4)",
-          ['zalo:1', 'khach', 'hi', now - 10_000],
+          ['zalo:1', 'customer', 'hi', now - 10_000],
         );
         await db.exec(
           "INSERT INTO messages (conversation_key, role, text, sent_at) VALUES ($1, $2, $3, $4)",
@@ -63,20 +63,20 @@ test('ReportsController: GET api/reports/bot lọc theo days và bỏ kênh th�
         // Tin quá hạn (> 7 ngày) không tính khi days=7
         await db.exec(
           "INSERT INTO messages (conversation_key, role, text, sent_at) VALUES ($1, $2, $3, $4)",
-          ['zalo:old', 'khach', 'cũ', old],
+          ['zalo:old', 'customer', 'cũ', old],
         );
         await db.exec(
           "INSERT INTO messages (conversation_key, role, text, sent_at) VALUES ($1, $2, $3, $4)",
-          ['zalo:old', 'nhan_vien', 'trả lời cũ', old + 20_000],
+          ['zalo:old', 'staff', 'trả lời cũ', old + 20_000],
         );
         // Kênh thử bot không tính vào báo cáo thật
         await db.exec(
           "INSERT INTO messages (conversation_key, role, text, sent_at) VALUES ($1, $2, $3, $4)",
-          ['thu:1', 'khach', 'test', now - 5000],
+          ['sandbox:1', 'customer', 'test', now - 5000],
         );
         await db.exec(
           "INSERT INTO messages (conversation_key, role, text, sent_at) VALUES ($1, $2, $3, $4)",
-          ['thu:1', 'bot', 'ok', now - 4000],
+          ['sandbox:1', 'bot', 'ok', now - 4000],
         );
 
         const req = Object.assign(Readable.from([]), {

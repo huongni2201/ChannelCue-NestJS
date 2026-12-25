@@ -26,10 +26,10 @@ test("chiến dịch không có danh tính nào thì báo lỗi, không đổi s
 }));
 
 test("chế độ duyệt: ô của trợ lý không tắt được yêu cầu duyệt", fresh(async () => {
-  getDb().settings.careMode = "duyet";
+  getDb().settings.careMode = "review";
   getDb().settings.agent = { requireApproval: false } as never;
   assert.equal(agentSettings().requireApproval, true);
-  getDb().settings.careMode = "tu-dong";
+  getDb().settings.careMode = "automatic";
   assert.equal(agentSettings().requireApproval, false);
 }));
 

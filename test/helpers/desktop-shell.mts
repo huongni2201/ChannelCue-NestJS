@@ -56,8 +56,8 @@ const freePort = () => new Promise<number>((ok) => {
 export async function startShell(options: { dataDir?: string; argv?: string[]; answer?: Shell['answer']; folder?: string } = {}): Promise<Shell> {
   const port = await freePort();
   const dataDir = options.dataDir ?? mkdtempSync(path.join(os.tmpdir(), 'cc-shell-'));
-  Object.assign(process.env, { PORT: String(port), CHANNELCUE_DATA_DIR: dataDir, CHANNELCUE_NODE: process.execPath, KHONG_DUONG_HAM: '1' });
-  for (const key of ['CHANNELCUE_DB', 'CHANNELCUE_USER_DATA_DIR', 'LOG_DIR', 'GEMINI_API_KEY', 'REVIDAPI_KEY', 'BUFFER_API_KEY', 'TU_VAN_HANH', 'TU_VAN_HANH_DEMO', 'KENH_BANG_DIR']) delete process.env[key];
+  Object.assign(process.env, { PORT: String(port), CHANNELCUE_DATA_DIR: dataDir, CHANNELCUE_NODE: process.execPath, DISABLE_TUNNEL: '1' });
+  for (const key of ['CHANNELCUE_DB', 'CHANNELCUE_USER_DATA_DIR', 'LOG_DIR', 'GEMINI_API_KEY', 'REVIDAPI_KEY', 'BUFFER_API_KEY', 'AUTO_OPERATIONS', 'ERP_DASHBOARD_DIR']) delete process.env[key];
 
   const app = Object.assign(new EventEmitter(), {
     exited: false,

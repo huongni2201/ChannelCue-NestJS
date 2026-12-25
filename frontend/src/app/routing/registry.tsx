@@ -48,7 +48,7 @@ export const PAGES: Record<string, PageDef> = {
   campaigns: { component: CampaignsTab },
   orchestrator: { component: OrchestratorTab },
   "customer-care": { component: OutreachTab },
-  duyet: { component: ApprovalsTab },
+  approvals: { component: ApprovalsTab },
   overview: { component: OverviewTab },
   alerts: { component: AlertsTab },
   "ai-usage": { component: AiUsageTab },

@@ -29,13 +29,13 @@ export async function readPacks(signal: AbortSignal) {
 }
 
 function careState(value: unknown): { mode: CareMode; pending: number; label: string } {
-  if (!record(value) || (value.mode !== "tay" && value.mode !== "duyet" && value.mode !== "tu-dong")
+  if (!record(value) || (value.mode !== "manual" && value.mode !== "review" && value.mode !== "automatic")
     || typeof value.pending !== "number") throw new Error("Chế độ chăm sóc không hợp lệ");
   return { mode: value.mode, pending: value.pending, label: typeof value.label === "string" ? value.label : value.mode };
 }
 
-export const readCare = async (signal: AbortSignal) => careState(await get("/api/cham-soc", signal));
-export const saveCare = async (mode: CareMode) => careState(await api<unknown>("POST", "/api/cham-soc", { mode }));
+export const readCare = async (signal: AbortSignal) => careState(await get("/api/customer-care", signal));
+export const saveCare = async (mode: CareMode) => careState(await api<unknown>("POST", "/api/customer-care", { mode }));
 
 export async function readActivity(signal: AbortSignal) {
   const data = await get("/api/orchestrator/badges", signal);

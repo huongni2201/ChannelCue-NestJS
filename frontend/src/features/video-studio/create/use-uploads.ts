@@ -20,7 +20,7 @@ export function useUploads(s: ReturnType<typeof useCreateState>) {
         const res = await uploadCreateAsset(draft.projectId, file);
         uploaded.push({
           id: randomHex(6),
-          name: res.ten,
+          name: res.name,
           fileName: res.fileName,
           kind: asLogo ? "logo" : res.kind,
           url: res.url,

@@ -42,27 +42,27 @@ test('Video Studio market research runs via configured browser AI without any AP
           JSON.stringify({
             videos: [
               {
-                tieuDe: 'Review máy lọc nước gia đình sau 1 năm',
-                kenh: 'Gia dụng thông minh',
-                nen: 'tiktok',
+                title: 'Review máy lọc nước gia đình sau 1 năm',
+                channel: 'Gia dụng thông minh',
+                platform: 'tiktok',
                 link: 'https://www.tiktok.com/@giadung/video/123456789',
-                xem: '120k',
-                thich: 4500,
-                ngay: '2026-11-20',
-                giay: '0:45',
+                views: '120k',
+                likes: 4500,
+                date: '2026-11-20',
+                seconds: '0:45',
               },
               {
-                tieuDe: 'Link không hợp lệ phải bị bỏ',
-                nen: 'youtube',
+                title: 'Link không hợp lệ phải bị bỏ',
+                platform: 'youtube',
                 link: 'not-a-url',
               },
               {
-                tieuDe: '净水器测评',
-                kenh: '测评君',
-                nen: 'xiaohongshu',
+                title: '净水器测评',
+                channel: '测评君',
+                platform: 'xiaohongshu',
                 link: 'https://www.xiaohongshu.com/explore/697c0eee000000000a03c308',
-                xem: null,
-                thich: '1.2万',
+                views: null,
+                likes: '1.2万',
               },
             ],
           }),
@@ -74,14 +74,14 @@ test('Video Studio market research runs via configured browser AI without any AP
   t.after(() => setWebChatBridge(null));
 
   const schedule = {
-    tuKhoa: 'máy lọc nước',
-    khuVuc: 'Hà Nội',
-    doiThu: 'Karofi, Kangaroo',
-    thuongHieu: 'AquaHome',
-    huong: 'top',
-    khung: 90,
-    doDai: 'ngan',
-    nen: ['tiktok', 'youtube', 'instagram', 'douyin', 'kuaishou', 'xiaohongshu'],
+    keywords: 'máy lọc nước',
+    region: 'Hà Nội',
+    competitors: 'Karofi, Kangaroo',
+    brand: 'AquaHome',
+    direction: 'top',
+    frame: 90,
+    duration: 'short',
+    platform: ['tiktok', 'youtube', 'instagram', 'douyin', 'kuaishou', 'xiaohongshu'],
   };
 
   const prompt = buildResearchPrompt(schedule);
@@ -91,16 +91,16 @@ test('Video Studio market research runs via configured browser AI without any AP
 
   const result = await researchMarket(schedule);
   assert.equal(prompts.length, 1);
-  assert.equal(result.nhaCungCap, 'chatgpt');
-  assert.equal(result.ds.length, 2);
-  assert.equal(result.ds[0].nen, 'tiktok');
-  assert.equal(result.ds[0].xem, 120000);
-  assert.equal(result.ds[0].giay, 45);
-  assert.equal(result.ds[1].nen, 'xiaohongshu');
-  assert.equal(result.ds[1].xem, null);
-  assert.equal(result.ds[1].thich, 12000);
-  assert.match(result.baoCao.chu, /## Gợi ý dựng video/);
-  assert.doesNotMatch(result.baoCao.chu, /```json/);
+  assert.equal(result.provider, 'chatgpt');
+  assert.equal(result.items.length, 2);
+  assert.equal(result.items[0].platform, 'tiktok');
+  assert.equal(result.items[0].views, 120000);
+  assert.equal(result.items[0].seconds, 45);
+  assert.equal(result.items[1].platform, 'xiaohongshu');
+  assert.equal(result.items[1].views, null);
+  assert.equal(result.items[1].likes, 12000);
+  assert.match(result.report.text, /## Gợi ý dựng video/);
+  assert.doesNotMatch(result.report.text, /```json/);
 });
 
 test('Video Studio market research rejects cleanly when browser AI is not configured in Settings', async (t) => {
@@ -120,7 +120,7 @@ test('Video Studio market research rejects cleanly when browser AI is not config
 
   assert.equal(getWebChatStatus().ready, false);
   await assert.rejects(
-    () => researchMarket({ tuKhoa: 'máy lọc nước', nen: ['tiktok'] }),
+    () => researchMarket({ keywords: 'máy lọc nước', platform: ['tiktok'] }),
     /chưa chọn nhà cung cấp AI ở Cài đặt/,
   );
 });
@@ -151,19 +151,19 @@ test('Video Studio /search works without x-api-key when browser AI is configured
   const ownHeaders = { 'sec-fetch-site': 'same-origin' };
 
   const machine = await (await fetch(`${base}/machine`, { headers: ownHeaders })).json();
-  assert.equal(machine.aiTrinhDuyet.ready, true);
-  assert.equal(machine.aiTrinhDuyet.provider, 'gemini');
+  assert.equal(machine.browserAI.ready, true);
+  assert.equal(machine.browserAI.provider, 'gemini');
 
   const searchRes = await fetch(`${base}/search`, {
     method: 'POST',
     headers: { ...ownHeaders, 'content-type': 'application/json' },
-    body: JSON.stringify({ tuKhoa: 'máy lọc nước', huong: 'top', khung: 90, doDai: 'all', nen: ['tiktok', 'xiaohongshu'], baoCao: true }),
+    body: JSON.stringify({ keywords: 'máy lọc nước', direction: 'top', frame: 90, duration: 'all', platform: ['tiktok', 'xiaohongshu'], report: true }),
   });
   assert.equal(searchRes.status, 200);
   const data = await searchRes.json();
-  assert.equal(data.nhaCungCap, 'gemini');
-  assert.match(data.baoCao.chu, /máy lọc nước âm tủ/);
-  assert.deepEqual(data.ds, []);
+  assert.equal(data.provider, 'gemini');
+  assert.match(data.report.text, /máy lọc nước âm tủ/);
+  assert.deepEqual(data.items, []);
 });
 
 test('Video Studio market research rejects transient status text like "Đang tìm kiếm trên web"', async (t) => {
@@ -183,7 +183,7 @@ test('Video Studio market research rejects transient status text like "Đang tì
   t.after(() => setWebChatBridge(null));
 
   await assert.rejects(
-    () => researchMarket({ tuKhoa: 'quần áo nữ', huong: 'top', khung: 7, doDai: 'ngan', nen: ['tiktok'] }),
+    () => researchMarket({ keywords: 'quần áo nữ', direction: 'top', frame: 7, duration: 'short', platform: ['tiktok'] }),
     /trạng thái tạm|Đang tìm kiếm trên web/i,
   );
 });
@@ -202,18 +202,18 @@ test('parseResearchReply falls back to real video URLs in Markdown and tolerates
     '```',
   ].join('\n'));
   assert.equal(fromMd.videos.length, 2);
-  assert.equal(fromMd.videos[0].nen, 'tiktok');
-  assert.equal(fromMd.videos[0].tieuDe, 'Phối đồ quần áo nữ công sở');
-  assert.equal(fromMd.videos[1].nen, 'youtube');
+  assert.equal(fromMd.videos[0].platform, 'tiktok');
+  assert.equal(fromMd.videos[0].title, 'Phối đồ quần áo nữ công sở');
+  assert.equal(fromMd.videos[1].platform, 'youtube');
   assert.equal(fromMd.videos[1].link, 'https://www.youtube.com/shorts/abcDEF12345');
 
   const trailingComma = parseResearchReply([
     '## Tóm tắt',
     '- Có dữ liệu.',
     '```json',
-    '{"videos":[{"tieuDe":"Áo sơ mi nữ","nen":"instagram","link":"https://www.instagram.com/reel/CxYz123/",},]}',
+    '{"videos":[{"title":"Áo sơ mi nữ","platform":"instagram","link":"https://www.instagram.com/reel/CxYz123/",},]}',
     '```',
   ].join('\n'));
   assert.equal(trailingComma.videos.length, 1);
-  assert.equal(trailingComma.videos[0].nen, 'instagram');
+  assert.equal(trailingComma.videos[0].platform, 'instagram');
 });

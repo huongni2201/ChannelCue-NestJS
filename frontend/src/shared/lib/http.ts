@@ -1,5 +1,4 @@
-// One HTTP client factory for every part of the web UI. Each backend answers errors in its own field
-// (`error` for the Social API, `loi` for Kênh Chat and Dựng video); the factory turns that into a plain ApiError.
+// All three services use the same error response field.
 import axios, { type AxiosRequestConfig } from "axios";
 
 export class ApiError extends Error {
@@ -14,15 +13,13 @@ export class ApiError extends Error {
 export interface HttpOptions {
   /** Prefix for every URL ("" = same path as the page, so the UI also works behind a prefix such as /video-studio/). */
   baseURL?: string;
-  /** Field of an error body that carries the message. */
-  errorField: "error" | "loi";
   /** Message when the body has none. */
   fallbackError?: (status: number) => string;
 }
 
 export type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
-export function createHttp({ baseURL = "", errorField, fallbackError = (status) => `HTTP ${status}` }: HttpOptions) {
+export function createHttp({ baseURL = "", fallbackError = (status) => `HTTP ${status}` }: HttpOptions) {
   const client = axios.create({
     baseURL,
     // Never throw on status: the body of a 4xx/5xx is what explains it. Keep empty/non-JSON bodies readable too.
@@ -39,7 +36,7 @@ export function createHttp({ baseURL = "", errorField, fallbackError = (status) 
       const res = await client.request<unknown>(config);
       if (res.status >= 400) {
         const data = res.data;
-        const message = data && typeof data === "object" ? (data as Record<string, unknown>)[errorField] : undefined;
+        const message = data && typeof data === "object" ? (data as Record<string, unknown>).error : undefined;
         throw new ApiError(typeof message === "string" && message.trim() ? message : failure(res.status), res.status);
       }
       return res.data as T;

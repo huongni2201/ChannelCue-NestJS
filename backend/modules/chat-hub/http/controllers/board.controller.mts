@@ -19,15 +19,15 @@ export class BoardController {
 
     const { res } = ctx;
     const p = ctx.path;
-    if (!process.env.KENH_BANG_DIR) { res.writeHead(404); return res.end(); }
+    if (!process.env.ERP_DASHBOARD_DIR) { res.writeHead(404); return res.end(); }
     if (p === "/board") { res.writeHead(302, { Location: ctx.prefix + "/board/" }); return res.end(); }
-    if (LICENSE_STATE.hong >= 2) {
+    if (LICENSE_STATE.failed >= 2) {
       // Khách vừa đổi key ở trang quản trị thì lần mở sau kiểm lại ngay (tối đa 1 lần/phút).
-      if (Date.now() - LICENSE_STATE.luc > 60e3) checkLicense();
+      if (Date.now() - LICENSE_STATE.timestamp > 60e3) checkLicense();
       res.writeHead(403, { "Content-Type": "text/html; charset=utf-8" });
       return res.end('<!doctype html><meta charset="utf-8"><title>Cần API key</title><body style="font:16px system-ui;max-width:560px;margin:60px auto;padding:0 16px"><h2>API key không còn dùng được</h2><p>Phần mềm cần API key RevidAPI còn hiệu lực. Lấy key ở <b>revidapi.com/dashboard</b>, rồi dán vào trang <a href="/">Quản trị ChannelCue</a> và tải lại trang này.</p></body>');
     }
-    const rootDir = path.resolve(process.env.KENH_BANG_DIR);
+    const rootDir = path.resolve(process.env.ERP_DASHBOARD_DIR);
     const file = path.resolve(rootDir, "." + decodeURIComponent(p.slice(6) || "/index.html").replace(/\/$/, "/index.html"));
     if (!file.startsWith(rootDir + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) { res.writeHead(404); return res.end(); }
     const MIME_TYPES: Record<string, string> = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".json": "application/json", ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".webp": "image/webp", ".ico": "image/x-icon", ".woff2": "font/woff2", ".wasm": "application/wasm", ".mp3": "audio/mpeg" };

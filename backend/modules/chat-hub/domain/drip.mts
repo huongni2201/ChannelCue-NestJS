@@ -100,7 +100,7 @@ export function dueFollowUps(convs: ConvState[], rules: DripRule[], sent: Set<st
 
   const due: DripDue[] = [];
   for (const c of convs) {
-    if (c.resolved || c.kind === "nhom") continue;
+    if (c.resolved || c.kind === "group") continue;
     if (c.takeoverUntil > now) continue;
     if (!c.tags?.length) continue;
     if (c.lastOutboundAt == null) continue;
@@ -121,10 +121,10 @@ export function dueFollowUps(convs: ConvState[], rules: DripRule[], sent: Set<st
 export async function loadConvStates(db: Database, since: number, key?: string): Promise<ConvState[]> {
   const rows = await db.all(
     `SELECT c.key, c.channel, c.contact_id, c.kind, c.tags, c.resolved, c.human_takeover_until,
-        (SELECT max(m.sent_at) FROM messages m WHERE m.conversation_key = c.key AND m.role = 'khach') AS last_customer_at,
-        (SELECT max(m.sent_at) FROM messages m WHERE m.conversation_key = c.key AND m.role IN ('bot', 'nhan_vien')) AS last_outbound_at
+        (SELECT max(m.sent_at) FROM messages m WHERE m.conversation_key = c.key AND m.role = 'customer') AS last_customer_at,
+        (SELECT max(m.sent_at) FROM messages m WHERE m.conversation_key = c.key AND m.role IN ('bot', 'staff')) AS last_outbound_at
       FROM conversations c
-      WHERE c.channel != 'thu' AND c.updated_at >= $1${key ? " AND c.key = $2" : ""}`,
+      WHERE c.channel != 'sandbox' AND c.updated_at >= $1${key ? " AND c.key = $2" : ""}`,
     key ? [since, key] : [since],
   );
   return rows.map((r) => ({

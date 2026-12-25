@@ -7,7 +7,7 @@ const { WebhooksController } = await import('../dist/backend/modules/chat-hub/ht
 const { RequestContext } = await import('../dist/backend/modules/chat-hub/http/context.mjs');
 const { buildSheetScript } = await import('../dist/backend/modules/chat-hub/lib/sheet-script.mjs');
 
-const sheet = { ma: 'khoa-dung', loai: 'sanPham', khoa: 'a'.repeat(24) + '#0', csv: 'ma,ten\n1,a' };
+const sheet = { code: 'khoa-dung', kind: 'products', key: 'a'.repeat(24) + '#0', csv: 'ma,ten\n1,a' };
 
 function setup() {
   const imported: string[] = [];
@@ -31,9 +31,9 @@ function setup() {
 test('Google Sheet: khoá ở header sai → 403 mà không đọc body; đúng → nhập', async () => {
   const { call, imported } = setup();
   assert.deepEqual(await call('postWebhookGoogleSheet', { 'x-sheet-secret': 'sai' }), { status: 403, read: false });
-  assert.deepEqual(await call('postWebhookGoogleSheet', { 'x-sheet-secret': 'khoa-dung' }, JSON.stringify({ ...sheet, ma: undefined })), { status: 200, read: true });
+  assert.deepEqual(await call('postWebhookGoogleSheet', { 'x-sheet-secret': 'khoa-dung' }, JSON.stringify({ ...sheet, code: undefined })), { status: 200, read: true });
   assert.equal(imported.length, 1);
-  assert.match(buildSheetScript('https://x/webhook/google-sheet', 's', 'sanPham'), /"x-sheet-secret": SECRET/);
+  assert.match(buildSheetScript('https://x/webhook/google-sheet', 's', 'products'), /"x-sheet-secret": SECRET/);
 });
 
 test('Google Sheet script cũ (khoá trong body) vẫn chạy, nhưng body lớn bị từ chối trước khi đọc', async () => {
@@ -45,7 +45,7 @@ test('Google Sheet script cũ (khoá trong body) vẫn chạy, nhưng body lớn
 
 test('webhook: một IP sai khoá quá 20 lần trong một phút bị chặn trước khi đọc body, IP khác không bị', async () => {
   const { call } = setup();
-  const wrong = JSON.stringify({ ...sheet, ma: 'sai' });
+  const wrong = JSON.stringify({ ...sheet, code: 'sai' });
   for (let i = 0; i < 20; i++) assert.equal((await call('postWebhookGoogleSheet', {}, wrong)).status, 403);
   for (const method of ['postWebhookGoogleSheet', 'anyWebhookFacebook', 'anyWebhookZaloOa', 'postWebhookWoocommerce']) {
     assert.deepEqual(await call(method, {}, wrong), { status: 429, read: false }, method);

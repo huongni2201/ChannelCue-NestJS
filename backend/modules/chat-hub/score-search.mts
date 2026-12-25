@@ -1,6 +1,6 @@
 // Chấm điểm tìm tài liệu — chạy lại mỗi khi sửa tài liệu hoặc nâng cấp bot:
 //   node --env-file-if-exists=.env dist/backend/modules/chat-hub/score-search.mjs
-// Đọc data/cau-mau.txt, mỗi dòng: câu khách hay hỏi | chữ phải có trong đoạn tìm được
+// Đọc data/sample-questions.txt, mỗi dòng: câu khách hay hỏi | chữ phải có trong đoạn tìm được
 //   ví dụ:  ship ra Hà Nội mất mấy ngày | 2-3 ngày
 // Chưa có tệp thì tự tạo từ các câu nhân viên đã trả lời tay (bảng học). Không tốn credit:
 // chỉ chấm bước tìm trên máy, không gọi AI.
@@ -30,8 +30,8 @@ export async function scoreCases(search: (question: string) => Promise<{ text: s
 
 async function main() {
   const APP_DIR = path.join(BACKEND_DIR, "modules", "chat-hub");
-  const DATA = process.env.KENH_DATA || path.join(APP_DIR, "data");
-  const FILE = path.join(DATA, "cau-mau.txt");
+  const DATA = process.env.CHAT_HUB_DATA || path.join(APP_DIR, "data");
+  const FILE = path.join(DATA, "sample-questions.txt");
   await initDb();
   try {
     const db = await openKnowledgeBase(DATA);

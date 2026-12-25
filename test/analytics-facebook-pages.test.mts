@@ -8,12 +8,12 @@ import { redact } from '../dist/backend/modules/social/analytics/facebook-parse.
 
 async function withConfig(content: string | null, fn: (file: string) => Promise<void> | void) {
   const dir = await mkdtemp(path.join(tmpdir(), 'an-fbcfg-'));
-  const file = path.join(dir, 'cau-hinh.json');
+  const file = path.join(dir, 'config.json');
   try { if (content !== null) await writeFile(file, content); await fn(file); } finally { await rm(dir, { recursive: true, force: true }); }
 }
 
 test('listFacebookPages chỉ lấy Page có id và token; tên lấy từ `name` (chat-hub ghi khoá này), rồi `ten`, rồi id', () => withConfig(JSON.stringify({
-  facebook: { pages: [{ id: '111', name: 'Shop A', token: 'EAAB-secret-1' }, { id: '222', token: 'EAAB-secret-2' }, { id: '444', ten: 'Tên cũ', token: 'EAAB-secret-4' }, { id: '333', name: 'Thiếu token' }, { name: 'Thiếu id', token: 'x' }] },
+  facebook: { pages: [{ id: '111', name: 'Shop A', token: 'EAAB-secret-1' }, { id: '222', token: 'EAAB-secret-2' }, { id: '444', name: 'Tên cũ', token: 'EAAB-secret-4' }, { id: '333', name: 'Thiếu token' }, { name: 'Thiếu id', token: 'x' }] },
 }), (file) => {
   assert.deepEqual(listFacebookPages(file), [
     { id: '111', name: 'Shop A', token: 'EAAB-secret-1' }, { id: '222', name: '222', token: 'EAAB-secret-2' }, { id: '444', name: 'Tên cũ', token: 'EAAB-secret-4' }]);

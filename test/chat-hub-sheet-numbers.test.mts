@@ -18,10 +18,10 @@ test('nhập Sheet: ô giá không đọc được giữ giá cũ và ghi nhật
   const db = await openDatabase();
   const logged: string[] = [];
   const erp = new Erp(db, { log: (_kind: string, text: string) => { logged.push(text); } });
-  await erp.importCsv('Mã,Tên,Giá bán,Tồn\nA1,Áo,"250,000","1,200"\n', 'sanPham');
-  await erp.importCsv('Mã,Tên,Giá bán,Tồn\nA1,Áo,Liên hệ,5\n', 'sanPham');
-  const [row] = await erp.readAll('revidapi-erp', 'sanPham');
-  assert.deepEqual([row.giaBan, row.ton], [250000, 5]);
+  await erp.importCsv('Mã,Tên,Giá bán,Tồn\nA1,Áo,"250,000","1,200"\n', 'products');
+  await erp.importCsv('Mã,Tên,Giá bán,Tồn\nA1,Áo,Liên hệ,5\n', 'products');
+  const [row] = await erp.readAll('revidapi-erp', 'products');
+  assert.deepEqual([row.salePrice, row.stock], [250000, 5]);
   assert.match(logged.join('\n'), /Liên hệ/);
   await db.close();
 }));

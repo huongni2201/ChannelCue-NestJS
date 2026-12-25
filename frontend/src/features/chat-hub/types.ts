@@ -7,8 +7,8 @@ export interface DripRule { id: string; tagId: string; afterMinutes: number; tex
 export interface BusinessProfile { name: string; industry: string; searchKeywords: string[]; competitors: string[]; products?: string; audience?: string; usp?: string; tone?: string; avoid?: string }
 export interface Staff { id: string; name: string }
 export interface AiStaffSetting { id: string; name: string; task: string; model: string }
-export interface PostSchedule { bat: boolean; tuDuyet: boolean; soNgay: number; moiNgay: number; gio: string; chuDe: string; model: string; kenh: string[] }
-export interface PostChannel { ma: string; ten: string; loai: string; prompt?: string }
+export interface PostSchedule { enabled: boolean; autoApprove: boolean; days: number; perDay: number; hours: string; topic: string; model: string; channel: string[] }
+export interface PostChannel { code: string; name: string; kind: string; prompt?: string }
 export interface FacebookPage { id: string; name: string; token: string }
 
 export interface BotConfig {
@@ -25,7 +25,7 @@ export interface BotConfig {
   web?: { name?: string; color?: string; greeting?: string };
   woocommerce?: { secret?: string; url?: string; consumerKey?: string; consumerSecret?: string };
   drip?: DripRule[];
-  lichTuDong?: PostSchedule;
+  autoSchedule?: PostSchedule;
   businessProfile?: BusinessProfile | null;
   businessProfileDraft?: Partial<BusinessProfile> | null;
 }
@@ -34,8 +34,8 @@ export interface AppStatus {
   staff?: Staff[]; tags?: CustomerTag[]; templates?: CannedReply[]; unreadTotal: number;
   config: BotConfig & { staff?: Staff[]; tags?: CustomerTag[]; templates?: CannedReply[] };
   webhook: { origin?: string; error?: string; zaloOA: string; facebook: string; woocommerce: string };
-  kenhDang?: PostChannel[];
-  oaError?: string; apiError?: string; tinHong?: { so: number; loi: string };
+  publishingChannels?: PostChannel[];
+  oaError?: string; apiError?: string; failedMessages?: { count: number; error: string };
   woo?: { on: boolean; syncedAt: number; error: string; receivedAt: number; rejectedAt: number };
   webReceivedAt?: number;
   channels: Record<string, string> /* channel key -> status text */;
@@ -48,10 +48,10 @@ export interface Conversation {
   human_takeover_until: number /* bot silent until (ms) */; assignee?: string | null /* staff id */; tags: string[] | string /* tag ids; JSON string when read raw from the DB */;
   resolved?: number | boolean; last_role?: string /* role of the last message */; humanActive?: boolean /* a person took over */;
 }
-export interface Message { id?: number; role: "khach" | "bot" | "nhan_vien" | "loi" | "ghi_chu"; text: string; sent_at: number; tokens?: number | null; source?: string | null }
+export interface Message { id?: number; role: "customer" | "bot" | "staff" | "error" | "note"; text: string; sent_at: number; tokens?: number | null; source?: string | null }
 export interface ConversationDetail { conversation?: Conversation; messages: Message[]; memory?: Record<string, string> }
 export interface LearnedEntry { id: string; question: string; answer: string }
-export interface LearningQueues { cho: LearnedEntry[]; thieu: LearnedEntry[]; duyet: LearnedEntry[] }
+export interface LearningQueues { pending: LearnedEntry[]; missing: LearnedEntry[]; approved: LearnedEntry[] }
 export type CrmStage = "new" | "qualified" | "proposal" | "won" | "lost";
 export interface CustomerRow { stage?: CrmStage; crmNote?: string; key: string; channel: string; name?: string; memory: Record<string, string>; tags: string[]; updatedAt: number; hasConversation: boolean }
 export interface CustomerList { total: number; customers: CustomerRow[]; counts?: Record<CrmStage, number> }

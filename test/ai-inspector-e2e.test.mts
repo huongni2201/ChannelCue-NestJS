@@ -37,8 +37,8 @@ test('tin web chat tới trace, phiên bản prompt và xoá trace, qua server c
   };
   try {
     assert.equal((await inspector('PUT', '/settings', { captureLevel: 'redacted' })).status, 200);
-    assert.equal((await call('POST', '/chat-hub/web/tin', { ma: CUSTOMER, chu: `Chào shop, số em ${PHONE}` })).status, 200);
-    await waitFor(async () => (await call('GET', `/chat-hub/web/tin?ma=${CUSTOMER}&sau=0`)).body?.tin?.[0]);
+    assert.equal((await call('POST', '/chat-hub/web/messages', { code: CUSTOMER, text: `Chào shop, số em ${PHONE}` })).status, 200);
+    await waitFor(async () => (await call('GET', `/chat-hub/web/messages?code=${CUSTOMER}&after=0`)).body?.messages?.[0]);
     assert.equal(received.length, 1);
 
     const summary = await waitFor(async () => (await inspector('GET', '/traces')).body.items.find((t: any) => t.status === 'completed'));

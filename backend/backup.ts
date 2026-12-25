@@ -10,7 +10,7 @@ export interface BackupLayout { database: string; social: string; chat: string; 
 export function backupLayout(env = process.env): BackupLayout {
   const social = path.resolve(env.REVID_DATA_DIR || path.join(ROOT,"data"));
   return { database:path.resolve(env.CHANNELCUE_DB || path.join(social,"channelcue.db")), social,
-    chat:path.resolve(env.KENH_DATA || path.join(ROOT,"backend/modules/chat-hub/data")),
+    chat:path.resolve(env.CHAT_HUB_DATA || path.join(ROOT,"backend/modules/chat-hub/data")),
     studio:path.resolve(env.VIDEO_STUDIO_DATA || path.join(ROOT,"backend/modules/video-studio")) };
 }
 const inside = (parent: string, child: string) => {
@@ -27,7 +27,7 @@ const targets = (layout: BackupLayout) => [
   { name:"state.sqlite", target:layout.database },
   ...["media","profiles","lab","shots",".env"].map(name=>({name:"social/"+name,target:path.join(layout.social,name)})),
   {name:"chat",target:layout.chat},
-  ...["output","products","store","preview","ket-qua","lich.json","khoa"].map(name=>({name:"studio/"+name,target:path.join(layout.studio,name)})),
+  ...["output","products","store","preview","results","schedule.json","key"].map(name=>({name:"studio/"+name,target:path.join(layout.studio,name)})),
 ];
 type Entry = {path:string; bytes:number; sha256:string};
 type Manifest = {format:1; createdAt:string; files:Entry[]; sections:string[]};
@@ -141,7 +141,7 @@ function checkEnvironmentPaths(layout: BackupLayout, archive: string) {
   const read = (file: string) => fs.existsSync(file) ? parseEnv(fs.readFileSync(file, "utf8")) : {};
   const current = read(currentFile);
   const restored = read(backupFile);
-  for (const key of ["CHANNELCUE_DB","REVID_DATA_DIR","KENH_DATA","VIDEO_STUDIO_DATA","CHANNELCUE_DATA_DIR","KENH_BANG_DIR","LOG_DIR"]) {
+  for (const key of ["CHANNELCUE_DB","REVID_DATA_DIR","CHAT_HUB_DATA","VIDEO_STUDIO_DATA","CHANNELCUE_DATA_DIR","ERP_DASHBOARD_DIR","LOG_DIR"]) {
     if ((current[key] ?? "") !== (restored[key] ?? "")) {
       throw new Error(`Bản sao và máy đích có đường dẫn ${key} khác nhau. Cần giữ cấu hình đường dẫn trước khi khôi phục.`);
     }

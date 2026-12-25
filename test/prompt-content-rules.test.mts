@@ -58,15 +58,15 @@ test("AI lên lịch nhận hồ sơ shop, hàng hết và giọng kênh", fresh
   let sent = "";
   http.post = (async (_url: string, body: { messages: { content: string }[] }) => {
     sent = body.messages.map((m) => m.content).join("\n");
-    return { status: 200, data: { choices: [{ message: { content: '{"bai":[]}' } }] } };
+    return { status: 200, data: { choices: [{ message: { content: '{"post":[]}' } }] } };
   }) as never;
   try {
     const erp = { planningDocuments: async () => [], writeMany: async () => {},
-      readAll: async () => [{ ten: "Áo thun", giaBan: 100000, ton: 0 }, { ten: "Quần", giaBan: 200000, ton: 3 }] };
+      readAll: async () => [{ name: "Áo thun", salePrice: 100000, stock: 0 }, { name: "Quần", salePrice: 200000, stock: 3 }] };
     const config = { apiKey: "k", apiBaseUrl: "http://x.test", model: "m", businessProfile: { name: "Shop Mây", industry: "Thời trang", avoid: "Hứa giao trong ngày" } };
     const scheduler = schedulePosts({ erp: erp as never, getConfig: () => config, patchConfig: () => {}, reportError: () => {}, startTimers: false, browserPool: {} as never,
-      listChannels: () => [{ ma: "fb1", loai: "facebook", prompt: "Xưng mình" }] as never, postChannels: {} as never });
-    await scheduler.lapNgay();
+      listChannels: () => [{ code: "fb1", kind: "facebook", prompt: "Xưng mình" }] as never, postChannels: {} as never });
+    await scheduler.dailyRepeat();
   } finally { http.post = real; }
   assert.match(sent, /Không được nói hoặc hứa: Hứa giao trong ngày/);
   assert.match(sent, /Áo thun[^\n]*HẾT HÀNG/);

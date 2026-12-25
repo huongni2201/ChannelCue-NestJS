@@ -48,7 +48,7 @@ export function createWooCatchUp({ db, erp, getConfig, reportError }: {
         if (modified > newest) newest = modified;
         try {
           // Đơn nhân viên đã xoá thì không kéo về lại; giỏ hàng nháp chưa phải đơn.
-          if (/draft/.test(order?.status || "") || await db.get("SELECT 1 FROM erp WHERE db = 'revidapi-erp' AND kho = 'donHang' AND id = $1 AND v IS NULL", ["woo-" + order?.id])) continue;
+          if (/draft/.test(order?.status || "") || await db.get("SELECT 1 FROM erp WHERE db = 'revidapi-erp' AND store = 'orders' AND id = $1 AND v IS NULL", ["woo-" + order?.id])) continue;
           await erp.receiveWooOrder(order);
         } catch (caught) { failed = `đơn ${order?.id}: ${asError(caught).message}`; }
       }

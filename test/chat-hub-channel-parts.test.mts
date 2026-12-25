@@ -26,6 +26,6 @@ test('giờ hoạt động: chuẩn hoá được thì lưu, không thì từ ch
 test('tin nhắc không gửi vào cuộc nhóm', () => {
   const now = Date.now();
   const conv = { channel: 'telegram', contactId: '1', tags: ['t'], resolved: false, takeoverUntil: 0, lastCustomerAt: null, lastOutboundAt: now - 3_600_000 };
-  const due = dueFollowUps([{ ...conv, key: 'a', kind: 'nhom' }, { ...conv, key: 'b', kind: '' }], [{ id: 'r', tagId: 't', afterMinutes: 1, text: 'x', active: true }] as never, new Set(), now);
+  const due = dueFollowUps([{ ...conv, key: 'a', kind: 'group' }, { ...conv, key: 'b', kind: '' }], [{ id: 'r', tagId: 't', afterMinutes: 1, text: 'x', active: true }] as never, new Set(), now);
   assert.deepEqual(due.map((d: { key: string }) => d.key), ['b']);
 });

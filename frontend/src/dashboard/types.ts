@@ -38,4 +38,4 @@ export interface AppState {
 /** GET /api/ops: operations per platform. */
 export type Packs = Record<string, { ops: Operation[] }>;
 
-export type CareMode = "tay" | "duyet" | "tu-dong";
+export type CareMode = "manual" | "review" | "automatic";

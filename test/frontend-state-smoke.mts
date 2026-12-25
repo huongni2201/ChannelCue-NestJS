@@ -12,7 +12,7 @@ try {
   let libraryAttempts = 0;
   let draftWrites = 0;
   let polls = 0;
-  let care = 'duyet';
+  let care = 'review';
   let inboxReads = 0;
   let unread = true;
   let blockCare = false;
@@ -43,7 +43,7 @@ try {
       return route.fulfill({ json: {} });
     }
     if (path === '/api/ops' && packsFailed) return route.fulfill({ status: 503, json: { error: 'Lỗi danh mục' } });
-    if (path === '/api/cham-soc') {
+    if (path === '/api/customer-care') {
       if (req.method() === 'POST') care = req.postDataJSON().mode;
       const mode = care;
       if (blockCare && req.method() === 'GET') {
@@ -82,7 +82,7 @@ try {
     if (path === '/chat-hub/api/inbox/send') {
       chatSends.push(req.postDataJSON());
       await failSend.promise;
-      return route.fulfill({ status: 502, json: { loi: 'Kênh chat mất kết nối' } });
+      return route.fulfill({ status: 502, json: { error: 'Kênh chat mất kết nối' } });
     }
     return route.fulfill({ json: {} });
   });

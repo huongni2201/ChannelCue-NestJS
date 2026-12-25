@@ -13,15 +13,15 @@ const channel = (inbox: InstanceType<typeof Inbox>, reply: (...args: any[]) => P
 
 test('khung chat web: khởi động lại app khách vẫn đọc được câu trả lời của bot và nhân viên', withTestDb(async () => {
   const inbox = new Inbox(await openDatabase());
-  await inbox.recordMessage('web', VISITOR, { role: 'khach', text: 'còn hàng không' });
+  await inbox.recordMessage('web', VISITOR, { role: 'customer', text: 'còn hàng không' });
   await inbox.recordMessage('web', VISITOR, { role: 'bot', text: 'Dạ còn ạ https://shop.test/ao.png' });
-  await inbox.recordMessage('web', VISITOR, { role: 'nhan_vien', text: 'Em gửi thêm ạ' });
+  await inbox.recordMessage('web', VISITOR, { role: 'staff', text: 'Em gửi thêm ạ' });
   await inbox.addNote(`web:${VISITOR}`, 'ghi chú nội bộ', 'Chủ shop');
   await inbox.recordMessage('web', 'khachkhac0000000000', { role: 'bot', text: 'của người khác' });
 
   const seen = await channel(inbox).pollMessages(VISITOR, 0);   // đối tượng mới = app vừa mở lại
-  assert.deepEqual(seen.map((t) => [t.chu, t.anh]), [['Dạ còn ạ', ['https://shop.test/ao.png']], ['Em gửi thêm ạ', []]]);
-  assert.deepEqual((await channel(inbox).pollMessages(VISITOR, seen[0].id)).map((t) => t.chu), ['Em gửi thêm ạ']);
+  assert.deepEqual(seen.map((t) => [t.text, t.image]), [['Dạ còn ạ', ['https://shop.test/ao.png']], ['Em gửi thêm ạ', []]]);
+  assert.deepEqual((await channel(inbox).pollMessages(VISITOR, seen[0].id)).map((t) => t.text), ['Em gửi thêm ạ']);
 }));
 
 test('khung chat web: cùng mã tin chỉ trả lời một lần, kể cả sau khi khởi động lại', withTestDb(async () => {
@@ -36,10 +36,10 @@ test('khung chat web: cùng mã tin chỉ trả lời một lần, kể cả sau
   assert.deepEqual(asked, ['giá?', 'giá?', 'widget cũ không gửi mã', 'widget cũ không gửi mã']);
 }));
 
-test('POST /web/tin gửi lại cùng mã tin chỉ vào hộp thư một lần', withTestDb(async (schema) => {
+test('POST /web/messages gửi lại cùng mã tin chỉ vào hộp thư một lần', withTestDb(async (schema) => {
   const { base, close } = await startMainServer(schema, { enabled: false });
   const chat = base + '/chat-hub';
-  const send = () => fetch(chat + '/web/tin', { method: 'POST', body: JSON.stringify({ ma: VISITOR, chu: 'xin chào', id: 'msg00000001' }) });
+  const send = () => fetch(chat + '/web/messages', { method: 'POST', body: JSON.stringify({ code: VISITOR, text: 'xin chào', id: 'msg00000001' }) });
   try {
     assert.equal((await send()).status, 200);
     assert.equal((await send()).status, 200);

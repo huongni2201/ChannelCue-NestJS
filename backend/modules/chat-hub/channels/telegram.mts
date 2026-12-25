@@ -76,13 +76,13 @@ export class Telegram implements Channel {
     if (!messageText && !m.photo?.length) {
       const labels: Record<string, string> = { voice: "[tin thoại]", audio: "[tệp âm thanh]", video: "[video]", video_note: "[video]", document: "[tệp]", location: "[vị trí]", contact: "[danh thiếp]", sticker: "[sticker]" };
       const kind = Object.keys(labels).find((k) => m[k]);
-      if (kind) await this.inbox.recordMessage("telegram", m.chat.id, { role: "khach", text: isGroup ? `${name}: ${labels[kind]}` : labels[kind], name: isGroup ? m.chat.title : name, ...(isGroup ? { kind: "nhom" } : {}) });
+      if (kind) await this.inbox.recordMessage("telegram", m.chat.id, { role: "customer", text: isGroup ? `${name}: ${labels[kind]}` : labels[kind], name: isGroup ? m.chat.title : name, ...(isGroup ? { kind: "group" } : {}) });
       return;
     }
     const telegramConfig = this.getConfig().telegram || {};
     const isMentioned = !isGroup || (telegramConfig.replyInGroups && ((this.username && messageText.toLowerCase().includes("@" + this.username.toLowerCase())) || (this.username && m.reply_to_message?.from?.username === this.username) || (telegramConfig.mentionName && messageText.toLowerCase().includes(telegramConfig.mentionName.toLowerCase()))));
     if (!isMentioned) {
-      await this.inbox.recordMessage("telegram", m.chat.id, { role: "khach", text: `${name}: ${m.photo ? "[ảnh] " : ""}${messageText}`, name: m.chat.title, kind: "nhom", messageId: `tg:${m.chat.id}:${m.message_id}` });
+      await this.inbox.recordMessage("telegram", m.chat.id, { role: "customer", text: `${name}: ${m.photo ? "[ảnh] " : ""}${messageText}`, name: m.chat.title, kind: "group", messageId: `tg:${m.chat.id}:${m.message_id}` });
       return;
     }
     const images: string[] = [];
@@ -95,7 +95,7 @@ export class Telegram implements Channel {
     }
     const answer = await this.replyEngine.reply("telegram", m.chat.id, messageText, {
       messageId: `tg:${m.chat.id}:${m.message_id}`, senderName: isGroup ? name : null,
-      conversationName: isGroup ? m.chat.title : name, kind: isGroup ? "nhom" : "rieng", senderId: isGroup ? m.from?.id : null, images, onQueued });
+      conversationName: isGroup ? m.chat.title : name, kind: isGroup ? "group" : "separate", senderId: isGroup ? m.from?.id : null, images, onQueued });
     if (answer) await this._sendAll(token, m.chat.id, answer, isGroup ? m.message_id : undefined)
       .catch((err) => reportSendFailure(this.inbox, this.reportError, "telegram", m.chat.id, err.message));
   }
@@ -134,5 +134,5 @@ export class Telegram implements Channel {
   }
 }
 
-// Khung chat trên website của khách: tin vào bằng POST /web/tin, tin ra (bot + nhân viên trả lời tay)
+// Khung chat trên website của khách: tin vào bằng POST /web/messages, tin ra (bot + nhân viên trả lời tay)
 // nằm trong hộp chờ để khung chat hỏi lại mỗi vài giây. Hộp chỉ giữ trong bộ nhớ, 2 giờ.

@@ -77,7 +77,7 @@ function setup({ files = {} as Record<string, DriveFile>, appStatus = 200, chunk
       const [, start, end] = /bytes=(\d+)-(\d+)/.exec(options.headers.Range)!;
       return respond(206, {}, Number(end) - Number(start) + 1);
     }
-    if (world.appStatus !== 200) return respond(world.appStatus, { loi: 'x' });
+    if (world.appStatus !== 200) return respond(world.appStatus, { error: 'x' });
     const target = new URL(url);
     if (target.pathname.endsWith('/media')) {
       const id = target.searchParams.get('id')!, size = Number(target.searchParams.get('size'));
@@ -88,7 +88,7 @@ function setup({ files = {} as Record<string, DriveFile>, appStatus = 200, chunk
       return respond(200, { done: world.offsets[id] === size, offset: world.offsets[id] });
     }
     const rows = JSON.parse(options.payload).rows.map((row: any) => {
-      if (row.status !== 'duyet') return { id: row.id, result: row.status === 'huy' ? 'Đã huỷ' : 'Chưa duyệt' };
+      if (row.status !== 'approved') return { id: row.id, result: row.status === 'cancelled' ? 'Đã huỷ' : 'Chưa duyệt' };
       if (row.files === undefined) return { id: row.id, result: '', full: true };
       const need = row.files.filter((f: any) => (world.offsets[f.id] || 0) < f.size).map((f: any) => ({ fileId: f.id, offset: world.offsets[f.id] || 0 }));
       return need.length ? { id: row.id, result: 'Đang tải', need } : { id: row.id, result: 'Đã hẹn 28/12 19:00' };
@@ -135,7 +135,7 @@ function setup({ files = {} as Record<string, DriveFile>, appStatus = 200, chunk
       getFolderById: (id: string) => { if (!world.folders[id]) throw new Error('no folder'); return world.folders[id]; },
       getFileById: (id: string) => { if (!world.books[id]) throw new Error('no file'); return { isTrashed: () => false }; },
     },
-    Session: { getEffectiveUser: () => 'chu' },
+    Session: { getEffectiveUser: () => 'text' },
     ScriptApp: {
       getOAuthToken: () => 'token',
       getProjectTriggers: () => [...world.triggers],
@@ -152,7 +152,7 @@ function setup({ files = {} as Record<string, DriveFile>, appStatus = 200, chunk
     },
   };
   vm.createContext(context);
-  vm.runInContext(buildPostSheetScript('https://app.test', 'khoa'), context);
+  vm.runInContext(buildPostSheetScript('https://app.test', 'key'), context);
   context.install();
   const sheet = world.books['book-1'].getSheetByName('Bài đăng');
   world.calls.length = 0;
@@ -182,7 +182,7 @@ test('mọi lần gọi app đều kèm khoá ở header', () => {
   const t = setup();
   t.context.run();
   assert.ok(t.appCalls().length);
-  for (const c of t.appCalls()) assert.equal(c.options.headers['x-post-sheet-secret'], 'khoa');
+  for (const c of t.appCalls()) assert.equal(c.options.headers['x-post-sheet-secret'], 'key');
 });
 
 test('dòng mới được gán ID, dòng nhap chưa từng gửi thì không gửi', () => {
@@ -224,7 +224,7 @@ test('sửa nội dung sau khi duyệt: về nhap, không gửi nội dung mới
   t.world.calls.length = 0;
   t.context.run();
   assert.deepEqual([row[COL.status], row[COL.result], row[COL.approval]], ['nhap', EDITED, '']);
-  assert.deepEqual(t.sent().map((r: any) => [r.status, 'content' in r]), [['nhap', false]]);
+  assert.deepEqual(t.sent().map((r: any) => [r.status, 'content' in r]), [['draft', false]]);
 });
 
 test('chủ chọn duyet là ghi mã duyệt ngay, sửa sau đó bị bắt dù chưa tới lượt chạy', () => {
@@ -257,7 +257,7 @@ test('app đã có 20MB thì khúc kế bắt đầu đúng ở đó', () => {
 test('dòng bị đẩy xuống trong lúc gửi: Kết quả vẫn vào đúng ID', () => {
   const t = setup({ files: video(45 * MB) });
   const row = t.add({ status: 'duyet', files: link(VIDEO) });
-  t.world.onChunk = () => { if (t.sheet.grid[1] === row) t.sheet.grid.splice(1, 0, ['khac', '', 'Dòng chen', '', '', 'nhap', '', '']); };
+  t.world.onChunk = () => { if (t.sheet.grid[1] === row) t.sheet.grid.splice(1, 0, ['other', '', 'Dòng chen', '', '', 'nhap', '', '']); };
   t.context.run();
   assert.equal(row[COL.result], 'Đã hẹn 28/12 19:00');
   assert.equal(t.sheet.grid[1][COL.result], '');
@@ -292,7 +292,7 @@ test('app trả 502: dòng duyet ghi App chưa trả lời, dòng Đã đăng gi
 
 test('đã đăng xong thì thôi gửi; đăng dở bị hoãn thì vẫn gửi để huỷ được', () => {
   const t = setup();
-  t.add({ id: 'xong', status: 'duyet', result: 'Đã đăng (chờ nhóm duyệt)' });
+  t.add({ id: 'completed', status: 'duyet', result: 'Đã đăng (chờ nhóm duyệt)' });
   t.add({ id: 'do', status: 'huy', result: 'Đã đăng 1/2 nơi, tạm hoãn 1 nơi do chạm hạn mức an toàn.' });
   t.add({ id: 'huy-roi', status: 'huy', result: 'Đã huỷ' });
   t.context.run();
@@ -373,7 +373,7 @@ test('xoá dòng đã hẹn thì app được báo huỷ, báo đúng một lầ
   t.world.appStatus = 200;
   t.world.calls.length = 0;
   t.context.run();
-  assert.deepEqual(t.sent().map((r: any) => [r.id, r.status]), [['xoa-toi', 'huy']]);
+  assert.deepEqual(t.sent().map((r: any) => [r.id, r.status]), [['xoa-toi', 'cancelled']]);
   t.world.calls.length = 0;
   t.context.run();
   assert.deepEqual(t.sent(), []);
@@ -381,14 +381,14 @@ test('xoá dòng đã hẹn thì app được báo huỷ, báo đúng một lầ
 
 test('bản chép đặt phía trên rồi sửa: dòng gốc giữ ID và kết quả', () => {
   const t = setup();
-  const original = t.add({ id: 'goc', status: 'duyet' });
+  const original = t.add({ id: 'original', status: 'duyet' });
   t.context.run();
   original[COL.result] = 'Đã đăng https://fb/1';
   const copy = [...original];
   copy[COL.content] = 'Bài mới';
   t.sheet.grid.splice(1, 0, copy);
   t.context.run();
-  assert.deepEqual([original[COL.id], original[COL.status], original[COL.result]], ['goc', 'duyet', 'Đã đăng https://fb/1']);
-  assert.notEqual(copy[COL.id], 'goc');
+  assert.deepEqual([original[COL.id], original[COL.status], original[COL.result]], ['original', 'duyet', 'Đã đăng https://fb/1']);
+  assert.notEqual(copy[COL.id], 'original');
   assert.deepEqual([copy[COL.status], copy[COL.result], copy[COL.approval]], ['nhap', '', '']);
 });

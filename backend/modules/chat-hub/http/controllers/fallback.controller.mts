@@ -5,7 +5,7 @@ import type { RequestContext } from "../context.mjs";
 function notFound(ctx: RequestContext) {
   const { res, path } = ctx;
   if (!path.startsWith("/api/")) { res.writeHead(404); return res.end(); }
-  return ctx.json(404, { loi: "Không có đường dẫn này." });
+  return ctx.json(404, { error: "Không có đường dẫn này." });
 }
 
 /** Registered last: whatever no other controller took under /chat-hub. */

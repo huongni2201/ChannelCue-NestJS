@@ -95,7 +95,7 @@ export function ChatHubProvider({ children, poll = false, onOpenInbox = () => na
     try {
       const r = await api.config.save(payload);
       await reloadStatus(resetForm);
-      toast(message(r.canhBao));
+      toast(message(r.warning));
     } catch (e) { toast((e as Error).message); }
     finally { saving.current = false; setSavingConfig(false); }
   };

@@ -4,6 +4,6 @@ import type { Job } from "./api";
 export function readRenderJob(request: Promise<Job>): Promise<Job> {
   return request.catch((error: { status?: number }) => {
     if (error.status !== 404) throw error;
-    return { trangThai: "loi", nhatKy: [], loi: "Máy chủ đã khởi động lại nên không còn việc này. Hãy xuất lại." };
+    return { status: "error", logs: [], error: "Máy chủ đã khởi động lại nên không còn việc này. Hãy xuất lại." };
   });
 }

@@ -46,17 +46,17 @@ const trace: TraceDetail = {
     originalQuery: 'cây này giá bao nhiêu', searchQuery: 'giá cây', rewrittenKeywords: ['bảng giá'], method: 'keyword', topK: 4, durationMs: 40, error: null,
     chunks: [
       { source: 'bang-gia-gia-lap.txt', chunkId: '1', content: 'Cây thử A: 100.000đ', score: 3.2, scoreType: 'bm25', rank: 1, strong: true, included: true, exclusionReason: null, tokenCount: 20, truncated: false },
-      { source: 'ten-tai-lieu-rat-dai-khong-co-khoang-trang-de-kiem-tra-xuong-dong-trong-ngan-hep.txt', chunkId: '2', content: null, score: null, scoreType: null, rank: 2, strong: false, included: false, exclusionReason: 'Điểm thấp', tokenCount: null, truncated: false },
+      { source: 'very-long-document-name-without-spaces-for-testing-line-wrapping-in-the-narrow-sidebar.txt', chunkId: '2', content: null, score: null, scoreType: null, rank: 2, strong: false, included: false, exclusionReason: 'Điểm thấp', tokenCount: null, truncated: false },
     ],
   }],
-  external: [{ source: 'Kho', operation: 'findProducts', at: now, mode: 'synced', lastSyncedAt: null, recordCount: 1, records: [{ ten: 'Cây thử A', gia: 100000 }], fields: ['ten', 'gia'], includedText: 'Cây thử A — 100000', durationMs: 12, status: 'ok', error: null, tokenCount: null }],
+  external: [{ source: 'Kho', operation: 'findProducts', at: now, mode: 'synced', lastSyncedAt: null, recordCount: 1, records: [{ name: 'Cây thử A', price: 100000 }], fields: ['name', 'price'], includedText: 'Cây thử A — 100000', durationMs: 12, status: 'ok', error: null, tokenCount: null }],
   memory: { summary: null, customerMemory: { 'Ghi chú': 'khách giả' }, customerProfile: null, messagesBefore: 9, messagesAfter: 6, budget: '6 tin, 500 ký tự mỗi tin', history: [{ role: 'customer', text: 'Chào shop (giả)', sentAt: now, included: true, exclusionReason: null, truncated: false }] },
-  tools: [{ id: 'tool1', name: 'tra_kho', description: 'Công cụ giả', arguments: { ma: 'A' }, parentCallId: 'c2', nextCallId: null, requested: true, accepted: true, executed: false, status: 'rejected', validation: 'Thiếu tham số', durationMs: null, result: null, error: 'Bị từ chối (giả)', retryCount: 0 }],
+  tools: [{ id: 'tool1', name: 'tra_kho', description: 'Công cụ giả', arguments: { code: 'A' }, parentCallId: 'c2', nextCallId: null, requested: true, accepted: true, executed: false, status: 'rejected', validation: 'Thiếu tham số', durationMs: null, result: null, error: 'Bị từ chối (giả)', retryCount: 0 }],
   diagnostics: [diagnostic], postProcessed: 'Dạ cây thử A giá 100.000đ ạ.', finalMessage: 'Dạ cây thử A giá 100.000đ ạ.', notes: ['Dữ liệu giả cho smoke test.'],
 };
 const request = {
   cau: 'cây này giá bao nhiêu', doan: ['Cây thử A: 100.000đ'], vai_tro: 'Vai trò GIẢ. ' + 'y'.repeat(900), lich_su: [{ role: 'user', content: 'Chào shop (giả)' }],
-  anh: ['https://anh.example.test/cay.jpg'], model: 'model-gia-1', max_tokens: 800,
+  image: ['https://anh.example.test/cay.jpg'], model: 'model-gia-1', max_tokens: 800,
 };
 const metadataTrace: TraceDetail = { ...trace, id: 't2', captureLevel: 'metadata', redacted: false, truncated: false, outcome: 'quick_answer', calls: [], callCount: 0, diagnostics: [], timeline: [], retrieval: [], external: [], memory: null, tools: [] };
 const preview = { mode: 'preview', request, segments, response: null, mock: false, inputTokens: null, outputTokens: null, usageSource: 'unknown', durationMs: null, estimatedCost: null, diagnostics: [], notes: ['Không có lịch sử hội thoại thật (dữ liệu giả).'] };
@@ -80,14 +80,14 @@ try {
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error' && !(m.text().includes('500') && /failed-once|ai-inspector\/(traces\?|messages\/6\/)/.test(m.location().url))) errors.push(`${m.text()} ${m.location().url}`); });
   const messages = [
-    { id: 1, role: 'khach', text: 'KHÁCH GIẢ: cây này giá bao nhiêu?', sent_at: now },
-    ...Array.from({ length: 14 }, (_, i) => ({ id: 100 + i, role: 'khach', text: `Tin đệm giả số ${i + 1}`, sent_at: now })),
+    { id: 1, role: 'customer', text: 'KHÁCH GIẢ: cây này giá bao nhiêu?', sent_at: now },
+    ...Array.from({ length: 14 }, (_, i) => ({ id: 100 + i, role: 'customer', text: `Tin đệm giả số ${i + 1}`, sent_at: now })),
     { id: 2, role: 'bot', text: 'Dạ cây thử A giá 100.000đ ạ.', sent_at: now, source: 'bang-gia-gia-lap.txt' },
     { id: 4, role: 'bot', text: 'Câu hỏi nhanh giả (không có trace)', sent_at: now },
     { id: 6, role: 'bot', text: 'Câu giả để thử lỗi và thử lại', sent_at: now },
   ];
   const conversation = { key: 'zalo:gia-1', channel: 'zalo', contact_id: 'gia-1', name: 'Khách Giả', unread_count: 0, last_message: 'giả', updated_at: now, human_takeover_until: 0, tags: [] };
-  const config = { enabled: true, apiKey: '', model: 'deepseek-v4-flash', persona: 'Vai trò đã lưu (giả)', maxOutputTokens: 800, activeHours: '', afterHoursReply: '', onErrorReply: '', ownerCode: '000000', zalo: { replyInGroups: false, mentionName: '' }, zaloOA: {}, facebook: { verifyToken: 'gia' }, telegram: { token: '', replyInGroups: false, mentionName: '' }, businessProfile: { name: 'Vườn Thử', industry: 'Cây cảnh', searchKeywords: ['cây', 'chậu'], competitors: [] } };
+  const config = { enabled: true, apiKey: '', model: 'deepseek-v4-flash', persona: 'Vai trò đã lưu (giả)', maxOutputTokens: 800, activeHours: '', afterHoursReply: '', onErrorReply: '', ownerCode: '000000', zalo: { replyInGroups: false, mentionName: '' }, zaloOA: {}, facebook: { verifyToken: 'price' }, telegram: { token: '', replyInGroups: false, mentionName: '' }, businessProfile: { name: 'Vườn Thử', industry: 'Cây cảnh', searchKeywords: ['cây', 'chậu'], competitors: [] } };
   let failTraces = false;
   let failMessage = true;
   await page.route('**/*', (route) => {

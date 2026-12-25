@@ -54,7 +54,7 @@ test('tương tác đang chạy dở thì app tắt: không tự bình luận l�
 test('chiến dịch: ghi "đã làm" trước khi đăng; app tắt giữa chừng thì không bình luận lại', dbTest(async () => {
   await store.initializeStore();
   const d = store.getDb();
-  d.settings.careMode = 'tu-dong';
+  d.settings.careMode = 'automatic';
   d.accounts = [{ id: 'A', platform: 'facebook', label: 'A', cookies: {}, extra: {} }];
   const url = 'https://www.facebook.com/groups/1/posts/2';
   const campaign = (done: Record<string, string> = {}) => ({ id: 'c', name: 'c', accountId: 'A', autoApprove: true, groups: [{ id: '1', name: 'G' }], keywords: [], comments: ['hi'], actAs: [], images: [], dailyLimit: 5, done, history: [] });

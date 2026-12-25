@@ -5,7 +5,7 @@ import { readRenderJob } from "./job-lost";
 
 export interface Watched { id: string; prefixLog: string[] }
 
-const isTerminal = (job?: Job | null) => job && ["xong", "loi", "da-dung"].includes(job.trangThai);
+const isTerminal = (job?: Job | null) => job && ["completed", "error", "stopped"].includes(job.status);
 
 /** Watch one render, keeping its last log after completion. */
 export function useJob(watched: Watched | null, onFinish: (job: Job) => void) {
@@ -19,7 +19,7 @@ export function useJob(watched: Watched | null, onFinish: (job: Job) => void) {
   const { data: job } = useRemote(load, job => watched && !isTerminal(job) ? 2500 : undefined);
   useEffect(() => {
     if (!watched || !job) return;
-    setLog([...watched.prefixLog, ...job.nhatKy].join("\n"));
+    setLog([...watched.prefixLog, ...job.logs].join("\n"));
     if (isTerminal(job) && finished.current !== watched) {
       finished.current = watched;
       finish.current(job);

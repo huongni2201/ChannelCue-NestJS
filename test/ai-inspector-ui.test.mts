@@ -59,15 +59,15 @@ test('timeline giữ các bước song song chồng nhau và chỉ ra bước ch
 test('messages giữ nguyên cấu trúc và thứ tự của nhà cung cấp', () => {
   const openai = providerBlocks({ model: 'm', messages: [
     { role: 'system', content: 'S' },
-    { role: 'user', content: [{ type: 'text', text: 'xem' }, { type: 'image_url', image_url: { url: 'data:image/png;base64,AAAA' } }] },
+    { role: 'user', content: [{ type: 'text', text: 'preview' }, { type: 'image_url', image_url: { url: 'data:image/png;base64,AAAA' } }] },
   ] });
   assert.deepEqual(openai.map((b) => [b.field, b.role]), [['model', null], ['messages[0]', 'system'], ['messages[1]', 'user']]);
   assert.deepEqual(openai[2].parts.map((p) => p.kind), ['text', 'media']);
   assert.ok(!openai[2].parts[1].text.includes('AAAA'), 'không hiện dữ liệu ảnh');
 
-  const kenh = providerBlocks({ cau: 'hỏi', doan: ['đoạn 1'], vai_tro: 'Mai', lich_su: [{ role: 'user', content: 'chào' }], anh: ['https://example.test/a.jpg'] });
-  assert.deepEqual(kenh.map((b) => b.field), ['cau', 'doan', 'vai_tro', 'lich_su[0]', 'anh']);
-  assert.equal(kenh.at(-1)!.parts[0].kind, 'media');
+  const channel = providerBlocks({ cau: 'hỏi', doan: ['đoạn 1'], vai_tro: 'Mai', lich_su: [{ role: 'user', content: 'chào' }], anh: ['https://example.test/a.jpg'] });
+  assert.deepEqual(channel.map((b) => b.field), ['cau', 'doan', 'vai_tro', 'lich_su[0]', 'anh']);
+  assert.equal(channel.at(-1)!.parts[0].kind, 'media');
 
   const gemini = providerBlocks({ contents: [{ role: 'user', parts: [{ text: 'hi' }, { inlineData: { mimeType: 'image/jpeg', data: 'AAAA' } }] }] });
   assert.deepEqual([gemini[0].field, gemini[0].parts.map((p) => p.kind).join()], ['contents[0]', 'text,media']);
@@ -80,9 +80,9 @@ test('messages giữ nguyên cấu trúc và thứ tự của nhà cung cấp', 
 });
 
 test('tìm trong cây JSON trả cả đường dẫn cha', () => {
-  const found = jsonMatches({ a: { b: ['không', 'Giá 100'] }, gia: 1, z: null }, 'giá');
+  const found = jsonMatches({ a: { b: ['không', 'Giá 100'] }, price: 1, z: null }, 'giá');
   assert.deepEqual([...found].sort(), ['$', '$.a', '$.a.b', '$.a.b.1']);
-  assert.ok(jsonMatches({ gia: 1 }, 'GIA').has('$.gia'));
+  assert.ok(jsonMatches({ price: 1 }, 'PRICE').has('$.price'));
   assert.equal(jsonMatches({ a: 1 }, '').size, 0);
 });
 

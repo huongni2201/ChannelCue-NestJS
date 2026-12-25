@@ -26,7 +26,7 @@ const run = (fn: () => Promise<void> | void) => withTestDb(async () => {
 
 test('chuyển sang tự động khi chưa có cài đặt chăm khách: autoSend được bật', run(() => {
   delete store.getDb().outreach;
-  care.setCareMode('tu-dong');
+  care.setCareMode('automatic');
   assert.equal(store.getDb().outreach.settings.autoSend, true);
 }));
 

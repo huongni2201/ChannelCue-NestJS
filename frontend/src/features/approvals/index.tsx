@@ -10,9 +10,9 @@ import type { CareMode } from "@/dashboard/types";
 import { LoadFailed } from "@/shared/ui/load-failed";
 
 const HINT: Record<CareMode, string> = {
-  tay: "Bạn tự trả lời và đăng. AI không soạn sẵn, không gửi gì.",
-  duyet: "AI soạn sẵn câu trả lời, bài, tin chăm khách. Không gì được gửi khi bạn chưa bấm Duyệt.",
-  "tu-dong": "AI tự gửi câu trả lời có trong tài liệu, trong giới hạn mỗi ngày. Khiếu nại, mặc cả và câu chưa có tài liệu vẫn chờ bạn.",
+  manual: "Bạn tự trả lời và đăng. AI không soạn sẵn, không gửi gì.",
+  review: "AI soạn sẵn câu trả lời, bài, tin chăm khách. Không gì được gửi khi bạn chưa bấm Duyệt.",
+  "automatic": "AI tự gửi câu trả lời có trong tài liệu, trong giới hạn mỗi ngày. Khiếu nại, mặc cả và câu chưa có tài liệu vẫn chờ bạn.",
 };
 const KIND: Record<string, string> = { agent: "Trợ lý AI", post: "Bài viết", outreach: "Chăm khách", inbox: "Hộp thư" };
 interface Item { id: string; kind: string; title: string; text: string; note?: string; at?: string; sources?: string[]; auto?: boolean }
@@ -25,7 +25,7 @@ export function ApprovalsTab() {
   const [bulk, setBulk] = useState(false);
   const [edits, setEdits] = useState<Record<string, string>>({}); // owner's rewording, kept here so "approve all" sends it too
   const load = useCallback(async () => {
-    try { setData(await api<Data>("GET", "/api/duyet")); setError(""); } catch (e) { setError((e as Error).message); }
+    try { setData(await api<Data>("GET", "/api/approvals")); setError(""); } catch (e) { setError((e as Error).message); }
     refreshBadges();
   }, []);
   useEffect(() => {
@@ -37,8 +37,8 @@ export function ApprovalsTab() {
   if (!data) return error ? <LoadFailed error={error} retry={load} /> : null;
 
   // The edited text is sent only for items that show a textarea; returns whether the item was handled.
-  const decide = async (item: Item, action: "ok" | "bo", text?: string) => {
-    try { await api("POST", `/api/duyet/${encodeURIComponent(item.id)}/${action}`, action === "ok" && text !== undefined ? { text } : {}); return true; }
+  const decide = async (item: Item, action: "ok" | "reject", text?: string) => {
+    try { await api("POST", `/api/approvals/${encodeURIComponent(item.id)}/${action}`, action === "ok" && text !== undefined ? { text } : {}); return true; }
     catch (e) { toast((e as Error).message); return false; }
   };
   const approveAll = async () => {
@@ -70,16 +70,16 @@ export function ApprovalsTab() {
 // Agent replies shown as plain text unless they are a quoted reply to a customer (those the owner may reword).
 const isEditable = (it: Item) => !(it.kind === "agent" && !/^".*"$/.test(it.text) && it.title !== "Trả lời khách");
 
-function ApprovalCard({ item: it, text, onText, onDecide }: { item: Item; text: string; onText: (t: string) => void; onDecide: (action: "ok" | "bo", text?: string) => Promise<void> }) {
+function ApprovalCard({ item: it, text, onText, onDecide }: { item: Item; text: string; onText: (t: string) => void; onDecide: (action: "ok" | "reject", text?: string) => Promise<void> }) {
   const [busy, setBusy] = useState(false);
-  const act = async (action: "ok" | "bo") => { setBusy(true); await onDecide(action, isEditable(it) ? text : undefined); setBusy(false); };
+  const act = async (action: "ok" | "reject") => { setBusy(true); await onDecide(action, isEditable(it) ? text : undefined); setBusy(false); };
   return (
     <Card className="grid gap-2">
       <div className="flex flex-wrap items-center gap-2"><Badge variant="info">{KIND[it.kind] || it.kind}</Badge><b>{it.title}</b><span className="text-muted-foreground">{it.at ? new Date(it.at).toLocaleString("vi-VN") : ""}</span></div>
       {it.note && <div className="rounded-lg bg-warning-soft px-3 py-1.5 text-[13px]">{it.note}</div>}
       {isEditable(it) ? <Textarea rows={3} aria-label={`Nội dung: ${it.title}`} value={text} onChange={(e) => onText(e.target.value)} /> : <div className="whitespace-pre-wrap break-words">{it.text}</div>}
       {it.kind === "inbox" && <div className="break-words text-[12px] text-muted-foreground">{it.sources?.length ? `Theo tài liệu: ${it.sources.join(", ")}` : it.auto ? "Lời chào, không cần tài liệu" : "Chưa có trong tài liệu, cần bạn xem"}</div>}
-      <div className="flex justify-end gap-1.5"><Button size="sm" variant="ghost" disabled={busy} onClick={() => act("bo")}>Bỏ qua</Button><Button size="sm" variant="default" disabled={busy} onClick={() => act("ok")}>Duyệt & gửi</Button></div>
+      <div className="flex justify-end gap-1.5"><Button size="sm" variant="ghost" disabled={busy} onClick={() => act("reject")}>Bỏ qua</Button><Button size="sm" variant="default" disabled={busy} onClick={() => act("ok")}>Duyệt & gửi</Button></div>
     </Card>
   );
 }

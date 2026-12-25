@@ -10,7 +10,7 @@ const fresh = () => ({
   longTargetDuration: 90, longSceneDuration: 6, targetDuration: 30, transitionStyle: 'auto', language: 'vi', voiceId: '', voiceSpeed: 1.05,
   musicVolume: 25, includeSubtitles: true, voiceover: false, scriptHook: '', scriptBody: '', scriptCta: '',
   storyboardSheets: [{ sheetIndex: 0, status: 'idle' }], scenes: [], selectedSceneId: '',
-  linkDraft: { url: '', cheDo: 'tu-dong', kieu: 'lam-lai', canhDoiSong: 'pexels', giong: '', giong2: '', previewFile: '', previewUrl: '' }, exportedFile: '',
+  linkDraft: { url: '', mode: 'automatic', style: 'remake', lifestyleScenes: 'pexels', voice: '', secondVoice: '', previewFile: '', previewUrl: '' }, exportedFile: '',
 }) as never;
 const scene = (over: object) => ({ id: 's1', duration: 3, narration: 'n', visualPrompt: 'v', mediaSource: 'none', status: 'idle', ...over });
 const saved = (draft: object) => JSON.stringify({ v: 1, draft: { ...(fresh() as object), projectId: 'a'.repeat(32), ...draft } });

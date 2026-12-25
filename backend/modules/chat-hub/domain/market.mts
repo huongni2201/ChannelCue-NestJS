@@ -6,12 +6,12 @@ import type { BusinessProfile } from "./business-profile.mjs";
 // Nghiên cứu thị trường: gom dữ liệu thật từ mạng xã hội qua API RevidAPI (5 credit/lượt), rút gọn thành chữ,
 // giao AI Marketing phân tích. Báo cáo luôn chờ chủ duyệt; duyệt xong thì AI Điều hành chia việc cho các phòng.
 // Không tự đăng bình luận: AI chỉ soạn câu trả lời mẫu, người thật đăng sau khi chủ duyệt.
-const OPS_DB = "revidapi-vanhanh";
+const OPS_DB = "revidapi-operations";
 export const MARKET_REPORT_TITLE = "Nghiên cứu thị trường";
 
 // Bình luận đang hỏi mua: đánh dấu để Bán hàng lọc ra khách tiềm năng.
 const BUYING_INTENT = /giá|bao nhiêu|bn\b|địa chỉ|ở đâu|chỗ nào|ship|giao|inbox|\bib\b|đặt|order|còn không|có quán|bên .* k/i;
-const commentLine = (t: string, thich: number) => `- ${BUYING_INTENT.test(t) ? "[HỎI MUA] " : ""}[${thich ?? 0} thích] ${(t || "").replace(/\s+/g, " ").slice(0, 140)}`;
+const commentLine = (t: string, likes: number) => `- ${BUYING_INTENT.test(t) ? "[HỎI MUA] " : ""}[${likes ?? 0} thích] ${(t || "").replace(/\s+/g, " ").slice(0, 140)}`;
 
 async function callApi(key: string, path: string, body: Record<string, any>) {
   await recordAiUsage("market", "RevidAPI", "", "api_calls", 1);
@@ -86,30 +86,30 @@ Chỉ dùng dữ liệu có ở đây, không bịa. Không tạo congViec trong
 
 /** Nhịp nghiên cứu: gom dữ liệu → việc cho AI Marketing. Báo cáo đã được chủ duyệt → việc cho AI Điều hành chia phòng. */
 export async function runMarketResearch({ erp, apiKey: key, report, intervalMinutes: minutes, profile }: { erp: import("./erp.mjs").Erp; apiKey: string; profile?: BusinessProfile | null; report?: (channel: string, error: string) => void; intervalMinutes: number }) {
-  const tasks = await erp.readAll<Task>(OPS_DB, "congViec"), timestamp = Date.now(), updates: Task[] = [];
-  for (const v of tasks) if (v.thiTruong && v.tt === "xong" && !v.daChia) {
-    updates.push({ ...v, daChia: timestamp });
-    updates.push({ id: `tt-chia-${v.id}`, duAnId: "", ten: "Chia việc theo báo cáo thị trường chủ đã duyệt", nguoiId: "ai-dieu-hanh", tt: "can-lam", uuTien: "cao", tao: timestamp, aiNganSach: 10,
-      han: new Date(timestamp + 2 * 864e5).toISOString().slice(0, 10),
-      moTa: `Chủ đã duyệt báo cáo dưới đây. Chia thành việc cụ thể cho từng phòng AI (giaoCho), mỗi việc có con số và hạn. Bình luận mẫu thì giao Bán hàng chuẩn bị, người thật đăng.\n\n${v.moTa}` });
+  const tasks = await erp.readAll<Task>(OPS_DB, "tasks"), timestamp = Date.now(), updates: Task[] = [];
+  for (const v of tasks) if (v.marketResearch && v.status === "completed" && !v.assigned) {
+    updates.push({ ...v, assigned: timestamp });
+    updates.push({ id: `tt-chia-${v.id}`, projectId: "", name: "Chia việc theo báo cáo thị trường chủ đã duyệt", assigneeId: "ai-operations", status: "todo", priority: "high", createdAt: timestamp, aiBudget: 10,
+      deadline: new Date(timestamp + 2 * 864e5).toISOString().slice(0, 10),
+      description: `Chủ đã duyệt báo cáo dưới đây. Chia thành việc cụ thể cho từng phòng AI (giaoCho), mỗi việc có con số và hạn. Bình luận mẫu thì giao Bán hàng chuẩn bị, người thật đăng.\n\n${v.description}` });
   }
   if (updates.length) {
-    await erp.writeMany(updates.map((v) => ({ db: OPS_DB, kho: "congViec", id: v.id, v })), "thi-truong");
+    await erp.writeMany(updates.map((v) => ({ db: OPS_DB, store: "tasks", id: v.id, v })), "thi-truong");
     updates.length = 0;
   }
-  const last = Math.max(0, ...tasks.filter((v) => v.thiTruong).map((v) => v.tao || 0));
+  const last = Math.max(0, ...tasks.filter((v) => v.marketResearch).map((v) => v.createdAt || 0));
   // Chưa khai hồ sơ doanh nghiệp (ngành + từ khoá) thì không gọi API: tránh tốn credit và báo cáo sai ngành.
   if (timestamp - last >= minutes * 60e3 && key && profile?.searchKeywords.length) {
     const { text, calls } = await gatherMarketData(key, profile);
-    const since = new Date(timestamp - 30 * 864e5).toISOString().slice(0, 10), sold: Record<string, {sl: number; tien: number}> = {};
-    for (const d of await erp.readAll("revidapi-erp", "donHang")) if (d.trangThai === "xong" && d.ngay >= since) for (const x of d.dong) { const o = sold[x.spId] = sold[x.spId] || { sl: 0, tien: 0 }; o.sl += x.sl; o.tien += x.sl * x.gia; }
-    const shopSales = "## Số bán 30 ngày (mã | tên | giá bán | đã bán | doanh thu)\n" + (await erp.readAll("revidapi-erp", "sanPham")).filter((s) => s.giaBan)
-      .map((s) => `${s.ma} | ${s.ten} | ${s.giaBan} | ${sold[s.id]?.sl || 0} | ${sold[s.id]?.tien || 0}`).join("\n");
+    const since = new Date(timestamp - 30 * 864e5).toISOString().slice(0, 10), sold: Record<string, {quantity: number; amount: number}> = {};
+    for (const d of await erp.readAll("revidapi-erp", "orders")) if (d.status === "completed" && d.date >= since) for (const x of d.lines) { const o = sold[x.productId] = sold[x.productId] || { quantity: 0, amount: 0 }; o.quantity += x.quantity; o.amount += x.quantity * x.price; }
+    const shopSales = "## Số bán 30 ngày (mã | tên | giá bán | đã bán | doanh thu)\n" + (await erp.readAll("revidapi-erp", "products")).filter((s) => s.salePrice)
+      .map((s) => `${s.code} | ${s.name} | ${s.salePrice} | ${sold[s.id]?.quantity || 0} | ${sold[s.id]?.amount || 0}`).join("\n");
     const id = `tt-${timestamp.toString(36)}`, hour = new Date(timestamp).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" });
-    await erp.writeMany([{ db: OPS_DB, kho: "taiLieu", id: `tl-${id}`, v: { id: `tl-${id}`, thuMuc: "Thị trường", ten: `Dữ liệu mạng xã hội ${hour}`, noiDung: text, sua: timestamp } }], "thi-truong");
-    updates.push({ id, duAnId: "", ten: `${MARKET_REPORT_TITLE} ${hour}`, nguoiId: "ai-marketing", tt: "can-lam", uuTien: "cao", tao: timestamp, aiNganSach: 4, thiTruong: true, luotThiTruong: calls,
-      han: new Date(timestamp + 864e5).toISOString().slice(0, 10), moTa: `${analysisBrief(profile)}\n\n---\n${shopSales}\n\n${text}` });
+    await erp.writeMany([{ db: OPS_DB, store: "documents", id: `tl-${id}`, v: { id: `tl-${id}`, folder: "Thị trường", name: `Dữ liệu mạng xã hội ${hour}`, content: text, updatedAt: timestamp } }], "thi-truong");
+    updates.push({ id, projectId: "", name: `${MARKET_REPORT_TITLE} ${hour}`, assigneeId: "ai-marketing", status: "todo", priority: "high", createdAt: timestamp, aiBudget: 4, marketResearch: true, marketCalls: calls,
+      deadline: new Date(timestamp + 864e5).toISOString().slice(0, 10), description: `${analysisBrief(profile)}\n\n---\n${shopSales}\n\n${text}` });
     report?.("thi-truong", `Đã gom dữ liệu thị trường: ${calls} lượt API`);
   }
-  if (updates.length) await erp.writeMany(updates.map((v) => ({ db: OPS_DB, kho: "congViec", id: v.id, v })), "thi-truong");
+  if (updates.length) await erp.writeMany(updates.map((v) => ({ db: OPS_DB, store: "tasks", id: v.id, v })), "thi-truong");
 }

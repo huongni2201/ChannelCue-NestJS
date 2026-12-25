@@ -16,8 +16,8 @@ try {
     const path = new URL(req.url()).pathname;
     if (req.resourceType() === 'document') return route.fulfill({ path: 'frontend/build/index.html', contentType: 'text/html' });
     if (path === '/video-studio/machine') return route.fulfill({ json: {
-      thuMuc: '', aiTrinhDuyet: { ready: true, provider: 'fake', problem: '' },
-      khaNang: { aiKichBan: true, anhAi: false, videoAi: false, xuatVideo: true },
+      folder: '', browserAI: { ready: true, provider: 'fake', problem: '' },
+      capabilities: { scriptAI: true, aiImage: false, videoAi: false, exportVideo: true },
     } });
     if (path === '/video-studio/providers') return route.fulfill({ json: { enabled: false, providers: [] } });
     if (path === '/video-studio/create/script') {
@@ -29,12 +29,12 @@ try {
     ] } });
     if (path === '/video-studio/create/from-url') return route.fulfill({ json: { projectId: 'b'.repeat(32), product: { title: 'Bình giữ nhiệt' }, referenceFileNames: ['a.png'] } });
     if (path === '/video-studio/create/script-angles') return route.fulfill({ json: { scripts: [] } });
-    if (path === '/video-studio/create/render') return route.fulfill({ json: { id: 'a'.repeat(32), truoc: 0 } });
+    if (path === '/video-studio/create/render') return route.fulfill({ json: { id: 'a'.repeat(32), jobsAhead: 0 } });
     if (path.startsWith('/video-studio/jobs/')) {
       polls++;
       return jobLost
-        ? route.fulfill({ status: 404, json: { loi: 'Không có việc này' } })
-        : route.fulfill({ json: { trangThai: 'dang-chay', nhatKy: ['đang dựng'] } });
+        ? route.fulfill({ status: 404, json: { error: 'Không có việc này' } })
+        : route.fulfill({ json: { status: 'running', logs: ['đang dựng'] } });
     }
     if (path === '/api/state') return route.fulfill({ json: { accounts: [], jobs: [], logs: [], settings: {}, stats: {}, bridge: { queued: 0 }, platforms: [], posts: [] } });
     return route.fulfill({ json: {} });

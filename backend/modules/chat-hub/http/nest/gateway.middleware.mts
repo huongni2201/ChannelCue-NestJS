@@ -34,7 +34,7 @@ export class GatewayMiddleware implements NestMiddleware {
     const origin = req.headers.origin;
     if (origin && DASHBOARD_ORIGINS.has(origin) && path.startsWith("/api/")) {
       res.setHeader("Access-Control-Allow-Origin", origin);
-      res.setHeader("Access-Control-Allow-Headers", "Content-Type, X-Phien");
+      res.setHeader("Access-Control-Allow-Headers", "Content-Type, X-Session");
       res.setHeader("Vary", "Origin");
       if (req.method === "OPTIONS") { res.writeHead(204); return res.end(); }
     }
@@ -43,7 +43,7 @@ export class GatewayMiddleware implements NestMiddleware {
     if (zaloFile) { res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }); return res.end(zaloFile); }
     if (viaTunnel(req)) { res.writeHead(404); return res.end(); }
     // Không còn đăng nhập hay phân vai: ai tới được đây (không qua đường hầm) đều là chủ máy.
-    Object.assign(req, { session: { vai: "chu" } });
+    Object.assign(req, { session: { role: "owner" } });
     next();
   }
 }

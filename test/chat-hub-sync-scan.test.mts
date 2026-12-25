@@ -26,7 +26,7 @@ test('mtime lẻ không bị ghi lại; tệp xoá thì tài liệu được g�
   const sync = new ErpSync(records as never, () => {}, () => 'x');
   const file = path.join(folder, 'a.md');
   writeFileSync(file, 'noi dung');
-  writeFileSync(path.join(folder, 'b.md'), 'khac');
+  writeFileSync(path.join(folder, 'b.md'), 'other');
   utimesSync(file, 1700000000.0004, 1700000000.0004);
   assert.equal(await sync.scanFolder(folder), 2);
   assert.equal(await sync.scanFolder(folder), 0);
@@ -38,7 +38,7 @@ test('mtime lẻ không bị ghi lại; tệp xoá thì tài liệu được g�
 test('hai mã khác nhau cùng tên đều được nhập', async () => {
   const { rows, records } = store();
   const sync = new ErpSync(records as never, () => {}, () => `id${rows.size}-${Math.random()}`);
-  await sync.importCsv('Mã,Tên,Giá\nA1,Áo thun,100000\nA2,Áo thun,120000\n', 'sanPham');
+  await sync.importCsv('Mã,Tên,Giá\nA1,Áo thun,100000\nA2,Áo thun,120000\n', 'products');
   assert.equal(rows.size, 2);
 });
 
@@ -47,8 +47,8 @@ test('nhập lại Sheet không đổi thì không ghi gì', async () => {
   const { records } = store();
   const sync = new ErpSync({ ...records, writeMany: async (changes: { id: string; v?: Record<string, unknown> }[]) => { written.push(changes.length); await records.writeMany(changes); } } as never, () => {}, () => `id${Math.random()}`);
   const csv = 'Mã,Tên,Giá\nA1,Áo,100000\nA2,Quần,200000\n';
-  await sync.importCsv(csv, 'sanPham');
-  await sync.importCsv(csv, 'sanPham');
-  await sync.importCsv(csv.replace('200000', '210000'), 'sanPham');
+  await sync.importCsv(csv, 'products');
+  await sync.importCsv(csv, 'products');
+  await sync.importCsv(csv.replace('200000', '210000'), 'products');
   assert.deepEqual(written.filter(Boolean), [2, 1]);
 });

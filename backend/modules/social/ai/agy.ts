@@ -38,8 +38,8 @@ function sensitiveDirs(): string[] {
   const own = [".ssh", ".aws", ".azure", ".gnupg", ".config", ".gemini", ".claude", "Documents", "Desktop", "Downloads", "Pictures", "OneDrive",
     "AppData/Roaming", "AppData/Local/Google", "AppData/Local/Microsoft"];
   // Các chỗ cấu hình được để dữ liệu app nằm ngoài ROOT/DATA_DIR (xem backup.ts, logger.ts).
-  const { KENH_DATA, VIDEO_STUDIO_DATA, CHANNELCUE_DB, LOG_DIR } = process.env;
-  const moved = [KENH_DATA, VIDEO_STUDIO_DATA, CHANNELCUE_DB && path.dirname(CHANNELCUE_DB), LOG_DIR].filter((d): d is string => Boolean(d));
+  const { CHAT_HUB_DATA, VIDEO_STUDIO_DATA, CHANNELCUE_DB, LOG_DIR } = process.env;
+  const moved = [CHAT_HUB_DATA, VIDEO_STUDIO_DATA, CHANNELCUE_DB && path.dirname(CHANNELCUE_DB), LOG_DIR].filter((d): d is string => Boolean(d));
   return [...own.map((d) => path.join(home, d)), ROOT, DATA_DIR, ...moved.map((d) => path.resolve(d))];
 }
 

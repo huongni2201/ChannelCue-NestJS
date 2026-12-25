@@ -55,21 +55,21 @@ test('CB-02: tin vọng của chính app không làm bot im, kể cả khi vọn
   await s.customer('a');
   await s.customer('a', 'Shop mở cửa chứ');
   assert.equal(s.calls.ai, 2);
-  assert.deepEqual(await s.roles('a'), ['khach', 'bot', 'khach', 'bot']);
+  assert.deepEqual(await s.roles('a'), ['customer', 'bot', 'customer', 'bot']);
 }));
 
 test('CB-02: tin vọng từ hộp thư Trang, app khác hoặc không có app_id đều là người khác trả lời → bot im', fanpage(async () => {
   const s = await shop();
   const echoes = {
-    hopThuTrang: { app_id: 26390203743090, text: 'Dạ để em báo giá' },
-    appKhac: { app_id: 555, text: 'Bot khác đây', metadata: 'botcake' },
-    khongAppId: { text: 'Em trả lời tay' },
-    chiCoTep: { app_id: 26390203743090, attachments: [{ type: 'file', payload: { url: 'https://cdn.test/a.pdf' } }] },
+    pageInbox: { app_id: 26390203743090, text: 'Dạ để em báo giá' },
+    differentApp: { app_id: 555, text: 'Bot khác đây', metadata: 'botcake' },
+    missingAppId: { text: 'Em trả lời tay' },
+    filesOnly: { app_id: 26390203743090, attachments: [{ type: 'file', payload: { url: 'https://cdn.test/a.pdf' } }] },
   };
   for (const [psid, message] of Object.entries(echoes)) {
     await s.echo(psid, message);
     await s.customer(psid);
-    assert.deepEqual(await s.roles(psid), ['nhan_vien', 'khach'], psid);
+    assert.deepEqual(await s.roles(psid), ['staff', 'customer'], psid);
   }
   assert.equal(s.calls.ai, 0);
 }));
@@ -85,9 +85,9 @@ test('CB-03: app khác trả lời thì bot im và lịch sử có câu đó', f
 test('CB-03: sự kiện standby được ghi vào lịch sử nhưng không bao giờ trả lời', fanpage(async () => {
   const s = await shop();
   await s.customer('a', 'Còn hàng không', 'standby');
-  assert.deepEqual(await s.roles('a'), ['khach']);
+  assert.deepEqual(await s.roles('a'), ['customer']);
   await s.echo('a', { app_id: 555, text: 'Còn ạ' }, 'standby');
-  assert.deepEqual(await s.roles('a'), ['khach', 'nhan_vien']);
+  assert.deepEqual(await s.roles('a'), ['customer', 'staff']);
   assert.equal(s.calls.ai, 0);
   assert.equal(s.calls.sent.length, 0);
 }));
@@ -95,7 +95,7 @@ test('CB-03: sự kiện standby được ghi vào lịch sử nhưng không bao
 test('CB-03: webhook giữ lại sự kiện standby, và đăng ký Trang có xin trường standby', fanpage(async () => {
   const s = await shop();
   await (await s.page.accept({ entry: [{ id: 'p1', standby: [{ sender: { id: 'b' }, recipient: { id: 'p1' }, message: { mid: 's1', text: 'alo' } }] }] }))();
-  assert.deepEqual(await s.roles('b'), ['khach']);
+  assert.deepEqual(await s.roles('b'), ['customer']);
   assert.equal(s.calls.ai, 0);
   let fields = '';
   mock.method(http, 'get', async () => ({ status: 200, data: { id: 'p1', name: 'Shop' } }));
@@ -111,7 +111,7 @@ test('CB-04: bot gặp mã 10 chỉ gọi một lần, không dùng HUMAN_AGENT,
   s.graph.answer = windowClosed;
   await s.customer('a');
   assert.deepEqual(s.calls.sent.map((b) => b.messaging_type), ['RESPONSE']);
-  assert.deepEqual(await s.roles('a'), ['khach', 'bot', 'loi']);
+  assert.deepEqual(await s.roles('a'), ['customer', 'bot', 'error']);
   assert.equal(s.calls.errors.length, 1);
   assert.match(s.calls.errors[0], /Nhân viên trả lời/);
 }));
@@ -133,18 +133,18 @@ test('CB-04: tin nhân viên gõ thì gửi lại lần hai bằng HUMAN_AGENT',
 test('CB-04: chỉ hộp thư và câu chủ trả lời theo vé mới đánh dấu là người gõ', fanpage(async () => {
   const s = await shop();
   const { InboxController } = await import('../dist/backend/modules/chat-hub/http/controllers/inbox.controller.mjs');
-  await s.inbox.recordMessage('fb', 'p1:a', { role: 'khach', text: 'alo' });
+  await s.inbox.recordMessage('fb', 'p1:a', { role: 'customer', text: 'alo' });
   const byStaff: unknown[] = [];
   const controller = new InboxController({ inbox: s.inbox, recentSends: new Map(), channels: { get: () => ({ send: async (...a: unknown[]) => { byStaff.push(a[3]); } }) } } as never);
   // @RawHandler đổi chữ ký thành (req, res) như express gọi.
   const req = Object.assign(Readable.from([Buffer.from(JSON.stringify({ key: 'fb:p1:a', text: 'Dạ em đây' }))]), { method: 'POST', headers: {}, url: '/api/inbox/send', socket: {} });
   await (controller.postApiInboxSend as never as (req: unknown, res: unknown) => Promise<void>).call(controller, req, { writeHead: () => {}, end: () => {} });
   const engine = new ReplyEngine({
-    getConfig: () => ({ ownerChannel: { channel: 'telegram', contactId: 'chu' } }), patchConfig: () => {}, inbox: s.inbox, logEvent: () => {}, knowledgeBase: {},
+    getConfig: () => ({ ownerChannel: { channel: 'telegram', contactId: 'text' } }), patchConfig: () => {}, inbox: s.inbox, logEvent: () => {}, knowledgeBase: {},
     tickets: { get: async () => ({ conversation_key: 'fb:p1:a', created_at: Date.now() }), close: async () => {} },
   } as never);
   engine.sendVia = async (...a: unknown[]) => { byStaff.push(a[4]); };
-  await engine.reply('telegram', 'chu', '#1001 Dạ còn ạ');
+  await engine.reply('telegram', 'text', '#1001 Dạ còn ạ');
   assert.deepEqual(byStaff, [true, true]);
 }));
 
@@ -208,7 +208,7 @@ test('CB-02: tin tự động của Meta lúc mở cuộc chat không làm bot i
     await s.echo(psid, { app_id: app, text: 'Cảm ơn bạn đã nhắn tin' }, 'messaging', at + 1500);
     await turn;
     const messages: { role: string; source: string | null }[] = await s.inbox.listMessages(`fb:p1:${psid}`);
-    assert.deepEqual(messages.map((m) => m.role), ['khach', 'bot', 'bot'], psid);
+    assert.deepEqual(messages.map((m) => m.role), ['customer', 'bot', 'bot'], psid);
     assert.equal(messages[1].source, 'tự động Meta');
     assert.equal(await takeoverUntil(s, psid), 0);
   }
@@ -241,7 +241,7 @@ test('CB-02: người trả lời sau 1 phút, app khác trả lời nhanh, hay 
   await s.echo('giua', { app_id: INBOX, text: 'Dạ 100k ạ' }, 'messaging', at + 61e3);
   for (const psid of ['nguoi', 'app', 'giua']) {
     assert.ok(await takeoverUntil(s, psid) > Date.now(), psid);
-    assert.equal((await s.roles(psid)).at(-1), 'nhan_vien', psid);
+    assert.equal((await s.roles(psid)).at(-1), 'staff', psid);
   }
 }));
 
@@ -251,7 +251,7 @@ test('CB-02: tin vọng gửi lại (cùng mid) bỏ qua, không làm bot im l�
   await s.echo('a', message);
   await s.inbox.returnToBot('fb:p1:a');
   await s.echo('a', message);
-  assert.deepEqual(await s.roles('a'), ['nhan_vien']);
+  assert.deepEqual(await s.roles('a'), ['staff']);
   assert.equal(await takeoverUntil(s, 'a'), 0);
 }));
 
@@ -269,11 +269,11 @@ test('CB-02: thời gian bot nghỉ tính từ giờ của tin vọng, tin cũ k
 
 test('CB-02: tin app gửi gồm chữ và ảnh, mọi tin vọng đều nhận ra là của mình', fanpage(async () => {
   const s = await shop();
-  await s.inbox.recordMessage('fb', 'p1:a', { role: 'khach', text: 'alo' });
+  await s.inbox.recordMessage('fb', 'p1:a', { role: 'customer', text: 'alo' });
   await s.page.send('p1:a', 'Mẫu đây ạ https://cdn.test/ao.jpg');
   assert.equal(s.calls.sent.length, 2);
   for (const body of s.calls.sent) await s.echo('a', { app_id: 999, ...body.message });
-  assert.deepEqual(await s.roles('a'), ['khach']);
+  assert.deepEqual(await s.roles('a'), ['customer']);
   assert.equal(await takeoverUntil(s, 'a'), 0);
 }));
 
@@ -291,10 +291,10 @@ test('I1: sendVia báo lỗi kênh khi tin không phải người gõ bị từ 
 
   s.calls.sent.length = 0;
   s.graph.answer = async (b) => (b.tag ? { status: 200, data: {} } : windowClosed());
-  Object.assign(s.config, { ownerChannel: { channel: 'telegram', contactId: 'chu' } });
+  Object.assign(s.config, { ownerChannel: { channel: 'telegram', contactId: 'text' } });
   s.engine.sendVia = sendVia;
   Object.assign(s.engine, { tickets: { get: async () => ({ conversation_key: 'fb:p1:a', created_at: Date.now() }), close: async () => {} } });
-  await s.engine.reply('telegram', 'chu', '#1001 Dạ còn ạ');
+  await s.engine.reply('telegram', 'text', '#1001 Dạ còn ạ');
   assert.deepEqual(s.calls.sent.map((b) => b.tag ?? b.messaging_type), ['RESPONSE', 'HUMAN_AGENT']);
   assert.equal(reported.length, 1);
 }));
@@ -315,7 +315,7 @@ test('CB-02: webhook gộp nhiều khách, tin tự động tới khi khách tr�
   await turns;
   for (const psid of ['b', 'c']) {
     assert.equal(await takeoverUntil(s, psid), 0, psid);
-    assert.ok(!(await s.roles(psid)).includes('nhan_vien'), psid);
+    assert.ok(!(await s.roles(psid)).includes('staff'), psid);
   }
   assert.equal(s.calls.ai, 3);
 }));

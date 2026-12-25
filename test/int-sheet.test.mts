@@ -19,46 +19,46 @@ const withErp = (fn: (erp: InstanceType<typeof Erp>, db: Db) => Promise<void>) =
   const db = await openDatabase();
   try { await fn(new Erp(db, { log: () => {} }), db); } finally { await db.close(); }
 });
-const products = async (erp: InstanceType<typeof Erp>) => (await erp.readAll('revidapi-erp', 'sanPham')).sort((a, b) => a.ma.localeCompare(b.ma));
+const products = async (erp: InstanceType<typeof Erp>) => (await erp.readAll('revidapi-erp', 'products')).sort((a, b) => a.code.localeCompare(b.code));
 
 test('GS-02: không nhận ra cột giá thì dừng, nói tiêu đề đang thấy, kho không đổi', withErp(async (erp) => {
-  await erp.importCsv('Mã,Tên,Giá bán\nA1,Áo,250000\n', 'sanPham', 'sheet#0');
+  await erp.importCsv('Mã,Tên,Giá bán\nA1,Áo,250000\n', 'products', 'sheet#0');
   const before = await products(erp);
-  await assert.rejects(erp.importCsv('Mã,Tên,Bảng giá mới\nA1,Áo,300000\nA2,Quần,100000\n', 'sanPham', 'sheet#0'), /cột giá.*Mã, Tên, Bảng giá mới/s);
+  await assert.rejects(erp.importCsv('Mã,Tên,Bảng giá mới\nA1,Áo,300000\nA2,Quần,100000\n', 'products', 'sheet#0'), /cột giá.*Mã, Tên, Bảng giá mới/s);
   assert.deepEqual(await products(erp), before);
 }));
 
 test('GS-02: nhận "Giá bán (VNĐ)" và "Đơn giá"; có cả "Giá bán" thì "Giá bán" thắng', withErp(async (erp) => {
-  await erp.importCsv('Mã,Tên,Giá bán (VNĐ)\nA1,Áo,300000\n', 'sanPham');
-  await erp.importCsv('Mã,Tên,Đơn giá\nA2,Quần,100000\n', 'sanPham');
-  await erp.importCsv('Mã,Tên,Đơn giá,Giá bán\nA3,Mũ,1000,90000\n', 'sanPham');
-  assert.deepEqual((await products(erp)).map((s) => s.giaBan), [300000, 100000, 90000]);
+  await erp.importCsv('Mã,Tên,Giá bán (VNĐ)\nA1,Áo,300000\n', 'products');
+  await erp.importCsv('Mã,Tên,Đơn giá\nA2,Quần,100000\n', 'products');
+  await erp.importCsv('Mã,Tên,Đơn giá,Giá bán\nA3,Mũ,1000,90000\n', 'products');
+  assert.deepEqual((await products(erp)).map((s) => s.salePrice), [300000, 100000, 90000]);
 }));
 
 const answer = async (erp: InstanceType<typeof Erp>, question: string) => (await erp.findProducts(question))!.text;
 
 test('GS-03: Sheet không có cột tồn thì tồn là chưa biết, không báo HẾT HÀNG', withErp(async (erp) => {
-  await erp.importCsv('Mã,Tên,Giá\nA1,Áo thun,100000\n', 'sanPham', 'sheet#0');
-  assert.equal((await products(erp))[0].ton, null);
+  await erp.importCsv('Mã,Tên,Giá\nA1,Áo thun,100000\n', 'products', 'sheet#0');
+  assert.equal((await products(erp))[0].stock, null);
   const text = await answer(erp, 'áo thun giá bao nhiêu');
   assert.match(text, /100\.000đ/);
   assert.doesNotMatch(text, /HẾT HÀNG|còn \d/);
 }));
 
 test('GS-03: tồn 0 ghi trên Sheet vẫn là HẾT HÀNG; ô tồn trống ở hàng mới là chưa biết, hàng cũ giữ số', withErp(async (erp) => {
-  await erp.importCsv('Mã,Tên,Giá,Tồn\nA1,Áo thun,100000,0\nA2,Quần jean,200000,\nA3,Mũ len,50000,4\n', 'sanPham', 'sheet#0');
-  assert.deepEqual((await products(erp)).map((s) => s.ton), [0, null, 4]);
+  await erp.importCsv('Mã,Tên,Giá,Tồn\nA1,Áo thun,100000,0\nA2,Quần jean,200000,\nA3,Mũ len,50000,4\n', 'products', 'sheet#0');
+  assert.deepEqual((await products(erp)).map((s) => s.stock), [0, null, 4]);
   assert.match(await answer(erp, 'áo thun'), /HẾT HÀNG/);
-  await erp.importCsv('Mã,Tên,Giá,Tồn\nA1,Áo thun,100000,0\nA2,Quần jean,200000,-\nA3,Mũ len,50000,\n', 'sanPham', 'sheet#0');
-  assert.deepEqual((await products(erp)).map((s) => s.ton), [0, null, 4]);
+  await erp.importCsv('Mã,Tên,Giá,Tồn\nA1,Áo thun,100000,0\nA2,Quần jean,200000,-\nA3,Mũ len,50000,\n', 'products', 'sheet#0');
+  assert.deepEqual((await products(erp)).map((s) => s.stock), [0, null, 4]);
 }));
 
 test('GS-03: số 0 do bản cũ tự điền được sửa lại, số 0 có phiếu kho thì giữ', withErp(async (erp) => {
-  const row = (id: string, ma: string, ten: string) => ({ db: 'revidapi-erp', kho: 'sanPham', id, v: { id, ma, ten, giaBan: 100000, ton: 0, nguonSheet: 'sheet#0' } });
+  const row = (id: string, code: string, name: string) => ({ db: 'revidapi-erp', store: 'products', id, v: { id, code, name, salePrice: 100000, stock: 0, sheetSource: 'sheet#0' } });
   await erp.writeMany([row('s1', 'A1', 'Áo thun'), row('s2', 'A2', 'Quần jean'),
-    { db: 'revidapi-erp', kho: 'phieuKho', id: 'pk1', v: { id: 'pk1', spId: 's2', sl: -1, tonSau: 0 } }], 'google-sheet');
-  await erp.importCsv('Mã,Tên,Giá\nA1,Áo thun,100000\nA2,Quần jean,100000\n', 'sanPham', 'sheet#0');
-  assert.deepEqual((await products(erp)).map((s) => s.ton), [null, 0]);
+    { db: 'revidapi-erp', store: 'inventoryMovements', id: 'pk1', v: { id: 'pk1', productId: 's2', quantity: -1, remainingStock: 0 } }], 'google-sheet');
+  await erp.importCsv('Mã,Tên,Giá\nA1,Áo thun,100000\nA2,Quần jean,100000\n', 'products', 'sheet#0');
+  assert.deepEqual((await products(erp)).map((s) => s.stock), [null, 0]);
 }));
 
 const LINK = 'https://docs.google.com/spreadsheets/d/abcdefghijklmnopqrstuvwx/edit#gid=0';
@@ -71,10 +71,10 @@ test('GS-05: đồng bộ lỗi thì giờ trong câu là lần thành công cu�
   mock.timers.enable({ apis: ['Date'], now: T0 });
   try {
     sheetResponse(200, 'Mã,Tên,Giá,Tồn\nA1,Áo thun,100000,3\n');
-    await erp.importSheet(LINK, 'sanPham');
+    await erp.importSheet(LINK, 'products');
     mock.timers.setTime(T0 + 10 * 60e3);
     sheetResponse(403, '');
-    await assert.rejects(erp.importSheet(LINK, 'sanPham'), /403/);
+    await assert.rejects(erp.importSheet(LINK, 'products'), /403/);
     const fresh = await answer(erp, 'áo thun');
     assert.ok(fresh.includes(`cập nhật lúc ${at(T0)}`), fresh);
     assert.match(fresh, /còn 3/);
@@ -85,31 +85,31 @@ test('GS-05: đồng bộ lỗi thì giờ trong câu là lần thành công cu�
     assert.match(stale, /có thể đã cũ/);
     assert.doesNotMatch(stale, /hiện tại|còn 3|HẾT HÀNG/);
 
-    const health = await erp.sheetHealth([{ link: LINK, loai: 'sanPham' }]);
-    assert.match(health.sheets[0].loi, /403/);
-    assert.deepEqual([health.sheets[0].lucCuoi, health.sheets[0].cu, health.sheetRieng.length], [T0, true, 0]);
+    const health = await erp.sheetHealth([{ link: LINK, kind: 'products' }]);
+    assert.match(health.sheets[0].error, /403/);
+    assert.deepEqual([health.sheets[0].lastSyncAt, health.sheets[0].stale, health.standaloneSheets.length], [T0, true, 0]);
 
     sheetResponse(200, 'Mã,Tên,Giá,Tồn\nA1,Áo thun,100000,3\n');
-    await erp.importSheet(LINK, 'sanPham');
-    const [again] = (await erp.sheetHealth([{ link: LINK, loai: 'sanPham' }])).sheets;
-    assert.deepEqual([again.loi, again.cu], ['', false]);
+    await erp.importSheet(LINK, 'products');
+    const [again] = (await erp.sheetHealth([{ link: LINK, kind: 'products' }])).sheets;
+    assert.deepEqual([again.error, again.stale], ['', false]);
   } finally { mock.timers.reset(); mock.restoreAll(); }
 }));
 
 test('GS-05: Sheet riêng (Apps Script đẩy lên) ngừng gửi thì cũng cảnh báo; gỡ Sheet thì thôi', withErp(async (erp) => {
   mock.timers.enable({ apis: ['Date'], now: T0 });
   try {
-    await erp.importCsv('Mã,Tên,Giá\nA1,Áo thun,100000\n', 'sanPham', KEY);
-    assert.equal((await erp.sheetHealth([])).sheetRieng[0].canhBao, false);
+    await erp.importCsv('Mã,Tên,Giá\nA1,Áo thun,100000\n', 'products', KEY);
+    assert.equal((await erp.sheetHealth([])).standaloneSheets[0].warning, false);
     mock.timers.setTime(T0 + 31 * 60e3);
-    assert.deepEqual((await erp.sheetHealth([])).sheetRieng.map((s) => [s.key, s.canhBao]), [[KEY, true]]);
+    assert.deepEqual((await erp.sheetHealth([])).standaloneSheets.map((s) => [s.key, s.warning]), [[KEY, true]]);
     await erp.forgetSheet(LINK);
-    assert.equal((await erp.sheetHealth([])).sheetRieng.length, 0);
+    assert.equal((await erp.sheetHealth([])).standaloneSheets.length, 0);
   } finally { mock.timers.reset(); }
 }));
 
 test('GS-05: hàng từ Sheet có sẵn trước khi nâng cấp chưa được coi là mới cho tới lần đồng bộ đầu', withErp(async (erp) => {
-  await erp.writeMany([{ db: 'revidapi-erp', kho: 'sanPham', id: 's1', v: { id: 's1', ma: 'A1', ten: 'Áo thun', giaBan: 100000, ton: 3, nguonSheet: KEY } }], 'google-sheet');
+  await erp.writeMany([{ db: 'revidapi-erp', store: 'products', id: 's1', v: { id: 's1', code: 'A1', name: 'Áo thun', salePrice: 100000, stock: 3, sheetSource: KEY } }], 'google-sheet');
   await query('DROP TABLE sheet_sync');
   await query(readFileSync(new URL('../backend/migrations/030-sheet-sync.sql', import.meta.url), 'utf8'));
   const text = await answer(erp, 'áo thun');
@@ -118,15 +118,15 @@ test('GS-05: hàng từ Sheet có sẵn trước khi nâng cấp chưa được 
 }));
 
 test('GS-06: ô giá để trống thì xoá giá cũ, bot không báo giá, kết quả nhập đếm số ô trống', withErp(async (erp) => {
-  await erp.importCsv('Mã,Tên,Giá,Tồn\nA1,Áo thun,250000,3\nA2,Quần jean,300000,1\nA3,Mũ len,50000,1\n', 'sanPham', KEY);
-  const report = { giaTrong: 0 };
-  await erp.importCsv('Mã,Tên,Giá,Tồn\nA1,Áo thun,,3\nA2,Quần jean,-,1\nA3,Mũ len,50000,1\n', 'sanPham', KEY, { report });
-  assert.deepEqual((await products(erp)).map((s) => s.giaBan), [0, 0, 50000]);
+  await erp.importCsv('Mã,Tên,Giá,Tồn\nA1,Áo thun,250000,3\nA2,Quần jean,300000,1\nA3,Mũ len,50000,1\n', 'products', KEY);
+  const report = { missingPrices: 0 };
+  await erp.importCsv('Mã,Tên,Giá,Tồn\nA1,Áo thun,,3\nA2,Quần jean,-,1\nA3,Mũ len,50000,1\n', 'products', KEY, { report });
+  assert.deepEqual((await products(erp)).map((s) => s.salePrice), [0, 0, 50000]);
   const text = await answer(erp, 'áo thun');
   assert.match(text, /chưa có giá/);
   assert.doesNotMatch(text, /250\.000|giá 0đ/);
-  assert.equal(report.giaTrong, 2);
-  assert.equal((await erp.sheetHealth([{ link: LINK }])).sheets[0].giaTrong, 2);
+  assert.equal(report.missingPrices, 2);
+  assert.equal((await erp.sheetHealth([{ link: LINK }])).sheets[0].missingPrices, 2);
 }));
 
 const manyRows = (n: number) => 'Mã,Tên,Giá\n' + Array.from({ length: n }, (_, i) => `M${i},Hàng ${i},1000`).join('\n');
@@ -137,15 +137,15 @@ test('GS-10: ghi hỏng giữa danh sách trên 2.000 dòng thì không dòng n�
     if (/INSERT INTO erp\(/.test(sql) && String(params?.[0]).includes('M2400')) throw new Error('đĩa đầy');
     return exec(sql, params);
   };
-  await assert.rejects(erp.importCsv(manyRows(2500), 'sanPham', KEY), /đĩa đầy/);
+  await assert.rejects(erp.importCsv(manyRows(2500), 'products', KEY), /đĩa đầy/);
   assert.equal((await products(erp)).length, 0);
 }));
 
 test('GS-10: hai lượt nhập cùng lúc chạy lần lượt, không đẻ hàng trùng', withErp(async (erp) => {
-  await Promise.all([erp.importCsv(manyRows(3), 'sanPham', KEY), erp.importCsv(manyRows(3), 'sanPham', KEY)]);
+  await Promise.all([erp.importCsv(manyRows(3), 'products', KEY), erp.importCsv(manyRows(3), 'products', KEY)]);
   assert.equal((await products(erp)).length, 3);
-  await assert.rejects(erp.importCsv('', 'sanPham'), /trống/);
-  await erp.importCsv(manyRows(4), 'sanPham', KEY);   // lượt lỗi không làm kẹt hàng đợi
+  await assert.rejects(erp.importCsv('', 'products'), /trống/);
+  await erp.importCsv(manyRows(4), 'products', KEY);   // lượt lỗi không làm kẹt hàng đợi
   assert.equal((await products(erp)).length, 4);
 }));
 
@@ -166,7 +166,7 @@ test('GS-09: hàm install của mã Apps Script chỉ xoá trigger của mình',
       newTrigger: builder,
     },
   });
-  vm.runInContext(buildSheetScript('https://example.test/webhook/google-sheet', 'bi-mat-gia', 'sanPham') + '\ninstall(); install();', context);
+  vm.runInContext(buildSheetScript('https://example.test/webhook/google-sheet', 'bi-mat-gia', 'products') + '\ninstall(); install();', context);
   assert.deepEqual(triggers, ['hamCuaChuShop', 'pushToRevid', 'pushToRevid', 'pushToRevid']);
 });
 
@@ -176,97 +176,97 @@ test('UX-02: xem trước trả cột nhận ra, 5 dòng mẫu, ô lỗi, dòng 
   try {
     sheetResponse(200, MESSY);
     const report: Record<string, any> = {};
-    assert.equal(await erp.importSheet(LINK, 'sanPham', { preview: true, report }), 6);
-    assert.deepEqual(report.cot, { 'Mã': 'Mã', 'Tên': 'Tên', 'Giá bán': 'Đơn giá' });
-    assert.deepEqual(report.tieuDe, ['Mã', 'Tên', 'Đơn giá', 'Ghi chú']);
-    assert.equal(report.mau.length, 5);
-    assert.deepEqual(report.mau[2], ['A2', 'Quần', 'Liên hệ', '']);
-    assert.deepEqual([report.boQua, report.giaTrong, report.oLoi.length], [1, 1, 1]);
-    assert.match(report.oLoi[0], /Liên hệ/);
+    assert.equal(await erp.importSheet(LINK, 'products', { preview: true, report }), 6);
+    assert.deepEqual(report.columns, { 'Mã': 'Mã', 'Tên': 'Tên', 'Giá bán': 'Đơn giá' });
+    assert.deepEqual(report.title, ['Mã', 'Tên', 'Đơn giá', 'Ghi chú']);
+    assert.equal(report.sample.length, 5);
+    assert.deepEqual(report.sample[2], ['A2', 'Quần', 'Liên hệ', '']);
+    assert.deepEqual([report.skipped, report.missingPrices, report.invalidCells.length], [1, 1, 1]);
+    assert.match(report.invalidCells[0], /Liên hệ/);
     assert.equal((await products(erp)).length, 0);
-    assert.equal((await erp.sheetHealth([{ link: LINK }])).sheets[0].lucCuoi, 0);
+    assert.equal((await erp.sheetHealth([{ link: LINK }])).sheets[0].lastSyncAt, 0);
 
-    await erp.importSheet(LINK, 'sanPham');
+    await erp.importSheet(LINK, 'products');
     const [saved] = (await erp.sheetHealth([{ link: LINK }])).sheets as Record<string, any>[];
-    assert.deepEqual([saved.boQua, saved.giaTrong, saved.oLoi.length], [1, 1, 1]);
-    assert.ok(saved.lucCuoi);
-    assert.ok(!('mau' in saved), 'dòng mẫu không được lưu lại');
+    assert.deepEqual([saved.skipped, saved.missingPrices, saved.invalidCells.length], [1, 1, 1]);
+    assert.ok(saved.lastSyncAt);
+    assert.ok(!('sample' in saved), 'dòng mẫu không được lưu lại');
   } finally { mock.restoreAll(); }
 }));
 
 test('UX-02: xem trước Sheet thiếu cột giá thì chặn và không để lại lỗi đồng bộ', withErp(async (erp, db) => {
   try {
     sheetResponse(200, 'Mã,Tên,Bảng giá mới\nA1,Áo,100000\n');
-    await assert.rejects(erp.importSheet(LINK, 'sanPham', { preview: true }), /cột giá.*Bảng giá mới/s);
+    await assert.rejects(erp.importSheet(LINK, 'products', { preview: true }), /cột giá.*Bảng giá mới/s);
     sheetResponse(403, '');
-    await assert.rejects(erp.importSheet(LINK, 'sanPham', { preview: true }), /403/);
+    await assert.rejects(erp.importSheet(LINK, 'products', { preview: true }), /403/);
     assert.equal((await db.all('SELECT * FROM sheet_sync')).length, 0);
   } finally { mock.restoreAll(); }
 }));
 
 // ---------- Sửa sau review vòng 1 ----------
-const byCode = async (erp: InstanceType<typeof Erp>, ma: string) => (await products(erp)).find((s) => s.ma === ma)!;
+const byCode = async (erp: InstanceType<typeof Erp>, code: string) => (await products(erp)).find((s) => s.code === code)!;
 
 test('GS-02/C1: dòng không có mã (tổng, ghi chú) không ghi đè món phía trên', withErp(async (erp) => {
   const head = 'Mã,Tên,Giá,Tồn,Ghi chú\nA1,Áo,100000,1,x\nA2,Quần,200000,7,\n';
   for (const tail of [',,,10,', ',,,,ghi chu', ',,500000,,', ',Tổng cộng,500000,,']) {
-    await erp.importCsv(head + tail + '\n', 'sanPham', KEY);
+    await erp.importCsv(head + tail + '\n', 'products', KEY);
     const row = await byCode(erp, 'A2');
-    assert.deepEqual([row.ten, row.giaBan, row.ton], ['Quần', 200000, 7], tail);
+    assert.deepEqual([row.name, row.salePrice, row.stock], ['Quần', 200000, 7], tail);
   }
 }));
 
 test('GS-02/C1: cột nhóm gộp vẫn được điền xuống khi không có cột Tên', withErp(async (erp) => {
-  await erp.importCsv('Mã,Nhóm hàng,Gói,Giá\nK1,Kling,Standard,100000\nK2,,Pro,200000\n', 'sanPham');
-  assert.deepEqual((await products(erp)).map((s) => s.ten), ['Kling Standard', 'Kling Pro']);
+  await erp.importCsv('Mã,Nhóm hàng,Gói,Giá\nK1,Kling,Standard,100000\nK2,,Pro,200000\n', 'products');
+  assert.deepEqual((await products(erp)).map((s) => s.name), ['Kling Standard', 'Kling Pro']);
 }));
 
 test('GS-05/I1: Sheet riêng chưa lần nào đồng bộ được vẫn cảnh báo; dòng chỉ mới gieo thì không', withErp(async (erp) => {
-  await assert.rejects(erp.importCsv('Mã,Tên,Bảng giá mới\nA1,Áo,1\n', 'sanPham', KEY), /cột giá/);
+  await assert.rejects(erp.importCsv('Mã,Tên,Bảng giá mới\nA1,Áo,1\n', 'products', KEY), /cột giá/);
   await query('INSERT INTO sheet_sync(key) VALUES($1)', ['seeded#0']);
-  const { sheetRieng } = await erp.sheetHealth([]);
-  assert.deepEqual(sheetRieng.map((s) => [s.key, s.canhBao]).sort(), [[KEY, true], ['seeded#0', false]]);
+  const { standaloneSheets } = await erp.sheetHealth([]);
+  assert.deepEqual(standaloneSheets.map((s) => [s.key, s.warning]).sort(), [[KEY, true], ['seeded#0', false]]);
 }));
 
 test('GS-03/I2: cột tồn biến mất hoặc đổi tên thì tồn thành chưa biết, trừ hàng có phiếu kho', withErp(async (erp) => {
-  await erp.importCsv('Mã,Tên,Giá,Tồn\nA1,Áo,100000,5\nA2,Quần,200000,7\n', 'sanPham', KEY);
-  await erp.writeMany([{ db: 'revidapi-erp', kho: 'phieuKho', id: 'pk1', v: { id: 'pk1', spId: (await byCode(erp, 'A2')).id, sl: 7 } }], 'bang');
-  await erp.importCsv('Mã,Tên,Giá,Tồn kho (cái)\nA1,Áo,100000,0\nA2,Quần,200000,0\n', 'sanPham', KEY);
-  assert.deepEqual((await products(erp)).map((s) => s.ton), [null, 7]);
+  await erp.importCsv('Mã,Tên,Giá,Tồn\nA1,Áo,100000,5\nA2,Quần,200000,7\n', 'products', KEY);
+  await erp.writeMany([{ db: 'revidapi-erp', store: 'inventoryMovements', id: 'pk1', v: { id: 'pk1', productId: (await byCode(erp, 'A2')).id, quantity: 7 } }], 'bang');
+  await erp.importCsv('Mã,Tên,Giá,Tồn kho (cái)\nA1,Áo,100000,0\nA2,Quần,200000,0\n', 'products', KEY);
+  assert.deepEqual((await products(erp)).map((s) => s.stock), [null, 7]);
 }));
 
 test('GS-03/I2: Sheet chỉ có giá từ trước thì tồn gõ trong app được giữ', withErp(async (erp) => {
-  await erp.importCsv('Mã,Tên,Giá\nA1,Áo,100000\n', 'sanPham', KEY);
+  await erp.importCsv('Mã,Tên,Giá\nA1,Áo,100000\n', 'products', KEY);
   const row = await byCode(erp, 'A1');
-  await erp.writeMany([{ db: 'revidapi-erp', kho: 'sanPham', id: row.id, v: { ...row, ton: 9 } }], 'bang');
-  await erp.importCsv('Mã,Tên,Giá\nA1,Áo,100000\n', 'sanPham', KEY);
-  assert.equal((await byCode(erp, 'A1')).ton, 9);
+  await erp.writeMany([{ db: 'revidapi-erp', store: 'products', id: row.id, v: { ...row, stock: 9 } }], 'bang');
+  await erp.importCsv('Mã,Tên,Giá\nA1,Áo,100000\n', 'products', KEY);
+  assert.equal((await byCode(erp, 'A1')).stock, 9);
 }));
 
 test('GS-06/I4: đơn chờ cho hàng chưa có giá được đánh dấu', withErp(async (erp) => {
-  await erp.writeMany([{ db: 'revidapi-erp', kho: 'sanPham', id: 'sp1', v: { id: 'sp1', ma: 'AO1', ten: 'Áo thun trắng', giaBan: 0, ton: 5 } }], 'bang');
-  await erp.recordChatMessage('web', 'u1', { role: 'khach', text: 'chốt áo thun trắng' });
-  const [order] = await erp.readAll('revidapi-erp', 'donHang');
-  assert.match(order.ghiChu, /^CHƯA CÓ GIÁ.*\(kc-web_u1\)/);
-  await erp.recordChatMessage('web', 'u1', { role: 'khach', text: 'chốt 3 cái áo thun trắng' });
-  const [updated] = await erp.readAll('revidapi-erp', 'donHang');
-  assert.equal(updated.dong[0].sl, 3);
-  assert.equal(updated.ghiChu, order.ghiChu);
+  await erp.writeMany([{ db: 'revidapi-erp', store: 'products', id: 'sp1', v: { id: 'sp1', code: 'AO1', name: 'Áo thun trắng', salePrice: 0, stock: 5 } }], 'bang');
+  await erp.recordChatMessage('web', 'u1', { role: 'customer', text: 'chốt áo thun trắng' });
+  const [order] = await erp.readAll('revidapi-erp', 'orders');
+  assert.match(order.note, /^CHƯA CÓ GIÁ.*\(kc-web_u1\)/);
+  await erp.recordChatMessage('web', 'u1', { role: 'customer', text: 'chốt 3 cái áo thun trắng' });
+  const [updated] = await erp.readAll('revidapi-erp', 'orders');
+  assert.equal(updated.lines[0].quantity, 3);
+  assert.equal(updated.note, order.note);
 }));
 
 test('GS-03: ngữ cảnh nhân viên AI kho nói số mã chưa rõ tồn thay vì cộng thành 0', withErp(async (erp) => {
-  await erp.importCsv('Mã,Tên,Giá,Tồn\nA1,Áo,100000,4\nA2,Quần,200000,\n', 'sanPham');
-  await erp.writeMany([{ db: 'revidapi-vanhanh', kho: 'congViec', id: 'v1', v: { id: 'v1', ten: 'Kiểm kho', tt: 'can-lam' } }], 'bang');
+  await erp.importCsv('Mã,Tên,Giá,Tồn\nA1,Áo,100000,4\nA2,Quần,200000,\n', 'products');
+  await erp.writeMany([{ db: 'revidapi-operations', store: 'tasks', id: 'v1', v: { id: 'v1', name: 'Kiểm kho', status: 'todo' } }], 'bang');
   const staff = new AiStaff({ erp, getConfig: () => ({}), logEvent: () => {}, reportError: () => {} });
   let context = '';
-  staff.callAi = async (seen: string) => { context ||= seen; return { baoCao: 'xong' }; };
-  await staff.runTask(AI_STAFF.find((a) => a.boPhan === 'kho')!, { id: 'v1', ten: 'Kiểm kho' });
+  staff.callAi = async (seen: string) => { context ||= seen; return { report: 'completed' }; };
+  await staff.runTask(AI_STAFF.find((a) => a.department === 'store')!, { id: 'v1', name: 'Kiểm kho' });
   assert.match(context, /2 mã, 4 cái tồn \(1 mã chưa rõ tồn, không tính\)/);
 }));
 
 /** Gọi thẳng controller ERP (server thật chạy ở tiến trình con nên không giả được mạng). */
 const erpApi = (erp: InstanceType<typeof Erp>) => {
-  const config: { sheets: { link: string; loai: string }[] } = { sheets: [] };
+  const config: { sheets: { link: string; kind: string }[] } = { sheets: [] };
   const controller = new ErpController({ erp, config: { get: () => config }, patchConfig: (patch: object) => Object.assign(config, patch), tunnel: {} });
   const call = async (path: string, body?: object) => {
     let out = { status: 0, body: {} as Record<string, any> };
@@ -283,15 +283,15 @@ test('UX-02: controller: xem trước không lưu gì; thêm rồi gỡ thì c�
   const rows = async () => (await db.all('SELECT key FROM sheet_sync')).length;
   try {
     sheetResponse(200, 'Mã,Tên,Giá\nA1,Áo,100000\n');
-    const preview = await call('/api/erp/sheet', { link: LINK, loai: 'sanPham', xem: true });
-    assert.deepEqual([preview.status, preview.body.so, preview.body.mau.length], [200, 1, 1]);
+    const preview = await call('/api/erp/sheet', { link: LINK, kind: 'products', preview: true });
+    assert.deepEqual([preview.status, preview.body.count, preview.body.sample.length], [200, 1, 1]);
     assert.deepEqual([config.sheets.length, (await products(erp)).length, await rows()], [0, 0, 0]);
 
-    await call('/api/erp/sheet', { link: LINK, loai: 'sanPham' });
-    await call('/api/erp/sheet', { link: LINK, loai: 'lienHe' });
-    await call('/api/erp/sheet', { link: LINK, loai: 'lienHe', go: true });
+    await call('/api/erp/sheet', { link: LINK, kind: 'products' });
+    await call('/api/erp/sheet', { link: LINK, kind: 'contacts' });
+    await call('/api/erp/sheet', { link: LINK, kind: 'contacts', remove: true });
     assert.deepEqual([config.sheets.length, await rows()], [1, 1]);   // còn một loại dùng link này
-    await call('/api/erp/sheet', { link: LINK, loai: 'sanPham', go: true });
+    await call('/api/erp/sheet', { link: LINK, kind: 'products', remove: true });
     assert.deepEqual([config.sheets.length, await rows()], [0, 0]);
     assert.equal((await products(erp)).length, 1);
   } finally { mock.restoreAll(); }
@@ -299,8 +299,8 @@ test('UX-02: controller: xem trước không lưu gì; thêm rồi gỡ thì c�
 
 test('GS-05/I3: controller: "Bỏ theo dõi" xoá trạng thái đồng bộ không thuộc Sheet đã lưu', withErp(async (erp) => {
   const { call } = erpApi(erp);
-  await erp.importCsv('Mã,Tên,Giá\nA1,Áo,100000\n', 'sanPham', KEY);
-  assert.equal((await call('/api/erp/dem')).body.sheetRieng[0].key, KEY);
-  assert.equal((await call('/api/erp/sheet', { boTheoDoi: KEY })).status, 200);
-  assert.deepEqual((await call('/api/erp/dem')).body.sheetRieng, []);
+  await erp.importCsv('Mã,Tên,Giá\nA1,Áo,100000\n', 'products', KEY);
+  assert.equal((await call('/api/erp/count')).body.standaloneSheets[0].key, KEY);
+  assert.equal((await call('/api/erp/sheet', { untrackKey: KEY })).status, 200);
+  assert.deepEqual((await call('/api/erp/count')).body.standaloneSheets, []);
 }));

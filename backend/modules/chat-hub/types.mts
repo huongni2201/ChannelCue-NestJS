@@ -19,16 +19,16 @@ export interface ChatHubConfig {
   staff?: { id: string; name?: string; department?: unknown }[];
   autoAssign?: boolean;
   driveFolder?: string;
-  sheets?: { link: string; loai: string }[];
+  sheets?: { link: string; kind: string }[];
   /** Phần còn lại (kênh, mật khẩu, token…) chưa gõ kiểu. */
   [key: string]: any;
 }
 
-export interface Product { id: string; ma: string; ten: string; dvt: string; nhom: string; giaVon: number; giaBan: number; ton: number | null; tonMin: number; tao: number; sua: number }
-export interface OrderLine { spId: string; ten: string; sl: number; gia: number; giaVon: number }
+export interface Product { id: string; code: string; name: string; unit: string; group: string; costPrice: number; salePrice: number; stock: number | null; minStock: number; createdAt: number; updatedAt: number }
+export interface OrderLine { productId: string; name: string; quantity: number; price: number; costPrice: number }
 export interface Order {
-  id: string; so: string; ngay: string; lienHeId: string; tenKhach: string; sdt: string; dong: OrderLine[]; giam: number; phiShip: number;
-  thanhToan: string; daThu: number; trangThai: "cho" | "xong" | "huy"; ghiChu: string; tao: number;
+  id: string; count: string; date: string; contactId: string; customerName: string; phoneNumber: string; lines: OrderLine[]; discount: number; shippingFee: number;
+  payment: string; collected: number; status: "pending" | "completed" | "cancelled"; note: string; createdAt: number;
 }
 /** Việc trong kho `congViec`; báo cáo thị trường là việc có `thiTruong: true`. */
-export interface Task { id: string; ten: string; moTa?: string; nguoiId?: string; tt: string; tao?: number; thiTruong?: boolean; daChia?: number; [key: string]: unknown }
+export interface Task { id: string; name: string; description?: string; assigneeId?: string; status: string; createdAt?: number; marketResearch?: boolean; assigned?: number; [key: string]: unknown }

@@ -15,6 +15,6 @@ export class ErrorsFilter implements ExceptionFilter {
     const ctx = new RequestContext(req, res);
     if (error instanceof HttpException) return ctx.json(error.getStatus(), error.getResponse());
     errLog.error(`${req?.method || "?"} ${req?.url || "?"}: ${String((error as Error)?.message || error)}`, errorMeta(error));
-    return ctx.json(500, { loi: String((error as Error)?.message || error) });
+    return ctx.json(500, { error: String((error as Error)?.message || error) });
   }
 }

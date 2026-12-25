@@ -47,7 +47,7 @@ test('đã có luật xử lý, tin mới hơn, tin cũ, Zalo do Kênh Chat lo �
 const withStore = (fn: () => Promise<void>) => withTestDb(async () => {
   await store.initializeStore();
   const unbind = bindZaloPersonal(() => false);
-  try { care.setCareMode('tu-dong'); await fn(); } finally { unbind(); await store.flushDb(); }
+  try { care.setCareMode('automatic'); await fn(); } finally { unbind(); await store.flushDb(); }
 });
 
 function seed(id: string, extra: Record<string, unknown> = {}) {
@@ -81,7 +81,7 @@ test('autoTick chỉ gửi câu an toàn, tin bị chặn không chiếm chỗ v
 
 test('tin mới hơn trong cùng cuộc → không gửi nháp cũ', withStore(async () => {
   const sent: string[] = [];
-  seed('cu', { threadId: 't', createdAt: new Date(Date.now() - 60_000).toISOString() });
+  seed('stale', { threadId: 't', createdAt: new Date(Date.now() - 60_000).toISOString() });
   seed('moi', { threadId: 't', suggestion: '' });
   await care.autoTick(fakeSend(sent));
   assert.deepEqual(sent, []);
@@ -145,7 +145,7 @@ test('đổi sang "tự tay" giữa vòng thì dừng', withStore(async () => {
   const sent: string[] = [];
   seed('b'); seed('a');
   const base = fakeSend(sent);
-  await care.autoTick({ sendReply: async (itemId: string) => { care.setCareMode('tay'); return base.sendReply(itemId); } });
+  await care.autoTick({ sendReply: async (itemId: string) => { care.setCareMode('manual'); return base.sendReply(itemId); } });
   assert.deepEqual(sent, ['a']);
 }));
 
@@ -192,7 +192,7 @@ test('khiếu nại chưa xử lý giữ lại tin sau của cùng khách', with
 
 test('chủ tài khoản đã trả lời trên điện thoại → bỏ nháp của tin trước đó, giữ tin đến sau', withStore(async () => {
   const now = Date.now();
-  const before = seed('truoc', { threadId: 't', createdAt: new Date(now - 60_000).toISOString() });
+  const before = seed('jobsAhead', { threadId: 't', createdAt: new Date(now - 60_000).toISOString() });
   const after = seed('sau', { threadId: 't', createdAt: new Date(now + 60_000).toISOString() });
   closeThread('a1', 't', now);
   assert.equal(before.status, 'read');
@@ -223,7 +223,7 @@ test('đang dừng khẩn cấp thì autoTick không gửi gì', withStore(async
 }));
 
 test('khách nhắn lại đúng câu cũ sau đó → là tin mới; quét lại cùng một tin → không thêm', withStore(async () => {
-  care.setCareMode('tay');
+  care.setCareMode('manual');
   const T = Date.parse('2026-12-24T01:00:00Z'), MIN = 60_000;
   const scan = (label: string, minutesLater: number, text = 'Còn không shop') => addMessengerRow('a1', { href: '/messages/t/12', raw: `Lan\n${text}\n${label}` }, T + minutesLater * MIN);
   assert.equal(scan('5 phút', 0), true);

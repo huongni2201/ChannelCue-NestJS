@@ -1,5 +1,5 @@
 import { All, Controller, UseFilters } from '@nestjs/common';
-import { Dung, type DungContext, ErrorsFilter } from '../gateway.mjs';
+import { VideoRoute, type VideoRequestContext, ErrorsFilter } from '../gateway.mjs';
 import { respond } from '../service.mjs';
 
 /** Video Studio — Mọi đường dẫn còn lại trả 404 (phải đăng ký cuối). */
@@ -7,6 +7,6 @@ import { respond } from '../service.mjs';
 @UseFilters(ErrorsFilter)
 export class VideoNotFoundController {
   @All("{*path}")
-  @Dung()
-  notFound(ctx: DungContext) { return respond(ctx.res, 404, { loi: 'Không có' }, ctx.cors); }
+  @VideoRoute()
+  notFound(ctx: VideoRequestContext) { return respond(ctx.res, 404, { error: 'Không có' }, ctx.cors); }
 }

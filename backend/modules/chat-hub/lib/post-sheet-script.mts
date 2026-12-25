@@ -65,7 +65,7 @@ function stamp(e) {
   if (range.getColumn() > STATUS + 1 || range.getColumn() + range.getNumColumns() <= STATUS + 1) return;
   for (let line = Math.max(2, range.getRow()); line < range.getRow() + range.getNumRows(); line++) {
     const v = read(sheet, line, 1)[0];
-    sheet.getRange(line, APPROVAL + 1).setValue(statusOf(v) === "duyet" ? revOf(v) : "");
+    sheet.getRange(line, APPROVAL + 1).setValue(statusOf(v) === "approved" ? revOf(v) : "");
   }
 }
 
@@ -75,7 +75,7 @@ function run() {
   try { cycle(); } finally { lock.releaseLock(); }
 }
 
-function statusOf(v) { return v[STATUS].trim().toLowerCase() || "nhap"; }
+function statusOf(v) { const label = v[STATUS].trim().toLowerCase() || "nhap"; return label === "nhap" ? "draft" : label === "duyet" ? "approved" : label === "huy" ? "cancelled" : "invalid"; }
 
 function revOf(v) {
   const text = [v[AT], v[CONTENT], v[FILES], v[TARGETS]].join("\u0000");
@@ -112,7 +112,7 @@ function prepare(sheet) {
       set(ID, Utilities.getUuid()); set(STATUS, "nhap"); set(RESULT, ""); set(APPROVAL, "");
     }
     const rev = revOf(v);
-    if (statusOf(v) === "duyet") {
+    if (statusOf(v) === "approved") {
       // Chỉ stamp (lúc chủ chọn duyet) được tạo mã duyệt; ở đây mà tự tạo là duyệt thay chủ.
       if (!v[APPROVAL]) { if (!FINISHED.test(v[RESULT])) set(RESULT, UNCONFIRMED); return; }
       if (v[APPROVAL] !== rev) { set(STATUS, "nhap"); set(APPROVAL, ""); set(RESULT, EDITED); }
@@ -124,8 +124,8 @@ function prepare(sheet) {
 
 function needsSync(row) {
   if (FINISHED.test(row.result)) return false;
-  if (row.status === "duyet") return true;
-  if (row.status === "huy") return row.result !== "Đã huỷ";
+  if (row.status === "approved") return true;
+  if (row.status === "cancelled") return row.result !== "Đã huỷ";
   return row.result !== "" && row.result !== "Chưa duyệt";
 }
 
@@ -175,7 +175,7 @@ function upload(file, offset, deadline) {
     const sent = call("/webhook/post-sheet/media?" + query + "&offset=" + offset, { contentType: "application/octet-stream", payload: part.getContent() });
     if (sent.getResponseCode() !== 200) {
       let reason = "mã " + sent.getResponseCode();
-      try { reason = JSON.parse(sent.getContentText()).loi || reason; } catch (e) {}
+      try { reason = JSON.parse(sent.getContentText()).error || reason; } catch (e) {}
       throw new Error("App chưa nhận được " + file.name + ": " + reason);
     }
     const next = JSON.parse(sent.getContentText()).offset;
@@ -221,18 +221,18 @@ function cycle() {
   table(sheet).forEach(function (v) { present[v[ID]] = true; });
   const live = JSON.parse(props.getProperty("LIVE") || "[]");
   const gone = live.filter(function (k) { return !present[k]; });
-  const rows = all.filter(needsSync).concat(gone.map(function (k) { return { id: k, status: "huy", rev: "xoa", result: "" }; }));
-  const sending = rows.filter(function (r) { return r.status === "duyet" && live.indexOf(r.id) < 0; }).map(function (r) { return r.id; });
+  const rows = all.filter(needsSync).concat(gone.map(function (k) { return { id: k, status: "cancelled", rev: "deleted", result: "" }; }));
+  const sending = rows.filter(function (r) { return r.status === "approved" && live.indexOf(r.id) < 0; }).map(function (r) { return r.id; });
   props.setProperty("LIVE", JSON.stringify(live.concat(sending))); // ghi trước khi gửi: mất phản hồi vẫn huỷ được
   function remember() {
     props.setProperty("LIVE", JSON.stringify(table(sheet).filter(function (v) {
-      return v[ID] && statusOf(v) === "duyet" && !FINISHED.test(v[RESULT]) && !/^(Lỗi|Đăng một phần)/.test(v[RESULT]);
+      return v[ID] && statusOf(v) === "approved" && !FINISHED.test(v[RESULT]) && !/^(Lỗi|Đăng một phần)/.test(v[RESULT]);
     }).map(function (v) { return v[ID]; })));
   }
   const results = {}, byId = {};
   rows.forEach(function (r) { byId[r.id] = r; });
   function unreachable() {
-    rows.forEach(function (r) { if (r.status === "duyet") results[r.id] = "App chưa trả lời, sẽ thử lại"; });
+    rows.forEach(function (r) { if (r.status === "approved") results[r.id] = "App chưa trả lời, sẽ thử lại"; });
     write(sheet, results);
   }
 

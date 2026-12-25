@@ -14,36 +14,36 @@ export class PostChannelsController {
   @Post("api/post-channels")
   @Access("public")
   @RawHandler()
-  async postApiKenhDang(ctx: RequestContext) {
+  async updatePublishingChannel(ctx: RequestContext) {
     const { config, patchConfig, browserPool, postChannels } = this.svc;
     const listPostChannels = () => postChannels.list();
     const m = await ctx.readJson(2e4);
     const posting = postChannels.posting();
-    if (isRecord(m.lichTuDong)) {   // chế độ AI tự lên lịch: bật/tắt, số ngày, bài/ngày, giờ, kênh, tự duyệt
-      const l = m.lichTuDong;
-      patchConfig({ lichTuDong: { bat: !!l.bat, tuDuyet: !!l.tuDuyet, soNgay: Number(l.soNgay) || 7, moiNgay: Number(l.moiNgay) || 1, gio: clip(l.gio, 5) || "19:00", chuDe: clip(l.chuDe, 500), model: clip(l.model, 100), kenh: Array.isArray(l.kenh) ? l.kenh.map(String) : [] } });
-      if (!l.chayNgay) return ctx.json(200, { kenhDang: listPostChannels() });
-      try { return ctx.json(200, { kenhDang: listPostChannels(), so: await this.svc.postScheduler.lapNgay() }); } catch (caught) { const e = asError(caught); return ctx.json(400, { loi: e.message }); }
+    if (isRecord(m.autoSchedule)) {   // chế độ AI tự lên lịch: bật/tắt, số ngày, bài/ngày, giờ, kênh, tự duyệt
+      const l = m.autoSchedule;
+      patchConfig({ autoSchedule: { enabled: !!l.enabled, autoApprove: !!l.autoApprove, days: Number(l.days) || 7, perDay: Number(l.perDay) || 1, hours: clip(l.hours, 5) || "19:00", topic: clip(l.topic, 500), model: clip(l.model, 100), channel: Array.isArray(l.channel) ? l.channel.map(String) : [] } });
+      if (!l.runNow) return ctx.json(200, { publishingChannels: listPostChannels() });
+      try { return ctx.json(200, { publishingChannels: listPostChannels(), count: await this.svc.postScheduler.dailyRepeat() }); } catch (caught) { const e = asError(caught); return ctx.json(400, { error: e.message }); }
     }
-    if (m.prompt !== undefined && m.ma) {   // system prompt AI riêng cho kênh — không phải bí mật nên trả ra được
-      patchConfig({ dangBai: { ...posting, prompt: { ...(config.get().dangBai?.prompt || {}), [String(m.ma)]: String(m.prompt).slice(0, 4000) } } });
-      return ctx.json(200, { kenhDang: listPostChannels() });
+    if (m.prompt !== undefined && m.code) {   // system prompt AI riêng cho kênh — không phải bí mật nên trả ra được
+      patchConfig({ publishing: { ...posting, prompt: { ...(config.get().publishing?.prompt || {}), [String(m.code)]: String(m.prompt).slice(0, 4000) } } });
+      return ctx.json(200, { publishingChannels: listPostChannels() });
     }
-    if (m.xoa) {
-      const patch = postChannels.remove(String(m.xoa));
+    if (m.deleted) {
+      const patch = postChannels.remove(String(m.deleted));
       if (patch) patchConfig(patch);
-      return ctx.json(200, { kenhDang: listPostChannels() });
+      return ctx.json(200, { publishingChannels: listPostChannels() });
     }
-    if (m.dangNhap) {   // mở lại cửa sổ đăng nhập cho kênh trình duyệt
-      const browserChannel = posting.trinhDuyet.find((x) => "td:" + x.id === m.dangNhap);
-      if (!browserChannel) return ctx.json(404, { loi: "Không thấy kênh." });
-      try { await browserPool.openLogin(browserChannel.id, browserChannel.loai); } catch (caught) { const e = asError(caught); return ctx.json(400, { loi: "Không mở được Chrome: " + e.message.split("\n")[0] }); }
-      return ctx.json(200, { kenhDang: listPostChannels() });
+    if (m.loggedIn) {   // mở lại cửa sổ đăng nhập cho kênh trình duyệt
+      const browserChannel = posting.browser.find((x) => "td:" + x.id === m.loggedIn);
+      if (!browserChannel) return ctx.json(404, { error: "Không thấy kênh." });
+      try { await browserPool.openLogin(browserChannel.id, browserChannel.kind); } catch (caught) { const e = asError(caught); return ctx.json(400, { error: "Không mở được Chrome: " + e.message.split("\n")[0] }); }
+      return ctx.json(200, { publishingChannels: listPostChannels() });
     }
-    const connect = postChannels.connectorFor(String(m.loai || ""));
-    if (!connect) return ctx.json(400, { loi: "Loại kênh không hỗ trợ." });
+    const connect = postChannels.connectorFor(String(m.kind || ""));
+    if (!connect) return ctx.json(400, { error: "Loại kênh không hỗ trợ." });
     const error = await connect(m);
-    if (error) return ctx.json(400, { loi: error });
-    return ctx.json(200, { kenhDang: listPostChannels() });
+    if (error) return ctx.json(400, { error: error });
+    return ctx.json(200, { publishingChannels: listPostChannels() });
   }
 }

@@ -27,7 +27,7 @@ test('agy chỉ được lưu cho research, write, media, tryon, rewrite', () =>
 });
 
 const ID = '11111111-2222-3333-4444-555555555555';
-const result = (extra: object = {}) => JSON.stringify({ event: 'result', result: { status: 'SUCCESS', response: 'xong', conversation_id: ID, usage: { total_tokens: 12 }, ...extra } });
+const result = (extra: object = {}) => JSON.stringify({ event: 'result', result: { status: 'SUCCESS', response: 'completed', conversation_id: ID, usage: { total_tokens: 12 }, ...extra } });
 const FULL = ['read_file(*)', 'write_file(*)', 'command(*)', 'read_url(*)', 'execute_url(*)', 'mcp(*)'];
 const brain = () => fs.mkdtempSync(path.join(os.tmpdir(), 'brain-'));
 /** Chạy giả: giữ lại những gì agy sẽ nhận, đọc lock.json trước khi thư mục việc bị xoá. */
@@ -43,7 +43,7 @@ function fake(out = result()) {
 test('agy: khoá đủ, prompt dài đi qua stdin', async () => {
   const f = fake();
   const prompt = `"nháy"\n${'x'.repeat(40_000)}`;
-  assert.deepEqual(await askAgy(prompt, { run: f.run, brainRoot: brain() }), { text: 'xong', tokens: 12 });
+  assert.deepEqual(await askAgy(prompt, { run: f.run, brainRoot: brain() }), { text: 'completed', tokens: 12 });
   assert.equal(f.seen.prompt, prompt);
   assert.ok(f.seen.args.join(' ').length < 1000);
   assert.ok(f.seen.args.includes('--disable-slash-commands'));
@@ -212,7 +212,7 @@ test('agy: không dọn được thư mục vẫn trả kết quả', async () =
 });
 
 test('agy: thư mục dữ liệu đặt ở chỗ khác cũng bị cấm đọc', () => {
-  const names = ['KENH_DATA', 'VIDEO_STUDIO_DATA', 'CHANNELCUE_DB', 'LOG_DIR'] as const;
+  const names = ['CHAT_HUB_DATA', 'VIDEO_STUDIO_DATA', 'CHANNELCUE_DB', 'LOG_DIR'] as const;
   const before = names.map((n) => process.env[n]);
   try {
     const dirs = names.map(() => brain());

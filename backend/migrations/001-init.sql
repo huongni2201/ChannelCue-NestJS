@@ -107,16 +107,16 @@ CREATE INDEX IF NOT EXISTS learned_answers_status ON learned_answers(status, cre
 
 CREATE TABLE IF NOT EXISTS erp (
   db text NOT NULL,
-  kho text NOT NULL,
+  store text NOT NULL,
   id text NOT NULL,
   v text,
   seq integer NOT NULL,
-  nguon text,
-  PRIMARY KEY(db, kho, id)
+  source text,
+  PRIMARY KEY(db, store, id)
 );
 CREATE INDEX IF NOT EXISTS erp_seq ON erp(seq);
 
-CREATE TABLE IF NOT EXISTS erp_dem (
+CREATE TABLE IF NOT EXISTS erp_counters (
   k text PRIMARY KEY,
   n integer NOT NULL
 );

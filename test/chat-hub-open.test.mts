@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { withTestDb, voiSchema } from './helpers/db.mts';
+import { withTestDb, withSchema } from './helpers/db.mts';
 
 const { openDatabase, insertChunks } = await import('../dist/backend/modules/chat-hub/database.mjs');
 
 test('openDatabase mở DB chung đã migrate; chunk mới vào chỉ mục toàn văn', withTestDb(async (schema) => {
-  await voiSchema(schema, async () => {
+  await withSchema(schema, async () => {
     const db = await openDatabase();
     try {
       await db.exec("INSERT INTO documents(name, content, saved_at) VALUES ('a.txt', 'xin chào', 1)");
@@ -19,7 +19,7 @@ test('openDatabase mở DB chung đã migrate; chunk mới vào chỉ mục toà
 }));
 
 test('thiếu migration thì báo lỗi tiếng Việt rõ ràng', withTestDb(async (schema) => {
-  await voiSchema(schema, async () => {
+  await withSchema(schema, async () => {
     await assert.rejects(openDatabase(), /Chưa chạy migration/);
   });
 }, { migrate: false }));

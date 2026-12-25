@@ -21,7 +21,7 @@ const withStore = (fn: () => Promise<void>) => withTestDb(async () => {
 });
 
 test('đăng nhập lại giữa lúc đang kiểm tra: giữ cookie mới, chỉ gộp cookie máy chủ đặt', withStore(async () => {
-  const account = { id: 'a1', platform: 'tiktok', label: 'A', cookies: { uid_tt: '1', sessionid: 'cu' } as Record<string, string> };
+  const account = { id: 'a1', platform: 'tiktok', label: 'A', cookies: { uid_tt: '1', sessionid: 'stale' } as Record<string, string> };
   store.getDb().accounts = [account];
   http.request = (async () => {
     account.cookies = { uid_tt: '1', sessionid: 'moi' };
@@ -32,9 +32,9 @@ test('đăng nhập lại giữa lúc đang kiểm tra: giữ cookie mới, ch�
 }));
 
 test('chuyển hướng sang tên miền lạ: không nhận cookie của nó', withStore(async () => {
-  const account = { id: 'a1', platform: 'tiktok', label: 'A', cookies: { uid_tt: '1', sessionid: 'cu' } };
+  const account = { id: 'a1', platform: 'tiktok', label: 'A', cookies: { uid_tt: '1', sessionid: 'stale' } };
   store.getDb().accounts = [account];
   http.request = (async () => ({ status: 200, statusText: 'OK', headers: { 'set-cookie': ['sid=foreign'] }, data: Buffer.from('ok'), request: { res: { responseUrl: 'https://evil.example/x' } } })) as never;
   await checkAccount('a1');
-  assert.deepEqual(account.cookies, { uid_tt: '1', sessionid: 'cu' });
+  assert.deepEqual(account.cookies, { uid_tt: '1', sessionid: 'stale' });
 }));

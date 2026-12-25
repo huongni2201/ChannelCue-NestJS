@@ -26,7 +26,7 @@ const TABS: { id: StudioTab; label: string; icon: IconName }[] = [
 
 function initialResearch(): ResearchState {
   return {
-    form: { tuKhoa: "", khuVuc: "", doiThu: "", thuongHieu: "", huong: "top", taiLieu: "", khung: 90, doDai: "all", nen: Object.keys(PLATFORM_NAMES) },
+    form: { keywords: "", region: "", competitors: "", brand: "", direction: "top", documents: "", frame: 90, duration: "all", platform: Object.keys(PLATFORM_NAMES) },
     result: null,
     message: { text: "" },
     autoLog: "",
@@ -69,11 +69,11 @@ function initialCreateDraft(): CreateDraft {
     selectedSceneId: "",
     linkDraft: {
       url: "",
-      cheDo: "tu-dong",
-      kieu: "lam-lai",
-      canhDoiSong: "pexels",
-      giong: "",
-      giong2: "",
+      mode: "automatic",
+      style: "remake",
+      lifestyleScenes: "pexels",
+      voice: "",
+      secondVoice: "",
       previewFile: "",
       previewUrl: "",
     },
@@ -91,15 +91,15 @@ function initialEditDraft(): EditDraft {
   return {
     url: "",
     localOutputFile: "",
-    nganh: "",
-    cheDo: "tu-dong",
-    giong: "",
-    giong2: "",
-    gocNoiDung: "",
+    industry: "",
+    mode: "automatic",
+    voice: "",
+    secondVoice: "",
+    contentAngle: "",
     autoBlur: true,
     dub: {
-      ngonNgu: "", tocDo: 1, giongGoc: 0, nhac: 35, kieuPhuDe: "mac_dinh",
-      viTri: 75, coChu: 18, phong: 1, tocDoVideo: 1, chenPhuDe: true, latNgang: false, xoaMetadata: true,
+      language: "", speed: 1, originalVoice: 0, music: 35, subtitleStyle: "default",
+      position: 75, hasText: 18, room: 1, videoSpeed: 1, showSubtitles: true, flipHorizontal: false, removeMetadata: true,
     },
     frames: [],
     preview: null,
@@ -148,18 +148,18 @@ export function StudioPage() {
   const createLog = useJob(createWatched, (job) => {
     setCreateFinished(job);
     setReloadResults((n) => n + 1);
-    if (job.trangThai === "xong" && job.tep) {
-      setCreateDraft((d) => ({ ...d, exportedFile: job.tep! }));
-      setCreateJobMessage(job.canhBao?.length
-        ? { text: `Video đã xuất nhưng thiếu giọng đọc: ${job.canhBao.join("; ")}. Hãy xem lại trước khi đăng.`, error: true }
+    if (job.status === "completed" && job.file) {
+      setCreateDraft((d) => ({ ...d, exportedFile: job.file! }));
+      setCreateJobMessage(job.warning?.length
+        ? { text: `Video đã xuất nhưng thiếu giọng đọc: ${job.warning.join("; ")}. Hãy xem lại trước khi đăng.`, error: true }
         : { text: "Xuất video hoàn tất. Bạn có thể tải MP4 hoặc xem trong Thư viện video." });
     } else {
-      setCreateJobMessage({ text: job.loi || "Xuất video đã dừng", error: true });
+      setCreateJobMessage({ text: job.error || "Xuất video đã dừng", error: true });
     }
   });
 
   const machineObj = typeof machine === "object" && machine ? machine : null;
-  const browserAi = machineObj?.aiTrinhDuyet;
+  const browserAi = machineObj?.browserAI;
   const status = machine === "error"
     ? { text: "Mất kết nối cầu nối Video Studio", tone: "error" as const }
     : machine === null
@@ -204,7 +204,7 @@ export function StudioPage() {
       ...d,
       url: "",
       localOutputFile: fileName,
-      nganh: topic || d.nganh,
+      industry: topic || d.industry,
       preview: fileName ? { file: fileName, url: "", isOutput: true } : null,
       frames: [],
     }));
@@ -270,7 +270,7 @@ export function StudioPage() {
           <Research
             state={research}
             setState={setResearch}
-            browserAi={machineObj?.aiTrinhDuyet}
+            browserAi={machineObj?.browserAI}
             onCreateFromReport={handleCreateFromReport}
           />
         )}
@@ -281,10 +281,10 @@ export function StudioPage() {
             key={createSession}
             draft={createDraft}
             setDraft={setCreateDraft}
-            capabilities={machineObj?.khaNang}
-            scriptBrowserAi={machineObj?.aiTrinhDuyet}
-            imageBrowserAi={machineObj?.aiAnhTrinhDuyet}
-            videoBrowserAi={machineObj?.aiVideoTrinhDuyet}
+            capabilities={machineObj?.capabilities}
+            scriptBrowserAi={machineObj?.browserAI}
+            imageBrowserAi={machineObj?.browserImageAI}
+            videoBrowserAi={machineObj?.browserVideoAI}
             watched={createWatched}
             finished={createFinished}
             jobLog={createWatched ? createLog : ""}
@@ -308,9 +308,9 @@ export function StudioPage() {
           <EditVideo
             draft={editDraft}
             setDraft={setEditDraft}
-            folder={machineObj?.thuMuc || ""}
+            folder={machineObj?.folder || ""}
             reloadResults={reloadResults}
-            onSelectExportedVideo={(fileName) => handleOpenExportedInEdit(`/files/${fileName}`, editDraft.nganh)}
+            onSelectExportedVideo={(fileName) => handleOpenExportedInEdit(`/files/${fileName}`, editDraft.industry)}
           />
         )}
 

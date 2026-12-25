@@ -55,14 +55,14 @@ test('nâng cấp từ 001 lập lịch cho dữ liệu cũ, giữ nguyên tài 
   await query(readFileSync(new URL('../backend/migrations/001-init.sql', import.meta.url), 'utf8'));
   await query("CREATE TABLE schema_migrations(version integer PRIMARY KEY, name text); INSERT INTO schema_migrations VALUES(1,'001-init.sql')");
   const values = [
-    JSON.stringify({ thuMuc: 'Lịch đăng bài', noiDung: '{"tt":"duyet","luc":123}' }),
-    JSON.stringify({ thuMuc: 'Lịch đăng bài', noiDung: '{"tt":"cho","ketQua":{"a":{"cho":true}}}' }),
-    JSON.stringify({ thuMuc: 'Lịch đăng bài', noiDung: 'không hợp lệ' }),
-    JSON.stringify({ thuMuc: 'Khác', noiDung: 'văn bản' }),
+    JSON.stringify({ folder: 'Lịch đăng bài', content: '{"status":"approved","timestamp":123}' }),
+    JSON.stringify({ folder: 'Lịch đăng bài', content: '{"status":"pending","results":{"a":{"pending":true}}}' }),
+    JSON.stringify({ folder: 'Lịch đăng bài', content: 'không hợp lệ' }),
+    JSON.stringify({ folder: 'Khác', content: 'văn bản' }),
     null,
   ];
   for (const [i, v] of values.entries()) {
-    await query("INSERT INTO erp(db,kho,id,v,seq) VALUES ('revidapi-vanhanh','taiLieu',$1,$2,$3)", [String(i), v, i]);
+    await query("INSERT INTO erp(db,store,id,v,seq) VALUES ('revidapi-operations','documents',$1,$2,$3)", [String(i), v, i]);
   }
   await runMigrations();
   assert.deepEqual((await query('SELECT id, due FROM erp_calendar ORDER BY id')).rows.map(r => [r.id, r.due]), [['0', 123], ['1', 0]]);
@@ -75,7 +75,7 @@ test('việc nền tạo trong tx, chạy sau COMMIT: tx của nó lỗi thì v�
   let later!: Promise<unknown>;
   await tx(async () => {
     later = new Promise((done) => setImmediate(() => done(tx(async (c) => {
-      await c.query(insert, ['nen']);
+      await c.query(insert, ['platform']);
       throw new Error('boom');
     }).catch((e: Error) => e.message))));
   });
@@ -87,12 +87,12 @@ test('việc nền tạo trong tx cũ không chen vào giao dịch đang mở sa
   const insert = "INSERT INTO cc_account_locks(account_id, locked_until) VALUES ($1, now())";
   let wake!: () => void, background!: Promise<unknown>;
   const woken = new Promise<void>((done) => { wake = done; });
-  await tx(async () => { background = woken.then(() => query(insert, ['nen'])); });
+  await tx(async () => { background = woken.then(() => query(insert, ['platform'])); });
   await assert.rejects(tx(async () => {
     wake();
     await new Promise((done) => setImmediate(done));
     throw new Error('boom');
   }), /boom/);
   await background;
-  assert.deepEqual((await query('SELECT account_id FROM cc_account_locks')).rows.map((r) => r.account_id), ['nen']);
+  assert.deepEqual((await query('SELECT account_id FROM cc_account_locks')).rows.map((r) => r.account_id), ['platform']);
 }));

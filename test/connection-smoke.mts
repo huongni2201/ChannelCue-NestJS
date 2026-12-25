@@ -42,7 +42,7 @@ try {
     }
     if (url.pathname === '/api/state') return route.fulfill({ json: { accounts: [], jobs: [], stats: {}, bridge: { queued: 0 }, settings: {}, platforms: [], posts: [], logs: [] } });
     if (url.pathname === '/api/inbox') return route.fulfill({ json: { items: [], accounts: [] } });
-    if (url.pathname === '/api/cham-soc') return route.fulfill({ json: { mode: 'duyet', pending: 0 } });
+    if (url.pathname === '/api/customer-care') return route.fulfill({ json: { mode: 'review', pending: 0 } });
     return route.fulfill({ json: {} });
   });
   await page.goto('http://localhost/');

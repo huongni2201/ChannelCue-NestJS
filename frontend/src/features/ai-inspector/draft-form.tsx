@@ -92,7 +92,7 @@ export function DraftForm({ draft, onChange, models = [], off = [], onOff }: Pro
             </div>
           );
         })}
-        <Button className="mt-2" size="sm" onClick={() => set({ passages: [...draft.passages, { source: "doan-gia.txt", text: "", enabled: true }] })}>Thêm đoạn giả</Button>
+        <Button className="mt-2" size="sm" onClick={() => set({ passages: [...draft.passages, { source: "sample-passage.txt", text: "", enabled: true }] })}>Thêm đoạn giả</Button>
       </Group>
 
       <Parsed label="Hồ sơ doanh nghiệp (mỗi dòng “khoá: giá trị”)" initial={formatPairs(draft.businessProfile)} parse={parsePairs} error="Mỗi dòng cần dạng “khoá: giá trị”."

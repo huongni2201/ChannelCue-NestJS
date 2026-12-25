@@ -15,14 +15,14 @@ import { getCareMode, enqueueAgentAction } from "./customer-care.js";
 
 /**
  * Chiến dịch chạy theo chế độ chăm sóc chung của app, không theo ô "Chạy thử":
- *  - tu-dong: chờ duyệt, trừ chiến dịch bật `autoApprove` (khi đó bình luận thật, vẫn qua guard + hạn mức)
- *  - duyet:   AI soạn rồi đưa vào hàng chờ duyệt, Duyệt mới đăng
+ *  - automatic: chờ duyệt, trừ chiến dịch bật `autoApprove` (khi đó bình luận thật, vẫn qua guard + hạn mức)
+ *  - approval:   AI soạn rồi đưa vào hàng chờ duyệt, Duyệt mới đăng
  *  - tay:     ô Chạy thử thì chỉ thử, còn lại vào hàng chờ duyệt — không tự đăng
  */
 export function campaignHow(c: Record<string, any>) {
   const mode = getCareMode();
-  if (mode === "tu-dong") return c.autoApprove === true ? "live" : "queue";
-  if (mode === "duyet") return "queue";
+  if (mode === "automatic") return c.autoApprove === true ? "live" : "queue";
+  if (mode === "review") return "queue";
   return c.dryRun ? "dry" : "queue";
 }
 
@@ -149,7 +149,7 @@ export async function runCampaign(c: Record<string, any>, io = { readGroupFeed, 
   // Người dùng tắt chiến dịch hay đổi chế độ giữa lượt thì dừng trước bình luận kế tiếp.
   const wasActive = c.active;
   const stopped = () => (wasActive && !c.active) || campaignHow(c) !== how;
-  const auto = getCareMode() === "tu-dong";
+  const auto = getCareMode() === "automatic";
   c.lastRunAt = nowIso();
   saveDb();
   const kws = c.keywords.map(norm);

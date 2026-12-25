@@ -15,7 +15,7 @@ test('HTTP giữ dữ liệu nhị phân, body false, mã lỗi và thông báo 
     }
     if (req.url === '/disconnect') return req.socket.destroy();
     res.writeHead(422);
-    res.end(JSON.stringify({ error: 'Social', loi: 'Chat' }));
+    res.end(JSON.stringify({ error: req.url === '/Chat' ? 'Chat' : 'Social' }));
   });
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
@@ -23,13 +23,13 @@ test('HTTP giữ dữ liệu nhị phân, body false, mã lỗi và thông báo 
   const address = server.address();
   assert.ok(address && typeof address === 'object');
   const baseURL = 'http://127.0.0.1:' + address.port;
-  const social = createHttp({ baseURL, errorField: 'error' });
-  const chat = createHttp({ baseURL, errorField: 'loi' });
+  const social = createHttp({ baseURL });
+  const chat = createHttp({ baseURL });
   const bytes = await social.request<Uint8Array>({ url: '/blob', responseType: 'arraybuffer' });
   assert.deepEqual([...bytes], [0, 255, 5]);
   assert.equal(await social.json('POST', '/echo', false), false);
   for (const [client, message] of [[social, 'Social'], [chat, 'Chat']] as const) {
-    await assert.rejects(client.get('/fail'), e => e instanceof ApiError && e.status === 422 && e.message === message);
+    await assert.rejects(client.get('/' + message), e => e instanceof ApiError && e.status === 422 && e.message === message);
   }
   await assert.rejects(social.get('/disconnect'), e => e instanceof ApiError && e.status === 0);
   await assert.rejects(chat.get('/cancel', AbortSignal.abort()), e => !(e instanceof ApiError));

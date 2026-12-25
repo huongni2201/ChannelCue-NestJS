@@ -8,7 +8,7 @@ import { createTunnelState, startQuickTunnel, stopQuickTunnel } from '../dist/ba
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tunnel-'));
 // Không bao giờ mở đường hầm thật trong test.
 process.env.CLOUDFLARED = path.join(dir, 'khong-co-cloudflared');
-delete process.env.KHONG_DUONG_HAM;
+delete process.env.DISABLE_TUNNEL;
 after(() => fs.rmSync(dir, { recursive: true, force: true }));
 
 function start(backendUrl: string) {

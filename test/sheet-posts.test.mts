@@ -17,7 +17,7 @@ const { updatePost, deletePost } = await import('../dist/backend/modules/social/
 const now = Date.UTC(2026, 11, 24);
 const posts = () => (store.getDb() as any).posts || [];
 const row = (patch: Record<string, unknown> = {}) => ({
-  id: 'r1', status: 'duyet', rev: 'v1', at: '28/12/2026 19:00', content: 'Chào', targets: ['Trang · Tour Việt'], files: [], ...patch,
+  id: 'r1', status: 'approved', rev: 'v1', at: '28/12/2026 19:00', content: 'Chào', targets: ['Trang · Tour Việt'], files: [], ...patch,
 });
 const account = (id: string, label: string, pageId: string) => ({
   id, platform: 'facebook', label,
@@ -63,13 +63,13 @@ sheetTest('dòng duyệt gửi hai lần chỉ có một bài', async () => {
 });
 
 sheetTest('nhap không tạo bài', async () => {
-  const { rows } = await syncSheetRows([row({ status: 'nhap' })], now);
+  const { rows } = await syncSheetRows([row({ status: 'draft' })], now);
   assert.equal(posts().length, 0);
   assert.equal(rows[0].result, '');
 });
 
 sheetTest('dòng gọn chưa nối thì đòi gửi đủ', async () => {
-  const { rows } = await syncSheetRows([{ id: 'r1', status: 'duyet', rev: 'v1' }], now);
+  const { rows } = await syncSheetRows([{ id: 'r1', status: 'approved', rev: 'v1' }], now);
   assert.equal(rows[0].full, true);
 });
 
@@ -87,7 +87,7 @@ sheetTest('thiếu video thì chưa tạo bài, đủ video thì tạo', async (
 
 sheetTest('huỷ trước giờ đăng thì bài về nháp; duyệt lại bản mới thì hẹn lại đúng bài đó', async () => {
   await syncSheetRows([row()], now);
-  assert.equal((await syncSheetRows([row({ status: 'huy' })], now)).rows[0].result, 'Đã huỷ');
+  assert.equal((await syncSheetRows([row({ status: 'cancelled' })], now)).rows[0].result, 'Đã huỷ');
   assert.equal(posts()[0].status, 'draft');
   await syncSheetRows([row({ rev: 'v2', content: 'Mới' })], now);
   assert.equal(posts().length, 1);
@@ -148,7 +148,7 @@ sheetTest('quá giờ 2 tiếng vẫn hẹn, quá 2 ngày thì lỗi', async () 
 sheetTest('đăng dở rồi bị hoãn: huy vẫn dừng được các nơi còn lại, giữ kết quả đã đăng', async () => {
   await syncSheetRows([row({ targets: ['Trang · Tour Việt', 'Nhóm · Phượt'] })], now);
   Object.assign(posts()[0], { retryOnly: true, note: 'Đã đăng 1/2 nơi', results: { 'a1:page:10': { status: 'ok' }, 'a1:group:20': { status: 'skipped', error: 'hạn mức' } } });
-  assert.equal((await syncSheetRows([row({ status: 'huy' })], now)).rows[0].result, 'Đã huỷ');
+  assert.equal((await syncSheetRows([row({ status: 'cancelled' })], now)).rows[0].result, 'Đã huỷ');
   assert.equal(posts()[0].status, 'draft');
   assert.equal(posts()[0].results['a1:page:10'].status, 'ok');
   await syncSheetRows([row({ rev: 'v2', content: 'Khác' })], now);
@@ -166,7 +166,7 @@ sheetTest('bản mới còn phải tải tệp thì bản cũ không được đ
 
 sheetTest('bản mới chỉ mới gửi gọn hoặc bị lỗi thì bản cũ cũng dừng', async () => {
   await syncSheetRows([row()], now);
-  await syncSheetRows([{ id: 'r1', status: 'duyet', rev: 'v2' }], now);
+  await syncSheetRows([{ id: 'r1', status: 'approved', rev: 'v2' }], now);
   assert.equal(posts()[0].status, 'draft');
   await syncSheetRows([row()], now);
   assert.equal(posts()[0].status, 'scheduled');
@@ -197,7 +197,7 @@ sheetTest('nơi đăng chưa rõ đã lên chưa thì duyệt lại cũng không
 sheetTest('huỷ được cả khi một kênh đã bị gỡ khỏi app', async () => {
   await syncSheetRows([row()], now);
   store.getDb().accounts.length = 0;
-  const { rows } = await syncSheetRows([row({ status: 'huy' })], now);
+  const { rows } = await syncSheetRows([row({ status: 'cancelled' })], now);
   assert.equal(rows[0].result, 'Đã huỷ');
   assert.equal(posts()[0].status, 'draft');
 });

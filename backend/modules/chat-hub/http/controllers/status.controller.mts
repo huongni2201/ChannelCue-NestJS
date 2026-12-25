@@ -20,9 +20,9 @@ export class StatusController {
     return ctx.json(200, {
       config: publicConfig(cfg),
       channels,
-      kenhDang: listPostChannels(),
+      publishingChannels: listPostChannels(),
       woo: await readWooStatus(db, cfg.woocommerce), webReceivedAt: await inbox.lastCustomerAt("web"),
-      oaError: zaloOA.error || "", apiError: replyEngine.apiError || "", tinHong: await this.svc.incoming.failed(),
+      oaError: zaloOA.error || "", apiError: replyEngine.apiError || "", failedMessages: await this.svc.incoming.failed(),
       qr: zaloPersonal.qr, qrByAccount: Object.fromEntries(ZALO_ACCOUNT_IDS.map((k) => [k, zaloAccounts[k].qr])), documents: await knowledgeBase.list(), unreadTotal: await inbox.totalUnread(),
       webhook: { origin: tunnel.origin, error: tunnel.error || "", facebook: "/webhook/facebook", zaloOA: "/webhook/zalo-oa", woocommerce: "/webhook/woocommerce" },
      

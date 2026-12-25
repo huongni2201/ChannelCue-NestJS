@@ -12,7 +12,7 @@ export interface BotReport {
   byStaff: { role: string; replies: number }[];
 }
 
-const REPLY_ROLES = new Set(["bot", "nhan_vien"]);
+const REPLY_ROLES = new Set(["bot", "staff"]);
 
 /**
  * Báo cáo tỉ lệ bot tự xử lý và thời gian phản hồi đầu (rows đã sắp theo conversation_key, sent_at).
@@ -47,12 +47,12 @@ export function botReport(rows: MsgRow[]): BotReport {
     let hasHuman = false;
 
     for (const msg of list) {
-      if (msg.role === "khach") {
+      if (msg.role === "customer") {
         if (firstCustomerAt === null) firstCustomerAt = Number(msg.sent_at);
         continue;
       }
       if (!REPLY_ROLES.has(msg.role)) continue;
-      if (msg.role === "nhan_vien") hasHuman = true;
+      if (msg.role === "staff") hasHuman = true;
       if (msg.role === "bot" && firstCustomerAt !== null) hasBotReply = true;
       if (firstCustomerAt !== null && firstReplyAt === null && Number(msg.sent_at) >= firstCustomerAt) {
         firstReplyAt = Number(msg.sent_at);

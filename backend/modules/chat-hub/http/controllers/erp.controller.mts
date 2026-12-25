@@ -15,59 +15,59 @@ function createHelpers(svc: AppServices) {
       const { req, res, url } = ctx;
       const p = ctx.path;
       // Không còn đăng nhập hay phân vai: ai tới được đây đều là chủ máy (xem GatewayMiddleware).
-      if (p === "/api/erp/toi") return ctx.json(200, { vai: "chu", ten: "Chủ", boPhan: "", tenBoPhan: "Chủ" });
-      if (p === "/api/erp/doi") return ctx.json(200, await erp.changesSince(Number(url.searchParams.get("tu"))));
-      if (p === "/api/erp/dem") return ctx.json(200, { seq: await erp.currentSeq(), dem: await erp.countRecords(), drive: config.get().driveFolder || "", driveGoiY: findDriveFolder(), ...await erp.sheetHealth(config.get().sheets || []) });
-      if (p === "/api/erp/ghi" && req.method === "POST") {
-        const { doi: changes, may: machineId } = await ctx.readJson(64e6);
-        if (!Array.isArray(changes) || !changes.every(isRecord)) return ctx.json(400, { loi: "Thiếu doi." });
-        // Từng bản ghi (db, kho, id) được writeMany kiểm trước khi ghi.
-        return ctx.json(200, { seq: changes.length ? await erp.writeMany(changes as Change[], "bang:" + String(machineId || "").slice(0, 40)) : await erp.currentSeq(), bo: 0 });
+      if (p === "/api/erp/me") return ctx.json(200, { role: "owner", name: "Chủ", department: "", departmentName: "Chủ" });
+      if (p === "/api/erp/changes") return ctx.json(200, await erp.changesSince(Number(url.searchParams.get("from"))));
+      if (p === "/api/erp/count") return ctx.json(200, { seq: await erp.currentSeq(), count: await erp.countRecords(), drive: config.get().driveFolder || "", driveSuggestions: findDriveFolder(), ...await erp.sheetHealth(config.get().sheets || []) });
+      if (p === "/api/erp/write" && req.method === "POST") {
+        const { changes, machineId } = await ctx.readJson(64e6);
+        if (!Array.isArray(changes) || !changes.every(isRecord)) return ctx.json(400, { error: "Thiếu danh sách thay đổi." });
+        // Từng bản ghi (db, store, id) được writeMany kiểm trước khi ghi.
+        return ctx.json(200, { seq: changes.length ? await erp.writeMany(changes as Change[], "bang:" + String(machineId || "").slice(0, 40)) : await erp.currentSeq(), dropped: 0 });
       }
       if (p === "/api/erp/csv") {
-        const csv = await erp.exportCsv(url.searchParams.get("db") ?? "", url.searchParams.get("kho") ?? "");
-        res.writeHead(200, { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="${url.searchParams.get("kho")}.csv"` });
+        const csv = await erp.exportCsv(url.searchParams.get("db") ?? "", url.searchParams.get("store") ?? "");
+        res.writeHead(200, { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="${url.searchParams.get("store")}.csv"` });
         return res.end(csv);
       }
       if (p === "/api/erp/sheet" && req.method === "POST") {
-        const m = await ctx.readJson(8192), link = String(m.link || ""), kind = String(m.loai || ""), { dongY, go, xem, boTheoDoi } = m;
+        const m = await ctx.readJson(8192), link = String(m.link || ""), kind = String(m.kind || ""), { allowMassDelete, remove, preview: previewRequested, untrackKey } = m;
         // Sheet không có trong danh sách đã lưu: xoá trạng thái đồng bộ, dữ liệu giữ nguyên và từ đó do app quản lý.
-        if (boTheoDoi) { await erp.deleteSheetSync(String(boTheoDoi)); return ctx.json(200, { so: 0 }); }
-        const others = (config.get().sheets || []).filter((x: { link: string; loai: string }) => !(x.link === link && x.loai === kind));
+        if (untrackKey) { await erp.deleteSheetSync(String(untrackKey)); return ctx.json(200, { count: 0 }); }
+        const others = (config.get().sheets || []).filter((x: { link: string; kind: string }) => !(x.link === link && x.kind === kind));
         // Gỡ chỉ ngừng đồng bộ; dữ liệu đã nhập giữ nguyên.
-        if (go) {
+        if (remove) {
           patchConfig({ sheets: others });
           if (!others.some((x: { link: string }) => x.link === link)) await erp.forgetSheet(link);
-          return ctx.json(200, { so: 0 });
+          return ctx.json(200, { count: 0 });
         }
         try {
           const report = {};
-          const preview = xem === true;   // xem trước: đọc và báo cột, không lưu gì
-          const count = await erp.importSheet(link, kind, { allowMassDelete: dongY === true, preview, report });
-          if (!preview) patchConfig({ sheets: [...others, { link, loai: kind }] });
-          return ctx.json(200, { ...report, so: count, seq: await erp.currentSeq() });
-        } catch (caught) { const e = asError(caught); return ctx.json(400, { loi: e.message }); }
+          const preview = previewRequested === true;   // xem trước: đọc và báo cột, không lưu gì
+          const count = await erp.importSheet(link, kind, { allowMassDelete: allowMassDelete === true, preview, report });
+          if (!preview) patchConfig({ sheets: [...others, { link, kind: kind }] });
+          return ctx.json(200, { ...report, count: count, seq: await erp.currentSeq() });
+        } catch (caught) { const e = asError(caught); return ctx.json(400, { error: e.message }); }
       }
       // Trang Nạp dữ liệu: bảng hàng hoá / khách hàng đọc từ Excel trên trình duyệt gửi lên dạng CSV.
-      if (p === "/api/erp/nhap-csv" && req.method === "POST") {
-        const { csv, loai: kind } = await ctx.readJson(2e7);
+      if (p === "/api/erp/import-csv" && req.method === "POST") {
+        const { csv, kind: kind } = await ctx.readJson(2e7);
         try {
           const report = {};
           const count = await erp.importCsv(String(csv || ""), String(kind || ""), "", { report });
-          return ctx.json(200, { ...report, so: count, seq: await erp.currentSeq() });
+          return ctx.json(200, { ...report, count: count, seq: await erp.currentSeq() });
         }
-        catch (caught) { const e = asError(caught); return ctx.json(400, { loi: e.message }); }
+        catch (caught) { const e = asError(caught); return ctx.json(400, { error: e.message }); }
       }
       if (p === "/api/erp/sheet-script") {
-        const kind = url.searchParams.get("loai") === "lienHe" ? "lienHe" : "sanPham";
-        if (!tunnel.origin) return ctx.json(400, { loi: "Chưa có địa chỉ HTTPS công khai — chờ vài giây sau khi Kênh Chat khởi động rồi bấm lại." });
-        return ctx.json(200, { tamThoi: true, script: buildSheetScript(tunnel.origin + "/webhook/google-sheet", config.get().sheetSecret, kind) });
+        const kind = url.searchParams.get("kind") === "contacts" ? "contacts" : "products";
+        if (!tunnel.origin) return ctx.json(400, { error: "Chưa có địa chỉ HTTPS công khai — chờ vài giây sau khi Kênh Chat khởi động rồi bấm lại." });
+        return ctx.json(200, { temporary: true, script: buildSheetScript(tunnel.origin + "/webhook/google-sheet", config.get().sheetSecret, kind) });
       }
       if (p === "/api/erp/drive" && req.method === "POST") {
-        const folder = String((await ctx.readJson(8192)).thuMuc || "");
-        try { const count = await erp.scanFolder(folder); patchConfig({ driveFolder: folder }); return ctx.json(200, { so: count, seq: await erp.currentSeq() }); } catch (caught) { const e = asError(caught); return ctx.json(400, { loi: e.message }); }
+        const folder = String((await ctx.readJson(8192)).folder || "");
+        try { const count = await erp.scanFolder(folder); patchConfig({ driveFolder: folder }); return ctx.json(200, { count: count, seq: await erp.currentSeq() }); } catch (caught) { const e = asError(caught); return ctx.json(400, { error: e.message }); }
       }
-      return ctx.json(404, { loi: "Không có." });
+      return ctx.json(404, { error: "Không có." });
     };
   return { erpHandler };
 }
@@ -80,10 +80,10 @@ export class ErpController {
   /** Dịch vụ của Kênh Chat chỉ có sau khi module khởi động, nên helper dựng ở request đầu tiên. */
   private get h() { return (this.helpers ??= createHelpers(this.svc)); }
 
-  @All(["api/erp/doi","api/erp/ghi","api/erp/dem","api/erp/toi"])
+  @All(["api/erp/changes","api/erp/write","api/erp/count","api/erp/me"])
   @Access("public")
   @RawHandler()
-  anyApiErpDoi(ctx: RequestContext) {
+  getErpChanges(ctx: RequestContext) {
     return this.h.erpHandler(ctx);
   }
 

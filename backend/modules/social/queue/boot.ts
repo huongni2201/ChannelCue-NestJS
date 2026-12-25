@@ -186,8 +186,8 @@ export async function boot({ quiet = false } = {}) {
 
   tasks.setPauseCheck(() => getDb().settings.automationPaused === true);
   guard("publisher", () => startPublisher());
-  guard("trinh-duyet", () => startBrowserTasks());
-  guard("cham-soc", () => startCare());
+  guard("browser", () => startBrowserTasks());
+  guard("customer-care", () => startCare());
   guard("campaigns", () => startCampaigns());
   guard("inbox", () => startInbox());
   guard("marketing", () => startMarketing());

@@ -24,7 +24,7 @@ try {
     const json = path === '/api/state' ? {
       accounts: [{ id: 'a', platform: 'facebook', label: 'Demo', health: { status: health, checkedAt: new Date().toISOString() } }],
       jobs: [], settings: {}, platforms: [], stats: { recent: [] }, bridge: { queued: 0 }, logs: [{ id: 'demo', at, level: 'info', message: 'Đã tải lịch' }], posts: [],
-    } : path === '/api/inbox' ? { items: [], accounts: [] } : path === '/api/cham-soc' ? { mode: 'duyet', pending: 2 } : path === '/chat-hub/api/status' ? {
+    } : path === '/api/inbox' ? { items: [], accounts: [] } : path === '/api/customer-care' ? { mode: 'review', pending: 2 } : path === '/chat-hub/api/status' ? {
       config: { zalo: {}, zaloOA: {}, telegram: {}, facebook: {}, businessProfile: profile }, channels: {},
     } : {};
     return route.fulfill({ json });

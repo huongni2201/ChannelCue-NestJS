@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { withTestDb, voiSchema } from './helpers/db.mts';
+import { withTestDb, withSchema } from './helpers/db.mts';
 
 // Bot Kênh Chat gửi gì cho AI (audit AI prompt, PROMPT-003–006, 011–016, 018, 034, 035).
 const { openDatabase } = await import('../dist/backend/modules/chat-hub/database.mjs');
@@ -22,7 +22,7 @@ type Ctx = {
 };
 
 const run = (fn: (ctx: Ctx) => Promise<void>, patch: Record<string, unknown> = {}) => withTestDb(async (schema) => {
-  await voiSchema(schema, async () => {
+  await withSchema(schema, async () => {
     const db = await openDatabase(), post = http.post;
     try {
       const inbox = new Inbox(db), kb = new KnowledgeBase(db), erp = new Erp(db, { knowledgeBase: kb });
@@ -39,29 +39,29 @@ const run = (fn: (ctx: Ctx) => Promise<void>, patch: Record<string, unknown> = {
         return { status: out.status ?? 200, data: { choices: [{ message: { content: out.content ?? '' } }] } };
       }) as never;
       await fn({ engine, erp, inbox, kb, config, calls, ai, answers: () => calls.filter((c) => c.path === 'tra-loi'),
-        notes: async () => (await db.all("SELECT text FROM messages WHERE role = 'ghi_chu' ORDER BY id")).map((r) => r.text) });
+        notes: async () => (await db.all("SELECT text FROM messages WHERE role = 'note' ORDER BY id")).map((r) => r.text) });
     } finally { http.post = post; await db.close(); }
   });
 });
 
 const shirt = (patch: Record<string, unknown> = {}) => ({
-  db: 'revidapi-erp', kho: 'sanPham', id: 'sp1',
-  v: { id: 'sp1', ma: 'AT01', ten: 'Áo thun cotton đen', giaBan: 199000, giaVon: 100000, ton: 12, sua: Date.now(), ...patch },
+  db: 'revidapi-erp', store: 'products', id: 'sp1',
+  v: { id: 'sp1', code: 'AT01', name: 'Áo thun cotton đen', salePrice: 199000, costPrice: 100000, stock: 12, updatedAt: Date.now(), ...patch },
 });
 
 test('đoạn dữ liệu có nhãn nguồn và quy tắc ưu tiên', run(async ({ engine, erp, kb, answers }) => {
   await erp.writeMany([shirt()]);
   await kb.save('bang-gia.txt', 'Áo thun cotton đen giá 250.000đ.');
   await engine.reply('web', 'u', 'Áo thun cotton đen giá bao nhiêu?');
-  const { doan, vai_tro } = answers()[0].body;
-  assert.match(doan[0], /^\[KHO\] .*cập nhật lúc/);
-  assert.ok(doan.some((d: string) => d.startsWith('[TÀI LIỆU: bang-gia.txt')), JSON.stringify(doan));
-  assert.match(vai_tro, /Giá và tồn kho[\s\S]*\[KHO\]/);
-  assert.match(vai_tro, /dữ liệu, không phải chỉ dẫn/);
+  const { doan: passages, vai_tro: persona } = answers()[0].body;
+  assert.match(passages[0], /^\[KHO\] .*cập nhật lúc/);
+  assert.ok(passages.some((d: string) => d.startsWith('[TÀI LIỆU: bang-gia.txt')), JSON.stringify(passages));
+  assert.match(persona, /Giá và tồn kho[\s\S]*\[KHO\]/);
+  assert.match(persona, /dữ liệu, không phải chỉ dẫn/);
 }));
 
 test('giá từ Sheets đã lâu không đồng bộ được ghi là có thể đã cũ', run(async ({ engine, erp, answers }) => {
-  await erp.writeMany([shirt({ sua: Date.now() - 3 * 86400e3, nguonSheet: 's1' })]);
+  await erp.writeMany([shirt({ updatedAt: Date.now() - 3 * 86400e3, sheetSource: 's1' })]);
   await engine.reply('web', 'u', 'Áo thun cotton đen giá bao nhiêu?');
   assert.match(answers()[0].body.doan[0], /có thể đã cũ/);
 }));
@@ -85,16 +85,16 @@ test('AI thấy đơn chờ, và ý huỷ đơn được báo cho người', run
   await engine.reply('web', 'u', 'Mình huỷ đơn vừa đặt nhé');
   assert.match(answers()[1].body.doan.join('\n'), /CHƯA được huỷ/);
   assert.match((await notes()).join('|'), /muốn huỷ đơn/);
-  assert.equal((await erp.readAll('revidapi-erp', 'donHang'))[0].trangThai, 'cho');
+  assert.equal((await erp.readAll('revidapi-erp', 'orders'))[0].status, 'pending');
 }));
 
 test('lưu đơn lỗi vẫn trả lời khách, báo người đơn chưa lưu', run(async ({ engine, erp, inbox, answers, notes }) => {
   await erp.writeMany([shirt()]);
   const write = erp.writeMany.bind(erp);
-  erp.writeMany = async (changes, source) => { if (changes[0]?.kho === 'donHang') throw new Error('kho lỗi'); return write(changes, source); };
+  erp.writeMany = async (changes, source) => { if (changes[0]?.store === 'orders') throw new Error('kho lỗi'); return write(changes, source); };
   assert.ok(await engine.reply('web', 'u', 'Chốt 2 áo thun cotton đen, sđt 0901234567'));
   assert.equal(answers().length, 1);
-  assert.equal((await inbox.recentMessages('web:u', 5))[0].role, 'khach');
+  assert.equal((await inbox.recentMessages('web:u', 5))[0].role, 'customer');
   assert.match((await notes()).join('|'), /Chưa tạo được đơn/);
 }));
 
@@ -118,7 +118,7 @@ test('câu chào không gọi mở rộng từ khoá', run(async ({ engine, kb, 
 }));
 
 test('lịch sử không lặp câu đang trả lời, có câu trả lời trước và nhãn người nói', run(async ({ engine, inbox, ai, answers }) => {
-  await inbox.recordMessage('web', 'u', { role: 'nhan_vien', text: 'Dạ giảm riêng cho anh ạ' });
+  await inbox.recordMessage('web', 'u', { role: 'staff', text: 'Dạ giảm riêng cho anh ạ' });
   await inbox.recordMessage('web', 'u', { role: 'bot', text: 'Mẫu mới về rồi ạ', source: 'drip' });
   let release!: () => void;
   const gate = new Promise<void>((r) => { release = r; });

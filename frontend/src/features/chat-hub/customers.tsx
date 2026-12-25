@@ -62,7 +62,7 @@ export function CustomersPage() {
           <option value="">Mọi thẻ</option>{tags.map((tag) => <option key={tag.id} value={tag.id}>{tag.name}</option>)}
         </Select>
         <Checkbox className="whitespace-nowrap text-[13px] text-muted-foreground" checked={withPhone} onChange={(e) => setWithPhone(e.target.checked)}>Có SĐT</Checkbox>
-        <Button variant="default" onClick={() => { const link = document.createElement("a"); link.href = api.customers.csvUrl(filter); link.download = "khach-hang.csv"; link.click(); }}>⬇ Xuất CSV</Button>
+        <Button variant="default" onClick={() => { const link = document.createElement("a"); link.href = api.customers.csvUrl(filter); link.download = "customers.csv"; link.click(); }}>⬇ Xuất CSV</Button>
       </div>
       {loading && <p role="status" className="text-sm text-muted-foreground">Đang tải khách hàng…</p>}
       {customers && <p className="my-2 text-[13px] text-muted-foreground">{customers.total} khách{customers.total > customers.customers.length ? ` · hiện ${customers.customers.length} người gần nhất, Xuất CSV lấy đủ` : ""}</p>}

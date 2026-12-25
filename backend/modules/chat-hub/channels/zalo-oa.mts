@@ -163,11 +163,11 @@ export class ZaloOA implements WebhookChannel {
       incomingText = [incomingText, ...attachments.map((a: Record<string, any>) => a?.payload?.url)].filter(Boolean).join(" ");
     } else if (body?.event_name !== "user_send_text") {
       const label = ({ user_send_audio: "[tin thoại]", user_send_video: "[video]", user_send_file: "[tệp]", user_send_location: "[vị trí]", user_send_sticker: "[sticker]", user_send_gif: "[ảnh động]" } as Record<string, string>)[body?.event_name];
-      if (label && body.sender?.id) await this.inbox.recordMessage("zalo-oa", body.sender.id, { role: "khach", text: label, name: await this.fetchCustomerName(body.sender.id) });
+      if (label && body.sender?.id) await this.inbox.recordMessage("zalo-oa", body.sender.id, { role: "customer", text: label, name: await this.fetchCustomerName(body.sender.id) });
       return;
     }
     if (!incomingText && !images.length) {
-      if (body.event_name === "user_send_image" && body.sender?.id) await this.inbox.recordMessage("zalo-oa", body.sender.id, { role: "khach", text: "[ảnh không tải được]", name: await this.fetchCustomerName(body.sender.id) });
+      if (body.event_name === "user_send_image" && body.sender?.id) await this.inbox.recordMessage("zalo-oa", body.sender.id, { role: "customer", text: "[ảnh không tải được]", name: await this.fetchCustomerName(body.sender.id) });
       return;
     }
     const contactId = body.sender?.id;
@@ -175,7 +175,7 @@ export class ZaloOA implements WebhookChannel {
     const messageId = body.message?.msg_id ? "oa:" + body.message.msg_id : undefined;
     if (this.isBlocked()) {
       // Gửi không được thì gọi AI chỉ tốn tiền — vẫn lưu tin để nhân viên trả lời tay.
-      await this.inbox.recordMessage("zalo-oa", contactId, { role: "khach", text: (images.length ? "[ảnh] " : "") + incomingText, name: conversationName, messageId });
+      await this.inbox.recordMessage("zalo-oa", contactId, { role: "customer", text: (images.length ? "[ảnh] " : "") + incomingText, name: conversationName, messageId });
       return;
     }
     const answer = await this.replyEngine.reply("zalo-oa", contactId, incomingText, { messageId, conversationName, images, onQueued: onSaved });

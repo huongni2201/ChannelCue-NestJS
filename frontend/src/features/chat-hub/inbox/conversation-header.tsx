@@ -20,7 +20,7 @@ export function ConversationHeader({ conversation: c, onBack, run }: { conversat
       <ConversationAvatar conversation={c} large />
       <div className="min-w-0">
         <div className="truncate text-sm font-semibold">{conversationName(c)}</div>
-        <div className="text-[13px] text-muted-foreground">{channelName(c.channel) + (c.kind === "nhom" ? " · nhóm" : "")}</div>
+        <div className="text-[13px] text-muted-foreground">{channelName(c.channel) + (c.kind === "group" ? " · nhóm" : "")}</div>
       </div>
       <div className="ml-auto flex flex-wrap items-center gap-2 text-[13px]">
         <Badge variant={humanActive ? "default" : "ok"}>

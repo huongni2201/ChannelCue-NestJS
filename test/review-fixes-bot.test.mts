@@ -50,7 +50,7 @@ test("nhân viên tiếp quản khi AI đang nghĩ: bỏ câu của bot", async 
   const { engine, messages, takeOver } = makeEngine();
   await withAi(["dạ"], async () => {
     assert.equal(await engine.reply("web", "u", "Bên em có bán áo không ạ?"), null);
-    assert.deepEqual(messages, ["khach"]);
+    assert.deepEqual(messages, ["customer"]);
   }, takeOver);
 });
 
@@ -68,9 +68,9 @@ test("Sheet liên hệ: hai người cùng tên khác số không bị gộp", w
   const db = await openDatabase();
   try {
     const erp = new Erp(db, { log: () => {} });
-    await erp.importCsv("Tên,SĐT\nLan,0912345678\n", "lienHe");
-    await erp.importCsv("Tên,SĐT\nLan,0987654321\n", "lienHe");
-    const list = await erp.readAll("revidapi-crm", "lienHe");
-    assert.deepEqual(list.map((x: any) => x.sdt).sort(), ["0912345678", "0987654321"]);
+    await erp.importCsv("Tên,SĐT\nLan,0912345678\n", "contacts");
+    await erp.importCsv("Tên,SĐT\nLan,0987654321\n", "contacts");
+    const list = await erp.readAll("revidapi-crm", "contacts");
+    assert.deepEqual(list.map((x: any) => x.phoneNumber).sort(), ["0912345678", "0987654321"]);
   } finally { await db.close(); }
 }));

@@ -20,7 +20,7 @@ test('tunnel guard checks the normalized path, so dot segments cannot reach the 
   assert.equal(guard('/chat-hub/%2e%2e/api/accounts', tunnel), 403);
   assert.equal(guard('/webhook/%2E%2E/api/run', tunnel, 'POST'), 403);
   assert.equal(guard('/webhook/facebook', tunnel, 'POST'), 0);
-  assert.equal(guard('/chat-hub/web/tin', { ...tunnel, origin: 'https://shop.example' }, 'POST'), 0);
+  assert.equal(guard('/chat-hub/web/messages', { ...tunnel, origin: 'https://shop.example' }, 'POST'), 0);
   // Snippet widget (website-card.tsx) và widget tự gọi API đều phải nằm dưới /chat-hub; /web/* ở gốc bị chặn qua tunnel.
   assert.equal(guard('/chat-hub/web/widget.js', tunnel), 0);
   assert.equal(guard('/web/widget.js', tunnel), 403);

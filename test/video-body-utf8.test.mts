@@ -20,9 +20,9 @@ function split(text: string, cut: number) {
 }
 
 test('gói tin cắt giữa một ký tự tiếng Việt: chữ vẫn nguyên', async () => {
-  const text = JSON.stringify({ tuKhoa: 'Tiếng Việt' });
+  const text = JSON.stringify({ keywords: 'Tiếng Việt' });
   const cut = Buffer.from(text.slice(0, text.indexOf('ế')), 'utf8').length + 1;
-  assert.deepEqual(await readJsonBody(split(text, cut)), { tuKhoa: 'Tiếng Việt' });
+  assert.deepEqual(await readJsonBody(split(text, cut)), { keywords: 'Tiếng Việt' });
 });
 
 test('thân quá giới hạn và JSON hỏng vẫn bị từ chối đúng mã', async () => {

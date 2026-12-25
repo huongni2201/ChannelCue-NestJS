@@ -24,18 +24,18 @@ export class SettingsController {
     const previousZaloOA = { ...config.get().zaloOA };
     const cur = config.get();
     const m = mergeConfigChange(cur, input);
-    if (!m) return ctx.json(400, { loi: "Cài đặt gửi lên sai kiểu dữ liệu." });
+    if (!m) return ctx.json(400, { error: "Cài đặt gửi lên sai kiểu dữ liệu." });
     const activeHours = normalizeHours(m.activeHours);
-    if (activeHours === null) return ctx.json(400, { loi: "Giờ hoạt động chưa đúng. Nhập dạng 08:00-22:00, để trống nếu chạy cả ngày." });
+    if (activeHours === null) return ctx.json(400, { error: "Giờ hoạt động chưa đúng. Nhập dạng 08:00-22:00, để trống nếu chạy cả ngày." });
     // Token đang che thuộc về Page ID cũ: đổi ID thì phải dán lại, không được lưu rỗng.
     const lostToken = (m.facebook?.pages || []).find((t: { id?: string; token?: string }) => String(t.token || "").includes("••") && !cur.facebook.pages.some((c: { id: string }) => c.id === String(t.id || "").trim()));
-    if (lostToken) return ctx.json(400, { loi: `Trang ${lostToken.id}: Page ID đã đổi, hãy dán lại Page access token.` });
+    if (lostToken) return ctx.json(400, { error: `Trang ${lostToken.id}: Page ID đã đổi, hãy dán lại Page access token.` });
     let woocommerce = cur.woocommerce;
     if (m.woocommerce) {
       // Khoá REST đi bằng Basic auth nên chỉ nhận https.
       const typed = String(m.woocommerce.url || "").trim();
       const url = typed && URL.parse(/^[a-z]+:\/\//i.test(typed) ? typed : "https://" + typed);
-      if (url === null || (url && url.protocol !== "https:")) return ctx.json(400, { loi: "Địa chỉ cửa hàng phải là dạng https://…" });
+      if (url === null || (url && url.protocol !== "https:")) return ctx.json(400, { error: "Địa chỉ cửa hàng phải là dạng https://…" });
       woocommerce = { ...cur.woocommerce, url: url ? (url.origin + url.pathname).replace(/\/+$/, "") : "",
         consumerKey: String(keepIfMasked(m.woocommerce.consumerKey, cur.woocommerce.consumerKey) || "").trim(),
         consumerSecret: String(keepIfMasked(m.woocommerce.consumerSecret, cur.woocommerce.consumerSecret) || "").trim() };
@@ -70,12 +70,12 @@ export class SettingsController {
     if (config.get().zaloOA.refreshToken && (zaloOAChanged || !config.get().zaloOA.accessToken)) {
       if (zaloOAChanged) patchConfig({ zaloOA: { ...config.get().zaloOA, accessToken: "" } });
       await zaloOA.refreshToken().catch((e) => { zaloOA.tokenError = "Không gọi được Zalo: " + e.message; });
-      if (zaloOA.tokenError) return ctx.json(200, { canhBao: "Zalo OA: " + zaloOA.tokenError });
+      if (zaloOA.tokenError) return ctx.json(200, { warning: "Zalo OA: " + zaloOA.tokenError });
     }
     const pagesWithToken = config.get().facebook.pages.filter((t: { token: string }) => t.token);
     const pageErrors = (await Promise.all(pagesWithToken.map((t: Record<string, any>) => facebookPage.findPage(t)))).filter(Boolean);
     pageErrors.push(...config.get().facebook.pages.filter((t: { token: string }) => !t.token).map((t: { id: string; name?: string }) => `Trang ${t.name || t.id}: chưa có Page access token`));
-    if (pageErrors.length) return ctx.json(200, { canhBao: "Fanpage: " + pageErrors.join(" · ") });
+    if (pageErrors.length) return ctx.json(200, { warning: "Fanpage: " + pageErrors.join(" · ") });
     return ctx.json(200, {});
   }
 
@@ -88,13 +88,13 @@ export class SettingsController {
     const m = await ctx.readJson(1e5);
     // Mục không gửi thì giữ nguyên (không được coi là "xoá hết"); gửi sai kiểu thì từ chối.
     const rawTags = m.tags ?? config.get().tags, rawTemplates = m.templates ?? config.get().templates;
-    if (![rawTags, rawTemplates].every((list) => Array.isArray(list) && list.every(isRecord))) return ctx.json(400, { loi: "Danh sách thẻ hoặc mẫu trả lời không hợp lệ." });
+    if (![rawTags, rawTemplates].every((list) => Array.isArray(list) && list.every(isRecord))) return ctx.json(400, { error: "Danh sách thẻ hoặc mẫu trả lời không hợp lệ." });
     // Dòng điền dở phải được báo, không lặng lẽ bỏ (thẻ trống tên còn bị gỡ khỏi mọi cuộc chat).
     const blank = (v: unknown) => !String(v ?? "").trim();
     if ((rawTags as Record<string, string>[]).some((t) => blank(t.name) && (!blank(t.keywords) || config.get().tags.some((o: { id: string }) => o.id === t.id))))
-      return ctx.json(400, { loi: "Thẻ không được để trống tên. Muốn bỏ thẻ thì bấm Xoá." });
-    if ((rawTemplates as Record<string, string>[]).some((x) => blank(x.shortcut) !== blank(x.text))) return ctx.json(400, { loi: "Câu mẫu cần đủ tên tắt và nội dung." });
-    if (Array.isArray(m.drip) && m.drip.some((r) => isRecord(r) && blank(r.tagId) !== blank(r.text))) return ctx.json(400, { loi: "Luật nhắc cần đủ thẻ và nội dung." });
+      return ctx.json(400, { error: "Thẻ không được để trống tên. Muốn bỏ thẻ thì bấm Xoá." });
+    if ((rawTemplates as Record<string, string>[]).some((x) => blank(x.shortcut) !== blank(x.text))) return ctx.json(400, { error: "Câu mẫu cần đủ tên tắt và nội dung." });
+    if (Array.isArray(m.drip) && m.drip.some((r) => isRecord(r) && blank(r.tagId) !== blank(r.text))) return ctx.json(400, { error: "Luật nhắc cần đủ thẻ và nội dung." });
     const tags = (rawTags as Record<string, string>[]).slice(0, 30).map((t) => ({
       id: /^t[\w]{1,12}$/.test(t.id) ? t.id : "t" + crypto.randomBytes(3).toString("hex"),
       name: String(t.name || "").trim().slice(0, 30), color: /^#[0-9a-f]{6}$/i.test(t.color) ? t.color : "#868e96",
@@ -117,10 +117,10 @@ export class SettingsController {
     const body = await ctx.readBody(2e4);
     let input: unknown;
     try { input = JSON.parse(body.toString()); }
-    catch { return ctx.json(400, { loi: "Dữ liệu hồ sơ không hợp lệ." }); }
+    catch { return ctx.json(400, { error: "Dữ liệu hồ sơ không hợp lệ." }); }
     const parsed = parseProfileChange(input);
     const businessProfile = parsed && input && typeof input === "object" ? { ...this.svc.config.get().businessProfile, ...parsed, ...Object.fromEntries(["products","audience","usp","tone","avoid"].filter(key => key in input && !(key in parsed)).map(key => [key, ""])) } : parsed;
-    if (businessProfile === undefined) return ctx.json(400, { loi: "Kiểm tra tên, ngành hàng và danh sách từ khoá, đối thủ (tối đa 10 mục mỗi loại)." });
+    if (businessProfile === undefined) return ctx.json(400, { error: "Kiểm tra tên, ngành hàng và danh sách từ khoá, đối thủ (tối đa 10 mục mỗi loại)." });
     this.svc.patchConfig({ businessProfile, businessProfileDraft: null, businessProfileVersion: 1 });
     return ctx.json(200, { businessProfile });
   }

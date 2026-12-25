@@ -52,10 +52,10 @@ test('pruneShots giữ 3 ảnh lỗi mới nhất, không đụng ảnh khác', 
   const { pruneShots } = await import('../dist/backend/modules/social/analytics/tiktok-sync.js');
   const dir = await mkdtemp(path.join(tmpdir(), 'an-shots-'));
   try {
-    for (const t of [1, 2, 3, 4, 5]) await writeFile(path.join(dir, `${t}-tiktok-analytics-loi.png`), 'x');
+    for (const t of [1, 2, 3, 4, 5]) await writeFile(path.join(dir, `${t}-tiktok-analytics-error.png`), 'x');
     await writeFile(path.join(dir, '9-khac.png'), 'x');
     await pruneShots(dir, 3);
     const { readdir } = await import('node:fs/promises');
-    assert.deepEqual((await readdir(dir)).sort(), ['3-tiktok-analytics-loi.png', '4-tiktok-analytics-loi.png', '5-tiktok-analytics-loi.png', '9-khac.png']);
+    assert.deepEqual((await readdir(dir)).sort(), ['3-tiktok-analytics-error.png', '4-tiktok-analytics-error.png', '5-tiktok-analytics-error.png', '9-khac.png']);
   } finally { await rm(dir, { recursive: true, force: true }); }
 });

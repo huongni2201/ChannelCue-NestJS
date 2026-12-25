@@ -44,7 +44,7 @@ export class WebChat implements Channel {
     const rows = await this.inbox.repliesSince(`web:${contactId}`, after, Date.now() - REPLY_WINDOW_MS);
     return rows.map((r) => {
       const { text, images } = extractImages(r.text);
-      return { id: Number(r.id), chu: text, anh: images };
+      return { id: Number(r.id), text: text, image: images };
     });
   }
 
@@ -52,6 +52,6 @@ export class WebChat implements Channel {
   async receive(contactId: string, text: string, name?: string, messageId?: string) {
     if (messageId && !(await openReminded(this.inbox.db).add("web", `${contactId}:${messageId}`))) return;
     await this.replyEngine.reply("web", contactId, text, {
-      messageId: `web:${contactId}:${messageId || Date.now()}`, conversationName: name || `Khách web ${contactId.slice(0, 4)}`, kind: "rieng" });
+      messageId: `web:${contactId}:${messageId || Date.now()}`, conversationName: name || `Khách web ${contactId.slice(0, 4)}`, kind: "separate" });
   }
 }

@@ -106,7 +106,7 @@ export class ZaloPersonal implements Channel {
   async send(contactId: string, text: string, kind: string) {
     if (!this.api) throw new Error("Zalo chưa kết nối.");
     const { ThreadType } = await this._client();
-    await this._sendAll(contactId, text, kind === "nhom" ? ThreadType.Group : ThreadType.User);
+    await this._sendAll(contactId, text, kind === "group" ? ThreadType.Group : ThreadType.User);
   }
 
   // Gửi chữ, rồi từng ảnh mà câu trả lời có link (.jpg/.png…) — Zalo nhận ảnh dạng tệp đính kèm.
@@ -152,7 +152,7 @@ export class ZaloPersonal implements Channel {
         }
         if (!text && !images.length && !(msg.isSelf && c && typeof c === "object")) return;
         const isGroup = msg.type === ThreadType.Group;
-        const kind = isGroup ? "nhom" : "rieng";
+        const kind = isGroup ? "group" : "separate";
         if (msg.isSelf) {
           // Tin "của mình" mà không phải do chương trình gửi → nhân viên trả lời trên điện thoại.
           // Ảnh/tệp nhân viên gửi từ điện thoại cũng là nhân viên đang trả lời (ảnh bot gửi đi
@@ -163,13 +163,13 @@ export class ZaloPersonal implements Channel {
         }
         const zaloConfig = this.getConfig().zalo || {};
         if (isGroup && !zaloConfig.replyInGroups) {
-          await this.inbox.recordMessage(this.id, msg.threadId, { role: "khach", text: `${msg.data.dName}: ${text}`, kind });
+          await this.inbox.recordMessage(this.id, msg.threadId, { role: "customer", text: `${msg.data.dName}: ${text}`, kind });
           return;
         }
         // Trong nhóm chỉ trả lời khi được gọi tên, tránh "spam" cả nhóm và tốn tiền.
         const isMentioned = !isGroup || !zaloConfig.mentionName || text.toLowerCase().includes(zaloConfig.mentionName.toLowerCase());
         if (!isMentioned) {
-          await this.inbox.recordMessage(this.id, msg.threadId, { role: "khach", text: `${msg.data.dName}: ${text}`, kind });
+          await this.inbox.recordMessage(this.id, msg.threadId, { role: "customer", text: `${msg.data.dName}: ${text}`, kind });
           return;
         }
         const answer = await this.replyEngine.reply(this.id, msg.threadId, text, {

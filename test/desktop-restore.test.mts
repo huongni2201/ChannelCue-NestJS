@@ -20,7 +20,7 @@ async function backedUp() {
   shell.app.quit();
   await waitFor(() => shell.app.exited, 'thoát');
   await waitFor(async () => !(await shell.health()), 'backend tắt');
-  execFileSync(process.execPath, [cli, 'create', archive], { env: { ...process.env, REVID_DATA_DIR: dataDir, KENH_DATA: path.join(dataDir, 'chat-hub'), VIDEO_STUDIO_DATA: path.join(dataDir, 'video-studio') }, stdio: 'pipe' });
+  execFileSync(process.execPath, [cli, 'create', archive], { env: { ...process.env, REVID_DATA_DIR: dataDir, CHAT_HUB_DATA: path.join(dataDir, 'chat-hub'), VIDEO_STUDIO_DATA: path.join(dataDir, 'video-studio') }, stdio: 'pipe' });
   return { dataDir, archive };
 }
 

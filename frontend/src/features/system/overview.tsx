@@ -22,7 +22,7 @@ export function OverviewTab() {
     .sort((a, b) => Date.parse(a.scheduledAt!) - Date.parse(b.scheduledAt!));
   const row = "flex items-center gap-2.5 border-b border-border/70 py-2 last:border-b-0";
   const kpis: readonly [string, string, IconName][] = [
-    ["duyet", "Chờ duyệt", "today"],
+    ["approvals", "Chờ duyệt", "today"],
     ["inbox:message", "Tin nhắn mới", "inbox"],
     ["inbox:comment", "Bình luận mới", "layers"],
     ["orchestrator", "Đang chạy", "activity"],

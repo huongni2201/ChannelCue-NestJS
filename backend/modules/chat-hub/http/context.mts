@@ -36,7 +36,7 @@ export class RequestContext {
     const text = (await this.readBody(maxBytes)).toString() || "{}";
     let value: unknown;
     try { value = JSON.parse(text); } catch { /* báo chung ở dưới */ }
-    if (!isRecord(value)) throw new BadRequestException({ loi: "Dữ liệu gửi lên không hợp lệ." });
+    if (!isRecord(value)) throw new BadRequestException({ error: "Dữ liệu gửi lên không hợp lệ." });
     return value;
   }
 
@@ -49,7 +49,7 @@ export class RequestContext {
         if (size <= maxBytes) return void parts.push(chunk);
         parts.length = 0;
         // Đọc bỏ phần thừa để còn trả được 413 kèm lời giải thích; vượt quá xa thì cắt kết nối.
-        fail(Object.assign(new PayloadTooLargeException({ loi: "Dữ liệu gửi lên quá lớn." }), { message: "quá lớn" }));
+        fail(Object.assign(new PayloadTooLargeException({ error: "Dữ liệu gửi lên quá lớn." }), { message: "quá lớn" }));
         if (size > maxBytes * 2 + 1e6) this.req.destroy();
       });
       this.req.on("end", () => ok(Buffer.concat(parts)));

@@ -8,7 +8,7 @@ export interface Hub { id: string; icon: string; name: string; tabs: NavTab[] }
 const t = (key: string, label: string, slug: string, views?: NavTab["views"]): NavTab => ({ key, label, slug, views });
 
 export const HUBS: Hub[] = [
-  { id: "today", icon: "◈", name: "Hôm nay", tabs: [t("duyet", "Chờ duyệt", "approvals"), t("overview", "Tổng quan", "overview"), t("alerts", "Cảnh báo", "alerts"), t("orchestrator", "Đang chạy", "running"), t("jobs", "Hàng đợi", "queue"), t("logs", "Nhật ký", "logs")] },
+  { id: "today", icon: "◈", name: "Hôm nay", tabs: [t("approvals", "Chờ duyệt", "approvals"), t("overview", "Tổng quan", "overview"), t("alerts", "Cảnh báo", "alerts"), t("orchestrator", "Đang chạy", "running"), t("jobs", "Hàng đợi", "queue"), t("logs", "Nhật ký", "logs")] },
   { id: "post", icon: "✍", name: "Đăng bài", tabs: [t("ideas", "Ý tưởng", "ideas"), t("calendar", "Lịch đăng", "calendar"), t("post-facebook", "Facebook", "facebook"), t("post-instagram", "Instagram", "instagram"), t("post-tiktok", "TikTok", "tiktok"), t("post-youtube", "YouTube", "youtube"), t("jv-write", "Viết bài bằng AI", "write")] },
   { id: "video-studio", icon: "🎬", name: "Video Studio", tabs: [t("video-studio", "Dựng video", "studio")] },
   { id: "try-on", icon: "👗", name: "Thay trang phục", tabs: [t("jv-tryon", "Thay đổi trang phục", "try-on")] },
@@ -44,7 +44,7 @@ export const TITLES: Record<string, string> = {
   "inbox:comment": "Bình luận của khách",
   agent: "Trợ lý AI tự vận hành",
   campaigns: "Tự bình luận trong group",
-  duyet: "Chờ duyệt",
+  approvals: "Chờ duyệt",
   overview: "Tổng quan",
   alerts: "Trung tâm cảnh báo",
   "ai-usage": "Quản lý chi phí AI",

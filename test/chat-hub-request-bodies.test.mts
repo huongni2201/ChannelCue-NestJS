@@ -15,18 +15,18 @@ test('API Kênh Chat: body sai kiểu bị từ chối, /api/config thiếu trư
   try {
     const before = await status();
     for (const path of ['/api/config', '/api/tags-templates', '/api/staff', '/api/inbox/send', '/api/inbox/memory', '/api/inbox/takeover', '/api/inbox/tags', '/api/inbox/assign',
-      '/api/learning/review', '/api/documents', '/api/documents/delete', '/api/bot-test', '/api/post-channels', '/api/erp/ghi', '/api/erp/sheet', '/api/erp/nhap-csv', '/api/erp/drive']) {
+      '/api/learning/review', '/api/documents', '/api/documents/delete', '/api/bot-test', '/api/post-channels', '/api/erp/write', '/api/erp/sheet', '/api/erp/import-csv', '/api/erp/drive']) {
       for (const body of ['null', '[]', '{']) {
         const r = await post(path, body);
         assert.equal(r.status, 400, `${path} ${body}`);
-        assert.equal(typeof (await r.json()).loi, 'string', path);
+        assert.equal(typeof (await r.json()).error, 'string', path);
       }
     }
     for (const body of ['{"quickReplies":{}}', '{"quickReplies":[null]}', '{"ignoreList":"a"}', '{"zalo":[]}', '{"persona":{}}', '{"facebook":{"pages":{}}}']) {
       assert.equal((await post('/api/config', body)).status, 400, body);
     }
     assert.equal((await post('/api/tags-templates', '{"tags":{}}')).status, 400);
-    assert.equal((await post('/api/erp/ghi', '{"doi":[null]}')).status, 400);
+    assert.equal((await post('/api/erp/write', '{"changes":[null]}')).status, 400);
     assert.deepEqual(await status(), before);
 
     assert.equal((await post('/api/config', '{"model":"m2","zalo":{"mentionName":"mới"}}')).status, 200);

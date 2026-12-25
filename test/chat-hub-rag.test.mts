@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
-import { withTestDb, voiSchema } from './helpers/db.mts';
+import { withTestDb, withSchema } from './helpers/db.mts';
 
 const { scoreCases } = await import('../dist/backend/modules/chat-hub/score-search.mjs');
 const { openDatabase } = await import('../dist/backend/modules/chat-hub/database.mjs');
@@ -14,7 +14,7 @@ const fixture = JSON.parse(readFileSync(path.join(import.meta.dirname, 'fixtures
 
 const withKb = (fn: (kb: InstanceType<typeof KnowledgeBase>) => Promise<void>) =>
   withTestDb(async (schema) => {
-    await voiSchema(schema, async () => {
+    await withSchema(schema, async () => {
       const db = await openDatabase();
       try { await fn(new KnowledgeBase(db)); } finally { await db.close(); }
     });
@@ -51,7 +51,7 @@ test('cắt đoạn không làm rơi chữ: dòng nào cũng còn nguyên trong 
 }));
 
 test('reindex tài liệu cũ: tìm được theo tên, chạy lại cho cùng kết quả', withTestDb(async (schema) => {
-  await voiSchema(schema, async () => {
+  await withSchema(schema, async () => {
     const db = await openDatabase();
     const kb = new KnowledgeBase(db);
     await kb.save('chinh-sach-doi-tra', 'Trong 7 ngày, còn nguyên tem.');

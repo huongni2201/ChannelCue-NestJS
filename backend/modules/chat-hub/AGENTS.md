@@ -23,10 +23,10 @@
 - Mỗi cặp `conversation_key` và `rule_id` chỉ gửi thành công một lần. Phân biệt lỗi kênh với lỗi lưu lịch sử. Giữ giới hạn ba lần thử và lưu tin nhắc với vai trò `bot`, nguồn `drip`.
 - Test bằng kênh giả và hàm `pause` điều khiển được. Trong lúc chờ lần lượt cho khách trả lời, nhân viên tiếp quản, tắt luật, sửa nội dung. Kiểm tra người nhận, nội dung, số lần gọi và dữ liệu lưu sau vòng kế tiếp.
 
-## Dữ liệu thật, demo và báo cáo
+## Dữ liệu và báo cáo
 
-- Mã mẫu thuộc `backend/demo/`. `TU_VAN_HANH=1` chỉ bật vận hành. Chỉ chạy seed và giả lập khi chủ động bật demo trên DB tách biệt. Cờ demo tự nó không chứng minh DB đang dùng là DB thử.
-- Với tác vụ theo ngành, chuẩn hóa `businessProfile` qua `domain/business-profile.mts`. Thiếu tên hoặc ngành thì bỏ qua bước cần hồ sơ. Giữ tên cửa hàng, sản phẩm và đối thủ mẫu trong demo. Test một doanh nghiệp khác ngành và một cấu hình thiếu, đếm số lần gọi API giả.
+- `AUTO_OPERATIONS=1` bật vận hành. OpsAdvisor không tự tạo dữ liệu bán hàng hoặc nhân viên.
+- Với tác vụ theo ngành, chuẩn hóa `businessProfile` qua `domain/business-profile.mts`. Thiếu tên hoặc ngành thì bỏ qua bước cần hồ sơ. Test một doanh nghiệp khác ngành và một cấu hình thiếu, đếm số lần gọi API giả.
 - Tách thu thập dữ liệu mới khỏi chia việc cho báo cáo đã được chủ duyệt. Thiếu khóa thì bỏ qua gọi mạng. Báo cáo chưa duyệt không tự chuyển thành việc. Dùng ID theo nguồn như `tt-chia-${v.id}` và lưu dấu đã chia cùng việc mới trong một giao dịch.
 - `ErpRepository` quản lý bản ghi, thứ tự đồng bộ và bản ghi đã xóa. Khi thay đổi ghi hàng loạt, thử hai báo cáo cùng lượt, chạy lại và đọc qua con trỏ đồng bộ. Xác nhận mỗi việc giữ nội dung đúng báo cáo.
 

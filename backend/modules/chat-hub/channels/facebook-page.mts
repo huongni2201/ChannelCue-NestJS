@@ -47,7 +47,7 @@ export class FacebookPage implements WebhookChannel {
   get status() {
     const pages: Record<string, any>[] = this.getConfig().facebook?.pages || [];
     if (!pages.length) return "chưa nối";
-    const bad = pages.filter((p) => this.badTokenPages.has(String(p.id))).map((p) => p.name || p.ten || p.id);
+    const bad = pages.filter((p) => this.badTokenPages.has(String(p.id))).map((p) => p.name || p.name || p.id);
     return bad.length ? "lỗi token: " + bad.join(", ") : "đang chạy";   // màn Cảnh báo bắt chữ "lỗi"
   }
 
@@ -120,14 +120,14 @@ export class FacebookPage implements WebhookChannel {
   async findPage(t: Record<string, any>) {
     try {
       const me = jsonBody(await http.get(FACEBOOK_GRAPH + "me", { params: { fields: "id,name", access_token: t.token } }));
-      if (me.error) { this.noteToken(t.id, me.error); return `Trang ${t.ten || t.id}: token không dùng được — ${me.error.message}`; }
-      if (String(me.id) !== String(t.id)) return `Trang ${t.ten || t.id}: token này là của "${me.name}" (ID ${me.id}), không phải Page ID đã nhập. Cần Page Access Token, không phải User token.`;
+      if (me.error) { this.noteToken(t.id, me.error); return `Trang ${t.name || t.id}: token không dùng được — ${me.error.message}`; }
+      if (String(me.id) !== String(t.id)) return `Trang ${t.name || t.id}: token này là của "${me.name}" (ID ${me.id}), không phải Page ID đã nhập. Cần Page Access Token, không phải User token.`;
       this.noteToken(t.id);
       const subscription = jsonBody(await http.post(`${FACEBOOK_GRAPH}${t.id}/subscribed_apps`, null, { params: { subscribed_fields: "messages,messaging_postbacks,message_echoes,standby", access_token: t.token } }));
       this.noteToken(t.id, subscription.error);
       if (!subscription.success) return `Trang ${me.name}: chưa đăng ký nhận tin được — ${subscription.error?.message || "không rõ"}. Token cần quyền pages_messaging và pages_manage_metadata.`;
       return null;
-    } catch (caught) { const e = asError(caught); return `Trang ${t.ten || t.id}: không gọi được Facebook — ${e.message}`; }
+    } catch (caught) { const e = asError(caught); return `Trang ${t.name || t.id}: không gọi được Facebook — ${e.message}`; }
   }
 
   async fetchCustomerName(page: Record<string, any>, psid: string) {
@@ -207,7 +207,7 @@ export class FacebookPage implements WebhookChannel {
           const other = attachments.find((a: Record<string, any>) => a.type !== "fallback");
           if (other) {
             const label = other.payload?.sticker_id ? "[sticker]" : ({ audio: "[tin thoại]", video: "[video]", file: "[tệp]", location: "[vị trí]" } as Record<string, string>)[other.type] || "[tin không hỗ trợ]";
-            await this.inbox.recordMessage("fb", `${e.id}:${m.sender.id}`, { role: "khach", text: label, name: await this.fetchCustomerName(page, m.sender.id) });
+            await this.inbox.recordMessage("fb", `${e.id}:${m.sender.id}`, { role: "customer", text: label, name: await this.fetchCustomerName(page, m.sender.id) });
           }
           continue;
         }
@@ -215,7 +215,7 @@ export class FacebookPage implements WebhookChannel {
         const name = await this.fetchCustomerName(page, m.sender.id);
         const conversationName = name ? `${name} · ${page.name || "Fanpage"}` : null;
         if (standby.has(m)) {
-          await this.inbox.recordMessage("fb", contactId, { role: "khach", text: (hasImages ? "[ảnh] " : "") + text, name: conversationName });
+          await this.inbox.recordMessage("fb", contactId, { role: "customer", text: (hasImages ? "[ảnh] " : "") + text, name: conversationName });
           continue;
         }
         const images: string[] = [];
@@ -223,7 +223,7 @@ export class FacebookPage implements WebhookChannel {
           const dataUri = await imageDataUri(a.payload.url, { keepLink: true }); if (dataUri) images.push(dataUri);
         }
         if (!text && !images.length) {
-          await this.inbox.recordMessage("fb", contactId, { role: "khach", text: "[ảnh không tải được]", name: conversationName });
+          await this.inbox.recordMessage("fb", contactId, { role: "customer", text: "[ảnh không tải được]", name: conversationName });
           continue;
         }
         const answer = await this.replyEngine.reply("fb", contactId, text, { messageId: m.message.mid ? "fb:" + m.message.mid : undefined, conversationName, images, onQueued: onSaved });

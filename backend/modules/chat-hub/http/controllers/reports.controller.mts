@@ -17,7 +17,7 @@ export class ReportsController {
     const days = Math.min(90, Math.max(1, Number(url.searchParams.get("days")) || 7));
     const since = Date.now() - days * 86400e3;
     const rows = (await db.all(
-      "SELECT conversation_key, role, sent_at FROM messages WHERE sent_at >= $1 AND conversation_key NOT LIKE 'thu:%' ORDER BY conversation_key, sent_at",
+      "SELECT conversation_key, role, sent_at FROM messages WHERE sent_at >= $1 AND conversation_key NOT LIKE 'sandbox:%' ORDER BY conversation_key, sent_at",
       [since],
     )) as MsgRow[];
     return ctx.json(200, botReport(rows));

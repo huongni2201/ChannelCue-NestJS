@@ -286,7 +286,7 @@ test('tập đánh giá: đủ câu, đủ câu không đáp án, đáp án ch�
 test('câu không dấu: model chấm kém nên chỉ tin từ khoá, vẫn lọc mã hàng', withRag(async ({ kb, start }) => {
   await start({ rerank: true, thresholds: { cosine: 0.5, rerank: 0 } });
   await kb.save('bao-hanh', 'Bảo hành đường may 30 ngày. LOẠI');
-  await kb.save('gia', 'Mã AO-123 giá 200k.');
+  await kb.save('price', 'Mã AO-123 giá 200k.');
   await kb.rag!.sync();
   // Model giả chấm đoạn LOẠI dưới ngưỡng: câu có dấu bị lọc, câu không dấu thì không qua model.
   assert.deepEqual(await kb.search('bảo hành đường may'), []);

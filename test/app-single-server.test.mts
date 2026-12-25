@@ -53,15 +53,15 @@ test('một lần khởi động phục vụ Social, Kênh Chat, Video Studio v�
     const chatStatus = await get('/chat-hub/api/status');
     assert.equal(chatStatus.status, 200);
     assert.ok('channels' in (await chatStatus.json()));
-    assert.deepEqual(await (await get('/chat-hub/api/khong-co')).json(), { loi: 'Không có đường dẫn này.' });
+    assert.deepEqual(await (await get('/chat-hub/api/khong-co')).json(), { error: 'Không có đường dẫn này.' });
 
     // Video Studio dưới /video-studio: route thật, 404 JSON riêng, upload qua server chính
     const machine = await get('/video-studio/machine', { headers: ownPage });
     assert.equal(machine.status, 200);
-    assert.equal(typeof (await machine.json()).khaNang, 'object');
+    assert.equal(typeof (await machine.json()).capabilities, 'object');
     const missing = await get('/video-studio/khong-co', { headers: ownPage });
     assert.equal(missing.status, 404);
-    assert.deepEqual(await missing.json(), { loi: 'Không có' });
+    assert.deepEqual(await missing.json(), { error: 'Không có' });
     const projectId = 'abcdef0123456789abcdef0123456789';
     const png = Buffer.from('89504e470d0a1a0a0000000d4948445200000001000000010802000000907753de', 'hex');
     const upload = await get(`/video-studio/create/assets/${projectId}/anh.png`, { method: 'POST', headers: { ...ownPage, 'content-type': 'image/png' }, body: png });

@@ -31,10 +31,10 @@ test('API: thẻ trống tên bị từ chối, ghi nhớ mới của bot đư�
   try {
     const blankTag = await post('/api/tags-templates', { tags: [{ id: 't1', name: '  ' }] });
     assert.equal(blankTag.status, 400);
-    assert.equal((await post('/api/tags-templates', { templates: [{ shortcut: 'gia', text: '' }] })).status, 400);
+    assert.equal((await post('/api/tags-templates', { templates: [{ shortcut: 'price', text: '' }] })).status, 400);
     const big = await post('/api/documents', { text: 'x'.repeat(6e6) });
     assert.equal(big.status, 413);
-    assert.equal(typeof big.body.loi, 'string');
+    assert.equal(typeof big.body.error, 'string');
     assert.equal((await post('/api/documents', { text: 'nội dung', url: 'https://example.test' })).status, 400);
     assert.equal((await fetch(base + '/chat-hub/api/inbox/messages?key=khong-co')).status, 404);
   } finally {

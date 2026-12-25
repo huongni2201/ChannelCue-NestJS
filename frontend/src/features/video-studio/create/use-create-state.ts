@@ -45,8 +45,8 @@ export function useCreateState({
   const sheetUploadRef = useRef<HTMLInputElement>(null);
   const uploadSheetTargetRef = useRef<0 | 1>(0);
   const cancelBatchRef = useRef(false);
-  const canAiScript = capabilities?.aiKichBan ?? false;
-  const canAiImage = capabilities?.anhAi ?? false;
+  const canAiScript = capabilities?.scriptAI ?? false;
+  const canAiImage = capabilities?.aiImage ?? false;
   const canAiVideo = capabilities?.videoAi ?? false;
   const isExporting = !!watched && !finished;
   const isProduct = draft.createType === "product";

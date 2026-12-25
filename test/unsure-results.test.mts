@@ -19,7 +19,7 @@ test('chiến dịch: lỗi chưa rõ thì lượt sau không bình luận bài 
   await store.initializeStore();
   try {
     const d = store.getDb();
-    d.settings.careMode = 'tu-dong';
+    d.settings.careMode = 'automatic';
     d.accounts = [{ id: 'A', platform: 'facebook', label: 'A', cookies: {}, extra: {} }];
     const c = { id: 'c', name: 'c', accountId: 'A', autoApprove: true, groups: [{ id: '1', name: 'G' }], keywords: [], comments: ['hi'], actAs: [], images: [], dailyLimit: 5, done: {}, history: [] as { error?: string }[] };
     let posted = 0;

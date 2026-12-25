@@ -45,26 +45,26 @@ test('Zalo OA: sửa Secret key khi lượt cũ đang bị từ chối thì th�
 });
 
 test('gia hạn Threads: tài khoản vừa gỡ không quay lại, tài khoản vừa nối không mất', async (t) => {
-  const account = (id: string, token: string) => ({ id, ten: id, token, het: 1 });
-  const cfg: Record<string, any> = { facebook: { pages: [] }, dangBai: { threads: [account('keep', 't-keep'), account('gone', 't-gone')] } };
+  const account = (id: string, token: string) => ({ id, name: id, token, expiresAt: 1 });
+  const cfg: Record<string, any> = { facebook: { pages: [] }, publishing: { threads: [account('keep', 't-keep'), account('gone', 't-gone')] } };
   t.mock.method(http, 'get', async () => {
-    cfg.dangBai = { ...cfg.dangBai, telegram: [{ id: 'tg-new' }], threads: [...cfg.dangBai.threads.filter((k: { id: string }) => k.id !== 'gone' && k.id !== 'added'), account('added', 't-added')] };
+    cfg.publishing = { ...cfg.publishing, telegram: [{ id: 'tg-new' }], threads: [...cfg.publishing.threads.filter((k: { id: string }) => k.id !== 'gone' && k.id !== 'added'), account('added', 't-added')] };
     return { status: 200, data: { access_token: 'renewed', expires_in: 100 } };
   });
   const erp = { duePosts: async () => [] };
   await schedulePosts({ erp, getConfig: () => cfg, patchConfig: (p: object) => { Object.assign(cfg, p); }, reportError: () => {}, listChannels: () => [], browserPool: null, startTimers: false } as never).tick();
-  assert.deepEqual(cfg.dangBai.threads.map((k: { id: string; token: string }) => [k.id, k.token]), [['keep', 'renewed'], ['added', 't-added']]);
-  assert.deepEqual(cfg.dangBai.telegram, [{ id: 'tg-new' }]);
+  assert.deepEqual(cfg.publishing.threads.map((k: { id: string; token: string }) => [k.id, k.token]), [['keep', 'renewed'], ['added', 't-added']]);
+  assert.deepEqual(cfg.publishing.telegram, [{ id: 'tg-new' }]);
 });
 
 test('nối kênh đăng: kênh khác được lưu trong lúc chờ nền tảng trả lời không bị ghi đè', async (t) => {
-  const cfg: Record<string, any> = { facebook: { pages: [] }, dangBai: {} };
+  const cfg: Record<string, any> = { facebook: { pages: [] }, publishing: {} };
   t.mock.method(http, 'get', async () => {
-    cfg.dangBai = { ...cfg.dangBai, wordpress: [{ id: 'blog' }] };
+    cfg.publishing = { ...cfg.publishing, wordpress: [{ id: 'blog' }] };
     return { status: 200, data: { ok: true, result: { id: 7, title: 'Kênh' } } };
   });
   const channels = createPostChannels({ getConfig: () => cfg, patchConfig: (p) => { Object.assign(cfg, p); } });
   assert.equal(await channels.connectorFor('telegram')!({ token: 'tk', chat: '@shop' }, channels.posting()), null);
-  assert.deepEqual(cfg.dangBai.wordpress, [{ id: 'blog' }]);
-  assert.equal(cfg.dangBai.telegram[0].chat, '@shop');
+  assert.deepEqual(cfg.publishing.wordpress, [{ id: 'blog' }]);
+  assert.equal(cfg.publishing.telegram[0].chat, '@shop');
 });

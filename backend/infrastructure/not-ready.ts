@@ -6,7 +6,7 @@ export function respondNotReady(req: import("node:http").IncomingMessage, res: i
   const label = name === "chat-hub" ? "Kênh Chat đa nền tảng" : "Dựng video";
   if (req.method !== "GET" || !req.headers.accept?.includes("text/html")) {
     res.writeHead(503, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
-    res.end(JSON.stringify({ loi: `${label} chưa sẵn sàng.` }));
+    res.end(JSON.stringify({ error: `${label} chưa sẵn sàng.` }));
     return true;
   }
   const alternatives =

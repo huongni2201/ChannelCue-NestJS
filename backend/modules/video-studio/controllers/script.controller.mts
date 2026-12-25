@@ -1,7 +1,7 @@
 import { Controller, Post, UseFilters } from '@nestjs/common';
 import fs from 'node:fs';
 import path from 'node:path';
-import { Dung, type DungContext, ErrorsFilter } from '../gateway.mjs';
+import { VideoRoute, type VideoRequestContext, ErrorsFilter } from '../gateway.mjs';
 import { PRODUCTS_DIR, respond, callAiJson, scriptSchema } from '../service.mjs';
 import { type ProductInfo } from '../product-url.mjs';
 import { ALL_ANGLES, ANGLES, angleSystemPrompt, angleUserPrompt, anglesSchema, type Angle } from '../angles.mjs';
@@ -14,15 +14,15 @@ import { shortVideoSeconds } from '../../../infrastructure/video-prompt.js';
 @UseFilters(ErrorsFilter)
 export class VideoScriptController {
   @Post("create/script-angles")
-  @Dung()
-  async createScriptAngles(ctx: DungContext) {
+  @VideoRoute()
+  async createScriptAngles(ctx: VideoRequestContext) {
     const { req, res, cors, fromOwnPage } = ctx;
-    if (!fromOwnPage) return respond(res, 403, { loi: 'Mở Video Studio trên máy để tạo kịch bản theo góc' }, cors);
+    if (!fromOwnPage) return respond(res, 403, { error: 'Mở Video Studio trên máy để tạo kịch bản theo góc' }, cors);
     try {
       const t = await readJsonBody(req, 65536);
       const rawProduct = t.product && typeof t.product === 'object' ? t.product : null;
       const title = String(rawProduct?.title || '').trim();
-      if (!title) return respond(res, 400, { loi: 'Thiếu thông tin sản phẩm' }, cors);
+      if (!title) return respond(res, 400, { error: 'Thiếu thông tin sản phẩm' }, cors);
       const product: ProductInfo = {
         url: String(rawProduct.url || ''),
         title,
@@ -60,21 +60,21 @@ export class VideoScriptController {
       }));
       return respond(res, 200, { scripts }, cors);
     } catch (e: any) {
-      return respond(res, e?.status || 502, { loi: e instanceof Error ? e.message : 'Không tạo được kịch bản theo góc' }, cors);
+      return respond(res, e?.status || 502, { error: e instanceof Error ? e.message : 'Không tạo được kịch bản theo góc' }, cors);
     }
   }
 
   @Post("create/script")
-  @Dung()
-  async createScript(ctx: DungContext) {
+  @VideoRoute()
+  async createScript(ctx: VideoRequestContext) {
     const { req, res, cors, fromOwnPage } = ctx;
-    if (!fromOwnPage) return respond(res, 403, { loi: 'Mở Video Studio trên máy để tạo kịch bản' }, cors);
+    if (!fromOwnPage) return respond(res, 403, { error: 'Mở Video Studio trên máy để tạo kịch bản' }, cors);
     try {
       const t = await readJsonBody(req, 65536);
       const createType = ['product', 'long', 'standard'].includes(String(t.createType)) ? String(t.createType) : 'standard';
       const topic = String(t.topic || '').trim();
       if (!topic && !String(t.existingScript || '').trim()) {
-        return respond(res, 400, { loi: 'Nhập chủ đề hoặc kịch bản có sẵn trước' }, cors);
+        return respond(res, 400, { error: 'Nhập chủ đề hoặc kịch bản có sẵn trước' }, cors);
       }
       const projectId = /^[0-9a-f]{32}$/.test(String(t.projectId || '')) ? String(t.projectId) : '';
       const dir = projectId ? path.join(PRODUCTS_DIR, projectId) : '';
@@ -84,7 +84,7 @@ export class VideoScriptController {
         .filter((p: string) => p && fs.existsSync(p) && /\.(jpe?g|png|webp)$/i.test(p));
 
       if (createType === 'product' && !refImages.length) {
-        return respond(res, 400, { loi: 'Video tạo sản phẩm bắt buộc phải có ít nhất 1 ảnh mẫu sản phẩm' }, cors);
+        return respond(res, 400, { error: 'Video tạo sản phẩm bắt buộc phải có ít nhất 1 ảnh mẫu sản phẩm' }, cors);
       }
 
       const productDurations = [10, 15, 30, 60];
@@ -127,7 +127,7 @@ export class VideoScriptController {
         cta: String(parsed.cta || '').trim(),
       }, cors);
     } catch (e: any) {
-      return respond(res, e?.status || 502, { loi: e instanceof Error ? e.message : 'Không tạo được kịch bản' }, cors);
+      return respond(res, e?.status || 502, { error: e instanceof Error ? e.message : 'Không tạo được kịch bản' }, cors);
     }
   }
 }

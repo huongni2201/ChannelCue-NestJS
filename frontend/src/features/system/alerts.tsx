@@ -35,19 +35,19 @@ export function AlertsTab() {
   }
   for (const [id, item] of Object.entries(health.data?.apps ?? {})) if (!item.ok) add({ id: "module:"+id, title: "Module " + id, message: "Chưa sẵn sàng", level: "error", page: "logs" });
   for (const [id, channel] of Object.entries(chat.data?.channels ?? {})) if (/lỗi|mất phiên|mất kết nối|hết hạn|từ chối/i.test(channel)) add({ id: "channel:"+id, title: id, message: channel, level: "error", page: "chat-hub:connections" });
-  if (chat.data?.tinHong?.so) add({ id: "chat-incoming", title: "Tin khách xử lý hỏng", message: chat.data.tinHong.so + " tin chưa vào được hộp thư. Lỗi gần nhất: " + chat.data.tinHong.loi, level: "error", page: "chat-hub" });
+  if (chat.data?.failedMessages?.count) add({ id: "chat-incoming", title: "Tin khách xử lý hỏng", message: chat.data.failedMessages.count + " tin chưa vào được hộp thư. Lỗi gần nhất: " + chat.data.failedMessages.error, level: "error", page: "chat-hub" });
   if (chat.data?.apiError) add({ id: "chat-api", title: "AI Kênh Chat", message: chat.data.apiError, level: "error", page: "chat-hub:reply-settings" });
-  [...(sheetSync.data?.sheets ?? []), ...(sheetSync.data?.sheetRieng ?? [])].forEach((sheet, i) => {
-    if (!sheet.canhBao) return;
-    const last = sheet.lucCuoi ? "Đồng bộ thành công lần cuối " + new Date(sheet.lucCuoi).toLocaleString("vi-VN") : "Chưa đồng bộ thành công";
-    add({ id: "sheet:" + i, title: "Google Sheet không đồng bộ được", message: [sheet.loi, last].filter(Boolean).join(". "), level: "error", page: "chat-hub:documents" });
+  [...(sheetSync.data?.sheets ?? []), ...(sheetSync.data?.standaloneSheets ?? [])].forEach((sheet, i) => {
+    if (!sheet.warning) return;
+    const last = sheet.lastSyncAt ? "Đồng bộ thành công lần cuối " + new Date(sheet.lastSyncAt).toLocaleString("vi-VN") : "Chưa đồng bộ thành công";
+    add({ id: "sheet:" + i, title: "Google Sheet không đồng bộ được", message: [sheet.error, last].filter(Boolean).join(". "), level: "error", page: "chat-hub:documents" });
   });
   for (const post of state?.posts ?? []) {
     if (!post || typeof post !== "object") continue;
     const p = post as { id?: string; status?: string; content?: string };
     if (p.status === "failed" || p.status === "partial") add({ id: "post:"+p.id, title: "Đăng bài cần xử lý", message: (p.content || "").slice(0,120) || p.id || "", level: "warn", page: "calendar" });
   }
-  for (const job of studio.data?.viec ?? []) if (job.trangThai === "loi") add({ id: "render:"+job.id, title: job.moTa || "Dựng video lỗi", message: job.loi || "Xem kết quả render", level: "error", page: "video-studio" });
+  for (const job of studio.data?.recentJobs ?? []) if (job.status === "error") add({ id: "render:"+job.id, title: job.description || "Dựng video lỗi", message: job.error || "Xem kết quả render", level: "error", page: "video-studio" });
   for (const ticker of queue.data?.tickers ?? []) if (ticker.lastError) add({ id: "ticker:"+ticker.name, title: ticker.label || ticker.name, message: String(ticker.lastError), level: "error", page: "orchestrator" });
   const failed = (queue.data?.byStatus?.failed ?? 0) + (queue.data?.byStatus?.dead ?? 0);
   if (failed) add({ id: "queue-failed", title: "Hàng đợi có lỗi", message: failed + " tác vụ thất bại", level: "warn", page: "orchestrator" });

@@ -43,7 +43,7 @@ test('máy chủ treo: send() của Fanpage, Telegram, Zalo OA đều ném lỗi
 async function seed(db: Awaited<ReturnType<typeof openDatabase>>, key: string, now: number) {
   const [channel, contactId] = key.split(':');
   await db.exec('INSERT INTO conversations (key, channel, contact_id, tags, updated_at) VALUES ($1, $2, $3, $4, $5)', [key, channel, contactId, '["hoi-gia"]', now - 1]);
-  for (const [role, ago] of [['khach', 200], ['bot', 150]] as const) {
+  for (const [role, ago] of [['customer', 200], ['bot', 150]] as const) {
     await db.exec('INSERT INTO messages (conversation_key, role, text, sent_at) VALUES ($1, $2, $3, $4)', [key, role, 'x', now - ago * 60_000]);
   }
 }

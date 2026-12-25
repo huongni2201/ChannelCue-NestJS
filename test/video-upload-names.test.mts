@@ -24,10 +24,10 @@ test('tải lên rồi đọc lại tệp tên tiếng Việt dài; tên quá d�
   for (const name of names) {
     const res = await upload(name);
     assert.equal(res.status, 200, name);
-    const saved = await res.json() as { url: string; fileName: string; ten: string };
-    assert.ok(saved.ten.endsWith('.jpg'));
-    assert.ok([...saved.ten].length <= 104 && Buffer.byteLength(saved.fileName) <= 220, saved.ten);
-    if (name.length < 100) assert.equal(saved.ten, name);
+    const saved = await res.json() as { url: string; fileName: string; name: string };
+    assert.ok(saved.name.endsWith('.jpg'));
+    assert.ok([...saved.name].length <= 104 && Buffer.byteLength(saved.fileName) <= 220, saved.name);
+    if (name.length < 100) assert.equal(saved.name, name);
     const read = await fetch(app.base + saved.url, { headers: OWN });
     assert.equal(read.status, 200, name);
     assert.equal(await read.text(), 'ảnh');

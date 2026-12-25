@@ -8,7 +8,7 @@ import { Inbox } from '../dist/backend/modules/chat-hub/domain/inbox.mjs';
 test('cuộc chưa đọc đứng thứ 120 vẫn hiện khi lọc Chưa đọc; lọc theo thẻ và đã xong', withTestDb(async () => {
   const db = await openDatabase(), inbox = new Inbox(db);
   for (let i = 0; i < 150; i++) {
-    await inbox.recordMessage('web', `k${i}`, { role: 'khach', text: 'alo' });
+    await inbox.recordMessage('web', `k${i}`, { role: 'customer', text: 'alo' });
     await db.exec('UPDATE conversations SET updated_at = $1, unread_count = $2 WHERE key = $3', [1e6 - i, i === 119 ? 1 : 0, `web:k${i}`]);
   }
   await inbox.setTags('web:k130', ['t1']);

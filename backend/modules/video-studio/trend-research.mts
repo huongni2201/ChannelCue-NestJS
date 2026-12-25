@@ -109,17 +109,17 @@ export async function makeWebChatMedia(kind: 'image' | 'video', prompt: string, 
 
 export interface ResearchVideo {
   id: string;
-  nen: string;
-  tieuDe: string;
-  kenh: string;
+  platform: string;
+  title: string;
+  channel: string;
   link: string;
-  ngay: number | null;
-  xem: number | null;
-  xemGio: number | null;
-  thich: number | null;
-  binhLuan: number;
-  giay: number | null;
-  anh: string;
+  date: number | null;
+  views: number | null;
+  viewsPerHour: number | null;
+  likes: number | null;
+  comments: number;
+  seconds: number | null;
+  image: string;
 }
 
 export const PLATFORMS: Record<string, string> = {
@@ -139,9 +139,9 @@ const MODE_LABELS: Record<string, string> = {
 
 const LENGTH_LABELS: Record<string, string> = {
   all: 'Mọi độ dài',
-  ngan: 'Dưới 1 phút',
-  vua: '1–3 phút',
-  dai: 'Trên 3 phút',
+  short: 'Dưới 1 phút',
+  medium: '1–3 phút',
+  length: 'Trên 3 phút',
 };
 
 const toNumber = (x: unknown) => {
@@ -149,12 +149,12 @@ const toNumber = (x: unknown) => {
   return Number.isFinite(n) && n >= 0 ? n : 0;
 };
 
-function withViewsPerHour(b: Omit<ResearchVideo, 'xemGio' | 'anh'> & { anh?: string }): ResearchVideo {
-  const hoursSince = b.ngay ? Math.max(1, (Date.now() - b.ngay) / 3.6e6) : 0;
+function withViewsPerHour(b: Omit<ResearchVideo, 'viewsPerHour' | 'image'> & { image?: string }): ResearchVideo {
+  const hoursSince = b.date ? Math.max(1, (Date.now() - b.date) / 3.6e6) : 0;
   return {
-    anh: '',
+    image: '',
     ...b,
-    xemGio: b.xem == null ? null : hoursSince && b.xem ? Math.round(b.xem / hoursSince) : 0,
+    viewsPerHour: b.views == null ? null : hoursSince && b.views ? Math.round(b.views / hoursSince) : 0,
   };
 }
 
@@ -213,38 +213,38 @@ function inferPlatform(rawPlatform: unknown, link: string): string {
   return 'tiktok';
 }
 
-export const filterByLength = <T extends { giay: number | null }>(videos: T[], d?: string) =>
-  (!d || d === 'all' ? videos : videos.filter((b) => b.giay == null || (d === 'ngan' ? b.giay < 60 : d === 'vua' ? b.giay >= 60 && b.giay <= 180 : b.giay > 180)));
+export const filterByLength = <T extends { seconds: number | null }>(videos: T[], d?: string) =>
+  (!d || d === 'all' ? videos : videos.filter((b) => b.seconds == null || (d === 'short' ? b.seconds < 60 : d === 'medium' ? b.seconds >= 60 && b.seconds <= 180 : b.seconds > 180)));
 
 const platformsOf = (schedule: any) => {
-  const n = (Array.isArray(schedule.nen) ? schedule.nen : []).filter((x: string) => Object.hasOwn(PLATFORMS, x));
+  const n = (Array.isArray(schedule.platform) ? schedule.platform : []).filter((x: string) => Object.hasOwn(PLATFORMS, x));
   return n.length ? n : Object.keys(PLATFORMS);
 };
 
 export function buildResearchPrompt(schedule: any): string {
   const platforms = platformsOf(schedule);
   const platformList = platforms.map((p: string) => `${PLATFORMS[p]} (${p})`).join(', ');
-  const mode = MODE_LABELS[schedule.huong || 'top'] || MODE_LABELS.top;
-  const length = LENGTH_LABELS[schedule.doDai || 'all'] || LENGTH_LABELS.all;
-  const days = Number(schedule.khung) || 90;
+  const mode = MODE_LABELS[schedule.direction || 'top'] || MODE_LABELS.top;
+  const length = LENGTH_LABELS[schedule.duration || 'all'] || LENGTH_LABELS.all;
+  const days = Number(schedule.frame) || 90;
 
   return [
     'Bạn là trưởng phòng nghiên cứu thị trường & nội dung video ngắn cho doanh nghiệp Việt Nam.',
     'Hãy sử dụng khả năng tìm kiếm web (nếu có) và kiến thức thị trường cập nhật để nghiên cứu toàn diện theo yêu cầu bên dưới. Không bịa đặt đường link hay số liệu; nếu không có số liệu lượt xem chính xác thì ghi "chưa có dữ liệu".',
     '',
     '=== YÊU CẦU NGHIÊN CỨU ===',
-    `- Ngành / sản phẩm: ${schedule.tuKhoa}`,
-    `- Khu vực: ${schedule.khuVuc || 'Việt Nam (Toàn quốc)'}`,
-    `- Đối thủ đã biết: ${schedule.doiThu || 'chưa rõ (hãy liệt kê các đối thủ nổi bật trên thị trường)'}`,
-    schedule.thuongHieu
-      ? `- Thương hiệu của người đọc: ${schedule.thuongHieu} (KHÔNG xếp vào đối thủ; nếu nhắc tới thì gọi là "bạn")`
+    `- Ngành / sản phẩm: ${schedule.keywords}`,
+    `- Khu vực: ${schedule.region || 'Việt Nam (Toàn quốc)'}`,
+    `- Đối thủ đã biết: ${schedule.competitors || 'chưa rõ (hãy liệt kê các đối thủ nổi bật trên thị trường)'}`,
+    schedule.brand
+      ? `- Thương hiệu của người đọc: ${schedule.brand} (KHÔNG xếp vào đối thủ; nếu nhắc tới thì gọi là "bạn")`
       : '',
     `- Chế độ nghiên cứu: ${mode}`,
     `- Khung thời gian đăng video: ${days} ngày qua`,
     `- Độ dài video ưu tiên: ${length}`,
     `- Nền tảng mục tiêu: ${platformList}`,
-    schedule.taiLieu
-      ? `\nTÀI LIỆU DOANH NGHIỆP (dùng cho Đề xuất hành động và Hướng tiếp cận, ghi "(theo tài liệu của bạn)"):\n${String(schedule.taiLieu).slice(0, 6000)}`
+    schedule.documents
+      ? `\nTÀI LIỆU DOANH NGHIỆP (dùng cho Đề xuất hành động và Hướng tiếp cận, ghi "(theo tài liệu của bạn)"):\n${String(schedule.documents).slice(0, 6000)}`
       : '',
     '',
     '=== ĐỊNH DẠNG ĐẦU RA BẮT BUỘC ===',
@@ -271,7 +271,7 @@ export function buildResearchPrompt(schedule: any): string {
     '',
     '2. Cuối câu trả lời, thêm ĐÚNG MỘT khối ```json ... ``` theo cấu trúc sau cho các video tham khảo THẬT mà bạn tìm thấy đường link trực tiếp (CHỈ đưa link thật tìm được, TUYỆT ĐỐI không tự bịa URL; nếu không tìm được link trực tiếp thì trả {"videos":[]}):',
     '```json',
-    '{"videos":[{"tieuDe":"Tiêu đề video","kenh":"Tên kênh","nen":"tiktok","link":"https://...","xem":120000,"thich":4500,"ngay":"2026-11-01","giay":45}]}',
+    '{"videos":[{"title":"Tiêu đề video","channel":"Tên kênh","platform":"tiktok","link":"https://...","views":120000,"likes":4500,"date":"2026-11-01","seconds":45}]}',
     '```',
   ].filter((line) => line !== undefined).join('\n');
 }
@@ -287,22 +287,22 @@ function normalizeVideos(rawList: unknown): ResearchVideo[] {
     if (!/^https?:\/\/[^\s]+$/i.test(link) || !URL.canParse(link)) continue;
     if (seen.has(link)) continue;
     seen.add(link);
-    const nen = inferPlatform(item.nen ?? item.platform, link);
-    const tieuDe = String(item.tieuDe || item.title || item.desc || '').trim().slice(0, 200) || link;
-    const kenh = String(item.kenh || item.channel || item.author || '').trim().slice(0, 120);
-    const anh = String(item.anh || item.thumbnail || '').trim();
+    const platform = inferPlatform(item.platform, link);
+    const title = String(item.title || item.desc || '').trim().slice(0, 200) || link;
+    const channel = String(item.channel || item.author || '').trim().slice(0, 120);
+    const image = String(item.image || item.thumbnail || '').trim();
     out.push(withViewsPerHour({
-      id: `web-${nen}-${out.length + 1}`,
-      nen,
-      tieuDe,
-      kenh,
+      id: `web-${platform}-${out.length + 1}`,
+      platform,
+      title,
+      channel,
       link,
-      ngay: parseDateMs(item.ngay ?? item.date ?? item.publishedAt),
-      xem: parseViewCount(item.xem ?? item.views),
-      thich: parseViewCount(item.thich ?? item.likes),
-      binhLuan: toNumber(item.binhLuan ?? item.comments),
-      giay: parseLength(item.giay ?? item.duration),
-      anh: /^https:\/\//.test(anh) ? anh : '',
+      date: parseDateMs(item.date ?? item.publishedAt),
+      views: parseViewCount(item.views),
+      likes: parseViewCount(item.likes),
+      comments: toNumber(item.comments),
+      seconds: parseLength(item.seconds ?? item.duration),
+      image: /^https:\/\//.test(image) ? image : '',
     }));
   }
   return out;
@@ -346,13 +346,13 @@ function isSupportedVideoUrl(rawUrl: string): boolean {
 }
 
 function extractVideosFromMarkdown(markdown: string): ResearchVideo[] {
-  const candidates: { tieuDe: string; link: string }[] = [];
+  const candidates: { title: string; link: string }[] = [];
   const seen = new Set<string>();
   const add = (link: string, title: string) => {
     const clean = link.replace(/[),.;:!?]+$/, '').trim();
     if (!clean || seen.has(clean) || !isSupportedVideoUrl(clean)) return;
     seen.add(clean);
-    candidates.push({ tieuDe: title.trim(), link: clean });
+    candidates.push({ title: title.trim(), link: clean });
   };
 
   for (const m of markdown.matchAll(/\[([^\]\n]{1,180})\]\((https?:\/\/[^\s)]+)\)/g)) {
@@ -407,13 +407,13 @@ export function parseResearchReply(rawText: string): { videos: ResearchVideo[]; 
 }
 
 export interface ResearchMarketResult {
-  tong: number;
-  ds: ResearchVideo[];
-  noi: number;
-  truyVan: string[];
-  loi: string[];
-  baoCao: { chu: string; binhLuan: number };
-  nhaCungCap: string;
+  total: number;
+  items: ResearchVideo[];
+  trending: number;
+  query: string[];
+  error: string[];
+  report: { text: string; comments: number };
+  provider: string;
 }
 
 /** Chạy nghiên cứu thị trường hoàn toàn qua trình duyệt web chat AI đã cấu hình trong Cài đặt. */
@@ -423,7 +423,7 @@ export async function researchMarket(schedule: any, log: Log = () => {}): Promis
     throw new Error(status.problem || 'Chưa cấu hình AI trình duyệt ở Cài đặt');
   }
   const label = status.providerLabel || status.provider;
-  log(`Mở trình duyệt AI (${label}) để nghiên cứu "${schedule.tuKhoa}"…`);
+  log(`Mở trình duyệt AI (${label}) để nghiên cứu "${schedule.keywords}"…`);
   const prompt = buildResearchPrompt(schedule);
   const { text, provider } = await webChatBridge.ask(prompt, { timeoutMs: RESEARCH_TIMEOUT_MS });
   const { videos, reportMarkdown } = parseResearchReply(text);
@@ -433,13 +433,13 @@ export async function researchMarket(schedule: any, log: Log = () => {}): Promis
   }
   log(`Đã nhận báo cáo từ ${label}${videos.length ? ` kèm ${videos.length} video tham khảo` : ''}`);
   return {
-    tong: videos.length,
-    ds: videos,
-    noi: 0,
-    truyVan: [String(schedule.tuKhoa || '').trim()].filter(Boolean),
-    loi: [],
-    baoCao: { chu: reportMarkdown, binhLuan: 0 },
-    nhaCungCap: provider,
+    total: videos.length,
+    items: videos,
+    trending: 0,
+    query: [String(schedule.keywords || '').trim()].filter(Boolean),
+    error: [],
+    report: { text: reportMarkdown, comments: 0 },
+    provider: provider,
   };
 }
 

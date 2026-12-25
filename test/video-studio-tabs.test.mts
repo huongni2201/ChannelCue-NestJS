@@ -27,9 +27,9 @@ test('Video Studio exposes capabilities, asset upload, and script/storyboard API
 
   // 1. /machine reports capabilities
   const machine = await (await fetch(`${base}/machine`, { headers: ownHeaders })).json();
-  assert.equal(typeof machine.khaNang, 'object');
-  assert.equal(machine.khaNang.aiKichBan, true);
-  assert.equal(machine.khaNang.xuatVideo, true);
+  assert.equal(typeof machine.capabilities, 'object');
+  assert.equal(machine.capabilities.scriptAI, true);
+  assert.equal(machine.capabilities.exportVideo, true);
 
   // 2. Upload product image without needing external API key
   const pngBytes = Buffer.from('89504e470d0a1a0a0000000d4948445200000001000000010802000000907753de', 'hex');
@@ -208,8 +208,8 @@ test('Video Studio exposes capabilities, asset upload, and script/storyboard API
 
   // Without Browser AI bridge, /machine reports anhAi = false, videoAi = false and ai-image / ai-video return 400
   const machineNoBridge = await (await fetch(`${base}/machine`, { headers: ownHeaders })).json();
-  assert.equal(machineNoBridge.khaNang.anhAi, false);
-  assert.equal(machineNoBridge.khaNang.videoAi, false);
+  assert.equal(machineNoBridge.capabilities.aiImage, false);
+  assert.equal(machineNoBridge.capabilities.videoAi, false);
   const noBridgeImgRes = await fetch(`${base}/create/scene-media`, {
     method: 'POST',
     headers: { ...ownHeaders, 'content-type': 'application/json' },
@@ -241,12 +241,12 @@ test('Video Studio exposes capabilities, asset upload, and script/storyboard API
   });
 
   const machineWithBridge = await (await fetch(`${base}/machine`, { headers: ownHeaders })).json();
-  assert.equal(machineWithBridge.khaNang.anhAi, true);
-  assert.equal(machineWithBridge.khaNang.videoAi, true);
-  assert.equal(machineWithBridge.aiAnhTrinhDuyet.ready, true);
-  assert.equal(machineWithBridge.aiAnhTrinhDuyet.providerLabel, 'Gemini');
-  assert.equal(machineWithBridge.aiVideoTrinhDuyet.ready, true);
-  assert.equal(machineWithBridge.aiVideoTrinhDuyet.providerLabel, 'Muse (Meta)');
+  assert.equal(machineWithBridge.capabilities.aiImage, true);
+  assert.equal(machineWithBridge.capabilities.videoAi, true);
+  assert.equal(machineWithBridge.browserImageAI.ready, true);
+  assert.equal(machineWithBridge.browserImageAI.providerLabel, 'Gemini');
+  assert.equal(machineWithBridge.browserVideoAI.ready, true);
+  assert.equal(machineWithBridge.browserVideoAI.providerLabel, 'Muse (Meta)');
 
   api.defaults.adapter = async (config) => {
     const url = String(config.url || '');
@@ -428,8 +428,8 @@ test('Video Studio exposes capabilities, asset upload, and script/storyboard API
   // Disabling Video Browser AI in settings disables videoAi independently from image AI
   videoBridgeReady = false;
   const machineVideoOff = await (await fetch(`${base}/machine`, { headers: ownHeaders })).json();
-  assert.equal(machineVideoOff.khaNang.anhAi, true);
-  assert.equal(machineVideoOff.khaNang.videoAi, false);
+  assert.equal(machineVideoOff.capabilities.aiImage, true);
+  assert.equal(machineVideoOff.capabilities.videoAi, false);
   const videoOffRes = await fetch(`${base}/create/scene-media`, {
     method: 'POST',
     headers: { ...ownHeaders, 'content-type': 'application/json' },
@@ -465,7 +465,7 @@ test('Video Studio exposes capabilities, asset upload, and script/storyboard API
   const bareArray = extractJsonObject('JSON\n[{"duration":0.94,"narration":"cảnh 1"}]');
   assert.equal(bareArray.scenes.length, 1);
 
-  const researchCard = parseResearchReply('## Tóm tắt\nRất tốt.\n\nJSON\n{"videos":[{"link":"https://www.tiktok.com/@a/video/123","tieuDe":"Mẫu"}]}\nSử dụng mã một cách thận trọng.');
+  const researchCard = parseResearchReply('## Tóm tắt\nRất tốt.\n\nJSON\n{"videos":[{"link":"https://www.tiktok.com/@a/video/123","title":"Mẫu"}]}\nSử dụng mã một cách thận trọng.');
   assert.equal(researchCard.videos.length, 1);
   assert.equal(researchCard.reportMarkdown, '## Tóm tắt\nRất tốt.');
 

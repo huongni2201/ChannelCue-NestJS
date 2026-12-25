@@ -2,7 +2,7 @@ import type http from "node:http";
 import { isForwarded } from "../../../infrastructure/net-guard.js";
 
 /** Không còn đăng nhập hay phân vai: mọi request tới được (không qua đường hầm) đều là chủ máy. */
-export interface Session { vai: "chu" }
+export interface Session { role: "owner" }
 
 const LOCAL_SOCKET = /^(::1|127\.|::ffff:127\.)/;
 type RequestLike = Pick<http.IncomingMessage, "headers" | "socket">;

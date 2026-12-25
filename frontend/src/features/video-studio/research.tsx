@@ -10,7 +10,7 @@ import { Report } from "./report";
 const MODES = [
   { id: "top", title: "Theo top", hint: "Video nhiều xem nhất ngành trong khung ngày" },
   { id: "trend", title: "Theo trend", hint: "Video đăng 7 ngày qua đang lên nhanh nhất (xem/giờ)" },
-  { id: "tai-lieu", title: "Từ tài liệu", hint: "AI đọc tài liệu doanh nghiệp để phân tích thị trường" },
+  { id: "document", title: "Từ tài liệu", hint: "AI đọc tài liệu doanh nghiệp để phân tích thị trường" },
 ] as const;
 
 const PLATFORMS = Object.entries(PLATFORM_NAMES);
@@ -31,7 +31,7 @@ export function Research({ state, setState, browserAi, onCreateFromReport }: Pro
     setState((s) => ({ ...s, form: { ...s.form, [key]: value } }));
   const setMessage = (next: { text: string; error?: boolean }) => setState((s) => ({ ...s, message: next }));
   const fail = (e: unknown) => setMessage({ text: (e as Error).message, error: true });
-  const platforms = form.nen;
+  const platforms = form.platform;
   const aiReady = !!browserAi?.ready;
   const providerLabel = browserAi?.providerLabel || browserAi?.provider || "AI nghiên cứu";
 
@@ -42,13 +42,13 @@ export function Research({ state, setState, browserAi, onCreateFromReport }: Pro
     setBusy(true);
     setState((s) => ({ ...s, result: null, message: { text: `Đang dùng ${providerLabel} để nghiên cứu và lập báo cáo (1–3 phút)…` } }));
     try {
-      const j = await call<SearchResult>("search", { ...searchBody({ ...form, nen: platforms }), baoCao: true });
-      const usedLabel = browserAi?.providers?.find((p) => p.id === j.nhaCungCap)?.label || (j.nhaCungCap === browserAi?.provider ? providerLabel : j.nhaCungCap) || providerLabel;
+      const j = await call<SearchResult>("search", { ...searchBody({ ...form, platform: platforms }), report: true });
+      const usedLabel = browserAi?.providers?.find((p) => p.id === j.provider)?.label || (j.provider === browserAi?.provider ? providerLabel : j.provider) || providerLabel;
       setState((s) => ({
         ...s,
-        result: { ...j, topic: form.tuKhoa.trim() },
+        result: { ...j, topic: form.keywords.trim() },
         message: {
-          text: `Đã lập báo cáo qua ${usedLabel}${j.ds.length ? ` kèm ${j.ds.length} video tham khảo` : ""}.`,
+          text: `Đã lập báo cáo qua ${usedLabel}${j.items.length ? ` kèm ${j.items.length} video tham khảo` : ""}.`,
         },
       }));
     } catch (e) { fail(e); }
@@ -57,7 +57,7 @@ export function Research({ state, setState, browserAi, onCreateFromReport }: Pro
 
   async function copyReport() {
     try {
-      await navigator.clipboard.writeText(result?.baoCao?.chu || "");
+      await navigator.clipboard.writeText(result?.report?.text || "");
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {
@@ -67,11 +67,11 @@ export function Research({ state, setState, browserAi, onCreateFromReport }: Pro
 
   const handleCreateFromReport = () => {
     if (!result) return;
-    const brief = extractReportBrief(result.baoCao?.chu || "", result.topic);
+    const brief = extractReportBrief(result.report?.text || "", result.topic);
     onCreateFromReport(brief);
   };
 
-  const report = result?.baoCao;
+  const report = result?.report;
   return (
     <div className="pageStack">
       <Card>
@@ -84,19 +84,19 @@ export function Research({ state, setState, browserAi, onCreateFromReport }: Pro
           <div className="fieldGrid2">
             <label className="ccField">
               Ngành hoặc sản phẩm
-              <input value={form.tuKhoa} onChange={(e) => setForm("tuKhoa", e.target.value)} placeholder="VD: máy lọc nước gia đình" maxLength={200} required />
+              <input value={form.keywords} onChange={(e) => setForm("keywords", e.target.value)} placeholder="VD: máy lọc nước gia đình" maxLength={200} required />
             </label>
             <label className="ccField">
               Khu vực
-              <input value={form.khuVuc} onChange={(e) => setForm("khuVuc", e.target.value)} placeholder="Toàn quốc" maxLength={200} />
+              <input value={form.region} onChange={(e) => setForm("region", e.target.value)} placeholder="Toàn quốc" maxLength={200} />
             </label>
             <label className="ccField">
               Đối thủ đã biết (không bắt buộc)
-              <input value={form.doiThu} onChange={(e) => setForm("doiThu", e.target.value)} placeholder="VD: Karofi, Kangaroo" maxLength={300} />
+              <input value={form.competitors} onChange={(e) => setForm("competitors", e.target.value)} placeholder="VD: Karofi, Kangaroo" maxLength={300} />
             </label>
             <label className="ccField">
               Thương hiệu của bạn
-              <input value={form.thuongHieu} onChange={(e) => setForm("thuongHieu", e.target.value)} placeholder="Để AI không xếp bạn vào đối thủ" maxLength={200} />
+              <input value={form.brand} onChange={(e) => setForm("brand", e.target.value)} placeholder="Để AI không xếp bạn vào đối thủ" maxLength={200} />
             </label>
           </div>
 
@@ -108,9 +108,9 @@ export function Research({ state, setState, browserAi, onCreateFromReport }: Pro
                   key={m.id}
                   type="button"
                   role="radio"
-                  aria-checked={form.huong === m.id}
+                  aria-checked={form.direction === m.id}
                   className="modeCard"
-                  onClick={() => setForm("huong", m.id)}
+                  onClick={() => setForm("direction", m.id)}
                 >
                   <span className="modeCardTitle">{m.title}</span>
                   <span className="modeCardHint">{m.hint}</span>
@@ -119,14 +119,14 @@ export function Research({ state, setState, browserAi, onCreateFromReport }: Pro
             </div>
           </div>
 
-          {form.huong === "tai-lieu" && (
+          {form.direction === "document" && (
             <label className="ccField">
               Tài liệu doanh nghiệp (giới thiệu, sản phẩm, bảng giá…)
               <textarea
                 rows={4}
                 maxLength={6000}
-                value={form.taiLieu}
-                onChange={(e) => setForm("taiLieu", e.target.value)}
+                value={form.documents}
+                onChange={(e) => setForm("documents", e.target.value)}
                 placeholder="Dán mô tả sản phẩm, lợi thế, bảng giá hoặc câu hỏi thường gặp…"
               />
             </label>
@@ -135,7 +135,7 @@ export function Research({ state, setState, browserAi, onCreateFromReport }: Pro
           <div className="fieldGrid">
             <label className="ccField">
               Ngày đăng
-              <select value={form.khung} onChange={(e) => setForm("khung", Number(e.target.value))}>
+              <select value={form.frame} onChange={(e) => setForm("frame", Number(e.target.value))}>
                 <option value={7}>7 ngày qua</option>
                 <option value={30}>30 ngày qua</option>
                 <option value={90}>90 ngày qua</option>
@@ -144,11 +144,11 @@ export function Research({ state, setState, browserAi, onCreateFromReport }: Pro
             </label>
             <label className="ccField">
               Độ dài video
-              <select value={form.doDai} onChange={(e) => setForm("doDai", e.target.value)}>
+              <select value={form.duration} onChange={(e) => setForm("duration", e.target.value)}>
                 <option value="all">Mọi độ dài</option>
-                <option value="ngan">Dưới 1 phút</option>
-                <option value="vua">1–3 phút</option>
-                <option value="dai">Trên 3 phút</option>
+                <option value="short">Dưới 1 phút</option>
+                <option value="medium">1–3 phút</option>
+                <option value="length">Trên 3 phút</option>
               </select>
             </label>
           </div>
@@ -163,7 +163,7 @@ export function Research({ state, setState, browserAi, onCreateFromReport }: Pro
                     <input
                       type="checkbox"
                       checked={checked}
-                      onChange={(e) => setForm("nen", e.target.checked ? [...form.nen, id] : form.nen.filter((x) => x !== id))}
+                      onChange={(e) => setForm("platform", e.target.checked ? [...form.platform, id] : form.platform.filter((x) => x !== id))}
                     />
                     <span>{name}</span>
                   </label>
@@ -192,15 +192,15 @@ export function Research({ state, setState, browserAi, onCreateFromReport }: Pro
 
         {message.text && <Alert variant={message.error ? "error" : "info"}>{message.text}</Alert>}
 
-        {!!result?.loiNen?.length && (
+        {!!result?.platformError?.length && (
           <details className="ccDetails">
             <summary className="ccDetailsSummary">
-              <span>{result.loiNen.length} lượt tìm gặp lỗi</span>
+              <span>{result.platformError.length} lượt tìm gặp lỗi</span>
               <Icon name="chevronDown" size={15} className="ccDetailsChevron" />
             </summary>
             <div className="ccDetailsBody">
               <ul style={{ margin: 0, paddingLeft: 18 }}>
-                {result.loiNen.map((error, index) => <li key={index} className="ccMuted">{error}</li>)}
+                {result.platformError.map((error, index) => <li key={index} className="ccMuted">{error}</li>)}
               </ul>
             </div>
           </details>
@@ -220,7 +220,7 @@ export function Research({ state, setState, browserAi, onCreateFromReport }: Pro
                     <Icon name="film" size={14} />
                     Tạo video từ báo cáo
                   </Button>
-                  {report?.chu && (
+                  {report?.text && (
                     <Button variant="outline" size="sm" onClick={copyReport}>
                       <Icon name={copied ? "check" : "copy"} size={14} />
                       {copied ? "Đã chép" : "Chép báo cáo"}
@@ -230,38 +230,38 @@ export function Research({ state, setState, browserAi, onCreateFromReport }: Pro
               }
             />
             <div className="reportBody">
-              {report?.chu
-                ? <Report markdown={report.chu} videos={result.ds} />
-                : <Alert variant="warning">Không viết được báo cáo{report?.loi ? `: ${report.loi}` : ""}. Danh sách video bên cạnh vẫn dùng được.</Alert>}
+              {report?.text
+                ? <Report markdown={report.text} videos={result.items} />
+                : <Alert variant="warning">Không viết được báo cáo{report?.error ? `: ${report.error}` : ""}. Danh sách video bên cạnh vẫn dùng được.</Alert>}
             </div>
           </Card>
 
           <Card>
             <SectionHeader
               as="h3"
-              title={`Video tham khảo (${result.ds.length})`}
+              title={`Video tham khảo (${result.items.length})`}
               description="Link video thật tìm được từ báo cáo nghiên cứu."
             />
-            {result.ds.length === 0 ? (
+            {result.items.length === 0 ? (
               <div className="emptyState">AI chưa kèm link video cụ thể trong lượt này — bạn vẫn có thể bấm “Tạo video từ báo cáo” ở bên cạnh.</div>
             ) : (
               <ol className="refVideoList">
-                {result.ds.map((video, index) => {
-                  const missingViews = video.xem == null;
-                  const platformLabel = PLATFORM_NAMES[video.nen || ""] || video.nen || "";
+                {result.items.map((video, index) => {
+                  const missingViews = video.preview == null;
+                  const platformLabel = PLATFORM_NAMES[video.platform || ""] || video.platform || "";
                   const metaParts = [
-                    video.kenh,
-                    video.ngay ? new Date(video.ngay).toLocaleDateString("vi-VN") : "",
-                    formatMinutes(video.giay),
+                    video.channel,
+                    video.date ? new Date(video.date).toLocaleDateString("vi-VN") : "",
+                    formatMinutes(video.seconds),
                   ].filter(Boolean);
                   return (
                     <li key={video.link + index} id={`ref-video-${index + 1}`} className="refVideoItem">
-                      {video.anh && /^https:\/\//.test(video.anh)
-                        ? <img alt="" loading="lazy" referrerPolicy="no-referrer" src={video.anh} />
+                      {video.image && /^https:\/\//.test(video.image)
+                        ? <img alt="" loading="lazy" referrerPolicy="no-referrer" src={video.image} />
                         : <div className="thumbPlaceholder" aria-hidden="true">#{index + 1}</div>}
                       <div className="refVideoInfo">
                         <a className="refVideoTitle" href={video.link} target="_blank" rel="noopener noreferrer">
-                          {video.tieuDe || "(không tiêu đề)"}
+                          {video.title || "(không tiêu đề)"}
                         </a>
                         <div className="refVideoMeta">
                           <Badge variant="default">[{index + 1}] {platformLabel}</Badge>
@@ -272,11 +272,11 @@ export function Research({ state, setState, browserAi, onCreateFromReport }: Pro
                             <span className="statMuted">Chưa có dữ liệu lượt xem</span>
                           ) : (
                             <span className="statStrong">
-                              {formatNumber(video.xem)} lượt xem{video.xemGio ? ` (${formatNumber(video.xemGio)}/giờ)` : ""}
+                              {formatNumber(video.preview)} lượt xem{video.viewsPerHour ? ` (${formatNumber(video.viewsPerHour)}/giờ)` : ""}
                             </span>
                           )}
-                          {video.thich != null && (missingViews || video.thich > 0) && (
-                            <span className="ccMuted">{formatNumber(video.thich)} thích</span>
+                          {video.likes != null && (missingViews || video.likes > 0) && (
+                            <span className="ccMuted">{formatNumber(video.likes)} thích</span>
                           )}
                         </div>
                       </div>

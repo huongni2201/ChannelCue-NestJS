@@ -24,6 +24,6 @@ export function withTestDb(fn: (file: string) => Promise<void>, { migrate = true
 }
 
 /** Giữ lại cho test cũ: Kênh Chat nay dùng chung kết nối của db.ts nên không còn gì để đổi. */
-export async function voiSchema<T>(_file: string, fn: () => Promise<T>): Promise<T> {
+export async function withSchema<T>(_file: string, fn: () => Promise<T>): Promise<T> {
   return fn();
 }

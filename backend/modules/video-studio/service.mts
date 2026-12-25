@@ -32,8 +32,8 @@ function removeJobFiles(id: string, specFile: string) {
 const ALLOWED_ORIGINS = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
 
 export const state = { isRunning: false, stopping: false };
-const jobs = new Map();       // id → { trangThai, nhatKy[], tep, loi, cheDo, taoLuc, moTa }
-const queue: { id: string; thamSo: { specFile: string } }[] = [];             // mỗi việc có public/jobs/<id>/ riêng; vẫn chạy lần lượt vì Remotion đã dùng hết CPU
+const jobs = new Map();       // id → { status, logs[], file, error, mode, createdAt, description }
+const queue: { id: string; parameters: { specFile: string } }[] = [];             // mỗi việc có public/jobs/<id>/ riêng; vẫn chạy lần lượt vì Remotion đã dùng hết CPU
 const processes = new Map<string, ChildProcess>();  // id → tiến trình dựng đang chạy, để nút Dừng giết được
 
 function capabilities() {
@@ -42,10 +42,10 @@ function capabilities() {
   const hasBrowserImage = getWebMediaStatus().ready;
   const hasBrowserVideo = getWebVideoStatus().ready;
   return {
-    aiKichBan: hasGeminiKey || hasBrowserAi,
-    anhAi: hasBrowserImage,
+    scriptAI: hasGeminiKey || hasBrowserAi,
+    aiImage: hasBrowserImage,
     videoAi: hasBrowserVideo,
-    xuatVideo: true,
+    exportVideo: true,
   };
 }
 
@@ -326,21 +326,21 @@ function runNext() {
   if (state.isRunning || state.stopping || !queue.length) return;
   state.isRunning = true;
   const item = queue.shift()!;
-  const { id, thamSo: params } = item;
-  const job = jobs.get(id); job.trangThai = 'dang-chay';
+  const { id, parameters: params } = item;
+  const job = jobs.get(id); job.status = 'running';
   const file = path.join(OUTPUT_DIR, `${id}.mp4`);
-  const args = [path.join(import.meta.dirname, 'render-storyboard.mjs'), '--spec', String(params.specFile), '--ra', file];
+  const args = [path.join(import.meta.dirname, 'render-storyboard.mjs'), '--spec', String(params.specFile), '--out', file];
   // Windows: không tách tiến trình để nó chết cùng ứng dụng kể cả khi ứng dụng sập. POSIX: tách để giết được cả nhóm.
   const child = spawn(process.execPath, args, { cwd: APP_DIR, env: { ...process.env }, detached: process.platform !== 'win32', windowsHide: true });
   processes.set(id, child);
   const appendLog = (b: Buffer | string) => {
     for (const d of b.toString().split('\n')) {
       if (!d.trim() || /^\s+at /.test(d)) continue;
-      job.nhatKy.push(d);
+      job.logs.push(d);
       const warning = /CẢNH BÁO: (.+)/.exec(d)?.[1].trim();
-      if (warning) (job.canhBao ||= []).push(warning);
+      if (warning) (job.warning ||= []).push(warning);
     }
-    job.nhatKy = job.nhatKy.slice(-60);
+    job.logs = job.logs.slice(-60);
   };
   child.stdout?.on('data', appendLog); child.stderr?.on('data', appendLog);
   // Hệ điều hành từ chối tạo tiến trình: 'close' vẫn chạy sau đó và đánh dấu việc lỗi.
@@ -348,22 +348,22 @@ function runNext() {
   child.on('close', (exitCode) => {
     processes.delete(id);
     removeJobFiles(id, String(params.specFile));
-    if (job.trangThai === 'da-dung') { state.isRunning = false; return runNext(); }
-    if (exitCode === 0 && fs.existsSync(file)) { job.trangThai = 'xong'; job.tep = `/files/${id}.mp4`; }
-    else { job.trangThai = 'loi'; job.loi = job.nhatKy.filter((d: string) => /lỗi|Error/i.test(d)).pop() || `Dừng với mã ${exitCode}`; }
+    if (job.status === 'stopped') { state.isRunning = false; return runNext(); }
+    if (exitCode === 0 && fs.existsSync(file)) { job.status = 'completed'; job.file = `/files/${id}.mp4`; }
+    else { job.status = 'error'; job.error = job.logs.filter((d: string) => /lỗi|Error/i.test(d)).pop() || `Dừng với mã ${exitCode}`; }
     state.isRunning = false; runNext();
   });
 }
 
 function checkSearchQuery(t: Record<string, unknown>) {
-  if (t.nen != null && !(Array.isArray(t.nen) && t.nen.length && t.nen.length <= Object.keys(PLATFORMS).length && t.nen.every((n) => Object.hasOwn(PLATFORMS, String(n))))) return 'Nền tảng không hợp lệ';
-  if (t.huong != null && !['top', 'trend', 'tai-lieu'].includes(String(t.huong))) return 'Hướng không hợp lệ';
-  if (t.khung != null && ![7, 30, 90, 365].includes(Number(t.khung))) return 'Khung ngày không hợp lệ';
-  if (t.doDai != null && !['all', 'ngan', 'vua', 'dai'].includes(String(t.doDai))) return 'Độ dài không hợp lệ';
-  for (const k of ['tuKhoa', 'khuVuc', 'doiThu', 'thuongHieu']) {
+  if (t.platform != null && !(Array.isArray(t.platform) && t.platform.length && t.platform.length <= Object.keys(PLATFORMS).length && t.platform.every((n) => Object.hasOwn(PLATFORMS, String(n))))) return 'Nền tảng không hợp lệ';
+  if (t.direction != null && !['top', 'trend', 'tai-lieu'].includes(String(t.direction))) return 'Hướng không hợp lệ';
+  if (t.frame != null && ![7, 30, 90, 365].includes(Number(t.frame))) return 'Khung ngày không hợp lệ';
+  if (t.duration != null && !['all', 'short', 'medium', 'length'].includes(String(t.duration))) return 'Độ dài không hợp lệ';
+  for (const k of ['keywords', 'region', 'competitors', 'brand']) {
     if (t[k] != null && (typeof t[k] !== 'string' || (t[k] as string).startsWith('-') || (t[k] as string).length > 500)) return `Giá trị ${k} không hợp lệ`;
   }
-  if (t.taiLieu != null && (typeof t.taiLieu !== 'string' || (t.taiLieu as string).length > 6000)) return 'Tài liệu quá dài (tối đa 6.000 ký tự)';
+  if (t.documents != null && (typeof t.documents !== 'string' || (t.documents as string).length > 6000)) return 'Tài liệu quá dài (tối đa 6.000 ký tự)';
   return '';
 }
 

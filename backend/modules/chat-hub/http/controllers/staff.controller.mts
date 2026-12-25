@@ -23,8 +23,8 @@ export class StaffController {
     const staffList = [...(config.get().staff || [])];
     if (m.action === "add") {
       const name = String(m.name || "").trim().slice(0, 40);
-      if (!name) return ctx.json(400, { loi: "Nhập tên nhân viên." });
-      if (staffList.length >= 30) return ctx.json(400, { loi: "Tối đa 30 nhân viên." });
+      if (!name) return ctx.json(400, { error: "Nhập tên nhân viên." });
+      if (staffList.length >= 30) return ctx.json(400, { error: "Tối đa 30 nhân viên." });
       const id = "nv" + crypto.randomBytes(4).toString("hex");
       const department = DEPARTMENTS[String(m.department)] ? String(m.department) : "";
       patchConfig({ staff: [...staffList, { id, name, department }] });
@@ -33,9 +33,9 @@ export class StaffController {
     const index = staffList.findIndex((x) => x.id === m.id);
     if (m.action === "auto-assign") { patchConfig({ autoAssign: !!m.enabled }); return ctx.json(200, {}); }
     if (m.action === "bot-silent") { patchConfig({ botSilentWhenAssigned: !!m.enabled }); return ctx.json(200, {}); }
-    if (index < 0) return ctx.json(404, { loi: "Không có nhân viên này." });
+    if (index < 0) return ctx.json(404, { error: "Không có nhân viên này." });
     if (m.action === "department") {
-      if (m.department && !DEPARTMENTS[String(m.department)]) return ctx.json(400, { loi: "Bộ phận không hợp lệ." });
+      if (m.department && !DEPARTMENTS[String(m.department)]) return ctx.json(400, { error: "Bộ phận không hợp lệ." });
       staffList[index] = { ...staffList[index], department: m.department || "" }; patchConfig({ staff: staffList });
       return ctx.json(200, {});
     }
@@ -44,7 +44,7 @@ export class StaffController {
       await inbox.db.exec("UPDATE conversations SET assignee = NULL WHERE assignee = $1", [m.id]);   // cuộc của người đó về "Chưa giao"
       return ctx.json(200, {});
     }
-    return ctx.json(400, { loi: "Việc không hợp lệ." });
+    return ctx.json(400, { error: "Việc không hợp lệ." });
   }
 
   /** Việc riêng và model chủ đặt cho nhân viên AI (lưu trong hồ sơ Nhân sự của họ). */
@@ -53,8 +53,8 @@ export class StaffController {
   @RawHandler()
   async getApiAiStaff(ctx: RequestContext) {
     const staff = await Promise.all(AI_STAFF.map(async (ai) => {
-      const own = await this.svc.erp.readOne(HR_DB, "nhanVien", ai.id);
-      return { id: ai.id, name: String(own?.ten || ai.ten), task: String(own?.aiNhiemVu || ""), model: String(own?.aiModel || "") };
+      const own = await this.svc.erp.readOne(HR_DB, "staff", ai.id);
+      return { id: ai.id, name: String(own?.name || ai.name), task: String(own?.taskAI || ""), model: String(own?.aiModel || "") };
     }));
     return ctx.json(200, { staff });
   }
@@ -65,13 +65,13 @@ export class StaffController {
   async postApiAiStaff(ctx: RequestContext) {
     let input: unknown;
     try { input = JSON.parse((await ctx.readBody(2e4)).toString()); }
-    catch { return ctx.json(400, { loi: "Dữ liệu không hợp lệ." }); }
+    catch { return ctx.json(400, { error: "Dữ liệu không hợp lệ." }); }
     const m = (input ?? {}) as { id?: unknown; task?: unknown; model?: unknown };
     const ai = AI_STAFF.find((a) => a.id === m.id);
-    const own = ai && await this.svc.erp.readOne(HR_DB, "nhanVien", ai.id);
-    if (!ai || !own) return ctx.json(404, { loi: "Không có nhân viên AI này." });
-    const v = { ...own, aiNhiemVu: String(m.task || "").trim().slice(0, 2000), aiModel: String(m.model || "").trim().slice(0, 100) };
-    await this.svc.erp.writeMany([{ db: HR_DB, kho: "nhanVien", id: ai.id, v }], "dashboard");
+    const own = ai && await this.svc.erp.readOne(HR_DB, "staff", ai.id);
+    if (!ai || !own) return ctx.json(404, { error: "Không có nhân viên AI này." });
+    const v = { ...own, taskAI: String(m.task || "").trim().slice(0, 2000), aiModel: String(m.model || "").trim().slice(0, 100) };
+    await this.svc.erp.writeMany([{ db: HR_DB, store: "staff", id: ai.id, v }], "dashboard");
     return ctx.json(200, {});
   }
 
@@ -81,11 +81,11 @@ export class StaffController {
   async updateCrm(ctx: RequestContext) {
     let input: unknown;
     try { input = JSON.parse((await ctx.readBody(10000)).toString()); }
-    catch { return ctx.json(400, { loi: "Dữ liệu CRM không hợp lệ." }); }
+    catch { return ctx.json(400, { error: "Dữ liệu CRM không hợp lệ." }); }
     const change = parseCrmChange(input);
-    if (!change) return ctx.json(400, { loi: "Giai đoạn hoặc ghi chú không hợp lệ." });
+    if (!change) return ctx.json(400, { error: "Giai đoạn hoặc ghi chú không hợp lệ." });
     const { inbox } = this.svc;
-    if (!(await inbox.customers()).some(customer => customer.key === change.key)) return ctx.json(404, { loi: "Không tìm thấy khách." });
+    if (!(await inbox.customers()).some(customer => customer.key === change.key)) return ctx.json(404, { error: "Không tìm thấy khách." });
     await inbox.db.exec(`INSERT INTO crm_customer (customer_key, stage, note, updated_at) VALUES ($1, $2, $3, $4)
       ON CONFLICT(customer_key) DO UPDATE SET stage = excluded.stage, note = excluded.note, updated_at = excluded.updated_at`,
       [change.key, change.stage, change.note, Date.now()]);
@@ -103,7 +103,7 @@ export class StaffController {
     const customers = (await inbox.customers()).filter((k) => (!filter || k.tags.includes(filter)) && (!hasPhone || k.memory["SĐT"])
       && (!query || foldText([k.name, k.contactId, ...Object.values(k.memory)].join(" ")).includes(query)));
     const requestedStage = url.searchParams.get("stage");
-    if (requestedStage && !isCrmStage(requestedStage)) return ctx.json(400, { loi: "Giai đoạn không hợp lệ." });
+    if (requestedStage && !isCrmStage(requestedStage)) return ctx.json(400, { error: "Giai đoạn không hợp lệ." });
     const counts = Object.fromEntries(CRM_STAGES.map(stage => [stage, customers.filter(customer => customer.stage === stage).length]));
     const selected = requestedStage ? customers.filter(customer => customer.stage === requestedStage) : customers;
     if (url.searchParams.get("csv") !== "1") return ctx.json(200, { total: selected.length, customers: selected.slice(0, 500), counts });
@@ -115,7 +115,7 @@ export class StaffController {
       k.channel, k.contactId, k.tags.map(tagName).filter(Boolean).join("; "), (config.get().staff || []).find((x: { id: string }) => x.id === k.assignee)?.name || "",
       new Date(k.updatedAt).toLocaleString("vi-VN"), k.stage, k.crmNote].map(csvCell).join(","));
     const csv = "\ufeff" + ["Tên,SĐT,Email,Địa chỉ,Thông tin khác,Kênh,Mã trên kênh,Thẻ,Phụ trách,Nhắn lần cuối,Giai đoạn,Ghi chú CRM", ...rows].join("\r\n");
-    res.writeHead(200, { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="khach-hang-${new Date().toISOString().slice(0, 10)}.csv"` });
+    res.writeHead(200, { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="customers-${new Date().toISOString().slice(0, 10)}.csv"` });
     return res.end(csv);
   }
 }

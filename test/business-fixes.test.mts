@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { withTestDb, voiSchema } from './helpers/db.mts';
+import { withTestDb, withSchema } from './helpers/db.mts';
 
 const { initializeStore, getDb, flushDb } = await import('../dist/backend/infrastructure/store.js');
 const guard = await import('../dist/backend/modules/social/accounts/guard.js');
@@ -11,7 +11,7 @@ const { Erp } = await import('../dist/backend/modules/chat-hub/domain/erp.mjs');
 const { ReplyEngine } = await import('../dist/backend/modules/chat-hub/domain/reply-engine.mjs');
 
 const withDb = (fn: (erp: InstanceType<typeof Erp>) => Promise<void>) =>
-  withTestDb(async (schema) => voiSchema(schema, async () => {
+  withTestDb(async (schema) => withSchema(schema, async () => {
     const db = await openDatabase();
     try { await fn(new Erp(db, { log: () => {} })); } finally { await db.close(); }
   }));
@@ -34,7 +34,7 @@ test('gửi tự động lỗi: tin vẫn "mới", chuyển sang chờ người 
   await initializeStore();
   const unbind = bindZaloPersonal(() => false);
   try {
-    care.setCareMode('tu-dong');
+    care.setCareMode('automatic');
     getDb().inbox = [{ ...greeting, createdAt: new Date().toISOString() }];
     await care.autoTick({ sendReply: async () => { throw new Error('không thấy ô nhập'); } });
     assert.equal(getDb().inbox[0].status, 'new');
@@ -49,7 +49,7 @@ test('lỗi chắc chắn chưa gửi (chưa kết nối): hoãn rồi thử l�
   await initializeStore();
   const unbind = bindZaloPersonal(() => false);
   try {
-    care.setCareMode('tu-dong');
+    care.setCareMode('automatic');
     getDb().inbox = [{ ...greeting, createdAt: new Date().toISOString() }];
     await care.autoTick({ sendReply: async () => { throw Object.assign(new Error('Zalo chưa kết nối'), { notSent: true }); } });
     assert.equal(care.listPending()[0].auto, false);
@@ -59,10 +59,10 @@ test('lỗi chắc chắn chưa gửi (chưa kết nối): hoãn rồi thử l�
   } finally { unbind(); }
 }));
 
-const product = { db: 'revidapi-erp', kho: 'sanPham', id: 'sp1', v: { id: 'sp1', ma: 'AO1', ten: 'Áo thun trắng', giaBan: 120000, ton: 5 } };
-const contacts = (erp: InstanceType<typeof Erp>) => erp.readAll('revidapi-crm', 'lienHe');
-const orders = (erp: InstanceType<typeof Erp>) => erp.readAll('revidapi-erp', 'donHang');
-const say = (erp: InstanceType<typeof Erp>, id: string, text: string, name = '') => erp.recordChatMessage('web', id, { role: 'khach', text, name });
+const product = { db: 'revidapi-erp', store: 'products', id: 'sp1', v: { id: 'sp1', code: 'AO1', name: 'Áo thun trắng', salePrice: 120000, stock: 5 } };
+const contacts = (erp: InstanceType<typeof Erp>) => erp.readAll('revidapi-crm', 'contacts');
+const orders = (erp: InstanceType<typeof Erp>) => erp.readAll('revidapi-erp', 'orders');
+const say = (erp: InstanceType<typeof Erp>, id: string, text: string, name = '') => erp.recordChatMessage('web', id, { role: 'customer', text, name });
 
 test('CRM: trùng tên không gộp; trùng số điện thoại (0 hay +84) thì gộp', withDb(async (erp) => {
   await say(erp, 'u1', 'alo', 'Lan');
@@ -75,16 +75,16 @@ test('CRM: trùng tên không gộp; trùng số điện thoại (0 hay +84) th�
 
 test('Sheet: không xoá khách tạo từ chat; mất quá nửa số dòng thì chờ xác nhận', withDb(async (erp) => {
   await say(erp, 'u1', 'số em 0912345678', 'Lan');
-  await erp.importCsv('Tên,SĐT\nLan,0912345678\n', 'lienHe', 'sheet#0');
-  await erp.importCsv('Tên,SĐT\nHoa,0987654321\n', 'lienHe', 'sheet#0');
-  assert.deepEqual((await contacts(erp)).map((c) => c.ten).sort(), ['Hoa', 'Lan']);
+  await erp.importCsv('Tên,SĐT\nLan,0912345678\n', 'contacts', 'sheet#0');
+  await erp.importCsv('Tên,SĐT\nHoa,0987654321\n', 'contacts', 'sheet#0');
+  assert.deepEqual((await contacts(erp)).map((c) => c.name).sort(), ['Hoa', 'Lan']);
 
   const rows = (n: number) => 'Mã,Tên,Giá\n' + Array.from({ length: n }, (_, i) => `M${i},Hàng ${i},1000`).join('\n');
-  await erp.importCsv(rows(12), 'sanPham', 'sheet#1');
-  await assert.rejects(erp.importCsv(rows(2), 'sanPham', 'sheet#1'), /chưa xoá/);
-  assert.equal((await erp.readAll('revidapi-erp', 'sanPham')).length, 12);
-  await erp.importCsv(rows(2), 'sanPham', 'sheet#1', { allowMassDelete: true });
-  assert.equal((await erp.readAll('revidapi-erp', 'sanPham')).length, 2);
+  await erp.importCsv(rows(12), 'products', 'sheet#1');
+  await assert.rejects(erp.importCsv(rows(2), 'products', 'sheet#1'), /chưa xoá/);
+  assert.equal((await erp.readAll('revidapi-erp', 'products')).length, 12);
+  await erp.importCsv(rows(2), 'products', 'sheet#1', { allowMassDelete: true });
+  assert.equal((await erp.readAll('revidapi-erp', 'products')).length, 2);
 }));
 
 test('đơn chờ: câu phủ định hoặc câu hỏi không ra đơn', withDb(async (erp) => {
@@ -102,11 +102,11 @@ test('đơn chờ: khách đổi số lượng thì cập nhật; nhân viên đ
   await say(erp, 'u1', 'đổi lại chốt 3 cái áo thun trắng');
   let [order] = await orders(erp);
   assert.equal((await orders(erp)).length, 1);
-  assert.equal(order.dong[0].sl, 3);
-  await erp.writeMany([{ db: 'revidapi-erp', kho: 'donHang', id: order.id, v: { ...order, dong: [{ ...order.dong[0], gia: 100000 }] } }], 'test');
+  assert.equal(order.lines[0].quantity, 3);
+  await erp.writeMany([{ db: 'revidapi-erp', store: 'orders', id: order.id, v: { ...order, lines: [{ ...order.lines[0], price: 100000 }] } }], 'test');
   await say(erp, 'u1', 'chốt 5 cái áo thun trắng');
   [order] = await orders(erp);
-  assert.equal(order.dong[0].sl, 3);
+  assert.equal(order.lines[0].quantity, 3);
 }));
 
 test('khách nhắn liền 3 tin: bot gọi AI một lần với đủ 3 tin', async () => {
