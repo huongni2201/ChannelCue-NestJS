@@ -4,6 +4,7 @@ import { recordAiUsage } from "../../../../infrastructure/ai-usage.js";
 import { aiAccounts, openBalanced } from "./pool.js";
 import { driverFor } from "./index.js";
 import { agyPath, AGY_MODEL, askAgy, makeAgyImage } from "../agy.js";
+import { addNote, recordCall, type SegmentInput } from "../../../../infrastructure/ai-trace/index.js";
 import { providerAllowed, PROVIDERS, PROVIDER_LABELS, isWebProvider, readAiSettings, type Provider, type Purpose } from "./settings.js";
 import type { Media, MediaKind, WebChatDriver } from "./types.js";
 import type { Page } from "playwright-core";
@@ -112,24 +113,55 @@ export function webTextStatus(preferred: Purpose = "write"): WebChatStatus {
   return webChatStatus(resolveTextPurpose(preferred));
 }
 
+export interface AskOptions {
+  timeoutMs?: number;
+  purpose?: Purpose;
+  files?: string[];
+  /** Nguồn của từng phần prompt, chỉ cho AI Inspector: không đổi chữ được gửi. */
+  segments?: () => SegmentInput[];
+}
+
+// Một chỗ ghi nhận cho mọi lời gọi AI của Social (trình duyệt và agy).
+function traced<T>(purpose: Purpose, provider: string, prompt: string, run: () => Promise<T>, opts: { files?: string[]; segments?: () => SegmentInput[]; media?: boolean }, describe: (result: T) => { parsed?: string; tokens?: number }) {
+  const files = opts.files?.length ?? 0;
+  const agy = provider === "agy";
+  return recordCall<T>({
+    botId: "social", source: `social.${purpose}`, purpose, provider: provider || "unknown", model: agy ? AGY_MODEL : "",
+    captureBoundary: opts.media ? "media-prompt" : agy ? "agy-stdin" : "webchat-composer",
+    request: () => ({ prompt, files }),
+    parameters: { files },
+    segments: opts.segments ?? (() => [{ category: "unknown", role: "user", sourceType: `social.${purpose}.prompt`, content: prompt }]),
+    describe: (result) => {
+      const { parsed, tokens } = describe(result);
+      // agy chỉ báo tổng token, không chia vào/ra.
+      return { parsed: parsed ?? null, response: parsed ?? null, usage: tokens ? { totalTokens: tokens } : null };
+    },
+  }, () => {
+    if (agy && (files || opts.media)) addNote(opts.media ? "agy bọc thêm câu lệnh tạo ảnh quanh prompt: chuỗi đưa vào stdin không quan sát đầy đủ." : `agy nối thêm đường dẫn tạm của ${files} ảnh vào cuối prompt.`);
+    return run();
+  });
+}
+
 /** Gửi yêu cầu văn bản qua nhà cung cấp đã chọn. */
-export async function askWebChat(prompt: string, opts?: { timeoutMs?: number; purpose?: Purpose; files?: string[] }): Promise<{ text: string; provider: Provider }> {
+export async function askWebChat(prompt: string, opts?: AskOptions): Promise<{ text: string; provider: Provider }> {
   const purpose = opts?.purpose ?? "research";
   if (purpose === "video") throw new Error("Không dùng cấu hình video cho văn bản");
-  if (readAiSettings(getDb().settings, purpose).provider !== "agy") {
-    return inChat(purpose, async (d, page, provider) => {
+  const provider = readAiSettings(getDb().settings, purpose).provider;
+  if (provider !== "agy") {
+    return traced(purpose, provider, prompt, () => inChat(purpose, async (d, page, provider) => {
       await d.send(page, prompt, { files: opts?.files });
       return { text: await d.readReply(page, opts), provider };
-    });
+    }), { files: opts?.files, segments: opts?.segments }, (r) => ({ parsed: r.text }));
   }
-  const { text } = await viaAgy(purpose, () => askAgy(prompt, { timeoutMs: opts?.timeoutMs, files: opts?.files }));
+  const { text } = await traced(purpose, "agy", prompt, () => viaAgy(purpose, () => askAgy(prompt, { timeoutMs: opts?.timeoutMs, files: opts?.files })),
+    { files: opts?.files, segments: opts?.segments }, (r) => ({ parsed: r.text, tokens: r.tokens }));
   return { text, provider: "agy" };
 }
 
 /** Gửi danh sách tin nhắn (system/user/assistant) qua nhà cung cấp đã chọn. */
 export async function askWebChatMessages(
   messages: ChatMessage[],
-  opts?: { timeoutMs?: number; purpose?: Purpose; files?: string[] },
+  opts?: AskOptions,
 ) {
   const parts: string[] = [];
   for (const m of messages || []) {
@@ -141,18 +173,32 @@ export async function askWebChatMessages(
   return askWebChat(parts.join("\n\n"), {
     ...opts,
     purpose: opts?.purpose ?? resolveTextPurpose("write"),
+    segments: opts?.segments ?? (() => messageSegments(messages)),
+  });
+}
+
+/** Phân loại mặc định theo vai của từng tin; tin user cuối là câu đang hỏi. */
+function messageSegments(messages: ChatMessage[]): SegmentInput[] {
+  const lastUser = messages.findLastIndex((m) => m.role === "user");
+  return messages.flatMap((m, i) => {
+    const content = String(m?.content || "").trim();
+    if (!content) return [];
+    const category = m.role === "system" ? "system" : i === lastUser ? "user_message" : "history";
+    return [{ role: m.role, category, sourceType: `social.message.${m.role}`, content } satisfies SegmentInput];
   });
 }
 
 /** Tạo ảnh hoặc video (có thể kèm ảnh tham chiếu) rồi tải kết quả về. */
 export async function makeWebMedia(kind: MediaKind, prompt: string, opts?: { files?: string[]; purpose?: Purpose }): Promise<Media & { provider: Provider }> {
   const purpose = kind === "video" ? "video" : opts?.purpose === "tryon" ? "tryon" : "media";
-  if (readAiSettings(getDb().settings, purpose).provider === "agy") {
-    const { buf, type } = await viaAgy(purpose, () => makeAgyImage(prompt, { files: opts?.files }));
+  const provider = readAiSettings(getDb().settings, purpose).provider;
+  if (provider === "agy") {
+    const { buf, type } = await traced(purpose, "agy", prompt, () => viaAgy(purpose, () => makeAgyImage(prompt, { files: opts?.files })),
+      { files: opts?.files, media: true }, (r) => ({ tokens: r.tokens }));
     return { buf, type, provider: "agy" };
   }
-  return inChat(purpose, async (d, page, provider) => {
+  return traced(purpose, provider, prompt, () => inChat(purpose, async (d, page, provider) => {
     await d.send(page, prompt, { files: opts?.files });
     return { ...(await d.readMedia(page, kind)), provider };
-  });
+  }), { files: opts?.files, media: true }, () => ({}));
 }

@@ -5,6 +5,7 @@
 // thoại (Zalo, Messenger) cũng được nhận ra và tính là tiếp quản.
 
 import { isCrmStage } from "./crm.mjs";
+import { linkMessage } from "../../../infrastructure/ai-trace/index.js";
 
 export const TAKEOVER_MINUTES = 120;
 const RETENTION_DAYS = 90;
@@ -56,13 +57,24 @@ export class Inbox {
         const id = this.pickAssignee(await this.loadStaff());
         if (id) await this.assign(key, id);
       }
-      await this.db.exec("INSERT INTO messages (conversation_key, role, text, sent_at, tokens, source) VALUES ($1, $2, $3, $4, $5, $6)", [key, role, String(text), now, tokens ?? null, source ?? null]);
+      const inserted = await this.db.get("INSERT INTO messages (conversation_key, role, text, sent_at, tokens, source) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id", [key, role, String(text), now, tokens ?? null, source ?? null]);
+      if (role === "bot") linkMessage("outgoing", Number(inserted?.id), String(text));
       await this.afterRecord?.(channel, contactId, { role, text: String(text), name: name ?? (await conversation())?.name });
       return key;
     });
   }
 
   /** n tin gần nhất (cũ → mới) để làm ngữ cảnh cho AI. */
+  async lastCustomerMessageId(key: string) {
+    const row = await this.db.get("SELECT id FROM messages WHERE conversation_key = $1 AND role = 'khach' ORDER BY id DESC LIMIT 1", [key]);
+    return row ? Number(row.id) : null;
+  }
+
+  /** Như recentMessages, kèm giờ gửi — cho AI Inspector. */
+  async recentMessagesForTrace(key: string, n: number) {
+    return (await this.db.all("SELECT role, text, sent_at FROM messages WHERE conversation_key = $1 AND role NOT IN ('loi', 'ghi_chu') ORDER BY id DESC LIMIT $2", [key, n])).reverse() as { role: string; text: string; sent_at: number }[];
+  }
+
   async recentMessages(key: string, n: number) {
     return (await this.db.all("SELECT role, text FROM messages WHERE conversation_key = $1 AND role NOT IN ('loi', 'ghi_chu') ORDER BY id DESC LIMIT $2", [key, n])).reverse();
   }

@@ -9,6 +9,11 @@
 - Qua ranh giới module, dùng API công khai hoặc truyền hàm cần thiết qua điểm khởi tạo. Module sở hữu dữ liệu quyết định vị trí file, tên trường và cách đọc. Ví dụ Social lấy Page qua `modules/chat-hub/public-api.mts`.
 - Lấy đường dẫn gốc từ `infrastructure/store.ts` và cổng từ `infrastructure/runtime.ts`. Kiểm tra cả chạy từ repo lẫn desktop. Giữ quy ước import của NodeNext, nguồn `.mts` tham chiếu đầu ra `.mjs`, nguồn `.ts` thường tham chiếu `.js`.
 
+## Gọi AI và AI Inspector
+
+- Chỗ gọi model mới bọc bằng `recordCall` (và `withTrace` cho cả lượt) từ `infrastructure/ai-trace/index.ts`. Ghi nhận không được đổi payload gửi đi hay ném lỗi ra nghiệp vụ.
+- Prompt người dùng sửa được thì module sở hữu đăng ký `PromptOwner`; xem trước và playground dùng đúng hàm dựng của lượt thật, không dựng lại. Xem [tài liệu AI Inspector](../docs/ai-prompt-inspector/architecture.md).
+
 ## Route và dữ liệu trả về
 
 - Mặc định route quản trị chỉ phục vụ cục bộ. Giữ kiểm tra Host, Origin, CORS, `denyForwardedRequest` và middleware của module. Khi cần webhook công khai, đối chiếu cả cổng chung và danh sách cho phép của module, kiểm thử một đường dẫn được phép và một đường dẫn bị chặn.

@@ -7,6 +7,7 @@ import { agentSettings, checkQuota, useQuota } from "./agent.js";
 import { sendToItem } from "../social/inbox.js";
 import { assertAutomation, automationBlock } from "../accounts/guard.js";
 import { askWebChat, askWebChatMessages, resolveTextPurpose } from "./webchat/run.js";
+import type { SegmentInput } from "../../../infrastructure/ai-trace/index.js";
 
 /**
  * Phần Javis gộp vào Social: Bộ não (ghi chú), Viết content,
@@ -28,7 +29,7 @@ export function brain() {
 }
 
 /** `notes: false` cho chỗ viết nội dung công khai: ghi chú nội bộ không được lọt ra ngoài. */
-export function context({ notes = true } = {}) {
+export function context({ notes = true, persona = db().brain.chatbot.persona as string } = {}) {
   const b = db().brain;
   const parts: string[] = [];
   if (agentSettings().brief) parts.push(agentSettings().brief);
@@ -36,9 +37,18 @@ export function context({ notes = true } = {}) {
   const BIZ = [["name", "Doanh nghiệp"], ["industry", "Ngành"], ["products", "Sản phẩm/dịch vụ"], ["audience", "Khách hàng"], ["usp", "Điểm khác biệt"], ["tone", "Giọng thương hiệu"], ["avoid", "Tránh nói"]];
   const bl = BIZ.filter(([k]) => biz[k]).map(([k, t]) => `${t}: ${biz[k]}`);
   if (bl.length) parts.push("# Hồ sơ doanh nghiệp\n" + bl.join("\n"));
-  if (b.chatbot.persona) parts.push("Cách xưng hô/giọng: " + b.chatbot.persona);
+  if (persona) parts.push("Cách xưng hô/giọng: " + persona);
   for (const n of notes ? b.notes : []) parts.push(`# ${n.title}\n${n.content}`);
   return parts.join("\n\n").slice(0, 8000);
+}
+
+/** Tách phần giọng điệu khỏi phần thông tin trong `context()` cho AI Inspector. Không đổi chữ được gửi. */
+export function contextSegments(ctx: string, persona = String(db().brain.chatbot.persona || "")): SegmentInput[] {
+  const business = persona ? ctx.replace("Cách xưng hô/giọng: " + persona, "").trim() : ctx;
+  return [
+    { role: "system", category: "persona", sourceType: "social.chatbot.persona", content: persona },
+    ...(business ? [{ role: "system", category: "business_rule" as const, sourceType: "social.business_context", content: business }] : []),
+  ];
 }
 
 export function saveNote({ id: nid, title, content }: { id: string; title: string; content: unknown }) {
@@ -62,9 +72,9 @@ export function saveChatbot(patch: Record<string, any>) {
   return c;
 }
 
-export async function ai(messages: import("./webchat/run.js").ChatMessage[]) {
+export async function ai(messages: import("./webchat/run.js").ChatMessage[], segments?: () => SegmentInput[]) {
   checkQuota(null, 0, 0);
-  const r = await askWebChatMessages(messages, { purpose: resolveTextPurpose("write"), timeoutMs: 180_000 });
+  const r = await askWebChatMessages(messages, { purpose: resolveTextPurpose("write"), timeoutMs: 180_000, segments });
   useQuota(null, 0, 0);
   return { text: r.text, credits: 0, provider: r.provider };
 }
@@ -94,9 +104,22 @@ export async function write(input: { topic: string; extra?: string }) {
 export async function chatTest({ messages }: { messages: {role: string; content: string}[] }) {
   const msgs: import("./webchat/run.js").ChatMessage[] = (Array.isArray(messages) ? messages : []).slice(-12).map((m) => ({ role: m.role === "assistant" ? "assistant" : "user", content: String(m.content || "").slice(0, 2000) }));
   if (!msgs.length) throw new Error("chưa có tin nhắn");
-  const ctx = context();
-  const { text, credits } = await ai([{ role: "system", content: `Bạn là chatbot chăm sóc khách hàng, trả lời tiếng Việt 1–3 câu, chỉ dựa vào thông tin doanh nghiệp; không biết thì mời khách để lại câu hỏi cho nhân viên.${ctx ? "\n\nThông tin doanh nghiệp:\n" + ctx : ""}` }, ...msgs]);
+  const prompt = chatPrompt(msgs);
+  const { text, credits } = await ai(prompt.messages, prompt.segments);
   return { text: String(text).trim(), credits };
+}
+
+/** Prompt của chatbot Social. Chat thử và Xem trước Prompt dùng chung. */
+export function chatPrompt(msgs: import("./webchat/run.js").ChatMessage[], persona = String(db().brain.chatbot.persona || "")) {
+  const ctx = context({ persona });
+  const instruction = "Bạn là chatbot chăm sóc khách hàng, trả lời tiếng Việt 1–3 câu, chỉ dựa vào thông tin doanh nghiệp; không biết thì mời khách để lại câu hỏi cho nhân viên.";
+  const messages: import("./webchat/run.js").ChatMessage[] = [{ role: "system", content: `${instruction}${ctx ? "\n\nThông tin doanh nghiệp:\n" + ctx : ""}` }, ...msgs];
+  const segments = (): SegmentInput[] => [
+    { role: "system", category: "system", sourceType: "social.chatbot.system", content: instruction },
+    ...contextSegments(ctx, persona),
+    ...msgs.map((m, i): SegmentInput => ({ role: m.role, category: i === msgs.length - 1 && m.role === "user" ? "user_message" : "history", sourceType: "social.chatbot.message", content: m.content })),
+  ];
+  return { messages, segments };
 }
 
 /* ------------------------------ Remarketing ------------------------------ */

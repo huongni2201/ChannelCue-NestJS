@@ -34,6 +34,8 @@ interface ChatHubValue {
 
 // Module-level so the chosen chat survives switching tabs (the provider is remounted per tab).
 const selected = createStore<string | null>(null);
+/** For pages outside the provider: pick a conversation before navigating to the inbox. */
+export const selectChatConversation = selected.set;
 const BELL_KEY = "kc-bell";
 const REFRESH_MS = 5000;
 const readBell = () => { try { return localStorage.getItem(BELL_KEY) === "1"; } catch { return false; } };
