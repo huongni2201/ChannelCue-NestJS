@@ -53,3 +53,17 @@ test("RAG-02: câu hỏi giá, tồn kho không có nguồn bị chặn dù gõ 
     }
   });
 });
+
+test("RAG-03: câu hỏi giá kèm ảnh mà không có nguồn thì giữ chỗ, câu chung kèm ảnh vẫn trả lời", async () => {
+  const image = "data:image/png;base64,AAAA";
+  await withAi(() => ({ content: "dạ" }), async (calls) => {
+    assert.equal(await makeEngine().engine.reply("web", "u", "cái này bao nhiêu vậy shop", { images: [image] }), "CHỜ");
+    const later = makeEngine().engine;
+    await later.reply("web", "u", "", { images: [image] });
+    const before = calls.length;
+    assert.equal(await later.reply("web", "u", "cai nay gia sao"), "CHỜ");   // ảnh vừa gửi được gắn lại
+    assert.equal(calls.length, before);
+    assert.equal(await makeEngine().engine.reply("web", "u", "mẫu này đẹp quá shop ơi", { images: [image] }), "dạ");
+    assert.deepEqual(calls.at(-1).anh, [image]);
+  });
+});

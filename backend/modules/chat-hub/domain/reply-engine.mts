@@ -151,7 +151,7 @@ export class ReplyEngine {
     const searchTokens = found.tokens;
     const hasKnowledge = (await this.knowledgeBase.list()).length > 0 || ((await this.erp?.listProducts())?.length || 0) > 0;
     // Tài liệu không có gì: đừng để AI đoán. Hỏi chủ, báo khách chờ.
-    const needsSource = !images.length && needsSourceFor(question.incomingText);
+    const needsSource = needsSourceFor(question.incomingText);
     if (!passages.length && (needsSource || (hasKnowledge && QUESTION_PATTERN.test(question.incomingText)))) {
       const told = await this.reportKnowledgeGap(key, question.incomingText, conversationName || senderName, kind);
       if (told || needsSource) return await this.recordBotMessage(key, config.waitingReply || DEFAULT_HOLD_REPLY);
