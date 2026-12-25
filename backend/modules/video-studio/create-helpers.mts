@@ -63,6 +63,9 @@ export async function readJsonBody(req: any, limit = 65536) {
   catch { throw Object.assign(new Error('JSON hỏng'), { status: 400 }); }
 }
 
+/** Video sản phẩm gộp lời cả bảng (tới 25 cảnh × 300 ký tự) vào một đoạn. */
+const MAX_NARRATION_CHARS = 8000;
+
 export function buildRenderSpec(t: Record<string, any>, projectId: string) {
   const createType = ['product', 'long', 'standard'].includes(String(t.createType)) ? String(t.createType) : 'standard';
   const format = ['9:16', '1:1', '16:9'].includes(t.format) ? t.format : '9:16';
@@ -78,14 +81,21 @@ export function buildRenderSpec(t: Record<string, any>, projectId: string) {
     const full = path.join(dir, safe);
     return fs.existsSync(full) ? full : undefined;
   };
-  const scenes = t.scenes.map((s: any, idx: number) => ({
-    id: String(s?.id || `scene-${idx}`),
-    duration: Math.max(0.4, Math.min(30, Number(s?.duration) || 3)),
-    narration: String(s?.narration || '').slice(0, 600),
-    mediaType: s?.mediaType === 'video' ? 'video' : s?.mediaType === 'image' ? 'image' : 'none',
-    mediaFile: resolveAsset(s?.mediaFileName),
-    fitClip: s?.fitClip === true,
-  }));
+  const scenes = t.scenes.map((s: any, idx: number) => {
+    const narration = String(s?.narration || '');
+    // Không cắt im lặng: phần cuối (thường là CTA) sẽ mất khỏi giọng đọc và phụ đề.
+    if (narration.length > MAX_NARRATION_CHARS) {
+      throw Object.assign(new Error(`Lời thoại cảnh ${idx + 1} dài ${narration.length} ký tự, tối đa ${MAX_NARRATION_CHARS}. Hãy rút gọn hoặc tách cảnh.`), { status: 400 });
+    }
+    return {
+      id: String(s?.id || `scene-${idx}`),
+      duration: Math.max(0.4, Math.min(30, Number(s?.duration) || 3)),
+      narration,
+      mediaType: s?.mediaType === 'video' ? 'video' : s?.mediaType === 'image' ? 'image' : 'none',
+      mediaFile: resolveAsset(s?.mediaFileName),
+      fitClip: s?.fitClip === true,
+    };
+  });
   const hookText = typeof t.hookText === 'string' && t.hookText.trim() ? t.hookText.trim().slice(0, 40) : undefined;
   return {
     dir,

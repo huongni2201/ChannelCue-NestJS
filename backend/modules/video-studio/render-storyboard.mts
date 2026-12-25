@@ -69,7 +69,7 @@ if (spec.logoFile && fs.existsSync(spec.logoFile)) {
 log(`Chuẩn bị ${spec.scenes.length} cảnh (${spec.format})`);
 
 const VOICE_TAIL_SECONDS = 0.12;
-const MAX_SCENE_SECONDS = 60;
+const MAX_SCENE_SECONDS = 600; // đủ cho lời dài nhất buildRenderSpec nhận; thấp hơn sẽ cắt cụt giọng đọc
 let voice: Awaited<ReturnType<typeof openVoice>> | undefined;
 if (spec.voiceover) {
   try { voice = await openVoice(spec.language); }

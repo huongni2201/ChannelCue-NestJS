@@ -28,3 +28,10 @@ test('finalMixArgs: video không có luồng tiếng → không tham chiếu [0:
   const s = finalMixArgs({ video: 'v.mp4', out: 'o.mp4', music: 'm.mp3', musicVolume: 0.25, hasAudio: false }).join(' ');
   assert.doesNotMatch(s, /\[0:a\]/);
 });
+
+test('lời đọc gộp cả bảng dài hơn 600 ký tự không bị cắt; quá giới hạn thì báo lỗi thay vì cắt', () => {
+  const narration = `${'Máy lọc nước dùng tốt cho cả nhà. '.repeat(60)}Đặt mua ngay hôm nay.`;
+  assert.ok(narration.length > 2000);
+  assert.equal(build({ scenes: [{ narration }] }).scenes[0].narration, narration);
+  assert.throws(() => build({ scenes: [{ narration: 'a' }, { narration: 'x'.repeat(8001) }] }), { status: 400, message: /cảnh 2/ });
+});
