@@ -47,7 +47,7 @@ export class InboxController {
     recentSends.set(sendKey, Date.now());
     for (const [k, t] of recentSends) if (Date.now() - t > 60000) recentSends.delete(k);
     try {
-      await channel.send(c.contact_id, content, c.kind);
+      await channel.send(c.contact_id, content, c.kind, true);
     } catch (caught) {
       const e = asError(caught);
       recentSends.delete(sendKey);

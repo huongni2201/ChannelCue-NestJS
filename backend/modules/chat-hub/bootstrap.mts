@@ -121,7 +121,7 @@ export async function bootstrap() {
   const facebookPage = channels.register(new FacebookPage(channelDeps));
   const telegram = channels.register(new Telegram(channelDeps));
   const webChat = channels.register(new WebChat(channelDeps));
-  replyEngine.sendVia = async (channel, contactId, text, kind) => channels.require(channel).send(contactId, text, kind);
+  replyEngine.sendVia = channels.sender(reportError);
   scheduleOwnerReport({ erp, getConfig, sendVia: replyEngine.sendVia, reportError, remindedStore: openReminded(db) });
   // Kênh đăng qua trình duyệt (FB cá nhân, TikTok, YouTube): ghi trạng thái đăng nhập vào cấu hình khi cookie đổi.
   const browserPool = createBrowserPool({ folder: path.join(DATA, "trinh-duyet"), reportError, onLoginChange: (id: string, dn) => {

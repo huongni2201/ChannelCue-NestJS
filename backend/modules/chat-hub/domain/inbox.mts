@@ -150,8 +150,9 @@ export class Inbox {
     return !!c && c.human_takeover_until > Date.now();
   }
 
+  /** Chỉ kéo dài, không rút ngắn: tin cũ về muộn không được huỷ lần tiếp quản mới hơn (trả cho bot thì dùng returnToBot). */
   async takeOver(key: string, minutes = TAKEOVER_MINUTES) {
-    await this.db.exec("UPDATE conversations SET human_takeover_until = $1 WHERE key = $2", [Date.now() + minutes * 60e3, key]);
+    await this.db.exec("UPDATE conversations SET human_takeover_until = max(coalesce(human_takeover_until, 0), $1) WHERE key = $2", [Date.now() + minutes * 60e3, key]);
   }
 
   // `person` = "kênh:mã người". Chat 1-1 thì trùng khoá cuộc.
