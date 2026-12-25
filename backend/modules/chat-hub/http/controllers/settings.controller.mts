@@ -22,7 +22,18 @@ export class SettingsController {
     const m = JSON.parse((await ctx.readBody(2e5)).toString() || "{}");
     const previousZaloOA = { ...config.get().zaloOA };
     const cur = config.get();
+    let woocommerce = cur.woocommerce;
+    if (m.woocommerce) {
+      // Khoá REST đi bằng Basic auth nên chỉ nhận https.
+      const typed = String(m.woocommerce.url || "").trim();
+      const url = typed && URL.parse(/^[a-z]+:\/\//i.test(typed) ? typed : "https://" + typed);
+      if (url === null || (url && url.protocol !== "https:")) return ctx.json(400, { loi: "Địa chỉ cửa hàng phải là dạng https://…" });
+      woocommerce = { ...cur.woocommerce, url: url ? (url.origin + url.pathname).replace(/\/+$/, "") : "",
+        consumerKey: String(keepIfMasked(m.woocommerce.consumerKey, cur.woocommerce.consumerKey) || "").trim(),
+        consumerSecret: String(keepIfMasked(m.woocommerce.consumerSecret, cur.woocommerce.consumerSecret) || "").trim() };
+    }
     patchConfig({
+      woocommerce,
       enabled: !!m.enabled, model: String(m.model || cur.model), fallbackModel: String(m.fallbackModel ?? cur.fallbackModel ?? ""),
       timeoutSeconds: Math.min(90, Math.max(8, Number(m.timeoutSeconds) || 12)), maxOutputTokens: Math.min(2000, Math.max(300, Number(m.maxOutputTokens) || 800)),
       persona: String(m.persona || "").slice(0, 3000), activeHours: String(m.activeHours || ""), afterHoursReply: String(m.afterHoursReply || "").slice(0, 500),

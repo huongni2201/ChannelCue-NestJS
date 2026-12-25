@@ -111,7 +111,7 @@ Nhắn @BotFather → `/newbot` → dán token. Xong.
 Mục Kết nối → thẻ **Website** → chép dòng `<script src="https://<địa chỉ bot>/web/widget.js" async></script>` dán vào trước `</body>` của website (WordPress: plugin "Insert Headers and Footers" hoặc "WPCode"). Góc phải dưới hiện nút chat; khách nhắn là bot trả lời, tin về Hộp thư với nhãn Website, bạn trả lời tay từ Hộp thư thì khách thấy ngay trên trang.
 - Đổi tên khung, màu, câu chào ngay ở thẻ đó rồi Lưu (website cập nhật sau tối đa 5 phút).
 - Đường hầm tạm (trycloudflare) đổi địa chỉ mỗi lần bot khởi động lại, phải dán lại mã.
-- Mỗi IP nhắn tối đa 15 tin/phút; tin trả lời giữ 2 giờ để khách quay lại trang vẫn thấy.
+- Mỗi IP nhắn tối đa 15 tin/phút; khách quay lại trang trong 24 giờ vẫn thấy câu trả lời, kể cả khi app vừa mở lại.
 
 ## Soạn lịch đăng từ Google Sheet
 

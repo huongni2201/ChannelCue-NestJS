@@ -11,6 +11,7 @@ import { openJournal } from "./domain/journal.mjs";
 import { openIncoming } from "./domain/incoming.mjs";
 import { openTickets } from "./domain/tickets.mjs";
 import { openReminded } from "./domain/reminded.mjs";
+import { createWooCatchUp, WOO_CATCH_UP_MS } from "./domain/woo-catch-up.mjs";
 import { Erp } from "./domain/erp.mjs";
 import { ReplyEngine } from "./domain/reply-engine.mjs";
 import { AiStaff } from "./domain/ai-staff.mjs";
@@ -74,6 +75,10 @@ export async function bootstrap() {
   const retryCrm = () => inbox.retryCrm().catch((e) => reportError("crm", e.message));
   void retryCrm();
   setInterval(retryCrm, 5 * 60e3).unref();
+  // Đơn website bị lỡ lúc máy tắt: kéo bù khi mở app rồi mỗi 15 phút (chỉ khi đã nhập khoá REST).
+  const catchUpWoo = createWooCatchUp({ db, erp, getConfig, reportError });
+  void catchUpWoo();
+  setInterval(() => void catchUpWoo(), WOO_CATCH_UP_MS).unref();
   // Thư mục Google Drive trên máy: quét 5 phút một lần, tệp mới/sửa vào Tài liệu nội bộ.
   // Google Sheet đã nhập: kéo lại ngay khi mở app rồi mỗi 5 phút, sửa trên Sheet thì app tự theo.
   // Lỗi đã được lưu theo Sheet (sheet_sync) để hiện ở thẻ Google Sheet và màn Cảnh báo.

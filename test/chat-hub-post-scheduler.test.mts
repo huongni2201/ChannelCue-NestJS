@@ -172,3 +172,31 @@ test('scheduler: kênh ném lỗi ở một bài không chặn các bài sau, l�
   assert.equal(JSON.parse(docs[0].noiDung).tt, 'duyet');
   assert.match(errors.join(), /kênh hỏng/);
 });
+
+test('scheduler: kênh "chưa rõ" không tự đăng lại, duyệt lại một chạm cũng không đăng', async () => {
+  let calls = 0;
+  const channel = { name: 'Page', publish: async () => { calls++; return { loi: 'Chưa rõ đã đăng chưa', chuaRo: true }; } };
+  const { tick, state, edit } = setup(due({ kenh: ['fb:1'] }), { 'fb:1': channel });
+  await tick();
+  assert.equal(state().tt, 'loi');
+  assert.match(state().loi, /Page: Chưa rõ/);
+  await tick();
+  edit({ tt: 'duyet' });
+  await tick();
+  assert.equal(calls, 1);
+  assert.equal(state().tt, 'loi');
+  assert.equal(state().ketQua['fb:1'].chuaRo, true);
+});
+
+test('scheduler: duyệt lại mà vẫn lỗi y như cũ thì dừng ở "loi", không kẹt dấu đang đăng', async () => {
+  let calls = 0;
+  const channel = { name: 'Page', publish: async () => { calls++; return { loi: 'token hỏng' }; } };
+  const { tick, state, edit } = setup(due({ kenh: ['fb:1'] }), { 'fb:1': channel });
+  await tick();
+  edit({ tt: 'duyet' });
+  await tick();
+  await tick();
+  assert.equal(calls, 2);
+  assert.equal(state().tt, 'loi');
+  assert.deepEqual(state().ketQua['fb:1'], { loi: 'token hỏng' });
+});
