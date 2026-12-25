@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { Readable } from 'node:stream';
 import { mock, test } from 'node:test';
 import { withTestDb } from './helpers/db.mts';
@@ -182,3 +184,10 @@ test('CB-06: lỗi khác 190 (quá 24 giờ, mất mạng) không báo lỗi tok
   await s.page.findPage(s.config.facebook.pages[0]);
   assert.equal(s.page.status, 'đang chạy');
 }));
+
+const card = () => readFileSync(path.join(import.meta.dirname, '../frontend/src/features/chat-hub/connections/facebook-card.tsx'), 'utf8');
+
+test('CB-05: thẻ Fanpage không bảo bật `feed`, mà chỉ sang chỗ trả lời bình luận', () => {
+  assert.doesNotMatch(card(), /\bfeed\b/);
+  assert.match(card(), /Hộp thư → Bình luận/);
+});
