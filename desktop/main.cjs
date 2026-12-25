@@ -163,9 +163,10 @@ async function stopBackend(force = true) {
   const result = await Promise.race([exited, new Promise(resolve => { timeout = setTimeout(() => resolve(false), 15000); })]);
   clearTimeout(timeout);
   if (result) return c.exitCode === 0;
-  if (!force) return false;
+  // Không ép tắt: tiến trình còn chạy, lần thoát sau của nó lại được xử lý như sập.
+  if (!force) { c.expected = false; return false; }
   try {
-    if (process.platform === "win32") execFileSync("taskkill", ["/pid", String(c.pid), "/T", "/F"], { stdio: "ignore" });
+    if (process.platform === "win32") { execFileSync("taskkill", ["/pid", String(c.pid), "/T", "/F"], { stdio: "ignore" }); if (child === c) child = null; }
     else c.kill("SIGTERM");
   } catch { /* already exited */ }
   return false;
