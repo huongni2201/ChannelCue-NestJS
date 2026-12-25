@@ -92,25 +92,32 @@ export async function openSession(account: BrowserAccount, { actAs = "", headles
         throw err;
       });
 
-    await context.addInitScript(stealthScript).catch(() => {});
+    // Chuẩn bị phiên hỏng giữa chừng: đóng Chrome và nhả hồ sơ, không để "đang bận" tới khi khởi động lại.
+    try {
+      await context.addInitScript(stealthScript).catch(() => {});
 
-    // The profile is the source of truth: Facebook rotates cookies there, so
-    // pull the live jar back into the database instead of overwriting the
-    // profile with a possibly stale copy.
-    const live = await liveJar(context, cookieDomain(account.platform));
-    if (Object.keys(live).length) syncAccountCookies(account, live);
+      // The profile is the source of truth: Facebook rotates cookies there, so
+      // pull the live jar back into the database instead of overwriting the
+      // profile with a possibly stale copy.
+      const live = await liveJar(context, cookieDomain(account.platform));
+      if (Object.keys(live).length) syncAccountCookies(account, live);
 
-    const jar: Record<string, string> = { ...(account.cookies || {}) };
-    if (actAs) jar.i_user = actAs;
-    else delete jar.i_user;
-    if (!Object.keys(live).length) await seedCookies(context, jar, cookieDomain(account.platform)).catch(() => {});
-    else if (account.platform === "facebook") {
-      await context.clearCookies({ name: "i_user" }).catch(() => {});
-      if (actAs) await seedCookies(context, { i_user: actAs }, COOKIE_DOMAINS.facebook).catch(() => {});
+      const jar: Record<string, string> = { ...(account.cookies || {}) };
+      if (actAs) jar.i_user = actAs;
+      else delete jar.i_user;
+      if (!Object.keys(live).length) await seedCookies(context, jar, cookieDomain(account.platform)).catch(() => {});
+      else if (account.platform === "facebook") {
+        await context.clearCookies({ name: "i_user" }).catch(() => {});
+        if (actAs) await seedCookies(context, { i_user: actAs }, COOKIE_DOMAINS.facebook).catch(() => {});
+      }
+      const page = context.pages()[0] || (await context.newPage());
+      page.setDefaultTimeout(25000);
+      return wrapSession({ context, page, profileId, accountId: account.id });
+    } catch (err) {
+      await context.close().catch(() => {});
+      unlockProfile(profileId);
+      throw err;
     }
-    const page = context.pages()[0] || (await context.newPage());
-    page.setDefaultTimeout(25000);
-    return wrapSession({ context, page, profileId, accountId: account.id });
   }
 
   const browser = await chromium.launch({
@@ -119,21 +126,26 @@ export async function openSession(account: BrowserAccount, { actAs = "", headles
     args: STEALTH_ARGS,
     ignoreDefaultArgs: ["--enable-automation"],
   });
-  const context = await browser.newContext({
-    userAgent: account.userAgent || (headless ? realUserAgent() : undefined),
-    locale,
-    timezoneId: "Asia/Saigon",
-    viewport: { width: 1280, height: 900 },
-    proxy: parseProxy(account.proxy),
-  });
-  await context.addInitScript(stealthScript).catch(() => {});
-  const jar: Record<string, string> = { ...(account.cookies || {}) };
-  if (actAs) jar.i_user = actAs;
-  else delete jar.i_user; // act as the person, not whatever Page was last selected
-  await seedCookies(context, jar, cookieDomain(account.platform)).catch(async (err) => { await browser.close().catch(() => {}); throw err; });
-  const page = await context.newPage();
-  page.setDefaultTimeout(22000);
-  return wrapSession({ context, page, browser, accountId: account.id });
+  try {
+    const context = await browser.newContext({
+      userAgent: account.userAgent || (headless ? realUserAgent() : undefined),
+      locale,
+      timezoneId: "Asia/Saigon",
+      viewport: { width: 1280, height: 900 },
+      proxy: parseProxy(account.proxy),
+    });
+    await context.addInitScript(stealthScript).catch(() => {});
+    const jar: Record<string, string> = { ...(account.cookies || {}) };
+    if (actAs) jar.i_user = actAs;
+    else delete jar.i_user; // act as the person, not whatever Page was last selected
+    await seedCookies(context, jar, cookieDomain(account.platform));
+    const page = await context.newPage();
+    page.setDefaultTimeout(22000);
+    return wrapSession({ context, page, browser, accountId: account.id });
+  } catch (err) {
+    await browser.close().catch(() => {});
+    throw err;
+  }
 }
 
 /**

@@ -118,8 +118,10 @@ export async function deleteAccount(accountId: string) {
   if (profileId) {
     try {
       const { removeProfile } = await import("./profiles.js");
-      removeProfile(profileId);
-    } catch {}
+      if (!removeProfile(profileId)) log("warn", `Chưa xoá được hồ sơ trình duyệt của ${removed.label} (còn đang mở?). Đóng Chrome rồi xoá thư mục hồ sơ ${profileId}.`);
+    } catch (err) {
+      log("warn", `Chưa xoá được hồ sơ trình duyệt của ${removed.label}: ${(err as Error).message}`);
+    }
   }
   log("info", `Xoá account ${removed.label} (${removed.platform})`);
   return { id: removed.id, drafted };
