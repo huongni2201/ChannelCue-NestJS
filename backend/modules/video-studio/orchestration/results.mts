@@ -25,10 +25,11 @@ export async function probeVideo(file: string): Promise<VideoInfo | null | 'unru
     if (!video?.width || !video.height || !(durationSec > 0)) return null;
     return { durationSec, width: video.width, height: video.height, hasAudio: !!data.streams?.some((s) => s.codec_type === 'audio') };
   } catch (error) {
-    // Quá giờ (bị giết) hoặc không khởi chạy được (`code` dạng chữ); ffprobe chê tệp thì `code` là số.
+    // Chỉ mã thoát bình thường (1..255) mới là ffprobe chê tệp. Quá giờ, không khởi chạy được (`code` dạng chữ),
+    // sập (mã lỗi Windows, mã âm) hay chết vì tín hiệu (thoát 0, không có JSON) đều chưa biết gì về tệp.
     // shortcut: ffprobe đi kèm Remotion bị chặn vẫn báo mã thoát như tệp hỏng; tách nếu gọi thẳng ffprobe.
-    const { killed, code } = error as { killed?: boolean; code?: unknown };
-    return killed || typeof code === 'string' ? 'unrunnable' : null;
+    const { code } = error as { code?: unknown };
+    return typeof code === 'number' && code > 0 && code <= 255 ? null : 'unrunnable';
   }
 }
 
