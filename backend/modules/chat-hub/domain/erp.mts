@@ -144,6 +144,9 @@ export class Erp extends ErpRepository {
     const id = "woo-" + o.id, existing = await this.readOne("revidapi-erp", "donHang", id);
     const cancelled = /cancelled|refunded|failed|trash/.test(o.status || "");
     const isPaid = !!o.date_paid || /processing|completed/.test(o.status || "") && o.payment_method !== "cod";
+    // Woo gửi lại hoặc giao sai thứ tự: bản cũ hơn bản đang có thì bỏ.
+    const wooSua = String(o.date_modified_gmt || "") || existing?.wooSua;
+    if (existing?.wooSua && wooSua < existing.wooSua) return existing;
     if (existing && existing.trangThai === "xong" && !cancelled) return existing;   // đã duyệt trong app thì giữ nguyên
     // Người ghi cuối không phải webhook = nhân viên đã sửa. Đơn do web huỷ thì vẫn sống lại được (khách trả tiền lại).
     const lastWriter = existing && (await this.db.get("SELECT nguon FROM erp WHERE db = 'revidapi-erp' AND kho = 'donHang' AND id = $1", [id]))?.nguon;
@@ -151,7 +154,7 @@ export class Erp extends ErpRepository {
       if (existing.trangThai === "huy") return existing;
       if (!cancelled) {
         if (!isPaid || existing.daThu) return existing;
-        const paid = { ...existing, daThu: Number(o.total) || 0 };
+        const paid = { ...existing, daThu: Number(o.total) || 0, wooSua };
         // Nguồn khác "woocommerce" để lần sau vẫn nhận ra đơn này nhân viên đã sửa.
         await this.writeMany([{ db: "revidapi-erp", kho: "donHang", id, v: paid }], "woocommerce-thu-tien");
         return paid;
@@ -171,7 +174,7 @@ export class Erp extends ErpRepository {
       dong: lines, giam: Number(o.discount_total) || 0, phiShip: Number(o.shipping_total) || 0,
       thanhToan: o.payment_method === "cod" ? "cong-no" : "chuyen-khoan", daThu: isPaid ? Number(o.total) || 0 : 0,
       trangThai: cancelled ? "huy" : "cho", ghiChu: `Website #${o.number || o.id} (${o.payment_method_title || o.payment_method || ""}, ${o.status || ""})${address ? " — " + address : ""}${o.customer_note ? " — Khách ghi: " + o.customer_note : ""}`,
-      tao: existing?.tao || Date.now() };
+      tao: existing?.tao || Date.now(), wooSua };
     if (existing && JSON.stringify(order) === JSON.stringify(existing)) return existing;   // gửi lại / kéo bù lại: không ghi nữa
     await this.writeMany([{ db: "revidapi-erp", kho: "donHang", id, v: order }], "woocommerce");
     this.log("don", `Đơn website ${order.so}: ${name} — ${lines.length} món${cancelled ? " (huỷ)" : ""}`);

@@ -246,3 +246,21 @@ test('đơn Woo thanh toán hỏng rồi trả lại được: đơn sống lạ
   assert.equal((await erp.receiveWooOrder(wooOrder({ status: 'failed', date_paid: null })))!.trangThai, 'huy');
   assert.equal((await erp.receiveWooOrder(wooOrder()))!.trangThai, 'cho');
 }));
+
+test('sự kiện Woo cũ tới muộn không làm đơn đã huỷ sống lại, sự kiện mới hơn thì được', withDb(async (db) => {
+  const erp = new Erp(db);
+  const at = (hour: number, extra: Record<string, unknown> = {}) => wooOrder({ date_modified_gmt: `2026-12-24T${hour}:00:00`, ...extra });
+  await erp.receiveWooOrder(at(11, { status: 'cancelled' }));
+  assert.equal((await erp.receiveWooOrder(at(10)))!.trangThai, 'huy');
+  assert.equal((await erp.readOne('revidapi-erp', 'donHang', 'woo-7')).trangThai, 'huy');
+  assert.equal((await erp.receiveWooOrder(at(12)))!.trangThai, 'cho');
+}));
+
+test('đơn nhân viên đã sửa: lần thu tiền mới nhất vẫn chặn được sự kiện huỷ cũ hơn', withDb(async (db) => {
+  const erp = new Erp(db);
+  const at = (hour: number, extra: Record<string, unknown> = {}) => wooOrder({ date_modified_gmt: `2026-12-24T${hour}:00:00`, ...extra });
+  const order = (await erp.receiveWooOrder(at(10, { status: 'pending', date_paid: null })))!;
+  await editOrder(erp, order, { ghiChu: 'đã gọi khách' });
+  await erp.receiveWooOrder(at(12));
+  assert.equal((await erp.receiveWooOrder(at(11, { status: 'cancelled' })))!.trangThai, 'cho');
+}));
