@@ -52,18 +52,19 @@ export class DocumentsController {
   @RawHandler()
   async postApiDocuments(ctx: RequestContext) {
     const { config, knowledgeBase } = this.svc;
-    const m = JSON.parse((await ctx.readBody()).toString() || "{}");
+    const m = await ctx.readJson();
+    const url = String(m.url || "");
     let text = String(m.text || "");
     // Lấy nội dung trang web qua RevidAPI (bóc sẵn chữ, không cần AI đọc trang).
-    if (m.url) {
-      const r = await http.post(config.get().apiBaseUrl + "/v1/website/crawl", { url: m.url, mode: "article" },   // web chỉ trả links, không có chữ
+    if (url) {
+      const r = await http.post(config.get().apiBaseUrl + "/v1/website/crawl", { url, mode: "article" },   // web chỉ trả links, không có chữ
         { headers: { Authorization: "Bearer " + config.get().apiKey }, timeout: 120e3 });
       const j = jsonBody(r);
       text = j.markdown || j.content || j.text || j?.data?.markdown || j?.data?.content || "";
       if (!text) return ctx.json(400, { loi: j?.error?.message || "Không đọc được trang này." });
     }
     if (!text.trim()) return ctx.json(400, { loi: "Tài liệu trống." });
-    return ctx.json(200, { name: await knowledgeBase.save(m.name || (m.url ? new URL(m.url).hostname : "tai-lieu"), text) });
+    return ctx.json(200, { name: await knowledgeBase.save(String(m.name || (url ? new URL(url).hostname : "tai-lieu")), text) });
   }
 
   @Post("api/documents/delete")
@@ -71,7 +72,9 @@ export class DocumentsController {
   @RawHandler()
   async postApiDocumentsDelete(ctx: RequestContext) {
     const { knowledgeBase } = this.svc;
-    await knowledgeBase.remove(JSON.parse((await ctx.readBody(4096)).toString()).name); return ctx.json(200, {});
+    const { name } = await ctx.readJson(4096);
+    if (typeof name !== "string" || !name) return ctx.json(400, { loi: "Thiếu tên tài liệu." });
+    await knowledgeBase.remove(name); return ctx.json(200, {});
   }
 
   @Post("api/bot-test")
@@ -79,7 +82,7 @@ export class DocumentsController {
   @RawHandler()
   async postApiBotTest(ctx: RequestContext) {
     const { inbox, replyEngine } = this.svc;
-    const { text } = JSON.parse((await ctx.readBody(2e4)).toString() || "{}");
+    const text = String((await ctx.readJson(2e4)).text || "");
     const contactId = "quan-tri-" + Date.now();   // mỗi lần thử là một cuộc mới, không lẫn lịch sử
     const reply = await replyEngine.reply("thu", contactId, text, { conversationName: "Thử bot" });
     const last = await inbox.db.get("SELECT role, source FROM messages WHERE conversation_key = $1 ORDER BY id DESC LIMIT 1", ["thu:" + contactId]);

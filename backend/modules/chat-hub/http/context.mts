@@ -1,4 +1,6 @@
 import type http from "node:http";
+import { BadRequestException } from "@nestjs/common";
+import { isRecord } from "../config.mjs";
 import { realIp, viaTunnel, type Session } from "./auth.mjs";
 
 /** Kênh Chat gắn dưới tiền tố này; các handler so khớp đường dẫn đã bỏ tiền tố. */
@@ -27,6 +29,15 @@ export class RequestContext {
   json(status: number, body: unknown): void {
     this.res.writeHead(status, { "Content-Type": "application/json; charset=utf-8" });
     this.res.end(JSON.stringify(body));
+  }
+
+  /** Body JSON phải là một object (trống = {}); hỏng hoặc sai kiểu thì trả 400 `{ loi }`. */
+  async readJson(maxBytes = 5e6): Promise<Record<string, unknown>> {
+    const text = (await this.readBody(maxBytes)).toString() || "{}";
+    let value: unknown;
+    try { value = JSON.parse(text); } catch { /* báo chung ở dưới */ }
+    if (!isRecord(value)) throw new BadRequestException({ loi: "Dữ liệu gửi lên không hợp lệ." });
+    return value;
   }
 
   readBody(maxBytes = 5e6): Promise<Buffer> {

@@ -1,6 +1,6 @@
 import { Inject, Post } from "@nestjs/common";
 import crypto from "node:crypto";
-import { keepIfMasked } from "../../config.mjs";
+import { keepIfMasked, isRecord, mergeConfigChange } from "../../config.mjs";
 import type { AppServices } from "../../bootstrap.mjs";
 import { ChatHubController, Access, RawHandler, SERVICES } from "../nest/support.mjs";
 import type { RequestContext } from "../context.mjs";
@@ -19,9 +19,11 @@ export class SettingsController {
   async postApiConfig(ctx: RequestContext) {
     const { config, patchConfig, zaloOA, facebookPage } = this.svc;
 
-    const m = JSON.parse((await ctx.readBody(2e5)).toString() || "{}");
+    const input = await ctx.readJson(2e5);
     const previousZaloOA = { ...config.get().zaloOA };
     const cur = config.get();
+    const m = mergeConfigChange(cur, input);
+    if (!m) return ctx.json(400, { loi: "Cài đặt gửi lên sai kiểu dữ liệu." });
     patchConfig({
       enabled: !!m.enabled, model: String(m.model || cur.model), fallbackModel: String(m.fallbackModel ?? cur.fallbackModel ?? ""),
       timeoutSeconds: Math.min(90, Math.max(8, Number(m.timeoutSeconds) || 12)), maxOutputTokens: Math.min(2000, Math.max(300, Number(m.maxOutputTokens) || 800)),
@@ -42,8 +44,8 @@ export class SettingsController {
                 verifyContent: String(m.zaloOA?.verifyContent ?? cur.zaloOA.verifyContent ?? "").trim().slice(0, 4000) },
       // Giữ appId và Instagram đã nối ở Lịch đăng bài — form quản trị không biết các trường đó.
       facebook: { verifyToken: cur.facebook.verifyToken, appId: cur.facebook.appId, appSecret: keepIfMasked(m.facebook?.appSecret, cur.facebook.appSecret) || "",
-                  pages: (m.facebook?.pages || []).map((t: { id: string; name: string; token: string }) => { const old = cur.facebook.pages.find((c: { id: string }) => c.id === String(t.id || "").trim()) || {};
-                    return { ...old, id: String(t.id || "").trim(), name: String(t.name || ""), token: keepIfMasked(t.token, old.token) || "" }; }).filter((t: { id: string }) => t.id) },
+                  pages: (m.facebook?.pages || []).map((t: { id: string; name?: string; token?: string }) => { const old = cur.facebook.pages.find((c: { id: string }) => c.id === String(t.id || "").trim()) || {};
+                    return { ...old, id: String(t.id || "").trim(), name: String(t.name ?? old.name ?? ""), token: keepIfMasked(t.token ?? old.token, old.token) || "" }; }).filter((t: { id: string }) => t.id) },
     });
     // Đổi App ID / Secret key / Refresh token thì lấy token mới ngay, báo lỗi lên panel luôn
     // (trước đây giữ access token cũ, lỗi chỉ lộ ra khi khách nhắn mà bot im).
@@ -65,12 +67,15 @@ export class SettingsController {
   async postApiTagsTemplates(ctx: RequestContext) {
     const { config, patchConfig, inbox } = this.svc;
 
-    const m = JSON.parse((await ctx.readBody(1e5)).toString() || "{}");
-    const tags = (m.tags || []).slice(0, 30).map((t: { id: string; name: string; color: string; keywords: string }) => ({
+    const m = await ctx.readJson(1e5);
+    // Mục không gửi thì giữ nguyên (không được coi là "xoá hết"); gửi sai kiểu thì từ chối.
+    const rawTags = m.tags ?? config.get().tags, rawTemplates = m.templates ?? config.get().templates;
+    if (![rawTags, rawTemplates].every((list) => Array.isArray(list) && list.every(isRecord))) return ctx.json(400, { loi: "Danh sách thẻ hoặc mẫu trả lời không hợp lệ." });
+    const tags = (rawTags as Record<string, string>[]).slice(0, 30).map((t) => ({
       id: /^t[\w]{1,12}$/.test(t.id) ? t.id : "t" + crypto.randomBytes(3).toString("hex"),
       name: String(t.name || "").trim().slice(0, 30), color: /^#[0-9a-f]{6}$/i.test(t.color) ? t.color : "#868e96",
       keywords: String(t.keywords || "").split(",").map((x) => x.trim()).filter(Boolean).slice(0, 20).join(", ").slice(0, 300) })).filter((t: {name: string}) => t.name);
-    const templates = (m.templates || []).slice(0, 100).map((x: { shortcut: string; text: string }) => ({ shortcut: String(x.shortcut || "").trim().replace(/\s+/g, "-").slice(0, 20), text: String(x.text || "").trim().slice(0, 2000) }))
+    const templates = (rawTemplates as Record<string, string>[]).slice(0, 100).map((x) => ({ shortcut: String(x.shortcut || "").trim().replace(/\s+/g, "-").slice(0, 20), text: String(x.text || "").trim().slice(0, 2000) }))
       .filter((x: { shortcut: string; text: string }) => x.shortcut && x.text);
     for (const old of config.get().tags) if (!tags.some((t: { id: string }) => t.id === old.id)) await inbox.removeTag(old.id);   // thẻ bị xoá → gỡ khỏi các cuộc
     // Luật nhắc chỉ ghi khi client gửi `drip` (bản cũ không gửi thì giữ nguyên); luật trỏ tới thẻ không còn thì bỏ.

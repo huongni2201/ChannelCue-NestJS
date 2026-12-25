@@ -18,14 +18,14 @@ export class StaffController {
   async postApiStaff(ctx: RequestContext) {
     const { config, patchConfig, inbox } = this.svc;
 
-    const m = JSON.parse((await ctx.readBody(4096)).toString() || "{}");
+    const m = await ctx.readJson(4096);
     const staffList = [...(config.get().staff || [])];
     if (m.action === "add") {
       const name = String(m.name || "").trim().slice(0, 40);
       if (!name) return ctx.json(400, { loi: "Nhập tên nhân viên." });
       if (staffList.length >= 30) return ctx.json(400, { loi: "Tối đa 30 nhân viên." });
       const id = "nv" + crypto.randomBytes(4).toString("hex");
-      const department = DEPARTMENTS[m.department] ? m.department : "";
+      const department = DEPARTMENTS[String(m.department)] ? String(m.department) : "";
       patchConfig({ staff: [...staffList, { id, name, department }] });
       return ctx.json(200, { id, name, department });
     }
@@ -34,7 +34,7 @@ export class StaffController {
     if (m.action === "bot-silent") { patchConfig({ botSilentWhenAssigned: !!m.enabled }); return ctx.json(200, {}); }
     if (index < 0) return ctx.json(404, { loi: "Không có nhân viên này." });
     if (m.action === "department") {
-      if (m.department && !DEPARTMENTS[m.department]) return ctx.json(400, { loi: "Bộ phận không hợp lệ." });
+      if (m.department && !DEPARTMENTS[String(m.department)]) return ctx.json(400, { loi: "Bộ phận không hợp lệ." });
       staffList[index] = { ...staffList[index], department: m.department || "" }; patchConfig({ staff: staffList });
       return ctx.json(200, {});
     }

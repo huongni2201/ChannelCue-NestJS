@@ -3,6 +3,7 @@ import { All, Inject, Post } from "@nestjs/common";
 import type { AppServices } from "../../bootstrap.mjs";
 import { ChatHubController, Access, RawHandler, SERVICES } from "../nest/support.mjs";
 import type { RequestContext } from "../context.mjs";
+import { isRecord } from "../../config.mjs";
 
 @ChatHubController()
 export class InboxController {
@@ -35,7 +36,7 @@ export class InboxController {
   async postApiInboxSend(ctx: RequestContext) {
     const { inbox, channels, recentSends } = this.svc;
 
-    const { key, text } = JSON.parse((await ctx.readBody(2e4)).toString() || "{}");
+    const { key, text } = await ctx.readJson(2e4);
     const c = await inbox.getConversation(String(key || ""));
     const content = String(text || "").trim();
     if (!c || !content) return ctx.json(400, { loi: "Thiếu cuộc chat hoặc nội dung." });
@@ -64,11 +65,13 @@ export class InboxController {
   async postApiInboxMemory(ctx: RequestContext) {
     const { inbox } = this.svc;
 
-    const { key, memory } = JSON.parse((await ctx.readBody(2e4)).toString() || "{}");
+    const { key, memory } = await ctx.readJson(2e4);
+    // Thiếu `memory` không được hiểu là xoá hết ghi nhớ.
+    if (!isRecord(memory)) return ctx.json(400, { loi: "Thiếu nội dung ghi nhớ." });
     if (!await inbox.getConversation(String(key || ""))) return ctx.json(404, { loi: "Không có cuộc chat này." });
     const existing = await inbox.readMemory(String(key));
-    const cleared = Object.fromEntries(Object.keys(existing).filter((k) => !(k in (memory || {}))).map((k) => [k, ""]));   // khoá bị bỏ khỏi form → xoá
-    return ctx.json(200, await inbox.saveMemory(String(key), { ...cleared, ...(memory || {}) }));
+    const cleared = Object.fromEntries(Object.keys(existing).filter((k) => !(k in memory)).map((k) => [k, ""]));   // khoá bị bỏ khỏi form → xoá
+    return ctx.json(200, await inbox.saveMemory(String(key), { ...cleared, ...memory }));
   }
 
   @Post("api/inbox/takeover")
@@ -77,7 +80,7 @@ export class InboxController {
   async postApiInboxTakeover(ctx: RequestContext) {
     const { inbox } = this.svc;
 
-    const { key, enabled } = JSON.parse((await ctx.readBody(4096)).toString() || "{}");
+    const { key, enabled } = await ctx.readJson(4096);
     if (enabled) await inbox.takeOver(String(key)); else await inbox.returnToBot(String(key));
     return ctx.json(200, {});
   }
@@ -89,11 +92,12 @@ export class InboxController {
     const { config, inbox } = this.svc;
 
     const p = ctx.path;
-    const m = JSON.parse((await ctx.readBody(8000)).toString() || "{}");
+    const m = await ctx.readJson(8000);
     const c = await inbox.getConversation(String(m.key || ""));
     if (!c) return ctx.json(404, { loi: "Không có cuộc chat này." });
     if (p.endsWith("/tags")) {
-      const ids = [...new Set<string>((m.tags || []).map(String))];
+      if (!Array.isArray(m.tags)) return ctx.json(400, { loi: "Thiếu danh sách thẻ." });
+      const ids = [...new Set<string>(m.tags.map(String))];
       if (ids.some((id) => !config.get().tags.some((t: { id: string }) => t.id === id))) return ctx.json(400, { loi: "Thẻ đã bị xoá — tải lại trang." });
       await inbox.setTags(c.key, ids);
     }
@@ -112,7 +116,7 @@ export class InboxController {
   async postApiInboxAssign(ctx: RequestContext) {
     const { config, inbox } = this.svc;
 
-    const { key, staffId } = JSON.parse((await ctx.readBody(4096)).toString() || "{}");
+    const { key, staffId } = await ctx.readJson(4096);
     const c = await inbox.getConversation(String(key || ""));
     if (!c) return ctx.json(404, { loi: "Không có cuộc chat này." });
     const targetId = staffId ? String(staffId) : null;
@@ -136,8 +140,9 @@ export class InboxController {
   async postApiLearningReview(ctx: RequestContext) {
     const { knowledgeBase, inbox } = this.svc;
 
-    const { id, question, answer, status } = JSON.parse((await ctx.readBody(2e4)).toString() || "{}");
-    if (!["cho", "duyet", "thieu", "xoa", undefined].includes(status)) return ctx.json(400, { loi: "Trạng thái sai." });
+    const m = await ctx.readJson(2e4);
+    const { id, status } = m, question = typeof m.question === "string" ? m.question : undefined, answer = typeof m.answer === "string" ? m.answer : undefined;
+    if (status !== undefined && !(typeof status === "string" && ["cho", "duyet", "thieu", "xoa"].includes(status))) return ctx.json(400, { loi: "Trạng thái sai." });
     if (status === "duyet" && !String(answer ?? (await inbox.db.get("SELECT answer FROM learned_answers WHERE id = $1", [id]))?.answer ?? "").trim())
       return ctx.json(400, { loi: "Cần câu trả lời trước khi duyệt." });
     await inbox.editLesson(Number(id), { question, answer, status });

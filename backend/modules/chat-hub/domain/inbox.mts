@@ -124,7 +124,7 @@ export class Inbox {
     });
   }
   async listLessons(status: string) { return await this.db.all("SELECT id, question, answer, status, conversation_key, created_at FROM learned_answers WHERE status = $1 ORDER BY created_at DESC LIMIT 300", [status]); }
-  async editLesson(id: number, { question, answer, status }: { question: string; answer: string; status: string }) {
+  async editLesson(id: number, { question, answer, status }: { question?: string; answer?: string; status?: string }) {
     if (status === "xoa") return await this.db.exec("DELETE FROM learned_answers WHERE id = $1", [id]);
     await this.db.exec("UPDATE learned_answers SET question = coalesce($1, question), answer = coalesce($2, answer), status = coalesce($3, status), created_at = $4 WHERE id = $5", [question ?? null, answer ?? null, status ?? null, Date.now(), id]);
   }

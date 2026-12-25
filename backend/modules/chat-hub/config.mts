@@ -56,6 +56,37 @@ export function publicConfig(CH: Record<string, any>) {
     web: { ...DEFAULT_CONFIG.web, ...CH.web },
   };
 }
+export const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
+
+type Shape = "string" | "number" | "boolean" | "list" | "records" | { [key: string]: Shape };
+const CONFIG_SHAPE: { [key: string]: Shape } = {
+  enabled: "boolean", askOwnerWhenUnsure: "boolean", unlinkOwner: "boolean",
+  apiKey: "string", model: "string", fallbackModel: "string", persona: "string", activeHours: "string", afterHoursReply: "string", onErrorReply: "string", waitingReply: "string",
+  timeoutSeconds: "number", maxOutputTokens: "number", quickReplies: "records", ignoreList: "list",
+  zalo: { replyInGroups: "boolean", mentionName: "string" },
+  telegram: { replyInGroups: "boolean", mentionName: "string", token: "string" },
+  web: { name: "string", color: "string", greeting: "string" },
+  zaloOA: { appId: "string", secretKey: "string", oaSecretKey: "string", refreshToken: "string", accessToken: "string", verifyFileName: "string", verifyContent: "string" },
+  facebook: { appSecret: "string", pages: "records" },
+};
+function fits(value: unknown, shape: Shape): boolean {
+  if (value === undefined || value === null) return true;
+  if (typeof shape === "object") return isRecord(value) && Object.entries(shape).every(([key, inner]) => fits(value[key], inner));
+  if (shape === "list") return Array.isArray(value);
+  if (shape === "records") return Array.isArray(value) && value.every(isRecord);
+  if (shape === "number") return typeof value === "number" || typeof value === "string";
+  return typeof value === shape;
+}
+const given = (v: unknown) => Object.fromEntries(Object.entries(isRecord(v) ? v : {}).filter(([, x]) => x !== null));
+
+/** Form cài đặt: mục vắng (hoặc null, ví dụ ô số bỏ trống) giữ giá trị đang lưu; có mục sai kiểu thì trả null. */
+export function mergeConfigChange(current: Record<string, any>, input: Record<string, unknown>): Record<string, any> | null {
+  if (!fits(input, CONFIG_SHAPE)) return null;
+  const merged: Record<string, any> = { ...current, unlinkOwner: false, ...given(input) };
+  for (const [key, shape] of Object.entries(CONFIG_SHAPE)) if (typeof shape === "object") merged[key] = { ...current[key], ...given(input[key]) };
+  return merged;
+}
+
 // Ô nào khách để nguyên "••••xxxx" thì giữ giá trị cũ.
 export const keepIfMasked = <T, U>(incoming: T, current: U): T | U => (typeof incoming === "string" && incoming.startsWith("••••") ? current : incoming);
 
