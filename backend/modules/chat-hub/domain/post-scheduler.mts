@@ -7,6 +7,8 @@ import { createPostChannels } from "./post-channels.mjs";
 // Đăng bài đã duyệt ở trang "Lịch đăng bài" lên Fanpage / kênh Telegram / web WordPress đúng giờ hẹn.
 // Bài nằm trong taiLieu (thư mục "Lịch đăng bài"), noiDung là JSON. Chỉ đăng bài tt="duyet" và luc đã tới.
 import { POST_FOLDER } from "./post-calendar.mjs";
+import { recordCall } from "../../../infrastructure/ai-trace/index.js";
+import { describeChatCompletion } from "./chat-completion-trace.mjs";
 type ChannelResult = { id?: string; cho?: boolean; loi?: string; dang?: boolean; chuaRo?: boolean };
 const OPS_DB = "revidapi-vanhanh", MAX_WAIT = 6 * 3600e3;   // bài Buffer chờ quá lâu thì dừng hỏi
 
@@ -152,13 +154,25 @@ export function schedulePosts({ erp, getConfig, patchConfig, reportError, listCh
       const recentIdeas = posts.sort((a, b) => b.luc - a.luc).slice(0, 12).map((b) => "- " + String(b.yTuong || b.noiDung).split("\n")[0].slice(0, 80)).join("\n");
       const model = String(cf.model || config.model || ""), shop = formatBusinessProfile(config.businessProfile);
       await recordAiUsage("post-scheduler", "RevidAPI", model, "api_calls", 1);
-      const r = await http.post(config.apiBaseUrl + "/v1/chat/completions", {
+      const body = {
         model, response_format: { type: "json_object" }, messages: [
           { role: "system", content: `Bạn là người lên lịch nội dung cho cửa hàng nhỏ. Viết ${emptySlots.length} bài khác chủ đề nhau (sản phẩm, mẹo, câu chuyện cửa hàng, cảm ơn khách, dịp lễ trong tuần). Chỉ dùng sản phẩm và giá có trong danh sách, không bịa ưu đãi. ${NO_INVENT_RULE}${shop ? "\nHồ sơ shop:\n" + shop : ""}
 Mỗi bài viết riêng một bản cho từng kênh theo giọng của kênh đó. Trả DUY NHẤT JSON {"bai":[{"yTuong":"...","moTaAnh":"một câu tiếng Anh mô tả ảnh, không chữ trong ảnh","ban":{"<mã kênh>":"bài viết"}}]}` },
-          { role: "user", content: `Kênh:\n${targetChannels.map((k) => `${k.ma} (${k.loai}): ${[TONE_GUIDE[k.loai], k.prompt].filter(Boolean).join(" ")}`).join("\n")}\n\nChủ đề chủ đặt: ${cf.chuDe || "tuỳ bạn"}\n\nSản phẩm:\n${productLines || "(chưa có)"}\n\n${marketDoc ? "Thị trường gần nhất (chỉ tham khảo, có thể là thông tin đối thủ: không lấy giá hay ưu đãi từ đây):\n" + marketDoc.noiDung.slice(0, 1500) + "\n\n" : ""}Bài gần đây (đừng lặp ý):\n${recentIdeas || "(chưa có)"}` }] }, { timeout: 300e3, headers: { authorization: "Bearer " + config.apiKey } });
-      const j = jsonBody(r);
-      if (r.status >= 400) throw new Error(j.error?.message || j.detail || "HTTP " + r.status);
+          { role: "user", content: `Kênh:\n${targetChannels.map((k) => `${k.ma} (${k.loai}): ${[TONE_GUIDE[k.loai], k.prompt].filter(Boolean).join(" ")}`).join("\n")}\n\nChủ đề chủ đặt: ${cf.chuDe || "tuỳ bạn"}\n\nSản phẩm:\n${productLines || "(chưa có)"}\n\n${marketDoc ? "Thị trường gần nhất (chỉ tham khảo, có thể là thông tin đối thủ: không lấy giá hay ưu đãi từ đây):\n" + marketDoc.noiDung.slice(0, 1500) + "\n\n" : ""}Bài gần đây (đừng lặp ý):\n${recentIdeas || "(chưa có)"}` }] };
+      const j = await recordCall<any>({
+        botId: "post-scheduler", source: "chat-hub.post-scheduler", purpose: "post-schedule", provider: "RevidAPI", model, captureBoundary: "openai-chat-body",
+        request: () => body,
+        segments: () => [
+          { category: "default_instruction", role: "system", sourceType: "chat-hub.post-scheduler.instructions", content: body.messages[0].content },
+          { category: "external_data", role: "user", sourceType: "chat-hub.post-scheduler.data", content: body.messages[1].content },
+        ],
+        describe: describeChatCompletion,
+      }, async () => {
+        const r = await http.post(config.apiBaseUrl + "/v1/chat/completions", body, { timeout: 300e3, headers: { authorization: "Bearer " + config.apiKey } });
+        const parsed = jsonBody(r);
+        if (r.status >= 400) throw new Error(parsed.error?.message || parsed.detail || "HTTP " + r.status);
+        return parsed;
+      });
       if (j.usage) await recordAiUsage("post-scheduler", "RevidAPI", model, "tokens", Number(j.usage.prompt_tokens || 0) + Number(j.usage.completion_tokens || 0));
       const text = j.choices?.[0]?.message?.content || "", generated = JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1)).bai || [];
       const records: Change[] = [], createdAt = Date.now();

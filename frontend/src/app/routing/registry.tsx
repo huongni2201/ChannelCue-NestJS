@@ -32,6 +32,12 @@ import { InboxComments, InboxMessages } from "@/features/social-inbox/index";
 import { BusinessProfileTab, ChatHubInboxTab, ChatHubBotTesterTab, ChatHubConnectionsTab, ChatHubCustomersTab, ChatHubStaffTab, ChatHubTagsTemplatesTab, ChatHubDocumentsTab, ChatHubLearningTab, ChatHubReplySettingsTab } from "@/features/chat-hub";
 import { TikTokAnalyticsTab } from "@/features/analytics/tiktok";
 import { FacebookAnalyticsTab } from "@/features/analytics/facebook";
+import { InspectorComparePage } from "@/features/ai-inspector/compare-page";
+import { InspectorHistoryPage } from "@/features/ai-inspector/history";
+import { InspectorPlaygroundPage } from "@/features/ai-inspector/playground";
+import { InspectorTestsPage } from "@/features/ai-inspector/tests-page";
+import { InspectorVersionsPage } from "@/features/ai-inspector/versions";
+import { InspectorSettingsPage } from "@/features/ai-inspector/settings";
 
 // Page key -> its React `component`. `keepMounted` pages stay mounted (hidden) once opened, so their state survives tab switches;
 // the others mount only while active so their timers stop. Every key in nav.ts must have an entry here.
@@ -46,6 +52,12 @@ export const PAGES: Record<string, PageDef> = {
   overview: { component: OverviewTab },
   alerts: { component: AlertsTab },
   "ai-usage": { component: AiUsageTab },
+  "ai-inspector": { component: InspectorHistoryPage },
+  "ai-inspector:playground": { component: InspectorPlaygroundPage },
+  "ai-inspector:compare": { component: InspectorComparePage },
+  "ai-inspector:versions": { component: InspectorVersionsPage },
+  "ai-inspector:tests": { component: InspectorTestsPage },
+  "ai-inspector:settings": { component: InspectorSettingsPage },
   "business-profile": { component: BusinessProfileTab },
   accounts: { component: AccountsTab },
   ops: { component: OpsTab },

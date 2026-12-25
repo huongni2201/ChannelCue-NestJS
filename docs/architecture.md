@@ -2,7 +2,7 @@
 
 Xem [quy tắc làm việc theo thư mục](../AGENTS.md) trước khi thay đổi mã và [hướng dẫn kiểm thử](../test/AGENTS.md) để chọn cách xác nhận.
 
-Một repo; mã ứng dụng dùng một `package.json` ở gốc, vỏ cài đặt `desktop/` có `package.json` riêng. Các thư mục cấp một:
+Một repo; mã ứng dụng dùng một `package.json` ở gốc, vỏ cài đặt `desktop/` có `package.json` riêng. Các thư mục cấp một (AI Inspector đi qua `backend/`, `frontend/` và `shared/`, xem [tài liệu riêng](ai-prompt-inspector/README.md)):
 
 | Thư mục | Vai trò | Biên dịch / build |
 |---|---|---|
@@ -23,8 +23,9 @@ backend/
     social/          API Social: http/ (router, routes/), accounts/, platforms/ (ops), social/, queue/, ai/, analytics/, social.module.ts
     chat-hub/        Kênh Chat: channels/ (Zalo, Facebook, Telegram, Web), domain/ (hộp thư, bot, ERP), http/ (controllers Nest), chat-hub.module.mts
     video-studio/    Dựng video: controllers/, create-helpers.mts, service.mts, Remotion (src/), video-studio.module.mts
+    ai-inspector/    API `/api/ai-inspector` (chỉ máy này): trace, phiên bản prompt, playground, kiểm thử
   demo/              Hồ sơ mẫu, dữ liệu khởi tạo và giả lập bán hàng dành cho demo
-  infrastructure/    runtime (PORT), store/SQLite/db/migrate, logger, AppLifecycle (khởi động/tắt module), trang 503 "chưa sẵn sàng"
+  infrastructure/    runtime (PORT), store/SQLite/db/migrate, logger, AppLifecycle (khởi động/tắt module), trang 503 "chưa sẵn sàng", ai-trace/ (ghi nhận, che, lưu lượt gọi AI)
   migrations/        SQL, tự chạy khi khởi động
   ops/               manifest thao tác theo nền tảng (JSON)
 ```

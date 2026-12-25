@@ -38,6 +38,8 @@ const selected = createStore<string | null>(null);
 const settings = createStore<{ draft: Draft; base: Draft } | null>(null);
 const fresh = (config: AppStatus["config"]) => ({ draft: configToDraft(config), base: configToDraft(config) });
 const untouched = (form: { draft: Draft; base: Draft }) => JSON.stringify(form.draft) === JSON.stringify(form.base);
+/** For pages outside the provider: pick a conversation before navigating to the inbox. */
+export const selectChatConversation = selected.set;
 const BELL_KEY = "kc-bell";
 const REFRESH_MS = 5000;
 const readBell = () => { try { return localStorage.getItem(BELL_KEY) === "1"; } catch { return false; } };

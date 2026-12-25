@@ -2,11 +2,11 @@ import { useEffect, useRef, type ReactNode } from "react";
 import { cn } from "@/shared/lib/utils";
 
 /** Modal on the native <dialog>: focus trap, Esc and the backdrop come from the browser. Children render only while open. */
-export function Dialog({ open, onClose, busy, className, children }: { open: boolean; onClose: () => void; /** Esc and the backdrop do nothing while true. */ busy?: boolean; className?: string; children: ReactNode }) {
+export function Dialog({ open, onClose, busy, discardable, className, label, children }: { open: boolean; onClose: () => void; /** Esc and the backdrop do nothing while true. */ busy?: boolean; /** Nothing typed inside is worth keeping (filters, throwaway input): close without asking. */ discardable?: boolean; className?: string; label?: string; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
   const edited = useRef(false);
   // Esc hay bấm nền không được xoá âm thầm thứ người dùng vừa nhập.
-  const mayClose = () => !busy && (!edited.current || confirm("Đóng và bỏ nội dung đang nhập?"));
+  const mayClose = () => !busy && (discardable || !edited.current || confirm("Đóng và bỏ nội dung đang nhập?"));
   useEffect(() => {
     const d = ref.current!;
     if (open && !d.open) { edited.current = false; d.showModal(); }
@@ -15,8 +15,9 @@ export function Dialog({ open, onClose, busy, className, children }: { open: boo
   return (
     <dialog
       ref={ref}
+      aria-label={label}
       onClose={onClose}
-      onInput={(e) => { if ((e.target as HTMLInputElement).type !== "search") edited.current = true; }}
+      onInput={(e) => { const field = e.target as HTMLInputElement; if (field.type !== "search") edited.current = true; }}
       onCancel={(e) => { if (!mayClose()) e.preventDefault(); }}
       onMouseDown={(e) => {
         if (e.target !== ref.current) return;

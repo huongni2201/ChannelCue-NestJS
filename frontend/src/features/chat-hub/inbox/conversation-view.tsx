@@ -1,5 +1,6 @@
+import { useState, type RefObject } from "react";
 import { toast } from "@/shared/ui/toast";
-import type { RefObject } from "react";
+import { InspectorDrawer } from "@/features/ai-inspector/drawer";
 import { api } from "../api";
 import { useApp } from "../context";
 import { Button } from "@/shared/ui/button";
@@ -35,6 +36,7 @@ const parseMemory = (text: string) => Object.fromEntries(
 export function ConversationView({ conversation: c, messages, messagesEl, memory, run, onBack, onSent }: Props) {
   const { tags, templates } = useApp();
   const activeTagIds = parseTagIds(c.tags);
+  const [inspecting, setInspecting] = useState<number | null>(null);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -64,10 +66,16 @@ export function ConversationView({ conversation: c, messages, messagesEl, memory
           <div key={index} className={cn("max-w-[min(560px,80%)] whitespace-pre-wrap break-words rounded-[14px] px-3 py-2 text-sm", BUBBLE_STYLES[message.role])}>
             {message.text}
             <small className="mt-[3px] block text-[11px] opacity-75">{ROLE_LABELS[message.role] ? ROLE_LABELS[message.role] + " · " : ""}{formatShortTime(message.sent_at)}{message.source ? " · " + message.source : ""}</small>
+            {message.role === "bot" && message.id !== undefined && (
+              <button type="button" onClick={() => setInspecting(message.id ?? null)} className="mt-1.5 flex cursor-pointer items-center gap-1 rounded-md border border-primary/30 bg-card px-2 py-0.5 text-[11.5px] font-medium text-accent hover:border-primary">
+                <Icon name="activity" size={12} />Kiểm tra AI
+              </button>
+            )}
           </div>
         ))}
       </div>
       <Composer conversationKey={c.key} templates={templates} onSent={onSent} />
+      <InspectorDrawer target={inspecting === null ? null : { messageId: inspecting, conversationId: c.key }} onClose={() => setInspecting(null)} />
     </div>
   );
 }

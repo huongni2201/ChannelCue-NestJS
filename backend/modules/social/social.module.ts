@@ -4,6 +4,7 @@ import { AppLifecycle } from '../../infrastructure/lifecycle.js';
 import { saveDbNow } from '../../infrastructure/store.js';
 import { tailRuns } from '../../infrastructure/state-store.js';
 import { boot, shutdown } from './queue/boot.js';
+import { registerSocialPrompts } from './ai/prompt-owners.js';
 import { handleRequest, dashboardHealth, dashboardState, appStatus } from './app.js';
 
 @Controller('api')
@@ -52,9 +53,10 @@ class DashboardController {
 @Injectable()
 class SocialRuntime {
   constructor(@Inject(AppLifecycle) lifecycle: AppLifecycle) {
+    let unbindPrompts = () => {};
     lifecycle.register('social', {
-      start: async () => { await boot(); },
-      stop: async () => { shutdown(); await saveDbNow(); },
+      start: async () => { await boot(); unbindPrompts = registerSocialPrompts(); },
+      stop: async () => { unbindPrompts(); shutdown(); await saveDbNow(); },
     }, { critical: true });
   }
 }

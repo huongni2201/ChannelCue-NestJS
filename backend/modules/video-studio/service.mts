@@ -166,6 +166,7 @@ function extractJsonObject(text: string) {
 }
 
 import { recordAiUsage } from "../../infrastructure/ai-usage.js";
+import { recordCall, withTrace } from '../../infrastructure/ai-trace/index.js';
 
 async function askAiJson(systemPrompt: string, userPrompt: string, imageFiles: string[] = []) {
   const validImages = imageFiles.filter((f) => f && fs.existsSync(f)).slice(0, 4);
@@ -178,15 +179,30 @@ async function askAiJson(systemPrompt: string, userPrompt: string, imageFiles: s
         ]
       : userPrompt;
     await recordAiUsage('video-studio', 'Gemini API', 'gemini-3.8-flash', 'api_calls', 1);
-    const { status, data } = await api.post('https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', {
+    const body = {
       model: 'gemini-3.8-flash',
       response_format: { type: 'json_object' },
       messages: [
         { role: 'system', content: systemPrompt },
         { role: 'user', content: userContent },
       ],
-    }, { headers: { Authorization: `Bearer ${geminiKey}` }, timeout: 120_000 });
-    if (status >= 300) throw new Error(`Gemini API lỗi HTTP ${status}`);
+    };
+    const data = await recordCall<any>({
+      botId: 'video-studio', source: 'video-studio.ai-json', purpose: 'ai-json', provider: 'Gemini API', model: body.model, captureBoundary: 'gemini-api-body',
+      request: () => body, parameters: { images: validImages.length },
+      segments: () => [
+        { category: 'system', role: 'system', sourceType: 'video-studio.system', content: systemPrompt },
+        { category: 'user_message', role: 'user', sourceType: 'video-studio.request', content: userPrompt },
+      ],
+      describe: (j) => ({
+        response: j, parsed: String(j?.choices?.[0]?.message?.content || ''), finishReason: j?.choices?.[0]?.finish_reason ?? null, model: j?.model ?? null,
+        usage: j?.usage ? { inputTokens: j.usage.prompt_tokens ?? null, outputTokens: j.usage.completion_tokens ?? null, totalTokens: j.usage.total_tokens ?? null } : null,
+      }),
+    }, async () => {
+      const { status, data: answer } = await api.post('https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', body, { headers: { Authorization: `Bearer ${geminiKey}` }, timeout: 120_000 });
+      if (status >= 300) throw new Error(`Gemini API lỗi HTTP ${status}`);
+      return answer;
+    });
     if (data?.usage) await recordAiUsage('video-studio','Gemini API','gemini-3.8-flash','tokens',Number(data.usage.prompt_tokens || 0)+Number(data.usage.completion_tokens || 0));
     return extractJsonObject(String(data?.choices?.[0]?.message?.content || ''));
   }
@@ -199,7 +215,12 @@ async function askAiJson(systemPrompt: string, userPrompt: string, imageFiles: s
  * Hỏi AI lấy JSON. Có `schema` thì kiểm tra cấu trúc; sai thì hỏi lại đúng 1 lần kèm lý do để AI tự sửa.
  * (Mỗi lần hỏi lại là thêm một lượt Browser AI, nên chỉ thử lại một lần.)
  */
-async function callAiJson(systemPrompt: string, userPrompt: string, imageFiles: string[] = [], schema?: z.ZodType<Record<string, any>>): Promise<Record<string, any>> {
+function callAiJson(systemPrompt: string, userPrompt: string, imageFiles: string[] = [], schema?: z.ZodType<Record<string, any>>): Promise<Record<string, any>> {
+  // Lượt hỏi lại do sai cấu trúc nằm chung một trace với lượt đầu.
+  return withTrace({ botId: 'video-studio', source: 'video-studio.ai-json', executionType: 'ai-json' }, () => askValidJson(systemPrompt, userPrompt, imageFiles, schema));
+}
+
+async function askValidJson(systemPrompt: string, userPrompt: string, imageFiles: string[], schema?: z.ZodType<Record<string, any>>): Promise<Record<string, any>> {
   const first = await askAiJson(systemPrompt, userPrompt, imageFiles);
   if (!schema) return first;
   const ok = schema.safeParse(first);

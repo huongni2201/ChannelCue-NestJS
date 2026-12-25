@@ -1,2 +1,2 @@
 -- Dọn dữ liệu, thống kê và báo cáo lọc theo thời gian gửi.
-CREATE INDEX messages_sent_at ON messages(sent_at);
+CREATE INDEX IF NOT EXISTS messages_sent_at ON messages(sent_at);

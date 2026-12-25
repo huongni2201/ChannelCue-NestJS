@@ -8,6 +8,8 @@ import { http, jsonBody } from "../lib/http.mjs";
  * rồi ghi kết quả qua cùng bộ lọc quyền của nhân viên thường (filterWrites). Việc xong chuyển sang "Chờ duyệt" để chủ xem.
  */
 import { DEPARTMENTS, canRead, redactForView, filterWrites } from "./permissions.mjs";
+import { recordCall, withTrace } from "../../../infrastructure/ai-trace/index.js";
+import { describeChatCompletion } from "./chat-completion-trace.mjs";
 
 export const HR_DB = "revidapi-nhansu";
 const OPS_DB = "revidapi-vanhanh", ERP = "revidapi-erp";
@@ -246,7 +248,12 @@ export class AiStaff {
     } catch (caught) { return { dat: null, lyDo: asError(caught).message }; }
   }
 
-  async callAi(context: string, task: string, noInstructions: boolean, ai?: Record<string, any>) {
+  // Một trace cho mỗi việc: các model thử lần lượt nằm chung trace.
+  callAi(context: string, task: string, noInstructions: boolean, ai?: Record<string, any>): Promise<any> {
+    return withTrace({ botId: "ai-staff", source: "chat-hub.ai-staff", executionType: noInstructions ? "review" : "task" }, () => this.askStaffModel(context, task, noInstructions, ai));
+  }
+
+  private async askStaffModel(context: string, task: string, noInstructions: boolean, ai?: Record<string, any>) {
     const config = this.getConfig(), own = ai ? await this.erp.readOne(HR_DB, "nhanVien", ai.id) || {} : {};   // model + nhiệm vụ riêng lưu ở hồ sơ nhân viên AI
     const system = noInstructions ? REVIEWER : INSTRUCTIONS + (own.aiNhiemVu ? `\n\nNHIỆM VỤ RIÊNG chủ giao cho ${own.ten || ai?.ten}:\n${own.aiNhiemVu}` : "");
     if (!config.apiKey) throw new Error("Chưa nhập khoá API RevidAPI trong Kênh Chat.");
@@ -254,11 +261,24 @@ export class AiStaff {
     for (const model of [...new Set([own.aiModel, config.model, config.fallbackModel])].filter(Boolean)) {
       try {
         await recordAiUsage("ai-staff", "RevidAPI", String(model), "api_calls", 1);
-        const r = await http.post(config.apiBaseUrl + "/v1/chat/completions", { model, response_format: { type: "json_object" }, messages: [
-            { role: "system", content: system }, { role: "user", content: context + "\n\n" + task }] },
-          { timeout: 180e3, headers: { authorization: "Bearer " + config.apiKey } });
-        const j = jsonBody(r);
-        if (r.status >= 400) throw new Error(j.error?.message || j.detail || "HTTP " + r.status);
+        const body = { model, response_format: { type: "json_object" }, messages: [
+          { role: "system", content: system }, { role: "user", content: context + "\n\n" + task }] };
+        const j = await recordCall<any>({
+          botId: "ai-staff", source: "chat-hub.ai-staff", purpose: "ai-staff", provider: "RevidAPI", model: String(model), captureBoundary: "openai-chat-body",
+          request: () => body,
+          segments: () => [
+            { category: "default_instruction", role: "system", sourceType: "chat-hub.ai-staff.instructions", content: noInstructions ? system : INSTRUCTIONS },
+            ...(!noInstructions && own.aiNhiemVu ? [{ category: "custom_instruction" as const, role: "system", sourceType: "chat-hub.staff.aiNhiemVu", content: String(own.aiNhiemVu) }] : []),
+            { category: "external_data", role: "user", sourceType: "chat-hub.ai-staff.context", content: context },
+            { category: "user_message", role: "user", sourceType: "chat-hub.ai-staff.task", content: task },
+          ],
+          describe: describeChatCompletion,
+        }, async () => {
+          const r = await http.post(config.apiBaseUrl + "/v1/chat/completions", body, { timeout: 180e3, headers: { authorization: "Bearer " + config.apiKey } });
+          const parsed = jsonBody(r);
+          if (r.status >= 400) throw new Error(parsed.error?.message || parsed.detail || "HTTP " + r.status);
+          return parsed;
+        });
           if (j.usage) await recordAiUsage("ai-staff", "RevidAPI", String(model), "tokens", Number(j.usage.prompt_tokens || 0) + Number(j.usage.completion_tokens || 0));
           const text = j.choices?.[0]?.message?.content || "";
         return JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1));
