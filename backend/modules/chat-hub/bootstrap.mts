@@ -20,6 +20,8 @@ import { OpsAdvisor } from "./domain/ops-advisor.mjs";
 import { schedulePosts } from "./domain/post-scheduler.mjs";
 import { createPostChannels } from "./domain/post-channels.mjs";
 import { createBrowserPool } from "./lib/browser.mjs";
+import { chatPersonaOwner } from "./domain/reply-preview.mjs";
+import { registerPromptOwner } from "../../infrastructure/ai-trace/index.js";
 import { migrateBusinessProfile, bindBusinessProfile, unbindBusinessProfile, bindKnowledge, bindZaloPersonal, bindKnowledgeGaps } from "./public-api.mjs";
 import { getDb } from "../../infrastructure/store.js";
 import { ConfigStore } from "./config.mjs";
@@ -202,6 +204,7 @@ export async function bootstrap() {
   const stop = async () => {
     unbindBusinessProfile(config);
     unbindKnowledge();
+    unbindPrompt();
     unbindGaps();
     unbindZaloPersonal();
     for (const channel of channels.all()) try { channel.stop?.(); } catch { /* kênh đã dừng */ }
@@ -212,6 +215,7 @@ export async function bootstrap() {
   };
 
   bindBusinessProfile(config);
+  const unbindPrompt = registerPromptOwner(chatPersonaOwner(replyEngine, patchConfig));
   // shortcut: coi mọi Zalo của Kênh Chat là trùng với Zalo bên Social; so theo uid nếu cần chạy hai tài khoản khác nhau.
   const unbindZaloPersonal = bindZaloPersonal(() => Object.values(zaloAccounts).some((z) => !!z.api || fs.existsSync(z.sessionFile)));
   // Hộp thư Social đọc chung kho với bot: giá/tồn từ bảng Kho đứng đầu, rồi đến tài liệu.

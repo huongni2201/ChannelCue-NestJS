@@ -2,7 +2,7 @@ import { useEffect, useRef, type ReactNode } from "react";
 import { cn } from "@/shared/lib/utils";
 
 /** Modal on the native <dialog>: focus trap, Esc and the backdrop come from the browser. Children render only while open. */
-export function Dialog({ open, onClose, className, children }: { open: boolean; onClose: () => void; className?: string; children: ReactNode }) {
+export function Dialog({ open, onClose, className, label, children }: { open: boolean; onClose: () => void; className?: string; label?: string; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const d = ref.current!;
@@ -12,6 +12,7 @@ export function Dialog({ open, onClose, className, children }: { open: boolean; 
   return (
     <dialog
       ref={ref}
+      aria-label={label}
       onClose={onClose}
       onMouseDown={(e) => { if (e.target === ref.current) onClose(); }}
       className={cn("m-auto max-h-[92vh] w-[min(94vw,720px)] rounded-2xl border border-border/90 bg-card p-0 text-card-foreground shadow-lg backdrop:bg-foreground/35 backdrop:backdrop-blur-xs", className)}

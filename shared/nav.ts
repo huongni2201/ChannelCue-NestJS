@@ -20,7 +20,7 @@ export const HUBS: Hub[] = [
   ] },
   { id: "analytics", icon: "▤", name: "Phân tích", tabs: [t("an-tiktok", "TikTok", "tiktok"), t("an-facebook", "Facebook", "facebook")] },
   { id: "inbox", icon: "✉", name: "Hộp thư", tabs: [t("inbox:message", "Tin nhắn", "message"), t("inbox:comment", "Bình luận", "comment"), t("chat-hub", "Zalo · Telegram", "chat", [["chat-hub", "Hộp chat", "chat"], ["chat-hub:connections", "Kết nối kênh", "connections"], ["chat-hub:reply-settings", "Cách trả lời", "reply-settings"], ["chat-hub:documents", "Tài liệu", "documents"], ["chat-hub:learning", "Bot tự học", "learning"], ["chat-hub:bot-tester", "Thử bot", "bot-tester"], ["chat-hub:tags-templates", "Thẻ & câu mẫu", "tags-templates"], ["chat-hub:staff", "Nhân viên", "staff"]]), t("chat-hub:customers", "CRM khách hàng", "customers"), t("customer-care", "Chăm khách", "care"), t("jv-rm", "Nhắn lại khách cũ", "remarketing"), t("jv-chatbot", "Chatbot", "chatbot")] },
-  { id: "ai", icon: "✦", name: "Trợ lý AI", tabs: [t("agent", "Trợ lý AI", "agent"), t("ai-usage", "Chi phí AI", "usage"), t("lab-biz", "Hồ sơ thương hiệu", "brand"), t("jv-brain", "Bộ não", "brain")] },
+  { id: "ai", icon: "✦", name: "Trợ lý AI", tabs: [t("agent", "Trợ lý AI", "agent"), t("ai-usage", "Chi phí AI", "usage"), t("lab-biz", "Hồ sơ thương hiệu", "brand"), t("jv-brain", "Bộ não", "brain"), t("ai-inspector", "AI Inspector", "inspector", [["ai-inspector", "Lịch sử", "inspector"], ["ai-inspector:playground", "Playground", "inspector-playground"], ["ai-inspector:compare", "So sánh", "inspector-compare"], ["ai-inspector:versions", "Phiên bản", "inspector-versions"], ["ai-inspector:tests", "Kiểm thử", "inspector-tests"], ["ai-inspector:settings", "Cài đặt", "inspector-settings"]])] },
   { id: "setup", icon: "⚙", name: "Thiết lập", tabs: [t("accounts", "Tài khoản", "accounts"), t("business-profile", "Hồ sơ doanh nghiệp", "business-profile"), t("settings", "Cài đặt", "settings"), t("jv-hooks", "Webhook", "webhooks"), t("ops", "Tính năng", "features")] },
 ];
 
@@ -48,6 +48,10 @@ export const TITLES: Record<string, string> = {
   overview: "Tổng quan",
   alerts: "Trung tâm cảnh báo",
   "ai-usage": "Quản lý chi phí AI",
+  "ai-inspector": "AI Inspector — lịch sử các lượt AI",
+  "ai-inspector:settings": "AI Inspector — cài đặt",
+  "ai-inspector:playground": "AI Inspector — Playground", "ai-inspector:compare": "AI Inspector — so sánh",
+  "ai-inspector:versions": "AI Inspector — phiên bản prompt", "ai-inspector:tests": "AI Inspector — kiểm thử",
   "business-profile": "Hồ sơ doanh nghiệp",
   accounts: "Tài khoản",
   ops: "Tính năng",

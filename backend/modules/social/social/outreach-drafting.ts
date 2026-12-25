@@ -1,3 +1,4 @@
+import { fingerprint, type SegmentInput } from "../../../infrastructure/ai-trace/index.js";
 import { render, renderVariants } from "../../../infrastructure/spin.js";
 import { dataBlock } from "../ai/webchat/prompt.js";
 import { maskPhones } from "./leads.js";
@@ -152,15 +153,29 @@ export function aiUserPrompt(settings: Record<string, any>, ctx: Record<string,s
  * Soạn tin bằng AI trình duyệt đã cấu hình trong Cài đặt.
  * Trả { text, model } hoặc ném lỗi để nơi gọi fallback về template.
  */
-export async function draftFromAi(lead: Record<string, any>, settings = getSettings(), opts: DraftOptions = {}) {
-  if (!settings.useAi) throw new Error("chưa bật AI");
-  const { askWebChatMessages, resolveTextPurpose } = await import("../ai/webchat/run.js");
+/** Prompt soạn tin tiếp thị. Lượt thật và Xem trước Prompt dùng chung. */
+export function outreachPrompt(lead: Record<string, any>, settings: Record<string, any>, opts: DraftOptions = {}) {
   const ctx = buildContext(lead, opts.context);
   const messages: import("../ai/webchat/run.js").ChatMessage[] = [
     { role: "system", content: AI_SYSTEM },
     { role: "user", content: aiUserPrompt(settings, ctx) },
   ];
-  const r = await askWebChatMessages(messages, { purpose: resolveTextPurpose("write"), timeoutMs: 180_000 });
+  const custom = Boolean(settings.aiPrompt?.trim());
+  const segments = (): SegmentInput[] => [
+    { role: "system", category: "default_instruction", sourceType: "social.outreach.system", content: messages[0].content },
+    {
+      role: "user", category: custom ? "custom_instruction" : "customer_profile", sourceType: custom ? "social.outreach.aiPrompt" : "social.outreach.lead",
+      content: messages[1].content, ...(custom && { metadata: { promptFingerprint: fingerprint(String(settings.aiPrompt)) } }),
+    },
+  ];
+  return { messages, segments };
+}
+
+export async function draftFromAi(lead: Record<string, any>, settings = getSettings(), opts: DraftOptions = {}) {
+  if (!settings.useAi) throw new Error("chưa bật AI");
+  const { askWebChatMessages, resolveTextPurpose } = await import("../ai/webchat/run.js");
+  const { messages, segments } = outreachPrompt(lead, settings, opts);
+  const r = await askWebChatMessages(messages, { purpose: resolveTextPurpose("write"), timeoutMs: 180_000, segments });
   let text = String(r.text || "").trim();
   text = text.replace(/^["'“”]+|["'“”]+$/g, "").trim();
   if (!text) throw new Error("AI không trả về nội dung");

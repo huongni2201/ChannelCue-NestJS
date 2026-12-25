@@ -20,7 +20,7 @@ export interface HttpOptions {
   fallbackError?: (status: number) => string;
 }
 
-export type Method = "GET" | "POST" | "PATCH" | "DELETE";
+export type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
 export function createHttp({ baseURL = "", errorField, fallbackError = (status) => `HTTP ${status}` }: HttpOptions) {
   const client = axios.create({

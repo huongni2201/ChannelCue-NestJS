@@ -13,7 +13,8 @@ export const MAX_PASSAGES = 3;
 export const MAX_CHARS = 2400;
 
 export type Match = { id: number; source: string; content: string; strong: boolean };
-export type Passage = { source: string; text: string; strong?: boolean };
+/** `labelled`: đoạn do app tự dựng (kho, đơn) đã có nhãn. `savedAt`: ngày lưu tài liệu. */
+export type Passage = { source: string; text: string; strong?: boolean; labelled?: boolean; savedAt?: number };
 
 /** Tối đa MAX_PASSAGES đoạn và MAX_CHARS ký tự. */
 export function packPassages(matches: Match[]) {

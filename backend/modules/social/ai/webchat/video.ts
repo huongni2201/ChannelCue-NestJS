@@ -5,6 +5,7 @@ import { getDb } from "../../../../infrastructure/store.js";
 import { driverFor } from "./index.js";
 import { aiAccounts, openBalanced } from "./pool.js";
 import { readAiSettings, type WebProvider } from "./settings.js";
+import { recordCall } from "../../../../infrastructure/ai-trace/index.js";
 
 export function videoAccounts(provider: WebProvider) {
   if (readAiSettings(getDb().settings, "video").provider !== provider) return [];
@@ -26,10 +27,18 @@ export async function makeVideoOnAccount(
     const driver = driverFor(provider);
     const page = await session.newPage();
     await driver.newChat(page);
-    await driver.send(page, videoRequestText(turn.prompt, turn.output), { files: turn.files, beforeSubmit: hooks.onSend });
-    await hooks.onSent();
-    await recordAiUsage("video", provider, "", "browser_tasks", 1);
-    return await driver.readMedia(page, "video");
+    const prompt = videoRequestText(turn.prompt, turn.output);
+    return await recordCall({
+      botId: "video-studio", source: "video-studio.video", purpose: "video", provider, model: "", captureBoundary: "media-prompt",
+      request: () => ({ prompt, files: turn.files.length }),
+      parameters: { files: turn.files.length },
+      segments: () => [{ category: "unknown", role: "user", sourceType: "video-studio.video.prompt", content: prompt }],
+    }, async () => {
+      await driver.send(page, prompt, { files: turn.files, beforeSubmit: hooks.onSend });
+      await hooks.onSent();
+      await recordAiUsage("video", provider, "", "browser_tasks", 1);
+      return await driver.readMedia(page, "video");
+    });
   } finally {
     hooks.signal.removeEventListener("abort", stop);
     await session.close().catch(() => {});

@@ -7,6 +7,7 @@ import { id, nowIso, foldVi } from "../../../infrastructure/util.js";
 import * as tasks from "../queue/tasks.js";
 import { askWebChatMessages, resolveTextPurpose, webTextStatus } from "./webchat/run.js";
 import * as care from "../social/customer-care.js";
+import { addTool, withTrace, type SegmentInput } from "../../../infrastructure/ai-trace/index.js";
 import { MAX_STEPS, agentSettings, applyAgentSettings, db, stopFlags, usage } from "./agent-state.js";
 import { TOOLS } from "./agent-tools.js";
 export { agentSettings, checkQuota, useQuota } from "./agent-state.js";
@@ -66,33 +67,59 @@ function parseAction(text: string) {
 
 const short = (v: unknown) => { const s = JSON.stringify(v); return s.length > 4000 ? s.slice(0, 4000) + "…(cắt bớt)" : s; };
 
+// Tách nguồn cho AI Inspector: chỉ mô tả, chữ gửi đi vẫn do askWebChatMessages ghép.
+function agentSegments(messages: import("./webchat/run.js").ChatMessage[]): SegmentInput[] {
+  const [system, goal, ...rest] = messages;
+  const toolsAt = system.content.indexOf("\nCông cụ:\n"), rulesAt = system.content.indexOf("\n\nQuy tắc:");
+  const split = toolsAt > 0 && rulesAt > toolsAt;
+  const instruction = (content: string): SegmentInput => ({ role: "system", category: "system", sourceType: "social.agent.system", content });
+  return [
+    ...(split ? [
+      instruction(system.content.slice(0, toolsAt)),
+      { role: "system", category: "tool_definition" as const, sourceType: "social.agent.tools", content: system.content.slice(toolsAt + 1, rulesAt) },
+      instruction(system.content.slice(rulesAt + 2)),
+    ] : [instruction(system.content)]),
+    { role: "user", category: "user_message", sourceType: "social.agent.goal", content: goal.content },
+    ...rest.map((m): SegmentInput => {
+      const result = m.role === "user" && /^(Kết quả|Lỗi) /.test(m.content);
+      return { role: m.role, category: result ? "tool_result" : "history", sourceType: result ? "social.agent.tool_result" : "social.agent.history", content: m.content };
+    }),
+  ];
+}
+
 async function runLoop(run: Record<string, any>) {
   const halted = () => stopFlags.has(run.id) || !agentSettings().enabled || Boolean(automationBlock());
   const messages: import("./webchat/run.js").ChatMessage[] = [{ role: "system", content: systemPrompt(run.goal) }, { role: "user", content: run.goal }];
   const step = (x: Record<string, any>) => { run.steps.push({ at: nowIso(), ...x }); saveDb(); };
   for (let i = 0; i < MAX_STEPS; i++) {
     if (halted()) throw new Error("đã dừng");
-    const r = await askWebChatMessages(messages, { purpose: resolveTextPurpose("write"), timeoutMs: 180_000 });
+    const r = await askWebChatMessages(messages, { purpose: resolveTextPurpose("write"), timeoutMs: 180_000, segments: () => agentSegments(messages) });
     const act = parseAction(r.text);
     messages.push({ role: "assistant", content: r.text });
     if (!act) { step({ type: "error", error: "AI trả về không đúng JSON", raw: r.text.slice(0, 500) }); messages.push({ role: "user", content: "Sai định dạng. Chỉ trả một object JSON theo quy tắc." }); continue; }
     if (act.final) { step({ type: "final", thought: act.thought, text: act.final }); return act.final; }
     const tool = TOOLS[act.tool];
-    if (!tool) { step({ type: "error", thought: act.thought, error: `không có công cụ ${act.tool}` }); messages.push({ role: "user", content: `Lỗi: không có công cụ "${act.tool}".` }); continue; }
+    if (!tool) { addTool({ name: String(act.tool), arguments: act.args || {}, status: "rejected", validation: "không có công cụ này" }); step({ type: "error", thought: act.thought, error: `không có công cụ ${act.tool}` }); messages.push({ role: "user", content: `Lỗi: không có công cụ "${act.tool}".` }); continue; }
     if (halted()) throw new Error("đã dừng");   // có thể vừa bấm dừng trong lúc chờ AI
     const st = { type: "tool", thought: act.thought, tool: act.tool, args: act.args || {}, status: "running" };
     run.steps.push({ at: nowIso(), ...st }); saveDb();
     const cur = run.steps[run.steps.length - 1];
+    const toolStartedAt = Date.now();
+    const traceTool = (result: { status: "ok" | "queued" | "failed"; result?: unknown; error?: string }) =>
+      addTool({ name: String(act.tool), description: tool.desc, arguments: act.args || {}, durationMs: Date.now() - toolStartedAt, ...result });
     try {
       // Chế độ chăm sóc: chỉ "AI tự chăm sóc" mới được gửi thật; còn lại vào hàng chờ duyệt.
       const out = care.isSendAction(act.tool, act.args || {}) && (care.getCareMode() !== "tu-dong" || !care.canAutoSend(act.tool, act.args || {}))
         ? care.enqueueAgentAction(act.tool, act.args || {}, run)
         : await tool.run(act.args || {}, run);
-      Object.assign(cur, { status: out && typeof out === "object" && "queued" in out && out.queued ? "queued" : "ok", result: out });
+      const status = out && typeof out === "object" && "queued" in out && out.queued ? "queued" as const : "ok" as const;
+      Object.assign(cur, { status, result: out });
+      traceTool({ status, result: out });
       messages.push({ role: "user", content: `Kết quả ${act.tool}: ${short(out)}` });
     } catch (caught) {
       const err = asError(caught);
       Object.assign(cur, { status: "failed", error: err.message });
+      traceTool({ status: "failed", error: err.message });
       messages.push({ role: "user", content: `Lỗi ${act.tool}: ${err.message}` });
       if (err.fatal) throw err;
     }
@@ -113,7 +140,7 @@ export function startRun(goal: string, { taskId = null } = {}) {
   d.agentRuns.unshift(run);
   d.agentRuns = d.agentRuns.slice(0, 60);
   saveDb();
-  runLoop(run)
+  withTrace({ botId: "social-agent", source: "social.agent", executionType: "agent_run" }, () => runLoop(run))
     .then((final) => { run.status = "done"; run.final = final; })
     .catch((err) => { run.status = stopFlags.has(run.id) || err.message === "đã dừng" ? "stopped" : "failed"; run.error = err.message; log("error", `Trợ lý: ${err.message}`); })
     .finally(() => { run.endedAt = nowIso(); stopFlags.delete(run.id); saveDb(); });

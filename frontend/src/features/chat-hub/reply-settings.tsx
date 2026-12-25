@@ -5,6 +5,8 @@ import { Checkbox, Field, Input, Select, Textarea } from "@/shared/ui/input";
 import { PageShell } from "./page-shell";
 import { BackgroundAiCard } from "./background-ai-card";
 import { navigateTo } from "@/dashboard/navigation";
+import { PromptPreviewButton } from "@/features/ai-inspector/prompt-preview";
+import { profileRecord } from "@/features/ai-inspector/query";
 
 const MODELS: [value: string, label: string][] = [
   ["deepseek-v4-flash", "deepseek-v4-flash — rẻ nhất, đủ cho tư vấn"], ["deepseek-v4.1-flash", "deepseek-v4.1-flash"],
@@ -43,7 +45,13 @@ export function ReplySettingsPage() {
           </Field>
           <Field label="Chờ model chính tối đa (giây)"><Input type="number" min={8} max={90} {...textField("timeoutSeconds")} /></Field>
         </details>
-        <div className="mt-3"><Button variant="default" onClick={saveConfig}>Lưu</Button></div>
+        <div className="mt-3 flex flex-wrap gap-2">
+          <Button variant="default" onClick={saveConfig}>Lưu</Button>
+          <PromptPreviewButton scope="chat-hub.persona" draft={{
+            persona: draft.persona, businessProfile: profileRecord(config.businessProfile), model: draft.model,
+            ...(Number(draft.maxOutputTokens) > 0 && { maxTokens: Number(draft.maxOutputTokens) }),
+          }} />
+        </div>
       </Card>
       <BackgroundAiCard models={MODELS} />
       <Button className="mt-3" variant="outline" onClick={() => navigateTo("business-profile")}>Mở hồ sơ doanh nghiệp</Button>
