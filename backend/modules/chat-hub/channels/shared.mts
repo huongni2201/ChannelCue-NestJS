@@ -1,6 +1,6 @@
-export async function staffReplied(inbox: import("../domain/inbox.mjs").Inbox, channel: string, contactId: string, text: string) {
+export async function staffReplied(inbox: import("../domain/inbox.mjs").Inbox, channel: string, contactId: string, text: string, minutes?: number) {
   const key = await inbox.recordMessage(channel, contactId, { role: "nhan_vien", text });
-  await inbox.takeOver(key);
+  await inbox.takeOver(key, minutes);
 }
 
 // Bot đã soạn xong nhưng nền tảng từ chối: ghi vào hộp thư để chủ thấy khách CHƯA nhận được,

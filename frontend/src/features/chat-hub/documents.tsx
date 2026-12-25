@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { api } from "./api";
+import { api, type SavedDocument } from "./api";
 import { useApp } from "./context";
 import { Button } from "@/shared/ui/button";
 import { Card } from "@/shared/ui/card";
@@ -13,7 +13,7 @@ import { SheetCard } from "./sheet-card";
 const MAX_TEXT_FILE = 4e6;
 
 /** Upload strategy per file type; the first matching entry wins. */
-const FILE_HANDLERS: { test: RegExp; handle: (file: File) => Promise<void> }[] = [
+const FILE_HANDLERS: { test: RegExp; handle: (file: File) => Promise<SavedDocument> }[] = [
   { test: /\.pdf$/i, handle: (file) => api.documents.uploadPdf(file) },
   { test: /\.(docx|xlsx)$/i, handle: (file) => api.documents.uploadOffice(file) },
   { test: /\.(doc|xls)$/i, handle: async (file) => { throw new Error(file.name + ": tệp đời cũ — mở bằng Word/Excel rồi Lưu thành .docx/.xlsx"); } },
@@ -21,8 +21,8 @@ const FILE_HANDLERS: { test: RegExp; handle: (file: File) => Promise<void> }[] =
 
 async function uploadFile(file: File) {
   const handler = FILE_HANDLERS.find(({ test }) => test.test(file.name));
-  if (handler) await handler.handle(file);
-  else await api.documents.addText({ name: file.name, text: await file.text() });
+  if (handler) return handler.handle(file);
+  return api.documents.addText({ name: file.name, text: await file.text() });
 }
 
 export function DocumentsPage() {
@@ -40,17 +40,22 @@ export function DocumentsPage() {
     if (tooBig) return toast(tooBig.name + ": tệp chữ tối đa 4 MB.");
     setBusy(true);
     try {
+      const saved: SavedDocument[] = [];
       for (const file of files) {
         setProgress("Đang đọc " + file.name + "…");
-        await uploadFile(file);
+        saved.push(await uploadFile(file));
       }
       if (text.trim() || url.trim()) {
         setProgress("Đang thêm…");
-        await api.documents.addText({ name: name || undefined, text, url: url.trim() || undefined });
+        saved.push(await api.documents.addText({ name: name || undefined, text, url: url.trim() || undefined }));
       }
       if (fileInput.current) fileInput.current.value = "";
       setText(""); setUrl(""); setName(""); setProgress("");
-      toast("Đã thêm tài liệu"); reloadStatus();
+      const replaced = saved.filter((doc) => doc.replaced).map((doc) => doc.name);
+      // Trước đây tệp PDF/Word/Excel được lưu thành .txt: bản đó còn lại thì bot đọc cả giá cũ.
+      const old = saved.map((doc) => doc.name.replace(/\.(pdf|docx|xlsx)$/i, ".txt")).filter((n, i) => n !== saved[i].name && status.documents.some((d) => d.name === n));
+      toast((replaced.length ? "Đã thêm tài liệu. Đã thay bản cũ: " + replaced.join(", ") : "Đã thêm tài liệu")
+        + (old.length ? ". Còn bản cũ " + old.join(", ") + " — nếu cùng tài liệu thì xoá để bot không đọc nội dung cũ" : "")); reloadStatus();
     } catch (e) { setProgress(""); toast((e as Error).message); }
     finally { setBusy(false); }
   };

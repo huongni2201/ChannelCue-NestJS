@@ -172,12 +172,13 @@ export class ZaloOA implements WebhookChannel {
     }
     const contactId = body.sender?.id;
     const conversationName = await this.fetchCustomerName(contactId);
+    const messageId = body.message?.msg_id ? "oa:" + body.message.msg_id : undefined;
     if (this.isBlocked()) {
       // Gửi không được thì gọi AI chỉ tốn tiền — vẫn lưu tin để nhân viên trả lời tay.
-      await this.inbox.recordMessage("zalo-oa", contactId, { role: "khach", text: (images.length ? "[ảnh] " : "") + incomingText, name: conversationName });
+      await this.inbox.recordMessage("zalo-oa", contactId, { role: "khach", text: (images.length ? "[ảnh] " : "") + incomingText, name: conversationName, messageId });
       return;
     }
-    const answer = await this.replyEngine.reply("zalo-oa", contactId, incomingText, { messageId: "oa:" + body.message?.msg_id, conversationName, images, onQueued: onSaved });
+    const answer = await this.replyEngine.reply("zalo-oa", contactId, incomingText, { messageId, conversationName, images, onQueued: onSaved });
     if (answer) await this.send(contactId, answer).catch((e) => reportSendFailure(this.inbox, this.reportError, "zalo-oa", contactId, e.message));
   }
 }

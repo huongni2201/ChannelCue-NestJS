@@ -5,29 +5,54 @@
 // thoại (Zalo, Messenger) cũng được nhận ra và tính là tiếp quản.
 
 import { isCrmStage } from "./crm.mjs";
+import { asError } from "../../../infrastructure/errors.js";
 
 export const TAKEOVER_MINUTES = 120;
 const RETENTION_DAYS = 90;
+const UNANSWERED_WINDOW_MS = 24 * 3600e3;   // khách nhắn lâu hơn thì đánh dấu cũng không kịp trả lời nữa
+const SEEN_KEEP_MS = 7 * 86400e3;   // nền tảng không gửi lại tin cũ hơn mức này
+
+type CrmMessage = { role: string; text: string; name: string; at: number };
 
 const parseTags = (s: string) => { try { return JSON.parse(s || "[]"); } catch { return []; } };
 
 export class Inbox {
   autoTags?: (text: string) => string[];
   pickAssignee?: (load: Record<string, number>) => string | null;
-  afterRecord?: (channel: string, contactId: string, message: { role: string; text: string; name: string }) => Promise<void>;
+  afterRecord?: (channel: string, contactId: string, message: CrmMessage) => Promise<void>;
+  onCrmError?: (error: Error) => void;
   constructor(readonly db: import("./erp-repository.mjs").Database) {}
 
+  // Mã tin đã nhận (chống webhook gửi lại, kể cả sau khi mở lại app): dùng bảng reminded, khoá (kind, item_key) là duy nhất.
+  async hasSeen(messageId: string) { return !!(await this.db.get("SELECT 1 FROM reminded WHERE kind = 'tin-den' AND item_key = $1", [messageId])); }
+  /** Một dòng cho mỗi tin đã xử lý, không chứa nội dung tin; giữ 2000 dòng gần nhất. */
+  async recordDecision(d: { conversation: string; messageId?: string; outcome: string; reason?: string; sources?: string[]; model?: string }) {
+    const row = await this.db.get(`INSERT INTO reply_decisions(at, conversation_key, message_id, outcome, reason, sources, model)
+      VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id`, [Date.now(), d.conversation, d.messageId ?? null, d.outcome, d.reason?.slice(0, 200) ?? null, JSON.stringify(d.sources ?? []), d.model ?? null]);
+    await this.db.exec("DELETE FROM reply_decisions WHERE id <= $1", [Number(row?.id) - 2000]);
+  }
+  async recentDecisions(limit = 100) {
+    return (await this.db.all("SELECT * FROM reply_decisions ORDER BY id DESC LIMIT $1", [limit])).map((r) => ({ ...r, sources: JSON.parse(r.sources || "[]") }));
+  }
+
+  /** false = mã này đã có. */
+  async markSeen(messageId: string) {
+    return !!(await this.db.get("INSERT INTO reminded(kind, item_key) VALUES ('tin-den', $1) ON CONFLICT DO NOTHING RETURNING item_key", [messageId]));
+  }
+
   async pruneOld() {
+    await this.db.exec("DELETE FROM reminded WHERE kind IN ('tin-den', 'crm-cho') AND reminded_at < $1", [new Date(Date.now() - SEEN_KEEP_MS).toISOString()]);
     const cutoff = Date.now() - RETENTION_DAYS * 86400e3;
     await this.db.exec("DELETE FROM messages WHERE sent_at < $1", [cutoff]);
     // Cuộc đã gắn thẻ giữ lại (không còn tin) để danh sách khách cho remarketing không mất nhóm.
     await this.db.exec("DELETE FROM conversations WHERE updated_at < $1 AND tags = '[]' AND key NOT IN (SELECT customer_key FROM crm_customer)", [cutoff]);
   }
 
-  /** role: khach | bot | nhan_vien | loi (ghi chú cho chủ: tin không gửi tới khách được). Trả khoá cuộc. */
-  recordMessage(channel: string, contactId: string, { role, text, name, kind, tokens, source, onSaved }: {role: string; text: string; name?: string | null; kind?: string; tokens?: number; source?: string; onSaved?: (messageId: number) => void }) {
-    return this.db.transaction(async () => {
+  /** role: khach | bot | nhan_vien | loi (ghi chú cho chủ: tin không gửi tới khách được). Trả khoá cuộc. Có `messageId` đã ghi rồi thì bỏ qua. */
+  async recordMessage(channel: string, contactId: string, { role, text, name, kind, tokens, source, messageId, onSaved }: {role: string; text: string; name?: string | null; kind?: string; tokens?: number; source?: string; messageId?: string; onSaved?: (messageId: number) => void }) {
+    const saved = await this.db.transaction(async () => {
       const key = `${channel}:${contactId}`;
+      if (messageId && !(await this.markSeen(messageId))) return { key };   // cùng giao dịch: ghi tin lỗi thì mã cũng chưa bị đánh dấu
       const now = Date.now();
       if (role === "nhan_vien" && String(text).trim().length >= 15) {
         // Nhân viên trả lời tay câu khách vừa hỏi (≤ 30 phút) → cặp hỏi–đáp chờ chủ duyệt cho bot học.
@@ -56,11 +81,47 @@ export class Inbox {
         const id = this.pickAssignee(await this.loadStaff());
         if (id) await this.assign(key, id);
       }
-      const saved = await this.db.get("INSERT INTO messages (conversation_key, role, text, sent_at, tokens, source) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id", [key, role, String(text), now, tokens ?? null, source ?? null]);
-      if (saved) onSaved?.(Number(saved.id));
-      await this.afterRecord?.(channel, contactId, { role, text: String(text), name: name ?? (await conversation())?.name });
-      return key;
+      const row = await this.db.get("INSERT INTO messages (conversation_key, role, text, sent_at, tokens, source) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id", [key, role, String(text), now, tokens ?? null, source ?? null]);
+      if (row) onSaved?.(Number(row.id));
+      if (!this.afterRecord) return { key };
+      const id = String(row!.id);
+      await this.db.exec("INSERT INTO reminded(kind, item_key) VALUES ('crm-cho', $1)", [id]);
+      return { key, id, message: { role, text: String(text), name: name ?? (await conversation())?.name, at: now } };
     });
+    if (saved.message) await this.syncCrm(saved.id, channel, contactId, saved.message);
+    return saved.key;
+  }
+
+  // CRM chạy trong giao dịch riêng, sau khi tin đã lưu: CRM lỗi không làm mất tin. Còn dấu 'crm-cho' là còn phải làm bù.
+  private async syncCrm(id: string, channel: string, contactId: string, message: CrmMessage) {
+    try {
+      await this.db.transaction(async () => {
+        if (!(await this.db.get("SELECT 1 FROM reminded WHERE kind = 'crm-cho' AND item_key = $1", [id]))) return;
+        await this.afterRecord!(channel, contactId, message);
+        await this.db.exec("DELETE FROM reminded WHERE kind = 'crm-cho' AND item_key = $1", [id]);
+      });
+    } catch (caught) { this.onCrmError?.(asError(caught)); }
+  }
+
+  /** Chép bù sang CRM những tin lần trước bị lỗi (hoặc app dừng giữa chừng). Dấu quá 7 ngày bị dọn. */
+  async retryCrm() {
+    if (!this.afterRecord) return;
+    const rows = await this.db.all(`SELECT r.item_key AS id, m.role, m.text, m.sent_at, c.channel, c.contact_id, c.name FROM reminded r
+        JOIN messages m ON m.id = CAST(r.item_key AS INTEGER) JOIN conversations c ON c.key = m.conversation_key
+      WHERE r.kind = 'crm-cho' ORDER BY m.id LIMIT 200`);
+    for (const r of rows) await this.syncCrm(r.id, r.channel, r.contact_id, { role: r.role, text: r.text, name: r.name, at: r.sent_at });
+  }
+
+  // App dừng giữa lúc AI đang nghĩ thì câu trả lời mất luôn: lúc mở lại chỉ đánh dấu cần người, không tự hỏi AI hay gửi bù.
+  // `skip` = danh sách bỏ qua. Nhóm không tính: tin không gọi tên bot vốn không được trả lời.
+  async flagUnanswered(skip: string[] = []) {
+    const rows = await this.db.all(`SELECT c.key, c.channel, c.contact_id FROM conversations c
+        JOIN messages m ON m.id = (SELECT max(id) FROM messages WHERE conversation_key = c.key AND role <> 'ghi_chu')
+      WHERE m.role = 'khach' AND m.sent_at > $1 AND c.human_takeover_until <= $2 AND c.resolved = 0
+        AND c.channel <> 'thu' AND coalesce(c.kind, '') <> 'nhom'`, [Date.now() - UNANSWERED_WINDOW_MS, Date.now()]);
+    for (const c of rows.filter((r) => !skip.includes(r.key))) {
+      await this.recordMessage(c.channel, c.contact_id, { role: "loi", text: "App dừng khi khách chưa được trả lời. Cần người trả lời khách." });
+    }
   }
 
   /** n tin gần nhất (cũ → mới) để làm ngữ cảnh cho AI. */
@@ -75,7 +136,7 @@ export class Inbox {
   async listConversations(query = "", limit = 100, staffId = null, filter = "", tag = "") {
     const q = `%${query}%`;
     return (await this.db.all(`SELECT key, channel, contact_id, name, kind, unread_count, last_message, updated_at, human_takeover_until, assignee, tags, resolved,
-          (SELECT role FROM messages WHERE messages.conversation_key = conversations.key AND role NOT IN ('loi', 'ghi_chu') ORDER BY id DESC LIMIT 1) AS last_role
+          (SELECT CASE role WHEN 'loi' THEN 'khach' ELSE role END FROM messages WHERE messages.conversation_key = conversations.key AND role <> 'ghi_chu' ORDER BY id DESC LIMIT 1) AS last_role
         FROM conversations WHERE channel != 'thu' AND ($1 = '' OR fold(name) LIKE fold($2) OR fold(last_message) LIKE fold($3) OR fold(contact_id) LIKE fold($4))
           AND ($5::text IS NULL OR assignee IS NULL OR assignee = $6)
           AND ($8 = '' OR ($9 = 'done' AND resolved = 1) OR ($10 <> 'done' AND coalesce(resolved, 0) = 0
@@ -91,13 +152,25 @@ export class Inbox {
     return (await this.db.all("SELECT id, role, text, sent_at, tokens, source FROM messages WHERE conversation_key = $1 ORDER BY id DESC LIMIT $2", [key, limit])).reverse();
   }
 
+  /** Lúc khách nhắn gần nhất qua một kênh (ms), 0 nếu chưa có. */
+  async lastCustomerAt(channel: string) {
+    return Number((await this.db.get("SELECT max(sent_at) AS at FROM messages WHERE conversation_key LIKE $1 AND role = 'khach'", [channel + ":%"]))?.at) || 0;
+  }
+
+  /** Tin đã gửi cho khách (bot + nhân viên) sau mã `after`, tối đa 50 tin mới nhất. */
+  async repliesSince(key: string, after: number, since: number) {
+    return (await this.db.all(`SELECT id, text FROM messages WHERE conversation_key = $1 AND id > $2 AND sent_at >= $3 AND role IN ('bot', 'nhan_vien')
+      ORDER BY id DESC LIMIT 50`, [key, after, since])).reverse();
+  }
+
   async isTakenOver(key: string) {
     const c = await this.db.get("SELECT human_takeover_until FROM conversations WHERE key = $1", [key]);
     return !!c && c.human_takeover_until > Date.now();
   }
 
+  /** Chỉ kéo dài, không rút ngắn: tin cũ về muộn không được huỷ lần tiếp quản mới hơn (trả cho bot thì dùng returnToBot). */
   async takeOver(key: string, minutes = TAKEOVER_MINUTES) {
-    await this.db.exec("UPDATE conversations SET human_takeover_until = $1 WHERE key = $2", [Date.now() + minutes * 60e3, key]);
+    await this.db.exec("UPDATE conversations SET human_takeover_until = max(coalesce(human_takeover_until, 0), $1) WHERE key = $2", [Date.now() + minutes * 60e3, key]);
   }
 
   // `person` = "kênh:mã người". Chat 1-1 thì trùng khoá cuộc.

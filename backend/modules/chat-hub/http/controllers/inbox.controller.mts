@@ -64,7 +64,7 @@ export class InboxController {
     for (const [k, t] of recentSends) if (Date.now() - t > 60000) recentSends.delete(k);
     await inbox.takeOver(c.key);   // người đã vào cuộc → bot im, kể cả trong lúc đang gửi
     try {
-      await channel.send(c.contact_id, content, c.kind);
+      await channel.send(c.contact_id, content, c.kind, true);
     } catch (caught) {
       const e = asError(caught);
       recentSends.delete(sendKey);

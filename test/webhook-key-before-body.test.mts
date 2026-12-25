@@ -13,7 +13,7 @@ function setup() {
   const imported: string[] = [];
   const controller = new WebhooksController({
     config: { get: () => ({ sheetSecret: 'khoa-dung', woocommerce: { secret: 'w' } }) }, reportError: () => {},
-    erp: { importCsv: async (csv: string) => { imported.push(csv); return 1; } },
+    erp: { importCsv: async (csv: string) => { imported.push(csv); return 1; } }, db: { exec: async () => {} },
     facebookPage: { verifySignature: () => false }, zaloOA: { verifySignature: () => false },
   } as never);
   const call = async (method: string, headers: Record<string, string>, body = JSON.stringify(sheet), ip = '1.1.1.1') => {

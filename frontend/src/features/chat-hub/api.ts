@@ -7,8 +7,11 @@ export { ApiError };
 const http = createHttp({ baseURL: "/chat-hub", errorField: "loi", fallbackError: (status) => "Lỗi " + status });
 
 /** PDF/Word/Excel are sent raw; the file name travels in the query string. */
+/** `replaced`: đã có tài liệu cùng tên và nội dung cũ vừa bị thay. */
+export type SavedDocument = { name: string; replaced?: boolean };
+
 async function uploadFile(url: string, file: File) {
-  try { await http.upload(url, file, { params: { name: file.name } }); }
+  try { return await http.upload<SavedDocument>(url, file, { params: { name: file.name } }); }
   catch (e) { throw new ApiError(file.name + ": " + (e as Error).message, (e as ApiError).status ?? 0); }
 }
 
@@ -39,22 +42,25 @@ export const api = {
     saveSchedule: (schedule: PostSchedule) => http.call("/api/post-channels", { lichTuDong: schedule }),
     saveChannelPrompt: (ma: string, prompt: string) => http.call("/api/post-channels", { ma, prompt }),
   },
-  botTest: { ask: (text: string) => http.call<{ reply: string; sources: string[] }>("/api/bot-test", { text }) },
+  botTest: { ask: (text: string) => http.call<{ reply: string | null; sources: string[]; reason: string; passages: { source: string; text: string }[] }>("/api/bot-test", { text }) },
   learning: {
     list: (signal?: AbortSignal) => http.get<LearningQueues>("/api/learning", signal),
     review: (entry: { id: string; question: string; answer: string }, action: "approve" | "discard") =>
       http.call("/api/learning/review", { id: entry.id, question: entry.question, answer: entry.answer, status: action === "approve" ? "duyet" : "xoa" }),
   },
   documents: {
-    addText: (doc: { name?: string; text: string; url?: string }) => http.call("/api/documents", { name: doc.name, text: doc.text, url: doc.url }),
+    addText: (doc: { name?: string; text: string; url?: string }) => http.call<SavedDocument>("/api/documents", { name: doc.name, text: doc.text, url: doc.url }),
     uploadPdf: (file: File) => uploadFile("/api/documents/pdf", file),
     uploadOffice: (file: File) => uploadFile("/api/documents/office", file),
     remove: (name: string) => http.call("/api/documents/delete", { name }),
   },
   sheets: {
-    list: (signal?: AbortSignal) => http.get<{ sheets: SheetLink[] }>("/api/erp/dem", signal).then((r) => r.sheets),
-    add: ({ link, loai }: SheetLink, confirmDelete: boolean) => http.call<{ so: number }>("/api/erp/sheet", { link, loai, dongY: confirmDelete }),
+    health: (signal?: AbortSignal) => http.get<{ sheets: SheetLink[]; sheetRieng?: SheetState[] }>("/api/erp/dem", signal),
+    forget: (key: string) => http.call("/api/erp/sheet", { boTheoDoi: key }),
+    preview: ({ link, loai }: SheetLink) => http.call<SheetPreview>("/api/erp/sheet", { link, loai, xem: true }),
+    add: ({ link, loai }: SheetLink, confirmDelete: boolean) => http.call<{ so: number; giaTrong?: number }>("/api/erp/sheet", { link, loai, dongY: confirmDelete }),
     remove: ({ link, loai }: SheetLink) => http.call("/api/erp/sheet", { link, loai, go: true }),
+    script: (loai: SheetLink["loai"]) => http.get<{ script: string; tamThoi: boolean }>("/api/erp/sheet-script?loai=" + loai),
   },
   stats: { get: (days: string, signal?: AbortSignal) => http.get<StaffStats>("/api/stats?days=" + days, signal) },
   reports: { bot: (days: string, signal?: AbortSignal) => http.get<BotReport>("/api/reports/bot?days=" + days, signal) },
@@ -76,7 +82,10 @@ export const api = {
   },
 };
 
-export interface SheetLink { link: string; loai: "sanPham" | "lienHe"; loi?: string }
+export interface SheetReport { cot?: Record<string, string>; boQua?: number; oLoi?: string[]; giaTrong?: number }
+export interface SheetPreview extends SheetReport { so: number; tieuDe: string[]; mau: string[][] }
+export interface SheetState extends SheetReport { key?: string; loi?: string; lucCuoi?: number; cu?: boolean; canhBao?: boolean }
+export interface SheetLink extends SheetState { link: string; loai: "sanPham" | "lienHe" }
 
 export interface CustomerFilter { search: string; tagId: string; withPhone: boolean; stage?: string }
 const customerQuery = ({ search, tagId, withPhone, stage }: CustomerFilter) =>

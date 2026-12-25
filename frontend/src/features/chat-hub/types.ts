@@ -23,7 +23,7 @@ export interface BotConfig {
   facebook: { appSecret?: string; verifyToken: string; pages?: FacebookPage[] };
   telegram: { token: string; replyInGroups: boolean; mentionName: string };
   web?: { name?: string; color?: string; greeting?: string };
-  woocommerce?: { secret?: string };
+  woocommerce?: { secret?: string; url?: string; consumerKey?: string; consumerSecret?: string };
   drip?: DripRule[];
   lichTuDong?: PostSchedule;
   businessProfile?: BusinessProfile | null;
@@ -35,7 +35,9 @@ export interface AppStatus {
   config: BotConfig & { staff?: Staff[]; tags?: CustomerTag[]; templates?: CannedReply[] };
   webhook: { origin?: string; error?: string; zaloOA: string; facebook: string; woocommerce: string };
   kenhDang?: PostChannel[];
-  oaError?: string; apiError?: string;
+  oaError?: string; apiError?: string; tinHong?: { so: number; loi: string };
+  woo?: { on: boolean; syncedAt: number; error: string; receivedAt: number; rejectedAt: number };
+  webReceivedAt?: number;
   channels: Record<string, string> /* channel key -> status text */;
   qr?: string; qrByAccount?: Record<string, string>;
   documents: { name: string; chunks: number; chars: number }[];

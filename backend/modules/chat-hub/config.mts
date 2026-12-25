@@ -55,6 +55,7 @@ export function publicConfig(CH: Record<string, any>) {
     zaloOA: { ...CH.zaloOA, secretKey: maskSecret(CH.zaloOA?.secretKey), oaSecretKey: maskSecret(CH.zaloOA?.oaSecretKey), accessToken: maskSecret(CH.zaloOA?.accessToken), refreshToken: maskSecret(CH.zaloOA?.refreshToken) },
     facebook: { ...CH.facebook, appSecret: maskSecret(CH.facebook?.appSecret), pages: (CH.facebook?.pages || []).map((t: { token: string }) => ({ ...t, token: maskSecret(t.token) })) },
     telegram: { ...CH.telegram, token: maskSecret(CH.telegram?.token) },
+    woocommerce: { ...CH.woocommerce, consumerKey: maskSecret(CH.woocommerce?.consumerKey), consumerSecret: maskSecret(CH.woocommerce?.consumerSecret) },
     postSheetSecret: undefined,
     dangBai: undefined,   // token kênh đăng chỉ đi qua /api/post-channels (đã bỏ bí mật)
     web: { ...DEFAULT_CONFIG.web, ...CH.web },

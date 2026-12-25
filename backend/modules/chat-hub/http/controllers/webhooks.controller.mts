@@ -5,6 +5,7 @@ import type { AppServices } from "../../bootstrap.mjs";
 import { ChatHubController, Access, RawHandler, SERVICES } from "../nest/support.mjs";
 import type { RequestContext } from "../context.mjs";
 import { postSheet, type PostSheet } from "../../public-api.mjs";
+import { markWooWebhook } from "../../domain/woo-catch-up.mjs";
 
 const MAX_FAILURES = 20;   // số lần sai khoá/chữ ký mỗi IP mỗi phút trước khi bị chặn
 const LEGACY_SHEET_BYTES = 5e6;   // script Sheet cũ để khoá trong body nên phải đọc trước khi so: cho đọc ít hơn
@@ -50,7 +51,7 @@ export class WebhooksController {
   @Access("open")
   @RawHandler()
   async postWebhookWoocommerce(ctx: RequestContext) {
-    const { config, reportError, erp } = this.svc;
+    const { db, config, reportError, erp } = this.svc;
 
     const { req, res } = ctx;
     if (this.throttled(ctx)) { res.writeHead(429); return res.end(); }
@@ -58,7 +59,9 @@ export class WebhooksController {
     const expected = crypto.createHmac("sha256", config.get().woocommerce.secret).update(body).digest("base64");
     const received = String(req.headers["x-wc-webhook-signature"] || "");
     if (!/^\{/.test(body.toString().trim())) { res.writeHead(200); return res.end("ok"); }   // Woo "ping" lúc tạo webhook (form, không ký JSON)
-    if (received.length !== expected.length || !crypto.timingSafeEqual(Buffer.from(received), Buffer.from(expected))) { this.countFailure(ctx); res.writeHead(403); return res.end("sai chu ky"); }
+    const signed = received.length === expected.length && crypto.timingSafeEqual(Buffer.from(received), Buffer.from(expected));
+    await markWooWebhook(db, signed);
+    if (!signed) { this.countFailure(ctx); res.writeHead(403); return res.end("sai chu ky"); }
     try { const order = await erp.receiveWooOrder(JSON.parse(body.toString())); res.writeHead(200); return res.end(order ? "ok " + order.so : "bo qua"); }
     catch (caught) { const e = asError(caught); reportError("woocommerce", e.message); res.writeHead(400); return res.end("loi"); }
   }

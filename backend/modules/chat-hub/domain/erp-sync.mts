@@ -1,3 +1,4 @@
+import { asError } from "../../../infrastructure/errors.js";
 import { noFormula } from "../../../infrastructure/util.js";
 import type { Change, ErpRepository } from "./erp-repository.mjs";
 import { http } from "../lib/http.mjs";
@@ -12,42 +13,87 @@ const sheetOwner = (sourceKey: string, existing?: { nguonSheet?: string }) => {
   return nguonSheet ? { nguonSheet } : {};
 };
 
+/** Link người dùng dán → địa chỉ CSV và khoá nguồn "<id>#<gid>". */
+export function sheetSource(link: string) {
+  const m = /\/spreadsheets\/d\/([A-Za-z0-9_-]{20,})/.exec(link || "");
+  const gid = /[#&?]gid=(\d+)/.exec(link || "")?.[1] || "0";
+  const csvUrl = m ? `https://docs.google.com/spreadsheets/d/${m[1]}/export?format=csv&gid=${gid}` : String(link);
+  return { csvUrl, key: (m ? m[1] : csvUrl) + "#" + gid };
+}
+
+/** Kết quả một lần nhập, để hiện cho chủ shop. `tieuDe`, `mau` chỉ có khi xem trước (không lưu dữ liệu mẫu). */
+export interface ImportReport { cot?: Record<string, string>; boQua?: number; oLoi?: string[]; giaTrong?: number; tieuDe?: string[]; mau?: string[][] }
+/** `preview`: chỉ đọc và điền `report`, không ghi gì. */
+export interface ImportOptions { allowMassDelete?: boolean; preview?: boolean; report?: ImportReport }
+
 export class ErpSync {
+  /** Nhập đọc rồi mới ghi nên chạy lần lượt: hai lượt song song sẽ tạo mã trùng hoặc trộn giá cũ, mới. */
+  private importQueue: Promise<unknown> = Promise.resolve();
+
   constructor(private readonly records: ErpRepository, private readonly log: (kind: string, text: string) => void,
     private readonly makeId: () => string) {}
 
   // ---------- Google Sheet (link công khai) ----------
   /** Kéo CSV từ Google Sheet đã chia sẻ "Bất kỳ ai có đường liên kết" → bảng sản phẩm hoặc khách hàng. */
-  async importSheet(link: string, kind: string, options?: { allowMassDelete?: boolean }) {
-    const m = /\/spreadsheets\/d\/([A-Za-z0-9_-]{20,})/.exec(link || "");
-    const gid = /[#&?]gid=(\d+)/.exec(link || "")?.[1] || "0";
-    const csvUrl = m ? `https://docs.google.com/spreadsheets/d/${m[1]}/export?format=csv&gid=${gid}` : String(link);
+  async importSheet(link: string, kind: string, options?: ImportOptions) {
+    const { csvUrl, key } = sheetSource(link);
     if (!/^https:\/\//.test(csvUrl)) throw new Error("Cần link Google Sheet.");   // không nhận file: — body từ web không được đọc tệp trên máy
     const text = await http.get(csvUrl, { timeout: 20000, responseType: "text" }).then((r) => {
         if (r.status >= 400) throw new Error(`Google trả HTTP ${r.status} — sheet đã chia sẻ “Bất kỳ ai có đường liên kết” chưa?`);
         const t: string = r.data; if (/^\s*</.test(t)) throw new Error("Sheet chưa mở công khai (Google trả trang đăng nhập)."); return t;
-      });
-    return await this.importCsv(text, kind, (m ? m[1] : csvUrl) + "#" + gid, options);
+      }).catch(async (caught) => { if (!options?.preview) await this.records.markSheetError(key, asError(caught).message); throw caught; });
+    return await this.importCsv(text, kind, key, options);
   }
 
   /** `the`: khoá của Sheet nguồn. Có thì dòng nào trước đây từ Sheet đó mà nay không còn trên Sheet sẽ bị xoá theo. */
-  async importCsv(text: string, kind: string, sourceKey = "", { allowMassDelete = false } = {}) {
+  importCsv(text: string, kind: string, sourceKey = "", options: ImportOptions = {}) {
+    if (options.preview) return this.applyCsv(text, kind, sourceKey, options);
+    const run = this.importQueue.then(() => this.runImport(text, kind, sourceKey, options));
+    this.importQueue = run.catch(() => {});
+    return run;
+  }
+
+  private async runImport(text: string, kind: string, sourceKey: string, options: ImportOptions) {
+    const report = options.report ?? {};
+    try {
+      const count = await this.applyCsv(text, kind, sourceKey, { ...options, report });
+      if (sourceKey) await this.records.markSheetOk(sourceKey, report);
+      return count;
+    } catch (caught) {
+      if (sourceKey) await this.records.markSheetError(sourceKey, asError(caught).message);
+      throw caught;
+    }
+  }
+
+  private async applyCsv(text: string, kind: string, sourceKey: string, { allowMassDelete = false, preview = false, report = {} }: ImportOptions) {
     // Bảng thật hay bỏ trống dòng/cột đầu, tiêu đề không ở dòng 1, ô nhóm gộp: tự dò dòng tiêu đề và điền xuống.
     const rawRows = readCsv(text).filter((r) => r.some((x) => x.trim()));
     if (rawRows.length < 2) throw new Error("Sheet trống.");
     const normalizeHeader = (h: string) => stripDiacritics(String(h).toLowerCase()).replace(/[^a-z0-9]/g, "");
-    const KNOWN_HEADERS = ["ma", "masp", "sku", "mahang", "ten", "tensp", "tensanpham", "tenhang", "giaban", "gia", "price", "ban", "giavon", "von", "cost", "nhap", "gianhap",
+    const KNOWN_HEADERS = ["ma", "masp", "sku", "mahang", "ten", "tensp", "tensanpham", "tenhang", "giaban", "gia", "price", "ban", "giabanle", "giabanvnd", "dongia", "giavon", "von", "cost", "nhap", "gianhap",
       "ton", "tonkho", "soluong", "sl", "dvt", "donvi", "nhom", "danhmuc", "loai", "hoten", "tenkhach", "khachhang", "sdt", "dienthoai", "sodienthoai", "phone", "email", "congty"];
     let headerIndex = 0, bestScore = -1;
     rawRows.slice(0, 10).forEach((r, i) => { const matched = r.filter((h) => KNOWN_HEADERS.includes(normalizeHeader(h))).length; if (matched > bestScore) { bestScore = matched; headerIndex = i; } });
     const head = rawRows[headerIndex].map(normalizeHeader);
     const rows = [rawRows[headerIndex], ...rawRows.slice(headerIndex + 1)];
     const column = (...name: string[]) => head.findIndex((h) => name.includes(h));
+    const headers = rawRows[headerIndex].map((h) => h.trim());
+    const found = (columns: Record<string, number>) => Object.fromEntries(Object.entries(columns).filter(([, i]) => i >= 0).map(([label, i]) => [label, headers[i]]));
+    if (preview) Object.assign(report, { tieuDe: headers, mau: rows.slice(1, 6).map((r) => headers.map((_, j) => r[j] || "")) });   // trước khi điền ô nhóm gộp xuống dưới
+    let accepted = 0;
     const isNumber = (x: unknown) => /^[\d.,\s-]+$/.test(String(x).trim());
     // cột chữ (đa số ô không phải số) — dùng khi bảng không có cột "Tên"
     const textColumn = head.map((_, j) => j).filter((j) => { const o = rows.slice(1).map((r) => (r[j] || "").trim()).filter(Boolean); return o.length && o.filter((x) => !isNumber(x)).length > o.length / 2; });
-    const previous: Record<number, string> = {};
-    for (const r of rows.slice(1)) for (const j of textColumn.slice(0, 1)) { if ((r[j] || "").trim()) previous[j] = r[j]; else if (r.some((x, k) => k > j && x.trim())) r[j] = previous[j] || ""; }
+    // Ô nhóm gộp: điền xuống cột chữ đầu tiên, không bao giờ là cột mã (dòng tổng/ghi chú sẽ mượn mã và ghi đè món phía trên).
+    // `own` là cột phân biệt từng món: chỉ điền cho dòng có mã riêng, cùng lý do.
+    const fillDown = (codeAt: number, own = -1) => {
+      const j = textColumn.find((x) => x !== codeAt); if (j === undefined) return;
+      let previous = "";
+      for (const r of rows.slice(1)) {
+        if ((r[j] || "").trim()) previous = r[j];
+        else if ((j !== own || (r[codeAt] || "").trim()) && r.some((x, k) => k > j && x.trim())) r[j] = previous;
+      }
+    };
     const now = Date.now(), changes: Change[] = [];
     // Dòng giống hệt bản đang lưu thì không ghi lại: ghi lại làm seq tăng và mọi câu trả lời đệm hết hiệu lực.
     const unchanged = new Set<Change>();
@@ -55,48 +101,68 @@ export class ErpSync {
       !!before && Object.keys(after).every((k) => k === "sua" || JSON.stringify(after[k]) === JSON.stringify(before[k]));
     if (kind === "sanPham") {
       const list = await this.records.readAll("revidapi-erp", "sanPham");
-      const c = { ma: column("ma", "masp", "sku", "mahang"), ten: column("ten", "tensp", "tensanpham", "tenhang"), gia: column("giaban", "gia", "price", "ban", "giabanle"), von: column("giavon", "von", "cost", "nhap", "gianhap"),
+      const c = { ma: column("ma", "masp", "sku", "mahang"), ten: column("ten", "tensp", "tensanpham", "tenhang"), gia: column("giaban", "gia", "price", "ban", "giabanle", "giabanvnd"), von: column("giavon", "von", "cost", "nhap", "gianhap"),
         ton: column("ton", "tonkho", "soluong", "sl"), dvt: column("dvt", "donvi", "donvitinh"), nhom: column("nhom", "danhmuc", "loai") };
+      if (c.gia < 0) c.gia = column("dongia");   // chỉ dùng khi không có "Giá bán": bảng có cả hai thì "Đơn giá" hay là giá nhập
       // không có cột Tên: ghép các cột chữ nằm trước cột giá (VD "Kling" + "Standard 826 cre"); cột chữ đầu tiên làm nhóm
       const priceBoundary = Math.min(...[c.gia, c.von].filter((x) => x >= 0), head.length);
       const joinColumns = c.ten < 0 ? textColumn.filter((j) => j < priceBoundary && j !== c.ma) : [];
       if (c.ten < 0 && c.ma < 0 && !joinColumns.length) throw new Error("Không tìm thấy cột tên hàng. Dòng tiêu đề cần có “Tên” hoặc “Mã”.");
+      // Thiếu cột giá thì dừng trước khi ghi: ghi tiếp là giữ giá cũ mãi và hàng mới thành 0đ.
+      if (c.gia < 0) throw new Error(`Không tìm thấy cột giá bán nên chưa nhập, dữ liệu cũ giữ nguyên. Tiêu đề đang thấy: ${rawRows[headerIndex].map((h) => h.trim()).filter(Boolean).join(", ")}. Đặt tên cột giá là “Giá bán” hoặc “Đơn giá”.`);
       if (c.nhom < 0 && joinColumns.length > 1) c.nhom = joinColumns[0];
+      fillDown(c.ma, c.ten >= 0 ? c.ten : joinColumns.at(-1));
+      // Lần trước Sheet có cột tồn mà nay mất (bị xoá, đổi tên): số cũ không còn ai cập nhật nên là chưa biết.
+      const lostStock = c.ton < 0 && !!sourceKey && !!JSON.parse(String((await this.records.sheetSyncStates()).get(sourceKey)?.report || "{}")).cot?.["Tồn"];
+      report.cot = found({ "Mã": c.ma, "Tên": c.ten, "Giá bán": c.gia, "Giá vốn": c.von, "Tồn": c.ton, "ĐVT": c.dvt, "Nhóm": c.nhom });
+      if (joinColumns.length) report.cot["Tên"] = joinColumns.map((j) => headers[j]).join(" + ");
       const unreadable: string[] = [];
-      const byCode = new Map<string, any>(), byName = new Map<string, any>(), done = new Set<string>();
-      const remember = (s: any) => { if (s.ma && !byCode.has(s.ma)) byCode.set(s.ma, s); if (!byName.has(s.ten)) byName.set(s.ten, s); };
+      const byCode = new Map<string, any>(), byName = new Map<string, any>();
+      // Tra theo mã/tên; bản mới hơn của cùng một mặt hàng thay bản cũ để dòng sau so với bản vừa nhập.
+      const remember = (s: any) => { if (s.ma && (byCode.get(s.ma)?.id ?? s.id) === s.id) byCode.set(s.ma, s); if ((byName.get(s.ten)?.id ?? s.id) === s.id) byName.set(s.ten, s); };
       list.forEach(remember);
+      let blankPrices = 0;
+      // Sản phẩm đã có phiếu kho là tồn do app quản lý: số 0 của nó là số thật.
+      const tracked = new Set((await this.records.readAll("revidapi-erp", "phieuKho")).map((p) => p.spId));
       for (const r of rows.slice(1)) {
         const code = (r[c.ma] || "").trim(), name = (c.ten >= 0 ? r[c.ten] || "" : joinColumns.map((j) => (r[j] || "").trim()).filter(Boolean).reduce((a, x) => a && stripDiacritics(x.toLowerCase()).replace(/\W/g, "").startsWith(stripDiacritics(a.toLowerCase()).replace(/\W/g, "")) ? x : (a ? a + " " : "") + x, "")).trim();
         if (c.ten < 0 && joinColumns.length > 1 && !(r[joinColumns[joinColumns.length - 1]] || "").trim()) continue;   // dòng chỉ có tên nhóm / dòng tổng
         if (c.ten < 0 && ![c.gia, c.von].some((i) => i >= 0 && (r[i] || "").trim())) continue;
         if (!code && !name) continue;
-        // Trùng theo mã nếu có mã, theo tên nếu không: hai mã cùng tên là hai mặt hàng.
-        if (done.has(code ? "ma:" + code : "ten:" + name)) continue;
+        accepted++;
         const existing = code ? byCode.get(code) : byName.get(name);
         // Ô không đọc được thì giữ giá cũ và báo, đừng ghi số đoán vào giá bot sẽ đọc cho khách.
-        const toInt = (i: number, fallback: number) => {
+        const toInt = <T,>(i: number, fallback: T): number | T => {
           const cell = i >= 0 ? (r[i] || "").trim() : "";
           if (!cell || cell === "-") return fallback;
           const value = parseAmount(cell);
           if (value === null) { unreadable.push(`${name || code}: “${cell}”`); return fallback; }
           return Math.round(value);
         };
+        // Không có cột tồn hay ô trống = chưa biết, không phải 0 (số 0 không phiếu kho là do bản cũ tự điền).
+        const noStock = ["", "-"].includes((r[c.ton] || "").trim()) && (lostStock || !existing?.ton) && !tracked.has(existing?.id);
+        // Ô giá trống là chủ shop đã bỏ giá: xoá giá (0 = chưa có giá), đừng giữ giá lần trước.
+        const noPrice = ["", "-"].includes((r[c.gia] || "").trim());
+        if (noPrice) blankPrices++;
         const v = { id: existing?.id || this.makeId(), ma: code || existing?.ma || "SP" + (list.length + changes.length + 1), ten: name || existing?.ten, dvt: (c.dvt >= 0 && r[c.dvt]) || existing?.dvt || "cái",
-          nhom: (c.nhom >= 0 && r[c.nhom]) || existing?.nhom || "Chung", giaVon: toInt(c.von, existing?.giaVon || 0), giaBan: toInt(c.gia, existing?.giaBan || 0), ton: toInt(c.ton, existing?.ton || 0), tonMin: existing?.tonMin ?? 5, tao: existing?.tao || now, sua: now, ...sheetOwner(sourceKey, existing) };
+          nhom: (c.nhom >= 0 && r[c.nhom]) || existing?.nhom || "Chung", giaVon: toInt(c.von, existing?.giaVon || 0), giaBan: noPrice ? 0 : toInt(c.gia, existing?.giaBan || 0), ton: noStock ? null : toInt(c.ton, existing?.ton ?? null), tonMin: existing?.tonMin ?? 5, tao: existing?.tao || now, sua: now, ...sheetOwner(sourceKey, existing) };
         const change = { db: "revidapi-erp", kho: "sanPham", id: v.id, v };
         changes.push(change);
         if (isSame(existing, v)) unchanged.add(change);
-        done.add("ma:" + v.ma).add("ten:" + v.ten);
-        if (!existing) { list.push(v); remember(v); }
+        if (!existing) list.push(v);   // dòng sau cùng mã trong lần nhập này cập nhật bản vừa tạo, không đẻ mã trùng
+        remember(v);
       }
-      if (unreadable.length) this.log("sheet", `Google Sheet: ${unreadable.length} ô số không đọc được, giữ số cũ — ${unreadable.slice(0, 5).join("; ")}`);
+      report.giaTrong = blankPrices;
+      report.oLoi = unreadable.slice(0, 20);
     } else if (kind === "lienHe") {
       const list = await this.records.readAll("revidapi-crm", "lienHe");
       const c = { ten: column("ten", "hoten", "tenkhach", "khachhang"), sdt: column("sdt", "dienthoai", "sodienthoai", "phone"), email: column("email", "mail"), ct: column("congty", "company", "donvi") };
       if (c.ten < 0) throw new Error("Sheet cần cột “Tên”.");
+      fillDown(column("ma", "masp", "sku", "mahang"));
+      report.cot = found({ "Tên": c.ten, "SĐT": c.sdt, "Email": c.email, "Công ty": c.ct });
       for (const r of rows.slice(1)) {
         const name = (r[c.ten] || "").trim(); if (!name) continue;
+        accepted++;
         const phone = (r[c.sdt] || "").replace(/\D/g, "");
         const existing = list.find((l) => phone && l.sdt === phone) ?? list.find((l) => l.ten === name && (!phone || !l.sdt));   // cùng tên khác số là hai người
         const v = { id: existing?.id || this.makeId(), ten: name, sdt: phone || existing?.sdt || "", email: (r[c.email] || existing?.email || "").trim(), congTy: (r[c.ct] || existing?.congTy || "").trim(),
@@ -107,6 +173,10 @@ export class ErpSync {
         if (!existing) list.push(v);
       }
     } else throw new Error("Loại phải là sanPham hoặc lienHe.");
+    report.boQua = rows.length - 1 - accepted;
+    if (preview) return changes.length;
+    if (report.giaTrong) this.log("sheet", `Google Sheet: ${report.giaTrong} ô giá trống, bot sẽ không báo giá các mã đó`);
+    if (report.oLoi?.length) this.log("sheet", `Google Sheet: ô số không đọc được, giữ số cũ — ${report.oLoi.slice(0, 5).join("; ")}`);
     let removed = 0;
     if (sourceKey && changes.length) {
       const [db, store] = kind === "sanPham" ? ["revidapi-erp", "sanPham"] : ["revidapi-crm", "lienHe"];
@@ -123,7 +193,7 @@ export class ErpSync {
     }
     if (removed) this.log("sheet", `Google Sheet: xoá ${removed} dòng không còn trên Sheet`);
     const writes = changes.filter((d) => !unchanged.has(d));
-    for (let i = 0; i < writes.length; i += 2000) await this.records.writeMany(writes.slice(i, i + 2000), "google-sheet");
+    await this.records.writeMany(writes, "google-sheet");   // một giao dịch: tất cả hoặc không dòng nào
     return changes.length - removed;
   }
 

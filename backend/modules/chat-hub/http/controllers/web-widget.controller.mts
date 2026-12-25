@@ -31,7 +31,7 @@ export class WebWidgetController {
     if (p === "/web/tin" && req.method === "GET") {
       const contactId = url.searchParams.get("ma");
       if (!isValid(contactId)) return respond(400, { loi: "sai mã" });
-      return respond(200, { tin: webChat.pollMessages(contactId, Number(url.searchParams.get("sau")) || 0).map(({ id, chu, anh }) => ({ id, chu, anh })) });
+      return respond(200, { tin: await webChat.pollMessages(contactId, Number(url.searchParams.get("sau")) || 0) });
     }
     if (p === "/web/tin" && req.method === "POST") {
       const ip = ctx.realIp, hits = (WEB_RATE.get(ip) || 0) + 1;
@@ -43,7 +43,8 @@ export class WebWidgetController {
       if (typeof m.ma !== "string" || !isValid(m.ma) || !text) return respond(400, { loi: "Tin trống." });
       if (!webChat.allowToday(ip)) return respond(429, { loi: "Hôm nay khung chat đã nhận quá nhiều tin. Anh/chị vui lòng liên hệ shop qua kênh khác." });
       respond(200, { ok: true });
-      return webChat.receive(m.ma, text).catch((e) => reportError("web", e.message));
+      const messageId = /^[a-z0-9]{8,40}$/.test(String(m.id || "")) ? String(m.id) : undefined;   // widget cũ không gửi mã
+      return webChat.receive(m.ma, text, undefined, messageId).catch((e) => reportError("web", e.message));
     }
     return respond(404, {});
   }

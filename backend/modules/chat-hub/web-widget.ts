@@ -24,8 +24,9 @@ interface WidgetMessage {
   var ORIGIN = scriptTag ? scriptTag.src.replace(/\/web\/widget\.js.*$/, "") : "";
   var COLOR = C.mau && /^#[0-9a-f]{3,8}$/i.test(C.mau) ? C.mau : "#238636";
   var visitorId: string | null = null; try { visitorId = localStorage.getItem("kc_ma"); } catch (e) {}
+  function randomId() { return Array.from(crypto.getRandomValues(new Uint8Array(12)), function (b) { return b.toString(16).padStart(2, "0"); }).join(""); }
   if (!/^[a-z0-9]{16,40}$/.test(visitorId || "")) {
-    visitorId = Array.from(crypto.getRandomValues(new Uint8Array(12)), function (b) { return b.toString(16).padStart(2, "0"); }).join("");
+    visitorId = randomId();
     try { localStorage.setItem("kc_ma", visitorId); } catch (e) {}
   }
   var lastId = 0, isOpen = false, pollTimer: number | undefined, hasChatted = false;
@@ -101,10 +102,10 @@ interface WidgetMessage {
       if (!input.value) input.value = text;
       addMessage("shop", message || "Chưa gửi được, bấm Gửi để thử lại.");
     };
-    fetch(ORIGIN + "/web/tin", { method: "POST", headers: { "Content-Type": "text/plain" }, body: JSON.stringify({ ma: visitorId, chu: text, trang: location.href }) })
+    fetch(ORIGIN + "/web/tin", { method: "POST", headers: { "Content-Type": "text/plain" }, body: JSON.stringify({ ma: visitorId, chu: text, id: randomId(), trang: location.href }) })
       .then(function (r) { if (r.ok) return poll(); return r.json().then(function (j) { failed(j.loi); }, function () { failed(); }); }, function () { failed(); });
   };
   (document.body || document.documentElement).appendChild(host);
-  // Đã từng chat: lấy tin nhân viên trả lời trong lúc khách rời trang (hộp giữ 2 giờ).
+  // Đã từng chat: lấy tin nhân viên trả lời trong lúc khách rời trang (máy chủ trả tin trong 24 giờ).
   if (hasChatted) poll();
 })();

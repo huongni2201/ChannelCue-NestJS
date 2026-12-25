@@ -15,7 +15,7 @@ export const FILTERS: { id: FilterId; label: string; matches: (c: Conversation) 
 export const matchesFilter = (c: Conversation, filterId: FilterId) =>
   (filterId === "done" ? !!c.resolved : !c.resolved) && FILTERS.find((f) => f.id === filterId)!.matches(c);
 
-export const ROLE_LABELS: Record<Message["role"], string> = { khach: "", bot: "Bot", nhan_vien: "Nhân viên", loi: "Chưa gửi tới khách", ghi_chu: "Ghi chú nội bộ" };
+export const ROLE_LABELS: Record<Message["role"], string> = { khach: "", bot: "Bot", nhan_vien: "Nhân viên", loi: "Cần xử lý", ghi_chu: "Ghi chú nội bộ" };
 
 export const BUBBLE_STYLES: Record<Message["role"], string> = {
   khach: "self-start rounded-bl-sm border bg-card",
