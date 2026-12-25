@@ -54,6 +54,8 @@ export function denyForwardedRequest(req: import("node:http").IncomingMessage, r
   const pathname = new URL(req.url || "/", "http://127.0.0.1").pathname;
   const deny = (msg: string) => { res.writeHead(403, { "Content-Type": "text/plain; charset=utf-8" }); res.end(msg); return true; };
   if (viaTunnel) {
+    // Express định tuyến theo đường dẫn thô: đường thô khác bản đã kiểm thì không cho qua.
+    if ((req.url || "/").split("?")[0] !== pathname) { res.writeHead(400); res.end(); return true; }
     return /^\/(chat-hub\/|webhook\/|board\/|board$|web-widget\.js|zalo_verifier)/.test(pathname) ? false : deny("Chỉ mở trên máy này.");
   }
   // Chống DNS rebinding: trên máy này Host phải là địa chỉ local.
