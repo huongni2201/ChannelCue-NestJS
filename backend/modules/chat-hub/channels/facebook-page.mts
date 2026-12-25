@@ -8,6 +8,9 @@ import type { WebhookChannel } from "./channel.mjs";
 import { openIncoming, type Incoming } from "../domain/incoming.mjs";
 
 // ---------------- Facebook Fanpage (Messenger) ----------------
+// Gắn vào mọi tin app này gửi; Meta trả lại nguyên trong tin vọng, nên nhận ra được cả khi vọng về trước lúc lệnh gửi trả xong.
+const OWN_MESSAGE = "channelcue";
+
 export class FacebookPage implements WebhookChannel {
   readonly id = "fb";
 
@@ -100,7 +103,7 @@ export class FacebookPage implements WebhookChannel {
     const page = this.findConfiguredPage(pageId);
     if (!page) throw new Error("Không còn Trang " + pageId + " trong cấu hình.");
     const post = (extra: Record<string, any>) => http.post(`${FACEBOOK_GRAPH}${page.id}/messages`,
-      { recipient: { id: psid }, message, ...extra }, { params: { access_token: page.token } },
+      { recipient: { id: psid }, message: { ...message, metadata: OWN_MESSAGE }, ...extra }, { params: { access_token: page.token } },
     ).then((r) => ({ ok: r.status < 400, j: jsonBody(r) }));
     // Trong 24 giờ kể từ tin cuối của khách: gửi thường. Quá 24 giờ Meta chỉ cho gửi kèm thẻ
     // HUMAN_AGENT (7 ngày) — thẻ này cần app được duyệt quyền, nên chỉ dùng khi thường bị từ chối.
@@ -133,12 +136,12 @@ export class FacebookPage implements WebhookChannel {
         const text = [m.message?.text, ...attachments.filter((a: { type: string }) => a.type === "fallback").map((a: Record<string, any>) => a.payload?.url)]
           .filter(Boolean).join(" ");
         const hasImages = attachments.some((a: Record<string, any>) => a.type === "image" && a.payload?.url && !a.payload?.sticker_id);
-        if (!text && !hasImages) continue;
-        if (m.message.is_echo) {
-          // Tin Trang gửi đi. Không có app_id = nhân viên trả lời trong Meta Business Suite.
-          if (!m.message.app_id) await staffReplied(this.inbox, "fb", `${e.id}:${m.recipient.id}`, text || "[ảnh]");
+        if (m.message?.is_echo) {
+          // Tin Trang gửi đi mà không phải của app này = người khác đã trả lời (nhân viên ở hộp thư Trang, bot hay app khác).
+          if (m.message.metadata !== OWN_MESSAGE) await staffReplied(this.inbox, "fb", `${e.id}:${m.recipient.id}`, text || (hasImages ? "[ảnh]" : "[tệp đính kèm]"));
           continue;
         }
+        if (!text && !hasImages) continue;
         const contactId = `${e.id}:${m.sender.id}`;
         const name = await this.fetchCustomerName(page, m.sender.id);
         const images: string[] = [];

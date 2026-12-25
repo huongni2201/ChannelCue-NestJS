@@ -16,6 +16,7 @@ nên với Zalo OA/Fanpage phải xác thực và dán webhook lại. Zalo cá n
 Mọi tin của Zalo, Zalo OA, Fanpage, Telegram về **một hộp thư**: lọc chưa đọc, tìm theo tên/nội dung.
 - Bấm **Tôi trả lời** (hoặc gửi một tin từ hộp thư) → bot nghỉ cuộc đó 2 giờ, rồi tự trả lại.
 - Nhân viên trả lời thẳng trên điện thoại (Zalo, Meta Business Suite) cũng được nhận ra → bot tự im.
+- Fanpage: mọi tin Trang gửi mà không phải do ChannelCue gửi (hộp thư Trang, bot/app khác, tin trả lời tự động của Meta) đều làm bot nghỉ cuộc đó 2 giờ.
 - Lịch sử giữ 90 ngày.
 
 ### Chia khách cho nhân viên
@@ -97,7 +98,7 @@ Zalo OA chỉ cho trả lời người đã **quan tâm (follow) OA** và nhắn
 ### Facebook Fanpage
 1. developers.facebook.com → tạo app (loại Business) → thêm sản phẩm **Messenger**.
 2. Nối Trang → tạo **Page Access Token**; ghi **Page ID**.
-3. Messenger → Webhooks: dán **Callback URL** và **Verify token** từ trang quản trị, đăng ký trường `messages`.
+3. Messenger → Webhooks: dán **Callback URL** và **Verify token** từ trang quản trị, đăng ký trường `messages`, `messaging_postbacks`, `message_echoes` (thiếu `message_echoes` thì bot không biết nhân viên đã trả lời).
 4. Trang quản trị → Fanpage → Thêm Trang → dán Page ID, Token. Nên dán cả **App Secret** để bot kiểm chữ ký.
    Bấm **Lưu**: bot tự kiểm token đúng Trang chưa và tự đăng ký Trang nhận tin (subscribed_apps). Báo lỗi thì đọc dòng cảnh báo — thường là dán nhầm User token thay vì Page token.
 5. Muốn trả lời người ngoài (không phải admin app) thì app phải qua duyệt quyền `pages_messaging` của Meta.
