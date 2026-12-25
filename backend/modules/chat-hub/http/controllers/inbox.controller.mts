@@ -16,7 +16,8 @@ export class InboxController {
     const { inbox } = this.svc;
 
     const { url } = ctx;
-    return ctx.json(200, await inbox.listConversations(String(url.searchParams.get("search") || "").slice(0, 100), Math.min(1000, Math.max(100, Number(url.searchParams.get("limit")) || 100))));
+    return ctx.json(200, await inbox.listConversations(String(url.searchParams.get("search") || "").slice(0, 100), Math.min(1000, Math.max(100, Number(url.searchParams.get("limit")) || 100)),
+      null, String(url.searchParams.get("filter") || "").slice(0, 20), String(url.searchParams.get("tag") || "").slice(0, 40)));
   }
 
   @All("api/inbox/messages")

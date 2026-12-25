@@ -197,7 +197,12 @@ export class ReplyEngine {
 
   // Tin có ảnh thì nhớ lại; tin chữ ngay sau đó (trong 2 phút) nhận ảnh vừa gửi.
   attachRecentImages(key: string, images: string[]) {
-    if (images.length) { this.recentImages.set(key, { images, at: Date.now() }); return images; }
+    if (images.length) {
+      // Ảnh dạng data URI khá nặng: bỏ mục quá hạn của mọi cuộc.
+      for (const [other, item] of this.recentImages) if (item.at <= Date.now() - RECENT_IMAGE_MS) this.recentImages.delete(other);
+      this.recentImages.set(key, { images, at: Date.now() });
+      return images;
+    }
     const recent = this.recentImages.get(key);
     if (recent && recent.at > Date.now() - RECENT_IMAGE_MS) { this.recentImages.delete(key); return recent.images; }
     return images;

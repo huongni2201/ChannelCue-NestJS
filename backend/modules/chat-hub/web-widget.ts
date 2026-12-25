@@ -73,11 +73,16 @@ interface WidgetMessage {
     clearTimeout(typingTimer);
     if (on) typingTimer = setTimeout(function () { setTyping(false); addMessage("shop", "Shop đã nhận tin và sẽ trả lời sớm ạ."); }, 45000);
   }
+  var polling = false;
+  // Chỉ một lượt hỏi và một timer: hỏi chồng nhau thì tin hiện hai lần và số vòng lặp tăng mãi.
   function poll() {
     clearTimeout(pollTimer);
-    fetch(ORIGIN + "/web/tin?ma=" + visitorId + "&sau=" + lastId).then(function (r) { return r.json(); }).then(function (j: { tin?: WidgetMessage[] }) {
-      (j.tin || []).forEach(function (m) { lastId = Math.max(lastId, m.id); setTyping(false); addMessage("shop", m.chu, m.anh); });
-    }).catch(function () {}).finally(function () { if (isOpen || hasChatted) pollTimer = setTimeout(poll, isOpen ? (typing ? 1500 : 4000) : 20000); });
+    if (polling) return;
+    polling = true;
+    var abort = new AbortController(), limit = setTimeout(function () { abort.abort(); }, 20000);
+    fetch(ORIGIN + "/web/tin?ma=" + visitorId + "&sau=" + lastId, { signal: abort.signal }).then(function (r) { return r.json(); }).then(function (j: { tin?: WidgetMessage[] }) {
+      (j.tin || []).forEach(function (m) { if (m.id <= lastId) return; lastId = m.id; setTyping(false); addMessage("shop", m.chu, m.anh); });
+    }).catch(function () {}).finally(function () { polling = false; clearTimeout(limit); if (isOpen || hasChatted) pollTimer = setTimeout(poll, isOpen ? (typing ? 1500 : 4000) : 20000); });
   }
   function toggle() {
     isOpen = !isOpen; $(".khung").hidden = !isOpen;

@@ -49,6 +49,10 @@ export class ErpSync {
     const previous: Record<number, string> = {};
     for (const r of rows.slice(1)) for (const j of textColumn.slice(0, 1)) { if ((r[j] || "").trim()) previous[j] = r[j]; else if (r.some((x, k) => k > j && x.trim())) r[j] = previous[j] || ""; }
     const now = Date.now(), changes: Change[] = [];
+    // Dòng giống hệt bản đang lưu thì không ghi lại: ghi lại làm seq tăng và mọi câu trả lời đệm hết hiệu lực.
+    const unchanged = new Set<Change>();
+    const isSame = (before: Record<string, unknown> | undefined, after: Record<string, unknown>) =>
+      !!before && Object.keys(after).every((k) => k === "sua" || JSON.stringify(after[k]) === JSON.stringify(before[k]));
     if (kind === "sanPham") {
       const list = await this.records.readAll("revidapi-erp", "sanPham");
       const c = { ma: column("ma", "masp", "sku", "mahang"), ten: column("ten", "tensp", "tensanpham", "tenhang"), gia: column("giaban", "gia", "price", "ban", "giabanle"), von: column("giavon", "von", "cost", "nhap", "gianhap"),
@@ -59,14 +63,17 @@ export class ErpSync {
       if (c.ten < 0 && c.ma < 0 && !joinColumns.length) throw new Error("Không tìm thấy cột tên hàng. Dòng tiêu đề cần có “Tên” hoặc “Mã”.");
       if (c.nhom < 0 && joinColumns.length > 1) c.nhom = joinColumns[0];
       const unreadable: string[] = [];
+      const byCode = new Map<string, any>(), byName = new Map<string, any>(), done = new Set<string>();
+      const remember = (s: any) => { if (s.ma && !byCode.has(s.ma)) byCode.set(s.ma, s); if (!byName.has(s.ten)) byName.set(s.ten, s); };
+      list.forEach(remember);
       for (const r of rows.slice(1)) {
         const code = (r[c.ma] || "").trim(), name = (c.ten >= 0 ? r[c.ten] || "" : joinColumns.map((j) => (r[j] || "").trim()).filter(Boolean).reduce((a, x) => a && stripDiacritics(x.toLowerCase()).replace(/\W/g, "").startsWith(stripDiacritics(a.toLowerCase()).replace(/\W/g, "")) ? x : (a ? a + " " : "") + x, "")).trim();
         if (c.ten < 0 && joinColumns.length > 1 && !(r[joinColumns[joinColumns.length - 1]] || "").trim()) continue;   // dòng chỉ có tên nhóm / dòng tổng
         if (c.ten < 0 && ![c.gia, c.von].some((i) => i >= 0 && (r[i] || "").trim())) continue;
         if (!code && !name) continue;
         // Trùng theo mã nếu có mã, theo tên nếu không: hai mã cùng tên là hai mặt hàng.
-        if (changes.some((d) => code ? d.v?.ma === code : d.v?.ten === name)) continue;
-        const existing = list.find((s) => (code && s.ma === code) || (!code && s.ten === name));
+        if (done.has(code ? "ma:" + code : "ten:" + name)) continue;
+        const existing = code ? byCode.get(code) : byName.get(name);
         // Ô không đọc được thì giữ giá cũ và báo, đừng ghi số đoán vào giá bot sẽ đọc cho khách.
         const toInt = (i: number, fallback: number) => {
           const cell = i >= 0 ? (r[i] || "").trim() : "";
@@ -77,8 +84,11 @@ export class ErpSync {
         };
         const v = { id: existing?.id || this.makeId(), ma: code || existing?.ma || "SP" + (list.length + changes.length + 1), ten: name || existing?.ten, dvt: (c.dvt >= 0 && r[c.dvt]) || existing?.dvt || "cái",
           nhom: (c.nhom >= 0 && r[c.nhom]) || existing?.nhom || "Chung", giaVon: toInt(c.von, existing?.giaVon || 0), giaBan: toInt(c.gia, existing?.giaBan || 0), ton: toInt(c.ton, existing?.ton || 0), tonMin: existing?.tonMin ?? 5, tao: existing?.tao || now, sua: now, ...sheetOwner(sourceKey, existing) };
-        changes.push({ db: "revidapi-erp", kho: "sanPham", id: v.id, v });
-        if (!existing) list.push(v);   // dòng sau cùng mã trong lần nhập này cập nhật bản vừa tạo, không đẻ mã trùng
+        const change = { db: "revidapi-erp", kho: "sanPham", id: v.id, v };
+        changes.push(change);
+        if (isSame(existing, v)) unchanged.add(change);
+        done.add("ma:" + v.ma).add("ten:" + v.ten);
+        if (!existing) { list.push(v); remember(v); }
       }
       if (unreadable.length) this.log("sheet", `Google Sheet: ${unreadable.length} ô số không đọc được, giữ số cũ — ${unreadable.slice(0, 5).join("; ")}`);
     } else if (kind === "lienHe") {
@@ -91,7 +101,9 @@ export class ErpSync {
         const existing = list.find((l) => phone && l.sdt === phone) ?? list.find((l) => l.ten === name && (!phone || !l.sdt));   // cùng tên khác số là hai người
         const v = { id: existing?.id || this.makeId(), ten: name, sdt: phone || existing?.sdt || "", email: (r[c.email] || existing?.email || "").trim(), congTy: (r[c.ct] || existing?.congTy || "").trim(),
           nhan: existing?.nhan || ["Từ Google Sheet"], ghiChu: existing?.ghiChu || "", tao: existing?.tao || now, sua: now, ...sheetOwner(sourceKey, existing) };
-        changes.push({ db: "revidapi-crm", kho: "lienHe", id: v.id, v });
+        const change = { db: "revidapi-crm", kho: "lienHe", id: v.id, v };
+        changes.push(change);
+        if (isSame(existing, v)) unchanged.add(change);
         if (!existing) list.push(v);
       }
     } else throw new Error("Loại phải là sanPham hoặc lienHe.");
@@ -104,13 +116,14 @@ export class ErpSync {
       const gone = owned.filter((x) => !kept.has(x.id) && !String(x.ghiChu || "").startsWith("Tự tạo từ Kênh Chat"));
       // Mất quá nửa thường là Sheet bị lọc/xoá nhầm: vẫn ghi phần cập nhật, chờ người xác nhận mới xoá.
       if (!allowMassDelete && gone.length > 5 && gone.length > owned.length / 2) {
-        await this.records.writeMany(changes, "google-sheet");
+        await this.records.writeMany(changes.filter((d) => !unchanged.has(d)), "google-sheet");
         throw new Error(`Sheet thiếu ${gone.length}/${owned.length} dòng so với lần trước nên chưa xoá. Kiểm tra Sheet, nếu đúng thì bấm «Đồng ý xoá».`);
       }
       for (const x of gone) { changes.push({ db, kho: store, id: x.id, v: null }); removed++; }
     }
     if (removed) this.log("sheet", `Google Sheet: xoá ${removed} dòng không còn trên Sheet`);
-    for (let i = 0; i < changes.length; i += 2000) await this.records.writeMany(changes.slice(i, i + 2000), "google-sheet");
+    const writes = changes.filter((d) => !unchanged.has(d));
+    for (let i = 0; i < writes.length; i += 2000) await this.records.writeMany(writes.slice(i, i + 2000), "google-sheet");
     return changes.length - removed;
   }
 

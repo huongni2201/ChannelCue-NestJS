@@ -41,3 +41,14 @@ test('hai mã khác nhau cùng tên đều được nhập', async () => {
   await sync.importCsv('Mã,Tên,Giá\nA1,Áo thun,100000\nA2,Áo thun,120000\n', 'sanPham');
   assert.equal(rows.size, 2);
 });
+
+test('nhập lại Sheet không đổi thì không ghi gì', async () => {
+  const written: number[] = [];
+  const { records } = store();
+  const sync = new ErpSync({ ...records, writeMany: async (changes: { id: string; v?: Record<string, unknown> }[]) => { written.push(changes.length); await records.writeMany(changes); } } as never, () => {}, () => `id${Math.random()}`);
+  const csv = 'Mã,Tên,Giá\nA1,Áo,100000\nA2,Quần,200000\n';
+  await sync.importCsv(csv, 'sanPham');
+  await sync.importCsv(csv, 'sanPham');
+  await sync.importCsv(csv.replace('200000', '210000'), 'sanPham');
+  assert.deepEqual(written.filter(Boolean), [2, 1]);
+});

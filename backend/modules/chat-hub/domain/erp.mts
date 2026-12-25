@@ -48,6 +48,8 @@ export class Erp extends ErpRepository {
     else await this.knowledgeBase.remove(name({ id: d.id }));
   }
 
+  private productCache?: { version: number; list: any[] };
+
   /** Gỡ khỏi kho của bot các tài liệu nội bộ đã nạp từ bản trước. */
   async purgeInternalDocs() {
     for (const doc of await this.readAll("revidapi-vanhanh", "taiLieu")) {
@@ -57,7 +59,11 @@ export class Erp extends ErpRepository {
 
   // ---------- Bot đọc hàng thật ----------
   async listProducts() {
-    return (await this.readAll("revidapi-erp", "sanPham")).map((s) => ({ ...s, _tu: new Set(tokenize(`${s.ten} ${s.ma} ${s.nhom}`)) }));
+    // Mỗi tin khách đều hỏi: chỉ đọc và tách từ lại khi kho hàng đổi.
+    const version = await this.catalogVersion();
+    if (this.productCache?.version !== version) this.productCache = { version,
+      list: (await this.readAll("revidapi-erp", "sanPham")).map((s) => ({ ...s, _tu: new Set(tokenize(`${s.ten} ${s.ma} ${s.nhom}`)) })) };
+    return this.productCache!.list;
   }
 
   /** Dòng giá/tồn của các mã khớp câu khách hỏi — đưa vào ngữ cảnh như một đoạn tài liệu. */

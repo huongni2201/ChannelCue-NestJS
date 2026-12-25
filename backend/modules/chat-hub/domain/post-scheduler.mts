@@ -127,6 +127,7 @@ export function schedulePosts({ erp, getConfig, patchConfig, reportError, listCh
   async function planSchedule(force = false) {
     const config = getConfig(), cf = config.lichTuDong || {};   // cf = cấu hình "AI tự lên lịch"
     if ((!cf.bat && !force) || isPlanning || (!force && Date.now() - lastPlanAt < 6 * 3600e3)) return 0;
+    if (isPaused?.()) { if (force) throw new Error("Đang dừng khẩn cấp: bật lại tự động hoá rồi lên lịch."); return 0; }
     if (!config.apiKey) throw new Error("Chưa nhập khoá API RevidAPI trong Kênh Chat.");
     isPlanning = true; lastPlanAt = Date.now();
     try {

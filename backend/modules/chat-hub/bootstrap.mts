@@ -73,12 +73,17 @@ export async function bootstrap() {
   inbox.afterRecord = async (channel, contactId, o) => await erp.recordChatMessage(channel, contactId, o);
   // Thư mục Google Drive trên máy: quét 5 phút một lần, tệp mới/sửa vào Tài liệu nội bộ.
   // Google Sheet đã nhập: kéo lại cùng vòng 5 phút, sửa trên Sheet thì app tự theo.
+  let syncing = false;   // vòng trước còn chạy (Sheet lớn, mạng chậm) thì bỏ nhịp này
   setInterval(async () => {
+    if (syncing) return;
+    syncing = true;
     const folder = config.get().driveFolder; if (folder) try { await erp.scanFolder(folder); } catch { /* ổ Drive chưa mở */ }
-    for (const sh of config.get().sheets || []) erp.importSheet(sh.link, sh.loai).then(() => { sh.loi = ""; }, (e) => { sh.loi = e.message; });
+    try {
+      for (const sh of config.get().sheets || []) await erp.importSheet(sh.link, sh.loai).then(() => { sh.loi = ""; }, (e) => { sh.loi = e.message; });
+    } finally { syncing = false; }
   }, 5 * 60e3).unref();
   // Nhân viên AI nhận việc được giao ở trang Công việc, quét 15 giây một lần.
-  const aiStaff = new AiStaff({ erp, getConfig, logEvent, reportError });
+  const aiStaff = new AiStaff({ erp, getConfig, logEvent, reportError, isPaused });
   await aiStaff.ensureStaffRecords();
   // Có việc mới/đổi người làm là AI nhận ngay, không chờ vòng quét; vòng 15 giây chỉ để nhặt việc còn sót sau khi khởi động lại.
   { const writeMany = erp.writeMany.bind(erp); erp.writeMany = async (changes, source) => { const result = await writeMany(changes, source); if (changes.some((d) => d.kho === "congViec")) setImmediate(() => aiStaff.runRound().catch(e => reportError("ai", e.message))); return result; }; }

@@ -16,7 +16,8 @@ export const api = {
   status: { get: (signal?: AbortSignal) => http.get<AppStatus>("/api/status", signal) },
   config: { save: (payload: unknown) => http.call<{ canhBao?: string }>("/api/config", payload) },
   inbox: {
-    list: (search: string, signal?: AbortSignal, limit = 100) => http.get<Conversation[]>(`/api/inbox?limit=${limit}&search=` + encodeURIComponent(search), signal),
+    list: (search: string, signal?: AbortSignal, limit = 100, filter = "", tag = "") =>
+      http.get<Conversation[]>(`/api/inbox?limit=${limit}&filter=${filter}&tag=${encodeURIComponent(tag)}&search=` + encodeURIComponent(search), signal),
     messages: (key: string, signal?: AbortSignal) => http.get<ConversationDetail>("/api/inbox/messages?key=" + encodeURIComponent(key), signal),
     send: (key: string, text: string) => http.call("/api/inbox/send", { key, text }),
     addNote: (key: string, text: string) => http.call("/api/inbox/note", { key, text }),

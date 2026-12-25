@@ -12,8 +12,8 @@ import { WaitingLabel } from "./waiting-label";
 
 interface Props {
   conversations: Conversation[];
-  /** Total before filtering; used to choose the empty-state message. */
-  totalCount: number;
+  /** A filter, tag or search is active; used to choose the empty-state message. */
+  narrowed: boolean;
   search: string; onSearch: (value: string) => void;
   filter: FilterId; onFilter: (id: FilterId) => void;
   tagFilter: string; onTagFilter: (tagId: string) => void;
@@ -23,7 +23,7 @@ interface Props {
   loading?: boolean; error?: string;
 }
 
-export function ConversationList({ conversations, totalCount, search, onSearch, filter, onFilter, tagFilter, onTagFilter, selectedKey, onSelect, hiddenOnMobile, onMore, loading, error }: Props) {
+export function ConversationList({ conversations, narrowed, search, onSearch, filter, onFilter, tagFilter, onTagFilter, selectedKey, onSelect, hiddenOnMobile, onMore, loading, error }: Props) {
   const { staff, tags, bell, status } = useApp();
 
   return (
@@ -65,7 +65,7 @@ export function ConversationList({ conversations, totalCount, search, onSearch, 
         ))}
         {onMore && <li className="p-2 text-center"><Chip active={false} onClick={onMore}>Xem thêm cuộc cũ</Chip></li>}
         {!conversations.length && <li className="m-auto max-w-[340px] p-5 text-center text-muted-foreground">
-          {error ? "Không tải được danh sách." : loading ? "Đang tải…" : totalCount || search.trim() ? "Không có cuộc nào khớp." : "Chưa có tin nhắn. Kết nối kênh ở mục Kết nối, khách nhắn là thấy ở đây."}</li>}
+          {error ? "Không tải được danh sách." : loading ? "Đang tải…" : narrowed ? "Không có cuộc nào khớp." : "Chưa có tin nhắn. Kết nối kênh ở mục Kết nối, khách nhắn là thấy ở đây."}</li>}
       </ul>
     </div>
   );
