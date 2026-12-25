@@ -172,3 +172,44 @@ test('scheduler: kênh ném lỗi ở một bài không chặn các bài sau, l�
   assert.equal(JSON.parse(docs[0].noiDung).tt, 'duyet');
   assert.match(errors.join(), /kênh hỏng/);
 });
+
+for (const [label, patch, kept] of [
+  ['chuyển về nháp', { tt: 'nhap' }, { tt: 'nhap' }],
+  ['dời giờ', { luc: Date.now() + 3600e3 }, { tt: 'duyet' }],
+  ['bỏ kênh B', { kenh: ['fb:a'] }, { tt: 'da-dang', kenh: ['fb:a'] }],
+  ['huỷ', { tt: 'huy' }, { tt: 'huy' }],
+] as const) {
+  test(`scheduler: ${label} khi đang gửi kênh A thì không gửi kênh B, giữ sửa của chủ`, async () => {
+    const posted: string[] = [];
+    let run: ReturnType<typeof setup>;
+    const a = { name: 'a', publish: async () => { posted.push('a'); run.edit(patch); return { id: 'pa' }; } };
+    const b = { name: 'b', publish: async () => { posted.push('b'); return { id: 'pb' }; } };
+    run = setup(due({ kenh: ['fb:a', 'fb:b'] }), { 'fb:a': a, 'fb:b': b });
+    await run.tick();
+    await run.tick();
+    assert.deepEqual(posted, ['a']);
+    assert.equal(run.state().ketQua['fb:a'].id, 'pa');
+    assert.equal(run.state().ketQua['fb:b'], undefined);
+    for (const [key, value] of Object.entries(kept)) assert.deepEqual(run.state()[key], value, key);
+  });
+}
+
+test('scheduler: sửa nội dung và thêm kênh khi đang gửi → kênh sau nhận bản mới, kênh thêm được đăng ở nhịp sau', async () => {
+  const posted: string[] = [];
+  let run: ReturnType<typeof setup>;
+  const channel = (key: string, then?: () => void) => ({ name: key, publish: async (body: { noiDung: string }) => { posted.push(key + ':' + body.noiDung); then?.(); return { id: 'p' + key }; } });
+  run = setup(due({ kenh: ['fb:a', 'fb:b'] }), { 'fb:a': channel('a', () => run.edit({ noiDung: 'mới', kenh: ['fb:a', 'fb:b', 'fb:c'] })), 'fb:b': channel('b'), 'fb:c': channel('c') });
+  await run.tick();
+  assert.deepEqual(posted, ['a:hi', 'b:mới']);
+  assert.equal(run.state().tt, 'duyet');   // còn kênh chưa gửi
+  await run.tick();
+  assert.deepEqual(posted, ['a:hi', 'b:mới', 'c:mới']);
+  assert.equal(run.state().tt, 'da-dang');
+});
+
+test('scheduler: bài đã đủ kết quả nhưng chưa chốt trạng thái → chốt trong một nhịp, không gọi publish', async () => {
+  const never = { name: 'a', publish: async () => { throw new Error('không được đăng lại'); } };
+  const { tick, state } = setup(due({ kenh: ['fb:a', 'fb:b'], ketQua: { 'fb:a': { id: '1' }, 'fb:b': { id: '2' } } }), { 'fb:a': never, 'fb:b': never });
+  await tick();
+  assert.equal(state().tt, 'da-dang');
+});

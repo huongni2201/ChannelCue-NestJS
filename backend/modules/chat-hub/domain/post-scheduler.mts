@@ -57,10 +57,11 @@ export function schedulePosts({ erp, getConfig, patchConfig, reportError, listCh
           const publishing = b.tt === "duyet" && b.luc <= Date.now();
           if (!publishing && (b.tt === "huy" || !Object.values(b.ketQua || {}).some((v: any) => v.cho))) continue;
           // Kênh khách tick trong bảng; bài cũ chưa chọn kênh thì đăng Trang đầu tiên.
-          const chosen = b.kenh?.length ? b.kenh : pages[0] ? ["fb:" + pages[0].id] : [];
+          const channelsOf = (post: Record<string, any>): string[] => post.kenh?.length ? post.kenh : pages[0] ? ["fb:" + pages[0].id] : [];
+          const chosen = channelsOf(b);
           if (!chosen.length) continue;   // chưa chọn kênh nào: giữ nguyên chờ, không báo lỗi
           const results = { ...(b.ketQua || {}) };
-          // Ghi lại: đọc bản mới nhất và chỉ chép kênh vừa đổi, giữ nguyên mọi sửa của chủ trong lúc đăng (nhất là huỷ).
+          // Ghi lại: đọc bản mới nhất và chỉ chép kênh vừa đổi, giữ nguyên mọi sửa của chủ trong lúc đăng.
           const save = async (keys: string[], final: boolean) => {
             let error = "", state = "";
             const saved = await erp.updatePost(t.id, latest => {
@@ -71,7 +72,10 @@ export function schedulePosts({ erp, getConfig, patchConfig, reportError, listCh
                 .filter(([, result]) => result?.loi)
                 .map(([key, result]) => (postChannels.find(key)?.name || key) + ": " + result.loi)
                 .join("; ");
-              state = latest.tt === "huy" ? "huy" : error ? "loi" : values.some(result => result?.cho) ? "cho" : "da-dang";
+              // Chủ đã huỷ, về nháp, dời giờ, hoặc thêm kênh chưa gửi: giữ trạng thái của chủ, chỉ lưu kết quả.
+              const keep = latest.tt === "huy" || latest.tt === "nhap"
+                || (latest.tt === "duyet" && (latest.luc > Date.now() || channelsOf(latest).some(key => !merged[key]?.id && !merged[key]?.loi)));
+              state = keep ? latest.tt : error ? "loi" : values.some(result => result?.cho) ? "cho" : "da-dang";
               // Ghi id ngay để không đăng trùng khi khởi động lại. Chốt trạng thái sau kênh cuối.
               if (!final) return { ...latest, ketQua: merged };
               return { ...latest, ketQua: merged, tt: state, loi: error, fbId: values.find(result => result?.id)?.id || "" };
@@ -88,20 +92,29 @@ export function schedulePosts({ erp, getConfig, patchConfig, reportError, listCh
             if (prev?.dang) { results[channelId] = { loi: "App tắt giữa lúc đăng — kiểm tra kênh, thiếu thì duyệt lại" }; continue; }
             if (prev?.id || !publishing) continue;   // đã lên Trang này rồi, thử lại chỉ đăng chỗ lỗi
             if (isPaused()) continue posts;   // dừng khẩn cấp: giữ "duyet", bật lại sẽ đăng phần còn thiếu
-            const text = b.banRieng?.[channelId]?.trim() || b.noiDung, media = b.mediaRieng?.[channelId] ?? b.media;
-            // Ghi dấu trước khi gọi kênh. Kênh ném lỗi nghĩa là app còn sống → gỡ dấu, nhịp sau thử lại như cũ.
+            // Ghi dấu trước khi gọi kênh, cùng giao dịch xét lại bài: kênh trước gửi mất vài phút, chủ có thể đã huỷ, về nháp, dời giờ hoặc bỏ kênh này.
+            let post: Record<string, any> | undefined;
+            const found = await erp.updatePost(t.id, latest => {
+              if (latest.tt !== "duyet" || latest.luc > Date.now() || !channelsOf(latest).includes(channelId)) return latest;
+              post = latest;
+              return { ...latest, ketQua: { ...latest.ketQua, [channelId]: { dang: true } } };
+            });
+            if (!found) continue posts;
+            if (!post) continue;
+            const text = post.banRieng?.[channelId]?.trim() || post.noiDung, media = post.mediaRieng?.[channelId] ?? post.media;
+            // Kênh ném lỗi nghĩa là app còn sống → gỡ dấu, nhịp sau thử lại như cũ.
             results[channelId] = { dang: true };
-            if (!(await save([channelId], false))) continue posts;
-            const r = target ? await target.publish({ ...b, noiDung: text, media }).catch(async (e: unknown) => { delete results[channelId]; await save([channelId], false); throw e; }) : { loi: "Kênh chưa nối hoặc đã gỡ" };
+            const r = target ? await target.publish({ ...post, noiDung: text, media }).catch(async (e: unknown) => { delete results[channelId]; await save([channelId], false); throw e; }) : { loi: "Kênh chưa nối hoặc đã gỡ" };
             results[channelId] = r.cho ? { ...r, desde: Date.now() } : r;
             if (r.id && !(await save([channelId], false))) continue posts;
           }
           const changedKeys = Object.keys(results).filter((k) => JSON.stringify(results[k]) !== JSON.stringify(b.ketQua?.[k]));
-          if (!changedKeys.length) continue;
+          // Đến hạn mà mọi kênh đã có kết quả thì vẫn chốt: lần trước có thể tắt giữa lần ghi id cuối và lần ghi trạng thái.
+          if (!changedKeys.length && !(publishing && chosen.every((k) => results[k]?.id || results[k]?.loi))) continue;
           const saved = await save(changedKeys, true);
           if (!saved) continue;
           const { error, state } = saved;
-          if (publishing || state !== "cho") reportError?.("dang-bai", `${error ? "Lỗi đăng" : "Đã đăng"} "${fresh.ten}" lên ${chosen.length} kênh${error ? ": " + error : ""}`);
+          if (publishing || state !== "cho") reportError?.("dang-bai", `${error ? "Lỗi đăng" : "Đã đăng"} "${fresh.ten}" lên ${chosen.filter((k) => results[k]).length} kênh${error ? ": " + error : ""}`);
         } catch (caught) { reportError?.("dang-bai", `Đăng "${t.ten}" lỗi, nhịp sau thử lại: ${asError(caught).message}`); }
       }
     } finally { isTicking = false; }
