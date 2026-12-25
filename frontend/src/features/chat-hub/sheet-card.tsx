@@ -4,17 +4,40 @@ import { Button } from "@/shared/ui/button";
 import { Card } from "@/shared/ui/card";
 import { Field, Input, Select } from "@/shared/ui/input";
 import { toast } from "@/shared/ui/toast";
-import { api, type SheetLink } from "./api";
+import { api, type SheetLink, type SheetPreview, type SheetReport } from "./api";
 
 const KINDS = { sanPham: "Hàng hoá (tên, giá, tồn)", lienHe: "Khách hàng (tên, SĐT)" } as const;
 
-/** Nối Google Sheet: nhập ngay, sau đó máy chủ tự kéo lại mỗi 5 phút. */
+/** Cột đã nhận ra và những gì bị bỏ, dùng cho cả xem trước lẫn lần nhập đã lưu. */
+function ReportNotes({ report, kind }: { report: SheetReport; kind: SheetLink["loai"] }) {
+  const bad = report.oLoi ?? [];
+  return (
+    <ul className="w-full text-muted-foreground">
+      {report.cot && <li>Cột nhận ra: {Object.entries(report.cot).map(([field, header]) => `${field} = “${header}”`).join(", ")}</li>}
+      {kind === "sanPham" && report.cot && !report.cot["Tồn"] && <li>Không có cột tồn: bot chỉ nói giá, không nói còn hay hết.</li>}
+      {!!report.boQua && <li>Bỏ qua {report.boQua} dòng (thiếu tên hoặc mã, dòng nhóm, dòng trùng).</li>}
+      {!!report.giaTrong && <li>{report.giaTrong} ô giá trống: bot không báo giá các mã đó.</li>}
+      {!!bad.length && <li className="text-destructive">{bad.length}{bad.length === 20 ? "+" : ""} ô số không đọc được: {bad.slice(0, 5).join("; ")}</li>}
+    </ul>
+  );
+}
+
+/** Nối Google Sheet: xem trước, nhập, sau đó máy chủ tự kéo lại mỗi 5 phút. */
 export function SheetCard() {
   const sheets = useRemote(api.sheets.list);
   const [link, setLink] = useState("");
   const [kind, setKind] = useState<SheetLink["loai"]>("sanPham");
   const [busy, setBusy] = useState(false);
   const [manual, setManual] = useState("");   // mã hiện ra khi không sao chép được
+  const [preview, setPreview] = useState<{ sheet: SheetLink; data: SheetPreview } | null>(null);
+  const [error, setError] = useState("");
+  const reset = () => { setPreview(null); setError(""); };
+  const showPreview = async (sheet: SheetLink) => {
+    reset(); setBusy(true);
+    try { setPreview({ sheet, data: await api.sheets.preview(sheet) }); }
+    catch (e) { setError((e as Error).message); }
+    finally { setBusy(false); }
+  };
 
   const copyScript = () => run(async () => {
     const { script, tamThoi } = await api.sheets.script(kind);
@@ -32,18 +55,33 @@ export function SheetCard() {
   const load = (sheet: SheetLink, confirmDelete = false) => run(async () => {
     const { so, giaTrong } = await api.sheets.add(sheet, confirmDelete);
     setLink("");
+    reset();
     return `Đã nhập ${so} dòng` + (giaTrong ? `, ${giaTrong} ô giá trống (bot sẽ không báo giá các mã đó)` : "");
   });
 
   return (
     <Card className="mt-3.5">
-      <Field label="Google Sheet (đã chia sẻ “Bất kỳ ai có đường liên kết”)"><Input placeholder="https://docs.google.com/spreadsheets/d/…" value={link} onChange={(e) => setLink(e.target.value)} /></Field>
+      <Field label="Google Sheet (đã chia sẻ “Bất kỳ ai có đường liên kết”)"><Input placeholder="https://docs.google.com/spreadsheets/d/…" value={link} disabled={busy} onChange={(e) => { setLink(e.target.value); reset(); }} /></Field>
       <Field label="Loại bảng">
-        <Select value={kind} onChange={(e) => setKind(e.target.value as SheetLink["loai"])}>
+        <Select value={kind} disabled={busy} onChange={(e) => { setKind(e.target.value as SheetLink["loai"]); reset(); }}>
           {Object.entries(KINDS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </Select>
       </Field>
-      <div className="mt-3"><Button variant="default" disabled={busy || !link.trim()} onClick={() => load({ link: link.trim(), loai: kind })}>Nối và nhập</Button></div>
+      <div className="mt-3"><Button variant="default" disabled={busy || !link.trim()} onClick={() => showPreview({ link: link.trim(), loai: kind })}>Xem trước</Button></div>
+      {error && <p role="alert" className="mt-2 text-[13px] text-destructive">{error}</p>}
+      {preview && (
+        <div className="mt-3 grid gap-2 rounded-lg border p-3 text-[13px]">
+          <b>Sẽ nhập {preview.data.so} dòng. {preview.data.mau.length} dòng đầu trên Sheet:</b>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left">
+              <thead><tr>{preview.data.tieuDe.map((header, i) => <th key={i} className="border-b px-2 py-1">{header}</th>)}</tr></thead>
+              <tbody>{preview.data.mau.map((row, i) => <tr key={i}>{row.map((cell, j) => <td key={j} className="border-b px-2 py-1">{cell}</td>)}</tr>)}</tbody>
+            </table>
+          </div>
+          <ReportNotes report={preview.data} kind={preview.sheet.loai} />
+          <div><Button variant="default" disabled={busy} onClick={() => load(preview.sheet)}>Nối và nhập</Button></div>
+        </div>
+      )}
       <div className="mt-3 flex flex-wrap items-center gap-2 text-[13px] text-muted-foreground">
         <span className="min-w-0 flex-1">Sheet không muốn chia sẻ công khai: dán mã vào Tiện ích mở rộng → Apps Script, rồi chạy hàm <code>install</code> một lần. Không chia sẻ mã vì có khoá của app.</span>
         <Button size="sm" disabled={busy} onClick={copyScript}>Lấy mã cho Sheet riêng tư</Button>
@@ -55,8 +93,9 @@ export function SheetCard() {
           <Button size="sm" disabled={busy} onClick={() => load(sheet)}>Nhập lại</Button>
           {sheet.loi?.includes("chưa xoá") && <Button size="sm" disabled={busy} onClick={() => confirm("Xoá các dòng không còn trên Sheet?") && load(sheet, true)}>Đồng ý xoá</Button>}
           <Button size="sm" disabled={busy} onClick={() => run(async () => { await api.sheets.remove(sheet); return "Đã gỡ, dữ liệu đã nhập vẫn giữ"; })}>Gỡ</Button>
-          {sheet.loi && <span className="w-full text-destructive">{sheet.loi}</span>}
-          {!!sheet.giaTrong && <span className="w-full text-muted-foreground">{sheet.giaTrong} ô giá trống: bot không báo giá các mã đó.</span>}
+          <span className="w-full text-muted-foreground">{sheet.lucCuoi ? `Đồng bộ thành công lần cuối: ${new Date(sheet.lucCuoi).toLocaleString("vi-VN")}` : "Chưa đồng bộ thành công lần nào"}{sheet.cu && " (dữ liệu đã cũ)"}</span>
+          {sheet.loi && <span className="w-full text-destructive">Lỗi gần nhất: {sheet.loi}</span>}
+          <ReportNotes report={sheet} kind={sheet.loai} />
         </div>
       ))}
     </Card>

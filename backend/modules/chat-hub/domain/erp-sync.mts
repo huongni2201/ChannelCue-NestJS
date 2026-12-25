@@ -21,9 +21,10 @@ export function sheetSource(link: string) {
   return { csvUrl, key: (m ? m[1] : csvUrl) + "#" + gid };
 }
 
-/** Kết quả một lần nhập, để hiện cho chủ shop. */
-export interface ImportReport { giaTrong?: number }
-export interface ImportOptions { allowMassDelete?: boolean; report?: ImportReport }
+/** Kết quả một lần nhập, để hiện cho chủ shop. `tieuDe`, `mau` chỉ có khi xem trước (không lưu dữ liệu mẫu). */
+export interface ImportReport { cot?: Record<string, string>; boQua?: number; oLoi?: string[]; giaTrong?: number; tieuDe?: string[]; mau?: string[][] }
+/** `preview`: chỉ đọc và điền `report`, không ghi gì. */
+export interface ImportOptions { allowMassDelete?: boolean; preview?: boolean; report?: ImportReport }
 
 export class ErpSync {
   /** Nhập đọc rồi mới ghi nên chạy lần lượt: hai lượt song song sẽ tạo mã trùng hoặc trộn giá cũ, mới. */
@@ -40,20 +41,22 @@ export class ErpSync {
     const text = await http.get(csvUrl, { timeout: 20000, responseType: "text" }).then((r) => {
         if (r.status >= 400) throw new Error(`Google trả HTTP ${r.status} — sheet đã chia sẻ “Bất kỳ ai có đường liên kết” chưa?`);
         const t: string = r.data; if (/^\s*</.test(t)) throw new Error("Sheet chưa mở công khai (Google trả trang đăng nhập)."); return t;
-      }).catch(async (caught) => { await this.records.markSheetError(key, asError(caught).message); throw caught; });
+      }).catch(async (caught) => { if (!options?.preview) await this.records.markSheetError(key, asError(caught).message); throw caught; });
     return await this.importCsv(text, kind, key, options);
   }
 
   /** `the`: khoá của Sheet nguồn. Có thì dòng nào trước đây từ Sheet đó mà nay không còn trên Sheet sẽ bị xoá theo. */
   importCsv(text: string, kind: string, sourceKey = "", options: ImportOptions = {}) {
+    if (options.preview) return this.applyCsv(text, kind, sourceKey, options);
     const run = this.importQueue.then(() => this.runImport(text, kind, sourceKey, options));
     this.importQueue = run.catch(() => {});
     return run;
   }
 
-  private async runImport(text: string, kind: string, sourceKey: string, { allowMassDelete = false, report = {} }: ImportOptions) {
+  private async runImport(text: string, kind: string, sourceKey: string, options: ImportOptions) {
+    const report = options.report ?? {};
     try {
-      const count = await this.applyCsv(text, kind, sourceKey, allowMassDelete, report);
+      const count = await this.applyCsv(text, kind, sourceKey, { ...options, report });
       if (sourceKey) await this.records.markSheetOk(sourceKey, report);
       return count;
     } catch (caught) {
@@ -62,7 +65,7 @@ export class ErpSync {
     }
   }
 
-  private async applyCsv(text: string, kind: string, sourceKey: string, allowMassDelete: boolean, report: ImportReport) {
+  private async applyCsv(text: string, kind: string, sourceKey: string, { allowMassDelete = false, preview = false, report = {} }: ImportOptions) {
     // Bảng thật hay bỏ trống dòng/cột đầu, tiêu đề không ở dòng 1, ô nhóm gộp: tự dò dòng tiêu đề và điền xuống.
     const rawRows = readCsv(text).filter((r) => r.some((x) => x.trim()));
     if (rawRows.length < 2) throw new Error("Sheet trống.");
@@ -74,6 +77,10 @@ export class ErpSync {
     const head = rawRows[headerIndex].map(normalizeHeader);
     const rows = [rawRows[headerIndex], ...rawRows.slice(headerIndex + 1)];
     const column = (...name: string[]) => head.findIndex((h) => name.includes(h));
+    const headers = rawRows[headerIndex].map((h) => h.trim());
+    const found = (columns: Record<string, number>) => Object.fromEntries(Object.entries(columns).filter(([, i]) => i >= 0).map(([label, i]) => [label, headers[i]]));
+    if (preview) Object.assign(report, { tieuDe: headers, mau: rows.slice(1, 6).map((r) => headers.map((_, j) => r[j] || "")) });   // trước khi điền ô nhóm gộp xuống dưới
+    let accepted = 0;
     const isNumber = (x: unknown) => /^[\d.,\s-]+$/.test(String(x).trim());
     // cột chữ (đa số ô không phải số) — dùng khi bảng không có cột "Tên"
     const textColumn = head.map((_, j) => j).filter((j) => { const o = rows.slice(1).map((r) => (r[j] || "").trim()).filter(Boolean); return o.length && o.filter((x) => !isNumber(x)).length > o.length / 2; });
@@ -92,6 +99,8 @@ export class ErpSync {
       // Thiếu cột giá thì dừng trước khi ghi: ghi tiếp là giữ giá cũ mãi và hàng mới thành 0đ.
       if (c.gia < 0) throw new Error(`Không tìm thấy cột giá bán nên chưa nhập, dữ liệu cũ giữ nguyên. Tiêu đề đang thấy: ${rawRows[headerIndex].map((h) => h.trim()).filter(Boolean).join(", ")}. Đặt tên cột giá là “Giá bán” hoặc “Đơn giá”.`);
       if (c.nhom < 0 && joinColumns.length > 1) c.nhom = joinColumns[0];
+      report.cot = found({ "Mã": c.ma, "Tên": c.ten, "Giá bán": c.gia, "Giá vốn": c.von, "Tồn": c.ton, "ĐVT": c.dvt, "Nhóm": c.nhom });
+      if (joinColumns.length) report.cot["Tên"] = joinColumns.map((j) => headers[j]).join(" + ");
       const unreadable: string[] = [];
       let blankPrices = 0;
       // Sản phẩm đã có phiếu kho là tồn do app quản lý: số 0 của nó là số thật.
@@ -102,6 +111,7 @@ export class ErpSync {
         if (c.ten < 0 && ![c.gia, c.von].some((i) => i >= 0 && (r[i] || "").trim())) continue;
         if (changes.some((d) => d.v?.ten === name)) continue;
         if (!code && !name) continue;
+        accepted++;
         const existing = list.find((s) => (code && s.ma === code) || (!code && s.ten === name));
         // Ô không đọc được thì giữ giá cũ và báo, đừng ghi số đoán vào giá bot sẽ đọc cho khách.
         const toInt = <T,>(i: number, fallback: T): number | T => {
@@ -122,14 +132,15 @@ export class ErpSync {
         if (!existing) list.push(v);   // dòng sau cùng mã trong lần nhập này cập nhật bản vừa tạo, không đẻ mã trùng
       }
       report.giaTrong = blankPrices;
-      if (blankPrices) this.log("sheet", `Google Sheet: ${blankPrices} ô giá trống, bot sẽ không báo giá các mã đó`);
-      if (unreadable.length) this.log("sheet", `Google Sheet: ${unreadable.length} ô số không đọc được, giữ số cũ — ${unreadable.slice(0, 5).join("; ")}`);
+      report.oLoi = unreadable.slice(0, 20);
     } else if (kind === "lienHe") {
       const list = await this.records.readAll("revidapi-crm", "lienHe");
       const c = { ten: column("ten", "hoten", "tenkhach", "khachhang"), sdt: column("sdt", "dienthoai", "sodienthoai", "phone"), email: column("email", "mail"), ct: column("congty", "company", "donvi") };
       if (c.ten < 0) throw new Error("Sheet cần cột “Tên”.");
+      report.cot = found({ "Tên": c.ten, "SĐT": c.sdt, "Email": c.email, "Công ty": c.ct });
       for (const r of rows.slice(1)) {
         const name = (r[c.ten] || "").trim(); if (!name) continue;
+        accepted++;
         const phone = (r[c.sdt] || "").replace(/\D/g, "");
         const existing = list.find((l) => phone && l.sdt === phone) ?? list.find((l) => l.ten === name && (!phone || !l.sdt));   // cùng tên khác số là hai người
         const v = { id: existing?.id || this.makeId(), ten: name, sdt: phone || existing?.sdt || "", email: (r[c.email] || existing?.email || "").trim(), congTy: (r[c.ct] || existing?.congTy || "").trim(),
@@ -138,6 +149,10 @@ export class ErpSync {
         if (!existing) list.push(v);
       }
     } else throw new Error("Loại phải là sanPham hoặc lienHe.");
+    report.boQua = rows.length - 1 - accepted;
+    if (preview) return changes.length;
+    if (report.giaTrong) this.log("sheet", `Google Sheet: ${report.giaTrong} ô giá trống, bot sẽ không báo giá các mã đó`);
+    if (report.oLoi?.length) this.log("sheet", `Google Sheet: ô số không đọc được, giữ số cũ — ${report.oLoi.slice(0, 5).join("; ")}`);
     let removed = 0;
     if (sourceKey && changes.length) {
       const [db, store] = kind === "sanPham" ? ["revidapi-erp", "sanPham"] : ["revidapi-crm", "lienHe"];

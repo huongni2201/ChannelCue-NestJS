@@ -166,3 +166,37 @@ test('GS-09: hàm install của mã Apps Script chỉ xoá trigger của mình',
   vm.runInContext(buildSheetScript('https://example.test/webhook/google-sheet', 'bi-mat-gia', 'sanPham') + '\ninstall(); install();', context);
   assert.deepEqual(triggers, ['hamCuaChuShop', 'pushToRevid', 'pushToRevid', 'pushToRevid']);
 });
+
+const MESSY = 'Mã,Tên,Đơn giá,Ghi chú\n,,5000,dòng tổng\nA1,Áo,100000,x\nA2,Quần,Liên hệ,\nA3,Mũ,,\nA4,Vớ,2000,\nA5,Khăn,3000,\nA6,Giày,4000,\n';
+
+test('UX-02: xem trước trả cột nhận ra, 5 dòng mẫu, ô lỗi, dòng bỏ qua và không ghi gì', withErp(async (erp) => {
+  try {
+    sheetResponse(200, MESSY);
+    const report: Record<string, any> = {};
+    assert.equal(await erp.importSheet(LINK, 'sanPham', { preview: true, report }), 6);
+    assert.deepEqual(report.cot, { 'Mã': 'Mã', 'Tên': 'Tên', 'Giá bán': 'Đơn giá' });
+    assert.deepEqual(report.tieuDe, ['Mã', 'Tên', 'Đơn giá', 'Ghi chú']);
+    assert.equal(report.mau.length, 5);
+    assert.deepEqual(report.mau[2], ['A2', 'Quần', 'Liên hệ', '']);
+    assert.deepEqual([report.boQua, report.giaTrong, report.oLoi.length], [1, 1, 1]);
+    assert.match(report.oLoi[0], /Liên hệ/);
+    assert.equal((await products(erp)).length, 0);
+    assert.equal((await erp.sheetHealth([{ link: LINK }])).sheets[0].lucCuoi, 0);
+
+    await erp.importSheet(LINK, 'sanPham');
+    const [saved] = (await erp.sheetHealth([{ link: LINK }])).sheets as Record<string, any>[];
+    assert.deepEqual([saved.boQua, saved.giaTrong, saved.oLoi.length], [1, 1, 1]);
+    assert.ok(saved.lucCuoi);
+    assert.ok(!('mau' in saved), 'dòng mẫu không được lưu lại');
+  } finally { mock.restoreAll(); }
+}));
+
+test('UX-02: xem trước Sheet thiếu cột giá thì chặn và không để lại lỗi đồng bộ', withErp(async (erp, db) => {
+  try {
+    sheetResponse(200, 'Mã,Tên,Bảng giá mới\nA1,Áo,100000\n');
+    await assert.rejects(erp.importSheet(LINK, 'sanPham', { preview: true }), /cột giá.*Bảng giá mới/s);
+    sheetResponse(403, '');
+    await assert.rejects(erp.importSheet(LINK, 'sanPham', { preview: true }), /403/);
+    assert.equal((await db.all('SELECT * FROM sheet_sync')).length, 0);
+  } finally { mock.restoreAll(); }
+}));

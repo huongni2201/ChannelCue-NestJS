@@ -27,7 +27,7 @@ function createHelpers(svc: AppServices) {
         return res.end(csv);
       }
       if (p === "/api/erp/sheet" && req.method === "POST") {
-        const { link, loai: kind, dongY, go } = JSON.parse((await ctx.readBody(8192)).toString() || "{}");
+        const { link, loai: kind, dongY, go, xem } = JSON.parse((await ctx.readBody(8192)).toString() || "{}");
         const others = (config.get().sheets || []).filter((x: { link: string; loai: string }) => !(x.link === link && x.loai === kind));
         // Gỡ chỉ ngừng đồng bộ; dữ liệu đã nhập giữ nguyên.
         if (go) {
@@ -37,8 +37,9 @@ function createHelpers(svc: AppServices) {
         }
         try {
           const report = {};
-          const count = await erp.importSheet(link, kind, { allowMassDelete: dongY === true, report });
-          patchConfig({ sheets: [...others, { link, loai: kind }] });
+          const preview = xem === true;   // xem trước: đọc và báo cột, không lưu gì
+          const count = await erp.importSheet(link, kind, { allowMassDelete: dongY === true, preview, report });
+          if (!preview) patchConfig({ sheets: [...others, { link, loai: kind }] });
           return ctx.json(200, { ...report, so: count, seq: await erp.currentSeq() });
         } catch (caught) { const e = asError(caught); return ctx.json(400, { loi: e.message }); }
       }
