@@ -45,9 +45,9 @@ export async function browserLogin(
   return { ok, message: result.message || (ok ? "Đăng nhập thành công" : "Đăng nhập thất bại") };
 }
 
-/** Platform chosen on the "Tính năng" page; "Tạo job" starts from it too. */
+/** Platform chosen on the "Tính năng" page. */
 export const selectedPlatform = createStore("");
 
 /** Dialogs for account CRUD, mounted once in the shell (<AccountDialogsHost/>). */
-type AccountDialog = { kind: "add" } | { kind: "bulk" } | { kind: "edit"; id: string } | { kind: "channel"; id: string; tab?: "info" | "groups" } | { kind: "job" };
+type AccountDialog = { kind: "add" } | { kind: "bulk" } | { kind: "edit"; id: string } | { kind: "channel"; id: string; tab?: "info" | "groups" };
 export const accountDialog = createStore<AccountDialog | null>(null);

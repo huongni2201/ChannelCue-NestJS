@@ -200,6 +200,11 @@ export function db() {
   const st = (d.outreach.settings ||= {});
   if (!Array.isArray(st.customTemplates)) st.customTemplates = [];
   d.outreach.settings = { ...DEFAULT_SETTINGS, ...st };
+  // Bản cũ lưu nguyên danh sách mặc định thành "mẫu riêng" (mất lọc theo ý định): trả về mặc định.
+  const own = [d.outreach.settings.templateOverride, ...d.outreach.settings.customTemplates].filter(Boolean);
+  if (own.length >= BUILTIN_TEMPLATES.length && own.every((t: string) => BUILTIN_TEMPLATES.includes(t))) {
+    Object.assign(d.outreach.settings, { templateOverride: "", customTemplates: [] });
+  }
   d.outreach.items ||= [];
   return d;
 }

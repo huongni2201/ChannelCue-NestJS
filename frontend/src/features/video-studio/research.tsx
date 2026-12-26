@@ -247,7 +247,7 @@ export function Research({ state, setState, browserAi, onCreateFromReport }: Pro
             ) : (
               <ol className="refVideoList">
                 {result.items.map((video, index) => {
-                  const missingViews = video.preview == null;
+                  const missingViews = video.views == null;
                   const platformLabel = PLATFORM_NAMES[video.platform || ""] || video.platform || "";
                   const metaParts = [
                     video.channel,
@@ -272,7 +272,7 @@ export function Research({ state, setState, browserAi, onCreateFromReport }: Pro
                             <span className="statMuted">Chưa có dữ liệu lượt xem</span>
                           ) : (
                             <span className="statStrong">
-                              {formatNumber(video.preview)} lượt xem{video.viewsPerHour ? ` (${formatNumber(video.viewsPerHour)}/giờ)` : ""}
+                              {formatNumber(video.views)} lượt xem{video.viewsPerHour ? ` (${formatNumber(video.viewsPerHour)}/giờ)` : ""}
                             </span>
                           )}
                           {video.likes != null && (missingViews || video.likes > 0) && (

@@ -54,7 +54,7 @@ export function normalizeFirstComment(v: unknown): FirstComment | null {
 /** Tạo đầu vào xếp hàng đợi bình luận đầu sau khi đăng bài thành công có URL. */
 export function firstCommentTask(
   post: { id: string; kind?: string; firstComment?: FirstComment | null },
-  target: { accountId: string; type: string; targetId: string },
+  target: { accountId: string; type: string; targetId: string; actAs?: string },
   result: { status: string; url?: string },
   now = Date.now(),
 ): EnqueueInput | null {
@@ -66,7 +66,7 @@ export function firstCommentTask(
   if (!isPostLink(url)) return null;
 
   const targetKey = `${target.accountId}:${target.type}:${target.targetId}`;
-  const actAs = target.type === "page" ? String(target.targetId || "") : "";
+  const actAs = String((target.type === "page" ? target.targetId : target.actAs) || "");
   const notBefore = new Date(now + fc.delaySec * 1000).toISOString();
 
   return {

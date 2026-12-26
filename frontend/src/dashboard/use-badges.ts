@@ -1,13 +1,11 @@
 import { createContext, useContext, useMemo } from "react";
 import { InboxContext } from "./inbox-source";
-import { useApp } from "./app-context";
 import { useDashboardSource } from "./use-dashboard-source";
 import { readActivity, readMarketing } from "./queries";
 
 export const BadgeContext = createContext<Record<string, number>>({});
 
 export function useBadges(pending: number): Record<string, number> {
-  const { state } = useApp();
   const activity = useDashboardSource(readActivity);
   const marketing = useDashboardSource(readMarketing);
   const { data } = useContext(InboxContext);
@@ -17,5 +15,5 @@ export function useBadges(pending: number): Record<string, number> {
     const comments = fresh.filter(item => item.kind === "comment").length;
     return { "inbox:comment": comments, "inbox:message": fresh.length - comments };
   }, [data]);
-  return { ...activity.data, ...marketing.data, ...inbox, approvals: pending, jobs: state?.jobs.length ?? 0 };
+  return { ...activity.data, ...marketing.data, ...inbox, approvals: pending };
 }

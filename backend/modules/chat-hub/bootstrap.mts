@@ -137,9 +137,9 @@ export async function bootstrap() {
   replyEngine.sendVia = channels.sender(reportError);
   scheduleOwnerReport({ erp, getConfig, sendVia: replyEngine.sendVia, reportError, remindedStore: openReminded(db) });
   // Kênh đăng qua trình duyệt (FB cá nhân, TikTok, YouTube): ghi trạng thái đăng nhập vào cấu hình khi cookie đổi.
-  const browserPool = createBrowserPool({ folder: path.join(DATA, "browser"), reportError, onLoginChange: (id: string, dn) => {
+  const browserPool = createBrowserPool({ folder: path.join(DATA, "browser"), reportError, onLoginChange: (id: string, loggedIn) => {
     const d = getConfig().publishing || {};
-    patchConfig({ publishing: { ...d, browser: (d.browser || []).map((t: { id: string }) => t.id === id ? { ...t, dn } : t) } });
+    patchConfig({ publishing: { ...d, browser: (d.browser || []).map((t: { id: string }) => t.id === id ? { ...t, loggedIn } : t) } });
   } });
   const postChannels = createPostChannels({ getConfig, patchConfig, browserPool });
   const listPostChannels = () => postChannels.list();

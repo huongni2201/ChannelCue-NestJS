@@ -4,7 +4,7 @@ import { maskPhones } from "./leads.js";
 import { getDb, saveDb, log } from "../../../infrastructure/store.js";
 import { id, nowIso } from "../../../infrastructure/util.js";
 import * as tasks from "../queue/tasks.js";
-import { openSession, jitter, replyToComment, commentLink, afterSubmit, assertSent } from "./browser.js";
+import { openSession, jitter, replyToComment, commentLink, afterSubmit, assertSent, isPostLink } from "./browser.js";
 import { checkQuota, useQuota } from "../ai/agent-state.js";
 import { askWebChat } from "../ai/webchat/run.js";
 import { dataBlock } from "../ai/webchat/prompt.js";
@@ -108,10 +108,23 @@ function fbPostUrls(accId: string) {
   const urls = new Set<string>();
   for (const p of db().posts || []) {
     for (const [k, r] of Object.entries<{status: string; url?: string}>(p.results || {})) {
-      if (k.startsWith(accId + ":") && r?.status === "ok" && r.url) urls.add(r.url);
+      // Không lấy được link bài thì url là trang nhóm/cá nhân: quét vào đó là hốt bình luận của người khác.
+      if (k.startsWith(accId + ":") && r?.status === "ok" && r.url && isPostLink(r.url)) urls.add(r.url);
     }
   }
   return [...urls].slice(-10); // newest 10 at most
+}
+
+const fbPostId = (u: string) => u.match(/\/(?:posts|permalink|videos|reel)\/(\w+)/)?.[1] || u.match(/[?&](?:story_fbid|fbid|v)=(\w+)/)?.[1] || "";
+const fbOwner = (u: string) => { try { const x = new URL(u); return `${x.pathname.split("/")[1]}|${x.searchParams.get("id") || ""}`; } catch { return ""; } };
+
+/** Trang bài có thể hiện cả bảng tin (bài bị ẩn, hộp thoại đè lên feed): chỉ nhận bình luận có link thuộc đúng bài. */
+export function commentOfPost(href: string, postUrl: string): boolean {
+  const a = fbPostId(href), b = fbPostId(postUrl);
+  if (!a || !b) return false;
+  if (a === b) return true;
+  // shortcut: mã pfbid đổi theo lượt xem nên chỉ so được chủ bài; cần chặt hơn thì đọc mã số của bài trên trang.
+  return (a.startsWith("pfbid") || b.startsWith("pfbid")) && fbOwner(href) === fbOwner(postUrl);
 }
 
 const JUST_PUBLISHED_MS = 24 * 3600_000;
@@ -163,14 +176,44 @@ function selfNames(acc: any): Set<string> {
  */
 const E2EE_NOTE = /mã hóa đầu cuối|mã hoá đầu cuối|end-to-end encrypted/i;
 const RECENT = /^(vừa xong|just now|\d+\s*(phút|giờ|m|h|min|mins|hr|hrs)(?![\p{L}]))/iu;   // \b không nhận chữ có dấu như "giờ"
+const GROUP_LABEL = /^(Nhóm chat|Group chat):\s*/i;
+const UNREAD_NOTE = /^(Tin nhắn chưa đọc|Chưa đọc|Unread messages?|Unread):?$/i;
+const bare = (s = "") => s.replace(/[\p{Extended_Pictographic}\u200D\uFE0F\s]/gu, "");
+
+/** Đoạn chat nhóm: dòng đầu là nhãn cho trình đọc màn hình "Nhóm chat: X", dòng sau lặp lại tên X (mất emoji). */
+function threadNameAndText(first: string, rest: string[]) {
+  const name = first.replace(GROUP_LABEL, "");
+  const body = name !== first && bare(rest[0]) === bare(name) ? rest.slice(1) : rest;
+  return { name, text: body.filter((x) => !UNREAD_NOTE.test(x)).join("\n").trim() };
+}
+
+const threadKey = (accountId: string, tid: string, text: string) => `fbm:${accountId}:${tid}:${Buffer.from(text).toString("base64").slice(0, 60)}`;
+
+/** Tin nhóm bản cũ lưu kèm nhãn: gỡ nhãn và đổi khoá để lần quét sau không thêm lại. */
+export function repairGroupRows() {
+  const seen = new Set<string>();
+  let changed = false;
+  for (const x of db().inbox) {
+    if (x.kind !== "message" || !GROUP_LABEL.test(x.author || "")) continue;
+    const m = threadNameAndText(x.author, String(x.text || "").split("\n"));
+    x.author = m.name;
+    x.text = m.text;
+    x.key = threadKey(x.accountId, x.threadId, m.text);
+    // Bản cũ ghi một tin hai lần (lúc chưa đọc và lúc đã đọc); tin của chính mình cũng lọt vào.
+    if (x.status === "new") x.status = seen.has(x.key) ? "ignored" : /^(Bạn|You):/i.test(m.text) ? "read" : "new";
+    seen.add(x.key);
+    changed = true;
+  }
+  if (changed) saveDb();
+}
+
 export function parseThreadRow(href: string, raw: string) {
   const tid = (href.match(/\/messages\/(?:e2ee\/)?t\/(\d+)/) || [])[1];
   if (!tid) return null;
   const parts = String(raw || "").split(/\n+/).map((x) => x.trim()).filter((x) => x && x !== "·" && !/^(Đang hoạt động|Active now)$/i.test(x));
   if (parts.length < 2) return null;
   const time = [...parts].reverse().find((x) => RECENT.test(x) || /^\d+\s*(ngày|tuần|năm|d|w|y)\b/i.test(x)) || "";
-  const name = parts[0];
-  const text = parts.slice(1).filter((x) => x !== time && !/^(Chưa đọc|Unread)$/i.test(x)).join("\n").trim();
+  const { name, text } = threadNameAndText(parts[0], parts.slice(1).filter((x) => x !== time));
   if (!text || E2EE_NOTE.test(text) || !RECENT.test(time)) return null;
   const [, n = "0", unit = ""] = time.match(/^(\d+)\s*(\S+)/) || [];
   const unitMs = /^(giờ|h)/i.test(unit) ? 3600_000 : 60_000;
@@ -183,7 +226,7 @@ export function addMessengerRow(accountId: string, row: { href: string; raw: str
   if (!m) return false;
   if (m.own) { closeThread(accountId, m.tid, now - m.ageMs + 60_000); return false; }   // +1 phút: giờ hiển thị làm tròn
   const at = new Date(now - m.ageMs).toISOString();
-  const base = `fbm:${accountId}:${m.tid}:${Buffer.from(m.text).toString("base64").slice(0, 60)}`;
+  const base = threadKey(accountId, m.tid, m.text);
   // Nhãn giờ bị làm tròn xuống ("1 giờ" = 60–119 phút). Chỉ coi là khách nhắn lại câu cũ khi
   // thời điểm sớm nhất có thể của dòng này vẫn sau tin đã lưu (+1 phút cho lúc trang tải).
   const prev = db().inbox.find((x: { key: string }) => x.key === base || x.key?.startsWith(base + ":"));
@@ -206,6 +249,11 @@ async function pollFacebook(acc: BrowserAccount) {
   const self = acc.cookies?.c_user || "";
   const ownNames = selfNames(acc);
   const s = await openSession(acc, { headless: true });
+  // Dọn bình luận bài khác mà bản cũ đã gắn nhầm vào bài nhóm; tin đã trả lời thì giữ lại.
+  const d = db();
+  const kept = d.inbox.filter((x: Record<string, any>) => !(x.accountId === acc.id && x.kind === "comment" && !x.reply && String(x.postUrl || "").includes("/groups/") && !commentOfPost(String(x.url || ""), x.postUrl)));
+  if (kept.length !== d.inbox.length) { d.inbox = kept; saveDb(); }
+  repairGroupRows();
   let added = 0;
   try {
     try { added += await pollMessenger(acc, s); } catch (caught) { const e = asError(caught); if (/hết hạn/.test(e.message)) throw e; log("error", `Messenger ${acc.label || acc.id}: ${e.message}`); }
@@ -213,8 +261,9 @@ async function pollFacebook(acc: BrowserAccount) {
       await s.page.goto(url, { waitUntil: "domcontentloaded" });
       if (/\/(login|checkpoint)/.test(s.page.url())) throw new Error("phiên Facebook hết hạn");
       await jitter(3000, 5000);
+      const landed = s.page.url();
       for (let i = 0; i < 3; i++) { await s.page.mouse.wheel(0, 1200).catch(() => {}); await jitter(1200, 2200); }
-      const rows = await s.page.evaluate(() => {
+      const found = await s.page.evaluate(() => {
         const out: Record<string, string>[] = [];
         for (const el of document.querySelectorAll('div[role="article"][aria-label]')) {
           const label = el.getAttribute("aria-label") || "";
@@ -229,6 +278,7 @@ async function pollFacebook(acc: BrowserAccount) {
         }
         return out;
       });
+      const rows = found.filter((r) => commentOfPost(r.href, url) || commentOfPost(r.href, landed));
       const backlog = rows.length > 0 && isBacklog((db().inboxState[acc.id] ||= {}), acc.id, url);
       for (const r of rows) {
         if (self && new RegExp(`[?&]id=${self}(&|$)|/${self}(/|\\?|$)`).test(r.authorHref)) continue;
@@ -243,7 +293,7 @@ async function pollFacebook(acc: BrowserAccount) {
           kind: "comment",
           author: r.author,
           text: r.text,
-          url: r.href || url,
+          url: r.href,
           postUrl: url,
           at,
           createdAt: at,

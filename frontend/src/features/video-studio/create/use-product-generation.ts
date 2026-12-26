@@ -41,7 +41,8 @@ export function useProductGeneration(s: ReturnType<typeof useCreateState> & Retu
   const [productUrlError, setProductUrlError] = useState("");
   const [angleScripts, setAngleScripts] = useState<AngleScript[]>([]);
   const request = <T,>(path: string, body: Record<string, unknown>) => call<T>(path, body);
-  const ui = { request, patchDraft, setBusyAction, setNotice, fail };
+  const latest = () => draftRef.current;
+  const ui = { request, patchDraft, setBusyAction, setNotice, fail, latest };
 
   async function fetchFromProductUrl(): Promise<string> {
     const url = productUrl.trim();
@@ -110,7 +111,7 @@ export function useProductGeneration(s: ReturnType<typeof useCreateState> & Retu
   }
 
   function generateScript(): Promise<string> {
-    return runScriptWorkflow(draftRef.current, { ...ui, isProduct, canAi: canAiScript, latest: () => draftRef.current });
+    return runScriptWorkflow(draftRef.current, { ...ui, isProduct, canAi: canAiScript });
   }
   /** Put scenes into the draft and jump to the scene step. */
   function showScenes(scenes: StoryboardScene[]) {
@@ -127,7 +128,7 @@ export function useProductGeneration(s: ReturnType<typeof useCreateState> & Retu
   }
   function generateStoryboard(): Promise<string> {
     return runStoryboardWorkflow(draftRef.current, {
-      isProduct, canAi: canAiScript, requestScenes: (body) => call<{ scenes: AiScene[]; filledScenes?: number }>("create/storyboard", body),
+      isProduct, canAi: canAiScript, latest, requestScenes: (body) => call<{ scenes: AiScene[]; filledScenes?: number }>("create/storyboard", body),
       patchDraft, showScenes, setBusyAction, setNotice, fail,
     });
   }

@@ -17,6 +17,7 @@ function fakes(opts: { isProduct?: boolean; canAi?: boolean; reply?: () => Promi
   const deps = {
     isProduct: opts.isProduct ?? true,
     canAi: opts.canAi ?? false,
+    latest: () => draft(),
     requestScenes: (body: unknown) => { log.push(['request', body]); return (opts.reply ?? (async () => ({ scenes: [] })))(); },
     patchDraft: (p: unknown) => { log.push(['patch', p]); },
     showScenes: (s: unknown[]) => { log.push(['scenes', s]); },

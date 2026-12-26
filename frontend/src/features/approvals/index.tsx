@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { REFRESH_EVENT } from "@/dashboard/badge-events";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import { Card } from "@/shared/ui/card";
@@ -30,8 +31,10 @@ export function ApprovalsTab() {
   }, []);
   useEffect(() => {
     void load();
-    window.addEventListener(CARE_EVENT, load); // mode switched in the top bar: header label and hint change
-    return () => window.removeEventListener(CARE_EVENT, load);
+    // Mode switched in the top bar, "Làm mới", or coming back to the window: stale cards cause double sends.
+    const events = [CARE_EVENT, REFRESH_EVENT, "focus"];
+    for (const name of events) window.addEventListener(name, load);
+    return () => { for (const name of events) window.removeEventListener(name, load); };
   }, [load]);
 
   if (!data) return error ? <LoadFailed error={error} retry={load} /> : null;

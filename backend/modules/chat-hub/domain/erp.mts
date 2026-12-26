@@ -128,7 +128,7 @@ export class Erp extends ErpRepository {
 
   // ---------- Tin khách → Hộp chat + CRM ----------
   /** Gọi sau mỗi tin hộp thư ghi (khách, bot, nhân viên). */
-  async recordChatMessage(channel: string, contactCode: string, { role, text, name, at = Date.now() }: { role: string; text: string; name?: string; at?: number }) {
+  async recordChatMessage(channel: string, contactCode: string, { role, text, name, at = Date.now(), kind, sender }: { role: string; text: string; name?: string; at?: number; kind?: string; sender?: string | null }) {
     if (channel === "sandbox" || !["customer", "bot", "staff"].includes(role)) return;
     try {
       const key = `${channel}:${contactCode}`, id = chatRecordId(key);
@@ -163,7 +163,7 @@ export class Erp extends ErpRepository {
       changes.push({ db: "revidapi-operations", store: "conversations", id, v: { id, channel: CHANNEL_LABELS[channel] || "web", name: customerName, contactId: contactId, assigneeId: existing?.assigneeId || "", status: status, messages: message, updatedAt: Date.now() } });
       await this.writeMany(changes, "kenh-chat");
       // Lỗi tạo đơn không được làm mất tin khách và câu trả lời: báo người làm tay.
-      if (role === "customer") await this.createPendingOrder(key, id, contactId, customerName, text, phone).catch(async (caught) => {
+      if (role === "customer") await this.createPendingOrder(key, id, contactId, customerName, text, phone, kind === "group" ? { sender } : undefined).catch(async (caught) => {
         this.log("error", "Tạo đơn chờ từ chat: " + asError(caught).message);
         await this.db.exec("INSERT INTO messages (conversation_key, role, text, sent_at, source) VALUES ($1, 'note', $2, $3, 'order')", [key, "⚠ Chưa tạo được đơn từ tin này, cần tạo tay.", Date.now()]);
       });
@@ -171,11 +171,14 @@ export class Erp extends ErpRepository {
   }
 
   /** Khách chốt (câu chốt rõ, hoặc ý mua kèm SĐT) + tên hàng → đơn CHỜ DUYỆT. Không trừ kho, không ghi thu. */
-  async createPendingOrder(key: string, chatId: string, contactId: string, name: string, text: string, phone: string | false | undefined) {
+  async createPendingOrder(key: string, chatId: string, contactId: string, name: string, text: string, phone: string | false | undefined, group?: { sender?: string | null }) {
     if (!ORDER_VERB.test(text) || ORDER_NEGATED.test(text) || (!phone && (QUESTION.test(text) || !ORDER_SURE.test(text)))) return;
     const asked = /(\d{1,3})\s*(?:cái|chiếc|bộ|cai|chiec|bo|sp)/i.exec(text) || /(?:chốt|chot|lấy|lay|đặt|dat|mua|sl|x)\s*(\d{1,3})(?!\d)/i.exec(text);
     const named = await this.findProducts(text, 3);
-    const existing = (await this.readAll("revidapi-erp", "orders")).find((d) => d.status === "pending" && d.note?.includes(`(${chatId})`));
+    // Trong nhóm mỗi người một đơn: tin mang tiền tố "Tên: ", không biết người gửi thì luôn tạo đơn mới.
+    const speaker = group ? /^([^:\n]{1,40}): /.exec(text)?.[1] : undefined;
+    const sender = group ? String(group.sender || "") : "";
+    const existing = (await this.readAll("revidapi-erp", "orders")).find((d) => d.status === "pending" && d.note?.includes(`(${chatId})`) && (!group || (!!sender && d.sender === sender)));
     if (existing) {
       // Nhân viên đã sửa đơn, hoặc khách mua THÊM: để người xử lý, không ghi đè.
       if (JSON.stringify(existing.lines) !== existing.botClosed || /(?<!\p{L})thêm(?!\p{L})/iu.test(text)) return;
@@ -189,7 +192,7 @@ export class Erp extends ErpRepository {
       this.log("order", `Cập nhật đơn chờ ${existing.count}: ${name} — ${lines[0].quantity} × ${lines[0].name}`);
       return;
     }
-    const recentText = (await this.db.all("SELECT text FROM messages WHERE conversation_key = $1 AND role = 'customer' ORDER BY id DESC LIMIT 6", [key])).map((x) => x.text).join(" ");
+    const recentText = (await this.db.all("SELECT text FROM messages WHERE conversation_key = $1 AND role = 'customer' ORDER BY id DESC LIMIT 30", [key])).map((x) => String(x.text)).filter((t) => !group || (!!speaker && t.startsWith(`${speaker}: `))).slice(0, 6).join(" ");
     const found = named ?? await this.findProducts(recentText + " " + text, 3);
     if (!found) return;
     const quantity = Number(asked?.[1] || 1);
@@ -199,7 +202,7 @@ export class Erp extends ErpRepository {
     const id = makeId();
     const lines = [{ productId: matchedProduct.id, name: matchedProduct.name, quantity: quantity, price: matchedProduct.salePrice, costPrice: matchedProduct.costPrice }];
     const warning = matchedProduct.salePrice > 0 ? "" : NO_PRICE;
-    const order = { id, count: orderNo, date: today(), contactId: contactId, customerName: name, phoneNumber: phone || contact?.phoneNumber || "", lines, botClosed: JSON.stringify(lines),
+    const order = { id, count: orderNo, date: today(), contactId: contactId, customerName: speaker ? `${speaker} (${name})` : name, ...(sender ? { sender } : {}), phoneNumber: phone || (group ? "" : contact?.phoneNumber) || "", lines, botClosed: JSON.stringify(lines),
       discount: 0, shippingFee: 0, payment: "cong-no", collected: 0, status: "pending", note: `${warning}Bot tạo từ chat (${chatId}). Khách: "${String(text).slice(0, 120)}"`, createdAt: Date.now() };
     await this.writeMany([{ db: "revidapi-erp", store: "orders", id, v: order }], "kenh-chat");
     this.log("order", `Đơn chờ duyệt ${orderNo}: ${name} — ${quantity} × ${matchedProduct.name}`);

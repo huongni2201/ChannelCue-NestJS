@@ -1,6 +1,5 @@
 type BoardRow = { id: string; kind: string; who: string; at: string; status: string; [key: string]: unknown };
 import { getDb } from "../../../infrastructure/store.js";
-import { listInbox } from "./inbox.js";
 
 /**
  * Bảng điều phối hợp nhất.
@@ -11,6 +10,7 @@ import { listInbox } from "./inbox.js";
  *   3. lịch hẹn giờ (bài hẹn giờ, job interval, vòng lặp chăm khách).
  * Mỗi nguồn nằm trong một mảng riêng của db và có một màn hình riêng, nên người
  * vận hành KHÔNG có chỗ nào nhìn thấy "lúc này hệ thống đang định làm gì".
+ * Tin nhắn/bình luận khách gửi đến không nằm ở đây: đã có Hộp thư riêng.
  * Module này gom tất cả về một danh sách phẳng, mỗi dòng có nhãn `who` để biết
  * việc đó do ai khởi xướng, cộng thêm một dòng thời gian ngắn.
  *
@@ -37,9 +37,6 @@ const STATUS_LABEL: Record<string, string> = {
   stopped: "Đã dừng",
   idle: "Chờ",
   done: "Xong",
-  new: "Mới",
-  open: "Chưa xử lý",
-  replied: "Đã trả lời",
 };
 
 /** Trạng thái còn "đang treo" — tức là còn việc phải làm, đáng đưa lên bảng. */
@@ -50,7 +47,6 @@ const LIVE: Record<string, Set<string>> = {
   outreach: new Set(["draft", "approved", "sending"]),
   agentRun: new Set(["running"]),
   job: new Set(["idle", "running"]),
-  inbox: new Set(["open", "new"]),
 };
 
 const short = (s: unknown, n = 90) => {
@@ -83,8 +79,15 @@ function fromPosts(acc: ReturnType<typeof accIndex>) {
     if (!live.has(p.status) && !unfinished) continue;
     const who = p.source === "agent" ? "ai" : p.scheduledAt ? "schedule" : "human";
     const names = (p.targets || []).map((t: { targetName: string; type: string }) => t.targetName || t.type).filter(Boolean);
+    // Số đích theo loại (trang/nhóm/cá nhân). Bình luận thì đích là người viết, không phải nơi đăng.
+    const places: Record<string, number> = {};
+    if (p.kind !== "comment") for (const t of p.targets || []) {
+      const type = t.type || (t.groupId ? "group" : "profile");
+      places[type] = (places[type] || 0) + 1;
+    }
     rows.push({
       id: p.id,
+      places,
       kind: p.kind === "comment" ? "comment" : "post",
       kindLabel: p.kind === "comment" ? "Bình luận" : "Bài viết",
       who,
@@ -219,41 +222,9 @@ function fromJobs(acc: ReturnType<typeof accIndex>) {
   return rows;
 }
 
-function fromInbox(acc: ReturnType<typeof accIndex>) {
-  const rows: BoardRow[] = [];
-  let items: Record<string, string>[] = [];
-  try {
-    // listInbox trả { items, accounts, unread } — không phải mảng.
-    const box = listInbox({});
-    items = Array.isArray(box) ? box : box.items || [];
-  } catch {
-    return rows;
-  }
-  for (const it of items) {
-    const st = it.status || "open";
-    if (!LIVE.inbox.has(st)) continue;
-    rows.push({
-      id: it.id,
-      kind: "inbox",
-      kindLabel: it.platform === "zalo" ? "Tin Zalo" : "Bình luận Facebook",
-      who: "human",
-      title: short(`${it.author || "Khách"}: ${it.text || ""}`, 80),
-      detail: it.platform === "zalo" ? "nhắn Zalo" : "bình luận công khai",
-      status: st,
-      statusLabel: STATUS_LABEL[st] || st,
-      at: it.at || it.receivedAt || it.createdAt || "",
-      editable: true,
-      href: "#inbox",
-      note: "",
-      account: acc(it.accountId),
-    });
-  }
-  return rows;
-}
-
 /* ------------------------------ ghép lại -------------------------------- */
 
-const KIND_ORDER = ["post", "comment", "campaign", "engagement", "outreach", "agentRun", "job", "inbox"];
+const KIND_ORDER = ["post", "comment", "campaign", "engagement", "outreach", "agentRun", "job"];
 
 /**
  * Toàn bộ việc đang treo, gộp mọi nguồn.
@@ -268,7 +239,6 @@ export function board({ who = "", kind = "", limit = 200 } = {}) {
     ...fromEngagements(acc),
     ...fromOutreach(acc),
     ...fromJobs(acc),
-    ...fromInbox(acc),
   ].filter((r) => (!who || r.who === who) && (!kind || r.kind === kind));
 
   // Việc đang chạy lên trước, rồi tới mốc thời gian.

@@ -5,7 +5,7 @@ import { getAccount } from "../../accounts/accounts.js";
 import { listPosts, createPost, updatePost, deletePost, approvePost } from "../../social/posts.js";
 import { adaptPost, PLATFORM_RULES, type AdaptPlatform } from "../../social/post-adapt.js";
 import { listEvergreenSlots, createEvergreenSlot, deleteEvergreenSlot } from "../../social/evergreen.js";
-import { publishNow, queueState, tick as publishTick } from "../../social/publisher.js";
+import { publishNow, queueItems, queueState, tick as publishTick } from "../../social/publisher.js";
 import { createPost as browserPost } from "../../social/browser.js";
 
 // Routes /api: posts. Thứ tự đăng ký trong từng module giữ nguyên như bản cũ (dispatch dừng ở match đầu tiên).
@@ -30,7 +30,7 @@ route("POST", /^\/api\/posts\/([\w-]+)\/publish$/, async (req, [postId]) => {
   return publishNow(postId, { onlyFailed });
 });
 
-route("GET", /^\/api\/queue$/, async () => queueState());
+route("GET", /^\/api\/queue$/, async () => ({ ...await queueState(), items: await queueItems() }));
 
 // Dry run: open the composer and type, but don't click Post. Returns a screenshot path.
 route("POST", /^\/api\/test-post$/, async (req) => {

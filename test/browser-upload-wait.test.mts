@@ -39,3 +39,13 @@ test('nút Đăng cuối mờ quá lâu sau khi đã bấm: báo chưa rõ đã 
   await assert.rejects(submitComposer({ shot: async () => 'x.png' } as never, locator as never, locator as never, 0),
     (e: { unsure?: boolean }) => e.unsure === true);
 });
+
+test('Facebook chèn hộp «Thêm nút WhatsApp» sau khi bấm Đăng: bấm «Lúc khác» rồi mới coi là đã gửi', async () => {
+  let upsell = true;
+  const page: any = { click: async () => {}, waitFor: async () => { throw new Error('hết giờ'); }, isVisible: async () => false };
+  const later = { isVisible: async () => upsell, click: async () => { upsell = false; }, last: () => later };
+  page.getByRole = (_role: string, options?: { name: RegExp }) => (options?.name.test('Lúc khác') ? later : page);
+  for (const name of ['filter', 'first', 'last']) page[name] = () => page;
+  await submitComposer({ shot: async () => 'x.png' } as never, page, page, 5_000);
+  assert.equal(upsell, false);
+});

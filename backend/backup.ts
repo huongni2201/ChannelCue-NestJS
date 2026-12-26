@@ -3,6 +3,7 @@ import path from "node:path";
 import { createHash, randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import { parseEnv } from "node:util";
+import { OLD_SCHEMA_MESSAGE, OLD_SCHEMA_SQL } from "./infrastructure/migrate.js";
 import { assertNoMaintenance, maintenancePath, type MaintenanceAction } from "./infrastructure/maintenance-marker.js";
 
 const ROOT = path.resolve(import.meta.dirname, "../..");
@@ -133,6 +134,9 @@ export async function verifyBackup(layout:BackupLayout,archive:string):Promise<M
   const actual=await record(archive,safeTree(archive).filter(f=>path.relative(archive,f)!==manifestName));
   if(actual.some(f=>!manifest.sections.some(s=>f.path===s||f.path.startsWith(s+"/")))||JSON.stringify(actual)!==JSON.stringify(manifest.files)) throw new Error("Bản sao bị thiếu, thay đổi hoặc sai mã kiểm tra.");
   integrity(path.join(archive,"state.sqlite"));
+  // Chỉ chặn khi kiểm/khôi phục: vẫn phải sao lưu được dữ liệu cũ.
+  const db=new DatabaseSync(path.join(archive,"state.sqlite"),{readOnly:true});
+  try { if(db.prepare(OLD_SCHEMA_SQL).get()) throw new Error(OLD_SCHEMA_MESSAGE); } finally {db.close();}
   return manifest;
 }
 function checkEnvironmentPaths(layout: BackupLayout, archive: string) {

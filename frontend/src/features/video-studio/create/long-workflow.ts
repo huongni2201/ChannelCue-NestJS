@@ -3,6 +3,7 @@
 // is no React and no HTTP client here and tests drive them with fakes (test/studio-long-workflow.test.mts).
 import { MAY_HAVE_SENT } from "../../../../../shared/video-jobs.ts";
 import type { CreateDraft, StoryboardScene } from "../api";
+import { once, STALE_PROJECT } from "./once.ts";
 
 interface LongDeps {
   /** POST create/<path>. */
@@ -13,15 +14,23 @@ interface LongDeps {
   setNotice: (notice: { text: string; error?: boolean }) => void;
   /** Set to true by the "Dừng" button; the loops check it before each scene. */
   cancel: { current: boolean };
+  /** The draft as it is now, not as it was when the run started. */
+  latest: () => CreateDraft;
 }
 
 const clampDuration = (n: number) => Math.max(5, Math.min(10, Math.round(n)));
 
 /** Phase 1: create the image of ONE scene from the reference images + the scene prompt. null on error (the scene shows it). */
-export async function generateLongSceneImage(
+export function generateLongSceneImage(
   draft: CreateDraft, scene: StoryboardScene, imageAssets: CreateDraft["assets"], deps: LongDeps,
 ): Promise<{ fileName: string; url: string } | null> {
-  const { request, updateScene } = deps;
+  return once(`${draft.projectId}|${scene.id}|image`, () => sendSceneImage(draft, scene, imageAssets, deps));
+}
+
+async function sendSceneImage(
+  draft: CreateDraft, scene: StoryboardScene, imageAssets: CreateDraft["assets"], deps: LongDeps,
+): Promise<{ fileName: string; url: string } | null> {
+  const { request, updateScene, latest } = deps;
   const refIds = scene.refAssetIds?.length ? scene.refAssetIds : imageAssets.map((a) => a.id);
   const refFileNames = imageAssets.filter((a) => refIds.includes(a.id)).map((a) => a.fileName);
   updateScene(scene.id, { imageStatus: "preparing", imageError: undefined, status: "preparing", error: undefined });
@@ -33,6 +42,7 @@ export async function generateLongSceneImage(
       format: draft.format,
       referenceFileNames: refFileNames,
     });
+    if (latest().projectId !== draft.projectId) return null;
     updateScene(scene.id, {
       sceneImageFileName: res.fileName,
       sceneImageUrl: res.url,
@@ -44,6 +54,7 @@ export async function generateLongSceneImage(
     });
     return { fileName: res.fileName, url: res.url };
   } catch (e) {
+    if (latest().projectId !== draft.projectId) return null;
     const msg = (e as Error).message;
     updateScene(scene.id, { imageStatus: "error", imageError: msg, status: "error", error: msg });
     return null;
@@ -51,10 +62,16 @@ export async function generateLongSceneImage(
 }
 
 /** Phase 2: create the 5-10s video of ONE scene from its scene image. false on error (the scene shows it). */
-export async function generateLongSceneVideo(
+export function generateLongSceneVideo(
   draft: CreateDraft, scene: StoryboardScene, overrideImageFileName: string | undefined, deps: LongDeps,
 ): Promise<boolean> {
-  const { request, updateScene } = deps;
+  return once(`${draft.projectId}|${scene.id}|video`, () => sendSceneVideo(draft, scene, overrideImageFileName, deps));
+}
+
+async function sendSceneVideo(
+  draft: CreateDraft, scene: StoryboardScene, overrideImageFileName: string | undefined, deps: LongDeps,
+): Promise<boolean> {
+  const { request, updateScene, latest } = deps;
   const imgFile = overrideImageFileName || scene.sceneImageFileName;
   if (!imgFile) {
     updateScene(scene.id, { videoStatus: "error", videoError: "Cần tạo ảnh cho phân cảnh này trước khi tạo video" });
@@ -73,6 +90,7 @@ export async function generateLongSceneVideo(
       duration: dur,
       format: draft.format,
     });
+    if (latest().projectId !== draft.projectId) return false;
     updateScene(scene.id, {
       sceneVideoFileName: res.fileName,
       sceneVideoUrl: res.url,
@@ -88,6 +106,7 @@ export async function generateLongSceneVideo(
     });
     return true;
   } catch (e) {
+    if (latest().projectId !== draft.projectId) return false;
     const msg = (e as Error).message;
     updateScene(scene.id, { videoStatus: "error", videoError: msg, status: "error", error: msg });
     return false;
@@ -96,15 +115,17 @@ export async function generateLongSceneVideo(
 
 /** Scene id → image file name for every scene that has an image after the run. Skips scenes that already have one. */
 export async function runLongImages(draft: CreateDraft, imageAssets: CreateDraft["assets"], deps: LongDeps): Promise<Map<string, string>> {
-  const { cancel, setBusyAction, setNotice, patchDraft } = deps;
+  const { cancel, setBusyAction, setNotice, patchDraft, latest } = deps;
+  const moved = () => latest().projectId !== draft.projectId;
   const generated = new Map<string, string>();
   cancel.current = false;
   setBusyAction("long-images");
   let okCount = 0;
   const total = draft.scenes.length;
   for (let i = 0; i < total; i++) {
-    if (cancel.current) break;
-    const sc = draft.scenes[i];
+    if (cancel.current || moved()) break;
+    const sc = latest().scenes.find((s) => s.id === draft.scenes[i].id);
+    if (!sc) continue;
     if (sc.sceneImageFileName) {
       generated.set(sc.id, sc.sceneImageFileName);
       okCount++;
@@ -119,6 +140,10 @@ export async function runLongImages(draft: CreateDraft, imageAssets: CreateDraft
     }
   }
   setBusyAction("");
+  if (moved()) {
+    setNotice({ text: STALE_PROJECT, error: true });
+    return generated;
+  }
   setNotice(cancel.current
     ? { text: `Đã dừng tạo ảnh. Hiện có ${okCount}/${total} phân cảnh đã có ảnh.` }
     : okCount === total
@@ -128,7 +153,8 @@ export async function runLongImages(draft: CreateDraft, imageAssets: CreateDraft
 }
 
 export async function runLongVideos(draft: CreateDraft, deps: LongDeps, imageMap?: Map<string, string>): Promise<void> {
-  const { cancel, setBusyAction, setNotice, patchDraft } = deps;
+  const { cancel, setBusyAction, setNotice, patchDraft, latest } = deps;
+  const moved = () => latest().projectId !== draft.projectId;
   const resolvedImage = (sc: StoryboardScene) => imageMap?.get(sc.id) || sc.sceneImageFileName;
   const missingImages = draft.scenes.filter((s) => !resolvedImage(s));
   if (missingImages.length > 0) {
@@ -139,8 +165,9 @@ export async function runLongVideos(draft: CreateDraft, deps: LongDeps, imageMap
   let okCount = 0;
   const total = draft.scenes.length;
   for (let i = 0; i < total; i++) {
-    if (cancel.current) break;
-    const sc = draft.scenes[i];
+    if (cancel.current || moved()) break;
+    const sc = latest().scenes.find((s) => s.id === draft.scenes[i].id);
+    if (!sc) continue;
     if (sc.sceneVideoFileName) {
       okCount++;
       continue;
@@ -151,6 +178,7 @@ export async function runLongVideos(draft: CreateDraft, deps: LongDeps, imageMap
     if (ok) okCount++;
   }
   setBusyAction("");
+  if (moved()) return setNotice({ text: STALE_PROJECT, error: true });
   setNotice(cancel.current
     ? { text: `Đã dừng tạo video. Hiện có ${okCount}/${total} scene đã có video 5–10s.` }
     : okCount === total
@@ -161,7 +189,7 @@ export async function runLongVideos(draft: CreateDraft, deps: LongDeps, imageMap
 /** Phase 1 then phase 2; stops before phase 2 when cancelled or when some scene has no image. */
 export async function runLongFull(draft: CreateDraft, imageAssets: CreateDraft["assets"], deps: LongDeps): Promise<void> {
   const imgMap = await runLongImages(draft, imageAssets, deps);
-  if (deps.cancel.current) return;
+  if (deps.cancel.current || deps.latest().projectId !== draft.projectId) return;
   if (imgMap.size < draft.scenes.length) {
     return deps.setNotice({ text: `Mới tạo được ${imgMap.size}/${draft.scenes.length} ảnh phân cảnh — dừng trước pha tạo video để bạn xử lý scene lỗi.`, error: true });
   }

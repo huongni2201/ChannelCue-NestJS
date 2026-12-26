@@ -4,11 +4,16 @@ import { query, tx } from './db.js';
 
 const DEFAULT_DIR = path.resolve(import.meta.dirname, '../../../backend/migrations');
 
-/** Từ chối database của bản mới hơn; sắp đổi schema của database đã có thì chụp lại một bản trước. */
+// Bản 1.x đặt tên bảng/cột/khóa bằng tiếng Việt; 084c4c8 sửa thẳng migration đã chạy và không có bước chuyển đổi.
+export const OLD_SCHEMA_SQL = "SELECT 1 FROM pragma_table_info('erp') WHERE name='kho'";
+export const OLD_SCHEMA_MESSAGE = 'Dữ liệu này của bản ChannelCue cũ (1.x), bản 2.0 không đọc được. Dữ liệu chưa bị thay đổi: cài lại bản 1.x để dùng tiếp, hoặc đổi tên thư mục dữ liệu để bắt đầu mới.';
+
+/** Từ chối database của bản mới hơn hoặc bản 1.x; sắp đổi schema của database đã có thì chụp lại một bản trước. */
 async function guardVersion(known: number[]) {
   const done = (await query<{ version: number }>('SELECT version FROM schema_migrations')).rows.map((r) => r.version);
   if (!done.length) return;
   const current = Math.max(...done);
+  if ((await query(OLD_SCHEMA_SQL)).rows.length) throw new Error(OLD_SCHEMA_MESSAGE);
   if (current > Math.max(0, ...known)) throw new Error(`Database đã được một bản ChannelCue mới hơn nâng cấp (schema ${current}). Cài lại bản mới nhất, hoặc khôi phục bản sao lưu cũ.`);
   if (known.every((version) => done.includes(version))) return;
   const file = String((await query("SELECT file FROM pragma_database_list WHERE name='main'")).rows[0]?.file || '');

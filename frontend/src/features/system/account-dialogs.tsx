@@ -7,7 +7,6 @@ import { Dialog } from "@/shared/ui/dialog";
 import { Field, Input, Select, Textarea } from "@/shared/ui/input";
 import { toast } from "@/shared/ui/toast";
 import { api } from "@/dashboard/api";
-import { JobDialog } from "./jobs";
 import { STATUS_TEXT, accountDialog, browserLogin, isoDateTime, maskProxy, shortPlatform } from "@/dashboard/accounts";
 
 export function AccountDialogsHost() {
@@ -20,7 +19,6 @@ export function AccountDialogsHost() {
       {dialog.kind === "bulk" && <BulkImport onClose={close} />}
       {dialog.kind === "edit" && <EditAccount id={dialog.id} onClose={close} />}
       {dialog.kind === "channel" && <ChannelDrawer id={dialog.id} initialTab={dialog.tab} onClose={close} />}
-      {dialog.kind === "job" && <JobDialog onClose={close} />}
     </Dialog>
   );
 }

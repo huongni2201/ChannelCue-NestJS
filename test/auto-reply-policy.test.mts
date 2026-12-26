@@ -14,7 +14,7 @@ const { autoSendVerdict } = await import('../dist/backend/modules/social/social/
 const care = await import('../dist/backend/modules/social/social/customer-care.js');
 const { bindZaloPersonal } = await import('../dist/backend/modules/chat-hub/public-api.mjs');
 const { claimSend } = await import('../dist/backend/modules/social/social/send-lock.js');
-const { firstScanOf, closeThread, parseThreadRow, addMessengerRow } = await import('../dist/backend/modules/social/social/inbox.js');
+const { firstScanOf, closeThread, parseThreadRow, addMessengerRow, repairGroupRows } = await import('../dist/backend/modules/social/social/inbox.js');
 
 const NOW = Date.parse('2026-12-22T10:00:00Z');
 const at = (hoursAgo: number) => new Date(NOW - hoursAgo * 3600_000).toISOString();
@@ -205,6 +205,28 @@ test('dòng Messenger: nhận ra tin của mình và tuổi của tin khách', (
   assert.equal(parseThreadRow('/messages/t/12', 'An\nship bao lâu\n12 phút')?.ageMs, 12 * 60_000);
   assert.equal(parseThreadRow('/messages/t/12', 'An\nship bao lâu\nvừa xong')?.ageMs, 0);
 });
+
+test('đoạn chat nhóm: bỏ nhãn "Nhóm chat:", tên lặp và dòng chưa đọc', withStore(async () => {
+  care.setCareMode('manual');   // không cho AI tự soạn gợi ý trong test
+  const row = (body: string) => ({ href: '/messages/t/99', raw: `Nhóm chat: Vịt 🐣\nVịt\n${body}\n5 phút` });
+  const m = parseThreadRow('/messages/t/99', row('Tin nhắn chưa đọc:\nAnh: Không 99').raw)!;
+  assert.deepEqual([m.name, m.text], ['Vịt 🐣', 'Anh: Không 99']);
+  assert.equal(parseThreadRow('/messages/t/99', row('Bạn: ok').raw)?.own, true);
+  // Cùng một tin, lúc chưa đọc và lúc đã đọc: chỉ ghi một lần.
+  assert.equal(addMessengerRow('a1', row('Tin nhắn chưa đọc:\nAnh: Không 99')), true);
+  assert.equal(addMessengerRow('a1', row('Anh: Không 99')), false);
+}));
+
+test('tin nhóm đã lưu kèm nhãn được dọn, quét lại không thêm trùng', withStore(async () => {
+  care.setCareMode('manual');   // không cho AI tự soạn gợi ý trong test
+  const old = (id: string, text: string) => ({ id, key: id, accountId: 'a1', threadId: '99', platform: 'facebook', kind: 'message', status: 'new', author: 'Nhóm chat: Vịt 🐣', text, createdAt: new Date().toISOString() });
+  store.getDb().inbox = [old('a', 'Vịt\nTin nhắn chưa đọc:\nAnh: hi'), old('b', 'Vịt\nAnh: hi'), old('c', 'Vịt\nBạn: ok')];
+  repairGroupRows();
+  repairGroupRows();
+  const items = store.getDb().inbox as Record<string, string>[];
+  assert.deepEqual(items.map((x) => [x.author, x.text, x.status]), [['Vịt 🐣', 'Anh: hi', 'new'], ['Vịt 🐣', 'Anh: hi', 'ignored'], ['Vịt 🐣', 'Bạn: ok', 'read']]);
+  assert.equal(addMessengerRow('a1', { href: '/messages/t/99', raw: 'Nhóm chat: Vịt 🐣\nVịt\nAnh: hi\n1 phút' }), false);
+}));
 
 test('xóa trắng nội dung rồi duyệt → báo lỗi, không gửi bản nháp cũ', withStore(async () => {
   const sent: string[] = [];

@@ -175,3 +175,66 @@ for (const when of ['đang chờ', 'đang chạy'] as const) {
     }
   }));
 }
+
+test('đăng lên Page mà Facebook không trả link bài thì không được báo đã đăng', async () => {
+  const { assertPagePosted } = await import('../dist/backend/modules/social/social/browser.js');
+  assert.throws(() => assertPagePosted('page', '', false), (e: Error & { unsure?: boolean }) => e.unsure === true);
+  assertPagePosted('page', 'https://www.facebook.com/permalink.php?story_fbid=1&id=2', false);
+  assertPagePosted('page', '', true);
+  assertPagePosted('group', '', false);
+});
+
+test('thiếu link từ Facebook thì nhận bài mới trên Page theo nội dung, không nhận bài cũ trùng chữ', async () => {
+  const { newPostLink } = await import('../dist/backend/modules/social/social/browser.js');
+  const url = 'https://www.facebook.com/permalink.php?story_fbid=pfbid0abc&id=615';
+  const body = 'KIỆU TỬ SƠN MÙA TUYẾT 2026 – SĂN TUYẾT TRẮNG 👑\nMùa tuyết năm nay';
+  const fresh = { url, text: 'KIỆU TỬ SƠN MÙA TUYẾT 2026 – SĂN TUYẾT TRẮNG\nMùa tuyết năm nay…' };
+  assert.equal(newPostLink([], [{ url, text: 'bài khác hẳn' }, fresh], body), url);
+  assert.equal(newPostLink([fresh], [fresh], body), '');
+  assert.equal(newPostLink([], [{ url, text: 'bài khác hẳn' }], body), '');
+  assert.equal(newPostLink([], [{ url, text: '' }], ''), '');
+});
+
+test('Page đã có bài trùng chữ: thêm một bài trùng nữa thì nhận bài trên cùng', async () => {
+  const { newPostLink } = await import('../dist/backend/modules/social/social/browser.js');
+  const post = (id: string) => ({ url: `https://www.facebook.com/permalink.php?story_fbid=${id}&id=615`, text: 'KIỆU TỬ SƠN MÙA TUYẾT 2026 – SĂN TUYẾT TRẮNG' });
+  const body = post('x').text;
+  assert.equal(newPostLink([post('pfbidOld')], [post('pfbidNew'), post('pfbidOld')], body), post('pfbidNew').url);
+  // Facebook đổi link giữa hai lần tải: vẫn một bài trùng thì vẫn là bài cũ.
+  assert.equal(newPostLink([post('pfbidOld')], [post('pfbidOtherName')], body), '');
+});
+
+test('không dò được link Page thì nhật ký nói app đã thấy gì, không chép nội dung bài', async () => {
+  const { pageLinkMiss } = await import('../dist/backend/modules/social/social/browser.js');
+  const body = 'KIỆU TỬ SƠN MÙA TUYẾT 2026 – SĂN TUYẾT TRẮNG';
+  const old = { url: 'https://www.facebook.com/x/posts/1', text: body };
+  assert.equal(pageLinkMiss(false, [old], [old, { url: 'https://www.facebook.com/x/posts/2', text: 'khác' }], body),
+    'Dò link bài trên Page hụt: Facebook không gửi phản hồi tạo bài; đọc Page thấy 2 bài (trước khi đăng 1), trùng đoạn đầu 1 (trước 1)');
+  assert.match(pageLinkMiss(true, [], [], body), /có phản hồi tạo bài nhưng không có link; đọc Page thấy 0 bài/);
+});
+
+test('nhật ký đăng bài: bài nào, nơi thứ mấy, dòng tổng kết; thử lại mà không đổi thì im', withTestDb(async () => {
+  await store.initializeStore();
+  const real = { ...publisherIo };
+  try {
+    const d = store.getDb();
+    d.accounts = [{ id: 'a', platform: 'facebook' }] as never;
+    d.actionLog = [];
+    d.settings.accountHourlyCap = 1;   // nơi thứ hai chạm trần
+    publisherIo.jitter = async () => {};
+    publisherIo.createPost = (async () => ({ ok: true, url: 'https://fb/1' })) as never;
+    d.posts = [{ id: 'p', status: 'scheduled', scheduledAt: '2026-01-01T00:00:00.000Z', content: 'Tour tuyết',
+      targets: [{ accountId: 'a', type: 'group', targetId: '1', targetName: 'Nhóm A' }, { accountId: 'a', type: 'group', targetId: '2', targetName: 'Nhóm B' }] }];
+    const lines = () => (d.logs || []).map((l: { message: string }) => l.message).filter((m: string) => /^[▶✓⏳✗■]/.test(m));
+    await publishPost('p');
+    await publishPost('p', { onlyFailed: true });
+    assert.deepEqual(lines(), [
+      '▶ «Tour tuyết» bắt đầu đăng 2 nơi',
+      '✓ «Tour tuyết» 1/2 Nhóm A: đã đăng',
+      '■ «Tour tuyết» dừng lượt: 1 đã đăng, 1 hoãn (tài khoản đã đủ 1 lượt trong 1 giờ)',
+    ]);
+  } finally {
+    Object.assign(publisherIo, real);
+    await store.flushDb();
+  }
+}));

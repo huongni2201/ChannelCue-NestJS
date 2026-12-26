@@ -92,9 +92,13 @@ function clean(input: Record<string, any>, prev: Record<string, any> = {}) {
   if (size > MAX_MEDIA_BYTES) throw new Error("ảnh đính kèm quá lớn (tối đa ~40MB tổng)");
 
   const TYPES = new Set(["profile", "page", "group", "instagram"]);
-  const listed = (Array.isArray(input.targets) ? input.targets : prev.targets || []).map((t: { type: string; groupId: string; accountId: string; targetId: string; targetName: string; groupName: string; picture: string }) => {
+  const listed = (Array.isArray(input.targets) ? input.targets : prev.targets || []).map((t: { type: string; groupId: string; accountId: string; targetId: string; targetName: string; groupName: string; picture: string; actAs?: unknown }) => {
     const type = TYPES.has(t.type) ? t.type : t.groupId ? "group" : "profile";
+    // actAs = ID Page dùng để đăng vào nhóm; giá trị này được đặt thẳng vào cookie i_user nên chỉ nhận chữ số.
+    const actAs = type === "group" ? String(t.actAs || "") : "";
+    if (actAs && !/^\d+$/.test(actAs)) throw new Error("Page đăng vào nhóm không hợp lệ");
     return {
+      ...(actAs ? { actAs } : {}),
       accountId: String(t.accountId || ""),
       type,
       targetId: String(t.targetId || t.groupId || ""),

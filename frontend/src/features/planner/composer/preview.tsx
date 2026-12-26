@@ -1,5 +1,6 @@
 import { useApp } from "@/dashboard/app-context";
 import { Picture } from "../picture";
+import { useDestinations } from "./use-destinations";
 import { BACKGROUNDS, mediaSrc, type Media, type PostFormat, type PostKind, type Target } from "../post-model";
 
 interface Props { kind: PostKind; format: PostFormat; background: number; content: string; link: string; postUrl: string; media: Media[]; picked: Target[]; index: number; scheduled: boolean }
@@ -12,8 +13,12 @@ export function Preview({ kind, format, background, content, link, postUrl, medi
   const t = picked[index];
   const acc = state?.accounts.find((a) => a.id === t?.accountId) ?? state?.accounts[0];
   const me = acc ? acc.profileName || acc.label : "Bạn";
-  // A Page posts as itself; profile and groups post as you.
-  const author = t?.type === "page" || t?.type === "instagram" ? { name: t.targetName, picture: t.picture } : { name: me, picture: acc?.picture };
+  // A Page posts as itself; profile and groups post as you, unless a group post is made as a Page.
+  const pageId = t?.actAs;
+  const asPage = useDestinations(pageId ? t.accountId : "").data?.pages.find((p) => p.id === pageId);
+  const author = t?.type === "page" || t?.type === "instagram" ? { name: t.targetName, picture: t.picture }
+    : pageId ? { name: asPage?.name ?? "Page", picture: asPage?.picture }
+    : { name: me, picture: acc?.picture };
   const text = content || <span className="text-muted-foreground">{kind === "comment" ? "Bình luận của bạn…" : "Nội dung bài viết…"}</span>;
   const footer = <div className="flex justify-around border-t pt-1.5 text-xs text-muted-foreground"><span>Thích</span><span>Bình luận</span><span>Chia sẻ</span></div>;
   const many = picked.length > 1 && <div className="mt-2 text-center text-xs text-muted-foreground">Bài sẽ đăng lên {picked.length} nơi</div>;

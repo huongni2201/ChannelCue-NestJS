@@ -17,6 +17,16 @@ export function dropOldSheetFiles(dir: string, sheetIndex: number, token: string
   }
 }
 
+// Yêu cầu AI tính phí đang chạy: gửi y hệt lần nữa bị từ chối thay vì tốn lượt hai lần.
+const runningAi = new Set<string>();
+const DUPLICATE_AI = 'Yêu cầu này đang chạy, chờ kết quả trước khi gửi lại';
+function claimAi(route: string, body: unknown): (() => void) | null {
+  const key = `${route} ${JSON.stringify(body)}`;
+  if (runningAi.has(key)) return null;
+  runningAi.add(key);
+  return () => { runningAi.delete(key); };
+}
+
 @Controller('video-studio')
 @UseFilters(ErrorsFilter)
 export class VideoStoryboardController {
@@ -172,8 +182,11 @@ export class VideoStoryboardController {
   async createStoryboardSheet(ctx: VideoRequestContext) {
     const { req, res, cors, fromOwnPage } = ctx;
     if (!fromOwnPage) return respond(res, 403, { error: 'Mở Video Studio trên máy để tạo ảnh storyboard' }, cors);
+    let release: (() => void) | null = null;
     try {
       const t = await readJsonBody(req, 131072);
+      release = claimAi('storyboard-sheet', t);
+      if (!release) return respond(res, 409, { error: DUPLICATE_AI }, cors);
       const projectId = String(t.projectId || '');
       const sheetIndex = Math.max(0, Math.min(1, Number(t.sheetIndex) || 0));
       const format = ['9:16', '1:1', '16:9'].includes(String(t.format)) ? String(t.format) : '9:16';
@@ -245,6 +258,8 @@ export class VideoStoryboardController {
       }, cors);
     } catch (e: any) {
       return respond(res, e?.status || 502, { error: e instanceof Error ? e.message : 'Tạo ảnh storyboard lỗi' }, cors);
+    } finally {
+      release?.();
     }
   }
 
@@ -255,8 +270,11 @@ export class VideoStoryboardController {
   async createStoryboardVideo(ctx: VideoRequestContext) {
     const { req, res, cors, fromOwnPage } = ctx;
     if (!fromOwnPage) return respond(res, 403, { error: 'Mở Video Studio trên máy để tạo video AI' }, cors);
+    let release: (() => void) | null = null;
     try {
       const t = await readJsonBody(req, 131072);
+      release = claimAi('storyboard-video', t);
+      if (!release) return respond(res, 409, { error: DUPLICATE_AI }, cors);
       const projectId = String(t.projectId || '');
       const sheetIndex = Math.max(0, Math.min(1, Number(t.sheetIndex) || 0));
       const format = ['9:16', '1:1', '16:9'].includes(String(t.format)) ? String(t.format) : '9:16';
@@ -311,6 +329,8 @@ export class VideoStoryboardController {
       return respond(res, 200, { ok: true, sheetIndex, gridSize, fileName, url: `/create/assets/${projectId}/${fileName}`, provider: generated.provider }, cors);
     } catch (e: any) {
       return respond(res, e?.status || 502, { error: e instanceof Error ? e.message : 'Tạo video AI lỗi' }, cors);
+    } finally {
+      release?.();
     }
   }
 
@@ -358,8 +378,11 @@ export class VideoStoryboardController {
   async prepareSceneMedia(ctx: VideoRequestContext) {
     const { req, res, cors, fromOwnPage } = ctx;
     if (!fromOwnPage) return respond(res, 403, { error: 'Mở Video Studio trên máy để tạo ảnh/video AI' }, cors);
+    let release: (() => void) | null = null;
     try {
       const t = await readJsonBody(req, 65536);
+      release = claimAi('scene-media', t);
+      if (!release) return respond(res, 409, { error: DUPLICATE_AI }, cors);
       const projectId = String(t.projectId || '');
       const source = String(t.source || 'ai-image');
       const prompt = String(t.prompt || '').trim();
@@ -433,6 +456,8 @@ export class VideoStoryboardController {
       return respond(res, 400, { error: 'Nguồn tạo tư liệu không hợp lệ' }, cors);
     } catch (e: any) {
       return respond(res, e?.status || 502, { error: e instanceof Error ? e.message : 'Chuẩn bị clip lỗi' }, cors);
+    } finally {
+      release?.();
     }
   }
 }

@@ -6,11 +6,19 @@ import type { Page } from "playwright-core";
 import { parseCount } from "./parse-count.js";
 import { MEDIA_DIR } from "../../../infrastructure/media.js";
 
+import { log } from "../../../infrastructure/store.js";
 import { openSession, assertLoggedIn, dismissPopups, jitter, sleep, type BrowserAccount } from "./browser-session.js";
 export { openSession, openAiSession, checkFacebookSession, jitter, sleep, type BrowserAccount } from "./browser-session.js";
 
 type MediaFile = {type?: string; name?: string; dataUrl?: string; url?: string};
-type Destination = {type: string; targetId: string};
+type Destination = {type: string; targetId: string; actAs?: string};
+
+/** Facebook có thể âm thầm bỏ cookie Page (Page bị tắt, mất quyền). Kiểm trước khi soạn để không đăng nhầm bằng trang cá nhân. */
+export async function assertActingAs(s: { context: { cookies(): Promise<{ name: string; value: string }[]> } }, actAs: string) {
+  if (!actAs) return;
+  const cookies = await s.context.cookies();
+  if (!cookies.some((c) => c.name === "i_user" && c.value === actAs)) throw new Error("không chuyển được sang Page nên chưa đăng — kiểm tra Page còn hoạt động và bạn còn quyền quản trị");
+}
 
 // Human-ish typing: chunks with small random pauses.
 async function typeHuman(page: Page, text: string) {
@@ -148,7 +156,15 @@ export async function submitComposer(s: Pick<Awaited<ReturnType<typeof openSessi
       await finalBtn.click().catch(() => {});
     }
     // Done when no composer/settings dialog is left (uploads can take a while).
-    const composerOpen = () => page.getByRole("dialog").filter({ hasText: /Tạo bài viết|Create post|Cài đặt bài viết|Post settings/i }).first().isVisible();
+    // Hộp mời (vd. «Thêm nút WhatsApp») đè lên làm hộp soạn bị ẩn: bấm «Lúc khác», chưa coi là đã đóng.
+    const composerOpen = async () => {
+      const later = page.getByRole("dialog").getByRole("button", { name: /^(Lúc khác|Not now)$/i }).last();
+      if (await later.isVisible().catch(() => false)) {
+        await later.click().catch(() => {});
+        return true;
+      }
+      return page.getByRole("dialog").filter({ hasText: /Tạo bài viết|Create post|Cài đặt bài viết|Post settings/i }).first().isVisible();
+    };
     const until = Date.now() + waitMs;
     while (Date.now() < until && (await composerOpen())) await sleep(1500);
     if (await composerOpen()) {
@@ -173,14 +189,54 @@ export function postLinkFromResponse(body: string): string | null {
   return null;
 }
 
+/** Hộp soạn đóng chưa chắc bài đã lên Page: đăng thật thì Facebook trả link bài. */
+export function assertPagePosted(type: string, postLink: string, pending: boolean) {
+  if (type === "page" && !postLink && !pending) throw Object.assign(new Error("Facebook không trả link bài nên chưa chắc đã đăng lên Page"), { unsure: true });
+}
+
+type SeenPost = { url: string; text: string };
+
+/** Các bài có cùng đoạn đầu với bài đang đăng (chỉ so chữ và số). Bài quá ngắn thì không nhận ra được. */
+function sameStart(posts: SeenPost[], body: string): SeenPost[] {
+  const key = (v: string) => v.replace(/[^\p{L}\p{N}]+/gu, "").slice(0, 40);
+  const want = key(body);
+  return want.length < 20 ? [] : posts.filter((p) => key(p.text) === want);
+}
+
+/** Link bài vừa đăng: Page có thêm một bài trùng đoạn đầu thì bài trên cùng là bài mới.
+ *  So số bài chứ không so link, vì Facebook có thể đổi link giữa hai lần tải. */
+export function newPostLink(before: SeenPost[], after: SeenPost[], body: string): string {
+  const found = sameStart(after, body);
+  // shortcut: lần đọc trước mà sót bài cũ trùng chữ thì có thể nhận nhầm; muốn chắc hơn thì so thêm giờ đăng.
+  if (found.length <= sameStart(before, body).length) return "";
+  return isPostLink(found[0].url) ? found[0].url : "";
+}
+
+/** Dòng nhật ký khi cả hai cách lấy link đều hụt, để biết hụt ở đâu. Không chép nội dung bài. */
+export function pageLinkMiss(sawStory: boolean, before: SeenPost[], after: SeenPost[], body: string): string {
+  const reply = sawStory ? "Facebook có phản hồi tạo bài nhưng không có link" : "Facebook không gửi phản hồi tạo bài";
+  return `Dò link bài trên Page hụt: ${reply}; đọc Page thấy ${after.length} bài (trước khi đăng ${before.length}), trùng đoạn đầu ${sameStart(after, body).length} (trước ${sameStart(before, body).length})`;
+}
+
+/** Vài bài mới nhất trên Page; đọc không được thì coi như không thấy gì. */
+async function pagePosts(page: Page, url: string): Promise<SeenPost[]> {
+  try {
+    await page.goto(url, { waitUntil: "domcontentloaded" });
+    return await collectFeed(page, 5, TIMELINE_POST_RE, 3);
+  } catch { return []; }
+}
+
 export async function createPost(account: BrowserAccount, where: Destination, { text = "", media = [] as MediaFile[], link = "", background = 0, dryRun = false, headless = true } = {}) {
-  const s = await openSession(account, { actAs: where.type === "page" ? where.targetId : "", headless });
+  const actAs = where.type === "page" ? where.targetId : where.actAs || "";
+  const s = await openSession(account, { actAs, headless });
   const { page } = s;
   try {
     const url = where.type === "group" ? `https://www.facebook.com/groups/${where.targetId}` : where.type === "page" ? `https://www.facebook.com/profile.php?id=${where.targetId}` : "https://www.facebook.com/me";
+    const before = where.type === "page" && !dryRun ? await pagePosts(page, url) : [];
     await page.goto(url, { waitUntil: "domcontentloaded" });
     await assertLoggedIn(page);
     await jitter(2500, 4000);
+    await assertActingAs(s, where.actAs || "");
     await dismissPopups(page);
     await openComposer(page, where);
 
@@ -205,12 +261,19 @@ export async function createPost(account: BrowserAccount, where: Destination, { 
       return { ok: true, dryRun: true, shot };
     }
     let postLink = "";
+    let sawStory = false;
     page.on("response", (res) => {
-      if (res.url().includes("/api/graphql")) void res.text().then((t) => { postLink ||= postLinkFromResponse(t) || ""; }).catch(() => {});
+      if (res.url().includes("/api/graphql")) void res.text().then((t) => { sawStory ||= t.includes('"story_create"'); postLink ||= postLinkFromResponse(t) || ""; }).catch(() => {});
     });
     await submitComposer(s, page, postBtn, uploadWait || undefined);
     await jitter(1500, 2500);
     const pending = await page.getByText(/đang chờ phê duyệt|pending approval|đang chờ quản trị viên/i).first().isVisible().catch(() => false);
+    if (where.type === "page" && !postLink && !pending) {
+      const after = await pagePosts(page, url);
+      postLink = newPostLink(before, after, body);
+      if (!postLink) log("warn", pageLinkMiss(sawStory, before, after, body));
+    }
+    assertPagePosted(where.type, postLink, pending);
     return { ok: true, pending, url: postLink || url };
   } catch (caught) {
     const err = asError(caught);

@@ -87,7 +87,6 @@ function runRoute(route: Route, match: RegExpMatchArray, req: IncomingMessage & 
       }
       if (status >= 500) httpLog.error(`${req.method} ${pathname} → ${status} (${durationMs}ms)`);
       else if (status >= 400) httpLog.warn(`${req.method} ${pathname} → ${status} (${durationMs}ms)`);
-      else if (req.method !== "GET" || durationMs > 1000) httpLog.info(`${req.method} ${pathname} → ${status} (${durationMs}ms)`);
       else httpLog.debug(`${req.method} ${pathname} → ${status} (${durationMs}ms)`);
     })
     .catch((err) => {

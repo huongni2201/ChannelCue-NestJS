@@ -19,3 +19,10 @@ test("lệnh ghi y hệt ngay sau đó dùng chung kết quả; phiên đăng nh
   await tick();
   assert.deepEqual([c, d, await login()], [{ n: 2 }, { n: 2 }, { n: 3 }]);
 });
+
+test("Dừng → Bật lại → Dừng thật nhanh: cả ba lệnh đều được gửi (CC-014)", async () => {
+  const before = sent;
+  const pause = (automationPaused: boolean) => api("PATCH", "/api/settings", { automationPaused });
+  for (const paused of [true, false, true]) { await pause(paused); await tick(); }
+  assert.equal(sent - before, 3);
+});

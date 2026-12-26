@@ -132,7 +132,7 @@ export function StepExport({ c }: { c: CreateController }) {
                 <div className="aiJobActions">
                   <Button
                     variant={sheet.videoUrl ? "outline" : "default"}
-                    disabled={!canAiVideo || !sheet.fileName || pipeBusy || isExporting}
+                    disabled={!canAiVideo || !sheet.fileName || pipeBusy || isExporting || sheet.videoStatus === "generating"}
                     onClick={() => void generateSheetVideo(sheetIndex)}
                   >
                     <Icon name={sheet.videoUrl ? "play" : "sparkles"} size={14} />

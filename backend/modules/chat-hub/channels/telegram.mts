@@ -76,13 +76,13 @@ export class Telegram implements Channel {
     if (!messageText && !m.photo?.length) {
       const labels: Record<string, string> = { voice: "[tin thoại]", audio: "[tệp âm thanh]", video: "[video]", video_note: "[video]", document: "[tệp]", location: "[vị trí]", contact: "[danh thiếp]", sticker: "[sticker]" };
       const kind = Object.keys(labels).find((k) => m[k]);
-      if (kind) await this.inbox.recordMessage("telegram", m.chat.id, { role: "customer", text: isGroup ? `${name}: ${labels[kind]}` : labels[kind], name: isGroup ? m.chat.title : name, ...(isGroup ? { kind: "group" } : {}) });
+      if (kind) await this.inbox.recordMessage("telegram", m.chat.id, { role: "customer", text: isGroup ? `${name}: ${labels[kind]}` : labels[kind], name: isGroup ? m.chat.title : name, ...(isGroup ? { kind: "group", sender: String(m.from?.id ?? name) } : {}) });
       return;
     }
     const telegramConfig = this.getConfig().telegram || {};
     const isMentioned = !isGroup || (telegramConfig.replyInGroups && ((this.username && messageText.toLowerCase().includes("@" + this.username.toLowerCase())) || (this.username && m.reply_to_message?.from?.username === this.username) || (telegramConfig.mentionName && messageText.toLowerCase().includes(telegramConfig.mentionName.toLowerCase()))));
     if (!isMentioned) {
-      await this.inbox.recordMessage("telegram", m.chat.id, { role: "customer", text: `${name}: ${m.photo ? "[ảnh] " : ""}${messageText}`, name: m.chat.title, kind: "group", messageId: `tg:${m.chat.id}:${m.message_id}` });
+      await this.inbox.recordMessage("telegram", m.chat.id, { role: "customer", text: `${name}: ${m.photo ? "[ảnh] " : ""}${messageText}`, name: m.chat.title, kind: "group", sender: String(m.from?.id ?? name), messageId: `tg:${m.chat.id}:${m.message_id}` });
       return;
     }
     const images: string[] = [];

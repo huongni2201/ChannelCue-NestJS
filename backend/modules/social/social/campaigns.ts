@@ -107,6 +107,9 @@ export function updateCampaign(cid: string, patch: Record<string, any>) {
 export function deleteCampaign(cid: string) {
   const d = db();
   d.campaigns = d.campaigns.filter((x: { id: string }) => x.id !== cid);
+  for (const a of d.approvals || []) {
+    if (a.status === "pending" && a.args?.campaignId === cid) { a.status = "rejected"; a.doneAt = nowIso(); }
+  }
   saveDb();
   return { ok: true };
 }
@@ -148,12 +151,15 @@ export async function runCampaign(c: Record<string, any>, io = { readGroupFeed, 
   const dry = how === "dry";
   // Người dùng tắt chiến dịch hay đổi chế độ giữa lượt thì dừng trước bình luận kế tiếp.
   const wasActive = c.active;
-  const stopped = () => (wasActive && !c.active) || campaignHow(c) !== how;
+  const exists = () => db().campaigns.some((x: { id: string }) => x.id === c.id);
+  const saved = exists();
+  const stopped = () => (saved && !exists()) || (wasActive && !c.active) || campaignHow(c) !== how;
   const auto = getCareMode() === "automatic";
   c.lastRunAt = nowIso();
   saveDb();
   const kws = c.keywords.map(norm);
   for (const g of c.groups) {
+    if (stopped()) return;
     if (todayCount(c) >= c.dailyLimit) { record(c, { status: "skip", group: g.name, note: "đã đủ giới hạn hôm nay" }); return; }
     let posts;
     try {
