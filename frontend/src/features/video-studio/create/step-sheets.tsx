@@ -76,7 +76,7 @@ export function StepSheets({ c }: { c: CreateController }) {
                 <Button
                   variant="default"
                   size="sm"
-                  disabled={!canAiImage || busyAction === `sheet-${sheetIndex}`}
+                  disabled={!canAiImage || busyAction === `sheet-${sheetIndex}` || draft.storyboardSheets[sheetIndex]?.status === "generating"}
                   onClick={() => void generateStoryboardSheet(sheetIndex)}
                 >
                   <Icon name="grid" size={13} />

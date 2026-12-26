@@ -82,7 +82,7 @@ const analysisBrief = (profile: BusinessProfile) => `Phân tích dữ liệu th�
 3. Khách tiềm năng: mọi bình luận gắn [HỎI MUA] và câu tương tự (ghi nền tảng + kênh + câu bình luận), kể cả khách đang hỏi ở kênh đối thủ.
 4. 5 bình luận mẫu cửa hàng có thể đăng dưới video liên quan — lịch sự, không chê đối thủ, không spam. Chỉ là bản nháp chờ chủ duyệt.
 5. Đề xuất việc cụ thể cho từng phòng (bán hàng, kho/sản xuất, marketing, kế toán) kèm con số.
-Chỉ dùng dữ liệu có ở đây, không bịa. Không tạo congViec trong lượt này — chủ duyệt báo cáo xong mới chia việc.`;
+Chỉ dùng dữ liệu có ở đây, không bịa. Không tạo tasks trong lượt này — chủ duyệt báo cáo xong mới chia việc.`;
 
 /** Nhịp nghiên cứu: gom dữ liệu → việc cho AI Marketing. Báo cáo đã được chủ duyệt → việc cho AI Điều hành chia phòng. */
 export async function runMarketResearch({ erp, apiKey: key, report, intervalMinutes: minutes, profile }: { erp: import("./erp.mjs").Erp; apiKey: string; profile?: BusinessProfile | null; report?: (channel: string, error: string) => void; intervalMinutes: number }) {
@@ -91,7 +91,7 @@ export async function runMarketResearch({ erp, apiKey: key, report, intervalMinu
     updates.push({ ...v, assigned: timestamp });
     updates.push({ id: `tt-chia-${v.id}`, projectId: "", name: "Chia việc theo báo cáo thị trường chủ đã duyệt", assigneeId: "ai-operations", status: "todo", priority: "high", createdAt: timestamp, aiBudget: 10,
       deadline: new Date(timestamp + 2 * 864e5).toISOString().slice(0, 10),
-      description: `Chủ đã duyệt báo cáo dưới đây. Chia thành việc cụ thể cho từng phòng AI (giaoCho), mỗi việc có con số và hạn. Bình luận mẫu thì giao Bán hàng chuẩn bị, người thật đăng.\n\n${v.description}` });
+      description: `Chủ đã duyệt báo cáo dưới đây. Chia thành việc cụ thể cho từng phòng AI (assignTo), mỗi việc có con số và hạn. Bình luận mẫu thì giao Bán hàng chuẩn bị, người thật đăng.\n\n${v.description}` });
   }
   if (updates.length) {
     await erp.writeMany(updates.map((v) => ({ db: OPS_DB, store: "tasks", id: v.id, v })), "thi-truong");

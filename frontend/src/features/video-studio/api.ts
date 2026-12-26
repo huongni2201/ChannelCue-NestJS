@@ -1,4 +1,5 @@
 import { createHttp } from "@/shared/lib/http";
+import type { ResearchDirection, ResearchVideo } from "../../../../shared/research";
 
 // The Video Studio backend lives under /video-studio/ (backend/modules/video-studio); the page itself is a Dashboard tab.
 // The bridge adds the machine API key itself, so no key is handled here.
@@ -42,7 +43,7 @@ export interface Machine {
   capabilities?: Capabilities;
 }
 
-export interface Video { title?: string; image?: string; platform?: string; channel?: string; preview?: number | null; viewsPerHour?: number | null; likes?: number | null; date?: string | number; seconds?: number | null; link: string }
+export type Video = Partial<ResearchVideo> & { link: string };
 export interface Report { text?: string; error?: string }
 export interface SearchResult { total: number; items: Video[]; trending?: number; query?: string[]; platformError?: string[]; report?: Report | null; provider?: string }
 export interface Job { status: "pending" | "running" | "completed" | "error" | "stopped"; logs: string[]; error?: string; file?: string; mode?: string; warning?: string[] }
@@ -53,7 +54,7 @@ interface Frame { x: number; y: number; w: number; h: number }
 
 export interface SearchForm {
   keywords: string; region: string; competitors: string; brand: string;
-  direction: "top" | "trend" | "document"; documents: string; frame: number; duration: string; platform: string[];
+  direction: ResearchDirection; documents: string; frame: number; duration: string; platform: string[];
 }
 
 export interface ResearchState {

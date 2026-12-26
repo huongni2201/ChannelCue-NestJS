@@ -1,23 +1,25 @@
 import { type ChangeEvent } from "react";
 import { call, randomHex, uploadCreateAsset, type CreateAsset } from "../api";
 import { productSpec } from "../storyboard";
+import { STALE_PROJECT } from "./once";
 import type { useCreateState } from "./use-create-state";
 
 // Uploading product images, logos and storyboard sheets.
 export function useUploads(s: ReturnType<typeof useCreateState>) {
-  const { draftRef, setDraft, setBusyAction, setNotice, uploadSheetTargetRef, updateSheet, draft } = s;
+  const { draftRef, setDraft, setBusyAction, setNotice, uploadSheetTargetRef, updateSheet } = s;
 
   async function handleUploadFiles(event: ChangeEvent<HTMLInputElement>, asLogo: boolean) {
     const files = Array.from(event.target.files || []);
     event.target.value = "";
     if (!files.length) return;
+    const projectId = draftRef.current.projectId;
     setBusyAction("upload");
     setNotice({ text: `Đang tải ${files.length} tệp tư liệu…` });
     const uploaded: CreateAsset[] = [];
     const errors: string[] = [];
     for (const file of files) {
       try {
-        const res = await uploadCreateAsset(draft.projectId, file);
+        const res = await uploadCreateAsset(projectId, file);
         uploaded.push({
           id: randomHex(6),
           name: res.name,
@@ -28,6 +30,10 @@ export function useUploads(s: ReturnType<typeof useCreateState>) {
       } catch (e) {
         errors.push(`${file.name}: ${(e as Error).message}`);
       }
+    }
+    if (draftRef.current.projectId !== projectId) {
+      setNotice({ text: STALE_PROJECT, error: true });
+      return setBusyAction("");
     }
     if (uploaded.length) {
       const newImageIds = uploaded.filter((a) => a.kind === "image").map((a) => a.id);
@@ -53,29 +59,35 @@ export function useUploads(s: ReturnType<typeof useCreateState>) {
     if (!file) return;
     const sheetIndex = uploadSheetTargetRef.current;
     const spec = productSpec(draftRef.current.productDuration);
+    const projectId = draftRef.current.projectId;
+    const moved = () => draftRef.current.projectId !== projectId;
     setBusyAction(`sheet-${sheetIndex}`);
     updateSheet(sheetIndex, { status: "generating", error: undefined });
     setNotice({ text: `Đang tải ảnh Storyboard ${spec.gridLabel} (Bảng ${sheetIndex + 1}) và tự động cắt thành ${spec.scenesPerSheet} cảnh…` });
     try {
-      const uploaded = await uploadCreateAsset(draftRef.current.projectId, file);
+      const uploaded = await uploadCreateAsset(projectId, file);
       const sliced = await call<{
         sheetIndex: 0 | 1;
         sheetFileName: string;
         sheetUrl: string;
         tiles: { index: number; row: number; col: number; fileName: string; url: string }[];
       }>("create/storyboard-slice", {
-        projectId: draftRef.current.projectId,
+        projectId,
         sheetIndex,
         gridSize: spec.grid,
         targetDuration: draftRef.current.productDuration,
         fileName: uploaded.fileName,
       });
+      if (moved()) {
+        setNotice({ text: STALE_PROJECT, error: true });
+        return setBusyAction("");
+      }
       applySheetResult(sheetIndex, sliced);
       setNotice({ text: `Đã cắt Storyboard ${sheetIndex + 1} thành ${spec.scenesPerSheet} cảnh riêng biệt.` });
     } catch (e) {
       const msg = (e as Error).message;
-      updateSheet(sheetIndex, { status: "error", error: msg });
-      setNotice({ text: msg, error: true });
+      if (!moved()) updateSheet(sheetIndex, { status: "error", error: msg });
+      setNotice({ text: moved() ? STALE_PROJECT : msg, error: true });
     }
     setBusyAction("");
   }

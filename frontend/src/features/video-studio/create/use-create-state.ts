@@ -1,4 +1,4 @@
-import { useRef, useState, type Dispatch, type SetStateAction } from "react";
+import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { type BrowserAiStatus, type Capabilities, type CreateDraft, type Job, type StoryboardScene, type StoryboardSheet } from "../api";
 import { productSpec, PIPE_STEPS, pipeDone, type PipeId } from "../storyboard";
 import type { Watched } from "../use-job";
@@ -29,7 +29,10 @@ export function useCreateState({
   // Pipeline chạy qua nhiều await: các bước đọc bản nháp mới nhất qua ref (cập nhật ngay khi setDraft), không đọc `draft` cũ của lần render.
   const draftRef = useRef(draft);
   draftRef.current = draft;
+  // "Dự án mới" dựng lại màn hình này: kết quả về muộn của màn cũ không được ghi vào bản nháp mới.
+  const gone = useRef(false);
   const setDraft: Dispatch<SetStateAction<CreateDraft>> = (u) => {
+    if (gone.current) return;
     const apply = (d: CreateDraft) => (typeof u === "function" ? u(d) : u);
     draftRef.current = apply(draftRef.current);
     // Đưa hàm cập nhật lên trang cha, không đưa cả object: cập nhật của trang cha chưa render lại không bị ghi đè.
@@ -45,6 +48,13 @@ export function useCreateState({
   const sheetUploadRef = useRef<HTMLInputElement>(null);
   const uploadSheetTargetRef = useRef<0 | 1>(0);
   const cancelBatchRef = useRef(false);
+  useEffect(() => {
+    gone.current = false;
+    return () => {
+      gone.current = true;
+      cancelBatchRef.current = true;
+    };
+  }, []);
   const canAiScript = capabilities?.scriptAI ?? false;
   const canAiImage = capabilities?.aiImage ?? false;
   const canAiVideo = capabilities?.videoAi ?? false;

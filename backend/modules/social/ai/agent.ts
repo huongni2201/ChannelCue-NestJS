@@ -57,7 +57,14 @@ Quy tắc:
 - Danh sách công cụ đã chọn theo mục tiêu; thiếu công cụ cho việc được giao thì nói trong báo cáo.`;
 }
 
-function parseAction(text: string) {
+/** Trang Trợ lý AI in thẳng các chữ này: AI trả object thay vì chuỗi thì đổi sang chuỗi ngay tại đây. */
+export function parseAction(text: string) {
+  const act = readJson(text);
+  for (const key of ["final", "thought"]) if (act?.[key] && typeof act[key] !== "string") act[key] = JSON.stringify(act[key], null, 2);
+  return act;
+}
+
+function readJson(text: string) {
   const t = String(text).replace(/^```(?:json)?\s*|\s*```$/g, "").trim();
   try { return JSON.parse(t); } catch {}
   const m = t.match(/\{[\s\S]*\}/);

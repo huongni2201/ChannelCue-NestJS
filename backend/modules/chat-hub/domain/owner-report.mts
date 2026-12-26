@@ -5,7 +5,7 @@ const HR_DB = "revidapi-hr", OPS_DB = "revidapi-operations";
 const day = (t = Date.now()) => new Date(t - new Date(t).getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 const formatDayMonth = (d: string) => d.split("-").reverse().slice(0, 2).join("/");
 
-export async function buildReport(erp: import("./erp.mjs").Erp, period: string, timestamp = Date.now()) {
+export async function buildReport(erp: import("./erp.mjs").Erp, period: "morning" | "evening", timestamp = Date.now()) {
   const today = day(timestamp), tomorrow = day(timestamp + 864e5), startOfDay = new Date(today + "T00:00:00").getTime();
   const staffNames = new Map((await erp.readAll(HR_DB, "staff")).map((n) => [n.id, n.name]));
   const name = (id: string) => staffNames.get(id) || "chưa giao";
@@ -13,15 +13,15 @@ export async function buildReport(erp: import("./erp.mjs").Erp, period: string, 
   const overdue = openTasks.filter((v) => v.deadline && v.deadline < today), dueToday = openTasks.filter((v) => v.deadline === today), dueTomorrow = openTasks.filter((v) => v.deadline === tomorrow);
   const awaitingApproval = tasks.filter((v) => v.status === "awaiting-approval"), unassigned = openTasks.filter((v) => !v.assigneeId && v.parentTaskId);
   const pendingOrders = (await erp.readAll(OPS_DB, "approvalRequests")).filter((d) => d.status === "pending");
-  const meetings = (await erp.readAll(OPS_DB, "meetings")).filter((h) => h.date === (period === "sang" ? today : tomorrow)).sort((a, b) => (a.hours || "").localeCompare(b.hours || ""));
+  const meetings = (await erp.readAll(OPS_DB, "meetings")).filter((h) => h.date === (period === "morning" ? today : tomorrow)).sort((a, b) => (a.hours || "").localeCompare(b.hours || ""));
   const doneToday = tasks.filter((v) => v.status === "completed" && (v.completed || 0) >= startOfDay);
   const list = (a: Record<string, any>[], n = 5) => a.slice(0, n).map((v) => `• ${v.name} — ${name(v.assigneeId)}${v.deadline ? " (hạn " + formatDayMonth(v.deadline) + ")" : ""}`).join("\n") + (a.length > n ? `\n• …và ${a.length - n} việc nữa` : "");
-  const parts = [period === "sang" ? `☀️ Báo cáo sáng ${formatDayMonth(today)}` : `🌙 Tổng kết ngày ${formatDayMonth(today)}`];
-  if (period === "toi") parts.push(`Hôm nay xong ${doneToday.length} việc.` + (doneToday.length ? "\n" + list(doneToday) : ""));
+  const parts = [period === "morning" ? `☀️ Báo cáo sáng ${formatDayMonth(today)}` : `🌙 Tổng kết ngày ${formatDayMonth(today)}`];
+  if (period === "evening") parts.push(`Hôm nay xong ${doneToday.length} việc.` + (doneToday.length ? "\n" + list(doneToday) : ""));
   if (overdue.length) parts.push(`⚠ ${overdue.length} việc quá hạn:\n${list(overdue)}`);
-  const upcoming = period === "sang" ? dueToday : dueTomorrow;
-  if (upcoming.length) parts.push(`${period === "sang" ? "Hạn hôm nay" : "Hạn ngày mai"} (${upcoming.length}):\n${list(upcoming)}`);
-  if (meetings.length) parts.push(`${period === "sang" ? "Họp hôm nay" : "Họp ngày mai"}:\n` + meetings.map((h) => `• ${h.hours || ""} ${h.name}`).join("\n"));
+  const upcoming = period === "morning" ? dueToday : dueTomorrow;
+  if (upcoming.length) parts.push(`${period === "morning" ? "Hạn hôm nay" : "Hạn ngày mai"} (${upcoming.length}):\n${list(upcoming)}`);
+  if (meetings.length) parts.push(`${period === "morning" ? "Họp hôm nay" : "Họp ngày mai"}:\n` + meetings.map((h) => `• ${h.hours || ""} ${h.name}`).join("\n"));
   const needsAttention = [awaitingApproval.length && `${awaitingApproval.length} việc chờ anh/chị duyệt`, pendingOrders.length && `${pendingOrders.length} đơn chờ duyệt`, unassigned.length && `${unassigned.length} đề xuất của AI chưa có người nhận`].filter(Boolean);
   if (needsAttention.length) parts.push("Cần anh/chị xử lý: " + needsAttention.join(", ") + ".");
   if (parts.length === 1) parts.push("Không có việc tồn, không có hạn gấp.");
@@ -52,7 +52,7 @@ export function scheduleOwnerReport({ erp, getConfig, sendVia, reportError, remi
       loaded = true;
     }
     const d = new Date(), nowTime = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
-    for (const period of ["sang", "toi"]) {
+    for (const period of ["morning", "evening"] as const) {
       const key = period + day();
       if (hour[period] !== nowTime || sentKeys.has(key)) continue;
       const ownerChannel = getConfig().ownerChannel;

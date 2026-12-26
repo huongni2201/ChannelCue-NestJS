@@ -17,7 +17,8 @@ export const GROUP_BLOCKED_FORMATS: PostFormat[] = ["reel", "story"];
 export interface Media { name: string; type: string; dataUrl: string; url?: string }
 /** Tệp lớn nằm trên đĩa máy chủ (url); tệp chọn trong app còn ở dạng base64. */
 export const mediaSrc = (m: Media) => m.url || m.dataUrl;
-export interface Target { accountId: string; type: TargetType; targetId: string; targetName: string; picture: string }
+/** `actAs`: ID Page dùng để đăng vào nhóm; bỏ trống = trang cá nhân. */
+export interface Target { accountId: string; type: TargetType; targetId: string; targetName: string; picture: string; actAs?: string }
 interface FirstComment { text: string; delaySec: number }
 interface PostResult { status?: string; at?: string; error?: string; shot?: string; firstComment?: { status?: string; at?: string; error?: string } }
 export interface Post {
@@ -42,7 +43,7 @@ export const targetKey = (t: Pick<Target, "accountId" | "type" | "targetId">) =>
 /** Old posts stored groups as {groupId, groupName}; bring any stored target to the current shape. */
 export function normTarget(t: Record<string, any>): Target {
   const type: TargetType = t.type || (t.groupId ? "group" : "profile");
-  return { accountId: t.accountId, type, targetId: String(t.targetId || t.groupId || ""), targetName: t.targetName || t.groupName || "", picture: t.picture || "" };
+  return { accountId: t.accountId, type, targetId: String(t.targetId || t.groupId || ""), targetName: t.targetName || t.groupName || "", picture: t.picture || "", ...(t.actAs ? { actAs: String(t.actAs) } : {}) };
 }
 export const targetName = (t: Target, accounts: Account[]) => t.targetName || (() => { const a = accounts.find((x) => x.id === t.accountId); return a ? a.profileName || a.label : "?"; })();
 

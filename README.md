@@ -46,6 +46,8 @@ npm run desktop             # chạy thử vỏ Electron trên mã nguồn hiệ
 
 Bản cài chưa ký số nên Windows SmartScreen sẽ cảnh báo; chưa có tự cập nhật.
 
+**Bản 2.0 không đọc được dữ liệu của bản 1.x.** App từ chối mở và giữ nguyên dữ liệu cũ; đổi tên thư mục dữ liệu để bắt đầu mới. Bản sao lưu 1.x cũng không khôi phục được vào 2.0.
+
 Phiên bản 1.5.0 bổ sung CRM, trung tâm cảnh báo, hồ sơ doanh nghiệp thống nhất, quản lý mức sử dụng AI và sao lưu/khôi phục. Sao lưu qua menu khay hoặc tắt server rồi chạy `npm run backup -- create <thư-mục-mới>`. Khi khôi phục, ứng dụng giữ dữ liệu trước đó; cần kiểm tra bản sao và cấu hình đường dẫn máy đích.
 
 Cookie tài khoản và phiên Zalo cá nhân được mã hoá trên đĩa; khoá gắn với tài khoản Windows đang dùng và không nằm trong bản sao lưu, nên chuyển sang máy khác phải dán lại cookie. Muốn mang cả cookie đi, đặt `CHANNELCUE_SECRET_KEY` (giữ cùng một giá trị ở hai máy) **trước khi** thêm tài khoản.
@@ -130,9 +132,9 @@ Cookie bắt buộc: **Facebook** `c_user` + `xs`, **TikTok** `sessionid`, **Zal
 
 Tab **Tính năng** → chọn nền tảng → chọn op → chọn tài khoản → điền params → **▶ Chạy**. Kết quả hiện ngay request/response, đồng thời ghi vào bảng `cc_runs`.
 
-### Chạy hàng loạt / hẹn giờ
+### Hàng đợi đăng bài
 
-Tab **Hàng đợi** → **Tạo job**: chọn op, nhiều tài khoản, và `paramSets` (mảng JSON, mỗi phần tử là 1 bộ nội dung). Job chạy tuần tự có delay (cấu hình ở *Cài đặt*), có thể lặp mỗi N giây.
+Tab **Hàng đợi** liệt kê từng nơi đang chờ đăng: phần còn lại của bài đang đăng, bài hoãn vì hạn mức và bài hẹn giờ. Nơi đang đăng không nằm trong danh sách.
 
 ### Đăng nhóm: lọc, bốc ngẫu nhiên và AI viết lại
 

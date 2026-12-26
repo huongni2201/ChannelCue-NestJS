@@ -4,7 +4,7 @@ export interface OutreachItem {
   accountId?: string; profileUrl?: string; postUrl?: string; threadUrl?: string;
 }
 export interface OutreachSettings {
-  hourly: number; daily: number; perRun: number; autoSend: boolean; requirePhone: boolean; useAi: boolean; templates?: string[];
+  hourly: number; daily: number; perRun: number; autoSend: boolean; requirePhone: boolean; useAi: boolean; templateOverride?: string; customTemplates?: string[];
 }
 interface OutreachStats { total?: number; draft?: number; approved?: number; sent?: number; leftToday: number; sentToday?: number; variantCount?: number }
 export interface OutreachData { items: OutreachItem[]; stats: OutreachStats; settings: OutreachSettings }

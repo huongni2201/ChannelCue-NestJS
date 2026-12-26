@@ -17,7 +17,8 @@ export function OutreachSettingsPanel({ settings: s, onSaved }: { settings: Outr
   const [autoSend, setAutoSend] = useState(s.autoSend);
   const [requirePhone, setRequirePhone] = useState(s.requirePhone);
   const [useAi, setUseAi] = useState(s.useAi);
-  const [templates, setTemplates] = useState((s.templates ?? []).join(SEP));
+  // Chỉ mẫu người dùng tự viết; gửi lại mẫu mặc định sẽ biến chúng thành mẫu riêng, mất lọc theo ý định.
+  const [templates, setTemplates] = useState([s.templateOverride ?? "", ...(s.customTemplates ?? [])].filter(Boolean).join(SEP));
   const [preview, setPreview] = useState<{ lines?: string[]; error?: string; busy?: boolean }>({});
 
   const patch = async (body: object, ok: string) => {
@@ -54,11 +55,11 @@ export function OutreachSettingsPanel({ settings: s, onSaved }: { settings: Outr
       </div>
       <label className={`${lbl} mt-3`}>Mẫu tin
         <span className="font-normal text-muted-foreground">— cú pháp: <code>{"{a|b}"}</code> chọn ngẫu nhiên · <code>{"{{author}}"}</code> tên khách · <code>{"{{phone}}"}</code> · <code>{"{{group}}"}</code> · <code>{"{{snippet}}"}</code> · <code>{"{{keyword}}"}</code> · <code>{"{#if phone}…{/if}"}</code> chỉ chèn khi có</span>
-        <Textarea rows={12} className="font-mono font-normal" value={templates} onChange={(e) => setTemplates(e.target.value)} />
+        <Textarea rows={12} placeholder="Đang dùng mẫu mặc định (chọn theo ý định của bài). Viết ở đây nếu muốn dùng mẫu riêng." className="font-mono font-normal" value={templates} onChange={(e) => setTemplates(e.target.value)} />
       </label>
       <div className="mt-2 flex flex-wrap items-center gap-2">
         <Button variant="default" onClick={save}>Lưu mẫu & cấu hình</Button>
-        <ConfirmButton label="Khôi phục mẫu mặc định" armedLabel="Bấm lần nữa để xoá mẫu tự viết" onConfirm={() => patch({ templateOverride: "", customTemplates: [] }, "Đã khôi phục mẫu mặc định")} />
+        <ConfirmButton label="Khôi phục mẫu mặc định" armedLabel="Bấm lần nữa để xoá mẫu tự viết" onConfirm={() => { setTemplates(""); void patch({ templateOverride: "", customTemplates: [] }, "Đã khôi phục mẫu mặc định"); }} />
         <Button onClick={showPreview}>Xem thử 3 câu</Button>
         <span className="ml-auto text-muted-foreground">Mẫu tách nhau bằng dòng <code>---</code>. Để trống = dùng mẫu mặc định.</span>
       </div>

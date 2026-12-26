@@ -13,7 +13,7 @@ const RETENTION_DAYS = 90;
 const UNANSWERED_WINDOW_MS = 24 * 3600e3;   // khách nhắn lâu hơn thì đánh dấu cũng không kịp trả lời nữa
 const SEEN_KEEP_MS = 7 * 86400e3;   // nền tảng không gửi lại tin cũ hơn mức này
 
-type CrmMessage = { role: string; text: string; name: string; at: number };
+type CrmMessage = { role: string; text: string; name: string; at: number; kind?: string; sender?: string | null };
 
 const parseTags = (s: string) => { try { return JSON.parse(s || "[]"); } catch { return []; } };
 
@@ -50,7 +50,7 @@ export class Inbox {
   }
 
   /** role: customer | bot | staff | error (ghi chú cho chủ: tin không gửi tới khách được). Trả khoá cuộc. Có `messageId` đã ghi rồi thì bỏ qua. */
-  async recordMessage(channel: string, contactId: string, { role, text, name, kind, tokens, source, messageId, onSaved }: {role: string; text: string; name?: string | null; kind?: string; tokens?: number; source?: string; messageId?: string; onSaved?: (messageId: number) => void }) {
+  async recordMessage(channel: string, contactId: string, { role, text, name, kind, tokens, source, messageId, onSaved, sender }: {sender?: string | null; role: string; text: string; name?: string | null; kind?: string; tokens?: number; source?: string; messageId?: string; onSaved?: (messageId: number) => void }) {
     const saved = await this.db.transaction(async () => {
       const key = `${channel}:${contactId}`;
       if (messageId && !(await this.markSeen(messageId))) return { key };   // cùng giao dịch: ghi tin lỗi thì mã cũng chưa bị đánh dấu
@@ -88,7 +88,7 @@ export class Inbox {
       if (!this.afterRecord) return { key };
       const id = String(row!.id);
       await this.db.exec("INSERT INTO reminded(kind, item_key) VALUES ('crm-cho', $1)", [id]);
-      return { key, id, message: { role, text: String(text), name: name ?? (await conversation())?.name, at: now } };
+      return { key, id, message: { role, text: String(text), name: name ?? (await conversation())?.name, at: now, kind: kind ?? (await conversation())?.kind, sender } };
     });
     if (saved.message) await this.syncCrm(saved.id, channel, contactId, saved.message);
     return saved.key;
@@ -108,10 +108,10 @@ export class Inbox {
   /** Chép bù sang CRM những tin lần trước bị lỗi (hoặc app dừng giữa chừng). Dấu quá 7 ngày bị dọn. */
   async retryCrm() {
     if (!this.afterRecord) return;
-    const rows = await this.db.all(`SELECT r.item_key AS id, m.role, m.text, m.sent_at, c.channel, c.contact_id, c.name FROM reminded r
+    const rows = await this.db.all(`SELECT r.item_key AS id, m.role, m.text, m.sent_at, c.channel, c.contact_id, c.name, c.kind FROM reminded r
         JOIN messages m ON m.id = CAST(r.item_key AS INTEGER) JOIN conversations c ON c.key = m.conversation_key
       WHERE r.kind = 'crm-cho' ORDER BY m.id LIMIT 200`);
-    for (const r of rows) await this.syncCrm(r.id, r.channel, r.contact_id, { role: r.role, text: r.text, name: r.name, at: r.sent_at });
+    for (const r of rows) await this.syncCrm(r.id, r.channel, r.contact_id, { role: r.role, text: r.text, name: r.name, at: r.sent_at, kind: r.kind });
   }
 
   // App dừng giữa lúc AI đang nghĩ thì câu trả lời mất luôn: lúc mở lại chỉ đánh dấu cần người, không tự hỏi AI hay gửi bù.

@@ -15,10 +15,6 @@ export interface Account {
   lastUsedAt?: string;
 }
 
-export interface Job {
-  id: string; name: string; platform: string; opId: string; accountIds: string[]; running?: boolean; lastRunAt?: string;
-  lastResult?: { ok: number; fail: number; total: number }; schedule?: { type: string; everySec?: number };
-}
 interface OpParam { name: string; label?: string; type?: string; required?: boolean; example?: string; default?: string }
 export interface Operation { id: string; label?: string; category?: string; method?: string; referenceOnly?: boolean; referenceReason?: string; captureNeeded?: boolean; notes?: string; params?: OpParam[] }
 
@@ -27,7 +23,6 @@ export interface AppState {
   settings: Record<string, any>;
   platforms: { platform: string; label: string; requiredCookies?: string[] }[];
   accounts: Account[];
-  jobs: Job[];
   stats: { total: number; ok: number; fail: number; recent: unknown[] };
   bridge: { pending: number; dispatched: number; queued: number };
   agyReady?: boolean;

@@ -184,7 +184,7 @@ export class ReplyEngine {
 
     const loggedText = [images.length ? `[${images.length} ảnh]` : "", text].filter(Boolean).join(" ");
     let savedId: number | undefined;
-    const key = await this.inbox.recordMessage(channel, contactId, { role: "customer", text: (senderName ? `${senderName}: ` : "") + loggedText, name: conversationName, kind, messageId, onSaved: (id) => { savedId = id; } });
+    const key = await this.inbox.recordMessage(channel, contactId, { role: "customer", text: (senderName ? `${senderName}: ` : "") + loggedText, name: conversationName, kind, sender: senderId ? String(senderId) : senderName, messageId, onSaved: (id) => { savedId = id; } });
     trace.key = key;
 
     const blocker = await this.replyBlocker(key);

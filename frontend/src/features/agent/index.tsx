@@ -30,7 +30,7 @@ interface AgentStatus {
   usage: { posts: number; comments: number; images: number; videos: number };
   aiReady?: boolean; aiProvider?: string; aiProblem?: string;
 }
-interface Step { type?: string; status?: string; tool?: string; thought?: string; result?: any; error?: string; text?: string }
+interface Step { type?: string; status?: string; tool?: string; thought?: unknown; result?: any; error?: string; text?: unknown }
 interface Run { id: string; goal: string; status: string; createdAt: string; taskId?: string; steps: Step[]; error?: string }
 interface Task { id: string; goal: string; everyMin: number; lastRunAt?: string }
 
@@ -98,13 +98,16 @@ function Media({ result }: { result: any }) {
   return /\.(mp4|webm)$/.test(url) ? <video src={url} controls muted className="mt-1.5 max-h-60 max-w-full rounded-lg" /> : <img src={url} alt="" className="mt-1.5 max-h-60 max-w-full rounded-lg" />;
 }
 
+/** Lượt chạy cũ có thể lưu object ở chỗ cần chữ: in ra chuỗi thay vì làm sập trang. */
+const show = (value: unknown) => (typeof value === "string" ? value : JSON.stringify(value, null, 2));
+
 function StepView({ step: s }: { step: Step }) {
-  if (s.type === "final") return <div className="rounded-lg bg-primary-soft p-2.5"><b>Báo cáo</b><p className="m-0 whitespace-pre-wrap">{s.text}</p></div>;
+  if (s.type === "final") return <div className="rounded-lg bg-primary-soft p-2.5"><b>Báo cáo</b><p className="m-0 whitespace-pre-wrap">{show(s.text)}</p></div>;
   if (s.type === "error") return <div className="rounded-lg bg-destructive-soft p-2.5"><b>Lỗi định dạng</b> <span className="text-muted-foreground">{s.error}</span></div>;
   return (
     <div className={cn("rounded-lg bg-muted p-2.5", s.status === "failed" && "bg-destructive-soft")}>
       <div className="flex gap-2"><b>{TOOL_LABEL[s.tool ?? ""] || s.tool}</b><span className="text-muted-foreground">{s.status === "running" ? "đang chạy…" : s.status === "failed" ? "lỗi" : s.status === "queued" ? "đã xếp hàng, chưa xong" : ""}</span></div>
-      {s.thought && <div className="text-muted-foreground">{s.thought}</div>}
+      {s.thought ? <div className="text-muted-foreground">{show(s.thought)}</div> : null}
       {s.status === "failed" ? <div className="text-destructive">{s.error}</div> : s.result && (
         <>
           <Media result={s.result} />

@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { query } from '../dist/backend/infrastructure/db.js';
 import { listTasks, drain, registerHandler } from '../dist/backend/modules/social/queue/task-queue.js';
-import { queuePost, queueState, tick, enqueueTask, maxConcurrentBrowsers } from '../dist/backend/modules/social/social/publisher.js';
+import { queuePost, queueState, tick, enqueueTask, maxConcurrentBrowsers, publishPost, queueItems, io } from '../dist/backend/modules/social/social/publisher.js';
+import { initializeStore, getDb, flushDb } from '../dist/backend/infrastructure/store.js';
 import { withTestDb } from './helpers/db.mts';
 
 const livePosts = () => listTasks({ kind: 'post.publish', live: true });
@@ -128,4 +129,42 @@ test('enqueueTask: bài A+B và bài B không dùng phiên B đồng thời', wi
   });
   await Promise.all([run(['A', 'B'], 'ab'), run(['B'], 'b')]);
   assert.deepEqual(order, ['ab+', 'ab-', 'b+', 'b-']);
+}));
+
+test('queueState liệt kê từng nơi đang chờ: bỏ nơi đang đăng và đã xong, gồm cả bài hẹn giờ', withTestDb(async () => {
+  await initializeStore();
+  const real = { ...io };
+  try {
+    const d = getDb();
+    d.accounts = [{ id: 'a', platform: 'facebook', label: 'Nick A' }] as never;
+    const past = new Date(Date.now() - 60_000).toISOString();
+    const soon = new Date(Date.now() + 600_000).toISOString();
+    const later = new Date(Date.now() + 3600_000).toISOString();
+    const base = { kind: 'post', format: 'status', content: 'x', media: [], link: '', background: 0, postUrl: '' };
+    const group = (n: string) => ({ accountId: 'a', type: 'group', targetId: n, targetName: `Nhóm ${n}` });
+    d.posts = [
+      { ...base, id: 'now', status: 'scheduled', scheduledAt: past, targets: [group('1'), group('2'), group('3')] },
+      { ...base, id: 'later', status: 'scheduled', scheduledAt: later, targets: [group('9')] },
+      { ...base, id: 'limit', status: 'scheduled', scheduledAt: past, retryAfter: soon, retryOnly: true, targets: [group('6')], results: { 'a:group:6': { status: 'skipped' } } },
+      { ...base, id: 'draft', status: 'draft', targets: [group('8')] },
+      { ...base, id: 'retry', status: 'partial', targets: [group('4'), group('5')], results: { 'a:group:4': { status: 'ok' }, 'a:group:5': { status: 'failed' } } },
+    ];
+    let during: Awaited<ReturnType<typeof queueItems>> = [];
+    io.jitter = async () => {};
+    io.createPost = (async (_a: unknown, where: { targetId: string }) => {
+      if (where.targetId === '1') during = await queueItems();
+      return { ok: true, url: 'https://fb/x' };
+    }) as never;
+    await queuePost('retry', { onlyFailed: true });
+    await publishPost('now');
+    assert.deepEqual(during.map((i) => [i.postId, i.target, i.state]), [
+      ['now', 'Nhóm 2', 'queued'], ['now', 'Nhóm 3', 'queued'], ['retry', 'Nhóm 5', 'queued'],
+      ['limit', 'Nhóm 6', 'limited'], ['later', 'Nhóm 9', 'scheduled'],
+    ]);
+    assert.equal(during[0].account, 'Nick A');
+    assert.ok(!(await queueItems()).some((i) => i.postId === 'now'), 'đăng xong thì không còn trong hàng đợi');
+  } finally {
+    Object.assign(io, real);
+    await flushDb();
+  }
 }));

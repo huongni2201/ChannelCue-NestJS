@@ -3,10 +3,12 @@
 // React and no HTTP client and tests drive it with fakes (test/studio-storyboard-workflow.test.mts).
 import { buildLocalScenes, hasReportContent, mapAiScenes, productSpec, storyboardScript, type AiScene } from "../storyboard.ts";
 import type { CreateDraft, StoryboardScene } from "../api";
+import { STALE_PROJECT } from "./once.ts";
 
 interface StoryboardDeps {
   isProduct: boolean;
   canAi: boolean;
+  latest: () => CreateDraft;
   /** POST create/storyboard. */
   requestScenes: (body: Record<string, unknown>) => Promise<{ scenes?: AiScene[]; filledScenes?: number }>;
   patchDraft: (patch: Partial<CreateDraft>) => void;
@@ -19,7 +21,7 @@ interface StoryboardDeps {
 
 /** Returns "" on success, else the error text (the pipeline stops on it). On AI error the local scenes are still shown. */
 export async function generateStoryboard(draft: CreateDraft, deps: StoryboardDeps): Promise<string> {
-  const { isProduct, canAi, requestScenes, patchDraft, showScenes, setBusyAction, setNotice, fail } = deps;
+  const { isProduct, canAi, latest, requestScenes, patchDraft, showScenes, setBusyAction, setNotice, fail } = deps;
   const imageAssets = draft.assets.filter((a) => a.kind === "image");
   if (isProduct && imageAssets.length === 0) {
     return fail("Video tạo sản phẩm bắt buộc phải có ít nhất 1 ảnh mẫu sản phẩm.");
@@ -67,6 +69,10 @@ export async function generateStoryboard(draft: CreateDraft, deps: StoryboardDep
       cta,
       assets: imageAssets.map((a) => ({ name: a.name, kind: a.kind })),
     });
+    if (latest().projectId !== draft.projectId) {
+      setBusyAction("");
+      return fail(STALE_PROJECT);
+    }
     const mapped = mapAiScenes(res.scenes || [], draft, imageAssets, isProduct);
     const finalScenes = mapped.length ? mapped : buildLocalScenes(draft, isProduct);
     showScenes(finalScenes);
@@ -76,6 +82,10 @@ export async function generateStoryboard(draft: CreateDraft, deps: StoryboardDep
         : `Đã tạo ${finalScenes.length} scene video dài (mỗi scene 5–10s).`,
     });
   } catch (e) {
+    if (latest().projectId !== draft.projectId) {
+      setBusyAction("");
+      return fail(STALE_PROJECT);
+    }
     showScenes(buildLocalScenes(draft, isProduct));
     setBusyAction("");
     return fail(`AI chia cảnh lỗi (${(e as Error).message}), đã tự tạo danh sách cảnh cục bộ để bạn chỉnh tiếp.`);

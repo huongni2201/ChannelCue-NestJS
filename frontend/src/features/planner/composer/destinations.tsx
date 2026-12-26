@@ -4,7 +4,7 @@ import { AccountAvatar } from "@/dashboard/account-avatar";
 import { Alert } from "@/shared/ui/alert";
 import { Button } from "@/shared/ui/button";
 import { Icon } from "@/shared/ui/icons";
-import { Input } from "@/shared/ui/input";
+import { Input, Select } from "@/shared/ui/input";
 import { useDestinations, type Dest } from "./use-destinations";
 import { openAddChannel } from "@/dashboard/add-channel";
 import { filterGroups, pickRandom } from "@/shared/lib/group-filter";
@@ -29,9 +29,14 @@ export function DestinationPicker({ picked, onToggle, onPickMany, accountId, set
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(0);
   useEffect(() => setPage(0), [query, accountId, scope]); // đổi bộ lọc thì về trang đầu
-  const { data, error, reload, loading } = useDestinations(accountId);
-  const account = accounts.find((a) => a.id === accountId);
   const isGroup = scope === "group";
+  // Đăng vào nhóm dưới tên ai: "" = trang cá nhân. Sửa bài cũ thì mở đúng tư cách đã chọn.
+  const [identity, setIdentity] = useState(() => [...picked.values()].find((t) => t.accountId === accountId && t.actAs)?.actAs ?? "");
+  const actAs = isGroup ? identity : "";
+  const { data, error, reload, loading } = useDestinations(accountId, actAs);
+  const own = useDestinations(actAs ? accountId : "").data; // danh sách Page vẫn hiện trong lúc đang tải nhóm của Page
+  const identities = (actAs ? own?.pages : data?.pages) ?? [];
+  const account = accounts.find((a) => a.id === accountId);
   useEffect(() => setQuery(""), [scope]); // a filter typed for groups must not hide Pages
 
   if (!accounts.length) return <div className="rounded-lg border border-dashed p-3 text-center text-muted-foreground">Chưa có tài khoản Facebook. <Button size="sm" onClick={openAddChannel}>Thêm kênh</Button></div>;
@@ -45,8 +50,9 @@ export function DestinationPicker({ picked, onToggle, onPickMany, accountId, set
   const pageNo = Math.min(page, pages - 1);
   const shown = isGroup ? items.slice(pageNo * PAGE_SIZE, (pageNo + 1) * PAGE_SIZE) : items;
   const showSearch = scope !== "profile" && (isGroup || rows.length > 6);
-  const toTarget = (x: Row): Target => ({ accountId, type: x.type, targetId: x.type === "profile" ? "" : String(x.id), targetName: x.type === "profile" ? "" : x.name, picture: x.picture || "" });
+  const toTarget = (x: Row): Target => ({ accountId, type: x.type, targetId: x.type === "profile" ? "" : String(x.id), targetName: x.type === "profile" ? "" : x.name, picture: x.picture || "", ...(actAs ? { actAs } : {}) });
   const countFor = (id: string) => [...picked.values()].filter((t) => t.accountId === id).length;
+  const otherIdentity = isGroup ? [...picked.values()].filter((t) => t.accountId === accountId && t.type === "group" && (t.actAs ?? "") !== actAs).length : 0;
   const fetchLabel = isGroup ? "Lấy nhóm" : "Tải lại";
   const notes = [...new Set(data?.errors ?? [])];
   const fetchBtn = (primary: boolean, label = fetchLabel) => (
@@ -61,13 +67,24 @@ export function DestinationPicker({ picked, onToggle, onPickMany, accountId, set
         {accounts.map((a) => {
           const n = countFor(a.id);
           return (
-            <button key={a.id} onClick={() => { setAccountId(a.id); setQuery(""); }} aria-pressed={a.id === accountId} className={cn("flex items-center gap-2 rounded-xl border px-2.5 py-1.5 text-[13px] transition-colors hover:bg-muted", a.id === accountId && "border-primary bg-primary-soft")}>
+            <button key={a.id} onClick={() => { setAccountId(a.id); setQuery(""); if (a.id !== accountId) setIdentity(""); }} aria-pressed={a.id === accountId} className={cn("flex items-center gap-2 rounded-xl border px-2.5 py-1.5 text-[13px] transition-colors hover:bg-muted", a.id === accountId && "border-primary bg-primary-soft")}>
               <AccountAvatar account={a} className="size-6 text-[10px]" /><span className="max-w-[220px] truncate">{a.profileName || a.label}</span>
               {n > 0 && <span className="rounded-full bg-primary px-1.5 text-[11px] text-primary-foreground">{n}</span>}
             </button>
           );
         })}
       </div>
+
+      {isGroup && (
+        <label className="flex flex-wrap items-center gap-2 text-[13px]">Đăng với tư cách
+          <Select className="w-auto max-w-full" value={identity} onChange={(e) => setIdentity(e.target.value)}>
+            <option value="">Trang cá nhân</option>
+            {identities.map((x) => <option key={x.id} value={x.id}>Page · {x.name}</option>)}
+            {identity && !identities.some((x) => x.id === identity) && <option value={identity}>Page {identity}</option>}
+          </Select>
+        </label>
+      )}
+      {otherIdentity > 0 && <Alert className="my-0">{otherIdentity} nhóm đã chọn sẽ đăng bằng tư cách khác với đang xem.</Alert>}
 
       <div className="flex flex-wrap items-center gap-2">
         {showSearch && (
@@ -107,7 +124,7 @@ export function DestinationPicker({ picked, onToggle, onPickMany, accountId, set
             <label key={x.id || "me"} className="flex cursor-pointer items-center gap-2.5 rounded-lg border px-2.5 py-1.5 transition-colors hover:bg-muted has-[:checked]:border-primary has-[:checked]:bg-primary-soft has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-primary">
               <Picture src={x.picture} name={x.name} round={!isGroup} />
               <div className="min-w-0 flex-1"><div className="truncate font-medium">{x.name}</div><div className="text-xs text-muted-foreground">{x.sub}</div></div>
-              <input type="checkbox" className="size-4 accent-primary" aria-label={x.name} checked={picked.has(targetKey(t))} onChange={(e) => onToggle(t, e.target.checked)} />
+              <input type="checkbox" className="size-4 accent-primary" aria-label={x.name} checked={picked.has(targetKey(t)) && (picked.get(targetKey(t))?.actAs ?? "") === actAs} onChange={(e) => onToggle(t, e.target.checked)} />
             </label>
           );
         })}
@@ -126,7 +143,7 @@ export function DestinationPicker({ picked, onToggle, onPickMany, accountId, set
         : <div className="grid justify-items-center gap-2 rounded-xl border border-dashed px-4 py-7 text-center">
             <span className="grid size-10 place-items-center rounded-full bg-muted text-muted-foreground"><Icon name={isGroup ? "users" : "facebook"} size={20} /></span>
             <div className="font-medium">{isGroup ? "Chưa có danh sách nhóm" : "Tài khoản này chưa quản lý trang nào"}</div>
-            {isGroup && <p className="max-w-sm text-[13px] text-muted-foreground">Lấy các nhóm tài khoản này đã tham gia từ Facebook, sau đó chọn nhóm cần đăng.</p>}
+            {isGroup && <p className="max-w-sm text-[13px] text-muted-foreground">Lấy các nhóm {actAs ? "Page này" : "tài khoản này"} đã tham gia từ Facebook, sau đó chọn nhóm cần đăng.</p>}
             {isGroup && fetchBtn(true, "Lấy danh sách nhóm")}
           </div>)}
     </div>

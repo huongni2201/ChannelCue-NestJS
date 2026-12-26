@@ -24,5 +24,5 @@ export interface ChatHubConfig {
   [key: string]: any;
 }
 
-/** Việc trong kho `congViec`; báo cáo thị trường là việc có `thiTruong: true`. */
+/** Việc trong kho `tasks`; báo cáo thị trường là việc có `marketResearch: true`. */
 export interface Task { id: string; name: string; description?: string; assigneeId?: string; status: string; createdAt?: number; marketResearch?: boolean; assigned?: number; [key: string]: unknown }

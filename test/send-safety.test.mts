@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { withTestDb } from "./helpers/db.mts";
 import { initializeStore, getDb, flushDb } from "../dist/backend/infrastructure/store.js";
 import { locateCommentArticle } from "../dist/backend/modules/social/social/browser.js";
-import { sendToItem, isBacklog } from "../dist/backend/modules/social/social/inbox.js";
+import { sendToItem, isBacklog, commentOfPost, watchedPostUrls } from "../dist/backend/modules/social/social/inbox.js";
 import { matchRule } from "../dist/backend/modules/social/social/comment-rules.js";
 import { runDueBumps } from "../dist/backend/modules/social/social/marketing.js";
 import * as javis from "../dist/backend/modules/social/ai/javis.js";
@@ -60,6 +60,26 @@ test("bình luận có sẵn từ lần quét đầu không chạy luật", () =
   assert.equal(matchRule([rule], { ...item, backlog: true }, []), null);
   assert.ok(matchRule([rule], item, []));
 });
+
+test("chỉ nhận bình luận có link thuộc đúng bài đang quét", () => {
+  const fb = "https://www.facebook.com";
+  const group = `${fb}/groups/nhom/permalink/111/`;
+  assert.equal(commentOfPost(`${fb}/groups/222/posts/111/?comment_id=5`, group), true);
+  // Trang hiện cả bảng tin: bình luận bài người khác không được tính vào bài của mình.
+  assert.equal(commentOfPost(`${fb}/nguoikhac/posts/pfbid0abc?comment_id=5`, group), false);
+  assert.equal(commentOfPost(`${fb}/groups/222/posts/999/?comment_id=5`, group), false);
+  assert.equal(commentOfPost("", group), false);
+  assert.equal(commentOfPost(`${fb}/groups/222/posts/111/?comment_id=5`, `${fb}/groups/222`), false);
+  // Mã pfbid đổi theo lượt xem: cùng chủ bài thì nhận.
+  assert.equal(commentOfPost(`${fb}/shop/posts/pfbid0b?comment_id=5`, `${fb}/shop/posts/pfbid0a`), true);
+  assert.equal(commentOfPost(`${fb}/permalink.php?story_fbid=pfbid0b&id=2&comment_id=5`, `${fb}/permalink.php?story_fbid=pfbid0a&id=1`), false);
+});
+
+test("không quét trang nhóm khi đăng xong không lấy được link bài", fresh(async () => {
+  const post = "https://www.facebook.com/groups/1/permalink/2/";
+  getDb().posts = [{ id: "p", results: { "a:group:1": { status: "ok", url: post }, "a:group:3": { status: "ok", url: "https://www.facebook.com/groups/3" } } }] as never;
+  assert.deepEqual(watchedPostUrls("a"), [post]);
+}));
 
 test("bài app vừa đăng thì bình luận ở lần quét đầu vẫn là mới", fresh(async () => {
   const now = Date.now();
