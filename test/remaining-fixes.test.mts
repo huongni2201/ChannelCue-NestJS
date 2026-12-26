@@ -40,6 +40,16 @@ test('bảng điều phối hiện chiến dịch đang bật, nội dung tươn
   assert.equal(board.nextUp()?.id, 'on');
 }));
 
+test('bảng điều phối không lẫn tin nhắn khách, bài đăng đếm theo loại nơi đăng', dbTest(async () => {
+  const d = store.getDb();
+  d.accounts = [];
+  d.inbox = [{ id: 'i', platform: 'facebook', kind: 'message', status: 'new', author: 'B', text: 'hi' }];
+  d.posts = [{ id: 'p', kind: 'post', status: 'scheduled', targets: [{ type: 'page' }, { type: 'group' }, { groupId: '1' }, {}] }];
+  const rows = board.board().rows as Record<string, any>[];
+  assert.deepEqual(rows.map((r) => r.id), ['p']);
+  assert.deepEqual(rows[0].places, { page: 1, group: 2, profile: 1 });
+}));
+
 test('link ảnh chụp giữ được trên mọi hệ điều hành', () => {
   assert.equal(media.shotPath(path.join(os.tmpdir(), 'shots', '1-loi.png')), 'shots/1-loi.png');
   assert.equal(media.shotPath(undefined), '');

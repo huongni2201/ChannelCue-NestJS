@@ -1,5 +1,7 @@
 // Nghiên cứu thị trường bằng AI trình duyệt (ChatGPT, Gemini, Muse...) cấu hình trong Cài đặt — không dùng API.
 
+import type { ResearchDirection, ResearchVideo } from '../../../shared/research.js';
+
 const RESEARCH_TIMEOUT_MS = 300_000;
 
 type Log = (message: string) => void;
@@ -106,21 +108,6 @@ export async function makeWebChatMedia(kind: 'image' | 'video', prompt: string, 
   return webChatBridge.makeMedia(kind, prompt, opts);
 }
 
-interface ResearchVideo {
-  id: string;
-  platform: string;
-  title: string;
-  channel: string;
-  link: string;
-  date: number | null;
-  views: number | null;
-  viewsPerHour: number | null;
-  likes: number | null;
-  comments: number;
-  seconds: number | null;
-  image: string;
-}
-
 export const PLATFORMS: Record<string, string> = {
   tiktok: 'TikTok',
   youtube: 'YouTube',
@@ -130,10 +117,10 @@ export const PLATFORMS: Record<string, string> = {
   xiaohongshu: 'Xiaohongshu',
 };
 
-const MODE_LABELS: Record<string, string> = {
+const MODE_LABELS: Record<ResearchDirection, string> = {
   top: 'Theo top (video nhiều lượt xem nhất ngành trong khung thời gian)',
   trend: 'Theo trend (video mới đăng 7 ngày qua đang lên nhanh nhất)',
-  'tai-lieu': 'Từ tài liệu doanh nghiệp (bám sát sản phẩm/lợi thế doanh nghiệp cung cấp)',
+  document: 'Từ tài liệu doanh nghiệp (bám sát sản phẩm/lợi thế doanh nghiệp cung cấp)',
 };
 
 const LENGTH_LABELS: Record<string, string> = {
@@ -220,7 +207,7 @@ const platformsOf = (schedule: any) => {
 export function buildResearchPrompt(schedule: any): string {
   const platforms = platformsOf(schedule);
   const platformList = platforms.map((p: string) => `${PLATFORMS[p]} (${p})`).join(', ');
-  const mode = MODE_LABELS[schedule.direction || 'top'] || MODE_LABELS.top;
+  const mode = MODE_LABELS[(schedule.direction || 'top') as ResearchDirection] || MODE_LABELS.top;
   const length = LENGTH_LABELS[schedule.duration || 'all'] || LENGTH_LABELS.all;
   const days = Number(schedule.frame) || 90;
 

@@ -183,7 +183,7 @@ test('buildReport và remindDueSoon: dựng báo cáo, nhắc việc tới hạn
   const now = Date.UTC(2026, 9, 29, 3);
   const tomorrow = '2026-10-30';
   const erp = fakeErp([{ id: 'cv-1234', name: 'Nộp thuế', status: 'todo', assigneeId: 'nv1', deadline: tomorrow }]);
-  assert.match(await buildReport(erp, 'toi', now), /Tổng kết ngày/);
+  assert.match(await buildReport(erp, 'evening', now), /Tổng kết ngày/);
   const reminded = new Set<string>();
   assert.match(String(await remindDueSoon(erp, now, reminded)), /Nộp thuế/);
   assert.equal(await remindDueSoon(erp, now, reminded), null);

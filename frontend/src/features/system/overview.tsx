@@ -111,7 +111,7 @@ export function OverviewTab() {
           <li>Tự đăng nhập trong cửa sổ đó. Mật khẩu không được lưu.</li>
           <li>Hoặc dán cookie thủ công ở tab <b className="font-semibold text-foreground">Tài khoản</b> (Facebook/FB, TikTok, Zalo).</li>
           <li>Vào <b className="font-semibold text-foreground">Tính năng</b> → chọn platform → chọn operation → chạy với 1 tài khoản.</li>
-          <li>Tạo <b className="font-semibold text-foreground">Hàng đợi</b> để chạy nhiều tài khoản / nhiều nội dung, có hẹn giờ.</li>
+          <li>Mở <b className="font-semibold text-foreground">Hàng đợi</b> để xem nơi nào còn chờ đăng.</li>
         </ol>
       </details>
     </div>

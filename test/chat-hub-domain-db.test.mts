@@ -277,3 +277,15 @@ test('đơn Woo đọc lại mà web không đổi trạng thái: không ghi đ�
   const saved = await erp.readOne('revidapi-erp', 'orders', order.id);
   assert.equal(saved.collected, 0);
 }));
+
+test('Erp: hai người chốt trong một nhóm ra hai đơn, mỗi người sửa đơn của mình', withDb(async (db) => {
+  const erp = new Erp(db, { log: () => {} });
+  await erp.writeMany([{ db: 'revidapi-erp', store: 'products', id: 'sp1', v: { id: 'sp1', code: 'AO1', name: 'Áo thun trắng', salePrice: 120000, stock: 5 } }, { db: 'revidapi-erp', store: 'products', id: 'sp2', v: { id: 'sp2', code: 'Q1', name: 'Quần jean xanh', salePrice: 200000, stock: 5 } }], 'test');
+  const say = (who: string, senderId: string, text: string) => erp.recordChatMessage('web', 'g1', { role: 'customer', text: `${who}: ${text}`, name: 'Nhóm sỉ', kind: 'group', sender: senderId });
+  await say('Lan', '1', 'chốt 2 cái áo thun trắng, sđt 0912345678');
+  await say('Minh', '2', 'chốt 1 cái quần jean xanh');
+  await say('Lan', '1', 'chốt 3 cái áo thun trắng');
+  const orders = (await erp.readAll('revidapi-erp', 'orders')).sort((a: { customerName: string }, b: { customerName: string }) => a.customerName.localeCompare(b.customerName));
+  assert.deepEqual(orders.map((o: { customerName: string; phoneNumber: string; lines: { quantity: number; name: string }[] }) => [o.customerName, o.phoneNumber, o.lines[0].quantity, o.lines[0].name]),
+    [['Lan (Nhóm sỉ)', '0912345678', 3, 'Áo thun trắng'], ['Minh (Nhóm sỉ)', '', 1, 'Quần jean xanh']]);
+}));

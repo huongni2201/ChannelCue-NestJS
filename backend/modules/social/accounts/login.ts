@@ -232,9 +232,16 @@ async function runLoginInner(session: Record<string, any>, pack: Record<string, 
 
       if (session.cancelled) return;
       const cookies = names2.map((k) => `${k}=${jar[k]}`).join("; ");
-      const account = session.reloginId
-        ? updateAccount(session.reloginId, { cookies, proxy, userAgent, extra })
-        : createAccount({ platform, label: session.label, cookies, proxy, userAgent, note: "Đăng nhập trực tiếp bằng Chrome (profile bền)", extra });
+      let account;
+      try {
+        account = session.reloginId
+          ? updateAccount(session.reloginId, { cookies, proxy, userAgent, extra })
+          : createAccount({ platform, label: session.label, cookies, proxy, userAgent, note: "Đăng nhập trực tiếp bằng Chrome (profile bền)", extra });
+      } catch (err) {
+        // Bị từ chối (đăng nhập nhầm người): xoá phiên người đó khỏi hồ sơ của kênh, lần sau đăng nhập lại được.
+        if (session.reloginId) await context.clearCookies().catch(() => {});
+        throw err;
+      }
 
       session.accountId = account.id;
       // Refresh the status badge in the background; a failure here must not

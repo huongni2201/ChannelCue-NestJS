@@ -157,7 +157,7 @@ export async function checkAccount(accountId: string) {
   if (paused) return { ok: false, verdict: "blocked", status: 0, statusText: paused, error: paused, bodyPreview: "" };
   if (account.platform === "facebook") {
     const jarBefore = JSON.stringify(account.cookies);
-    const browser = await checkFacebookSession(account).catch((err) => { log("warn", `Kiểm tra bằng trình duyệt lỗi, dùng HTTP: ${err.message}`, { accountId }); return null; });
+    const browser = await checkFacebookSession(account).catch((err) => { if (err.wrongUser) return { ok: false, verdict: "expired", url: "", cookies: {} as Record<string, string>, error: err.message as string }; log("warn", `Kiểm tra bằng trình duyệt lỗi, dùng HTTP: ${err.message}`, { accountId }); return null; });
     if (browser) {
       // Đăng nhập lại hoặc đồng bộ cookie trong lúc kiểm tra: giữ bộ mới, bỏ bộ của lượt kiểm tra cũ.
       if (browser.ok && JSON.stringify(account.cookies) === jarBefore) { account.cookies = { ...browser.cookies }; delete account.cookies.i_user; }
@@ -339,7 +339,8 @@ async function listManagedPages(accountId: string) {
   const html = await fetchFbHtml(account, "https://www.facebook.com/pages/?category=your_pages");
   const userId = String(account.cookies?.c_user || "");
   const people = new Map();
-  const re = new RegExp(`\\{"profile":\\{"is_profile_plus":(?:true|false),"id":"(\\d+)","name":${JSTR}(?:,"profile_picture":\\{"uri":${JSTR})?`, "g");
+  // Khoá đứng trước "id" do Facebook đổi theo đợt (is_profile_plus, delegate_page_id…): nhận mọi khoá phẳng.
+  const re = new RegExp(`\\{"profile":\\{[^{}]*?"id":"(\\d+)","name":${JSTR}(?:,"profile_picture":\\{"uri":${JSTR})?`, "g");
   for (const m of html.matchAll(re)) {
     people.set(m[1], { id: m[1], name: JSON.parse(m[2]), picture: m[3] ? JSON.parse(m[3]) : "" });
   }
@@ -353,6 +354,8 @@ async function listManagedPages(accountId: string) {
     const pic = html.match(actingRe);
     if (nm) people.set(curId, { id: curId, name: JSON.parse(nm[1]), picture: pic ? JSON.parse(pic[1]) : "" });
   }
+  // Không đọc được mà Facebook vẫn đếm có Trang = đổi cấu trúc: báo lỗi, đừng ghi đè cache bằng danh sách rỗng.
+  if (!people.size && /"profile_switcher_eligible_profiles":\{"count":[1-9]/.test(html)) throw new Error("không đọc được danh sách Trang — có thể Facebook đã đổi giao diện");
   const profile = people.get(userId) || { id: userId, name: account.label, picture: "" };
   people.delete(userId);
   const out = { profile, pages: [...people.values()].map((p) => ({ ...p, url: `https://www.facebook.com/profile.php?id=${p.id}` })), at: nowIso() };

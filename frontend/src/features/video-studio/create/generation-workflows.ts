@@ -4,6 +4,7 @@
 import { MAY_HAVE_SENT } from "../../../../../shared/video-jobs.ts";
 import { productSpec } from "../storyboard.ts";
 import type { CreateDraft, StoryboardSheet } from "../api";
+import { once, STALE_PROJECT } from "./once.ts";
 
 interface UiDeps {
   /** POST create/<path>. */
@@ -17,6 +18,7 @@ interface UiDeps {
 interface SheetDeps extends UiDeps {
   canAi: boolean;
   updateSheet: (sheetIndex: 0 | 1, patch: Partial<StoryboardSheet>) => void;
+  latest: () => CreateDraft;
 }
 interface SheetResult {
   sheetIndex: 0 | 1;
@@ -78,10 +80,14 @@ export async function generateScript(draft: CreateDraft, deps: UiDeps & { isProd
   }
 }
 
-export async function generateStoryboardSheet(
-  draft: CreateDraft, sheetIndex: 0 | 1, deps: SheetDeps & { applySheetResult: (sheetIndex: 0 | 1, res: SheetResult) => void },
-): Promise<string> {
-  const { canAi, request, updateSheet, applySheetResult, setBusyAction, setNotice, fail } = deps;
+type ImageDeps = SheetDeps & { applySheetResult: (sheetIndex: 0 | 1, res: SheetResult) => void };
+
+export function generateStoryboardSheet(draft: CreateDraft, sheetIndex: 0 | 1, deps: ImageDeps): Promise<string> {
+  return once(`${draft.projectId}|${sheetIndex}|sheet-image`, () => sendSheetImage(draft, sheetIndex, deps));
+}
+
+async function sendSheetImage(draft: CreateDraft, sheetIndex: 0 | 1, deps: ImageDeps): Promise<string> {
+  const { canAi, request, updateSheet, applySheetResult, setBusyAction, setNotice, fail, latest } = deps;
   const spec = productSpec(draft.productDuration);
   const imageAssets = draft.assets.filter((a) => a.kind === "image");
   if (imageAssets.length === 0) {
@@ -107,12 +113,20 @@ export async function generateStoryboardSheet(
       referenceFileNames: imageAssets.map((a) => a.fileName),
       scenes: slice.map((s) => ({ id: s.id, visualPrompt: s.visualPrompt, narration: s.narration })),
     });
+    if (latest().projectId !== draft.projectId) {
+      setBusyAction("");
+      return fail(STALE_PROJECT);
+    }
     applySheetResult(sheetIndex, res);
     setNotice({ text: `Đã tạo và cắt xong Bảng Storyboard ${sheetIndex + 1} (${spec.scenesPerSheet} cảnh).` });
     setBusyAction("");
     return "";
   } catch (e) {
     const msg = (e as Error).message;
+    if (latest().projectId !== draft.projectId) {
+      setBusyAction("");
+      return fail(STALE_PROJECT);
+    }
     updateSheet(sheetIndex, { status: "error", error: msg });
     setBusyAction("");
     return fail(`Bảng ${sheetIndex + 1} gặp lỗi: ${msg}`);
@@ -120,8 +134,12 @@ export async function generateStoryboardSheet(
 }
 
 // Bước 4 (sản phẩm): đưa prompt video của các cảnh trong bảng + ảnh storyboard (3×3 / 4×4 / 5×5) cho AI video đã chọn.
-export async function generateSheetVideo(draft: CreateDraft, sheetIndex: 0 | 1, deps: SheetDeps): Promise<string> {
-  const { canAi, request, updateSheet, setBusyAction, setNotice, fail } = deps;
+export function generateSheetVideo(draft: CreateDraft, sheetIndex: 0 | 1, deps: SheetDeps): Promise<string> {
+  return once(`${draft.projectId}|${sheetIndex}|sheet-video`, () => sendSheetVideo(draft, sheetIndex, deps));
+}
+
+async function sendSheetVideo(draft: CreateDraft, sheetIndex: 0 | 1, deps: SheetDeps): Promise<string> {
+  const { canAi, request, updateSheet, setBusyAction, setNotice, fail, latest } = deps;
   const spec = productSpec(draft.productDuration);
   const sheet = draft.storyboardSheets[sheetIndex];
   if (!canAi) return fail("Chưa cấu hình Browser AI web ở Cài đặt để tạo video AI.");
@@ -142,12 +160,20 @@ export async function generateSheetVideo(draft: CreateDraft, sheetIndex: 0 | 1, 
       sheetFileName: sheet.fileName,
       scenes: slice.map((s) => ({ duration: s.duration, motionPrompt: s.motionPrompt, visualPrompt: s.visualPrompt })),
     });
+    if (latest().projectId !== draft.projectId) {
+      setBusyAction("");
+      return fail(STALE_PROJECT);
+    }
     updateSheet(sheetIndex, { videoFileName: res.fileName, videoUrl: res.url, videoStatus: "ready", videoError: undefined });
     setNotice({ text: `AI đã tạo xong video Bảng ${sheetIndex + 1}.` });
     setBusyAction("");
     return "";
   } catch (e) {
     const msg = (e as Error).message;
+    if (latest().projectId !== draft.projectId) {
+      setBusyAction("");
+      return fail(STALE_PROJECT);
+    }
     updateSheet(sheetIndex, { videoStatus: "error", videoError: msg });
     setBusyAction("");
     return fail(`Video Bảng ${sheetIndex + 1} gặp lỗi: ${msg}`);

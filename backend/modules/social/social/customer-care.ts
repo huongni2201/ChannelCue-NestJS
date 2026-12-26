@@ -214,6 +214,8 @@ export async function approvePending(key: string, { text }: {text?: string} = {}
     const outreach = await import("./outreach.js");
     const it = d.outreach?.items?.find((x: { id: string }) => x.id === rid);
     if (!it) throw new Error("không tìm thấy tin chăm khách");
+    // Thẻ cũ: kiểm trước khi sửa gì, để khối catch dưới chỉ trả về nháp tin do chính lượt này duyệt.
+    if (it.status !== "draft" && it.status !== "failed") throw new Error("tin này đã được xử lý hoặc đang gửi");
     if (text) outreach.updateItem(rid, { text: String(text) });
     outreach.approve([rid]);
     let r;
@@ -241,19 +243,25 @@ export async function approvePending(key: string, { text }: {text?: string} = {}
 export async function rejectPending(key: string) {
   const [k, rid] = split(key);
   const d = db();
+  // Thẻ có thể cũ (mở ở cửa sổ khác): chỉ bỏ qua mục còn đang chờ.
+  const stillPending = (ok: boolean) => { if (!ok) throw new Error("mục này đã được xử lý"); };
   if (k === "ag") {
     const a = d.approvals.find((x: { id: string }) => x.id === rid);
     if (!a) throw new Error("không tìm thấy mục");
+    stillPending(a.status === "pending");
     a.status = "rejected"; a.doneAt = nowIso();
   } else if (k === "po") {
     const p = (d.posts || []).find((x: { id: string }) => x.id === rid);
     if (!p) throw new Error("không tìm thấy bài viết");
+    stillPending(p.status === "review");
     p.status = "draft"; p.rejected = true; p.updatedAt = nowIso();
   } else if (k === "ck") {
+    stillPending(d.outreach?.items?.some((x: { id: string; status: string }) => x.id === rid && x.status === "draft"));
     (await import("./outreach.js")).skip([rid]);
   } else {
     const it = d.inbox.find((x: { id: string }) => x.id === rid);
     if (!it) throw new Error("không tìm thấy tin");
+    stillPending(it.status === "new");
     it.suggestion = ""; it.status = "read";
   }
   saveDb();
@@ -281,8 +289,12 @@ export async function autoTick(deps: SendDeps = defaultSend) {
   busy = true;
   const done: {id: string; ok: boolean; error?: string}[] = [];
   try {
-    const items = listPending().filter((x) => (x.kind === "inbox" && x.auto) || (x.kind === "outreach" && outreachAutoSend()) || (x.kind === "agent" && x.title === TOOL_LABEL.campaign_comment && autoApproved(x.id))).slice(0, 3);
+    const waiting = (key: string) => Date.parse(db().outreach?.items?.find((o: { id: string }) => `ck:${o.id}` === key)?.autoRetryAt || "") > Date.now();
+    // Khách đang chờ trả lời đi trước; tin lỗi có hẹn giờ thử lại nên không chiếm chỗ.
+    const items = listPending().filter((x) => (x.kind === "inbox" && x.auto) || (x.kind === "outreach" && outreachAutoSend() && !waiting(x.id)) || (x.kind === "agent" && x.title === TOOL_LABEL.campaign_comment && autoApproved(x.id)))
+      .sort((a, b) => Number(b.kind === "inbox") - Number(a.kind === "inbox"));
     for (const x of items) {
+      if (done.filter((r) => r.ok).length >= 3) break;
       // Mỗi lượt gửi mất nhiều giây: xét lại chế độ và tin ngay trước khi gửi.
       if (getCareMode() !== "automatic" || db().settings.automationPaused) break;
       if (x.kind === "outreach" && !outreachAutoSend()) continue;
@@ -293,15 +305,23 @@ export async function autoTick(deps: SendDeps = defaultSend) {
       } catch (caught) {
         const err = asError(caught);
         done.push({ id: x.id, ok: false, error: err.message });
-        if ((caught as { limit?: boolean }).limit || /vượt giới hạn|vượt trần|công tắc khẩn/.test(err.message)) break;
+        // Trần của trợ lý và công tắc khẩn chặn mọi việc; hạn mức của một tài khoản chỉ chặn tài khoản đó.
+        if (/vượt giới hạn|vượt trần|công tắc khẩn/.test(err.message)) break;
+        const retryAt = new Date(Date.now() + 10 * 60_000).toISOString();
+        const limited = (caught as { limit?: boolean }).limit;
         // Chắc chắn chưa gửi thì thử lại sau; còn lại có thể đã gửi rồi → để người xem, không tự gửi lần hai.
         if (x.kind === "inbox") {
           const it = db().inbox.find((y: { id: string }) => `ib:${y.id}` === x.id);
           if (it) {
-            if ((caught as { notSent?: boolean }).notSent) it.autoRetryAt = new Date(Date.now() + 10 * 60_000).toISOString();
+            if (limited || (caught as { notSent?: boolean }).notSent) it.autoRetryAt = retryAt;
             else it.autoError = err.message.slice(0, 200);
             saveDb();
           }
+        }
+        // queueSend ném lỗi trước khi xếp hàng gửi, nên thử lại sau là an toàn.
+        if (x.kind === "outreach") {
+          const it = db().outreach.items.find((y: { id: string }) => `ck:${y.id}` === x.id);
+          if (it) { it.autoRetryAt = retryAt; it.error = err.message.slice(0, 200); saveDb(); }
         }
       }
     }

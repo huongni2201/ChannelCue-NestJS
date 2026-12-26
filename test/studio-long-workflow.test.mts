@@ -7,8 +7,9 @@ const { generateLongSceneImage, generateLongSceneVideo, runLongImages, runLongVi
 
 const img = (id: string) => ({ id, kind: 'image', name: `${id}.png`, fileName: `${id}.png`, url: `/${id}.png` });
 const scene = (id: string, over: Record<string, unknown> = {}) => ({ id, duration: 6, narration: `n-${id}`, visualPrompt: `v-${id}`, ...over });
+let current: unknown;
 const draft = (scenes: unknown[], over: Record<string, unknown> = {}) =>
-  ({ projectId: 'p1', topic: 'Chủ đề', format: '16:9', assets: [img('a1'), img('a2')], scenes, ...over }) as never;
+  (current = { projectId: 'p1', topic: 'Chủ đề', format: '16:9', assets: [img('a1'), img('a2')], scenes, ...over }) as never;
 const assets = [img('a1'), img('a2')] as never;
 
 /** Fake deps logging every UI call in order; `reply(path, body)` decides what the HTTP call does. */
@@ -22,6 +23,7 @@ function fakes(reply: (body: Record<string, unknown>) => Promise<unknown> = asyn
     setBusyAction: (a: string) => { log.push(['busy', a]); },
     setNotice: (n: { text: string; error?: boolean }) => { log.push(['notice', n]); },
     cancel,
+    latest: () => current,
   };
   return { deps: deps as never, log, cancel, kinds: () => log.map(([k]) => k) };
 }

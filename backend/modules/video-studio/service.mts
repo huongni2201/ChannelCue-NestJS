@@ -7,6 +7,7 @@ import { promisify } from 'node:util';
 import { createRequire } from 'node:module';
 import { BACKEND_DIR, ROOT } from '../../infrastructure/store.js';
 import { PORT } from '../../infrastructure/runtime.js';
+import { RESEARCH_DIRECTIONS } from '../../../shared/research.js';
 import { api } from './http.mjs';
 import { askWebChatPrompt, getWebChatStatus, getWebMediaStatus, getWebVideoStatus, PLATFORMS } from './trend-research.mjs';
 
@@ -357,7 +358,7 @@ function runNext() {
 
 function checkSearchQuery(t: Record<string, unknown>) {
   if (t.platform != null && !(Array.isArray(t.platform) && t.platform.length && t.platform.length <= Object.keys(PLATFORMS).length && t.platform.every((n) => Object.hasOwn(PLATFORMS, String(n))))) return 'Nền tảng không hợp lệ';
-  if (t.direction != null && !['top', 'trend', 'tai-lieu'].includes(String(t.direction))) return 'Hướng không hợp lệ';
+  if (t.direction != null && !(RESEARCH_DIRECTIONS as readonly string[]).includes(String(t.direction))) return 'Hướng không hợp lệ';
   if (t.frame != null && ![7, 30, 90, 365].includes(Number(t.frame))) return 'Khung ngày không hợp lệ';
   if (t.duration != null && !['all', 'short', 'medium', 'length'].includes(String(t.duration))) return 'Độ dài không hợp lệ';
   for (const k of ['keywords', 'region', 'competitors', 'brand']) {

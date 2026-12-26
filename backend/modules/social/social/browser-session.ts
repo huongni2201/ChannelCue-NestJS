@@ -98,7 +98,13 @@ export async function openSession(account: BrowserAccount, { actAs = "", headles
       // pull the live jar back into the database instead of overwriting the
       // profile with a possibly stale copy.
       const live = await liveJar(context, cookieDomain(account.platform));
-      if (Object.keys(live).length) syncAccountCookies(account, live);
+      // c_user trong DB là danh tính của kênh. Hồ sơ đang giữ người khác (đăng nhập lại nhầm) thì dừng;
+      // hồ sơ đã đăng xuất thì không chép đè, để danh tính không bị mất.
+      const owner = account.platform === "facebook" ? account.cookies?.c_user : "";
+      if (owner && live.c_user && live.c_user !== owner) {
+        throw Object.assign(new Error(`hồ sơ trình duyệt đang đăng nhập tài khoản Facebook khác (id ${live.c_user}, kênh này là ${owner}) — bấm «Đăng nhập» và vào đúng tài khoản`), { fatal: true, wrongUser: true });
+      }
+      if (Object.keys(live).length && (!owner || live.c_user)) syncAccountCookies(account, live);
 
       const jar: Record<string, string> = { ...(account.cookies || {}) };
       if (actAs) jar.i_user = actAs;
