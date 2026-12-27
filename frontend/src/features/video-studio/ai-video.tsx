@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from "react";
-import { videoRequestText, type VideoAspect, type VideoAudio, type VideoCapability, type VideoJob, type VideoJobStatus } from "@shared/video-jobs";
+import { PROMPT_TARGETS, videoRequestText, type PromptTarget, type VideoAspect, type VideoAudio, type VideoCapability, type VideoJob, type VideoJobStatus } from "@shared/video-jobs";
 import { useRemote } from "@/shared/lib/use-remote";
 import { Dialog } from "@/shared/ui/dialog";
 import { call, randomHex, read, rel, uploadCreateAsset } from "./api";
@@ -13,9 +13,9 @@ const STATUS: Record<VideoJobStatus, string> = {
 const RUNNING: VideoJobStatus[] = ["queued", "preparing", "submitting", "waiting", "checking"];
 const errorText = (e: unknown) => (e instanceof Error ? e.message : "Có lỗi xảy ra");
 
-interface Picked { assetId: string; name: string; url: string }
+interface Picked { assetId: string; name: string; fileName: string; url: string }
 
-/** Gửi ảnh và yêu cầu thẳng tới AI. Không đi qua storyboard hay trình dựng trên máy. */
+/** Gửi ảnh và yêu cầu thẳng tới AI, hoặc nhờ AI chữ viết prompt để tự dán sang nơi khác. Không đi qua storyboard hay trình dựng trên máy. */
 export function AiVideo({ providers }: { providers: VideoCapability[] }) {
   const [projectId, setProjectId] = useState(() => randomHex(16));
   const [images, setImages] = useState<Picked[]>([]);
@@ -26,6 +26,9 @@ export function AiVideo({ providers }: { providers: VideoCapability[] }) {
   const [account, setAccount] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ text: string; error?: boolean }>({ text: "" });
+  const [promptFor, setPromptFor] = useState<PromptTarget>("veo");
+  const [written, setWritten] = useState("");
+  const [writing, setWriting] = useState(false);
   // Giữ khoá khi lời gọi lỗi, nên bấm lại sau khi mất mạng không tạo việc thứ hai.
   const sent = useRef({ payload: "", key: "" });
 
@@ -52,7 +55,7 @@ export function AiVideo({ providers }: { providers: VideoCapability[] }) {
     for (const file of Array.from(files ?? [])) {
       const up = await uploadCreateAsset(projectId, file);
       if (!up.assetId) throw new Error("Máy chủ chưa bật điều phối video AI");
-      setImages((list) => [...list, { assetId: up.assetId!, name: up.name, url: up.url }]);
+      setImages((list) => [...list, { assetId: up.assetId!, name: up.name, fileName: up.fileName, url: up.url }]);
     }
   });
 
@@ -68,7 +71,28 @@ export function AiVideo({ providers }: { providers: VideoCapability[] }) {
     sent.current = { payload: "", key: "" };
   },"Đã xếp hàng. Tiến trình hiện bên dưới, đóng tab vẫn xem lại được.");
 
+  const writePrompt = () => run(async () => {
+    setWriting(true);
+    try {
+      const { text } = await call<{ text: string }>("create/video-prompt", {
+        projectId, referenceFileNames: images.map((i) => i.fileName), idea: prompt, target: promptFor, aspectRatio, durationSec, audio,
+      });
+      setWritten(text);
+    } finally {
+      setWriting(false);
+    }
+  });
+
+  const copyWritten = () => run(async () => {
+    try {
+      await navigator.clipboard.writeText(written);
+    } catch {
+      throw new Error("Không sao chép được. Bôi đen chữ trong ô rồi bấm Ctrl+C.");
+    }
+  }, "Đã sao chép tất cả prompt.");
+
   const startOver = () => {
+    setWritten("");
     setProjectId(randomHex(16));
     setImages([]);
     setPrompt("");
@@ -110,11 +134,9 @@ export function AiVideo({ providers }: { providers: VideoCapability[] }) {
           description="AI làm toàn bộ hình và tiếng. ChannelCue chỉ gửi yêu cầu, nhận và giữ nguyên tệp trả về."
           actions={<Button variant="ghost" size="sm" onClick={startOver} disabled={busy}>Làm mới</Button>}
         />
-        {!target ? (
-          <Alert variant="warning">Chọn nhà cung cấp Tạo video trong Thiết lập › Cài đặt, rồi đăng nhập tài khoản tương ứng ở Thêm kênh.</Alert>
-        ) : (
+        {!target && <Alert variant="warning">Chưa gửi tạo video được: chọn nhà cung cấp Tạo video trong Thiết lập › Cài đặt, rồi đăng nhập ở Thêm kênh. Vẫn dùng được AI viết prompt.</Alert>}
           <div className="formStack">
-            {target.state === "unverified" && <Alert variant="warning">Luồng {target.provider} chưa được kiểm chứng trên tài khoản thật. Kết quả có thể lỗi.</Alert>}
+            {target?.state === "unverified" && <Alert variant="warning">Luồng {target.provider} chưa được kiểm chứng trên tài khoản thật. Kết quả có thể lỗi.</Alert>}
             <label className="ccField">Ảnh gốc (theo thứ tự chọn)
               <input type="file" accept="image/png,image/jpeg,image/webp" multiple disabled={busy} onChange={(e) => { void addImages(e.target.files); e.target.value = ""; }} />
             </label>
@@ -145,22 +167,45 @@ export function AiVideo({ providers }: { providers: VideoCapability[] }) {
                   <option value="with">Có tiếng</option><option value="none">Không tiếng</option>
                 </select>
               </label>
-              <label className="ccField">Tài khoản nhận
-                <select value={`${target.provider}:${target.accountId}`} onChange={(e) => setAccount(e.target.value)}>
-                  {providers.map((p) => <option key={`${p.provider}:${p.accountId}`} value={`${p.provider}:${p.accountId}`}>{p.provider} · {p.label}</option>)}
+              {target && (
+                <label className="ccField">Tài khoản nhận
+                  <select value={`${target.provider}:${target.accountId}`} onChange={(e) => setAccount(e.target.value)}>
+                    {providers.map((p) => <option key={`${p.provider}:${p.accountId}`} value={`${p.provider}:${p.accountId}`}>{p.provider} · {p.label}</option>)}
+                  </select>
+                </label>
+              )}
+            </div>
+            <div className="fieldGrid">
+              <label className="ccField">Viết prompt cho
+                <select value={promptFor} onChange={(e) => setPromptFor(e.target.value as PromptTarget)}>
+                  {Object.entries(PROMPT_TARGETS).map(([id, t]) => <option key={id} value={id}>{t.label}</option>)}
                 </select>
               </label>
             </div>
-            <p className="ccMuted">Sẽ gửi {images.length} ảnh tới {target.provider} · {target.label} kèm lời dưới đây. Tỉ lệ, thời lượng và tiếng là yêu cầu, AI có thể không đáp ứng đúng.</p>
-            {prompt.trim() && <p className="ccMuted m-0 whitespace-pre-wrap break-words rounded-md border p-2">{videoRequestText(prompt, { aspectRatio, durationSec, audio })}</p>}
-            {tooMany && <Alert variant="error">Đích này nhận tối đa {target.maxFiles} ảnh mỗi lượt.</Alert>}
             <div className="ccActions">
-              <Button onClick={() => void send()} disabled={busy || !images.length || !prompt.trim() || tooMany}>
-                {busy ? "Đang xử lý…" : "Gửi tạo video"}
+              <Button variant="outline" onClick={() => void writePrompt()} disabled={busy || (!images.length && !prompt.trim())}>
+                {writing ? "AI đang viết prompt…" : "AI viết prompt"}
               </Button>
+              {written && <Button onClick={() => void copyWritten()} disabled={busy}>Copy tất cả</Button>}
             </div>
+            {written && (
+              <label className="ccField">Prompt AI viết{images.length > 0 && " (nhớ đính kèm cùng ảnh tham chiếu)"}
+                <textarea rows={14} value={written} onChange={(e) => setWritten(e.target.value)} />
+              </label>
+            )}
+            {target && (
+              <>
+                <p className="ccMuted">Sẽ gửi {images.length} ảnh tới {target.provider} · {target.label} kèm lời dưới đây. Tỉ lệ, thời lượng và tiếng là yêu cầu, AI có thể không đáp ứng đúng.</p>
+                {prompt.trim() && <p className="ccMuted m-0 whitespace-pre-wrap break-words rounded-md border p-2">{videoRequestText(prompt, { aspectRatio, durationSec, audio })}</p>}
+                {tooMany && <Alert variant="error">Đích này nhận tối đa {target.maxFiles} ảnh mỗi lượt.</Alert>}
+                <div className="ccActions">
+                  <Button onClick={() => void send()} disabled={busy || !images.length || !prompt.trim() || tooMany}>
+                    {busy ? "Đang xử lý…" : "Gửi tạo video"}
+                  </Button>
+                </div>
+              </>
+            )}
           </div>
-        )}
         {message.text && <Alert variant={message.error ? "error" : "success"}>{message.text}</Alert>}
       </Card>
 

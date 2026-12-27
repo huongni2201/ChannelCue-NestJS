@@ -57,6 +57,20 @@ Rủi ro còn lại, người dùng chấp nhận hay không là quyết định
 
 Đã loại: gửi ảnh thẳng trong tin nhắn (`agy` chỉ nhận chữ); chỉ cho đọc trong thư mục việc (`toolPermission: strict` chặn luôn ảnh cần đọc, chế độ thường và `accept-edits` đọc được mọi nơi).
 
+### Skill cho việc viết cảnh video (thêm 2026-12-27)
+
+Prompt thoả `wantsVideoSkills` (viết storyboard hoặc viết prompt video) thì `agy.ts` ghép các tệp skill `story-and-shots`, `cinematic-direction`, `character-consistency` (cài ở `~/.gemini/config/skills`) thành `AGENTS.md` trong thư mục việc. Luật `deny` không đổi. Máy chưa cài skill thì chạy như cũ và ghi cảnh báo. Cần cài:
+
+```
+npx skills add svenkatreddy/universal-video-skills -s story-and-shots cinematic-direction character-consistency -g -a antigravity --copy
+```
+
+Đã thử trên agy 1.6.4:
+
+- `AGENTS.md` của thư mục việc được nạp dù cấm `read_file(*)`; `.agents/rules/*.md` thì không thấy.
+- Nội dung bị cắt ở khoảng 24.000 ký tự.
+- Không giới hạn được việc đọc vào riêng thư mục skill: chế độ `strict` chặn cả tệp có trong `allow`; `request-review`, `plan`, `accept-edits` và sandbox vẫn đọc được tệp ngoài danh sách.
+
 ### Định tuyến
 
 - `Provider` thêm `agy`. Tách danh sách nhà cung cấp web (`chatgpt`, `gemini`, `muse`) cho những chỗ cần trình duyệt: tài khoản, số tab, `checkAccount`, `driverFor`.

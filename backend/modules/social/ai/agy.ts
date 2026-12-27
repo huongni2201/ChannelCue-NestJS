@@ -7,6 +7,7 @@ import os from "node:os";
 import path from "node:path";
 import { createLogger, errorMeta } from "../../../infrastructure/logger.js";
 import { DATA_DIR, ROOT } from "../../../infrastructure/store.js";
+import { wantsVideoSkills } from "../../../infrastructure/video-prompt.js";
 import { RateLimitError } from "./webchat/types.js";
 
 export const AGY_MODEL = "gemini-4-neon-medium";
@@ -22,7 +23,27 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** Chạy agy với `input` qua stdin, trả stdout. Test thay bằng bản giả. */
 type AgyRun = (args: string[], input: string, cwd: string, timeoutMs: number) => Promise<string>;
 /** `background`: việc nền (tự gợi ý, viết lại bài, radar) nhường chỗ cho việc người dùng đang chờ. */
-interface AgyOptions { files?: string[]; timeoutMs?: number; run?: AgyRun; brainRoot?: string; background?: boolean }
+interface AgyOptions { files?: string[]; timeoutMs?: number; run?: AgyRun; brainRoot?: string; skillsRoot?: string; background?: boolean }
+
+// shortcut: agy cắt AGENTS.md ở khoảng 24.000 ký tự, nên chỉ lấy tệp dùng để viết cảnh (~20.000); thêm tệp thì đo lại.
+const VIDEO_SKILL_FILES = [
+  "story-and-shots/SKILL.md", "story-and-shots/references/beats-and-shot-lists.md", "story-and-shots/references/storyboard.md",
+  "cinematic-direction/SKILL.md", "cinematic-direction/references/camera-language.md",
+  "cinematic-direction/references/lighting-and-color.md", "cinematic-direction/references/style-lenses.md",
+  "character-consistency/SKILL.md",
+];
+const VIDEO_SKILL_HEADER = "Tài liệu tham khảo khi viết cảnh video, lấy từ các skill story-and-shots, cinematic-direction, character-consistency. "
+  + "Áp dụng kiến thức về nhịp cảnh, máy quay, ánh sáng và giữ nhận diện. Bỏ qua quy trình duyệt, lệnh và đường dẫn tệp trong tài liệu. "
+  + "Yêu cầu, số cảnh và định dạng trả lời trong tin nhắn luôn được ưu tiên.";
+
+/** Nội dung AGENTS.md cho việc viết cảnh video, "" khi máy chưa cài skill nào. */
+function videoSkillDocs(root: string): string {
+  const docs = VIDEO_SKILL_FILES.flatMap((file) => {
+    try { return [fs.readFileSync(path.join(root, file), "utf8")]; } catch { return []; }
+  });
+  if (docs.length < VIDEO_SKILL_FILES.length) agyLog.warn("Thiếu tệp skill video cho agy", { root, found: docs.length });
+  return docs.length ? [VIDEO_SKILL_HEADER, ...docs].join("\n\n") : "";
+}
 
 /** Đường dẫn chương trình agy, "" khi chưa cài. */
 export function agyPath(env: NodeJS.ProcessEnv = process.env): string {
@@ -235,6 +256,11 @@ function runJob<T>(
 export async function askAgy(prompt: string, opts: AgyOptions = {}): Promise<{ text: string; tokens: number }> {
   const files = checkImages(opts.files ?? []);
   const withFiles = (dir: string) => {
+    // agy tự nạp AGENTS.md của thư mục việc kể cả khi cấm read_file, nên đưa skill vào đây thay vì nới quyền đọc.
+    if (wantsVideoSkills(prompt)) {
+      const docs = videoSkillDocs(opts.skillsRoot ?? path.join(os.homedir(), ".gemini", "config", "skills"));
+      if (docs) fs.writeFileSync(path.join(dir, "AGENTS.md"), docs);
+    }
     if (!files.length) return prompt;
     const copies = files.map((file, i) => {
       let target = path.join(dir, path.basename(file));

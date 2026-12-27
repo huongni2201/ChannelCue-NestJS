@@ -31,6 +31,13 @@ export const VIDEO_STORYBOARD_DIRECTOR_PREFIX = [
   "Âm thanh theo hành động. Giữ nguyên câu thoại đã cho. Chỉ thêm chữ, logo mới hoặc lời đọc khi có yêu cầu. Không bịa giá, công dụng, kết quả thử nghiệm hay trải nghiệm khách hàng.",
 ].join("\n");
 
+/** Dòng mở đầu yêu cầu nhờ AI viết prompt tạo video. */
+export const VIDEO_PROMPT_WRITER_MARK = "[VIDEO PROMPT WRITER]";
+
+/** Yêu cầu chữ liên quan tới video: agy được nạp thêm skill đạo diễn. */
+export const wantsVideoSkills = (prompt: string) =>
+  prompt.includes(VIDEO_STORYBOARD_DIRECTOR_PREFIX) || prompt.includes(VIDEO_PROMPT_WRITER_MARK);
+
 // Chỉ Muse nhận gợi ý riêng: các nhà cung cấp video khác trong app dùng quy tắc chung.
 const MODEL_HINTS: Record<string, string> = {
   muse: "Target MuseAI: emphasize observable physical blocking, clear temporal beats, and strict character/product continuity.",

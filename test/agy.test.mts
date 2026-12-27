@@ -7,6 +7,7 @@ import path from 'node:path';
 import { agyDenyRules, askAgy, makeAgyImage, spawnAgy } from '../dist/backend/modules/social/ai/agy.js';
 import { spawn } from 'node:child_process';
 import { DATA_DIR, ROOT } from '../dist/backend/infrastructure/store.js';
+import { VIDEO_STORYBOARD_DIRECTOR_PREFIX } from '../dist/backend/infrastructure/video-prompt.js';
 import { RateLimitError } from '../dist/backend/modules/social/ai/webchat/types.js';
 import { withTestDb } from './helpers/db.mts';
 import { flushDb, getDb, initializeStore } from '../dist/backend/infrastructure/store.js';
@@ -61,6 +62,24 @@ test('agy: có ảnh thì chép vào thư mục việc, mở đọc và cấm th
   for (const r of FULL.slice(1)) assert.ok(f.seen.deny.includes(r), r);
   assert.ok(f.seen.prompt.includes(path.join(f.seen.cwd, 'sp.jpg')));
   assert.ok(!f.seen.prompt.includes(img));
+});
+
+test('agy: prompt viết cảnh video được nạp skill qua AGENTS.md, khoá quyền giữ nguyên', async () => {
+  const skills = brain();
+  fs.mkdirSync(path.join(skills, 'cinematic-direction'));
+  fs.writeFileSync(path.join(skills, 'cinematic-direction', 'SKILL.md'), 'CAMERA-RULE');
+  let docs = '';
+  const f = fake();
+  const run: typeof f.run = (args, input, cwd) => {
+    const file = path.join(cwd, 'AGENTS.md');
+    docs = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
+    return f.run(args, input, cwd);
+  };
+  await askAgy(`${VIDEO_STORYBOARD_DIRECTOR_PREFIX}\n\nviết cảnh`, { run, brainRoot: brain(), skillsRoot: skills });
+  assert.match(docs, /CAMERA-RULE/);
+  assert.deepEqual(f.seen.deny, FULL);
+  await askAgy('viết bài', { run, brainRoot: brain(), skillsRoot: skills });
+  assert.equal(docs, '');
 });
 
 test('agy: tệp thiếu hoặc không phải ảnh thì không gọi; đường dẫn có ngoặc thì không mở quyền', async () => {

@@ -8,6 +8,7 @@ import { ALL_ANGLES, ANGLES, angleSystemPrompt, angleUserPrompt, anglesSchema, t
 import { productStoryboardSpec, readJsonBody } from '../create-helpers.mjs';
 import { NO_INVENT_RULE } from '../../../infrastructure/business-profile-text.js';
 import { shortVideoSeconds } from '../../../infrastructure/video-prompt.js';
+import { writeVideoPrompt } from '../prompt-writer.mjs';
 
 /** Video Studio — Góc nhìn và kịch bản. */
 @Controller('video-studio')
@@ -61,6 +62,26 @@ export class VideoScriptController {
       return respond(res, 200, { scripts }, cors);
     } catch (e: any) {
       return respond(res, e?.status || 502, { error: e instanceof Error ? e.message : 'Không tạo được kịch bản theo góc' }, cors);
+    }
+  }
+
+  @Post("create/video-prompt")
+  @VideoRoute()
+  async createVideoPrompt(ctx: VideoRequestContext) {
+    const { req, res, cors, fromOwnPage } = ctx;
+    if (!fromOwnPage) return respond(res, 403, { error: 'Mở Video Studio trên máy để viết prompt' }, cors);
+    try {
+      const t = await readJsonBody(req, 65536);
+      const projectId = /^[0-9a-f]{32}$/.test(String(t.projectId || '')) ? String(t.projectId) : '';
+      const dir = projectId ? path.join(PRODUCTS_DIR, projectId) : '';
+      const files = (dir && Array.isArray(t.referenceFileNames) ? t.referenceFileNames : [])
+        .filter((f: unknown): f is string => typeof f === 'string' && !!f)
+        .map((f: string) => path.join(dir, path.basename(f)))
+        .filter((p: string) => fs.existsSync(p) && /\.(jpe?g|png|webp)$/i.test(p));
+      const text = await writeVideoPrompt({ idea: t.idea, target: t.target, aspectRatio: t.aspectRatio, durationSec: t.durationSec, audio: t.audio, files });
+      return respond(res, 200, { text }, cors);
+    } catch (e: any) {
+      return respond(res, e?.status || 502, { error: e instanceof Error ? e.message : 'Không viết được prompt' }, cors);
     }
   }
 

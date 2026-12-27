@@ -24,6 +24,15 @@ export interface VideoCapability {
   maxFiles: number;
 }
 
+/** Nơi người dùng dán prompt. clipSec: độ dài một đoạn nên yêu cầu (giới hạn thường gặp, có thể đổi theo gói hay phiên bản). */
+export const PROMPT_TARGETS = {
+  veo: { label: "Veo (Gemini / Flow)", clipSec: 8 },
+  muse: { label: "Muse", clipSec: 10 },
+  kling: { label: "Kling", clipSec: 10 },
+  seedance: { label: "Seedance", clipSec: 15 },
+} as const;
+export type PromptTarget = keyof typeof PROMPT_TARGETS;
+
 export interface VideoOutput { aspectRatio: VideoAspect; durationSec: number; audio: VideoAudio }
 
 const AUDIO_TEXT: Record<VideoAudio, string> = { with: "có tiếng", none: "không có tiếng", preserve: "giữ nguyên tiếng gốc" };

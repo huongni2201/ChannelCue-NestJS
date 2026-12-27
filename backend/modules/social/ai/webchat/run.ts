@@ -6,6 +6,7 @@ import { recordAiUsage } from "../../../../infrastructure/ai-usage.js";
 import { aiAccounts, openBalanced } from "./pool.js";
 import { driverFor } from "./index.js";
 import { agyPath, AGY_MODEL, askAgy, makeAgyImage } from "../agy.js";
+import { wantsVideoSkills } from "../../../../infrastructure/video-prompt.js";
 import { addNote, recordCall, type SegmentInput } from "../../../../infrastructure/ai-trace/index.js";
 import { providerAllowed, PROVIDERS, PROVIDER_LABELS, isWebProvider, readAiSettings, type Provider, type Purpose } from "./settings.js";
 import type { Media, MediaKind, WebChatDriver } from "./types.js";
@@ -142,6 +143,7 @@ function traced<T>(purpose: Purpose, provider: string, prompt: string, run: () =
     },
   }, () => {
     if (agy && (files || opts.media)) addNote(opts.media ? "agy bọc thêm câu lệnh tạo ảnh quanh prompt: chuỗi đưa vào stdin không quan sát đầy đủ." : `agy nối thêm đường dẫn tạm của ${files} ảnh vào cuối prompt.`);
+    if (agy && wantsVideoSkills(prompt)) addNote("agy nạp thêm tài liệu skill video qua AGENTS.md: nội dung đó không nằm trong lần ghi này.");
     return run();
   });
 }

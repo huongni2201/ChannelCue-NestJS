@@ -11,6 +11,7 @@ try {
   let script = Promise.withResolvers<void>();
   let jobLost = false;
   let polls = 0;
+  let aiTab = false;
   await page.route('**/*', async (route) => {
     const req = route.request();
     const path = new URL(req.url()).pathname;
@@ -19,7 +20,9 @@ try {
       folder: '', browserAI: { ready: true, provider: 'fake', problem: '' },
       capabilities: { scriptAI: true, aiImage: false, videoAi: false, exportVideo: true },
     } });
-    if (path === '/video-studio/providers') return route.fulfill({ json: { enabled: false, providers: [] } });
+    if (path === '/video-studio/providers') return route.fulfill({ json: { enabled: aiTab, providers: [] } });
+    if (path === '/video-studio/requests') return route.fulfill({ json: { jobs: [] } });
+    if (path === '/video-studio/create/video-prompt') return route.fulfill({ json: { text: '=== Clip 1/1 ===\nPROMPT-GIA' } });
     if (path === '/video-studio/create/script') {
       await script.promise;
       return route.fulfill({ json: { hook: 'Hook của AI', body: 'Thân của AI', cta: 'CTA của AI' } });
@@ -104,6 +107,17 @@ try {
   await tab('Tạo video');
   await page.getByRole('radio', { name: 'Video dài' }).click();
   assert.equal(await page.getByLabel('Chủ đề video dài').inputValue(), '');
+
+  // Chưa có tài khoản tạo video vẫn nhờ AI viết prompt và sao chép được cả khối.
+  aiTab = true;
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.reload();
+  await tab('Tạo bằng AI');
+  await page.getByLabel('Mô tả video').fill('Người mẫu mặc áo dài đi chợ Tết');
+  await page.getByRole('button', { name: 'AI viết prompt' }).click();
+  await page.getByRole('button', { name: 'Copy tất cả' }).click();
+  await page.getByText('Đã sao chép tất cả prompt.').waitFor();
+  assert.match(await page.evaluate(() => navigator.clipboard.readText()), /PROMPT-GIA/);
 
   assert.deepEqual(errors, []);
   console.log('Passed Video Studio tab switching, lost render job and draft restore');
