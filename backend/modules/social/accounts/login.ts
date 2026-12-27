@@ -97,11 +97,19 @@ export async function startLoginSession({ platform, label = "", proxy = "", acco
   const sessionId = id("login");
   const profileId = existing?.extra?.profileId || `pf_${platform}_${Date.now().toString(36)}`;
   if (!lockProfile(profileId)) throw new Error("profile đang được dùng, thử lại sau");
+  // Lưu kênh trước khi mở Chrome: đóng cửa sổ hay đăng nhập lỗi thì kênh vẫn còn để bấm «Đăng nhập» lại.
+  let account;
+  try {
+    account = existing || createAccount({ platform: platform!, label, proxy, cookies: {}, note: "Đăng nhập trực tiếp bằng Chrome (profile bền)", extra: { profileId, loginMode: "profile" } }, { pending: true });
+  } catch (err) {
+    unlockProfile(profileId);
+    throw err;
+  }
 
   const session = {
     id: sessionId,
     platform,
-    label: label || pack.accountLabel || pack.label || platform,
+    label: account.label,
     proxy,
     profileId,
     status: "opening",
@@ -111,8 +119,7 @@ export async function startLoginSession({ platform, label = "", proxy = "", acco
     cancelled: false,
     context: null,
     browser: null,
-    accountId: existing ? accountId : null,
-    reloginId: existing ? accountId : null,
+    accountId: account.id,
   };
   SESSIONS.set(sessionId, session);
 
@@ -124,7 +131,7 @@ export async function startLoginSession({ platform, label = "", proxy = "", acco
     log("warn", `Đăng nhập trực tiếp thất bại: ${err.message}`, { platform });
   });
 
-  return { id: session.id, status: session.status, message: "Đã mở cửa sổ Chrome. Hãy đăng nhập trong cửa sổ đó." };
+  return { id: session.id, status: session.status, accountId: session.accountId, message: "Đã mở cửa sổ Chrome. Hãy đăng nhập trong cửa sổ đó." };
 }
 
 async function runLogin(session: Record<string, any>, pack: Record<string, any>) {
@@ -234,12 +241,10 @@ async function runLoginInner(session: Record<string, any>, pack: Record<string, 
       const cookies = names2.map((k) => `${k}=${jar[k]}`).join("; ");
       let account;
       try {
-        account = session.reloginId
-          ? updateAccount(session.reloginId, { cookies, proxy, userAgent, extra })
-          : createAccount({ platform, label: session.label, cookies, proxy, userAgent, note: "Đăng nhập trực tiếp bằng Chrome (profile bền)", extra });
+        account = updateAccount(session.accountId, { cookies, proxy, userAgent, extra });
       } catch (err) {
         // Bị từ chối (đăng nhập nhầm người): xoá phiên người đó khỏi hồ sơ của kênh, lần sau đăng nhập lại được.
-        if (session.reloginId) await context.clearCookies().catch(() => {});
+        await context.clearCookies().catch(() => {});
         throw err;
       }
 

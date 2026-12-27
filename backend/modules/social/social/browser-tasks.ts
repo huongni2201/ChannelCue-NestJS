@@ -27,7 +27,7 @@ export const io = { sendDm, readGroupFeed, readPostComments, scrollJoinedGroups,
 
 /** Tài khoản Facebook duy nhất (nếu có đúng một) để khỏi bắt người dùng chọn. */
 function onlyFacebookAccountId() {
-  const fbs = (getDb().accounts || []).filter((a) => a.platform === "facebook");
+  const fbs = (getDb().accounts || []).filter((a) => a.platform === "facebook" && !a.extra?.pendingLogin);
   return fbs.length === 1 ? fbs[0].id : null;
 }
 
