@@ -4,7 +4,7 @@ import { openAiSession } from "../../social/browser.js";
 import { readAiSettings, type Provider, type WebProvider } from "./settings.js";
 import type { WebChatSession } from "./types.js";
 
-type Account = { id: string; platform: string; status?: string; label?: string };
+type Account = { id: string; platform: string; status?: string; label?: string; extra?: { pendingLogin?: boolean } };
 /** Một trình duyệt mỗi tài khoản (một profile chỉ mở được một phiên), dùng chung cho mọi tab của tài khoản đó. */
 const live = new Map<string, { session: Promise<WebChatSession>; pages: number }>();
 const closing = new Map<string, Promise<unknown>>();
@@ -12,7 +12,7 @@ let waiters: (() => void)[] = [];
 
 /** Tài khoản AI cùng loại được dùng (tối đa `aiMaxAccounts`); ưu tiên tài khoản chưa báo lỗi. */
 export function aiAccounts(provider: Provider | ""): Account[] {
-  const all: Account[] = getDb().accounts.filter((a: Account) => a.platform === provider);
+  const all: Account[] = getDb().accounts.filter((a: Account) => a.platform === provider && !a.extra?.pendingLogin);
   const good = all.filter((a) => a.status !== "bad" && a.status !== "blocked");
   return (good.length ? good : all).slice(0, readAiSettings(getDb().settings).maxAccounts);
 }

@@ -285,7 +285,7 @@ export async function queueSend(itemId: string, { accountId = null } = {}) {
 
   const settings = getSettings();
   // Không chỉ định thì dùng nick đã quét ra khách, hoặc Facebook duy nhất; còn lại bắt chọn để không gửi nhầm nick.
-  const fbs = (getDb().accounts || []).filter((a) => a.platform === "facebook");
+  const fbs = (getDb().accounts || []).filter((a) => a.platform === "facebook" && !a.extra?.pendingLogin);
   const scannedBy = (getDb().leads || []).find((l: { id: string }) => l.id === it.leadId)?.accountId;
   const acc = accountId || it.accountId || scannedBy || (fbs.length === 1 ? fbs[0].id : null);
   if (!acc) throw new Error("chọn tài khoản Facebook để gửi tin này");

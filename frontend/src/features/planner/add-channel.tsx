@@ -24,6 +24,7 @@ function AddChannel({ onClose }: { onClose: () => void }) {
   const [proxy, setProxy] = useState("");
   const [direct, setDirect] = useState<{ phase: "idle" | "opening" | "waiting" | "done" | "failed"; message: string }>({ phase: "idle", message: "" });
   const attempt = useRef<AbortController | null>(null);
+  const saved = useRef<{ platform: string; accountId: string } | null>(null); // thử lại thì dùng kênh đã lưu, không tạo trùng
   useEffect(() => () => attempt.current?.abort(), []);
   const begin = () => {
     if (attempt.current) return null;
@@ -41,14 +42,18 @@ function AddChannel({ onClose }: { onClose: () => void }) {
     if (!controller) return;
     setDirect({ phase: "opening", message: "" });
     try {
-      const result = await browserLogin({ platform, label, proxy }, message => {
+      const accountId = saved.current?.platform === platform ? saved.current.accountId : undefined;
+      const result = await browserLogin({ platform, label, proxy, accountId }, (message, accountId) => {
+        saved.current = { platform, accountId };
+        void reload();
         toast(message);
         setDirect({ phase: "waiting", message: "Đang chờ đăng nhập…" });
       }, controller.signal, message => setDirect({ phase: "waiting", message }));
       if (controller.signal.aborted) return;
       setDirect({ phase: result.ok ? "done" : "failed", message: result.message });
+      await reload();
       if (result.ok) {
-        await reload();
+        saved.current = null;
         if (!controller.signal.aborted) onClose();
       }
     } catch (error) {

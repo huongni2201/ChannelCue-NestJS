@@ -134,7 +134,7 @@ export async function checkHealth(
 
 export async function healthTick(now = Date.now(), opts: HealthCheckOptions = {}): Promise<number> {
   const locked = new Set((await tasks.accountLockSnapshot()).map((l) => l.accountId));
-  const candidates = (getDb().accounts || []).filter((a) => !locked.has(a.id));
+  const candidates = (getDb().accounts || []).filter((a) => !locked.has(a.id) && !a.extra?.pendingLogin);
   const ids = dueAccounts(candidates, now);
   if (!ids.length) return 0;
   try {

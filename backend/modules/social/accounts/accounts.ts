@@ -43,12 +43,13 @@ export function getAccount(id: string) {
   return getDb().accounts.find((a) => a.id === id) || null;
 }
 
-export function createAccount({ platform, label, cookies, proxy, userAgent, note, docIds, extra }: {platform: string; label?: string; cookies: unknown; proxy?: string; userAgent?: string; note?: string; docIds?: object; extra?: object}) {
+export function createAccount({ platform, label, cookies, proxy, userAgent, note, docIds, extra }: {platform: string; label?: string; cookies: unknown; proxy?: string; userAgent?: string; note?: string; docIds?: object; extra?: object}, { pending = false } = {}) {
   const packs = getPacks({ customOps: getDb().customOps });
   const pack = packs[platform];
   if (!pack) throw new Error(`platform không hỗ trợ: ${platform}`);
   const jar = parseCookies(cookies);
-  if (!Object.keys(jar).length) throw new Error("không có cookie nào được cung cấp");
+  // pending: lưu kênh trước khi đăng nhập (chỉ luồng đăng nhập dùng, HTTP không bật được).
+  if (!pending && !Object.keys(jar).length) throw new Error("không có cookie nào được cung cấp");
 
   const d = getDb();
   // Cùng một người dùng Facebook thì cập nhật kênh cũ: hai bản cùng c_user tự đá phiên nhau và đếm hạn mức riêng.
@@ -63,9 +64,9 @@ export function createAccount({ platform, label, cookies, proxy, userAgent, note
     proxy: normalizeProxy(proxy),
     userAgent: userAgent || "",
     docIds: docIds || {},
-    extra: extra && typeof extra === "object" ? extra : {},
+    extra: { ...(extra as Record<string, unknown> | undefined), ...(pending ? { pendingLogin: true } : {}) },
     status: "unknown",
-    statusText: "",
+    statusText: pending ? "Chưa đăng nhập" : "",
     createdAt: nowIso(),
     lastUsedAt: null,
     lastCheckedAt: null,
@@ -81,8 +82,18 @@ export function createAccount({ platform, label, cookies, proxy, userAgent, note
 export function updateAccount(accountId: string, patch: Record<string, unknown> = {}) {
   const account = getAccount(accountId);
   if (!account) throw new Error("không tìm thấy account");
+  let firstLogin = false;
   if (patch.cookies !== undefined) {
     const jar = parseCookies(patch.cookies);
+    firstLogin = !!account.extra?.pendingLogin && Object.keys(jar).length > 0;
+    // Kênh chờ hoá ra là người dùng Facebook đã có: gộp vào kênh cũ (xem createAccount), bỏ kênh chờ.
+    const d = getDb();
+    const twin = firstLogin && account.platform === "facebook" && jar.c_user ? d.accounts.find((a) => a.id !== account.id && a.platform === "facebook" && a.cookies?.c_user === jar.c_user) : null;
+    if (twin) {
+      d.accounts.splice(d.accounts.indexOf(account), 1);
+      const { label: _label, note: _note, proxy, ...rest } = patch;
+      return updateAccount(twin.id, { ...rest, ...(proxy ? { proxy } : {}) });
+    }
     if (account.platform === "facebook" && account.cookies?.c_user && jar.c_user && jar.c_user !== account.cookies.c_user) {
       throw new Error(`đây là tài khoản Facebook khác (id ${jar.c_user}, kênh này là ${account.cookies.c_user}) — thêm thành kênh mới, không ghi đè`);
     }
@@ -101,6 +112,11 @@ export function updateAccount(accountId: string, patch: Record<string, unknown> 
   if (patch.docIds && typeof patch.docIds === "object") account.docIds = { ...account.docIds, ...patch.docIds };
   if (patch.extra && typeof patch.extra === "object") account.extra = { ...(account.extra || {}), ...patch.extra };
   account.status = "unknown";
+  if (firstLogin) {
+    delete account.extra.pendingLogin;
+    account.statusText = "";
+    healOrphans();
+  }
   saveDb();
   return maskAccount(account);
 }

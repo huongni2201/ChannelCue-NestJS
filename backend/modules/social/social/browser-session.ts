@@ -30,7 +30,7 @@ export interface BrowserAccount {
   cookies?: Record<string, string>;
   proxy?: string;
   userAgent?: string;
-  extra?: {profileId?: string; loginMode?: string; imei?: string; z_uuid?: string};
+  extra?: {profileId?: string; loginMode?: string; imei?: string; z_uuid?: string; pendingLogin?: boolean};
 }
 
 export function parseProxy(p?: string) {
@@ -59,6 +59,7 @@ export async function openSession(account: BrowserAccount, { actAs = "", headles
   if (!browserExecutable()) throw new Error("không tìm thấy Chrome/Chromium trên máy");
 
   assertAutomation(account.id);
+  if (account.extra?.pendingLogin) throw Object.assign(new Error("kênh này chưa đăng nhập: bấm «Đăng nhập» ở danh sách tài khoản"), { limit: true });
 
   const profileId = account?.extra?.profileId;
   const owned = !!profileId && hasProfile(profileId);

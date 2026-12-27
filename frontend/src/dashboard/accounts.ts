@@ -22,13 +22,13 @@ export function isoDateTime(iso?: string, timeOnly = false) {
 /** Mở Chrome riêng để người dùng tự đăng nhập, chờ server lưu cookie. Trả thông báo kết quả; `ok` = đã đăng nhập xong. */
 export async function browserLogin(
   body: { accountId?: string; platform?: string; label?: string; proxy?: string },
-  onOpened?: (msg: string) => void,
+  onOpened?: (msg: string, accountId: string) => void,
   signal?: AbortSignal,
   onProgress?: (message: string) => void,
 ) {
-  const r = await api<{ id: string; message?: string }>("POST", "/api/login-sessions", body);
+  const r = await api<{ id: string; accountId: string; message?: string }>("POST", "/api/login-sessions", body);
   signal?.throwIfAborted();
-  onOpened?.(r.message || "Đã mở cửa sổ đăng nhập");
+  onOpened?.(r.message || "Đã mở cửa sổ đăng nhập", r.accountId);
   const terminal = new Set(["done", "error", "timeout", "cancelled", "closed"]);
   const result = await pollUntil({
     signal, intervalMs: 2000, timeoutMs: 11 * 60_000,
