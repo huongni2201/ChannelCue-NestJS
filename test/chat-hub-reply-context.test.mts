@@ -1,9 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { withTestDb, withSchema } from './helpers/db.mts';
+import { withChatDb } from './helpers/db.mts';
 
 // Bot Kênh Chat gửi gì cho AI (audit AI prompt, PROMPT-003–006, 011–016, 018, 034, 035).
-const { openDatabase } = await import('../dist/backend/modules/chat-hub/database.mjs');
 const { Inbox } = await import('../dist/backend/modules/chat-hub/domain/inbox.mjs');
 const { KnowledgeBase } = await import('../dist/backend/modules/chat-hub/domain/knowledge-base.mjs');
 const { Erp } = await import('../dist/backend/modules/chat-hub/domain/erp.mjs');
@@ -21,27 +20,25 @@ type Ctx = {
   notes: () => Promise<string[]>;
 };
 
-const run = (fn: (ctx: Ctx) => Promise<void>, patch: Record<string, unknown> = {}) => withTestDb(async (schema) => {
-  await withSchema(schema, async () => {
-    const db = await openDatabase(), post = http.post;
-    try {
-      const inbox = new Inbox(db), kb = new KnowledgeBase(db), erp = new Erp(db, { knowledgeBase: kb });
-      const config: Record<string, any> = { enabled: true, apiBaseUrl: 'http://api.test', apiKey: 'k', model: 'm', persona: 'Xưng em.', ...patch };
-      const engine = new ReplyEngine({ getConfig: () => config, patchConfig: (p: object) => Object.assign(config, p), knowledgeBase: kb, inbox, logEvent: () => {}, tickets: openTickets(db) });
-      engine.erp = erp;
-      engine.quietMs = 0;
-      inbox.afterRecord = async (channel, contactId, o) => await erp.recordChatMessage(channel, contactId, o);
-      const calls: Call[] = [], ai: Ctx['ai'] = { handler: async () => ({ content: 'Dạ vâng ạ' }) };
-      http.post = (async (url: string, body: Record<string, any>) => {
-        const call = { path: url.split('/').pop()!, body };
-        calls.push(call);
-        const out = await ai.handler(call);
-        return { status: out.status ?? 200, data: { choices: [{ message: { content: out.content ?? '' } }] } };
-      }) as never;
-      await fn({ engine, erp, inbox, kb, config, calls, ai, answers: () => calls.filter((c) => c.path === 'tra-loi'),
-        notes: async () => (await db.all("SELECT text FROM messages WHERE role = 'note' ORDER BY id")).map((r) => r.text) });
-    } finally { http.post = post; await db.close(); }
-  });
+const run = (fn: (ctx: Ctx) => Promise<void>, patch: Record<string, unknown> = {}) => withChatDb(async (db) => {
+  const post = http.post;
+  try {
+    const inbox = new Inbox(db), kb = new KnowledgeBase(db), erp = new Erp(db, { knowledgeBase: kb });
+    const config: Record<string, any> = { enabled: true, apiBaseUrl: 'http://api.test', apiKey: 'k', model: 'm', persona: 'Xưng em.', ...patch };
+    const engine = new ReplyEngine({ getConfig: () => config, patchConfig: (p: object) => Object.assign(config, p), knowledgeBase: kb, inbox, logEvent: () => {}, tickets: openTickets(db) });
+    engine.erp = erp;
+    engine.quietMs = 0;
+    inbox.afterRecord = async (channel, contactId, o) => await erp.recordChatMessage(channel, contactId, o);
+    const calls: Call[] = [], ai: Ctx['ai'] = { handler: async () => ({ content: 'Dạ vâng ạ' }) };
+    http.post = (async (url: string, body: Record<string, any>) => {
+      const call = { path: url.split('/').pop()!, body };
+      calls.push(call);
+      const out = await ai.handler(call);
+      return { status: out.status ?? 200, data: { choices: [{ message: { content: out.content ?? '' } }] } };
+    }) as never;
+    await fn({ engine, erp, inbox, kb, config, calls, ai, answers: () => calls.filter((c) => c.path === 'tra-loi'),
+      notes: async () => (await db.all("SELECT text FROM messages WHERE role = 'note' ORDER BY id")).map((r) => r.text) });
+  } finally { http.post = post; }
 });
 
 const shirt = (patch: Record<string, unknown> = {}) => ({

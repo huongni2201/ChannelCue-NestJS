@@ -6,7 +6,7 @@ Một repo; mã ứng dụng dùng một `package.json` ở gốc, vỏ cài đ�
 
 | Thư mục | Vai trò | Biên dịch / build |
 |---|---|---|
-| `backend/` | Máy chủ Node.js 26 (một ứng dụng NestJS, ba module nghiệp vụ) | `npm run build` → `dist/backend` (một `tsconfig.json`; widget của chat-hub có `tsconfig.widget.json` riêng vì chạy trên trình duyệt) |
+| `backend/` | Máy chủ Node.js 26, một ứng dụng NestJS | `npm run build` → `dist/backend`. Widget của Chat Hub dùng `tsconfig.widget.json` riêng vì chạy trên trình duyệt. |
 | `frontend/` | Giao diện web (Vite + React 19 + Tailwind) | `npm run build:frontend` → `frontend/build/*` (đã commit) |
 | `shared/` | Mã thuần dùng cả hai phía (`nav.ts`, `lead-text.ts`, `ai-video-provider.ts`, `video-jobs.ts`) | Được hai bên import trực tiếp |
 | `desktop/` | Vỏ Electron và bộ cài Windows | `npm --prefix desktop run dist` |
@@ -38,10 +38,11 @@ backend/
 
 ### Route theo module
 
-Tất cả đi qua một listener. Controller đăng ký theo thứ tự import trong `AppModule`: Chat Hub, Video Studio, rồi Social (route bắt mọi đường dẫn còn lại).
+Tất cả đi qua một listener. [AppModule](../backend/app.module.ts) đăng ký AI Inspector trước các module gọi AI để nạp cấu hình thu thập. Tiếp theo là Chat Hub và Video Studio. Social đứng cuối vì giữ route bắt mọi đường dẫn còn lại.
 
 | Module | URL | Middleware / lỗi / fallback |
 |---|---|---|
+| AI Inspector | `/api/ai-inspector/…` | Chỉ phục vụ trên máy cục bộ. Xem [hợp đồng API](ai-prompt-inspector/api-contracts.md). |
 | Chat Hub | `/chat-hub/…` (API, `/web/…` widget, `/board`); công khai ở gốc: `/webhook/…`, `/board`, `/web-widget.js`, `/zalo_verifier…` | `GatewayMiddleware` (CORS dashboard, tệp xác minh Zalo, chặn tunnel, 503 khi chưa sẵn sàng) chỉ cho route của module; lỗi `{ error }` qua `ErrorsFilter` đặt trên từng controller; fallback 404 cho `/chat-hub/…` (JSON ở `/api/`, trống nơi khác) và cho `/webhook/…`, `/web-widget.js`; body đọc thô trong handler (chữ ký webhook) |
 | Video Studio | `/video-studio/…` (`machine`, `search`, `results`, `jobs/:id`, `create/…`, `files/:name`) | `GatewayMiddleware` riêng (Host local, CORS local, origin của chính trang); lỗi `{ error }`; fallback 404 `{ error: 'Không có' }`; upload đọc stream thô |
 | Social | `/api/health`, `/api/state`, `/api/runs`, còn lại router Social (`handleRequest`: API, media, dashboard SPA, 404) | Guard toàn cục trong `server.ts` (`denyForwardedRequest`, Host/Origin, CORS) chạy trước mọi module |
@@ -68,7 +69,7 @@ frontend/
     main.tsx, index.css                    điểm vào và CSS toàn cục
     app/                                   lắp dashboard: app.tsx, layout/ (sidebar, topbar), routing/ (registry.tsx = bảng đăng ký trang, page-host.tsx)
     dashboard/                             hạ tầng dùng chung của dashboard: app-context, api.ts (client Social), navigation, types, badge/care, tài khoản
-    features/<nhóm>/                       mỗi nghiệp vụ một thư mục (UI, hook, state, API): agent, analytics, approvals, campaigns, chat-hub, customer-care,
+    features/<nhóm>/                       mỗi nghiệp vụ một thư mục (UI, hook, state, API): agent, ai-inspector, analytics, approvals, campaigns, chat-hub, customer-care,
                                            engage, ideas, javis, lab, marketing, orchestrator, planner, social-inbox, system, video-studio
     features/chat-hub/                     trang Kênh Chat: api.ts (HTTP), context.tsx (trạng thái), mỗi trang một tệp
     features/planner/open-composer.ts      giao diện mở composer (Javis, Lab, shell gọi qua đây)
@@ -113,7 +114,7 @@ Quy tắc an toàn: chỉ chủ đặt `duyet` (mã duyệt chỉ do trigger s�
 
 ## Kiểm tra và test
 
-- `npm run typecheck` kiểm tra backend, mã dùng chung, widget và [mã dựng video](../backend/modules/video-studio/tsconfig.json). Remotion biên dịch JSX khi dựng video. [Root.tsx](../backend/modules/video-studio/src/Root.tsx) khai báo cảnh mặc định. Mỗi lượt dựng truyền tệp `props.json` riêng trong thư mục công việc. Tệp mẫu `backend/modules/video-studio/props.json` không được nạp mặc định hoặc đóng gói vào desktop.
+- `npm run typecheck` kiểm tra backend, mã dùng chung, widget và [mã dựng video](../backend/modules/video-studio/tsconfig.json). Remotion biên dịch JSX khi dựng video. [Root.tsx](../backend/modules/video-studio/src/Root.tsx) khai báo cảnh mặc định. [Trình dựng](../backend/modules/video-studio/render-storyboard.mts) tạo `props.json` riêng trong thư mục của từng lượt dựng.
 - Dashboard dùng `npm run build:frontend` để kiểm tra kiểu và đóng gói giao diện. `class-variance-authority`, `clsx` và `tailwind-merge` chỉ dùng ở bước build web. Giữ React và Remotion trong phụ thuộc chạy vì desktop cần dựng video. NestJS yêu cầu `rxjs` qua peer dependency.
 - `npm test` chạy typecheck, build backend và widget, build web rồi chạy toàn bộ `test/*.test.mts`. [Thiết lập môi trường test](../test/helpers/env.mts) tách thư mục dữ liệu tạm cho từng tiến trình. Các ca cần SQLite dùng [withTestDb](../test/helpers/db.mts) để tạo DB riêng.
 - Test nằm chung ở `test/`, đặt tên theo khu vực (`chat-hub-*`, `dashboard-*`, `video-studio-*`, `analytics-*`…). Mã thuần của frontend (không React, không alias `@/`, import có đuôi `.ts`) test được trực tiếp, xem `studio-storyboard.test.mts`.
@@ -121,7 +122,7 @@ Quy tắc an toàn: chỉ chủ đặt `duyet` (mã duyệt chỉ do trigger s�
 ## Nợ kỹ thuật đã biết (ưu tiên giảm dần)
 
 1. Backend, dashboard và widget bật `strict`, bao gồm `noImplicitAny` và `useUnknownInCatchVariables`. Các dữ liệu JSON ngoài hệ thống và một số bản ghi Social vẫn có kiểu mở. Khi thêm trường, khai báo kiểu cụ thể và kiểm tra giá trị ở nơi tiếp nhận.
-2. Trang "Tạo video" đã tách (`features/video-studio/create-video.tsx` 42 dòng; `create/` gồm 8 hook và 11 component). `step-source.tsx` có 142 dòng, `use-product-generation.ts` có 60 dòng. Các luồng tạo storyboard, viết kịch bản, tạo ảnh và video cho bảng đã tách thành workflow thuần với dependency được tiêm qua tham số trong `create/storyboard-workflow.ts` và `create/generation-workflows.ts`, có test `test/studio-storyboard-workflow.test.mts` và `test/studio-generation-workflows.test.mts`. Các hook chỉ nối state. Luồng video dài cũng đã tách theo mẫu này sang `create/long-workflow.ts`, với `use-long-pipeline.ts` nối state. Test `studio-create-render.test.mts` giữ nguyên HTML 14 tình huống và các hành động sửa bản nháp: chạy lại sau mỗi lần sửa; chỉ cập nhật snapshot (`UPDATE_SNAPSHOT=1`) khi cố ý đổi giao diện.
+2. Khi sửa trang Tạo video, giữ logic trong `create/storyboard-workflow.ts`, `create/generation-workflows.ts` và `create/long-workflow.ts`. Các hook nối workflow với trạng thái giao diện. Chạy `studio-create-render.test.mts` để kiểm tra HTML và thao tác sửa bản nháp. Chỉ cập nhật snapshot khi chủ ý đổi giao diện.
 3. Nguồn sự thật của tab nằm ở ba chỗ (`shared/nav.ts`, `TITLES`, `app/routing/registry.tsx`) và được test đối chiếu; có thể gộp thành một bảng khai báo.
 4. Hai bộ ô UI: `shared/ui` (dashboard) và `features/video-studio/components/ui.tsx` + `features/video-studio/style.css` (Dựng video; style.css toàn là class riêng, không reset toàn cục). Chuyển studio sang `shared/ui` khi viết lại bằng Tailwind.
 
@@ -143,7 +144,7 @@ Sau khi build giao diện, chạy `node test/dashboard-smoke.mts` bằng Chrome 
 
 - `frontend/src/shared/lib/http.ts` dùng chung cho Social, Chat Hub và Video Studio. Từng dịch vụ giữ tiền tố và tên trường lỗi riêng. `ApiError.status` bằng 0 khi kết nối thất bại. Yêu cầu đã huỷ không hiển thị lỗi mạng.
 - `useRemote` trong `frontend/src/shared/lib/use-remote.ts` quản lý một nguồn đọc cho mỗi lần dùng hook. Khi đổi hàm tải, hook bỏ dữ liệu cũ và huỷ yêu cầu trước. Tải nền không chồng lượt. Lỗi tạm thời giữ bản đã tải của cùng nguồn. Lệnh ghi do tính năng quản lý và không được tự động thử lại.
-- `dashboard/queries.ts` tách dữ liệu tổng quan, danh mục và chế độ chăm sóc. `AppProvider` đọc trạng thái mỗi 4 giây. `useDashboardSource` cập nhật các bộ đếm và hộp thư mỗi 30 giây hoặc khi nhận sự kiện làm mới. `features/social-inbox/inbox-source.tsx` chia sẻ danh sách với thanh điều hướng. Quét tài khoản là thao tác riêng.
+- `dashboard/queries.ts` tách dữ liệu tổng quan, danh mục và chế độ chăm sóc. `AppProvider` đọc trạng thái mỗi 4 giây. `useDashboardSource` cập nhật các bộ đếm và hộp thư mỗi 30 giây hoặc khi nhận sự kiện làm mới. [InboxContext](../frontend/src/dashboard/inbox-source.tsx) chia sẻ danh sách với thanh điều hướng. Quét tài khoản là thao tác riêng.
 - `features/javis/tryon.tsx` ghép các thành phần trong `tryon/`. API, tỷ lệ ảnh, thư viện, lịch sử và kết quả có tệp riêng. Chỉ cập nhật lịch sử mỗi 5 giây khi có tác vụ đang đợi hoặc đang chạy.
 - `features/planner/composer/` tách API, dựng dữ liệu bài đăng, chọn giờ, nơi đăng và viết theo nền tảng. Đổi tài khoản dùng dữ liệu đã lưu. Chỉ nút tải lại nơi đăng mới yêu cầu quét trực tiếp.
 

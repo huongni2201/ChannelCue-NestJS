@@ -1,11 +1,10 @@
 import assert from 'node:assert/strict';
 import { Readable } from 'node:stream';
 import { test } from 'node:test';
-import { withTestDb, withSchema } from './helpers/db.mts';
+import { withChatDb } from './helpers/db.mts';
 
 const { botReport } = await import('../dist/backend/modules/chat-hub/domain/bot-report.mjs');
 const { ReportsController } = await import('../dist/backend/modules/chat-hub/http/controllers/reports.controller.mjs');
-const { openDatabase } = await import('../dist/backend/modules/chat-hub/database.mjs');
 
 test('botReport: tỉ lệ bot tự xử lý và thời gian phản hồi đầu', () => {
   const rows = [
@@ -46,67 +45,60 @@ test('botReport: bỏ qua ghi chú/lỗi, tin bot chủ động trước tin kh�
   assert.deepEqual([r.conversations, r.botOnly, r.botOnlyRate, r.avgFirstReplySec], [2, 1, 0.5, 10]);
 });
 
-test('ReportsController: GET api/reports/bot lọc theo days và bỏ kênh thử bot (sandbox:)', withTestDb(async (schema) => {
-    await withSchema(schema, async () => {
-      const db = await openDatabase();
-      try {
-        const now = Date.now();
-        const old = now - 20 * 86400e3;
-        await db.exec(
-          "INSERT INTO messages (conversation_key, role, text, sent_at) VALUES ($1, $2, $3, $4)",
-          ['zalo:1', 'customer', 'hi', now - 10_000],
-        );
-        await db.exec(
-          "INSERT INTO messages (conversation_key, role, text, sent_at) VALUES ($1, $2, $3, $4)",
-          ['zalo:1', 'bot', 'chào', now - 4000],
-        );
-        // Tin quá hạn (> 7 ngày) không tính khi days=7
-        await db.exec(
-          "INSERT INTO messages (conversation_key, role, text, sent_at) VALUES ($1, $2, $3, $4)",
-          ['zalo:old', 'customer', 'cũ', old],
-        );
-        await db.exec(
-          "INSERT INTO messages (conversation_key, role, text, sent_at) VALUES ($1, $2, $3, $4)",
-          ['zalo:old', 'staff', 'trả lời cũ', old + 20_000],
-        );
-        // Kênh thử bot không tính vào báo cáo thật
-        await db.exec(
-          "INSERT INTO messages (conversation_key, role, text, sent_at) VALUES ($1, $2, $3, $4)",
-          ['sandbox:1', 'customer', 'test', now - 5000],
-        );
-        await db.exec(
-          "INSERT INTO messages (conversation_key, role, text, sent_at) VALUES ($1, $2, $3, $4)",
-          ['sandbox:1', 'bot', 'ok', now - 4000],
-        );
+test('ReportsController: GET api/reports/bot lọc theo days và bỏ kênh thử bot (sandbox:)', withChatDb(async (db) => {
+  const now = Date.now();
+  const old = now - 20 * 86400e3;
+  await db.exec(
+    "INSERT INTO messages (conversation_key, role, text, sent_at) VALUES ($1, $2, $3, $4)",
+    ['zalo:1', 'customer', 'hi', now - 10_000],
+  );
+  await db.exec(
+    "INSERT INTO messages (conversation_key, role, text, sent_at) VALUES ($1, $2, $3, $4)",
+    ['zalo:1', 'bot', 'chào', now - 4000],
+  );
+  // Tin quá hạn (> 7 ngày) không tính khi days=7
+  await db.exec(
+    "INSERT INTO messages (conversation_key, role, text, sent_at) VALUES ($1, $2, $3, $4)",
+    ['zalo:old', 'customer', 'cũ', old],
+  );
+  await db.exec(
+    "INSERT INTO messages (conversation_key, role, text, sent_at) VALUES ($1, $2, $3, $4)",
+    ['zalo:old', 'staff', 'trả lời cũ', old + 20_000],
+  );
+  // Kênh thử bot không tính vào báo cáo thật
+  await db.exec(
+    "INSERT INTO messages (conversation_key, role, text, sent_at) VALUES ($1, $2, $3, $4)",
+    ['sandbox:1', 'customer', 'test', now - 5000],
+  );
+  await db.exec(
+    "INSERT INTO messages (conversation_key, role, text, sent_at) VALUES ($1, $2, $3, $4)",
+    ['sandbox:1', 'bot', 'ok', now - 4000],
+  );
 
-        const req = Object.assign(Readable.from([]), {
-          method: 'GET',
-          url: '/chat-hub/api/reports/bot?days=7',
-          headers: {},
-          socket: { remoteAddress: '127.0.0.1' },
-        });
-        const res = {
-          status: 0,
-          headers: {} as Record<string, string>,
-          body: '',
-          writeHead(code: number, h: Record<string, string> = {}) {
-            this.status = code;
-            this.headers = h;
-          },
-          end(b = '') {
-            this.body = String(b);
-          },
-        };
-        const ctrl = new ReportsController({ db } as never);
-        await (ctrl.getApiReportsBot as unknown as (q: unknown, r: unknown) => Promise<void>)(req, res);
-        assert.equal(res.status, 200);
-        const body = JSON.parse(res.body);
-        assert.deepEqual(
-          [body.conversations, body.botOnly, body.botOnlyRate, body.avgFirstReplySec],
-          [1, 1, 1, 6],
-        );
-      } finally {
-        await db.close();
-      }
-    });
-  }));
+  const req = Object.assign(Readable.from([]), {
+    method: 'GET',
+    url: '/chat-hub/api/reports/bot?days=7',
+    headers: {},
+    socket: { remoteAddress: '127.0.0.1' },
+  });
+  const res = {
+    status: 0,
+    headers: {} as Record<string, string>,
+    body: '',
+    writeHead(code: number, h: Record<string, string> = {}) {
+      this.status = code;
+      this.headers = h;
+    },
+    end(b = '') {
+      this.body = String(b);
+    },
+  };
+  const ctrl = new ReportsController({ db } as never);
+  await (ctrl.getApiReportsBot as unknown as (q: unknown, r: unknown) => Promise<void>)(req, res);
+  assert.equal(res.status, 200);
+  const body = JSON.parse(res.body);
+  assert.deepEqual(
+    [body.conversations, body.botOnly, body.botOnlyRate, body.avgFirstReplySec],
+    [1, 1, 1, 6],
+  );
+}));

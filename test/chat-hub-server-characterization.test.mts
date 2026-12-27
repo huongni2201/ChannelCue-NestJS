@@ -7,8 +7,8 @@ import { startMainServer } from './helpers/main-server.mts';
 const FB_SECRET = 'fb-secret';
 
 /** Chạy server chính (Kênh Chat nằm dưới /chat-hub; webhook công khai ở gốc) với cấu hình Kênh Chat cho test. */
-async function startChatServer(schema: string) {
-  const { base, close } = await startMainServer(schema, {
+async function startChatServer() {
+  const { base, close } = await startMainServer({
     staff: [{ id: 'n1', name: 'A', department: 'ban-hang' }],
     facebook: { appSecret: FB_SECRET, pages: [] },
     zaloOA: { oaSecretKey: 'oa-secret', appId: 'app1', verifyFileName: 'zalo_verifierABC123.html', verifyContent: '<html>zalo-verify</html>' },
@@ -19,8 +19,8 @@ async function startChatServer(schema: string) {
 const post = (url: string, body: unknown, headers: Record<string, string> = {}) =>
   fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: typeof body === 'string' ? body : JSON.stringify(body) });
 
-test('Kênh Chat dưới /chat-hub giữ hành vi route, không đăng nhập, chặn đường hầm và webhook', withTestDb(async (schema) => {
-  const { base, chat, close } = await startChatServer(schema);
+test('Kênh Chat dưới /chat-hub giữ hành vi route, không đăng nhập, chặn đường hầm và webhook', withTestDb(async () => {
+  const { base, chat, close } = await startChatServer();
   try {
     // Không còn đăng nhập: chạy trên máy này là dùng được mọi route
     for (const p of ['/api/status', '/api/customers', '/api/inbox', '/api/erp/changes', '/api/journal', '/api/stats']) assert.equal((await fetch(chat + p)).status, 200, p);
@@ -89,8 +89,8 @@ test('Kênh Chat dưới /chat-hub giữ hành vi route, không đăng nhập, c
   }
 }));
 
-test('các route GET chính đọc được, bí mật bị che trong cấu hình', withTestDb(async (schema) => {
-  const { chat, close } = await startChatServer(schema);
+test('các route GET chính đọc được, bí mật bị che trong cấu hình', withTestDb(async () => {
+  const { chat, close } = await startChatServer();
   try {
     const get = (p: string) => fetch(chat + p);
     for (const p of ['/api/inbox', '/api/customers', '/api/learning', '/api/journal', '/api/erp/me', '/api/erp/count', '/api/erp/changes']) {
@@ -110,8 +110,8 @@ test('các route GET chính đọc được, bí mật bị che trong cấu hìn
   }
 }));
 
-test('hồ sơ doanh nghiệp: từ chối dữ liệu thiếu, giữ bản đã lưu đến khi xoá rõ ràng', withTestDb(async schema => {
-  const { chat, close } = await startChatServer(schema);
+test('hồ sơ doanh nghiệp: từ chối dữ liệu thiếu, giữ bản đã lưu đến khi xoá rõ ràng', withTestDb(async () => {
+  const { chat, close } = await startChatServer();
   try {
     const path = chat + '/api/business-profile';
     const read = async () => (await (await fetch(chat + '/api/status')).json()).config.businessProfile;
@@ -128,14 +128,14 @@ test('hồ sơ doanh nghiệp: từ chối dữ liệu thiếu, giữ bản đã
   }
 }));
 
-test('CRM, hồ sơ dùng chung và báo cáo AI qua API thật với dữ liệu giả', withTestDb(async schema => {
+test('CRM, hồ sơ dùng chung và báo cáo AI qua API thật với dữ liệu giả', withTestDb(async () => {
   const { query } = await import('../dist/backend/infrastructure/db.js');
   const { recordAiUsage } = await import('../dist/backend/infrastructure/ai-usage.js');
   await query("INSERT INTO conversations(key,channel,contact_id,name,kind,updated_at) VALUES($1,$2,$3,$4,$5,$6)", ['zalo:demo','zalo','demo','Khách mẫu','ca_nhan',Date.now()]);
   await recordAiUsage('test','fake','m','tokens',123);
   await recordAiUsage('test','fake','m','api_calls',1);
   await recordAiUsage('test','fake','m','tokens',7);
-  const { base, chat, close } = await startChatServer(schema);
+  const { base, chat, close } = await startChatServer();
   try {
     const crm = chat + '/api/customers/crm';
     assert.equal((await post(crm, {key:'zalo:demo',stage:'wrong',note:''})).status,400);

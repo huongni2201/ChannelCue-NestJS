@@ -5,13 +5,13 @@ import { withTestDb } from "./helpers/db.mts";
 import { startMainServer } from "./helpers/main-server.mts";
 import { query } from "../dist/backend/infrastructure/db.js";
 
-test("real server E2E: compact dashboard, full draft attachment and CRM write", withTestDb(async file => {
+test("real server E2E: compact dashboard, full draft attachment and CRM write", withTestDb(async () => {
   const png="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+v3ioAAAAASUVORK5CYII=";
   const post={id:"post-demo",status:"draft",kind:"post",format:"photo",content:"Bài nháp kiểm thử",media:[{name:"fixture.png",type:"image/png",dataUrl:png}],targets:[],scheduledAt:null};
   const { openStore } = await import("../dist/backend/infrastructure/state-store.js");
   await openStore({posts:[post]});
   await query("INSERT INTO conversations(key,channel,contact_id,name,kind,updated_at) VALUES($1,$2,$3,$4,$5,$6)",["zalo:fixture","zalo","fixture","Khách E2E","ca_nhan",Date.now()]);
-  const server=await startMainServer(file);
+  const server=await startMainServer();
   const browser=await chromium.launch({channel:"chrome",headless:true});
   try {
     const full=await (await fetch(server.base+"/api/state")).json();

@@ -6,8 +6,8 @@ import { startMainServer } from './helpers/main-server.mts';
 
 const KEY = 'khoa-thu';
 
-test('cửa nhận từ Sheet: sai mã bị chặn, đúng mã ghép được tệp qua đường hầm', withTestDb(async (schema) => {
-  const { base, close, output } = await startMainServer(schema, { postSheetSecret: KEY });
+test('cửa nhận từ Sheet: sai mã bị chặn, đúng mã ghép được tệp qua đường hầm', withTestDb(async () => {
+  const { base, close, output } = await startMainServer({ postSheetSecret: KEY });
   const send = (p: string, body: string, key = KEY) =>
     fetch(base + p, { method: 'POST', headers: { 'x-forwarded-for': '1.2.3.4', 'x-post-sheet-secret': key }, body });
   try {
@@ -30,10 +30,10 @@ test('cửa nhận từ Sheet: sai mã bị chặn, đúng mã ghép được t�
   }
 }));
 
-test('mã script chứa khoá: chỉ lấy được trên máy này, không ra đường hầm', withTestDb(async (schema) => {
+test('mã script chứa khoá: chỉ lấy được trên máy này, không ra đường hầm', withTestDb(async () => {
   const before = process.env.BACKEND_URL;
   process.env.BACKEND_URL = 'https://app.test/bo-qua';
-  const { base, close } = await startMainServer(schema, { postSheetSecret: KEY });
+  const { base, close } = await startMainServer({ postSheetSecret: KEY });
   try {
     const url = base + '/chat-hub/api/post-sheet/script';
     assert.equal((await fetch(url, { headers: { 'x-forwarded-for': '1.2.3.4' } })).status, 404);

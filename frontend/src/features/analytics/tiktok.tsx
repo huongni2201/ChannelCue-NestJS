@@ -1,12 +1,10 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { useApp } from "@/dashboard/app-context";
-import { Alert } from "@/shared/ui/alert";
-import { Button } from "@/shared/ui/button";
 import { Card } from "@/shared/ui/card";
 import { cn } from "@/shared/lib/utils";
 import { Heatmap, HBars, LineChart, StackedBars } from "./charts";
-import { heatmapGrid, lastDays, periodChange, sum } from "./metrics";
-import { Delta, Kpi, nf, percent, PostsTable, RANGES, selectClass, useAnalyticsSource, when } from "./shared";
+import { heatmapGrid, sum } from "./metrics";
+import { AnalyticsControls, Delta, Kpi, nf, percent, PostsTable, selectClass, useAnalyticsSource } from "./shared";
 
 const GENDER: Record<string, string> = { Male: "Nam", Female: "Nữ", Other: "Khác" };
 const regionName = (code: string) => {
@@ -18,46 +16,26 @@ export function TikTokAnalyticsTab() {
   const { state } = useApp();
   const accounts = (state?.accounts ?? []).filter((a) => a.platform === "tiktok");
   const [accountId, setAccountId] = useState("");
-  const [range, setRange] = useState(60);
   useEffect(() => { if (!accountId && accounts.length) setAccountId(accounts[0].id); }, [accounts, accountId]);
 
-  const { summary, error, syncing, startSync } = useAnalyticsSource({ base: "/api/analytics/tiktok", idParam: "account", id: accountId, range, doneText: "Đã cập nhật số liệu TikTok" });
-
-  const view = useMemo(() => {
-    if (!summary) return null;
-    const shown = range ? lastDays(summary.days, range) : summary.days;
-    const change = (metric: string) => range ? periodChange(summary.days, metric, range) : null;
-    const followers = [...shown].reverse().find((d) => typeof d.followers === "number")?.followers as number | undefined;
-    return { shown, change, followers, followerGain: sum(shown, "followers_delta") };
-  }, [summary, range]);
+  const source = useAnalyticsSource({ base: "/api/analytics/tiktok", idParam: "account", id: accountId, doneText: "Đã cập nhật số liệu TikTok" });
+  const { summary, view } = source;
 
   if (!accounts.length) {
     return <Card className="text-sm text-muted-foreground">Chưa có tài khoản TikTok. Thêm tài khoản TikTok ở mục Tài khoản (Thiết lập) để xem số liệu.</Card>;
   }
 
-  const empty = summary && !summary.days.length && !summary.posts.length;
+  const followerGain = view ? sum(view.shown, "followers_delta") : 0;
 
   return (
     <div className="grid gap-4">
-      <Card className="flex flex-wrap items-center gap-3">
+      <AnalyticsControls source={source} emptyText="Chưa có số liệu. Bấm “Lấy số liệu ngay” để app tự vào TikTok Studio và lấy về.">
         <select aria-label="Tài khoản TikTok" value={accountId} onChange={(e) => setAccountId(e.target.value)} className={selectClass}>
           {accounts.map((a) => <option key={a.id} value={a.id}>{a.label}</option>)}
         </select>
-        <select aria-label="Khoảng ngày" value={range} onChange={(e) => setRange(Number(e.target.value))} className={selectClass}>
-          {RANGES.map(([v, text]) => <option key={v} value={v}>{text}</option>)}
-        </select>
-        <Button variant="default" onClick={startSync} disabled={syncing}>{syncing ? "Đang lấy số liệu…" : "Lấy số liệu ngay"}</Button>
-        <span className="text-xs text-muted-foreground">
-          {summary?.updatedAt ? `Cập nhật lúc ${when(summary.updatedAt)} · tự lấy lại mỗi ngày` : "Chưa lấy số liệu lần nào"}
-        </span>
-      </Card>
+      </AnalyticsControls>
 
-      {error && <Alert variant="error">{error}</Alert>}
-      {summary?.lastImport && !summary.lastImport.ok && <Alert variant="error">Lần lấy số liệu gần nhất lỗi: {summary.lastImport.error}</Alert>}
-      {!summary && !error && <Card className="text-sm text-muted-foreground">Đang tải số liệu…</Card>}
-      {empty && <Card className="text-sm text-muted-foreground">Chưa có số liệu. Bấm “Lấy số liệu ngay” để app tự vào TikTok Studio và lấy về.</Card>}
-
-      {summary && view && !empty && (
+      {summary && view && (
         <>
           <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
             {([["views", "View"], ["likes", "Tim"], ["comments", "Bình luận"], ["shares", "Chia sẻ"]] as const).map(([metric, text]) => {
@@ -65,7 +43,7 @@ export function TikTokAnalyticsTab() {
               return <Kpi key={metric} label={text} value={nf(sum(view.shown, metric))}>{c && <Delta pct={c.pct} previous={c.previous} />}</Kpi>;
             })}
             <Kpi label="Follower" value={view.followers === undefined ? "—" : nf(view.followers)}>
-              <div className={cn("text-xs", view.followerGain > 0 ? "text-success" : "text-muted-foreground")}>{view.followerGain > 0 ? "+" : ""}{nf(view.followerGain)} trong kỳ</div>
+              <div className={cn("text-xs", followerGain > 0 ? "text-success" : "text-muted-foreground")}>{followerGain > 0 ? "+" : ""}{nf(followerGain)} trong kỳ</div>
             </Kpi>
           </div>
 

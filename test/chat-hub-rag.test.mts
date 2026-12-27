@@ -2,10 +2,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
-import { withTestDb, withSchema } from './helpers/db.mts';
+import { withChatDb } from './helpers/db.mts';
 
 const { scoreCases } = await import('../dist/backend/modules/chat-hub/score-search.mjs');
-const { openDatabase } = await import('../dist/backend/modules/chat-hub/database.mjs');
 const { KnowledgeBase } = await import('../dist/backend/modules/chat-hub/domain/knowledge-base.mjs');
 const { expandSynonyms } = await import('../dist/backend/modules/chat-hub/domain/synonyms.mjs');
 
@@ -13,12 +12,7 @@ type Case = { group: string; q: string; expect: string };
 const fixture = JSON.parse(readFileSync(path.join(import.meta.dirname, 'fixtures/rag-cases.json'), 'utf8')) as { docs: Record<string, string>; cases: Case[] };
 
 const withKb = (fn: (kb: InstanceType<typeof KnowledgeBase>) => Promise<void>) =>
-  withTestDb(async (schema) => {
-    await withSchema(schema, async () => {
-      const db = await openDatabase();
-      try { await fn(new KnowledgeBase(db)); } finally { await db.close(); }
-    });
-  });
+  withChatDb(db => fn(new KnowledgeBase(db)));
 
 async function misses(kb: InstanceType<typeof KnowledgeBase>, group: string) {
   for (const [name, text] of Object.entries(fixture.docs)) await kb.save(name, text);
@@ -50,23 +44,19 @@ test('cắt đoạn không làm rơi chữ: dòng nào cũng còn nguyên trong 
   assert.deepEqual(lines.filter((line) => !chunks.some((c) => c.includes(line))), []);
 }));
 
-test('reindex tài liệu cũ: tìm được theo tên, chạy lại cho cùng kết quả', withTestDb(async (schema) => {
-  await withSchema(schema, async () => {
-    const db = await openDatabase();
-    const kb = new KnowledgeBase(db);
-    await kb.save('chinh-sach-doi-tra', 'Trong 7 ngày, còn nguyên tem.');
-    await db.exec("UPDATE documents SET saved_at = 5");
-    // Giả lập chỉ mục của bản cũ: chỉ có chữ trong đoạn, không có tên tài liệu.
-    await db.exec("DELETE FROM document_chunks");
-    await db.exec("INSERT INTO document_chunks(document_name, content, normalized) VALUES ('chinh-sach-doi-tra.txt', 'Trong 7 ngày, còn nguyên tem.', 'trong ngay nguyen tem')");
-    assert.deepEqual(await kb.search('đổi trả thế nào'), []);
-    assert.equal(await kb.reindex(), 1);
-    assert.equal(await kb.reindex(), 1);
-    assert.equal((await kb.search('đổi trả thế nào')).length, 1);
-    assert.equal((await db.get('SELECT count(*) AS n FROM document_chunks')).n, 1);
-    assert.equal((await db.get('SELECT saved_at FROM documents')).saved_at, 5);
-    await db.close();
-  });
+test('reindex tài liệu cũ: tìm được theo tên, chạy lại cho cùng kết quả', withChatDb(async (db) => {
+  const kb = new KnowledgeBase(db);
+  await kb.save('chinh-sach-doi-tra', 'Trong 7 ngày, còn nguyên tem.');
+  await db.exec("UPDATE documents SET saved_at = 5");
+  // Giả lập chỉ mục của bản cũ: chỉ có chữ trong đoạn, không có tên tài liệu.
+  await db.exec("DELETE FROM document_chunks");
+  await db.exec("INSERT INTO document_chunks(document_name, content, normalized) VALUES ('chinh-sach-doi-tra.txt', 'Trong 7 ngày, còn nguyên tem.', 'trong ngay nguyen tem')");
+  assert.deepEqual(await kb.search('đổi trả thế nào'), []);
+  assert.equal(await kb.reindex(), 1);
+  assert.equal(await kb.reindex(), 1);
+  assert.equal((await kb.search('đổi trả thế nào')).length, 1);
+  assert.equal((await db.get('SELECT count(*) AS n FROM document_chunks')).n, 1);
+  assert.equal((await db.get('SELECT saved_at FROM documents')).saved_at, 5);
 }));
 
 test('scoreCases đếm đúng, trả rỗng, tìm sai đoạn', withKb(async (kb) => {

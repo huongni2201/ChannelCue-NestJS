@@ -1,17 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { withTestDb, withSchema } from './helpers/db.mts';
+import { withChatDb, type ChatDb } from './helpers/db.mts';
 
-const { openDatabase } = await import('../dist/backend/modules/chat-hub/database.mjs');
 const { openJournal } = await import('../dist/backend/modules/chat-hub/domain/journal.mjs');
 
-const withJournal = (fn: (nk: ReturnType<typeof openJournal>, db: Awaited<ReturnType<typeof openDatabase>>) => Promise<void>) =>
-  withTestDb(async (schema) => {
-    await withSchema(schema, async () => {
-      const db = await openDatabase();
-      try { await fn(openJournal(db), db); } finally { await db.close(); }
-    });
-  });
+const withJournal = (fn: (nk: ReturnType<typeof openJournal>, db: ChatDb) => Promise<void>) =>
+  withChatDb(db => fn(openJournal(db), db));
 
 test('ghi rồi gan trả mới nhất trước', withJournal(async (nk) => {
   await nk.write({ channel: 'zalo', error: 'một' });

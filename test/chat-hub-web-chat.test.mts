@@ -36,8 +36,8 @@ test('khung chat web: cùng mã tin chỉ trả lời một lần, kể cả sau
   assert.deepEqual(asked, ['giá?', 'giá?', 'widget cũ không gửi mã', 'widget cũ không gửi mã']);
 }));
 
-test('POST /web/messages gửi lại cùng mã tin chỉ vào hộp thư một lần', withTestDb(async (schema) => {
-  const { base, close } = await startMainServer(schema, { enabled: false });
+test('POST /web/messages gửi lại cùng mã tin chỉ vào hộp thư một lần', withTestDb(async () => {
+  const { base, close } = await startMainServer({ enabled: false });
   const chat = base + '/chat-hub';
   const send = () => fetch(chat + '/web/messages', { method: 'POST', body: JSON.stringify({ code: VISITOR, text: 'xin chào', id: 'msg00000001' }) });
   try {

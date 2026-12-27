@@ -1,20 +1,16 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { withTestDb, withSchema } from './helpers/db.mts';
+import { withTestDb, withChatDb } from './helpers/db.mts';
 
 const { initializeStore, getDb, flushDb } = await import('../dist/backend/infrastructure/store.js');
 const guard = await import('../dist/backend/modules/social/accounts/guard.js');
 const care = await import('../dist/backend/modules/social/social/customer-care.js');
 const { bindZaloPersonal } = await import('../dist/backend/modules/chat-hub/public-api.mjs');
-const { openDatabase } = await import('../dist/backend/modules/chat-hub/database.mjs');
 const { Erp } = await import('../dist/backend/modules/chat-hub/domain/erp.mjs');
 const { ReplyEngine } = await import('../dist/backend/modules/chat-hub/domain/reply-engine.mjs');
 
 const withDb = (fn: (erp: InstanceType<typeof Erp>) => Promise<void>) =>
-  withTestDb(async (schema) => withSchema(schema, async () => {
-    const db = await openDatabase();
-    try { await fn(new Erp(db, { log: () => {} })); } finally { await db.close(); }
-  }));
+  withChatDb(db => fn(new Erp(db, { log: () => {} })));
 
 test('trả lời khách có hạn mức riêng, không ăn vào hạn mức đăng bài và nhắn chủ động', withTestDb(async () => {
   await initializeStore();

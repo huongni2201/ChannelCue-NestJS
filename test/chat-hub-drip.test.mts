@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { withTestDb, withSchema } from './helpers/db.mts';
+import { withChatDb, type ChatDb as Db } from './helpers/db.mts';
 import {
   dueFollowUps,
   loadConvStates,
@@ -10,20 +10,11 @@ import {
   type DripRule,
 } from '../dist/backend/modules/chat-hub/domain/drip.mjs';
 
-const { openDatabase } = await import('../dist/backend/modules/chat-hub/database.mjs');
 const { Inbox } = await import('../dist/backend/modules/chat-hub/domain/inbox.mjs');
 const { DEFAULT_CONFIG } = await import('../dist/backend/modules/chat-hub/config.mjs');
 
-type Db = Awaited<ReturnType<typeof openDatabase>>;
-
 const withDb = (fn: (db: Db, inbox: InstanceType<typeof Inbox>) => Promise<void>) =>
-  withTestDb(async (schema) => {
-    await withSchema(schema, async () => {
-      const db = await openDatabase();
-      const inbox = new Inbox(db);
-      try { await fn(db, inbox); } finally { await db.close(); }
-    });
-  });
+  withChatDb(db => fn(db, new Inbox(db)));
 
 async function seedConversation(
   db: Db,

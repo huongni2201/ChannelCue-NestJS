@@ -1,22 +1,24 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Alert } from "@/shared/ui/alert";
+import { Button } from "@/shared/ui/button";
 import { Card } from "@/shared/ui/card";
 import { Table, Td, Th } from "@/shared/ui/table";
 import { toast } from "@/shared/ui/toast";
 import { useRemote } from "@/shared/lib/use-remote";
 import { api, get } from "@/dashboard/api";
 import { cn } from "@/shared/lib/utils";
-import { engagementRate, shortDay } from "./metrics";
+import { engagementRate, lastDays, periodChange, shortDay } from "./metrics";
 import type { Summary, SyncStatus } from "./types";
 
 // Phần dùng chung của các tab Phân tích (TikTok, Facebook).
 
-export const RANGES: [number, string][] = [[7, "7 ngày"], [28, "28 ngày"], [60, "60 ngày"], [0, "Tất cả"]];
+const RANGES: [number, string][] = [[7, "7 ngày"], [28, "28 ngày"], [60, "60 ngày"], [0, "Tất cả"]];
 const POLL_MS = 3000;
 const TERMINAL = ["done", "failed", "dead", "cancelled"];
 
 export const nf = (n: number) => n.toLocaleString("vi-VN");
 export const percent = (v: number) => `${(v * 100).toLocaleString("vi-VN", { maximumFractionDigits: 1 })}%`;
-export const when = (iso: string) => new Date(iso).toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" });
+const when = (iso: string) => new Date(iso).toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" });
 export const selectClass = "h-9 rounded-lg border border-input bg-card px-2.5 text-sm";
 
 /**
@@ -24,7 +26,8 @@ export const selectClass = "h-9 rounded-lg border border-input bg-card px-2.5 te
  * `base` = "/api/analytics/tiktok" hoặc ".../facebook"; `idParam` = tên tham số id ("account" hoặc "page").
  * Lấy gấp đôi khoảng đang xem để so với kỳ trước.
  */
-export function useAnalyticsSource({ base, idParam, id, range, doneText }: { base: string; idParam: string; id: string; range: number; doneText: string }) {
+export function useAnalyticsSource({ base, idParam, id, doneText }: { base: string; idParam: string; id: string; doneText: string }) {
+  const [range, setRange] = useState(60);
 
   // Việc đang chờ: nhớ cả id lúc bấm, để đổi tài khoản/Page giữa chừng vẫn hỏi đúng việc.
   const [sync, setSync] = useState<{ taskId: string; id: string } | null>(null);
@@ -65,7 +68,41 @@ export function useAnalyticsSource({ base, idParam, id, range, doneText }: { bas
     } catch (e) { toast((e as Error).message); }
   };
 
-  return { summary, error, syncing: sync !== null, startSync };
+  const view = useMemo(() => {
+    if (!summary || (!summary.days.length && !summary.posts.length)) return null;
+    const shown = range ? lastDays(summary.days, range) : summary.days;
+    const change = (metric: string) => range ? periodChange(summary.days, metric, range) : null;
+    const followers = shown.findLast(day => typeof day.followers === "number")?.followers;
+    return { shown, change, followers: typeof followers === "number" ? followers : undefined };
+  }, [summary, range]);
+
+  return { summary, view, error, range, setRange, syncing: sync !== null, startSync };
+}
+
+export function AnalyticsControls({ source, emptyText, children }: {
+  source: ReturnType<typeof useAnalyticsSource>;
+  emptyText: string;
+  children: React.ReactNode;
+}) {
+  const { summary, view, error, range, setRange, syncing, startSync } = source;
+  return (
+    <>
+      <Card className="flex flex-wrap items-center gap-3">
+        {children}
+        <select aria-label="Khoảng ngày" value={range} onChange={(e) => setRange(Number(e.target.value))} className={selectClass}>
+          {RANGES.map(([v, text]) => <option key={v} value={v}>{text}</option>)}
+        </select>
+        <Button variant="default" onClick={startSync} disabled={syncing}>{syncing ? "Đang lấy số liệu…" : "Lấy số liệu ngay"}</Button>
+        <span className="text-xs text-muted-foreground">
+          {summary?.updatedAt ? `Cập nhật lúc ${when(summary.updatedAt)} · tự lấy lại mỗi ngày` : "Chưa lấy số liệu lần nào"}
+        </span>
+      </Card>
+      {error && <Alert variant="error">{error}</Alert>}
+      {summary?.lastImport && !summary.lastImport.ok && <Alert variant="error">Lần lấy số liệu gần nhất lỗi: {summary.lastImport.error}</Alert>}
+      {!summary && !error && <Card className="text-sm text-muted-foreground">Đang tải số liệu…</Card>}
+      {summary && !view && <Card className="text-sm text-muted-foreground">{emptyText}</Card>}
+    </>
+  );
 }
 
 export function Delta({ pct, previous }: { pct: number | null; previous: number }) {

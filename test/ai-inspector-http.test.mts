@@ -147,12 +147,12 @@ test('API: cài đặt, danh sách, chi tiết, export, xoá; không lộ bí m�
   }
 }));
 
-test('server thật: đọc được trên máy này, mọi đường qua đường hầm bị chặn kể cả đường dẫn lách', withTestDb(async (file) => {
+test('server thật: đọc được trên máy này, mọi đường qua đường hầm bị chặn kể cả đường dẫn lách', withTestDb(async () => {
   await startAiTrace();
   await updateSettings({ captureLevel: 'redacted' });
   await record('chat-hub', 'm1');
   await stopAiTrace();
-  const { base, port, close } = await startMainServer(file);
+  const { base, port, close } = await startMainServer();
   try {
     const list = await (await fetch(`${base}/api/ai-inspector/traces`)).json();
     assert.equal(list.total, 1);

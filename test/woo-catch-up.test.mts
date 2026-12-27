@@ -80,8 +80,8 @@ test('khoá REST được che khi trả ra giao diện', () => {
   assert.deepEqual(view.woocommerce, { secret: 'hook', url: 'https://shop.test', consumerKey: '••••test', consumerSecret: '••••test' });
 });
 
-test('lưu khoá REST qua API: che lại, lưu lại giữ khoá cũ, từ chối http://', withTestDb(async (schema) => {
-  const { base, close } = await startMainServer(schema);
+test('lưu khoá REST qua API: che lại, lưu lại giữ khoá cũ, từ chối http://', withTestDb(async () => {
+  const { base, close } = await startMainServer();
   const save = (woocommerce: unknown) => fetch(base + '/chat-hub/api/config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ enabled: false, woocommerce }) });
   const status = async () => (await (await fetch(base + '/chat-hub/api/status')).json()) as any;
   try {
@@ -98,8 +98,8 @@ test('lưu khoá REST qua API: che lại, lưu lại giữ khoá cũ, từ chố
   } finally { await close(); }
 }));
 
-test('trạng thái: webhook đúng và sai chữ ký cập nhật đúng hai mốc, khung chat web có mốc tin gần nhất', withTestDb(async (schema) => {
-  const { base, close } = await startMainServer(schema, { enabled: false, woocommerce: { secret: 'hook' } });
+test('trạng thái: webhook đúng và sai chữ ký cập nhật đúng hai mốc, khung chat web có mốc tin gần nhất', withTestDb(async () => {
+  const { base, close } = await startMainServer({ enabled: false, woocommerce: { secret: 'hook' } });
   const chat = base + '/chat-hub';
   const status = async () => (await (await fetch(chat + '/api/status')).json()) as any;
   const deliver = async (signature?: string) => {

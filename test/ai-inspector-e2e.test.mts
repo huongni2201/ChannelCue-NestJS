@@ -10,7 +10,7 @@ const KEY = 'sk-live-E2E0000111122223333';
 const PHONE = '0987654321';
 const CUSTOMER = 'e2ekhachgia000001';
 
-test('tin web chat tới trace, phiên bản prompt và xoá trace, qua server chính', withTestDb(async (schema) => {
+test('tin web chat tới trace, phiên bản prompt và xoá trace, qua server chính', withTestDb(async () => {
   const received: { path: string; body: Record<string, unknown> }[] = [];
   const provider = http.createServer((req, res) => {
     let raw = '';
@@ -22,7 +22,7 @@ test('tin web chat tới trace, phiên bản prompt và xoá trace, qua server c
     });
   });
   await new Promise<void>((ok) => provider.listen(0, '127.0.0.1', ok));
-  const server = await startMainServer(schema, {
+  const server = await startMainServer({
     enabled: true, apiBaseUrl: `http://127.0.0.1:${(provider.address() as AddressInfo).port}`, apiKey: KEY, model: 'model-gia', persona: 'Xưng em (giả).',
   });
   const call = async (method: string, path: string, body?: unknown, headers: Record<string, string> = {}) => {

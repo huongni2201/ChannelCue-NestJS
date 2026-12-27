@@ -1,11 +1,9 @@
-import { useEffect, useMemo, useState, useCallback } from "react";
-import { Alert } from "@/shared/ui/alert";
-import { Button } from "@/shared/ui/button";
+import { useEffect, useState, useCallback } from "react";
 import { Card } from "@/shared/ui/card";
 import { api } from "@/dashboard/api";
 import { LineChart, StackedBars } from "./charts";
-import { lastDays, periodChange, sum } from "./metrics";
-import { Delta, Kpi, nf, PostsTable, RANGES, selectClass, useAnalyticsSource, when } from "./shared";
+import { sum } from "./metrics";
+import { AnalyticsControls, Delta, Kpi, nf, PostsTable, selectClass, useAnalyticsSource } from "./shared";
 import { LoadFailed } from "@/shared/ui/load-failed";
 
 interface PageInfo { id: string; name: string }
@@ -16,7 +14,6 @@ export function FacebookAnalyticsTab() {
   const [pages, setPages] = useState<PageInfo[] | null>(null);
   const [pagesError, setPagesError] = useState("");
   const [pageId, setPageId] = useState("");
-  const [range, setRange] = useState(60);
 
   const loadPages = useCallback(() => {
     setPagesError("");
@@ -26,15 +23,8 @@ export function FacebookAnalyticsTab() {
   }, []);
   useEffect(loadPages, [loadPages]);
 
-  const { summary, error, syncing, startSync } = useAnalyticsSource({ base: "/api/analytics/facebook", idParam: "page", id: pageId, range, doneText: "Đã cập nhật số liệu Facebook" });
-
-  const view = useMemo(() => {
-    if (!summary) return null;
-    const shown = range ? lastDays(summary.days, range) : summary.days;
-    const change = (metric: string) => range ? periodChange(summary.days, metric, range) : null;
-    const followers = [...shown].reverse().find((d) => typeof d.followers === "number")?.followers as number | undefined;
-    return { shown, change, followers };
-  }, [summary, range]);
+  const source = useAnalyticsSource({ base: "/api/analytics/facebook", idParam: "page", id: pageId, doneText: "Đã cập nhật số liệu Facebook" });
+  const { summary, view } = source;
 
   if (pagesError) return <LoadFailed error={pagesError} retry={loadPages} />;
   if (!pages) return <Card className="text-sm text-muted-foreground">Đang tải danh sách Page…</Card>;
@@ -46,29 +36,15 @@ export function FacebookAnalyticsTab() {
     );
   }
 
-  const empty = summary && !summary.days.length && !summary.posts.length;
-
   return (
     <div className="grid gap-4">
-      <Card className="flex flex-wrap items-center gap-3">
+      <AnalyticsControls source={source} emptyText="Chưa có số liệu. Bấm “Lấy số liệu ngay” để app lấy từ Facebook.">
         <select aria-label="Fanpage" value={pageId} onChange={(e) => setPageId(e.target.value)} className={selectClass}>
           {pages.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
         </select>
-        <select aria-label="Khoảng ngày" value={range} onChange={(e) => setRange(Number(e.target.value))} className={selectClass}>
-          {RANGES.map(([v, text]) => <option key={v} value={v}>{text}</option>)}
-        </select>
-        <Button variant="default" onClick={startSync} disabled={syncing}>{syncing ? "Đang lấy số liệu…" : "Lấy số liệu ngay"}</Button>
-        <span className="text-xs text-muted-foreground">
-          {summary?.updatedAt ? `Cập nhật lúc ${when(summary.updatedAt)} · tự lấy lại mỗi ngày` : "Chưa lấy số liệu lần nào"}
-        </span>
-      </Card>
+      </AnalyticsControls>
 
-      {error && <Alert variant="error">{error}</Alert>}
-      {summary?.lastImport && !summary.lastImport.ok && <Alert variant="error">Lần lấy số liệu gần nhất lỗi: {summary.lastImport.error}</Alert>}
-      {!summary && !error && <Card className="text-sm text-muted-foreground">Đang tải số liệu…</Card>}
-      {empty && <Card className="text-sm text-muted-foreground">Chưa có số liệu. Bấm “Lấy số liệu ngay” để app lấy từ Facebook.</Card>}
-
-      {summary && view && !empty && (
+      {summary && view && (
         <>
           <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
             {KPIS.map(([metric, text]) => {

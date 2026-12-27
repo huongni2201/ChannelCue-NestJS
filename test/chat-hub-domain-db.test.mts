@@ -1,23 +1,14 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { withTestDb, withSchema } from './helpers/db.mts';
+import { withChatDb } from './helpers/db.mts';
 
 // Lưới an toàn cho các lớp nghiệp vụ dùng DB của Kênh Chat: Inbox, KnowledgeBase, Erp, tickets.
-const { openDatabase } = await import('../dist/backend/modules/chat-hub/database.mjs');
 const { Inbox } = await import('../dist/backend/modules/chat-hub/domain/inbox.mjs');
 const { KnowledgeBase } = await import('../dist/backend/modules/chat-hub/domain/knowledge-base.mjs');
 const { Erp } = await import('../dist/backend/modules/chat-hub/domain/erp.mjs');
 const { openTickets } = await import('../dist/backend/modules/chat-hub/domain/tickets.mjs');
 
-const withDb = (fn: (db: Awaited<ReturnType<typeof openDatabase>>) => Promise<void>) =>
-  withTestDb(async (schema) => {
-    await withSchema(schema, async () => {
-      const db = await openDatabase();
-      try { await fn(db); } finally { await db.close(); }
-    });
-  });
-
-test('Inbox: recordMessage chỉ đọc hàng cuộc chat một lần dù có gắn thẻ + chia người + afterRecord', withDb(async (db) => {
+test('Inbox: recordMessage chỉ đọc hàng cuộc chat một lần dù có gắn thẻ + chia người + afterRecord', withChatDb(async (db) => {
   const inbox = new Inbox(db);
   inbox.autoTags = () => ['si'];
   inbox.pickAssignee = () => 'nv1';
@@ -34,7 +25,7 @@ test('Inbox: recordMessage chỉ đọc hàng cuộc chat một lần dù có g�
   assert.deepEqual(JSON.parse(conv.tags), ['si']);
 }));
 
-test('Inbox: recordMessage tạo cuộc, tin chưa đọc, gắn thẻ và người phụ trách tự động', withDb(async (db) => {
+test('Inbox: recordMessage tạo cuộc, tin chưa đọc, gắn thẻ và người phụ trách tự động', withChatDb(async (db) => {
   const inbox = new Inbox(db);
   inbox.autoTags = (text: string) => (/sỉ/i.test(text) ? ['si'] : []);
   inbox.pickAssignee = () => 'nv1';
@@ -58,7 +49,7 @@ test('Inbox: recordMessage tạo cuộc, tin chưa đọc, gắn thẻ và ngư�
   assert.equal((await inbox.recentMessages(key, 5)).length, 1);
 }));
 
-test('Inbox: removeTag gỡ đúng thẻ khỏi mọi cuộc trong một câu UPDATE, cuộc không dính thẻ giữ nguyên', withDb(async (db) => {
+test('Inbox: removeTag gỡ đúng thẻ khỏi mọi cuộc trong một câu UPDATE, cuộc không dính thẻ giữ nguyên', withChatDb(async (db) => {
   const inbox = new Inbox(db);
   for (const id of ['a', 'b', 'c']) await inbox.recordMessage('web', id, { role: 'customer', text: 'xin chào' });
   await inbox.setTags('web:a', ['x', 'y']);
@@ -73,7 +64,7 @@ test('Inbox: removeTag gỡ đúng thẻ khỏi mọi cuộc trong một câu UP
   assert.equal((await inbox.getConversation('web:c')).tags, before);
 }));
 
-test('Inbox: takeOver/returnToBot, ghi nhớ khách, bài học chờ duyệt, ghi chú, thống kê', withDb(async (db) => {
+test('Inbox: takeOver/returnToBot, ghi nhớ khách, bài học chờ duyệt, ghi chú, thống kê', withChatDb(async (db) => {
   const inbox = new Inbox(db);
   const key = await inbox.recordMessage('zalo', 'z1', { role: 'customer', text: 'Còn hàng không?' });
   assert.equal(await inbox.isTakenOver(key), false);
@@ -91,7 +82,7 @@ test('Inbox: takeOver/returnToBot, ghi nhớ khách, bài học chờ duyệt, g
   assert.equal((await inbox.customers()).length, 1);
 }));
 
-test('KnowledgeBase: save → list → search → remove', withDb(async (db) => {
+test('KnowledgeBase: save → list → search → remove', withChatDb(async (db) => {
   const kb = new KnowledgeBase(db);
   await kb.save('ship.txt', 'Phí ship nội thành 20k, giao hàng toàn quốc 35k. Thanh toán COD được.');
   assert.equal((await kb.list()).length, 1);
@@ -101,7 +92,7 @@ test('KnowledgeBase: save → list → search → remove', withDb(async (db) => 
   assert.equal((await kb.list()).length, 0);
 }));
 
-test('Erp: writeMany/readAll/readOne/countRecords, importCsv/exportCsv, findProducts', withDb(async (db) => {
+test('Erp: writeMany/readAll/readOne/countRecords, importCsv/exportCsv, findProducts', withChatDb(async (db) => {
   const logged: string[] = [];
   const erp = new Erp(db, { knowledgeBase: new KnowledgeBase(db), log: (kind: string) => { logged.push(kind); } });
   assert.equal(await erp.currentSeq(), 0);
@@ -123,7 +114,7 @@ test('Erp: writeMany/readAll/readOne/countRecords, importCsv/exportCsv, findProd
   assert.equal((await erp.readAll('revidapi-erp', 'products')).length, 2);
 }));
 
-test('Erp.recordChatMessage tạo liên hệ CRM + hội thoại; khách chốt thì có đơn chờ duyệt', withDb(async (db) => {
+test('Erp.recordChatMessage tạo liên hệ CRM + hội thoại; khách chốt thì có đơn chờ duyệt', withChatDb(async (db) => {
   const erp = new Erp(db, { log: () => {} });
   await erp.writeMany([{ db: 'revidapi-erp', store: 'products', id: 'sp1', v: { id: 'sp1', code: 'AO1', name: 'Áo thun trắng', salePrice: 120000, stock: 5 } }], 'test');
   await erp.recordChatMessage('web', 'u9', { role: 'customer', text: 'Mình tên là Lan, chốt 2 cái áo thun trắng, sđt 0912345678', name: '' });
@@ -135,7 +126,7 @@ test('Erp.recordChatMessage tạo liên hệ CRM + hội thoại; khách chốt 
   assert.equal(orders[0].lines[0].quantity, 2);
 }));
 
-test('tickets: create gộp vé cùng cuộc, get/close', withDb(async (db) => {
+test('tickets: create gộp vé cùng cuộc, get/close', withChatDb(async (db) => {
   const tickets = openTickets(db);
   const a = await tickets.create('web:u1', 'ship bao lâu', 'Lan');
   const b = await tickets.create('web:u1', 'còn size M không', 'Lan');
@@ -144,7 +135,7 @@ test('tickets: create gộp vé cùng cuộc, get/close', withDb(async (db) => {
   await tickets.close(a.ticketNo);
 }));
 
-test('AiStaff: ensureStaffRecords thêm nhân viên AI một lần; runRound không việc thì êm', withDb(async (db) => {
+test('AiStaff: ensureStaffRecords thêm nhân viên AI một lần; runRound không việc thì êm', withChatDb(async (db) => {
   const { AiStaff } = await import('../dist/backend/modules/chat-hub/domain/ai-staff.mjs');
   const erp = new Erp(db, { log: () => {} });
   const staff = new AiStaff({ erp, getConfig: () => ({ apiKey: '', apiBaseUrl: 'http://api.test' }), logEvent: () => {}, reportError: () => {} });
@@ -156,7 +147,7 @@ test('AiStaff: ensureStaffRecords thêm nhân viên AI một lần; runRound kh�
   await staff.runRound();
 }));
 
-test('schedulePosts / scheduleOwnerReport khởi động với dữ liệu rỗng không ném lỗi', withDb(async (db) => {
+test('schedulePosts / scheduleOwnerReport khởi động với dữ liệu rỗng không ném lỗi', withChatDb(async (db) => {
   const { schedulePosts } = await import('../dist/backend/modules/chat-hub/domain/post-scheduler.mjs');
   const { scheduleOwnerReport } = await import('../dist/backend/modules/chat-hub/domain/owner-report.mjs');
   const { openReminded } = await import('../dist/backend/modules/chat-hub/domain/reminded.mjs');
@@ -178,7 +169,7 @@ test('erp: tài liệu nội bộ không vào kho tri thức của bot (bản đ
   assert.deepEqual(calls, ['remove noi-bo-post-1.md', 'remove noi-bo-tl1.md']);
 });
 
-test('ERP: chỉ lấy bài đến hạn và kênh đang chờ, không phục hồi bản đã xóa', withDb(async db => {
+test('ERP: chỉ lấy bài đến hạn và kênh đang chờ, không phục hồi bản đã xóa', withChatDb(async db => {
   const erp = new Erp(db);
   const makeDocument = (id: string, body: unknown, folder = 'Lịch đăng bài') => ({
     db: 'revidapi-operations', store: 'documents', id,
@@ -214,14 +205,14 @@ const orderTotal = (d: Record<string, any>) => d.lines.reduce((sum: number, x: {
 const editOrder = (erp: InstanceType<typeof Erp>, order: Record<string, any>, patch: Record<string, unknown>) =>
   erp.writeMany([{ db: 'revidapi-erp', store: 'orders', id: order.id, v: { ...order, ...patch } }], 'bang:may1');
 
-test('đơn Woo có mã giảm giá: tổng đơn bằng đúng số khách trả', withDb(async (db) => {
+test('đơn Woo có mã giảm giá: tổng đơn bằng đúng số khách trả', withChatDb(async (db) => {
   const order = (await new Erp(db).receiveWooOrder(wooOrder()))!;
   assert.equal(order.lines[0].price, 100000);
   assert.equal(order.discount, 20000);
   assert.equal(orderTotal(order), order.collected);
 }));
 
-test('nhân viên đã huỷ đơn Woo: web gửi cập nhật thì vẫn huỷ', withDb(async (db) => {
+test('nhân viên đã huỷ đơn Woo: web gửi cập nhật thì vẫn huỷ', withChatDb(async (db) => {
   const erp = new Erp(db);
   const order = (await erp.receiveWooOrder(wooOrder()))!;
   await editOrder(erp, order, { status: 'cancelled' });
@@ -231,7 +222,7 @@ test('nhân viên đã huỷ đơn Woo: web gửi cập nhật thì vẫn huỷ'
   assert.equal((await erp.readOne('revidapi-erp', 'orders', order.id)).status, 'cancelled');
 }));
 
-test('nhân viên đã sửa đơn Woo đang chờ: web báo đã trả tiền thì chỉ cập nhật tiền, lần nào cũng giữ phần sửa', withDb(async (db) => {
+test('nhân viên đã sửa đơn Woo đang chờ: web báo đã trả tiền thì chỉ cập nhật tiền, lần nào cũng giữ phần sửa', withChatDb(async (db) => {
   const erp = new Erp(db);
   const order = (await erp.receiveWooOrder(wooOrder({ status: 'pending', date_paid: null })))!;
   assert.equal(order.collected, 0);
@@ -243,13 +234,13 @@ test('nhân viên đã sửa đơn Woo đang chờ: web báo đã trả tiền t
   assert.deepEqual([saved.lines[0].quantity, saved.note, saved.collected, saved.status], [5, 'đã gọi khách', 210000, 'pending']);
 }));
 
-test('đơn Woo thanh toán hỏng rồi trả lại được: đơn sống lại vì web huỷ, không phải nhân viên', withDb(async (db) => {
+test('đơn Woo thanh toán hỏng rồi trả lại được: đơn sống lại vì web huỷ, không phải nhân viên', withChatDb(async (db) => {
   const erp = new Erp(db);
   assert.equal((await erp.receiveWooOrder(wooOrder({ status: 'failed', date_paid: null })))!.status, 'cancelled');
   assert.equal((await erp.receiveWooOrder(wooOrder()))!.status, 'pending');
 }));
 
-test('sự kiện Woo cũ tới muộn không làm đơn đã huỷ sống lại, sự kiện mới hơn thì được', withDb(async (db) => {
+test('sự kiện Woo cũ tới muộn không làm đơn đã huỷ sống lại, sự kiện mới hơn thì được', withChatDb(async (db) => {
   const erp = new Erp(db);
   const at = (hour: number, extra: Record<string, unknown> = {}) => wooOrder({ date_modified_gmt: `2026-12-24T${hour}:00:00`, ...extra });
   await erp.receiveWooOrder(at(11, { status: 'cancelled' }));
@@ -258,7 +249,7 @@ test('sự kiện Woo cũ tới muộn không làm đơn đã huỷ sống lại
   assert.equal((await erp.receiveWooOrder(at(12)))!.status, 'pending');
 }));
 
-test('đơn nhân viên đã sửa: lần thu tiền mới nhất vẫn chặn được sự kiện huỷ cũ hơn', withDb(async (db) => {
+test('đơn nhân viên đã sửa: lần thu tiền mới nhất vẫn chặn được sự kiện huỷ cũ hơn', withChatDb(async (db) => {
   const erp = new Erp(db);
   const at = (hour: number, extra: Record<string, unknown> = {}) => wooOrder({ date_modified_gmt: `2026-12-24T${hour}:00:00`, ...extra });
   const order = (await erp.receiveWooOrder(at(10, { status: 'pending', date_paid: null })))!;
@@ -267,7 +258,7 @@ test('đơn nhân viên đã sửa: lần thu tiền mới nhất vẫn chặn �
   assert.equal((await erp.receiveWooOrder(at(11, { status: 'cancelled' })))!.status, 'pending');
 }));
 
-test('đơn Woo đọc lại mà web không đổi trạng thái: không ghi đè tiền và trạng thái nhân viên đã sửa', withDb(async (db) => {
+test('đơn Woo đọc lại mà web không đổi trạng thái: không ghi đè tiền và trạng thái nhân viên đã sửa', withChatDb(async (db) => {
   const erp = new Erp(db);
   const order = (await erp.receiveWooOrder(wooOrder()))!;
   await editOrder(erp, order, { collected: 0, status: 'cancelled' });
@@ -278,7 +269,7 @@ test('đơn Woo đọc lại mà web không đổi trạng thái: không ghi đ�
   assert.equal(saved.collected, 0);
 }));
 
-test('Erp: hai người chốt trong một nhóm ra hai đơn, mỗi người sửa đơn của mình', withDb(async (db) => {
+test('Erp: hai người chốt trong một nhóm ra hai đơn, mỗi người sửa đơn của mình', withChatDb(async (db) => {
   const erp = new Erp(db, { log: () => {} });
   await erp.writeMany([{ db: 'revidapi-erp', store: 'products', id: 'sp1', v: { id: 'sp1', code: 'AO1', name: 'Áo thun trắng', salePrice: 120000, stock: 5 } }, { db: 'revidapi-erp', store: 'products', id: 'sp2', v: { id: 'sp2', code: 'Q1', name: 'Quần jean xanh', salePrice: 200000, stock: 5 } }], 'test');
   const say = (who: string, senderId: string, text: string) => erp.recordChatMessage('web', 'g1', { role: 'customer', text: `${who}: ${text}`, name: 'Nhóm sỉ', kind: 'group', sender: senderId });
