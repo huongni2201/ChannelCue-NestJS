@@ -5,6 +5,10 @@ import { ChatHubController, Access, RawHandler, SERVICES } from "../nest/support
 import type { RequestContext } from "../context.mjs";
 import { isRecord } from "../../config.mjs";
 
+// Lỗi từ đường truyền (hoặc kênh báo `unsure`): không biết tin đã tới khách chưa.
+const maybeSent = (e: import("../../../../infrastructure/errors.js").TaskError & { isAxiosError?: boolean }) =>
+  !!(e.unsure || e.isAxiosError || e.code != null || ["TypeError", "TimeoutError", "AbortError"].includes(e.name));
+
 @ChatHubController()
 export class InboxController {
   constructor(@Inject(SERVICES) private readonly svc: AppServices) {}
@@ -57,17 +61,23 @@ export class InboxController {
     if (!c || !content) return ctx.json(400, { error: "Thiếu cuộc chat hoặc nội dung." });
     const channel = channels.get(c.channel);
     if (!channel) return ctx.json(400, { error: "Kênh này không gửi tay được." });
-    // Cùng cuộc + cùng chữ trong 8 giây (hoặc đang gửi dở) là bấm/Enter lặp → bỏ, không gửi khách hai lần.
+    // Cùng cuộc + cùng chữ đang gửi dở (mốc Infinity), hoặc vừa gửi xong chưa đầy 8 giây, là bấm/Enter lặp.
     const sendKey = c.key + "\n" + content, previous = recentSends.get(sendKey);
+    // Đang gửi dở thì chưa biết kết quả: không được báo "đã gửi".
+    if (previous === Infinity) return ctx.json(409, { error: "Tin này đang gửi, đợi một chút." });
     if (previous && Date.now() - previous < 8000) return ctx.json(200, { duplicate: true });
-    recentSends.set(sendKey, Date.now());
+    recentSends.set(sendKey, Infinity);
     for (const [k, t] of recentSends) if (Date.now() - t > 60000) recentSends.delete(k);
-    await inbox.takeOver(c.key);   // người đã vào cuộc → bot im, kể cả trong lúc đang gửi
+    let done: ((keep: boolean) => Promise<unknown>) | undefined;
     try {
+      done = await inbox.takeOverForSend(c.key);   // người đã vào cuộc → bot im, kể cả trong lúc đang gửi
       await channel.send(c.contact_id, content, c.kind, true);
+      recentSends.set(sendKey, Date.now());
+      await done(true);
     } catch (caught) {
       const e = asError(caught);
       recentSends.delete(sendKey);
+      await done?.(maybeSent(e));
       return ctx.json(400, { error: "Chưa gửi được: " + e.message });
     }
     try {

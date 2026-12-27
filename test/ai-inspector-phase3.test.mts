@@ -46,10 +46,10 @@ test('phiên bản: draft không đổi bot, publish chống ghi đè, rollback 
       assert.equal(draft.status, 'draft');
       assert.equal(fake.config.persona, 'Xưng em.', 'draft không đổi bot');
       assert.equal((await api('PUT', `/versions/${draft.id}`, { content: 'x', expectedFingerprint: '0'.repeat(64) })).status, 409);
-      assert.equal((await api('POST', `/versions/${draft.id}/publish`, { expectedLiveFingerprint: '0'.repeat(64) })).status, 409);
+      assert.equal((await api('POST', `/versions/${draft.id}/publish`, { expectedLiveFingerprint: '0'.repeat(64), expectedFingerprint: draft.fingerprint })).status, 409);
       assert.equal(fake.config.persona, 'Xưng em.');
 
-      assert.equal((await api('POST', `/versions/${draft.id}/publish`, { expectedLiveFingerprint: scope.liveFingerprint })).status, 200);
+      assert.equal((await api('POST', `/versions/${draft.id}/publish`, { expectedLiveFingerprint: scope.liveFingerprint, expectedFingerprint: draft.fingerprint })).status, 200);
       assert.equal(fake.config.persona, 'Xưng mình.');
       assert.equal((await api('PUT', `/versions/${draft.id}`, { content: 'sửa', expectedFingerprint: draft.fingerprint })).status, 409, 'đã publish thì bất biến');
       assert.equal((await api('DELETE', `/versions/${draft.id}`)).status, 409);

@@ -1,5 +1,9 @@
 import { postKey } from "../accounts/guard.js";
 
+/** Kết quả của mọi bản còn sống trên Facebook (kể cả bản đã cất khi sửa bài), bản hiện tại đứng sau cùng. */
+export const liveResults = (p: Record<string, any>) =>
+  [...Object.entries<Record<string, any>>(p.stash?.results ?? {}), ...Object.entries<Record<string, any>>(p.results ?? {})];
+
 interface PostFunnelRow {
   postUrl: string;
   title: string;
@@ -67,7 +71,7 @@ export function postFunnel(
 
   for (const post of posts || []) {
     const title = titleOf(post?.content);
-    for (const r of Object.values(post?.results || {})) {
+    for (const [, r] of liveResults(post ?? {})) {
       if (r?.status === "ok" && r.url) ensure(r.url, title);
     }
   }

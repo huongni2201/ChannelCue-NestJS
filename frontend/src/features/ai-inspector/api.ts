@@ -47,7 +47,7 @@ export const inspectorApi = {
   versions: (scope: string, signal?: AbortSignal) => http.get<{ items: PromptVersion[] }>(`${BASE}/scopes/${id(scope)}/versions`, signal),
   createVersion: (scope: string, body: VersionInput & { parentVersionId?: string }) => http.json<PromptVersion>("POST", `${BASE}/scopes/${id(scope)}/versions`, body),
   updateVersion: (versionId: string, body: VersionInput & { expectedFingerprint: string }) => http.json<PromptVersion>("PUT", `${BASE}/versions/${id(versionId)}`, body),
-  publishVersion: (versionId: string, expectedLiveFingerprint: string) => http.json("POST", `${BASE}/versions/${id(versionId)}/publish`, { expectedLiveFingerprint }),
+  publishVersion: (versionId: string, expectedLiveFingerprint: string, expectedFingerprint: string) => http.json("POST", `${BASE}/versions/${id(versionId)}/publish`, { expectedLiveFingerprint, expectedFingerprint }),
   restoreVersion: (versionId: string, expectedLiveFingerprint: string) => http.json("POST", `${BASE}/versions/${id(versionId)}/restore`, { expectedLiveFingerprint }),
 
   tests: (signal?: AbortSignal) => http.get<{ items: TestCase[] }>(`${BASE}/tests`, signal),

@@ -93,7 +93,7 @@ async function publishTarget(post: ScheduledPost, t: PostTarget): Promise<{pendi
   let r: {pending?: boolean; url?: string; ok?: boolean};
   try {
     if (post.kind === "comment") {
-      r = await io.createComment(account, post.postUrl, { text: post.content, actAs: t.type === "page" ? t.targetId : "", headless: headless() });
+      r = await io.createComment(account, post.postUrl, { text: post.content, actAs: t.type === "page" ? t.targetId : t.actAs || "", headless: headless() });
     } else {
       if (t.type === "instagram") throw new Error("chưa hỗ trợ Instagram");
       const where = { type: t.type, targetId: t.targetId };

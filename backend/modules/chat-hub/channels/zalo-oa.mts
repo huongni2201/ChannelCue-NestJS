@@ -129,7 +129,7 @@ export class ZaloOA implements WebhookChannel {
     const post = () => http.post("https://openapi.zalo.me/v3.0/oa/message/cs",
       { recipient: { user_id: contactId }, message },
       { headers: { access_token: this.getConfig().zaloOA?.accessToken || oa.accessToken } },
-    ).then((r) => (r.data && typeof r.data === "object" ? r.data : { error: -1, message: "phản hồi lạ" }), (e) => { if (isTimeout(e)) throw e; return { error: -1, message: "mất mạng" }; });
+    ).then((r) => (r.data && typeof r.data === "object" ? r.data : { error: -1, message: "phản hồi lạ", unsure: true }), (e) => { if (isTimeout(e)) throw e; return { error: -1, message: "mất mạng", unsure: true }; });
     if (!this.getConfig().zaloOA?.accessToken) await this.refreshToken();
     if (!this.getConfig().zaloOA?.accessToken) throw new Error(this.tokenError || "Chưa có access token — dán Refresh token ở Kết nối kênh → Zalo OA.");
     let j = await post();
@@ -140,7 +140,7 @@ export class ZaloOA implements WebhookChannel {
     }
     if (OA_WIDE_ERRORS.has(j.error)) this.blocked = { error: OA_ERRORS[j.error], at: Date.now() };
     else if (!j.error) this.blocked = null;
-    if (j.error) throw new Error(OA_ERRORS[j.error] ? `Zalo OA (${j.error}): ${OA_ERRORS[j.error]}` : `Zalo OA (${j.error}): ${j.message || "lỗi không rõ"}`);
+    if (j.error) throw Object.assign(new Error(OA_ERRORS[j.error] ? `Zalo OA (${j.error}): ${OA_ERRORS[j.error]}` : `Zalo OA (${j.error}): ${j.message || "lỗi không rõ"}`), j.unsure ? { unsure: true } : {});
   }
 
   /** Ghi tin xuống đĩa rồi mới trả về hàm xử lý. */

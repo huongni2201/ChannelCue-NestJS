@@ -26,6 +26,7 @@ test("tin chăm khách không gửi được không chiếm chỗ của khách �
 
 test("tới giờ thì báo cáo sáng và tối được gửi mỗi buổi một lần", async (t) => {
   const now = new Date();
+  now.setSeconds(0, 0);   // hai nhịp 20 giây phải nằm trong cùng phút hẹn
   const hhmm = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
   t.mock.timers.enable({ apis: ["Date", "setInterval"], now });
   Object.assign(process.env, { MORNING_REPORT_TIME: hhmm, EVENING_REPORT_TIME: hhmm, DEADLINE_REMINDER_TIME: "tat" });

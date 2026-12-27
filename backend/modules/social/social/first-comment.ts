@@ -76,7 +76,7 @@ export function firstCommentTask(
     accountId: target.accountId,
     platform: "facebook",
     refOf: post.id,
-    dedupeKey: `first:${post.id}:${targetKey}`,
+    dedupeKey: `first:${post.id}:${targetKey}:${url}`,
     notBefore,
     // Bình luận công khai: lỗi giữa chừng có thể đã gửi, thử lại là thành hai bình luận.
     maxAttempts: 1,
@@ -104,13 +104,15 @@ export async function runFirstComment(
   if (!account) {
     throw Object.assign(new Error("không tìm thấy tài khoản"), { retryable: false });
   }
-  const post = (d.posts || []).find((p: { id: string }) => p.id === payload.postId);
-
+  // Lần đăng có đúng link này, kể cả bản đã cất khi bài được sửa: bài đó vẫn sống trên Facebook.
+  const entry = () => {
+    const p = getDb().posts?.find((p: { id: string }) => p.id === payload.postId);
+    return [p?.results?.[payload.targetKey], p?.stash?.results?.[payload.targetKey]].find((r) => r?.url === payload.url);
+  };
   const saveResult = (status: string, error?: string) => {
-    if (!post) return;
-    post.results ||= {};
-    post.results[payload.targetKey] ||= {};
-    post.results[payload.targetKey].firstComment = {
+    const result = entry();
+    if (!result) return;
+    result.firstComment = {
       status,
       at: nowIso(),
       ...(error ? { error } : {}),
@@ -127,14 +129,24 @@ export async function runFirstComment(
     throw later ? Object.assign(err, { deferMs: DEFER_MS }) : err;
   }
 
+  // Bài bị xoá (hoặc không còn giữ link này) thì thôi, không bình luận nữa.
+  const wanted = () => !!entry();
+  if (!wanted()) {
+    log("info", `Bỏ bình luận đầu: bài ${payload.postId} đã xoá hoặc không còn link này`);
+    return { ok: true };
+  }
+
   try {
     await deps.comment(account, payload.url, {
       text: payload.text,
       actAs: payload.actAs || "",
       headless: d.settings?.browserHeadless !== false,
+      // Mở trình duyệt mất hàng chục giây: hỏi lại ngay trước khi gõ.
+      beforeSend: () => { if (!wanted()) throw new Error("bài đã xoá hoặc đã đổi nên không bình luận"); },
     });
   } catch (err: any) {
-    noteFailure(payload.accountId, err);
+    noteFailure(payload.accountId, err);   // bị chặn thì vẫn phải cho tài khoản nghỉ, kể cả khi bài đã xoá
+    if (!wanted() && !err?.unsure) return { ok: true };
     const message = err?.message || String(err);
     saveResult("failed", err?.unsure ? `${message}. Bình luận có thể đã lên: mở bài kiểm tra.` : message);
     throw err;

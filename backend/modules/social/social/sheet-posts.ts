@@ -93,7 +93,8 @@ function syncRow(row: Record<string, unknown>, targets: ReturnType<typeof sheetT
     // Sheet đã khác bản đang hẹn: dừng bản cũ ngay, kể cả khi bản mới còn phải tải tệp hay bị lỗi.
     const stopped = post.status === "scheduled";
     if (stopped) { hold(post); link.applied = ""; } // quay lại đúng bản cũ vẫn phải hẹn lại được
-    if (started(post) && !(stopped && status !== "approved")) return { result: describe(post, status) };
+    // `stash` = bài đã đăng rồi được sửa trong app: Sheet không được tự hẹn lại.
+    if ((started(post) || (!stopped && post.stash)) && !(stopped && status !== "approved")) return { result: describe(post, status) };
   }
 
   if (status !== "approved") {

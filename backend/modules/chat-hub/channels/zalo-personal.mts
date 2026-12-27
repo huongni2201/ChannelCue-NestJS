@@ -117,7 +117,8 @@ export class ZaloPersonal implements Channel {
     for (const u of images) {
       const a = await downloadImage(u);
       if (!a) { this.reportError(this.id, "Không tải được ảnh để gửi: " + u); continue; }
-      await this.api.sendMessage({ msg: "", attachments: [{ data: a.buf, filename: a.name, metadata: { totalSize: a.buf.length } }] }, contactId, type);
+      await this.api.sendMessage({ msg: "", attachments: [{ data: a.buf, filename: a.name, metadata: { totalSize: a.buf.length } }] }, contactId, type)
+        .catch((e) => { throw compactText ? Object.assign(e, { unsure: true }) : e; });   // chữ đã đi: không phải "chưa gửi"
     }
   }
 
@@ -163,13 +164,13 @@ export class ZaloPersonal implements Channel {
         }
         const zaloConfig = this.getConfig().zalo || {};
         if (isGroup && !zaloConfig.replyInGroups) {
-          await this.inbox.recordMessage(this.id, msg.threadId, { role: "customer", text: `${msg.data.dName}: ${text}`, kind });
+          await this.inbox.recordMessage(this.id, msg.threadId, { role: "customer", text: `${msg.data.dName}: ${text}`, kind, sender: String(msg.data.uidFrom) });
           return;
         }
         // Trong nhóm chỉ trả lời khi được gọi tên, tránh "spam" cả nhóm và tốn tiền.
         const isMentioned = !isGroup || !zaloConfig.mentionName || text.toLowerCase().includes(zaloConfig.mentionName.toLowerCase());
         if (!isMentioned) {
-          await this.inbox.recordMessage(this.id, msg.threadId, { role: "customer", text: `${msg.data.dName}: ${text}`, kind });
+          await this.inbox.recordMessage(this.id, msg.threadId, { role: "customer", text: `${msg.data.dName}: ${text}`, kind, sender: String(msg.data.uidFrom) });
           return;
         }
         const answer = await this.replyEngine.reply(this.id, msg.threadId, text, {

@@ -195,17 +195,33 @@ export function createPost(input: Record<string, any>) {
 /** Phần bài thực sự hiện trên Facebook, để so hai bản. */
 const published = (p: Record<string, any>) => JSON.stringify([p.kind, p.content, p.format, p.link || "", p.background || 0, p.postUrl || "", (p.media ?? []).map((m: Media) => m.url || m.dataUrl)]);
 
+type Result = { status?: string; unsure?: boolean };
+/** Có nơi nào đã (hoặc có thể đã) lên Facebook. */
+const sent = (results: Record<string, Result> | undefined) => Object.values(results ?? {}).some((r) => r.status === "ok" || r.status === "pending" || r.unsure);
+
 export function updatePost(postId: string, patch: Record<string, any>) {
   const d = db();
   const post = d.posts.find((p: { id: string }) => p.id === postId);
   if (!post) throw new Error("không tìm thấy bài viết");
   if (post.status === "publishing") throw new Error("bài đang được đăng, đợi xong rồi sửa");
   const next = clean(patch, post);
-  // Đăng lại từ đầu chỉ khi thứ đăng lên đổi thật. Lưu lại y nguyên (đổi giờ, thêm nhóm) giữ kết quả để không đăng trùng.
-  if (next.status === "scheduled") {
-    if (published(next) !== published(post)) { delete post.results; delete post.retryOnly; }
-    else if (Object.values<{ status?: string }>(post.results ?? {}).some((r) => r.status === "ok" || r.status === "pending")) post.retryOnly = true;
+  // `results` luôn thuộc về nội dung hiện tại. Đổi thứ đăng lên (kể cả khi chỉ lưu nháp) thì cất kết quả đã đăng riêng;
+  // sửa về đúng bản đó khi chưa đăng gì khác thì lấy lại, để không đăng trùng. Đã đăng bản khác rồi thì là một lần đăng mới.
+  // shortcut: chỉ giữ một bản đã đăng gần nhất; cần theo dõi nhiều bản thì đổi `stash` thành danh sách.
+  const version = published(next);
+  if (version !== published(post)) {
+    const went = sent(post.results);
+    const back = !went && post.stash?.version === version ? post.stash.results : undefined;
+    if (went) post.stash = { version: published(post), results: post.results };
+    delete post.results;
+    delete post.retryOnly;
+    if (back) {
+      post.results = back;
+      delete post.stash;
+    }
   }
+  // Lưu lại y nguyên (đổi giờ, thêm nhóm) giữ kết quả để không đăng trùng.
+  if (next.status === "scheduled" && Object.values<{ status?: string }>(post.results ?? {}).some((r) => r.status === "ok" || r.status === "pending")) post.retryOnly = true;
   if (next.content !== post.content) delete post.rewrites; // bản viết lại là của nội dung cũ
   const before = post.media;
   Object.assign(post, next, { updatedAt: nowIso() });
