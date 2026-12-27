@@ -1,9 +1,8 @@
 import assert from 'node:assert/strict';
 import { mock, test } from 'node:test';
-import { withTestDb, withSchema } from './helpers/db.mts';
+import { withChatDb } from './helpers/db.mts';
 
 // Nhân viên AI: duyệt trước khi lưu, ngữ cảnh có giới hạn (audit AI prompt, PROMPT-009, 010, 031, 032).
-const { openDatabase } = await import('../dist/backend/modules/chat-hub/database.mjs');
 const { Erp } = await import('../dist/backend/modules/chat-hub/domain/erp.mjs');
 const { AiStaff, AI_STAFF } = await import('../dist/backend/modules/chat-hub/domain/ai-staff.mjs');
 const { http } = await import('../dist/backend/modules/chat-hub/lib/http.mjs');
@@ -15,23 +14,21 @@ const work = { report: 'completed', create: [{ store: 'documents', folder: 'Th�
 
 type Reply = Record<string, unknown> | Error;
 async function withStaff(replies: Reply[], fn: (ctx: { staff: InstanceType<typeof AiStaff>; erp: InstanceType<typeof Erp>; sent: string[]; task: () => Promise<Record<string, any>>; docs: () => Promise<Record<string, any>[]> }) => Promise<void>) {
-  await withTestDb(async (schema) => {
-    await withSchema(schema, async () => {
-      const db = await openDatabase(), post = http.post, sent: string[] = [];
-      try {
-        const erp = new Erp(db);
-        await erp.writeMany([{ db: OPS, store: 'tasks', id: 'v1', v: { id: 'v1', name: 'Làm báo cáo', assigneeId: 'ai-marketing', status: 'todo' } }]);
-        const staff = new AiStaff({ erp, getConfig: () => ({ apiKey: 'k', apiBaseUrl: 'http://api.test', model: 'm' }), logEvent: () => {}, reportError: () => {} });
-        staff.runRound = async () => {};
-        http.post = (async (_url: string, body: { messages: { content: string }[] }) => {
-          sent.push(body.messages[1].content);
-          const reply = replies.shift()!;
-          if (reply instanceof Error) throw reply;
-          return { status: 200, data: { choices: [{ message: { content: JSON.stringify(reply) } }] } };
-        }) as never;
-        await fn({ staff, erp, sent, task: () => erp.readOne(OPS, 'tasks', 'v1'), docs: () => erp.readAll(OPS, 'documents') });
-      } finally { http.post = post; await db.close(); }
-    });
+  await withChatDb(async (db) => {
+    const post = http.post, sent: string[] = [];
+    try {
+      const erp = new Erp(db);
+      await erp.writeMany([{ db: OPS, store: 'tasks', id: 'v1', v: { id: 'v1', name: 'Làm báo cáo', assigneeId: 'ai-marketing', status: 'todo' } }]);
+      const staff = new AiStaff({ erp, getConfig: () => ({ apiKey: 'k', apiBaseUrl: 'http://api.test', model: 'm' }), logEvent: () => {}, reportError: () => {} });
+      staff.runRound = async () => {};
+      http.post = (async (_url: string, body: { messages: { content: string }[] }) => {
+        sent.push(body.messages[1].content);
+        const reply = replies.shift()!;
+        if (reply instanceof Error) throw reply;
+        return { status: 200, data: { choices: [{ message: { content: JSON.stringify(reply) } }] } };
+      }) as never;
+      await fn({ staff, erp, sent, task: () => erp.readOne(OPS, 'tasks', 'v1'), docs: () => erp.readAll(OPS, 'documents') });
+    } finally { http.post = post; }
   })();
 }
 

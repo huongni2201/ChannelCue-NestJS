@@ -28,8 +28,8 @@ test('backend chỉ có một NestFactory.create và một listener', () => {
   assert.deepEqual(using(/\.listen\s*\(/), ['backend/server.ts']);
 });
 
-test('một lần khởi động phục vụ Social, Kênh Chat, Video Studio và dashboard qua cùng listener', withTestDb(async (schema) => {
-  const { base, close } = await startMainServer(schema);
+test('một lần khởi động phục vụ Social, Kênh Chat, Video Studio và dashboard qua cùng listener', withTestDb(async () => {
+  const { base, close } = await startMainServer();
   const get = (url: string, init: RequestInit = {}) => fetch(base + url, { redirect: 'manual', ...init });
   const ownPage = { 'sec-fetch-site': 'same-origin' };
   try {

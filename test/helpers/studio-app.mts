@@ -1,5 +1,4 @@
-// Video Studio chạy trong tiến trình test (để test giả axios/AI bridge), gắn dưới /video-studio đúng như production
-// nhưng không cần PostgreSQL: chỉ gồm InfrastructureModule + VideoStudioModule, không có Social và Chat Hub.
+// Chỉ nạp InfrastructureModule và VideoStudioModule để test /video-studio với axios và AI bridge giả.
 import 'reflect-metadata';
 import { Module } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';

@@ -1,6 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { openDatabase } from '../../dist/backend/modules/chat-hub/database.mjs';
 import type { TestContext } from 'node:test';
 import { initDb, closeDb } from '../../dist/backend/infrastructure/db.js';
 import { runMigrations } from '../../dist/backend/infrastructure/migrate.js';
@@ -21,7 +22,15 @@ export function withTestDb(fn: (file: string) => Promise<void>, { migrate = true
   };
 }
 
-/** Giữ lại cho test cũ: Kênh Chat nay dùng chung kết nối của db.ts nên không còn gì để đổi. */
-export async function withSchema<T>(_file: string, fn: () => Promise<T>): Promise<T> {
-  return fn();
+export type ChatDb = Awaited<ReturnType<typeof openDatabase>>;
+
+export function withChatDb(fn: (db: ChatDb) => Promise<void>) {
+  return withTestDb(async () => {
+    const db = await openDatabase();
+    try {
+      await fn(db);
+    } finally {
+      await db.close();
+    }
+  });
 }

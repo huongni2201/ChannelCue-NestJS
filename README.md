@@ -6,10 +6,7 @@ Dashboard automation mạng xã hội chạy **hoàn toàn trên máy bạn** (l
 
 Hỗ trợ: **Facebook · TikTok · Zalo** (kiến trúc mở, thêm nền tảng bằng 1 file JSON).
 
----
-
-
-## Cài đặt từ đầu (máy chưa có gì)
+## Cài đặt từ mã nguồn
 
 ### Bước 1. Chuẩn bị Node.js 26
 
@@ -18,18 +15,16 @@ Cài Node.js 26.x. Bản đã chạy thử là 26.13.1. Không cần cài cơ s�
 ### Bước 2. Chạy ứng dụng
 
 ```sh
-npm ci          # một lần cho cả repo (một package.json, một lockfile)
+npm ci          # cài phụ thuộc cho backend và dashboard
 npm run build   # build backend (giao diện đã build sẵn trong frontend/build)
 npm start
 ```
 
-Mở http://127.0.0.1:8788. Backend dùng NestJS và Express, với parser riêng để phục vụ file, webhook và upload; Social, Kênh Chat và Dựng video là ba module trong cùng một ứng dụng NestJS. Các API cũ giữ nguyên URL. Trạng thái Social và lịch sử thực thi được lưu trong SQLite. Kênh Chat lưu hộp thư, tài liệu, ERP, nhật ký và vé trong cùng file SQLite (các file SQL ở `migrations/` tự chạy khi khởi động). Cấu hình có bí mật, phiên Zalo và phiên quản trị vẫn là file trong `CHAT_HUB_DATA` và Dựng video quản lý tệp trên máy.
+Mở http://127.0.0.1:8788. Social, Kênh Chat, Dựng video và [AI Inspector](docs/ai-prompt-inspector/README.md) dùng chung một máy chủ NestJS. Khi khởi động, máy chủ chạy các migration trong `backend/migrations/`. Social và Kênh Chat dùng chung SQLite. Kênh Chat lưu cấu hình và phiên đăng nhập trong `CHAT_HUB_DATA`. Dựng video quản lý tệp trên máy.
 
 ### Hàng đợi nằm trong SQLite
 
-Việc nền (`post.publish`, `job.run`, `op`) và khóa tài khoản nằm trong bảng `cc_tasks` và `cc_account_locks`, nên tắt app giữa chừng không mất việc: khi khởi động lại, việc đang chạy dở được đưa về hàng đợi. Các file SQL trong `migrations/` tự chạy lúc khởi động. `/api/health` có trường `queue` (queued, running, blocked, dead).
-
-Test không cần dịch vụ ngoài: mỗi test tự tạo một file SQLite tạm và xóa sau khi xong.
+Việc nền (`post.publish`, `job.run`, `op`) và khóa tài khoản nằm trong bảng `cc_tasks` và `cc_account_locks`. Xem số việc đang chờ, đang chạy, bị chặn hoặc đã hết lượt thử trong trường `queue` của `/api/health`.
 
 ### Bản desktop (Windows)
 
@@ -48,7 +43,7 @@ Bản cài chưa ký số nên Windows SmartScreen sẽ cảnh báo; chưa có t
 
 **Bản 2.0 không đọc được dữ liệu của bản 1.x.** App từ chối mở và giữ nguyên dữ liệu cũ; đổi tên thư mục dữ liệu để bắt đầu mới. Bản sao lưu 1.x cũng không khôi phục được vào 2.0.
 
-Phiên bản 1.5.0 bổ sung CRM, trung tâm cảnh báo, hồ sơ doanh nghiệp thống nhất, quản lý mức sử dụng AI và sao lưu/khôi phục. Sao lưu qua menu khay hoặc tắt server rồi chạy `npm run backup -- create <thư-mục-mới>`. Khi khôi phục, ứng dụng giữ dữ liệu trước đó; cần kiểm tra bản sao và cấu hình đường dẫn máy đích.
+Sao lưu qua menu khay hoặc tắt server rồi chạy `npm run backup -- create <thư-mục-mới>`. Xem [cách kiểm tra và khôi phục bản sao](docs/architecture.md#sao-lưu-khôi-phục-và-phát-hành).
 
 Cookie tài khoản và phiên Zalo cá nhân được mã hoá trên đĩa; khoá gắn với tài khoản Windows đang dùng và không nằm trong bản sao lưu, nên chuyển sang máy khác phải dán lại cookie. Muốn mang cả cookie đi, đặt `CHANNELCUE_SECRET_KEY` (giữ cùng một giá trị ở hai máy) **trước khi** thêm tài khoản.
 
@@ -71,6 +66,7 @@ ChannelCue/
 │   ├── server.ts             # khởi động NestJS, một listener cổng 8788
 │   ├── app.module.ts         # nối các module
 │   ├── modules/
+│   │   ├── ai-inspector/     # theo dõi lượt gọi AI và kiểm thử prompt
 │   │   ├── social/           # Social: router API, accounts, ops, executor, jobs, queue…
 │   │   ├── chat-hub/         # Kênh Chat (hộp thư, bot, ERP)
 │   │   └── video-studio/     # Dựng video (Remotion)
@@ -78,25 +74,19 @@ ChannelCue/
 │   ├── migrations/           # file SQL tự chạy khi khởi động
 │   └── ops/                  # manifest tính năng từng nền tảng (facebook.json, tiktok.json, zalo.json)
 ├── frontend/                 # giao diện web (Vite + React + Tailwind + shadcn/ui)
-│   ├── src/                  # mã nguồn của dashboard (kể cả Kênh Chat và Dựng video ở features/video-studio/)
-│   ├── build/                # bản build đã commit: index.html (một tệp) — backend chỉ đọc thư mục này
+│   ├── src/                  # dashboard, gồm features/chat-hub/ và features/video-studio/
+│   ├── build/                # index.html đã đóng gói và commit
 │   └── assets/               # logo
+├── desktop/                  # ứng dụng Electron và bộ cài Windows
 ├── shared/                   # mã dùng chung hai phía (nav.ts: bảng route của dashboard)
 ├── test/                     # test của cả backend và frontend
 ├── tsconfig.json             # build toàn bộ backend/ (modules, infrastructure) + shared sang dist/
-└── data/                  # media, hồ sơ Chrome và dữ liệu nhập từ bản cũ
+└── data/                     # SQLite, media và hồ sơ Chrome khi chạy từ mã nguồn
 ```
 
-Yêu cầu Node.js 26.x và dependency npm. Cách tổ chức mã, quy tắc phụ thuộc và cách mở rộng: [docs/architecture.md](docs/architecture.md).
+Xem [kiến trúc và cách mở rộng ứng dụng](docs/architecture.md).
 
-## 2. Chạy app
-
-```bash
-cd ChannelCue
-npm run build
-npm start
-# → http://127.0.0.1:8788
-```
+## 2. Cấu hình và sử dụng
 
 Đổi sang cổng 8792 bằng PowerShell: `$env:PORT=8792; npm start`. Trên macOS/Linux: `PORT=8792 npm start`. Server lắng nghe trên `127.0.0.1`. API không có đăng nhập, nên chỉ nhận request ghi từ dashboard (cổng này và Vite 5173); thêm origin khác bằng `ALLOWED_ORIGINS` (phân tách bằng dấu phẩy, ví dụ `http://localhost:3000`).
 
@@ -253,14 +243,13 @@ npm run test:desktop:e2e
 
 Bộ E2E trình duyệt kiểm tra dashboard, dựng MP4 hai cảnh và chạy server với DB tạm. Bước `pack` tạo lại `desktop/dist/win-unpacked`. Bài thử Electron mở ứng dụng ba lần với hồ sơ tạm, kiểm tra lưu cài đặt, sao lưu, khôi phục và dừng backend. Để xác minh cả bộ cài NSIS, chạy `npm run desktop:dist` rồi `npm run verify:release`.
 
-Khi sửa backend, chạy `npm run build` để tạo lại các tệp chạy. Khi sửa giao diện, chạy `npm run build:frontend` (ghi `frontend/build/`, đã commit) và `npm run dev:frontend` để xem trực tiếp trong lúc sửa (cổng 5173, gọi API ở 8788). Lệnh `npm run dev` theo dõi đầu ra đã build. Các URL JavaScript trong HTML vẫn trỏ tới tệp đã biên dịch. Repo dùng gói JavaScript đóng sẵn của giao diện nghiên cứu Dựng video.
+Khi sửa backend, chạy `npm run build` để tạo lại các tệp chạy. Lệnh `npm run dev` theo dõi đầu ra đã build. Khi sửa giao diện, dùng `npm run dev:frontend` để xem trực tiếp ở cổng 5173, gọi API ở 8788. Chạy `npm run build:frontend` rồi commit `frontend/build/index.html` cùng mã nguồn.
 
 ## 9. Hạn chế đã biết
 
 - Đăng nhập trực tiếp cần máy có GUI (mở được cửa sổ Chrome); chạy server không màn hình thì dán cookie.
 - Profile Chrome chỉ mở được 1 phiên tại một thời điểm — đang chạy job của kênh đó thì không mở lại profile đó được (Facebook: chờ hồ sơ rảnh tối đa 90 giây, không mở phiên thứ hai bằng cookie; nền tảng khác dùng context tạm).
 - Endpoint các op GraphQL của Facebook/TikTok phụ thuộc `doc_id` lấy từ mục Ghi request; khi nền tảng đổi doc_id, op cần cập nhật.
-- Hàng đợi chạy trong process server: tắt app thì việc ngừng chạy, vẫn nằm trong SQLite và chạy tiếp ở lần mở sau.
 - Chưa có UI quản lý phiên bản op / rollback.
 
 

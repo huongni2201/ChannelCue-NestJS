@@ -4,8 +4,8 @@ import { withTestDb } from './helpers/db.mts';
 import { startMainServer } from './helpers/main-server.mts';
 
 // Body sai kiểu trả 400 có lời giải thích; mục không gửi thì giữ nguyên, không bị ghi rỗng.
-test('API Kênh Chat: body sai kiểu bị từ chối, /api/config thiếu trường giữ cấu hình đang lưu', withTestDb(async (schema) => {
-  const { base, close } = await startMainServer(schema, { persona: 'Xưng em', enabled: true, quickReplies: [{ when: 'giá', reply: 'Dạ' }], web: { name: 'Shop', color: '#112233', greeting: 'Chào' },
+test('API Kênh Chat: body sai kiểu bị từ chối, /api/config thiếu trường giữ cấu hình đang lưu', withTestDb(async () => {
+  const { base, close } = await startMainServer({ persona: 'Xưng em', enabled: true, quickReplies: [{ when: 'giá', reply: 'Dạ' }], web: { name: 'Shop', color: '#112233', greeting: 'Chào' },
     zalo: { replyInGroups: true, mentionName: 'shop' } });
   const post = (path: string, body: string) => fetch(base + '/chat-hub' + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body });
   const status = async () => {

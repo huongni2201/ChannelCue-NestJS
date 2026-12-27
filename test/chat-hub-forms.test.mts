@@ -22,8 +22,8 @@ test('dòng hỏi nhanh thiếu => bị báo; dấu => thứ hai thuộc câu tr
   assert.deepEqual(draftChanges({ ...base, quickReplies: 'size => S => M' }, base), { quickReplies: [{ when: 'size', reply: 'S => M' }] });
 });
 
-test('API: thẻ trống tên bị từ chối, ghi nhớ mới của bot được giữ, thân quá lớn trả 413', withTestDb(async (schema) => {
-  const { base, close } = await startMainServer(schema, { tags: [{ id: 't1', name: 'VIP', color: '#112233', keywords: '' }] });
+test('API: thẻ trống tên bị từ chối, ghi nhớ mới của bot được giữ, thân quá lớn trả 413', withTestDb(async () => {
+  const { base, close } = await startMainServer({ tags: [{ id: 't1', name: 'VIP', color: '#112233', keywords: '' }] });
   const post = async (path: string, body: unknown) => {
     const r = await fetch(base + '/chat-hub' + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     return { status: r.status, body: await r.json() };

@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { withTestDb, withSchema } from './helpers/db.mts';
+import { withChatDb } from './helpers/db.mts';
 
-const { openDatabase } = await import('../dist/backend/modules/chat-hub/database.mjs');
 const { Inbox } = await import('../dist/backend/modules/chat-hub/domain/inbox.mjs');
 const { runDrip } = await import('../dist/backend/modules/chat-hub/domain/drip.mjs');
 const { OpsAdvisor } = await import('../dist/backend/modules/chat-hub/domain/ops-advisor.mjs');
@@ -44,74 +43,53 @@ test('duyệt nhiều báo cáo cùng lúc: mỗi báo cáo một việc chia ri
   assert.equal(all(erp, 'revidapi-operations/tasks').length, 4);
 });
 
-test('drip: khách trả lời trong lúc chờ → không gửi nhắc', async () => {
-  await withTestDb(async (schema: string) => {
-    await withSchema(schema, async () => {
-      const db = await openDatabase();
-      const inbox = new Inbox(db);
-      try {
-        const now = Date.parse('2026-12-19T12:00:00Z'), min = 60_000;
-        for (const key of ['zalo:A', 'zalo:B']) {
-          await db.exec(`INSERT INTO conversations (key, channel, contact_id, tags, resolved, human_takeover_until, updated_at) VALUES ($1, 'zalo', $2, '["t"]', 0, 0, $3)`, [key, key.slice(5), now - 150 * min]);
-          await db.exec(`INSERT INTO messages (conversation_key, role, text, sent_at) VALUES ($1, 'customer', 'hỏi', $2)`, [key, now - 200 * min]);
-          await db.exec(`INSERT INTO messages (conversation_key, role, text, sent_at) VALUES ($1, 'bot', 'giá', $2)`, [key, now - 150 * min]);
-        }
-        const sent: string[] = [];
-        const channels = { require: () => ({ send: async (c: string) => { sent.push(c); } }) };
-        // Khách chưa được nhắc nào thì trả lời trong lúc chờ (không giả định thứ tự xử lý).
-        const pause = async () => { const waiting = ['A', 'B'].find((c) => !sent.includes(c))!; await db.exec(`INSERT INTO messages (conversation_key, role, text, sent_at) VALUES ($1, 'customer', 'ok em', $2)`, ['zalo:' + waiting, now + 1]); };
-        const cfg = () => ({ drip: [{ id: 'r1', tagId: 't', afterMinutes: 120, text: 'Nhắc', active: true }] });
-        const res = await runDrip({ db, inbox, channels, getConfig: cfg, now, pause });
-        assert.equal(sent.length, 1);
-        assert.deepEqual(res, { sent: 1, failed: 0 });
-      } finally { await db.close(); }
-    });
-  })();
-});
+test('drip: khách trả lời trong lúc chờ → không gửi nhắc', withChatDb(async (db) => {
+  const inbox = new Inbox(db);
+  const now = Date.parse('2026-12-19T12:00:00Z'), min = 60_000;
+  for (const key of ['zalo:A', 'zalo:B']) {
+    await db.exec(`INSERT INTO conversations (key, channel, contact_id, tags, resolved, human_takeover_until, updated_at) VALUES ($1, 'zalo', $2, '["t"]', 0, 0, $3)`, [key, key.slice(5), now - 150 * min]);
+    await db.exec(`INSERT INTO messages (conversation_key, role, text, sent_at) VALUES ($1, 'customer', 'hỏi', $2)`, [key, now - 200 * min]);
+    await db.exec(`INSERT INTO messages (conversation_key, role, text, sent_at) VALUES ($1, 'bot', 'giá', $2)`, [key, now - 150 * min]);
+  }
+  const sent: string[] = [];
+  const channels = { require: () => ({ send: async (c: string) => { sent.push(c); } }) };
+  // Khách chưa được nhắc nào thì trả lời trong lúc chờ (không giả định thứ tự xử lý).
+  const pause = async () => { const waiting = ['A', 'B'].find((c) => !sent.includes(c))!; await db.exec(`INSERT INTO messages (conversation_key, role, text, sent_at) VALUES ($1, 'customer', 'ok em', $2)`, ['zalo:' + waiting, now + 1]); };
+  const cfg = () => ({ drip: [{ id: 'r1', tagId: 't', afterMinutes: 120, text: 'Nhắc', active: true }] });
+  const res = await runDrip({ db, inbox, channels, getConfig: cfg, now, pause });
+  assert.equal(sent.length, 1);
+  assert.deepEqual(res, { sent: 1, failed: 0 });
+}));
 
-test('drip: chủ tắt luật trong lúc worker đang chạy → các tin còn lại không gửi', async () => {
-  await withTestDb(async (schema: string) => {
-    await withSchema(schema, async () => {
-      const db = await openDatabase();
-      const inbox = new Inbox(db);
-      try {
-        const now = Date.parse('2026-12-19T12:00:00Z'), min = 60_000;
-        for (const key of ['zalo:A', 'zalo:B']) {
-          await db.exec(`INSERT INTO conversations (key, channel, contact_id, tags, resolved, human_takeover_until, updated_at) VALUES ($1, 'zalo', $2, '["t"]', 0, 0, $3)`, [key, key.slice(5), now - 150 * min]);
-          await db.exec(`INSERT INTO messages (conversation_key, role, text, sent_at) VALUES ($1, 'bot', 'giá', $2)`, [key, now - 150 * min]);
-        }
-        const sent: string[] = [];
-        const channels = { require: () => ({ send: async (c: string) => { sent.push(c); } }) };
-        let active = true;
-        const cfg = () => ({ drip: [{ id: 'r1', tagId: 't', afterMinutes: 120, text: 'Nhắc', active }] });
-        await runDrip({ db, inbox, channels, getConfig: cfg, now, pause: async () => { active = false; } });
-        assert.equal(sent.length, 1);
-      } finally { await db.close(); }
-    });
-  })();
-});
+test('drip: chủ tắt luật trong lúc worker đang chạy → các tin còn lại không gửi', withChatDb(async (db) => {
+  const inbox = new Inbox(db);
+  const now = Date.parse('2026-12-19T12:00:00Z'), min = 60_000;
+  for (const key of ['zalo:A', 'zalo:B']) {
+    await db.exec(`INSERT INTO conversations (key, channel, contact_id, tags, resolved, human_takeover_until, updated_at) VALUES ($1, 'zalo', $2, '["t"]', 0, 0, $3)`, [key, key.slice(5), now - 150 * min]);
+    await db.exec(`INSERT INTO messages (conversation_key, role, text, sent_at) VALUES ($1, 'bot', 'giá', $2)`, [key, now - 150 * min]);
+  }
+  const sent: string[] = [];
+  const channels = { require: () => ({ send: async (c: string) => { sent.push(c); } }) };
+  let active = true;
+  const cfg = () => ({ drip: [{ id: 'r1', tagId: 't', afterMinutes: 120, text: 'Nhắc', active }] });
+  await runDrip({ db, inbox, channels, getConfig: cfg, now, pause: async () => { active = false; } });
+  assert.equal(sent.length, 1);
+}));
 
-test('drip: chủ sửa nội dung luật trong lúc chờ → tin sau gửi nội dung mới', async () => {
-  await withTestDb(async (schema: string) => {
-    await withSchema(schema, async () => {
-      const db = await openDatabase();
-      const inbox = new Inbox(db);
-      try {
-        const now = Date.parse('2026-12-19T12:00:00Z'), min = 60_000;
-        for (const key of ['zalo:A', 'zalo:B']) {
-          await db.exec(`INSERT INTO conversations (key, channel, contact_id, tags, resolved, human_takeover_until, updated_at) VALUES ($1, 'zalo', $2, '["t"]', 0, 0, $3)`, [key, key.slice(5), now - 150 * min]);
-          await db.exec(`INSERT INTO messages (conversation_key, role, text, sent_at) VALUES ($1, 'bot', 'giá', $2)`, [key, now - 150 * min]);
-        }
-        const texts: string[] = [];
-        const channels = { require: () => ({ send: async (_c: string, t: string) => { texts.push(t); } }) };
-        let text = 'Cũ';
-        const cfg = () => ({ drip: [{ id: 'r1', tagId: 't', afterMinutes: 120, text, active: true }] });
-        await runDrip({ db, inbox, channels, getConfig: cfg, now, pause: async () => { text = 'Mới'; } });
-        assert.deepEqual(texts, ['Cũ', 'Mới']);
-      } finally { await db.close(); }
-    });
-  })();
-});
+test('drip: chủ sửa nội dung luật trong lúc chờ → tin sau gửi nội dung mới', withChatDb(async (db) => {
+  const inbox = new Inbox(db);
+  const now = Date.parse('2026-12-19T12:00:00Z'), min = 60_000;
+  for (const key of ['zalo:A', 'zalo:B']) {
+    await db.exec(`INSERT INTO conversations (key, channel, contact_id, tags, resolved, human_takeover_until, updated_at) VALUES ($1, 'zalo', $2, '["t"]', 0, 0, $3)`, [key, key.slice(5), now - 150 * min]);
+    await db.exec(`INSERT INTO messages (conversation_key, role, text, sent_at) VALUES ($1, 'bot', 'giá', $2)`, [key, now - 150 * min]);
+  }
+  const texts: string[] = [];
+  const channels = { require: () => ({ send: async (_c: string, t: string) => { texts.push(t); } }) };
+  let text = 'Cũ';
+  const cfg = () => ({ drip: [{ id: 'r1', tagId: 't', afterMinutes: 120, text, active: true }] });
+  await runDrip({ db, inbox, channels, getConfig: cfg, now, pause: async () => { text = 'Mới'; } });
+  assert.deepEqual(texts, ['Cũ', 'Mới']);
+}));
 
 test('market: chưa khai hồ sơ doanh nghiệp → không gom dữ liệu, không tạo việc', async () => {
   const erp = fakeErp() as any;

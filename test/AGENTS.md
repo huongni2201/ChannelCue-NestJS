@@ -19,7 +19,7 @@ Chạy từ gốc repo bằng Node theo `.nvmrc`. Đọc script trong `package.j
 ## Thiết kế test hồi quy
 
 1. Đặt test ở `test/*.test.mts` theo tính năng. Đặt tên nêu tình huống và kết quả. Khi sửa lỗi, tái hiện trước khi sửa và xác nhận cùng test thành công sau sửa.
-2. Dùng `withTestDb` từ `helpers/db.mts` cho SQLite tạm đã migrate. Hàm trả về callback, ví dụ `test('ghi một lần', withTestDb(async (file) => { /* kiểm tra */ }))`. Dọn tài nguyên riêng và khôi phục biến môi trường trong `finally`.
+2. Dùng `withTestDb` từ `helpers/db.mts` cho SQLite tạm đã migrate. Test cần lớp truy vấn Kênh Chat dùng `withChatDb(async (db) => { /* kiểm tra */ })`. Trong `withTestDb`, gọi `startMainServer(config)` để chạy server trên bản sao DB hiện tại. Dọn tài nguyên riêng và khôi phục biến môi trường trong `finally`.
 3. Thay mạng, AI, kênh gửi và thời gian bằng đối tượng giả có thể điều khiển. Dùng điểm chờ xác định để đổi trạng thái giữa hai bước. Tránh phụ thuộc đồng hồ thật, số ngẫu nhiên hoặc thứ tự SQL thiếu `ORDER BY`.
 4. Kiểm tra hành vi quan sát được, gồm trạng thái trả về, dữ liệu sau khi đọc lại và số lần phát sinh tác động bên ngoài. Với thao tác có thể chạy lại, thử cùng yêu cầu hai lần và đối chiếu nội dung từng bản ghi.
 5. Với snapshot, xem diff trước khi chấp nhận. Chỉ dùng `UPDATE_SNAPSHOT=1` khi chủ ý thay đổi giao diện và đã xem kết quả. Không cập nhật hàng loạt để bỏ qua lỗi.

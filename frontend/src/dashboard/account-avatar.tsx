@@ -1,6 +1,21 @@
 import { useId, useState } from "react";
 import type { Account } from "@/dashboard/types";
 import { cn } from "@/shared/lib/utils";
+import facebookLogo from "../../assets/brand/facebook.png?inline";
+import instagramLogo from "../../assets/brand/instagram.svg?inline";
+import telegramLogo from "../../assets/brand/telegram.svg?inline";
+import tiktokLogo from "../../assets/brand/tiktok.svg?inline";
+import youtubeLogo from "../../assets/brand/youtube.svg?inline";
+import zaloLogo from "../../assets/brand/zalo.svg?inline";
+
+const PLATFORM_LOGOS = new Map([
+  ["facebook", facebookLogo],
+  ["instagram", instagramLogo],
+  ["telegram", telegramLogo],
+  ["tiktok", tiktokLogo],
+  ["youtube", youtubeLogo],
+  ["zalo", zaloLogo],
+]);
 
 const RING: Record<string, string> = {
   facebook: "var(--fb)",
@@ -17,12 +32,6 @@ function PlatformLogo({ platform, fallback }: { platform: string; fallback: stri
   const gradId = useId();
   const cls = "size-[54%] shrink-0";
   switch (platform) {
-    case "facebook":
-      return (
-        <svg viewBox="0 0 24 24" fill="currentColor" className={cls} aria-hidden="true">
-          <path d="M15.12 5.32H17V2.14A26.11 26.11 0 0 0 14.26 2c-2.72 0-4.58 1.66-4.58 4.7v2.62H6.61v3.56h3.07V22h3.68v-9.12h3.06l.46-3.56h-3.52V7.05c0-1.05.29-1.73 1.76-1.73Z" />
-        </svg>
-      );
     case "gemini":
       return (
         <svg viewBox="0 0 24 24" className="size-[60%] shrink-0" aria-hidden="true">
@@ -37,26 +46,6 @@ function PlatformLogo({ platform, fallback }: { platform: string; fallback: stri
             d="M12 2C12.35 7.35 16.65 11.65 22 12C16.65 12.35 12.35 16.65 12 22C11.65 16.65 7.35 12.35 2 12C7.35 11.65 11.65 7.35 12 2Z"
             fill={`url(#${gradId})`}
           />
-        </svg>
-      );
-    case "tiktok":
-      return (
-        <svg viewBox="0 0 24 24" fill="currentColor" className={cls} aria-hidden="true">
-          <path d="M19.59 6.69a4.83 4.83 0 0 1-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 0 1-2.88 2.5 2.89 2.89 0 0 1-2.89-2.89 2.89 2.89 0 0 1 2.89-2.89c.28 0 .54.04.79.1v-3.5a6.37 6.37 0 0 0-.79-.05A6.34 6.34 0 0 0 3.15 15a6.34 6.34 0 0 0 6.34 6.34 6.34 6.34 0 0 0 6.34-6.34V8.8a8.28 8.28 0 0 0 4.76 1.5V6.84a4.82 4.82 0 0 1-1-.15Z" />
-        </svg>
-      );
-    case "zalo":
-      return (
-        <svg viewBox="0 0 24 24" fill="currentColor" className={cls} aria-hidden="true">
-          <path d="M12 2C6.48 2 2 6.03 2 11c0 2.75 1.38 5.21 3.55 6.86L4.5 22l4.41-1.93c.98.28 2.02.43 3.09.43 5.52 0 10-4.03 10-9S17.52 2 12 2Zm3.85 12.8H8.35a.65.65 0 0 1-.51-1.06l5.2-6.54H8.65a.65.65 0 0 1 0-1.3h6.95a.65.65 0 0 1 .51 1.05l-5.2 6.55h4.94a.65.65 0 1 1 0 1.3Z" />
-        </svg>
-      );
-    case "instagram":
-      return (
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className={cls} aria-hidden="true">
-          <rect x="3" y="3" width="18" height="18" rx="5" />
-          <circle cx="12" cy="12" r="4" />
-          <circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none" />
         </svg>
       );
     case "chatgpt":
@@ -76,18 +65,25 @@ function PlatformLogo({ platform, fallback }: { platform: string; fallback: stri
   }
 }
 
-/** Round avatar with a platform-coloured ring and a status dot. Falls back to the platform logo (or initial) when the picture fails to load. */
+/** Show the account photo when available, with a platform mark or initial as the fallback. */
 export function AccountAvatar({ account, className }: { account: Account; className?: string }) {
-  const [broken, setBroken] = useState(false);
+  const [failedPicture, setFailedPicture] = useState<string>();
+  const picture = account.picture === failedPicture ? undefined : account.picture;
+  const logo = PLATFORM_LOGOS.get(account.platform);
   const ring = RING[account.platform] ?? "var(--primary)";
   const fallback = (account.label || "?").trim().charAt(0).toUpperCase();
   return (
     <span
       className={cn("relative grid size-9 flex-none place-items-center rounded-full text-sm font-semibold", className)}
-      style={{ color: ring, background: `color-mix(in srgb, ${ring} 12%, var(--card))`, boxShadow: `0 0 0 2px var(--card), 0 0 0 3.5px ${ring}` }}
+      style={picture || !logo ? {
+        color: ring,
+        background: `color-mix(in srgb, ${ring} 12%, var(--card))`,
+        boxShadow: `0 0 0 2px var(--card), 0 0 0 3.5px ${ring}`,
+      } : undefined}
     >
-      <PlatformLogo platform={account.platform} fallback={fallback} />
-      {account.picture && !broken && <img src={account.picture} alt="" referrerPolicy="no-referrer" onError={() => setBroken(true)} className="absolute inset-0 size-full rounded-full object-cover" />}
+      {picture && <img src={picture} alt="" referrerPolicy="no-referrer" onError={() => setFailedPicture(picture)} className="size-full rounded-full object-cover" />}
+      {!picture && logo && <img src={logo} alt="" className="size-full object-contain" />}
+      {!picture && !logo && <PlatformLogo platform={account.platform} fallback={fallback} />}
       <span className={cn("absolute -bottom-px -right-px size-2.5 rounded-full border-2 border-card bg-muted-foreground", account.status && DOT[account.status])} />
     </span>
   );
