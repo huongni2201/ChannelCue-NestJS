@@ -212,7 +212,10 @@ function runJob<T>(
       const args = ["--settings", lock, "--model", AGY_MODEL, "--disable-slash-commands",
         "--input-format", "stream-json", "--output-format", "stream-json", "--print-timeout", `${Math.ceil(opts.timeoutMs / 1000)}s`];
       const input = `${JSON.stringify({ event: "user", message: { content: prompt(dir) } })}\n`;
-      const result = parseResult(await (opts.run ?? runInstalled)(args, input, dir, opts.timeoutMs));
+      const call = async () => parseResult(await (opts.run ?? runInstalled)(args, input, dir, opts.timeoutMs));
+      let result = await call();
+      // Token agy hết hạn lúc khởi động thì danh sách model có thể thiếu AGY_MODEL. Lỗi này chưa tốn token và lượt sau token đã mới: chạy lại một lần.
+      if (result.status !== "SUCCESS" && /not recognized as a known model/.test(result.error ?? "")) result = await call();
       const id = result.conversation_id ?? "";
       const root = opts.brainRoot ?? path.join(os.homedir(), ".gemini", "antigravity-cli", "brain");
       const brainDir = UUID.test(id) ? path.join(root, id) : "";

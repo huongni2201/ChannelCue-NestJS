@@ -80,6 +80,19 @@ test('agy: rỗng, hết hạn mức, chưa đăng nhập, không có result đ�
   await assert.rejects(bad('không phải JSON'), /agy/);
 });
 
+test('agy: chạy lại đúng một lần khi agy chưa tải xong danh sách model', async () => {
+  const stale = result({ status: 'ERROR', response: '', error: 'invalid model selection: model x is not recognized as a known model or custom model in settings' });
+  let calls = 0;
+  const ask = (...outs: string[]) => {
+    calls = 0;
+    return askAgy('p', { run: async () => outs[calls++] ?? assert.fail('gọi quá số lần'), brainRoot: brain() });
+  };
+  assert.equal((await ask(stale, result())).text, 'completed');
+  assert.equal(calls, 2);
+  await assert.rejects(ask(stale, stale), /not recognized/);
+  assert.equal(calls, 2);
+});
+
 test('agy: lấy ảnh trong brain rồi xoá đúng thư mục đó', async () => {
   const root = brain();
   fs.mkdirSync(path.join(root, ID));
