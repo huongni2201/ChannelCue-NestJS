@@ -11,8 +11,10 @@ const { publicConfig } = await import('../dist/backend/modules/chat-hub/config.m
 const { http } = await import('../dist/backend/modules/chat-hub/lib/http.mjs');
 
 const KEYS = { secret: 'hook', url: 'https://shop.test', consumerKey: 'ck_test', consumerSecret: 'cs_test' };
+// Hôm qua: lần kéo đầu chỉ nhìn lại 7 ngày, ngày ghi cứng sẽ hết hạn và làm test đỏ.
+const DAY = new Date(Date.now() - 86400e3).toISOString().slice(0, 10);
 const wooOrder = (id: number, extra: Record<string, unknown> = {}) => ({
-  id, number: String(id), status: 'processing', payment_method: 'bacs', total: '100000', date_modified_gmt: `2026-12-20T10:00:0${id % 10}`,
+  id, number: String(id), status: 'processing', payment_method: 'bacs', total: '100000', date_modified_gmt: `${DAY}T10:00:0${id % 10}`,
   billing: { first_name: 'Khách thử' }, line_items: [{ name: 'Áo', sku: 'AO', quantity: 1, subtotal: '100000' }], ...extra,
 });
 const page = (data: unknown, pages = 1, status = 200) => ({ status, data, headers: { 'x-wp-totalpages': String(pages) } });
@@ -51,7 +53,7 @@ test('đơn lỡ được kéo bù đúng một lần, đơn đã có không nh�
     await run();
     assert.equal(await erp.currentSeq(), seq, 'chạy lại không ghi gì');
     assert.deepEqual(await ids(), ['woo-1', 'woo-2']);
-    assert.equal(calls.at(-1)![1].params.modified_after, '2026-12-20T09:59:03');   // mới nhất (…:03) lùi 60 giây
+    assert.equal(calls.at(-1)![1].params.modified_after, `${DAY}T09:59:03`);   // mới nhất (…:03) lùi 60 giây
     const state = await readWooStatus(db, KEYS);
     assert.ok(state.on && state.syncedAt && !state.error);
   } finally { get.mock.restore(); }
