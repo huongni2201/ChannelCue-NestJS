@@ -1,5 +1,4 @@
-import { createStore } from "@/shared/lib/store";
+import { accountDialog } from "@/dashboard/accounts";
 
-/** The add-channel dialog is mounted once in the shell (<AddChannelHost/>) and watches this. */
-export const addChannelOpen = createStore(false);
-export const openAddChannel = () => addChannelOpen.set(true);
+/** "Thêm kênh" và "Thêm tài khoản" là một việc: cùng mở một hộp thoại. */
+export const openAddChannel = () => accountDialog.set({ kind: "add" });

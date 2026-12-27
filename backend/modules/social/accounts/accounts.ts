@@ -48,8 +48,10 @@ export function createAccount({ platform, label, cookies, proxy, userAgent, note
   const pack = packs[platform];
   if (!pack) throw new Error(`platform không hỗ trợ: ${platform}`);
   const jar = parseCookies(cookies);
-  // pending: lưu kênh trước khi đăng nhập (chỉ luồng đăng nhập dùng, HTTP không bật được).
+  // pending: lưu kênh trước, đăng nhập sau (chưa có cookie).
   if (!pending && !Object.keys(jar).length) throw new Error("không có cookie nào được cung cấp");
+
+  const waiting = !Object.keys(jar).length;
 
   const d = getDb();
   // Cùng một người dùng Facebook thì cập nhật kênh cũ: hai bản cùng c_user tự đá phiên nhau và đếm hạn mức riêng.
@@ -64,9 +66,10 @@ export function createAccount({ platform, label, cookies, proxy, userAgent, note
     proxy: normalizeProxy(proxy),
     userAgent: userAgent || "",
     docIds: docIds || {},
-    extra: { ...(extra as Record<string, unknown> | undefined), ...(pending ? { pendingLogin: true } : {}) },
+    // Kênh chờ cần sẵn hồ sơ để mọi lần "Đăng nhập" dùng lại đúng một hồ sơ.
+    extra: { ...(waiting ? { profileId: `pf_${platform}_${Date.now().toString(36)}`, loginMode: "profile", pendingLogin: true } : {}), ...(extra as Record<string, unknown> | undefined) },
     status: "unknown",
-    statusText: pending ? "Chưa đăng nhập" : "",
+    statusText: waiting ? "Chưa đăng nhập" : "",
     createdAt: nowIso(),
     lastUsedAt: null,
     lastCheckedAt: null,
