@@ -87,7 +87,7 @@ export function AnalyticsControls({ source, emptyText, children }: {
   const { summary, view, error, range, setRange, syncing, startSync } = source;
   return (
     <>
-      <Card className="flex flex-wrap items-center gap-3">
+      <div className="flex flex-wrap items-center gap-2">
         {children}
         <select aria-label="Khoảng ngày" value={range} onChange={(e) => setRange(Number(e.target.value))} className={selectClass}>
           {RANGES.map(([v, text]) => <option key={v} value={v}>{text}</option>)}
@@ -96,7 +96,7 @@ export function AnalyticsControls({ source, emptyText, children }: {
         <span className="text-xs text-muted-foreground">
           {summary?.updatedAt ? `Cập nhật lúc ${when(summary.updatedAt)} · tự lấy lại mỗi ngày` : "Chưa lấy số liệu lần nào"}
         </span>
-      </Card>
+      </div>
       {error && <Alert variant="error">{error}</Alert>}
       {summary?.lastImport && !summary.lastImport.ok && <Alert variant="error">Lần lấy số liệu gần nhất lỗi: {summary.lastImport.error}</Alert>}
       {!summary && !error && <Card className="text-sm text-muted-foreground">Đang tải số liệu…</Card>}
@@ -113,9 +113,9 @@ export function Delta({ pct, previous }: { pct: number | null; previous: number 
 /** Ô KPI: nhãn, số lớn và một dòng phụ. */
 export function Kpi({ label, value, children }: { label: string; value: string; children?: React.ReactNode }) {
   return (
-    <Card className="p-3 md:p-4">
+    <Card className="p-3 md:px-4 md:py-3">
       <div className="text-xs text-muted-foreground">{label}</div>
-      <div className="text-2xl font-semibold tabular-nums">{value}</div>
+      <div className="text-xl font-semibold tabular-nums">{value}</div>
       {children}
     </Card>
   );

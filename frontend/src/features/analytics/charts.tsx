@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { heatmapGrid, niceMax, shortDay } from "./metrics";
 
 // Biểu đồ SVG tự vẽ: bộ cài là một file index.html nên không kéo thêm thư viện. Mọi thành phần chỉ nhận dữ liệu qua props.
@@ -8,19 +8,34 @@ const GRID = "var(--border)";
 const INK = "var(--muted-foreground)";
 
 const nf = (n: number) => n.toLocaleString("vi-VN", { maximumFractionDigits: 2 });
+
+// viewBox phải bằng bề rộng thật: để cố định rồi kéo w-full thì chữ, nét và chiều cao phóng theo màn hình.
+function useWidth(initial: number) {
+  const [width, setWidth] = useState(initial);
+  const ref = useCallback((el: HTMLDivElement) => {
+    const observer = new ResizeObserver(([entry]) => { if (entry.contentRect.width) setWidth(Math.round(entry.contentRect.width)); });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+  return [ref, width] as const;
+}
 export function LineChart({ points, label = "Biểu đồ đường" }: { points: { x: string; y: number }[]; label?: string }) {
   const [hover, setHover] = useState<number | null>(null);
-  const W = 640, H = 200, L = 38, R = 10, T = 10, B = 22;
+  const [ref, W] = useWidth(640);
+  const H = 220, L = 38, R = 10, T = 10, B = 22;
   if (!points.length) return null;
   const max = niceMax(Math.max(...points.map((p) => p.y)));
   const px = (i: number) => L + (points.length === 1 ? (W - L - R) / 2 : (i * (W - L - R)) / (points.length - 1));
   const py = (v: number) => T + (1 - v / max) * (H - T - B);
   const line = points.map((p, i) => `${i ? "L" : "M"}${px(i).toFixed(1)},${py(p.y).toFixed(1)}`).join(" ");
   const area = `${line} L${px(points.length - 1).toFixed(1)},${py(0)} L${px(0).toFixed(1)},${py(0)} Z`;
-  const labelAt = [0, Math.floor((points.length - 1) / 2), points.length - 1].filter((v, i, a) => a.indexOf(v) === i);
+  // Mỗi nhãn ngày cách nhau khoảng 90px.
+  const steps = Math.max(1, Math.min(points.length - 1, Math.floor((W - L - R) / 90)));
+  const labelAt = [...new Set(Array.from({ length: steps + 1 }, (_, i) => Math.round((i * (points.length - 1)) / steps)))];
   const h = hover === null ? null : points[hover];
 
   return (
+    <div ref={ref}>
     <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${label}: ${points.length} ngày, cao nhất ${nf(Math.max(...points.map((p) => p.y)))}`} className="w-full">
       {[0, 0.5, 1].map((f) => (
         <g key={f}>
@@ -46,18 +61,20 @@ export function LineChart({ points, label = "Biểu đồ đường" }: { points
           setHover(Math.min(points.length - 1, Math.max(0, Math.round(ratio * (points.length - 1)))));
         }} />
     </svg>
+    </div>
   );
 }
 
 export function StackedBars({ rows, labels, label = "Biểu đồ cột chồng" }: { rows: { x: string; a: number; b: number }[]; labels: [string, string]; label?: string }) {
-  const W = 640, H = 180, L = 38, R = 10, T = 10, B = 22;
+  const [ref, W] = useWidth(640);
+  const H = 180, L = 38, R = 10, T = 10, B = 22;
   if (!rows.length) return null;
   const max = niceMax(Math.max(...rows.map((r) => r.a + r.b)));
   const slot = (W - L - R) / rows.length;
   const bar = Math.min(24, slot - 2);   // ≤24px, chừa 2px giữa các cột
   const y = (v: number) => T + (1 - v / max) * (H - T - B);
   return (
-    <div>
+    <div ref={ref}>
       <div className="mb-1 flex gap-4 text-xs text-muted-foreground">
         {[[labels[0], SERIES_A], [labels[1], SERIES_B]].map(([name, color]) => (
           <span key={name} className="inline-flex items-center gap-1.5"><span className="size-2.5 rounded-[2px]" style={{ background: color }} />{name}</span>
@@ -87,17 +104,19 @@ export function StackedBars({ rows, labels, label = "Biểu đồ cột chồng"
 }
 
 export function Heatmap({ grid, label = "Giờ follower online" }: { grid: ReturnType<typeof heatmapGrid>; label?: string }) {
+  const [ref, W] = useWidth(612);
   if (!grid.days.length) return null;
-  const L = 36, T = 16, cell = 22, gap = 2;
-  const W = L + 24 * (cell + gap), H = T + grid.days.length * (cell + gap);
+  const L = 36, T = 16, cellH = 18, gap = 2;
+  const cellW = (W - L) / 24 - gap, H = T + grid.days.length * (cellH + gap);
   return (
+    <div ref={ref}>
     <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${label}: ${grid.days.length} ngày × 24 giờ, nhiều nhất ${nf(grid.max)} follower`} className="w-full">
-      {[0, 6, 12, 18, 23].map((hr) => <text key={hr} x={L + hr * (cell + gap) + cell / 2} y={11} textAnchor="middle" fontSize="11" fill={INK}>{hr}h</text>)}
+      {[0, 6, 12, 18, 23].map((hr) => <text key={hr} x={L + hr * (cellW + gap) + cellW / 2} y={11} textAnchor="middle" fontSize="11" fill={INK}>{hr}h</text>)}
       {grid.days.map((day, r) => (
         <g key={day}>
-          <text x={L - 6} y={T + r * (cell + gap) + cell / 2 + 4} textAnchor="end" fontSize="11" fill={INK}>{shortDay(day)}</text>
+          <text x={L - 6} y={T + r * (cellH + gap) + cellH / 2 + 4} textAnchor="end" fontSize="11" fill={INK}>{shortDay(day)}</text>
           {grid.cells[r].map((v, c) => (
-            <rect key={c} x={L + c * (cell + gap)} y={T + r * (cell + gap)} width={cell} height={cell} rx="3"
+            <rect key={c} x={L + c * (cellW + gap)} y={T + r * (cellH + gap)} width={cellW} height={cellH} rx="3"
               fill={v ? SERIES_A : "var(--muted)"} opacity={v ? 0.2 + 0.8 * (v / grid.max) : 1}>
               <title>{`${shortDay(day)} lúc ${c}h: ${nf(v)} follower`}</title>
             </rect>
@@ -105,14 +124,17 @@ export function Heatmap({ grid, label = "Giờ follower online" }: { grid: Retur
         </g>
       ))}
     </svg>
+    </div>
   );
 }
 
 export function HBars({ rows, format = nf, label = "Biểu đồ thanh ngang" }: { rows: { label: string; value: number }[]; format?: (n: number) => string; label?: string }) {
+  const [ref, W] = useWidth(420);
   if (!rows.length) return null;
-  const W = 420, L = 110, R = 56, row = 24;
+  const L = 110, R = 56, row = 24;
   const max = Math.max(...rows.map((r) => r.value)) || 1;
   return (
+    <div ref={ref}>
     <svg viewBox={`0 0 ${W} ${rows.length * row}`} role="img" aria-label={`${label}: ${rows.map((r) => `${r.label} ${format(r.value)}`).join(", ")}`} className="w-full">
       {rows.map((r, i) => (
         <g key={r.label}>
@@ -122,5 +144,6 @@ export function HBars({ rows, format = nf, label = "Biểu đồ thanh ngang" }:
         </g>
       ))}
     </svg>
+    </div>
   );
 }
