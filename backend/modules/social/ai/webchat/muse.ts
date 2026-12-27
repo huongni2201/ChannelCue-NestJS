@@ -28,11 +28,13 @@ const SEL = {
   stop: [
     'button[aria-label*="Stop" i]',
     'button[aria-label*="Cancel" i]',
-    'button[aria-label*="Dừng" i]',
+    // "Tạm dừng" là nút của trình phát video, không phải nút dừng trả lời.
+    'button[aria-label*="Dừng" i]:not([aria-label*="Tạm dừng" i])',
     'button[aria-label*="Ngừng" i]',
     'button[data-testid*="stop" i]',
     '[aria-busy="true"]',
     '[role="progressbar"]',
+    "[data-testid='hatch-chat-typing-indicator']",
   ].join(", "),
   loggedOutDom: '[data-testid="native-auth-access-pane"], [data-testid="native-auth-account-list"]',
   newThread: [
@@ -43,13 +45,8 @@ const SEL = {
     '[data-testid*="new-thread" i]',
     '[data-testid*="new-chat" i]',
   ].join(", "),
-  reply: [
-    "[data-testid*='assistant' i]",
-    "[data-message-author-role='assistant']",
-    "[data-testid*='response' i]",
-    "[data-testid*='message' i]",
-    "[role='article']",
-  ].join(", "),
+  // Lấy từ mã trang Muse; không thêm selector đoán mò: extractReplyMarkdown gộp mọi selector nên sẽ đọc nhầm phần tử khác.
+  reply: "[data-message-role='assistant']",
   strip: [
     "style",
     "script",
@@ -65,6 +62,8 @@ const SEL = {
 
 const BLOCKED = /too many requests|try again later|unusual activity|rate limit|reached (?:your|the) limit|đạt giới hạn/i;
 const LOGGED_OUT = /\/(?:login|accounts|oidc\/logged-out|auth_platform)|auth\.meta\.com/i;
+// Video: Muse hay báo "đang tạo" rồi mới xong, nên chỉ lời từ chối mới được dừng sớm.
+const VIDEO_REFUSAL = /chưa (?:tạo|thể)|không (?:thể|khả dụng|tạo được|hỗ trợ)|cannot|can[’']t|couldn[’']t|unable to|(?:not|isn[’']t) (?:currently )?(?:available|supported)/i;
 
 interface CapturedNetMedia {
   url: string;
@@ -123,6 +122,11 @@ async function snapshotMediaUrls(page: Page): Promise<string[]> {
     for (const vid of document.querySelectorAll("video")) {
       const u = vid.currentSrc || vid.src || (vid.querySelector("source") as HTMLSourceElement | null)?.src || "";
       if (u) urls.add(u);
+    }
+    // Thẻ video cũ chưa mở thì không có URL: nhớ bằng mã tin nhắn.
+    for (const card of document.querySelectorAll("[data-hatch-video-wrapper]")) {
+      const id = card.closest("[data-message-id]")?.getAttribute("data-message-id");
+      if (id) urls.add(id);
     }
     return [...urls];
   }).catch(() => []);
@@ -196,7 +200,7 @@ function attachNetworkMediaTap(page: Page, state: MuseTurnState): void {
       const status = typeof res.status === "function" ? res.status() : 0;
       if (status < 200 || status >= 300) return;
       const url = typeof res.url === "function" ? String(res.url() || "") : "";
-      if (!/^https?:\/\//i.test(url) || state.excludeUrls.has(url) || /\/(?:videos|images)\/landing\//i.test(url)) return;
+      if (!/^https?:\/\//i.test(url) || state.excludeUrls.has(url) || /\/(?:videos|images)\/(?:landing|avatars)\//i.test(url)) return;
       const headers = typeof res.headers === "function" ? (res.headers() || {}) : {};
       const ct = String(headers["content-type"] || headers["Content-Type"] || "").split(";")[0].trim().toLowerCase();
       const size = Number(headers["content-length"] || headers["Content-Length"] || 0) || 0;
@@ -315,6 +319,7 @@ async function downloadMuseMedia(page: Page, src: string, kind: MediaKind, state
 /**
  * Chờ ảnh/video MỚI xuất hiện trên toàn trang Muse (bỏ qua media có sẵn trước khi gửi và ảnh vừa đính kèm),
  * hỗ trợ fallback sang URL video bắt từ mạng khi thẻ `<video>` dùng `blob:` MSE.
+ * URL mạng không tự được coi là kết quả: phải có thẻ tương ứng trên trang.
  */
 export async function waitMuseMedia(
   page: Page,
@@ -338,6 +343,7 @@ export async function waitMuseMedia(
   let stableSince = 0;
   let textOnly = "";
   let textOnlySince = 0;
+  const openedCards = new Set<string>();
 
   try {
     while (Date.now() < end) {
@@ -349,9 +355,9 @@ export async function waitMuseMedia(
         ? ""
         : await page.evaluate(([tag, seen]) => {
             const excluded = new Set(seen || []);
-            const isIgnored = (u: string) => !u || excluded.has(u) || /\/(?:videos|images)\/landing\//i.test(u);
+            const isIgnored = (u: string) => !u || excluded.has(u) || /\/(?:videos|images)\/(?:landing|avatars)\//i.test(u);
             const isInsideComposer = (el: Element) =>
-              !!el.closest("form, [contenteditable='true'], [data-testid*='composer' i], [data-testid*='user' i], [data-message-author-role='user']");
+              !!el.closest("form, [contenteditable='true'], [data-testid*='composer' i], [data-testid*='user' i], [data-message-author-role='user'], [data-message-role='user']");
             const walk = (node: ParentNode, q: string): Element[] => {
               const found: Element[] = [...node.querySelectorAll(q)];
               for (const el of node.querySelectorAll("*")) {
@@ -359,8 +365,22 @@ export async function waitMuseMedia(
               }
               return found;
             };
-            const nodes = walk(document, tag).filter((el) => !isInsideComposer(el));
+            // Linh vật Muse phát qua blob: nên lọc URL không đủ; thẻ của nó mang dấu riêng.
+            const isMascot = (el: Element) => !!el.closest("[data-hatch-media-owner], [data-hatch-avatar-layer]");
+            const nodes = walk(document, tag).filter((el) => !isInsideComposer(el) && !isMascot(el));
             if (tag === "video") {
+              // Video trong chat chỉ là ảnh bìa; bấm mở thì URL mới hiện ở khung xem (thẻ trong chat có lúc không cập nhật).
+              const asked = [...document.querySelectorAll("[data-message-role='user']")].at(-1);
+              const idOf = (el: Element) => el.closest("[data-message-id]")?.getAttribute("data-message-id") || "";
+              const card = [...document.querySelectorAll("[data-message-role='assistant'] [data-hatch-video-wrapper]")]
+                // 4 = DOCUMENT_POSITION_FOLLOWING: phải nằm sau tin vừa gửi, kể cả khi lịch sử cũ tải muộn.
+                .filter((c) => idOf(c) && !excluded.has(idOf(c)) && (!asked || !!(asked.compareDocumentPosition(c) & 4)))
+                .at(-1);
+              if (card) {
+                return card.getAttribute("data-hatch-video-src")
+                  || document.querySelector("[data-hatch-media-lightbox] [data-hatch-video-src]")?.getAttribute("data-hatch-video-src")
+                  || `card:${idOf(card)}`;
+              }
               for (let i = nodes.length - 1; i >= 0; i--) {
                 const vid = nodes[i] as HTMLVideoElement;
                 const u = vid.currentSrc || vid.src || (vid.querySelector("source") as HTMLSourceElement | null)?.src || "";
@@ -384,8 +404,13 @@ export async function waitMuseMedia(
             return best;
           }, [kind === "video" ? "video" : "img", seenList] as const).catch(() => "");
 
-      const netFallback = state?.netMedia.filter((m) => m.kind === kind).at(-1)?.url || "";
-      const candidate = (typeof domSrc === "string" && domSrc) ? domSrc : netFallback;
+      const found = typeof domSrc === "string" ? domSrc : "";
+      const cardId = found.startsWith("card:") ? found.slice(5) : "";
+      if (cardId && !openedCards.has(cardId)) {
+        const card = page.locator(`[data-message-id="${cardId}"] [data-hatch-video-wrapper]`).first();
+        if (await card.click({ timeout: 5000 }).then(() => true, () => false)) openedCards.add(cardId);
+      }
+      const candidate = cardId ? "" : found;
 
       if (candidate) {
         textOnly = "";
@@ -399,13 +424,13 @@ export async function waitMuseMedia(
       } else {
         stableSrc = "";
         stableSince = 0;
-        if (!busy && !opts.skipUsableCheck) {
+        if (!cardId && !busy && !opts.skipUsableCheck) {
           const text = (await readLastMuseReply(page, state).catch(() => "")).trim();
           if (text && !isTransientStatusText(text)) {
             if (text !== textOnly) {
               textOnly = text;
               textOnlySince = Date.now();
-            } else if (Date.now() - textOnlySince >= textOnlyGraceMs) {
+            } else if (Date.now() - textOnlySince >= textOnlyGraceMs && (kind === "image" || VIDEO_REFUSAL.test(text))) {
               const snippet = text.replace(/\s+/g, " ").slice(0, 180);
               throw new Error(`Muse không tạo ${kind === "video" ? "video" : "ảnh"} mà trả lời bằng chữ: "${snippet}"`);
             }
@@ -418,7 +443,8 @@ export async function waitMuseMedia(
 
       await page.waitForTimeout(pollMs);
     }
-    throw new Error(`Muse không tạo được ${kind === "video" ? "video" : "ảnh"} kịp (có thể cần gói trả phí hoặc đã hết lượt)`);
+    const last = opts.skipUsableCheck ? "" : (await readLastMuseReply(page, state).catch(() => "")).replace(/\s+/g, " ").trim().slice(0, 180);
+    throw new Error(`Muse không tạo được ${kind === "video" ? "video" : "ảnh"} kịp (có thể cần gói trả phí hoặc đã hết lượt)${last ? `. Muse trả lời: "${last}"` : ""}`);
   } finally {
     state?.detachListener?.();
     if (state) state.detachListener = undefined;

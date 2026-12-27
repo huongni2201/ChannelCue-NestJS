@@ -769,3 +769,197 @@ for (const id of ['chatgpt', 'gemini'] as const) {
     assert.deepEqual(order, ['fill']);
   });
 }
+
+// Trang giả chạy thật hàm dò DOM của waitMuseMedia trên danh sách thẻ <video> dựng sẵn.
+function museVideoPage(videos: { src: string; avatar?: boolean }[]) {
+  const listeners: ((res: unknown) => void)[] = [];
+  const nodes = videos.map((v) => ({
+    currentSrc: v.src,
+    closest: (sel: string) => (v.avatar && sel.includes('data-hatch-media-owner') ? {} : null),
+  }));
+  const fetched: string[] = [];
+  const page = (wait: (ms: number) => Promise<void>) => ({
+    url: () => 'https://muse.ai/',
+    on: (_ev: string, fn: (res: unknown) => void) => { listeners.push(fn); },
+    locator: () => ({ allInnerTexts: async () => [], first: () => ({ fill: async () => {} }) }),
+    keyboard: { press: async () => {} },
+    context: () => ({
+      request: {
+        get: async (u: string) => {
+          fetched.push(u);
+          return { ok: () => u.startsWith('https://'), headers: () => ({ 'content-type': 'video/mp4' }), body: async () => Buffer.alloc(2048, 1) };
+        },
+      },
+    }),
+    evaluate: async (fn: (arg: unknown) => unknown, arg: unknown) => {
+      if (!arg) return [];
+      if (!Array.isArray(arg) || arg.length !== 2) return ''; // fetch(blob:) thất bại
+      const before = (globalThis as any).document;
+      (globalThis as any).document = { querySelectorAll: (q: string) => (q === 'video' ? nodes : []) };
+      try { return fn(arg); } finally { (globalThis as any).document = before; }
+    },
+    waitForTimeout: wait,
+  }) as never;
+  const respond = (url: string) => listeners.forEach((fn) => fn({ status: () => 200, url: () => url, headers: () => ({ 'content-type': 'video/mp4' }) }));
+  return { page, respond, fetched };
+}
+const museWait = { stableMs: 15, pollMs: 10, timeoutMs: 200, skipUsableCheck: true };
+
+test('muse (video): bỏ qua clip linh vật (thẻ avatar hoặc /videos/avatars/), lấy video trả lời', () => withFakeClock(async (wait) => {
+  const result = 'https://cdn.muse.ai/result.mp4';
+  for (const mascot of [{ src: 'blob:https://muse.ai/mascot', avatar: true }, { src: 'https://muse.ai/videos/avatars/hatch_working.mp4' }]) {
+    const fake = museVideoPage([{ src: result }, mascot]);
+    const page = fake.page(wait);
+    await muse.send(page, 'Tạo video');
+    await waitMuseMedia(page, 'video', museWait);
+    assert.deepEqual(fake.fetched, [result]);
+  }
+}));
+
+test('muse (video): video chỉ thấy qua mạng, không hiện trên trang thì không nhận', () => withFakeClock(async (wait) => {
+  const fake = museVideoPage([]);
+  const page = fake.page(wait);
+  await muse.send(page, 'Tạo video');
+  fake.respond('https://video.fbcdn.net/khac.mp4');
+  await assert.rejects(waitMuseMedia(page, 'video', museWait), /kịp/);
+  assert.deepEqual(fake.fetched, []);
+}));
+
+test('muse (video): không dùng clip linh vật bắt từ mạng làm bản dự phòng', () => withFakeClock(async (wait) => {
+  const fake = museVideoPage([{ src: 'blob:https://muse.ai/mse-stream' }]);
+  const page = fake.page(wait);
+  await muse.send(page, 'Tạo video');
+  fake.respond('https://muse.ai/videos/avatars/hatch_connecting.mp4');
+  await assert.rejects(waitMuseMedia(page, 'video', museWait), /không tải được video/);
+}));
+
+// Trang giả theo DOM thật của Muse: câu trả lời chỉ mang data-message-role, lúc đang gõ có chỉ báo riêng.
+function museChatPage(replies: string[], opts: { typing?: boolean } = {}) {
+  const REAL = "[data-message-role='assistant']";
+  let sent = false;
+  return (wait: (ms: number) => Promise<void>) => ({
+    url: () => 'https://muse.ai/thread/new',
+    title: async () => 'Muse',
+    on: () => {},
+    locator: () => ({ allInnerTexts: async () => [], first: () => ({ fill: async () => {} }) }),
+    keyboard: { press: async () => { sent = true; } },
+    evaluate: async (fn: (arg: unknown) => unknown, arg: unknown) => {
+      if (!arg) return [];
+      if (typeof arg === 'string') {
+        const before = (globalThis as any).document;
+        const nodes = sent ? replies.map(() => ({ getAttribute: () => null, closest: () => null })) : [];
+        (globalThis as any).document = { querySelectorAll: (q: string) => (q === REAL ? nodes : []) };
+        try { return fn(arg); } finally { (globalThis as any).document = before; }
+      }
+      if (Array.isArray(arg)) {
+        if (arg[0] === 'video') return '';
+        return !!opts.typing && String(arg[0]).includes('hatch-chat-typing-indicator');
+      }
+      const root = String((arg as { rootSelector?: string }).rootSelector || '');
+      return { fullText: root.startsWith(REAL) ? replies.at(-1) : '', codeBlocks: [] };
+    },
+    waitForTimeout: wait,
+  }) as never;
+}
+const museChatWait = { stableMs: 15, pollMs: 10, timeoutMs: 400, textOnlyGraceMs: 50 };
+
+test('muse (video): Muse từ chối bằng chữ thì báo ngay kèm lời Muse', () => withFakeClock(async (wait) => {
+  const refusal = 'Mình chưa tạo được video này — tính năng tạo video hiện không khả dụng cho tài khoản ở khu vực của bạn.';
+  const page = museChatPage([refusal])(wait);
+  await muse.send(page, 'Tạo video');
+  await assert.rejects(waitMuseMedia(page, 'video', museChatWait), /trả lời bằng chữ.*không khả dụng/);
+}));
+
+test('muse (video): tin báo đang tạo không bị coi là thất bại, hết giờ thì kèm tin đó', () => withFakeClock(async (wait) => {
+  const progress = 'Đang tạo video 9:16 khoảng 30 giây theo đúng 16 shot của bạn.';
+  const page = museChatPage([progress])(wait);
+  await muse.send(page, 'Tạo video');
+  await assert.rejects(waitMuseMedia(page, 'video', museChatWait), /kịp.*Đang tạo video 9:16/);
+}));
+
+test('muse (video): đang gõ thì chưa đọc lời từ chối', () => withFakeClock(async (wait) => {
+  const page = museChatPage(['Mình không thể tạo video này.'], { typing: true })(wait);
+  await muse.send(page, 'Tạo video');
+  await assert.rejects(waitMuseMedia(page, 'video', museChatWait), /kịp/);
+}));
+
+test('muse (ảnh): không lấy ảnh mình vừa đính kèm trong tin của người dùng', () => withFakeClock(async (wait) => {
+  const mine = { currentSrc: 'https://cdn.muse.ai/storyboard.png', complete: true, naturalWidth: 1024, naturalHeight: 1024, closest: (sel: string) => (sel.includes("data-message-role='user'") ? {} : null) };
+  const page = {
+    url: () => 'https://muse.ai/',
+    on: () => {},
+    locator: () => ({ allInnerTexts: async () => [], first: () => ({ fill: async () => {} }) }),
+    keyboard: { press: async () => {} },
+    context: () => ({ request: { get: async () => ({ ok: () => true, headers: () => ({ 'content-type': 'image/png' }), body: async () => Buffer.alloc(2048, 1) }) } }),
+    evaluate: async (fn: (arg: unknown) => unknown, arg: unknown) => {
+      if (!Array.isArray(arg)) return [];
+      const before = (globalThis as any).document;
+      (globalThis as any).document = { querySelectorAll: (q: string) => (q === 'img' ? [mine] : []) };
+      try { return fn(arg); } finally { (globalThis as any).document = before; }
+    },
+    waitForTimeout: wait,
+  } as never;
+  await muse.send(page, 'Tạo ảnh');
+  await assert.rejects(waitMuseMedia(page, 'image', museWait), /kịp/);
+}));
+
+// Video trong chat Muse chỉ là ảnh bìa: URL video xuất hiện sau khi bấm thẻ.
+function museCardPage(cards: { id: string; beforeAsk?: boolean }[]) {
+  const clicked: string[] = [];
+  let sent = false;
+  const nodes = () => (sent ? cards : cards.filter((c) => c.beforeAsk)).map((c) => ({
+    beforeAsk: c.beforeAsk,
+    getAttribute: () => null,
+    closest: () => ({ getAttribute: () => c.id }),
+  }));
+  const asked = { compareDocumentPosition: (card: { beforeAsk?: boolean }) => (card.beforeAsk ? 2 : 4) };
+  const fetched: string[] = [];
+  // Trình phát vừa mở có nút "Tạm dừng": không được coi là Muse còn đang trả lời.
+  const pauseButtonMatches = (selector: string) => clicked.length > 0 && selector.split(', ').some((part) => {
+    const [want, unless] = [...part.matchAll(/aria-label\*="([^"]+)"/g)].map((m) => m[1].toLowerCase());
+    return !!want && 'tạm dừng'.includes(want) && !(unless && 'tạm dừng'.includes(unless));
+  });
+  const page = (wait: (ms: number) => Promise<void>) => ({
+    url: () => 'https://muse.ai/',
+    title: async () => 'Muse',
+    on: () => {},
+    locator: (sel: string) => ({
+      allInnerTexts: async () => [],
+      first: () => ({
+        fill: async () => {},
+        click: async () => { const id = /data-message-id="([^"]+)"/.exec(sel)?.[1]; if (id) clicked.push(id); },
+      }),
+    }),
+    keyboard: { press: async () => { sent = true; } },
+    evaluate: async (fn: (arg: unknown) => unknown, arg: unknown) => {
+      if (typeof arg === 'string' && arg.startsWith('blob:')) {
+        fetched.push(arg);
+        return `data:video/mp4;base64,${Buffer.alloc(2048, 1).toString('base64')}`;
+      }
+      if (Array.isArray(arg) && arg[0] !== 'video') return pauseButtonMatches(String(arg[0]));
+      if (arg && !Array.isArray(arg)) return '';
+      const before = (globalThis as any).document;
+      const viewer = clicked.length ? { getAttribute: () => `blob:https://muse.ai/${clicked[0]}` } : null;
+      (globalThis as any).document = {
+        querySelector: (q: string) => (q.includes('data-hatch-media-lightbox') ? viewer : null),
+        querySelectorAll: (q: string) => (q.includes('data-hatch-video-wrapper') ? nodes() : q === "[data-message-role='user']" && sent ? [asked] : []),
+      };
+      try { return fn(arg); } finally { (globalThis as any).document = before; }
+    },
+    waitForTimeout: wait,
+  }) as never;
+  return { page, clicked, fetched };
+}
+
+test('muse (video): bấm thẻ video mới để lấy URL, bỏ qua video cũ trong thread', () => withFakeClock(async (wait) => {
+  // old: đã có lúc gửi. late: lịch sử tải muộn, nằm trên tin vừa gửi.
+  const cards = [{ id: 'old', beforeAsk: true }, { id: 'new' }];
+  const fake = museCardPage(cards);
+  const page = fake.page(wait);
+  await muse.send(page, 'Tạo video');
+  cards.splice(1, 0, { id: 'late', beforeAsk: true });
+  const media = await waitMuseMedia(page, 'video', { ...museWait, skipUsableCheck: false });
+  assert.equal(media.type, 'video/mp4');
+  assert.deepEqual(fake.clicked, ['new']);
+  assert.deepEqual(fake.fetched, ['blob:https://muse.ai/new']);
+}));
