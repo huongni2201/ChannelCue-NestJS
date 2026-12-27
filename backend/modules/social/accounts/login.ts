@@ -4,7 +4,7 @@ import { getDb, log } from "../../../infrastructure/store.js";
 import { getPacks } from "../platforms/ops.js";
 import { createAccount, getAccount, updateAccount, checkAccount } from "./accounts.js";
 import { id, nowIso } from "../../../infrastructure/util.js";
-import { profileDir, ensureProfile, launchOptions, applyStealth, lockProfile, unlockProfile } from "./profiles.js";
+import { profileDir, ensureProfile, launchOptions, lockProfile, unlockProfile } from "./profiles.js";
 
 /**
  * Direct login (method 2): open a real Chrome window with a dedicated,
@@ -156,9 +156,6 @@ async function runLoginInner(session: Record<string, any>, pack: Record<string, 
   });
   session.context = context;
   if (session.cancelled) return;
-  await applyStealth(context);
-  if (session.cancelled) return;
-
   const page = context.pages()[0] || (await context.newPage());
   page.setDefaultTimeout(30000);
   if (session.cancelled) return;
