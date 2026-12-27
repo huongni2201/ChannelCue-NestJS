@@ -24,10 +24,10 @@ export async function requestSync(accountId: string, createdBy: "human" | "sched
   });
 }
 
-/** Id tài khoản chưa có lần đồng bộ ok nào, hoặc lần ok cuối cũ hơn `minAgeMs`. */
-export function dueAccounts(accounts: { id: string }[], lastOkAt: Record<string, string | undefined>, now: Date, minAgeMs = DEFAULT_MIN_AGE_MS): string[] {
+/** Id tài khoản đã đăng nhập mà chưa có lần đồng bộ ok nào, hoặc lần ok cuối cũ hơn `minAgeMs`. */
+export function dueAccounts(accounts: { id: string; extraKeys?: string[] }[], lastOkAt: Record<string, string | undefined>, now: Date, minAgeMs = DEFAULT_MIN_AGE_MS): string[] {
   return accounts
-    .filter(({ id }) => !lastOkAt[id] || now.getTime() - new Date(lastOkAt[id]!).getTime() > minAgeMs)
+    .filter(({ id, extraKeys }) => !extraKeys?.includes("pendingLogin") && (!lastOkAt[id] || now.getTime() - new Date(lastOkAt[id]!).getTime() > minAgeMs))
     .map(({ id }) => id);
 }
 

@@ -18,6 +18,11 @@ test('dueAccounts: chưa từng ok hoặc ok quá 20 giờ thì tới hạn', ()
   assert.deepEqual(dueAccounts([{ id: 'b' }], { b: ago(5) }, now, 4 * HOUR), ['b']);
 });
 
+test('dueAccounts: kênh chưa đăng nhập thì chưa tới hạn', () => {
+  const accounts = [{ id: 'a', extraKeys: ['pendingLogin', 'profileId'] }, { id: 'b', extraKeys: ['profileId'] }];
+  assert.deepEqual(dueAccounts(accounts, {}, new Date()), ['b']);
+});
+
 test('requestSync hai lần liên tiếp chỉ tạo một việc', withTestDb(async () => {
   const a = await requestSync('acc1', 'human', lookup);
   const b = await requestSync('acc1', 'human', lookup);
