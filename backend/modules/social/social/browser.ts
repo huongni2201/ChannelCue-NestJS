@@ -203,13 +203,16 @@ function sameStart(posts: SeenPost[], body: string): SeenPost[] {
   return want.length < 20 ? [] : posts.filter((p) => key(p.text) === want);
 }
 
-/** Link bài vừa đăng: Page có thêm một bài trùng đoạn đầu thì bài trên cùng là bài mới.
+/** Link bài vừa đăng: Page có thêm một bài trùng đoạn đầu thì link mới xuất hiện là bài mới.
  *  So số bài chứ không so link, vì Facebook có thể đổi link giữa hai lần tải. */
 export function newPostLink(before: SeenPost[], after: SeenPost[], body: string): string {
   const found = sameStart(after, body);
+  const old = sameStart(before, body);
   // shortcut: lần đọc trước mà sót bài cũ trùng chữ thì có thể nhận nhầm; muốn chắc hơn thì so thêm giờ đăng.
-  if (found.length <= sameStart(before, body).length) return "";
-  return isPostLink(found[0].url) ? found[0].url : "";
+  if (found.length <= old.length) return "";
+  // Bài ghim cũ có thể đứng trên bài mới: chỉ nhận khi đúng một link chưa từng thấy.
+  const fresh = found.filter((p) => !old.some((o) => o.url === p.url));
+  return fresh.length === 1 && isPostLink(fresh[0].url) ? fresh[0].url : "";
 }
 
 /** Dòng nhật ký khi cả hai cách lấy link đều hụt, để biết hụt ở đâu. Không chép nội dung bài. */
@@ -236,7 +239,7 @@ export async function createPost(account: BrowserAccount, where: Destination, { 
     await page.goto(url, { waitUntil: "domcontentloaded" });
     await assertLoggedIn(page);
     await jitter(2500, 4000);
-    await assertActingAs(s, where.actAs || "");
+    await assertActingAs(s, actAs);
     await dismissPopups(page);
     await openComposer(page, where);
 
@@ -292,11 +295,13 @@ export async function createReel(account: BrowserAccount, where: Destination, { 
   if (where.type === "group") throw new Error("Facebook không cho đăng Reel vào nhóm — chọn trang cá nhân hoặc Page, hoặc đổi sang Chữ + video");
   const video = media.find((m) => /^video\//.test(m.type || ""));
   if (!video) throw new Error("Reel cần một tệp video");
-  const s = await openSession(account, { actAs: where.type === "page" ? where.targetId : "", headless });
+  const actAs = where.type === "page" ? where.targetId : "";
+  const s = await openSession(account, { actAs, headless });
   const { page } = s;
   try {
     await page.goto("https://www.facebook.com/reels/create/", { waitUntil: "domcontentloaded" });
     await assertLoggedIn(page);
+    await assertActingAs(s, actAs);
     await jitter(4000, 6000);
     await dismissPopups(page);
     const input = page.locator('input[type="file"][accept*="video"]').first();
@@ -340,11 +345,13 @@ export async function createStory(account: BrowserAccount, where: Destination, {
   if (where.type === "group") throw new Error("Facebook không cho đăng Tin vào nhóm — chọn trang cá nhân hoặc Page");
   const file = media.find((m) => /^(image|video)\//.test(m.type || ""));
   if (!file) throw new Error("Tin cần một ảnh hoặc video");
-  const s = await openSession(account, { actAs: where.type === "page" ? where.targetId : "", headless });
+  const actAs = where.type === "page" ? where.targetId : "";
+  const s = await openSession(account, { actAs, headless });
   const { page } = s;
   try {
     await page.goto("https://www.facebook.com/stories/create/", { waitUntil: "domcontentloaded" });
     await assertLoggedIn(page);
+    await assertActingAs(s, actAs);
     await jitter(4000, 6000);
     await dismissPopups(page);
     const input = page.locator('input[type="file"]').first();
@@ -382,13 +389,14 @@ export async function createStory(account: BrowserAccount, where: Destination, {
 }
 
 /** Comment on a post URL. */
-export async function createComment(account: BrowserAccount, postUrl: string, { text = "", actAs = "", dryRun = false, headless = true } = {}) {
+export async function createComment(account: BrowserAccount, postUrl: string, { text = "", actAs = "", dryRun = false, headless = true, beforeSend }: { text?: string; actAs?: string; dryRun?: boolean; headless?: boolean; beforeSend?: () => void } = {}) {
   const s = await openSession(account, { actAs, headless });
   const { page } = s;
   try {
     await page.goto(postUrl, { waitUntil: "domcontentloaded" });
     await assertLoggedIn(page);
     await jitter(2500, 4000);
+    await assertActingAs(s, actAs);
     const box = page.locator('[contenteditable="true"][aria-label*="Bình luận" i], [contenteditable="true"][aria-label*="comment" i], [contenteditable="true"][aria-label*="Viết câu trả lời" i]').first();
     if (!(await box.waitFor({ timeout: 25000 }).then(() => true, () => false))) {
       const btn = page.getByRole("button", { name: /^(Bình luận|Comment|Viết bình luận)$/i }).first();
@@ -398,8 +406,10 @@ export async function createComment(account: BrowserAccount, postUrl: string, { 
     await box.scrollIntoViewIfNeeded().catch(() => {});
     await box.click();
     await jitter(300, 800);
+    beforeSend?.();
     await typeHuman(page, text ?? "");
     if (dryRun) return { ok: true, dryRun: true, shot: await s.shot("dryrun-comment") };
+    beforeSend?.();
     await afterSubmit(async () => {
       await page.keyboard.press("Enter");
       await jitter(2500, 4000);
@@ -546,6 +556,7 @@ export async function engagePost(account: BrowserAccount, postUrl: string, { rea
   try {
     await page.goto(postUrl, { waitUntil: "domcontentloaded" });
     await assertLoggedIn(page);
+    await assertActingAs(s, actAs);
     // Wait for the post's action bar.
     const likeBtn = page.getByRole("button", { name: /^(Thích|Like|Gỡ Thích|Remove Like|Bỏ thích|Thay đổi cảm xúc.*|Change .*reaction.*)$/i }).first();
     if (!(await likeBtn.waitFor({ timeout: 25000 }).then(() => true, () => false))) throw new Error("không mở được bài viết (bài bị xoá, riêng tư hoặc link sai)");
@@ -650,6 +661,7 @@ export async function replyToComment(account: BrowserAccount, commentUrl: string
   try {
     await page.goto(commentUrl, { waitUntil: "domcontentloaded" });
     await assertLoggedIn(page);
+    await assertActingAs(s, actAs);
     await jitter(3500, 5000);
     await dismissPopups(page);
     const link = commentLink(commentUrl);
@@ -699,6 +711,7 @@ export async function hideComment(account: BrowserAccount, commentUrl: string, {
   try {
     await page.goto(commentUrl, { waitUntil: "domcontentloaded" });
     await assertLoggedIn(page);
+    await assertActingAs(s, actAs);
     await jitter(3500, 5000);
     await dismissPopups(page);
     const art = await locateCommentArticle(page, commentUrl);
@@ -740,6 +753,7 @@ export async function privateReplyComment(account: BrowserAccount, commentUrl: s
   try {
     await page.goto(commentUrl, { waitUntil: "domcontentloaded" });
     await assertLoggedIn(page);
+    await assertActingAs(s, actAs);
     await jitter(3500, 5000);
     await dismissPopups(page);
     const art = await locateCommentArticle(page, commentUrl);

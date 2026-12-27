@@ -57,9 +57,16 @@ async function requireDraft(versionId: string) {
   return found;
 }
 
+// Nháp đang phát hành: không cho sửa/xoá xen vào. Giữ trong bộ nhớ để app tắt giữa chừng thì nó vẫn là nháp.
+const publishing = new Set<string>();
+function assertNotPublishing(versionId: string) {
+  if (publishing.has(versionId)) throw new ConflictException('Phiên bản này đang được phát hành');
+}
+
 export async function updateDraft(versionId: string, input: { content: string; changeSummary: string; expectedFingerprint: string }) {
   const draft = await requireDraft(versionId);
   checkLength(requireOwner(draft.scope), input.content);
+  assertNotPublishing(versionId);
   const changed = await query("UPDATE ai_prompt_versions SET content = $1, change_summary = $2, fingerprint = $3 WHERE id = $4 AND fingerprint = $5 AND status = 'draft'",
     [input.content, input.changeSummary, fingerprint(input.content), versionId, input.expectedFingerprint]);
   if (!changed.rowCount) throw new ConflictException('Bản nháp đã được sửa ở nơi khác. Tải lại rồi sửa tiếp.');
@@ -68,6 +75,7 @@ export async function updateDraft(versionId: string, input: { content: string; c
 
 export async function deleteDraft(versionId: string) {
   await requireDraft(versionId);
+  assertNotPublishing(versionId);
   await query("DELETE FROM ai_prompt_versions WHERE id = $1 AND status = 'draft'", [versionId]);
 }
 
@@ -78,13 +86,21 @@ async function writeLive(owner: PromptOwner, content: string, expectedLiveFinger
   return owner.read();
 }
 
-export async function publish(versionId: string, expectedLiveFingerprint: string) {
+export async function publish(versionId: string, expectedLiveFingerprint: string, expectedDraftFingerprint: string) {
   const draft = await requireDraft(versionId);
   const owner = requireOwner(draft.scope);
   await syncScope(owner);
-  const live = await writeLive(owner, draft.content, expectedLiveFingerprint);
-  await query("UPDATE ai_prompt_versions SET status = 'published', published_at = $1, content = $2, fingerprint = $3 WHERE id = $4",
-    [Date.now(), live, fingerprint(live), versionId]);
+  assertNotPublishing(versionId);
+  publishing.add(versionId);   // từ đây không ai sửa được nữa
+  try {
+    const seen = await getVersion(versionId);
+    if (seen.status !== 'draft' || seen.fingerprint !== expectedDraftFingerprint) throw new ConflictException('Bản nháp đã được sửa ở nơi khác. Tải lại rồi xem lại trước khi phát hành.');
+    const live = await writeLive(owner, seen.content, expectedLiveFingerprint);
+    await query("UPDATE ai_prompt_versions SET status = 'published', published_at = $1, content = $2, fingerprint = $3 WHERE id = $4",
+      [Date.now(), live, fingerprint(live), versionId]);
+  } finally {
+    publishing.delete(versionId);
+  }
   return getVersion(versionId);
 }
 

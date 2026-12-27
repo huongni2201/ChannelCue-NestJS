@@ -12,6 +12,7 @@ import { automationBlock, checkAccount, recordAction, noteFailure, postKey } fro
 import { hasActiveRules, listRules, type CommentItem } from "./comment-rules.js";
 import { hasActiveZaloPersonal, searchKnowledge } from "../../chat-hub/public-api.mjs";
 import { claimSend } from "./send-lock.js";
+import { liveResults } from "./post-report.js";
 
 /**
  * Unified inbox: Zalo messages (zca-js) + Facebook Messenger threads + Facebook
@@ -107,7 +108,7 @@ export function updateItem(itemId: string, patch: Record<string, any>) {
 function fbPostUrls(accId: string) {
   const urls = new Set<string>();
   for (const p of db().posts || []) {
-    for (const [k, r] of Object.entries<{status: string; url?: string}>(p.results || {})) {
+    for (const [k, r] of liveResults(p)) {
       // Không lấy được link bài thì url là trang nhóm/cá nhân: quét vào đó là hốt bình luận của người khác.
       if (k.startsWith(accId + ":") && r?.status === "ok" && r.url && isPostLink(r.url)) urls.add(r.url);
     }
@@ -122,7 +123,10 @@ const fbOwner = (u: string) => { try { const x = new URL(u); return `${x.pathnam
 export function commentOfPost(href: string, postUrl: string): boolean {
   const a = fbPostId(href), b = fbPostId(postUrl);
   if (!a || !b) return false;
+  // Mã bài là duy nhất nên bằng nhau là đủ (link nhóm lúc dùng tên, lúc dùng số).
   if (a === b) return true;
+  // Trong nhóm nhiều người đăng, cùng nhóm không chứng minh được cùng bài.
+  if ([href, postUrl].some((u) => u.includes("/groups/"))) return false;
   // shortcut: mã pfbid đổi theo lượt xem nên chỉ so được chủ bài; cần chặt hơn thì đọc mã số của bài trên trang.
   return (a.startsWith("pfbid") || b.startsWith("pfbid")) && fbOwner(href) === fbOwner(postUrl);
 }
@@ -133,7 +137,7 @@ const JUST_PUBLISHED_MS = 24 * 3600_000;
 // shortcut: bài cũ chưa có bình luận ở lần quét đầu thì đợt bình luận đầu tiên bị coi là cũ; lưu mốc đã quét theo bài nếu cần.
 export function isBacklog(state: Record<string, unknown>, accId: string, url: string, now = Date.now()) {
   if (!firstScanOf(state, url)) return false;
-  return !(db().posts || []).some((p: { results?: Record<string, { url?: string; at?: string }> }) => Object.entries(p.results || {})
+  return !(db().posts || []).some((p: Record<string, any>) => liveResults(p)
     .some(([k, r]) => k.startsWith(accId + ":") && r?.url === url && now - Date.parse(r.at || "") < JUST_PUBLISHED_MS));
 }
 
@@ -251,7 +255,8 @@ async function pollFacebook(acc: BrowserAccount) {
   const s = await openSession(acc, { headless: true });
   // Dọn bình luận bài khác mà bản cũ đã gắn nhầm vào bài nhóm; tin đã trả lời thì giữ lại.
   const d = db();
-  const kept = d.inbox.filter((x: Record<string, any>) => !(x.accountId === acc.id && x.kind === "comment" && !x.reply && String(x.postUrl || "").includes("/groups/") && !commentOfPost(String(x.url || ""), x.postUrl)));
+  const kept = d.inbox.filter((x: Record<string, any>) => !(x.accountId === acc.id && x.kind === "comment" && !x.reply && !x.auto && String(x.postUrl || "").includes("/groups/")
+    && !commentOfPost(String(x.url || ""), x.postUrl) && !commentOfPost(String(x.url || ""), String(x.landedUrl || ""))));
   if (kept.length !== d.inbox.length) { d.inbox = kept; saveDb(); }
   repairGroupRows();
   let added = 0;
@@ -295,6 +300,7 @@ async function pollFacebook(acc: BrowserAccount) {
           text: r.text,
           url: r.href,
           postUrl: url,
+          ...(commentOfPost(r.href, url) ? {} : { landedUrl: landed }),
           at,
           createdAt: at,
           ...(fromSelf ? { fromSelf: true } : {}),

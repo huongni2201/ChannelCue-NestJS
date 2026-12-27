@@ -45,7 +45,7 @@ test('firstCommentTask: chỉ khi status ok và có url; notBefore = now + delay
   assert.ok(e);
   assert.deepEqual(
     [e.kind, e.notBefore, e.dedupeKey, e.payload?.actAs],
-    ['post.first-comment', new Date(60_000).toISOString(), 'first:p1:a1:page:pg1', 'pg1'],
+    ['post.first-comment', new Date(60_000).toISOString(), 'first:p1:a1:page:pg1:https://www.facebook.com/groups/9/posts/1', 'pg1'],
   );
   assert.equal(e.maxAttempts, 1, 'bình luận lỗi hay đứt giữa chừng không được tự làm lại');
 

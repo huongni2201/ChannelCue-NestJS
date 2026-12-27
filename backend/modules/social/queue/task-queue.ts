@@ -214,6 +214,11 @@ export async function cancelTask(taskId: string, { reason = 'người dùng hu�
   return { ok: false, reason: `việc đã kết thúc (${task.status}), không huỷ được`, task };
 }
 
+/** Bỏ mọi việc còn chờ của một đối tượng đã xoá (bài đăng). Việc đang chạy phải tự kiểm tra trước khi ghi ra ngoài. */
+export async function cancelByRef(refOf: string, reason = 'bài đã xoá') {
+  await query("UPDATE cc_tasks SET status='cancelled', error=$2, finished_at=now() WHERE ref_of=$1 AND status IN ('queued','blocked')", [refOf, reason]);
+}
+
 async function executeTask(task: Claim) {
   const stop = startHeartbeat(task.owner);
   try {

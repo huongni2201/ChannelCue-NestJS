@@ -52,7 +52,8 @@ function History({ scope, versions, reload }: { scope: PromptScope; versions: Pr
     await reload();
   });
   const apply = ({ kind, version }: Action) => attempt(async () => {
-    await (kind === "publish" ? inspectorApi.publishVersion : inspectorApi.restoreVersion)(version.id, scope.liveFingerprint);
+    if (kind === "publish") await inspectorApi.publishVersion(version.id, scope.liveFingerprint, version.fingerprint);
+    else await inspectorApi.restoreVersion(version.id, scope.liveFingerprint);
     setEditing(null);
     toast(kind === "publish" ? `Đã phát hành v${version.version}` : `Đã khôi phục từ v${version.version}`);
     await reload();

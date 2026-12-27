@@ -3,6 +3,7 @@ import { shotPath } from "../../../../infrastructure/media.js";
 import { getDb } from "../../../../infrastructure/store.js";
 import { getAccount } from "../../accounts/accounts.js";
 import { listPosts, createPost, updatePost, deletePost, approvePost } from "../../social/posts.js";
+import { cancelByRef } from "../../queue/task-queue.js";
 import { adaptPost, PLATFORM_RULES, type AdaptPlatform } from "../../social/post-adapt.js";
 import { listEvergreenSlots, createEvergreenSlot, deleteEvergreenSlot } from "../../social/evergreen.js";
 import { publishNow, queueItems, queueState, tick as publishTick } from "../../social/publisher.js";
@@ -57,7 +58,11 @@ route("PATCH", /^\/api\/posts\/([\w-]+)$/, async (req, [postId]) => {
   return post;
 });
 
-route("DELETE", /^\/api\/posts\/([\w-]+)$/, async (_req, [postId]) => deletePost(postId));
+route("DELETE", /^\/api\/posts\/([\w-]+)$/, async (_req, [postId]) => {
+  const result = deletePost(postId);
+  await cancelByRef(postId);
+  return result;
+});
 
 route("GET", /^\/api\/evergreen\/slots$/, async () => listEvergreenSlots());
 route("POST", /^\/api\/evergreen\/slots$/, async (req) => createEvergreenSlot(await readJson(req)));

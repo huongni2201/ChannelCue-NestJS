@@ -185,10 +185,11 @@ export class VideoStoryboardController {
     let release: (() => void) | null = null;
     try {
       const t = await readJsonBody(req, 131072);
-      release = claimAi('storyboard-sheet', t);
-      if (!release) return respond(res, 409, { error: DUPLICATE_AI }, cors);
       const projectId = String(t.projectId || '');
       const sheetIndex = Math.max(0, Math.min(1, Number(t.sheetIndex) || 0));
+      // Khoá theo bảng, không theo nội dung: hai lượt chạy song song thì lượt xong sau dọn mất ảnh của lượt kia.
+      release = claimAi('storyboard-sheet', { projectId, sheetIndex });
+      if (!release) return respond(res, 409, { error: DUPLICATE_AI }, cors);
       const format = ['9:16', '1:1', '16:9'].includes(String(t.format)) ? String(t.format) : '9:16';
       const topic = String(t.topic || '').trim().slice(0, 200);
       if (!/^[0-9a-f]{32}$/.test(projectId)) return respond(res, 400, { error: 'Mã bản nháp không hợp lệ' }, cors);

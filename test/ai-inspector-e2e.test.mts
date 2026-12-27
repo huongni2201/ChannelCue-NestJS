@@ -62,7 +62,7 @@ test('tin web chat tới trace, phiên bản prompt và xoá trace, qua server c
       const source = (await inspector('GET', `/playground/draft?scope=${scope.id}`)).body.draft;
       assert.equal((await inspector('POST', '/playground/run', { draft: { ...source, message: 'thử' }, mode: 'mock' })).status, 200, scope.id);
       const draft = (await inspector('POST', `/scopes/${scope.id}/versions`, { content: `Bản thử ${scope.id}`, changeSummary: 'e2e' })).body;
-      const published = await inspector('POST', `/versions/${draft.id}/publish`, { expectedLiveFingerprint: scope.liveFingerprint });
+      const published = await inspector('POST', `/versions/${draft.id}/publish`, { expectedLiveFingerprint: scope.liveFingerprint, expectedFingerprint: draft.fingerprint });
       assert.equal(published.status, 200, `${scope.id}: ${published.text}`);
     }
     assert.equal(received.length, 1, 'preview, mock và publish không gọi AI');

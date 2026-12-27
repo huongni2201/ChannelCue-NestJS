@@ -22,6 +22,7 @@ export class Inbox {
   pickAssignee?: (load: Record<string, number>) => string | null;
   afterRecord?: (channel: string, contactId: string, message: CrmMessage) => Promise<void>;
   onCrmError?: (error: Error) => void;
+  private readonly sending = new Map<string, { open: number; keep: boolean; before: Promise<number>; mine: number }>();
   constructor(readonly db: import("./erp-repository.mjs").Database) {}
 
   // Mã tin đã nhận (chống webhook gửi lại, kể cả sau khi mở lại app): dùng bảng reminded, khoá (kind, item_key) là duy nhất.
@@ -82,7 +83,7 @@ export class Inbox {
         const id = this.pickAssignee(await this.loadStaff());
         if (id) await this.assign(key, id);
       }
-      const row = await this.db.get("INSERT INTO messages (conversation_key, role, text, sent_at, tokens, source) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id", [key, role, String(text), now, tokens ?? null, source ?? null]);
+      const row = await this.db.get("INSERT INTO messages (conversation_key, role, text, sent_at, tokens, source, sender) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id", [key, role, String(text), now, tokens ?? null, source ?? null, sender ?? null]);
       if (row) onSaved?.(Number(row.id));
       if (row && role === "bot") linkMessage("outgoing", Number(row.id), String(text));
       if (!this.afterRecord) return { key };
@@ -108,10 +109,10 @@ export class Inbox {
   /** Chép bù sang CRM những tin lần trước bị lỗi (hoặc app dừng giữa chừng). Dấu quá 7 ngày bị dọn. */
   async retryCrm() {
     if (!this.afterRecord) return;
-    const rows = await this.db.all(`SELECT r.item_key AS id, m.role, m.text, m.sent_at, c.channel, c.contact_id, c.name, c.kind FROM reminded r
+    const rows = await this.db.all(`SELECT r.item_key AS id, m.role, m.text, m.sent_at, m.sender, c.channel, c.contact_id, c.name, c.kind FROM reminded r
         JOIN messages m ON m.id = CAST(r.item_key AS INTEGER) JOIN conversations c ON c.key = m.conversation_key
       WHERE r.kind = 'crm-cho' ORDER BY m.id LIMIT 200`);
-    for (const r of rows) await this.syncCrm(r.id, r.channel, r.contact_id, { role: r.role, text: r.text, name: r.name, at: r.sent_at, kind: r.kind });
+    for (const r of rows) await this.syncCrm(r.id, r.channel, r.contact_id, { role: r.role, text: r.text, name: r.name, at: r.sent_at, kind: r.kind, sender: r.sender });
   }
 
   // App dừng giữa lúc AI đang nghĩ thì câu trả lời mất luôn: lúc mở lại chỉ đánh dấu cần người, không tự hỏi AI hay gửi bù.
@@ -183,6 +184,31 @@ export class Inbox {
   /** Chỉ kéo dài, không rút ngắn: tin cũ về muộn không được huỷ lần tiếp quản mới hơn (trả cho bot thì dùng returnToBot). */
   async takeOver(key: string, minutes = TAKEOVER_MINUTES) {
     await this.db.exec("UPDATE conversations SET human_takeover_until = max(coalesce(human_takeover_until, 0), $1) WHERE key = $2", [Date.now() + minutes * 60e3, key]);
+  }
+
+  /** Tiếp quản cho một lượt gửi tay. Gọi hàm trả về đúng một lần: `keep` = tin đã (hoặc có thể đã) tới khách.
+   *  Chỉ trả cuộc về cho bot khi mọi lượt đang gửi dở đều chắc chắn hỏng. */
+  async takeOverForSend(key: string) {
+    const until = async () => Number((await this.db.get("SELECT human_takeover_until FROM conversations WHERE key = $1", [key]))?.human_takeover_until) || 0;
+    let hold = this.sending.get(key);
+    if (!hold) this.sending.set(key, hold = { open: 0, keep: false, before: until(), mine: 0 });
+    hold.open++;
+    const done = async (keep: boolean) => {
+      hold.keep ||= keep;
+      if (--hold.open) return;
+      this.sending.delete(key);
+      if (!hold.keep && hold.mine) await this.db.exec("UPDATE conversations SET human_takeover_until = $1 WHERE key = $2 AND human_takeover_until = $3", [await hold.before, key, hold.mine]);
+    };
+    try {
+      await hold.before;
+      await this.takeOver(key);
+      hold.mine = Math.max(hold.mine, await until());
+    } catch (error) {
+      // Không tiếp quản được: lượt này coi như chưa bắt đầu, không để kẹt các lượt sau.
+      if (!--hold.open) this.sending.delete(key);
+      throw error;
+    }
+    return done;
   }
 
   // `person` = "kênh:mã người". Chat 1-1 thì trùng khoá cuộc.

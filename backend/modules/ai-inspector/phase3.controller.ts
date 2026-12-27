@@ -66,7 +66,8 @@ export class Phase3Controller {
 
   @Post('versions/:id/publish') @HttpCode(200)
   async publish(@Param('id') id: string, @Req() request: IncomingMessage) {
-    return versions.publish(id, (await body(z.object({ expectedLiveFingerprint: sha }), request)).expectedLiveFingerprint);
+    const input = await body(z.object({ expectedLiveFingerprint: sha, expectedFingerprint: sha }), request);
+    return versions.publish(id, input.expectedLiveFingerprint, input.expectedFingerprint);
   }
 
   @Post('versions/:id/restore') @HttpCode(200)

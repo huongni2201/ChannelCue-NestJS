@@ -11,7 +11,7 @@ import { BumpTab } from "@/features/marketing/bump";
 import { AdaptPanel } from "./adapt-panel";
 import { BestTime } from "./best-time";
 import { postsApi } from "./api";
-import { postRequest, publishedChanged, type SaveMode } from "./post-request";
+import { postRequest, publishedChanged, unsavedForRetry, type SaveMode } from "./post-request";
 import { composerRequest, type ComposerPreset, isSeeded } from "@/features/planner/open-composer";
 import { navigateTo } from "@/dashboard/navigation";
 import { cn } from "@/shared/lib/utils";
@@ -160,6 +160,13 @@ function Composer({ request, existing, onReset }: { request: ComposerPreset; exi
       : mode === "now" ? "Đã đưa vào hàng chờ đăng" : "Đã hẹn giờ");
   };
 
+  const retry = () => {
+    let unsaved = true;
+    try { unsaved = unsavedForRetry(existing!, formBody("draft")); } catch { /* giờ đăng đang gõ dở */ }
+    if (unsaved) return toast("Bạn có thay đổi chưa lưu. Bấm «Đăng ngay» hoặc «Hẹn giờ» để lưu rồi đăng bản mới.");
+    return run(() => postsApi.retry(existing!.id), "Đã đưa lại vào hàng chờ");
+  };
+
   const tabs = (
     <Segmented<FbScope | "bump"> label="Kiểu đăng trên Facebook" className="justify-self-start"
       value={bumping ? "bump" : scope} options={existing ? SCOPES : [...SCOPES, ["bump", "Úp bài"]]}
@@ -286,7 +293,7 @@ function Composer({ request, existing, onReset }: { request: ComposerPreset; exi
                     );
                   })}
                 </div>
-                {["failed", "partial"].includes(existing.status) && <Button size="sm" disabled={busy} className="mt-2" onClick={() => run(() => postsApi.retry(existing.id), "Đã đưa lại vào hàng chờ")}>Thử lại chỗ bị lỗi</Button>}
+                {["failed", "partial"].includes(existing.status) && <Button size="sm" disabled={busy} className="mt-2" onClick={() => void retry()}>Thử lại chỗ bị lỗi</Button>}
               </Block>
             )}
             <p className="m-0 text-[13px] text-muted-foreground">Bài được đăng bằng trình duyệt thật chạy ngầm, dùng cookie của tài khoản. Mỗi nơi cách nhau 30–60 giây.</p>

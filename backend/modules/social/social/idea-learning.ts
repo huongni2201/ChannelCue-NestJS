@@ -1,7 +1,7 @@
 /** Kết quả bài đã đăng theo loại ý tưởng. Chỉ gợi ý, không tự đổi tỷ lệ. */
 import { getDb } from "../../../infrastructure/store.js";
 import { postKey } from "../accounts/guard.js";
-import { postFunnel } from "./post-report.js";
+import { postFunnel, liveResults } from "./post-report.js";
 import { listIdeas, CATEGORY_KEYS, type IdeaCategory } from "./ideas.js";
 
 const MIN_POSTS = 5;
@@ -15,7 +15,7 @@ export function categoryResults(since: number): CategoryResult[] {
   for (const post of db.posts || []) {
     const kind = category.get(post.ideaId);
     if (!kind || !(Date.parse(post.publishedAt || post.scheduledAt || "") >= since)) continue;
-    const keys = new Set(Object.values((post.results || {}) as Record<string, { status?: string; url?: string }>)
+    const keys = new Set(liveResults(post).map(([, r]) => r)
       .filter((r) => r.status === "ok" && r.url).map((r) => postKey(r.url!)));
     if (!keys.size) continue;
     const total = totals.get(kind) || { category: kind, posts: 0, comments: 0, phones: 0 };
