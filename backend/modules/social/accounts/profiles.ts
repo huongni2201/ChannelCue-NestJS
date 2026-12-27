@@ -167,7 +167,7 @@ function chromeVersion() {
  * instead. Headed runs keep the browser's own UA untouched.
  */
 export function realUserAgent() {
-  const v = chromeVersion();
+  const v = `${chromeVersion().split(".")[0]}.0.0.0`; // Chrome thật rút gọn UA còn số bản chính
   const osPart = process.platform === "win32" ? "Windows NT 10.0; Win64; x64"
     : process.platform === "linux" ? "X11; Linux x86_64" : "Macintosh; Intel Mac OS X 10_15_7";
   return `Mozilla/5.0 (${osPart}) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${v} Safari/537.36`;
@@ -186,40 +186,8 @@ export const STEALTH_ARGS = [
   "--disable-features=Translate,OptimizationHints,MediaRouter",
 ];
 
-/**
- * Runs in every document before page scripts. Removes the cheap automation
- * tells; it does not fake GPU/Canvas values (that's what the persistent
- * profile is for — it keeps the real ones stable).
- */
-export function stealthScript() {
-  try {
-    Object.defineProperty(navigator, "webdriver", { get: () => undefined, configurable: true });
-  } catch {}
-  const w = window as any;
-  if (!w.chrome) w.chrome = {};
-  if (!w.chrome.runtime) w.chrome.runtime = {};
-  try {
-    const q = navigator.permissions && navigator.permissions.query;
-    if (q) {
-      (navigator.permissions as any).query = (p: any) =>
-        p && p.name === "notifications" ? Promise.resolve({ state: Notification.permission }) : q.call(navigator.permissions, p);
-    }
-  } catch {}
-  try {
-    Object.defineProperty(navigator, "languages", { get: () => ["vi-VN", "vi", "en-US", "en"], configurable: true });
-    Object.defineProperty(navigator, "language", { get: () => "vi-VN", configurable: true });
-  } catch {}
-  try {
-    if (!navigator.plugins || navigator.plugins.length === 0) {
-      Object.defineProperty(navigator, "plugins", { get: () => [1, 2, 3, 4, 5].map(() => ({ name: "PDF Viewer" })), configurable: true });
-    }
-  } catch {}
-}
-
-/** Install the stealth script on a context. Safe to call once per context. */
-export async function applyStealth(context: import("playwright-core").BrowserContext) {
-  await context.addInitScript(stealthScript).catch(() => {});
-}
+// Không chèn script giả navigator/window: đo trên Chrome thật thấy chính nó làm lộ (webdriver "undefined"
+// thay vì false, chrome.runtime thừa, permissions.query không còn native). Chỉ dùng cờ ở STEALTH_ARGS.
 
 /** Options shared by headed and headless launches. */
 export function launchOptions({ headless = true, proxy, userAgent }: { headless?: boolean; proxy?: any; userAgent?: string } = {}) {

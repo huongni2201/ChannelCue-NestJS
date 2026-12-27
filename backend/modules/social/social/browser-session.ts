@@ -6,7 +6,6 @@ import { getPacks } from "../platforms/ops.js";
 import {
   browserExecutable,
   realUserAgent,
-  stealthScript,
   STEALTH_ARGS,
   profileDir,
   hasProfile,
@@ -81,7 +80,7 @@ export async function openSession(account: BrowserAccount, { actAs = "", headles
         args: [...STEALTH_ARGS, "--start-maximized"],
         locale,
         timezoneId: "Asia/Saigon",
-        userAgent: headless ? account.userAgent || realUserAgent() : undefined,
+        userAgent: headless ? realUserAgent() : undefined, // UA đã lưu sẽ cũ khi Chrome lên bản mới
         viewport: null,
         proxy: parseProxy(account.proxy),
         ignoreDefaultArgs: ["--enable-automation"],
@@ -93,8 +92,6 @@ export async function openSession(account: BrowserAccount, { actAs = "", headles
 
     // Chuẩn bị phiên hỏng giữa chừng: đóng Chrome và nhả hồ sơ, không để "đang bận" tới khi khởi động lại.
     try {
-      await context.addInitScript(stealthScript).catch(() => {});
-
       // The profile is the source of truth: Facebook rotates cookies there, so
       // pull the live jar back into the database instead of overwriting the
       // profile with a possibly stale copy.
@@ -133,13 +130,12 @@ export async function openSession(account: BrowserAccount, { actAs = "", headles
   });
   try {
     const context = await browser.newContext({
-      userAgent: account.userAgent || (headless ? realUserAgent() : undefined),
+      userAgent: headless ? realUserAgent() : account.userAgent,
       locale,
       timezoneId: "Asia/Saigon",
       viewport: { width: 1280, height: 900 },
       proxy: parseProxy(account.proxy),
     });
-    await context.addInitScript(stealthScript).catch(() => {});
     const jar: Record<string, string> = { ...(account.cookies || {}) };
     if (actAs) jar.i_user = actAs;
     else delete jar.i_user; // act as the person, not whatever Page was last selected
