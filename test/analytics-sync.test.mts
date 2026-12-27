@@ -4,7 +4,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { withDownload, NotLoggedInError } from '../dist/backend/modules/social/analytics/tiktok-sync.js';
+import { clickUntilDownload, withDownload, NotLoggedInError } from '../dist/backend/modules/social/analytics/tiktok-sync.js';
 
 /** Download giả: `delete()` chỉ đếm, không xoá — để chứng minh withDownload tự dọn file thật. */
 async function fakeDownload(content: string, savedAs: boolean | null = true) {
@@ -58,4 +58,22 @@ test('pruneShots giữ 3 ảnh lỗi mới nhất, không đụng ảnh khác', 
     const { readdir } = await import('node:fs/promises');
     assert.deepEqual((await readdir(dir)).sort(), ['3-tiktok-analytics-error.png', '4-tiktok-analytics-error.png', '5-tiktok-analytics-error.png', '9-khac.png']);
   } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+test('clickUntilDownload: cú bấm đầu bị nuốt thì bấm lại tới khi có file', async () => {
+  let clicks = 0;
+  let arrive!: (file: string) => void;
+  const download = new Promise<string>((resolve) => { arrive = resolve; });
+  assert.equal(await clickUntilDownload(download, async () => { if (++clicks === 2) arrive('file'); }, 5), 'file');
+  assert.equal(clicks, 2);
+});
+
+test('clickUntilDownload: hết giờ chờ thì ném lỗi gốc và thôi bấm', async () => {
+  let clicks = 0;
+  const download = new Promise<never>((_, reject) => setTimeout(() => reject(new Error('Timeout download')), 40));
+  await assert.rejects(clickUntilDownload(download, async () => { clicks++; }, 5), /Timeout download/);
+  const after = clicks;
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  assert.ok(after > 1);
+  assert.equal(clicks, after);
 });

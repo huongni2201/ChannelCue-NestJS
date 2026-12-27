@@ -31,6 +31,17 @@ export async function pruneShots(dir: string, keep = 3): Promise<void> {
 
 type DownloadLike = { path(): Promise<string | null>; delete(): Promise<void> };
 
+/** TikTok Studio đôi khi nuốt cú bấm (trang chưa sẵn sàng): chưa có file thì cứ `retryMs` bấm lại, tới khi `download` xong hoặc hết giờ. */
+export async function clickUntilDownload<T>(download: Promise<T>, click: () => Promise<unknown>, retryMs = 15000): Promise<T> {
+  const timer = setInterval(() => void click().catch(() => {}), retryMs);   // hộp thoại đã đóng thì bấm hụt, bỏ qua
+  try {
+    const [file] = await Promise.all([download, click()]);
+    return file;
+  } finally {
+    clearInterval(timer);
+  }
+}
+
 /** Đọc file tải về rồi xoá, kể cả khi đọc lỗi. Playwright cũng tự dọn khi phiên đóng, đây là lớp xoá sớm. */
 export async function withDownload<T>(download: DownloadLike, read: (buf: Buffer) => T): Promise<T> {
   let file: string | null = null;
@@ -66,10 +77,10 @@ export async function syncTikTok(
       try {
         await opener.click();
         await page.locator(SELECTORS.csvRadio).check({ force: true, timeout: 15000 });
-        const [download] = await Promise.all([
+        const download = await clickUntilDownload(
           page.waitForEvent("download", { timeout: 60000 }),
-          page.getByText(SELECTORS.confirm).last().click(),
-        ]);
+          () => page.getByText(SELECTORS.confirm).last().click({ timeout: 10000 }),
+        );
         zipNames.push(download.suggestedFilename());
         files.push(...(await withDownload(download, (buf) => readZip(buf))));
       } catch (err) {
