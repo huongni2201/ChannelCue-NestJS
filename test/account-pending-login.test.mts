@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { withTestDb } from "./helpers/db.mts";
+import { startMainServer } from "./helpers/main-server.mts";
 import { initializeStore, getDb, flushDb } from "../dist/backend/infrastructure/store.js";
 import { createAccount, updateAccount, getAccount } from "../dist/backend/modules/social/accounts/accounts.js";
 import { aiAccounts } from "../dist/backend/modules/social/ai/webchat/pool.js";
@@ -15,6 +16,11 @@ const fresh = (fn: () => Promise<void>) => withTestDb(async () => {
   try { await fn(); } finally { await flushDb(); }
 });
 const pending = (platform: string) => createAccount({ platform, cookies: {}, extra: { profileId: `pf_${platform}` } }, { pending: true });
+
+test("lưu kênh chờ không kèm hồ sơ thì tự cấp một hồ sơ", fresh(async () => {
+  const { id } = createAccount({ platform: "tiktok", cookies: {} }, { pending: true });
+  assert.match(getAccount(id).extra.profileId, /^pf_tiktok_/);
+}));
 
 test("lưu được kênh chưa có cookie; đăng nhập xong thì hết trạng thái chờ", fresh(async () => {
   assert.throws(() => createAccount({ platform: "tiktok", cookies: {} }), /không có cookie/);
@@ -55,4 +61,21 @@ test("Chrome không mở được: kênh vẫn còn, thử lại dùng đúng k�
   await failed(first.id);
   await failed((await startLoginSession({ accountId: first.accountId })).id);
   assert.deepEqual(getDb().accounts.map((a: { id: string; label: string }) => [a.id, a.label]), [[first.accountId, "Shop"]]);
+}));
+
+test("thêm tài khoản chỉ lưu, chưa mở Chrome; có sẵn hồ sơ để đăng nhập sau", fresh(async () => {
+  await flushDb();
+  const { base, close } = await startMainServer();
+  try {
+    const post = (body: object) => fetch(`${base}/api/accounts`, { method: "POST", body: JSON.stringify(body) });
+    assert.notEqual((await post({ platform: "tiktok" })).status, 201);
+    const res = await post({ platform: "tiktok", label: "Shop", pending: true });
+    assert.equal(res.status, 201);
+    const { id } = await res.json();
+    const [saved] = await (await fetch(`${base}/api/accounts`)).json();
+    assert.deepEqual([saved.id, saved.label, saved.statusText, saved.extraKeys.sort()], [id, "Shop", "Chưa đăng nhập", ["loginMode", "pendingLogin", "profileId"]]);
+    assert.deepEqual(await (await fetch(`${base}/api/login-sessions`)).json(), []);
+  } finally {
+    await close();
+  }
 }));

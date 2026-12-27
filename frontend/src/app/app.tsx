@@ -6,7 +6,6 @@ import { openComposer } from "../features/planner/open-composer";
 import { ErrorBoundary } from "../shared/ui/error-boundary";
 import { PageHost } from "./routing/page-host";
 import { AccountDialogsHost } from "../features/system/account-dialogs";
-import { AddChannelHost } from "../features/planner/add-channel";
 import { Sidebar } from "./layout/sidebar";
 import { Topbar } from "./layout/topbar";
 import { Toaster, toast } from "../shared/ui/toast";
@@ -55,7 +54,6 @@ function Shell() {
         />
         <BadgeContext.Provider value={badges}><PageHost activeKey={activeKey} /></BadgeContext.Provider>
       </main>
-      <ErrorBoundary><AddChannelHost /></ErrorBoundary>
       <ErrorBoundary><AccountDialogsHost /></ErrorBoundary>
       <Toaster />
     </div>

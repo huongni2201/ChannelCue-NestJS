@@ -107,8 +107,8 @@ export function OverviewTab() {
       <details open={accounts.length === 0} className="order-2 rounded-xl border bg-card p-4">
         <summary className="mb-2 cursor-pointer text-sm font-semibold">Bắt đầu nhanh</summary>
         <ol className="m-0 ml-5 list-decimal space-y-1.5 text-[13px] leading-relaxed text-muted-foreground">
-          <li>Bấm <b className="font-semibold text-foreground">Thêm kênh</b> → chọn Facebook / TikTok / Zalo → <b className="font-semibold text-foreground">Mở cửa sổ đăng nhập</b>.</li>
-          <li>Tự đăng nhập trong cửa sổ đó. Mật khẩu không được lưu.</li>
+          <li>Bấm <b className="font-semibold text-foreground">Thêm kênh</b> → chọn Facebook / TikTok / Zalo → <b className="font-semibold text-foreground">Thêm</b>.</li>
+          <li>Ở tab <b className="font-semibold text-foreground">Tài khoản</b>, bấm <b className="font-semibold text-foreground">Đăng nhập</b> rồi tự đăng nhập trong cửa sổ hiện ra. Mật khẩu không được lưu.</li>
           <li>Hoặc dán cookie thủ công ở tab <b className="font-semibold text-foreground">Tài khoản</b> (Facebook/FB, TikTok, Zalo).</li>
           <li>Vào <b className="font-semibold text-foreground">Tính năng</b> → chọn platform → chọn operation → chạy với 1 tài khoản.</li>
           <li>Mở <b className="font-semibold text-foreground">Hàng đợi</b> để xem nơi nào còn chờ đăng.</li>

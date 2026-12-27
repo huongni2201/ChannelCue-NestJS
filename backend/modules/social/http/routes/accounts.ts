@@ -35,7 +35,7 @@ route("GET", /^\/api\/accounts$/, async (req) => {
 
 route("POST", /^\/api\/accounts$/, async (req) => {
   const body = await readJson(req);
-  const account = createAccount(body);
+  const account = createAccount(body, { pending: body.pending === true });
   return { status: 201, body: account };
 });
 

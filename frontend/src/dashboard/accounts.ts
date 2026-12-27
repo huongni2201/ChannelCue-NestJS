@@ -22,22 +22,15 @@ export function isoDateTime(iso?: string, timeOnly = false) {
 /** Mở Chrome riêng để người dùng tự đăng nhập, chờ server lưu cookie. Trả thông báo kết quả; `ok` = đã đăng nhập xong. */
 export async function browserLogin(
   body: { accountId?: string; platform?: string; label?: string; proxy?: string },
-  onOpened?: (msg: string, accountId: string) => void,
-  signal?: AbortSignal,
-  onProgress?: (message: string) => void,
+  onOpened?: (msg: string) => void,
 ) {
-  const r = await api<{ id: string; accountId: string; message?: string }>("POST", "/api/login-sessions", body);
-  signal?.throwIfAborted();
-  onOpened?.(r.message || "Đã mở cửa sổ đăng nhập", r.accountId);
+  const r = await api<{ id: string; message?: string }>("POST", "/api/login-sessions", body);
+  onOpened?.(r.message || "Đã mở cửa sổ đăng nhập");
   const terminal = new Set(["done", "error", "timeout", "cancelled", "closed"]);
   const result = await pollUntil({
-    signal, intervalMs: 2000, timeoutMs: 11 * 60_000,
+    intervalMs: 2000, timeoutMs: 11 * 60_000,
     read: token => get<{ status: string; message?: string }>("/api/login-sessions/" + encodeURIComponent(r.id), token),
-    done: session => {
-      if (terminal.has(session.status)) return true;
-      onProgress?.(session.message || "Đang chờ đăng nhập…");
-      return false;
-    },
+    done: session => terminal.has(session.status),
     retry: error => !(error instanceof ApiError) || error.status === 0 || error.status >= 500,
   });
   if (!result) return { ok: false, message: "Hết thời gian chờ" };
