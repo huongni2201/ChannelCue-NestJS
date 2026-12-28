@@ -10,6 +10,7 @@ try {
   page.on('pageerror', (e) => errors.push(e.message));
   let script = Promise.withResolvers<void>();
   let jobLost = false;
+  let jobDone = false;
   let polls = 0;
   let aiTab = false;
   let remixBody: any = null;
@@ -46,7 +47,7 @@ try {
       polls++;
       return jobLost
         ? route.fulfill({ status: 404, json: { error: 'Không có việc này' } })
-        : route.fulfill({ json: { status: 'running', logs: ['đang dựng'] } });
+        : route.fulfill({ json: jobDone ? { status: 'completed', file: '/files/old-project.mp4', logs: ['xong'] } : { status: 'running', logs: ['đang dựng'] } });
     }
     if (path === '/api/state') return route.fulfill({ json: { accounts: [], jobs: [], logs: [], settings: {}, stats: {}, bridge: { queued: 0 }, platforms: [], posts: [] } });
     return route.fulfill({ json: {} });
@@ -115,12 +116,23 @@ try {
   // P2-078: nhập link sản phẩm tạo dự án mới, cảnh trỏ tới tệp của dự án cũ phải bỏ.
   const stored = () => page.evaluate(() => JSON.parse(localStorage.getItem('channelcue.videoStudio.createDraft')!).draft);
   assert.equal((await stored()).scenes.length, 2);
+  // Đang xuất dự án này mà nhập sản phẩm khác: MP4 của dự án cũ không được gắn vào dự án mới.
+  jobLost = false;
+  await page.getByRole('button', { name: /Ghép & edit video dài/ }).click();
+  await page.getByRole('button', { name: 'Ghép & xuất video dài MP4' }).click();
+  await page.getByRole('button', { name: 'Dừng xuất' }).waitFor();
+  await page.getByRole('button', { name: /Kịch bản & ảnh mẫu/ }).click();
   await page.getByRole('radio', { name: 'sản phẩm' }).click();
   await page.getByLabel('Dán link sản phẩm').fill('https://shopee.vn/demo');
   await page.getByRole('button', { name: 'Lấy thông tin' }).click();
   await page.getByText(/Đã lấy 1 ảnh mẫu/).waitFor();
   const imported = await stored();
   assert.deepEqual([imported.projectId, imported.scenes, imported.exportedFile], ['b'.repeat(32), [], '']);
+  const done = page.waitForResponse((r) => r.url().includes('/video-studio/jobs/'));
+  jobDone = true;
+  await done;
+  await page.waitForTimeout(500);
+  assert.equal((await stored()).exportedFile, '', 'MP4 của dự án cũ lọt vào dự án mới');
 
   page.once('dialog', (dialog) => void dialog.accept());
   await page.getByRole('button', { name: 'Dự án mới' }).click();

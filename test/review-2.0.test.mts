@@ -255,3 +255,8 @@ test('phát hành: đang ghi cấu hình thì không sửa hay xoá được nh�
     assert.equal((await publishing).status, 'published');
   } finally { unbind(); }
 }));
+
+test('thử lại: tắt viết lại bằng AI mà chưa lưu thì phải lưu trước', () => {
+  const saved = { content: 'A', format: 'status', targets: [], aiRewrite: true };
+  assert.equal(unsavedForRetry(saved, { ...saved, aiRewrite: false }), true);
+});

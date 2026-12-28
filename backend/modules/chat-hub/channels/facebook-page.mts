@@ -36,7 +36,7 @@ export class FacebookPage implements WebhookChannel {
 
   constructor({ replyEngine, inbox, getConfig, reportError, incoming = openIncoming() }: Pick<FacebookPage, "replyEngine" | "inbox" | "getConfig" | "reportError"> & { incoming?: Incoming }) {
     this.incoming = incoming;
-    incoming.on("fb", (event, onSaved) => this.handleWebhook(event, onSaved));
+    incoming.on("fb", (event, onSaved) => this.handleWebhook(event, onSaved), (events) => this.lookAhead(events));
     this.replyEngine = replyEngine;
     this.inbox = inbox;
     this.getConfig = getConfig;
@@ -51,6 +51,9 @@ export class FacebookPage implements WebhookChannel {
     return bad.length ? "lỗi token: " + bad.join(", ") : "đang chạy";   // màn Cảnh báo bắt chữ "lỗi"
   }
 
+  // Khách có tin vọng của nhân viên đang chờ xử lý trong gói hiện tại.
+  private readonly staffWaiting = new Set<string>();
+
   private noteCustomer(contactId: string, at: number) {
     const previous = this.customerTimes.get(contactId);
     this.customerTimes.set(contactId, { last: at, opened: previous && at - previous.last < NEW_CONVERSATION_MS ? previous.opened : at });
@@ -64,6 +67,7 @@ export class FacebookPage implements WebhookChannel {
   // Tin Trang gửi đi mà không phải của app này = người khác đã trả lời (nhân viên ở hộp thư Trang, bot hay app khác).
   private async handleEcho(pageId: string, echo: Record<string, any>, text: string) {
     const { metadata, mid } = echo.message;
+    this.staffWaiting.delete(`${pageId}:${echo.recipient.id}`);
     if (metadata === OWN_MESSAGE || (mid && this.replyEngine.isDuplicate("fbecho:" + mid))) return;
     const contactId = `${pageId}:${echo.recipient.id}`;
     if (this.isMetaAutoReply(contactId, echo)) {
@@ -171,12 +175,24 @@ export class FacebookPage implements WebhookChannel {
     }
   }
 
+  // Sự kiện trong một gói được xử lý lần lượt (mỗi cái có thể chờ AI), nên xem trước cả gói:
+  // giờ của mọi khách, và cuộc nào nhân viên đã trả lời rồi.
+  private lookAhead(bodies: Record<string, any>[]) {
+    const events = bodies.flatMap((body) => body?.entry || []).flatMap((e: Record<string, any>) => [...(e.messaging || []), ...(e.standby || [])].map((m: Record<string, any>) => ({ pageId: e.id, m })));
+    for (const { pageId, m } of events) if (m.sender && (m.message ? !m.message.is_echo : m.postback)) this.noteCustomer(`${pageId}:${m.sender.id}`, m.timestamp);
+    for (const { pageId, m } of events) {
+      if (!m.message?.is_echo || m.message.metadata === OWN_MESSAGE) continue;
+      const contactId = `${pageId}:${m.recipient.id}`;
+      // Tin vọng cũ, trả lời cho câu trước đó, không giữ chân tin khách mới.
+      const old = m.timestamp && Date.now() - m.timestamp >= TAKEOVER_MINUTES * 60e3;
+      if (old && !(m.timestamp >= (this.customerTimes.get(contactId)?.last ?? Infinity))) continue;
+      if (!this.isMetaAutoReply(contactId, m)) this.staffWaiting.add(contactId);
+    }
+  }
+
   /** Ghi từng tin xuống đĩa rồi mới trả về hàm xử lý. */
   accept(body: Record<string, any>) {
-    // Sự kiện trong một gói được xử lý lần lượt (mỗi cái có thể chờ AI), nên ghi giờ của mọi khách ngay từ đây.
-    for (const e of body?.entry || []) for (const m of [...(e.messaging || []), ...(e.standby || [])]) {
-      if (m.sender && (m.message ? !m.message.is_echo : m.postback)) this.noteCustomer(`${e.id}:${m.sender.id}`, m.timestamp);
-    }
+    this.lookAhead([body]);
     return this.incoming.accept("fb", (body?.entry || []).flatMap(({ messaging = [], standby = [], ...e }: Record<string, any>) => [
       ...messaging.map((m: unknown) => ({ entry: [{ ...e, messaging: [m] }] })),
       ...standby.map((m: unknown) => ({ entry: [{ ...e, standby: [m] }] })),
@@ -214,8 +230,8 @@ export class FacebookPage implements WebhookChannel {
         const contactId = `${e.id}:${m.sender.id}`;
         const name = await this.fetchCustomerName(page, m.sender.id);
         const conversationName = name ? `${name} · ${page.name || "Fanpage"}` : null;
-        if (standby.has(m)) {
-          await this.inbox.recordMessage("fb", contactId, { role: "customer", text: (hasImages ? "[ảnh] " : "") + text, name: conversationName });
+        if (standby.has(m) || this.staffWaiting.has(contactId)) {
+          await this.inbox.recordMessage("fb", contactId, { role: "customer", text: (hasImages ? "[ảnh] " : "") + text, name: conversationName, messageId: m.message.mid ? "fb:" + m.message.mid : undefined });
           continue;
         }
         const images: string[] = [];

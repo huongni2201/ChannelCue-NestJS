@@ -209,3 +209,41 @@ sheetTest('lỗi chưa rõ đã lên chưa thì không xúi thêm dòng mới', 
   assert.match(rows[0].result, /^Lỗi: Bài có thể đã lên/);
   assert.doesNotMatch(rows[0].result, /thêm dòng mới|\.\./);
 });
+
+sheetTest('hai nick trùng tên cùng một nhóm: mỗi lựa chọn trỏ đúng một nick', async () => {
+  const twin = account('a2', 'Nick 1', '10');
+  twin.groupsCache.groups = [{ id: '20', name: 'Phượt' }];
+  store.getDb().accounts.push(twin);
+  const groups = sheetTargets().filter((t) => t.target.type === 'group');
+  assert.equal(new Set(groups.map((t) => t.label)).size, 2);
+  await syncSheetRows([row({ targets: [groups[1].label] })], now);
+  assert.equal(posts()[0].targets[0].accountId, 'a2');
+});
+
+sheetTest('tắt viết lại bằng AI thì bỏ bản AI đã lưu', async () => {
+  await syncSheetRows([row()], now);
+  Object.assign(posts()[0], { aiRewrite: true, rewrites: { k: { text: 'AI', status: 'ok' } } });
+  updatePost(posts()[0].id, { aiRewrite: false });
+  assert.equal(posts()[0].rewrites, undefined);
+});
+
+sheetTest('dòng bị xoá khi bài đang đăng thì app bảo Sheet giữ ID; bài đã xoá trong app thì thôi', async () => {
+  const gone = { id: 'r1', status: 'cancelled', rev: 'deleted' };
+  await syncSheetRows([row()], now);
+  posts()[0].status = 'publishing';
+  assert.equal((await syncSheetRows([gone], now)).rows[0].keep, true);
+  posts()[0].status = 'scheduled';
+  const stopped = (await syncSheetRows([gone], now)).rows[0];
+  assert.deepEqual([stopped.result, stopped.keep, posts()[0].status], ['Đã huỷ', undefined, 'draft']);
+  deletePost(posts()[0].id);
+  assert.equal((await syncSheetRows([gone], now)).rows[0].result, 'Đã huỷ');
+});
+
+sheetTest('lịch hẹn trước bản sửa mà trỏ vào nick trùng tên thì dừng để chọn lại', async () => {
+  await syncSheetRows([row()], now);
+  delete (store.getDb() as any).postSheet.r1.exact;
+  store.getDb().accounts.push(account('a2', 'Nick 1', '10'));
+  const [reply] = (await syncSheetRows([row()], now)).rows;
+  assert.match(reply.result, /Không thấy nơi đăng/);
+  assert.equal(posts()[0].status, 'draft');
+});

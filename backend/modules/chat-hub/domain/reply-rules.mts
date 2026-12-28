@@ -91,3 +91,8 @@ export function stripThinking(text: string) {
   s = s.replace(/\*\*([^*]+)\*\*/g, "$1").replace(/__([^_]+)__/g, "$1").replace(/^#{1,6}\s+/gm, "").replace(/`([^`]+)`/g, "$1");
   return s.trim();
 }
+
+/** Cuộc nằm trong danh sách bỏ qua, hoặc đã giao nhân viên khi bật "Bot im". Dùng chung cho trả lời và nhắc tự động. */
+export function silencedByConfig(config: Record<string, any> | undefined, key: string, assignee?: unknown) {
+  return (config?.ignoreList || []).includes(key) || Boolean(config?.botSilentWhenAssigned && assignee);
+}

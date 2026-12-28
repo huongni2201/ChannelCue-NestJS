@@ -49,10 +49,11 @@ const published = (p: Published) => JSON.stringify([p.content.trim(), p.format, 
 /** Thứ hiện trên Facebook có đổi không: backend đăng lại bài từ đầu khi có. */
 export const publishedChanged = (before: Published, after: Published) => published(before) !== published(after);
 
-type Retried = Published & { targets?: Record<string, any>[]; firstComment?: { text?: string } | null };
+type Retried = Published & { aiRewrite?: boolean; targets?: Record<string, any>[]; firstComment?: { text?: string } | null };
 const destinations = (p: Retried) => JSON.stringify((p.targets ?? []).map((t) => [t.accountId, t.type, t.targetId, t.actAs || ""].join(":")).sort());
 /** "Thử lại" đăng bản đã lưu trên máy chủ: form đang khác bản đó thì phải lưu trước. */
 export const unsavedForRetry = (saved: Retried, form: Retried) => publishedChanged(saved, form)
+  || !!saved.aiRewrite !== !!form.aiRewrite
   || destinations(saved) !== destinations(form) || (saved.firstComment?.text || "") !== (form.firstComment?.text || "");
 
 export const DEFAULT_BEST_HOURS = [11, 19, 21];

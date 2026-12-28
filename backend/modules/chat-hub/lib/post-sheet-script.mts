@@ -224,10 +224,26 @@ function cycle() {
   const rows = all.filter(needsSync).concat(gone.map(function (k) { return { id: k, status: "cancelled", rev: "deleted", result: "" }; }));
   const sending = rows.filter(function (r) { return r.status === "approved" && live.indexOf(r.id) < 0; }).map(function (r) { return r.id; });
   props.setProperty("LIVE", JSON.stringify(live.concat(sending))); // ghi trước khi gửi: mất phản hồi vẫn huỷ được
+  const cancelled = {};
+  function ask(list) {
+    const out = sync(list);
+    if (out) out.rows.forEach(function (reply) { if (gone.indexOf(reply.id) >= 0 && !reply.keep) cancelled[reply.id] = true; });
+    return out;
+  }
+  // Đọc lại Sheet: tải tệp lâu, dòng có thể đã bị xoá hay sửa sau khi đọc.
+  function current(list) {
+    const now = {};
+    table(sheet).forEach(function (v) { if (v[ID]) now[v[ID]] = v; });
+    return list.filter(function (r) { return r.status !== "approved" || (now[r.id] && statusOf(now[r.id]) === "approved" && revOf(now[r.id]) === r.rev); });
+  }
+  // Dòng đã mất khỏi Sheet vẫn giữ trong LIVE tới khi app xác nhận huỷ.
   function remember() {
-    props.setProperty("LIVE", JSON.stringify(table(sheet).filter(function (v) {
+    const shown = table(sheet), there = {};
+    shown.forEach(function (v) { there[v[ID]] = true; });
+    const missing = live.concat(sending).filter(function (k) { return !there[k] && !cancelled[k]; });
+    props.setProperty("LIVE", JSON.stringify(shown.filter(function (v) {
       return v[ID] && statusOf(v) === "approved" && !FINISHED.test(v[RESULT]) && !/^(Lỗi|Đăng một phần)/.test(v[RESULT]);
-    }).map(function (v) { return v[ID]; })));
+    }).map(function (v) { return v[ID]; }).concat(missing)));
   }
   const results = {}, byId = {};
   rows.forEach(function (r) { byId[r.id] = r; });
@@ -236,7 +252,7 @@ function cycle() {
     write(sheet, results);
   }
 
-  const first = sync(rows.map(function (r) { return { id: r.id, status: r.status, rev: r.rev }; }));
+  const first = ask(rows.map(function (r) { return { id: r.id, status: r.status, rev: r.rev }; }));
   if (!first) return unreachable();
   writePlaces(ss, first.targets);
 
@@ -252,7 +268,7 @@ function cycle() {
   });
 
   if (full.length) {
-    const second = sync(full);
+    const second = ask(current(full));
     if (!second) return unreachable();
     const waiting = [];
     second.rows.forEach(function (reply) {
@@ -268,7 +284,7 @@ function cycle() {
       });
       const ids = {};
       waiting.forEach(function (reply) { ids[reply.id] = true; });
-      const third = sync(full.filter(function (r) { return ids[r.id]; }));
+      const third = ask(current(full.filter(function (r) { return ids[r.id]; })));
       if (third) third.rows.forEach(function (reply) { results[reply.id] = reply.result; });
     }
   }

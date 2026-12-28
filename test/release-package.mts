@@ -21,6 +21,10 @@ for(const dir of [stage,packed]){
     for(const entry of fs.readdirSync(path.join(dir,tree),{recursive:true,withFileTypes:true})){
       if(!entry.isFile())continue;
       const rel=path.relative(dir,path.join(entry.parentPath,entry.name));
+      if(rel.replaceAll("\\","/")==="dist/backend/modules/content-review/claude-cli.js"){
+        assert.deepEqual(fs.readFileSync(path.join(dir,rel)),fs.readFileSync(path.join(root,"desktop/claude-stub.js")),"the Claude connector must not be packaged");
+        continue;
+      }
       assert.ok(fs.existsSync(path.join(root,rel))&&fs.readFileSync(path.join(root,rel)).equals(fs.readFileSync(path.join(dir,rel))),rel+" differs from the source build");
     }
   }

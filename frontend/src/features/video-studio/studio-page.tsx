@@ -148,8 +148,13 @@ export function StudioPage() {
   const createLog = useJob(createWatched, (job) => {
     setCreateFinished(job);
     setReloadResults((n) => n + 1);
-    if (job.status === "completed" && job.file) {
-      setCreateDraft((d) => ({ ...d, exportedFile: job.file! }));
+    const projectId = createWatched?.projectId;
+    if (projectId !== createDraft.projectId) {
+      setCreateJobMessage(job.status === "completed"
+        ? { text: "Video của dự án trước đã xuất xong, xem trong Thư viện video." }
+        : { text: `Dự án trước: ${job.error || "Xuất video đã dừng"}`, error: true });
+    } else if (job.status === "completed" && job.file) {
+      setCreateDraft((d) => d.projectId === projectId ? { ...d, exportedFile: job.file! } : d);
       setCreateJobMessage(job.warning?.length
         ? { text: `Video đã xuất nhưng thiếu giọng đọc: ${job.warning.join("; ")}. Hãy xem lại trước khi đăng.`, error: true }
         : { text: "Xuất video hoàn tất. Bạn có thể tải MP4 hoặc xem trong Thư viện video." });

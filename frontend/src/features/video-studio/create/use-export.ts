@@ -126,7 +126,7 @@ export function useExport(s: ReturnType<typeof useCreateState>) {
       patchDraft({ exportedFile: "" });
       const { id, jobsAhead } = await call<{ id: string; jobsAhead: number }>("create/render", built.payload);
       onStartJob(
-        { id, prefixLog: [] },
+        { id, prefixLog: [], projectId: built.payload.projectId },
         jobsAhead ? `Đã xếp hàng xuất MP4, còn ${jobsAhead} việc phía trước…` : isLong ? "Đang ghép các clip 5–10s, giọng đọc và chuyển cảnh thành video dài…" : "Đang ghép clip video AI, phụ đề và logo thành MP4…",
       );
       setBusyAction("");

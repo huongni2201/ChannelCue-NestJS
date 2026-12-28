@@ -392,3 +392,17 @@ test('bản chép đặt phía trên rồi sửa: dòng gốc giữ ID và kết
   assert.notEqual(copy[COL.id], 'original');
   assert.deepEqual([copy[COL.status], copy[COL.result], copy[COL.approval]], ['nhap', '', '']);
 });
+
+test('xoá dòng đang tải video: không hẹn lịch nữa và lượt sau vẫn báo huỷ', () => {
+  const t = setup({ files: video(45 * MB) });
+  t.add({ id: 'r1', status: 'duyet', files: link(VIDEO) });
+  t.world.onChunk = () => { t.sheet.grid.splice(1, 1); t.world.onChunk = undefined; };
+  t.context.run();
+  assert.equal(t.sent().filter((r: any) => r.files !== undefined).length, 1, 'không gửi bản cũ lần nữa sau khi dòng đã xoá');
+  t.world.calls.length = 0;
+  t.context.run();
+  assert.deepEqual(t.sent().map((r: any) => [r.id, r.status]), [['r1', 'cancelled']]);
+  t.world.calls.length = 0;
+  t.context.run();
+  assert.deepEqual(t.sent(), [], 'app đã xác nhận huỷ thì bỏ ID');
+});

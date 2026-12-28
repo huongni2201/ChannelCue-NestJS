@@ -10,7 +10,7 @@ import {
 import type { TraceOutcome } from "../../../../shared/ai-inspector.js";
 import { parseTaskCommand } from "./owner-report.mjs";
 import { expandLinks, imageDataUri } from "../lib/web-content.mjs";
-import { DEFAULT_HOLD_REPLY, GROUP_HOLD_REPLY, NO_OWNER_HOLD_REPLY, extractCustomerFacts, findQuickAnswer, isTruncatedAnswer, isWithinHours, splitMemoryNote } from "./reply-rules.mjs";
+import { DEFAULT_HOLD_REPLY, GROUP_HOLD_REPLY, NO_OWNER_HOLD_REPLY, extractCustomerFacts, findQuickAnswer, isTruncatedAnswer, isWithinHours, silencedByConfig, splitMemoryNote } from "./reply-rules.mjs";
 export { isTruncatedAnswer, stripThinking } from "./reply-rules.mjs";
 
 /** Chữ dùng để tìm tài liệu: câu cụt thì ghép tin khách nhắn trước đó. Xem trước Prompt dùng chung. */
@@ -182,9 +182,10 @@ export class ReplyEngine {
       return ownerReply;
     }
 
+    const sender = senderId ? String(senderId) : senderName;
     const loggedText = [images.length ? `[${images.length} ảnh]` : "", text].filter(Boolean).join(" ");
     let savedId: number | undefined;
-    const key = await this.inbox.recordMessage(channel, contactId, { role: "customer", text: (senderName ? `${senderName}: ` : "") + loggedText, name: conversationName, kind, sender: senderId ? String(senderId) : senderName, messageId, onSaved: (id) => { savedId = id; } });
+    const key = await this.inbox.recordMessage(channel, contactId, { role: "customer", text: (senderName ? `${senderName}: ` : "") + loggedText, name: conversationName, kind, sender, messageId, onSaved: (id) => { savedId = id; } });
     trace.key = key;
 
     const blocker = await this.replyBlocker(key);
@@ -203,14 +204,16 @@ export class ReplyEngine {
       this.afterHoursSent.set(key, Date.now());
       return await this.recordBotMessage(key, config.afterHoursReply);
     }
-    const pending = this.collectBurst(key, text, images, channel === "sandbox" ? 0 : this.quietMs, savedId);
+    // Nhóm: mỗi người một cụm và một chỗ nhớ ảnh, không thì SĐT/email của người này vào hồ sơ người kia.
+    const from = sender ? `${key}\n${sender}` : key;
+    const pending = this.collectBurst(from, text, images, channel === "sandbox" ? 0 : this.quietMs, savedId);
     onQueued?.();
     const burst = await pending;
     if (!burst) { trace.outcome = "gop"; return null; }   // có tin mới hơn: lượt của tin đó trả lời cả cụm
     // Trả lời lần lượt trong một cuộc, để câu sau không vượt câu trước.
     const run = (this.answering.get(key) ?? Promise.resolve()).catch(() => {}).then(async () => {
       if ((await this.replyBlocker(key)) === "silent") return null;   // nhân viên vừa nhận cuộc trong lúc đợi
-      return this.respond({ channel, contactId, key, config, burst, senderName, conversationName, kind, senderId, trace });
+      return this.respond({ channel, contactId, key, from, config, burst, senderName, conversationName, kind, senderId, trace });
     });
     this.answering.set(key, run);
     return await run.finally(() => { if (this.answering.get(key) === run) this.answering.delete(key); });
@@ -246,9 +249,9 @@ export class ReplyEngine {
     return lengths;
   }
 
-  private async runTurn({ channel, contactId, key, config, burst, senderName, conversationName, kind, senderId, trace }: Record<string, any>) {
+  private async runTurn({ channel, contactId, key, from, config, burst, senderName, conversationName, kind, senderId, trace }: Record<string, any>) {
     const text: string = burst.text;
-    const images = this.attachRecentImages(key, burst.images);
+    const images = this.attachRecentImages(from, burst.images);
     const cancelling = CANCEL_INTENT.test(text);
     if (cancelling) await this.flagForStaff(key, "khách muốn huỷ đơn — " + text);
 
@@ -310,8 +313,8 @@ export class ReplyEngine {
     const config = this.getConfig();
     if (!config.enabled || (this.isPaused() && !key.startsWith("sandbox:"))) return "silent";   // "thu" = khung thử bot, không gửi cho ai
     if (await this.inbox.isTakenOver(key)) return "silent";           // nhân viên đang trả lời tay
-    if (config.botSilentWhenAssigned && (await this.inbox.getConversation(key))?.assignee) return "silent";   // cuộc đã có người phụ trách
-    if ((config.ignoreList || []).includes(key)) return "silent";
+    const assignee = config.botSilentWhenAssigned ? (await this.inbox.getConversation(key))?.assignee : null;
+    if (silencedByConfig(config, key, assignee)) return "silent";
     if (!isWithinHours(config.activeHours)) return "after-hours";
     return null;
   }

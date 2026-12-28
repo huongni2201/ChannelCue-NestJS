@@ -26,6 +26,13 @@ const compiled = src => {
 };
 copy("dist/backend", "dist/backend", compiled);
 copy("dist/shared", "dist/shared", compiled);
+// Claude chỉ dành cho máy của chủ dự án: bản phát cho người khác nhận tệp thay thế.
+if (process.env.CHANNELCUE_PERSONAL_BUILD !== "1") {
+  const claude = path.join(app, "dist/backend/modules/content-review/claude-cli.js");
+  if (!fs.existsSync(claude)) throw new Error("Không thấy claude-cli.js để thay");
+  fs.copyFileSync(path.join(import.meta.dirname, "claude-stub.js"), claude);
+  fs.rmSync(claude + ".map", { force: true });
+}
 copy("backend/migrations", "backend/migrations", src => fs.statSync(src).isDirectory() || /\.sql$/.test(src));
 copy("backend/ops", "backend/ops", src => fs.statSync(src).isDirectory() || /\.json$/.test(src));
 copy("backend/modules/social/comment-prompt.txt");
