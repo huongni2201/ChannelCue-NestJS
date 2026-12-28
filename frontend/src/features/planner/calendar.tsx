@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Icon } from "@/shared/ui/icons";
 import { useApp } from "@/dashboard/app-context";
 import { useRemote } from "@/shared/lib/use-remote";
 import { api, get } from "@/dashboard/api";
@@ -197,8 +198,8 @@ export function CalendarTab() {
   const renderChip = (p: EvergreenPost) => (
     <div key={p.id} className="flex min-w-0 items-center gap-1">
       {p.recycledFrom && (
-        <span className="flex-none rounded bg-primary-soft px-1 py-0.5 text-[10px] font-medium text-primary" title="Bài đăng lại từ kho Evergreen">
-          ♻ Đăng lại
+        <span className="inline-flex flex-none items-center gap-0.5 rounded bg-primary-soft px-1 py-0.5 text-[10px] font-medium text-primary" title="Bài đăng lại từ kho Evergreen">
+          <Icon name="refresh" size={10} />Đăng lại
         </span>
       )}
       <div className="min-w-0 flex-1"><PostChip post={p} onOpen={edit} /></div>
@@ -278,7 +279,7 @@ export function CalendarTab() {
           )}
         </div>
         <aside className="grid content-start gap-1.5">
-          <h3 className="m-0 text-[13px] font-semibold">Bản nháp <span className="font-normal text-muted-foreground">{drafts.length}</span></h3>
+          <h3 className="m-0 text-sm font-semibold">Bản nháp <span className="font-normal text-muted-foreground">{drafts.length}</span></h3>
           {drafts.length ? drafts.map(renderChip) : <p className="m-0 text-muted-foreground">Bài lưu nháp sẽ nằm ở đây cho tới khi bạn hẹn giờ.</p>}
           <Button size="sm" onClick={() => openComposer({})}>＋ Viết nháp</Button>
         </aside>

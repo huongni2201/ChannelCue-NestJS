@@ -60,7 +60,7 @@ export function ApprovalsTab() {
     <div className="grid gap-3.5">
       {error && <LoadFailed error={error} retry={load} />}
       <Card className="flex items-center gap-3">
-        <div><h3 className="m-0 text-[13px] font-semibold">{data.label}</h3><p className="m-0 text-muted-foreground">{HINT[data.mode]}</p></div>
+        <div><h3 className="m-0 text-sm font-semibold">{data.label}</h3><p className="m-0 text-muted-foreground">{HINT[data.mode]}</p></div>
         {data.items.length > 1 && <Button size="sm" className="ml-auto" disabled={bulk} onClick={approveAll}>Duyệt tất cả ({data.items.length})</Button>}
       </Card>
       {data.items.length ? data.items.map((it) => (

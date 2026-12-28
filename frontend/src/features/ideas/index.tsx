@@ -75,7 +75,7 @@ export function IdeasTab() {
       )}
       {shown.map((idea) => (
         <Card key={idea.id} className="grid gap-1.5">
-          <h3 className="m-0 break-words text-[14px] font-semibold">{CATEGORY[idea.category]} · {idea.title}</h3>
+          <h3 className="m-0 break-words text-sm font-semibold">{CATEGORY[idea.category]} · {idea.title}</h3>
           {idea.angle && <p className="m-0 break-words text-sm">{idea.angle}</p>}
           {idea.why && <p className="m-0 break-words text-sm text-muted-foreground">Vì sao: {idea.why}</p>}
           <ul className="m-0 grid list-none gap-0.5 p-0 text-xs text-muted-foreground">
@@ -93,7 +93,7 @@ export function IdeasTab() {
       ))}
       {!!results.data?.length && (
         <Card className="overflow-x-auto">
-          <h3 className="m-0 mb-2 text-[14px] font-semibold">Kết quả 30 ngày</h3>
+          <h3 className="m-0 mb-2 text-sm font-semibold">Kết quả 30 ngày</h3>
           <table className="w-full text-left text-sm">
             <thead><tr><th>Loại</th><th>Bài</th><th>Bình luận</th><th>SĐT</th></tr></thead>
             <tbody>{results.data.map((r) => <tr key={r.category}><td>{CATEGORY[r.category]}</td><td>{r.posts}</td><td>{r.comments}</td><td>{r.phones}</td></tr>)}</tbody>
@@ -127,7 +127,7 @@ function PagePlanCard({ onFilled }: { onFilled: () => void }) {
 
   return (
     <Card className="grid gap-2">
-      <h3 className="m-0 text-[14px] font-semibold">Lịch 7 ngày cho Page</h3>
+      <h3 className="m-0 text-sm font-semibold">Lịch 7 ngày cho Page</h3>
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Tài khoản"><Select value={accountId} onChange={(e) => setChosen(e.target.value)}>{facebook.map((a) => <option key={a.id} value={a.id}>{a.label}</option>)}</Select></Field>
         <Field label="Page">

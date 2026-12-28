@@ -24,7 +24,7 @@ export function StatsPanel({ stats }: { stats: TraceStats }) {
       </dl>
       {stats.tokensByCategory.length > 0 && (
         <Card className="mt-3">
-          <h2 className="mb-2 text-[13px] font-semibold">Token đầu vào theo nguồn prompt</h2>
+          <h2 className="mb-2 text-sm font-semibold">Token đầu vào theo nguồn prompt</h2>
           <div className="max-w-xl"><HBars label="Token theo nguồn" format={fmtNumber} rows={stats.tokensByCategory.map((r) => ({ label: CATEGORY_LABELS[r.category], value: r.tokens }))} /></div>
         </Card>
       )}

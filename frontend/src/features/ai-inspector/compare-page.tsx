@@ -71,7 +71,7 @@ function SidePanel({ side, snapshot }: { side: Side; snapshot: Snapshot | null }
   const name = side.toUpperCase();
   return (
     <Card>
-      <h2 className="text-[13px] font-semibold">Bên {name}</h2>
+      <h2 className="text-sm font-semibold">Bên {name}</h2>
       {snapshot ? (
         <div className="mt-1.5">
           <p className="break-words text-[13px]">{snapshot.label}</p>

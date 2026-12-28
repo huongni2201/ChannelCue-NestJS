@@ -1,4 +1,5 @@
 import { useApp } from "@/dashboard/app-context";
+import { Icon } from "@/shared/ui/icons";
 import { cn } from "@/shared/lib/utils";
 import { Picture } from "./picture";
 import { hhmm, normTarget, targetName, type Post } from "./post-model";
@@ -22,7 +23,7 @@ export function PostChip({ post: p, onOpen }: { post: Post; onOpen: (id: string)
     >
       <span className="flex flex-none">{targets.slice(0, 3).map((t, i) => <Picture key={i} src={t.picture || accounts.find((a) => a.id === t.accountId)?.picture} name={targetName(t, accounts)} round className={cn("size-[22px] text-[10px]", i && "-ml-1.5")} />)}</span>
       <span className="flex-none font-semibold tabular-nums">{p.scheduledAt ? hhmm(new Date(p.scheduledAt)) : ""}</span>
-      <span className="min-w-0 flex-1 truncate">{p.kind === "comment" ? "💬 " : ""}{text.slice(0, 60)}</span>
+      <span className="min-w-0 flex-1 truncate">{p.kind === "comment" && <Icon name="message" size={12} className="mr-1 inline-block align-[-1px]" />}{text.slice(0, 60)}</span>
       {targets.length > 3 && <span className="flex-none text-[11px] text-muted-foreground">+{targets.length - 3}</span>}
     </button>
   );

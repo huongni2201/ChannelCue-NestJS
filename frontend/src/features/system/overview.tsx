@@ -70,7 +70,7 @@ export function OverviewTab() {
       <div className="grid gap-4 md:grid-cols-2">
         <Card>
           <div className="mb-3 flex items-center justify-between gap-2">
-            <h3 className="m-0 text-[14px] font-semibold tracking-tight text-foreground">Lịch đăng hôm nay · {schedule.length}</h3>
+            <h3 className="m-0 text-sm font-semibold tracking-tight text-foreground">Lịch đăng hôm nay · {schedule.length}</h3>
             <button type="button" className="cursor-pointer text-xs font-semibold text-primary hover:underline" onClick={() => navigateTo("calendar")}>Mở lịch</button>
           </div>
           <div className="max-h-72 overflow-auto">
@@ -88,7 +88,7 @@ export function OverviewTab() {
         </Card>
         <Card>
           <div className="mb-3 flex items-center justify-between gap-2">
-            <h3 className="m-0 text-[14px] font-semibold tracking-tight text-foreground">Hoạt động gần đây</h3>
+            <h3 className="m-0 text-sm font-semibold tracking-tight text-foreground">Hoạt động gần đây</h3>
             <button type="button" className="cursor-pointer text-xs font-semibold text-primary transition-colors hover:text-accent hover:underline" onClick={() => navigateTo("logs")}>Mở nhật ký</button>
           </div>
           <div className="max-h-72 overflow-auto">

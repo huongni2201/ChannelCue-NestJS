@@ -65,7 +65,7 @@ export function CopyButton({ text, label = "Sao chép" }: { text: () => string; 
 export function ConfirmDialog({ open, title, confirmLabel, onConfirm, onClose, children }: { open: boolean; title: string; confirmLabel: string; onConfirm: () => void; onClose: () => void; children: ReactNode }) {
   return (
     <Dialog open={open} onClose={onClose} label={title} className="text-left">
-      <h2 className="text-base font-bold">{title}</h2>
+      <h2 className="text-base font-semibold">{title}</h2>
       <div className="my-3 text-[13px]">{children}</div>
       <div className="flex flex-wrap justify-end gap-2">
         <Button autoFocus onClick={onClose}>Huỷ</Button>

@@ -35,7 +35,7 @@ export function RadarTab() {
         return (
           <Card key={r.id} className="grid gap-2.5">
             <header className="flex items-center gap-3">
-              <div><h3 className="m-0 text-[13px] font-semibold">{r.name}</h3>
+              <div><h3 className="m-0 text-sm font-semibold">{r.name}</h3>
                 <div className="text-muted-foreground">{accountName(r.accountId)} · {r.sources?.length ? `${r.sources.length} trang (tự lấy ${r.latestN || 5} bài mới) · ` : ""}{r.posts.length} bài · quét mỗi {r.intervalMin} phút · điểm từ {r.minScore}</div></div>
               <StatusPill on={r.active} onLabel="Đang bật" offLabel="Đang tắt" />
             </header>

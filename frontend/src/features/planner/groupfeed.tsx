@@ -111,11 +111,11 @@ function GroupPanel({ accountId, group }: { accountId: string; group: Group }) {
       </div>
       <AutoCommentBox accountId={accountId} group={group} />
       <Card className="grid gap-2">
-        <h3 className="m-0 text-[13px] font-semibold">Bình luận vào một bài</h3>
+        <h3 className="m-0 text-sm font-semibold">Bình luận vào một bài</h3>
         <div className="flex gap-2"><Input aria-label="Link bài viết" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="Dán link bài viết trong group này" />
           <Button size="sm" onClick={() => FACEBOOK_POST.test(url.trim()) ? openComposer({ kind: "comment", postUrl: url.trim(), targets: target }) : toast("Dán link bài viết Facebook")}>Viết bình luận</Button></div>
       </Card>
-      <h3 className="m-0 text-[13px] font-semibold">Bài viết trong group</h3>
+      <h3 className="m-0 text-sm font-semibold">Bài viết trong group</h3>
       <div className="flex flex-wrap items-center gap-2"><Button size="sm" disabled={feed?.status === "loading"} onClick={read}>{feed?.status === "done" || feed?.status === "error" ? "Đọc lại" : "Đọc 15 bài mới nhất"}</Button><span className="text-muted-foreground">mở trình duyệt nền, mất khoảng 20–40 giây, không tốn credit</span></div>
       {feed?.status === "loading" && <div className="text-muted-foreground">Đang mở Facebook nền và đọc bài… <b>{Math.round((now - feed.started) / 1000)}s</b> (thường 40–60 giây; có thể chuyển trang khác, kết quả vẫn giữ)</div>}
       {feed?.status === "error" && <div className="rounded-lg bg-destructive-soft px-3 py-2 text-destructive">Đọc bài lỗi: {feed.error}. Bấm "Đọc lại" để thử lần nữa.</div>}
@@ -125,7 +125,7 @@ function GroupPanel({ accountId, group }: { accountId: string; group: Group }) {
           {feed.posts.map((p, i) => <FeedPostCard key={i} post={p} accountId={accountId} onReply={() => openComposer({ kind: "comment", postUrl: p.url, targets: target })} />)}
         </div>
       ) : <p className="m-0 text-muted-foreground">Không đọc được bài nào. Có thể nhóm cần duyệt thành viên, tài khoản chưa vào nhóm, hoặc phiên Facebook đã hết (đăng nhập lại kênh trong app).</p>)}
-      <h3 className="m-0 text-[13px] font-semibold">Đã lên lịch cho group này <span className="font-normal text-muted-foreground">{scheduled.length}</span></h3>
+      <h3 className="m-0 text-sm font-semibold">Đã lên lịch cho group này <span className="font-normal text-muted-foreground">{scheduled.length}</span></h3>
       <div className="grid gap-1">{scheduled.length ? scheduled.map((p) => <PostChip key={p.id} post={p} onOpen={(postId) => openComposer({ postId })} />) : <p className="m-0 text-muted-foreground">Chưa có bài hay bình luận nào.</p>}</div>
     </div>
   );

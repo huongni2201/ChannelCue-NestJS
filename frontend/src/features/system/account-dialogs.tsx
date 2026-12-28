@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Icon } from "@/shared/ui/icons";
 import { useApp } from "@/dashboard/app-context";
 import { AccountAvatar } from "@/dashboard/account-avatar";
 import { Alert } from "@/shared/ui/alert";
@@ -25,7 +26,7 @@ export function AccountDialogsHost() {
 }
 
 const Header = ({ title, onClose }: { title: string; onClose: () => void }) => (
-  <div className="mb-1 flex items-center"><h2 className="m-0 text-base font-semibold">{title}</h2><Button size="sm" variant="ghost" className="ml-auto" aria-label="Đóng" onClick={onClose}>✕</Button></div>
+  <div className="mb-1 flex items-center"><h2 className="m-0 text-base font-semibold">{title}</h2><Button size="sm" variant="ghost" className="ml-auto" aria-label="Đóng" onClick={onClose}><Icon name="x" size={16} /></Button></div>
 );
 const Actions = ({ onClose, onSave, saveLabel }: { onClose: () => void; onSave: () => void; saveLabel: string }) => (
   <div className="mt-4 flex justify-end gap-2"><Button variant="ghost" onClick={onClose}>Huỷ</Button><Button variant="default" onClick={onSave}>{saveLabel}</Button></div>

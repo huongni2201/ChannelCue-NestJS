@@ -1,4 +1,5 @@
 import { useApp } from "../context";
+import { PageShell } from "../page-shell";
 import { Button } from "@/shared/ui/button";
 import { FacebookCard } from "./facebook-card";
 import { Muted } from "./shared";
@@ -12,8 +13,7 @@ export function ConnectionsPage() {
   const { draft, saveConfig, savingConfig } = useApp();
   if (!draft) return null;
   return (
-    <section className="max-w-[980px] px-[26px] pb-[60px] pt-[22px] max-md:p-4">
-      <h1 className="mb-1 text-[21px] font-bold tracking-tight">Kết nối kênh</h1>
+    <PageShell title="Kết nối kênh">
       <Muted>Nối kênh nào dùng kênh đó. Tin của mọi kênh về chung Hộp thư.</Muted>
       <fieldset disabled={savingConfig} className="mt-4 min-w-0 grid grid-cols-[repeat(auto-fit,minmax(min(300px,100%),1fr))] gap-3.5">
         <ZaloPersonalCard />
@@ -27,6 +27,6 @@ export function ConnectionsPage() {
         <span className="text-[13px] text-muted-foreground">Token và phiên đăng nhập chỉ lưu trên máy này.</span>
         <Button variant="default" disabled={savingConfig} onClick={saveConfig}>{savingConfig ? "Đang lưu…" : "Lưu kết nối"}</Button>
       </div>
-    </section>
+    </PageShell>
   );
 }

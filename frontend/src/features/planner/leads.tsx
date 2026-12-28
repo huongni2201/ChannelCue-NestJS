@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { Icon } from "@/shared/ui/icons";
 import { Button } from "@/shared/ui/button";
 import { Card } from "@/shared/ui/card";
 import { Checkbox, Input, Select } from "@/shared/ui/input";
@@ -37,7 +38,7 @@ export function HuntTab() {
   return (
     <div className="grid gap-3.5">
       <Card className="grid gap-2.5">
-        <h3 className="m-0 text-[15px] font-semibold">Săn khách trong nhóm Facebook</h3>
+        <h3 className="m-0 text-sm font-semibold">Săn khách trong nhóm Facebook</h3>
         <p className="m-0 text-muted-foreground">Quét bài trong nhóm theo từ khoá, bắt số điện thoại Việt Nam, lưu lead và xuất CSV. Quét chạy bằng hồ sơ trình duyệt của tài khoản. Quét tự động, quét bình luận và úp bài nằm ở Tiếp thị → Nhóm → “Quét & úp bài”.</p>
         <ScanForm fb={fb} onDone={() => setTimeout(load, 600)} />
         <div className="flex flex-wrap gap-4 text-muted-foreground">
@@ -47,7 +48,7 @@ export function HuntTab() {
         </div>
       </Card>
       <Card className="grid gap-2">
-        <h3 className="m-0 text-[15px] font-semibold">Lead ({leads.length}) <a href="/api/leads/export.csv" className="ml-2 text-sm text-primary">⬇ CSV</a></h3>
+        <h3 className="m-0 text-sm font-semibold">Lead ({leads.length}) <a href="/api/leads/export.csv" className="ml-2 inline-flex items-center gap-1 text-sm text-primary"><Icon name="download" size={14} />CSV</a></h3>
         {leads.length >= 300 && <p className="m-0 text-muted-foreground">Màn hình chỉ hiện 300 lead mới nhất; tệp CSV có đủ.</p>}
         <div className="overflow-auto"><Table>
           <thead><tr><Th>Ngày</Th><Th>Tác giả</Th><Th>SĐT</Th><Th>Nội dung</Th><Th>Ý định</Th><Th>Nguồn</Th><Th>Trạng thái</Th><Th /></tr></thead>
@@ -59,7 +60,7 @@ export function HuntTab() {
       </Card>
       {scans.length > 0 && (
         <Card className="grid gap-2">
-          <h3 className="m-0 text-[15px] font-semibold">Lịch sử quét ({scans.length})</h3>
+          <h3 className="m-0 text-sm font-semibold">Lịch sử quét ({scans.length})</h3>
           <div className="overflow-auto"><Table>
             <thead><tr><Th>Lúc</Th><Th>Nguồn</Th><Th>Nhóm</Th><Th>Đã quét</Th><Th>Khớp</Th><Th>Lead mới</Th><Th>Trạng thái</Th></tr></thead>
             <tbody>{scans.slice(0, 20).map((s, i) => (
@@ -97,7 +98,7 @@ function LeadRow({ lead: l, onDeleted }: { lead: Lead; onDeleted: () => Promise<
       <Td className="max-w-[360px] break-words">{l.postUrl && <><a className="text-primary" href={l.postUrl} target="_blank" rel="noopener noreferrer">↗</a>{" "}</>}{(l.text || "").slice(0, 120)}</Td>
       <Td className="text-muted-foreground">{INTENT[l.intent ?? ""] || "—"}</Td><Td className="text-muted-foreground">{sourceOf(l)}</Td>
       <Td><Select className="w-auto" aria-label="Trạng thái khách" value={status} onChange={(e) => change(e.target.value)}>{STATUS.map(([k, t]) => <option key={k} value={k}>{t}</option>)}</Select></Td>
-      <Td><Button size="sm" onClick={async () => { if (confirm("Xoá lead này?")) { try { await api("DELETE", `/api/leads/${l.id}`); await onDeleted(); } catch (e) { toast((e as Error).message); } } }}>✕</Button></Td>
+      <Td><Button size="icon" aria-label="Xoá lead" onClick={async () => { if (confirm("Xoá lead này?")) { try { await api("DELETE", `/api/leads/${l.id}`); await onDeleted(); } catch (e) { toast((e as Error).message); } } }}><Icon name="trash" size={16} /></Button></Td>
     </tr>
   );
 }

@@ -134,8 +134,8 @@ function RunResult({ rec }: { rec: RunRecord }) {
     <div className="mt-3">
       <Alert variant={rec.ok ? undefined : "error"}>{rec.ok ? "✔" : "✖"} {rec.status || rec.error || ""} · {rec.durationMs}ms · run {rec.id}</Alert>
       <div className="grid gap-3 md:grid-cols-2">
-        <div><h3 className="mb-1 text-[13px] font-semibold">Request</h3><pre className={pre}>{JSON.stringify(rec.request || {}, null, 2)}</pre></div>
-        <div><h3 className="mb-1 text-[13px] font-semibold">Response</h3><pre className={pre}>{pretty}</pre></div>
+        <div><h3 className="mb-1 text-sm font-semibold">Request</h3><pre className={pre}>{JSON.stringify(rec.request || {}, null, 2)}</pre></div>
+        <div><h3 className="mb-1 text-sm font-semibold">Response</h3><pre className={pre}>{pretty}</pre></div>
       </div>
     </div>
   );

@@ -1,4 +1,5 @@
 import { useContext, useMemo, useState } from "react";
+import { Icon } from "@/shared/ui/icons";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import { Chip, Segmented } from "@/shared/ui/choice";
@@ -137,7 +138,7 @@ function InboxTab({ kind }: { kind: "message" | "comment" }) {
         <section className={cn("flex min-h-0 flex-col", !open && "max-lg:hidden")}>
           {open ? <ThreadView thread={open} accountLabel={labelOf(open.accountId)} onBack={() => setSelected(null)} onChange={reload} /> : (
             <div className="m-auto max-w-[340px] p-6 text-center text-muted-foreground">
-              <p className="m-0 text-[28px]" aria-hidden>💬</p>
+              <Icon name="message" size={28} className="mx-auto" />
               <p>Chọn một cuộc chat bên trái để xem và trả lời. Dùng chip nền tảng để biết tin đến từ Facebook hay Zalo.</p>
             </div>
           )}

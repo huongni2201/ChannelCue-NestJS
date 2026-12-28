@@ -93,7 +93,7 @@ export function CompetitorsSection() {
       {loadError && <LoadFailed error={loadError} retry={retryLoad} />}
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <div>
-          <h3 className="m-0 text-[13px] font-semibold">Theo dõi Page đối thủ</h3>
+          <h3 className="m-0 text-sm font-semibold">Theo dõi Page đối thủ</h3>
           <p className="m-0 text-xs text-muted-foreground">
             Quét tự động mỗi 24–26 giờ (10 bài mới nhất/Page, tối đa {MAX_COMPETITORS} Page) để phát hiện bài nổi bật ≥ 3× mức thường.
           </p>

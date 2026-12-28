@@ -37,7 +37,7 @@ export function VideoLabTab() {
   return (
     <div className="grid gap-3.5">
       <Card className="grid gap-2">
-        <h3 className="m-0 text-[13px] font-semibold">Phân tích video mẫu</h3>
+        <h3 className="m-0 text-sm font-semibold">Phân tích video mẫu</h3>
         <p className="m-0 text-muted-foreground">Chọn tệp video từ máy. Máy bạn tự cắt cảnh, đọc chữ, đo nhịp, tách hook (bằng rea-video cục bộ), sau đó AI viết kịch bản, rồi AI web dựng video cho sản phẩm của bạn.</p>
         {reaMissing && <div className="text-destructive">ChannelCue chưa tìm thấy bộ phân tích rea-video trên máy.</div>}
         <div className="flex flex-wrap items-center gap-2">

@@ -97,7 +97,7 @@ export function AiSettingsCards() {
           <Alert>Tự động hóa trình duyệt có thể khiến tài khoản AI web bị khóa.</Alert>
           <div className="mt-3 grid items-end gap-3 lg:grid-cols-[auto_1fr_auto]">
             <div>
-              <h3 className="mb-1 text-[13px] font-semibold">Trình duyệt AI web</h3>
+              <h3 className="mb-1 text-sm font-semibold">Trình duyệt AI web</h3>
               <Checkbox className="min-h-9" checked={headless} onChange={e => setDraft({ ...draft, headless: e.target.checked })}>Chạy ẩn</Checkbox>
             </div>
             <div className="grid grid-cols-2 items-end gap-2 text-[13px] font-medium text-muted-foreground sm:grid-cols-[1.4fr_repeat(3,1fr)]">

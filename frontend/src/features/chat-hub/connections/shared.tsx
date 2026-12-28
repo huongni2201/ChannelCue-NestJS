@@ -5,7 +5,7 @@ import { isTemporaryTunnel } from "../format";
 
 export const cardClass = "p-[18px] hover:border-primary hover:shadow-md";
 
-export function ChannelHeader({ color, logo, name, labels, beta, statusBadge }: { color: string; logo: string; name: string; labels: string[]; beta?: boolean; statusBadge?: ReactNode }) {
+export function ChannelHeader({ color, logo, name, labels, beta, statusBadge }: { color: string; logo: ReactNode; name: string; labels: string[]; beta?: boolean; statusBadge?: ReactNode }) {
   return (
     <div className="mb-2.5 flex items-center gap-3">
       <div className="grid size-[42px] shrink-0 place-items-center rounded-[11px] text-[15px] font-extrabold text-white" style={{ background: color }} aria-hidden>{logo}</div>

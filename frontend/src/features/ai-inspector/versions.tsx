@@ -101,7 +101,7 @@ function History({ scope, versions, reload }: { scope: PromptScope; versions: Pr
       {editable && !editing && <div><Button variant="default" onClick={() => edit(null)}>Soạn nháp mới</Button></div>}
       {editable && editing && (
         <Card>
-          <h2 className="text-[13px] font-semibold">{editing.id ? `Sửa nháp v${number(editing.id) ?? ""}` : "Nháp mới"}</h2>
+          <h2 className="text-sm font-semibold">{editing.id ? `Sửa nháp v${number(editing.id) ?? ""}` : "Nháp mới"}</h2>
           <p className="text-[12px] text-muted-foreground">Nháp không ảnh hưởng bot đang chạy cho tới khi phát hành.</p>
           <form onSubmit={(e) => { e.preventDefault(); void save(); }}>
             <Field label={`Nội dung (${fmtNumber(editing.content.length)}/${fmtNumber(scope.maxLength)} ký tự)`}>

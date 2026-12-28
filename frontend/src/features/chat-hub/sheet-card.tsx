@@ -98,7 +98,7 @@ export function SheetCard() {
           <ReportNotes report={sheet} kind={sheet.kind} />
         </div>
       ))}
-      {!!sheets.data?.standaloneSheets?.length && <h3 className="mt-4 text-[13px] font-semibold">Sheet đang theo dõi ngoài danh sách link (Sheet riêng tư, Sheet đã gỡ)</h3>}
+      {!!sheets.data?.standaloneSheets?.length && <h3 className="mt-4 text-sm font-semibold">Sheet đang theo dõi ngoài danh sách link (Sheet riêng tư, Sheet đã gỡ)</h3>}
       {(sheets.data?.standaloneSheets ?? []).map(({ key = "", lastSyncAt, error }) => (
         <div key={key} className="mt-2 flex flex-wrap items-center gap-2 text-[13px]">
           <span className="min-w-0 flex-1 truncate" title={key}>{key}</span>

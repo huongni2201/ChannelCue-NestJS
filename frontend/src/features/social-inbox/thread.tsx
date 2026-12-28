@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useRef, useState } from "react";
+import { Icon } from "@/shared/ui/icons";
 import { useArmed } from "@/shared/ui/action-button";
 import { Button } from "@/shared/ui/button";
 import { Textarea } from "@/shared/ui/input";
@@ -54,7 +55,7 @@ export function ThreadView({ thread, accountLabel, onBack, onChange }: Props) {
           </div>
         </div>
         {link && <a href={link} target="_blank" rel="noopener noreferrer" className="text-[13px] text-primary">Mở trên {p.name}</a>}
-        {thread.unread > 0 && <Button size="sm" onClick={markRead}>✓ Đã xem ({thread.unread})</Button>}
+        {thread.unread > 0 && <Button size="sm" onClick={markRead}><Icon name="check" size={16} />Đã xem ({thread.unread})</Button>}
       </header>
 
       <div ref={scroller} aria-live="polite" className="flex flex-1 flex-col overflow-auto bg-background p-4">
@@ -127,7 +128,7 @@ function Composer({ threadKey, item, onChange }: { threadKey: string; item: Inbo
       <Textarea rows={2} className="min-h-0" aria-label="Nội dung trả lời" value={draft} onChange={(e) => write(e.target.value)} placeholder="Viết câu trả lời…" />
       {offer && <div className="rounded-lg bg-muted px-3 py-2 text-[13px]">AI gợi ý: {offer} <Button size="sm" variant="ghost" onClick={() => { write(offer); setOffer(""); }}>Dùng câu này</Button></div>}
       <div className="flex flex-wrap gap-1.5">
-        <Button size="sm" disabled={busy} onClick={suggest}>{asking ? "Đang hỏi AI…" : "✦ AI gợi ý"}</Button>
+        <Button size="sm" disabled={busy} onClick={suggest}>{asking ? "Đang hỏi AI…" : <><Icon name="sparkle" size={16} />AI gợi ý</>}</Button>
         <Button size="sm" variant="ghost" disabled={busy} onClick={ignore}>Bỏ qua</Button>
         <Button size="sm" variant="default" className="ml-auto" disabled={busy} onClick={send}>{armed ? "Bấm lần nữa để gửi" : "Gửi trả lời"}</Button>
       </div>

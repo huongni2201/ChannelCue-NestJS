@@ -35,6 +35,13 @@
 
 ---
 
+### Type scale (headings)
+- Page title: `text-[19px] font-bold` (topbar / `PageShell`).
+- Panel, dialog, detail title: `text-base font-semibold`.
+- Card / section title: `text-sm font-semibold`. No `text-[13px]`–`[15px]` on headings.
+
+---
+
 ## 3. Elevation & Radius
 - `--radius-sm: 6px`, `--radius-md: 8px`, `--radius-lg: 12px`, `--radius-xl: 16px`
 - `--shadow-card`: `0 1px 2px rgb(15 28 22 / 0.04), 0 1px 3px rgb(15 28 22 / 0.03)`

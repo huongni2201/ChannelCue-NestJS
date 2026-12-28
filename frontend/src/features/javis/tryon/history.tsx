@@ -16,7 +16,7 @@ export function JobHistory({ jobs, activeJob, setSelectedId, deleteJob }: Props)
   return (
     <Card className="grid max-h-[760px] content-start gap-2.5 overflow-hidden lg:col-span-2 xl:col-span-1">
       <div className="flex items-center justify-between border-b pb-2.5">
-        <h3 className="m-0 flex items-center gap-1.5 text-[13px] font-semibold">
+        <h3 className="m-0 flex items-center gap-1.5 text-sm font-semibold">
           <Icon name="history" size={15} className="text-muted-foreground" /> Lịch sử
         </h3>
         <span className="text-xs text-muted-foreground">{jobs.length} lượt</span>

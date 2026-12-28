@@ -36,7 +36,7 @@ export function BumpTab() {
       {d.items.length ? d.items.map((b) => (
         <Card key={b.id} className="grid gap-2.5">
           <header className="flex items-center gap-3">
-            <div><h3 className="m-0 text-[13.5px] font-semibold">{b.label}</h3><div className="text-muted-foreground">{accountName(b.accountId)} · {b.comments.length} mẫu bình luận{b.deleteOld ? " · xoá bình luận cũ" : ""}{b.dryRun && <> · <b>chạy thử</b></>}</div></div>
+            <div><h3 className="m-0 text-sm font-semibold">{b.label}</h3><div className="text-muted-foreground">{accountName(b.accountId)} · {b.comments.length} mẫu bình luận{b.deleteOld ? " · xoá bình luận cũ" : ""}{b.dryRun && <> · <b>chạy thử</b></>}</div></div>
             <StatusPill on={b.active} onLabel="Đang bật" offLabel="Đang tắt" />
           </header>
           <div className="flex flex-wrap gap-1">{b.times.map((t) => <span key={t} className="rounded-full bg-muted px-2 py-0.5 text-xs">{t}</span>)}</div>

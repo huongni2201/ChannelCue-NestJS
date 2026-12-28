@@ -92,7 +92,7 @@ function CampaignCard({ c, needsApproval, onToggle, onRun, onEdit, onDelete }: {
       <header className="flex items-center gap-3">
         {account && <AccountAvatar account={account} />}
         <div>
-          <h3 className="m-0 text-[13px] font-semibold">{c.name}</h3>
+          <h3 className="m-0 text-sm font-semibold">{c.name}</h3>
           <div className="text-muted-foreground">{c.groups.length} nhóm · mỗi {c.intervalMin} phút · hôm nay {okToday}/{c.dailyLimit}{c.reaction ? " · kèm thả cảm xúc" : ""}{HOW_LABEL[c.how ?? ""] || ""}{c.aiMode ? " · AI viết bình luận" : ""}</div>
         </div>
         <span className={cn("ml-auto rounded-full px-2.5 py-0.5 text-xs", status[1])}>{status[0]}</span>

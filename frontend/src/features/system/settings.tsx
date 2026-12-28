@@ -31,7 +31,7 @@ export function SettingsTab() {
       <AiSettingsCards />
       <div className="grid items-start gap-3.5 xl:grid-cols-[minmax(0,2fr)_minmax(20rem,1fr)]">
         <Card className="py-3 md:py-3">
-          <h3 className="mb-2 text-[13px] font-semibold">Hiệu năng</h3>
+          <h3 className="mb-2 text-sm font-semibold">Hiệu năng</h3>
           <div className="grid grid-cols-2 items-end gap-3 md:grid-cols-4">
             {NUMBER_FIELDS.map(([k, label, , attrs]) => <Field className="mt-0 min-w-0" key={k} label={label}><Input type="number" {...attrs} value={values[k] ?? ""} onChange={(e) => setValues({ ...values, [k]: e.target.value })} /></Field>)}
             <Field className="mt-0 min-w-0" label="Mức log">
@@ -46,7 +46,7 @@ export function SettingsTab() {
           </div>
         </Card>
         <Card className="grid content-start gap-2 py-3 text-[13px] md:py-3">
-          <h3 className="m-0 text-[13px] font-semibold">Kết nối & bảo mật</h3>
+          <h3 className="m-0 text-sm font-semibold">Kết nối & bảo mật</h3>
           <p className="m-0">Server chỉ lắng nghe trên <code>127.0.0.1</code> và dữ liệu nằm ở <code>SQLite (channelcue.db)</code> (quyền 600).</p>
           <p className="m-0">Mỗi kênh đăng nhập trong app có hồ sơ trình duyệt riêng trên máy này. CORS chỉ mở cho localhost.</p>
           <div className="mt-1 flex flex-wrap gap-2"><a className={buttonVariants()} href="/api/state" target="_blank" rel="noreferrer">Xem state JSON</a><a className={buttonVariants()} href="/api/ops" target="_blank" rel="noreferrer">Xem ops JSON</a></div>

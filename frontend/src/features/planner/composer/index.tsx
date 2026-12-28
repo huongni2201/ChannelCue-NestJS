@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, useRef } from "react";
+import { Icon } from "@/shared/ui/icons";
 import { get } from "@/dashboard/api";
 import { useRemote } from "@/shared/lib/use-remote";
 import { useApp } from "@/dashboard/app-context";
@@ -195,7 +196,7 @@ function Composer({ request, existing, onReset }: { request: ComposerPreset; exi
                     <span key={targetKey(t)} className="flex items-center gap-1.5 rounded-full border bg-card py-0.5 pl-1 pr-2 text-[13px]">
                       <Picture src={t.picture || accounts.find((a) => a.id === t.accountId)?.picture} name={targetName(t, accounts)} round className="size-5 text-[10px]" />
                       {targetName(t, accounts)}<span className="text-xs text-muted-foreground">{TYPE_LABEL[t.type]}</span>
-                      <button aria-label={`Bỏ ${targetName(t, accounts)}`} onClick={() => toggleTarget(t, false)}>✕</button>
+                      <button aria-label={`Bỏ ${targetName(t, accounts)}`} onClick={() => toggleTarget(t, false)}><Icon name="x" size={12} /></button>
                     </span>
                   ))}
                 </div>

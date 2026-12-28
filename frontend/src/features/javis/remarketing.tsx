@@ -72,7 +72,7 @@ export function RemarketingTab() {
         <Button size="sm" onClick={() => setApplied(filter)}>Lọc</Button>
       </Card>
       <Card>
-        <h3 className="mb-2 text-[13px] font-semibold">Khách ({audience.length}) · đã chọn <span>{selected.length}</span></h3>
+        <h3 className="mb-2 text-sm font-semibold">Khách ({audience.length}) · đã chọn <span>{selected.length}</span></h3>
         <Table>
           <thead><tr>
             <Th><input type="checkbox" aria-label="Chọn tất cả khách" className="accent-primary" checked={!!audience.length && selected.length === audience.length} onChange={(e) => selection.set(e.target.checked ? audience.map((c) => c.key) : [])} /></Th>
@@ -92,7 +92,7 @@ export function RemarketingTab() {
         </Table>
       </Card>
       <Card className="grid gap-2">
-        <h3 className="m-0 text-[13px] font-semibold">Tin nhắn</h3>
+        <h3 className="m-0 text-sm font-semibold">Tin nhắn</h3>
         <Textarea rows={3} aria-label="Mẫu tin nhắn" value={template} onChange={(e) => setTemplate(e.target.value)} />
         <div className="text-muted-foreground">Biến: {"{ten}"} = tên khách, {"{tin_cu}"} = tin cuối của khách.</div>
         <Checkbox checked={useAi} onChange={(e) => setUseAi(e.target.checked)}>Dùng AI viết riêng cho từng khách (tốn credit mỗi khách)</Checkbox>
@@ -100,7 +100,7 @@ export function RemarketingTab() {
         {preview.map((p, i) => <div key={i} className="rounded-lg bg-muted p-2.5"><b>{p.name}:</b> {p.text}</div>)}
       </Card>
       <Card className="grid gap-2">
-        <h3 className="m-0 text-[13px] font-semibold">Các lượt đã chạy</h3>
+        <h3 className="m-0 text-sm font-semibold">Các lượt đã chạy</h3>
         {runs.map((r) => (
           <div key={r.id}>
             <b>{time(r.at)}</b> · <Badge variant={r.status === "done" ? "ok" : r.status === "running" ? "info" : "default"}>{r.status === "running" ? "đang gửi" : r.status === "done" ? "xong" : "đã dừng"}</Badge> gửi {r.sent}/{r.total}, lỗi {r.failed}{" "}

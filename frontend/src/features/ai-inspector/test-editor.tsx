@@ -38,7 +38,7 @@ export function TestEditor({ initial, onDone, onCancel }: { initial: TestCase | 
 
   return (
     <Card>
-      <h2 className="text-[13px] font-semibold">{"id" in test ? "Sửa test case" : "Tạo test case"}</h2>
+      <h2 className="text-sm font-semibold">{"id" in test ? "Sửa test case" : "Tạo test case"}</h2>
       <p className="text-[12px] text-muted-foreground">Chỉ dùng dữ liệu giả, không dán tin nhắn hay thông tin khách thật.</p>
       <form className="max-w-3xl" onSubmit={(e) => void save(e)}>
         <Field label="Tên"><Input required autoFocus maxLength={200} value={test.name} onChange={(e) => set({ name: e.target.value })} /></Field>
@@ -67,7 +67,7 @@ export function TestEditor({ initial, onDone, onCancel }: { initial: TestCase | 
         {test.mockResponse !== null && <Field label="Phản hồi giả"><Textarea value={test.mockResponse} onChange={(e) => set({ mockResponse: e.target.value })} /></Field>}
         <Field label="Công cụ giả được gọi (cách nhau bằng dấu phẩy)"><Input value={tools} onChange={(e) => setTools(e.target.value)} /></Field>
 
-        <h3 className="mt-5 mb-2 text-[13px] font-semibold">Đầu vào ({test.input.scope})</h3>
+        <h3 className="mt-5 mb-2 text-sm font-semibold">Đầu vào ({test.input.scope})</h3>
         <p className="mb-2 text-[12px] text-muted-foreground">Để trống “Prompt / persona” = chạy bằng nội dung đang chạy thật; chọn phiên bản khi chạy thì phiên bản thắng.</p>
         <DraftForm draft={test.input} onChange={(input) => set({ input })} />
 

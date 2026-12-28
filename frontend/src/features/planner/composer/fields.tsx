@@ -1,4 +1,5 @@
 import { useState, type ReactNode, useRef } from "react";
+import { Icon } from "@/shared/ui/icons";
 import { Chip } from "@/shared/ui/choice";
 import { Textarea } from "@/shared/ui/input";
 import { toast } from "@/shared/ui/toast";
@@ -69,7 +70,7 @@ export function MediaField({ media, setMedia, accept, hint, multiple = true }: {
           {media.map((m, i) => (
             <div key={i} className="relative size-20 overflow-hidden rounded-lg border">
               {m.type.startsWith("video") ? <video src={mediaSrc(m)} muted className="size-full object-cover" /> : <img src={mediaSrc(m)} alt={m.name} className="size-full object-cover" />}
-              <button type="button" aria-label={`Bỏ ${m.name}`} className="absolute right-0.5 top-0.5 grid size-6 place-items-center rounded-full bg-black/60 text-xs text-white" onClick={() => setMedia(media.filter((_, j) => j !== i))}>✕</button>
+              <button type="button" aria-label={`Bỏ ${m.name}`} className="absolute right-0.5 top-0.5 grid size-6 place-items-center rounded-full bg-black/60 text-xs text-white" onClick={() => setMedia(media.filter((_, j) => j !== i))}><Icon name="x" size={14} /></button>
             </div>
           ))}
         </div>

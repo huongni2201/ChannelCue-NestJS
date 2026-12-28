@@ -75,7 +75,7 @@ function SettingsForm({ info, reload }: { info: SettingsInfo; reload: () => Prom
         </form>
       </Card>
       <Card>
-        <h2 className="text-[13px] font-semibold">Dung lượng trace</h2>
+        <h2 className="text-sm font-semibold">Dung lượng trace</h2>
         <p className="mt-1 text-[13px]">{fmtBytes(info.storageBytes)} / {fmtNumber(info.settings.maxTotalMB)} MB · {fmtNumber(info.traceCount)} trace</p>
         <meter className="mt-1.5 h-3 w-full" aria-label="Dung lượng đã dùng" min={0} max={1} high={0.85} value={Math.min(1, used)} />
         <div className="mt-3 flex flex-wrap items-end gap-2">

@@ -91,7 +91,7 @@ export function OutreachTab() {
     <div className="grid gap-3.5">
       <Card className="grid gap-4 lg:grid-cols-[1fr_auto]">
         <div>
-          <h3 className="mb-1 text-[15px] font-semibold">Chăm khách — nhắn tin riêng cho từng lead</h3>
+          <h3 className="mb-1 text-sm font-semibold">Chăm khách — nhắn tin riêng cho từng lead</h3>
           <p className="m-0 text-muted-foreground">Sau khi <b>Săn khách</b> tìm được người đang có nhu cầu, bước tiếp theo là nhắn tin riêng. Tin được <b>soạn sẵn theo mẫu</b> (mỗi người một câu khác nhau, không trùng), anh <b>duyệt tay</b> rồi mới gửi. Mặc định <b>không tự gửi</b> để tài khoản không bị Facebook gắn cờ spam.</p>
         </div>
         <div className="flex flex-wrap gap-2">

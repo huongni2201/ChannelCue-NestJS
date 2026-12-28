@@ -66,7 +66,7 @@ export function InspectorDrawer({ target, onClose }: { target: InspectorTarget |
       className={cn("m-0 ml-auto h-dvh max-h-dvh w-screen max-w-none rounded-none border-y-0 border-r-0 text-left [&>div]:flex [&>div]:h-full [&>div]:flex-col [&>div]:p-0",
         !full && "md:w-[min(94vw,920px)] md:rounded-l-2xl")}>
       <header className="flex flex-none items-center gap-2 border-b px-4 py-3">
-        <h2 className="mr-auto text-base font-bold">Kiểm tra AI</h2>
+        <h2 className="mr-auto text-base font-semibold">Kiểm tra AI</h2>
         <Button size="sm" variant="ghost" className="max-md:hidden" aria-pressed={full} onClick={() => setFull(!full)}><Icon name="expand" size={14} />{full ? "Thu nhỏ" : "Toàn màn hình"}</Button>
         <Button size="icon" variant="ghost" aria-label="Đóng" onClick={onClose}><Icon name="close" size={16} /></Button>
       </header>

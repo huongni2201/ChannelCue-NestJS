@@ -86,7 +86,7 @@ export function EngageTab() {
         </div>
       </form>
 
-      <h3 className="mb-3 mt-7 text-[15px] font-semibold">Lịch sử</h3>
+      <h3 className="mb-3 mt-7 text-sm font-semibold">Lịch sử</h3>
       <div className="grid gap-3.5">
         {jobs?.length === 0 && <div className="py-6 text-center text-muted-foreground">Chưa có lượt tương tác nào.</div>}
         {jobs?.map((j) => <JobCard key={j.id} job={j} accounts={state?.accounts ?? []} onChange={loadJobs} />)}
@@ -100,7 +100,7 @@ function JobCard({ job: j, accounts, onChange }: { job: Job; accounts: { id: str
   const count = (s: string) => j.items.filter((x) => x.status === s).length;
   const done = j.items.length - count("pending") - count("running");
   const reactLabel = j.reaction ? REACTS.find((r) => r[0] === j.reaction)?.[1] : "";
-  const title = [reactLabel, j.comments.length ? `💬 ${j.comments.length} mẫu bình luận` : ""].filter(Boolean).join(" + ");
+  const title = [reactLabel, j.comments.length ? `${j.comments.length} mẫu bình luận` : ""].filter(Boolean).join(" + ");
 
   const act = async () => {
     try {

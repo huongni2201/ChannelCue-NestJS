@@ -50,7 +50,7 @@ export function AutoCommentBox({ accountId, group }: { accountId: string; group:
   if (!campaign) {
     return (
       <Card className="grid gap-2">
-        <div className="flex items-center gap-3"><h3 className="m-0 text-[13px] font-semibold">Tự bình luận bài mới</h3><span className="rounded-full bg-muted px-2.5 py-0.5 text-xs text-muted-foreground">Đang tắt</span></div>
+        <div className="flex items-center gap-3"><h3 className="m-0 text-sm font-semibold">Tự bình luận bài mới</h3><span className="rounded-full bg-muted px-2.5 py-0.5 text-xs text-muted-foreground">Đang tắt</span></div>
         <p className="m-0 text-muted-foreground">Cứ mỗi khoảng thời gian, app đọc bài mới trong nhóm này, AI viết bình luận theo nội dung từng bài và đăng bằng tài khoản đang chọn. Mỗi bài chỉ bình luận một lần.</p>
         <div className="flex flex-wrap items-end gap-3">
           <label className="text-[13px] text-muted-foreground">Quét mỗi<Select className="mt-1 w-auto text-foreground" value={interval} onChange={(e) => setIntervalMin(e.target.value)}><option value="15">15 phút</option><option value="30">30 phút</option><option value="60">1 giờ</option><option value="180">3 giờ</option></Select></label>
@@ -69,7 +69,7 @@ export function AutoCommentBox({ accountId, group }: { accountId: string; group:
   return (
     <Card className="grid gap-2">
       <div className="flex flex-wrap items-center gap-2">
-        <h3 className="m-0 text-[13px] font-semibold">Tự bình luận bài mới</h3>
+        <h3 className="m-0 text-sm font-semibold">Tự bình luận bài mới</h3>
         <span className={cn("rounded-full px-2.5 py-0.5 text-xs", campaign.active ? "bg-primary-soft text-success" : "bg-muted text-muted-foreground")}>{campaign.running ? "Đang quét…" : campaign.active ? "Đang bật" : "Đang tắt"}</span>
         <div className="ml-auto flex gap-1.5">
           <Button size="sm" disabled={campaign.running} onClick={() => call(() => api("POST", `/api/campaigns/${campaign.id}/run`), "Đang quét nhóm, khoảng 1 phút", 1500)}>Quét ngay</Button>

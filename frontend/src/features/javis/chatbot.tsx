@@ -39,13 +39,13 @@ export function ChatbotTab() {
   return (
     <div className="grid gap-3.5">
       <Card className="grid gap-2">
-        <h3 className="m-0 text-[13px] font-semibold">Cài đặt chatbot</h3>
+        <h3 className="m-0 text-sm font-semibold">Cài đặt chatbot</h3>
         <Checkbox checked={auto} onChange={(e) => setAuto(e.target.checked)}>Tự soạn gợi ý trả lời cho tin mới trong Hộp thư (vẫn chờ bạn bấm gửi)</Checkbox>
         <Textarea rows={2} value={persona} onChange={(e) => setPersona(e.target.value)} placeholder="Giọng và cách xưng hô, ví dụ: xưng em, gọi anh/chị, thân thiện" />
         <div><Button variant="default" size="sm" onClick={async () => { if (await attempt(() => api("PATCH", "/api/brain/chatbot", { autoSuggest: auto, persona }))) toast("Đã lưu"); }}>Lưu</Button></div>
       </Card>
       <Card className="grid gap-2">
-        <h3 className="m-0 text-[13px] font-semibold">Thử giọng chatbot Social</h3>
+        <h3 className="m-0 text-sm font-semibold">Thử giọng chatbot Social</h3>
         <p className="m-0 text-muted-foreground">Trả lời bằng AI đã chọn, dựa trên Bộ não ({brain.notes.filter((n) => n.forCustomers).length}/{brain.notes.length} ghi nhớ được nói với khách). Đây không phải bot Kênh Chat: thử bot đó ở mục Thử bot.</p>
         <div className="grid max-h-80 gap-1.5 overflow-auto rounded-lg bg-muted p-2.5">
           {log.length ? log.map((m, i) => <div key={i} className={cn("max-w-[85%] whitespace-pre-wrap break-words rounded-xl px-3 py-1.5", m.role === "user" ? "justify-self-end bg-primary text-primary-foreground" : "bg-card")}>{m.content}</div>) : <div className="text-muted-foreground">Gõ thử câu khách hay hỏi.</div>}

@@ -52,7 +52,7 @@ export function WriteTab() {
   return (
     <div className="grid gap-3.5">
       <Card className="grid gap-2">
-        <h3 className="m-0 text-[13px] font-semibold">Viết bài bằng AI</h3>
+        <h3 className="m-0 text-sm font-semibold">Viết bài bằng AI</h3>
         <Textarea rows={3} value={topic} onChange={(e) => setTopic(e.target.value)} placeholder="Chủ đề, ví dụ: Ra mắt khoá học dựng video AI cho người mới" />
         <Input value={extra} onChange={(e) => setExtra(e.target.value)} placeholder="Yêu cầu thêm (không bắt buộc)" />
         <div className="flex flex-wrap items-center gap-3">
@@ -127,7 +127,7 @@ function Studio() {
   return (
     <>
       <Card className="grid gap-2">
-        <h3 className="m-0 text-[13px] font-semibold">Tạo ảnh / video AI</h3>
+        <h3 className="m-0 text-sm font-semibold">Tạo ảnh / video AI</h3>
         <div className="flex flex-wrap gap-2">
           <Select className="w-auto" value={kind} onChange={(e) => changeKind(e.target.value as "image" | "video")}><option value="image">Ảnh</option><option value="video">Video</option></Select>
           <div className="flex min-w-0 flex-1 items-center text-muted-foreground">{provider === "agy" ? "Dùng Antigravity (agy) trên máy" : provider ? `Dùng ${PROVIDER_NAME[provider]} qua trình duyệt — đổi ở Thiết lập › Cài đặt` : "Chưa chọn AI tạo video — chọn ở Thiết lập › Cài đặt"}</div>
