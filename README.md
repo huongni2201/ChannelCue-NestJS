@@ -129,9 +129,9 @@ Tab **Hàng đợi** liệt kê từng nơi đang chờ đăng: phần còn lạ
 ### Đăng nhóm: lọc, bốc ngẫu nhiên và AI viết lại
 
 - Ở bước chọn nhóm có ô lọc không phân biệt dấu, nút **Chọn hết kết quả lọc** và **Ngẫu nhiên 10/20/50/100** (bốc trong kết quả đang lọc, bỏ nhóm cần duyệt).
-- **Viết lại bằng AI** (tuỳ chọn, mặc định tắt): trình duyệt ẩn vào web ChatGPT / Gemini / Muse, mỗi nhóm một bản khác nhau, lưu vào lượt đăng rồi mới đăng theo nhịp như cũ. Bản nào lỗi thì đăng bản gốc.
+- **Viết lại bằng AI** (tuỳ chọn, mặc định tắt): dùng CLI trên máy (`agy`, mặc định, hoặc `codex`) hay trình duyệt ẩn vào web Gemini / Muse, mỗi nhóm một bản khác nhau, lưu vào lượt đăng rồi mới đăng theo nhịp như cũ. Bản nào lỗi thì đăng bản gốc.
 - Thiết lập một lần ở **Thiết lập → Cài đặt & API key**: nhà cung cấp, tài khoản AI (thêm ở **Thêm kênh**, nên dùng “Đăng nhập trực tiếp”), chạy ẩn/hiện, đường dẫn Chrome và số tab song song cho từng loại AI (1–12, mặc định 4).
-- Rủi ro: điều khiển web AI bằng tự động hoá thường trái điều khoản, tài khoản AI có thể bị khoá; Gemini dùng đăng nhập Google nên đồng bộ cookie `.google.com` là đồng bộ cả tài khoản; ChatGPT có thể gặp Cloudflare. Selector của ba trang nằm ở `backend/modules/social/ai/webchat/*.ts` (hằng `SEL`) và chưa kiểm chứng với tài khoản thật.
+- Rủi ro: điều khiển web AI bằng tự động hoá thường trái điều khoản, tài khoản AI có thể bị khoá; Gemini dùng đăng nhập Google nên đồng bộ cookie `.google.com` là đồng bộ cả tài khoản. Selector của hai trang nằm ở `backend/modules/social/ai/webchat/*.ts` (hằng `SEL`) và chưa kiểm chứng với tài khoản thật.
 
 ## 3. Việc chạy trong trình duyệt của app
 

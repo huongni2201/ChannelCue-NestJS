@@ -121,7 +121,7 @@ export async function fillCalendar(now = new Date(), deps: { ask: typeof askWebC
     for (const day of days) {
       const idea = pickNextIdea(listIdeas("picked"), recentCategories());
       if (!idea) break;
-      const reply = await deps.ask(writePrompt(idea), { purpose: resolveTextPurpose("write"), timeoutMs: 180_000 });
+      const reply = await deps.ask(writePrompt(idea), { purpose: resolveTextPurpose("write"), task: "post-scheduled", timeoutMs: 180_000 });
       // Chủ có thể tắt lập lịch hoặc đổi Page trong lúc AI đang viết.
       if (!pagePlan().enabled || targetKey(pagePlan().target!) !== targetKey(t)) break;
       // Trong lúc viết, chủ có thể đã đưa ý này vào hội đồng.

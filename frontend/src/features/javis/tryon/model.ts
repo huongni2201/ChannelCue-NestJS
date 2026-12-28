@@ -9,7 +9,7 @@ export const ASPECTS = [
 ] as const;
 
 export const PROVIDER_NAME: Record<string, string> = {
-  chatgpt: "ChatGPT",
+  codex: "Codex CLI",
   gemini: "Gemini",
   muse: "Muse AI",
   agy: "Antigravity (agy)",

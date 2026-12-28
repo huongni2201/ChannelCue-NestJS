@@ -35,8 +35,8 @@ test("lưu được kênh chưa có cookie; đăng nhập xong thì hết trạn
 }));
 
 test("kênh chưa đăng nhập không được tự chọn để chạy việc AI", fresh(async () => {
-  pending("chatgpt");
-  assert.deepEqual(aiAccounts("chatgpt"), []);
+  pending("muse");
+  assert.deepEqual(aiAccounts("muse"), []);
 }));
 
 test("đăng nhập trùng người dùng Facebook đã có: gộp vào kênh cũ, bỏ kênh chờ", fresh(async () => {

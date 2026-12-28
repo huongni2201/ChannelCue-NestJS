@@ -1,15 +1,15 @@
-import { AI_PURPOSES, taskProvider, type AiPurpose } from "@shared/ai-video-provider";
+import { AGY_MODELS, AI_PURPOSES, defaultTaskModel, taskModel, taskProvider, type AiPurpose } from "@shared/ai-video-provider";
 import { useState } from "react";
 import { useApp } from "@/dashboard/app-context";
-import { Alert } from "@/shared/ui/alert";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import { Card } from "@/shared/ui/card";
 import { Checkbox, Input, Select } from "@/shared/ui/input";
 import { toast } from "@/shared/ui/toast";
 import { api } from "@/dashboard/api";
+import { SOCIAL_TASKS } from "@/features/ai-inspector/format";
 
-const PROVIDERS = [["chatgpt", "ChatGPT"], ["gemini", "Gemini"], ["muse", "Muse (Meta)"]] as const;
+const PROVIDERS = [["gemini", "Gemini"], ["muse", "Muse (Meta)"]] as const;
 const DEFAULT_TABS = 4;
 const DEFAULT_ACCOUNTS = 4;
 
@@ -22,7 +22,26 @@ const TITLES: Record<AiPurpose, string> = {
   rewrite: "Viết lại bài đăng nhóm",
 };
 
+const MODEL_LABELS: Record<string, string> = {
+  ...SOCIAL_TASKS,
+  // Các lời gọi chỉ ghi loại tác vụ, không có tên việc riêng.
+  rewrite: "Viết lại bài đăng nhóm (tránh spam)", media: "Tạo ảnh (Studio)", tryon: "Thay đổi trang phục",
+  research: "Kịch bản Video Studio và việc khác",
+};
+const GROUPED: [title: string, keys: string[]][] = [
+  ["Bài đăng", ["post", "post-scheduled", "post-adapt", "rewrite", "competitor-remake", "ideas"]],
+  ["Khách hàng", ["reply-suggest", "comment", "lead-scan", "lead-reply", "outreach", "remarketing", "chat-test"]],
+  ["Nghiên cứu và video", ["market-research", "video-trend", "video-script", "research"]],
+  ["Ảnh và trợ lý", ["post-image", "media", "tryon", "agent"]],
+];
+// Việc mới chưa xếp nhóm vẫn hiện ra để chọn được.
+const UNGROUPED = Object.keys(MODEL_LABELS).filter(key => !GROUPED.some(([, keys]) => keys.includes(key)));
+const MODEL_GROUPS: typeof GROUPED = UNGROUPED.length ? [...GROUPED, ["Khác", UNGROUPED]] : GROUPED;
+
+const modelName = (id: string) => (AGY_MODELS.find(([model]) => model === id)?.[1] ?? id).replace(/[()]/g, "");
+
 interface Draft {
+  models?: Record<string, string>;
   providers?: Partial<Record<AiPurpose, string>>;
   headless?: boolean;
   accounts?: string;
@@ -36,6 +55,7 @@ export function AiSettingsCards() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const providerFor = (id: AiPurpose) => draft.providers?.[id] ?? taskProvider(settings, id);
+  const modelFor = (key: string) => draft.models?.[key] ?? taskModel(settings, key);
   const headless = draft.headless ?? (settings?.browserHeadless !== false);
   const accounts = draft.accounts ?? String(settings?.aiMaxAccounts ?? DEFAULT_ACCOUNTS);
   const tabsFor = (key: string) => draft.tabs?.[key] ?? String(settings?.aiTabs?.[key] ?? DEFAULT_TABS);
@@ -47,6 +67,7 @@ export function AiSettingsCards() {
     try {
       await api("PATCH", "/api/settings", {
         aiUse: Object.fromEntries(AI_PURPOSES.map(id => [id, { provider: providerFor(id) }])),
+        aiModels: Object.fromEntries(Object.keys(MODEL_LABELS).map(key => [key, modelFor(key)])),
         browserHeadless: headless,
         aiMaxAccounts: Number(accounts),
         aiTabs: Object.fromEntries(PROVIDERS.map(([key]) => [key, Number(tabsFor(key))])),
@@ -68,6 +89,7 @@ export function AiSettingsCards() {
           <div className="mb-2 flex flex-wrap items-center gap-2">
             <h3 className="text-sm font-semibold">Nhà cung cấp AI</h3>
             {state?.agyReady !== undefined && <Badge variant={state.agyReady ? "ok" : "warn"}>{state.agyReady ? "agy đã cài" : "Chưa cài agy"}</Badge>}
+            {state?.codexReady !== undefined && <Badge variant={state.codexReady ? "ok" : "warn"}>{state.codexReady ? "Codex đã cài" : "Chưa cài Codex"}</Badge>}
           </div>
           <div className="grid gap-x-8 xl:grid-cols-2">
             {AI_PURPOSES.map(id => {
@@ -77,7 +99,7 @@ export function AiSettingsCards() {
                 <div key={id} className="grid min-w-0 items-center gap-x-3 gap-y-1 border-t border-border py-2 sm:grid-cols-[1fr_14rem]">
                   <label htmlFor={`ai-${id}`} className="text-[13px] font-medium">
                     {TITLES[id]}
-                    {provider && provider !== "agy" && (
+                    {provider && provider !== "agy" && provider !== "codex" && (
                       <span className={`block text-xs font-normal ${count ? "text-muted-foreground" : "text-warning"}`}>
                         {count ? `${count} tài khoản` : "Chưa có tài khoản · Thêm kênh"}
                       </span>
@@ -85,7 +107,10 @@ export function AiSettingsCards() {
                   </label>
                   <Select id={`ai-${id}`} value={provider}
                     onChange={e => setDraft({ ...draft, providers: { ...draft.providers, [id]: e.target.value } })}>
-                    {id === "video" ? <option value="">Chưa chọn</option> : <option value="agy">Antigravity (agy)</option>}
+                    {id === "video" ? <option value="">Chưa chọn</option> : <>
+                      <option value="agy">Antigravity (agy)</option>
+                      <option value="codex">Codex CLI</option>
+                    </>}
                     {PROVIDERS.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
                   </Select>
                 </div>
@@ -93,8 +118,32 @@ export function AiSettingsCards() {
             })}
           </div>
           <p className="border-t border-border py-2 text-xs text-muted-foreground">Mặc định dùng agy, trừ video. Khi viết kèm ảnh, agy được đọc tệp ngoài các thư mục nhạy cảm. Hàng đợi dùng lựa chọn Tạo video cho các yêu cầu mới.</p>
+          <details className="border-t border-border py-2">
+            <summary className="cursor-pointer text-[13px] font-semibold">
+              Model agy cho từng việc
+              <span className="ml-2 font-normal text-muted-foreground">{Object.keys(MODEL_LABELS).filter(modelFor).length} việc chọn riêng</span>
+            </summary>
+            <p className="mb-3 mt-1 text-xs text-muted-foreground">Việc dễ chọn model nhẹ, việc khó chọn model mạnh. Chỉ có tác dụng khi việc đó chạy bằng Antigravity (agy).</p>
+            <div className="grid items-start gap-3 md:grid-cols-2 2xl:grid-cols-4">
+              {MODEL_GROUPS.map(([title, keys]) => (
+                <section key={title} aria-label={title} className="min-w-0 rounded-lg border border-border px-3 pb-3 pt-2.5">
+                  <h4 className="text-[13px] font-semibold">{title}</h4>
+                  {keys.map(key => (
+                    <label key={key} className="mt-2.5 block text-xs font-medium text-muted-foreground">
+                      {MODEL_LABELS[key]}
+                      <Select className={`mt-1 w-full text-[13px] ${modelFor(key) ? "border-primary font-semibold text-foreground" : "text-muted-foreground"}`}
+                        value={modelFor(key)} onChange={e => setDraft({ ...draft, models: { ...draft.models, [key]: e.target.value } })}>
+                        <option value="">Mặc định ({modelName(defaultTaskModel(key))})</option>
+                        {AGY_MODELS.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+                      </Select>
+                    </label>
+                  ))}
+                </section>
+              ))}
+            </div>
+          </details>
           {state?.agyReady === false && <p className="mb-2 text-warning">Để dùng Antigravity, cài CLI rồi chạy <code>agy login</code>.</p>}
-          <Alert>Tự động hóa trình duyệt có thể khiến tài khoản AI web bị khóa.</Alert>
+          {state?.codexReady === false && <p className="mb-2 text-warning">Để dùng Codex, cài CLI rồi chạy <code>codex login</code>.</p>}
           <div className="mt-3 grid items-end gap-3 lg:grid-cols-[auto_1fr_auto]">
             <div>
               <h3 className="mb-1 text-sm font-semibold">Trình duyệt AI web</h3>
