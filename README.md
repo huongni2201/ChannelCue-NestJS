@@ -30,7 +30,18 @@ Việc nền (`post.publish`, `job.run`, `op`) và khóa tài khoản nằm tron
 
 Người dùng cuối cài file `ChannelCue-Setup-<phiên bản>.exe` (cài cho riêng người dùng, không cần quyền quản trị). Vỏ Electron trong `desktop/` khởi động backend bằng Node 26 đi kèm, mở dashboard trong cửa sổ app và để biểu tượng ở khay hệ thống; đóng cửa sổ chỉ ẩn xuống khay để lịch đăng bài vẫn chạy, thoát hẳn ở menu khay. Backend chỉ nghe `127.0.0.1:8788`. Dữ liệu (SQLite, log, media, video) nằm ở `%APPDATA%\channelcue-desktop\data`; muốn đặt biến môi trường thì tạo file `.env` ở đó. Cần Google Chrome cài sẵn (Playwright dùng Chrome của máy).
 
-Hai chương trình sau **không đi kèm bộ cài**, chỉ cài khi cần: `cloudflared` (mở địa chỉ HTTPS cho webhook Facebook/Zalo OA khi bạn không có tên miền riêng: `winget install Cloudflare.cloudflared`) và `agy` (nhà cung cấp AI dòng lệnh, cài rồi đăng nhập riêng theo hướng dẫn của Google).
+Các chương trình sau **không đi kèm bộ cài**, chỉ cài khi dùng tới tính năng tương ứng:
+
+| Chương trình | Dùng cho | Ghi chú |
+|---|---|---|
+| `cloudflared` | Địa chỉ HTTPS cho webhook Facebook/Zalo OA khi không có tên miền riêng | `winget install Cloudflare.cloudflared` |
+| `agy` | Nhà cung cấp AI mặc định, ghế Gemini của Hội đồng AI | Cài rồi đăng nhập theo hướng dẫn của Google |
+| `codex` (Codex CLI) | Lựa chọn ChatGPT của Social, ghế ChatGPT của Hội đồng AI | Đăng nhập bằng `codex login` |
+| `claude` (Claude Code CLI) | Ghế Claude của Hội đồng AI | Đăng nhập bằng `claude auth login` |
+| `yt-dlp` | Tải video ở tab Nghiên cứu để dựng lại bằng tiếng Việt | Đặt trong `%USERPROFILE%\.channelcue\bin` hoặc PATH |
+| VieNeu | Giọng đọc tiếng Việt khi dựng lại video | Đường dẫn Python đặt bằng `VIENEU_PYTHON` |
+
+Đường dẫn riêng và các biến môi trường khác nằm trong [.env.example](.env.example).
 
 ```sh
 npm ci                      # một lần, ở thư mục gốc
@@ -69,7 +80,8 @@ ChannelCue/
 │   │   ├── ai-inspector/     # theo dõi lượt gọi AI và kiểm thử prompt
 │   │   ├── social/           # Social: router API, accounts, ops, executor, jobs, queue…
 │   │   ├── chat-hub/         # Kênh Chat (hộp thư, bot, ERP)
-│   │   └── video-studio/     # Dựng video (Remotion)
+│   │   ├── video-studio/     # Dựng video (Remotion)
+│   │   └── content-review/   # Hội đồng AI đánh giá bài trước khi vào Chờ duyệt
 │   ├── infrastructure/       # runtime, SQLite, logger, vòng đời module
 │   ├── migrations/           # file SQL tự chạy khi khởi động
 │   └── ops/                  # manifest tính năng từng nền tảng (facebook.json, tiktok.json, zalo.json)
@@ -132,6 +144,15 @@ Tab **Hàng đợi** liệt kê từng nơi đang chờ đăng: phần còn lạ
 - **Viết lại bằng AI** (tuỳ chọn, mặc định tắt): dùng CLI trên máy (`agy`, mặc định, hoặc `codex`) hay trình duyệt ẩn vào web Gemini / Muse, mỗi nhóm một bản khác nhau, lưu vào lượt đăng rồi mới đăng theo nhịp như cũ. Bản nào lỗi thì đăng bản gốc.
 - Thiết lập một lần ở **Thiết lập → Cài đặt & API key**: nhà cung cấp, tài khoản AI (thêm ở **Thêm kênh**, nên dùng “Đăng nhập trực tiếp”), chạy ẩn/hiện, đường dẫn Chrome và số tab song song cho từng loại AI (1–12, mặc định 4).
 - Rủi ro: điều khiển web AI bằng tự động hoá thường trái điều khoản, tài khoản AI có thể bị khoá; Gemini dùng đăng nhập Google nên đồng bộ cookie `.google.com` là đồng bộ cả tài khoản. Selector của hai trang nằm ở `backend/modules/social/ai/webchat/*.ts` (hằng `SEL`) và chưa kiểm chứng với tài khoản thật.
+
+### Hội đồng AI
+
+Ba AI (ChatGPT, Gemini, Claude) góp ý một bài trước khi bài vào **Chờ duyệt**, mỗi AI giữ một vai: Người làm, Khán giả, Phản biện. Mở ở **Đăng bài → Hội đồng AI**, hoặc bấm **Đưa vào hội đồng** ở một ý tưởng đã chọn. Cần chọn Page trong Lịch đăng Page trước.
+
+- Trình tự: kế hoạch → góp ý → bạn chốt kế hoạch → Người làm viết → góp ý → bạn chốt nội dung → bài chờ duyệt. App không tự duyệt, lên lịch hay đăng.
+- Gọi AI thật, tính vào hạn mức gói của bạn. Mỗi phiên mặc định 12 lượt, tối đa 60.
+- Để không phát sinh phí, `codex` phải đăng nhập bằng gói ChatGPT, `claude` bằng gói claude.ai (không dùng khoá API). Bạn xác nhận một lần trong app là credit ChatGPT bằng 0 và đã tắt tự nạp, Usage credits của Claude đã tắt, AI credits của Antigravity đã tắt.
+- Ghế Claude chỉ dành cho chủ máy, không dùng trên bản cài phát cho người khác.
 
 ## 3. Việc chạy trong trình duyệt của app
 

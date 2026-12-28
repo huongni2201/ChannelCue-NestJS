@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { after, test } from 'node:test';
@@ -51,4 +51,18 @@ test('từ chối HEIC, tệp quá 1GB, id lạ', () => {
 
 test('ổ đĩa gần đầy thì dừng từ khúc đầu', () => {
   assert.throws(() => appendSheetChunk({ ...f, id: 'drive_4' }, 0, Buffer.from('a'), () => 1024 ** 3), /hết chỗ trống/);
+});
+
+test('tệp tải dở bỏ quá 7 ngày bị xoá khi một tệp mới bắt đầu', () => {
+  const stale = { ...f, id: 'drive_stale' }, recent = { ...f, id: 'drive_recent' };
+  appendSheetChunk(stale, 0, Buffer.from('a'));
+  appendSheetChunk(recent, 0, Buffer.from('a'));
+  const part = (x: typeof f) => path.join(MEDIA_DIR, `${sheetMediaName(x)}.part`);
+  const other = path.join(MEDIA_DIR, 'post-other.mp4.part'); // không phải của Sheet: không đụng
+  writeFileSync(other, 'x');
+  const old = new Date(Date.now() - 8 * 86_400_000);
+  utimesSync(part(stale), old, old);
+  utimesSync(other, old, old);
+  appendSheetChunk({ ...f, id: 'drive_new' }, 0, Buffer.from('a'));
+  assert.deepEqual([part(stale), part(recent), other].map((p) => existsSync(p)), [false, true, true]);
 });

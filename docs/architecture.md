@@ -8,7 +8,7 @@ Một repo; mã ứng dụng dùng một `package.json` ở gốc, vỏ cài đ�
 |---|---|---|
 | `backend/` | Máy chủ Node.js 26, một ứng dụng NestJS | `npm run build` → `dist/backend`. Widget của Chat Hub dùng `tsconfig.widget.json` riêng vì chạy trên trình duyệt. |
 | `frontend/` | Giao diện web (Vite + React 19 + Tailwind) | `npm run build:frontend` → `frontend/build/*` (đã commit) |
-| `shared/` | Mã thuần dùng cả hai phía (`nav.ts`, `lead-text.ts`, `ai-video-provider.ts`, `video-jobs.ts`) | Được hai bên import trực tiếp |
+| `shared/` | Mã thuần dùng cả hai phía (`nav.ts`, `lead-text.ts`, `ai-video-provider.ts`, `video-jobs.ts`, `content-review.ts`, `ai-inspector.ts`, `publish-queue.ts`, `research.ts`) | Được hai bên import trực tiếp |
 | `desktop/` | Vỏ Electron và bộ cài Windows | `npm --prefix desktop run dist` |
 
 Quy tắc phụ thuộc (đừng phá): `frontend` và `backend` **không import mã của nhau**. Backend chỉ *đọc* `frontend/build` và `frontend/assets`; hai phía chỉ nói chuyện qua HTTP. Mã dùng chung phải nằm trong `shared/` và không có phụ thuộc runtime (không React, không Node API).
@@ -112,7 +112,7 @@ Sheet là cửa soạn thứ hai, bài vẫn đi qua `createPost`/`updatePost` v
 
 Cả hai cửa mở ra Internet, kiểm header `x-post-sheet-secret` (khoá `postSheetSecret`, tách khỏi `sheetSecret`) trước khi đọc body. Chat Hub giữ cửa và khoá, Social gắn nghiệp vụ qua `bindPostSheet` trong `chat-hub/public-api.mts`. Mã script lấy ở `GET /chat-hub/api/post-sheet/script`, chỉ trên máy chạy app.
 
-Quy tắc an toàn: chỉ chủ đặt `duyet` (mã duyệt chỉ do trigger sửa ô ghi); sửa dòng đã duyệt thì về `nhap` và bản đang hẹn dừng ngay; xoá dòng đang chờ thì app được báo `huy`; bài đã xoá hoặc đưa về nháp trong app không tự sống lại. Tệp `sheet-*` không tự xoá.
+Quy tắc an toàn: chỉ chủ đặt `duyet` (mã duyệt chỉ do trigger sửa ô ghi); sửa dòng đã duyệt thì về `nhap` và bản đang hẹn dừng ngay; xoá dòng đang chờ thì app được báo `huy`; bài đã xoá hoặc đưa về nháp trong app không tự sống lại. Tệp `sheet-*` đã ghép xong không tự xoá; phần tải dở (`sheet-*.part`) bỏ quá 7 ngày bị xoá khi một tệp mới bắt đầu.
 
 ## Kiểm tra và test
 
