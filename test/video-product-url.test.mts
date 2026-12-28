@@ -1,11 +1,17 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { test } from 'node:test';
+import { chromium } from 'playwright-core';
+import { browserExecutable } from '../dist/backend/modules/social/public-api.js';
 import {
   PRODUCT_HOSTS,
+  assertNavigation,
   assertProductHasTitle,
   assertProductUrl,
   assertPublicHost,
+  guardNavigation,
   isPrivateIp,
   parseProductHtml,
 } from '../dist/backend/modules/video-studio/product-url.mjs';
@@ -58,4 +64,45 @@ test('assertPublicHost: chặn IP nội bộ sau chuyển hướng', async () =>
   await assert.rejects(() => assertPublicHost('127.0.0.1'), /Chỉ nhận link/);
   await assert.rejects(() => assertPublicHost('192.168.1.1'), /Chỉ nhận link/);
   await assert.rejects(() => assertPublicHost('::1'), /Chỉ nhận link/);
+});
+
+test('assertNavigation: bước chuyển hướng chỉ cần công khai, lượt tải mới phải đúng danh sách', async () => {
+  await assertNavigation('http://8.8.8.8/track', true); // link rút gọn đi qua trang theo dõi
+  for (const [url, redirected] of [['http://192.168.1.1/', true], ['http://localhost:8788/', true], ['ftp://8.8.8.8/', true], ['https://8.8.8.8/', false]] as const) {
+    await assert.rejects(() => assertNavigation(url, redirected), /Chỉ nhận link/, url);
+  }
+});
+
+test('guardNavigation: kiểm từng bước chuyển hướng trước khi gửi request', { skip: browserExecutable() ? false : 'máy không có Chrome' }, async () => {
+  const hits: string[] = [];
+  const server = http.createServer((req, res) => {
+    hits.push(req.url!);
+    // '/to-ok' sang tên miền khác: Chrome đổi tiến trình, bộ chặn vẫn phải còn.
+    const location = { '/to-private': '/private', '/to-ok': `http://localhost:${req.socket.localPort}/ok` }[req.url!];
+    if (location) { res.writeHead(302, { location }); return res.end(); }
+    res.writeHead(200, { 'content-type': 'text/html' });
+    res.end('<title>ok</title>');
+  });
+  await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+  const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  const browser = await chromium.launch({ executablePath: browserExecutable(), headless: true });
+  try {
+    const page = await browser.newPage();
+    const redirects: boolean[] = [];
+    const blocked = await guardNavigation(page, async (url, redirected) => {
+      redirects.push(redirected);
+      if (url.endsWith('/private')) throw new Error('bị cấm');
+    });
+    await page.goto(`${origin}/to-ok`);
+    assert.deepEqual([page.url(), await page.title(), blocked()], [`${origin.replace('127.0.0.1', 'localhost')}/ok`, 'ok', null]);
+    assert.deepEqual(redirects, [false, true]);
+    hits.length = 0;
+    await assert.rejects(() => page.goto(`${origin}/to-private`));
+    assert.deepEqual(hits.filter((url) => url !== '/favicon.ico'), ['/to-private']);
+    assert.equal(blocked()?.message, 'bị cấm');
+  } finally {
+    await browser.close();
+    server.closeAllConnections();
+    server.close();
+  }
 });

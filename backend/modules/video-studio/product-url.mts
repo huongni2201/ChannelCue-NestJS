@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
 import axios from 'axios';
-import { chromium } from 'playwright-core';
+import { chromium, type Page } from 'playwright-core';
 import { browserExecutable } from '../social/public-api.js';
 import { isPrivateIp, publicAgents } from '../../infrastructure/net-guard.js';
 
@@ -250,33 +250,51 @@ export function assertProductHasTitle(info: ProductInfo): ProductInfo {
   return info;
 }
 
+/** Bước chuyển hướng (link rút gọn hay đi qua trang theo dõi) chỉ cần là địa chỉ công khai; trang cuối vẫn được kiểm theo danh sách. */
+export async function assertNavigation(url: string, redirected: boolean): Promise<void> {
+  if (!redirected) return assertPublicHost(assertProductUrl(url).hostname);
+  const { protocol, hostname } = new URL(url);
+  if (protocol !== 'https:' && protocol !== 'http:') throw badUrlError();
+  await assertPublicHost(hostname);
+}
+
+/**
+ * Kiểm mọi URL khung chính sắp tải, kể cả từng bước chuyển hướng. Trả hàm đọc lỗi đã chặn.
+ * Dùng CDP vì `page.route` chỉ thấy URL đầu của chuỗi chuyển hướng.
+ */
+export async function guardNavigation(page: Page, check: (url: string, redirected: boolean) => Promise<void>): Promise<() => Error | null> {
+  let blocked: Error | null = null;
+  const cdp = await page.context().newCDPSession(page);
+  const { frameTree } = await cdp.send('Page.getFrameTree');
+  cdp.on('Fetch.requestPaused', async ({ requestId, request, frameId, redirectedRequestId }) => {
+    try {
+      if (frameId === frameTree.frame.id) await check(request.url, !!redirectedRequestId);
+    } catch (err) {
+      blocked = err instanceof Error ? err : badUrlError();
+      await cdp.send('Fetch.failRequest', { requestId, errorReason: 'BlockedByClient' }).catch(() => {});
+      return;
+    }
+    // Trình duyệt đóng giữa chừng thì không còn gì để cho đi.
+    await cdp.send('Fetch.continueRequest', { requestId }).catch(() => {});
+  });
+  await cdp.send('Fetch.enable', { patterns: [{ resourceType: 'Document' }] });
+  return () => blocked;
+}
+
 export async function fetchProductInfo(url: string): Promise<ProductInfo> {
   const initial = assertProductUrl(url);
   await assertPublicHost(initial.hostname);
   const browser = await chromium.launch({ executablePath: browserExecutable(), headless: true });
   try {
     const page = await browser.newPage();
-    let blockedRedirectError: Error | null = null;
-    await page.route('**/*', async (route) => {
-      if (route.request().isNavigationRequest() && route.request().frame() === page.mainFrame()) {
-        try {
-          const next = assertProductUrl(route.request().url());
-          await assertPublicHost(next.hostname);
-        } catch (err) {
-          blockedRedirectError = err instanceof Error ? err : badUrlError();
-          await route.abort('blockedbyclient');
-          return;
-        }
-      }
-      await route.continue();
-    });
+    const blocked = await guardNavigation(page, assertNavigation);
     try {
       await page.goto(initial.href, { waitUntil: 'domcontentloaded', timeout: 30_000 });
     } catch (err) {
-      if (blockedRedirectError) throw blockedRedirectError;
-      throw err;
+      throw blocked() ?? err;
     }
-    if (blockedRedirectError) throw blockedRedirectError;
+    const refused = blocked();
+    if (refused) throw refused;
     const finalUrl = assertProductUrl(page.url());
     await assertPublicHost(finalUrl.hostname);
     const html = await page.content();

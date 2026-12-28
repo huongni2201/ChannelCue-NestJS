@@ -56,8 +56,6 @@ route("POST", /^\/api\/outreach\/failed$/, async (req) => {
   return { ok: true, item: outreach.markFailed(body.id, body.error) };
 });
 
-route("POST", /^\/api\/outreach\/release$/, async () => ({ ok: true, released: outreach.releaseStale() }));
-
 // Gửi thật một tin đã duyệt: xếp việc, trình duyệt của app gửi.
 route("POST", /^\/api\/outreach\/send$/, async (req) => {
   const body = await readJson(req);
