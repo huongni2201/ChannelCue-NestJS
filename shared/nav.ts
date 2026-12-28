@@ -9,7 +9,7 @@ const t = (key: string, label: string, slug: string, views?: NavTab["views"]): N
 
 export const HUBS: Hub[] = [
   { id: "today", icon: "◈", name: "Hôm nay", tabs: [t("approvals", "Chờ duyệt", "approvals"), t("overview", "Tổng quan", "overview"), t("alerts", "Cảnh báo", "alerts"), t("orchestrator", "Đang chạy", "running"), t("jobs", "Hàng đợi", "queue"), t("logs", "Nhật ký", "logs")] },
-  { id: "post", icon: "✍", name: "Đăng bài", tabs: [t("ideas", "Ý tưởng", "ideas"), t("calendar", "Lịch đăng", "calendar"), t("post-facebook", "Facebook", "facebook"), t("post-instagram", "Instagram", "instagram"), t("post-tiktok", "TikTok", "tiktok"), t("post-youtube", "YouTube", "youtube"), t("jv-write", "Viết bài bằng AI", "write")] },
+  { id: "post", icon: "✍", name: "Đăng bài", tabs: [t("ideas", "Ý tưởng", "ideas"), t("content-review", "Hội đồng AI", "review"), t("calendar", "Lịch đăng", "calendar"), t("post-facebook", "Facebook", "facebook"), t("post-instagram", "Instagram", "instagram"), t("post-tiktok", "TikTok", "tiktok"), t("post-youtube", "YouTube", "youtube"), t("jv-write", "Viết bài bằng AI", "write")] },
   { id: "video-studio", icon: "🎬", name: "Video Studio", tabs: [t("video-studio", "Dựng video", "studio")] },
   { id: "try-on", icon: "👗", name: "Thay trang phục", tabs: [t("jv-tryon", "Thay đổi trang phục", "try-on")] },
   { id: "find", icon: "⌖", name: "Tìm khách", tabs: [
@@ -60,6 +60,7 @@ export const TITLES: Record<string, string> = {
   settings: "Cài đặt",
   calendar: "Lịch đăng",
   ideas: "Ý tưởng nội dung",
+  "content-review": "Hội đồng AI",
   groupfeed: "Bài trong group",
   "customer-care": "Chăm khách — nhắn tin riêng cho từng lead",
   "jv-brain": "Bộ não", "jv-chatbot": "Chatbot", "jv-write": "Trợ lý AI đăng bài — viết bài, tạo ảnh/video", "jv-tryon": "Thay đổi trang phục — ghép trang phục lên người mẫu bằng agy",

@@ -1,6 +1,7 @@
 import { useCallback, useState } from "react";
 import { useApp } from "@/dashboard/app-context";
 import { api, get } from "@/dashboard/api";
+import { openReview } from "@/features/content-review/api";
 import { CompetitorsSection } from "@/features/lab/competitors";
 import { useDestinations } from "@/features/planner/composer/use-destinations";
 import { useRemote } from "@/shared/lib/use-remote";
@@ -13,7 +14,7 @@ import { toast } from "@/shared/ui/toast";
 
 type Status = "new" | "picked" | "used" | "dropped";
 type Category = "huu-ich" | "cau-chuyen" | "tuong-tac" | "ban-hang";
-interface Idea { id: string; title: string; angle: string; why: string; category: Category; status: Status; sources: { kind: "competitor" | "question" | "trend"; ref: string; text: string }[] }
+interface Idea { id: string; title: string; angle: string; why: string; category: Category; status: Status; reviewSessionId?: string; sources: { kind: "competitor" | "question" | "trend"; ref: string; text: string }[] }
 interface Result { category: Category; posts: number; comments: number; phones: number }
 interface Settings { enabled: boolean; lastError?: string }
 interface Plan { enabled: boolean; images: 0 | 1 | 4; target: { accountId: string; targetId: string; targetName: string } | null; lastError?: string; coveredUntil: string | null }
@@ -83,10 +84,12 @@ export function IdeasTab() {
               <li key={i} className="break-words">Nguồn: {SOURCE[s.kind]} — {s.text.slice(0, 120)}{/^https:\/\//.test(s.ref) && <> <a href={s.ref} target="_blank" rel="noreferrer" className="text-primary">mở</a></>}</li>
             ))}
           </ul>
-          {idea.status !== "used" && (
-            <div className="flex justify-end gap-1.5">
-              {idea.status !== "dropped" && <Button size="sm" variant="ghost" onClick={() => setStatus(idea.id, "dropped")}>Bỏ</Button>}
-              {idea.status !== "picked" && <Button size="sm" variant="default" onClick={() => setStatus(idea.id, "picked")}>Chọn viết</Button>}
+          {(idea.status !== "used" || idea.reviewSessionId) && (
+            <div className="flex flex-wrap justify-end gap-1.5">
+              {idea.reviewSessionId && <Button size="sm" onClick={() => openReview({ sessionId: idea.reviewSessionId })}>Mở hội đồng</Button>}
+              {!idea.reviewSessionId && idea.status === "picked" && <Button size="sm" onClick={() => openReview({ ideaId: idea.id })}>Đưa vào hội đồng</Button>}
+              {!idea.reviewSessionId && idea.status !== "dropped" && <Button size="sm" variant="ghost" onClick={() => setStatus(idea.id, "dropped")}>Bỏ</Button>}
+              {idea.status !== "picked" && idea.status !== "used" && <Button size="sm" variant="default" onClick={() => setStatus(idea.id, "picked")}>Chọn viết</Button>}
             </div>
           )}
         </Card>

@@ -71,7 +71,7 @@ frontend/
     main.tsx, index.css                    điểm vào và CSS toàn cục
     app/                                   lắp dashboard: app.tsx, layout/ (sidebar, topbar), routing/ (registry.tsx = bảng đăng ký trang, page-host.tsx)
     dashboard/                             hạ tầng dùng chung của dashboard: app-context, api.ts (client Social), navigation, types, badge/care, tài khoản
-    features/<nhóm>/                       mỗi nghiệp vụ một thư mục (UI, hook, state, API): agent, ai-inspector, analytics, approvals, campaigns, chat-hub, customer-care,
+    features/<nhóm>/                       mỗi nghiệp vụ một thư mục (UI, hook, state, API): agent, ai-inspector, analytics, approvals, campaigns, chat-hub, content-review, customer-care,
                                            engage, ideas, javis, lab, marketing, orchestrator, planner, social-inbox, system, video-studio
     features/chat-hub/                     trang Kênh Chat: api.ts (HTTP), context.tsx (trạng thái), mỗi trang một tệp
     features/planner/open-composer.ts      giao diện mở composer (Javis, Lab, shell gọi qua đây)

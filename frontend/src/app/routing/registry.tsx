@@ -13,6 +13,7 @@ import { OverviewTab } from "@/features/system/overview";
 import { SettingsTab } from "@/features/system/settings";
 import { ApprovalsTab } from "@/features/approvals/index";
 import { IdeasTab } from "@/features/ideas";
+import { ContentReviewTab } from "@/features/content-review";
 import { CalendarTab } from "@/features/planner/calendar";
 import { GroupFeedTab } from "@/features/planner/groupfeed";
 import { HuntTab } from "@/features/planner/leads";
@@ -66,6 +67,7 @@ export const PAGES: Record<string, PageDef> = {
   settings: { component: SettingsTab },
   calendar: { component: CalendarTab },
   ideas: { component: IdeasTab },
+  "content-review": { component: ContentReviewTab },
   groupfeed: { component: GroupFeedTab },
   leads: { component: HuntTab },
   "post-facebook": { component: FacebookPage },
