@@ -142,6 +142,14 @@ test('thử lại: đổi tư cách đăng nhóm mà chưa lưu thì phải lưu
   assert.equal(unsavedForRetry(saved, { ...saved, content: 'B' }), true);
 });
 
+test('thử lại: chỉ đổi thời gian chờ bình luận đầu cũng phải lưu trước', () => {
+  const saved = { content: 'A', format: 'status', firstComment: { text: 'link', delaySec: 30 } };
+  assert.equal(unsavedForRetry(saved, { ...saved, firstComment: { text: 'link', delaySec: 120 } }), true);
+  assert.equal(unsavedForRetry(saved, { ...saved, firstComment: { text: 'link', delaySec: 30 } }), false);
+  // Bài cũ chưa lưu số giây: form hiện 60, không coi là đã đổi.
+  assert.equal(unsavedForRetry({ ...saved, firstComment: { text: 'link' } }, { ...saved, firstComment: { text: 'link', delaySec: 60 } }), false);
+});
+
 test('phát hành: nháp đã đổi so với bản đã xem thì 409 và cấu hình giữ nguyên', withTestDb(async () => {
   let live = 'Xưng em.';
   const unbind = registerPromptOwner({ id: 'test.persona', label: 't', description: 't', maxLength: 100, read: () => live, write: async (v: string) => { live = v; } } as never);

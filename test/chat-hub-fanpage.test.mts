@@ -349,3 +349,27 @@ test('app sập giữa gói có tin khách và tin nhân viên: mở lại bot v
   assert.equal(s.calls.ai, 0);
   assert.deepEqual(await s.roles('a'), ['customer', 'staff']);
 }));
+
+test('CB-07: tin vọng của app đứng trước trong lô không gỡ cờ chờ của câu nhân viên đứng sau', fanpage(async () => {
+  const s = await shop();
+  const at = Date.now();
+  const echo = (mid: string, offset: number, message: Record<string, unknown>) => ({ sender: { id: 'p1' }, recipient: { id: 'a' }, timestamp: at - offset, message: { mid, is_echo: true, ...message } });
+  await (await s.page.accept({ entry: [{ id: 'p1', messaging: [
+    echo('own', 60e3, { metadata: 'channelcue', text: 'Tin trước của app' }),
+    { sender: { id: 'a' }, recipient: { id: 'p1' }, timestamp: at - 1000, message: { mid: 'q', text: 'Còn hàng không' } },
+    echo('staff', 0, { app_id: 555, text: 'Còn ạ' }),
+  ] }] }))();
+  assert.equal(s.calls.ai, 0);
+  assert.equal(s.calls.sent.length, 0);
+  assert.deepEqual(await s.roles('a'), ['customer', 'staff']);
+}));
+
+test('CB-08: tin về trễ được lưu đúng giờ khách gửi và giờ nhân viên trả lời', fanpage(async () => {
+  const s = await shop();
+  const asked = Date.now() - 30 * 3600e3, answered = asked + 60e3;
+  await s.customer('a', 'Còn hàng không', 'standby', asked);
+  await s.echo('a', { app_id: 555, text: 'Còn ạ' }, 'messaging', answered);
+  await s.customer('b', 'Chào', 'messaging', asked);
+  assert.deepEqual((await s.inbox.listMessages('fb:p1:a')).map((m: { sent_at: number }) => m.sent_at), [asked, answered]);
+  assert.equal((await s.inbox.listMessages('fb:p1:b'))[0].sent_at, asked);
+}));

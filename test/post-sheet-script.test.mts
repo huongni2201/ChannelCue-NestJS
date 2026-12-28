@@ -88,7 +88,7 @@ function setup({ files = {} as Record<string, DriveFile>, appStatus = 200, chunk
       return respond(200, { done: world.offsets[id] === size, offset: world.offsets[id] });
     }
     const rows = JSON.parse(options.payload).rows.map((row: any) => {
-      if (row.status !== 'approved') return { id: row.id, result: row.status === 'cancelled' ? 'Đã huỷ' : 'Chưa duyệt' };
+      if (row.status !== 'approved') return world.keep ? { id: row.id, result: 'Đang đăng', keep: true } : { id: row.id, result: row.status === 'cancelled' ? 'Đã huỷ' : 'Chưa duyệt' };
       if (row.files === undefined) return { id: row.id, result: '', full: true };
       const need = row.files.filter((f: any) => (world.offsets[f.id] || 0) < f.size).map((f: any) => ({ fileId: f.id, offset: world.offsets[f.id] || 0 }));
       return need.length ? { id: row.id, result: 'Đang tải', need } : { id: row.id, result: 'Đã hẹn 28/12 19:00' };
@@ -405,4 +405,57 @@ test('xoá dòng đang tải video: không hẹn lịch nữa và lượt sau v�
   t.world.calls.length = 0;
   t.context.run();
   assert.deepEqual(t.sent(), [], 'app đã xác nhận huỷ thì bỏ ID');
+});
+
+const CHANGED = 'Tệp Drive đã đổi hoặc chưa khoá được phiên bản lúc duyệt, cần duyệt lại';
+const replaced = (t: ReturnType<typeof setup>) => { t.world.files[VIDEO] = { ...t.world.files[VIDEO], modifiedTime: '2026-12-25T00:00:00Z' }; };
+
+test('tệp Drive bị thay sau khi duyệt, giữ nguyên link: không tải, bắt duyệt lại; duyệt lại thì gửi mã mới', () => {
+  const t = setup({ files: video(45 * MB) });
+  const row = t.add({ status: 'duyet', files: link(VIDEO) });
+  const first = row[COL.approval];
+  replaced(t);
+  t.context.run();
+  assert.equal(t.chunks().length, 0);
+  assert.equal(t.sent().filter((r: any) => 'content' in r).length, 0);
+  assert.deepEqual([row[COL.status], row[COL.result], row[COL.approval]], ['nhap', CHANGED, '']);
+  t.context.run();
+  assert.equal(row[COL.result], CHANGED);
+  row[COL.status] = 'duyet';
+  t.context.stamp({ range: t.sheet.getRange(2, COL.status + 1) });
+  assert.notEqual(row[COL.approval], first);
+  t.world.calls.length = 0;
+  t.context.run();
+  assert.equal(t.sent()[0].rev, row[COL.approval]);
+  assert.ok(row[COL.approval].length <= 100);
+  assert.equal(row[COL.result], 'Đã hẹn 28/12 19:00');
+});
+
+test('tệp Drive bị thay giữa lúc tải: không gửi khúc của bản mới', () => {
+  const t = setup({ files: video(45 * MB) });
+  const row = t.add({ status: 'duyet', files: link(VIDEO) });
+  t.world.onChunk = () => { replaced(t); t.world.onChunk = undefined; };
+  t.context.run();
+  assert.equal(t.appCalls().filter((c: any) => c.url.includes('/media')).length, 1);
+  assert.match(row[COL.result], /^Lỗi: .*đã đổi trên Drive/);
+});
+
+test('huỷ bài đang đăng rồi xoá dòng: giữ ID tới khi app xác nhận huỷ', () => {
+  const t = setup();
+  const row = t.add({ id: 'r1', status: 'duyet' });
+  t.context.run();
+  row[COL.status] = 'huy';
+  t.world.keep = true;
+  t.context.run();
+  t.sheet.grid.splice(1, 1);
+  for (let turn = 0; turn < 2; turn++) {
+    t.world.calls.length = 0;
+    t.context.run();
+    assert.deepEqual(t.sent().map((r: any) => [r.id, r.status]), [['r1', 'cancelled']]);
+  }
+  t.world.keep = false;
+  t.context.run();
+  t.world.calls.length = 0;
+  t.context.run();
+  assert.deepEqual(t.sent(), []);
 });

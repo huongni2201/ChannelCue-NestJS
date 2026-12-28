@@ -123,3 +123,33 @@ test('tạo lại ảnh thì video cũ thành lỗi thời: tạo video lại, c
   assert.equal((run.log.filter(([k]) => k === 'scene').at(-1)![1] as { p: Record<string, unknown> }).p.videoStale, false);
 });
 
+
+test('đổi ảnh trong lúc đang tạo video: video làm từ ảnh cũ bị coi là lỗi thời, media vẫn là ảnh mới', async () => {
+  const before = scene('s1', { sceneImageFileName: 'old.png' });
+  const f = fakes(async () => {
+    current = { projectId: 'p1', scenes: [scene('s1', { sceneImageFileName: 'new.png' })] };
+    return { fileName: 'v.mp4', url: '/v.mp4' };
+  });
+  // false: lượt chạy hàng loạt không được đếm video này là đã xong.
+  assert.equal(await generateLongSceneVideo(draft([before]), before as never, undefined, f.deps), false);
+  const patch = (f.log.at(-1)![1] as { p: Record<string, unknown> }).p;
+  assert.deepEqual([patch.videoStale, patch.videoStatus, patch.sceneVideoFileName], [true, 'idle', 'v.mp4']);
+  assert.equal('mediaFileName' in patch, false);
+});
+
+test('ảnh mới về sau video: video vừa tạo từ ảnh cũ thành lỗi thời', async () => {
+  const before = scene('s1', { sceneImageFileName: 'old.png' });
+  const f = fakes(async () => {
+    current = { projectId: 'p1', scenes: [scene('s1', { sceneImageFileName: 'old.png', sceneVideoFileName: 'v.mp4' })] };
+    return { fileName: 'new.png', url: '/new.png' };
+  });
+  await generateLongSceneImage(draft([before]), before as never, assets, f.deps);
+  const patch = (f.log.at(-1)![1] as { p: Record<string, unknown> }).p;
+  assert.deepEqual([patch.videoStale, patch.videoStatus], [true, 'idle']);
+});
+
+test('runLongVideos: ảnh đổi sau pha 1 thì pha 2 gửi ảnh mới nhất', async () => {
+  const run = fakes(async () => ({ fileName: 'v.mp4', url: '/v.mp4' }));
+  await runLongVideos(draft([scene('s1', { sceneImageFileName: 'new.png' })]), run.deps, new Map([['s1', 'old.png']]));
+  assert.equal((run.log.find(([k]) => k === 'request')![1] as Record<string, unknown>).imageFileName, 'new.png');
+});

@@ -114,3 +114,43 @@ test('Telegram: ảnh không chú thích tải lỗi vẫn để lại tin trong
   } finally { http.get = realGet; }
   assert.deepEqual(saved.map((m) => [m.text, m.messageId]), [['[ảnh không tải được]', 'tg:9:1']]);
 }));
+
+/** Một lượt getUpdates trả đúng một tin; `during` chạy lúc đang chờ Telegram, `compose` chạy lúc đang chờ AI. */
+async function telegramTurn({ during = noop as () => void, compose = noop as () => void, token = { now: '111:a' } }) {
+  const realGet = http.get, realPost = http.post, posted: string[] = [], roles: string[] = [];
+  const bot: InstanceType<typeof Telegram> = new Telegram({
+    incoming: openIncoming(await openDatabase()), reportError: noop, getConfig: () => ({ telegram: { token: token.now } }),
+    inbox: { recordMessage: async (_c: string, _id: number, m: { role: string }) => { roles.push(m.role); } },
+    replyEngine: { reply: async () => { compose(); return 'Dạ còn ạ'; } },
+  } as never);
+  let polls = 0;
+  http.get = (async () => {
+    if (polls++) { bot.running = false; return { data: { ok: true, result: [] } }; }
+    during();
+    return { data: { ok: true, result: [{ update_id: 1, message: { message_id: 1, chat: { id: 9, type: 'private' }, from: {}, text: 'còn không' } }] } };
+  }) as never;
+  http.post = (async (url: string) => { posted.push(url); return { status: 200, data: { ok: true } }; }) as never;
+  try { await bot.start(); await new Promise((done) => setTimeout(done, 100)); }
+  finally { bot.running = false; http.get = realGet; http.post = realPost; }
+  return { posted, roles };
+}
+
+test('Telegram: đổi sang bot khác lúc đang chờ tin thì tin của bot cũ chỉ được ghi lại, không trả lời', withTestDb(async () => {
+  const token = { now: '111:a' };
+  const { posted, roles } = await telegramTurn({ token, during: () => { token.now = '222:b'; } });
+  assert.deepEqual(posted, []);
+  assert.deepEqual(roles, ['customer', 'error']);
+}));
+
+test('Telegram: đổi sang bot khác lúc AI đang soạn thì không gửi bằng bot mới', withTestDb(async () => {
+  const token = { now: '111:a' };
+  const { posted, roles } = await telegramTurn({ token, compose: () => { token.now = '222:b'; } });
+  assert.deepEqual(posted, []);
+  assert.deepEqual(roles, ['error']);
+}));
+
+test('Telegram: cùng một bot nhưng token mới thì vẫn trả lời bằng token mới', withTestDb(async () => {
+  const token = { now: '111:a' };
+  const { posted } = await telegramTurn({ token, compose: () => { token.now = '111:c'; } });
+  assert.deepEqual(posted, ['https://api.telegram.org/bot111:c/sendMessage']);
+}));

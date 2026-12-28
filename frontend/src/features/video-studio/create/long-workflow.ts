@@ -43,13 +43,15 @@ async function sendSceneImage(
       referenceFileNames: refFileNames,
     });
     if (latest().projectId !== draft.projectId) return null;
+    // Đọc cảnh lúc này: video có thể vừa được tạo xong từ ảnh cũ trong lúc chờ ảnh mới.
+    const now = latest().scenes.find((s) => s.id === scene.id) ?? scene;
     updateScene(scene.id, {
       sceneImageFileName: res.fileName,
       sceneImageUrl: res.url,
       imageStatus: "ready",
       imageError: undefined,
       // Ảnh mới thì video cũ không còn khớp. Tệp cũ vẫn giữ để người dùng lấy lại.
-      ...(scene.sceneVideoFileName ? { videoStale: true, videoStatus: "idle" } : {}),
+      ...(now.sceneVideoFileName ? { videoStale: true, videoStatus: "idle" } : {}),
       mediaSource: "ai-image", mediaFileName: res.fileName, mediaUrl: res.url, mediaKind: "image", status: "ready", error: undefined,
     });
     return { fileName: res.fileName, url: res.url };
@@ -61,7 +63,7 @@ async function sendSceneImage(
   }
 }
 
-/** Phase 2: create the 5-10s video of ONE scene from its scene image. false on error (the scene shows it). */
+/** Phase 2: create the 5-10s video of ONE scene from its scene image. false on error or when the image changed meanwhile (the scene shows it). */
 export function generateLongSceneVideo(
   draft: CreateDraft, scene: StoryboardScene, overrideImageFileName: string | undefined, deps: LongDeps,
 ): Promise<boolean> {
@@ -91,21 +93,21 @@ async function sendSceneVideo(
       format: draft.format,
     });
     if (latest().projectId !== draft.projectId) return false;
+    // Ảnh cảnh đã đổi trong lúc chờ: giữ tệp video nhưng không coi nó khớp với ảnh mới.
+    const image = latest().scenes.find((s) => s.id === scene.id)?.sceneImageFileName;
+    const stale = !!image && image !== imgFile;
     updateScene(scene.id, {
       sceneVideoFileName: res.fileName,
       sceneVideoUrl: res.url,
-      videoStatus: "ready",
-      videoStale: false,
+      videoStatus: stale ? "idle" : "ready",
+      videoStale: stale,
       videoError: undefined,
       duration: res.duration ? clampDuration(res.duration) : dur,
-      mediaSource: "ai-video",
-      mediaFileName: res.fileName,
-      mediaUrl: res.url,
-      mediaKind: "video",
+      ...(stale ? {} : { mediaSource: "ai-video", mediaFileName: res.fileName, mediaUrl: res.url, mediaKind: "video" }),
       status: "ready",
       error: undefined,
     });
-    return true;
+    return !stale;
   } catch (e) {
     if (latest().projectId !== draft.projectId) return false;
     const msg = (e as Error).message;
@@ -156,7 +158,8 @@ export async function runLongImages(draft: CreateDraft, imageAssets: CreateDraft
 export async function runLongVideos(draft: CreateDraft, deps: LongDeps, imageMap?: Map<string, string>): Promise<void> {
   const { cancel, setBusyAction, setNotice, patchDraft, latest } = deps;
   const moved = () => latest().projectId !== draft.projectId;
-  const resolvedImage = (sc: StoryboardScene) => imageMap?.get(sc.id) || sc.sceneImageFileName;
+  // Ảnh của cảnh đi trước bảng của pha 1: người dùng có thể đã tạo lại ảnh sau đó.
+  const resolvedImage = (sc: StoryboardScene) => sc.sceneImageFileName || imageMap?.get(sc.id);
   const missingImages = draft.scenes.filter((s) => !resolvedImage(s));
   if (missingImages.length > 0) {
     return setNotice({ text: `Còn ${missingImages.length} phân cảnh chưa có ảnh. Hãy tạo hết ảnh cho các scene trước rồi mới tạo video.`, error: true });

@@ -6,6 +6,9 @@ import type { Channel } from "./channel.mjs";
 import { openIncoming, type Incoming } from "../domain/incoming.mjs";
 
 // ---------------- Telegram (long polling, không cần tên miền) ----------------
+// Token dạng "<id bot>:<bí mật>": đổi bí mật vẫn là một bot, đổi id là bot khác.
+const botOf = (token: unknown) => String(token ?? "").split(":")[0];
+
 export class Telegram implements Channel {
   readonly id = "telegram";
 
@@ -24,7 +27,7 @@ export class Telegram implements Channel {
 
   constructor({ replyEngine, inbox, getConfig, reportError, incoming = openIncoming() }: Pick<Telegram, "replyEngine" | "inbox" | "getConfig" | "reportError"> & { incoming?: Incoming }) {
     this.incoming = incoming;
-    incoming.on("telegram", (m, onSaved) => this.queueByChat(m, this.getConfig().telegram?.token, onSaved));
+    incoming.on("telegram", (m, onSaved) => this.queueByChat(m, onSaved));
     this.replyEngine = replyEngine;
     this.inbox = inbox;
     this.getConfig = getConfig;
@@ -55,24 +58,33 @@ export class Telegram implements Channel {
 
   // Mỗi cuộc một chuỗi riêng: một khách chờ AI không chặn khách khác, tin trong cuộc vẫn đúng thứ tự.
   /** Trả về lời hứa xong khi tin này xử lý xong (khác với lúc hàng đợi của cuộc được nhả). */
-  private queueByChat(m: Record<string, any>, token: string, onSaved: () => void) {
+  private queueByChat(m: Record<string, any>, onSaved: () => void) {
     const chat = String(m.chat.id);
     return new Promise<void>((resolve, reject) => {
       const next: Promise<void> = (this.chats.get(chat) ?? Promise.resolve())
         // Nhả hàng đợi ngay khi bộ trả lời đã nhận tin, để tin kế kịp gộp cùng cụm.
         .then(() => new Promise<void>((release) => {
-          this.handleMessage(m, token, () => { onSaved(); release(); }).then(resolve, reject).finally(release);
+          this.handleMessage(m, () => { onSaved(); release(); }).then(resolve, reject).finally(release);
         }))
         .finally(() => { if (this.chats.get(chat) === next) this.chats.delete(chat); });
       this.chats.set(chat, next);
     });
   }
 
-  private async handleMessage(m: Record<string, any>, token: string, onQueued?: () => void) {
+  private async handleMessage(m: Record<string, any>, onQueued?: () => void) {
+    const token = this.getConfig().telegram?.token;
+    // Tin giữ từ bản cũ không ghi bot: coi là của bot đang nối.
+    const bot: string = m.channelcue_bot ?? botOf(token);
     // Ảnh: m.photo (nhiều cỡ, lấy cỡ vừa ≤ 1280px) + chú thích ở m.caption.
     const messageText = m.text || m.caption || "";
     const isGroup = m.chat.type !== "private";
     const name = [m.from?.first_name, m.from?.last_name].filter(Boolean).join(" ");
+    // Tin gửi cho bot đã bị thay: chỉ ghi lại, không trả lời bằng bot khác.
+    if (botOf(token) !== bot) {
+      await this.inbox.recordMessage("telegram", m.chat.id, { role: "customer", text: (isGroup ? `${name}: ` : "") + (messageText || "[ảnh hoặc tệp]"), name: isGroup ? m.chat.title : name, messageId: `tg:${m.chat.id}:${m.message_id}`, ...(isGroup ? { kind: "group", sender: String(m.from?.id ?? name) } : {}) });
+      if (!isGroup) await reportSendFailure(this.inbox, this.reportError, "telegram", m.chat.id, "tin này gửi cho bot Telegram cũ, app đã đổi sang bot khác");
+      return;
+    }
     if (!messageText && !m.photo?.length) {
       const labels: Record<string, string> = { voice: "[tin thoại]", audio: "[tệp âm thanh]", video: "[video]", video_note: "[video]", document: "[tệp]", location: "[vị trí]", contact: "[danh thiếp]", sticker: "[sticker]" };
       const kind = Object.keys(labels).find((k) => m[k]);
@@ -100,7 +112,11 @@ export class Telegram implements Channel {
     const answer = await this.replyEngine.reply("telegram", m.chat.id, messageText, {
       messageId: `tg:${m.chat.id}:${m.message_id}`, senderName: isGroup ? name : null,
       conversationName: isGroup ? m.chat.title : name, kind: isGroup ? "group" : "separate", senderId: isGroup ? m.from?.id : null, images, onQueued });
-    if (answer) await this._sendAll(token, m.chat.id, answer, isGroup ? m.message_id : undefined)
+    if (!answer) return;
+    // Đọc lại: chủ có thể đã đổi bot trong lúc AI soạn.
+    const current = this.getConfig().telegram?.token;
+    if (botOf(current) !== bot) return reportSendFailure(this.inbox, this.reportError, "telegram", m.chat.id, "bot Telegram đã đổi trong lúc soạn câu trả lời");
+    await this._sendAll(current, m.chat.id, answer, isGroup ? m.message_id : undefined)
       .catch((err) => reportSendFailure(this.inbox, this.reportError, "telegram", m.chat.id, err.message));
   }
 
@@ -125,7 +141,7 @@ export class Telegram implements Channel {
           const m = u.message;
           if (m && !m.from?.is_bot) {
             // Tăng offset là báo Telegram "đã nhận": ghi tin xuống đĩa trước.
-            const handle = await this.incoming.accept("telegram", [m]);
+            const handle = await this.incoming.accept("telegram", [{ ...m, channelcue_bot: botOf(token) }]);
             void handle().catch((err) => this.reportError("telegram", err.message));
           }
           this.offset = u.update_id + 1;

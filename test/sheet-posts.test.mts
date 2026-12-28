@@ -247,3 +247,22 @@ sheetTest('lịch hẹn trước bản sửa mà trỏ vào nick trùng tên th�
   assert.match(reply.result, /Không thấy nơi đăng/);
   assert.equal(posts()[0].status, 'draft');
 });
+
+sheetTest('huỷ trên Sheet lúc bài đang đăng: không đăng nơi kế tiếp, không tự hẹn lại', async () => {
+  const { io, publishPost } = await import('../dist/backend/modules/social/social/publisher.js');
+  await syncSheetRows([row({ targets: ['Trang · Tour Việt', 'Nhóm · Phượt'] })], now);
+  const real = { ...io };
+  const cancel = () => syncSheetRows([row({ status: 'cancelled' })], now);
+  let calls = 0;
+  io.jitter = (async () => {}) as never;
+  io.createPost = (async () => {
+    calls++;
+    const [reply] = (await cancel()).rows;
+    assert.deepEqual([reply.result, reply.keep], ['Đang đăng', true]);
+    return { url: 'https://fb/1' };
+  }) as never;
+  try { await publishPost(posts()[0].id); } finally { Object.assign(io, real); }
+  assert.equal(calls, 1);
+  assert.equal(posts()[0].status, 'draft');
+  assert.equal((await cancel()).rows[0].keep, undefined);
+});

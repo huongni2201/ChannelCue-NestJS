@@ -93,11 +93,17 @@ function syncRow(row: Record<string, unknown>, targets: ReturnType<typeof sheetT
   if (link) {
     if (!post && status !== "approved") return { result: "Đã huỷ" };
     if (!post) throw new Error("Bài đã bị xoá trong app. Muốn đăng lại thì thêm dòng mới.");
-    // Đang đăng thì chưa dừng được, mà lỗi một phần sẽ tự hẹn lại: Sheet phải giữ ID để báo huỷ tiếp.
     // Lịch hẹn trước khi nhãn có "@mã tài khoản": nick trùng tên có thể đã bị chọn nhầm, dừng để chủ chọn lại.
     const twin = (p: Target) => targets.some((t) => t.label.endsWith(` @${p.accountId}`) && t.target.type === p.type && t.target.targetId === p.targetId);
     if (!link.exact && post.status === "scheduled" && (post.targets as Target[]).some(twin)) { hold(post); link.applied = ""; }
-    if (post.status === "publishing" && status !== "approved") return { result: describe(post, status), keep: true };
+    // Nơi đang đăng thì chưa dừng được: Sheet giữ ID để hỏi lại. Rút bài ngay để publisher dừng ở nơi kế tiếp và không tự hẹn lại.
+    if (post.status === "publishing" && status !== "approved") {
+      const result = describe(post, status);
+      hold(post);
+      link.applied = "";
+      saveDb();
+      return { result, keep: true };
+    }
     if (link.applied === applied) return { result: describe(post, status) };
     // Sheet đã khác bản đang hẹn: dừng bản cũ ngay, kể cả khi bản mới còn phải tải tệp hay bị lỗi.
     const stopped = post.status === "scheduled";
