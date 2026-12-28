@@ -35,7 +35,7 @@ function binOf(find: () => string, name: string) {
     const p = find();
     if (p && fs.existsSync(p)) return p;
   } catch {}
-  for (const d of [path.join(os.homedir(), ".local", "bin"), path.join(os.homedir(), ".revidapi", "bin")]) {
+  for (const d of [path.join(os.homedir(), ".local", "bin"), path.join(os.homedir(), ".channelcue", "bin")]) {
     const f = path.join(d, name + EXE);
     if (fs.existsSync(f)) return f;
   }
@@ -56,7 +56,7 @@ const FFMPEG = binOf(() => String(awaitImport("ffmpeg-static") || ""), "ffmpeg")
 export const FFPROBE = binOf(remotionFfprobe, "ffprobe");
 
 function reaBin() {
-  const home = path.join(os.homedir(), ".revidapi", "rea-video", ".venv");
+  const home = path.join(os.homedir(), ".channelcue", "rea-video", ".venv");
   const f = process.platform === "win32" ? path.join(home, "Scripts", "rea-video.exe") : path.join(home, "bin", "rea-video");
   return process.env.REA_VIDEO_BIN || (fs.existsSync(f) ? f : "");
 }
@@ -169,14 +169,27 @@ async function analyze(v: Record<string, any>, dir: string) {
   v.step = "Đang phân tích cảnh, chữ, nhịp (1-3 phút)…"; saveDb();
   const out = path.join(dir, "out");
   await run(rea, ["decompose", src, "-o", out, "--lang", "en", "--no-vlm", "--no-stems"]);
-  const md = path.join(out, "VIDEO.md");
-  v.summary = fs.existsSync(md) ? fs.readFileSync(md, "utf8").slice(0, 20000) : "";
-  try {
-    const b = JSON.parse(fs.readFileSync(path.join(out, "breakdown.json"), "utf8"));
-    v.meta = { duration: b.meta?.duration ?? b.duration, shots: (b.shots || []).length };
-  } catch {}
+  Object.assign(v, readReport(out));
   v.status = "done"; v.step = ""; v.doneAt = nowIso();
   saveDb();
+}
+
+/** VIDEO.md của rea-video chỉ là trang đầu: mốc cảnh và chữ nằm ở tệp con. AI chỉ nhận đoạn đầu tóm tắt nên xếp phần cần nhất lên trước. */
+export function readReport(out: string): { summary: string; meta?: { duration?: number; shots: number } } {
+  const read = (file: string) => {
+    const full = path.join(out, file);
+    return fs.existsSync(full) ? fs.readFileSync(full, "utf8") : "";
+  };
+  const summary = [
+    read("VIDEO.md").split(/^## Next steps/m)[0], // phần sau là lệnh và mục lục cho công cụ khác
+    ...["timeline", "packaging", "sound", "content"].map((part) => read(`video/${part}.md`)),
+  ].map((text) => text.trim()).filter(Boolean).join("\n\n").slice(0, 20000);
+  try {
+    const b = JSON.parse(read("breakdown.json"));
+    return { summary, meta: { duration: b.source?.duration, shots: (b.shots || []).length } };
+  } catch {
+    return { summary };
+  }
 }
 
 /** AI đọc bản phân tích + hồ sơ doanh nghiệp → kịch bản làm lại cho chủ đề mới. */
