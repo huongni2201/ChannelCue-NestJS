@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 import { test } from 'node:test';
 import { api } from '../dist/backend/modules/video-studio/http.mjs';
+
+const ffmpeg = createRequire(import.meta.url)('ffmpeg-static') as string;
 
 test('Video Studio exposes capabilities, asset upload, and script/storyboard APIs', async (t) => {
   const previousAdapter = api.defaults.adapter;
@@ -391,7 +394,7 @@ test('Video Studio exposes capabilities, asset upload, and script/storyboard API
   // Video giả: `picture` và `sound` là nguồn lavfi.
   const clip = (name: string, picture: string, sound: string) => {
     const file = path.join(storedDir, `gia-lap-${name}.mp4`);
-    execFileSync('ffmpeg', ['-y', '-v', 'error', '-f', 'lavfi', '-i', picture, '-f', 'lavfi', '-i', sound, '-t', '4', '-c:v', 'libx264', '-c:a', 'aac', '-pix_fmt', 'yuv420p', file]);
+    execFileSync(ffmpeg, ['-y', '-v', 'error', '-f', 'lavfi', '-i', picture, '-f', 'lavfi', '-i', sound, '-t', '4', '-c:v', 'libx264', '-c:a', 'aac', '-pix_fmt', 'yuv420p', file]);
     return file;
   };
   const finished = clip('dat', 'testsrc2=s=720x1280:d=4', 'sine=frequency=440:duration=4');
