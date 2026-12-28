@@ -83,7 +83,7 @@ export async function generateIdeas(deps: { ask: typeof askWebChat } = { ask: as
   busy = true;
   try {
     const signals = await collectSignals();
-    const reply = await deps.ask(buildPrompt(signals), { purpose: resolveTextPurpose("research"), timeoutMs: 300_000 });
+    const reply = await deps.ask(buildPrompt(signals), { purpose: resolveTextPurpose("research"), task: "ideas", timeoutMs: 300_000 });
     const raw = parseArray(reply.text);
     const ideas = raw.map((r) => toIdea(r, signals)).filter((i): i is IdeaInput => !!i);
     const added = addIdeas(ideas).added.length;

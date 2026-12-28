@@ -4,7 +4,7 @@ import { readAiSettings, applyAiPatch } from '../dist/backend/modules/social/ai/
 
 test('settings AI: mặc định 4 tab mỗi loại, trình duyệt chạy ẩn, viết lại dùng agy', () => {
   const s = readAiSettings({});
-  assert.deepEqual(s.tabs, { chatgpt: 4, gemini: 4, muse: 4 });
+  assert.deepEqual(s.tabs, { gemini: 4, muse: 4 });
   assert.equal(s.provider, 'agy');
   assert.equal(s.headless, true);
   assert.equal(s.maxAccounts, 4);
@@ -20,7 +20,7 @@ test('settings AI: số tài khoản chạy song song kẹp trong 1–12', () =>
 
 test('settings AI: số tab kẹp trong 1–12', () => {
   const s = readAiSettings({ aiTabs: { gemini: 99, muse: 0, chatgpt: '7' } });
-  assert.deepEqual(s.tabs, { chatgpt: 7, gemini: 12, muse: 1 });
+  assert.deepEqual(s.tabs, { gemini: 12, muse: 1 });
 });
 
 test('settings AI: patch bỏ nhà cung cấp lạ, nhận bool headless', () => {
@@ -32,22 +32,21 @@ test('settings AI: patch bỏ nhà cung cấp lạ, nhận bool headless', () =>
   assert.equal(r.provider, 'muse');
   assert.equal(r.headless, false);
   assert.equal(r.tabs.muse, 3);
-  assert.equal(r.tabs.chatgpt, 4);
 });
 
 test('từng tác vụ chọn AI riêng, giữ lựa chọn cũ và cho phép bỏ chọn video', () => {
-  const s = { aiProvider: 'gemini', aiUse: { media: { provider: 'muse' }, rewrite: { provider: 'chatgpt' } } };
+  const s = { aiProvider: 'gemini', aiUse: { media: { provider: 'muse' }, rewrite: { provider: 'codex' } } };
   assert.equal(readAiSettings(s, 'video').provider, 'muse');
   for (const p of ['research', 'write', 'media', 'tryon', 'rewrite'] as const) {
     assert.equal(readAiSettings({}, p).provider, 'agy');
     const settings = {};
-    for (const provider of ['gemini', 'muse', 'chatgpt', 'agy']) {
+    for (const provider of ['gemini', 'muse', 'codex', 'agy']) {
       applyAiPatch(settings, { aiUse: { [p]: { provider } } });
       assert.equal(readAiSettings(settings, p).provider, provider);
     }
   }
-  applyAiPatch(s, { aiUse: { video: { provider: 'chatgpt' }, rewrite: { provider: 'gemini' } } });
-  assert.equal(readAiSettings(s, 'video').provider, 'chatgpt');
+  applyAiPatch(s, { aiUse: { video: { provider: 'gemini' }, rewrite: { provider: 'gemini' } } });
+  assert.equal(readAiSettings(s, 'video').provider, 'gemini');
   assert.equal(readAiSettings(s, 'rewrite').provider, 'gemini');
   assert.equal(readAiSettings(s, 'media').provider, 'muse');
   applyAiPatch(s, { aiUse: { video: { provider: '' } } });
@@ -56,17 +55,17 @@ test('từng tác vụ chọn AI riêng, giữ lựa chọn cũ và cho phép b�
 
 const { getPacks, listPlatforms } = await import('../dist/backend/modules/social/platforms/ops.js');
 
-test('pack AI: ChatGPT/Gemini/Muse có miền cookie và cookie bắt buộc', () => {
+test('pack AI: Gemini/Muse có miền cookie và cookie bắt buộc', () => {
   const packs = getPacks();
-  assert.equal(packs.chatgpt.cookieDomain, '.chatgpt.com');
+  assert.equal(packs.chatgpt, undefined);
   assert.equal(packs.gemini.cookieDomain, '.google.com');
   assert.equal(packs.muse.cookieDomain, '.muse.ai');
-  for (const p of ['chatgpt', 'gemini', 'muse']) {
+  for (const p of ['gemini', 'muse']) {
     assert.match(packs[p].loginUrl, /^https:\/\//);
     assert.ok(packs[p].requiredCookies.length > 0, `${p} cần cookie bắt buộc để đăng nhập trực tiếp biết khi nào xong`);
   }
   const names = listPlatforms().map((p: { platform: string }) => p.platform);
-  for (const p of ['chatgpt', 'gemini', 'muse']) assert.ok(names.includes(p), p);
+  for (const p of ['gemini', 'muse']) assert.ok(names.includes(p), p);
 });
 
 const { rewriteMany, rewriteSimilarity } = await import('../dist/backend/modules/social/ai/webchat/rewrite.js');
@@ -133,7 +132,7 @@ test('rewriteMany: hết hạn mức chỉ gọi một lần và ghi lỗi cho c
 const { driverFor } = await import('../dist/backend/modules/social/ai/webchat/index.js');
 
 test('driverFor: chọn đúng trang theo nhà cung cấp, lạ thì ném lỗi', () => {
-  assert.match(driverFor('chatgpt').url, /^https:\/\/chatgpt\.com/);
+  assert.throws(() => driverFor('chatgpt' as never), /chatgpt/);
   assert.match(driverFor('gemini').url, /gemini\.google\.com/);
   assert.match(driverFor('muse').url, /muse\.ai/);
   assert.throws(() => driverFor('bing' as never), /bing/);
@@ -743,7 +742,7 @@ test('chạy tiếp so với bản đã lưu, tối đa 2 lần thử lại, t�
   assert.equal(calls, 1);
 });
 
-for (const id of ['chatgpt', 'gemini'] as const) {
+for (const id of ['gemini'] as const) {
   test(`${id} (video): đánh dấu ngay trước khi gửi, không gửi lại khi mất kết nối`, async () => {
     const order: string[] = [];
     const button = {

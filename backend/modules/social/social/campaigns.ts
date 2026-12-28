@@ -189,7 +189,7 @@ export async function runCampaign(c: Record<string, any>, io = { readGroupFeed, 
         const sys = commentSystemPrompt(c.aiPrompt, (await import("../ai/javis.js")).context(), recent);
         try {
           for (let k = 0; k < 2; k++) {
-            const r = await askWebChatMessages([{ role: "system", content: sys }, { role: "user", content: dataBlock("Bài viết cần bình luận", input.slice(0, 4000)) }], { purpose: resolveTextPurpose("write"), timeoutMs: 180_000, background: true });
+            const r = await askWebChatMessages([{ role: "system", content: sys }, { role: "user", content: dataBlock("Bài viết cần bình luận", input.slice(0, 4000)) }], { purpose: resolveTextPurpose("write"), task: "comment", timeoutMs: 180_000, background: true });
             text = r.text.trim().replace(/^["“]|["”]$/g, "");
             if (!text) throw new Error("AI trả về rỗng");
             if (!recent.some((t: string) => overlap(t, text) > 0.6)) break;

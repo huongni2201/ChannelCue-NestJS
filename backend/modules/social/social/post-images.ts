@@ -33,7 +33,7 @@ async function makeImages(postId: string, count: number, make: typeof makeWebMed
     if (!post) return;
     if (getDb().settings.automationPaused) { error = "đang dừng khẩn cấp"; break; }
     try {
-      const { buf, type } = await make("image", imagePrompt(draft || post.content || "", media.length, count));
+      const { buf, type } = await make("image", imagePrompt(draft || post.content || "", media.length, count), { task: "post-image" });
       media.push({ name: `anh-ai-${media.length + 1}.${type.split("/")[1]}`, type, dataUrl: `data:${type};base64,${buf.toString("base64")}` });
     } catch (caught) { error = asError(caught).message; }
   }

@@ -8,9 +8,9 @@ import { MEDIA_DIR } from '../dist/backend/infrastructure/media.js';
 
 test('tryon ưu tiên lựa chọn riêng', () => {
   const s = { aiProvider: 'gemini', aiUse: { tryon: { provider: 'muse' } } };
-  applyAiPatch(s, { aiUse: { tryon: { provider: 'chatgpt' } } });
-  assert.equal(s.aiUse.tryon.provider, 'chatgpt');
-  assert.equal(readAiSettings(s, 'tryon').provider, 'chatgpt');
+  applyAiPatch(s, { aiUse: { tryon: { provider: 'codex' } } });
+  assert.equal(s.aiUse.tryon.provider, 'codex');
+  assert.equal(readAiSettings(s, 'tryon').provider, 'codex');
 });
 
 test('tryon: buildTryOnPrompt dựng prompt mặc định, kèm tỉ lệ khung hình và ghi chú thêm', () => {

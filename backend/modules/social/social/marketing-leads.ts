@@ -36,7 +36,7 @@ export async function rewriteLead(lid: string, ask = askWebChatMessages) {
   const res = await ask([
     { role: "system", content: `Viết lại câu trả lời bình luận Facebook cho người bán "${r?.product || ""}". 1-2 câu, tự nhiên, khác câu cũ, tiếng Việt. Giữ giá, số điện thoại và link của câu cũ. ${NO_INVENT_RULE} Chỉ trả câu trả lời.` },
     { role: "user", content: `${dataBlock("Bình luận của khách", maskPhones(l.text))}\nCâu cũ: ${l.reply}` },
-  ], { purpose: resolveTextPurpose("write"), timeoutMs: 180_000 });
+  ], { purpose: resolveTextPurpose("write"), task: "lead-reply", timeoutMs: 180_000 });
   const reply = res.text.trim().replace(/^["“]|["”]$/g, "");
   if (!keepsFacts(l.reply, reply)) throw new Error("Bản AI viết lại bị rỗng hoặc làm mất giá, số điện thoại, link của câu cũ: giữ câu cũ.");
   l.reply = reply;

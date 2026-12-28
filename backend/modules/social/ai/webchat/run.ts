@@ -1,3 +1,5 @@
+import { defaultTaskModel, taskModel } from "../../../../../shared/ai-video-provider.js";
+import type { SocialTask } from "../../../../../shared/ai-inspector.js";
 import { MAY_HAVE_SENT } from "../../../../../shared/video-jobs.js";
 import { asError } from "../../../../infrastructure/errors.js";
 import { getDb } from "../../../../infrastructure/store.js";
@@ -6,9 +8,10 @@ import { recordAiUsage } from "../../../../infrastructure/ai-usage.js";
 import { aiAccounts, openBalanced } from "./pool.js";
 import { driverFor } from "./index.js";
 import { agyPath, AGY_MODEL, askAgy, makeAgyImage, makeAgyVideoEdit } from "../agy.js";
+import { askCodex, codexPath, makeCodexImage } from "../codex.js";
 import { wantsVideoSkills } from "../../../../infrastructure/video-prompt.js";
 import { addNote, recordCall, type SegmentInput } from "../../../../infrastructure/ai-trace/index.js";
-import { providerAllowed, PROVIDERS, PROVIDER_LABELS, isWebProvider, readAiSettings, type Provider, type Purpose } from "./settings.js";
+import { providerAllowed, PROVIDERS, PROVIDER_LABELS, isWebProvider, isCliProvider, readAiSettings, type CliProvider, type Provider, type Purpose } from "./settings.js";
 import type { Media, MediaKind, WebChatDriver } from "./types.js";
 import type { Page } from "playwright-core";
 
@@ -18,6 +21,7 @@ export function aiProblem(purpose: Purpose = "rewrite"): string {
   const ai = readAiSettings(getDb().settings, purpose);
   if (!ai.provider) return "chưa chọn nhà cung cấp video AI ở Cài đặt";
   if (ai.provider === "agy") return agyPath() ? "" : "chưa cài Antigravity CLI (agy)";
+  if (ai.provider === "codex") return codexPath() ? "" : "chưa cài Codex CLI";
   if (!aiAccounts(ai.provider).length) return "chưa có tài khoản AI nào thuộc nhà cung cấp đã chọn (thêm ở Thêm kênh)";
   return "";
 }
@@ -41,25 +45,29 @@ export function webChatStatus(purpose: Purpose = "research"): WebChatStatus {
     ready: !problem,
     provider: ai.provider,
     providerLabel: ai.provider ? PROVIDER_LABELS[ai.provider] : "",
-    accountLabel: ai.provider === "agy" ? "đăng nhập agy trên máy" : n ? `${n} tài khoản, tự cân bằng tải` : "",
+    accountLabel: isCliProvider(ai.provider) ? `đăng nhập ${ai.provider} trên máy` : n ? `${n} tài khoản, tự cân bằng tải` : "",
     problem,
     providers: PROVIDERS.filter((id) => providerAllowed(id, purpose)).map((id) => ({ id, label: PROVIDER_LABELS[id] })),
   };
 }
 
-/** Chạy một việc bằng agy: kiểm tra cấu hình, ghi mức dùng, ghi log như phiên trình duyệt. */
-async function viaAgy<T extends { tokens: number }>(purpose: Purpose, job: () => Promise<T>): Promise<T> {
+const agyModelFor = (key: string) => taskModel(getDb().settings, key) || defaultTaskModel(key);
+/** Codex luôn dùng model mặc định của CLI nên để trống. */
+const cliModelFor = (provider: CliProvider, key: string) => provider === "agy" ? agyModelFor(key) : "";
+
+/** Chạy một việc bằng CLI trên máy: kiểm tra cấu hình, ghi mức dùng, ghi log như phiên trình duyệt. */
+async function viaCli<T extends { tokens: number }>(purpose: Purpose, provider: CliProvider, model: string, job: () => Promise<T>): Promise<T> {
   const problem = aiProblem(purpose);
   if (problem) throw new Error(problem);
   const started = Date.now();
-  await recordAiUsage(purpose, "agy", AGY_MODEL, "api_calls", 1);
+  await recordAiUsage(purpose, provider, model, "api_calls", 1);
   try {
     const out = await job();
-    await recordAiUsage(purpose, "agy", AGY_MODEL, "tokens", out.tokens);
-    wcLog.debug(`Hoàn thành việc agy trong ${Date.now() - started}ms`, { purpose });
+    await recordAiUsage(purpose, provider, model, "tokens", out.tokens);
+    wcLog.debug(`Hoàn thành việc ${provider} trong ${Date.now() - started}ms`, { purpose });
     return out;
   } catch (err) {
-    wcLog.error(`Việc agy lỗi sau ${Date.now() - started}ms`, errorMeta(err, { purpose }));
+    wcLog.error(`Việc ${provider} lỗi sau ${Date.now() - started}ms`, errorMeta(err, { purpose }));
     throw err;
   }
 }
@@ -119,6 +127,8 @@ export function webTextStatus(preferred: Purpose = "write"): WebChatStatus {
 interface AskOptions {
   timeoutMs?: number;
   purpose?: Purpose;
+  /** Việc cụ thể, chỉ để AI Inspector đặt tên; không đổi cấu hình hay mức dùng. */
+  task?: SocialTask;
   files?: string[];
   /** Việc nền: agy xếp sau yêu cầu người dùng đang chờ. */
   background?: boolean;
@@ -127,12 +137,12 @@ interface AskOptions {
 }
 
 // Một chỗ ghi nhận cho mọi lời gọi AI của Social (trình duyệt và agy).
-function traced<T>(purpose: Purpose, provider: string, prompt: string, run: () => Promise<T>, opts: { files?: string[]; segments?: () => SegmentInput[]; media?: boolean }, describe: (result: T) => { parsed?: string; tokens?: number }) {
+function traced<T>(purpose: Purpose, provider: string, prompt: string, run: () => Promise<T>, opts: { model?: string; task?: SocialTask; files?: string[]; segments?: () => SegmentInput[]; media?: boolean }, describe: (result: T) => { parsed?: string; tokens?: number }) {
   const files = opts.files?.length ?? 0;
   const agy = provider === "agy";
   return recordCall<T>({
-    botId: "social", source: `social.${purpose}`, purpose, provider: provider || "unknown", model: agy ? AGY_MODEL : "",
-    captureBoundary: opts.media ? "media-prompt" : agy ? "agy-stdin" : "webchat-composer",
+    botId: "social", source: `social.${opts.task ?? purpose}`, purpose, provider: provider || "unknown", model: agy ? opts.model ?? AGY_MODEL : "",
+    captureBoundary: opts.media ? "media-prompt" : agy ? "agy-stdin" : provider === "codex" ? "codex-stdin" : "webchat-composer",
     request: () => ({ prompt, files }),
     parameters: { files },
     segments: opts.segments ?? (() => [{ category: "unknown", role: "user", sourceType: `social.${purpose}.prompt`, content: prompt }]),
@@ -190,15 +200,17 @@ export async function askWebChat(prompt: string, opts?: AskOptions): Promise<{ t
   const purpose = opts?.purpose ?? "research";
   if (purpose === "video") throw new Error("Không dùng cấu hình video cho văn bản");
   const provider = readAiSettings(getDb().settings, purpose).provider;
-  if (provider !== "agy") {
+  if (!isCliProvider(provider)) {
     return traced(purpose, provider, prompt, () => inChat(purpose, async (d, page, provider) => {
       await d.send(page, prompt, { files: opts?.files });
       return { text: await d.readReply(page, opts), provider };
-    }), { files: opts?.files, segments: opts?.segments }, (r) => ({ parsed: r.text }));
+    }), { task: opts?.task, files: opts?.files, segments: opts?.segments }, (r) => ({ parsed: r.text }));
   }
-  const { text } = await traced(purpose, "agy", prompt, () => viaAgy(purpose, () => askAgy(prompt, { timeoutMs: opts?.timeoutMs, files: opts?.files, background: opts?.background })),
-    { files: opts?.files, segments: opts?.segments }, (r) => ({ parsed: r.text, tokens: r.tokens }));
-  return { text, provider: "agy" };
+  const model = cliModelFor(provider, opts?.task ?? purpose);
+  const cli = { timeoutMs: opts?.timeoutMs, files: opts?.files, background: opts?.background };
+  const { text } = await traced(purpose, provider, prompt, () => viaCli(purpose, provider, model, () => provider === "agy" ? askAgy(prompt, { ...cli, model }) : askCodex(prompt, cli)),
+    { model, task: opts?.task, files: opts?.files, segments: opts?.segments }, (r) => ({ parsed: r.text, tokens: r.tokens }));
+  return { text, provider };
 }
 
 /** Gửi danh sách tin nhắn (system/user/assistant) qua nhà cung cấp đã chọn. */
@@ -232,16 +244,18 @@ function messageSegments(messages: ChatMessage[]): SegmentInput[] {
 }
 
 /** Tạo ảnh hoặc video (có thể kèm ảnh tham chiếu) rồi tải kết quả về. */
-export async function makeWebMedia(kind: MediaKind, prompt: string, opts?: { files?: string[]; purpose?: Purpose }): Promise<Media & { provider: Provider }> {
+export async function makeWebMedia(kind: MediaKind, prompt: string, opts?: { files?: string[]; purpose?: Purpose; task?: SocialTask }): Promise<Media & { provider: Provider }> {
   const purpose = kind === "video" ? "video" : opts?.purpose === "tryon" ? "tryon" : "media";
   const provider = readAiSettings(getDb().settings, purpose).provider;
-  if (provider === "agy") {
-    const { buf, type } = await traced(purpose, "agy", prompt, () => viaAgy(purpose, () => makeAgyImage(prompt, { files: opts?.files })),
-      { files: opts?.files, media: true }, (r) => ({ tokens: r.tokens }));
-    return { buf, type, provider: "agy" };
+  if (isCliProvider(provider)) {
+    const model = cliModelFor(provider, opts?.task ?? purpose);
+    const files = opts?.files;
+    const { buf, type } = await traced(purpose, provider, prompt, () => viaCli(purpose, provider, model, () => provider === "agy" ? makeAgyImage(prompt, { model, files }) : makeCodexImage(prompt, { files })),
+      { model, task: opts?.task, files, media: true }, (r) => ({ tokens: r.tokens }));
+    return { buf, type, provider };
   }
   return traced(purpose, provider, prompt, () => inChat(purpose, async (d, page, provider) => ({ ...(await sendForMedia(d, page, kind, prompt, opts?.files)), provider })),
-    { files: opts?.files, media: true }, () => ({}));
+    { task: opts?.task, files: opts?.files, media: true }, () => ({}));
 }
 
 /** Video tốn lượt: gửi đúng một lần (đính ảnh hỏng thì không gửi); lỗi sau khi gửi được đánh dấu để không ai tự gửi lại. */

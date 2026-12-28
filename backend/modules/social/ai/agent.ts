@@ -100,7 +100,7 @@ async function runLoop(run: Record<string, any>) {
   const step = (x: Record<string, any>) => { run.steps.push({ at: nowIso(), ...x }); saveDb(); };
   for (let i = 0; i < MAX_STEPS; i++) {
     if (halted()) throw new Error("đã dừng");
-    const r = await askWebChatMessages(messages, { purpose: resolveTextPurpose("write"), timeoutMs: 180_000, segments: () => agentSegments(messages) });
+    const r = await askWebChatMessages(messages, { purpose: resolveTextPurpose("write"), task: "agent", timeoutMs: 180_000, segments: () => agentSegments(messages) });
     const act = parseAction(r.text);
     messages.push({ role: "assistant", content: r.text });
     if (!act) { step({ type: "error", error: "AI trả về không đúng JSON", raw: r.text.slice(0, 500) }); messages.push({ role: "user", content: "Sai định dạng. Chỉ trả một object JSON theo quy tắc." }); continue; }

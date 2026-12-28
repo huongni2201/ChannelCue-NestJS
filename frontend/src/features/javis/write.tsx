@@ -97,7 +97,7 @@ function WriteCard({ w, pickedCount, report, reload }: { w: WriteRecord; pickedC
 interface Job { id: string; kind: "image" | "video"; status: string; model?: string; createdAt?: string; url?: string; error?: string; prompt: string; mediaId?: string }
 const ASPECTS = ["1:1", "9:16", "16:9", "4:5"];
 const POLL_MS = 8000;
-const PROVIDER_NAME: Record<string, string> = { chatgpt: "ChatGPT", gemini: "Gemini", muse: "Muse (Meta)", agy: "Antigravity (agy)" };
+const PROVIDER_NAME: Record<string, string> = { gemini: "Gemini", muse: "Muse (Meta)", agy: "Antigravity (agy)" };
 
 function Studio() {
   const picked = pickedImages.use();

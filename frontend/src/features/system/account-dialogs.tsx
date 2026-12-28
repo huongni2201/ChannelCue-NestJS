@@ -49,7 +49,7 @@ function AddAccount({ onClose }: { onClose: () => void }) {
       <Header title="Thêm tài khoản" onClose={onClose} />
       <div className="mt-2"><Segmented label="Cách thêm" value={mode} onChange={setMode} options={[["browser", "Đăng nhập bằng trình duyệt"], ["cookie", "Dán cookie"]]} /></div>
       <Field label="Nền tảng"><Select value={form.platform} onChange={(e) => setForm({ ...form, platform: e.target.value })}>{platforms.map((p) => <option key={p.platform} value={p.platform}>{mode === "cookie" ? `${p.label} (${(p.requiredCookies ?? []).join(", ")})` : p.label}</option>)}</Select></Field>
-      {["chatgpt", "gemini", "muse"].includes(form.platform) && <Alert>Tài khoản AI web chỉ dùng để tạo video. Cần tự đăng nhập, mật khẩu không được lưu. Điều khiển web AI bằng tự động hoá thường trái điều khoản, tài khoản có thể bị khoá.{form.platform === "gemini" && " Gemini dùng đăng nhập Google: dán cookie .google.com là trao cả tài khoản Google — nên dùng “Đăng nhập bằng trình duyệt” (profile riêng)."}</Alert>}
+      {["gemini", "muse"].includes(form.platform) && <Alert>Tài khoản AI web chỉ dùng để tạo video. Cần tự đăng nhập, mật khẩu không được lưu. Điều khiển web AI bằng tự động hoá thường trái điều khoản, tài khoản có thể bị khoá.{form.platform === "gemini" && " Gemini dùng đăng nhập Google: dán cookie .google.com là trao cả tài khoản Google — nên dùng “Đăng nhập bằng trình duyệt” (profile riêng)."}</Alert>}
       <Field label="Tên gợi nhớ"><Input value={form.label} onChange={(e) => setForm({ ...form, label: e.target.value })} placeholder="vd: Acc bán hàng 1" /></Field>
       {mode === "cookie" ? (
         <Field label="Cookie">
@@ -57,7 +57,7 @@ function AddAccount({ onClose }: { onClose: () => void }) {
           <div className="mt-1 text-xs text-muted-foreground">Dán cookie dạng “a=1; b=2” hoặc JSON {"{a:1}"}. Với Facebook cần c_user + xs; TikTok cần sessionid; Zalo cần zpsid.</div>
         </Field>
       ) : (
-        <div className="mt-3 text-xs text-muted-foreground">Bấm “Thêm” để lưu tài khoản. Sau đó bấm “Đăng nhập” ở dòng đó → cửa sổ Chrome riêng hiện ra → tự đăng nhập (Gemini, ChatGPT, Muse, Facebook… đều được, kể cả 2FA).</div>
+        <div className="mt-3 text-xs text-muted-foreground">Bấm “Thêm” để lưu tài khoản. Sau đó bấm “Đăng nhập” ở dòng đó → cửa sổ Chrome riêng hiện ra → tự đăng nhập (Gemini, Muse, Facebook… đều được, kể cả 2FA).</div>
       )}
       <Field label="Proxy (tuỳ chọn)"><Input value={form.proxy} onChange={(e) => setForm({ ...form, proxy: e.target.value })} placeholder="http://user:pass@host:port" /></Field>
       <Actions onClose={onClose} onSave={save} saveLabel="Thêm" />

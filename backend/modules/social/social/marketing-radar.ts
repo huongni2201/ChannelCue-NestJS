@@ -80,7 +80,7 @@ function parseJson(text: string) {
   return JSON.parse(m[0]);
 }
 
-const radarDeps = { readPostComments, ask: (messages: Parameters<typeof askWebChatMessages>[0]): Promise<{ text: string }> => askWebChatMessages(messages, { purpose: resolveTextPurpose("write"), timeoutMs: 180_000, background: true }) };
+const radarDeps = { readPostComments, ask: (messages: Parameters<typeof askWebChatMessages>[0]): Promise<{ text: string }> => askWebChatMessages(messages, { purpose: resolveTextPurpose("write"), task: "lead-scan", timeoutMs: 180_000, background: true }) };
 export async function runRadar(r: Record<string, any>, deps: Partial<typeof radarDeps> = {}) {
   const io = { ...radarDeps, ...deps };
   const acc = account(r.accountId);
