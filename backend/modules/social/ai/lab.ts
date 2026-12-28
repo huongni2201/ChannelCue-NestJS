@@ -123,7 +123,7 @@ async function doResearch(r: Record<string, any>) {
     r.goal ? `Mục tiêu bài đăng: ${r.goal}` : "",
     "Trả lời bằng tiếng Việt với hai mục Markdown: ## Tóm tắt và ## Góc viết. Tóm tắt 5–8 điểm chính, đề xuất 3 góc viết. Chỉ nghiên cứu, chưa soạn bài.",
   ].filter(Boolean).join("\n\n");
-  const { text, provider } = await askWebChat(prompt, { purpose: resolveTextPurpose("research"), timeoutMs: 300_000 });
+  const { text, provider } = await askWebChat(prompt, { purpose: resolveTextPurpose("research"), task: "market-research", timeoutMs: 300_000 });
   if (!text.trim() || isTransientStatusText(text)) {
     throw new Error(`AI mới trả về trạng thái tạm ("${text.trim().slice(0, 80)}") chưa hoàn tất báo cáo — hãy thử lại`);
   }
@@ -201,7 +201,7 @@ export async function remakeScript(vid: string, { topic }: { topic: string }) {
   const { text, credits } = await javis.ai([
     { role: "system", content: withVideoDirectorSystemPrompt("Bạn là đạo diễn video ngắn. Học CẤU TRÚC và NHỊP của video mẫu, không chép hình, nhân vật, câu chữ. Chỉ nói điều đúng với doanh nghiệp.\n\n" + (javis.context() || "")) },
     { role: "user", content: `Bản phân tích video mẫu:\n${v.summary.slice(0, 12000)}\n\nChủ đề video mới: ${topic}\n\nTrả về DUY NHẤT JSON: {"hook":"câu mở 3 giây","caption":"caption đăng kèm, có hashtag","shots":[{"duration":4,"text":"chữ/lời trên màn hình","prompt":"mô tả hình bằng tiếng Anh cho AI tạo video, dọc 9:16"}]}. Số cảnh 3-6, mỗi cảnh 3-8 giây, giữ nhịp như mẫu.` },
-  ]);
+  ], undefined, "video-script");
   const m = text.match(/\{[\s\S]*\}/);
   let plan;
   try { plan = JSON.parse(m?.[0] ?? ""); } catch { throw new Error("AI trả kịch bản sai định dạng, bấm lại"); }

@@ -10,6 +10,7 @@ import { createLogger, errorMeta } from "../../../infrastructure/logger.js";
 import { DATA_DIR, ROOT } from "../../../infrastructure/store.js";
 import { wantsVideoSkills } from "../../../infrastructure/video-prompt.js";
 import { RateLimitError } from "./webchat/types.js";
+import { jobQueue } from "./job-queue.js";
 
 export const AGY_MODEL = "gemini-4-neon-medium";
 const TEXT_TIMEOUT_MS = 180_000;
@@ -25,7 +26,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** Chạy agy với `input` qua stdin, trả stdout. Test thay bằng bản giả. */
 type AgyRun = (args: string[], input: string, cwd: string, timeoutMs: number, signal?: AbortSignal) => Promise<string>;
 /** `background`: việc nền (tự gợi ý, viết lại bài, radar) nhường chỗ cho việc người dùng đang chờ. */
-interface AgyOptions { files?: string[]; timeoutMs?: number; run?: AgyRun; brainRoot?: string; skillsRoot?: string; background?: boolean; signal?: AbortSignal }
+interface AgyOptions { model?: string; files?: string[]; timeoutMs?: number; run?: AgyRun; brainRoot?: string; skillsRoot?: string; background?: boolean; signal?: AbortSignal }
 
 // shortcut: agy cắt AGENTS.md ở khoảng 24.000 ký tự, nên chỉ lấy tệp dùng để viết cảnh (~20.000); thêm tệp thì đo lại.
 const VIDEO_SKILL_FILES = [
@@ -186,28 +187,9 @@ function parseResult(stdout: string): AgyResult {
   return result;
 }
 
-const pending: { background: boolean; start: () => Promise<unknown> }[] = [];
-let working = false;
-function pump() {
-  if (working) return;
-  const item = pending.shift();
-  if (!item) return;
-  working = true;
-  void item.start().finally(() => { working = false; pump(); });
-}
+const queued = jobQueue();
 
-/** agy chạy từng việc một; việc người dùng đang chờ chen lên trước mọi việc nền. */
-function queued<T>(job: () => Promise<T>, background = false): Promise<T> {
-  return new Promise<T>((resolve, reject) => {
-    const item = { background, start: () => Promise.resolve().then(job).then(resolve, reject) };
-    const at = background ? -1 : pending.findIndex((p) => p.background);
-    if (at < 0) pending.push(item);
-    else pending.splice(at, 0, item);
-    pump();
-  });
-}
-
-function checkImages(files: string[]): string[] {
+export function checkImages(files: string[]): string[] {
   for (const file of files) {
     if (!IMAGE_FILE.test(file) || !fs.existsSync(file)) throw new Error(`tệp đính kèm cho agy phải là ảnh đang tồn tại: ${path.basename(file)}`);
   }
@@ -254,7 +236,7 @@ function runJob<T>(
     try {
       const lock = path.join(dir, "lock.json");
       fs.writeFileSync(lock, JSON.stringify({ permissions: opts.permissions?.(dir) ?? { deny: agyDenyRules(opts.allowRead) } }));
-      const args = ["--settings", lock, "--model", AGY_MODEL, ...(opts.skills ? [] : ["--disable-slash-commands"]),
+      const args = ["--settings", lock, "--model", opts.model || AGY_MODEL, ...(opts.skills ? [] : ["--disable-slash-commands"]),
         "--input-format", "stream-json", "--output-format", "stream-json", "--print-timeout", `${Math.ceil(opts.timeoutMs / 1000)}s`];
       const input = `${JSON.stringify({ event: "user", message: { content: prompt(dir) } })}\n`;
       const call = async () => parseResult(await (opts.run ?? runInstalled)(args, input, dir, opts.timeoutMs, opts.signal));

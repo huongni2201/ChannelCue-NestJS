@@ -193,6 +193,7 @@ export async function remakeCompetitorPost(post: Partial<CompetitorPost>): Promi
   }, formatBusinessProfile(readBusinessProfile()));
   const reply = await askWebChat(prompt, {
     purpose: resolveTextPurpose("write"),
+    task: "competitor-remake",
     timeoutMs: 180_000,
   });
   return { content: reply.text.trim() };

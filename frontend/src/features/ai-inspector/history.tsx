@@ -10,7 +10,7 @@ import { navigateTo } from "@/dashboard/navigation";
 import { selectChatConversation } from "@/features/chat-hub/context";
 import { inspectorApi } from "./api";
 import { InspectorDrawer } from "./drawer";
-import { fmtMs, fmtNumber, fmtTime, fmtVnd, OUTCOME_LABELS, STATUS_LABELS, usageLabel } from "./format";
+import { fmtMs, fmtNumber, fmtTime, fmtVnd, OUTCOME_LABELS, sourceLabel, STATUS_LABELS, usageLabel } from "./format";
 import { seedPlayground } from "./store";
 import { Empty, Remote } from "./parts";
 import { dayRange } from "./query";
@@ -59,7 +59,7 @@ function Rows({ items, onOpen, reload }: { items: TraceSummary[]; onOpen: (trace
   return (
     <div className="overflow-x-auto rounded-xl border bg-card">
       <Table className="min-w-[860px]">
-        <thead><tr>{["", "Thời gian", "Bot · nguồn", "Kết cục", "Model", "Token", "Chi phí", "Thời lượng", "Gọi", "Cảnh báo"].map((h, i) => <Th key={i}>{h || <span className="sr-only">Thao tác</span>}</Th>)}</tr></thead>
+        <thead><tr>{["", "Thời gian", "Việc AI làm", "Kết cục", "Model", "Token", "Chi phí", "Thời lượng", "Gọi", "Cảnh báo"].map((h, i) => <Th key={i}>{h || <span className="sr-only">Thao tác</span>}</Th>)}</tr></thead>
         <tbody>
           {items.map((t) => (
             <tr key={t.id}>
@@ -70,7 +70,7 @@ function Rows({ items, onOpen, reload }: { items: TraceSummary[]; onOpen: (trace
                 <ConfirmButton size="sm" variant="ghost" label="Xoá" armedLabel="Bấm lần nữa: xoá trace" aria-label={`Xoá trace ${fmtTime(t.startedAt)}`} onConfirm={async () => { await inspectorApi.deleteTrace(t.id); await reload(); }} />
               </Td>
               <Td className="whitespace-nowrap">{fmtTime(t.startedAt)}</Td>
-              <Td>{t.botId}<div className="text-[12px] text-muted-foreground">{t.source}</div></Td>
+              <Td title={t.source}>{sourceLabel(t.source)[0]}<div className="text-[12px] text-muted-foreground">{sourceLabel(t.source)[1]}</div></Td>
               <Td><Badge variant={t.status === "failed" || t.outcome === "error" ? "error" : t.status === "completed" ? "ok" : "warn"}>{OUTCOME_LABELS[t.outcome]}</Badge>
                 {t.status !== "completed" && <div className="text-[12px] text-muted-foreground">{STATUS_LABELS[t.status]}</div>}</Td>
               <Td className="max-w-[180px] break-all">{t.model ?? "Unknown"}<div className="text-[12px] text-muted-foreground">{t.provider}</div></Td>

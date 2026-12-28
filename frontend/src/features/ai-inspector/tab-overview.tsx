@@ -2,7 +2,7 @@ import type { TraceDetail } from "@shared/ai-inspector";
 import { Badge } from "@/shared/ui/badge";
 import { Icon } from "@/shared/ui/icons";
 import { cn } from "@/shared/lib/utils";
-import { fmtMs, fmtNumber, fmtTime, fmtVnd, OUTCOME_LABELS, STATUS_LABELS, usageLabel } from "./format";
+import { fmtMs, fmtNumber, fmtTime, fmtVnd, OUTCOME_LABELS, sourceLabel, STATUS_LABELS, usageLabel } from "./format";
 import { Code, Empty, Facts, Section } from "./parts";
 import { layoutTimeline } from "./timeline";
 
@@ -73,7 +73,7 @@ export function OverviewTab({ trace }: { trace: TraceDetail }) {
       )}
       <Section title="Ngữ cảnh ghi nhận">
         <Facts rows={[
-          ["Bot", trace.botId], ["Nguồn", trace.source], ["Loại thực thi", trace.executionType], ["Kênh", trace.channel], ["Hội thoại", trace.conversationId],
+          ["Việc AI làm", sourceLabel(trace.source)[0]], ["Bot", trace.botId], ["Nguồn", trace.source], ["Loại thực thi", trace.executionType], ["Kênh", trace.channel], ["Hội thoại", trace.conversationId],
           ["Mã tin đến", trace.incomingMessageId], ["Mã tin đi", trace.outgoingMessageId], ["Mã trace", trace.id], ["Mã liên kết", trace.correlationId],
           ["Mức thu thập", trace.captureLevel.toUpperCase()], ["Đã che thông tin", trace.redacted ? "Có" : "Không"], ["Bị cắt khi lưu", trace.truncated ? "Có" : "Không"],
           ["Hết hạn lưu", fmtTime(trace.expiresAt)],

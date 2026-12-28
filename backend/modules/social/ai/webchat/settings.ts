@@ -1,13 +1,15 @@
-import { WEB_PROVIDERS, isWebProvider, taskProvider, AI_PURPOSES, type AiPurpose, type WebProvider } from "../../../../../shared/ai-video-provider.js";
+import { WEB_PROVIDERS, isWebProvider, taskProvider, AI_PURPOSES, isAgyModel, type AiPurpose, type WebProvider } from "../../../../../shared/ai-video-provider.js";
 export { WEB_PROVIDERS, isWebProvider, type WebProvider };
-/** `agy`: CLI chạy trên máy, không có tài khoản trong app (xem ai/agy.ts). */
-export type Provider = WebProvider | "agy";
-export const PROVIDERS: readonly Provider[] = [...WEB_PROVIDERS, "agy"];
+/** `agy`, `codex`: CLI chạy trên máy, không có tài khoản trong app (xem ai/agy.ts, ai/codex.ts). */
+export type CliProvider = "agy" | "codex";
+export type Provider = WebProvider | CliProvider;
+export const PROVIDERS: readonly Provider[] = [...WEB_PROVIDERS, "agy", "codex"];
+export const isCliProvider = (v: unknown): v is CliProvider => v === "agy" || v === "codex";
 export const PROVIDER_LABELS: Record<Provider, string> = {
-  chatgpt: "ChatGPT",
   gemini: "Gemini",
   muse: "Muse (Meta)",
   agy: "Antigravity (agy)",
+  codex: "Codex CLI",
 };
 
 export type Purpose = AiPurpose;
@@ -27,7 +29,7 @@ const DEFAULT_TABS = 4;
 const MAX_TABS = 12;
 type Bag = Record<string, unknown>;
 
-export const providerAllowed = (v: unknown, purpose: Purpose): v is Provider => isWebProvider(v) || (purpose !== "video" && v === "agy");
+export const providerAllowed = (v: unknown, purpose: Purpose): v is Provider => isWebProvider(v) || (purpose !== "video" && isCliProvider(v));
 const clampTabs = (v: unknown): number => {
   const n = Math.round(Number(v));
   return Number.isFinite(n) ? Math.min(MAX_TABS, Math.max(1, n)) : DEFAULT_TABS;
@@ -56,6 +58,15 @@ export function applyAiPatch(settings: Bag, body: Bag): void {
       if (v && ((u === "video" && v.provider === "") || providerAllowed(v.provider, u))) next[u] = { provider: v.provider };
     }
     settings.aiUse = next;
+  }
+  if (body.aiModels && typeof body.aiModels === "object") {
+    const next = { ...((settings.aiModels as Bag | undefined) ?? {}) };
+    for (const [task, model] of Object.entries(body.aiModels as Bag)) {
+      if (!/^[a-z-]{1,40}$/.test(task)) continue;
+      if (model === "") delete next[task];
+      else if (isAgyModel(model)) next[task] = model;
+    }
+    settings.aiModels = next;
   }
   if (typeof body.browserHeadless === "boolean") settings.browserHeadless = body.browserHeadless;
   if (typeof body.browserPath === "string") settings.browserPath = body.browserPath.trim();

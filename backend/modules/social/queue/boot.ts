@@ -6,6 +6,7 @@ import { startInbox } from "../social/inbox.js";
 import { startCare, recoverApprovals } from "../social/customer-care.js";
 import { recoverLeadSends } from "../social/marketing-leads.js";
 import { stopAgy, cleanStaleAgyDirs } from "../ai/agy.js";
+import { stopCodex } from "../ai/codex.js";
 import { startMarketing } from "../social/marketing.js";
 import { startAgent } from "../ai/agent.js";
 import { startScheduler as startJobScheduler, stopScheduler as stopJobScheduler } from "./jobs.js";
@@ -236,6 +237,7 @@ export function shutdown() {
   try { stopJobScheduler(); } catch {  }
   try { tasks.stop(); } catch {  }
   stopAgy();
+  stopCodex();
   unbindPostSheet?.();
   state.booted = false;
   return { ok: true };

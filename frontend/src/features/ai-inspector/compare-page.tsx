@@ -9,7 +9,7 @@ import { Table, Td, Th } from "@/shared/ui/table";
 import { inspectorApi } from "./api";
 import { delta, diffLines, diffSegments, differentConditions, fmtDelta, stableJson, textSnapshot, traceSnapshot, versionSnapshot, type Snapshot } from "./compare";
 import { DIFF_MARKS, DiffView } from "./diff-view";
-import { CATEGORY_LABELS, fmtMs, fmtNumber, fmtTime, fmtVnd, OUTCOME_LABELS } from "./format";
+import { CATEGORY_LABELS, fmtMs, fmtNumber, fmtTime, fmtVnd, OUTCOME_LABELS, sourceLabel } from "./format";
 import { CopyButton, Empty, Failure, Remote, Section } from "./parts";
 import { defaultCall } from "./query";
 import { compareStore, setCompareSide } from "./store";
@@ -23,7 +23,7 @@ function TracePicker({ onPick }: { onPick: (traceId: string) => void }) {
     <Remote load={load}>{({ items }) => items.length ? (
       <Select aria-label="Chọn trace" value="" onChange={(e) => onPick(e.target.value)}>
         <option value="">Chọn trace (50 lượt mới nhất)…</option>
-        {items.map((t) => <option key={t.id} value={t.id}>{fmtTime(t.startedAt)} · {t.botId} · {OUTCOME_LABELS[t.outcome]} · {t.model ?? "không gọi model"}</option>)}
+        {items.map((t) => <option key={t.id} value={t.id}>{fmtTime(t.startedAt)} · {sourceLabel(t.source)[0]} · {OUTCOME_LABELS[t.outcome]} · {t.model ?? "không gọi model"}</option>)}
       </Select>
     ) : <Empty>Chưa có trace nào.</Empty>}</Remote>
   );

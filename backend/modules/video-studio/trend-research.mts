@@ -1,5 +1,6 @@
 // Nghiên cứu thị trường bằng AI trình duyệt (ChatGPT, Gemini, Muse...) cấu hình trong Cài đặt — không dùng API.
 
+import type { SocialTask } from '../../../shared/ai-inspector.js';
 import type { ResearchDirection, ResearchVideo } from '../../../shared/research.js';
 
 const RESEARCH_TIMEOUT_MS = 300_000;
@@ -22,7 +23,7 @@ interface WebChatMediaResult {
 }
 
 export interface WebChatBridge {
-  ask(prompt: string, opts?: { timeoutMs?: number; files?: string[] }): Promise<{ text: string; provider: string }>;
+  ask(prompt: string, opts?: { timeoutMs?: number; files?: string[]; task?: SocialTask }): Promise<{ text: string; provider: string }>;
   status(): WebChatStatus;
   canEditVideo?(): boolean;
   editVideo?: VideoEditor;
@@ -426,7 +427,7 @@ export async function researchMarket(schedule: any, log: Log = () => {}): Promis
   const label = status.providerLabel || status.provider;
   log(`Mở trình duyệt AI (${label}) để nghiên cứu "${schedule.keywords}"…`);
   const prompt = buildResearchPrompt(schedule);
-  const { text, provider } = await webChatBridge.ask(prompt, { timeoutMs: RESEARCH_TIMEOUT_MS });
+  const { text, provider } = await webChatBridge.ask(prompt, { timeoutMs: RESEARCH_TIMEOUT_MS, task: 'video-trend' });
   const { videos, reportMarkdown } = parseResearchReply(text);
   if (!reportMarkdown) throw new Error(`${label} không trả về nội dung báo cáo`);
   if (isTransientAiReply(reportMarkdown)) {

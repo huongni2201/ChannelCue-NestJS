@@ -498,6 +498,7 @@ export async function suggestNow(itemId: string, deps = { ask: askWebChat, searc
     asked,
   ].join("\n"), {
     purpose: "write",
+    task: "reply-suggest",
     segments: () => [
       { category: "system", role: "system", sourceType: "social.suggest.system", content: instruction },
       { category: "system", role: "system", sourceType: "social.suggest.name", content: nameRule },

@@ -85,6 +85,7 @@ export async function adaptPost<P extends AdaptPlatform = AdaptPlatform>(
   const prompt = adaptPrompt(cleanIdea, list);
   const { text } = await askWebChat(prompt, {
     purpose: resolveTextPurpose("write"),
+    task: "post-adapt",
     timeoutMs: 180_000,
   });
   return parseAdaptReply(text, list);

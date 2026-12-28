@@ -70,8 +70,8 @@ export function buildTryOnPrompt(opts: { aspectRatio?: string; note?: string; cu
 
 export function statusInfo() {
   const s = webTryOnStatus();
-  // agy dùng lần đăng nhập trên máy, không có tài khoản trong app: sẵn sàng thì tính là 1.
-  const accountCount = s.provider === "agy" ? Number(s.ready) : s.provider ? aiAccounts(s.provider).length : 0;
+  // CLI (agy, codex) dùng lần đăng nhập trên máy, không có tài khoản trong app: sẵn sàng thì tính là 1.
+  const accountCount = s.provider === "agy" || s.provider === "codex" ? Number(s.ready) : s.provider ? aiAccounts(s.provider).length : 0;
   return { ...s, accountCount };
 }
 

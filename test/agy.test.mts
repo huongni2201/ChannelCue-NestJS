@@ -1,3 +1,4 @@
+import { defaultTaskModel } from '../dist/shared/ai-video-provider.js';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { applyAiPatch, readAiSettings } from '../dist/backend/modules/social/ai/webchat/settings.js';
@@ -24,7 +25,7 @@ test('agy chỉ được lưu cho research, write, media, tryon, rewrite', () =>
   assert.equal(readAiSettings(s, 'video').provider, '');
   assert.equal(readAiSettings({ aiUse: { video: agy } }, 'video').provider, '');
   assert.equal(readAiSettings({ aiProvider: 'agy' }, 'write').provider, 'agy');
-  assert.deepEqual(Object.keys(readAiSettings(s).tabs), ['chatgpt', 'gemini', 'muse']);
+  assert.deepEqual(Object.keys(readAiSettings(s).tabs), ['gemini', 'muse']);
 });
 
 const ID = '11111111-2222-3333-4444-555555555555';
@@ -45,6 +46,10 @@ test('agy: khoá đủ, prompt dài đi qua stdin', async () => {
   const f = fake();
   const prompt = `"nháy"\n${'x'.repeat(40_000)}`;
   assert.deepEqual(await askAgy(prompt, { run: f.run, brainRoot: brain() }), { text: 'completed', tokens: 12 });
+  const chosen = fake();
+  let args: string[] = [];
+  await askAgy(prompt, { model: 'gemini-helium-medium', run: (a, i, c, t) => { args = a; return chosen.run(a, i, c, t); }, brainRoot: brain() });
+  assert.equal(args[args.indexOf('--model') + 1], 'gemini-helium-medium');
   assert.equal(f.seen.prompt, prompt);
   assert.ok(f.seen.args.join(' ').length < 1000);
   assert.ok(f.seen.args.includes('--disable-slash-commands'));
@@ -295,4 +300,14 @@ test('agy dựng video: không có output.mp4 là lỗi, kèm câu agy trả l�
   const out = path.join(brain(), 'ra.mp4');
   await assert.rejects(makeAgyVideoEdit(src, out, 'p', { run: fake().run, brainRoot: brain() }), /không xuất được video.*completed/);
   assert.equal(fs.existsSync(out), false);
+});
+
+test('model theo việc: chỉ nhận model trong danh sách, chuỗi rỗng trả về mặc định', () => {
+  const s: Record<string, unknown> = {};
+  applyAiPatch(s, { aiModels: { rewrite: 'gemini-helium-medium', post: '--settings', __proto: 'gemini-helium-low' } });
+  assert.deepEqual(s.aiModels, { rewrite: 'gemini-helium-medium' });
+  applyAiPatch(s, { aiModels: { rewrite: '' } });
+  assert.deepEqual(s.aiModels, {});
+  assert.equal(defaultTaskModel('reply-suggest'), 'gemini-helium-medium');
+  assert.equal(defaultTaskModel('post'), 'gemini-4-neon-medium');
 });

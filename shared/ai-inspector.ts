@@ -16,6 +16,7 @@ export type CaptureBoundary =
   | 'revidapi-kenh-chat-body'
   | 'openai-chat-body'
   | 'agy-stdin'
+  | 'codex-stdin'
   | 'webchat-composer'
   | 'gemini-api-body'
   | 'media-prompt';
@@ -446,3 +447,8 @@ export interface Suggestion {
   impact: string;
   testRecommendation: string;
 }
+
+/** Việc cụ thể của một lời gọi AI bên Social; trace ghi `source` = `social.<việc>`. */
+export type SocialTask =
+  | "agent" | "post" | "post-scheduled" | "post-adapt" | "post-image" | "ideas" | "reply-suggest" | "chat-test" | "comment"
+  | "competitor-remake" | "market-research" | "video-script" | "video-trend" | "remarketing" | "outreach" | "lead-scan" | "lead-reply";

@@ -262,7 +262,7 @@ export function TryOnTab() {
                 {status?.ready ? "Sẵn sàng" : status?.problem || "Kiểm tra cấu hình AI"}
               </div>
               <div className="text-xs text-muted-foreground">
-                {status?.provider === "agy" ? "Đăng nhập bằng agy login trước khi ghép ảnh." : "Đổi nhà cung cấp ở Thiết lập › Cài đặt."}
+                {status?.provider === "agy" ? "Đăng nhập bằng agy login trước khi ghép ảnh." : status?.provider === "codex" ? "Đăng nhập bằng codex login trước khi ghép ảnh." : "Đổi nhà cung cấp ở Thiết lập › Cài đặt."}
               </div>
             </div>
           </div>

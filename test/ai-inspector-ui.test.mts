@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { PromptSegment, TimelineSpan } from '../shared/ai-inspector.ts';
-import { UNKNOWN, fmtBytes, fmtMs, fmtNumber, fmtPercent, fmtVnd, usageLabel } from '../frontend/src/features/ai-inspector/format.ts';
+import { UNKNOWN, fmtBytes, fmtMs, fmtNumber, fmtPercent, fmtVnd, sourceLabel, usageLabel } from '../frontend/src/features/ai-inspector/format.ts';
 import { filterSegments, includedText, sumKnown, tokensByCategory, tokenShare } from '../frontend/src/features/ai-inspector/prompt.ts';
 import { layoutTimeline } from '../frontend/src/features/ai-inspector/timeline.ts';
 import { jsonMatches, providerBlocks, requestText } from '../frontend/src/features/ai-inspector/request.ts';
@@ -11,6 +11,12 @@ const segment = (over: Partial<PromptSegment>): PromptSegment => ({
   id: 's', callId: 'c', sequence: 0, role: 'system', category: 'persona', sourceType: 'chat-hub.config.persona',
   sourceReference: null, promptVersionId: null, content: 'Em là Mai', tokenCount: 10, tokenCountSource: 'estimated',
   included: true, exclusionReason: null, truncated: false, originalLength: 9, finalLength: 9, metadata: {}, ...over,
+});
+
+test('cột việc AI hiện tên dễ hiểu, mã lạ giữ nguyên', () => {
+  assert.deepEqual(sourceLabel('social.media'), ['Tạo ảnh', 'Mạng xã hội']);
+  assert.deepEqual(sourceLabel('social.reply-suggest'), ['Gợi ý trả lời khách', 'Mạng xã hội']);
+  assert.deepEqual(sourceLabel('x.y'), ['x.y', '']);
 });
 
 test('thiếu số liệu hiện Unknown, không hiện 0', () => {
