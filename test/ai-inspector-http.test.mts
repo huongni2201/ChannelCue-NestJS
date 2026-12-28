@@ -158,7 +158,7 @@ test('server thật: đọc được trên máy này, mọi đường qua đư�
     assert.equal(list.total, 1);
     const saved = await fetch(`${base}/api/ai-inspector/settings`, { method: 'PUT', body: JSON.stringify({ captureLevel: 'off' }) });
     assert.equal((await saved.json()).settings.captureLevel, 'off');
-    assert.deepEqual((await (await fetch(`${base}/api/health`)).json()).apps, { 'chat-hub': { ok: true }, 'video-studio': { ok: true } });
+    assert.deepEqual((await (await fetch(`${base}/api/health`)).json()).apps, { 'chat-hub': { ok: true }, 'video-studio': { ok: true }, 'content-review': { ok: true } });
     const foreign = await fetch(`${base}/api/ai-inspector/traces?before=9999999999999&confirm=1`, { method: 'DELETE', headers: { origin: 'http://evil.example' } });
     assert.equal(foreign.status, 403);
     const tunnel = { 'x-forwarded-for': '1.2.3.4' };

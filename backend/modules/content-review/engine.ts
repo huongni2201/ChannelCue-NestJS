@@ -401,8 +401,9 @@ const handlers: Handlers = {
     if (content) await store.addVersion(sessionId, revision, { step, author: turn.author, content });
   },
 
-  lock: async ({ sessionId, revision, view, deps }) => {
-    const step = view.session.step;
+  // Giao diện gửi kèm bước đang bấm: chốt nội dung khi chưa chốt kế hoạch bị từ chối.
+  lock: async ({ sessionId, revision, view, deps }, action) => {
+    const step = action.step ?? view.session.step;
     if (step === "content") await deps.handoff?.check(view.session);
     const session = await store.lockStep(sessionId, revision, step);
     abortSession(sessionId);

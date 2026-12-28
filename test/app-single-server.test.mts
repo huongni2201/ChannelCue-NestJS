@@ -36,7 +36,7 @@ test('một lần khởi động phục vụ Social, Kênh Chat, Video Studio v�
     // Health: mọi module báo sẵn sàng, hình dạng `apps` giữ nguyên
     const health = await (await get('/api/health')).json();
     assert.equal(health.ok, true);
-    assert.deepEqual(health.apps, { 'chat-hub': { ok: true }, 'video-studio': { ok: true } });
+    assert.deepEqual(health.apps, { 'chat-hub': { ok: true }, 'video-studio': { ok: true }, 'content-review': { ok: true } });
 
     // Social API + dashboard SPA
     assert.equal((await get('/api/state')).status, 200);

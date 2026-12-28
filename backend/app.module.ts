@@ -4,6 +4,7 @@ import { ChatHubModule } from './modules/chat-hub/chat-hub.module.mjs';
 import { VideoStudioModule } from './modules/video-studio/video-studio.module.mjs';
 import { SocialModule } from './modules/social/social.module.js';
 import { AiInspectorModule } from './modules/ai-inspector/ai-inspector.module.js';
+import { ContentReviewModule } from './modules/content-review/content-review.module.js';
 import { askWebChat, canEditVideo, canWatchVideo, editWebVideo, watchWebVideo, makeWebMedia, webChatStatus, webMediaStatus, webVideoStatus } from './modules/social/ai/webchat/run.js';
 import { makeVideoOnAccount, videoAccounts } from './modules/social/ai/webchat/video.js';
 import type { VideoProvider } from './modules/video-studio/orchestration/contracts.mjs';
@@ -28,6 +29,7 @@ const videoProviders = WEB_PROVIDERS.map((id): VideoProvider => ({
     // Đứng trước để nạp cài đặt thu thập trước khi các module gọi AI khởi động.
     AiInspectorModule,
     ChatHubModule,
+    ContentReviewModule,
     VideoStudioModule.register({
       webChat: { ask: askWebChat, status: webChatStatus, makeMedia: makeWebMedia, mediaStatus: webMediaStatus, videoStatus: webVideoStatus, canEditVideo, editVideo: editWebVideo, canWatchVideo, watchVideo: watchWebVideo },
       orchestration: process.env.VIDEO_ORCHESTRATION === '1' ? { providers: videoProviders } : undefined,

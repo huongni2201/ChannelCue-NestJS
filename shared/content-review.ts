@@ -105,7 +105,7 @@ export type ReviewAction =
   | { type: "edit"; content?: string; plan?: PlanFields }
   | { type: "paste"; turnId: string; text: string }
   | { type: "choose"; versionId: string }
-  | { type: "lock" } | { type: "reopen"; step: Step }
+  | { type: "lock"; step?: Step } | { type: "reopen"; step: Step }
   | { type: "mode"; mode: "ask" | "auto" }
   | { type: "seats"; role: Role; ai: ReviewAI }
   | { type: "limit"; limit: number }

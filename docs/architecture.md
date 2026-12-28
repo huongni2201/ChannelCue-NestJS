@@ -24,6 +24,7 @@ backend/
     chat-hub/        Kênh Chat: channels/ (Zalo, Facebook, Telegram, Web), domain/ (hộp thư, bot, ERP), http/ (controllers Nest), chat-hub.module.mts
     video-studio/    Dựng video: controllers/, create-helpers.mts, service.mts, Remotion (src/), video-studio.module.mts
     ai-inspector/    API `/api/ai-inspector` (chỉ máy này): trace, phiên bản prompt, playground, kiểm thử
+    content-review/  Hội đồng AI: ba AI góp ý, chủ kênh chốt, bài vào Chờ duyệt
   infrastructure/    runtime (PORT), store/SQLite/db/migrate, logger, AppLifecycle (khởi động/tắt module), trang 503 "chưa sẵn sàng", ai-trace/ (ghi nhận, che, lưu lượt gọi AI)
   migrations/        SQL, tự chạy khi khởi động
   ops/               manifest thao tác theo nền tảng (JSON)
@@ -43,6 +44,7 @@ Tất cả đi qua một listener. [AppModule](../backend/app.module.ts) đăng 
 | Module | URL | Middleware / lỗi / fallback |
 |---|---|---|
 | AI Inspector | `/api/ai-inspector/…` | Chỉ phục vụ trên máy cục bộ. Xem [hợp đồng API](ai-prompt-inspector/api-contracts.md). |
+| Hội đồng AI | `/api/content-review/…` (`connections`, `sessions`, `sessions/:id`, `sessions/:id/actions`) | Chỉ máy này (`infrastructure/local-api.ts`, dùng chung với AI Inspector); lỗi `{ error }`, 409 khi `revision` cũ; thao tác gọi AI trả về ngay, giao diện đọc lại phiên. Xem [quy tắc module](../backend/modules/content-review/AGENTS.md). |
 | Chat Hub | `/chat-hub/…` (API, `/web/…` widget, `/board`); công khai ở gốc: `/webhook/…`, `/board`, `/web-widget.js`, `/zalo_verifier…` | `GatewayMiddleware` (CORS dashboard, tệp xác minh Zalo, chặn tunnel, 503 khi chưa sẵn sàng) chỉ cho route của module; lỗi `{ error }` qua `ErrorsFilter` đặt trên từng controller; fallback 404 cho `/chat-hub/…` (JSON ở `/api/`, trống nơi khác) và cho `/webhook/…`, `/web-widget.js`; body đọc thô trong handler (chữ ký webhook) |
 | Video Studio | `/video-studio/…` (`machine`, `search`, `results`, `jobs/:id`, `create/…`, `files/:name`) | `GatewayMiddleware` riêng (Host local, CORS local, origin của chính trang); lỗi `{ error }`; fallback 404 `{ error: 'Không có' }`; upload đọc stream thô |
 | Social | `/api/health`, `/api/state`, `/api/runs`, còn lại router Social (`handleRequest`: API, media, dashboard SPA, 404) | Guard toàn cục trong `server.ts` (`denyForwardedRequest`, Host/Origin, CORS) chạy trước mọi module |

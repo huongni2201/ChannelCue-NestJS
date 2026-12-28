@@ -1,12 +1,12 @@
-// Phần HTTP dùng chung của AI Inspector: chỉ phục vụ trên máy này, lỗi dạng { error }, kiểm đầu vào.
+// Phần HTTP của các API chỉ mở trên máy này: chặn đường hầm, lỗi dạng { error }, kiểm đầu vào.
 import type { IncomingMessage } from 'node:http';
 import { type ArgumentsHost, BadRequestException, type CanActivate, Catch, type ExceptionFilter, type ExecutionContext, ForbiddenException, HttpException, PayloadTooLargeException } from '@nestjs/common';
 import type { Response } from 'express';
 import type { z } from 'zod';
-import { createLogger, errorMeta } from '../../infrastructure/logger.js';
-import { isForwarded } from '../../infrastructure/net-guard.js';
+import { createLogger, errorMeta } from './logger.js';
+import { isForwarded } from './net-guard.js';
 
-const log = createLogger('ai-inspector');
+const log = createLogger('local-api');
 
 /**
  * Lớp chặn riêng, ngoài cổng chung ở server.ts: cổng chung so đường dẫn đã chuẩn hoá nên đường dẫn chứa `..\`
@@ -27,7 +27,7 @@ export class ErrorBodyFilter implements ExceptionFilter {
   catch(error: unknown, host: ArgumentsHost) {
     const response = host.switchToHttp().getResponse<Response>();
     const status = error instanceof HttpException ? error.getStatus() : 500;
-    if (status === 500) log.error('Lỗi API AI Inspector', errorMeta(error));
+    if (status === 500) log.error('Lỗi API', errorMeta(error));
     if (!response.headersSent) response.status(status).json({ error: error instanceof HttpException ? error.message : 'Lỗi máy chủ' });
   }
 }

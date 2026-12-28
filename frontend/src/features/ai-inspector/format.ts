@@ -36,9 +36,11 @@ export const BOUNDARY_NOTES: Record<CaptureBoundary, string> = {
   "revidapi-kenh-chat-body": "Đây là body HTTP gửi tới RevidAPI. Máy chủ RevidAPI tự thêm prompt hệ thống riêng của nó; phần đó ChannelCue không nhìn thấy được.",
   "openai-chat-body": "Đây là body HTTP gửi tới API chat. Phần nhà cung cấp tự thêm phía máy chủ (nếu có) không nhìn thấy được.",
   "agy-stdin": "Đây là chuỗi ghi vào agy CLI qua stdin. agy tự thêm chỉ dẫn hệ thống riêng; phần đó không nhìn thấy được.",
+  "codex-stdin": "Đây là chuỗi ghi vào Codex CLI qua stdin. Codex tự thêm chỉ dẫn hệ thống riêng; phần đó không nhìn thấy được.",
+  "claude-stdin": "Đây là chuỗi ghi vào Claude CLI qua stdin. Claude tự thêm chỉ dẫn hệ thống riêng; phần đó không nhìn thấy được.",
   "webchat-composer": "Đây là chuỗi gõ vào ô soạn của web chat (ChatGPT, Gemini, Muse). Trang web tự thêm chỉ dẫn hệ thống riêng; phần đó không nhìn thấy được.",
   "gemini-api-body": "Đây là body gửi Gemini API. Phần Google tự thêm phía máy chủ không nhìn thấy được.",
   "media-prompt": "Đây là prompt gửi dịch vụ tạo ảnh/video. Dịch vụ có thể viết lại prompt phía máy chủ; phần đó không nhìn thấy được.",
 };
 /** Các đường gọi chỉ gửi một chuỗi chữ, không có danh sách message. */
-export const TEXT_BOUNDARIES: ReadonlySet<CaptureBoundary> = new Set<CaptureBoundary>(["agy-stdin", "webchat-composer", "media-prompt"]);
+export const TEXT_BOUNDARIES: ReadonlySet<CaptureBoundary> = new Set<CaptureBoundary>(["agy-stdin", "codex-stdin", "claude-stdin", "webchat-composer", "media-prompt"]);
