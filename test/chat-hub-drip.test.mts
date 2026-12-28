@@ -237,3 +237,13 @@ test('runDrip: đang dừng khẩn cấp thì không nhắc, bật lại mới g
   assert.deepEqual(await run(), { sent: 1, failed: 0 });
   assert.deepEqual(sent, ['1']);
 }));
+
+test('runDrip: cuộc đã giao nhân viên và bật "Bot im" thì không nhắc', withDb(async (db, inbox) => {
+  const sent: string[] = [];
+  const channels = { require: () => ({ send: async (c: string) => { sent.push(c); } }) };
+  await seedConversation(db, { key: 'zalo:1', tags: ['hoi-gia'], customerAgoMin: 200, outboundAgoMin: 150, now });
+  await db.exec("UPDATE conversations SET assignee = 'nv1' WHERE key = 'zalo:1'");
+  const cfg = () => ({ botSilentWhenAssigned: true, drip: [{ id: 'r1', tagId: 'hoi-gia', afterMinutes: 120, text: 'Nhắc', active: true }] });
+  assert.deepEqual(await runDrip({ db, inbox, channels, getConfig: cfg, now, pause: async () => {} }), { sent: 0, failed: 0 });
+  assert.deepEqual(sent, []);
+}));

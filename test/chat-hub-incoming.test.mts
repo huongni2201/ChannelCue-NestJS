@@ -99,3 +99,18 @@ test('lô nhiều tin: tin đầu lỗi thì tin sau vẫn xử lý ngay, tin l�
   assert.equal(left.length, 1);
   assert.match(left[0].payload, /hỏng/);
 }));
+
+test('Telegram: ảnh không chú thích tải lỗi vẫn để lại tin trong hộp thư', withTestDb(async () => {
+  const realGet = http.get, saved: { text: string; messageId?: string }[] = [];
+  http.get = (async () => { throw new Error('mạng lỗi'); }) as never;
+  try {
+    const incoming = openIncoming(await openDatabase());
+    new Telegram({
+      incoming, reportError: noop, getConfig: () => ({ telegram: { token: 't' } }),
+      inbox: { recordMessage: async (_c: string, _id: number, m: { text: string; messageId?: string }) => { saved.push(m); } },
+      replyEngine: { reply: async () => null },
+    } as never);
+    await (await incoming.accept('telegram', [{ message_id: 1, chat: { id: 9, type: 'private' }, from: {}, photo: [{ file_id: 'f', width: 1, height: 1 }] }]))();
+  } finally { http.get = realGet; }
+  assert.deepEqual(saved.map((m) => [m.text, m.messageId]), [['[ảnh không tải được]', 'tg:9:1']]);
+}));

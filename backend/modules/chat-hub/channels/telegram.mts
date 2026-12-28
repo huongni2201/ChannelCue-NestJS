@@ -93,6 +93,10 @@ export class Telegram implements Channel {
       const dataUri = f.ok && await imageDataUri(`https://api.telegram.org/file/bot${token}/${f.result.file_path}`);
       if (dataUri) images.push(dataUri);
     }
+    if (!messageText && !images.length) {
+      await this.inbox.recordMessage("telegram", m.chat.id, { role: "customer", text: isGroup ? `${name}: [ảnh không tải được]` : "[ảnh không tải được]", name: isGroup ? m.chat.title : name, messageId: `tg:${m.chat.id}:${m.message_id}`, ...(isGroup ? { kind: "group", sender: String(m.from?.id ?? name) } : {}) });
+      return;
+    }
     const answer = await this.replyEngine.reply("telegram", m.chat.id, messageText, {
       messageId: `tg:${m.chat.id}:${m.message_id}`, senderName: isGroup ? name : null,
       conversationName: isGroup ? m.chat.title : name, kind: isGroup ? "group" : "separate", senderId: isGroup ? m.from?.id : null, images, onQueued });

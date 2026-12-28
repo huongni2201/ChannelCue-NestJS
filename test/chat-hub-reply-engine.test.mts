@@ -232,3 +232,12 @@ test('reply: đang dừng khẩn cấp thì bot ghi tin khách nhưng không tr�
   assert.deepEqual(messages.map((m) => m.role), ['customer']);
   assert.equal(await engine.reply('sandbox', 'u', 'greeting'), 'xin chào');
 });
+
+test('nhóm: hai người nhắn gần nhau thì email của người nào lưu đúng người đó', async () => {
+  const { engine, memories } = makeEngine();
+  engine.quietMs = 30;
+  engine.callApi = async () => ({ text: 'Dạ', tokens: 1 }) as never;
+  const say = (senderId: string, text: string) => engine.reply('zalo', 'g1', text, { kind: 'group', senderId, senderName: senderId });
+  await Promise.all([say('A', 'alice@example.test'), say('B', 'hello')]);
+  assert.deepEqual(memories.filter(([, m]) => JSON.stringify(m).includes('alice@')).map(([who]) => who), ['zalo:A']);
+});

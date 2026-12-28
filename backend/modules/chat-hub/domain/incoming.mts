@@ -12,6 +12,7 @@ type IncomingHandler = (event: any, onSaved: () => void) => Promise<unknown>;
 /** Không có `db` (test kênh riêng lẻ) thì chỉ chuyển tin cho bộ xử lý, không ghi. */
 export function openIncoming(db?: import("./erp-repository.mjs").Database) {
   const handlers = new Map<string, IncomingHandler>();
+  const preparers = new Map<string, (events: any[]) => void>();
   const drop = async (id?: number) => { if (id !== undefined) await db!.exec("DELETE FROM incoming_events WHERE id = $1", [id]); };
   const run = async (channel: string, event: unknown, id?: number) => {
     try {
@@ -25,7 +26,11 @@ export function openIncoming(db?: import("./erp-repository.mjs").Database) {
   };
 
   return {
-    on(channel: string, handler: IncomingHandler) { handlers.set(channel, handler); },
+    /** `beforeReplay` thấy cả lô tin còn sót trước khi xử lý từng tin (lô mới thì kênh tự xem lúc nhận). */
+    on(channel: string, handler: IncomingHandler, beforeReplay?: (events: any[]) => void) {
+      handlers.set(channel, handler);
+      if (beforeReplay) preparers.set(channel, beforeReplay);
+    },
 
     /** Ghi hết tin xong mới trả về hàm xử lý — chỉ báo "đã nhận" sau lệnh này. */
     async accept(channel: string, events: unknown[]) {
@@ -56,6 +61,7 @@ export function openIncoming(db?: import("./erp-repository.mjs").Database) {
       const rows = await db.all("SELECT id, channel, payload FROM incoming_events WHERE tries < $1 ORDER BY id", [MAX_REPLAYS]);
       await db.exec("UPDATE incoming_events SET tries = tries + 1 WHERE tries < $1", [MAX_REPLAYS]);
       return async () => {
+        for (const [channel, prepare] of preparers) prepare(rows.filter((r) => r.channel === channel).map((r) => JSON.parse(r.payload)));
         for (const r of rows) await run(r.channel, JSON.parse(r.payload), r.id).catch((caught) => report(asError(caught)));
       };
     },

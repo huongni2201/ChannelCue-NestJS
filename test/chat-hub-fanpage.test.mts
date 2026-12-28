@@ -12,6 +12,7 @@ const { ReplyEngine } = await import('../dist/backend/modules/chat-hub/domain/re
 const { FacebookPage } = await import('../dist/backend/modules/chat-hub/channels/facebook-page.mjs');
 const { http } = await import('../dist/backend/modules/chat-hub/lib/http.mjs');
 const { ChannelRegistry } = await import('../dist/backend/modules/chat-hub/channels/registry.mjs');
+const { openIncoming } = await import('../dist/backend/modules/chat-hub/domain/incoming.mjs');
 
 type Body = { messaging_type: string; tag?: string; message: { text?: string; metadata?: string } };
 
@@ -318,4 +319,33 @@ test('CB-02: webhook gộp nhiều khách, tin tự động tới khi khách tr�
     assert.ok(!(await s.roles(psid)).includes('staff'), psid);
   }
   assert.equal(s.calls.ai, 3);
+}));
+
+test('webhook gộp tin khách và tin nhân viên đã trả lời: bot không trả lời chồng', fanpage(async () => {
+  const s = await shop();
+  const at = Date.now();
+  const run = await s.page.accept({ entry: [{ id: 'p1', messaging: [
+    { sender: { id: 'a' }, recipient: { id: 'p1' }, timestamp: at, message: { mid: 'q1', text: 'Còn hàng không' } },
+    { sender: { id: 'p1' }, recipient: { id: 'a' }, timestamp: at + 1000, message: { mid: 'h1', is_echo: true, text: 'Còn ạ' } },
+  ] }] });
+  await run();
+  assert.equal(s.calls.ai, 0);
+  assert.equal(s.calls.sent.length, 0);
+  assert.deepEqual(await s.roles('a'), ['customer', 'staff']);
+}));
+
+test('app sập giữa gói có tin khách và tin nhân viên: mở lại bot vẫn không trả lời chồng', fanpage(async () => {
+  const s = await shop();
+  const db = await openDatabase();
+  const at = Date.now() - 3600_000;
+  const events = [
+    { sender: { id: 'a' }, recipient: { id: 'p1' }, timestamp: at, message: { mid: 'q1', text: 'Còn hàng không' } },
+    { sender: { id: 'p1' }, recipient: { id: 'a' }, timestamp: at + 1000, message: { mid: 'h1', is_echo: true, text: 'Còn ạ' } },
+  ];
+  for (const m of events) await db.exec('INSERT INTO incoming_events(channel, payload) VALUES($1, $2)', ['fb', JSON.stringify({ entry: [{ id: 'p1', messaging: [m] }] })]);
+  const incoming = openIncoming(db);
+  new FacebookPage({ incoming, replyEngine: s.engine, inbox: s.inbox, getConfig: () => s.config, reportError: () => {} });
+  await (await incoming.pending(() => {}))();
+  assert.equal(s.calls.ai, 0);
+  assert.deepEqual(await s.roles('a'), ['customer', 'staff']);
 }));

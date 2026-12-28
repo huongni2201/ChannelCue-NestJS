@@ -1,5 +1,5 @@
 // Phễu nhắc lại khách im lặng theo thẻ (drip follow-up).
-import { isWithinHours } from "./reply-rules.mjs";
+import { isWithinHours, silencedByConfig } from "./reply-rules.mjs";
 import type { Channel } from "../channels/channel.mjs";
 import { isTimeout } from "../lib/http.mjs";
 
@@ -61,6 +61,7 @@ export interface ConvState {
   tags: string[];
   resolved: boolean;
   takeoverUntil: number;
+  assignee?: string;
   lastCustomerAt: number | null;
   lastOutboundAt: number | null;
 }
@@ -120,7 +121,7 @@ export function dueFollowUps(convs: ConvState[], rules: DripRule[], sent: Set<st
 
 export async function loadConvStates(db: Database, since: number, key?: string): Promise<ConvState[]> {
   const rows = await db.all(
-    `SELECT c.key, c.channel, c.contact_id, c.kind, c.tags, c.resolved, c.human_takeover_until,
+    `SELECT c.key, c.channel, c.contact_id, c.kind, c.tags, c.resolved, c.human_takeover_until, c.assignee,
         (SELECT max(m.sent_at) FROM messages m WHERE m.conversation_key = c.key AND m.role = 'customer') AS last_customer_at,
         (SELECT max(m.sent_at) FROM messages m WHERE m.conversation_key = c.key AND m.role IN ('bot', 'staff')) AS last_outbound_at
       FROM conversations c
@@ -135,6 +136,7 @@ export async function loadConvStates(db: Database, since: number, key?: string):
     tags: parseTags(r.tags),
     resolved: Boolean(r.resolved),
     takeoverUntil: Number(r.human_takeover_until || 0),
+    assignee: String(r.assignee || ""),
     lastCustomerAt: r.last_customer_at == null ? null : Number(r.last_customer_at),
     lastOutboundAt: r.last_outbound_at == null ? null : Number(r.last_outbound_at),
   }));
@@ -161,8 +163,8 @@ export async function runDrip(o: {
   );
   const sentSet = new Set<string>(sentRows.map((r) => `${r.conversation_key}|${r.rule_id}`));
   const convs = await loadConvStates(o.db, now - LOOKBACK_MS);
-  const allowed = () => { const ignored = new Set<string>(o.getConfig()?.ignoreList || []); return (c: { key: string }) => !ignored.has(c.key); };
-  const due = dueFollowUps(convs.filter(allowed()), rules, sentSet, now).slice(0, MAX_PER_ROUND);
+  const allowed = (c: ConvState) => !silencedByConfig(o.getConfig(), c.key, c.assignee);
+  const due = dueFollowUps(convs.filter(allowed), rules, sentSet, now).slice(0, MAX_PER_ROUND);
 
   const pause = o.pause ?? defaultPause;
   let sent = 0;
@@ -175,7 +177,7 @@ export async function runDrip(o: {
     // Đọc lại cả lượt đầu vì cấu hình và hội thoại có thể đổi kể từ khi lấy danh sách.
     const at = o.now ?? Date.now();
     const fresh = await loadConvStates(o.db, at - LOOKBACK_MS, candidate.key);
-    const item = dueFollowUps(fresh.filter(allowed()), normalizeDripRules(o.getConfig()?.drip), sentSet, at).find(d => d.ruleId === candidate.ruleId);
+    const item = dueFollowUps(fresh.filter(allowed), normalizeDripRules(o.getConfig()?.drip), sentSet, at).find(d => d.ruleId === candidate.ruleId);
     if (!item) continue;
     // Nếu mất kết nối DB sau khi gửi, giữ sending để đối soát.
     const claim = await o.db.get(

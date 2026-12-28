@@ -8,3 +8,4 @@
 
 - Backup/restore chạy ngoại tuyến qua CLI đã đóng gói. Menu khay dừng backend do chính app tạo qua IPC và chỉ tiếp tục khi thoát sạch. Bản cũ giữ lại ngay cạnh đường dẫn gốc với hậu tố .cc-before-.... Không tự khôi phục khi manifest hoặc hash sai.
 - Khi đóng gói, chạy `npm run verify:release` và `npm run test:desktop:e2e` trên thư mục dữ liệu thử. Bản phát hành chỉ có runtime đã chọn, không chép toàn bộ dist hay thư mục dữ liệu.
+- Claude chỉ dùng cho máy chủ dự án: `stage.mjs` thay `claude-cli.js` bằng `claude-stub.js`. Đóng bản cá nhân có Claude thì đặt `CHANNELCUE_PERSONAL_BUILD=1`; bản đó không qua `verify:release`.

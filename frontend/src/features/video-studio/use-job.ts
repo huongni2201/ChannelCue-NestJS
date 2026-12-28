@@ -3,7 +3,7 @@ import { useRemote } from "@/shared/lib/use-remote";
 import { read, type Job } from "./api";
 import { readRenderJob } from "./job-lost";
 
-export interface Watched { id: string; prefixLog: string[] }
+export interface Watched { id: string; prefixLog: string[]; projectId?: string }
 
 const isTerminal = (job?: Job | null) => job && ["completed", "error", "stopped"].includes(job.status);
 

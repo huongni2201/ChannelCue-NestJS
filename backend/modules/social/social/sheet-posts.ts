@@ -3,9 +3,9 @@ import { getDb, saveDb, flushDb } from "../../../infrastructure/store.js";
 import { createPost, updatePost, type Post } from "./posts.js";
 import { checkSheetFile, sheetMediaName, sheetMediaProgress } from "./sheet-media.js";
 
-interface RowReply { id: string; result: string; full?: true; need?: { fileId: string; offset: number }[] }
+interface RowReply { id: string; result: string; keep?: true; full?: true; need?: { fileId: string; offset: number }[] }
 interface Target { accountId: string; type: string; targetId: string; targetName: string }
-type Link = { postId: string; applied: string };
+type Link = { postId: string; applied: string; exact?: true };
 
 const MAX_ROWS = 500, MAX_TARGETS = 50, MAX_FILES = 10, MAX_CONTENT = 60_000;
 const DAY = 86_400_000, VN_OFFSET = 7 * 3_600_000;
@@ -41,7 +41,10 @@ export function sheetTargets(): { label: string; target: Target }[] {
   const bases = count(list.map((t) => t.base));
   const named = list.map((t) => ({ ...t, label: bases.get(t.base)! > 1 ? `${t.base} (${t.account})` : t.base }));
   const names = count(named.map((t) => t.label));
-  return named.map((t) => ({ label: names.get(t.label)! > 1 ? `${t.label} #${t.key}` : t.label, target: t.target }));
+  const keyed = named.map((t) => ({ ...t, label: names.get(t.label)! > 1 ? `${t.label} #${t.key}` : t.label }));
+  // Hai nick trùng tên ở cùng một nơi: thêm mã tài khoản.
+  const full = count(keyed.map((t) => t.label));
+  return keyed.map((t) => ({ label: full.get(t.label)! > 1 ? `${t.label} @${t.target.accountId}` : t.label, target: t.target }));
 }
 
 function describe(post: Post, status: string): string {
@@ -88,7 +91,13 @@ function syncRow(row: Record<string, unknown>, targets: ReturnType<typeof sheetT
   const post: Post | undefined = link && (db.posts ?? []).find((p: Post) => p.id === link.postId);
   const applied = `${status}:${rev}`;
   if (link) {
+    if (!post && status !== "approved") return { result: "Đã huỷ" };
     if (!post) throw new Error("Bài đã bị xoá trong app. Muốn đăng lại thì thêm dòng mới.");
+    // Đang đăng thì chưa dừng được, mà lỗi một phần sẽ tự hẹn lại: Sheet phải giữ ID để báo huỷ tiếp.
+    // Lịch hẹn trước khi nhãn có "@mã tài khoản": nick trùng tên có thể đã bị chọn nhầm, dừng để chủ chọn lại.
+    const twin = (p: Target) => targets.some((t) => t.label.endsWith(` @${p.accountId}`) && t.target.type === p.type && t.target.targetId === p.targetId);
+    if (!link.exact && post.status === "scheduled" && (post.targets as Target[]).some(twin)) { hold(post); link.applied = ""; }
+    if (post.status === "publishing" && status !== "approved") return { result: describe(post, status), keep: true };
     if (link.applied === applied) return { result: describe(post, status) };
     // Sheet đã khác bản đang hẹn: dừng bản cũ ngay, kể cả khi bản mới còn phải tải tệp hay bị lỗi.
     const stopped = post.status === "scheduled";
@@ -115,7 +124,8 @@ function syncRow(row: Record<string, unknown>, targets: ReturnType<typeof sheetT
   const labels = textList(row.targets).map((l) => String(l).trim()).filter(Boolean);
   if (!labels.length || labels.length > MAX_TARGETS) throw new Error(`Chọn từ 1 đến ${MAX_TARGETS} nơi đăng`);
   const picked = labels.map((label) => {
-    const found = targets.find((t) => t.label === label);
+    const [found, other] = targets.filter((t) => t.label === label);
+    if (other) throw new Error(`Có nhiều nơi đăng cùng tên "${label}". Đổi tên tài khoản rồi chọn lại.`);
     if (!found) throw new Error(`Không thấy nơi đăng "${label}". Chép đúng tên ở tab Nơi đăng.`);
     return found.target;
   });
@@ -140,7 +150,7 @@ function syncRow(row: Record<string, unknown>, targets: ReturnType<typeof sheetT
   };
   // Tạo bài và ghi bảng nối liền nhau, không await ở giữa, để một dòng không sinh hai bài.
   const saved = link ? updatePost(link.postId, input) : createPost(input);
-  db.postSheet[id] = { postId: saved.id, applied };
+  db.postSheet[id] = { postId: saved.id, applied, exact: true };
   saveDb();
   return { result: describe(saved as Post, status) };
 }
@@ -158,7 +168,7 @@ export async function syncSheetRows(rows: unknown, now = Date.now()): Promise<{ 
       seen.add(id);
       return { id, ...syncRow(row, targets, now) };
     } catch (error) {
-      return { id, result: `Lỗi: ${(error as Error).message}` };
+      return { id, result: `Lỗi: ${(error as Error).message}`, keep: true };
     }
   });
   await flushDb(); // chỉ trả lời khi đã lưu

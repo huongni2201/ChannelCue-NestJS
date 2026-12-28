@@ -100,7 +100,7 @@ async function publishTarget(post: ScheduledPost, t: PostTarget): Promise<{pendi
       const where = { type: t.type, targetId: t.targetId };
       if (post.format === "reel") r = await io.createReel(account, where, { text: post.content, media: post.media, headless: headless() });
       else if (post.format === "story") r = await io.createStory(account, where, { text: post.content, media: post.media, headless: headless() });
-      else r = await io.createPost(account, { type: t.type, targetId: t.targetId, ...(t.actAs ? { actAs: t.actAs } : {}) },{ text: postText(post.rewrites?.[tKey(t)], post.content, post.format), media: post.media, link: post.link, background: post.format === "background" ? post.background || 1 : 0, headless: headless() });
+      else r = await io.createPost(account, { type: t.type, targetId: t.targetId, ...(t.actAs ? { actAs: t.actAs } : {}) },{ text: postText(post.aiRewrite ? post.rewrites?.[tKey(t)] : undefined, post.content, post.format), media: post.media, link: post.link, background: post.format === "background" ? post.background || 1 : 0, headless: headless() });
     }
   } catch (err) {
     // Facebook vừa chặn/checkpoint → cho tài khoản nghỉ 24 giờ.
