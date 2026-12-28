@@ -161,7 +161,7 @@ export class ReplyEngine {
    * Ghi tin của khách vào hộp thư, rồi trả câu trả lời (hoặc null khi không nên trả lời).
    * `contactId` là mã cuộc trong kênh (threadId Zalo, chat_id Telegram, "page:psid" Fanpage…).
    */
-  async reply(channel: string, contactId: string, text: string, options: {trace?: ReplyTrace; onQueued?: () => void; messageId?: string; senderName?: string | null; conversationName?: string | null; kind?: string; senderId?: string | null; images?: string[]} = {}) {
+  async reply(channel: string, contactId: string, text: string, options: {sentAt?: number; trace?: ReplyTrace; onQueued?: () => void; messageId?: string; senderName?: string | null; conversationName?: string | null; kind?: string; senderId?: string | null; images?: string[]} = {}) {
     const trace = options.trace ?? {};
     const sent = await this.handleIncoming(channel, contactId, text, { ...options, trace });
     // Chỉ tin khách đã vào hộp thư mới có khoá cuộc; lỗi ghi nhật ký không được làm mất câu trả lời.
@@ -170,7 +170,7 @@ export class ReplyEngine {
     return sent;
   }
 
-  private async handleIncoming(channel: string, contactId: string, text: string, { messageId, senderName, conversationName, kind, senderId, images = [], onQueued, trace = {} }: {trace?: ReplyTrace; onQueued?: () => void; messageId?: string; senderName?: string | null; conversationName?: string | null; kind?: string; senderId?: string | null; images?: string[]}) {
+  private async handleIncoming(channel: string, contactId: string, text: string, { messageId, senderName, conversationName, kind, senderId, images = [], onQueued, sentAt, trace = {} }: {sentAt?: number; trace?: ReplyTrace; onQueued?: () => void; messageId?: string; senderName?: string | null; conversationName?: string | null; kind?: string; senderId?: string | null; images?: string[]}) {
     const config = this.getConfig();
     text = String(text || "").trim();
     images = (images || []).filter(Boolean).slice(0, MAX_IMAGES_PER_MESSAGE);   // data URI hoặc link https của ảnh khách gửi
@@ -185,7 +185,7 @@ export class ReplyEngine {
     const sender = senderId ? String(senderId) : senderName;
     const loggedText = [images.length ? `[${images.length} ảnh]` : "", text].filter(Boolean).join(" ");
     let savedId: number | undefined;
-    const key = await this.inbox.recordMessage(channel, contactId, { role: "customer", text: (senderName ? `${senderName}: ` : "") + loggedText, name: conversationName, kind, sender, messageId, onSaved: (id) => { savedId = id; } });
+    const key = await this.inbox.recordMessage(channel, contactId, { role: "customer", text: (senderName ? `${senderName}: ` : "") + loggedText, name: conversationName, kind, sender, messageId, at: sentAt, onSaved: (id) => { savedId = id; } });
     trace.key = key;
 
     const blocker = await this.replyBlocker(key);

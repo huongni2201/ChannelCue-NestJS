@@ -51,16 +51,18 @@ export class Inbox {
   }
 
   /** role: customer | bot | staff | error (ghi chú cho chủ: tin không gửi tới khách được). Trả khoá cuộc. Có `messageId` đã ghi rồi thì bỏ qua. */
-  async recordMessage(channel: string, contactId: string, { role, text, name, kind, tokens, source, messageId, onSaved, sender }: {sender?: string | null; role: string; text: string; name?: string | null; kind?: string; tokens?: number; source?: string; messageId?: string; onSaved?: (messageId: number) => void }) {
+  /** `at`: giờ nền tảng ghi tin (ms). Tin về trễ hay phát lại phải giữ giờ đó, không thì cửa sổ 24 giờ tính sai. */
+  async recordMessage(channel: string, contactId: string, { role, text, name, kind, tokens, source, messageId, onSaved, sender, at }: {at?: number; sender?: string | null; role: string; text: string; name?: string | null; kind?: string; tokens?: number; source?: string; messageId?: string; onSaved?: (messageId: number) => void }) {
     const saved = await this.db.transaction(async () => {
       const key = `${channel}:${contactId}`;
       if (messageId && !(await this.markSeen(messageId))) return { key };   // cùng giao dịch: ghi tin lỗi thì mã cũng chưa bị đánh dấu
       const now = Date.now();
+      const sentAt = at && at < now ? at : now;
       if (role === "staff" && String(text).trim().length >= 15) {
         // Nhân viên trả lời tay câu khách vừa hỏi (≤ 30 phút) → cặp hỏi–đáp chờ chủ duyệt cho bot học.
         // Thường bot đã trả lời trước (sai/thiếu) rồi nhân viên mới vào → lấy tin khách gần nhất trong 4 tin cuối.
         const question = (await this.db.all("SELECT role, text, sent_at FROM messages WHERE conversation_key = $1 ORDER BY id DESC LIMIT 4", [key])).find((x) => x.role === "customer");
-        if (question && now - question.sent_at < 30 * 60e3) await this.saveLesson(question.text.replace(/^[^:\n]{1,40}: /, ""), text, "pending", key);
+        if (question && sentAt - question.sent_at < 30 * 60e3) await this.saveLesson(question.text.replace(/^[^:\n]{1,40}: /, ""), text, "pending", key);
       }
       await this.db.exec(`INSERT INTO conversations (key, channel, contact_id, name, kind, unread_count, last_message, updated_at)
           VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
@@ -83,13 +85,13 @@ export class Inbox {
         const id = this.pickAssignee(await this.loadStaff());
         if (id) await this.assign(key, id);
       }
-      const row = await this.db.get("INSERT INTO messages (conversation_key, role, text, sent_at, tokens, source, sender) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id", [key, role, String(text), now, tokens ?? null, source ?? null, sender ?? null]);
+      const row = await this.db.get("INSERT INTO messages (conversation_key, role, text, sent_at, tokens, source, sender) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id", [key, role, String(text), sentAt, tokens ?? null, source ?? null, sender ?? null]);
       if (row) onSaved?.(Number(row.id));
       if (row && role === "bot") linkMessage("outgoing", Number(row.id), String(text));
       if (!this.afterRecord) return { key };
       const id = String(row!.id);
       await this.db.exec("INSERT INTO reminded(kind, item_key) VALUES ('crm-cho', $1)", [id]);
-      return { key, id, message: { role, text: String(text), name: name ?? (await conversation())?.name, at: now, kind: kind ?? (await conversation())?.kind, sender } };
+      return { key, id, message: { role, text: String(text), name: name ?? (await conversation())?.name, at: sentAt, kind: kind ?? (await conversation())?.kind, sender } };
     });
     if (saved.message) await this.syncCrm(saved.id, channel, contactId, saved.message);
     return saved.key;

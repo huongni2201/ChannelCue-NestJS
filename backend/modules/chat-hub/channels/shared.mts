@@ -1,5 +1,5 @@
-export async function staffReplied(inbox: import("../domain/inbox.mjs").Inbox, channel: string, contactId: string, text: string, minutes?: number) {
-  const key = await inbox.recordMessage(channel, contactId, { role: "staff", text });
+export async function staffReplied(inbox: import("../domain/inbox.mjs").Inbox, channel: string, contactId: string, text: string, minutes?: number, at?: number) {
+  const key = await inbox.recordMessage(channel, contactId, { role: "staff", text, at });
   await inbox.takeOver(key, minutes);
 }
 

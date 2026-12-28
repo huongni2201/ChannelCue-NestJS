@@ -17,6 +17,7 @@ const BAD_TOKEN_CODE = 190;   // Graph: token hết hạn, bị thu hồi hoặc
 const INBOX_APP_IDS = ["26390203743090", "263902037430900"];
 const AUTO_REPLY_MS = 5000;
 const NEW_CONVERSATION_MS = 4 * 3600e3;   // khách im chừng này rồi nhắn lại = mở cuộc mới
+const echoId = (echo: Record<string, any>) => String(echo.message.mid ?? echo.timestamp);
 
 export class FacebookPage implements WebhookChannel {
   readonly id = "fb";
@@ -51,8 +52,8 @@ export class FacebookPage implements WebhookChannel {
     return bad.length ? "lỗi token: " + bad.join(", ") : "đang chạy";   // màn Cảnh báo bắt chữ "lỗi"
   }
 
-  // Khách có tin vọng của nhân viên đang chờ xử lý trong gói hiện tại.
-  private readonly staffWaiting = new Set<string>();
+  // Theo khách: mã các tin vọng của nhân viên đang chờ xử lý trong gói hiện tại.
+  private readonly staffWaiting = new Map<string, Set<string>>();
 
   private noteCustomer(contactId: string, at: number) {
     const previous = this.customerTimes.get(contactId);
@@ -67,16 +68,21 @@ export class FacebookPage implements WebhookChannel {
   // Tin Trang gửi đi mà không phải của app này = người khác đã trả lời (nhân viên ở hộp thư Trang, bot hay app khác).
   private async handleEcho(pageId: string, echo: Record<string, any>, text: string) {
     const { metadata, mid } = echo.message;
-    this.staffWaiting.delete(`${pageId}:${echo.recipient.id}`);
-    if (metadata === OWN_MESSAGE || (mid && this.replyEngine.isDuplicate("fbecho:" + mid))) return;
     const contactId = `${pageId}:${echo.recipient.id}`;
-    if (this.isMetaAutoReply(contactId, echo)) {
-      await this.inbox.recordMessage("fb", contactId, { role: "bot", text, source: "tự động Meta" });
-      return;
+    try {
+      if (metadata === OWN_MESSAGE || (mid && this.replyEngine.isDuplicate("fbecho:" + mid))) return;
+      if (this.isMetaAutoReply(contactId, echo)) {
+        await this.inbox.recordMessage("fb", contactId, { role: "bot", text, source: "tự động Meta", at: echo.timestamp });
+        return;
+      }
+      // Tin về trễ thì thời gian bot nghỉ vẫn tính từ lúc người ta trả lời.
+      const minutes = echo.timestamp ? Math.min(TAKEOVER_MINUTES, TAKEOVER_MINUTES - (Date.now() - echo.timestamp) / 60e3) : TAKEOVER_MINUTES;
+      await staffReplied(this.inbox, "fb", contactId, text, minutes, echo.timestamp);
+    } finally {
+      // Chỉ gỡ cờ của đúng tin này và sau khi đã ghi tiếp quản; tin vọng khác trong lô không được gỡ thay.
+      const waiting = this.staffWaiting.get(contactId);
+      if (waiting?.delete(echoId(echo)) && !waiting.size) this.staffWaiting.delete(contactId);
     }
-    // Tin về trễ thì thời gian bot nghỉ vẫn tính từ lúc người ta trả lời.
-    const minutes = echo.timestamp ? Math.min(TAKEOVER_MINUTES, TAKEOVER_MINUTES - (Date.now() - echo.timestamp) / 60e3) : TAKEOVER_MINUTES;
-    await staffReplied(this.inbox, "fb", contactId, text, minutes);
   }
 
   /** Lỗi khác 190 không nói gì về token nên giữ nguyên trạng thái; không lỗi thì token dùng được. */
@@ -186,7 +192,7 @@ export class FacebookPage implements WebhookChannel {
       // Tin vọng cũ, trả lời cho câu trước đó, không giữ chân tin khách mới.
       const old = m.timestamp && Date.now() - m.timestamp >= TAKEOVER_MINUTES * 60e3;
       if (old && !(m.timestamp >= (this.customerTimes.get(contactId)?.last ?? Infinity))) continue;
-      if (!this.isMetaAutoReply(contactId, m)) this.staffWaiting.add(contactId);
+      if (!this.isMetaAutoReply(contactId, m)) this.staffWaiting.set(contactId, (this.staffWaiting.get(contactId) ?? new Set()).add(echoId(m)));
     }
   }
 
@@ -223,7 +229,7 @@ export class FacebookPage implements WebhookChannel {
           const other = attachments.find((a: Record<string, any>) => a.type !== "fallback");
           if (other) {
             const label = other.payload?.sticker_id ? "[sticker]" : ({ audio: "[tin thoại]", video: "[video]", file: "[tệp]", location: "[vị trí]" } as Record<string, string>)[other.type] || "[tin không hỗ trợ]";
-            await this.inbox.recordMessage("fb", `${e.id}:${m.sender.id}`, { role: "customer", text: label, name: await this.fetchCustomerName(page, m.sender.id) });
+            await this.inbox.recordMessage("fb", `${e.id}:${m.sender.id}`, { role: "customer", text: label, name: await this.fetchCustomerName(page, m.sender.id), at: m.timestamp });
           }
           continue;
         }
@@ -231,7 +237,7 @@ export class FacebookPage implements WebhookChannel {
         const name = await this.fetchCustomerName(page, m.sender.id);
         const conversationName = name ? `${name} · ${page.name || "Fanpage"}` : null;
         if (standby.has(m) || this.staffWaiting.has(contactId)) {
-          await this.inbox.recordMessage("fb", contactId, { role: "customer", text: (hasImages ? "[ảnh] " : "") + text, name: conversationName, messageId: m.message.mid ? "fb:" + m.message.mid : undefined });
+          await this.inbox.recordMessage("fb", contactId, { role: "customer", text: (hasImages ? "[ảnh] " : "") + text, name: conversationName, messageId: m.message.mid ? "fb:" + m.message.mid : undefined, at: m.timestamp });
           continue;
         }
         const images: string[] = [];
@@ -239,10 +245,10 @@ export class FacebookPage implements WebhookChannel {
           const dataUri = await imageDataUri(a.payload.url, { keepLink: true }); if (dataUri) images.push(dataUri);
         }
         if (!text && !images.length) {
-          await this.inbox.recordMessage("fb", contactId, { role: "customer", text: "[ảnh không tải được]", name: conversationName });
+          await this.inbox.recordMessage("fb", contactId, { role: "customer", text: "[ảnh không tải được]", name: conversationName, at: m.timestamp });
           continue;
         }
-        const answer = await this.replyEngine.reply("fb", contactId, text, { messageId: m.message.mid ? "fb:" + m.message.mid : undefined, conversationName, images, onQueued: onSaved });
+        const answer = await this.replyEngine.reply("fb", contactId, text, { messageId: m.message.mid ? "fb:" + m.message.mid : undefined, conversationName, images, onQueued: onSaved, sentAt: m.timestamp });
         if (!answer) continue;
         await this.send(contactId, answer).catch((err) => reportSendFailure(this.inbox, this.reportError, "fb", contactId, `${page.name || e.id} — ${err.message}`));
       }
