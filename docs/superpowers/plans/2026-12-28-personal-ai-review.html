@@ -1,0 +1,502 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>Hội đồng AI · ChannelCue</title>
+<style>
+*{box-sizing:border-box} :root{--ink:#182e28;--muted:#5a7069;--line:#dce5e0;--green:#14593f;--mint:#e4f4ea;--bg:#f5f8f6;--white:#fff;--sans:'Segoe UI',Arial,sans-serif;--mono:Consolas,monospace}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 var(--sans)}h1,h2,h3,p{margin:0}button,input,textarea{font:inherit;color:inherit}button,a{touch-action:manipulation}button{background:none;border:0;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:9px 13px;border-radius:9px;font-size:14px;font-weight:600;transition:background .16s,color .16s}button:hover{background:#ebf1ed}button:disabled{opacity:.55;cursor:default}button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid #d37b29;outline-offset:3px}button svg,.ico{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+[hidden]{display:none!important}.wrap{width:min(1200px,93%);margin:auto}.row,.between,.profile,.label{display:flex;align-items:center;gap:10px}.between{justify-content:space-between}.label{font-weight:600;font-size:14px}header{background:white;border-bottom:1px solid var(--line)}.bar{min-height:74px}.logo{font-size:22px;letter-spacing:-.9px;font-weight:700;gap:9px}.logo svg{width:35px}nav{display:flex;gap:24px;align-self:stretch}nav button{position:relative;padding:10px 4px;border-radius:0;color:var(--muted);font-size:15px}nav button:hover{background:none;color:var(--green)}nav [aria-current=page]{color:var(--green)}nav [aria-current=page]:after{content:'';position:absolute;bottom:-1px;left:0;right:0;height:3px;border-radius:4px;background:var(--green)}
+.tag{display:inline-flex;align-items:center;gap:7px;padding:5px 10px;border-radius:99px;background:var(--mint);color:#1d6345;font-weight:600;font-size:12px;white-space:nowrap}.tag:before{content:'';height:7px;width:7px;background:#269663;border-radius:50%}.outline{border:1px solid #d3dfd8;background:white}.title{padding:29px 0 24px;flex-wrap:wrap;gap:16px}h1{font-size:clamp(28px,2.6vw,36px);letter-spacing:-1.25px;line-height:1.25;font-weight:700}h2{font-size:19px;letter-spacing:-.4px;line-height:1.4}h3{font-size:16px}.sub,small{color:var(--muted)}.sub{margin-top:5px;font-size:14px}small{font-size:13px}.switch{background:#e7eee9;padding:4px;border-radius:11px;display:inline-flex;gap:3px}.switch button{color:#486056;padding:8px 15px;font-size:14px}.switch [aria-pressed=true]{background:white;color:#105238;box-shadow:0 1px 4px #142d2421;border-radius:8px}.grid{display:grid;grid-template-columns:1.11fr 1fr;gap:22px;align-items:start}.card{border-radius:18px;background:white;border:1px solid var(--line);box-shadow:0 3px 8px #14382804;min-width:0}.preview{padding:20px}.preview>.between:first-child{margin-bottom:16px;flex-wrap:wrap}.small button{font-size:13px;padding:5px 11px}.small svg{width:16px}.frame{background:#203831;color:white;position:relative;overflow:hidden;border-radius:12px;isolation:isolate;aspect-ratio:16/9}.frame:fullscreen{border-radius:0;display:grid;align-content:center}.frame:fullscreen #film{width:100vw;max-height:100vh}.frame:after{content:'';position:absolute;inset:58% 0 0;background:linear-gradient(transparent,#041612e6);pointer-events:none}#film{display:block;width:100%}.overlay{position:absolute;z-index:1;left:16px;top:16px;background:#14241ebd;border:1px solid #ffffff40;padding:4px 10px;border-radius:6px;font-size:12px;letter-spacing:.15px;font-weight:600;color:white}.controls{display:flex;align-items:center;gap:8px;position:absolute;bottom:8px;left:10px;right:10px;z-index:2;font:13px var(--mono);color:#fff}.controls button{padding:6px}.controls button:hover{background:#ffffff3d}#play svg{fill:currentColor;width:17px}.controls input{flex:1;min-width:0;accent-color:#fff;height:5px;cursor:pointer}#subtitle{position:absolute;text-align:center;left:4%;width:92%;bottom:17%;z-index:2;font-weight:600;font-size:clamp(16px,1.46vw,24px);text-shadow:0 1px 7px #101914,0 2px 4px #182b22;line-height:1.35}
+.asset{padding:17px 0 15px;border-bottom:1px solid var(--line)}.asset h2{font-size:21px}.asset small{display:block;margin-top:4px}.chapter{display:flex;flex-direction:column;gap:6px;padding-top:14px}.chapter button{font-weight:400;justify-content:start;text-align:left;padding:8px 9px;gap:14px}.chapter button[aria-pressed=true]{background:#edf6f0;color:var(--green);font-weight:600}.stamp{font:600 13px var(--mono);color:var(--green);background:var(--mint);padding:4px 7px;border-radius:6px;flex:none}#postText{padding:24px;background:#f6f8f3;border-radius:12px;white-space:pre-wrap;min-height:240px;line-height:1.8}
+.discussion>.between{padding:21px 23px 18px;border-bottom:1px solid var(--line)}.discussion>.between h2{gap:9px;font-size:19px}.discussion h2 svg{color:var(--green);width:21px;height:21px}.thread{padding:0 23px}.turn{padding:17px 0;display:grid;grid-template-columns:36px 1fr;gap:12px}.turn+.turn{border-top:1px solid #e7ede9}.avatar{height:36px;border-radius:11px;display:grid;place-items:center}.avatar svg{width:25px;height:25px}.gem{background:#edf4ff}.gpt{background:#e0f4ec;color:#087253}.claude{background:#fdf0e8;color:#bb542f}.profile{gap:9px;flex-wrap:wrap}.profile b{font-size:15px}.profile small{font-size:12px}.turn p{color:#334841;font-size:14.5px;margin-top:5px;line-height:1.58}.turn button{font:600 12px var(--mono);padding:3px 7px;gap:4px;color:#14593f;background:var(--mint);margin-left:auto}.turn button:hover,.stamp:hover{background:#cae9d6}.turn button svg{width:13px;height:13px}.verdict{margin:3px 17px 17px;padding:17px 18px;background:#eef7f0;border:1px solid #d4e9da;border-radius:12px;color:#254a37}.verdict h3{color:#154c32}.verdict p{font-size:14px;margin:8px 0 15px}.primary{background:var(--green);color:white;padding:10px 16px}.primary:hover{background:#0a402c}.actions{display:flex;gap:8px;flex-wrap:wrap}.actions button{font-size:13px}.hint{font-size:13px;color:var(--muted);padding:20px 0 34px;display:flex;gap:10px;align-items:center}.hint button{padding:0;color:var(--green);font-size:13px;white-space:nowrap}.hint button:hover{text-decoration:underline;background:none}.hint svg{width:16px}.hint span{flex:1}
+#plan .layout{display:grid;grid-template-columns:238px minmax(0,1fr);gap:22px;align-items:start}aside{position:sticky;top:15px;padding:14px}aside a{display:block;font-size:14px;color:var(--ink);text-decoration:none;padding:10px;border-radius:8px;font-weight:500}aside a:hover{background:var(--mint)}aside p{padding:14px 10px 4px;font-size:13px;color:var(--muted)}progress{width:calc(100% - 20px);margin:0 10px;height:7px;accent-color:var(--green)}article{padding:28px 34px;line-height:1.7;overflow-wrap:anywhere;margin-bottom:50px}article section{scroll-margin:16px;margin-top:24px;border-top:1px solid var(--line);padding-top:22px}article h2{font-size:23px;color:var(--green);margin-bottom:15px}article h3{margin:18px 0 8px}article p,article li{margin:10px 0}ul,ol{padding-left:22px}li::marker{color:var(--green);font-weight:700}a{color:var(--green);text-underline-offset:3px}code{font-size:.91em;background:#edf2ef;border-radius:5px;padding:1px 4px}table{width:100%;border-collapse:collapse;font-size:14px}th,td{vertical-align:top;border:1px solid var(--line);padding:10px;text-align:left}th{background:#edf6f0}td:first-child{width:25%}.check{list-style:none;margin-left:-22px}.check label{display:flex;gap:10px;cursor:pointer}.check input{flex:none;margin-top:6px;width:16px;height:16px;accent-color:var(--green)}.check:has(:checked) span{color:#627268}
+.note{padding:20px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:12px}.note p{overflow-wrap:anywhere}.note:last-child{border:0}form{padding:20px;margin-bottom:18px}textarea{width:100%;resize:vertical;padding:12px;border-radius:10px;border:1px solid #bacdc1;margin:12px 0}dialog{background:white;max-width:min(630px,94vw);width:100%;color:var(--ink);border-radius:18px;padding:24px;border:0;box-shadow:0 24px 90px #172c2740}dialog::backdrop{background:#0d261e85}dialog p{margin:14px 0}.choice{border:1px solid var(--line);border-radius:12px;padding:15px;margin:13px 0}.choice p{margin:6px 0 12px;white-space:pre-line}.choice button{padding:7px 13px}#status{position:fixed;left:50%;transform:translateX(-50%);bottom:18px;z-index:9;background:#193c2f;color:white;box-shadow:0 8px 26px #132c2a33;padding:12px 19px;border-radius:12px;width:max-content;max-width:92vw;font-size:14px}#status:empty{display:none}
+@media(max-width:1000px){.grid{grid-template-columns:1fr 1fr;gap:14px}.preview{padding:14px}.turn{grid-template-columns:30px 1fr;gap:9px}.avatar{height:30px}.avatar svg{width:21px}.thread{padding:0 16px}nav{gap:10px}.bar nav button{font-size:14px}.bar{flex-wrap:wrap}.controls{font-size:11px;gap:4px}#plan .layout{display:block}aside{position:static;margin-bottom:14px}aside a{display:inline-block}}
+@media(max-width:800px){.grid{grid-template-columns:1fr}.wrap{max-width:660px}.bar{padding-top:13px;gap:6px}.bar nav{order:3;width:100%;justify-content:space-between;gap:4px;padding-top:5px}nav button{padding:12px 2px;gap:5px}.title{padding:21px 0 16px}.switch button{font-size:13px;padding:7px 12px}.title .switch{width:100%}.title .switch button{flex:1}.asset h2{font-size:18px}.hint{flex-wrap:wrap}.hint span{flex-basis:86%}.discussion>.between{padding:16px}.turn{padding:15px 0}.chapter{gap:1px}.frame{border-radius:10px}.overlay{left:10px;top:10px;font-size:11px}.controls{bottom:3px}.logo{font-size:20px}.tag{font-size:11px}article{padding:17px}article h2{font-size:20px}article table,article tbody,article td,article tr{display:block;width:auto}article td:first-child{width:auto;background:#edf6f0;font-weight:600}article tr:first-child{display:none}article tr{margin-bottom:10px}.planprint{display:none}}
+@media(max-width:480px){nav svg{display:none}.bar nav button{font-size:13px}.bar .outline{padding:7px}.small button{padding:5px 8px}.preview{padding:12px}.turn p{font-size:14px}#subtitle{font-size:14px;bottom:20%}.verdict{margin:2px 12px 12px}.actions button{flex:1 auto}dialog{padding:16px}.chapter button{gap:8px}.preview>.between:first-child{gap:6px}.preview .label{font-size:13px}.turn button{margin:0}.profile{gap:6px}.controls{left:6px;right:6px}.controls button{padding:5px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+@media print{body{background:white;color:black;font-size:10pt}.wrap{width:100%;max-width:none}header,main>section:not(#plan),aside,button,dialog,#status,.title .outline{display:none!important}#plan[hidden],#plan,#plan .layout{display:block!important}.card{border:0;box-shadow:none;padding:0}article h2,article h3{break-after:avoid}article section{border:0}tr,li{break-inside:avoid}article table{display:table;font-size:9pt}article tbody{display:table-row-group}article tr,article tr:first-child{display:table-row}article td{display:table-cell}article td:first-child{width:25%}h1{font-size:20pt}article a{color:black}}
+#council{margin-bottom:16px;padding:15px 20px}.crew{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0 15px}.member{display:flex;align-items:center;gap:8px;font-size:14px;min-width:0}.member .avatar{width:33px;flex:none;height:33px}.member small{display:block;font-size:12px}.member .avatar svg{width:23px;height:23px}.crew .member{gap:7px}.crew .member small{font-size:12px}.roleBtn{color:var(--green);font-size:13px;background:var(--mint);padding:6px 10px}.discussion>.between{padding:18px 20px}.policy{border-top:1px solid var(--line);padding:13px 0 0;display:flex;gap:10px;align-items:start;cursor:pointer}.policy input,.invite input{accent-color:var(--green);width:17px;height:17px;margin:3px 0 0;flex:none}.policy b,.invite{font-size:14px}.policy small{display:block;margin-top:2px}.roleForm{border-top:1px solid var(--line);padding:13px 0}.roleForm small{margin-top:4px;display:block}.roleForm select,#issue{font:inherit;border:1px solid #bfcec5;outline-offset:3px;background:white;padding:9px 12px;color:var(--ink);border-radius:9px;max-width:100%}.roleForm select{width:155px;font-size:14px}.roleForm:focus-within{border-color:var(--green)}.invite{padding:12px;display:flex;align-items:center;gap:10px;border:1px solid var(--line);border-radius:10px;margin:8px 0;cursor:pointer}.invite input{margin:0}.invite:has(:checked){background:#f3faf5;border-color:#94bca4}.replyQuote{border-left:3px solid #9cbaa8;background:#f6f8f6;padding:9px 12px;margin:9px 0;font-size:13px;color:#43584d;overflow-wrap:anywhere}.turn .replyQuote{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:5px 9px;margin:6px 0}.turn{padding:14px 0}.turn>div{min-width:0}.turn .challenge{font:600 12px var(--sans);margin:7px 0 0;padding:3px 7px;color:#805122;background:#fff4e3;gap:4px}.turn .challenge:hover{background:#f8e2bd}.turn .challenge svg{width:14px}.turn .profile small{color:#536b61}.turn .replyQuote b{color:var(--green)}.turn .threadId{color:#71837a;font:12px var(--mono)}.turn p{margin-top:4px}.thread{max-height:666px;overflow:auto;scrollbar-width:thin;scrollbar-color:#c2d3c9 transparent;padding:0 20px}.thread:focus-visible{outline:2px solid var(--green)}.thread .divider{background:#f1f5f1;color:#51695c;border-radius:7px;margin:6px 0;padding:8px 11px;font-size:13px}.verdict{margin-top:10px}.verdict .primary{min-height:40px}#dialogContent .actions{margin-top:17px}#issue{width:100%;margin:7px 0 13px}#dialogContent .profile{margin-top:14px}.warning{color:#874803;background:#fff4e2;border-radius:10px;padding:11px 14px;margin:10px 0;font-size:14px}.thread details{margin:12px 0}.thread summary{font-size:14px;font-weight:600;color:var(--green);cursor:pointer}.turn.old{padding:10px 0}.turn.old p{font-size:13px}.turn .profile{gap:7px}.decision{font-size:13px;color:var(--green);padding:8px 0}.actions button[disabled]{opacity:.55}#pauseRound{font-size:13px}.ruleSummary{font-size:13px;color:var(--muted);margin:5px 0 12px}.selectedReason{font-weight:600;color:#805122}
+@media(max-width:1120px){.crew .member{display:block}.crew .avatar{margin-bottom:6px}}
+@media(max-width:800px){.thread{max-height:none}.crew .member{display:flex}.turn .profile{gap:5px}.crew .avatar{margin:0}#council{padding:14px}.discussion>.between{flex-wrap:wrap;gap:4px 12px}.thread{padding:0 15px}}
+@media(max-width:510px){.crew .member{display:block}.crew .avatar{margin-bottom:6px}.roleForm select{width:128px}.member{font-size:13px}.turn .profile small{font-size:11px}.turn .threadId{display:none}.thread .turn{gap:8px}.verdict{padding:13px}.roleForm .member .avatar{display:none}.crew{gap:5px}.crew .member small{font-size:11px}}
+.turn .sourceLink{font:600 12px var(--sans);color:var(--green);padding:0;background:transparent;display:inline-flex;margin:0}.turn .sourceLink:hover{text-decoration:underline}.turn:focus{outline:2px solid #6ba989;outline-offset:-2px;border-radius:8px;background:#f3faf5}.thread .divider{padding:5px 9px}.turn{padding:12px 0}.turn .challenge{margin-top:4px}.turn .profile .sourceLink{margin:0}.discussion .thread{scroll-padding-top:4px}.crew{margin:10px 0}.policy{padding-top:10px}@media(max-width:510px){.turn .sourceLink{font-size:11px}.crew .member{display:flex;flex-direction:column;gap:1px;align-items:start}}@media(min-width:801px){.thread .turn:not(.old){scroll-margin-top:8px}}
+.journey{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-radius:14px;border:1px solid var(--line);background:white;padding:6px;gap:6px;margin:0 0 20px;scroll-margin-top:18px}.journey button{text-align:left;justify-content:start;gap:13px;padding:12px 18px;line-height:1.4;font-size:16px}.journey button>span{display:grid;place-items:center;flex:none;width:34px;height:34px;border-radius:50%;border:1px solid #c8d8cf;font-size:15px}.journey small{display:block;font-weight:400;margin-top:2px}.journey button[aria-current]{background:#15543d;color:white}.journey [aria-current] small{color:#cce5d7}.journey [aria-current] span{color:var(--green);background:#effbf2}.journey button:disabled{background:#f6f8f7;opacity:.79}.draftBadge{color:#235d44;background:#e6f2e8;display:inline-block;padding:4px 10px;border-radius:6px;font-size:13px;font-weight:600}#brief{background:#f6f8f4;padding:18px;border-radius:12px}#brief>div{padding-top:13px}#brief strong{display:block;color:#526960;font-size:13px}#brief p{font-size:16px;margin-top:2px}.preview:has(#brief:not([hidden])) .asset{border:0;padding-bottom:0}#upstream{font-size:13px;margin-bottom:15px;background:#eef6f0;border-left:3px solid #57956c;padding:10px 13px;color:#2b543d}#upstream div+div{margin-top:6px}.grid>div:first-child{min-width:0}.turn .profile .sourceLink{cursor:pointer}
+@media(max-width:800px){.journey button{font-size:14px;padding:9px 2px;align-items:center;flex-direction:column;text-align:center;gap:5px}.journey small{display:none}.journey button>span{width:26px;height:26px;font-size:12px}.journey{gap:4px;margin-bottom:14px}.journey button:disabled{opacity:.7}.asset{flex-wrap:wrap}.title{padding-bottom:14px}#brief{padding:13px}.journey [aria-current] small{display:none}}
+@media(max-width:385px){.journey button{font-size:12px}}
+</style></head><body>
+<svg xmlns="http://www.w3.org/2000/svg" style="position:absolute;width:0;height:0" aria-hidden="true"><defs><symbol id="i-review" viewBox="0 0 24 24"><path d="M3 4h18v13H9l-6 4z M7 9h10M7 13h6"/></symbol><symbol id="i-plan" viewBox="0 0 24 24"><path d="M14 2H5v20h14V7z M14 2v6h5M9 12h6M9 16h6"/></symbol><symbol id="i-book" viewBox="0 0 24 24"><path d="M12 6Q8 3 2 5v15q6-2 10 1 4-3 10-1V5q-6-2-10 1v15"/></symbol><symbol id="i-print" viewBox="0 0 24 24"><path d="M6 9V3h12v6M6 18H3V9h18v9h-3M6 14h12v8H6zM17 11h1"/></symbol><symbol id="i-film" viewBox="0 0 24 24"><path d="M2 5h14v14H2zM16 10l6-4v12l-6-4"/></symbol><symbol id="i-play" viewBox="0 0 24 24"><path d="M6 3l14 9-14 9z"/></symbol><symbol id="i-pause" viewBox="0 0 24 24"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></symbol><symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h16M14 6l6 6-6 6"/></symbol><symbol id="i-tick" viewBox="0 0 24 24"><path d="M4 13l5 5L20 6"/></symbol><symbol id="i-reset" viewBox="0 0 24 24"><path d="M3 4v6h6M3 10a9 9 0 1 1 1 7"/></symbol><symbol id="i-zap" viewBox="0 0 24 24"><path d="M14 2L4 14h7l-1 8 10-13h-7z"/></symbol><symbol id="i-hand" viewBox="0 0 24 24"><path d="M5 12V6a1.5 1.5 0 0 1 3 0v5-7a1.5 1.5 0 0 1 3 0v7-8a1.5 1.5 0 0 1 3 0v8-6a1.5 1.5 0 0 1 3 0v9l2-3q3-2 3 1l-4 7q-4 6-11 1L2 13q-1-3 3-1l3 3"/></symbol><symbol id="i-spark" viewBox="0 0 24 24"><path d="M10 3Q10 12 1 13Q10 14 10 23Q11 14 19 13Q11 12 10 3ZM19 1q0 5-4 5 4 0 4 5 0-5 4-5-4 0-4-5Z"/></symbol><symbol id="i-time" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 7v5l3 2"/></symbol><symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M6 18L18 6"/></symbol><symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></symbol><symbol id="i-expand" viewBox="0 0 24 24"><path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5"/></symbol><symbol id="i-compare" viewBox="0 0 24 24"><path d="M3 5h7v14H3zM14 5h7v14h-7z"/></symbol><symbol id="i-save" viewBox="0 0 24 24"><path d="M5 3h14v18l-7-5-7 5z"/></symbol></defs></svg>
+<header><div class="wrap between bar">
+<div class="row logo"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <rect width="64" height="64" rx="15" fill="#164F34"/>
+  <path d="M43.5 20.5a16.5 16.5 0 1 0-12 28" fill="none" stroke="#FFF" stroke-width="7" stroke-linecap="round"/>
+  <path d="m35 30 16 8.5-8 3-3.5 8.5z" fill="#A7EEB3" stroke="#A7EEB3" stroke-width="1.5" stroke-linejoin="round"/>
+</svg>ChannelCue</div>
+<nav aria-label="Chức năng"><button data-view="review" aria-current="page"><svg class="ico" aria-hidden="true"><use href="#i-review"/></svg>Phòng review</button><button data-view="plan"><svg class="ico" aria-hidden="true"><use href="#i-plan"/></svg>Kế hoạch tích hợp</button><button data-view="notes"><svg class="ico" aria-hidden="true"><use href="#i-book"/></svg>Sổ kinh nghiệm</button></nav>
+<div class="row"><span class="tag">Bản mô phỏng</span><button class="outline" id="print" title="In kế hoạch hoặc lưu PDF" aria-label="In kế hoạch hoặc lưu PDF"><svg class="ico" aria-hidden="true"><use href="#i-print"/></svg></button></div>
+</div></header>
+<main class="wrap">
+<section id="review">
+<div class="between title"><div><h1>Hội đồng AI</h1><p class="sub">Chốt hướng làm trước khi viết, duyệt nội dung trước khi sản xuất.</p></div>
+<div class="switch" aria-label="Cách chỉnh sửa" role="group"><button data-auto="0" aria-pressed="true"><svg class="ico" aria-hidden="true"><use href="#i-hand"/></svg>Hỏi trước khi sửa</button><button data-auto="1" aria-pressed="false"><svg class="ico" aria-hidden="true"><use href="#i-zap"/></svg>Tự động sửa</button></div>
+</div>
+<div id="journey" class="journey" role="group" aria-label="Các bước đánh giá"></div>
+<div class="grid"><div>
+<div class="card" id="council">
+<div class="between"><h2>Vai trò trong phiên</h2><button class="roleBtn" id="roles">Phân vai</button></div>
+<div class="crew" id="crew"></div>
+<label class="policy"><input type="checkbox" id="selfCheck" checked><span><b>Tự phản biện khi chưa đạt</b><small>Hai AI còn lại kiểm tra đề xuất trước khi sửa. Bạn có thể dừng hoặc mời phản biện thêm.</small></span></label>
+</div>
+<div class="card preview">
+<div class="between"><h2 id="phase">Kế hoạch</h2><div class="switch small" role="group" aria-label="Loại nội dung"><button data-kind="video" aria-pressed="true"><svg class="ico" aria-hidden="true"><use href="#i-film"/></svg>Video</button><button data-kind="post" aria-pressed="false"><svg class="ico" aria-hidden="true"><use href="#i-plan"/></svg>Bài viết</button></div></div>
+<div id="upstream" hidden></div><div id="brief"></div>
+<div class="frame" id="frame" hidden><svg viewBox="0 0 800 450" id="film" role="img" aria-label="Minh họa đồi cà phê Đà Lạt và sản phẩm Sương" xmlns="http://www.w3.org/2000/svg">
+<defs>
+<linearGradient id="sky" x2="0" y2="1"><stop stop-color="#ed985c"/><stop offset=".42" stop-color="#ffe6a2"/><stop offset="1" stop-color="#ffc583"/></linearGradient>
+<linearGradient id="bag"><stop stop-color="#182f29"/><stop offset=".12" stop-color="#24483e"/><stop offset=".84" stop-color="#122f29"/><stop offset="1" stop-color="#0c2621"/></linearGradient>
+<linearGradient id="cup"><stop stop-color="#b37745"/><stop offset=".15" stop-color="#fff1c3"/><stop offset=".6" stop-color="#ffdea0"/><stop offset="1" stop-color="#bb8956"/></linearGradient>
+<filter id="grain"><feTurbulence type="fractalNoise" baseFrequency=".62" numOctaves="3" stitchTiles="stitch"/></filter>
+<g id="pine" fill="currentColor"><path d="M0 0l-6 16 3-1-9 15 6-2-11 19 9-3-14 22 20-5v15h4V61l20 5L9 44l7 4L6 28l6 4-9-18 4 3Z"/></g>
+<g id="leaf"><path fill="currentColor" d="M0 0Q18-45 91-12Q55 31 0 0"/><path fill="#dec66b" opacity=".35" d="M0 0Q14-23 91-12Q49-9 0 0"/><path fill="none" stroke="#ccaf62" stroke-width="1.2" d="M0 0Q38-14 87-12M31-7l12-10M46-9l16-9M28-7l18 11M46-10l17 9"/></g>
+<g id="plant"><path d="M-8 9Q53-84 210-132" fill="none" stroke="#643e22" stroke-width="7"/><g color="#163e2b"><use href="#leaf" transform="translate(16 -21) rotate(-78) scale(1.18)"/><use href="#leaf" transform="translate(43 -45) rotate(17) scale(1.5)"/><use href="#leaf" transform="translate(78 -69) rotate(-65)"/><use href="#leaf" transform="translate(110 -87) rotate(18)"/><use href="#leaf" transform="translate(142 -106) rotate(-49)"/><use href="#leaf" transform="translate(170 -119) rotate(-6)"/></g>
+<g transform="translate(48 -39)"><circle r="8" fill="#d84120"/><ellipse cx="-2" cy="-4" rx="3" ry="1.7" fill="#ffbf63"/></g><g transform="translate(57 -59.91993997280356)"><circle r="9" fill="#a31f13"/><ellipse cx="-2" cy="-4" rx="3" ry="1.7" fill="#ffbf63"/></g><g transform="translate(66 -49.31863770679707)"><circle r="8" fill="#f36629"/><ellipse cx="-2" cy="-4" rx="3" ry="1.7" fill="#ffbf63"/></g><g transform="translate(75 -69.28904209507742)"><circle r="9" fill="#d84120"/><ellipse cx="-2" cy="-4" rx="3" ry="1.7" fill="#ffbf63"/></g><g transform="translate(84 -60.249168330140066)"><circle r="8" fill="#a31f13"/><ellipse cx="-2" cy="-4" rx="3" ry="1.7" fill="#ffbf63"/></g><g transform="translate(93 -78.07750330287057)"><circle r="9" fill="#f36629"/><ellipse cx="-2" cy="-4" rx="3" ry="1.7" fill="#ffbf63"/></g><g transform="translate(102 -71.71746633404736)"><circle r="8" fill="#d84120"/><ellipse cx="-2" cy="-4" rx="3" ry="1.7" fill="#ffbf63"/></g><g transform="translate(111 -86.38183408179415)"><circle r="9" fill="#a31f13"/><ellipse cx="-2" cy="-4" rx="3" ry="1.7" fill="#ffbf63"/></g><g transform="translate(120 -83.60656794130402)"><circle r="8" fill="#f36629"/><ellipse cx="-2" cy="-4" rx="3" ry="1.7" fill="#ffbf63"/></g><g transform="translate(129 -94.3371104698707)"><circle r="9" fill="#d84120"/><ellipse cx="-2" cy="-4" rx="3" ry="1.7" fill="#ffbf63"/></g><g transform="translate(138 -95.76598840089933)"><circle r="8" fill="#a31f13"/><ellipse cx="-2" cy="-4" rx="3" ry="1.7" fill="#ffbf63"/></g><g transform="translate(147 -102.10621397778448)"><circle r="9" fill="#f36629"/><ellipse cx="-2" cy="-4" rx="3" ry="1.7" fill="#ffbf63"/></g><g transform="translate(156 -108.02370951701924)"><circle r="8" fill="#d84120"/><ellipse cx="-2" cy="-4" rx="3" ry="1.7" fill="#ffbf63"/></g></g>
+<g id="hills">
+<rect width="800" height="450" fill="url(#sky)"/>
+<circle fill="#fff7cc" cx="263" cy="141" r="72"/>
+<g fill="#fff5d3" opacity=".62"><path d="M0 86q68-20 101-10q21-17 52-6q9-3 33 5l28 2-110 4zM349 61q66-9 101-4q65-14 88 3l62 4zM0 118l141-9 101 8-98 1-69 7zM267 131l79-8 26 3 60-7 42 9z"/></g>
+<path fill="#e59656" d="M0 126l38 14 54-9 71 24 32-8 48 17 57-6 81-34 31 4 43-9 70 17 74-25 59 18 142-61v245H0z"/>
+<path fill="#ba7748" d="M0 114q98 19 133 55l48-7 119 44 114-53 49 2 97-34 94 32 146-55v239H0z"/>
+<path fill="#f8bf74" d="M0 174q73-32 174 8t226-5q-79 52-8 45H0z"/>
+<path fill="#7d7242" d="M0 146q145 7 306 88l158-57 121-16 95 48 120-31v183H0z"/>
+<path fill="#48634a" d="M0 240Q139 299 342 213T800 164v200H0Z"/>
+<path fill="#e9b561" d="M0 209q99-23 250 19t243-12q-55 27-140 45l-61 25-292-9z"/>
+<path fill="#2c5545" d="M0 188q154-13 380 110Q567 178 800 186v225H0Z"/>
+<use href="#pine" transform="translate(0 185) scale(0.3)" color="#345a42"/><use href="#pine" transform="translate(21 218.9485914769163) scale(0.69)" color="#274d3d"/><use href="#pine" transform="translate(42 203.84965731015342) scale(0.365)" color="#274d3d"/><use href="#pine" transform="translate(63 203.2118892233656) scale(0.755)" color="#345a42"/><use href="#pine" transform="translate(84 231.74416376245952) scale(0.43)" color="#274d3d"/><use href="#pine" transform="translate(105 217.7503962893684) scale(0.8200000000000001)" color="#274d3d"/><use href="#pine" transform="translate(126 181.99046301702617) scale(0.495)" color="#345a42"/><use href="#pine" transform="translate(147 193.08722799613244) scale(0.885)" color="#274d3d"/><use href="#pine" transform="translate(168 206.94860271353926) scale(0.56)" color="#274d3d"/><use href="#pine" transform="translate(189 181.89584652973969) scale(0.95)" color="#345a42"/><use href="#pine" transform="translate(210 184.7865636552457) scale(0.625)" color="#274d3d"/><use href="#pine" transform="translate(231 226.46960537006908) scale(0.3)" color="#274d3d"/><use href="#pine" transform="translate(252 230.54928796525886) scale(0.69)" color="#345a42"/><use href="#pine" transform="translate(273 213.51721545851467) scale(0.365)" color="#274d3d"/><use href="#pine" transform="translate(294 236.37896780357272) scale(0.755)" color="#274d3d"/><use href="#pine" transform="translate(315 248.9121503527399) scale(0.43)" color="#345a42"/><use href="#pine" transform="translate(336 210.64779487901995) scale(0.8200000000000001)" color="#274d3d"/><use href="#pine" transform="translate(357 192.3439858371754) scale(0.495)" color="#274d3d"/><use href="#pine" transform="translate(378 208.25253226645412) scale(0.885)" color="#345a42"/><use href="#pine" transform="translate(399 189.07002133195996) scale(0.56)" color="#274d3d"/><use href="#pine" transform="translate(420 159.5638315260743) scale(0.95)" color="#274d3d"/><use href="#pine" transform="translate(441 182.63648070849985) scale(0.625)" color="#345a42"/><use href="#pine" transform="translate(462 205.66744374343244) scale(0.3)" color="#274d3d"/><use href="#pine" transform="translate(483 186.08546039332592) scale(0.69)" color="#274d3d"/><use href="#pine" transform="translate(504 189.09944907063516) scale(0.365)" color="#345a42"/><use href="#pine" transform="translate(525 219.82286989006226) scale(0.755)" color="#274d3d"/><use href="#pine" transform="translate(546 204.26083091056648) scale(0.43)" color="#274d3d"/><use href="#pine" transform="translate(567 167.84401966741453) scale(0.8200000000000001)" color="#345a42"/><use href="#pine" transform="translate(588 174.30045391104946) scale(0.495)" color="#274d3d"/><use href="#pine" transform="translate(609 174.54878254972033) scale(0.885)" color="#274d3d"/><use href="#pine" transform="translate(630 134.91131471669095) scale(0.56)" color="#345a42"/><use href="#pine" transform="translate(651 127.6339745325529) scale(0.95)" color="#274d3d"/><use href="#pine" transform="translate(672 159.1768964966738) scale(0.625)" color="#274d3d"/><use href="#pine" transform="translate(693 156.04014938185546) scale(0.3)" color="#345a42"/><use href="#pine" transform="translate(714 142.43071127318558) scale(0.69)" color="#274d3d"/><use href="#pine" transform="translate(735 174.56448605065845) scale(0.365)" color="#274d3d"/><use href="#pine" transform="translate(756 194.79349600905388) scale(0.755)" color="#345a42"/><use href="#pine" transform="translate(777 166.0169531557463) scale(0.43)" color="#274d3d"/><use href="#pine" transform="translate(798 158.65017551395854) scale(0.8200000000000001)" color="#274d3d"/><use href="#pine" transform="translate(819 177.94870991809026) scale(0.495)" color="#345a42"/>
+<path fill="#d4a34f" d="M0 207Q118 174 398 285Q601 192 800 233V450H0Z"/>
+<path fill="#627138" d="M-125 420q-55-163 115 -216Q-89 241 -71 420Z"/><path fill="#3e5b32" d="M-68 420q-55-163 86 -212Q-60 243 -14 420Z"/><path fill="#627138" d="M-11 420q-55-163 57 -208Q-31 245 43 420Z"/><path fill="#3e5b32" d="M46 420q-55-163 28 -204Q-2 247 100 420Z"/><path fill="#627138" d="M103 420q-55-163 -1 -200Q27 249 157 420Z"/><path fill="#3e5b32" d="M160 420q-55-163 -30 -196Q56 251 214 420Z"/><path fill="#627138" d="M217 420q-55-163 -59 -192Q85 253 271 420Z"/><path fill="#3e5b32" d="M274 420q-55-163 -88 -188Q114 255 328 420Z"/><path fill="#627138" d="M331 420q-55-163 -117 -184Q143 257 385 420Z"/><path fill="#3e5b32" d="M388 420q-55-163 -146 -180Q172 259 442 420Z"/><path fill="#627138" d="M445 420q-55-163 -175 -176Q201 261 499 420Z"/><path fill="#3e5b32" d="M502 420q-55-163 -204 -172Q230 263 556 420Z"/><path fill="#627138" d="M559 420q-55-163 -233 -168Q259 265 613 420Z"/><path fill="#3e5b32" d="M616 420q-55-163 -262 -164Q288 267 670 420Z"/><path fill="#627138" d="M673 420q-55-163 -291 -160Q317 269 727 420Z"/><path fill="#3e5b32" d="M730 420q-55-163 -320 -156Q346 271 784 420Z"/>
+<path fill="#173f32" d="M0 314Q188 254 340 314Q555 201 800 220V450H0Z"/>
+<path d="M230 371Q307 273 525 240" stroke="#8e9743" stroke-width="12" stroke-dasharray="2 3" fill="none"/><path d="M288 371Q344 273 552 238.6" stroke="#8e9743" stroke-width="12" stroke-dasharray="2 3" fill="none"/><path d="M346 371Q381 273 579 237.2" stroke="#8e9743" stroke-width="12" stroke-dasharray="2 3" fill="none"/><path d="M404 371Q418 273 606 235.8" stroke="#8e9743" stroke-width="12" stroke-dasharray="2 3" fill="none"/><path d="M462 371Q455 273 633 234.4" stroke="#8e9743" stroke-width="12" stroke-dasharray="2 3" fill="none"/><path d="M520 371Q492 273 660 233" stroke="#8e9743" stroke-width="12" stroke-dasharray="2 3" fill="none"/><path d="M578 371Q529 273 687 231.6" stroke="#8e9743" stroke-width="12" stroke-dasharray="2 3" fill="none"/><path d="M636 371Q566 273 714 230.2" stroke="#8e9743" stroke-width="12" stroke-dasharray="2 3" fill="none"/><path d="M694 371Q603 273 741 228.8" stroke="#8e9743" stroke-width="12" stroke-dasharray="2 3" fill="none"/><path d="M752 371Q640 273 768 227.4" stroke="#8e9743" stroke-width="12" stroke-dasharray="2 3" fill="none"/><path d="M810 371Q677 273 795 226" stroke="#8e9743" stroke-width="12" stroke-dasharray="2 3" fill="none"/><path d="M868 371Q714 273 822 224.6" stroke="#8e9743" stroke-width="12" stroke-dasharray="2 3" fill="none"/>
+<path d="M0 340Q222 280 400 349T800 260V450H0" fill="#0b372e"/>
+<g stroke="#493d2b" stroke-width="2.4" fill="none" stroke-linecap="round"><path d="M342 92q9-2 16 6 3-10 15-12M378 110q8-1 12 4 3-8 10-8M309 76q8-1 11 5 6-7 12-6"/></g></g>
+<g id="pouch"><ellipse cx="30" cy="267" rx="145" ry="17" fill="#1e150f" opacity=".7"/><path d="M65 0l24 20 12 215-22 32-31-11Z" fill="#092021"/>
+<path d="M-85 0H78l-2 28 9 236-176 1 9-233Z" fill="url(#bag)" stroke="#bb8f4e" stroke-width="1.4"/>
+<path d="M-83 11H77M-83 15H77M-81 29H75M-86 249H82" stroke="#b69254" stroke-width="1.5"/>
+<rect x="-67" y="47" width="130" height="183" rx="65" fill="none" stroke="#d7ae6f" stroke-width="1.3"/>
+<circle cx="-1" cy="93" r="19" fill="#ef9851"/><path d="M-42 105l27-17 19 11 12-9 25 15" fill="#163d34" stroke="#f7ce8f" stroke-width="2"/>
+<text font-family="Georgia,serif" font-size="29" text-anchor="middle" x="-2" y="143" fill="#ffedbe">SƯƠNG</text><text font-family="Arial" font-size="9" letter-spacing="2" text-anchor="middle" y="164" fill="#efcf8b">CÀ PHÊ ĐÀ LẠT</text>
+<path d="M-22 184H22" stroke="#c0984e"/><text font-family="Georgia" text-anchor="middle" y="205" fill="#efcf8b" font-size="13">250 g</text></g>
+<g id="mug"><ellipse cx="16" cy="90" rx="140" ry="23" fill="#63351e"/><ellipse cy="82" rx="142" ry="22" fill="#efc580"/><path d="M76-7Q149-30 130 18Q119 53 69 49" stroke="#efc580" fill="none" stroke-width="15"/><path d="M-91-20Q-88 90 0 88Q89 88 91-20" fill="url(#cup)"/><ellipse cy="-20" rx="91" ry="23" fill="#ffefbf"/><ellipse cy="-17" rx="81" ry="17" fill="#49200f"/><ellipse cy="-16" rx="73" ry="13" fill="#28150b"/><path d="M-23-56q21-24-1-46t2-49M12-44q24-25 0-49t5-43" stroke="#fff4c5" stroke-width="6" opacity=".66" fill="none" stroke-linecap="round"/></g>
+</defs>
+<use href="#hills"/>
+<g id="tabletop"><path fill="#b86b37" d="M0 340l800-12v122H0z"/><path fill="#eeb663" d="M0 344l800-16v9L0 367z"/><path stroke="#884629" stroke-width="4" d="M0 382l800-28M0 420l800-35"/></g>
+<use href="#pouch" id="pack" transform="translate(544 78) rotate(-3) scale(1.04)"/>
+<use href="#mug" id="coffee" transform="translate(350 293) scale(.78)"/>
+<use href="#plant" transform="translate(0 392) scale(1.39)"/>
+<use href="#plant" transform="translate(813 378) scale(-.88 .96)"/>
+<use href="#plant" transform="translate(74 480) scale(1.31)"/>
+<rect width="800" height="450" filter="url(#grain)" opacity=".14" style="mix-blend-mode:overlay"/>
+</svg><div id="version" class="overlay">V1 · Bản gốc</div><div id="subtitle"></div>
+<div class="controls"><button id="play" aria-label="Phát minh họa"><svg class="ico" aria-hidden="true"><use href="#i-play"/></svg></button><span id="clock">00:06</span><input type="range" min="0" max="45" value="6" id="seek" aria-label="Tua video minh họa"><span>00:45</span><button id="expand" aria-label="Toàn màn hình"><svg class="ico" aria-hidden="true"><use href="#i-expand"/></svg></button></div></div>
+<div id="postText" hidden></div>
+<div class="asset between"><div><h2 id="assetName"></h2><small id="assetInfo"></small></div><button id="compare" class="outline" hidden><svg class="ico" aria-hidden="true"><use href="#i-compare"/></svg>So sánh</button></div>
+<div id="chapters" class="chapter"></div>
+</div>
+</div>
+<div class="card discussion"><div class="between"><h2 class="row"><svg class="ico" aria-hidden="true"><use href="#i-review"/></svg>Cuộc tranh luận</h2><small id="round">Đang chuẩn bị</small></div>
+<div id="thread" class="thread" tabindex="0" role="region" aria-label="Lịch sử tranh luận"></div>
+<div class="verdict"><h3 class="row"><svg class="ico" aria-hidden="true"><use href="#i-spark"/></svg><span id="verdictTitle" role="status">Đề xuất chung</span></h3><p id="conclusion"></p><div class="actions"><button class="primary" id="next"></button><button class="primary" id="advance" hidden></button><button id="more" class="outline" hidden>Chưa đạt</button><button id="finish" class="outline" hidden>Dừng vòng này</button><button id="save" class="outline"><svg class="ico" aria-hidden="true"><use href="#i-save"/></svg>Lưu bài học</button></div></div>
+</div></div>
+<div class="hint"><svg class="ico" aria-hidden="true"><use href="#i-time"/></svg><span id="hint"></span><button id="reset"><svg class="ico" aria-hidden="true"><use href="#i-reset"/></svg>Làm lại bước này</button></div>
+</section>
+<section id="plan" hidden><div class="between title"><div><h1>Kế hoạch tích hợp vào ChannelCue</h1><p class="sub">Hội đồng AI cá nhân · Chế độ C · Ngân sách API 0 đồng</p></div><button class="outline planprint" onclick="window.print()"><svg class="ico" aria-hidden="true"><use href="#i-print"/></svg>In / Lưu PDF</button></div>
+<div class="layout"><aside class="card"><h3 style="padding:6px 10px">Nội dung</h3>
+<a href="#chapter-1">1. Trải nghiệm sử dụng</a><a href="#chapter-2">2. Tài khoản & chi phí</a><a href="#chapter-3">3. Quy tắc tranh luận</a><a href="#chapter-4">4. Điểm tích hợp</a><a href="#chapter-5">5. Video & bài học</a><a href="#chapter-6">6. Lộ trình & kiểm thử</a>
+<p id="counter"></p><progress max="11" value="0" aria-label="Tiến độ danh sách kiểm tra" id="bar"></progress></aside>
+<article class="card"><p>Ngày 28/12/2026 · Kế hoạch triển khai · Chưa thay đổi ứng dụng</p><p><strong>Mục tiêu</strong> — Bắt lỗi từ lúc chọn ý tưởng. Chốt hướng làm trước khi viết, chốt nội dung trước khi tạo ảnh, thu lời hoặc dựng, rồi đối chiếu thành phẩm với hai quyết định trên. Đưa kinh nghiệm đã xác nhận của kênh vào ngay vòng lập kế hoạch.</p><p><strong>Quyết định của chủ kênh</strong> — Dùng riêng trong ChannelCue, chế độ C (chuyển được giữa bán tự động và tự động), tận dụng tài khoản Claude, Gemini và ChatGPT đang có, không phát sinh phí API. Không cần máy chủ mới, Telegram hay Discord. Các ngưỡng và giới hạn bên dưới là mặc định đề xuất, chỉnh được theo từng phiên.</p><section id="chapter-1"><h2>1. Một phiên dùng thật sẽ diễn ra thế nào?</h2><ol><li>Bắt đầu từ <strong>Ý tưởng</strong> hoặc <strong>Tạo video</strong>. Chọn kênh, người xem, mục tiêu, tư liệu có sẵn và những điều phải giữ. Xem bài học của kênh trước khi đề xuất hướng làm. Với bài hoặc video cũ chưa có kế hoạch, có thể mở riêng từ <strong>Chờ duyệt</strong> hoặc <strong>Video đã xuất</strong> và nhập tiêu chí thủ công. Ghi rõ hai bước trước chưa được đánh giá.</li><li>Xem danh sách tài khoản có thể dùng, loại dữ liệu sẽ gửi cho từng bên, số lượt tối đa. Chọn <strong>Hỏi trước khi sửa</strong> hoặc <strong>Tự sửa trong phạm vi đã chọn</strong>. Mặc định hỏi trước. Chỉ gửi tư liệu đã chọn đến các nhà cung cấp đã bật. Ứng dụng chạy trên máy nhưng AI đám mây vẫn nhận dữ liệu.</li><li>Bên trái là kế hoạch, bản thảo hoặc thành phẩm, bên phải là hội thoại theo lượt. Bấm câu trích để tô sáng đoạn văn hoặc bấm mốc thời gian để tua. Có thể đặt câu hỏi, bác một đề xuất, khóa một đoạn, tạm dừng, tiếp tục, đổi chế độ hoặc dừng hẳn. Hiện tên công cụ, vai trò và tư liệu thực sự đã đọc.</li><li>Xem bảng <strong>Giữ / Sửa / Cần kiểm chứng</strong>, duyệt từng đề xuất hoặc để hệ thống sửa trong phạm vi đã cấp. Tạo V2 độc lập, đối chiếu V1 và V2 cùng tiêu chí. Cho phép chọn lại V1, khôi phục hoặc tạo nhánh khác.</li><li><strong>Chọn bản này</strong> chỉ đưa về bản chờ duyệt hoặc lưu bản video được chọn. Quyền duyệt, lên lịch và đăng nằm ở thao tác riêng của chủ kênh. Không đưa vào hàng đợi đăng từ phiên review.</li><li>Cuối phiên, chọn <strong>Nhớ cho kênh này</strong>, <strong>Chỉ lần này</strong> hoặc <strong>Bỏ qua</strong> với từng bài học. Lần sau có thể xem lý do một bài học được áp dụng và tắt nó.</li></ol><h3>Ba bước phải chốt trong cùng một dự án</h3><table><tr><th>Bước</th><th>Các bên kiểm tra gì?</th><th>Điều kiện chuyển bước</th></tr><tr><td>1 · Kế hoạch</td><td>Người làm chiến lược đề xuất góc tiếp cận. Người đại diện khán giả xem nội dung có thiết thực và khác bài cũ không. Người kiểm định đối chiếu mục tiêu, chỉ số, bằng chứng, tài nguyên và bài học đã duyệt.</td><td>Chốt đúng đối tượng, một mục tiêu chính, cách đo, thông điệp, định dạng và giới hạn sản xuất. Còn mâu thuẫn về mục tiêu thì chưa viết bài hay kịch bản.</td></tr><tr><td>2 · Nội dung</td><td>Biên tập viên viết theo kế hoạch. Độc giả hoặc đạo diễn phản biện câu mở, mạch kể, hình minh họa, lời kêu gọi. Kiểm chứng viên so dữ kiện với nguồn. Với video, kiểm thêm bảng cảnh, lời đọc, thời lượng, phụ đề và tư liệu từng cảnh.</td><td>Chốt văn bản và mô tả ảnh hoặc kịch bản và bảng cảnh. Chặn tuyên bố chưa có nguồn, sai mục tiêu, cảnh thiếu tư liệu và thời lượng không khớp. Chưa gọi tạo ảnh, giọng, video hay render.</td></tr><tr><td>3 · Thành phẩm</td><td>Đối chiếu bài hoàn chỉnh và ảnh, hoặc video đã xuất, với đúng kế hoạch và nội dung đã chốt. Chỉ rõ vị trí sai lệch, kiểm tra hình, chữ và âm thanh trong phạm vi quan sát được.</td><td>Lỗi dựng thì sửa tại đây. Lỗi lời dẫn thì quay lại nội dung. Sai đối tượng hoặc mục tiêu thì mở lại kế hoạch. Chọn bản cuối vẫn chờ chủ kênh duyệt đăng.</td></tr></table><p><strong>Quyền chuyển bước</strong> — Tự phản biện, tự sửa và chốt bước là ba quyết định riêng. Cả hai chế độ đều chờ chủ kênh chốt trước khi sinh nội dung và trước khi sản xuất. Nếu vòng đầu đã đạt thì chốt ngay, không ép tạo V2. Khi chưa đạt, chỉ sửa phần bị phản biện, kiểm tra lại và giữ nguyên phần đã khóa. Hết hạn mức hoặc thiếu bằng chứng thì dừng tại bước đó.</p><p><strong>Bàn giao</strong> — Bước sau nhận ID phiên bản đã chốt, tiêu chí đạt, các ràng buộc, điểm cần kiểm chứng và tư liệu liên quan. Khi sửa bản đã chốt, đánh dấu bản phụ thuộc cần duyệt lại. Giữ lịch sử và tệp cũ, không tự dựng lại hay gửi lại tác vụ. Việc xem lại lịch sử không làm mất hiệu lực phê duyệt.</p><h3>Ví dụ nghiệm thu với kênh cà phê Sương</h3><ul><li>Kế hoạch ban đầu vừa muốn có đơn hàng vừa muốn tăng lượt xem. Hội đồng chọn một mục tiêu là nhận bình luận về cách uống cà phê của người pha tại nhà, đo số bình luận đúng chủ đề sau 24 giờ.</li><li>Khi viết, AI phát hiện “ngon nhất Đà Lạt” thiếu nguồn. Thay bằng câu hỏi về gu cà phê và chỉ dùng tư liệu có sẵn. Kịch bản video 45 giây đưa gói Sương vào cảnh đầu. Bài viết giữ một lời mời phản hồi.</li><li>Khi xuất, nếu đến 00:06 mới thấy sản phẩm, sửa thứ tự cảnh thay vì viết lại thông điệp. Nếu bài bị thiếu câu hỏi khi dàn trang, khôi phục từ bản thảo đã duyệt. Chưa có số liệu sau đăng thì chưa khẳng định hiệu quả.</li></ul></section><section id="chapter-2"><h2>2. Dùng tài khoản hiện có mà không mua thêm lượt</h2><table><tr><th>Kết nối dự kiến</th><th>Việc ưu tiên</th><th>Điều kiện trước khi chạy</th></tr><tr><td>ChatGPT qua Codex CLI</td><td>Biên tập, hook, CTA, viết lại</td><td>Dùng đăng nhập ChatGPT của CLI với <code>codex exec</code>, không dùng API key hoặc gateway. Xác minh giới hạn và nguy cơ dùng credit sẵn có.</td></tr><tr><td>Claude qua Claude Code</td><td>Phản biện, kiểm tra dữ kiện, tìm chỗ nói quá</td><td>Chỉ dùng CLI chính chủ <code>claude -p</code> do chủ máy đăng nhập bằng gói đủ điều kiện cho công việc cá nhân. Tắt Usage credits và tự nạp. Không cung cấp đăng nhập Claude trong ChannelCue hay đọc token.</td></tr><tr><td>Gemini qua Antigravity CLI</td><td>Kiểm tra hình ảnh, trình tự cảnh, chữ trên hình</td><td>Tận dụng hàng đợi <code>agy</code>, chọn đúng Gemini và tài khoản Google cá nhân. Kiểm tra Use AI Credits đã tắt, kể cả cài đặt kế thừa từ ứng dụng. Không dựa vào Gemini CLI cũ cho gói cá nhân.</td></tr></table><p><strong>Tách hai rủi ro.</strong> Dùng đúng đăng nhập gói giúp tránh hóa đơn API riêng. Một số công cụ vẫn có thể tự trừ credit ngoài hạn mức, kể cả trong một lượt dài. Tắt tự nạp chưa đủ để bảo toàn credit đã mua. Không hứa cả ba bên tự động cho đến khi xác minh được từng bên.</p><h3>Điều kiện chặn chi phí</h3><ul><li class="check"><label><input type="checkbox" data-n="0"><span>Tạo trang kiểm tra cục bộ với các trạng thái thiếu công cụ, chưa đăng nhập, chưa rõ cách tính phí, sẵn sàng, hết hạn mức và cần kiểm tra. Chỉ kiểm tra cấu hình và trạng thái bằng cơ chế được hỗ trợ. Không gửi prompt thử khi mở trang. Không lưu định danh tài khoản, khóa, cookie hay kết quả CLI thô vào log.</span></label></li><li class="check"><label><input type="checkbox" data-n="1"><span>Dùng danh sách cho phép cho môi trường tiến trình. Loại khóa API, endpoint tùy chỉnh và cấu hình đám mây tính phí. Ngăn cả đường lấy khóa từ tệp cấu hình, trình trợ giúp và plugin. Không đổi cài đặt chung của máy. Nếu không cách ly hoặc kiểm chứng được, khóa chạy tự động cho kết nối đó.</span></label></li><li class="check"><label><input type="checkbox" data-n="2"><span>Kiểm tra lại trước <strong>mỗi</strong> lần gửi, gồm phản biện, tổng hợp, viết lại và tạo tài nguyên. Nếu không loại trừ được việc trừ tiền hoặc credit ngoài gói, chuyển sang <strong>Nhập phản hồi thủ công</strong>. Riêng Codex có thể tự dùng credit sau giới hạn, nên không suy ra an toàn chỉ từ trạng thái đăng nhập. Không tự mua, không chuyển API, không đổi tài khoản, không tự bật nhà cung cấp khác.</span></label></li><li class="check"><label><input type="checkbox" data-n="3"><span>Khi bị chặn, giữ nguyên phiên và cho sao chép câu hỏi, đính kèm tệp đã chọn trong ứng dụng chính chủ rồi dán trả lời vào đúng lượt. Đánh dấu nguồn thủ công. Có thể chờ hạn mức hồi phục hoặc chủ động tiếp tục với số bên còn lại. Chỉ một bên thì ghi rõ “đánh giá một nguồn”.</span></label></li><li class="check"><label><input type="checkbox" data-n="4"><span>Tối đa một lệnh đang chạy cho mỗi kết nối. Mặc định 12 lượt gọi CLI dùng chung cả ba bước, tối đa 2 lần sửa mỗi bước nếu còn lượt, tính cả lần lỗi đã gửi. Giữ đủ lượt kiểm tra bản sửa trước khi bắt đầu sửa. Đây là giới hạn công việc, không phải cam kết về số token hay số tiền. Không gọi lại vô hạn khi lỗi.</span></label></li><li class="check"><label><input type="checkbox" data-n="5"><span>Không tự dùng dịch vụ tạo ảnh, sinh video, giọng đọc, tra cứu hoặc render trên đám mây có phí. Bản đầu chỉ viết lại qua kết nối đủ điều kiện và dựng cục bộ bằng tài nguyên đã có. Nếu cần cảnh mới, cho tải lên hoặc nhập sản phẩm tạo thủ công bằng gói hiện có. Để nguyên các tính năng khác ngoài phiên review.</span></label></li></ul><h3>Tài liệu đối chiếu khi triển khai</h3><ul><li>OpenAI hướng dẫn <a target="_blank" rel="noopener noreferrer" href="https://developers.openai.com/codex/auth/">xác thực Codex ↗</a> và <a target="_blank" rel="noopener noreferrer" href="https://developers.openai.com/codex/noninteractive/">chạy theo lượt ↗</a>. Kiểm tra <a target="_blank" rel="noopener noreferrer" href="https://help.openai.com/en/articles/12642688-chatgpt-rate-card-for-plus-pro-and-business">cơ chế tự dùng credit ↗</a> trước khi bật.</li><li>Anthropic mô tả <a target="_blank" rel="noopener noreferrer" href="https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan">hạn mức cho Claude Code chạy theo lượt ↗</a>, <a target="_blank" rel="noopener noreferrer" href="https://code.claude.com/docs/en/legal-and-compliance">quy định xác thực ↗</a> và <a target="_blank" rel="noopener noreferrer" href="https://support.claude.com/en/articles/12429409-manage-usage-credits-for-paid-claude-plans">cách tắt Usage credits ↗</a>. Phạm vi chỉ là chủ máy sử dụng CLI của mình.</li><li>Google đã <a target="_blank" rel="noopener noreferrer" href="https://developers.googleblog.com/an-important-update-transitioning-gemini-cli-to-antigravity-cli/">chuyển người dùng cá nhân sang Antigravity ↗</a>. Đối chiếu <a target="_blank" rel="noopener noreferrer" href="https://antigravity.google/docs/cli/headless/">chạy theo lượt ↗</a> và <a target="_blank" rel="noopener noreferrer" href="https://antigravity.google/docs/plans/">hạn mức, cài đặt credit ↗</a>.</li></ul></section><section id="chapter-3"><h2>3. Tranh luận có căn cứ và sửa có giới hạn</h2><h3>Ai có quyền phản biện?</h3><p>Chủ kênh phân vai theo từng bước cho ba AI. Mỗi câu trả lời lưu mã lượt, người trả lời, vai trò, phiên bản và mã ý kiến đang được phản hồi. Nếu một bên phát hiện sai dữ kiện, thiếu bằng chứng hoặc lệch mục tiêu, hai bên còn lại được quyền chất vấn trước khi áp dụng thay đổi. Tác giả phải trả lời từng điểm hoặc rút đề xuất. Chủ kênh có thể mời riêng một bên và yêu cầu sửa tiếp.</p><p>Tự phản biện độc lập với tự sửa. Khi chưa xử lý được bất đồng quan trọng, hệ thống giữ nguyên bản hiện tại. Mỗi lượt thêm phải nằm trong ngân sách của phiên. Trong bản HTML, các tiêu chí và câu trả lời là ví dụ có sẵn.</p><table><tr><th>Lượt</th><th>Đầu vào và kết quả</th><th>Số lần gọi tối đa đề xuất</th></tr><tr><td>Nhận xét độc lập</td><td>Cùng mục tiêu, bản V1, tài liệu gốc, các phần được xem. Không thấy nhận xét của bên khác.</td><td>3</td></tr><tr><td>Phản biện</td><td>Chọn điểm bất đồng có ảnh hưởng lớn nhất. Một bên phản biện, bên kia trả lời bằng chứng hoặc rút đề xuất.</td><td>2</td></tr><tr><td>Tổng kết</td><td>Một bên luân phiên tổng hợp ý kiến công khai, ghi cả bất đồng, chọn hành động theo mục tiêu.</td><td>1</td></tr><tr><td>Sửa và kiểm tra</td><td>Mỗi bản sửa có tối đa một lượt soạn thay đổi và hai lượt đối chiếu độc lập trước/sau. Dựng cục bộ không tính lượt AI.</td><td>3 mỗi bản</td></tr></table><p>Các con số trên là trần của từng loại việc, không tự cấp thêm 12 lượt khi chuyển bước. Ưu tiên dành lượt cho lập kế hoạch và viết nội dung. Nếu không đủ cho cả ba bước, thông báo trước và cho chủ kênh nhập phản hồi thủ công. Lời thoại mẫu trong HTML không tiêu thụ lượt thật.</p><p>Chủ kênh muốn tranh luận thêm thì dùng phần lượt còn lại hoặc tự tăng giới hạn. Nếu thiếu lượt cho một vòng hoàn chỉnh, dừng và trình bày phần đã làm. Không giả lập phiếu của bên vắng mặt. Nếu thiếu hai nguồn kiểm tra độc lập thì bản sửa chờ người xem xét.</p><p><strong>Tiêu chí</strong> — Đúng thông tin, phù hợp tệp người xem, lời mở, mạch kể, giọng kênh và hành động mong muốn. Với video kiểm thêm hình, nhịp, phụ đề và âm thanh theo dữ liệu có thật. Mỗi nhận xét có vị trí, dẫn chứng, tác động, mức độ, đề xuất cụ thể và cách kiểm tra sau sửa. Chỉ hiển thị lập luận được viết cho người xem. Không yêu cầu suy nghĩ nội bộ của mô hình.</p><p><strong>Điều kiện dừng</strong> — Không còn lỗi quan trọng và không có sửa đổi rõ lợi ích, đã hết lượt, thiếu nguồn, vượt quyền hoặc chủ kênh dừng. Không dùng điểm trung bình để bỏ qua dữ kiện sai. Nếu hai bên mâu thuẫn về dữ kiện hoặc đề xuất thay đổi tuyên bố quan trọng, giữ nguyên đoạn đó và hỏi chủ kênh. Nếu V2 không tốt hơn, không tự thay V1. Khi đạt mục tiêu, ngừng sửa.</p><p><strong>Quy tắc chế độ C</strong> — Đổi từ tự động sang hỏi trước có hiệu lực ngay với thao tác chưa gửi. Kết quả đang chạy chỉ về dạng đề xuất. Đổi chiều kia chỉ áp dụng cho bước tiếp theo trong phạm vi được chọn. Khi chủ kênh bổ sung chỉ dẫn, tăng số phiên bản yêu cầu và loại kết quả muộn. Tạm dừng giữ tiến độ. Dừng hẳn thì hủy việc chưa chạy, yêu cầu dừng tiến trình của đúng phiên và không ghi tiếp kết quả.</p></section><section id="chapter-4"><h2>4. Điểm nối trong ChannelCue</h2><table><tr><th>Hiện có trong mã nguồn</th><th>Phần cần bổ sung</th></tr><tr><td><strong title="../../../backend/modules/social/social/idea-generator.ts">Kho ý tưởng</strong> và <strong title="../../../backend/modules/social/social/page-plan.ts">lịch Page</strong></td><td>Trong dự án bật hội đồng, dừng trước khi viết trong <code>fillCalendar</code> cho đến khi chốt kế hoạch. Sau đó lưu nháp chờ duyệt, trì hoãn <code>queuePostImages</code> đến khi chốt nội dung. Không giữ khóa chờ chủ kênh và không tạo nháp trùng ở lần chạy sau.</td></tr><tr><td><strong title="../../../backend/modules/video-studio/controllers/script.controller.mts">Kịch bản</strong>, <strong title="../../../backend/modules/video-studio/controllers/storyboard.controller.mts">bảng cảnh</strong> và <strong title="../../../backend/modules/video-studio/controllers/render.controller.mts">xuất video</strong></td><td>Kiểm tra kế hoạch trước khi viết kịch bản. Duyệt kịch bản và bảng cảnh trước khi tạo tài nguyên, sau đó kiểm lại phiên bản trước khi đưa việc vào hàng đợi dựng. Áp dụng cả khi gọi trực tiếp qua HTTP.</td></tr><tr><td><strong title="../../../frontend/src/features/approvals/index.tsx">Chờ duyệt</strong>, <strong title="../../../backend/modules/social/social/page-plan.ts">lập kế hoạch bài</strong> và <strong title="../../../backend/modules/social/social/post-images.ts">tạo ảnh nền</strong></td><td>Chỉ mở cho mục bài viết. Lấy cả chữ vừa sửa trên màn hình. Khi chạy tự động, đợi ảnh xong. Nếu thiếu ảnh thì ghi rõ và cho chọn đánh giá phần chữ.</td></tr><tr><td><strong title="../../../backend/modules/social/social/posts.ts">Lưu và duyệt bài</strong></td><td>Thao tác nhận bản mới phải giữ trạng thái <code>review</code>. Không gọi <code>approvePost</code> vì hàm này chuyển sang <code>scheduled</code>. Nếu bài đã đổi hoặc không còn chờ duyệt thì chặn ghi và cho so sánh lại.</td></tr><tr><td><strong title="../../../frontend/src/features/video-studio/results.tsx">Danh sách video</strong>, <strong title="../../../backend/modules/video-studio/controllers/core.controller.mts">kết quả xuất</strong> và <strong title="../../../backend/modules/video-studio/service.mts">hàng đợi dựng</strong></td><td>Nút đánh giá trên từng MP4. Ghi liên kết nguồn dựng khi xuất xong. Tự mở phiên bằng sự kiện hoàn tất đã lưu, không dựa vào số lần giao diện tải lại danh sách gần đây. Đánh dấu bản do vòng sửa tạo để tránh kích hoạt vòng mới.</td></tr><tr><td><strong title="../../../backend/modules/video-studio/ai-edit.mts">Chỉnh sửa video</strong> và <strong title="../../../backend/modules/video-studio/AGENTS.md">quy tắc Video Studio</strong></td><td>Tách kiểm tra kỹ thuật có thể dùng lại từ <code>assertPublishable</code>. Không cấp cho agent review quyền chạy lệnh của trình dựng AI. Giữ nguyên tệp gốc, dùng hàng đợi render hiện có cho bản mới.</td></tr><tr><td><strong title="../../../backend/modules/social/ai/webchat/settings.ts">Cấu hình AI</strong>, <strong title="../../../backend/modules/social/ai/webchat/run.ts">điều phối hiện có</strong> và <strong title="../../../backend/modules/social/ai/agy.ts">Antigravity</strong></td><td>Hệ thống đang chọn nhà cung cấp theo tác vụ. Tạo danh sách kết nối riêng cho review để ba bên không ghi đè cấu hình chung. Dùng lại phần xếp hàng và kiểm tra ảnh của agy sau khi bổ sung kiểm soát chi phí. Không tự chuyển qua trình duyệt.</td></tr><tr><td><strong title="../../../backend/modules/social/social/idea-learning.ts">Học từ bài đăng</strong> và <strong title="../../../backend/modules/social/social/idea-generator.ts">tạo ý tưởng</strong></td><td>Giữ thống kê theo nhóm ý tưởng. Bổ sung liên kết với bản được đăng, kênh và thời điểm thu số liệu. Không suy diễn tỷ lệ giữ chân từ bình luận.</td></tr></table><h3>Kiến trúc và lưu trữ dự kiến</h3><ul><li>Tạo <code>backend/modules/content-review/</code> cho điều phối, kiểm tra phản hồi, lưu phiên và quản lý bài học. Nối qua <strong title="../../../backend/app.module.ts">AppModule</strong> trước Social, dùng API công khai của module sở hữu nội dung. Giữ route cục bộ theo <strong title="../../architecture.md">kiến trúc</strong>. Đăng ký khởi động và dừng qua AppLifecycle. Khi tạo module mới, cập nhật hướng dẫn module và tài liệu kiến trúc cùng lần thay đổi.</li><li>Đặt hợp đồng thuần tại <code>shared/content-review.ts</code> và giao diện dùng chung tại <code>frontend/src/features/content-review/</code>. HTTP dự kiến có <code>GET /api/content-review/connections</code>, <code>POST /api/content-review/sessions</code>, <code>GET /api/content-review/sessions/:id</code>, <code>POST /api/content-review/sessions/:id/actions</code> và <code>GET /api/content-review/lessons</code>. Các hành động ghi gửi mã chống lặp và phiên bản đang xem. Trả xung đột nếu đã cũ.</li><li>Thêm migration SQLite kế tiếp trong <strong title="../../../backend/migrations/">thư mục migration</strong>. Lưu dự án và từng bước (loại bước, phiên bản đầu vào, bản đã chốt, tiêu chí, lý do chặn và lịch sử), phiên (nguồn, kênh, mục tiêu, quyền, chế độ, số lượt), các phiên bản bất biến (cha, nội dung, tham chiếu tệp, thay đổi), các lượt (vai trò, nguồn AI, bằng chứng, phản biện, trạng thái), bài học và số liệu sau đăng. Mỗi lượt có ID riêng. Tệp video do Studio quản lý, không lưu byte MP4 vào SQLite. Cảnh báo khi tệp đã bị xóa. Cho xóa phiên và dữ liệu dẫn xuất mà không đụng bản gốc.</li><li>Một phiên hoạt động cho mỗi bản nguồn. Ghi nhận lượt trước khi gọi bên ngoài, không giữ giao dịch trong khi chờ. Khi khởi động lại, việc đã có thể gửi nhưng chưa có kết quả vào <code>needs_check</code>, không tự gửi lại. Chọn bản phải kiểm tra lại nguồn, phần bị khóa, quyền và trạng thái phiên ngay trước khi lưu.</li><li>Nhận JSON dưới dạng <code>unknown</code>, kiểm tra cấu trúc, độ dài, trích dẫn, mốc thời gian và ID tài nguyên. Chỉ chấp nhận thao tác cho phép như thay câu, sửa phụ đề hoặc đổi đoạn cảnh có nguồn. Lời thoại, bình luận và văn bản bên ngoài chỉ là dữ liệu. Không thực thi lệnh hoặc đường dẫn do AI trả về.</li><li>CLI chạy trong thư mục tạm riêng, giới hạn thời gian, chỉ truy cập tư liệu đã duyệt, vô hiệu công cụ ngoài, không dùng quyền ghi của tác vụ dựng. Ghi nhận qua <code>withTrace</code> và <code>recordCall</code> theo <strong title="../../../backend/AGENTS.md">hướng dẫn backend</strong>. Lọc dữ liệu riêng, không lưu khóa hay nội dung khách hàng vào nhật ký. Ghi nhận số lượt và mức dùng khi có, để “chưa rõ” khi thiếu.</li></ul></section><section id="chapter-5"><h2>5. Video và bài học</h2><p><strong>Xem đúng thành phẩm.</strong> Studio lấy từ bản xuất cuối các khung hình có thời gian, thời lượng, thông tin cảnh, lời đọc và phụ đề nếu có. Ưu tiên phần mở đầu, chuyển cảnh và đoạn bị đánh dấu. Với MP4 rời, ghi rõ phần thiếu. Trình kiểm tra cục bộ phát hiện lỗi kỹ thuật như khung đen, đoạn câm hoặc sai tỷ lệ. Nếu chỉ có ảnh mẫu, giới hạn kết luận trong các ảnh đã xem. Không chấm giọng đọc từ chữ, không tuyên bố đã xem trọn video. Chỉ bật đánh giá trực tiếp âm thanh hoặc video sau khi kiểm chứng khả năng của từng kết nối bằng mẫu giả.</p><p><strong>Sửa tối thiểu.</strong> Với dự án có nguồn, sao chép cấu hình dựng và phần chỉnh sửa, thử thay đúng đoạn đã chọn, dựng V2 cục bộ và kiểm tra lại thành phẩm. Với MP4 không có nguồn, chỉ cho phép thao tác đã hỗ trợ an toàn trên bản sao. Nếu không thể khôi phục lớp phụ đề, lời đọc hoặc cảnh gốc thì yêu cầu bổ sung nguồn. Không ghi đè tệp, không gửi lại tác vụ sinh video vì thiếu nguồn.</p><p><strong>Học theo kênh.</strong> Mỗi bài học ghi rõ kênh, định dạng, mục tiêu, điều kiện áp dụng, ví dụ trước/sau, bằng chứng, ngày và trạng thái. Phân biệt sở thích chủ kênh đã duyệt, giả thuyết của AI và nhận định có số liệu. Chỉ tự đưa tối đa ba bài học được duyệt, đúng ngữ cảnh, vào bước lên ý tưởng, viết bài, dựng kịch bản và review lần sau. Chỉ dẫn hiện tại của chủ kênh ưu tiên cao hơn. Cho sửa, gộp, tắt hoặc quên bài học. Không dùng chung với bộ nhớ trả lời khách.</p><p><strong>Đánh giá sau đăng.</strong> Gắn đúng phiên bản với kết quả đăng từng đích. Nếu nội dung lúc đăng đã thay đổi, đánh dấu khác bản và không quy công cho đề xuất cũ. Lấy số tổng hợp hiện có hoặc nhập tay theo cùng khoảng thời gian, ví dụ sau 24 giờ và 7 ngày. Dữ liệu thiếu hiển thị “chưa có”. Chỉ so sánh nội dung tương đồng cùng kênh, ghi số mẫu và ngoại lệ. Một video tốt chưa chứng minh nguyên nhân. Đề xuất thử nghiệm tiếp theo để chủ kênh duyệt.</p></section><section id="chapter-6"><h2>6. Thứ tự triển khai và nghiệm thu</h2><table><tr><th>Đợt</th><th>Việc cần hoàn thành</th><th>Điều kiện qua đợt</th></tr><tr><td>0 · Kiểm soát phí</td><td>Dựng ba kết nối, kiểm tra quyền, giới hạn, từ chối khi không rõ và cho nhập tay.</td><td>Mô phỏng thiếu đăng nhập, khóa API có sẵn, cấu hình dùng credit, hết lượt và timeout. Không gửi lệnh tính phí, không tự đổi nguồn.</td></tr><tr><td>1 · Kế hoạch và nội dung</td><td>Tích hợp từ kho ý tưởng và trang tạo video. Lưu tiêu chí, phân vai, tranh luận, chốt kế hoạch, viết rồi duyệt bài hoặc kịch bản và bảng cảnh.</td><td>Mục tiêu chưa rõ thì chưa viết. Thiếu nguồn hoặc cảnh chưa khả thi thì số lần gọi tạo ảnh, giọng, clip và render đều bằng 0. Đổi kế hoạch thì nội dung cũ mất hiệu lực.</td></tr><tr><td>2 · Bài viết</td><td>Lưu phiên, hội thoại, phản biện, sửa V2, so sánh, hai chế độ và lưu sở thích.</td><td>Từ một bài chờ duyệt, xem hai lập luận trái chiều, chuyển chế độ giữa phiên, chọn V1 hoặc V2. Không đổi lịch hoặc đăng. Bài tiếp theo cùng kênh nhớ sở thích đã duyệt.</td></tr><tr><td>3 · Video</td><td>Gắn review vào bản xuất, trích bằng chứng, tua theo nhận xét, dựng lại từ nguồn và kiểm tra V2.</td><td>Dùng clip giả có lỗi tại mốc biết trước. Tua đúng mốc, sửa phần được phép, giữ bản gốc. Thử thêm MP4 thiếu nguồn và video không có âm thanh.</td></tr><tr><td>4 · Tự đánh giá từng bước</td><td>Bật riêng từng kênh, chống lặp, giới hạn lượt, khôi phục sau khi tắt ứng dụng.</td><td>Một bản xuất chỉ mở một phiên. Bản sửa không sinh phiên mới. Dừng giữa lượt, mở lại và trả kết quả muộn không tạo thêm bản hoặc mất V1.</td></tr><tr><td>5 · Học từ kết quả</td><td>Nối số liệu, duyệt và truy xuất bài học cho bài viết lẫn video.</td><td>Hai kênh khác nhau không lẫn bài học. Bỏ bài học thì lần sau không dùng. Thiếu số liệu không biến thành điểm 0 hoặc kết luận chắc chắn.</td></tr></table><p><strong>Mốc dùng được đầu tiên</strong> là hết đợt 1. Thử từ vài ý tưởng mới đến bản thảo trước khi bật tự động toàn kênh. Không yêu cầu cả ba tài khoản hoạt động đồng thời để mở phiên thủ công.</p><h3>Kiểm thử khi bắt đầu viết mã</h3><ul><li class="check"><label><input type="checkbox" data-n="6"><span>Thử luồng ý tưởng → kế hoạch → nội dung → thành phẩm cho cả bài và video. Chạy lại sau khi dừng, thử bỏ qua chốt bằng HTTP, đổi kế hoạch trong lúc viết và đổi kịch bản trong lúc dựng. Xác nhận bản cũ không ghi đè, không tự đăng và không có cuộc gọi sản xuất sớm.</span></label></li></ul><ul><li class="check"><label><input type="checkbox" data-n="7"><span>Theo <strong title="../../../test/AGENTS.md">hướng dẫn kiểm thử</strong>, dùng DB tạm, CLI giả và tệp giả. Thử migration mới và nâng cấp DB cũ, bấm lặp, sửa nội dung giữa chừng, phản hồi hỏng, cạn hạn mức, hủy, lỗi ghi sau khi gửi, khởi động lại. Xác nhận số lần gọi và trạng thái sau khi đọc lại.</span></label></li><li class="check"><label><input type="checkbox" data-n="8"><span>Chạy <code>npm run typecheck</code>, <code>npm run build</code>, sau đó các test mới cho review và hồi quy <code>node --test test/agy.test.mts test/post-images.test.mts test/video-jobs.test.mts</code>. Chạy thêm nhóm Studio phù hợp với phần dựng thay đổi.</span></label></li><li class="check"><label><input type="checkbox" data-n="9"><span>Chạy <code>npm run build:frontend</code>, kiểm tra thao tác trên màn hình rộng và hẹp, điều khiển bằng bàn phím, đổi dự án, lỗi và tạm dừng. Kiểm tra diff đầu ra build. Chạy <code>npm test</code> khi ghép nhiều tầng trong bản sao cô lập nếu có thay đổi đang làm.</span></label></li><li class="check"><label><input type="checkbox" data-n="10"><span>Kiểm tra tương thích thật từng CLI là bước riêng, chỉ bằng dữ liệu giả khi đủ điều kiện sử dụng gói. So sánh hạn mức và credit trước/sau. Không dùng nội dung thật để dò phí, không gửi bài hoặc tin cho khách. Khi không xác minh được thì giữ nhập tay.</span></label></li></ul></section></article></div></section>
+<section id="notes" hidden><div class="title"><h1>Sổ kinh nghiệm</h1><p class="sub" id="storageInfo">Bài học và tiến độ được lưu trên trình duyệt này, tách biệt với dữ liệu ChannelCue.</p></div>
+<form class="card" id="addNote"><label for="noteText"><strong>Ghi lại một bài học</strong></label><textarea id="noteText" placeholder="Điều gì đáng thử cho bài tiếp theo?" required maxlength="900" rows="3"></textarea><button class="primary" type="submit"><svg class="ico" aria-hidden="true"><use href="#i-plus"/></svg>Thêm vào sổ</button></form>
+<div class="card" id="entries"></div></section>
+</main>
+<dialog id="modal" aria-labelledby="dialogTitle"><div class="between"><h2 id="dialogTitle">So sánh hai phiên bản</h2><button aria-label="Đóng" id="close"><svg class="ico" aria-hidden="true"><use href="#i-close"/></svg></button></div><div id="dialogContent"></div></dialog>
+<div id="status" role="status"></div>
+<script>
+'use strict';
+const $=id=>document.getElementById(id), all=q=>[...document.querySelectorAll(q)], icon=n=>'<svg aria-hidden="true" class="ico"><use href="#i-'+n+'"/></svg>';
+const people=[
+['Gemini','Hình ảnh','gem','<defs><linearGradient id="gg" x2="1" y2="1"><stop stop-color="#e94c55"/><stop offset=".34" stop-color="#9663da"/><stop offset=".68" stop-color="#4285f4"/><stop offset="1" stop-color="#19bca5"/></linearGradient></defs><path fill="url(#gg)" d="M16 0Q16 14 32 16Q17 17 16 32Q14 17 0 16Q14 14 16 0"/>'],
+['ChatGPT','Biên tập','gpt',Array.from({length:6},(_,i)=>'<path transform="rotate('+i*60+' 16 16)" d="M11.3 18.7V9.1a6.9 6.9 0 0 1 13.1-2.6L26 9.6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/>').join('')],
+['Claude','Phản biện','claude',Array.from({length:12},(_,i)=>'<path transform="rotate('+i*30+' 16 16)" d="M14 16L15 '+(i%3?1:3)+'l3 -.3v16Z" fill="currentColor"/>').join('')]];
+const copy='Sáng nay bạn pha cà phê đen hay thêm chút sữa?\n\nMột buổi sáng chậm rãi, có tiếng nước chạm vào phin và mùi cà phê lan khắp căn bếp.\n\nKể Sương nghe cách bạn pha tách đầu ngày nhé.';
+const data={
+  video:{
+    name:'Sương · Cà phê Đà Lạt',info:'Video minh họa 45 giây · Không âm thanh',
+    lesson:'Trước khi xuất, đối chiếu từng mốc trong bảng cảnh đã chốt với bản dựng thật, đặc biệt là cảnh mở.',
+    sections:[[0,'Cảnh mở đầu'],[6,'Giới thiệu sản phẩm'],[25,'Lời mời cuối video']],
+    opening:'Cảnh đồi đầu video trông khá đẹp. Mình đề xuất giữ luôn bản dựng này.',
+    revise:'Mình rút đề xuất giữ bản dựng cũ. Cần đưa gói Sương lên đầu và khôi phục câu hỏi theo đúng kịch bản.',
+    criteria:['Cảnh mở chưa rõ','Sai bảng cảnh','Lời mời chưa rõ'],
+    messages:[
+      [[6,'Đến 00:06 mới thấy gói Sương, trong khi bảng cảnh yêu cầu xuất hiện ngay ở 00:00. Đổi thứ tự hai cảnh là đủ.'],[0,'Kiểm lại phần mở.'],[0,'Dòng chữ “Chào bạn đến với Đà Lạt” cũng lệch kịch bản. Bản duyệt mở bằng câu hỏi về buổi sáng.']],
+      [[0,'Đã thấy gói Sương ở khung hình đầu. Cảnh đồi được giữ ở đoạn tiếp theo.'],[6,'Câu hỏi khớp với kịch bản đã chốt. Lời mời cuối không bị thay đổi.'],[25,'Đã kiểm tra phần chữ và hình. Bản mẫu không có tiếng nên chưa thể đánh giá lời đọc.']]],
+    decision:['Khôi phục thứ tự hai cảnh đầu và câu hỏi đã duyệt. Giữ nguyên phần kết.','Hình và chữ đã khớp kịch bản. Hiệu quả về bình luận cần được đo sau khi đăng.'],
+    diff:['00:00 – 00:05 · Toàn cảnh đồi cà phê.\n“Chào bạn đến với Đà Lạt.”','00:00 – 00:05 · Cận cảnh sản phẩm.\n“Buổi sáng của bạn có hương vị gì?”']
+  },
+  post:{
+    name:'Sương · Lời mời buổi sáng',info:'Bản xem trước phần chữ · Chờ duyệt',
+    lesson:'Đối chiếu bài sau khi dàn trang với bản thảo đã chốt để không mất câu hỏi mở bài.',
+    content:[copy.split('\n\n').slice(1).join('\n\n'),copy],
+    opening:'Bản xem trước đã có đoạn kể chuyện và lời mời cuối. Mình nghĩ có thể duyệt.',
+    revise:'Mình đồng ý. Cần khôi phục câu hỏi đầu rồi so lại cả ba đoạn với bản đã duyệt.',
+    criteria:['Mở bài chưa rõ','Thiếu đoạn đã duyệt','Lời mời chưa rõ'],
+    messages:[
+      [[0,'Mình đọc tới cuối mới thấy lời mời phản hồi. Câu hỏi đen hay sữa trong bản thảo đâu rồi?'],[0,'Đối chiếu với bản thảo.'],[0,'Bản thảo có ba đoạn, bản xem trước chỉ còn hai. Cần khôi phục câu hỏi ở đầu.']],
+      [[0,'Câu hỏi về đen hay sữa đã hiện ở đầu bài.'],[0,'Ba đoạn văn khớp với bản đã chốt.'],[0,'Phần chữ đã đủ. Chưa có bằng chứng về lượng bình luận sau đăng.']]],
+    decision:['Khôi phục nguyên văn câu hỏi mở bài. Giữ nguyên hai đoạn còn lại.','Phần chữ đã đủ ba đoạn. Bản mô phỏng chưa kiểm tra ảnh đính kèm.']
+  }
+};
+let kind='video',auto=false,playTimer,work,toastTimer,canStore=true;
+const fresh=()=>({seats:[0,1,2],rounds:[],selfCheck:true,v:0,created:false,chosen:null,time:6,paused:false});
+// Mỗi định dạng có lộ trình, phân vai và phiên bản riêng.
+const flows = Object.fromEntries(['video','post'].map(key=>[key,{step:0,steps:[fresh()]}]));
+const flow=()=>flows[kind], stage=()=>flow().step, state=()=>flow().steps[stage()];
+const stageNames=()=>['Kế hoạch',kind==='video'?'Kịch bản':'Nội dung','Thành phẩm'];
+const stageTitles=()=>['Chọn hướng làm',kind==='video'?'Duyệt kịch bản':'Duyệt bản thảo','Kiểm tra thành phẩm'];
+const aim='Người pha cà phê tại nhà · Đếm bình luận chia sẻ gu uống sau 24 giờ';
+const approach='Cận cảnh gói Sương ngay từ đầu · 45 giây · Một lời mời chia sẻ';
+function early(step,video){
+  const plan=step===0;
+  const format=video?'video 45 giây':'bài đăng kèm ảnh';
+  const outline=video?'Cận cảnh gói Sương, đồi cà phê và tách cà phê. Dùng cảnh đã có.':'Một câu hỏi, một chi tiết gợi cảm giác và ảnh gói Sương có sẵn.';
+  const criteria=plan?['Đối tượng quá rộng','Mục tiêu mâu thuẫn','Thiếu tài nguyên']:['Lời mở chưa cụ thể','Thiếu bằng chứng',video?'Cảnh chưa khả thi':'Lời mời chưa rõ'];
+  const checks=plan?[
+    ['“Tất cả mọi người” bao gồm cả người không uống cà phê. Chọn nhóm có thói quen pha tại nhà.','Gợi chuyện bằng một thói quen mỗi sáng, tránh nhắm tới mọi lứa tuổi.','Tệp càng rộng càng khó biết bình luận nào phản ánh đúng đối tượng cần tìm.','Chọn người tự pha cà phê buổi sáng.'],
+    ['Nếu vừa mời mua vừa hỏi về gu uống, người xem khó biết nên trả lời gì.','Tập trung vào một cuộc trò chuyện về tách cà phê buổi sáng.','Lượt xem không chứng minh có đơn hàng. Nên đếm bình luận đúng chủ đề sau 24 giờ.','Chọn một mục tiêu đo được là bình luận chia sẻ gu uống.'],
+    [video?'Chưa có cảnh quay tại quán. Có thể dùng cảnh sản phẩm và đồi cà phê.':'Chưa có bộ ảnh khách hàng. Chỉ có ảnh gói Sương đã được duyệt.','Bỏ phần phỏng vấn. Tạo câu chuyện từ tư liệu có sẵn.','Đối chiếu từng tư liệu với danh sách được phép dùng trước khi tạo nội dung.',outline]
+  ]:[
+    [video?'Đưa gói Sương vào khung hình đầu. Cảnh đồi chỉ nên xuất hiện sau đó.':'Dòng đầu nên cho người đọc một lựa chọn dễ trả lời.','Một câu hỏi về gu uống gần gũi hơn khẩu hiệu quảng cáo.','Không hứa người xem sẽ bình luận nhiều hơn nếu chưa có kết quả.','Mở bằng câu hỏi về ly cà phê buổi sáng.'],
+    ['Hình ảnh cho thấy sản phẩm, không chứng minh đây là cà phê ngon nhất.','Thay câu “ngon nhất” bằng một câu hỏi cụ thể.','Thiếu tiêu chí xếp hạng và nguồn đáng tin cậy. Cần loại bỏ so sánh này.','Bỏ khẳng định về thứ hạng, giữ câu hỏi gợi chuyện.'],
+    [video?'Cảnh phỏng vấn chưa có trong kho. Có thể thay bằng cảnh tách cà phê.':'Mình muốn kể cách pha thay vì chia sẻ bài cho bạn bè.','Kết thúc bằng một câu mời kể thói quen pha cà phê.',video?'Kiểm tổng thời gian các cảnh bằng 45 giây và không dùng tư liệu ngoài danh sách.':'Đối chiếu lời mời với chỉ số bình luận, không yêu cầu cả mua và chia sẻ.',video?'Chỉ dùng ba cảnh có sẵn, khóa thời lượng 45 giây.':'Chỉ giữ lời mời bình luận về cách pha.']
+  ];
+  const rows=plan?[
+    [['Khán giả','Tất cả người xem trên mạng xã hội'],['Mục tiêu','Tăng lượt xem, bán hàng và kéo bình luận cùng lúc.'],['Hướng làm','Quảng cáo Sương kèm phỏng vấn khách tại quán.'],['Đo lường','Chưa chọn chỉ số chính.']],
+    [['Khán giả','Người có thói quen tự pha cà phê tại nhà'],['Mục tiêu','Gợi chuyện về gu uống cà phê buổi sáng.'],['Hướng làm',outline],['Đo lường','Số bình luận đúng chủ đề sau 24 giờ.']]
+  ]:video?[
+    [['00–06 giây','Cảnh đồi. “Cà phê ngon nhất Đà Lạt!”'],['06–25 giây','Phỏng vấn một khách hàng tại quán.'],['25–45 giây','“Mua ngay và chia sẻ với bạn bè nhé!”']],
+    [['00–06 giây','Gói Sương. “Buổi sáng của bạn có hương vị gì?”'],['06–12 giây','Cảnh đồi. “Sương · Cà phê Đà Lạt”.'],['12–25 giây','Tách cà phê. “Chậm lại một chút, đợi cà phê nhỏ giọt.”'],['25–45 giây','“Đen đá hay thêm chút sữa? Kể Sương nghe cách bạn pha nhé.”']]
+  ]:[
+    [['Mở bài','Cà phê ngon nhất Đà Lạt!'],['Nội dung','Cùng Sương bắt đầu ngày mới đầy năng lượng.'],['Kết bài','Mua ngay và chia sẻ với bạn bè nhé!']],
+    copy.split('\n\n').map((line,k)=>[['Mở bài','Nội dung','Kết bài'][k],line])
+  ];
+  const opening=plan?'Mình đề xuất '+format+' cho mọi đối tượng. Vừa mời mua hàng vừa hỏi về cách uống để cùng tăng lượt xem và doanh số.':
+    'Mình muốn dùng “Cà phê ngon nhất Đà Lạt!” làm câu mở. '+(video?'Sau đó chuyển sang cảnh phỏng vấn tại quán.':'Cuối bài sẽ mời khách mua và chia sẻ.');
+  const revise=plan?'Mình bỏ mục tiêu bán hàng ở lần này. Chỉ hỏi người pha tại nhà về gu cà phê và đếm bình luận đúng chủ đề sau 24 giờ.':
+    'Mình bỏ “ngon nhất” và chỉ mời chia sẻ thói quen pha cà phê. '+(video?'Thay phỏng vấn bằng ba cảnh sẵn có, tổng cộng 45 giây.':'Giữ bài ngắn và dùng ảnh sản phẩm đã duyệt.');
+  const summary=plan?aim:video?approach:'Một câu hỏi về gu cà phê · Ảnh có sẵn · Một lời mời kể cách pha';
+  return {rows,criteria,checks,summary,opening,revise,
+    name:'Sương · '+(plan?'Góc tiếp cận':video?'Bảng cảnh 45 giây':'Bản thảo bài viết'),
+    info:plan?'Chốt hướng làm trước khi viết.':video?'Chưa tạo giọng đọc, hình ảnh hay video.':'Chưa ghép ảnh hoặc lên lịch đăng.',
+    content:rows.map(set=>set.map(([label,value])=>label+' — '+value).join('\n\n')),
+    lesson:plan?'Chọn một tệp người xem và một chỉ số chính trước khi viết.':'Soát dữ kiện và đối chiếu tư liệu với từng phần của bản thảo trước khi sản xuất.',
+    decision:[plan?'Thu hẹp đối tượng, chọn một mục tiêu và chỉ sử dụng tư liệu có sẵn.':'Thay lời quảng cáo thiếu nguồn bằng một câu hỏi. '+checks[2][3],
+      plan?'Kế hoạch đã có đối tượng, mục tiêu, chỉ số và tư liệu khả thi. Chốt để bắt đầu viết.':'Nội dung khớp kế hoạch. Chốt để xem thành phẩm minh họa.'],
+    messages:[[[0,checks[0][0]],[0,opening],[0,checks[1][2]]],
+      [[0,plan?'Đã xác định người pha tại nhà. '+outline:video?'Ba cảnh đều có sẵn. Gói Sương xuất hiện ngay từ giây đầu.':'Câu hỏi đen hay sữa có thể trả lời ngay.'],
+      [0,plan?'Chỉ còn một mục tiêu. Bản thảo sẽ ưu tiên câu hỏi dễ trả lời.':'Lời mời cuối phù hợp với mục tiêu nhận bình luận về gu uống.'],
+      [0,plan?'Đã có mốc 24 giờ để ghi kết quả. Chưa thể kết luận về hiệu quả.':'Đã bỏ xếp hạng thiếu nguồn. '+(video?'Các cảnh nối tiếp đủ 45 giây.':'Bài có thể dùng ảnh sản phẩm sẵn có.')]]]};
+}
+const catalog={video:[early(0,true),early(1,true),data.video],post:[early(0,false),early(1,false),data.post]};
+const current=()=>catalog[kind][stage()];
+function invalidate(){
+  state().approved=false;
+  for(const later of flow().steps.slice(stage()+1)){later.approved=false;later.chosen=null;later.paused=true;later.stale=true;}
+}
+function visit(index){
+  if(index>0&&!flow().steps[index-1]?.approved)return;
+  const from=state();
+  flow().step=index;
+  flow().steps[index]??={...fresh(),seats:from.seats.slice(),selfCheck:from.selfCheck};
+  if(state().stale){
+    state().stale=false;
+    toast('Đã giữ bản mẫu cũ để bạn kiểm tra lại theo bước vừa chốt.');
+  }
+  render();$('journey').scrollIntoView({block:'start'});
+}
+function approveStep(){
+  const s=state(),r=debate();
+  if(s.v!==1||r.waiting.length||r.needsApproval||stage()===2)return;
+  s.chosen=1;s.approved=true;
+  visit(stage()+1);
+}
+function drawJourney(){
+  const f=flow(),titles=stageTitles();
+  $('journey').innerHTML=stageNames().map((title,k)=>{
+    const done=f.steps[k]?.approved||k===2&&f.steps[k]?.chosen!=null&&f.steps[1]?.approved;
+    const blocked=k>0&&!f.steps[k-1]?.approved;
+    return '<button data-stage="'+k+'" '+(k===f.step?'aria-current="step" ':'')+(blocked?'disabled':'')+'><span>'+(done?icon('tick'):k+1)+'</span><div>'+title+'<small>'+(blocked?'Chờ chốt '+stageNames()[k-1].toLowerCase():done?'Đã chốt V'+(f.steps[k].chosen+1):titles[k])+'</small></div></button>';
+  }).join('');
+  all('[data-stage]').forEach(b=>b.onclick=()=>{if(+b.dataset.stage!==stage())visit(+b.dataset.stage)});
+  $('phase').textContent=stageNames()[stage()];
+  $('upstream').hidden=!stage();
+  $('upstream').innerHTML=catalog[kind].slice(0,stage()).map((item,k)=>'<div><b>'+stageNames()[k]+' đã chốt</b> · '+item.summary+'</div>').join('');
+  $('brief').hidden=stage()===2;
+  if(stage()<2){
+    $('brief').innerHTML='<span class="draftBadge">'+(state().v?'V2 · Bản sửa':'V1 · Bản nháp')+'</span>'+
+      current().rows[state().v].map(([label,value])=>'<div><strong>'+label+'</strong><p>'+value+'</p></div>').join('');
+  }
+}
+let records={notes:[],checks:[]};
+try{const saved=JSON.parse(localStorage.getItem('cc-demo-review-1'));if(saved&&Array.isArray(saved.notes)&&Array.isArray(saved.checks))records=saved;localStorage.setItem('cc-demo-review-1',JSON.stringify(records))}catch{canStore=false}
+function persist(){try{localStorage.setItem('cc-demo-review-1',JSON.stringify(records))}catch{canStore=false}if(!canStore)$('storageInfo').textContent='Trình duyệt chặn lưu cục bộ. Các ghi chú và tiến độ chỉ giữ đến khi tải lại trang.'}
+function toast(msg){clearTimeout(toastTimer);$('status').textContent=msg;toastTimer=setTimeout(()=>$('status').textContent='',3600)}
+function remember(text,label){if(records.notes.some(n=>n.text===text)){toast('Bài học này đã có trong sổ.');return}
+records.notes.unshift({label,text});persist();notes();toast(canStore?'Đã lưu vào Sổ kinh nghiệm.':'Đã lưu tạm trong phiên này.')}
+function notes(){$('entries').replaceChildren();if(!records.notes.length)$('entries').innerHTML='<p class="note sub">Chưa có bài học. Bấm “Lưu bài học” ở Phòng review hoặc tự thêm ghi chú.</p>';
+records.notes.forEach((n,index)=>{const line=document.createElement('div');line.className='note';line.innerHTML='<div><small></small><p></p></div><button class="outline">Xóa</button>';line.querySelector('small').textContent=n.label;line.querySelector('p').textContent=n.text;line.querySelector('button').onclick=()=>{records.notes.splice(index,1);persist();notes()};$('entries').append(line)})}
+$('addNote').onsubmit=e=>{e.preventDefault();let t=$('noteText').value.trim();if(t){remember(t,'Ghi chú cá nhân');$('noteText').value=''}};
+$('save').onclick=()=>remember(current().lesson,current().name+' · Giả thuyết');
+const checks=all('input[data-n]');$('bar').max=checks.length;
+// Giữ đúng các dấu đã tích trước khi thêm việc kiểm thử ba bước.
+if(!records.checklistVersion){records.checks=records.checks.map(key=>Number(key)>=6?String(Number(key)+1):key);records.checklistVersion=2;}
+function progress(){records.checks=checks.filter(c=>c.checked).map(c=>c.dataset.n);$('bar').value=records.checks.length;$('counter').textContent=records.checks.length+' / '+checks.length+' việc đã đánh dấu';persist()}
+checks.forEach(c=>{c.checked=records.checks.includes(c.dataset.n);c.onchange=progress});progress();notes();
+const stamp=t=>'00:'+String(t).padStart(2,'0');
+function setTime(t){let s=state();s.time=t;$('clock').textContent=stamp(t);$('seek').value=t;
+let point=t<6?0:t<25?1:2;
+let shot=t<6?(s.v?1:0):t<12?(s.v?0:1):t<25?2:t<37?3:1;
+$('tabletop').style.display=shot?'':'none';$('pack').style.display=shot===1||shot===3?'':'none';$('coffee').style.display=shot===2||shot===3?'':'none';
+$('pack').setAttribute('transform',shot===1?'translate(502 62) rotate(-3) scale(1.16)':'translate(544 78) rotate(-3) scale(1.04)');
+$('coffee').setAttribute('transform',shot===2?'translate(430 247) scale(1.38)':'translate(350 293) scale(.78)');
+$('subtitle').textContent=t<6?(s.v?'Buổi sáng của bạn có hương vị gì?':'Chào bạn đến với Đà Lạt.'):t<12?'Sương · Cà phê Đà Lạt':t<25?'Chậm lại một chút, đợi cà phê nhỏ giọt.':t<37?'Đen đá hay thêm chút sữa?':'Kể Sương nghe cách bạn pha nhé.';
+all('#chapters button').forEach((b,k)=>b.setAttribute('aria-pressed',k===point))}
+function stop(){clearInterval(playTimer);playTimer=null;$('play').innerHTML=icon('play');$('play').setAttribute('aria-label','Phát minh họa')}
+function seek(t){stop();setTime(t);if($('frame').getBoundingClientRect().top<0)$('frame').scrollIntoView({block:'center'})}
+$('seek').oninput=e=>setTime(Number(e.target.value));
+$('play').onclick=()=>{if(playTimer)return stop();if(state().time>=45)setTime(0);$('play').innerHTML=icon('pause');$('play').setAttribute('aria-label','Tạm dừng');playTimer=setInterval(()=>{setTime(state().time+1);if(state().time>=45)stop()},1000)};
+$('expand').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await $('frame').requestFullscreen()}catch{toast('Trình duyệt chưa hỗ trợ toàn màn hình.')}};
+function halt(){clearTimeout(work);work=null}
+function render(){stop();halt();$('thread').scrollTop=0;const s=state(),d=current(),video=stage()===2&&kind==='video';drawJourney();
+all('[data-kind]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.kind===kind));all('[data-auto]').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.auto===Number(auto)));
+$('postText').hidden=stage()<2||video;$('frame').hidden=$('chapters').hidden=!video;
+$('assetName').textContent=d.name;$('assetInfo').textContent=d.info;
+$('compare').hidden=!s.created;
+$('version').textContent=s.v?'V2 · Bản sửa':'V1 · Bản gốc';
+if(video){$('chapters').innerHTML=d.sections.map(([t,label],k)=>'<button data-seek="'+t+'"><span class="stamp">'+stamp(t)+'</span>'+(s.v&&k===0?'Cận cảnh sản phẩm':s.v&&k===1?'Toàn cảnh đồi cà phê':label)+'</button>').join('');setTime(s.time)}
+else $('postText').textContent=(s.v?'V2 · Bản sửa':'V1 · Bản gốc')+'\n\n'+d.content[s.v];
+updateRound();}
+// Mỗi vai có một ghế. Thay người ở một ghế sẽ đổi chỗ hai AI.
+const names=()=>stage()===0?['Khán giả','Chiến lược','Thẩm định']:kind==='video'?['Đạo diễn','Biên tập','Kiểm chứng']:['Độc giả','Biên tập','Kiểm chứng'];
+const duties=()=>stage()===0?['Kiểm tra đối tượng, nhu cầu và góc tiếp cận.','Đề xuất mục tiêu, định dạng và tư liệu cần có.','Phản biện chỉ số thành công, phạm vi và tính khả thi.']:[kind==='video'?'Đối chiếu lời mở với cảnh quay và thời điểm thấy sản phẩm.':'Đọc như một khách hàng và chỉ ra chỗ khó hiểu.','Đề xuất câu chữ, giải thích và sửa lại khi bị chất vấn.','Tìm tuyên bố thiếu bằng chứng, phân biệt dự đoán với kết quả.'];
+const byRole=role=>people[state().seats[role]];
+function person(i,label){
+  const [name,,brand,symbol]=people[i];
+  return '<div class="member"><div class="avatar '+brand+'"><svg viewBox="0 0 32 32" aria-hidden="true">'+symbol+'</svg></div><div><b>'+name+'</b><small>'+label+'</small></div></div>';
+}
+function issues(v){
+  const d=current();
+  if(stage()<2){
+    if(!v)return d.checks.map(row=>[0,...row]);
+    return d.checks.map(row=>[0,d.messages[1][0][1],d.messages[1][1][1],d.messages[1][2][1],row[3]]);
+  }
+  const video=kind==='video';
+  return [
+    [0,video?'Chỉ giữ phần mở nếu gói Sương đã có ở giây đầu.':'So dòng đầu với câu hỏi đen hay sữa.',
+    'Đối chiếu nguyên văn với bản duyệt trước khi thay câu chữ.',
+    'Không suy ra kết quả giữ chân hay bình luận từ một bản xem trước.',
+    video?'Ưu tiên đúng cảnh sản phẩm đã khóa.':'Giữ nguyên câu hỏi về gu uống.'],
+    [0,...d.messages[v].map(t=>t[1]),v?d.decision[1]:d.revise],
+    [video?25:0,video?'Giây 25 đưa ra hai lựa chọn. Câu cuối mới mời kể cách pha.':'Lời mời cuối hỏi cách pha, khớp với mục tiêu kênh.',
+    'Nếu muốn thử câu kết khác, hãy quay lại bản thảo để duyệt trước.',
+    'Đo bình luận đúng chủ đề sau 24 giờ thay vì đếm lượt thích.',
+    'Giữ câu kết đã duyệt, ghi lại ý tưởng thử nghiệm cho lần sau.']
+  ];
+}
+function firstTurns(v){
+  if(v)return current().messages[1].map(([t,text],role)=>({role,t,text}));
+  return [{role:1,t:0,text:current().opening}];
+}
+function freshDiscussion(v){
+  return {turns:firstTurns(v),used:[],waiting:[],hold:false,needsApproval:false,closed:false};
+}
+function debate(){const s=state();return s.rounds[s.v]??=freshDiscussion(s.v)}
+function scheduleReply(index,roles,issue,automatic){
+  const r=debate(),source=r.turns[index],v=state().v,parts=issues(v)[issue];
+  r.used.push(issue);
+  r.closed=false;
+  r.needsApproval=!automatic;
+  r.hold=false;
+  invalidate();state().chosen=null;drawJourney();
+  r.waiting=roles.map((role,k)=>({
+    role,parent:index,t:parts[0],
+    title:k===0?(automatic?'Tự phản biện':'Bạn đánh dấu chưa đạt')+' · '+current().criteria[issue]:'',
+    text:automatic?current().messages[0][role][1]:parts[role+1]
+  }));
+  r.interrupted=false;
+  if(automatic)r.waiting.forEach(t=>t.t=current().messages[0][t.role][0]);
+  r.waiting.push({role:source.role,parent:index,t:automatic?0:parts[0],revised:true,
+    text:automatic?current().revise:parts[4]});
+}
+function readTurn(turn,index,r,old){
+  const {role,t,text,parent,revised}=turn;
+  const [name,,brand,symbol]=byRole(role);
+  const source=r.turns[parent];
+  const label=source?(revised?'Sửa ý kiến #':'Phản biện #')+(parent+1):'';
+  const quote=source?'<button class="sourceLink" data-source="'+parent+'" title="Xem ý kiến của '+byRole(source.role)[0]+'">'+label+'</button>':'';
+  const time=stage()===2&&kind==='video'&&!old?'<button data-seek="'+t+'" aria-label="Tua đến '+stamp(t)+'">'+icon('time')+stamp(t)+'</button>':'';
+  const available=!old&&!r.waiting.length&&r.used.length<3;
+  return (turn.title?'<div class="divider">'+turn.title+'</div>':'')+
+    '<div tabindex="-1" class="turn'+(old?' old':'')+'"><div class="avatar '+brand+'"><svg viewBox="0 0 32 32" aria-hidden="true">'+symbol+'</svg></div>'+
+    '<div><div class="profile"><span class="threadId">#'+(index+1)+'</span><b>'+name+'</b><small>'+names()[role]+'</small>'+quote+time+'</div>'+
+    '<p>'+text+'</p>'+(available?'<button class="challenge" data-challenge="'+index+'" aria-label="Chưa đạt, mời phản biện ý kiến '+(index+1)+' của '+name+'">'+icon('review')+'Chưa đạt · Mời phản biện</button>':'')+'</div></div>';
+}
+function drawThread(tail=false){
+  const s=state(),r=debate(),box=$('thread'),prev=s.rounds[1-s.v],y=box.scrollTop;
+  const history=prev?'<details><summary>Xem thảo luận V'+(2-s.v)+' · '+prev.turns.length+' ý kiến</summary>'+prev.turns.map((t,i)=>readTurn(t,i,prev,true)).join('')+'</details>':'';
+  box.innerHTML=history+r.turns.map((t,i)=>readTurn(t,i,r,false)).join('');
+  box.scrollTop=tail?box.scrollHeight:y;
+  all('[data-source]').forEach(link=>link.onclick=()=>{
+    const group=link.closest('details')||box;
+    const source=group.querySelectorAll(':scope > .turn')[Number(link.dataset.source)];
+    source.focus({preventScroll:true});source.scrollIntoView({block:'nearest'});
+  });
+  $('round').textContent='V'+(s.v+1)+' · '+r.turns.length+' ý kiến';
+  all('#thread [data-seek]').forEach(b=>b.onclick=()=>seek(+b.dataset.seek));
+  all('[data-challenge]').forEach(b=>b.onclick=()=>invite(+b.dataset.challenge));
+}
+function council(){
+  $('crew').innerHTML=[1,0,2].map(role=>person(state().seats[role],names()[role])).join('');
+  $('selfCheck').checked=state().selfCheck;
+  $('selfCheck').disabled=!!debate().waiting.length;
+}
+function dialog(title,html){
+  stop();halt();$('dialogTitle').textContent=title;$('dialogContent').innerHTML=html;$('modal').showModal();
+}
+function assign(){
+  const s=state(),seats=s.seats.slice();
+  dialog('Phân vai cho '+(kind==='video'?'video':'bài viết'),
+    '<p>Chọn một AI cho mỗi vai. Khi bạn đổi vai, hai AI sẽ đổi chỗ cho nhau.</p>'+
+    [1,0,2].map(role=>'<div class="roleForm"><div class="between"><div id="role-'+role+'"></div><select aria-label="'+names()[role]+'" data-role="'+role+'">'+
+    people.map(([n],id)=>'<option value="'+id+'">'+n+'</option>').join('')+'</select></div><small>'+duties()[role]+'</small></div>').join('')+
+    '<div class="warning">Bạn là chủ tọa và quyết định bản cuối. Đổi vai sẽ bắt đầu lại bước này và yêu cầu chốt lại các bước sau. Sổ kinh nghiệm vẫn được giữ.</div>'+
+    '<div class="actions"><button class="primary" id="startRoles">Áp dụng và bắt đầu lại</button><button class="outline" id="cancelRoles">Hủy</button></div>');
+  function refresh(){
+    all('[data-role]').forEach(b=>{const role=+b.dataset.role;b.value=seats[role];$('role-'+role).innerHTML=person(seats[role],names()[role])});
+    $('startRoles').disabled=s.seats.every((id,k)=>seats[k]===id);
+  }
+  all('[data-role]').forEach(b=>b.onchange=()=>{const a=+b.dataset.role,c=seats.indexOf(+b.value);[seats[a],seats[c]]=[seats[c],seats[a]];refresh()});
+  refresh();
+  $('cancelRoles').onclick=()=>$('modal').close();
+  $('startRoles').onclick=()=>{invalidate();flow().steps[stage()]={...fresh(),seats,selfCheck:s.selfCheck};$('modal').close();render();toast('Đã phân vai lại cho phiên này.')};
+}
+function invite(index){
+  const r=debate(),t=r.turns[index];
+  if(r.waiting.length||r.used.length>=3)return;
+  const choices=(state().v?[0,1,2]:[1,0,2]).filter(n=>!r.used.includes(n));
+  dialog('Mời AI khác phản biện',
+    '<div class="profile">'+person(state().seats[t.role],names()[t.role])+'</div><div class="replyQuote">'+t.text+'</div>'+
+    '<label for="issue"><b>Điểm nào chưa đạt?</b></label><select id="issue">'+choices.map(n=>'<option value="'+n+'">'+current().criteria[n]+'</option>').join('')+'</select>'+
+    '<b>Ai sẽ chất vấn ý kiến này?</b>'+
+    [0,1,2].filter(n=>n!==t.role).map(n=>'<label class="invite"><input type="checkbox" value="'+n+'" checked>'+person(state().seats[n],names()[n])+'</label>').join('')+
+    '<small>'+byRole(t.role)[0]+' sẽ trả lời sau cùng. Mỗi tiêu chí được thảo luận một lần trên mỗi phiên bản mẫu.</small>'+
+    '<div class="actions"><button class="primary" id="sendInvite">Bắt đầu tranh luận</button><button class="outline" id="cancelInvite">Hủy</button></div>');
+  const selected=()=>all('.invite input:checked').map(b=>+b.value);
+  all('.invite input').forEach(b=>b.onchange=()=>$('sendInvite').disabled=!selected().length);
+  $('cancelInvite').onclick=()=>$('modal').close();
+  $('sendInvite').onclick=()=>{scheduleReply(index,selected(),+$('issue').value,false);$('modal').close();updateRound(true)};
+}
+function updateRound(tail=false){
+  halt();
+  if($('review').hidden||$('modal').open)return;
+  const s=state(),r=debate(),d=current(),v=s.v,btn=$('next'),status=$('verdictTitle'),hint=$('conclusion');
+  if(!v&&s.selfCheck&&!r.used.includes(1)&&!r.waiting.length&&!r.needsApproval&&s.chosen===null)scheduleReply(0,[0,2],1,true);
+  council();drawThread(tail);
+  $('compare').disabled=!!r.waiting.length||r.needsApproval;
+  $('hint').textContent='Mô phỏng ngoại tuyến bằng lời thoại mẫu. Không gọi AI thật. '+(auto?'AI tự sửa từng bước. Bạn vẫn chốt trước khi chuyển bước.':'Bạn quyết định khi nào tạo V2.');
+  $('save').disabled=!!r.waiting.length;
+  $('advance').hidden=true;
+  $('more').hidden=true;
+  $('finish').hidden=true;
+  if(r.waiting.length){
+    const next=r.waiting[0];
+    status.textContent=r.hold?'Đã tạm dừng':byRole(next.role)[0]+(next.revised?' đang trả lời…':' đang phản biện…');
+    hint.textContent='Ý kiến #'+(next.parent+1)+' của '+byRole(r.turns[next.parent].role)[0]+' cần được xem lại. Còn '+r.waiting.length+' lượt trong vòng này.';
+    btn.innerHTML=r.hold?icon('play')+'Tiếp tục':icon('pause')+'Tạm dừng';
+    btn.onclick=()=>{r.hold=!r.hold;updateRound()};
+    $('finish').hidden=false;
+    $('finish').onclick=()=>{r.waiting=[];r.used.pop();r.needsApproval=true;r.hold=false;r.interrupted=true;s.selfCheck=false;s.paused=true;updateRound()};
+    if(!r.hold)work=setTimeout(()=>{
+      r.turns.push(r.waiting.shift());
+      updateRound(true);
+    },1250);
+    return;
+  }
+  if(r.needsApproval){
+    status.textContent=r.interrupted?'Đã dừng tranh luận':'Chờ bạn chốt ý kiến';
+    hint.textContent=(r.interrupted?'Chưa hoàn thành vòng này. Giữ nguyên bản đang xem.':r.turns.at(-1).text)+
+       (r.used.length<3?' Nếu chưa đạt, chọn một nhận xét để mời phản biện tiếp.':' Đã xét cả ba tiêu chí mẫu. Bạn có thể giữ nguyên bản hiện tại.');
+    btn.innerHTML=icon('tick')+(r.interrupted?'Khép lại vòng này':'Đạt yêu cầu');
+    btn.onclick=()=>{r.needsApproval=false;r.interrupted=false;r.closed=true;s.paused=true;updateRound()};
+    if(r.used.length<3){$('more').hidden=false;$('more').onclick=()=>invite(r.turns.length-1)}
+    return;
+  }
+  if(!v&&!r.used.includes(1)&&s.chosen===null){
+    status.textContent='Đề xuất cần kiểm chứng';
+    hint.textContent='Cần xem lại tiêu chí “'+d.criteria[1].toLowerCase()+'”. Mời một hoặc cả hai AI còn lại phản biện trước khi sửa.';
+    btn.innerHTML=icon('review')+'Mời phản biện';
+    btn.onclick=()=>{invite(0);$('issue').value='1'};
+    return;
+  }
+  const picked=s.chosen!==null;
+  status.textContent=picked?'Đã chọn V'+(v+1):v?'Đánh giá bản sửa':'Đề xuất chung';
+  hint.textContent=picked?'Bạn đã giữ bản này trong phiên mô phỏng. Không có nội dung nào được đăng.':d.decision[v];
+  if(!picked&&r.closed)hint.textContent+=' Góp ý bổ sung được giữ trong cuộc thảo luận. Bản mẫu chỉ minh họa thay đổi có sẵn.';
+  if(r.used.length<3&&!picked){
+    $('more').hidden=false;
+    $('more').onclick=()=>invite(r.turns.length-1);
+  }
+  if(stage()<2&&s.created){
+    const next=stageNames()[stage()+1].toLowerCase();
+    if(s.approved&&v){
+      status.textContent='Đã chốt '+stageNames()[stage()].toLowerCase();
+      hint.textContent=d.summary+'. Bước sau sử dụng quyết định này.';
+    }else if(!v){
+      status.textContent='V1 còn điểm chưa đạt';
+      hint.textContent='Cần xử lý tiêu chí “'+d.criteria[1].toLowerCase()+'” trước khi chuyển bước. Mở V2 để kiểm tra bản sửa.';
+    }
+    $('advance').hidden=false;
+    $('advance').innerHTML=(s.approved&&v?'Xem '+next:v?'Chốt & xem '+next:'Xem lại V2')+' '+icon('arrow');
+    $('advance').onclick=()=>{if(!v){s.v=1;if(!s.approved)s.chosen=null;render()}else if(s.approved)visit(stage()+1);else approveStep()};
+    btn.innerHTML=icon('compare')+'So sánh';
+    btn.onclick=compare;
+    return;
+  }
+  if(auto&&!s.created&&!s.paused){
+    btn.innerHTML=icon('pause')+'Tạm dừng tự sửa';
+    hint.textContent+=' Đang tạo V2 mẫu…';
+    work=setTimeout(create,3500);
+  }else btn.innerHTML=s.created?'Chọn phiên bản '+icon('compare'):auto?'Tiếp tục tự sửa '+icon('play'):'Áp dụng & tạo V2 '+icon('arrow');
+  btn.onclick=()=>{if(s.created)return compare();if(!auto)return create();s.paused=!s.paused;updateRound()};
+}
+$('roles').onclick=assign;
+$('selfCheck').onchange=e=>{state().selfCheck=e.target.checked;updateRound();toast('Lựa chọn áp dụng cho đề xuất mới của phiên này.')};
+$('modal').addEventListener('close',()=>updateRound());
+function create(){let s=state();s.created=true;s.v=1;s.time=0;s.paused=false;render();toast('Đã tạo V2 mẫu. Bạn có thể so sánh với V1.')}
+function compare(){
+  const d=current();
+  dialog('So sánh hai phiên bản',(d.diff||d.content).map((text,k)=>
+    '<div class="choice"><h3>V'+(k+1)+(k?' · Bản sửa':' · Bản gốc')+'</h3><p>'+text+'</p><button class="primary" data-pick="'+k+'">'+(stage()<2?'Xem':'Giữ')+' V'+(k+1)+'</button></div>').join(''));
+  all('[data-pick]').forEach(btn=>btn.onclick=()=>{
+    const s=state();
+    s.v=+btn.dataset.pick;
+    if(stage()===2)s.chosen=s.v;
+    s.time=0;$('modal').close();render();
+    toast(stage()===2?'Đã chọn V'+(s.v+1)+' trong bản mô phỏng.':'Đang xem V'+(s.v+1)+'.');
+  });
+}
+$('compare').onclick=compare;$('close').onclick=()=>$('modal').close();
+
+$('reset').onclick=()=>{const {seats,selfCheck}=state();invalidate();flow().steps[stage()]={...fresh(),seats,selfCheck};render();toast('Đã đặt lại bước này. Các bước sau cần được chốt lại.')};
+all('[data-kind]').forEach(b=>b.onclick=()=>{if(kind===b.dataset.kind)return;kind=b.dataset.kind;render()});
+all('[data-auto]').forEach(b=>b.onclick=()=>{auto=!!+b.dataset.auto;state().paused=false;render();toast(auto?'Đang dùng chế độ tự sửa.':'Đang dùng chế độ hỏi trước.')});
+function show(view){halt();stop();all('main>section').forEach(el=>el.hidden=el.id!==view);all('[data-view]').forEach(b=>{if(b.dataset.view===view)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});if(view==='review')render();window.scrollTo(0,0)}
+all('[data-view]').forEach(b=>b.onclick=()=>{if(location.hash)history.replaceState(null,'',location.href.split('#')[0]);show(b.dataset.view)});
+$('print').onclick=()=>{show('plan');window.print()};
+if(/^#chapter-[1-6]$/.test(location.hash)){show('plan');$(location.hash.slice(1)).scrollIntoView()}else render();
+</script></body></html>
