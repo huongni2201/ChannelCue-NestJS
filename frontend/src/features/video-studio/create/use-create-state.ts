@@ -74,7 +74,7 @@ export function useCreateState({
   const selectedScene = draft.scenes.find((s) => s.id === draft.selectedSceneId) || draft.scenes[0] || null;
   // Long video sequential pipeline counters
   const longImagesReady = draft.scenes.filter((s) => !!s.sceneImageFileName).length;
-  const longVideosReady = draft.scenes.filter((s) => !!s.sceneVideoFileName).length;
+  const longVideosReady = draft.scenes.filter((s) => !!s.sceneVideoFileName && !s.videoStale).length;
   const allLongImagesReady = draft.scenes.length > 0 && longImagesReady === draft.scenes.length;
   // Product storyboard counters
   const sheetsReady = draft.storyboardSheets.slice(0, expectedSheets).filter((sh) => sh.status === "ready").length;

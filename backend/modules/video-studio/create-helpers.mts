@@ -28,6 +28,16 @@ export function productStoryboardSpec(duration: number): {
   };
 }
 
+/** Ảnh tham chiếu đã chỉ định mà thiếu tệp thì dừng, không gửi AI bản thiếu ảnh. Tên không phải ảnh (clip, logo) thì bỏ qua. */
+export function referenceImages(dir: string, names: unknown): string[] {
+  const files = (Array.isArray(names) ? names : [])
+    .filter((n): n is string => typeof n === 'string' && /\.(jpe?g|png|webp)$/i.test(n))
+    .map((n) => path.basename(n));
+  const missing = files.find((n) => !dir || !fs.existsSync(path.join(dir, n)));
+  if (missing) throw Object.assign(new Error(`Không thấy ảnh tham chiếu ${missing}, hãy chọn lại ảnh rồi thử lại`), { status: 400 });
+  return files.map((n) => path.join(dir, n));
+}
+
 /** Thời lượng từng cảnh theo nhịp AI đề xuất, co giãn để tổng vẫn đúng thời lượng video. */
 export function sceneDurations(wanted: unknown[], count: number, total: number): number[] {
   const even = total / count;

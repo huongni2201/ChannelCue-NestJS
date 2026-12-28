@@ -9,6 +9,7 @@ const FILE_MIMES: Record<string, string> = {
   ".jpeg": "image/jpeg",
   ".webp": "image/webp",
   ".gif": "image/gif",
+  ".mp4": "video/mp4",
 };
 
 /** Log gỡ lỗi cho web chat AI: tiền tố [webchat] để dễ lọc. */
@@ -276,7 +277,8 @@ export async function attachFiles(
   }
 
   // Chờ trang tải ảnh lên xong (hết spinner / nút gửi bật lại); nếu hiện hộp thoại xác nhận quyền sau khi chọn tệp thì bấm đồng ý luôn.
-  const settleEnd = Date.now() + 15_000;
+  // Video tải lên và được trang xử lý lâu hơn ảnh nhiều.
+  const settleEnd = Date.now() + (valid.some((f) => path.extname(f).toLowerCase() === ".mp4") ? 5 * 60_000 : 15_000);
   await page.waitForTimeout(600);
   await dismissOverlays(page, "attach");
   await page.waitForTimeout(400);

@@ -7,6 +7,7 @@ import { readJsonBody } from '../create-helpers.mjs';
 import { OUTPUT_DIR, jobs, queue, processes, killRender, checkSearchQuery, respond, state, capabilities, removeJobFiles } from '../service.mjs';
 import { sendFile } from '../../../infrastructure/send-file.js';
 import { stopAiEdit } from '../ai-edit.mjs';
+import { startRemix } from '../remix.mjs';
 
 /** Video Studio — Trạng thái, tìm kiếm, kết quả và tệp video. */
 @Controller('video-studio')
@@ -50,13 +51,26 @@ export class VideoCoreController {
     return respond(res, 404, { error: 'Không có' }, cors);
   }
 
+  @Post("remix")
+  @VideoRoute()
+  async remix(ctx: VideoRequestContext) {
+    const { req, res, cors, fromOwnPage } = ctx;
+    if (!fromOwnPage) return respond(res, 403, { error: 'Mở Video Studio trên máy để tải và dựng lại video' }, cors);
+    try {
+      return respond(res, 200, { ok: true, jobId: startRemix(await readJsonBody(req, 32768)) }, cors);
+    } catch (e: any) {
+      return respond(res, e?.status || 500, { error: e instanceof Error ? e.message : 'Dựng lại lỗi' }, cors);
+    }
+  }
+
   @Get("results")
   @VideoRoute()
   results(ctx: VideoRequestContext) {
     const { req, res, cors, u } = ctx;
     if (req.method === 'GET' && u.pathname === '/results') {
       const videoFiles = fs.readdirSync(OUTPUT_DIR).filter((f) => /^[0-9a-f]{32}\.mp4$/.test(f)).map((f) => ({ file: `/files/${f}`, timestamp: fs.statSync(path.join(OUTPUT_DIR, f)).mtimeMs })).sort((a, b) => b.timestamp - a.timestamp).slice(0, 30);
-      const recentJobs = [...jobs].reverse().slice(0, 20).map(([id, v]) => ({
+      // Việc đang chờ hoặc đang chạy luôn có mặt để còn nút Dừng; việc đã xong chỉ giữ trong 20 mục mới nhất.
+      const recentJobs = [...jobs].reverse().filter(([, v], i) => i < 20 || v.status === 'pending' || v.status === 'running').map(([id, v]) => ({
         id,
         status: v.status,
         mode: v.mode || '',

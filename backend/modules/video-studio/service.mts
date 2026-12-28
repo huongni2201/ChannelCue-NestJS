@@ -359,7 +359,7 @@ function runNext() {
 function checkSearchQuery(t: Record<string, unknown>) {
   if (t.platform != null && !(Array.isArray(t.platform) && t.platform.length && t.platform.length <= Object.keys(PLATFORMS).length && t.platform.every((n) => Object.hasOwn(PLATFORMS, String(n))))) return 'Nền tảng không hợp lệ';
   if (t.direction != null && !(RESEARCH_DIRECTIONS as readonly string[]).includes(String(t.direction))) return 'Hướng không hợp lệ';
-  if (t.frame != null && ![7, 30, 90, 365].includes(Number(t.frame))) return 'Khung ngày không hợp lệ';
+  if (t.frame != null && ![3, 7, 30, 90, 365].includes(Number(t.frame))) return 'Khung ngày không hợp lệ';
   if (t.duration != null && !['all', 'short', 'medium', 'length'].includes(String(t.duration))) return 'Độ dài không hợp lệ';
   for (const k of ['keywords', 'region', 'competitors', 'brand']) {
     if (t[k] != null && (typeof t[k] !== 'string' || (t[k] as string).startsWith('-') || (t[k] as string).length > 500)) return `Giá trị ${k} không hợp lệ`;
@@ -372,5 +372,5 @@ const respond = (res: import("node:http").ServerResponse, status: number, json: 
 
 export {
   PORT, OUTPUT_DIR, PRODUCTS_DIR, ALLOWED_ORIGINS, jobs, queue, processes, runNext, killRender, stopRenders, resolveFfmpegCommand,
-  checkSearchQuery, respond, capabilities, callAiJson, extractJsonObject, sliceGrid, PUBLIC_DIR, removeJobFiles,
+  checkSearchQuery, respond, capabilities, callAiJson, extractJsonObject, sliceGrid, PUBLIC_DIR, APP_DIR, removeJobFiles,
 };

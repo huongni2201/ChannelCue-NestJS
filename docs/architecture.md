@@ -181,7 +181,7 @@ Sau khi build giao diện, chạy `node test/dashboard-smoke.mts` bằng Chrome 
 
 ## Ý tưởng nội dung
 
-Tín hiệu (bài đối thủ, câu khách hỏi) → kho ý tưởng → người chọn → `page-plan.ts` soạn bài chờ duyệt → `publisher.ts` đăng → kết quả quay lại prompt sinh ý. Kênh Chat cấp câu chưa có đáp án qua `listKnowledgeGaps` trong `public-api.mts`.
+Tín hiệu (bài đối thủ, câu khách hỏi) → kho ý tưởng → người chọn → `page-plan.ts` soạn bài chờ duyệt, `post-images.ts` tạo ảnh AI nền → `publisher.ts` đăng → kết quả quay lại prompt sinh ý. Kênh Chat cấp câu chưa có đáp án qua `listKnowledgeGaps` trong `public-api.mts`.
 
 Thay đổi hành vi: ở chế độ "AI tự chăm sóc", chiến dịch bình luận cũ chuyển sang chờ duyệt cho tới khi bật "Đăng không cần duyệt".
 

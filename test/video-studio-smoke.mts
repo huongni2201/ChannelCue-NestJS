@@ -12,6 +12,8 @@ try {
   let jobLost = false;
   let polls = 0;
   let aiTab = false;
+  let remixBody: any = null;
+  let remixStopped = false;
   await page.route('**/*', async (route) => {
     const req = route.request();
     const path = new URL(req.url()).pathname;
@@ -21,6 +23,13 @@ try {
       capabilities: { scriptAI: true, aiImage: false, videoAi: false, exportVideo: true },
     } });
     if (path === '/video-studio/providers') return route.fulfill({ json: { enabled: aiTab, providers: [] } });
+    if (path === '/video-studio/search') return route.fulfill({ json: { total: 2, provider: 'fake', report: { text: '## Tóm tắt' }, items: [
+      { link: 'https://www.tiktok.com/@a/video/1', platform: 'tiktok', title: 'Video một', views: 10 },
+      { link: 'https://www.kuaishou.com/short-video/x', platform: 'kuaishou', title: 'Video hai', views: 5 },
+    ] } });
+    if (path === '/video-studio/remix') { remixBody = req.postDataJSON(); return route.fulfill({ json: { ok: true, jobId: 'c'.repeat(32) } }); }
+    if (path === '/video-studio/results') return route.fulfill({ json: { items: [], recentJobs: remixBody ? [{ id: 'c'.repeat(32), status: remixStopped ? 'stopped' : 'running', last: 'Đang tải video…', description: 'Dựng lại: Váy' }] : [] } });
+    if (path === `/video-studio/jobs/${'c'.repeat(32)}/stop`) { remixStopped = true; return route.fulfill({ json: { status: 'stopped', logs: [] } }); }
     if (path === '/video-studio/requests') return route.fulfill({ json: { jobs: [] } });
     if (path === '/video-studio/create/video-prompt') return route.fulfill({ json: { text: '=== Clip 1/1 ===\nPROMPT-GIA' } });
     if (path === '/video-studio/create/script') {
@@ -89,6 +98,20 @@ try {
   await page.getByRole('button', { name: 'Ghép & xuất video dài MP4' }).waitFor();
   await page.getByRole('button', { name: /Kịch bản & ảnh mẫu/ }).click();
   assert.equal(await hook.inputValue(), 'Hook của AI');
+  // Ảnh tạo lại thì video cũ bị đánh dấu lỗi thời, chủ vẫn lấy lại được.
+  await page.evaluate(() => {
+    const saved = JSON.parse(localStorage.getItem('channelcue.videoStudio.createDraft')!);
+    saved.draft.step = 3;
+    Object.assign(saved.draft.scenes[0], { sceneImageFileName: 'n.png', sceneImageUrl: '/n.png', sceneVideoFileName: 'o.mp4', sceneVideoUrl: '/o.mp4', videoStale: true });
+    localStorage.setItem('channelcue.videoStudio.createDraft', JSON.stringify(saved));
+  });
+  await page.reload();
+  await tab('Tạo video');
+  const stale = page.getByText('Video này làm từ ảnh cũ');
+  await stale.waitFor();
+  await page.getByRole('button', { name: 'Vẫn dùng video cũ' }).click();
+  await stale.waitFor({ state: 'detached' });
+  await page.getByRole('button', { name: /Kịch bản & ảnh mẫu/ }).click();
   // P2-078: nhập link sản phẩm tạo dự án mới, cảnh trỏ tới tệp của dự án cũ phải bỏ.
   const stored = () => page.evaluate(() => JSON.parse(localStorage.getItem('channelcue.videoStudio.createDraft')!).draft);
   assert.equal((await stored()).scenes.length, 2);
@@ -118,6 +141,26 @@ try {
   await page.getByRole('button', { name: 'Copy tất cả' }).click();
   await page.getByText('Đã sao chép tất cả prompt.').waitFor();
   assert.match(await page.evaluate(() => navigator.clipboard.readText()), /PROMPT-GIA/);
+
+  // Nghiên cứu → tải và dựng lại → dừng ở Thư viện.
+  await page.goto('http://localhost/video-studio');
+  await page.getByLabel('Ngành hoặc sản phẩm').fill('Váy');
+  await page.getByLabel('Ngày đăng').selectOption('3');
+  await page.getByRole('button', { name: 'Lập báo cáo nghiên cứu' }).click();
+  const remix = page.getByRole('button', { name: 'Tải và dựng lại' });
+  await remix.waitFor();
+  assert.equal(await remix.count(), 1, 'Kuaishou không có nút tải');
+  await remix.click();
+  const begin = page.getByRole('button', { name: 'Bắt đầu' });
+  assert.equal(await begin.isDisabled(), true, 'chưa xác nhận quyền thì chưa gửi được');
+  await page.getByLabel('Sản phẩm của bạn').fill('Váy đen');
+  await page.getByLabel('Tôi có quyền dùng video này').check();
+  await page.screenshot({ path: process.env.REMIX_SHOT || undefined, fullPage: true });
+  await begin.click();
+  await page.getByRole('button', { name: 'Xem ở Thư viện video' }).click();
+  assert.deepEqual(remixBody, { url: 'https://www.tiktok.com/@a/video/1', frame: 3, rights: true, product: 'Váy đen', sales: '', cta: '' });
+  await page.getByRole('button', { name: 'Dừng', exact: true }).click();
+  await page.getByText('Đã dừng').waitFor();
 
   assert.deepEqual(errors, []);
   console.log('Passed Video Studio tab switching, lost render job and draft restore');

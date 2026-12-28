@@ -214,7 +214,7 @@ export const gemini: WebChatDriver = {
     await dismissOverlays(page, "gemini");
     if (opts?.files?.length) {
       const attached = await attachFiles(page, opts.files, { input: SEL.input, send: SEL.send });
-      if (!attached && opts.beforeSubmit) throw new Error("Không đính kèm được ảnh nên chưa gửi");
+      if (!attached && opts.beforeSubmit) throw new Error("Không đính kèm được tệp nên chưa gửi");
     }
     await dismissOverlays(page, "gemini");
     const inputLoc = page.locator(SEL.input).first();

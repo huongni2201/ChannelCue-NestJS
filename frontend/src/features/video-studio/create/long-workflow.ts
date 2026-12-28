@@ -48,9 +48,9 @@ async function sendSceneImage(
       sceneImageUrl: res.url,
       imageStatus: "ready",
       imageError: undefined,
-      ...(scene.sceneVideoFileName
-        ? {}
-        : { mediaSource: "ai-image", mediaFileName: res.fileName, mediaUrl: res.url, mediaKind: "image", status: "ready", error: undefined }),
+      // Ảnh mới thì video cũ không còn khớp. Tệp cũ vẫn giữ để người dùng lấy lại.
+      ...(scene.sceneVideoFileName ? { videoStale: true, videoStatus: "idle" } : {}),
+      mediaSource: "ai-image", mediaFileName: res.fileName, mediaUrl: res.url, mediaKind: "image", status: "ready", error: undefined,
     });
     return { fileName: res.fileName, url: res.url };
   } catch (e) {
@@ -95,6 +95,7 @@ async function sendSceneVideo(
       sceneVideoFileName: res.fileName,
       sceneVideoUrl: res.url,
       videoStatus: "ready",
+      videoStale: false,
       videoError: undefined,
       duration: res.duration ? clampDuration(res.duration) : dur,
       mediaSource: "ai-video",
@@ -168,7 +169,7 @@ export async function runLongVideos(draft: CreateDraft, deps: LongDeps, imageMap
     if (cancel.current || moved()) break;
     const sc = latest().scenes.find((s) => s.id === draft.scenes[i].id);
     if (!sc) continue;
-    if (sc.sceneVideoFileName) {
+    if (sc.sceneVideoFileName && !sc.videoStale) {
       okCount++;
       continue;
     }

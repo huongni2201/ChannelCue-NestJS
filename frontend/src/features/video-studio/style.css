@@ -663,6 +663,9 @@
   gap: 4px;
   min-width: 0;
 }
+.remixBox { display: grid; gap: 10px; justify-items: start; margin-top: 4px; }
+.remixBox form { width: 100%; }
+.remixRights { display: flex; align-items: center; gap: 8px; min-height: 32px; font-size: 13px; }
 .refVideoTitle {
   color: var(--foreground);
   text-decoration: none;

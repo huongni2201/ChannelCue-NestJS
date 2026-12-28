@@ -17,6 +17,8 @@ import { getDb, saveDb, log } from "../../../infrastructure/store.js";
 import { id, nowIso } from "../../../infrastructure/util.js";
 import { hasActiveZaloPersonal } from "../../chat-hub/public-api.mjs";
 import { autoSendVerdict, needsHuman } from "./auto-reply-policy.js";
+import { canAddImages } from "./post-images.js";
+import { imagesInProgress } from "./posts.js";
 import { claimSend } from "./send-lock.js";
 import { isAccountLocked } from "../queue/account-locks.js";
 
@@ -135,7 +137,8 @@ export function listPending() {
   }
   for (const p of d.posts || []) {
     if (p.status !== "review") continue;
-    out.push({ id: `po:${p.id}`, kind: "post", title: "Bài chờ duyệt", text: String(p.content || ""), note: p.scheduledAt ? `Hẹn đăng ${p.scheduledAt}` : "Đăng ngay khi duyệt", at: p.updatedAt || p.createdAt });
+    out.push({ id: `po:${p.id}`, kind: "post", title: "Bài chờ duyệt", text: String(p.content || ""), note: (p.imageError ? `⚠ Thiếu ảnh, ${p.imageError} · ` : "") + (p.scheduledAt ? `Hẹn đăng ${p.scheduledAt}` : "Đăng ngay khi duyệt"), at: p.updatedAt || p.createdAt,
+      images: (p.media || []).filter((m: { type?: string; url?: string }) => m.url && m.type?.startsWith("image/")).map((m: { url: string }) => m.url), makingImages: imagesInProgress.has(p.id), canAddImages: canAddImages(p) });
   }
   for (const it of d.outreach?.items || []) {
     if (it.status !== "draft") continue;

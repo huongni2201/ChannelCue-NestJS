@@ -17,6 +17,7 @@ type Scene = {
   audioPath?: string;
   seconds: number;
   clipSeconds?: number;
+  still?: boolean;
   blurRegions?: { top: number; bottom: number; left?: number; right?: number; replacementText?: string }[];
 };
 export type Props = {
@@ -64,7 +65,7 @@ const automatic = [
 function SceneMedia({ c, i, frames, keepAudio }: { c: Scene; i: number; frames: number; keepAudio?: boolean }) {
   const f = useCurrentFrame();
   // Zoom chậm cho cảnh luôn chuyển động; video gốc phóng 1.35 neo trên để cắt phụ đề in cứng ở 3/4 khung.
-  const z = interpolate(f, [0, Math.max(1, frames)], i % 2 ? [1.12, 1] : [1, 1.12]);
+  const z = c.still ? 1 : interpolate(f, [0, Math.max(1, frames)], i % 2 ? [1.12, 1] : [1, 1.12]);
   const isOriginal = c.source === 'original';
   const mediaStyle = { width: '100%', height: '100%', objectFit: 'cover' as const, transformOrigin: isOriginal ? '50% 0%' : '50% 50%', transform: `scale(${(isOriginal ? 1.35 : 1) * z})` };
   if (c.source === 'background' || !c.mediaPath) {

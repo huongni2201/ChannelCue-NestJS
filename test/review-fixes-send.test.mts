@@ -119,7 +119,7 @@ async function seedPlan() {
     const [made] = addIdeas([{ title: `ý${i}`, angle: "", why: "", category: "huu-ich", sources: [{ kind: "question", ref: "q", text: "đổi trả 77 ngày, gọi 0912345678" }] }]).added;
     updateIdea(made.id, { status: "picked" });
   }
-  savePagePlan({ enabled: true, target });
+  savePagePlan({ enabled: true, target, images: 0 });
 }
 const now = new Date("2026-12-01T08:00:00");
 

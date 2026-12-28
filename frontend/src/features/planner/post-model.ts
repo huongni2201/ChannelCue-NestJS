@@ -25,6 +25,7 @@ export interface Post {
   id: string; kind: PostKind; aiRewrite?: boolean; format: PostFormat; link: string; background: number; content: string; media: Media[]; postUrl: string;
   firstComment?: FirstComment | null;
   scheduledAt?: string | null; status: string; targets: Record<string, any>[]; results?: Record<string, PostResult>;
+  makingImages?: boolean; canAddImages?: boolean; imageError?: string;
 }
 
 export const STATUS_LABEL: Record<string, string> = { draft: "Nháp", review: "Chờ duyệt", scheduled: "Đã hẹn", publishing: "Đang đăng", published: "Đã đăng", partial: "Đăng một phần", failed: "Lỗi" };

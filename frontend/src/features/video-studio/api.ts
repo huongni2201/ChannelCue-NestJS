@@ -59,7 +59,7 @@ export interface SearchForm {
 
 export interface ResearchState {
   form: SearchForm;
-  result: (SearchResult & { topic: string }) | null;
+  result: (SearchResult & { topic: string; frame: number }) | null;
   message: { text: string; error?: boolean };
   autoLog: string;
 }
@@ -120,6 +120,8 @@ export interface StoryboardScene {
   imageError?: string;
   sceneVideoFileName?: string;
   sceneVideoUrl?: string;
+  /** Ảnh đã tạo lại sau khi làm video này: tạo video lại và xuất dùng ảnh mới. */
+  videoStale?: boolean;
   videoStatus?: "idle" | "preparing" | "ready" | "error";
   videoError?: string;
   mediaSource: "upload" | "storyboard-tile" | "ai-image" | "pexels" | "ai-video" | "none";

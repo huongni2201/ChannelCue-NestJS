@@ -160,6 +160,31 @@ export async function editWebVideo(input: string, output: string, prompt: string
   }, {}, (r) => ({ tokens: r.tokens }));
 }
 
+const WATCH_TIMEOUT_MS = 5 * 60_000;
+export const canWatchVideo = () => aiAccounts("gemini").length > 0;
+
+/** Gemini web xem video rồi trả lời bằng chữ. Không có công cụ nào trên máy nên dùng được với video tải từ mạng. */
+export async function watchWebVideo(file: string, prompt: string, opts: { signal?: AbortSignal } = {}): Promise<string> {
+  return traced("video", "gemini", prompt, async () => {
+    const session = openBalanced("gemini");
+    const stop = () => void session.close().catch(() => {});
+    opts.signal?.addEventListener("abort", stop, { once: true });
+    try {
+      opts.signal?.throwIfAborted();
+      const driver = driverFor("gemini");
+      const page = await session.newPage();
+      await driver.newChat(page);
+      await recordAiUsage("video", "gemini", "", "browser_tasks", 1);
+      // Có beforeSubmit thì đính kèm hỏng sẽ ném lỗi thay vì gửi mà không có video.
+      await driver.send(page, prompt, { files: [file], beforeSubmit: async () => {} });
+      return await driver.readReply(page, { timeoutMs: WATCH_TIMEOUT_MS });
+    } finally {
+      opts.signal?.removeEventListener("abort", stop);
+      await session.close().catch(() => {});
+    }
+  }, { files: [file] }, (text) => ({ parsed: text }));
+}
+
 /** Gửi yêu cầu văn bản qua nhà cung cấp đã chọn. */
 export async function askWebChat(prompt: string, opts?: AskOptions): Promise<{ text: string; provider: Provider }> {
   const purpose = opts?.purpose ?? "research";

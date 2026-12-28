@@ -11,6 +11,7 @@ import type { OrchestrationOptions } from './orchestration/contracts.mjs';
 import { Orchestrator, setOrchestrator } from './orchestration/worker.mjs';
 import { GatewayMiddleware } from './gateway.mjs';
 import { state, stopRenders } from './service.mjs';
+import { stopAllAiEdits } from './ai-edit.mjs';
 import { setWebChatBridge, type WebChatBridge } from './trend-research.mjs';
 
 /** Cầu nối AI trình duyệt do AppModule cấp; Video Studio không tự import module AI của Social. */
@@ -26,7 +27,7 @@ class VideoStudioRuntime {
       start: async () => { state.stopping = false; if (jobs) { await jobs.start(); setOrchestrator(jobs); } },
       // Tiến trình render đang chạy chết cùng ứng dụng, không mồ côi.
       stop: async () => {
-        await stopRenders();
+        await Promise.all([stopRenders(), stopAllAiEdits()]);
         setOrchestrator(null);
         await jobs?.stop();
         setWebChatBridge(null);

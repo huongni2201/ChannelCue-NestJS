@@ -46,6 +46,7 @@ Dùng [hướng dẫn test](../../../test/AGENTS.md) với `task-queue.test.mts`
 
 - `social/ideas.ts` giữ kho ý tưởng (`getDb().ideas`); `idea-generator.ts` thu tín hiệu và gọi AI mỗi tuần; `idea-learning.ts` tổng kết theo loại; `page-plan.ts` soạn bài 7 ngày.
 - Bài `source: "idea"` luôn vào `review`. Mọi màn duyệt đi qua `approvePost` (`social/posts.ts`): lưu nội dung vừa sửa cùng lúc, duyệt muộn thì dời sang khung giờ trống. Hai ticker mặc định tắt.
+- `post-images.ts` tạo ảnh AI nền cho bài chữ đang chờ duyệt (0, 1 hoặc 4 ảnh theo `pagePlan().images`). Bài trong `imagesInProgress` chưa vào lịch đăng được, đường mới phải gọi `assertImagesReady` (`social/posts.ts`); trạng thái bài đổi giữa chừng thì bỏ ảnh. Test phải truyền hàm tạo ảnh giả hoặc `images: 0`.
 - Che SĐT và bỏ tên khách trước khi gửi AI. Bình luận chiến dịch chỉ tự đăng khi chế độ `automatic` và chiến dịch bật `autoApprove`.
 
 ## Prompt và nội dung AI
@@ -60,5 +61,6 @@ Dùng [hướng dẫn test](../../../test/AGENTS.md) với `task-queue.test.mts`
 - `ai/agy.ts` luôn chạy `agy` kèm luật cấm quyền. Chỉ việc chữ có ảnh đính kèm được mở đọc tệp, trừ các thư mục nhạy cảm và thư mục dữ liệu app. Thêm biến môi trường trỏ tới nơi lưu dữ liệu thì thêm vào danh sách cấm.
 - Prompt viết cảnh video (`wantsVideoSkills`: storyboard và viết prompt video) được chép thêm skill từ `~/.gemini/config/skills` vào `AGENTS.md` của thư mục việc. agy tự nạp tệp này khi vẫn cấm `read_file`, nên đừng mở quyền đọc chỉ để đọc skill.
 - Ngoại lệ duy nhất được chạy lệnh và ghi tệp: `makeAgyVideoEdit` (dựng lại video AI vừa tạo, gọi từ `video-studio/ai-edit.mts`). Người dùng đã chọn quyền này. Luật cấm đọc không chặn được lệnh và `--sandbox` trên Windows cũng không, nên không dùng lại quyền này cho việc khác, nhất là việc có nội dung từ khách hoặc từ web.
+- Video tải từ mạng (`video-studio/remix.mts`) đi qua `watchWebVideo`: Gemini web xem và trả chữ, không có công cụ nào trên máy.
 - Đổi luật cấm hoặc cách chạy tiến trình thì sửa `test/agy.test.mts` và spec `docs/superpowers/specs/2026-12-23-agy-provider-design.md`.
 - Từng tác vụ chọn AI riêng, mặc định agy trừ video chỉ dùng AI web. Viết lại bài nhóm gọi AI tuần tự, kiểm tra dữ kiện và lưu từng kết quả trước khi chạy nhóm tiếp theo.

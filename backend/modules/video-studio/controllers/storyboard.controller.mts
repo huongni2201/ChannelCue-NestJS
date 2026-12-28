@@ -7,7 +7,7 @@ import { buildVideoGenerationPrompt, shortVideoSeconds, withVideoDirectorSystemP
 import { getWebMediaStatus, getWebVideoStatus, makeWebChatMedia } from '../trend-research.mjs';
 import { VideoRoute, type VideoRequestContext, ErrorsFilter } from '../gateway.mjs';
 import { PRODUCTS_DIR, respond, callAiJson, sliceGrid, scenesSchema } from '../service.mjs';
-import { gridLabelOf, gridCodeOf, productStoryboardSpec, resolveGridSize, readJsonBody, sceneDurations } from '../create-helpers.mjs';
+import { gridLabelOf, gridCodeOf, productStoryboardSpec, resolveGridSize, readJsonBody, referenceImages, sceneDurations } from '../create-helpers.mjs';
 
 /** Video Studio — Storyboard, ảnh/video cảnh. */
 /** Bảng mới đã cắt xong: bỏ bảng và ô cũ cùng số thứ tự, để tạo lại không làm đầy dự án. */
@@ -52,10 +52,7 @@ export class VideoStoryboardController {
 
       const projectId = /^[0-9a-f]{32}$/.test(String(t.projectId || '')) ? String(t.projectId) : '';
       const dir = projectId ? path.join(PRODUCTS_DIR, projectId) : '';
-      const refImages = (Array.isArray(t.referenceFileNames) ? t.referenceFileNames : [])
-        .filter((f: unknown) => typeof f === 'string' && f)
-        .map((f: string) => (dir ? path.join(dir, path.basename(f)) : ''))
-        .filter((p: string) => p && fs.existsSync(p) && /\.(jpe?g|png|webp)$/i.test(p));
+      const refImages = referenceImages(dir, t.referenceFileNames);
       const assets = Array.isArray(t.assets) ? t.assets.slice(0, 30) : [];
 
       if (createType === 'product') {
@@ -216,10 +213,7 @@ export class VideoStoryboardController {
 
       const dir = path.join(PRODUCTS_DIR, projectId);
       fs.mkdirSync(dir, { recursive: true });
-      const refPaths = (Array.isArray(t.referenceFileNames) ? t.referenceFileNames : [])
-        .filter((f: unknown) => typeof f === 'string' && f)
-        .map((f: string) => path.join(dir, path.basename(f)))
-        .filter((p: string) => fs.existsSync(p) && /\.(jpe?g|png|webp)$/i.test(p));
+      const refPaths = referenceImages(dir, t.referenceFileNames);
       if (!refPaths.length) {
         return respond(res, 400, { error: `Cần ít nhất 1 ảnh mẫu sản phẩm để tạo storyboard ${gridLabel}` }, cors);
       }
@@ -415,11 +409,7 @@ export class VideoStoryboardController {
         if (!webMedia.ready) {
           return respond(res, 400, { error: webMedia.problem || 'Cần cấu hình AI để tạo ảnh AI' }, cors);
         }
-        const refPaths = (Array.isArray(t.referenceFileNames) ? t.referenceFileNames : [])
-          .filter((f: unknown) => typeof f === 'string' && f)
-          .map((f: string) => path.join(dir, path.basename(f)))
-          .filter((p: string) => fs.existsSync(p) && /\.(jpe?g|png|webp)$/i.test(p))
-          .slice(0, 4);
+        const refPaths = referenceImages(dir, t.referenceFileNames).slice(0, 4);
         const imagePrompt = [
           `Hãy tạo một ảnh theo mô tả sau, tỉ lệ khung hình ${format}. Chỉ tạo ảnh, không cần giải thích.`,
           refPaths.length ? 'Giữ đúng ngoại hình nhân vật, sản phẩm và phong cách từ ảnh tham chiếu đính kèm.' : '',
@@ -439,9 +429,9 @@ export class VideoStoryboardController {
           return respond(res, 400, { error: webVideo.problem || 'Chưa cấu hình Browser AI web ở Cài đặt để tạo video AI' }, cors);
         }
         const requestedDuration = Math.max(5, Math.min(10, Math.round(Number(t.duration) || 5)));
-        const imageFileName = typeof t.imageFileName === 'string' && t.imageFileName ? path.basename(t.imageFileName) : '';
-        const imageFullPath = imageFileName ? path.join(dir, imageFileName) : '';
-        const hasSceneImage = !!(imageFullPath && fs.existsSync(imageFullPath) && /\.(jpe?g|png|webp)$/i.test(imageFullPath));
+        const [imageFullPath] = referenceImages(dir, [t.imageFileName]);
+        if (t.imageFileName && !imageFullPath) return respond(res, 400, { error: 'Ảnh tham chiếu phải là JPG, PNG hoặc WebP' }, cors);
+        const hasSceneImage = !!imageFullPath;
         const contentPrompt = [
           motionPrompt ? `Chuyển động camera & hành động: ${motionPrompt}` : '',
           prompt ? `Mô tả bối cảnh: ${prompt}` : '',

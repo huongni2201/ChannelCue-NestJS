@@ -2,7 +2,8 @@ import { route, readJson } from "../router.js";
 import { shotPath } from "../../../../infrastructure/media.js";
 import { getDb } from "../../../../infrastructure/store.js";
 import { getAccount } from "../../accounts/accounts.js";
-import { listPosts, createPost, updatePost, deletePost, approvePost } from "../../social/posts.js";
+import { listPosts, createPost, updatePost, deletePost, approvePost, imagesInProgress } from "../../social/posts.js";
+import { canAddImages, queuePostImages } from "../../social/post-images.js";
 import { cancelByRef } from "../../queue/task-queue.js";
 import { adaptPost, PLATFORM_RULES, type AdaptPlatform } from "../../social/post-adapt.js";
 import { listEvergreenSlots, createEvergreenSlot, deleteEvergreenSlot } from "../../social/evergreen.js";
@@ -17,7 +18,7 @@ route("GET", /^\/api\/posts$/, async (req) => {
 
 route("GET", /^\/api\/posts\/([\w-]+)$/, async (_req,[id]) => {
   const post = (getDb().posts || []).find((p: {id:string}) => p.id === id);
-  return post ?? { status:404, body:{error:"Không tìm thấy bài đăng"} };
+  return post ? { ...post, makingImages: imagesInProgress.has(id), canAddImages: canAddImages(post) } : { status:404, body:{error:"Không tìm thấy bài đăng"} };
 });
 
 route("POST", /^\/api\/posts$/, async (req) => {
@@ -43,6 +44,13 @@ route("POST", /^\/api\/test-post$/, async (req) => {
 });
 
 route("POST", /^\/api\/posts\/([\w-]+)\/approve$/, async (req, [postId]) => approvePost(postId, await readJson(req)));
+
+// Trả lời ngay; giao diện hỏi lại `makingImages` cho tới khi ảnh xong.
+route("POST", /^\/api\/posts\/([\w-]+)\/images$/, async (req, [postId]) => {
+  const { count, content } = await readJson(req);
+  void queuePostImages(postId, count, undefined, content);
+  return { ok: true };
+});
 
 route("POST", /^\/api\/posts\/adapt$/, async (req) => {
   const body = await readJson(req);

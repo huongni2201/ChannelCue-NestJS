@@ -16,6 +16,8 @@ import { postRequest, publishedChanged, unsavedForRetry, type SaveMode } from ".
 import { composerRequest, type ComposerPreset, isSeeded } from "@/features/planner/open-composer";
 import { navigateTo } from "@/dashboard/navigation";
 import { cn } from "@/shared/lib/utils";
+import { pollUntil } from "@/shared/lib/poll-until";
+import { AiImages } from "../ai-images";
 import { Picture } from "../picture";
 import {
   BACKGROUNDS, FORMATS, GROUP_BLOCKED_FORMATS, MAX_BACKGROUND_CHARS, RESULT_LABEL, SCOPES, SCOPE_TYPES, STATUS_LABEL, TYPE_LABEL, normTarget, targetKey, targetName, toLocalInput,
@@ -23,7 +25,7 @@ import {
 } from "../post-model";
 import { DestinationPicker } from "./destinations";
 import { Block, Body, Chips, ContentBox, MediaField } from "./fields";
-import { clearDraft, readDraft, writeDraft } from "./draft";
+import { clearDraft, freshDraft, mediaKey, readDraft, writeDraft } from "./draft";
 import { OtherPlatformForm } from "./other-platforms";
 import { Preview } from "./preview";
 import { ScheduleBar } from "./schedule-bar";
@@ -73,8 +75,9 @@ function Composer({ request, existing, onReset }: { request: ComposerPreset; exi
 
   const draftId = existing?.id ?? "new";
   // Nội dung chuyển sang từ nơi khác thắng nháp cũ (openComposer đã hỏi trước khi thay).
-  const draft = useMemo(() => (!existing && isSeeded(request) ? undefined : readDraft(draftId)), []); // eslint-disable-line react-hooks/exhaustive-deps
+  const draft = useMemo(() => (!existing && isSeeded(request) ? undefined : freshDraft(readDraft(draftId), existing?.media)), []); // eslint-disable-line react-hooks/exhaustive-deps
   const saved = useRef(false); // đã lưu bài lên máy chủ thì không ghi nháp nữa
+  const serverMedia = useRef(existing?.media ?? []); // tệp máy chủ mà form đang dựa vào
   const [bumping, setBumping] = useState(false);
   const [scope, setScope] = useState<FbScope>((draft?.scope as FbScope | undefined) ?? (initialComment ? "comment" : initial.targets.some((t) => t.type === "group") ? "group"
     : initial.targets.length && initial.targets.every((t) => t.type === "profile") ? "profile" : "page"));
@@ -95,13 +98,29 @@ function Composer({ request, existing, onReset }: { request: ComposerPreset; exi
   const [category, setCategory] = useState((existing as EvergreenPost | undefined)?.category || "");
   const [evergreen, setEvergreen] = useState(!!(existing as EvergreenPost | undefined)?.evergreen);
   const [adaptOpen, setAdaptOpen] = useState(false);
+  const [making, setMaking] = useState(!!existing?.makingImages);
+
+  // Ảnh AI được gắn vào bài trên máy chủ: đưa về form, nếu không lần lưu sau sẽ ghi đè mất ảnh.
+  useEffect(() => {
+    if (!making || !existing) return;
+    const stop = new AbortController();
+    pollUntil({
+      read: (signal) => get<Post>("/api/posts/" + encodeURIComponent(existing.id), signal),
+      done: (post) => !post.makingImages, intervalMs: 5000, timeoutMs: 3 * 3_600_000, signal: stop.signal,
+    }).then((post) => {
+      setMaking(false);
+      if (post?.media.length) { serverMedia.current = post.media; setMedia(post.media); setFormat("photo"); }
+      if (post?.imageError) toast(`Thiếu ảnh, ${post.imageError}`);
+    }).catch(() => { /* rời trang */ });
+    return () => stop.abort();
+  }, [making]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (saved.current) return;
     const changed = existing
       ? content !== existing.content || link !== (existing.link || "") || media.length !== existing.media.length
       : !!(content || media.length || link || postUrl || firstCommentText);
-    if (changed) writeDraft(draftId, { content, link, postUrl, at, firstCommentText, format, scope, accountId, media, picked: [...picked] });
+    if (changed) writeDraft(draftId, { content, link, postUrl, at, firstCommentText, format, scope, accountId, media, picked: [...picked], base: mediaKey(serverMedia.current) });
     else clearDraft(draftId);
   });
 
@@ -249,6 +268,7 @@ function Composer({ request, existing, onReset }: { request: ComposerPreset; exi
               </div>
             )}
             {!comment && format === "link" && <Block label="Liên kết xem trước"><Input aria-label="Liên kết" value={link} onChange={(e) => setLink(e.target.value.trim())} placeholder="https://…" /></Block>}
+            {existing && !media.length && !comment && (making || (existing.canAddImages && format === "status")) && <AiImages postId={existing.id} content={content} making={making} onStarted={() => setMaking(true)} />}
             {showFile && <Block label="Tệp đính kèm"><MediaField media={media} setMedia={setMedia} multiple={format !== "reel" && format !== "story"} accept={wantsVideo ? "video/*" : format === "story" ? "image/*,video/*" : "image/*"} hint={wantsVideo ? "Thêm video" : format === "story" ? "Một ảnh hoặc video" : "Thêm một hoặc nhiều ảnh"} /></Block>}
             {!comment && (
               <Block
@@ -311,10 +331,10 @@ function Composer({ request, existing, onReset }: { request: ComposerPreset; exi
       <ScheduleBar at={at} setAt={setAt}>
         <BestTime account={bestAccount} setAt={setAt} />
         {existing && <Button size="sm" disabled={busy} className="text-destructive" onClick={() => (armedDelete ? void run(() => postsApi.remove(existing.id), "Đã xoá bài") : setArmedDelete(true))}>{armedDelete ? "Bấm lần nữa để xoá" : "Xoá"}</Button>}
-        {existing?.status === "review" && <Button size="sm" disabled={busy} variant="default" onClick={() => run(() => postsApi.approve(existing.id, formBody("draft")), "Đã duyệt, bài đã vào lịch đăng")}>Duyệt bài</Button>}
-        <Button size="sm" disabled={busy} onClick={() => save("draft")}>Lưu nháp</Button>
-        <Button size="sm" disabled={busy} onClick={() => save("now")}>Đăng ngay</Button>
-        <Button size="sm" variant="default" disabled={busy} onClick={() => save("sched")}>Hẹn giờ</Button>
+        {existing?.status === "review" && <Button size="sm" disabled={busy || making} variant="default" onClick={() => run(() => postsApi.approve(existing.id, formBody("draft")), "Đã duyệt, bài đã vào lịch đăng")}>Duyệt bài</Button>}
+        <Button size="sm" disabled={busy || making} onClick={() => save("draft")}>Lưu nháp</Button>
+        <Button size="sm" disabled={busy || making} onClick={() => save("now")}>Đăng ngay</Button>
+        <Button size="sm" variant="default" disabled={busy || making} onClick={() => save("sched")}>Hẹn giờ</Button>
       </ScheduleBar>
     </div>
   );

@@ -7,6 +7,7 @@ import { context } from "../ai/javis.js";
 import { bestTime, nextSlot } from "../analytics/best-time.js";
 import { registerTicker } from "../queue/tasks.js";
 import { createPost } from "./posts.js";
+import { queuePostImages } from "./post-images.js";
 import { slotBusy } from "./evergreen.js";
 import { listIdeas, updateIdea, CATEGORY_KEYS, type Idea, type IdeaCategory } from "./ideas.js";
 
@@ -15,13 +16,16 @@ const RATIO: Record<IdeaCategory, number> = { "huu-ich": 4, "cau-chuyen": 3, "tu
 let busy = false;
 
 interface PlanTarget { accountId: string; type: "page"; targetId: string; targetName: string }
-interface PagePlan { enabled: boolean; target: PlanTarget | null; lastError?: string }
+/** `images`: số ảnh AI mỗi bài. */
+interface PagePlan { enabled: boolean; target: PlanTarget | null; images: 0 | 1 | 4; lastError?: string }
 
 export function pagePlan(): PagePlan {
-  return (getDb().settings.pagePlan ||= { enabled: false, target: null });
+  const plan = (getDb().settings.pagePlan ||= { enabled: false, target: null });
+  plan.images ??= 1; // kế hoạch lưu trước khi có ảnh
+  return plan;
 }
 
-export function savePagePlan(input: { enabled?: unknown; target?: Partial<PlanTarget> | null }): PagePlan {
+export function savePagePlan(input: { enabled?: unknown; target?: Partial<PlanTarget> | null; images?: unknown }): PagePlan {
   const plan = pagePlan();
   const t = input.target === undefined ? plan.target : input.target;
   const target: PlanTarget | null = t?.accountId && t.targetId
@@ -29,7 +33,9 @@ export function savePagePlan(input: { enabled?: unknown; target?: Partial<PlanTa
     : null;
   const enabled = input.enabled === undefined ? plan.enabled : input.enabled === true;
   if (enabled && !target) throw new Error("chọn Page trước khi bật");
-  Object.assign(plan, { enabled, target, lastError: "" });
+  const images = input.images ?? plan.images;
+  if (images !== 0 && images !== 1 && images !== 4) throw new Error("số ảnh mỗi bài phải là 0, 1 hoặc 4");
+  Object.assign(plan, { enabled, target, images, lastError: "" });
   saveDb();
   return plan;
 }
@@ -96,7 +102,7 @@ export function coveredUntil(now = new Date()): string | null {
   return last?.toISOString() ?? null;
 }
 
-export async function fillCalendar(now = new Date(), deps: { ask: typeof askWebChat } = { ask: askWebChat }): Promise<{ created: number; missingIdeas: number }> {
+export async function fillCalendar(now = new Date(), deps: { ask: typeof askWebChat; queueImages?: typeof queuePostImages } = { ask: askWebChat }): Promise<{ created: number; missingIdeas: number }> {
   const plan = pagePlan();
   const t = plan.target;
   if (busy || !plan.enabled || !t) return { created: 0, missingIdeas: 0 };
@@ -125,6 +131,7 @@ export async function fillCalendar(now = new Date(), deps: { ask: typeof askWebC
       Object.assign(post, { ideaId: idea.id });
       updateIdea(idea.id, { status: "used", postId: post.id });
       created++;
+      if (plan.images) void (deps.queueImages ?? queuePostImages)(post.id, plan.images);
     }
     return { created, missingIdeas: days.length - created };
   } finally {

@@ -9,6 +9,7 @@ import { api } from "@/dashboard/api";
 import { CARE_EVENT, refreshBadges } from "@/dashboard/badge-events";
 import type { CareMode } from "@/dashboard/types";
 import { LoadFailed } from "@/shared/ui/load-failed";
+import { AiImages } from "@/features/planner/ai-images";
 
 const HINT: Record<CareMode, string> = {
   manual: "Bạn tự trả lời và đăng. AI không soạn sẵn, không gửi gì.",
@@ -16,7 +17,7 @@ const HINT: Record<CareMode, string> = {
   "automatic": "AI tự gửi câu trả lời có trong tài liệu, trong giới hạn mỗi ngày. Khiếu nại, mặc cả và câu chưa có tài liệu vẫn chờ bạn.",
 };
 const KIND: Record<string, string> = { agent: "Trợ lý AI", post: "Bài viết", outreach: "Chăm khách", inbox: "Hộp thư" };
-interface Item { id: string; kind: string; title: string; text: string; note?: string; at?: string; sources?: string[]; auto?: boolean }
+interface Item { id: string; kind: string; title: string; text: string; note?: string; at?: string; sources?: string[]; auto?: boolean; images?: string[]; makingImages?: boolean; canAddImages?: boolean }
 interface Data { items: Item[]; mode: CareMode; label: string }
 
 /** Everything the AI drafted that waits for the owner's OK before it is sent. */
@@ -37,6 +38,13 @@ export function ApprovalsTab() {
     return () => { for (const name of events) window.removeEventListener(name, load); };
   }, [load]);
 
+  const making = !!data?.items.some((it) => it.makingImages);
+  useEffect(() => {
+    if (!making) return;
+    const timer = setInterval(() => void load(), 5000);
+    return () => clearInterval(timer);
+  }, [making, load]);
+
   if (!data) return error ? <LoadFailed error={error} retry={load} /> : null;
 
   // The edited text is sent only for items that show a textarea; returns whether the item was handled.
@@ -44,13 +52,14 @@ export function ApprovalsTab() {
     try { await api("POST", `/api/approvals/${encodeURIComponent(item.id)}/${action}`, action === "ok" && text !== undefined ? { text } : {}); return true; }
     catch (e) { toast((e as Error).message); return false; }
   };
+  const ready = data.items.filter((it) => !it.makingImages);
   const approveAll = async () => {
     const kinds = new Map<string, number>();
-    for (const item of data.items) kinds.set(KIND[item.kind] || item.kind, (kinds.get(KIND[item.kind] || item.kind) ?? 0) + 1);
-    if (!confirm(`Duyệt ${data.items.length} mục (${[...kinds].map(([k, c]) => `${c} ${k.toLowerCase()}`).join(", ")})? Duyệt là gửi đi.`)) return;
+    for (const item of ready) kinds.set(KIND[item.kind] || item.kind, (kinds.get(KIND[item.kind] || item.kind) ?? 0) + 1);
+    if (!confirm(`Duyệt ${ready.length} mục (${[...kinds].map(([k, c]) => `${c} ${k.toLowerCase()}`).join(", ")})? Duyệt là gửi đi.`)) return;
     setBulk(true);
     let n = 0, failed = 0;
-    for (const item of data.items) if (await decide(item, "ok", isEditable(item) ? edits[item.id] ?? item.text : undefined)) n++; else failed++;
+    for (const item of ready) if (await decide(item, "ok", isEditable(item) ? edits[item.id] ?? item.text : undefined)) n++; else failed++;
     toast(failed ? `Đã duyệt ${n} mục, lỗi ${failed} mục (còn lại trong danh sách)` : `Đã duyệt ${n} mục`);
     setBulk(false);
     await load();
@@ -61,10 +70,10 @@ export function ApprovalsTab() {
       {error && <LoadFailed error={error} retry={load} />}
       <Card className="flex items-center gap-3">
         <div><h3 className="m-0 text-sm font-semibold">{data.label}</h3><p className="m-0 text-muted-foreground">{HINT[data.mode]}</p></div>
-        {data.items.length > 1 && <Button size="sm" className="ml-auto" disabled={bulk} onClick={approveAll}>Duyệt tất cả ({data.items.length})</Button>}
+        {ready.length > 1 && <Button size="sm" className="ml-auto" disabled={bulk} onClick={approveAll}>Duyệt tất cả ({ready.length})</Button>}
       </Card>
       {data.items.length ? data.items.map((it) => (
-        <ApprovalCard key={it.id} item={it} text={edits[it.id] ?? it.text} onText={(t) => setEdits({ ...edits, [it.id]: t })} onDecide={async (action, text) => { if (await decide(it, action, text)) { toast(action === "ok" ? "Đã duyệt" : "Đã bỏ qua"); await load(); } }} />
+        <ApprovalCard key={it.id} item={it} onReload={load} text={edits[it.id] ?? it.text} onText={(t) => setEdits({ ...edits, [it.id]: t })} onDecide={async (action, text) => { if (await decide(it, action, text)) { toast(action === "ok" ? "Đã duyệt" : "Đã bỏ qua"); await load(); } }} />
       )) : <div className="py-8 text-center text-muted-foreground">Không có gì chờ duyệt. Khi AI soạn câu trả lời, bài viết hay tin chăm khách, chúng sẽ hiện ở đây trước khi gửi.</div>}
     </div>
   );
@@ -73,7 +82,7 @@ export function ApprovalsTab() {
 // Agent replies shown as plain text unless they are a quoted reply to a customer (those the owner may reword).
 const isEditable = (it: Item) => !(it.kind === "agent" && !/^".*"$/.test(it.text) && it.title !== "Trả lời khách");
 
-function ApprovalCard({ item: it, text, onText, onDecide }: { item: Item; text: string; onText: (t: string) => void; onDecide: (action: "ok" | "reject", text?: string) => Promise<void> }) {
+function ApprovalCard({ item: it, text, onReload, onText, onDecide }: { item: Item; text: string; onReload: () => Promise<void>; onText: (t: string) => void; onDecide: (action: "ok" | "reject", text?: string) => Promise<void> }) {
   const [busy, setBusy] = useState(false);
   const act = async (action: "ok" | "reject") => { setBusy(true); await onDecide(action, isEditable(it) ? text : undefined); setBusy(false); };
   return (
@@ -81,8 +90,14 @@ function ApprovalCard({ item: it, text, onText, onDecide }: { item: Item; text: 
       <div className="flex flex-wrap items-center gap-2"><Badge variant="info">{KIND[it.kind] || it.kind}</Badge><b>{it.title}</b><span className="text-muted-foreground">{it.at ? new Date(it.at).toLocaleString("vi-VN") : ""}</span></div>
       {it.note && <div className="rounded-lg bg-warning-soft px-3 py-1.5 text-[13px]">{it.note}</div>}
       {isEditable(it) ? <Textarea rows={3} aria-label={`Nội dung: ${it.title}`} value={text} onChange={(e) => onText(e.target.value)} /> : <div className="whitespace-pre-wrap break-words">{it.text}</div>}
+      {!!it.images?.length && (
+        <div className="flex flex-wrap gap-2">
+          {it.images.map((url, i) => <a key={url} href={url} target="_blank" rel="noreferrer"><img src={url} alt={`Ảnh ${i + 1} của bài, bấm để xem lớn`} className="size-32 rounded-lg border object-cover" /></a>)}
+        </div>
+      )}
+      {(it.makingImages || it.canAddImages) && <AiImages postId={it.id.slice(3)} content={text} making={it.makingImages} onStarted={() => void onReload()} />}
       {it.kind === "inbox" && <div className="break-words text-[12px] text-muted-foreground">{it.sources?.length ? `Theo tài liệu: ${it.sources.join(", ")}` : it.auto ? "Lời chào, không cần tài liệu" : "Chưa có trong tài liệu, cần bạn xem"}</div>}
-      <div className="flex justify-end gap-1.5"><Button size="sm" variant="ghost" disabled={busy} onClick={() => act("reject")}>Bỏ qua</Button><Button size="sm" variant="default" disabled={busy} onClick={() => act("ok")}>Duyệt & gửi</Button></div>
+      <div className="flex justify-end gap-1.5"><Button size="sm" variant="ghost" disabled={busy} onClick={() => act("reject")}>Bỏ qua</Button><Button size="sm" variant="default" disabled={busy || it.makingImages} onClick={() => act("ok")}>Duyệt & gửi</Button></div>
     </Card>
   );
 }

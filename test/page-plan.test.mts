@@ -19,7 +19,7 @@ async function seed(ideas = 8) {
     const [made] = addIdeas([{ title: `ý${i}`, angle: "", why: "", category: "huu-ich", sources: [{ kind: "question", ref: "q", text: "t" }] }]).added;
     updateIdea(made.id, { status: "picked" });
   }
-  savePagePlan({ enabled: true, target });
+  savePagePlan({ enabled: true, target, images: 0 });
 }
 
 test("tạo đủ bài review cho 7 ngày, mỗi ngày một bài, chạy lại không thêm", withTestDb(async () => {

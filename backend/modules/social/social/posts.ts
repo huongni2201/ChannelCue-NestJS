@@ -47,6 +47,9 @@ const FORMATS = new Set(["status", "photo", "video", "link", "background", "reel
 const STATUSES = new Set(["draft", "review", "scheduled", "publishing", "published", "partial", "failed"]);
 const MAX_MEDIA_BYTES = 40 * 1024 * 1024;
 
+/** Bài đang được AI tạo ảnh (post-images.ts). */
+export const imagesInProgress = new Set<string>();
+
 function db() {
   const d = getDb();
   d.posts ||= [];
@@ -199,12 +202,18 @@ type Result = { status?: string; unsure?: boolean };
 /** Có nơi nào đã (hoặc có thể đã) lên Facebook. */
 const sent = (results: Record<string, Result> | undefined) => Object.values(results ?? {}).some((r) => r.status === "ok" || r.status === "pending" || r.unsure);
 
+/** Bài chờ duyệt đang được AI vẽ ảnh thì chưa được vào lịch đăng. */
+export function assertImagesReady(post: { id: string; status?: string }) {
+  if (post.status === "review" && imagesInProgress.has(post.id)) throw new Error("AI đang tạo ảnh cho bài này, đợi xong rồi duyệt");
+}
+
 export function updatePost(postId: string, patch: Record<string, any>) {
   const d = db();
   const post = d.posts.find((p: { id: string }) => p.id === postId);
   if (!post) throw new Error("không tìm thấy bài viết");
   if (post.status === "publishing") throw new Error("bài đang được đăng, đợi xong rồi sửa");
   const next = clean(patch, post);
+  if (next.status === "scheduled") assertImagesReady(post);
   // `results` luôn thuộc về nội dung hiện tại. Đổi thứ đăng lên (kể cả khi chỉ lưu nháp) thì cất kết quả đã đăng riêng;
   // sửa về đúng bản đó khi chưa đăng gì khác thì lấy lại, để không đăng trùng. Đã đăng bản khác rồi thì là một lần đăng mới.
   // shortcut: chỉ giữ một bản đã đăng gần nhất; cần theo dõi nhiều bản thì đổi `stash` thành danh sách.
@@ -236,6 +245,7 @@ export async function approvePost(postId: string, patch: Record<string, any> = {
     const post = db().posts.find((p: { id: string }) => p.id === postId);
     if (!post) throw new Error("không tìm thấy bài viết");
     if (post.status !== "review") throw new Error("bài này không còn ở trạng thái chờ duyệt");
+    assertImagesReady(post);
     return post;
   };
   const post = pending();

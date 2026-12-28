@@ -8,6 +8,7 @@ import { automationBlock, checkAccount, recordAction, noteFailure } from "../acc
 import { rewritePost } from "./post-rewrite.js";
 import { postText } from "./post-text.js";
 import { firstCommentTask } from "./first-comment.js";
+import { assertImagesReady } from "./posts.js";
 import type { QueueItem } from "../../../../shared/publish-queue.js";
 
 /** Phần chạm trình duyệt, tách ra để test thay bằng hàm giả (không bao giờ mở Facebook thật). */
@@ -319,6 +320,7 @@ function isHeld(post: ScheduledPost) {
 /** "Đăng ngay" do người bấm: bài đang bị giữ thì thành tới hạn, để việc trong hàng đợi không bỏ qua nó. */
 export async function publishNow(postId: string, opts: { onlyFailed?: boolean } = {}) {
   const post = findPost(postId);
+  if (post) assertImagesReady(post);
   for (const r of Object.values(post?.results ?? {})) delete r.unsure; // người dùng đã bấm đăng lại
   if (post && isHeld(post)) {
     post.status = "scheduled";

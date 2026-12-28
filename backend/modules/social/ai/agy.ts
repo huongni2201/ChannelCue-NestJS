@@ -5,6 +5,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { killTree } from "../../../infrastructure/kill-tree.js";
 import { createLogger, errorMeta } from "../../../infrastructure/logger.js";
 import { DATA_DIR, ROOT } from "../../../infrastructure/store.js";
 import { wantsVideoSkills } from "../../../infrastructure/video-prompt.js";
@@ -105,11 +106,7 @@ function findResult(stdout: string): AgyResult | null {
   return null;
 }
 
-/** Trên Windows `kill()` chỉ dừng agy, tiến trình con vẫn sống và giữ thư mục việc: phải dừng cả cây. */
-export function killTree(child: ChildProcess): void {
-  if (process.platform !== "win32" || !child.pid) { child.kill("SIGKILL"); return; }
-  spawn("taskkill", ["/PID", String(child.pid), "/T", "/F"], { windowsHide: true, stdio: "ignore" }).on("error", () => child.kill());
-}
+export { killTree };
 
 const running = new Set<ChildProcess>();
 

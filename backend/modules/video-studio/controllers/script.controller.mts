@@ -5,7 +5,7 @@ import { VideoRoute, type VideoRequestContext, ErrorsFilter } from '../gateway.m
 import { PRODUCTS_DIR, respond, callAiJson, scriptSchema } from '../service.mjs';
 import { type ProductInfo } from '../product-url.mjs';
 import { ALL_ANGLES, ANGLES, angleSystemPrompt, angleUserPrompt, anglesSchema, type Angle } from '../angles.mjs';
-import { productStoryboardSpec, readJsonBody } from '../create-helpers.mjs';
+import { productStoryboardSpec, readJsonBody, referenceImages } from '../create-helpers.mjs';
 import { NO_INVENT_RULE } from '../../../infrastructure/business-profile-text.js';
 import { shortVideoSeconds } from '../../../infrastructure/video-prompt.js';
 import { writeVideoPrompt } from '../prompt-writer.mjs';
@@ -42,16 +42,10 @@ export class VideoScriptController {
       const duration = productDurations.includes(Number(t.targetDuration)) ? Number(t.targetDuration) : 30;
       const projectId = /^[0-9a-f]{32}$/.test(String(t.projectId || '')) ? String(t.projectId) : '';
       const dir = projectId ? path.join(PRODUCTS_DIR, projectId) : '';
-      let refImages: string[] = [];
-      if (dir && fs.existsSync(dir)) {
-        const names = Array.isArray(t.referenceFileNames) && t.referenceFileNames.length
-          ? t.referenceFileNames.filter((f: unknown): f is string => typeof f === 'string' && !!f)
-          : fs.readdirSync(dir).sort();
-        refImages = names
-          .map((f: string) => path.join(dir, path.basename(f)))
-          .filter((p: string) => fs.existsSync(p) && /\.(jpe?g|png|webp)$/i.test(p))
-          .slice(0, 4);
-      }
+      const names = Array.isArray(t.referenceFileNames) && t.referenceFileNames.length
+        ? t.referenceFileNames
+        : dir && fs.existsSync(dir) ? fs.readdirSync(dir).sort() : [];
+      const refImages = referenceImages(dir, names).slice(0, 4);
       const parsed = await callAiJson(angleSystemPrompt(), angleUserPrompt(product, angles, duration), refImages, anglesSchema);
       const scripts = (parsed.scripts as { angle: Angle; hook: string; body: string; cta: string }[]).map((s) => ({
         angle: s.angle,
@@ -74,10 +68,7 @@ export class VideoScriptController {
       const t = await readJsonBody(req, 65536);
       const projectId = /^[0-9a-f]{32}$/.test(String(t.projectId || '')) ? String(t.projectId) : '';
       const dir = projectId ? path.join(PRODUCTS_DIR, projectId) : '';
-      const files = (dir && Array.isArray(t.referenceFileNames) ? t.referenceFileNames : [])
-        .filter((f: unknown): f is string => typeof f === 'string' && !!f)
-        .map((f: string) => path.join(dir, path.basename(f)))
-        .filter((p: string) => fs.existsSync(p) && /\.(jpe?g|png|webp)$/i.test(p));
+      const files = referenceImages(dir, t.referenceFileNames);
       const text = await writeVideoPrompt({ idea: t.idea, target: t.target, aspectRatio: t.aspectRatio, durationSec: t.durationSec, audio: t.audio, files });
       return respond(res, 200, { text }, cors);
     } catch (e: any) {
@@ -99,10 +90,7 @@ export class VideoScriptController {
       }
       const projectId = /^[0-9a-f]{32}$/.test(String(t.projectId || '')) ? String(t.projectId) : '';
       const dir = projectId ? path.join(PRODUCTS_DIR, projectId) : '';
-      const refImages = (Array.isArray(t.referenceFileNames) ? t.referenceFileNames : [])
-        .filter((f: unknown) => typeof f === 'string' && f)
-        .map((f: string) => (dir ? path.join(dir, path.basename(f)) : ''))
-        .filter((p: string) => p && fs.existsSync(p) && /\.(jpe?g|png|webp)$/i.test(p));
+      const refImages = referenceImages(dir, t.referenceFileNames);
 
       if (createType === 'product' && !refImages.length) {
         return respond(res, 400, { error: 'Video tạo sản phẩm bắt buộc phải có ít nhất 1 ảnh mẫu sản phẩm' }, cors);

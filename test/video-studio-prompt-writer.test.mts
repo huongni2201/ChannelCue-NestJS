@@ -27,6 +27,7 @@ test('gộp mọi đoạn thành một văn bản, đoạn nào cũng mang cùng
   assert.equal(text.match(/WOMAN-RED-DRESS/g)?.length, 3);
   assert.match(text, /Clip 3\/3 .*9:16[\s\S]*SHOT-3/);
   assert.match(prompts[0], /đúng 3 đoạn/);
+  assert.deepEqual([...text.matchAll(/· (\d+)s ·/g)].map((m) => +m[1]), [7, 7, 6], 'tổng các đoạn đúng bằng thời lượng yêu cầu');
   assert.ok(wantsVideoSkills(prompts[0]), 'agy phải được nạp skill video cho việc này');
 });
 

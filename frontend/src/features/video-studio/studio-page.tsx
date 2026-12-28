@@ -272,6 +272,7 @@ export function StudioPage() {
             setState={setResearch}
             browserAi={machineObj?.browserAI}
             onCreateFromReport={handleCreateFromReport}
+            onOpenLibrary={() => navigateTab("edit")}
           />
         )}
 

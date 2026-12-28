@@ -82,7 +82,7 @@ export function useExport(s: ReturnType<typeof useCreateState>) {
           };
         })
       : draft.scenes.map((s) => {
-          const useVideo = isLong && s.sceneVideoFileName;
+          const useVideo = isLong && s.sceneVideoFileName && !s.videoStale;
           const useImage = isLong && !useVideo && s.sceneImageFileName;
           return {
             id: s.id,

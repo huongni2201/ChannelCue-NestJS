@@ -41,10 +41,10 @@ test('generateLongSceneImage: chỉ gửi ảnh tham chiếu của cảnh (hoặ
   assert.deepEqual((all.log[1][1] as Record<string, unknown>).referenceFileNames, ['a1.png', 'a2.png']);
 });
 
-test('generateLongSceneImage: cảnh đã có video thì không ghi đè media của cảnh; AI lỗi thì cảnh ở trạng thái error và trả null', async () => {
+test('generateLongSceneImage: cảnh đã có video thì media chuyển sang ảnh mới; AI lỗi thì cảnh ở trạng thái error và trả null', async () => {
   const f = fakes();
   await generateLongSceneImage(draft([]), scene('s1', { sceneVideoFileName: 'v.mp4' }) as never, assets, f.deps);
-  assert.equal('mediaSource' in (f.log[2][1] as { p: object }).p, false);
+  assert.equal((f.log[2][1] as { p: Record<string, unknown> }).p.mediaSource, 'ai-image');
   const bad = fakes(async () => { throw new Error('quá tải'); });
   assert.equal(await generateLongSceneImage(draft([]), scene('s1') as never, assets, bad.deps), null);
   assert.deepEqual(bad.log[2][1], { id: 's1', p: { imageStatus: 'error', imageError: 'quá tải', status: 'error', error: 'quá tải' } });
@@ -109,3 +109,17 @@ test('runLongFull: dừng trước pha video khi còn cảnh lỗi ảnh; ảnh 
   await runLongFull(draft([scene('s1')]), assets, ok.deps);
   assert.equal(ok.log.some(([k, v]) => k === 'busy' && v === 'long-videos'), true);
 });
+
+test('tạo lại ảnh thì video cũ thành lỗi thời: tạo video lại, còn tệp cũ vẫn giữ', async () => {
+  const f = fakes();
+  await generateLongSceneImage(draft([]), scene('s1', { sceneImageFileName: 'old.png', sceneVideoFileName: 'old.mp4' }) as never, assets, f.deps);
+  const patch = (f.log[2][1] as { p: Record<string, unknown> }).p;
+  assert.deepEqual([patch.videoStale, patch.videoStatus, patch.mediaFileName, patch.mediaKind], [true, 'idle', 'x.png', 'image']);
+  assert.equal('sceneVideoFileName' in patch, false);
+
+  const run = fakes(async () => ({ fileName: 'new.mp4', url: '/new.mp4' }));
+  await runLongVideos(draft([scene('s1', { sceneImageFileName: 'new.png', sceneVideoFileName: 'old.mp4', videoStale: true })]), run.deps);
+  assert.equal(run.log.filter(([k]) => k === 'request').length, 1);
+  assert.equal((run.log.filter(([k]) => k === 'scene').at(-1)![1] as { p: Record<string, unknown> }).p.videoStale, false);
+});
+

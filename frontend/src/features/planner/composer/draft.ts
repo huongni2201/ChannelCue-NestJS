@@ -3,7 +3,16 @@ import type { Media, PostFormat, Target } from "@/features/planner/post-model";
 
 interface ComposerDraft {
   content: string; link: string; postUrl: string; at: string; firstCommentText: string;
-  format: PostFormat; scope: string; accountId: string; media: Media[]; picked: [string, Target][];
+  format?: PostFormat; scope: string; accountId: string; media?: Media[]; picked: [string, Target][];
+  base?: string;
+}
+
+export const mediaKey = (media: Media[]) => media.map((m) => m.url || m.dataUrl).join("\n");
+
+/** Máy chủ đổi tệp sau khi ghi nháp (ảnh AI xong): giữ chữ, còn tệp và loại bài theo máy chủ, nếu không lần lưu sau sẽ xoá ảnh. */
+export function freshDraft(draft: ComposerDraft | undefined, server: Media[] | undefined): ComposerDraft | undefined {
+  if (!draft || !server || draft.base === undefined || draft.base === mediaKey(server)) return draft;
+  return { ...draft, media: undefined, format: undefined };
 }
 
 const memory = new Map<string, ComposerDraft>();
@@ -20,7 +29,7 @@ export function readDraft(id: string): ComposerDraft | undefined {
 
 export function writeDraft(id: string, draft: ComposerDraft) {
   memory.set(id, draft);
-  try { sessionStorage.setItem(storageKey(id), JSON.stringify({ ...draft, media: draft.media.filter((m) => "url" in m && m.url) })); }
+  try { sessionStorage.setItem(storageKey(id), JSON.stringify({ ...draft, media: draft.media?.filter((m) => m.url) })); }
   catch { /* đầy hoặc bị chặn: vẫn còn trong bộ nhớ */ }
 }
 

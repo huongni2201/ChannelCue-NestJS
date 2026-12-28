@@ -16,7 +16,7 @@ type Category = "huu-ich" | "cau-chuyen" | "tuong-tac" | "ban-hang";
 interface Idea { id: string; title: string; angle: string; why: string; category: Category; status: Status; sources: { kind: "competitor" | "question" | "trend"; ref: string; text: string }[] }
 interface Result { category: Category; posts: number; comments: number; phones: number }
 interface Settings { enabled: boolean; lastError?: string }
-interface Plan { enabled: boolean; target: { accountId: string; targetId: string; targetName: string } | null; lastError?: string; coveredUntil: string | null }
+interface Plan { enabled: boolean; images: 0 | 1 | 4; target: { accountId: string; targetId: string; targetName: string } | null; lastError?: string; coveredUntil: string | null }
 
 const TABS: [Status, string][] = [["new", "Mới"], ["picked", "Đã chọn"], ["used", "Đã dùng"], ["dropped", "Đã bỏ"]];
 const CATEGORY: Record<Category, string> = { "huu-ich": "Hữu ích", "cau-chuyen": "Câu chuyện", "tuong-tac": "Tương tác", "ban-hang": "Bán hàng" };
@@ -120,7 +120,7 @@ function PagePlanCard({ onFilled }: { onFilled: () => void }) {
   };
   const fill = async () => {
     const out = await api<{ created: number; missingIdeas: number }>("POST", "/api/page-plan/fill");
-    toast(`Đã soạn ${out.created} bài chờ duyệt${out.missingIdeas ? `, còn thiếu ${out.missingIdeas} ý đã chọn` : ""}`);
+    toast(`Đã soạn ${out.created} bài chờ duyệt${out.missingIdeas ? `, còn thiếu ${out.missingIdeas} ý đã chọn` : ""}${out.created && plan.data?.images ? ". Ảnh đang được tạo, xem ở Hôm nay › Chờ duyệt" : ""}`);
     await plan.reload();
     onFilled();
   };
@@ -128,12 +128,19 @@ function PagePlanCard({ onFilled }: { onFilled: () => void }) {
   return (
     <Card className="grid gap-2">
       <h3 className="m-0 text-sm font-semibold">Lịch 7 ngày cho Page</h3>
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid gap-3 sm:grid-cols-3">
         <Field label="Tài khoản"><Select value={accountId} onChange={(e) => setChosen(e.target.value)}>{facebook.map((a) => <option key={a.id} value={a.id}>{a.label}</option>)}</Select></Field>
         <Field label="Page">
           <Select value={pageId} onChange={(e) => save({ target: { accountId, targetId: e.target.value, targetName: pages.find((p) => p.id === e.target.value)?.name ?? "" } })}>
             <option value="" disabled>{destinations.loading ? "Đang đọc Page…" : "Chọn Page"}</option>
             {pages.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+          </Select>
+        </Field>
+        <Field label="Ảnh AI mỗi bài">
+          <Select value={plan.data?.images ?? 1} disabled={!plan.data} onChange={(e) => save({ images: Number(e.target.value) })}>
+            <option value={0}>Không có ảnh</option>
+            <option value={1}>1 ảnh</option>
+            <option value={4}>4 ảnh (chậm, tốn lượt AI hơn)</option>
           </Select>
         </Field>
       </div>

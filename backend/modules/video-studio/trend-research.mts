@@ -26,6 +26,8 @@ export interface WebChatBridge {
   status(): WebChatStatus;
   canEditVideo?(): boolean;
   editVideo?: VideoEditor;
+  canWatchVideo?(): boolean;
+  watchVideo?: VideoWatcher;
   makeMedia?(kind: 'image' | 'video', prompt: string, opts?: { files?: string[] }): Promise<WebChatMediaResult>;
   mediaStatus?(): WebChatStatus;
   videoStatus?(): WebChatStatus;
@@ -39,6 +41,13 @@ export type VideoEditor = (input: string, output: string, prompt: string, opts?:
 /** Trình dựng video bằng AI, null khi máy chưa có. */
 export function getVideoEditor(): VideoEditor | null {
   return webChatBridge?.canEditVideo?.() ? webChatBridge.editVideo ?? null : null;
+}
+
+/** AI xem một video rồi trả lời bằng chữ, không có công cụ nào trên máy: dùng được cho video lạ. */
+export type VideoWatcher = (file: string, prompt: string, opts?: { signal?: AbortSignal }) => Promise<string>;
+
+export function getVideoWatcher(): VideoWatcher | null {
+  return webChatBridge?.canWatchVideo?.() ? webChatBridge.watchVideo ?? null : null;
 }
 
 export function setWebChatBridge(bridge: WebChatBridge | null) {
@@ -128,7 +137,7 @@ export const PLATFORMS: Record<string, string> = {
 
 const MODE_LABELS: Record<ResearchDirection, string> = {
   top: 'Theo top (video nhiều lượt xem nhất ngành trong khung thời gian)',
-  trend: 'Theo trend (video mới đăng 7 ngày qua đang lên nhanh nhất)',
+  trend: 'Theo trend (video mới đăng đang lên nhanh nhất)',
   document: 'Từ tài liệu doanh nghiệp (bám sát sản phẩm/lợi thế doanh nghiệp cung cấp)',
 };
 
@@ -317,7 +326,7 @@ function tryParseJsonRelaxed(raw: string): any {
   try { return JSON.parse(cleaned.replace(/,\s*([}\]])/g, '$1')); } catch { return null; }
 }
 
-function isSupportedVideoUrl(rawUrl: string): boolean {
+export function isSupportedVideoUrl(rawUrl: string): boolean {
   if (!URL.canParse(rawUrl)) return false;
   const u = new URL(rawUrl);
   if (!/^https?:$/.test(u.protocol)) return false;

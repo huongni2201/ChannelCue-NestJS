@@ -1,6 +1,6 @@
-import { useCallback } from "react";
+import { useCallback, useState } from "react";
 import { useRemote } from "@/shared/lib/use-remote";
-import { read, rel, type Results } from "./api";
+import { call, read, rel, type Results } from "./api";
 import { Icon } from "./components/icons";
 import { Badge, Button, Card, LinkButton, SectionHeader, type BadgeVariant } from "./components/ui";
 
@@ -26,6 +26,12 @@ export function ResultList({ folder, reload, onEditExported }: { folder: string;
   const { data, error, reload: retry } = useRemote(load, 5000);
   const items = data?.items ?? [];
   const queueJobs = data?.recentJobs ?? [];
+  const [stopError, setStopError] = useState("");
+  const stop = async (id: string) => {
+    setStopError("");
+    try { await call(`jobs/${id}/stop`, {}); } catch (e) { setStopError(e instanceof Error ? e.message : "Không dừng được"); }
+    await retry();
+  };
 
   return (
     <div className="pageStack">
@@ -36,6 +42,7 @@ export function ResultList({ folder, reload, onEditExported }: { folder: string;
           title="Hàng đợi & nhật ký dựng gần đây"
           actions={<Badge variant="default">{queueJobs.length} tiến trình trong phiên</Badge>}
         />
+        {stopError && <p role="alert" className="textError">{stopError}</p>}
         {queueJobs.length === 0 ? (
           <div className="emptyState">Chưa có tiến trình render nào trong hàng đợi.</div>
         ) : (
@@ -47,6 +54,9 @@ export function ResultList({ folder, reload, onEditExported }: { folder: string;
                   <Badge variant={STATUS_VARIANT[job.status] || "default"}>
                     {STATUS_LABELS[job.status] || job.status}
                   </Badge>
+                  {(job.status === "pending" || job.status === "running") && (
+                    <Button variant="outline" size="sm" onClick={() => stop(job.id)}>Dừng</Button>
+                  )}
                 </div>
                 <div className="queueMeta">
                   <span className="monoId">{job.id.slice(0, 8)}</span>

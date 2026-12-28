@@ -53,7 +53,8 @@ export async function writeVideoPrompt(request: PromptRequest): Promise<string> 
   const { clipSec } = PROMPT_TARGETS[target];
   const count = Math.ceil(total / clipSec);
   if (count > MAX_CLIPS) throw badRequest(`Video dài tối đa ${MAX_CLIPS * clipSec} giây với ${PROMPT_TARGETS[target].label}`);
-  const seconds = Math.round(total / count);
+  // Chia phần dư cho các đoạn đầu để tổng đúng thời lượng yêu cầu (20s / 3 đoạn = 7 + 7 + 6).
+  const seconds = Array.from({ length: count }, (_, i) => Math.floor(total / count) + (i < total % count ? 1 : 0));
   const audio = request.audio === 'none' ? 'Không tiếng: không lời thoại, không nhạc.' : 'Có tiếng.';
 
   const schema = z.object({
@@ -62,13 +63,13 @@ export async function writeVideoPrompt(request: PromptRequest): Promise<string> 
   });
   const parsed = await callAiJson(
     `${RULES}\n${HINTS[target]}\nTrả về JSON {"identity":"...","clips":[{"prompt":"..."}]} với đúng ${count} đoạn, nối tiếp nhau thành một video.`,
-    `Ý tưởng: ${idea || '(dựa vào ảnh tham chiếu)'}\nTỉ lệ ${aspect}, tổng ${total} giây, mỗi đoạn khoảng ${seconds} giây. ${audio}\nSố ảnh tham chiếu đính kèm: ${files.length}.`,
+    `Ý tưởng: ${idea || '(dựa vào ảnh tham chiếu)'}\nTỉ lệ ${aspect}, tổng ${total} giây, các đoạn dài lần lượt ${seconds.join(', ')} giây. ${audio}\nSố ảnh tham chiếu đính kèm: ${files.length}.`,
     files,
     schema,
   ) as z.infer<typeof schema>;
 
   const head = files.length ? 'Attach the same reference images, in the same order, to every clip.\n\n' : '';
   return head + parsed.clips.map((clip, i) =>
-    `=== Clip ${i + 1}/${count} · ${seconds}s · ${aspect} ===\nIdentity (keep identical in every clip): ${parsed.identity}\n${clip.prompt}`,
+    `=== Clip ${i + 1}/${count} · ${seconds[i]}s · ${aspect} ===\nIdentity (keep identical in every clip): ${parsed.identity}\n${clip.prompt}`,
   ).join('\n\n');
 }

@@ -5,11 +5,12 @@ import {
 } from "./api";
 import { Icon } from "./components/icons";
 import { Alert, Badge, Button, Card, cn, SectionHeader } from "./components/ui";
+import { RemixForm } from "./remix-form";
 import { Report } from "./report";
 
 const MODES = [
   { id: "top", title: "Theo top", hint: "Video nhiều xem nhất ngành trong khung ngày" },
-  { id: "trend", title: "Theo trend", hint: "Video đăng 7 ngày qua đang lên nhanh nhất (xem/giờ)" },
+  { id: "trend", title: "Theo trend", hint: "Video mới đăng đang lên nhanh nhất (xem/giờ)" },
   { id: "document", title: "Từ tài liệu", hint: "AI đọc tài liệu doanh nghiệp để phân tích thị trường" },
 ] as const;
 
@@ -20,9 +21,10 @@ interface Props {
   setState: Dispatch<SetStateAction<ResearchState>>;
   browserAi?: BrowserAiStatus;
   onCreateFromReport: (brief: ReportBrief) => void;
+  onOpenLibrary: () => void;
 }
 
-export function Research({ state, setState, browserAi, onCreateFromReport }: Props) {
+export function Research({ state, setState, browserAi, onCreateFromReport, onOpenLibrary }: Props) {
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
 
@@ -46,7 +48,7 @@ export function Research({ state, setState, browserAi, onCreateFromReport }: Pro
       const usedLabel = browserAi?.providers?.find((p) => p.id === j.provider)?.label || (j.provider === browserAi?.provider ? providerLabel : j.provider) || providerLabel;
       setState((s) => ({
         ...s,
-        result: { ...j, topic: form.keywords.trim() },
+        result: { ...j, topic: form.keywords.trim(), frame: form.frame },
         message: {
           text: `Đã lập báo cáo qua ${usedLabel}${j.items.length ? ` kèm ${j.items.length} video tham khảo` : ""}.`,
         },
@@ -136,6 +138,7 @@ export function Research({ state, setState, browserAi, onCreateFromReport }: Pro
             <label className="ccField">
               Ngày đăng
               <select value={form.frame} onChange={(e) => setForm("frame", Number(e.target.value))}>
+                <option value={3}>3 ngày qua</option>
                 <option value={7}>7 ngày qua</option>
                 <option value={30}>30 ngày qua</option>
                 <option value={90}>90 ngày qua</option>
@@ -279,6 +282,8 @@ export function Research({ state, setState, browserAi, onCreateFromReport }: Pro
                             <span className="ccMuted">{formatNumber(video.likes)} thích</span>
                           )}
                         </div>
+                        {/* yt-dlp không có bộ tải cho Kuaishou. */}
+                        {video.platform !== "kuaishou" && <RemixForm link={video.link} frame={result.frame} onOpenLibrary={onOpenLibrary} />}
                       </div>
                     </li>
                   );

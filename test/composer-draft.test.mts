@@ -1,0 +1,19 @@
+// Nháp đang soạn không được ghi đè ảnh máy chủ vừa thêm sau khi nháp được ghi.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+const { mediaKey, freshDraft } = await import('../frontend/src/features/planner/composer/draft.ts');
+const img = (url: string) => ({ name: url, type: 'image/png', dataUrl: '', url });
+
+test('máy chủ đổi ảnh sau khi ghi nháp: giữ chữ, bỏ tệp và loại bài trong nháp', () => {
+  const draft = { content: 'sửa dở', media: [], format: 'status', base: mediaKey([]) };
+  const got = freshDraft(draft as never, [img('/m/a.png')] as never)!;
+  assert.deepEqual([got.content, got.media, got.format], ['sửa dở', undefined, undefined]);
+});
+
+test('máy chủ không đổi: nháp giữ nguyên, kể cả khi người dùng đã gỡ ảnh', () => {
+  const draft = { content: 'x', media: [], format: 'status', base: mediaKey([img('/m/a.png')] as never) };
+  assert.equal(freshDraft(draft as never, [img('/m/a.png')] as never), draft);
+  assert.equal(freshDraft(draft as never, undefined), draft);
+  assert.equal(freshDraft(undefined, []), undefined);
+});

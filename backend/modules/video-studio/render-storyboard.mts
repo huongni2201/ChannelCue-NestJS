@@ -15,6 +15,10 @@ interface SpecScene {
   mediaFile?: string;
   /** Clip do AI video tạo: lấy đúng độ dài clip thay vì kéo/lặp cho vừa `duration`. */
   fitClip?: boolean;
+  /** Giọng đã thu sẵn cho cảnh (remix.mts dùng VieNeu); có thì không gọi TTS. */
+  audioFile?: string;
+  /** Giữ nguyên khung hình, không zoom: không xén watermark, chữ của video gốc. */
+  still?: boolean;
 }
 
 interface RenderSpec {
@@ -33,6 +37,8 @@ interface RenderSpec {
   logoFile?: string;
   musicFile?: string;
   hookText?: string;
+  /** Phóng độ phân giải xuất so với khung mặc định của composition. */
+  scale?: number;
   scenes: SpecScene[];
 }
 
@@ -55,7 +61,7 @@ const publicDir = path.resolve(process.env.VIDEO_STUDIO_DATA || '.', 'public');
 const jobDir = path.join(publicDir, jobRel);
 const STALE_JOB_MS = 24 * 3600_000;
 // Tệp có thể bị xoá trong lúc chờ hàng: dừng thay vì dựng thiếu.
-const missing = [spec.logoFile, spec.musicFile, ...spec.scenes.map((s) => s.mediaFile)].find((f) => f && !fs.existsSync(f));
+const missing = [spec.logoFile, spec.musicFile, ...spec.scenes.flatMap((s) => [s.mediaFile, s.audioFile])].find((f) => f && !fs.existsSync(f));
 if (missing) throw new Error(`Lỗi: thiếu tệp ${path.basename(missing)}`);
 fs.mkdirSync(jobDir, { recursive: true });
 // Hiệu ứng âm thanh đi kèm ứng dụng: chép sang thư mục public đang dùng.
@@ -83,7 +89,7 @@ if (spec.voiceover) {
   catch (e) { log('CẢNH BÁO: không mở được giọng đọc, video không có lời đọc.', e instanceof Error ? e.message : e); }
 }
 
-const renderedScenes: { narration: string; source: string; mediaPath: string; audioPath: string; seconds: number; clipSeconds?: number }[] = [];
+const renderedScenes: { narration: string; source: string; mediaPath: string; audioPath: string; seconds: number; clipSeconds?: number; still?: boolean }[] = [];
 for (let i = 0; i < spec.scenes.length; i++) {
   const sc = spec.scenes[i];
   let source: 'image' | 'clip' | 'background' = 'background';
@@ -105,8 +111,13 @@ for (let i = 0; i < spec.scenes.length; i++) {
   const narration = (sc.narration || '').trim();
   let seconds = sc.fitClip && clipSeconds ? clipSeconds : Math.max(0.4, Math.min(30, Number(sc.duration) || 3));
   let audioPath = '';
-  // Âm thanh trước: cảnh kéo dài đúng bằng giọng đọc (clip AI ngắn hơn thì để Reup lặp, dài hơn thì giữ nguyên clip).
-  if (voice && narration) {
+  if (sc.audioFile) {
+    const voiceName = `sb-voice-${i}${path.extname(sc.audioFile)}`;
+    fs.copyFileSync(sc.audioFile, path.join(jobDir, voiceName));
+    audioPath = `${jobRel}/${voiceName}`;
+    seconds = Math.min(MAX_SCENE_SECONDS, Number((probeDuration(path.join(jobDir, voiceName)) + VOICE_TAIL_SECONDS).toFixed(2)));
+  } else if (voice && narration) {
+    // Âm thanh trước: cảnh kéo dài đúng bằng giọng đọc (clip AI ngắn hơn thì để Reup lặp, dài hơn thì giữ nguyên clip).
     const voiceName = `sb-voice-${i}.mp3`;
     const voicePath = path.join(jobDir, voiceName);
     if (await speak(voice, narration, voicePath)) {
@@ -141,6 +152,7 @@ for (let i = 0; i < spec.scenes.length; i++) {
     audioPath,
     seconds,
     ...(clipSeconds ? { clipSeconds } : {}),
+    ...(sc.still ? { still: true } : {}),
   });
 }
 voice?.close();
@@ -167,7 +179,7 @@ const chromePath = [
 log('Render storyboard', outPath);
 execFileSync(
   process.execPath,
-  [REMOTION, 'render', 'src/index.ts', 'Reup', outPath, `--props=${path.resolve(propsFile)}`, `--public-dir=${publicDir}`, '--concurrency=4', ...(chromePath ? [`--browser-executable=${chromePath}`] : [])],
+  [REMOTION, 'render', 'src/index.ts', 'Reup', outPath, `--props=${path.resolve(propsFile)}`, `--public-dir=${publicDir}`, '--concurrency=4', ...(spec.scale ? [`--scale=${spec.scale}`] : []), ...(chromePath ? [`--browser-executable=${chromePath}`] : [])],
   { stdio: ['ignore', 'ignore', 'inherit'], windowsHide: true },
 );
 

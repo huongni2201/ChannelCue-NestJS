@@ -5,7 +5,7 @@ import { statusBadge } from "./status-badge";
 import type { CreateController } from "./use-create-video";
 
 export function StepLong({ c }: { c: CreateController }) {
-  const { busyAction, cancelBatchRef, canAiImage, canAiVideo, imageAssets, selectedScene, longImagesReady, longVideosReady, allLongImagesReady, patchDraft, generateLongSceneImage, generateLongSceneVideo, runLongImagesSequentially, runLongVideosSequentially, runLongFullPipeline, draft } = c;
+  const { busyAction, cancelBatchRef, canAiImage, canAiVideo, imageAssets, selectedScene, longImagesReady, longVideosReady, allLongImagesReady, patchDraft, updateScene, generateLongSceneImage, generateLongSceneVideo, runLongImagesSequentially, runLongVideosSequentially, runLongFullPipeline, draft } = c;
   return (
     <Card>
       <SectionHeader
@@ -121,7 +121,7 @@ export function StepLong({ c }: { c: CreateController }) {
                     <Button
                       variant="outline"
                       size="sm"
-                      disabled={!canAiImage || scene.imageStatus === "preparing"}
+                      disabled={!canAiImage || scene.imageStatus === "preparing" || scene.videoStatus === "preparing"}
                       onClick={() => void generateLongSceneImage(scene)}
                     >
                       <Icon name={scene.sceneImageUrl ? "refresh" : "image"} size={13} />
@@ -155,6 +155,16 @@ export function StepLong({ c }: { c: CreateController }) {
                       ? <video key={scene.sceneVideoUrl} src={rel(scene.sceneVideoUrl)} controls muted playsInline />
                       : <span>{scene.sceneImageFileName ? "Đã có ảnh — sẵn sàng tạo video" : "Chờ ảnh phân cảnh ở Pha 1"}</span>}
                   </div>
+                  {scene.videoStale && scene.sceneVideoUrl && (
+                    <Alert variant="warning">
+                      Video này làm từ ảnh cũ. Xuất video sẽ dùng ảnh mới cho đến khi bạn tạo lại.{" "}
+                      <Button variant="outline" size="sm" onClick={() => updateScene(scene.id, {
+                        videoStale: false, videoStatus: "ready", mediaSource: "ai-video", mediaFileName: scene.sceneVideoFileName, mediaUrl: scene.sceneVideoUrl, mediaKind: "video",
+                      })}>
+                        Vẫn dùng video cũ
+                      </Button>
+                    </Alert>
+                  )}
                   {scene.videoError && <Alert variant="error">{scene.videoError}</Alert>}
                 </div>
               </div>
