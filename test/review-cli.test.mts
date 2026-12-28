@@ -182,6 +182,8 @@ test("Gemini: useG1Credits bật thì chặn; thiếu khoá thì cần chủ kê
     fs.writeFileSync(file, '{"useG1Credits": false}');
     setConfirmations({ agyNoCredits: false });
     assert.equal(agyStatus({ file, env }).ready, true);
+    fs.writeFileSync(file, '{"useG1Credits": false, "modelProvider": "gemini"}');
+    assert.match(agyStatus({ file, env }).problem, /modelProvider/);
     fs.writeFileSync(file, "hỏng");
     assert.equal(agyStatus({ file, env }).ready, false);
     assert.match(agyStatus({ file, env: { AGY_PATH: "" } }).problem, /chưa cài/);

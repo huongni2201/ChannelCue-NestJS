@@ -1,6 +1,7 @@
 // ChatGPT qua `codex exec`, dùng đăng nhập ChatGPT của chủ máy. Chỉ nhận chữ, tắt mọi công cụ.
 import { RateLimitError } from "../social/public-api.js";
-import { cleanEnv, type CliRun, hideEmail, inEmptyDir, runCli } from "./cli-process.js";
+import { hideEmail } from "../../infrastructure/util.js";
+import { cleanEnv, type CliRun, inEmptyDir, runCli } from "./cli-process.js";
 import { confirmations, gate, type Gate, NotSentError } from "./connections.js";
 
 const STATUS_TIMEOUT_MS = 30_000;

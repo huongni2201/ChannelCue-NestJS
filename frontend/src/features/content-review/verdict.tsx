@@ -7,7 +7,7 @@ import { Card } from "@/shared/ui/card";
 import { Input } from "@/shared/ui/input";
 import { MAX_LIMIT, STEP_LABELS, type ReviewView, type Step } from "@shared/content-review";
 import type { Act } from "./api";
-import { currentVersion, openFindings, verdict } from "./view";
+import { currentVersion, fixable, verdict } from "./view";
 
 export function Verdict({ view, act }: { view: ReviewView; act: Act }) {
   const { session, running } = view;
@@ -26,7 +26,7 @@ export function Verdict({ view, act }: { view: ReviewView; act: Act }) {
         {open && !running && (
           <>
             <ActionButton size="sm" onAction={() => act({ type: "run" })}>Chạy vòng góp ý</ActionButton>
-            {!!openFindings(view).length && <ActionButton size="sm" onAction={() => act({ type: "revise" })}>Sửa theo ý kiến</ActionButton>}
+            {!!fixable(view).length && <ActionButton size="sm" onAction={() => act({ type: "revise" })}>Sửa theo ý kiến</ActionButton>}
           </>
         )}
         {open && currentVersion(view) && <ConfirmButton size="sm" variant="default" label={`Chốt ${STEP_LABELS[step].toLowerCase()}`} armedLabel="Bấm lần nữa để chốt" onConfirm={async () => { await act({ type: "lock", step }); }} />}

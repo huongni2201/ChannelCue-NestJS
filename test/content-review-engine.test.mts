@@ -349,3 +349,58 @@ test("chạy nền: ngay khi trả lời thì phiên đã báo đang chạy", wi
   assert.equal(isRunning(s.id), false);
   await flushDb();
 }));
+
+test("dừng trong lúc kiểm kết nối thì không ghi và không gọi lượt nào", withTestDb(async () => {
+  const s = await open();
+  const gate = held("");
+  const f = fake({}, { ready: gate.reply });
+  const running = runRound(s.id, f.deps);
+  await gate.begun;
+  await act(s, f.deps, { type: "stop" });
+  gate.release();
+  await running;
+  assert.equal(f.calls.length, 0);
+  assert.equal((await aiTurns(s)).length, 0);
+  await flushDb();
+}));
+
+test("chốt trong lúc đang kiểm kết nối để sửa thì không gọi Người làm nữa", withTestDb(async () => {
+  const s = await open();
+  await runRound(s.id, fake({ claude: [BLOCK] }).deps);
+  const gate = held("");
+  const f = fake({ chatgpt: [V2] }, { ready: gate.reply });
+  const revising = act(s, f.deps, { type: "revise" });
+  await gate.begun;
+  await act(s, fake({}).deps, { type: "lock" });
+  gate.release();
+  await assert.rejects(revising, /đã đổi/);
+  assert.equal(f.calls.length, 0);
+  await flushDb();
+}));
+
+test("vòng chạy lại không có kết quả thì ý vòng trước vẫn còn, và không tự sửa theo ý cũ", withTestDb(async () => {
+  const s = await open();
+  const down = new Error("lỗi mạng");
+  const f = fake({ claude: [BLOCK, down, down, NONE], agy: [NONE, down], chatgpt: [V2] });
+  await runRound(s.id, f.deps);
+  await runRound(s.id, f.deps);
+  await act(s, f.deps, { type: "mode", mode: "auto" });
+  await runRound(s.id, f.deps);
+  assert.equal(f.calls.filter((c) => c.seat.role === "maker").length, 0);
+  await act(s, f.deps, { type: "revise" });
+  assert.equal(await planVersions(s), 2);
+  await flushDb();
+}));
+
+test("dán tay trả lại đúng số điện thoại, kể cả số chỉ có trong chỉ đạo", withTestDb(async () => {
+  const s = await open();
+  const f = fake({}, { ready: async (ai) => (ai === "chatgpt" ? "chưa kết nối" : "") });
+  await act(s, f.deps, { type: "direct", text: "Hotline 0901234567" });
+  await act(s, f.deps, { type: "lock" });
+  await runRound(s.id, f.deps);
+  const turn = (await aiTurns(s)).find((t) => t.kind === "write")!;
+  assert.match(turn.prompt, /\[SĐT\]/);
+  await act(s, f.deps, { type: "paste", turnId: turn.id, text: "Gọi [SĐT] nhé" });
+  assert.equal((await view(s)).versions.at(-1)!.content, "Gọi 0901234567 nhé");
+  await flushDb();
+}));

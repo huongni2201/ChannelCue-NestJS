@@ -4,7 +4,7 @@ import { id, nowIso } from "../../infrastructure/util.js";
 import { RateLimitError } from "../social/public-api.js";
 import { NotSentError } from "./connections.js";
 import {
-  buildReviewPrompt, MAX_CONTENT, parseFindings, parseRevision, phoneMask, rejectedQuotes, squash, versionOf, type Snapshot,
+  buildReviewPrompt, MAX_CONTENT, parseFindings, parseRevision, rejectedQuotes, squash, versionOf, type Snapshot,
 } from "./prompts.js";
 import * as store from "./store.js";
 import {
@@ -19,7 +19,7 @@ export interface ReviewDeps {
   ready?: (ai: ReviewAI) => Promise<string>;
   /** Nối sang bài đăng khi chốt nội dung. */
   handoff?: {
-    check(session: ReviewSession): void | Promise<void>;
+    check(session: ReviewSession, content: string): void | Promise<void>;
     create(session: ReviewSession, content: string): Promise<{ id: string }>;
     /** Hủy phiên: trả ý tưởng về lịch tự động. */
     release(session: ReviewSession): void;
@@ -33,6 +33,7 @@ interface Run { sessionId: string; deps: ReviewDeps; signal: AbortSignal; down: 
 
 const MAX_NOTE = 2000;
 const MAX_PASTE = 20_000;
+const STALE_SESSION = "Phiên đã đổi ở nơi khác, tải lại rồi thử lại";
 const REVIEWERS = ["audience", "critic"] as const;
 const WEIGHT: Record<Finding["level"], number> = { block: 2, fix: 1, note: 0 };
 
@@ -116,10 +117,12 @@ function actionable(view: Snapshot): Finding[] {
   const { session, turns } = view;
   const state = session.steps[session.step];
   const rejected = new Set(rejectedQuotes(view).map(squash));
-  return turns
-    .filter((t) => t.step === session.step && t.versionId === state.versionId && (t.status === "done" || t.status === "stale"))
+  const mine = turns.filter((t) => t.step === session.step && t.versionId === state.versionId && (t.status === "done" || t.status === "stale"));
+  // Vòng chạy lại không ra kết quả thì ý của vòng trước vẫn còn giá trị.
+  const reviewed = Math.max(0, ...mine.filter((t) => t.status === "done" && (t.kind === "review" || t.kind === "check")).map((t) => t.round));
+  return mine
     .flatMap((t) => t.findings.filter((f) => session.rulings[f.id] === "accept" || (
-      t.status === "done" && t.round === state.round && session.rulings[f.id] !== "reject"
+      t.status === "done" && t.round === reviewed && session.rulings[f.id] !== "reject"
       && !rejected.has(squash(f.quote)) && f.quoteOk && f.level !== "note")));
 }
 
@@ -221,6 +224,8 @@ async function round(run: Run): Promise<void> {
   const { single, note } = shortage(after, run.down);
   if (note) await store.amend(run.sessionId, (s) => { s.notice = note; });
   if (run.signal.aborted || after.session.revision !== view.session.revision || after.session.mode !== "auto" || single || asked(after, since)) return;
+  // Tự sửa chỉ theo ý vừa nêu trong vòng này.
+  if (!after.turns.slice(since).some((t) => t.kind === "review" && t.status === "done")) return;
   if (actionable(after).length) await revise(run, after, revisable(after, run.down), since);
 }
 
@@ -240,6 +245,8 @@ async function exclusive(sessionId: string, deps: ReviewDeps, work: (run: Run) =
       // Chủ kênh tự bấm chạy: thử lại cả AI đã báo hết hạn mức.
       await store.amend(sessionId, (s) => { s.exhausted = []; s.notice = ""; });
       const down = await unavailable(await load(sessionId), deps);
+      // Chốt, dừng, mở lại hay hủy trong lúc kiểm kết nối: không gửi gì nữa.
+      if (signal.aborted) return;
       await withTrace({ botId: "content-review", source: "content-review", executionType: "review" },
         () => work({ sessionId, deps, signal, down }));
     });
@@ -299,7 +306,10 @@ const handlers: Handlers = {
 
   revise: async ({ sessionId, view, deps }) => {
     assertRunnable(view.session);
-    revisable(view, await unavailable(view, deps));
+    const down = await unavailable(view, deps);
+    // Kiểm kết nối có thể lâu: phiên đổi trong lúc đó thì bỏ lần bấm này.
+    if ((await load(sessionId)).session.revision !== view.session.revision) throw new store.ReviewError(STALE_SESSION);
+    revisable(view, down);
     assertIdle(sessionId);
     await later(deps, exclusive(sessionId, deps, async (run) => {
       const now = await load(sessionId);
@@ -383,7 +393,10 @@ const handlers: Handlers = {
       throw new store.ReviewError("Lượt này không dán câu trả lời được nữa");
     }
     const reply = text(action.text, MAX_PASTE);
-    const { show } = phoneMask(view);
+    // Dựng lại bảng số của lời gửi: chỉ những gì đã có lúc ghi lượt.
+    const directives = view.session.directives.filter((d) => d.at <= turn.createdAt);
+    const sent = { ...view, turns: view.turns.slice(0, view.turns.indexOf(turn)), session: { ...view.session, directives } };
+    const { show } = buildReviewPrompt(sent, turn.role!, { kind: "review" });
     let content = "";
     let patch: Partial<Pick<ReviewTurn, "findings" | "responses">> = {};
     try {
@@ -404,7 +417,7 @@ const handlers: Handlers = {
   // Giao diện gửi kèm bước đang bấm: chốt nội dung khi chưa chốt kế hoạch bị từ chối.
   lock: async ({ sessionId, revision, view, deps }, action) => {
     const step = action.step ?? view.session.step;
-    if (step === "content") await deps.handoff?.check(view.session);
+    if (step === "content") await deps.handoff?.check(view.session, versionOf(view, "content")?.content ?? "");
     const session = await store.lockStep(sessionId, revision, step);
     abortSession(sessionId);
     if (step === "content" && deps.handoff) {
@@ -462,7 +475,7 @@ const handlers: Handlers = {
 export async function applyAction(sessionId: string, revision: number, action: ReviewAction, deps: ReviewDeps): Promise<void> {
   const view = await load(sessionId);
   if (view.session.status === "cancelled") throw new store.ReviewError("Phiên đã hủy");
-  if (action.type !== "stop" && view.session.revision !== revision) throw new store.ReviewError("Phiên đã đổi ở nơi khác, tải lại rồi thử lại");
+  if (action.type !== "stop" && view.session.revision !== revision) throw new store.ReviewError(STALE_SESSION);
   const handle = handlers[action.type] as (act: Act, action: ReviewAction) => Promise<unknown>;
   await handle({ sessionId, revision, view, deps }, action);
 }

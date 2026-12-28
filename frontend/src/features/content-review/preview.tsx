@@ -80,7 +80,7 @@ export function Preview({ view, act, quote }: { view: ReviewView; act: Act; quot
       {shown && current && shown.id !== current.id && !locked && (
         <div><Button size="sm" variant="default" onClick={async () => { if (await act({ type: "choose", versionId: shown.id })) setShownId(null); }}>Dùng V{shown.n}</Button></div>
       )}
-      {!locked && <Editor key={`${step}-${current?.id}`} step={step} content={current?.content} act={act} onSaved={() => setShownId(null)} />}
+      {!locked && <Editor key={`edit-${step}`} step={step} content={current?.content} act={act} onSaved={() => setShownId(null)} />}
       {!locked && current && <Protected key={step} passages={state.protected} act={act} />}
       {step === "content" && planLocked && (
         <details className="text-sm">
@@ -95,6 +95,8 @@ export function Preview({ view, act, quote }: { view: ReviewView; act: Act; quot
 function Editor({ step, content, act, onSaved }: { step: Step; content?: string; act: Act; onSaved: () => void }) {
   const [draft, setDraft] = useState<string | null>(null);
   const [plan, setPlan] = useState<PlanFields | null>(null);
+  // Bản lúc mở ô soạn: AI ra bản mới giữa chừng thì giữ chữ đang gõ và báo cho biết.
+  const [base, setBase] = useState<string>();
   const close = () => { setDraft(null); setPlan(null); };
   const save = async () => {
     const ok = await act(plan ? { type: "edit", plan } : { type: "edit", content: draft ?? "" });
@@ -103,7 +105,7 @@ function Editor({ step, content, act, onSaved }: { step: Step; content?: string;
   if (draft === null && !plan) {
     return (
       <div>
-        <Button size="sm" onClick={() => { if (step === "plan") setPlan(JSON.parse(content ?? "{}") as PlanFields); else setDraft(content ?? ""); }}>
+        <Button size="sm" onClick={() => { setBase(content); if (step === "plan") setPlan(JSON.parse(content ?? "{}") as PlanFields); else setDraft(content ?? ""); }}>
           {content ? "Tự sửa bản đang xét" : "Tự viết bản đầu"}
         </Button>
       </div>
@@ -114,6 +116,7 @@ function Editor({ step, content, act, onSaved }: { step: Step; content?: string;
       {plan
         ? <div><PlanInputs plan={plan} onChange={setPlan} /></div>
         : <Textarea aria-label="Nội dung bản sửa" rows={10} maxLength={10000} value={draft ?? ""} onChange={(e) => setDraft(e.target.value)} />}
+      {base !== content && <p className="m-0 text-xs text-warning" role="status">Bản đang xét đã đổi từ lúc bạn mở ô này. Lưu thì chữ của bạn thành bản mới nhất.</p>}
       <div className="flex gap-1.5">
         <Button size="sm" variant="default" onClick={save}>Lưu thành bản mới</Button>
         <Button size="sm" variant="ghost" onClick={close}>Thôi</Button>

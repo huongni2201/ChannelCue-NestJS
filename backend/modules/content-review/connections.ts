@@ -31,6 +31,8 @@ export function agyStatus({ file = AGY_SETTINGS(), env = process.env }: { file?:
   try { settings = JSON.parse(fs.readFileSync(file, "utf8")); }
   catch { return gate("không đọc được cài đặt Antigravity nên chưa chắc đã tắt AI credits"); }
   if (settings.useG1Credits === true) return gate("Antigravity đang bật useG1Credits (dùng AI credits)");
+  // Đặt `modelProvider` là agy gọi thẳng API bằng khóa, tính tiền theo lượt.
+  if (settings.modelProvider) return gate("Antigravity đang đặt modelProvider (gọi bằng khóa API, có tính phí). Bỏ dòng đó trong settings.json rồi thử lại.");
   if (settings.useG1Credits === false || confirmations().agyNoCredits) return gate("");
   return gate("cần chủ kênh xác nhận đã tắt Use AI Credits của Antigravity");
 }

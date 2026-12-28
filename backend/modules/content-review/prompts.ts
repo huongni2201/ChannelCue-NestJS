@@ -27,7 +27,7 @@ export const squash = (text: string) => text.normalize("NFC").replace(/\s+/g, " 
 export const rejectedQuotes = (view: Snapshot): string[] =>
   view.turns.flatMap((t) => t.findings).filter((f) => view.session.rulings[f.id] === "reject" && f.quote).map((f) => f.quote);
 
-/** Che SĐT, mỗi số một ký hiệu để trả lại đúng số. Đánh số theo bản đang xét trước, nên lượt dán tay dựng lại được. */
+/** Che SĐT, mỗi số một ký hiệu để trả lại đúng số. Số thứ tự theo lúc gặp: muốn trả lại thì dựng đúng lời gửi đó. */
 export function phoneMask(view: Snapshot) {
   const phones: string[] = [];
   const tag = (i: number) => (i ? `[SĐT ${i + 1}]` : "[SĐT]");

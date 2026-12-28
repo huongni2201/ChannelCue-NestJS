@@ -142,7 +142,9 @@ function SayBox({ running, act }: { running: boolean; act: Act }) {
     event.preventDefault();
     if (!text.trim()) return;
     setBusy(true);
-    if (await act(kind === "ask" ? { type: "ask", ai, text } : { type: kind, text })) setText("");
+    const sent = text;
+    // Chữ gõ thêm trong lúc chờ gửi thì giữ lại.
+    if (await act(kind === "ask" ? { type: "ask", ai, text } : { type: kind, text })) setText((now) => (now === sent ? "" : now));
     setBusy(false);
   };
   return (

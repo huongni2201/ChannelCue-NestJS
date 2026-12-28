@@ -25,9 +25,6 @@ const running = new Set<ChildProcess>();
 export const cleanEnv = (env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv =>
   Object.fromEntries(Object.entries(env).filter(([key]) => !PAID_ENV.test(key)));
 
-/** Thông báo lỗi có thể chép từ CLI: bỏ email tài khoản trước khi hiện hoặc lưu. */
-export const hideEmail = (text: string) => text.replace(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g, "[email]");
-
 /** App tắt: dừng mọi CLI đang chạy. */
 export function stopReviewCli(): void {
   for (const child of running) killTree(child);

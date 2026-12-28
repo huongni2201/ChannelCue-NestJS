@@ -14,6 +14,8 @@ Luồng: ý đã chọn → phiên (kế hoạch V1) → vòng góp ý → chủ
 - Không tự gửi lại, không đổi sang nhà cung cấp, API hay tài khoản khác khi lỗi. Lượt đã gửi tính vào giới hạn kể cả khi lỗi; chưa gửi được (`NotSentError`) thì không tính.
 - Kiểm điều kiện trước mỗi lượt. Trang trạng thái không gửi prompt. Claude chỉ dành cho chủ máy, không đưa vào bản cài phát cho người khác.
 - Tiến trình CLI chạy trong thư mục tạm trống, không công cụ, đã lọc biến môi trường tính phí. Thấy sự kiện dùng công cụ thì dừng và bỏ kết quả. Không ghi email hay kết quả CLI thô vào log.
+- Chốt lại chỉ ghi vào bài còn chờ duyệt hoặc bị từ chối, và không ghi đè bản chủ kênh đã sửa tay ở màn duyệt (so với `reviewContent` trên bài).
+- Phiên đổi hoặc bị dừng trong lúc kiểm kết nối thì không gửi lượt nào.
 - Mọi quyết định kiểm `revision`; kết quả về muộn chỉ lưu để tham khảo. Riêng `stop` không kiểm, để bấm được khi vòng đang đổi phiên.
 - Che SĐT trước khi gửi AI, bọc dữ liệu bằng `dataBlock`, kèm `NO_INVENT_RULE`. Hai bên góp ý không thấy ý của nhau.
 

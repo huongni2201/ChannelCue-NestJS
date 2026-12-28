@@ -296,3 +296,10 @@ test('agy dựng video: không có output.mp4 là lỗi, kèm câu agy trả l�
   await assert.rejects(makeAgyVideoEdit(src, out, 'p', { run: fake().run, brainRoot: brain() }), /không xuất được video.*completed/);
   assert.equal(fs.existsSync(out), false);
 });
+
+test('lỗi của agy không mang email ra ngoài', async () => {
+  const clean = (error: Error) => !error.message.includes('@example.com') && error.message.includes('[email]');
+  const failed = fake(result({ status: 'ERROR', error: 'token of chu@example.com expired' }));
+  await assert.rejects(askAgy('p', { run: failed.run, brainRoot: brain() }), clean);
+  await assert.rejects(askAgy('p', { run: fake('crash for chu@example.com').run, brainRoot: brain() }), clean);
+});

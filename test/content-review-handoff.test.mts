@@ -5,10 +5,11 @@ import { initializeStore, getDb, flushDb } from "../dist/backend/infrastructure/
 import { addIdeas, listIdeas, updateIdea } from "../dist/backend/modules/social/social/ideas.js";
 import { savePagePlan } from "../dist/backend/modules/social/social/page-plan.js";
 import { updatePost } from "../dist/backend/modules/social/social/posts.js";
+import { rejectPending } from "../dist/backend/modules/social/social/customer-care.js";
 import type { PlanFields, ReviewAction } from "../dist/shared/content-review.js";
 import * as store from "../dist/backend/modules/content-review/store.js";
 import { applyAction, type ReviewDeps } from "../dist/backend/modules/content-review/engine.js";
-import { openIdeaSession, postHandoff } from "../dist/backend/modules/content-review/post-handoff.js";
+import { createReviewedPost, openIdeaSession, postHandoff } from "../dist/backend/modules/content-review/post-handoff.js";
 
 const target = { accountId: "a1", type: "page" as const, targetId: "p1", targetName: "Page" };
 const PLAN: PlanFields = {
@@ -112,5 +113,69 @@ test("hủy phiên thì ý tưởng được thả ra", withTestDb(async () => {
   await act(s.id, deps, { type: "cancel" });
   assert.equal(idea().reviewSessionId, undefined);
   assert.equal(idea().status, "picked");
+  await flushDb();
+}));
+
+/** Phiên đã chốt nội dung, bài nằm ở Chờ duyệt, rồi mở lại để sửa. */
+async function reopened(ideaId: string, deps: ReviewDeps) {
+  const s = await drafted(ideaId, deps);
+  await act(s.id, deps, { type: "lock" });
+  await act(s.id, deps, { type: "reopen", step: "content" });
+  return s;
+}
+const contentStep = async (id: string) => (await store.readSession(id))!.session.steps.content.status;
+
+test("bài bị từ chối ở Chờ duyệt thì chốt lại đưa đúng bài đó về chờ duyệt", withTestDb(async () => {
+  const { idea: made, deps } = await seed();
+  const s = await reopened(made.id, deps);
+  await rejectPending(`po:${posts()[0].id}`);
+  await act(s.id, deps, { type: "edit", content: "Bản sau khi bị từ chối" });
+  await act(s.id, deps, { type: "lock" });
+  assert.deepEqual(posts().map((p) => [p.content, p.status, !!p.rejected]), [["Bản sau khi bị từ chối", "review", false]]);
+  assert.ok(Date.parse(posts()[0].scheduledAt) > Date.now());
+  await flushDb();
+}));
+
+test("bài đã sửa tay ở Chờ duyệt thì chốt lại không ghi đè", withTestDb(async () => {
+  const { idea: made, deps } = await seed();
+  const s = await reopened(made.id, deps);
+  updatePost(posts()[0].id, { content: "Sửa tay ở Chờ duyệt" });
+  await assert.rejects(act(s.id, deps, { type: "lock" }), /sửa tay/);
+  assert.equal(posts()[0].content, "Sửa tay ở Chờ duyệt");
+  assert.equal(await contentStep(s.id), "open");
+  await act(s.id, deps, { type: "edit", content: "Sửa tay ở Chờ duyệt" });
+  await act(s.id, deps, { type: "lock" });
+  assert.equal(posts().length, 1);
+  await flushDb();
+}));
+
+test("bài được duyệt trong lúc đang xếp giờ thì không bị thay nội dung", withTestDb(async () => {
+  const { idea: made, deps } = await seed();
+  const s = await reopened(made.id, deps);
+  const pending = createReviewedPost((await store.readSession(s.id))!.session, "Bản mới", async () => {});
+  updatePost(posts()[0].id, { status: "scheduled" });
+  await assert.rejects(pending, /đã duyệt/);
+  assert.equal(posts()[0].content, "Bạn uống gu nào?");
+  await flushDb();
+}));
+
+test("bài còn ký hiệu [SĐT] thì không chốt", withTestDb(async () => {
+  const { idea: made, deps } = await seed();
+  const s = await drafted(made.id, deps, "Gọi [SĐT 2] nhé");
+  await assert.rejects(act(s.id, deps, { type: "lock" }), /SĐT/);
+  assert.equal(posts().length, 0);
+  assert.equal(await contentStep(s.id), "open");
+  await flushDb();
+}));
+
+test("mở hai lần cùng lúc hoặc mất liên kết thì ý tưởng vẫn nối đúng phiên", withTestDb(async () => {
+  const { idea: made } = await seed();
+  const results = await Promise.allSettled([openIdeaSession({ ideaId: made.id, plan: PLAN }), openIdeaSession({ ideaId: made.id, plan: PLAN })]);
+  assert.deepEqual(results.map((r) => r.status).sort(), ["fulfilled", "rejected"]);
+  const sessionId = await store.sessionIdFor(made.id);
+  assert.equal(idea().reviewSessionId, sessionId);
+  updateIdea(made.id, { reviewSessionId: "" });
+  await assert.rejects(openIdeaSession({ ideaId: made.id, plan: PLAN }), /đã có phiên/);
+  assert.equal(idea().reviewSessionId, sessionId);
   await flushDb();
 }));

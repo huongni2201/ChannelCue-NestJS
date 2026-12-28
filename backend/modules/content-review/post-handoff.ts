@@ -21,9 +21,8 @@ export async function openIdeaSession(input: { ideaId: string; plan: PlanFields;
   if (!idea) throw new store.ReviewError("Không tìm thấy ý tưởng", 404);
   if (idea.status !== "picked") throw new store.ReviewError("Chỉ đưa ý đã chọn vào hội đồng");
   const target = pageTarget();
-  const before = idea.reviewSessionId ?? "";
   // Giữ ngay, trước khi ghi phiên: lịch có thể đang viết bài từ chính ý này.
-  updateIdea(idea.id, { reviewSessionId: before || OPENING });
+  updateIdea(idea.id, { reviewSessionId: idea.reviewSessionId || OPENING });
   try {
     const session = await store.createSession({
       source: { kind: "idea", ref: idea.id },
@@ -33,17 +32,28 @@ export async function openIdeaSession(input: { ideaId: string; plan: PlanFields;
     updateIdea(idea.id, { reviewSessionId: session.id });
     return session;
   } catch (error) {
-    updateIdea(idea.id, { reviewSessionId: before });
+    // Mở hai lần cùng lúc hoặc mất liên kết: nối lại đúng phiên đang giữ ý, không có phiên thì thả ý.
+    updateIdea(idea.id, { reviewSessionId: await store.sessionIdFor(idea.id) });
     throw error;
   }
 }
 
 const postOf = (session: ReviewSession) => (listPosts() as Post[]).find((p) => p.reviewSessionId === session.id);
 
-/** Điều kiện chốt nội dung: đúng Page lúc mở phiên, và bài của phiên (nếu có) vẫn đang chờ duyệt. */
-function check(session: ReviewSession) {
+/**
+ * Điều kiện chốt nội dung: đúng Page lúc mở phiên; bài của phiên (nếu có) đang chờ duyệt hoặc bị từ chối,
+ * và chưa bị sửa tay ở màn duyệt (hoặc bản sửa tay đúng bằng bản sắp chốt).
+ */
+function check(session: ReviewSession, content: string) {
+  // Ký hiệu che số (dán tay hoặc AI tự thêm) không được lọt vào bài.
+  if (/\[SĐT( \d+)?\]/.test(content)) throw new store.ReviewError("Bài còn ký hiệu [SĐT] thay cho số điện thoại. Điền số thật rồi chốt.");
   const post = postOf(session);
-  if (post && post.status !== "review") throw new store.ReviewError("Bài của phiên này đã duyệt hoặc đã đăng. Sửa ở màn Bài viết.");
+  if (post && post.status !== "review" && !(post.status === "draft" && post.rejected)) {
+    throw new store.ReviewError("Bài của phiên này đã duyệt hoặc đã đăng. Sửa ở màn Bài viết.");
+  }
+  if (post && post.content !== post.reviewContent && post.content !== content) {
+    throw new store.ReviewError("Bài ở Chờ duyệt đã được sửa tay sau lần chốt trước nên không ghi đè. Giữ bản đó thì sửa tiếp ở màn Bài viết; muốn thay thì xóa bài đó rồi chốt.");
+  }
   const target = pageTarget();
   if (!post && session.snapshot.target && targetKey(target) !== session.snapshot.target) {
     throw new store.ReviewError("Page trong Lịch đăng Page đã đổi so với lúc mở phiên. Chọn lại đúng Page rồi chốt.");
@@ -52,13 +62,20 @@ function check(session: ReviewSession) {
 }
 
 export async function createReviewedPost(session: ReviewSession, content: string, queueImages: typeof queuePostImages = queuePostImages): Promise<Post> {
-  const target = check(session);
+  const target = check(session, content);
   const scheduledAt = await nextFreeSlot({ targets: [target] });
-  // Sau khi chờ, bài của phiên có thể đã được tạo: chốt hai lần chỉ có một bài.
+  // Trong lúc xếp giờ, bài của phiên có thể vừa được tạo, duyệt hay sửa.
+  check(session, content);
   const existing = postOf(session);
-  if (existing) return existing.content === content ? existing : updatePost(existing.id, { content });
+  if (existing) {
+    const rejected = existing.status !== "review";
+    const post: Post = !rejected && existing.content === content
+      ? existing
+      : updatePost(existing.id, { content, ...(rejected ? { status: "review", scheduledAt } : {}) });
+    return Object.assign(post, { rejected: false, reviewContent: post.content });
+  }
   const post = createPost({ content, targets: [target], status: "review", scheduledAt, source: "idea" });
-  Object.assign(post, { ideaId: session.source.ref, reviewSessionId: session.id });
+  Object.assign(post, { ideaId: session.source.ref, reviewSessionId: session.id, reviewContent: post.content });
   if (listIdeas().some((i) => i.id === session.source.ref)) updateIdea(session.source.ref, { status: "used", postId: post.id });
   const { images } = pagePlan();
   if (images) void queueImages(post.id, images);
@@ -66,7 +83,7 @@ export async function createReviewedPost(session: ReviewSession, content: string
 }
 
 export const postHandoff = (queueImages: typeof queuePostImages = queuePostImages): NonNullable<ReviewDeps["handoff"]> => ({
-  check: (session) => { check(session); },
+  check: (session, content) => { check(session, content); },
   create: (session, content) => createReviewedPost(session, content, queueImages),
   release: (session) => {
     if (listIdeas().some((i) => i.id === session.source.ref && i.reviewSessionId === session.id)) {
