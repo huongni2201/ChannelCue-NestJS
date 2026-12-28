@@ -5,7 +5,7 @@ import { initializeStore, getDb, flushDb } from "../dist/backend/infrastructure/
 import { RateLimitError } from "../dist/backend/modules/social/ai/webchat/types.js";
 import type { PlanFields, ReviewSession, Seat } from "../dist/shared/content-review.js";
 import * as store from "../dist/backend/modules/content-review/store.js";
-import { applyAction, runRound, type ReviewDeps } from "../dist/backend/modules/content-review/engine.js";
+import { applyAction, isRunning, runRound, type ReviewDeps } from "../dist/backend/modules/content-review/engine.js";
 
 const PLAN: PlanFields = {
   title: "Gu cà phê buổi sáng", angle: "hỏi thói quen", audience: "mọi người", goal: "vừa có đơn vừa tăng lượt xem",
@@ -334,5 +334,18 @@ test("Người làm hết hạn mức thì dán bản sửa bằng tay được"
   const { versions, session } = await view(s);
   assert.deepEqual(versions.map((v) => v.author), ["owner", "chatgpt"]);
   assert.equal(session.steps.plan.versionId, versions[1].id);
+  await flushDb();
+}));
+
+test("chạy nền: ngay khi trả lời thì phiên đã báo đang chạy", withTestDb(async () => {
+  const s = await open();
+  const gate = held(NONE);
+  let done!: Promise<void>;
+  const f = fake({ agy: [gate.reply] }, { detach: (work) => { done = work; } });
+  await act(s, f.deps, { type: "run" });
+  assert.equal(isRunning(s.id), true);
+  gate.release();
+  await done;
+  assert.equal(isRunning(s.id), false);
   await flushDb();
 }));

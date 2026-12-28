@@ -293,8 +293,8 @@ function assertUnlocked(s: ReviewSession) {
 const handlers: Handlers = {
   run: async ({ sessionId, view, deps }) => {
     assertRunnable(view.session);
-    assertIdle(sessionId);
-    await later(deps, runRound(sessionId, deps));
+    // Gọi thẳng `exclusive`: nó đánh dấu đang chạy ngay, phản hồi HTTP không báo nhầm là đã xong.
+    await later(deps, exclusive(sessionId, deps, round));
   },
 
   revise: async ({ sessionId, view, deps }) => {
