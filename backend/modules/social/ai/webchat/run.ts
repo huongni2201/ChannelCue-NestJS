@@ -5,7 +5,7 @@ import { createLogger, errorMeta } from "../../../../infrastructure/logger.js";
 import { recordAiUsage } from "../../../../infrastructure/ai-usage.js";
 import { aiAccounts, openBalanced } from "./pool.js";
 import { driverFor } from "./index.js";
-import { agyPath, AGY_MODEL, askAgy, makeAgyImage } from "../agy.js";
+import { agyPath, AGY_MODEL, askAgy, makeAgyImage, makeAgyVideoEdit } from "../agy.js";
 import { wantsVideoSkills } from "../../../../infrastructure/video-prompt.js";
 import { addNote, recordCall, type SegmentInput } from "../../../../infrastructure/ai-trace/index.js";
 import { providerAllowed, PROVIDERS, PROVIDER_LABELS, isWebProvider, readAiSettings, type Provider, type Purpose } from "./settings.js";
@@ -146,6 +146,18 @@ function traced<T>(purpose: Purpose, provider: string, prompt: string, run: () =
     if (agy && wantsVideoSkills(prompt)) addNote("agy nạp thêm tài liệu skill video qua AGENTS.md: nội dung đó không nằm trong lần ghi này.");
     return run();
   });
+}
+
+export const canEditVideo = () => agyPath() !== "";
+
+/** Giao video cho agy dựng lại (agy được chạy lệnh trong lượt này). */
+export async function editWebVideo(input: string, output: string, prompt: string, opts: { signal?: AbortSignal } = {}): Promise<void> {
+  await traced("video", "agy", prompt, async () => {
+    await recordAiUsage("video", "agy", AGY_MODEL, "api_calls", 1);
+    const out = await makeAgyVideoEdit(input, output, prompt, opts);
+    await recordAiUsage("video", "agy", AGY_MODEL, "tokens", out.tokens);
+    return out;
+  }, {}, (r) => ({ tokens: r.tokens }));
 }
 
 /** Gửi yêu cầu văn bản qua nhà cung cấp đã chọn. */

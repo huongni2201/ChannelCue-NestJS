@@ -50,7 +50,7 @@ export function StepExport({ c }: { c: CreateController }) {
     totalDuration, longVideosReady, allProductVideosReady, patchDraft, generateSheetVideo, runSheets, pipeBusy, startExport, stopExport, stopVariants,
     aspectClass, draft, videoBrowserAi, jobLog, jobMessage, onOpenInEdit,
     hookCount, setHookCount, hookVariants, variantJobs, variantError, generateHookVariants, updateHookVariant, startExportVariants, finishVariantJob,
-    musicFileName, musicLabel, musicError, uploadMusicFile, clearMusicFile,
+    musicFileName, musicLabel, musicError, uploadMusicFile, clearMusicFile, stopEdit,
   } = c;
   return (
     <Card>
@@ -127,6 +127,22 @@ export function StepExport({ c }: { c: CreateController }) {
                   </ol>
                 </details>
 
+                {sheet.editStatus === "generating" && (
+                  <p className="ccMuted" role="status">
+                    Antigravity đang dựng lại (10–30 phút).{" "}
+                    <Button variant="ghost" size="sm" onClick={() => stopEdit(sheet.editJobId!)}>Dừng dựng</Button>
+                  </p>
+                )}
+                {sheet.editStatus === "error" && <Alert variant="error">{sheet.editError} Xuất MP4 sẽ dùng video gốc.</Alert>}
+                {sheet.editStatus === "ready" && sheet.editFileName && (
+                  <div className="aiJobCol">
+                    <span className="aiJobLabel"><Icon name="video" size={13} /> Bản đã dựng</span>
+                    <div className={`previewStage aiJobVideo ${aspectClass}`}>
+                      <video src={rel(`create/assets/${draft.projectId}/${sheet.editFileName}`)} controls playsInline />
+                    </div>
+                  </div>
+                )}
+
                 {sheet.videoError && <Alert variant="error">Lỗi video Bảng {sheetIndex + 1}: {sheet.videoError}</Alert>}
 
                 <div className="aiJobActions">
@@ -194,6 +210,16 @@ export function StepExport({ c }: { c: CreateController }) {
           </label>
         </div>
       </div>
+
+      {isProduct && draft.storyboardSheets.some((sh) => sh.editStatus) && (
+        <Switch
+          checked={draft.useOriginalVideo === true}
+          onChange={(on) => patchDraft({ useOriginalVideo: on })}
+          description="Tắt: xuất từ bản đã dựng (lời đọc và phụ đề đã nằm sẵn trong đó, ba tuỳ chọn bên dưới không áp dụng). Logo và nhạc nền được thêm ở cả hai cách."
+        >
+          Xuất từ video gốc
+        </Switch>
+      )}
 
       <Switch
         checked={draft.includeSubtitles}

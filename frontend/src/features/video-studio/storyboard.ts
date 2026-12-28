@@ -67,6 +67,16 @@ export function pipeDone(id: PipeId, d: CreateDraft): boolean {
   }
 }
 
+/** Video mới hoặc ảnh storyboard mới: bản dựng cũ không còn khớp. */
+export const NO_EDIT = { editJobId: undefined, editFileName: undefined, editStatus: undefined, editError: undefined } as const;
+
+/** Tên tệp bản dựng của mọi bảng khi dùng được để xuất, không thì null. */
+export function editedClips(d: CreateDraft): string[] | null {
+  const need = productSpec(d.productDuration).sheets;
+  const files = d.storyboardSheets.slice(0, need).flatMap((s) => (s.editStatus === "ready" && s.editFileName ? [s.editFileName] : []));
+  return !d.useOriginalVideo && files.length === need ? files : null;
+}
+
 export function defaultSheetsFor(duration: ProductDuration): StoryboardSheet[] {
   return productSpec(duration).sheets === 2
     ? [{ sheetIndex: 0, status: "idle" }, { sheetIndex: 1, status: "idle" }]

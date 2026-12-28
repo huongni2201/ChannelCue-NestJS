@@ -8,6 +8,7 @@ test('Video Studio exposes capabilities, asset upload, and script/storyboard API
   const previousAdapter = api.defaults.adapter;
   const previousGemini = process.env.GEMINI_API_KEY;
   process.env.GEMINI_API_KEY = 'fake-gemini-key';
+  process.env.VIENEU_PYTHON = process.execPath; // test không cần VieNeu thật
 
   const { startStudioApp } = await import('./helpers/studio-app.mts');
   const { base, close } = await startStudioApp();
@@ -49,9 +50,11 @@ test('Video Studio exposes capabilities, asset upload, and script/storyboard API
   assert.equal(assetRes.headers.get('content-type'), 'image/png');
 
   // 4. Script & Storyboard generation via mocked Gemini
+  let lastSystem = '';
   api.defaults.adapter = async (config) => {
     const body = JSON.parse(config.data);
     const sys = String(body.messages?.[0]?.content || '');
+    lastSystem = sys;
     if (sys.includes('storyboard')) {
       return {
         status: 200,
@@ -168,6 +171,12 @@ test('Video Studio exposes capabilities, asset upload, and script/storyboard API
     assert.equal(prodSb.scenes[expectedGrid * expectedGrid - 1].tileIndex, expectedGrid * expectedGrid - 1);
   }
 
+  // Luật dựng cảnh bán hàng phải có trong yêu cầu gửi AI viết storyboard
+  assert.match(lastSystem, /Cảnh 1 là hook/);
+  assert.match(lastSystem, /không ghép trước\/sau/);
+  assert.match(lastSystem, /Không yêu cầu chữ/);
+  assert.match(lastSystem, /Không dàn dựng thử nghiệm/);
+
   // 8. 4x4 Storyboard sheet generation via Browser AI Web + real ffmpeg slicing into 16 tiles + Long video 2-phase (ref->Browser AI image->5-10s video)
   // Create a valid 16x16 PNG using zlib so ffmpeg slices it cleanly into 16 4x4 tiles
   const zlib = await import('node:zlib');
@@ -226,7 +235,11 @@ test('Video Studio exposes capabilities, asset upload, and script/storyboard API
   // Wire mocked Browser AI Web bridge for image (Gemini) & video (Muse) generation independently (no RevidAPI key required)
   const webMediaCalls: { kind: string; prompt: string; files?: string[] }[] = [];
   let videoBridgeReady = true;
+  let editor: ((input: string, output: string, prompt: string, signal?: AbortSignal) => Promise<void>) | undefined;
+  const editCalls: { input: string; prompt: string }[] = [];
   setWebChatBridge({
+    canEditVideo: () => !!editor,
+    editVideo: async (input, output, prompt, opts) => { editCalls.push({ input, prompt }); await editor!(input, output, prompt, opts?.signal); },
     status: () => ({ ready: true, provider: 'gemini', providerLabel: 'Gemini', accountLabel: '1 tài khoản', problem: '' }),
     mediaStatus: () => ({ ready: true, provider: 'gemini', providerLabel: 'Gemini', accountLabel: '1 tài khoản', problem: '' }),
     videoStatus: () => (videoBridgeReady
@@ -302,6 +315,7 @@ test('Video Studio exposes capabilities, asset upload, and script/storyboard API
   assert.equal((await fetch(base + sheetJson.tiles[0].url, { headers: ownHeaders })).status, 200);
   assert.equal((await fetch(base + sheetJson.tiles[15].url, { headers: ownHeaders })).status, 200);
 
+  const longFrame = `${'A very detailed frame description. '.repeat(11)}END-OF-FRAME`;
   // Generate 3x3 storyboard sheet (15s) & video via Browser AI Web -> 9 sliced tiles & 3x3 video prompt
   const sheet3Res = await fetch(`${base}/create/storyboard-sheet`, {
     method: 'POST',
@@ -314,7 +328,7 @@ test('Video Studio exposes capabilities, asset upload, and script/storyboard API
       format: '9:16',
       topic: 'Bình giữ nhiệt inox',
       referenceFileNames: [uploaded.fileName],
-      scenes: Array.from({ length: 9 }, (_, i) => ({ id: `s3-${i}`, visualPrompt: `Shot 3x3 ${i + 1}` })),
+      scenes: Array.from({ length: 9 }, (_, i) => ({ id: `s3-${i}`, visualPrompt: i ? `Shot 3x3 ${i + 1}` : longFrame })),
     }),
   });
   assert.equal(sheet3Res.status, 200);
@@ -327,6 +341,7 @@ test('Video Studio exposes capabilities, asset upload, and script/storyboard API
   assert.match(webMediaCalls.at(-1)?.prompt || '', /3x3/);
   assert.match(webMediaCalls.at(-1)?.prompt || '', /Row 3 Col 3/);
   assert.doesNotMatch(webMediaCalls.at(-1)?.prompt || '', /Row 4/);
+  assert.ok(webMediaCalls.at(-1)?.prompt.includes(longFrame), 'mô tả ô không bị cắt giữa câu');
 
   const slice3Res = await fetch(`${base}/create/storyboard-slice`, {
     method: 'POST',
@@ -349,7 +364,8 @@ test('Video Studio exposes capabilities, asset upload, and script/storyboard API
       format: '9:16',
       topic: 'Bình giữ nhiệt inox',
       sheetFileName: sheet3Json.sheetFileName,
-      scenes: Array.from({ length: 9 }, (_, i) => ({ duration: 1.67, motionPrompt: `Pan ${i + 1}`, visualPrompt: `Frame ${i + 1}` })),
+      // Cảnh 2 không có chuyển động: phải dùng trọn mô tả khung thay thế.
+      scenes: Array.from({ length: 9 }, (_, i) => ({ duration: 1.67, motionPrompt: i === 1 ? '' : `Pan ${i + 1}`, visualPrompt: i < 2 ? longFrame : `Frame ${i + 1}` })),
     }),
   });
   assert.equal(vid3Res.status, 200);
@@ -358,6 +374,112 @@ test('Video Studio exposes capabilities, asset upload, and script/storyboard API
   assert.equal(vid3Json.provider, 'muse');
   assert.match(webMediaCalls.at(-1)?.prompt || '', /3x3 \(9 khung/);
   assert.match(webMediaCalls.at(-1)?.prompt || '', /Shot 9 \(.*row 3 col 3\)/);
+  const videoPrompt = webMediaCalls.at(-1)?.prompt || '';
+  assert.match(videoPrompt, /Shot 1 \([^\n]*\): Pan 1\n/, 'đã có ảnh lưới thì không tả lại khung');
+  assert.ok(videoPrompt.includes(`: ${longFrame}\n`), 'mô tả thay thế không bị cắt');
+  assert.match(videoPrompt, /Shot 1 is the hook/);
+  assert.match(videoPrompt, /same face, hair/);
+  assert.match(videoPrompt, /no voice-over/);
+  assert.match(videoPrompt, /No on-screen text/);
+  assert.match(videoPrompt, /Avoid: /);
+  assert.equal(vid3Json.editJobId, undefined, 'chưa cài agy thì không dựng lại');
+
+  // Muse trả video xong: tự giao Antigravity dựng lại, bản gốc giữ nguyên.
+  const { execFileSync } = await import('node:child_process');
+  const { PRODUCTS_DIR, OUTPUT_DIR } = await import('../dist/backend/modules/video-studio/service.mjs');
+  const storedDir = path.join(PRODUCTS_DIR, projectId);
+  // Video giả: `picture` và `sound` là nguồn lavfi.
+  const clip = (name: string, picture: string, sound: string) => {
+    const file = path.join(storedDir, `gia-lap-${name}.mp4`);
+    execFileSync('ffmpeg', ['-y', '-v', 'error', '-f', 'lavfi', '-i', picture, '-f', 'lavfi', '-i', sound, '-t', '4', '-c:v', 'libx264', '-c:a', 'aac', '-pix_fmt', 'yuv420p', file]);
+    return file;
+  };
+  const finished = clip('dat', 'testsrc2=s=720x1280:d=4', 'sine=frequency=440:duration=4');
+  const jobDone = async (id: string) => {
+    for (let i = 0; i < 200; i++) {
+      const job = await (await fetch(`${base}/jobs/${id}`, { headers: ownHeaders })).json();
+      if (job.status !== 'running' && job.status !== 'pending') return job;
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    throw new Error('việc dựng không kết thúc');
+  };
+  const redo = async (topic: string, extra: Record<string, unknown> = {}) => (await (await fetch(`${base}/create/storyboard-video`, {
+    method: 'POST',
+    headers: { ...ownHeaders, 'content-type': 'application/json' },
+    body: JSON.stringify({ projectId, gridSize: 3, format: '9:16', topic, sheetFileName: sheet3Json.sheetFileName, scenes: [{ duration: 4, motionPrompt: 'Spin once', narration: 'Lời duyệt số một' }], ...extra }),
+  })).json());
+
+  editor = async (_input, output) => { fs.copyFileSync(finished, output); };
+  const edited = await redo('Váy đen', {
+    brief: { language: 'en', audience: 'Dân văn phòng', painPoints: 'Ngại phối đồ', angle: 'Mặc nhanh', hook: 'Sáng nay mặc gì', body: 'Một chiếc là xong', cta: 'Đặt ngay hôm nay', includeSubtitles: false },
+  });
+  assert.match(edited.editJobId, /^[0-9a-f]{32}$/);
+  const done = await jobDone(edited.editJobId);
+  assert.equal(done.status, 'completed', done.error);
+  assert.equal(done.file, `/files/${edited.editJobId}.mp4`);
+  assert.equal((await fetch(base + done.file, { headers: ownHeaders })).status, 200);
+  assert.ok(fs.existsSync(path.join(storedDir, edited.fileName)), 'video Muse vẫn còn');
+  // Bản dựng nằm trong dự án để bước xuất MP4 dùng được.
+  assert.match(edited.editFileName, /^edit-aivid-s0-[0-9a-f]+\.mp4$/);
+  assert.equal((await fetch(`${base}/create/assets/${projectId}/${edited.editFileName}`, { headers: ownHeaders })).status, 200);
+  const call = editCalls[0];
+  assert.equal(path.basename(call.input), edited.fileName);
+  assert.match(call.prompt, /VieNeu/);
+  assert.match(call.prompt, /cắt cảnh ghép so sánh/i);
+  assert.match(call.prompt, /không khoe.*khóa kéo, túi.*chất liệu/i);
+  assert.match(call.prompt, /Váy đen/);
+  assert.match(call.prompt, /Spin once/, 'kèm prompt đã gửi Muse');
+  assert.match(call.prompt, /output\.mp4/);
+  for (const part of ['Lời duyệt số một', 'Dân văn phòng', 'Ngại phối đồ', 'Mặc nhanh', 'Sáng nay mặc gì', 'Một chiếc là xong', 'Đặt ngay hôm nay']) {
+    assert.ok(call.prompt.includes(part), part);
+  }
+  assert.match(call.prompt, /tiếng Anh/);
+  assert.match(call.prompt, /Không chèn phụ đề/);
+
+  // Nhắc tên thì agy không mở skill: prompt phải đưa đường dẫn những tệp đang có.
+  const gemini = fs.mkdtempSync(path.join((await import('node:os')).tmpdir(), 'gemini-'));
+  const skill = path.join(gemini, 'config', 'skills', 'story-and-shots', 'SKILL.md');
+  fs.mkdirSync(path.dirname(skill), { recursive: true });
+  fs.writeFileSync(skill, 'x');
+  const { buildEditPrompt } = await import('../dist/backend/modules/video-studio/ai-edit.mjs');
+  const withSkills = buildEditPrompt('b', { topic: 't', format: '9:16', language: 'vi', includeSubtitles: true, script: {} }, gemini);
+  assert.match(withSkills, /đọc hết các tệp skill/i);
+  assert.ok(withSkills.includes(skill));
+  assert.ok(!withSkills.includes(path.join(gemini, 'config', 'skills', 'cinematic-direction')), 'tệp không có thì không nhắc');
+  fs.rmSync(gemini, { recursive: true, force: true });
+
+  // Bản dựng hỏng không được vào thư viện.
+  const bad: [string, string, RegExp][] = [
+    [clip('den', 'color=c=black:s=720x1280:d=4', 'sine=frequency=440:duration=4'), 'Đen', /hình đen/],
+    [clip('cam', 'testsrc2=s=720x1280:d=4', 'anullsrc'), 'Câm', /im lặng/],
+    [clip('ngang', 'testsrc2=s=1280x720:d=4', 'sine=frequency=440:duration=4'), 'Ngang', /tỉ lệ/],
+    [clip('nho', 'testsrc2=s=90x160:d=4', 'sine=frequency=440:duration=4'), 'Nhỏ', /độ phân giải/],
+  ];
+  for (const [file, topic, reason] of bad) {
+    editor = async (_input, output) => { fs.copyFileSync(file, output); };
+    const made = await redo(topic);
+    const job = await jobDone(made.editJobId);
+    assert.equal(job.status, 'error', topic);
+    assert.match(job.error, reason);
+    assert.ok(!fs.existsSync(path.join(storedDir, made.editFileName)), topic);
+    assert.equal((await fetch(`${base}/files/${made.editJobId}.mp4`, { headers: ownHeaders })).status, 404);
+  }
+  editor = async (_input, output) => { fs.writeFileSync(output, 'khong phai video'); };
+  assert.equal((await jobDone((await redo('Lỗi')).editJobId)).status, 'error');
+
+  // Bấm dừng: trình dựng bị huỷ và lỗi đến muộn không đổi trạng thái.
+  let aborted = false;
+  editor = (_input, _output, _prompt, signal) => new Promise((_resolve, reject) => {
+    signal?.addEventListener('abort', () => { aborted = true; reject(new Error('bị dừng')); });
+  });
+  const stopping = await redo('Dừng');
+  for (let i = 0; i < 100 && !editCalls.at(-1)?.prompt.includes('"Dừng"'); i++) await new Promise((r) => setTimeout(r, 50));
+  await fetch(`${base}/jobs/${stopping.editJobId}/stop`, { method: 'POST', headers: ownHeaders });
+  await new Promise((r) => setTimeout(r, 200));
+  assert.equal(aborted, true, 'tiến trình dựng phải được báo dừng');
+  assert.equal((await jobDone(stopping.editJobId)).status, 'stopped');
+  editor = undefined;
+  fs.rmSync(path.join(OUTPUT_DIR, `${edited.editJobId}.mp4`), { force: true });
 
   // Long video storyboard clamps every scene duration to 5..10s
   const longSbRes = await fetch(`${base}/create/storyboard`, {
@@ -498,7 +620,9 @@ test('Video Studio exposes capabilities, asset upload, and script/storyboard API
   assert.equal(webSb.gridSize, 3);
   assert.equal(webSb.scenes.length, 9);
   assert.equal(webSb.scenes[0].narration, 'Cuối tuần này lên đồ đi chơi sao cho');
-  assert.equal(webSb.scenes[0].duration, 1.67);
+  // Thời lượng theo ý AI (cảnh AI nêu ngắn hơn thì ngắn hơn), tổng vẫn đúng 15s.
+  assert.ok(webSb.scenes[0].duration < webSb.scenes[8].duration);
+  assert.ok(Math.abs(webSb.scenes.reduce((sum: number, sc: { duration: number }) => sum + sc.duration, 0) - 15) < 0.1);
 
   // Storyboard accepts mapped research fields directly (when Step 1 "Lên content" is skipped)
   const reportSbRes = await fetch(`${base}/create/storyboard`, {

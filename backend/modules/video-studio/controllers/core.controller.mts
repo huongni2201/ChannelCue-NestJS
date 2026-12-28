@@ -6,6 +6,7 @@ import { VideoRoute, type VideoRequestContext, ErrorsFilter } from '../gateway.m
 import { readJsonBody } from '../create-helpers.mjs';
 import { OUTPUT_DIR, jobs, queue, processes, killRender, checkSearchQuery, respond, state, capabilities, removeJobFiles } from '../service.mjs';
 import { sendFile } from '../../../infrastructure/send-file.js';
+import { stopAiEdit } from '../ai-edit.mjs';
 
 /** Video Studio — Trạng thái, tìm kiếm, kết quả và tệp video. */
 @Controller('video-studio')
@@ -90,6 +91,7 @@ export class VideoCoreController {
         v.error = 'Đã dừng';
         const tt = processes.get(stopMatch[1]);
         if (tt) killRender(tt);
+        stopAiEdit(stopMatch[1]);
       }
       return respond(res, 200, v, cors);
     }

@@ -12,7 +12,16 @@ export function usePipeline(s: ReturnType<typeof useCreateState> & ReturnType<ty
     scenes: () => generateStoryboard(),
     sheets: (redo) => runSheets("image", redo),
     videos: (redo) => runSheets("video", redo),
-    export: () => startExport(),
+    export: async () => {
+      // Chờ Antigravity dựng xong rồi mới xuất, để bản xuất đúng là bản đã dựng.
+      const editing = () => !draftRef.current.useOriginalVideo && draftRef.current.storyboardSheets.some((sh) => sh.editStatus === "generating");
+      if (editing()) setNotice({ text: "Chờ Antigravity dựng xong rồi xuất (có thể mất 10–30 phút)…" });
+      while (editing()) {
+        if (cancelBatchRef.current) return "Đã dừng";
+        await new Promise((r) => setTimeout(r, 3000));
+      }
+      return startExport();
+    },
   };
 
   /** Chạy từ bước `from` đến hết. Bước đã xong thì bỏ qua; bước vừa lỗi hoặc `force` thì chạy lại và làm lại cả các bước sau nó. */

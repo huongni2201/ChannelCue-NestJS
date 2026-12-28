@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 // Pure rules of the "Tạo video" page, loaded straight from the TypeScript source (no bundler, no React).
-const { productSpec, PRODUCT_DURATIONS, pipeDone, defaultSheetsFor, buildLocalProductScenes, buildLocalLongScenes, buildLocalScenes, hasReportContent, splitScript, storyboardScript, mapAiScenes } =
+const { productSpec, PRODUCT_DURATIONS, pipeDone, defaultSheetsFor, buildLocalProductScenes, buildLocalLongScenes, buildLocalScenes, hasReportContent, splitScript, storyboardScript, mapAiScenes, editedClips } =
   await import('../frontend/src/features/video-studio/storyboard.ts');
 
 const draft = (over: Record<string, unknown> = {}) => ({
@@ -89,4 +89,13 @@ test('projectFilesReset: đổi dự án (nhập link sản phẩm) bỏ mọi t
     productDuration: 30, scriptHook: 'giữ', scenes: [], scenesScript: undefined, selectedSceneId: '', logoAssetId: '',
     storyboardSheets: [{ sheetIndex: 0, status: 'idle' }], musicFileName: '', musicLabel: '', exportedFile: '',
   });
+});
+
+test('editedClips: xuất bằng bản dựng khi mọi bảng đã dựng xong và không chọn bản gốc', () => {
+  const sheet = (editStatus: string) => ({ sheetIndex: 0, status: 'ready', editStatus, editFileName: 'edit-a.mp4' });
+  assert.deepEqual(editedClips(draft({ storyboardSheets: [sheet('ready')] })), ['edit-a.mp4']);
+  assert.equal(editedClips(draft({ storyboardSheets: [sheet('generating')] })), null);
+  assert.equal(editedClips(draft({ storyboardSheets: [sheet('error')] })), null);
+  assert.equal(editedClips(draft({ storyboardSheets: [sheet('ready')], useOriginalVideo: true })), null);
+  assert.equal(editedClips(draft({ storyboardSheets: [] })), null);
 });

@@ -28,6 +28,17 @@ export function productStoryboardSpec(duration: number): {
   };
 }
 
+/** Thời lượng từng cảnh theo nhịp AI đề xuất, co giãn để tổng vẫn đúng thời lượng video. */
+export function sceneDurations(wanted: unknown[], count: number, total: number): number[] {
+  const even = total / count;
+  const raw = Array.from({ length: count }, (_, i) => {
+    const d = Number(wanted[i]);
+    return d > 0 ? Math.min(even * 3, Math.max(even / 2, d)) : even;
+  });
+  const scale = total / raw.reduce((sum, d) => sum + d, 0);
+  return raw.map((d) => Number((d * scale).toFixed(2)));
+}
+
 export function resolveGridSize(t: Record<string, any>, scenesLen = 0): GridSize {
   const explicit = Number(t.gridSize);
   if (explicit === 3 || explicit === 4 || explicit === 5) return explicit;

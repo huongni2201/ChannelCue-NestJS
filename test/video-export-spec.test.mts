@@ -7,7 +7,7 @@ import { after, test } from 'node:test';
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cc-video-spec-'));
 process.env.VIDEO_STUDIO_DATA = tmp;
 after(() => fs.rmSync(tmp, { recursive: true, force: true }));
-const { buildRenderSpec } = await import('../dist/backend/modules/video-studio/create-helpers.mjs');
+const { buildRenderSpec, sceneDurations } = await import('../dist/backend/modules/video-studio/create-helpers.mjs');
 const { finalMixArgs } = await import('../dist/backend/modules/video-studio/audio-plan.mjs');
 
 const project = '3'.repeat(32);
@@ -49,4 +49,12 @@ test('tên tệp không còn trên đĩa bị từ chối thay vì dựng nền 
 test('âm lượng nhạc nền 0 được giữ là 0', () => {
   assert.equal(build({ musicVolume: 0 }).musicVolume, 0);
   assert.equal(build().musicVolume, 0.25);
+});
+
+test('thời lượng cảnh theo ý AI nhưng tổng vẫn đúng thời lượng video', () => {
+  const uneven = sceneDurations([2, 3.5, 6], 3, 15);
+  assert.ok(uneven[2] > uneven[1] && uneven[1] > uneven[0]);
+  assert.ok(Math.abs(uneven.reduce((a, b) => a + b, 0) - 15) < 0.05);
+  assert.deepEqual(sceneDurations([], 3, 15), [5, 5, 5]);
+  assert.deepEqual(sceneDurations([99, 'x', -1], 3, 15).map((d) => d > 0), [true, true, true]);
 });

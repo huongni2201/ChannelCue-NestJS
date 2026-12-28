@@ -117,10 +117,17 @@ test('generateSheetVideo: thành công thì lưu video vào bảng; AI lỗi th�
   let f = fakes({ reply: async () => ({ fileName: 'v.mp4', url: '/v.mp4' }) });
   assert.equal(await generateSheetVideo(draft(), 0, f.deps), '');
   assert.deepEqual(f.kinds(), ['busy', 'sheet', 'notice', 'request', 'sheet', 'notice', 'busy']);
-  assert.deepEqual(f.log[4][1], { i: 0, p: { videoFileName: 'v.mp4', videoUrl: '/v.mp4', videoStatus: 'ready', videoError: undefined } });
+  // Video mới: thông tin bản dựng cũ bị xoá.
+  assert.deepEqual(f.log[4][1], { i: 0, p: { videoFileName: 'v.mp4', videoUrl: '/v.mp4', videoStatus: 'ready', videoError: undefined, editJobId: undefined, editFileName: undefined, editStatus: undefined, editError: undefined } });
   const body = (f.log[3][1] as { body: { sheetFileName: string; scenes: { motionPrompt: string }[] } }).body;
   assert.equal(body.sheetFileName, 'sheet0.png');
   assert.equal(body.scenes[0].motionPrompt, 'm-s1');
+
+  // Máy có Antigravity: nhớ việc dựng để theo dõi.
+  f = fakes({ reply: async () => ({ fileName: 'v.mp4', url: '/v.mp4', editJobId: 'j1', editFileName: 'edit-v.mp4' }) });
+  await generateSheetVideo(draft(), 0, f.deps);
+  const { p } = f.log[4][1] as { p: Record<string, unknown> };
+  assert.deepEqual([p.editJobId, p.editFileName, p.editStatus], ['j1', 'edit-v.mp4', 'generating']);
 
   f = fakes({ reply: async () => { throw new Error('quá tải'); } });
   assert.match(await generateSheetVideo(draft(), 0, f.deps), /Video Bảng 1 gặp lỗi: quá tải/);

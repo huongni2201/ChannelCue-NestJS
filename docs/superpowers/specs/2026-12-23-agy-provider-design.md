@@ -57,6 +57,16 @@ Rủi ro còn lại, người dùng chấp nhận hay không là quyết định
 
 Đã loại: gửi ảnh thẳng trong tin nhắn (`agy` chỉ nhận chữ); chỉ cho đọc trong thư mục việc (`toolPermission: strict` chặn luôn ảnh cần đọc, chế độ thường và `accept-edits` đọc được mọi nơi).
 
+### Ngoại lệ: dựng lại video (`makeAgyVideoEdit`, ghi 2026-12-28)
+
+```json
+{"permissions":{"allow":["command(*)","write_file(<thư mục việc>)","read_file(*)"],"deny":["read_url(*)","execute_url(*)","mcp(*)","read_file(<thư mục nhạy cảm và thư mục dữ liệu app, trừ ~/.gemini>)"]}}
+```
+
+Người dùng chọn giữ `command(*)` sau bản review 2026-12-28 (cách thay thế đã xét: agy chỉ trả kế hoạch JSON, ChannelCue tự dựng). Rủi ro đã biết: lệnh chạy được không bị luật `read_file` hay `deny` mạng chặn, còn tên sản phẩm có thể lấy từ web. Giảm một phần bằng cách đưa lời bán hàng vào prompt dưới dạng khối dữ liệu; đây không phải ranh giới bảo mật. Chỉ dùng quyền này cho lượt dựng.
+
+Lượt dựng huỷ được bằng nút Dừng (giết cả cây tiến trình). Bản dựng phải qua nghiệm thu trong `video-studio/ai-edit.mts` mới được vào thư viện và dự án.
+
 ### Skill cho việc viết cảnh video (thêm 2026-12-27)
 
 Prompt thoả `wantsVideoSkills` (viết storyboard hoặc viết prompt video) thì `agy.ts` ghép các tệp skill `story-and-shots`, `cinematic-direction`, `character-consistency` (cài ở `~/.gemini/config/skills`) thành `AGENTS.md` trong thư mục việc. Luật `deny` không đổi. Máy chưa cài skill thì chạy như cũ và ghi cảnh báo. Cần cài:

@@ -47,7 +47,7 @@ export function restoreDraft(raw: string | null, fresh: CreateDraft): CreateDraf
   if (typeof data.projectId !== "string" || !/^[0-9a-f]{32}$/.test(data.projectId)) return fresh;
 
   // Các trường tuỳ chọn không có trong bản nháp mới, liệt kê để giữ lại.
-  const shape: Fields = { keepClipAudio: true, scenesScript: "", musicFileName: "", musicLabel: "", ...fresh };
+  const shape: Fields = { keepClipAudio: true, useOriginalVideo: false, scenesScript: "", musicFileName: "", musicLabel: "", ...fresh };
   const draft: Fields = { ...fresh };
   for (const [key, sample] of Object.entries(shape)) {
     const value = data[key];

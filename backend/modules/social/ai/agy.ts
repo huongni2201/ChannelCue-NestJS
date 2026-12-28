@@ -13,6 +13,7 @@ import { RateLimitError } from "./webchat/types.js";
 export const AGY_MODEL = "gemini-4-neon-medium";
 const TEXT_TIMEOUT_MS = 180_000;
 const IMAGE_TIMEOUT_MS = 300_000;
+const EDIT_TIMEOUT_MS = 30 * 60_000;
 const KILL_GRACE_MS = 5_000;
 /** agy đã thoát mà tiến trình con còn giữ stdout: chờ thêm chừng này rồi chốt. */
 const EXIT_GRACE_MS = 1_000;
@@ -21,9 +22,9 @@ const IMAGE_FILE = /\.(jpe?g|png|webp)$/i;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Chạy agy với `input` qua stdin, trả stdout. Test thay bằng bản giả. */
-type AgyRun = (args: string[], input: string, cwd: string, timeoutMs: number) => Promise<string>;
+type AgyRun = (args: string[], input: string, cwd: string, timeoutMs: number, signal?: AbortSignal) => Promise<string>;
 /** `background`: việc nền (tự gợi ý, viết lại bài, radar) nhường chỗ cho việc người dùng đang chờ. */
-interface AgyOptions { files?: string[]; timeoutMs?: number; run?: AgyRun; brainRoot?: string; skillsRoot?: string; background?: boolean }
+interface AgyOptions { files?: string[]; timeoutMs?: number; run?: AgyRun; brainRoot?: string; skillsRoot?: string; background?: boolean; signal?: AbortSignal }
 
 // shortcut: agy cắt AGENTS.md ở khoảng 24.000 ký tự, nên chỉ lấy tệp dùng để viết cảnh (~20.000); thêm tệp thì đo lại.
 const VIDEO_SKILL_FILES = [
@@ -73,6 +74,19 @@ export function agyDenyRules(allowRead: boolean, dirs: string[] = sensitiveDirs(
   return [...base, ...dirs.map((d) => `read_file(${d})`)];
 }
 
+/**
+ * Quyền cho lượt dựng video: agy được chạy lệnh (người dùng đã chọn). Luật cấm đọc chỉ chặn công cụ đọc tệp,
+ * không chặn được lệnh, và --sandbox trên Windows cũng không chặn: đừng dùng quyền này cho việc khác.
+ */
+function agyEditRules(dir: string) {
+  // Skill và VieNeu của người dùng nằm trong ~/.gemini nên không cấm đọc thư mục đó.
+  const blocked = sensitiveDirs().filter((d) => d !== path.join(os.homedir(), ".gemini"));
+  return {
+    allow: ["command(*)", `write_file(${dir})`, "read_file(*)"],
+    deny: agyDenyRules(true, blocked).filter((rule) => rule !== "write_file(*)" && rule !== "command(*)"),
+  };
+}
+
 function agyError(message: string): Error {
   if (/quota|rate.?limit|RESOURCE_EXHAUSTED|\b429\b/i.test(message)) return new RateLimitError(`agy hết hạn mức: ${message}`);
   if (/login|sign ?in|unauthenticated/i.test(message)) return new Error("agy chưa đăng nhập, chạy: agy login");
@@ -116,8 +130,10 @@ export function cleanStaleAgyDirs(root = os.tmpdir()): void {
 }
 
 /** Chạy agy; chỉ trả stdout khi có dòng `result`, không thì ném lỗi agy báo. Không bao giờ chờ quá `timeoutMs + graceMs`. */
-export function spawnAgy(exe: string, args: string[], input: string, cwd: string, timeoutMs: number, graceMs = KILL_GRACE_MS): Promise<string> {
+export function spawnAgy(exe: string, args: string[], input: string, cwd: string, timeoutMs: number, graceMs = KILL_GRACE_MS, signal?: AbortSignal): Promise<string> {
   return new Promise((resolve, reject) => {
+    const stopped = () => new Error("agy đã dừng");
+    if (signal?.aborted) { reject(stopped()); return; }
     const child = spawn(exe, args, { cwd, windowsHide: true });
     running.add(child);
     let out = "", err = "", settled = false;
@@ -126,12 +142,15 @@ export function spawnAgy(exe: string, args: string[], input: string, cwd: string
       if (settled) return;
       settled = true;
       running.delete(child);
+      signal?.removeEventListener("abort", abort);
       clearTimeout(timer);
       clearTimeout(exitTimer);
       child.stdout.destroy();
       child.stderr.destroy();
       finish();
     };
+    const abort = () => { killTree(child); settle(() => reject(stopped())); };
+    signal?.addEventListener("abort", abort, { once: true });
     const finish = (failure: string) => settle(() => {
       if (findResult(out)) { resolve(out); return; }
       // Bỏ các dòng JSON khi dò lỗi: chúng có thể lặp lại prompt ("login", "429"...).
@@ -153,10 +172,10 @@ export function spawnAgy(exe: string, args: string[], input: string, cwd: string
   });
 }
 
-const runInstalled: AgyRun = async (args, input, cwd, timeoutMs) => {
+const runInstalled: AgyRun = async (args, input, cwd, timeoutMs, signal) => {
   const exe = agyPath();
   if (!exe) throw new Error("chưa cài Antigravity CLI (agy)");
-  return spawnAgy(exe, args, input, cwd, timeoutMs);
+  return spawnAgy(exe, args, input, cwd, timeoutMs, KILL_GRACE_MS, signal);
 };
 
 interface AgyResult {
@@ -221,19 +240,27 @@ function removeSubagentDirs(root: string, parentId: string): void {
 
 /** Một lượt agy trong thư mục tạm riêng; `read` lấy kết quả trước khi cuộc hội thoại bị xoá. */
 function runJob<T>(
-  opts: AgyOptions & { allowRead: boolean; timeoutMs: number },
+  opts: AgyOptions & {
+    allowRead: boolean; timeoutMs: number;
+    /** Thay bộ quyền mặc định (cấm ghi, cấm chạy lệnh). */
+    permissions?: (dir: string) => object;
+    /** Cho agy nạp skill đã cài. */
+    skills?: boolean;
+    /** Không xếp chung hàng: việc dài không được chặn các việc chữ. */
+    solo?: boolean;
+  },
   prompt: (dir: string) => string,
   read: (result: AgyResult, brainDir: string) => T,
 ): Promise<T> {
-  return queued(async () => {
+  const job = async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cc-agy-"));
     try {
       const lock = path.join(dir, "lock.json");
-      fs.writeFileSync(lock, JSON.stringify({ permissions: { deny: agyDenyRules(opts.allowRead) } }));
-      const args = ["--settings", lock, "--model", AGY_MODEL, "--disable-slash-commands",
+      fs.writeFileSync(lock, JSON.stringify({ permissions: opts.permissions?.(dir) ?? { deny: agyDenyRules(opts.allowRead) } }));
+      const args = ["--settings", lock, "--model", AGY_MODEL, ...(opts.skills ? [] : ["--disable-slash-commands"]),
         "--input-format", "stream-json", "--output-format", "stream-json", "--print-timeout", `${Math.ceil(opts.timeoutMs / 1000)}s`];
       const input = `${JSON.stringify({ event: "user", message: { content: prompt(dir) } })}\n`;
-      const call = async () => parseResult(await (opts.run ?? runInstalled)(args, input, dir, opts.timeoutMs));
+      const call = async () => parseResult(await (opts.run ?? runInstalled)(args, input, dir, opts.timeoutMs, opts.signal));
       let result = await call();
       // Token agy hết hạn lúc khởi động thì danh sách model có thể thiếu AGY_MODEL. Lỗi này chưa tốn token và lượt sau token đã mới: chạy lại một lần.
       if (result.status !== "SUCCESS" && /not recognized as a known model/.test(result.error ?? "")) result = await call();
@@ -249,7 +276,8 @@ function runJob<T>(
     } finally {
       removeDir(dir);
     }
-  }, opts.background);
+  };
+  return opts.solo ? job() : queued(job, opts.background);
 }
 
 /** Việc chữ. Có ảnh đính kèm thì chép vào thư mục việc và mở quyền đọc (trừ các thư mục nhạy cảm). */
@@ -278,6 +306,23 @@ export async function askAgy(prompt: string, opts: AgyOptions = {}): Promise<{ t
     }
     return { text, tokens: result.usage?.total_tokens ?? 0 };
   });
+}
+
+/** Giao một video cho agy dựng lại trong thư mục việc riêng; kết quả được chép ra `output`. */
+export async function makeAgyVideoEdit(input: string, output: string, prompt: string, opts: AgyOptions = {}): Promise<{ tokens: number }> {
+  let work = "";
+  return runJob({ ...opts, allowRead: true, timeoutMs: opts.timeoutMs ?? EDIT_TIMEOUT_MS, permissions: agyEditRules, skills: true, solo: true },
+    (dir) => {
+      work = dir;
+      fs.copyFileSync(input, path.join(dir, "input.mp4"));
+      return prompt;
+    },
+    (result) => {
+      const made = path.join(work, "output.mp4");
+      if (!fs.statSync(made, { throwIfNoEntry: false })?.size) throw new Error(`agy không xuất được video: ${(result.response ?? "").slice(0, 300)}`);
+      fs.copyFileSync(made, output);
+      return { tokens: result.usage?.total_tokens ?? 0 };
+    });
 }
 
 /** Tạo một ảnh. Ảnh tham chiếu đi thẳng vào công cụ tạo ảnh nên không cần mở quyền đọc. */

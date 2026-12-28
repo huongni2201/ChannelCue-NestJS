@@ -1,6 +1,6 @@
 import { type ChangeEvent } from "react";
 import { call, randomHex, uploadCreateAsset, type CreateAsset } from "../api";
-import { productSpec } from "../storyboard";
+import { NO_EDIT, productSpec } from "../storyboard";
 import { STALE_PROJECT } from "./once";
 import type { useCreateState } from "./use-create-state";
 
@@ -98,7 +98,7 @@ export function useUploads(s: ReturnType<typeof useCreateState>) {
     // Ảnh storyboard mới → video cũ không còn khớp.
     updateSheet(sheetIndex, {
       fileName: res.sheetFileName, url: res.sheetUrl, status: "ready", error: undefined,
-      videoFileName: undefined, videoUrl: undefined, videoStatus: "idle", videoError: undefined,
+      videoFileName: undefined, videoUrl: undefined, videoStatus: "idle", videoError: undefined, ...NO_EDIT,
     });
     const perSheet = productSpec(draftRef.current.productDuration).scenesPerSheet;
     const startIdx = sheetIndex * perSheet;

@@ -2,7 +2,7 @@
 // Same shape as storyboard-workflow.ts: the hook passes in its setters and the HTTP call, so there is no React and no
 // HTTP client here and tests drive them with fakes (test/studio-generation-workflows.test.mts).
 import { MAY_HAVE_SENT } from "../../../../../shared/video-jobs.ts";
-import { productSpec } from "../storyboard.ts";
+import { NO_EDIT, productSpec } from "../storyboard.ts";
 import type { CreateDraft, StoryboardSheet } from "../api";
 import { once, STALE_PROJECT } from "./once.ts";
 
@@ -150,7 +150,7 @@ async function sendSheetVideo(draft: CreateDraft, sheetIndex: 0 | 1, deps: Sheet
   updateSheet(sheetIndex, { videoStatus: "generating", videoError: undefined });
   setNotice({ text: `Đang gửi prompt + ảnh storyboard ${spec.gridLabel} Bảng ${sheetIndex + 1} cho AI video (có thể mất vài phút)…` });
   try {
-    const res = await request<{ fileName: string; url: string }>("create/storyboard-video", {
+    const res = await request<{ fileName: string; url: string; editJobId?: string; editFileName?: string }>("create/storyboard-video", {
       projectId: draft.projectId,
       sheetIndex,
       gridSize: spec.grid,
@@ -158,14 +158,22 @@ async function sendSheetVideo(draft: CreateDraft, sheetIndex: 0 | 1, deps: Sheet
       format: draft.format,
       topic: draft.topic,
       sheetFileName: sheet.fileName,
-      scenes: slice.map((s) => ({ duration: s.duration, motionPrompt: s.motionPrompt, visualPrompt: s.visualPrompt })),
+      scenes: slice.map((s) => ({ duration: s.duration, motionPrompt: s.motionPrompt, visualPrompt: s.visualPrompt, narration: s.narration })),
+      // Kịch bản đã duyệt cho người dựng.
+      brief: {
+        audience: draft.targetAudience, painPoints: draft.painPoints, angle: draft.contentAngle,
+        hook: draft.scriptHook, body: draft.scriptBody, cta: draft.scriptCta,
+        language: draft.language, includeSubtitles: draft.includeSubtitles,
+      },
     });
     if (latest().projectId !== draft.projectId) {
       setBusyAction("");
       return fail(STALE_PROJECT);
     }
-    updateSheet(sheetIndex, { videoFileName: res.fileName, videoUrl: res.url, videoStatus: "ready", videoError: undefined });
-    setNotice({ text: `AI đã tạo xong video Bảng ${sheetIndex + 1}.` });
+    updateSheet(sheetIndex, { videoFileName: res.fileName, videoUrl: res.url, videoStatus: "ready", videoError: undefined,
+      ...NO_EDIT, ...(res.editJobId && { editJobId: res.editJobId, editFileName: res.editFileName, editStatus: "generating" as const }),
+    });
+    setNotice({ text: `AI đã tạo xong video Bảng ${sheetIndex + 1}.${res.editJobId ? " Antigravity đang dựng lại, theo dõi ở bước Xuất." : ""}` });
     setBusyAction("");
     return "";
   } catch (e) {

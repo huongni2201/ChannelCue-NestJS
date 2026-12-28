@@ -24,6 +24,8 @@ interface WebChatMediaResult {
 export interface WebChatBridge {
   ask(prompt: string, opts?: { timeoutMs?: number; files?: string[] }): Promise<{ text: string; provider: string }>;
   status(): WebChatStatus;
+  canEditVideo?(): boolean;
+  editVideo?: VideoEditor;
   makeMedia?(kind: 'image' | 'video', prompt: string, opts?: { files?: string[] }): Promise<WebChatMediaResult>;
   mediaStatus?(): WebChatStatus;
   videoStatus?(): WebChatStatus;
@@ -32,6 +34,13 @@ export interface WebChatBridge {
 let webChatBridge: WebChatBridge | null = null;
 
 /** video-studio.module.mts gắn cầu nối khi khởi động và tháo khi dừng. */
+export type VideoEditor = (input: string, output: string, prompt: string, opts?: { signal?: AbortSignal }) => Promise<void>;
+
+/** Trình dựng video bằng AI, null khi máy chưa có. */
+export function getVideoEditor(): VideoEditor | null {
+  return webChatBridge?.canEditVideo?.() ? webChatBridge.editVideo ?? null : null;
+}
+
 export function setWebChatBridge(bridge: WebChatBridge | null) {
   webChatBridge = bridge;
 }

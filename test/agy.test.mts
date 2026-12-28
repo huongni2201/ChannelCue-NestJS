@@ -4,7 +4,7 @@ import { applyAiPatch, readAiSettings } from '../dist/backend/modules/social/ai/
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { agyDenyRules, askAgy, makeAgyImage, spawnAgy } from '../dist/backend/modules/social/ai/agy.js';
+import { agyDenyRules, askAgy, makeAgyImage, makeAgyVideoEdit, spawnAgy } from '../dist/backend/modules/social/ai/agy.js';
 import { spawn } from 'node:child_process';
 import { DATA_DIR, ROOT } from '../dist/backend/infrastructure/store.js';
 import { VIDEO_STORYBOARD_DIRECTOR_PREFIX } from '../dist/backend/infrastructure/video-prompt.js';
@@ -213,6 +213,15 @@ test('agy: quá giờ thì dừng cả cây tiến trình và trả lỗi ngay',
   } finally { kill(pidFile); }
 });
 
+test('agy: bấm dừng thì giết tiến trình ngay, không chờ hết giờ', async () => {
+  const started = Date.now();
+  const stop = new AbortController();
+  setTimeout(() => stop.abort(), 300);
+  await assert.rejects(spawnAgy(process.execPath, ['-e', 'setTimeout(() => {}, 20000)'], '', os.tmpdir(), 15_000, 300, stop.signal), /đã dừng/);
+  assert.ok(Date.now() - started < 8000, `mất ${Date.now() - started}ms`);
+  await assert.rejects(spawnAgy(process.execPath, ['-e', ''], '', os.tmpdir(), 1000, 300, stop.signal), /đã dừng/);
+});
+
 test('agy: không có result thì lấy lỗi từ stderr, kể cả khi stdout đã có dòng khác', async () => {
   const init = `console.log('{"event":"init","prompt":"please sign in"}');`;
   await assert.rejects(node(`${init} console.error('RESOURCE_EXHAUSTED quota'); process.exitCode = 1;`, 8000), RateLimitError);
@@ -254,4 +263,36 @@ test('agy: thư mục dữ liệu đặt ở chỗ khác cũng bị cấm đọc
   } finally {
     names.forEach((n, i) => { if (before[i] === undefined) delete process.env[n]; else process.env[n] = before[i]; });
   }
+});
+
+test('agy dựng video: được chạy lệnh, chỉ ghi trong thư mục việc, vẫn cấm mạng và thư mục nhạy cảm', async () => {
+  const src = path.join(brain(), 'goc.mp4');
+  fs.writeFileSync(src, 'video-goc');
+  const out = path.join(brain(), 'ra.mp4');
+  let seen = { args: [] as string[], input: '', cwd: '', rules: { allow: [] as string[], deny: [] as string[] }, prompt: '' };
+  const run = async (args: string[], input: string, cwd: string) => {
+    seen = { args, cwd, input: fs.readFileSync(path.join(cwd, 'input.mp4'), 'utf8'), prompt: JSON.parse(input).message.content,
+      rules: JSON.parse(fs.readFileSync(args[args.indexOf('--settings') + 1], 'utf8')).permissions };
+    fs.writeFileSync(path.join(cwd, 'output.mp4'), 'video-moi');
+    return result();
+  };
+  assert.deepEqual(await makeAgyVideoEdit(src, out, 'dựng lại', { run, brainRoot: brain() }), { tokens: 12 });
+  assert.equal(fs.readFileSync(out, 'utf8'), 'video-moi');
+  assert.equal(seen.input, 'video-goc');
+  assert.equal(seen.prompt, 'dựng lại');
+  assert.deepEqual(seen.rules.allow, ['command(*)', `write_file(${seen.cwd})`, 'read_file(*)']);
+  for (const r of ['read_url(*)', 'execute_url(*)', 'mcp(*)']) assert.ok(seen.rules.deny.includes(r), r);
+  for (const d of [path.join(os.homedir(), '.ssh'), ROOT, DATA_DIR]) assert.ok(seen.rules.deny.includes(`read_file(${d})`), d);
+  // Skill và VieNeu của người dùng nằm trong ~/.gemini.
+  assert.ok(!seen.rules.deny.includes(`read_file(${path.join(os.homedir(), '.gemini')})`));
+  assert.ok(!seen.args.includes('--disable-slash-commands'), 'skill phải được nạp');
+  assert.equal(fs.existsSync(seen.cwd), false);
+});
+
+test('agy dựng video: không có output.mp4 là lỗi, kèm câu agy trả lời', async () => {
+  const src = path.join(brain(), 'goc.mp4');
+  fs.writeFileSync(src, 'x');
+  const out = path.join(brain(), 'ra.mp4');
+  await assert.rejects(makeAgyVideoEdit(src, out, 'p', { run: fake().run, brainRoot: brain() }), /không xuất được video.*completed/);
+  assert.equal(fs.existsSync(out), false);
 });

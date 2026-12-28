@@ -59,5 +59,6 @@ Dùng [hướng dẫn test](../../../test/AGENTS.md) với `task-queue.test.mts`
 
 - `ai/agy.ts` luôn chạy `agy` kèm luật cấm quyền. Chỉ việc chữ có ảnh đính kèm được mở đọc tệp, trừ các thư mục nhạy cảm và thư mục dữ liệu app. Thêm biến môi trường trỏ tới nơi lưu dữ liệu thì thêm vào danh sách cấm.
 - Prompt viết cảnh video (`wantsVideoSkills`: storyboard và viết prompt video) được chép thêm skill từ `~/.gemini/config/skills` vào `AGENTS.md` của thư mục việc. agy tự nạp tệp này khi vẫn cấm `read_file`, nên đừng mở quyền đọc chỉ để đọc skill.
+- Ngoại lệ duy nhất được chạy lệnh và ghi tệp: `makeAgyVideoEdit` (dựng lại video AI vừa tạo, gọi từ `video-studio/ai-edit.mts`). Người dùng đã chọn quyền này. Luật cấm đọc không chặn được lệnh và `--sandbox` trên Windows cũng không, nên không dùng lại quyền này cho việc khác, nhất là việc có nội dung từ khách hoặc từ web.
 - Đổi luật cấm hoặc cách chạy tiến trình thì sửa `test/agy.test.mts` và spec `docs/superpowers/specs/2026-12-23-agy-provider-design.md`.
 - Từng tác vụ chọn AI riêng, mặc định agy trừ video chỉ dùng AI web. Viết lại bài nhóm gọi AI tuần tự, kiểm tra dữ kiện và lưu từng kết quả trước khi chạy nhóm tiếp theo.

@@ -136,7 +136,12 @@ export function useProductGeneration(s: ReturnType<typeof useCreateState> & Retu
     return runSheetWorkflow(draftRef.current, sheetIndex, { ...ui, canAi: canAiImage, updateSheet, applySheetResult });
   }
   function generateSheetVideo(sheetIndex: 0 | 1): Promise<string> {
-    return runVideoWorkflow(draftRef.current, sheetIndex, { ...ui, canAi: canAiVideo, updateSheet });
+    const before = draftRef.current.storyboardSheets[sheetIndex];
+    return runVideoWorkflow(draftRef.current, sheetIndex, { ...ui, canAi: canAiVideo, updateSheet }).then((err) => {
+      // Video mới đã có: dừng lượt dựng của video cũ để không chiếm hàng đợi.
+      if (!err && before?.editStatus === "generating") void call(`jobs/${before.editJobId}/stop`, {}).catch(() => {});
+      return err;
+    });
   }
 
   /** Chạy lần lượt từng bảng; bỏ qua bảng đã xong trừ khi `redo`. Dừng ở bảng lỗi đầu tiên. */

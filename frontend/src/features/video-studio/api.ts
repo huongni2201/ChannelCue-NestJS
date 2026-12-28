@@ -89,6 +89,11 @@ export interface StoryboardSheet {
   videoUrl?: string;
   videoStatus?: "idle" | "generating" | "ready" | "error";
   videoError?: string;
+  /** Bản Antigravity dựng lại từ video trên, nằm cùng thư mục dự án. */
+  editJobId?: string;
+  editFileName?: string;
+  editStatus?: "generating" | "ready" | "error";
+  editError?: string;
 }
 
 export interface CreateAsset {
@@ -179,6 +184,8 @@ export interface CreateDraft {
   /** Nhạc nền đã tải lên thư mục của dự án. */
   musicFileName?: string;
   musicLabel?: string;
+  /** Bỏ qua bản Antigravity dựng, xuất MP4 từ video AI gốc. */
+  useOriginalVideo?: boolean;
 }
 
 interface DubOptions {

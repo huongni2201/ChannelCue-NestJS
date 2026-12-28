@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { call, uploadCreateAsset, type Job } from "../api";
-import { productSpec } from "../storyboard";
+import { editedClips, productSpec } from "../storyboard";
 import type { useCreateState } from "./use-create-state";
 
 interface HookVariantDraft {
@@ -53,7 +53,8 @@ export function useExport(s: ReturnType<typeof useCreateState>) {
     setMusicError("");
   }
 
-  function buildExportPayload() {
+  /** `edit`: cho phép xuất từ bản dựng. Biến thể hook đổi lời đọc nên luôn dùng video gốc. */
+  function buildExportPayload(edit = true) {
     const draft = draftRef.current;
     const logo = draft.assets.find((a) => a.id === draft.logoAssetId);
     if (!draft.scenes.length) {
@@ -61,16 +62,22 @@ export function useExport(s: ReturnType<typeof useCreateState>) {
     }
     // Sản phẩm: mỗi bảng storyboard = 1 clip do AI video tạo (không ghép ảnh tĩnh). Video dài: clip/ảnh từng scene.
     const exportSpec = productSpec(draft.productDuration);
+    const sheets = draft.storyboardSheets.slice(0, exportSpec.sheets);
+    if (edit && isProduct && !draft.useOriginalVideo && sheets.some((sh) => sh.editStatus === "generating")) {
+      return { ok: false, error: "Antigravity đang dựng — chờ xong hoặc bật “Xuất từ video gốc”." } as const;
+    }
+    // Bản dựng đã có lời đọc và phụ đề: xuất chỉ ghép, thêm logo và nhạc nền.
+    const edited = edit && isProduct ? editedClips(draft) : null;
     const segments = isProduct
-      ? draft.storyboardSheets.slice(0, exportSpec.sheets).map((sh, i) => {
+      ? sheets.map((sh, i) => {
           const part = draft.scenes.slice(i * exportSpec.scenesPerSheet, (i + 1) * exportSpec.scenesPerSheet);
           return {
             id: `sheet-${i}`,
             duration: part.reduce((sum, s) => sum + (Number(s.duration) || 0), 0),
-            narration: part.map((s) => s.narration.trim()).filter(Boolean).join(" "),
-            opening: part[0]?.narration.trim() ?? "",
+            narration: edited ? "" : part.map((s) => s.narration.trim()).filter(Boolean).join(" "),
+            opening: edited ? "" : part[0]?.narration.trim() ?? "",
             mediaType: "video",
-            mediaFileName: sh?.videoFileName || "",
+            mediaFileName: edited?.[i] ?? sh?.videoFileName ?? "",
             fitClip: true,
           };
         })
@@ -98,9 +105,9 @@ export function useExport(s: ReturnType<typeof useCreateState>) {
         transitionStyle: draft.transitionStyle,
         language: draft.language,
         musicVolume: draft.musicVolume / 100,
-        includeSubtitles: draft.includeSubtitles,
-        voiceover: draft.voiceover === true,
-        keepClipAudio: draft.keepClipAudio !== false,
+        includeSubtitles: !edited && draft.includeSubtitles,
+        voiceover: !edited && draft.voiceover === true,
+        keepClipAudio: !!edited || draft.keepClipAudio !== false,
         logoFileName: logo?.fileName || "",
         ...(draft.musicFileName ? { musicFileName: draft.musicFileName } : {}),
         scenes: segments,
@@ -161,7 +168,7 @@ export function useExport(s: ReturnType<typeof useCreateState>) {
   }
 
   async function startExportVariants(): Promise<string> {
-    const built = buildExportPayload();
+    const built = buildExportPayload(false);
     if (!built.ok) {
       setVariantError(built.error);
       return built.error;
