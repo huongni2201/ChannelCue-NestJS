@@ -7,7 +7,7 @@ import { getAccount } from "../accounts/accounts.js";
 // Săn khách — bản rút gọn của "Lead Radar" (fbaimkt): quét feed nhóm theo thứ tự
 // thời gian, lọc bài theo từ khoá, trích SĐT Việt Nam, lưu lead + xuất CSV.
 
-const VN_PHONE = /(?:\+?84|0)[\s.-]?[35789](?:[\s.-]?\d){8}\b/g;
+export const VN_PHONE = /(?:\+?84|0)[\s.-]?[35789](?:[\s.-]?\d){8}\b/g;
 
 /** Che SĐT trước khi đưa chữ của khách cho AI. */
 export const maskPhones = (text: unknown) => String(text || "").replace(VN_PHONE, "[SĐT]");

@@ -12,6 +12,8 @@ export type IdeaSource = { kind: "competitor" | "question" | "trend"; ref: strin
 export interface Idea {
   id: string; title: string; angle: string; why: string; category: IdeaCategory;
   sources: IdeaSource[]; status: (typeof STATUSES)[number]; postId?: string; createdAt: string;
+  /** Đang ở hội đồng AI: lịch tự động không viết bài từ ý này. */
+  reviewSessionId?: string;
 }
 export type IdeaInput = Omit<Idea, "id" | "status" | "createdAt">;
 
@@ -68,7 +70,7 @@ function trim(list: Idea[]) {
   }
 }
 
-export function updateIdea(ideaId: string, patch: { status?: Idea["status"]; title?: string; angle?: string; postId?: string }): Idea {
+export function updateIdea(ideaId: string, patch: { status?: Idea["status"]; title?: string; angle?: string; postId?: string; reviewSessionId?: string }): Idea {
   const idea = store().find((i) => i.id === ideaId);
   if (!idea) throw new Error("không tìm thấy ý tưởng");
   if (patch.status !== undefined && !STATUSES.includes(patch.status)) throw new Error("trạng thái không hợp lệ");
@@ -77,6 +79,7 @@ export function updateIdea(ideaId: string, patch: { status?: Idea["status"]; tit
   if (patch.title !== undefined) idea.title = String(patch.title).trim();
   if (patch.angle !== undefined) idea.angle = String(patch.angle).trim();
   if (patch.postId !== undefined) idea.postId = patch.postId;
+  if (patch.reviewSessionId !== undefined) idea.reviewSessionId = patch.reviewSessionId || undefined;
   saveDb();
   return idea;
 }

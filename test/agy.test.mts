@@ -302,6 +302,13 @@ test('agy dựng video: không có output.mp4 là lỗi, kèm câu agy trả l�
   assert.equal(fs.existsSync(out), false);
 });
 
+test('lỗi của agy không mang email ra ngoài', async () => {
+  const clean = (error: Error) => !error.message.includes('@example.com') && error.message.includes('[email]');
+  const failed = fake(result({ status: 'ERROR', error: 'token of chu@example.com expired' }));
+  await assert.rejects(askAgy('p', { run: failed.run, brainRoot: brain() }), clean);
+  await assert.rejects(askAgy('p', { run: fake('crash for chu@example.com').run, brainRoot: brain() }), clean);
+});
+
 test('model theo việc: chỉ nhận model trong danh sách, chuỗi rỗng trả về mặc định', () => {
   const s: Record<string, unknown> = {};
   applyAiPatch(s, { aiModels: { rewrite: 'gemini-helium-medium', post: '--settings', __proto: 'gemini-helium-low' } });

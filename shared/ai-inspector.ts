@@ -17,6 +17,7 @@ export type CaptureBoundary =
   | 'openai-chat-body'
   | 'agy-stdin'
   | 'codex-stdin'
+  | 'claude-stdin'
   | 'webchat-composer'
   | 'gemini-api-body'
   | 'media-prompt';

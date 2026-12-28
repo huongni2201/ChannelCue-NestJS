@@ -77,3 +77,22 @@ test("duyệt muộn hai bài thì hai giờ đăng cách nhau ít nhất 3 gi�
   assert.ok(a > Date.now() && Math.abs(a - b) > 3 * 3_600_000);
   await flushDb();
 }));
+
+test("ý đang ở hội đồng thì lịch bỏ qua và dùng ý kế tiếp", withTestDb(async () => {
+  await seed(2);
+  const [first, second] = listIdeas("picked");
+  updateIdea(first.id, { reviewSessionId: "review_1" });
+  assert.deepEqual(await fillCalendar(now, { ask }), { created: 1, missingIdeas: 6 });
+  assert.deepEqual(getDb().posts.map((p: any) => p.ideaId), [second.id]);
+  await flushDb();
+}));
+
+test("đưa ý vào hội đồng trong lúc AI đang viết thì không sinh bài từ ý đó", withTestDb(async () => {
+  await seed(1);
+  const [only] = listIdeas("picked");
+  const claimed = async () => { updateIdea(only.id, { reviewSessionId: "review_1" }); return ask(); };
+  assert.equal((await fillCalendar(now, { ask: claimed })).created, 0);
+  assert.equal(getDb().posts.length, 0);
+  assert.equal(listIdeas("picked").length, 1);
+  await flushDb();
+}));

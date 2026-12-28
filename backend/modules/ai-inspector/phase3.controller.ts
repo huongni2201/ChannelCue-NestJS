@@ -2,7 +2,7 @@
 import type { IncomingMessage } from 'node:http';
 import { Controller, Delete, Get, HttpCode, NotFoundException, Param, Post, Put, Query, Req, UseFilters, UseGuards } from '@nestjs/common';
 import { z } from 'zod';
-import { ErrorBodyFilter, LocalOnlyGuard, parse, readJsonBody } from './http.js';
+import { ErrorBodyFilter, LocalOnlyGuard, parse, readJsonBody } from '../../infrastructure/local-api.js';
 import { draftSchema, newDraft, runDraft } from './playground.js';
 import * as versions from './prompt-versions.js';
 import * as regression from './regression.js';

@@ -8,6 +8,7 @@ import path from "node:path";
 import { killTree } from "../../../infrastructure/kill-tree.js";
 import { createLogger, errorMeta } from "../../../infrastructure/logger.js";
 import { DATA_DIR, ROOT } from "../../../infrastructure/store.js";
+import { hideEmail } from "../../../infrastructure/util.js";
 import { wantsVideoSkills } from "../../../infrastructure/video-prompt.js";
 import { RateLimitError } from "./webchat/types.js";
 import { jobQueue } from "./job-queue.js";
@@ -89,7 +90,9 @@ function agyEditRules(dir: string) {
   };
 }
 
-function agyError(message: string): Error {
+function agyError(raw: string): Error {
+  // Thông báo này đi vào log và lượt của hội đồng: bỏ email tài khoản.
+  const message = hideEmail(raw);
   if (/quota|rate.?limit|RESOURCE_EXHAUSTED|\b429\b/i.test(message)) return new RateLimitError(`agy hết hạn mức: ${message}`);
   if (/login|sign ?in|unauthenticated/i.test(message)) return new Error("agy chưa đăng nhập, chạy: agy login");
   return new Error(`agy lỗi: ${message}`);
@@ -183,7 +186,7 @@ interface AgyResult {
 
 function parseResult(stdout: string): AgyResult {
   const result = findResult(stdout);
-  if (!result) throw new Error(`agy không trả về kết quả: ${stdout.trim().slice(-300)}`);
+  if (!result) throw new Error(`agy không trả về kết quả: ${hideEmail(stdout.trim()).slice(-300)}`);
   return result;
 }
 

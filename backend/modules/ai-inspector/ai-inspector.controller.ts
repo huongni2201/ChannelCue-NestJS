@@ -4,7 +4,7 @@ import { BadRequestException, Controller, Delete, Get, NotFoundException, Param,
 import type { Response } from 'express';
 import { z } from 'zod';
 import { effectiveLevel, getSettings, settingsSchema, storageStats, updateSettings } from '../../infrastructure/ai-trace/index.js';
-import { ErrorBodyFilter, LocalOnlyGuard, parse, readJsonBody } from './http.js';
+import { ErrorBodyFilter, LocalOnlyGuard, parse, readJsonBody } from '../../infrastructure/local-api.js';
 import * as store from './queries.js';
 
 const optional = <T extends z.ZodType>(schema: T) => z.preprocess((v) => v === '' ? undefined : v, schema.optional());

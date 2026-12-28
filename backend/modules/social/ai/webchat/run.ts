@@ -17,12 +17,13 @@ import type { Page } from "playwright-core";
 
 const wcLog = createLogger("webchat");
 
-export function aiProblem(purpose: Purpose = "rewrite"): string {
-  const ai = readAiSettings(getDb().settings, purpose);
-  if (!ai.provider) return "chưa chọn nhà cung cấp video AI ở Cài đặt";
-  if (ai.provider === "agy") return agyPath() ? "" : "chưa cài Antigravity CLI (agy)";
-  if (ai.provider === "codex") return codexPath() ? "" : "chưa cài Codex CLI";
-  if (!aiAccounts(ai.provider).length) return "chưa có tài khoản AI nào thuộc nhà cung cấp đã chọn (thêm ở Thêm kênh)";
+/** `override`: nhà cung cấp chọn riêng cho một lượt, không đụng cấu hình chung. */
+export function aiProblem(purpose: Purpose = "rewrite", override?: Provider): string {
+  const provider = override ?? readAiSettings(getDb().settings, purpose).provider;
+  if (!provider) return "chưa chọn nhà cung cấp video AI ở Cài đặt";
+  if (provider === "agy") return agyPath() ? "" : "chưa cài Antigravity CLI (agy)";
+  if (provider === "codex") return codexPath() ? "" : "chưa cài Codex CLI";
+  if (!aiAccounts(provider).length) return "chưa có tài khoản AI nào thuộc nhà cung cấp đã chọn (thêm ở Thêm kênh)";
   return "";
 }
 
@@ -57,7 +58,7 @@ const cliModelFor = (provider: CliProvider, key: string) => provider === "agy" ?
 
 /** Chạy một việc bằng CLI trên máy: kiểm tra cấu hình, ghi mức dùng, ghi log như phiên trình duyệt. */
 async function viaCli<T extends { tokens: number }>(purpose: Purpose, provider: CliProvider, model: string, job: () => Promise<T>): Promise<T> {
-  const problem = aiProblem(purpose);
+  const problem = aiProblem(purpose, provider);
   if (problem) throw new Error(problem);
   const started = Date.now();
   await recordAiUsage(purpose, provider, model, "api_calls", 1);
@@ -86,11 +87,10 @@ export function webTryOnStatus(): WebChatStatus {
   return webChatStatus("tryon");
 }
 
-async function inChat<T>(purpose: Purpose, fn: (driver: WebChatDriver, page: Page, provider: Provider) => Promise<T>): Promise<T> {
-  const problem = aiProblem(purpose);
+async function inChat<T>(purpose: Purpose, fn: (driver: WebChatDriver, page: Page, provider: Provider) => Promise<T>, override?: Provider): Promise<T> {
+  const problem = aiProblem(purpose, override);
   if (problem) throw new Error(problem);
-  const ai = readAiSettings(getDb().settings, purpose);
-  const provider = ai.provider;
+  const provider = override ?? readAiSettings(getDb().settings, purpose).provider;
   if (!isWebProvider(provider)) throw new Error("nhà cung cấp đã chọn không chạy bằng trình duyệt");
   const started = Date.now();
   wcLog.debug(`Mở phiên AI ${provider}`, { purpose });
@@ -132,6 +132,10 @@ interface AskOptions {
   files?: string[];
   /** Việc nền: agy xếp sau yêu cầu người dùng đang chờ. */
   background?: boolean;
+  /** Ép nhà cung cấp cho riêng lượt này. */
+  provider?: Provider;
+  /** Dừng tiến trình agy của lượt này; đường trình duyệt không hủy được. */
+  signal?: AbortSignal;
   /** Nguồn của từng phần prompt, chỉ cho AI Inspector: không đổi chữ được gửi. */
   segments?: () => SegmentInput[];
 }
@@ -199,16 +203,17 @@ export async function watchWebVideo(file: string, prompt: string, opts: { signal
 export async function askWebChat(prompt: string, opts?: AskOptions): Promise<{ text: string; provider: Provider }> {
   const purpose = opts?.purpose ?? "research";
   if (purpose === "video") throw new Error("Không dùng cấu hình video cho văn bản");
-  const provider = readAiSettings(getDb().settings, purpose).provider;
+  const provider = opts?.provider ?? readAiSettings(getDb().settings, purpose).provider;
   if (!isCliProvider(provider)) {
     return traced(purpose, provider, prompt, () => inChat(purpose, async (d, page, provider) => {
       await d.send(page, prompt, { files: opts?.files });
       return { text: await d.readReply(page, opts), provider };
-    }), { task: opts?.task, files: opts?.files, segments: opts?.segments }, (r) => ({ parsed: r.text }));
+    }, opts?.provider), { task: opts?.task, files: opts?.files, segments: opts?.segments }, (r) => ({ parsed: r.text }));
   }
-  const model = cliModelFor(provider, opts?.task ?? purpose);
+  // Lượt ép `agy` (ghế Gemini của hội đồng) dùng model mặc định: model theo việc có thể là Claude.
+  const model = opts?.provider === "agy" ? AGY_MODEL : cliModelFor(provider, opts?.task ?? purpose);
   const cli = { timeoutMs: opts?.timeoutMs, files: opts?.files, background: opts?.background };
-  const { text } = await traced(purpose, provider, prompt, () => viaCli(purpose, provider, model, () => provider === "agy" ? askAgy(prompt, { ...cli, model }) : askCodex(prompt, cli)),
+  const { text } = await traced(purpose, provider, prompt, () => viaCli(purpose, provider, model, () => provider === "agy" ? askAgy(prompt, { ...cli, model, signal: opts?.signal }) : askCodex(prompt, cli)),
     { model, task: opts?.task, files: opts?.files, segments: opts?.segments }, (r) => ({ parsed: r.text, tokens: r.tokens }));
   return { text, provider };
 }

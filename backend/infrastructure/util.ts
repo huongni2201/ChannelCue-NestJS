@@ -118,3 +118,6 @@ export const foldVi = (s: unknown): string => String(s || '').toLowerCase().norm
 /** Lấy trường theo thứ tự: giá trị mới nhập → giá trị cũ → mặc định (dùng khi sửa bản ghi). */
 export const fieldPicker = (input: Record<string, any>, prev: Record<string, any> = {}) =>
   (k: string, def?: any) => (input[k] !== undefined ? input[k] : prev[k] !== undefined ? prev[k] : def);
+
+/** Thông báo lỗi có thể chép từ CLI: bỏ email tài khoản trước khi hiện hoặc lưu. */
+export const hideEmail = (text: string) => text.replace(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g, "[email]");
