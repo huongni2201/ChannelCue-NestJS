@@ -1835,7 +1835,7 @@
 }
 .aiJobCol { display: grid; gap: 6px; min-width: 0; align-content: start; }
 .aiJobLabel { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: var(--muted-foreground); }
-.aiJobRef { width: 100%; aspect-ratio: 1 / 1; object-fit: cover; border-radius: var(--radius-md); border: 1px solid var(--border); background: #0f1713; }
+.aiJobRef { width: 100%; max-height: 480px; object-fit: contain; border-radius: var(--radius-md); border: 1px solid var(--border); background: var(--card); }
 .aiJobArrow { display: grid; justify-items: center; gap: 2px; color: var(--primary); }
 .aiJobArrow small { font-size: 10px; color: var(--muted-foreground); text-align: center; line-height: 1.2; }
 .aiJobSlot {
@@ -1857,8 +1857,8 @@
 .aiJobSlot.isBusy svg { animation: aiJobPulse 1.2s ease-in-out infinite; }
 @keyframes aiJobPulse { 50% { opacity: .35; } }
 @media (prefers-reduced-motion: reduce) { .aiJobSlot.isBusy svg { animation: none; } }
-.aiJobVideo { max-width: 100%; aspect-ratio: 1 / 1; }
-.aiJobVideo.ratio916, .aiJobVideo.ratio11, .aiJobVideo.ratio169 { max-width: 100%; }
+/* Size comes from .previewStage.ratioXXX; never crop what the AI returned. */
+.aiJobVideo video { object-fit: contain; }
 .aiJobPrompt { font-size: 13px; }
 .aiJobPrompt summary { cursor: pointer; font-weight: 600; min-height: 32px; display: flex; align-items: center; }
 .aiJobPrompt ol { margin: 6px 0 0; padding: 8px 8px 8px 22px; max-height: 200px; overflow: auto; background: var(--card); border: 1px solid var(--border); border-radius: var(--radius-md); display: grid; gap: 4px; color: var(--muted-foreground); }
