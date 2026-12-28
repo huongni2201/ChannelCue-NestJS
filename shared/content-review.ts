@@ -44,6 +44,8 @@ export interface Finding {
 }
 export type Verdict = "accept" | "reject";
 export interface Directive { id: string; text: string; at: string }
+/** Người làm nhận hay bác từng ý, kèm lý do. */
+export interface Response { id: string; decision: "accept" | "reject"; reason: string }
 
 export type TurnKind = "write" | "review" | "revise" | "check" | "ask" | "say";
 export type TurnStatus = "running" | "done" | "error" | "interrupted" | "stale";
@@ -53,7 +55,7 @@ export interface ReviewTurn {
   author: "owner" | ReviewAI; role: Role | null;
   versionId: string | null; revision: number;
   status: TurnStatus; counted: boolean;
-  prompt: string; reply: string; findings: Finding[];
+  prompt: string; reply: string; findings: Finding[]; responses: Response[];
   error: string; tokens: number; createdAt: string;
 }
 
@@ -72,8 +74,8 @@ export interface StepState {
 export interface ReviewSession {
   id: string;
   source: { kind: "idea"; ref: string };
-  /** Ý tưởng lúc mở phiên, để báo khi bản gốc đã đổi. */
-  snapshot: { title: string; angle: string };
+  /** Ý tưởng lúc mở phiên, để báo khi bản gốc đã đổi; `sources` là nguồn dữ kiện của ý. */
+  snapshot: { title: string; angle: string; sources?: string[] };
   status: "open" | "done" | "cancelled";
   mode: "ask" | "auto";
   limit: number;
@@ -92,6 +94,22 @@ export interface ReviewSession {
 
 /** Chữ của một phiên bản đúng như AI và chủ kênh đang đọc. */
 export const versionText = (step: Step, content: string): string => step === "plan" ? planText(JSON.parse(content) as PlanFields) : content;
+
+export type ReviewAction =
+  | { type: "run" } | { type: "revise" }
+  | { type: "say"; text: string }
+  | { type: "ask"; ai: ReviewAI; text: string }
+  | { type: "direct"; text?: string; withdraw?: string }
+  | { type: "rule"; findingId: string; verdict: Verdict | null }
+  | { type: "protect"; text: string }
+  | { type: "edit"; content?: string; plan?: PlanFields }
+  | { type: "paste"; turnId: string; text: string }
+  | { type: "choose"; versionId: string }
+  | { type: "lock" } | { type: "reopen"; step: Step }
+  | { type: "mode"; mode: "ask" | "auto" }
+  | { type: "seats"; role: Role; ai: ReviewAI }
+  | { type: "limit"; limit: number }
+  | { type: "stop" } | { type: "cancel" };
 
 export interface ReviewView {
   session: ReviewSession;

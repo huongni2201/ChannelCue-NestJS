@@ -1,7 +1,7 @@
 // Claude qua `claude -p` bằng gói của chính chủ máy. Chỉ nhận chữ, không công cụ, không MCP. Không dùng cho bản cài phát cho người khác.
 import { RateLimitError } from "../social/ai/webchat/types.js";
 import { cleanEnv, type CliRun, hideEmail, inEmptyDir, runCli } from "./cli-process.js";
-import { confirmations, gate, type Gate } from "./connections.js";
+import { confirmations, gate, type Gate, NotSentError } from "./connections.js";
 
 const STATUS_TIMEOUT_MS = 30_000;
 const ASK_TIMEOUT_MS = 300_000;
@@ -34,7 +34,7 @@ export async function claudeStatus(run: CliRun = runCli): Promise<Gate> {
 export async function askClaude(prompt: string, opts: { timeoutMs?: number; signal?: AbortSignal; run?: CliRun } = {}): Promise<{ text: string; tokens: number }> {
   const run = opts.run ?? runCli;
   const status = await claudeStatus(run);
-  if (!status.ready) throw new Error(status.problem);
+  if (!status.ready) throw new NotSentError(status.problem);
   const out = await inEmptyDir((cwd) => run("claude", ARGS, { cwd, env: cleanEnv(), input: prompt, timeoutMs: opts.timeoutMs ?? ASK_TIMEOUT_MS, signal: opts.signal }));
   const reply = parse<ClaudeReply>(out.stdout);
   const text = reply?.result?.trim();

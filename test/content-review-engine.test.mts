@@ -1,0 +1,338 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { withTestDb } from "./helpers/db.mts";
+import { initializeStore, getDb, flushDb } from "../dist/backend/infrastructure/store.js";
+import { RateLimitError } from "../dist/backend/modules/social/ai/webchat/types.js";
+import type { PlanFields, ReviewSession, Seat } from "../dist/shared/content-review.js";
+import * as store from "../dist/backend/modules/content-review/store.js";
+import { applyAction, runRound, type ReviewDeps } from "../dist/backend/modules/content-review/engine.js";
+
+const PLAN: PlanFields = {
+  title: "Gu cà phê buổi sáng", angle: "hỏi thói quen", audience: "mọi người", goal: "vừa có đơn vừa tăng lượt xem",
+  measure: "đếm bình luận sau 24 giờ", message: "mỗi người một gu", materials: "ảnh gói Sương", keep: "",
+};
+const BLOCK = JSON.stringify({ findings: [{ level: "block", quote: "mọi người", reason: "quá rộng", suggestion: "người pha tại nhà" }] });
+const FIX = JSON.stringify({ findings: [{ level: "fix", quote: "vừa có đơn vừa tăng lượt xem", reason: "hai mục tiêu", suggestion: "giữ một" }] });
+const NONE = JSON.stringify({ findings: [] });
+const V2 = JSON.stringify({ responses: [], plan: { ...PLAN, audience: "người pha tại nhà" } });
+
+type Reply = string | Error | (() => Promise<string>);
+interface Seen { seat: Seat; prompt: string }
+
+/** AI giả: `replies` trả lời theo tên AI, mỗi lần gọi lấy phần tử kế tiếp (hết thì lặp phần tử cuối). */
+function fake(replies: Partial<Record<Seat["ai"], Reply[]>>, extra: Partial<ReviewDeps> = {}) {
+  const calls: Seen[] = [];
+  const next: Record<string, number> = {};
+  const deps: ReviewDeps = {
+    ...extra,
+    ask: async (seat, prompt) => {
+      calls.push({ seat, prompt });
+      const list = replies[seat.ai] ?? [NONE];
+      const reply = list[Math.min(next[seat.ai] ?? 0, list.length - 1)];
+      next[seat.ai] = (next[seat.ai] ?? 0) + 1;
+      if (reply instanceof Error) throw reply;
+      return { text: typeof reply === "function" ? await reply() : reply };
+    },
+  };
+  return { deps, calls };
+}
+
+async function open(patch: Partial<{ plan: PlanFields; mode: "ask" | "auto"; limit: number }> = {}) {
+  await initializeStore();
+  getDb().settings.aiUse = {};
+  return store.createSession({ source: { kind: "idea", ref: "idea_1" }, snapshot: { title: PLAN.title, angle: PLAN.angle, sources: ["khách hỏi cách pha"] }, plan: patch.plan ?? PLAN, mode: patch.mode, limit: patch.limit });
+}
+const view = async (s: ReviewSession) => (await store.readSession(s.id))!;
+const aiTurns = async (s: ReviewSession) => (await view(s)).turns.filter((t) => t.author !== "owner");
+const planVersions = async (s: ReviewSession) => (await view(s)).versions.filter((v) => v.step === "plan").length;
+/** Trả lời bị giữ lại cho tới khi gọi `release`. */
+function held(text: string) {
+  let release!: () => void;
+  let started!: () => void;
+  const gate = new Promise<void>((r) => { release = r; });
+  const begun = new Promise<void>((r) => { started = r; });
+  return { reply: async () => { started(); await gate; return text; }, release, begun };
+}
+const act = async (s: ReviewSession, deps: ReviewDeps, action: Parameters<typeof applyAction>[2]) => applyAction(s.id, (await view(s)).session.revision, action, deps);
+
+test("không có lỗi thì đúng 2 lượt và không có V2", withTestDb(async () => {
+  const s = await open({ mode: "auto" });
+  const f = fake({});
+  await runRound(s.id, f.deps);
+  assert.deepEqual(f.calls.map((c) => c.seat.role).sort(), ["audience", "critic"]);
+  assert.equal(await planVersions(s), 1);
+  await flushDb();
+}));
+
+test("có block ở chế độ tự sửa thì đúng 4 lượt; lượt kiểm lại không gọi Người làm", withTestDb(async () => {
+  const s = await open({ mode: "auto" });
+  const f = fake({ claude: [BLOCK, NONE], chatgpt: [V2] });
+  await runRound(s.id, f.deps);
+  assert.deepEqual(f.calls.map((c) => `${c.seat.ai}:${c.seat.role}`), ["agy:audience", "claude:critic", "chatgpt:maker", "claude:critic"]);
+  const { versions, session, turns } = await view(s);
+  assert.deepEqual(versions.map((v) => v.author), ["owner", "chatgpt"]);
+  assert.equal(session.steps.plan.versionId, versions[1].id);
+  assert.deepEqual(turns.map((t) => [t.kind, t.status]), [["review", "done"], ["review", "done"], ["revise", "done"], ["check", "done"]]);
+  await flushDb();
+}));
+
+test("chế độ hỏi trước dừng sau 2 lượt, bấm sửa thì thêm đúng 2 lượt", withTestDb(async () => {
+  const s = await open();
+  const f = fake({ claude: [BLOCK, NONE], chatgpt: [V2] });
+  await runRound(s.id, f.deps);
+  assert.equal(f.calls.length, 2);
+  assert.equal(await planVersions(s), 1);
+  await act(s, f.deps, { type: "revise" });
+  assert.equal(f.calls.length, 4);
+  assert.equal(await planVersions(s), 2);
+  await flushDb();
+}));
+
+test("còn 1 lượt thì không bắt đầu sửa", withTestDb(async () => {
+  const s = await open({ mode: "auto", limit: 3 });
+  const f = fake({ claude: [BLOCK], chatgpt: [V2] });
+  await runRound(s.id, f.deps);
+  assert.equal(f.calls.length, 2);
+  assert.match((await view(s)).session.notice, /không đủ lượt/i);
+  await assert.rejects(act(s, f.deps, { type: "revise" }), /không đủ lượt/i);
+  await flushDb();
+}));
+
+test("câu trích không có trong bản thì không gây tự sửa", withTestDb(async () => {
+  const s = await open({ mode: "auto" });
+  const f = fake({ claude: [JSON.stringify({ findings: [{ level: "block", quote: "ngon nhất Đà Lạt", reason: "r", suggestion: "s" }] })] });
+  await runRound(s.id, f.deps);
+  assert.equal(f.calls.length, 2);
+  assert.equal((await aiTurns(s)).find((t) => t.author === "claude")!.findings[0].quoteOk, false);
+  await flushDb();
+}));
+
+test("trả lời không phải JSON thì lượt lỗi, chữ gốc vẫn xem được", withTestDb(async () => {
+  const s = await open({ mode: "auto" });
+  await runRound(s.id, fake({ claude: ["Bài ổn đấy bạn"] }).deps);
+  const turn = (await aiTurns(s)).find((t) => t.author === "claude")!;
+  assert.deepEqual([turn.status, turn.reply, turn.counted], ["error", "Bài ổn đấy bạn", true]);
+  assert.match(turn.error, /JSON/);
+  await flushDb();
+}));
+
+test("JSON bọc trong ``` vẫn đọc được", withTestDb(async () => {
+  const s = await open();
+  await runRound(s.id, fake({ claude: ["```json\n" + BLOCK + "\n```"] }).deps);
+  assert.equal((await aiTurns(s)).find((t) => t.author === "claude")!.findings.length, 1);
+  await flushDb();
+}));
+
+test("dừng giữa chừng rồi trả kết quả muộn thì bản đang xét không đổi", withTestDb(async () => {
+  const s = await open({ mode: "auto" });
+  const h = held(BLOCK);
+  const f = fake({ claude: [h.reply], chatgpt: [V2] });
+  const round = runRound(s.id, f.deps);
+  await h.begun;
+  await act(s, f.deps, { type: "stop" });
+  h.release();
+  await round;
+  assert.equal(f.calls.length, 2);
+  assert.equal(await planVersions(s), 1);
+  assert.equal((await aiTurns(s)).find((t) => t.author === "claude")!.status, "stale");
+  await flushDb();
+}));
+
+test("đang chạy thì không mở vòng thứ hai", withTestDb(async () => {
+  const s = await open();
+  const h = held(NONE);
+  const f = fake({ claude: [h.reply] });
+  const round = runRound(s.id, f.deps);
+  await h.begun;
+  await assert.rejects(runRound(s.id, f.deps), /đang chạy/);
+  h.release();
+  await round;
+  assert.equal(f.calls.length, 2);
+  await flushDb();
+}));
+
+test("hai người phản biện không thấy ý kiến của nhau", withTestDb(async () => {
+  const s = await open();
+  const f = fake({ claude: [BLOCK], agy: [FIX] });
+  await runRound(s.id, f.deps);
+  const [audience, critic] = ["audience", "critic"].map((role) => f.calls.find((c) => c.seat.role === role)!.prompt);
+  assert.ok(!audience.includes("quá rộng"));
+  assert.ok(!critic.includes("hai mục tiêu"));
+  await flushDb();
+}));
+
+test("đổi vai thì bước chạy lại, lượt kiểm lại vẫn không gọi Người làm", withTestDb(async () => {
+  const s = await open({ mode: "auto" });
+  const f = fake({ claude: [V2], agy: [BLOCK, NONE], chatgpt: [NONE] });
+  await act(s, f.deps, { type: "seats", role: "maker", ai: "claude" });
+  assert.deepEqual((await view(s)).session.steps.plan.seats, { maker: "claude", audience: "agy", critic: "chatgpt" });
+  await runRound(s.id, f.deps);
+  assert.deepEqual(f.calls.map((c) => `${c.seat.ai}:${c.seat.role}`), ["agy:audience", "chatgpt:critic", "claude:maker", "agy:audience"]);
+  await flushDb();
+}));
+
+test("chỉ đạo của chủ kênh có trong prompt của cả ba AI, kể cả ở bước sau", withTestDb(async () => {
+  const s = await open({ mode: "auto" });
+  const f = fake({ claude: [BLOCK, NONE], chatgpt: [V2, "Bản nháp bài viết", NONE] });
+  await act(s, f.deps, { type: "direct", text: "Không nhắc giá" });
+  await runRound(s.id, f.deps);
+  assert.equal(new Set(f.calls.map((c) => c.seat.ai)).size, 3);
+  assert.ok(f.calls.every((c) => c.prompt.includes("Không nhắc giá")));
+  await act(s, f.deps, { type: "lock" });
+  const before = f.calls.length;
+  await runRound(s.id, f.deps);
+  assert.ok(f.calls.slice(before).length >= 3);
+  assert.ok(f.calls.slice(before).every((c) => c.prompt.includes("Không nhắc giá")));
+  const { versions } = await view(s);
+  assert.equal(versions.find((v) => v.step === "content")!.content, "Bản nháp bài viết");
+  await flushDb();
+}));
+
+test("ý đã bị bác không gây sửa, kể cả khi AI nêu lại", withTestDb(async () => {
+  const s = await open();
+  const f = fake({ claude: [BLOCK], chatgpt: [V2] });
+  await runRound(s.id, f.deps);
+  const finding = (await aiTurns(s)).flatMap((t) => t.findings)[0];
+  await act(s, f.deps, { type: "rule", findingId: finding.id, verdict: "reject" });
+  await act(s, f.deps, { type: "mode", mode: "auto" });
+  await runRound(s.id, f.deps);
+  assert.equal(await planVersions(s), 1);
+  assert.ok(f.calls.slice(-2).every((c) => c.prompt.includes("không nêu lại")));
+  await flushDb();
+}));
+
+test("V2 làm đổi đoạn đã khóa thì không được nhận", withTestDb(async () => {
+  const s = await open({ mode: "auto" });
+  const f = fake({ claude: [BLOCK], chatgpt: [JSON.stringify({ responses: [], plan: { ...PLAN, message: "thông điệp khác" } })] });
+  await act(s, f.deps, { type: "protect", text: "mỗi người một gu" });
+  await runRound(s.id, f.deps);
+  assert.equal(await planVersions(s), 1);
+  const revise = (await aiTurns(s)).find((t) => t.kind === "revise")!;
+  assert.equal(revise.status, "error");
+  assert.match(revise.error, /đoạn đã khóa/);
+  await flushDb();
+}));
+
+test("nêu ý kiến giữa vòng giữ kết quả đang chạy; ra chỉ đạo thì kết quả chỉ để tham khảo", withTestDb(async () => {
+  const s = await open({ mode: "auto" });
+  const first = held(BLOCK);
+  const f = fake({ claude: [first.reply, NONE], chatgpt: [V2] });
+  const round = runRound(s.id, f.deps);
+  await first.begun;
+  await act(s, f.deps, { type: "say", text: "Mình thích giọng kể" });
+  first.release();
+  await round;
+  assert.equal(await planVersions(s), 2);
+  assert.ok(f.calls.find((c) => c.seat.role === "maker")!.prompt.includes("Mình thích giọng kể"));
+
+  const second = held(BLOCK);
+  const g = fake({ claude: [second.reply], chatgpt: [V2] });
+  const again = runRound(s.id, g.deps);
+  await second.begun;
+  await act(s, g.deps, { type: "direct", text: "Ngắn hơn" });
+  second.release();
+  await again;
+  assert.equal(await planVersions(s), 2);
+  assert.equal((await aiTurns(s)).at(-1)!.status, "stale");
+  await flushDb();
+}));
+
+test("chế độ tự sửa dừng trước lượt kế tiếp khi chủ kênh vừa hỏi", withTestDb(async () => {
+  const s = await open({ mode: "auto" });
+  const h = held(BLOCK);
+  const f = fake({ claude: [h.reply], chatgpt: [V2] });
+  const round = runRound(s.id, f.deps);
+  await h.begun;
+  await act(s, f.deps, { type: "say", text: "Sao lại chọn nhóm đó?" });
+  h.release();
+  await round;
+  assert.equal(await planVersions(s), 1);
+  await flushDb();
+}));
+
+test("hỏi một AI tốn đúng 1 lượt", withTestDb(async () => {
+  const s = await open();
+  const f = fake({ agy: ["Vì câu mở rõ hơn."] });
+  await act(s, f.deps, { type: "ask", ai: "agy", text: "Sao câu mở yếu?" });
+  assert.equal(f.calls.length, 1);
+  assert.match(f.calls[0].prompt, /Sao câu mở yếu/);
+  const { turns } = await view(s);
+  assert.deepEqual(turns.map((t) => [t.author, t.kind, t.counted]), [["owner", "ask", false], ["agy", "ask", true]]);
+  await flushDb();
+}));
+
+test("ChatGPT hết hạn mức: không gọi lại, ý kiến bên kia còn nguyên, ghi thiếu một bên", withTestDb(async () => {
+  const s = await open({ mode: "auto" });
+  const f = fake({ claude: [BLOCK], chatgpt: [new RateLimitError("Codex hết hạn mức")] });
+  await runRound(s.id, f.deps);
+  assert.equal(f.calls.filter((c) => c.seat.ai === "chatgpt").length, 1);
+  const { session, turns } = await view(s);
+  assert.equal(turns.find((t) => t.author === "claude")!.findings.length, 1);
+  assert.match(session.notice, /thiếu một bên/i);
+  assert.deepEqual(session.exhausted, ["chatgpt"]);
+  await flushDb();
+}));
+
+test("chỉ còn một kết nối thì đánh giá một nguồn, không tự sửa; bên vắng có ô dán tay", withTestDb(async () => {
+  const s = await open({ mode: "auto" });
+  const f = fake({ claude: [BLOCK] }, { ready: async (ai) => ai === "claude" ? "" : "chưa bật" });
+  await runRound(s.id, f.deps);
+  assert.equal(f.calls.length, 1);
+  const { session, turns } = await view(s);
+  assert.match(session.notice, /một nguồn/i);
+  const slot = turns.find((t) => t.author === "agy")!;
+  assert.deepEqual([slot.status, slot.counted, slot.error], ["error", false, "chưa bật"]);
+  assert.ok(slot.prompt.includes("mỗi người một gu"));
+  await act(s, f.deps, { type: "paste", turnId: slot.id, text: FIX });
+  const pasted = (await view(s)).turns.find((t) => t.id === slot.id)!;
+  assert.deepEqual([pasted.status, pasted.counted, pasted.findings.length], ["done", false, 1]);
+  await flushDb();
+}));
+
+test("chốt kế hoạch thì mới viết; tự sửa tay và chọn lại bản cũ", withTestDb(async () => {
+  const s = await open();
+  const f = fake({ chatgpt: ["Bài viết V1"] });
+  await act(s, f.deps, { type: "lock" });
+  await runRound(s.id, f.deps);
+  await act(s, f.deps, { type: "edit", content: "Bài chủ kênh tự sửa" });
+  let now = await view(s);
+  const drafts = now.versions.filter((v) => v.step === "content");
+  assert.deepEqual(drafts.map((v) => v.author), ["chatgpt", "owner"]);
+  await act(s, f.deps, { type: "choose", versionId: drafts[0].id });
+  now = await view(s);
+  assert.equal(now.session.steps.content.versionId, drafts[0].id);
+  await flushDb();
+}));
+
+test("số điện thoại được che với AI và trả lại trong V2", withTestDb(async () => {
+  const s = await open({ mode: "auto", plan: { ...PLAN, materials: "số đặt hàng 0912345678" } });
+  const f = fake({ claude: [BLOCK, NONE], chatgpt: [JSON.stringify({ responses: [], plan: { ...PLAN, materials: "số đặt hàng [SĐT]" } })] });
+  await runRound(s.id, f.deps);
+  assert.ok(f.calls.every((c) => !c.prompt.includes("0912345678")));
+  const { versions } = await view(s);
+  assert.match(versions.at(-1)!.content, /0912345678/);
+  await flushDb();
+}));
+
+test("còn 1 lượt khi mở vòng: bên gọi được vẫn chạy xong, không lượt nào kẹt", withTestDb(async () => {
+  const s = await open({ limit: 1 });
+  const f = fake({});
+  await runRound(s.id, f.deps);
+  assert.equal(f.calls.length, 1);
+  assert.deepEqual((await aiTurns(s)).map((t) => t.status), ["done"]);
+  assert.match((await view(s)).session.notice, /hết 1 lượt/);
+  await flushDb();
+}));
+
+test("Người làm hết hạn mức thì dán bản sửa bằng tay được", withTestDb(async () => {
+  const s = await open({ mode: "auto" });
+  const f = fake({ claude: [BLOCK], chatgpt: [new RateLimitError("Codex hết hạn mức")] });
+  await runRound(s.id, f.deps);
+  const slot = (await aiTurns(s)).find((t) => t.kind === "revise")!;
+  await assert.rejects(act(s, f.deps, { type: "paste", turnId: slot.id, text: "không phải JSON" }), /JSON/);
+  await act(s, f.deps, { type: "paste", turnId: slot.id, text: V2 });
+  const { versions, session } = await view(s);
+  assert.deepEqual(versions.map((v) => v.author), ["owner", "chatgpt"]);
+  assert.equal(session.steps.plan.versionId, versions[1].id);
+  await flushDb();
+}));

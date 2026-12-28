@@ -21,7 +21,7 @@ const toVersion = (r: Row): ReviewVersion => ({ id: r.id, step: r.step, n: r.n, 
 const toTurn = (r: Row): ReviewTurn => ({
   id: r.id, step: r.step, round: r.round, kind: r.kind, author: r.author, role: r.role, versionId: r.version_id,
   revision: r.revision, status: r.status, counted: r.counted === 1, prompt: r.prompt, reply: r.reply,
-  findings: JSON.parse(r.findings), error: r.error, tokens: r.tokens, createdAt: r.created_at,
+  findings: JSON.parse(r.findings), responses: JSON.parse(r.responses), error: r.error, tokens: r.tokens, createdAt: r.created_at,
 });
 
 async function load(c: Client, sessionId: string): Promise<ReviewSession> {
@@ -105,6 +105,16 @@ export async function updateSession(sessionId: string, revision: number, mutate:
   return (await change(sessionId, revision, bump, mutate)).session;
 }
 
+/** Ghi chú của chính ứng dụng (số vòng, cảnh báo, hết hạn mức): không phải quyết định nên không kiểm `revision`. */
+export function amend(sessionId: string, mutate: (s: ReviewSession) => void): Promise<ReviewSession> {
+  return tx(async (c) => {
+    const session = await load(c, sessionId);
+    mutate(session);
+    await save(c, session);
+    return session;
+  });
+}
+
 export async function startTurn(sessionId: string, revision: number, input: Pick<ReviewTurn, "step" | "round" | "kind" | "author" | "role" | "versionId" | "prompt" | "counted"> & { reply?: string }): Promise<ReviewTurn> {
   return (await change(sessionId, revision, false, async (s, c) => {
     if (s.status === "cancelled") throw new ReviewError("Phiên đã hủy");
@@ -115,7 +125,7 @@ export async function startTurn(sessionId: string, revision: number, input: Pick
     const done = input.author === "owner";
     const turn: ReviewTurn = {
       ...input, id: id("turn"), revision, status: done ? "done" : "running", reply: input.reply ?? "",
-      findings: [], error: "", tokens: 0, createdAt: nowIso(),
+      findings: [], responses: [], error: "", tokens: 0, createdAt: nowIso(),
     };
     await c.query(`INSERT INTO review_turns(id, session_id, step, round, kind, author, role, version_id, revision, status, counted, prompt, reply, created_at)
       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
@@ -128,7 +138,7 @@ export async function startTurn(sessionId: string, revision: number, input: Pick
  * Lưu kết quả một lượt. `current` = false: phiên đã đổi trong lúc chờ, kết quả chỉ còn để tham khảo.
  * `revision` (chỉ khi dán tay): chủ kênh đang xem bản nào thì câu trả lời áp vào bản đó.
  */
-export function finishTurn(turnId: string, patch: Partial<Pick<ReviewTurn, "status" | "reply" | "findings" | "error" | "tokens" | "counted">>, revision?: number): Promise<{ turn: ReviewTurn; current: boolean }> {
+export function finishTurn(turnId: string, patch: Partial<Pick<ReviewTurn, "status" | "reply" | "findings" | "responses" | "error" | "tokens" | "counted">>, revision?: number): Promise<{ turn: ReviewTurn; current: boolean }> {
   return tx(async (c) => {
     const row = (await c.query("SELECT * FROM review_turns WHERE id = $1", [turnId])).rows[0];
     if (!row) throw new ReviewError("Không tìm thấy lượt", 404);
@@ -137,8 +147,8 @@ export function finishTurn(turnId: string, patch: Partial<Pick<ReviewTurn, "stat
     const turn: ReviewTurn = { ...toTurn(row), ...patch, revision: revision ?? row.revision };
     const current = session.status !== "cancelled" && session.revision === turn.revision;
     if (!current && turn.status === "done") turn.status = "stale";
-    await c.query("UPDATE review_turns SET status = $2, reply = $3, findings = $4, error = $5, tokens = $6, counted = $7, revision = $8 WHERE id = $1",
-      [turnId, turn.status, turn.reply, JSON.stringify(turn.findings), turn.error, turn.tokens, turn.counted, turn.revision]);
+    await c.query("UPDATE review_turns SET status = $2, reply = $3, findings = $4, error = $5, tokens = $6, counted = $7, revision = $8, responses = $9 WHERE id = $1",
+      [turnId, turn.status, turn.reply, JSON.stringify(turn.findings), turn.error, turn.tokens, turn.counted, turn.revision, JSON.stringify(turn.responses)]);
     return { turn, current };
   });
 }

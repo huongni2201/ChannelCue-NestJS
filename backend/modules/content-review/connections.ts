@@ -8,6 +8,8 @@ import type { Confirmations } from "../../../shared/content-review.js";
 
 export interface Gate { ready: boolean; problem: string }
 export const gate = (problem: string): Gate => ({ ready: !problem, problem });
+/** Lượt chưa được gửi đi (thiếu điều kiện): không tính vào giới hạn. */
+export class NotSentError extends Error {}
 
 /** Những điều app không tự đọc được từ tài khoản: chủ kênh xác nhận một lần, rút lại được. */
 export function confirmations(): Confirmations {
