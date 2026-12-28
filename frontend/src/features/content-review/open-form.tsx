@@ -4,7 +4,7 @@ import { Alert } from "@/shared/ui/alert";
 import { Button } from "@/shared/ui/button";
 import { Card } from "@/shared/ui/card";
 import { Field, Input, Select, Textarea } from "@/shared/ui/input";
-import { DEFAULT_LIMIT, MAX_LIMIT, PLAN_KEYS, PLAN_LABELS, type PlanFields } from "@shared/content-review";
+import { DEFAULT_LIMIT, MAX_FIXES, MAX_LIMIT, PLAN_KEYS, PLAN_LABELS, type PlanFields } from "@shared/content-review";
 import { openSession, readIdeas, type Idea } from "./api";
 import { Connections } from "./connections";
 
@@ -60,7 +60,7 @@ function PlanForm({ idea, onOpened }: { idea: Idea; onOpened: (sessionId: string
           <Field label="Cách chỉnh sửa">
             <Select value={mode} onChange={(e) => setMode(e.target.value as "ask" | "auto")}>
               <option value="ask">Hỏi trước khi sửa</option>
-              <option value="auto">Tự động sửa một lần</option>
+              <option value="auto">Tự động sửa đến khi đồng thuận (tối đa {MAX_FIXES} lần)</option>
             </Select>
           </Field>
           <Field label="Số lượt AI tối đa">

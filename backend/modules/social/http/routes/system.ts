@@ -1,6 +1,7 @@
 import { aiUsageReport, todayAiUsage, parseUsageBudget, parseUsageRates } from "../../../../infrastructure/ai-usage.js";
 import { agentSettings, usage } from "../../ai/agent-state.js";
 import { route, readJson } from "../router.js";
+import { listActivities } from "../../../../infrastructure/activity.js";
 import { getDb, saveDb, log, tailLogs } from "../../../../infrastructure/store.js";
 import { setLogLevel } from "../../../../infrastructure/logger.js";
 import { applyAiPatch } from "../../ai/webchat/settings.js";
@@ -23,6 +24,8 @@ route("PATCH", /^\/api\/settings$/, async (req) => {
   log("info", "Đã cập nhật cài đặt", { logLevel: d.settings.logLevel }, "system");
   return { ...d.settings };
 });
+
+route("GET", /^\/api\/activities$/, async () => listActivities());
 
 route("GET", /^\/api\/logs$/, async (req) => {
   const url = new URL(req.url, "http://x");

@@ -1,14 +1,15 @@
 // Điều phối hội đồng: ai được gọi, khi nào dừng, kết quả nào được đổi bản đang xét.
+import { startActivity } from "../../infrastructure/activity.js";
 import { withTrace } from "../../infrastructure/ai-trace/index.js";
 import { id, nowIso } from "../../infrastructure/util.js";
 import { RateLimitError } from "../social/public-api.js";
 import { NotSentError } from "./connections.js";
 import {
-  buildReviewPrompt, MAX_CONTENT, parseFindings, parseRevision, rejectedQuotes, squash, versionOf, type Snapshot,
+  buildReviewPrompt, MAX_CONTENT, parseFindings, parseRevision, rejectedQuotes, squash, versionOf, type Snapshot, type Task,
 } from "./prompts.js";
 import * as store from "./store.js";
 import {
-  AI_LABELS, MAX_LIMIT, PLAN_KEYS, ROLES, versionText,
+  AI_LABELS, MAX_FIXES, MAX_LIMIT, PLAN_KEYS, ROLES, versionText,
   type Finding, type Response, type ReviewAction, type ReviewAI, type ReviewSession, type ReviewTurn, type Seat, type Step, type TurnKind,
 } from "../../../shared/content-review.js";
 
@@ -35,7 +36,6 @@ const MAX_NOTE = 2000;
 const MAX_PASTE = 20_000;
 const STALE_SESSION = "Phiên đã đổi ở nơi khác, tải lại rồi thử lại";
 const REVIEWERS = ["audience", "critic"] as const;
-const WEIGHT: Record<Finding["level"], number> = { block: 2, fix: 1, note: 0 };
 
 const rounds = new Set<string>();
 const inflight = new Map<string, Set<AbortController>>();
@@ -89,12 +89,15 @@ async function call(
   const ai = turn.author as ReviewAI;
   let reply = "";
   let tokens = 0;
+  const activity = startActivity("content-review", { ref: sessionId, title: `Hội đồng AI, ${AI_LABELS[ai]}`, total: 1 });
+  activity.step("Đang chờ trả lời", 1);
   try {
     const out = await deps.ask({ role: turn.role!, ai }, turn.prompt, signal);
     reply = out.text;
     tokens = out.tokens ?? 0;
     return await store.finishTurn(turn.id, { status: "done", reply, tokens, ...read(reply) });
   } catch (error) {
+    activity.fail((error as Error).message.slice(0, MAX_NOTE));
     if (error instanceof RateLimitError) {
       await store.amend(sessionId, (s) => {
         s.exhausted = [...new Set([...s.exhausted, ai])];
@@ -105,6 +108,8 @@ async function call(
       status: signal.aborted ? "interrupted" : "error", reply, tokens,
       error: (error as Error).message.slice(0, MAX_NOTE), counted: !(error instanceof NotSentError),
     });
+  } finally {
+    activity.end();
   }
 }
 
@@ -112,68 +117,110 @@ async function call(
 const asked = (view: Snapshot, since: number) =>
   view.turns.slice(since).some((t) => t.author === "owner" && (t.kind === "ask" || t.reply.trim().endsWith("?")));
 
-/** Ý được dùng để sửa bản đang xét: chủ kênh đã đồng ý, hoặc block/fix có câu trích đúng ở vòng này. */
-function actionable(view: Snapshot): Finding[] {
+/** Ý được dùng để sửa một bản (mặc định bản đang xét): chủ kênh đã đồng ý, hoặc block/fix có câu trích đúng ở vòng này. */
+function actionable(view: Snapshot, versionId = view.session.steps[view.session.step].versionId): Finding[] {
   const { session, turns } = view;
-  const state = session.steps[session.step];
   const rejected = new Set(rejectedQuotes(view).map(squash));
-  const mine = turns.filter((t) => t.step === session.step && t.versionId === state.versionId && (t.status === "done" || t.status === "stale"));
-  // Vòng chạy lại không ra kết quả thì ý của vòng trước vẫn còn giá trị.
-  const reviewed = Math.max(0, ...mine.filter((t) => t.status === "done" && (t.kind === "review" || t.kind === "check")).map((t) => t.round));
+  const mine = turns.filter((t) => t.step === session.step && t.versionId === versionId && (t.status === "done" || t.status === "stale"));
+  // Mỗi ghế giữ ý ở lượt đọc được gần nhất của mình: vòng thiếu một bên không xoá ý của bên đó.
+  const latest = new Map<ReviewTurn["role"], number>();
+  for (const t of mine) if (t.status === "done" && (t.kind === "review" || t.kind === "check")) latest.set(t.role, Math.max(latest.get(t.role) ?? 0, t.round));
   return mine
     .flatMap((t) => t.findings.filter((f) => session.rulings[f.id] === "accept" || (
-      t.status === "done" && t.round === reviewed && session.rulings[f.id] !== "reject"
+      t.status === "done" && t.round === latest.get(t.role) && session.rulings[f.id] !== "reject"
       && !rejected.has(squash(f.quote)) && f.quoteOk && f.level !== "note")));
 }
 
-/** Ý sẽ sửa. Sửa và kiểm lại đi thành cặp, không đủ 2 lượt thì không bắt đầu. */
+/** Ý sẽ sửa. Sửa và kiểm lại đi thành cặp, không đủ lượt cho Người làm và mọi bên kiểm được thì không bắt đầu. */
 function revisable(view: Snapshot, down: Map<ReviewAI, string>): Finding[] {
   const findings = actionable(view);
   if (!findings.length) throw new store.ReviewError("Không có ý nào cần sửa");
-  const maker = view.session.steps[view.session.step].seats.maker;
+  const { seats } = view.session.steps[view.session.step];
+  const need = 1 + REVIEWERS.filter((role) => !down.has(seats[role]) && !view.session.exhausted.includes(seats[role])).length;
   const left = view.session.limit - view.turns.filter((t) => t.counted).length;
-  if (!down.has(maker) && left < 2) throw new store.ReviewError("Không đủ lượt cho cả sửa lẫn kiểm lại. Tăng giới hạn nếu muốn sửa.");
+  if (!down.has(seats.maker) && left < need) throw new store.ReviewError("Không đủ lượt cho cả sửa lẫn kiểm lại. Tăng giới hạn nếu muốn sửa.");
   return findings;
 }
 
-/** Bên nêu ý nặng nhất kiểm lại, ngang nhau thì Claude. Không bao giờ là Người làm. */
-function checker(view: Snapshot, findings: Finding[], down: Map<ReviewAI, string>): Seat | undefined {
+/** Hai bên góp ý cùng đọc một `view` nên không thấy ý của nhau. Bên đã ghi lượt thì luôn được chờ xong, kể cả khi bên sau hết lượt. */
+async function review(run: Run, view: Snapshot, task: Extract<Task, { kind: "review" | "check" }>): Promise<Snapshot> {
   const { seats } = view.session.steps[view.session.step];
-  const ids = new Set(findings.map((f) => f.id));
-  const weight = (ai: ReviewAI) => Math.max(-1, ...view.turns.filter((t) => t.author === ai)
-    .flatMap((t) => t.findings).filter((f) => ids.has(f.id)).map((f) => WEIGHT[f.level]));
-  return REVIEWERS.map((role) => ({ role, ai: seats[role] }))
-    .filter(({ ai }) => !down.has(ai) && !view.session.exhausted.includes(ai))
-    .sort((a, b) => weight(b.ai) - weight(a.ai) || Number(b.ai === "claude") - Number(a.ai === "claude"))[0];
+  const calls: Promise<unknown>[] = [];
+  try {
+    for (const role of REVIEWERS) {
+      const ai = seats[role];
+      const problem = run.down.get(ai) ?? (view.session.exhausted.includes(ai) ? `${AI_LABELS[ai]} đã hết hạn mức` : "");
+      const { prompt, show } = buildReviewPrompt(view, role, task);
+      const turn = await begin(view, task.kind, { role, ai }, prompt, problem);
+      if (turn.status === "running") calls.push(call(run.sessionId, turn, run.deps, run.signal, (reply) => ({ findings: parseFindings(reply, view, show, task.kind) })));
+    }
+  } finally {
+    await Promise.all(calls);
+  }
+  const after = await load(run.sessionId);
+  const { note } = shortage(after, run.down);
+  if (note) await store.amend(run.sessionId, (s) => { s.notice = note; });
+  return after;
 }
 
-/** `revision`: phiên ngay sau khi thêm bản mới; chủ kênh đổi gì sau đó thì không gửi lượt kiểm. */
-async function check(run: Run, revision: number, findings: Finding[], responses: Response[], since: number): Promise<void> {
-  const view = await load(run.sessionId);
-  if (run.signal.aborted || view.session.revision !== revision || (view.session.mode === "auto" && asked(view, since))) return;
-  const seat = checker(view, findings, run.down);
-  if (!seat) throw new store.ReviewError("Không còn bên nào để kiểm lại bản mới");
-  const { prompt, show } = buildReviewPrompt(view, seat.role, { kind: "check", findings, responses });
-  const turn = await begin(view, "check", seat, prompt);
-  await call(run.sessionId, turn, run.deps, run.signal, (reply) => ({ findings: parseFindings(reply, view, show) }));
-}
-
-/** Người làm trả lời từng ý và viết bản mới, rồi một bên phản biện kiểm lại. Không lặp. */
-async function revise(run: Run, view: Snapshot, findings: Finding[], since: number): Promise<void> {
+/** Người làm trả lời từng ý và viết bản mới. `null` = không có bản mới. */
+async function revise(run: Run, view: Snapshot, findings: Finding[]): Promise<Response[] | null> {
   const { step } = view.session;
   const maker: Seat = { role: "maker", ai: view.session.steps[step].seats.maker };
   const { prompt, show } = buildReviewPrompt(view, "maker", { kind: "revise", findings });
   const turn = await begin(view, "revise", maker, prompt, run.down.get(maker.ai));
-  if (turn.status !== "running") return;
+  if (turn.status !== "running") return null;
   let content = "";
   const done = await call(run.sessionId, turn, run.deps, run.signal, (reply) => {
     const next = parseRevision(reply, view, show);
     content = next.content;
     return { responses: next.responses };
   });
-  if (done.turn.status !== "done" || !done.current) return;
+  if (done.turn.status !== "done" || !done.current) return null;
   await store.addVersion(run.sessionId, view.session.revision, { step, author: maker.ai, content });
-  await check(run, view.session.revision + 1, findings, done.turn.responses, since);
+  return done.turn.responses;
+}
+
+/** Cả hai ghế phản biện đã đọc bản đang xét ở vòng này. Người làm không tính là nguồn kiểm. */
+function bothChecked({ session, turns }: Snapshot) {
+  const { round, versionId } = session.steps[session.step];
+  return REVIEWERS.every((role) => turns.some((t) => t.step === session.step && t.versionId === versionId && t.round === round
+    && t.role === role && t.status === "done" && (t.kind === "review" || t.kind === "check")));
+}
+
+/** Được tự sửa tiếp sau lượt góp ý: phiên không đổi, chủ kênh không hỏi, đủ hai bên kiểm. */
+const mayFix = (run: Run, before: Snapshot, after: Snapshot, since: number) =>
+  !run.signal.aborted && after.session.revision === before.session.revision && after.session.mode === "auto"
+  && bothChecked(after) && !asked(after, since);
+
+/** Sửa rồi cả hai bên kiểm lại. Chế độ tự sửa lặp đến khi không còn ý chặn, tối đa `MAX_FIXES` lần; hỏi trước thì mỗi lần bấm một lần sửa. */
+async function settle(run: Run, start: Snapshot, first: Finding[], since: number): Promise<void> {
+  let view = start;
+  let findings = first;
+  for (let n = 1; ; n++) {
+    const responses = await revise(run, view, findings);
+    if (!responses) return;
+    const next = await load(run.sessionId);
+    // Chủ kênh đổi gì sau khi có bản mới thì không gửi lượt kiểm.
+    if (run.signal.aborted || next.session.revision !== view.session.revision + 1 || (next.session.mode === "auto" && asked(next, since))) return;
+    view = await review(run, next, { kind: "check", findings, responses });
+    if (!mayFix(run, next, view, since) || !actionable(view).length) return;
+    if (n === MAX_FIXES) {
+      await store.amend(run.sessionId, (s) => { s.notice = `Chưa đồng thuận sau ${MAX_FIXES} lần sửa. Bạn phán từng ý còn lại, hoặc chốt nếu chấp nhận.`; });
+      return;
+    }
+    findings = revisable(view, run.down);
+  }
+}
+
+/** Bản do Người làm sửa theo góp ý thì chỉ kiểm lại các ý đó: soi mới mỗi vòng sẽ luôn ra ý mới và không bao giờ xong. */
+function reviewTask(view: Snapshot): Extract<Task, { kind: "review" | "check" }> {
+  const { step } = view.session;
+  const current = versionOf(view, step)!;
+  const source = view.turns.filter((t) => t.step === step && (t.kind === "write" || t.kind === "revise")
+    && t.status === "done" && t.createdAt <= current.createdAt).at(-1);
+  if (current.author === "owner" || source?.kind !== "revise") return { kind: "review" };
+  return { kind: "check", findings: actionable(view, source.versionId), responses: source.responses };
 }
 
 /** Bước nội dung chưa có bản: Người làm viết V1. false = không có bản để xét. */
@@ -211,25 +258,9 @@ async function round(run: Run): Promise<void> {
     if (next.session.revision !== view.session.revision + 1) return;
     view = next;
   }
-  const { seats } = view.session.steps[view.session.step];
-  // Hai bên đọc cùng một `view` nên không thấy ý của nhau. Bên đã ghi lượt thì luôn được chờ xong, kể cả khi bên sau hết lượt.
-  const calls: Promise<unknown>[] = [];
-  try {
-    for (const role of REVIEWERS) {
-      const { prompt, show } = buildReviewPrompt(view, role, { kind: "review" });
-      const turn = await begin(view, "review", { role, ai: seats[role] }, prompt, run.down.get(seats[role]));
-      if (turn.status === "running") calls.push(call(run.sessionId, turn, run.deps, run.signal, (reply) => ({ findings: parseFindings(reply, view, show) })));
-    }
-  } finally {
-    await Promise.all(calls);
-  }
-  const after = await load(run.sessionId);
-  const { single, note } = shortage(after, run.down);
-  if (note) await store.amend(run.sessionId, (s) => { s.notice = note; });
-  if (run.signal.aborted || after.session.revision !== view.session.revision || after.session.mode !== "auto" || single || asked(after, since)) return;
-  // Tự sửa chỉ theo ý vừa nêu trong vòng này.
-  if (!after.turns.slice(since).some((t) => t.kind === "review" && t.status === "done")) return;
-  if (actionable(after).length) await revise(run, after, revisable(after, run.down), since);
+  const after = await review(run, view, reviewTask(view));
+  if (!mayFix(run, view, after, since)) return;
+  if (actionable(after).length) await settle(run, after, revisable(after, run.down), since);
 }
 
 function assertIdle(sessionId: string) {
@@ -319,7 +350,7 @@ const handlers: Handlers = {
     assertIdle(sessionId);
     await later(deps, exclusive(sessionId, view.session.revision, deps, async (run) => {
       const now = await load(sessionId);
-      await revise(run, now, revisable(now, run.down), now.turns.length);
+      await settle(run, now, revisable(now, run.down), now.turns.length);
     }));
   },
 
@@ -406,7 +437,7 @@ const handlers: Handlers = {
     let content = "";
     let patch: Partial<Pick<ReviewTurn, "findings" | "responses">> = {};
     try {
-      if (turn.kind === "review" || turn.kind === "check") patch = { findings: parseFindings(reply, view, show) };
+      if (turn.kind === "review" || turn.kind === "check") patch = { findings: parseFindings(reply, view, show, turn.kind) };
       if (turn.kind === "revise") {
         const next = parseRevision(reply, view, show);
         content = next.content;

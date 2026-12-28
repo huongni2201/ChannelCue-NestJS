@@ -2,9 +2,11 @@
  * Gửi một tin Messenger bằng hồ sơ trình duyệt của tài khoản.
  * Bắt buộc kiểm người nhận TRƯỚC khi gõ: tin đã gửi không thu hồi được.
  */
+import { asError } from "../../../infrastructure/errors.js";
 import { openSession, assertLoggedIn, dismissPopups, jitter, type BrowserAccount } from "./browser-session.js";
 
-type DmResult = { ok: boolean; sent: boolean; error?: string; to?: string };
+/** `maybeSent`: đã bấm gửi nhưng chưa xác nhận được, không được gửi lại khi chưa kiểm tay. */
+type DmResult = { ok: boolean; sent: boolean; maybeSent?: boolean; error?: string; to?: string };
 
 const fold = (s: string) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/gi, "d").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 
@@ -53,19 +55,26 @@ export async function sendDm(account: BrowserAccount, { userId, text, author = "
     await page.keyboard.press("Backspace");
     await page.keyboard.type(txt, { delay: 25 + Math.random() * 40 });
     if (!(await boxText())) throw new Error("không gõ được nội dung vào ô soạn tin");
-    await page.keyboard.press("Enter");
+    // Từ lúc bấm Enter tin có thể đã đi: mọi lỗi sau đây đều là "chưa rõ".
+    const unsure = (error: string): DmResult => ({ ok: false, sent: false, maybeSent: true, error });
+    try {
+      await page.keyboard.press("Enter");
 
-    // Gửi xong thì ô soạn tin trống lại.
-    let cleared = false;
-    for (let i = 0; i < 24 && !cleared; i++) {
-      await page.waitForTimeout(500);
-      cleared = !(await boxText().catch(() => "?"));
+      // Gửi xong thì ô soạn tin trống lại.
+      let cleared = false;
+      for (let i = 0; i < 24 && !cleared; i++) {
+        await page.waitForTimeout(500);
+        cleared = !(await boxText().catch(() => "?"));
+      }
+      if (!cleared) return unsure("đã gõ nhưng chưa thấy ô soạn tin trống — kiểm tra tay trước khi chạy tiếp");
+      const blocked = await page.getByText(/tạm thời bị chặn|temporarily blocked|can't use this feature|không thể dùng tính năng này/i).first().isVisible().catch(() => false);
+      if (blocked) return unsure("Facebook tạm thời bị chặn nhắn tin");
+      return { ok: true, sent: true, to: title || undefined };
+    } catch (caught) {
+      return unsure(`lỗi sau khi bấm gửi, kiểm tra Messenger trước khi gửi lại: ${asError(caught).message}`);
     }
-    if (!cleared) return { ok: false, sent: false, error: "đã gõ nhưng chưa thấy ô soạn tin trống — kiểm tra tay trước khi chạy tiếp" };
-    const blocked = await page.getByText(/tạm thời bị chặn|temporarily blocked|can't use this feature|không thể dùng tính năng này/i).first().isVisible().catch(() => false);
-    if (blocked) return { ok: false, sent: false, error: "Facebook tạm thời bị chặn nhắn tin" };
-    return { ok: true, sent: true, to: title || undefined };
   } finally {
-    await s.close();
+    // Đóng lỗi không được đè kết quả đã có.
+    await s.close().catch(() => {});
   }
 }

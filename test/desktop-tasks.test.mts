@@ -12,6 +12,7 @@ const bridge = await import('../dist/backend/modules/social/platforms/bridge.js'
 const guard = await import('../dist/backend/modules/social/accounts/guard.js');
 const tasks = await import('../dist/backend/modules/social/social/browser-tasks.js');
 const outreach = await import('../dist/backend/modules/social/social/outreach.js');
+const { setLogSink } = await import('../dist/backend/infrastructure/logger.js');
 const { verifyRecipient } = await import('../dist/backend/modules/social/social/messenger.js');
 const { buildOp } = await import('../dist/backend/modules/social/social/recorder.js');
 const { allPhones, intentScore } = await import('../dist/shared/lead-text.js');
@@ -200,4 +201,48 @@ test('khởi động lại giữa lúc gửi: qua cả hai bước khôi phục,
   tasks.failStaleTasks();                      // rồi mới tới startBrowserTasks()
   assert.equal(d.outreach.items[0].status, 'failed');
   assert.match(d.outreach.items[0].error, /kiểm tra Messenger/);
+}));
+
+test('chưa rõ tin đã đi chưa: không soạn nháp mới, không duyệt lại theo lô hay tự động', dbTest(async () => {
+  const d = await setup();
+  d.guardActions = [];
+  tasks.io.sendDm = async () => ({ ok: false, sent: false, maybeSent: true, error: 'đã gõ nhưng chưa thấy ô soạn tin trống' }) as never;
+  const task = queueDm(d);
+  d.outreach.items[0].leadId = 'l1';
+  d.leads = [{ id: 'l1', author: 'An', phones: [] }] as never;
+  await tasks.executeBrowserTask(task.id);
+  assert.equal(d.outreach.items[0].maybeSent, true);
+  assert.equal((await outreach.draftBatch({ useAi: false })).created, 0);
+  outreach.approve(['dm_1']);                                   // đường tự động (trợ lý)
+  assert.equal(d.outreach.items[0].status, 'failed');
+  outreach.approve(['dm_1', 'x'], { confirmed: true });         // duyệt theo lô
+  assert.equal(d.outreach.items[0].status, 'failed');
+  outreach.approve(['dm_1'], { confirmed: true });              // người dùng bấm riêng
+  assert.equal(d.outreach.items[0].status, 'approved');
+}));
+
+test('nhật ký gửi tin không chứa tên hay id khách', dbTest(async () => {
+  const d = await setup();
+  const lines: string[] = [];
+  setLogSink((e) => lines.push(JSON.stringify(e)));
+  try {
+    tasks.io.sendDm = async () => ({ ok: false, sent: false, error: 'không gửi vì hội thoại đang mở là "Khách Giả Z"' });
+    const task = bridge.enqueueDmTask({ accountId: 'fb1', ref: 'dm_1', userId: '990011', text: 'chào', author: 'Khách Giả Z' });
+    d.outreach = { items: [{ ...dmItem(), author: 'Khách Giả Z', taskId: task.id }] };
+    await tasks.executeBrowserTask(task.id);
+    tasks.io.sendDm = async () => { throw new Error('không gửi vì hội thoại đang mở là "Khách Giả Z" /messages/t/990011'); };
+    const second = bridge.enqueueDmTask({ accountId: 'fb1', ref: 'dm_1', userId: '990011', text: 'chào', author: 'Khách Giả Z' });
+    d.outreach.items[0] = { ...dmItem(), taskId: second.id };
+    await tasks.executeBrowserTask(second.id);
+    assert.ok(lines.length);
+    assert.deepEqual(lines.filter((l) => /Khách Giả Z|990011/.test(l)), []);
+  } finally { setLogSink(null); }
+}));
+
+test('cùng người ở bài khác: tin chưa rõ vẫn chặn soạn thêm', dbTest(async () => {
+  const d = await setup();
+  const profileUrl = 'https://www.facebook.com/profile.php?id=100';
+  d.outreach = { items: [{ ...dmItem(), status: 'failed', maybeSent: true, leadId: 'l1', profileUrl }] };
+  d.leads = [{ id: 'l2', author: 'An', authorUrl: profileUrl, phones: [] }] as never;
+  assert.equal((await outreach.draftBatch({ useAi: false })).created, 0);
 }));

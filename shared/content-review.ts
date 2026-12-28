@@ -18,6 +18,8 @@ export type Step = "plan" | "content";
 export const STEP_LABELS: Record<Step, string> = { plan: "Kế hoạch", content: "Nội dung" };
 export const DEFAULT_LIMIT = 12;
 export const MAX_LIMIT = 60;
+/** Số lần Người làm tự sửa trong một lần chạy; hết mà còn ý chặn thì chủ kênh phân xử. */
+export const MAX_FIXES = 2;
 
 export interface PlanFields {
   title: string; angle: string; audience: string; goal: string;

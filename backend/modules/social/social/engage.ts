@@ -1,7 +1,8 @@
 import { asError } from "../../../infrastructure/errors.js";
 import { shotPath } from "../../../infrastructure/media.js";
-import { getDb, saveDb, log } from "../../../infrastructure/store.js";
+import { getDb, saveDb } from "../../../infrastructure/store.js";
 import { id, nowIso, splitLines as list } from "../../../infrastructure/util.js";
+import { startActivity } from "../../../infrastructure/activity.js";
 import { engagePost, spin, jitter } from "./browser.js";
 import { enqueueTask } from "./publisher.js";
 import { checkAccount, alreadyCommented, recordAction, noteFailure } from "../accounts/guard.js";
@@ -61,6 +62,8 @@ async function runJob(jid: string) {
   if (!j || j.status === "stopped") return;
   j.status = "running"; saveDb();
   const headless = getDb().settings.browserHeadless !== false;
+  const activity = startActivity("engage", { ref: jid, title: `Tương tác ${j.items.length} bài`, total: j.items.length });
+  try {
   for (const [i, it] of j.items.entries()) {
     if (stopFlags.has(jid)) break;
     if (it.status !== "pending") continue;
@@ -76,6 +79,7 @@ async function runJob(jid: string) {
       }
     }
     it.status = "running"; it.at = nowIso(); saveDb();
+    activity.step(`Đang tương tác: ${it.url}`, i + 1);
     try {
       const r = await engagePost(account, it.url, { reaction: j.reaction, comment: text, dryRun: j.dryRun, headless });
       if (!j.dryRun) recordAction(account.id, it.url, { comment: !!text });
@@ -83,12 +87,18 @@ async function runJob(jid: string) {
     } catch (caught) {
       const err = asError(caught);
       Object.assign(it, { status: "failed", at: nowIso(), text, error: err.unsure ? `${err.message}. Bình luận có thể đã lên: kiểm tra trước khi chạy lại.` : err.message, shot: shotPath(err.shot) });
-      log("error", `Tương tác ${it.url}: ${err.message}`);
+      activity.fail(`${it.url}: ${err.message}`);
       const blocked = noteFailure(it.accountId, err);
       if (err.fatal || blocked) j.items.filter((x: { accountId: string; status: string }) => x.accountId === it.accountId && x.status === "pending").forEach((x: Record<string, any>) => Object.assign(x, { status: "failed", error: blocked ? "Facebook chặn, tài khoản nghỉ 24 giờ" : "tài khoản lỗi đăng nhập" }));
     }
     saveDb();
-    if (i < j.items.length - 1 && !stopFlags.has(jid)) await jitter(20_000, 45_000);
+    if (i < j.items.length - 1 && !stopFlags.has(jid)) {
+      activity.step("Nghỉ 20–45 giây trước bài kế tiếp");
+      await jitter(20_000, 45_000);
+    }
+  }
+  } finally {
+    activity.end();
   }
   j.status = stopFlags.has(jid) ? "stopped" : "done";
   stopFlags.delete(jid);

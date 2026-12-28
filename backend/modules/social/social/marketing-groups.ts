@@ -1,6 +1,7 @@
 import { asError } from "../../../infrastructure/errors.js";
 import { saveDb, log } from "../../../infrastructure/store.js";
 import { id, nowIso, splitLines as list, foldVi as norm } from "../../../infrastructure/util.js";
+import { startActivity } from "../../../infrastructure/activity.js";
 import { readGroupFeed, searchGroups, joinGroup, sleep } from "./browser.js";
 import { enqueueTask } from "./publisher.js";
 import { checkAccount, recordAction, noteFailure } from "../accounts/guard.js";
@@ -21,11 +22,14 @@ export function startGroupSearch(accountId: string, q: string) {
   db().groupScans = db().groupScans.slice(0, 30);
   saveDb();
   enqueueTask(async () => {
+    const activity = startActivity("marketing", { ref: job.id, title: `Tìm nhóm «${q}»`, total: 1 });
+    activity.step("Đang tìm trên Facebook", 1);
     try {
       const joined = new Set((acc.groupsCache?.groups || []).map((g: { id: string }) => String(g.id)));
       job.items = (await searchGroups(acc, q, { headless: headless() })).map((g) => ({ ...g, joined: joined.has(String(g.id)), approval: groupApproval(acc, g.id) }));
       job.status = "done";
-    } catch (caught) { const err = asError(caught); job.status = "failed"; job.error = err.message; }
+    } catch (caught) { const err = asError(caught); job.status = "failed"; job.error = err.message; activity.fail(err.message); }
+    finally { activity.end(); }
     saveDb();
   }, accountId);
   return job;
@@ -44,8 +48,10 @@ export function startKeywordScan(accountId: string, groups: GroupDestination[], 
   saveDb();
   const nk = kws.map(norm);
   enqueueTask(async () => {
+    const activity = startActivity("marketing", { ref: job.id, title: `Quét từ khoá «${job.q}»`, total: gs.length });
     try {
-      for (const g of gs) {
+      for (const [i, g] of gs.entries()) {
+        activity.step(`Đang đọc nhóm ${g.name}`, i + 1);
         try {
           const posts = await readGroupFeed(acc, g.id, { limit: 20, headless: headless() });
           for (const p of posts) {
@@ -56,13 +62,15 @@ export function startKeywordScan(accountId: string, groups: GroupDestination[], 
         } catch (caught) {
           const err = asError(caught);
           job.errors = [...(job.errors || []), `${g.name}: ${err.message}`];
+          activity.fail(err.message);
           if (err.fatal) break;
         }
         job.progress = (job.progress ?? 0) + 1;
         saveDb();
       }
       job.status = "done";
-    } catch (caught) { const err = asError(caught); job.status = "failed"; job.error = err.message; }
+    } catch (caught) { const err = asError(caught); job.status = "failed"; job.error = err.message; activity.fail(err.message); }
+    finally { activity.end(); }
     saveDb();
   }, accountId);
   return job;
@@ -114,8 +122,14 @@ export function joinGroups(accountId: string, groups: GroupDestination[], { dryR
     gs.splice(left);
   }
   const r = queueOnce(`join:${acc.id}`, async () => {
+    const activity = startActivity("marketing", { ref: `join:${acc.id}`, title: `Xin vào ${gs.length} nhóm`, total: gs.length });
+    try {
     for (const [i, g] of gs.entries()) {
-      if (i) await sleep((40 + Math.random() * 50) * 1000);
+      if (i) {
+        activity.step("Nghỉ 40–90 giây trước nhóm kế tiếp");
+        await sleep((40 + Math.random() * 50) * 1000);
+      }
+      activity.step(`Đang xin vào nhóm ${g.id}`, i + 1);
       try {
         const res = await joinGroup(acc, g.url || g.id, { dryRun, headless: headless() });
         if (!dryRun && !res.already) { acc.joinLog = [nowIso(), ...(acc.joinLog || [])].slice(0, 100); recordAction(acc.id, `join:${g.id}`, { kind: "join" }); }
@@ -124,12 +138,16 @@ export function joinGroups(accountId: string, groups: GroupDestination[], { dryR
       } catch (caught) {
         const err = asError(caught);
         markGroup(acc, g.id, "failed", { joinError: err.message.slice(0, 200) });
+        activity.fail(err.message);
         if (noteFailure(acc.id, err)) {
           for (const rest of gs.slice(i + 1)) markGroup(acc, rest.id, "failed", { joinError: "chưa xin: Facebook chặn giữa lượt" });
           log("warn", "Tham gia nhóm: Facebook chặn, dừng và cho tài khoản nghỉ 24 giờ");
           break;
         }
       }
+    }
+    } finally {
+      activity.end();
     }
   }, acc.id);
   if (r.already) throw new Error("tài khoản này đang xin vào nhóm, chờ lượt trước xong");

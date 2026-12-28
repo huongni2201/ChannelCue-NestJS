@@ -7,11 +7,12 @@ import os from "node:os";
 import path from "node:path";
 import { killTree } from "../../../infrastructure/kill-tree.js";
 import { createLogger, errorMeta } from "../../../infrastructure/logger.js";
-import { DATA_DIR, ROOT } from "../../../infrastructure/store.js";
+import { DATA_DIR, ROOT, getDb } from "../../../infrastructure/store.js";
 import { hideEmail } from "../../../infrastructure/util.js";
 import { wantsVideoSkills } from "../../../infrastructure/video-prompt.js";
 import { RateLimitError } from "./webchat/types.js";
 import { jobQueue } from "./job-queue.js";
+import { parallelLimit } from "./webchat/settings.js";
 
 export const AGY_MODEL = "gemini-4-neon-medium";
 const TEXT_TIMEOUT_MS = 180_000;
@@ -27,7 +28,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** Chạy agy với `input` qua stdin, trả stdout. Test thay bằng bản giả. */
 type AgyRun = (args: string[], input: string, cwd: string, timeoutMs: number, signal?: AbortSignal) => Promise<string>;
 /** `background`: việc nền (tự gợi ý, viết lại bài, radar) nhường chỗ cho việc người dùng đang chờ. */
-interface AgyOptions { model?: string; files?: string[]; timeoutMs?: number; run?: AgyRun; brainRoot?: string; skillsRoot?: string; background?: boolean; signal?: AbortSignal }
+interface AgyOptions { model?: string; files?: string[]; timeoutMs?: number; run?: AgyRun; brainRoot?: string; skillsRoot?: string; background?: boolean; parallel?: boolean; signal?: AbortSignal }
 
 // shortcut: agy cắt AGENTS.md ở khoảng 24.000 ký tự, nên chỉ lấy tệp dùng để viết cảnh (~20.000); thêm tệp thì đo lại.
 const VIDEO_SKILL_FILES = [
@@ -191,6 +192,8 @@ function parseResult(stdout: string): AgyResult {
 }
 
 const queued = jobQueue();
+/** Việc `parallel` (viết lại bài) có hàng riêng, không chặn và không bị chặn bởi các việc chữ khác. */
+const parallelQueue = jobQueue(() => parallelLimit(getDb().settings.aiParallel));
 
 export function checkImages(files: string[]): string[] {
   for (const file of files) {
@@ -259,7 +262,7 @@ function runJob<T>(
       removeDir(dir);
     }
   };
-  return opts.solo ? job() : queued(job, opts.background);
+  return opts.solo ? job() : (opts.parallel ? parallelQueue : queued)(job, opts.background);
 }
 
 /** Việc chữ. Có ảnh đính kèm thì chép vào thư mục việc và mở quyền đọc (trừ các thư mục nhạy cảm). */

@@ -10,6 +10,7 @@ import {
   type Finding, type ReviewAI, type ReviewTurn, type ReviewView, type TurnKind, type TurnStatus,
 } from "@shared/content-review";
 import type { Act } from "./api";
+import { stances } from "./view";
 
 const KIND: Record<TurnKind, string> = { write: "Viết V1", review: "Góp ý", revise: "Trả lời và sửa", check: "Kiểm lại", ask: "Trả lời bạn", say: "Ý kiến" };
 const STATUS: Record<TurnStatus, [string, "default" | "info" | "error" | "warn"]> = {
@@ -24,6 +25,15 @@ export function Thread({ view, act, onQuote }: { view: ReviewView; act: Act; onQ
   return (
     <Card className="grid gap-3">
       <h3 className="m-0 text-sm font-semibold">Cuộc tranh luận</h3>
+      <ul className="m-0 grid list-none gap-1.5 p-0" aria-label="Ý của từng AI">
+        {stances(view).map(({ role, ai, text, tone }) => (
+          <li key={role} className="flex flex-wrap items-center gap-1.5 text-sm">
+            <b>{AI_LABELS[ai]}</b>
+            <span className="text-xs text-muted-foreground">{ROLE_LABELS[role]}</span>
+            <Badge variant={tone}>{text}</Badge>
+          </li>
+        ))}
+      </ul>
       <div ref={list} className="grid max-h-[32rem] content-start gap-2 overflow-y-auto pr-1" tabIndex={0} role="region" aria-label="Lịch sử tranh luận">
         {!view.turns.length && <p className="m-0 text-sm text-muted-foreground">Chưa có lượt nào.</p>}
         {view.turns.map((turn) => turn.author === "owner"

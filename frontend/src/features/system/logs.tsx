@@ -7,6 +7,8 @@ import { Card } from "@/shared/ui/card";
 import { Input, Select } from "@/shared/ui/input";
 import { Table, Td, Th } from "@/shared/ui/table";
 import { isoDateTime } from "@/dashboard/accounts";
+import { activityText } from "@/shared/lib/activity-text";
+import type { Activity } from "@shared/activity";
 
 interface LogLine { id: string; at: string; level: string; scope?: string; message: string; meta?: unknown }
 
@@ -16,16 +18,28 @@ export function LogsTab() {
   // Trang Nhật ký đọc đủ số log đã lưu, không chỉ phần kèm theo trạng thái chung.
   const read = useCallback((signal: AbortSignal) => get<LogLine[]>("/api/logs?limit=500", signal), []);
   const { data: logs = [], error, reload } = useRemote(read, 5000);
+  const readLive = useCallback((signal: AbortSignal) => get<Activity[]>("/api/activities", signal), []);
+  const { data: live = [] } = useRemote(readLive, 3000);
   const [level, setLevel] = useState("");
   const [filter, setFilter] = useState("");
   const q = filter.toLowerCase();
-  const list = logs.filter((l) => (!level || l.level === level) && (!q || l.message.toLowerCase().includes(q) || (l.scope || "").toLowerCase().includes(q)));
+  const list = logs.filter((l) => (!level || l.level === level) && (!q || l.message.toLowerCase().includes(q) || (l.scope || "").toLowerCase().includes(q) || JSON.stringify(l.meta ?? "").toLowerCase().includes(q)));
   return (
     <div className="grid gap-3.5">
       {error && <LoadFailed error={error} retry={reload} />}
+      {live.length > 0 && (
+        <Card className="grid gap-1">
+          <b className="text-sm">Đang chạy</b>
+          {live.map((a) => (
+            <button key={a.run} type="button" className="cursor-pointer text-left text-sm hover:underline" onClick={() => setFilter(a.ref)}>
+              {a.title} · <span className="text-warning">{activityText(a)}</span>
+            </button>
+          ))}
+        </Card>
+      )}
       <Card className="flex flex-wrap items-center gap-2">
         <Select className="w-40" value={level} onChange={(e) => setLevel(e.target.value)}><option value="">Tất cả mức</option><option value="debug">debug</option><option value="info">info</option><option value="warn">warn</option><option value="error">error</option></Select>
-        <Input className="min-w-0 flex-1" value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Lọc nội dung hoặc module…" />
+        <Input className="min-w-0 flex-1" value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Lọc nội dung, module hoặc mã việc…" />
         <Badge>{list.length}</Badge>
       </Card>
       <Card className="max-h-[calc(100vh-300px)] overflow-auto p-0">

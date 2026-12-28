@@ -4,6 +4,7 @@
  */
 import { getDb, saveDb } from "../../../infrastructure/store.js";
 import { nowIso } from "../../../infrastructure/util.js";
+import { startActivity } from "../../../infrastructure/activity.js";
 import { asError } from "../../../infrastructure/errors.js";
 import { allPhones, intentScore } from "../../../../shared/lead-text.js";
 import * as bridge from "../platforms/bridge.js";
@@ -44,6 +45,9 @@ export async function executeBrowserTask(taskId: string) {
   if (isDm && (item?.status !== "sending" || item.taskId !== task.id)) return bridge.completeTask(task.id, { ok: false, sent: false, error: "tin đã đổi trạng thái, bỏ lượt gửi" });
 
   let result: Task;
+  // Tiêu đề và lỗi vào nhật ký lưu trên đĩa: không để tên hay id khách ở đây, chi tiết nằm ở bản ghi tin.
+  const activity = startActivity("browser-task", { ref: task.id, title: isDm ? "Nhắn tin Messenger" : `Việc Facebook: ${task.action}`, total: 1 });
+  activity.step(isDm ? "Đang gửi" : "Đang chạy trong trình duyệt", 1);
   try {
     const account = task.accountId ? getAccount(task.accountId) : null;
     if (!account) throw Object.assign(new Error("chọn tài khoản Facebook để chạy việc này"), { limit: true });
@@ -52,12 +56,15 @@ export async function executeBrowserTask(taskId: string) {
   } catch (caught) {
     const err = asError(caught);
     result = { ok: false, sent: false, error: err.message };
+    activity.fail(isDm ? "xem lỗi ở tin trong tab Chăm khách" : err.message);
     if (task.accountId) noteFailure(task.accountId, err);
     // Bị chính app chặn (hạn mức, dừng khẩn cấp, hồ sơ bận) thì chưa gõ gì: trả tin về "đã duyệt".
     if (isDm && (err as { limit?: boolean }).limit) {
       outreach.abortSend(task.dm.ref, err.message);
       return bridge.completeTask(task.id, result);
     }
+  } finally {
+    activity.end();
   }
   const done = bridge.completeTask(task.id, result);
   if (isDm) outreach.applyDmResult(task.dm.ref, result, task.dm.text);

@@ -50,10 +50,9 @@ const ROLE_TASKS: Record<Role, string> = {
   critic: "Bạn là Phản biện: soi mục tiêu, dữ kiện thiếu nguồn và chỗ thiếu thuyết phục.",
 };
 
-const FINDINGS_FORMAT = [
+const findingsFormat = (levels: string) => [
   "Chỉ trả về JSON, không kèm chữ nào khác:",
-  '{"findings":[{"level":"block|fix|note","quote":"câu trích nguyên văn từ bản đang xét","reason":"vì sao","suggestion":"đề xuất sửa"}]}',
-  'block: không nên đăng nếu chưa sửa. fix: nên sửa. note: ghi chú. Không có gì đáng sửa thì trả {"findings":[]}.',
+  `{"findings":[{"level":"${levels}","quote":"câu trích nguyên văn từ bản đang xét","reason":"vì sao","suggestion":"đề xuất sửa"}]}`,
 ].join("\n");
 
 const findingList = (session: ReviewSession, findings: Finding[]) => findings.map((f) =>
@@ -62,14 +61,23 @@ const findingList = (session: ReviewSession, findings: Finding[]) => findings.ma
 function taskText(session: ReviewSession, task: Task, hide: (text: string) => string): string {
   if (task.kind === "write") return "Viết bài đăng Facebook hoàn chỉnh theo kế hoạch đã chốt. Chỉ trả về bài viết, không lời dẫn.";
   if (task.kind === "ask") return `Chủ kênh hỏi bạn: ${hide(task.question)}\nTrả lời ngắn, thẳng, bằng tiếng Việt, không cần JSON.`;
-  if (task.kind === "review") return `Đọc bản đang xét và nêu những chỗ cần sửa.\n${FINDINGS_FORMAT}`;
+  if (task.kind === "review") return [
+    "Đọc bản đang xét và quyết định: đồng ý, hay còn chỗ phải sửa. Đồng ý là kết quả bình thường, không cố tìm lỗi cho có.",
+    "Nêu hết các ý quan trọng ngay lần này, nặng nhất trước, vì lần sau chỉ kiểm lại các ý đó. Khác biệt về sở thích thì để note.",
+    findingsFormat("block|fix|note"),
+    'block: không nên đăng nếu chưa sửa. fix: nên sửa. note: ghi chú. Đồng ý thì trả {"findings":[]}.',
+  ].join("\n");
   if (task.kind === "check") {
     const answers = task.responses.map((r) => `[${r.id}] ${r.decision}: ${r.reason}`).join("\n");
     return [
       dataBlock("Các ý đã nêu ở bản trước", hide(findingList(session, task.findings))),
       ...(answers ? [dataBlock("Trả lời của Người làm", hide(answers))] : []),
-      "Đối chiếu bản đang xét với các ý trên. Chỉ nêu ý chưa được xử lý hoặc lỗi mới do sửa.",
-      FINDINGS_FORMAT,
+      [
+        "Đối chiếu bản đang xét với các ý trên để hội đồng đi tới đồng thuận. Không soi lại từ đầu, không nêu ý mới về phần không đổi.",
+        "Người làm bác có lý do hợp lý thì chấp nhận. Đã sửa đủ dùng thì đồng ý, dù chưa đúng cách bạn đề xuất.",
+        findingsFormat("block|note"),
+        'block: chỉ khi ý cũ chưa xử lý, lỗi mới do sửa, hoặc trái chỉ đạo của chủ kênh, và nặng tới mức không nên đăng. Còn lại là note. Đồng ý thì trả {"findings":[]}.',
+      ].join("\n"),
     ].join("\n\n");
   }
   const shape = session.step === "plan"
@@ -141,14 +149,15 @@ function readJson<T>(reply: string, schema: z.ZodType<T>): T {
   return parsed.data;
 }
 
-export function parseFindings(reply: string, view: Snapshot, show: (text: string) => string): Finding[] {
+/** Lượt kiểm lại chỉ được chặn hoặc ghi chú: ý "nên sửa" mới thành ghi chú để tranh luận có điểm dừng. */
+export function parseFindings(reply: string, view: Snapshot, show: (text: string) => string, kind: "review" | "check"): Finding[] {
   const step = view.session.step;
   const current = versionOf(view, step);
   const text = current ? squash(versionText(step, current.content)) : "";
   return readJson(reply, reviewSchema).findings.slice(0, MAX_FINDINGS).map((f) => {
     const quote = show(f.quote);
     return {
-      id: id("find"), level: f.level, quote, reason: show(f.reason), suggestion: show(f.suggestion),
+      id: id("find"), level: kind === "check" && f.level === "fix" ? "note" : f.level, quote, reason: show(f.reason), suggestion: show(f.suggestion),
       quoteOk: !!squash(quote) && text.includes(squash(quote)),
     };
   });

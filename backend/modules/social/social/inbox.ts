@@ -3,10 +3,11 @@ import { asError } from "../../../infrastructure/errors.js";
 import { maskPhones } from "./leads.js";
 import { getDb, saveDb, log } from "../../../infrastructure/store.js";
 import { id, nowIso } from "../../../infrastructure/util.js";
+import { startActivity } from "../../../infrastructure/activity.js";
 import * as tasks from "../queue/tasks.js";
 import { openSession, jitter, replyToComment, commentLink, afterSubmit, assertSent, isPostLink } from "./browser.js";
 import { checkQuota, useQuota } from "../ai/agent-state.js";
-import { askWebChat } from "../ai/webchat/run.js";
+import { askWebChat, textConcurrency } from "../ai/webchat/run.js";
 import { dataBlock } from "../ai/webchat/prompt.js";
 import { automationBlock, checkAccount, recordAction, noteFailure, postKey } from "../accounts/guard.js";
 import { hasActiveRules, listRules, type CommentItem } from "./comment-rules.js";
@@ -406,6 +407,8 @@ async function pollAccount(acc: BrowserAccount, { manual = false } = {}) {
   s.lastPollAt = nowIso();
   s.nextAt = new Date(Date.now() + pollGap(acc.id)).toISOString();
   saveDb();
+  const activity = startActivity("inbox", { ref: `inbox:${acc.id}`, title: `Hộp thư ${acc.label || acc.id}`, total: 1, quiet: true });
+  activity.step("Đang đọc bình luận mới", 1);
   try {
     const n = await pollFacebook(acc);
     s.error = "";
@@ -417,6 +420,8 @@ async function pollAccount(acc: BrowserAccount, { manual = false } = {}) {
     s.error = e.message;
     saveDb();
     throw e;
+  } finally {
+    activity.end();
   }
 }
 
@@ -462,14 +467,17 @@ export function startInbox() {
 
 /* ------------------------------ AI + reply ------------------------------ */
 
-// Gợi ý chạy qua web chat AI (mở trình duyệt, chậm, nặng): xếp hàng từng việc một để nhiều tin về cùng lúc không mở nhiều cửa sổ.
+// Gợi ý qua AI web mở trình duyệt, nặng: xếp từng việc một để nhiều tin về cùng lúc không mở nhiều cửa sổ.
+// agy thì chạy thẳng, hàng `parallel` của agy tự giới hạn số lượt.
 let suggestQueue: Promise<unknown> = Promise.resolve();
 
-export function suggestReply(itemId: string, { background = false } = {}) {
+export function suggestReply(itemId: string, { background = false } = {}, suggest = suggestNow) {
   // Người bấm thì làm ngay; chỉ gợi ý tự động xếp hàng nối đuôi nhau.
   if (!background) return suggestNow(itemId);
-  const ask: typeof askWebChat = (prompt, opts) => askWebChat(prompt, { ...opts, background: true });
-  const run = suggestQueue.then(() => suggestNow(itemId, { ask, search: searchKnowledge }));
+  const ask: typeof askWebChat = (prompt, opts) => askWebChat(prompt, { ...opts, background: true, parallel: true });
+  const job = () => suggest(itemId, { ask, search: searchKnowledge });
+  if (textConcurrency("write") > 1) return job();
+  const run = suggestQueue.then(job);
   suggestQueue = run.catch(() => {});
   return run;
 }
@@ -565,6 +573,6 @@ export async function sendReply(itemId: string, text: string) {
   } finally {
     release();
   }
-  log("info", `Hộp thư: đã trả lời ${it.author || ""} (${acc.label || acc.id})`);
+  log("info", `Hộp thư: đã trả lời ${it.id} (${acc.label || acc.id})`);
   return it;
 }

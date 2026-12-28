@@ -44,6 +44,22 @@ let dirReady = false;
 let writesSinceRotateCheck = 0;
 let fileQueue: Promise<void> = Promise.resolve();
 
+const REPEAT_WINDOW_MS = 60 * 60_000;
+const repeats = new Map<string, { at: number; skipped: number }>();
+
+/** warn/error giống hệt trong 1 giờ chỉ ghi lần đầu. Trả về số lần đã bỏ qua, hoặc null nếu lần này cũng bỏ. */
+function repeatCount(key: string): number | null {
+  const now = Date.now();
+  const seen = repeats.get(key);
+  if (seen && now - seen.at < REPEAT_WINDOW_MS) {
+    seen.skipped++;
+    return null;
+  }
+  if (repeats.size >= 500) repeats.clear();
+  repeats.set(key, { at: now, skipped: 0 });
+  return seen?.skipped ?? 0;
+}
+
 export function getLogLevel(): LogLevel {
   return currentLevel;
 }
@@ -147,12 +163,21 @@ export function writeLog(level: LogLevel, message: string, meta: unknown = null,
   if (LEVEL_ORDER[norm] < LEVEL_ORDER[currentLevel]) return null;
 
   const redactedMeta = meta !== undefined && meta !== null ? redact(meta) : undefined;
+  let repeated = 0;
+  if (norm === "warn" || norm === "error") {
+    const { error = "", ref = "" } = (redactedMeta ?? {}) as { error?: unknown; ref?: unknown };
+    // `ref` là mã việc: cùng lỗi ở hai bài khác nhau phải ghi cả hai.
+    const n = repeatCount(`${norm}|${scope || ""}|${message}|${String(error)}|${String(ref)}`);
+    if (n === null) return null;
+    repeated = n;
+  }
+
   const entry: LogEntry = {
     id: id("log"),
     at: nowIso(),
     level: norm,
     ...(scope ? { scope } : {}),
-    message: sanitizeUrl(String(message)),
+    message: sanitizeUrl(String(message)) + (repeated ? ` (đã lặp ${repeated} lần)` : ""),
     ...(redactedMeta !== undefined ? { meta: redactedMeta } : {}),
   };
 

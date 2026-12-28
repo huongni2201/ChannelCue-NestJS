@@ -10,6 +10,7 @@ process.env.REVID_DATA_DIR = dataDir;
 after(() => rmSync(dataDir, { recursive: true, force: true }));
 
 const store = await import('../dist/backend/infrastructure/store.js');
+const { listActivities } = await import('../dist/backend/infrastructure/activity.js');
 const { handlerNames } = await import('../dist/backend/modules/social/queue/task-queue.js');
 const { createPost, updatePost } = await import('../dist/backend/modules/social/social/posts.js');
 const {
@@ -164,3 +165,21 @@ test('link createPost trả về: có link bài thì xếp bình luận, chỉ c
   assert.equal((task(postLinkFromResponse(graphql))?.payload as { url: string }).url, 'https://www.facebook.com/groups/9/posts/3/');
   assert.equal(task(postLinkFromResponse('<html></html>')), null);
 });
+
+test('runFirstComment: báo tiến độ trong lúc bình luận', withTestDb(async () => {
+  await store.initializeStore();
+  try {
+    seedAccount('a1');
+    const p = createPost({ content: 'Bài', targets: [{ accountId: 'a1', type: 'page', targetId: 'pg1' }], firstComment: { text: 'link' } });
+    p.results = { 'a1:page:pg1': { status: 'ok', url: 'https://www.facebook.com/p/9' } };
+    let during: string[] = [];
+    await runFirstComment(
+      { postId: p.id, targetKey: 'a1:page:pg1', accountId: 'a1', actAs: 'pg1', url: 'https://www.facebook.com/p/9', text: 'link' },
+      { comment: async () => { during = listActivities().map((a) => a.ref); return { ok: true }; } },
+    );
+    assert.deepEqual(during, [p.id]);
+    assert.deepEqual(listActivities(), []);
+  } finally {
+    await store.flushDb();
+  }
+}));

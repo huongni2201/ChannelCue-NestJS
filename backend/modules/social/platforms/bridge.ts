@@ -71,7 +71,7 @@ export function completeTask(taskId: string, result: Record<string, any>) {
   task.result = result;
   task.finishedAt = nowIso();
   saveDb("bridge");
-  log(result?.ok === false ? "warn" : "info", `Việc trình duyệt xong ${task.platform}/${task.opId || task.kind}`, { taskId, error: result?.error ?? null });
+  log(result?.ok === false ? "warn" : "info", `Việc trình duyệt xong ${task.platform}/${task.opId || task.kind}`, { taskId, error: task.kind === "dm" ? null : result?.error ?? null });
   return task;
 }
 

@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 const { schedulePosts } = await import('../dist/backend/modules/chat-hub/domain/post-scheduler.mjs');
 
@@ -240,4 +243,44 @@ test('scheduler: duyệt lại mà vẫn lỗi y như cũ thì dừng ở "loi",
   assert.equal(calls, 2);
   assert.equal(state().status, 'error');
   assert.deepEqual(state().results['fb:1'], { error: 'token hỏng' });
+});
+
+test('scheduler: kênh chưa rõ kết quả rồi dừng khẩn cấp → duyệt lại không đăng kênh đó lần hai', async () => {
+  let paused = false, aCalls = 0, bCalls = 0;
+  const a = { name: 'a', publish: async () => { aCalls++; paused = true; return { unknown: true, error: 'hết giờ chờ' }; } };
+  const b = { name: 'b', publish: async () => { bCalls++; return { id: 'b1' }; } };
+  const { tick, state, edit } = setup(due({ channel: ['bf:a', 'bf:b'] }), { 'bf:a': a, 'bf:b': b }, () => paused);
+  await tick();
+  assert.equal(state().results['bf:a'].unknown, true);
+  paused = false;
+  await tick();
+  edit({ status: 'approved' });
+  await tick();
+  assert.equal(aCalls, 1);
+  assert.equal(bCalls, 1);
+});
+
+test('kênh trình duyệt: lỗi sau khi đã bấm Đăng là "chưa rõ", lỗi trước đó thì không', async () => {
+  const { chromium } = await import('playwright-core');
+  const { createBrowserPool } = await import('../dist/backend/modules/chat-hub/lib/browser.mjs');
+  let canPost = true;
+  const locator: any = new Proxy({}, { get: (_, key) => key === 'waitFor'
+    ? async (o?: { state?: string }) => { if (o?.state === 'detached' || !canPost) throw new Error('hết giờ chờ'); }
+    : key === 'evaluate' ? async () => false : key === 'click' ? async () => {} : () => locator });
+  const page = { goto: async () => {}, getByRole: () => locator, keyboard: { insertText: async () => {} }, close: async () => {} };
+  const real = chromium.launchPersistentContext;
+  chromium.launchPersistentContext = (async () => ({ cookies: async () => [{ name: 'c_user', value: '1', domain: '.facebook.com' }], pages: () => [], newPage: async () => page, on: () => {}, close: async () => {} })) as never;
+  const folder = mkdtempSync(join(tmpdir(), 'cc-pool-'));
+  try {
+    const pool = createBrowserPool({ folder, reportError: () => {} });
+    const after: any = await pool.publish({ id: 'x', kind: 'fbcn' }, { content: 'hi' });
+    assert.equal(after.unknown, true);
+    canPost = false;   // nút Đăng không hiện: chắc chắn chưa đăng
+    const before: any = await pool.publish({ id: 'x', kind: 'fbcn' }, { content: 'hi' });
+    assert.equal(before.unknown, undefined);
+    assert.ok(before.error);
+  } finally {
+    chromium.launchPersistentContext = real;
+    rmSync(folder, { recursive: true, force: true });
+  }
 });

@@ -207,6 +207,6 @@ Thư mục model (đặt ngoài thư mục cài đặt, không tự tải) gồm
 
 ## Chọn AI trong Social và Video Studio
 
-Social mặc định dùng Antigravity (`agy`) cho văn bản, ảnh, thử trang phục và viết lại bài. Mỗi tác vụ (trừ video) có thể chọn riêng Codex CLI (`ai/codex.ts`, thay ChatGPT web), Gemini hoặc Muse web qua `aiUse`. Bài đăng nhóm dùng `ai/webchat/rewrite.ts`, xử lý tuần tự và giữ bản gốc khi bản viết lại lỗi. Video Studio vẫn có thể dùng Gemini API cho kịch bản.
+Social mặc định dùng Antigravity (`agy`) cho văn bản, ảnh, thử trang phục và viết lại bài. Mỗi tác vụ (trừ video) có thể chọn riêng Codex CLI (`ai/codex.ts`, thay ChatGPT web), Gemini hoặc Muse web qua `aiUse`. Bài đăng nhóm dùng `ai/webchat/rewrite.ts`, xử lý song song với agy (tuần tự với nhà cung cấp khác) và giữ bản gốc khi bản viết lại lỗi. Video Studio vẫn có thể dùng Gemini API cho kịch bản.
 
 Tạo video bắt buộc dùng tài khoản AI web. `shared/ai-video-provider.ts` đọc lựa chọn video, sau đó xét cấu hình ảnh, nhà cung cấp chung và nghiên cứu của phiên bản cũ. Bỏ chọn video sẽ ngừng kế thừa. Hàng đợi Tạo bằng AI chỉ nhận việc mới cho nhà cung cấp video đã chọn. Việc đã xếp hàng và lượt thử lại giữ nguyên nhà cung cấp và tài khoản ban đầu.
