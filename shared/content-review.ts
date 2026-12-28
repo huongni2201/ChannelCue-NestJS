@@ -75,7 +75,7 @@ export interface ReviewSession {
   id: string;
   source: { kind: "idea"; ref: string };
   /** Ý tưởng lúc mở phiên, để báo khi bản gốc đã đổi; `sources` là nguồn dữ kiện của ý. */
-  snapshot: { title: string; angle: string; sources?: string[] };
+  snapshot: { title: string; angle: string; sources?: string[]; target?: string };
   status: "open" | "done" | "cancelled";
   mode: "ask" | "auto";
   limit: number;

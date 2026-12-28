@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { getDb, saveDb } from "../../infrastructure/store.js";
-import { agyPath } from "../social/ai/agy.js";
+import { agyPath } from "../social/public-api.js";
 import type { Confirmations } from "../../../shared/content-review.js";
 
 export interface Gate { ready: boolean; problem: string }

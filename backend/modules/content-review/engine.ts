@@ -1,7 +1,7 @@
 // Điều phối hội đồng: ai được gọi, khi nào dừng, kết quả nào được đổi bản đang xét.
 import { withTrace } from "../../infrastructure/ai-trace/index.js";
 import { id, nowIso } from "../../infrastructure/util.js";
-import { RateLimitError } from "../social/ai/webchat/types.js";
+import { RateLimitError } from "../social/public-api.js";
 import { NotSentError } from "./connections.js";
 import {
   buildReviewPrompt, MAX_CONTENT, parseFindings, parseRevision, phoneMask, rejectedQuotes, squash, versionOf, type Snapshot,
@@ -21,6 +21,8 @@ export interface ReviewDeps {
   handoff?: {
     check(session: ReviewSession): void | Promise<void>;
     create(session: ReviewSession, content: string): Promise<{ id: string }>;
+    /** Hủy phiên: trả ý tưởng về lịch tự động. */
+    release(session: ReviewSession): void;
   };
   /** Có thì việc chờ AI chạy nền, `applyAction` trả về ngay sau khi đã kiểm tra điều kiện. */
   detach?: (work: Promise<void>) => void;
@@ -451,6 +453,7 @@ const handlers: Handlers = {
       s.status = "cancelled";
     });
     abortSession(act.sessionId);
+    act.deps.handoff?.release(act.view.session);
   },
 };
 

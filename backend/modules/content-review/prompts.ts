@@ -2,9 +2,7 @@
 import { z } from "zod";
 import { NO_INVENT_RULE } from "../../infrastructure/business-profile-text.js";
 import { id } from "../../infrastructure/util.js";
-import { context } from "../social/ai/javis.js";
-import { dataBlock } from "../social/ai/webchat/prompt.js";
-import { VN_PHONE } from "../social/social/leads.js";
+import { context, dataBlock, VN_PHONE } from "../social/public-api.js";
 import {
   PLAN_KEYS, PLAN_LABELS, versionText,
   type Finding, type PlanFields, type Response, type ReviewSession, type ReviewTurn, type ReviewVersion, type Role, type Step,

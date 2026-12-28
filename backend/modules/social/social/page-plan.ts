@@ -40,9 +40,9 @@ export function savePagePlan(input: { enabled?: unknown; target?: Partial<PlanTa
   return plan;
 }
 
-const targetKey = (t: PlanTarget) => `${t.accountId}:page:${t.targetId}`;
+export const targetKey = (t: PlanTarget) => `${t.accountId}:page:${t.targetId}`;
 
-function targetExists(t: PlanTarget): boolean {
+export function targetExists(t: PlanTarget): boolean {
   const account = getDb().accounts.find((a) => a.id === t.accountId);
   if (!account) return false;
   const pages: { id: string }[] | undefined = account.pagesCache?.pages;
@@ -52,7 +52,7 @@ function targetExists(t: PlanTarget): boolean {
 export function pickNextIdea(ideas: Idea[], recent: IdeaCategory[]): Idea | null {
   const last = recent.slice(0, 10);
   const lack = (c: IdeaCategory) => RATIO[c] / 10 - last.filter((x) => x === c).length / (last.length || 1);
-  const picked = ideas.filter((i) => i.status === "picked");
+  const picked = ideas.filter((i) => i.status === "picked" && !i.reviewSessionId);
   picked.sort((a, b) => lack(b.category) - lack(a.category) || a.createdAt.localeCompare(b.createdAt));
   return picked[0] || null;
 }
@@ -124,6 +124,8 @@ export async function fillCalendar(now = new Date(), deps: { ask: typeof askWebC
       const reply = await deps.ask(writePrompt(idea), { purpose: resolveTextPurpose("write"), timeoutMs: 180_000 });
       // Chủ có thể tắt lập lịch hoặc đổi Page trong lúc AI đang viết.
       if (!pagePlan().enabled || targetKey(pagePlan().target!) !== targetKey(t)) break;
+      // Trong lúc viết, chủ có thể đã đưa ý này vào hội đồng.
+      if (idea.reviewSessionId) continue;
       const content = reply.text.trim();
       if (!content) throw new Error("AI trả bài trống");
       day.setHours(hour, 0, 0, 0);
