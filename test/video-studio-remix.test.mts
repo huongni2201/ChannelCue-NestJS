@@ -96,7 +96,8 @@ for (const line of JSON.parse(fs.readFileSync(process.argv[2], 'utf8'))) execFil
   };
   const job = async (id: string) => (await fetch(`${base}/jobs/${id}`, { headers: own })).json();
   const until = async (id: string, ok: (j: any) => boolean) => {
-    for (let i = 0; i < 200; i++) { const j = await job(id); if (ok(j)) return j; await new Promise((r) => setTimeout(r, 50)); }
+    // 60s: cắt và đọc thật mất ~11s trên máy 12 nhân, máy CI chậm hơn nhiều.
+    for (let i = 0; i < 1200; i++) { const j = await job(id); if (ok(j)) return j; await new Promise((r) => setTimeout(r, 50)); }
     throw new Error('việc không tới trạng thái mong đợi');
   };
   const finish = (id: string) => until(id, (j) => !['pending', 'running'].includes(j.status));
