@@ -96,3 +96,18 @@ test("đưa ý vào hội đồng trong lúc AI đang viết thì không sinh b�
   assert.equal(listIdeas("picked").length, 1);
   await flushDb();
 }));
+
+test("bỏ ý trong lúc AI đang viết: không tạo bài, không tạo ảnh, ý vẫn bị bỏ", withTestDb(async () => {
+  await seed(1);
+  savePagePlan({ enabled: true, target, images: 1 });
+  const queued: string[] = [];
+  const result = await fillCalendar(now, {
+    ask: async () => { updateIdea(listIdeas("picked")[0].id, { status: "dropped" }); return ask(); },
+    queueImages: async (id: string) => { queued.push(id); },
+  } as any);
+  assert.equal(result.created, 0);
+  assert.equal(getDb().posts.length, 0);
+  assert.equal(listIdeas("dropped").length, 1);
+  assert.deepEqual(queued, []);
+  await flushDb();
+}));

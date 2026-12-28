@@ -364,6 +364,21 @@ test("dừng trong lúc kiểm kết nối thì không ghi và không gọi lư�
   await flushDb();
 }));
 
+test("sửa kế hoạch trong lúc kiểm kết nối thì không gửi bản mới cho AI nào", withTestDb(async () => {
+  const s = await open();
+  const gate = held("");
+  const f = fake({}, { ready: gate.reply });
+  const running = runRound(s.id, f.deps);
+  await gate.begun;
+  await act(s, f.deps, { type: "edit", plan: { ...PLAN, audience: "bản chưa yêu cầu đánh giá" } });
+  gate.release();
+  await running;
+  assert.equal(f.calls.length, 0);
+  assert.equal((await aiTurns(s)).length, 0);
+  assert.match((await view(s)).session.notice, /đã đổi/);
+  await flushDb();
+}));
+
 test("chốt trong lúc đang kiểm kết nối để sửa thì không gọi Người làm nữa", withTestDb(async () => {
   const s = await open();
   await runRound(s.id, fake({ claude: [BLOCK] }).deps);

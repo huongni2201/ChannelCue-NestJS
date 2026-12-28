@@ -147,9 +147,10 @@ function checker(view: Snapshot, findings: Finding[], down: Map<ReviewAI, string
     .sort((a, b) => weight(b.ai) - weight(a.ai) || Number(b.ai === "claude") - Number(a.ai === "claude"))[0];
 }
 
-async function check(run: Run, findings: Finding[], responses: Response[], since: number): Promise<void> {
+/** `revision`: phiên ngay sau khi thêm bản mới; chủ kênh đổi gì sau đó thì không gửi lượt kiểm. */
+async function check(run: Run, revision: number, findings: Finding[], responses: Response[], since: number): Promise<void> {
   const view = await load(run.sessionId);
-  if (run.signal.aborted || (view.session.mode === "auto" && asked(view, since))) return;
+  if (run.signal.aborted || view.session.revision !== revision || (view.session.mode === "auto" && asked(view, since))) return;
   const seat = checker(view, findings, run.down);
   if (!seat) throw new store.ReviewError("Không còn bên nào để kiểm lại bản mới");
   const { prompt, show } = buildReviewPrompt(view, seat.role, { kind: "check", findings, responses });
@@ -172,7 +173,7 @@ async function revise(run: Run, view: Snapshot, findings: Finding[], since: numb
   });
   if (done.turn.status !== "done" || !done.current) return;
   await store.addVersion(run.sessionId, view.session.revision, { step, author: maker.ai, content });
-  await check(run, findings, done.turn.responses, since);
+  await check(run, view.session.revision + 1, findings, done.turn.responses, since);
 }
 
 /** Bước nội dung chưa có bản: Người làm viết V1. false = không có bản để xét. */
@@ -206,7 +207,9 @@ async function round(run: Run): Promise<void> {
   const since = view.turns.length;
   if (!view.session.steps[view.session.step].versionId) {
     if (!(await write(run, view)) || run.signal.aborted) return;
-    view = await load(run.sessionId);
+    const next = await load(run.sessionId);
+    if (next.session.revision !== view.session.revision + 1) return;
+    view = next;
   }
   const { seats } = view.session.steps[view.session.step];
   // Hai bên đọc cùng một `view` nên không thấy ý của nhau. Bên đã ghi lượt thì luôn được chờ xong, kể cả khi bên sau hết lượt.
@@ -237,7 +240,7 @@ function assertRunnable(session: ReviewSession) {
 }
 
 /** Một phiên chỉ một vòng chạy. Hết lượt hoặc phiên đổi giữa chừng thì ghi vào phiên, không ném ra ngoài. */
-async function exclusive(sessionId: string, deps: ReviewDeps, work: (run: Run) => Promise<void>): Promise<void> {
+async function exclusive(sessionId: string, revision: number, deps: ReviewDeps, work: (run: Run) => Promise<void>): Promise<void> {
   assertIdle(sessionId);
   rounds.add(sessionId);
   try {
@@ -247,6 +250,8 @@ async function exclusive(sessionId: string, deps: ReviewDeps, work: (run: Run) =
       const down = await unavailable(await load(sessionId), deps);
       // Chốt, dừng, mở lại hay hủy trong lúc kiểm kết nối: không gửi gì nữa.
       if (signal.aborted) return;
+      // Sửa trong lúc đó cũng vậy: lần bấm này không được gửi bản mới đi.
+      if ((await load(sessionId)).session.revision !== revision) throw new store.ReviewError(STALE_SESSION);
       await withTrace({ botId: "content-review", source: "content-review", executionType: "review" },
         () => work({ sessionId, deps, signal, down }));
     });
@@ -260,8 +265,9 @@ async function exclusive(sessionId: string, deps: ReviewDeps, work: (run: Run) =
 
 export async function runRound(sessionId: string, deps: ReviewDeps): Promise<void> {
   assertIdle(sessionId);
-  assertRunnable((await load(sessionId)).session);
-  await exclusive(sessionId, deps, round);
+  const { session } = await load(sessionId);
+  assertRunnable(session);
+  await exclusive(sessionId, session.revision, deps, round);
 }
 
 const later = async (deps: ReviewDeps, work: Promise<void>) => { if (deps.detach) deps.detach(work); else await work; };
@@ -301,7 +307,7 @@ const handlers: Handlers = {
   run: async ({ sessionId, view, deps }) => {
     assertRunnable(view.session);
     // Gọi thẳng `exclusive`: nó đánh dấu đang chạy ngay, phản hồi HTTP không báo nhầm là đã xong.
-    await later(deps, exclusive(sessionId, deps, round));
+    await later(deps, exclusive(sessionId, view.session.revision, deps, round));
   },
 
   revise: async ({ sessionId, view, deps }) => {
@@ -311,7 +317,7 @@ const handlers: Handlers = {
     if ((await load(sessionId)).session.revision !== view.session.revision) throw new store.ReviewError(STALE_SESSION);
     revisable(view, down);
     assertIdle(sessionId);
-    await later(deps, exclusive(sessionId, deps, async (run) => {
+    await later(deps, exclusive(sessionId, view.session.revision, deps, async (run) => {
       const now = await load(sessionId);
       await revise(run, now, revisable(now, run.down), now.turns.length);
     }));
