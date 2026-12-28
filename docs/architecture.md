@@ -112,7 +112,7 @@ Sheet là cửa soạn thứ hai, bài vẫn đi qua `createPost`/`updatePost` v
 
 Cả hai cửa mở ra Internet, kiểm header `x-post-sheet-secret` (khoá `postSheetSecret`, tách khỏi `sheetSecret`) trước khi đọc body. Chat Hub giữ cửa và khoá, Social gắn nghiệp vụ qua `bindPostSheet` trong `chat-hub/public-api.mts`. Mã script lấy ở `GET /chat-hub/api/post-sheet/script`, chỉ trên máy chạy app.
 
-Quy tắc an toàn: chỉ chủ đặt `duyet` (mã duyệt chỉ do trigger sửa ô ghi); sửa dòng đã duyệt thì về `nhap` và bản đang hẹn dừng ngay; xoá dòng đang chờ thì app được báo `huy`; bài đã xoá hoặc đưa về nháp trong app không tự sống lại. Tệp `sheet-*` đã ghép xong không tự xoá; phần tải dở (`sheet-*.part`) bỏ quá 7 ngày bị xoá khi một tệp mới bắt đầu.
+Quy tắc an toàn: chỉ chủ đặt `duyet` (mã duyệt chỉ do trigger sửa ô ghi); sửa dòng đã duyệt thì về `nhap` và bản đang hẹn dừng ngay; mã duyệt gắn cả phiên bản tệp Drive (`md5Checksum`), tệp đổi sau khi duyệt hoặc trong lúc tải thì phải duyệt lại; xoá dòng đang chờ thì app được báo `huy`, bài đang đăng dừng ở nơi kế tiếp và Sheet giữ ID tới khi app xác nhận đã huỷ; bài đã xoá hoặc đưa về nháp trong app không tự sống lại. Tệp `sheet-*` đã ghép xong không tự xoá; phần tải dở (`sheet-*.part`) bỏ quá 7 ngày bị xoá khi một tệp mới bắt đầu.
 
 ## Kiểm tra và test
 

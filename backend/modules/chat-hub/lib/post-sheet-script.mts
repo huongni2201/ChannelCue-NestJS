@@ -10,6 +10,7 @@ const EDITED = "Đã sửa sau khi duyệt, cần duyệt lại";
 const FINISHED = /^Đã đăng(?! \d+\/)/; // "Đã đăng 1/2 nơi, tạm hoãn…" chưa phải xong
 const IMAGE = "ảnh-chèn-trong-ô";
 const UNCONFIRMED = "Chưa ghi được xác nhận duyệt, chọn nhap rồi chọn lại duyet";
+const FILE_CHANGED = "Tệp Drive đã đổi hoặc chưa khoá được phiên bản lúc duyệt, cần duyệt lại";
 
 function install() {
   const props = PropertiesService.getScriptProperties();
@@ -65,7 +66,7 @@ function stamp(e) {
   if (range.getColumn() > STATUS + 1 || range.getColumn() + range.getNumColumns() <= STATUS + 1) return;
   for (let line = Math.max(2, range.getRow()); line < range.getRow() + range.getNumRows(); line++) {
     const v = read(sheet, line, 1)[0];
-    sheet.getRange(line, APPROVAL + 1).setValue(statusOf(v) === "approved" ? revOf(v) : "");
+    sheet.getRange(line, APPROVAL + 1).setValue(statusOf(v) === "approved" ? approvalOf(v) : "");
   }
 }
 
@@ -77,10 +78,20 @@ function run() {
 
 function statusOf(v) { const label = v[STATUS].trim().toLowerCase() || "nhap"; return label === "nhap" ? "draft" : label === "duyet" ? "approved" : label === "huy" ? "cancelled" : "invalid"; }
 
-function revOf(v) {
-  const text = [v[AT], v[CONTENT], v[FILES], v[TARGETS]].join("\u0000");
-  return "v" + Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, text, Utilities.Charset.UTF_8));
+function digest(text) { return Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, text, Utilities.Charset.UTF_8)); }
+function revOf(v) { return "v" + digest([v[AT], v[CONTENT], v[FILES], v[TARGETS]].join("\u0000")); }
+function links(text) { return text.split(/\s+/).filter(Boolean); }
+function versionOf(files) { return digest(files.map(function (f) { return f.rev; }).join("\u0000")); }
+
+// Mã duyệt = mã chữ của dòng + mã phiên bản tệp Drive lúc chủ chọn duyet (link giữ nguyên mà tệp bị thay vẫn bắt được).
+// Không đọc được tệp thì chỉ có mã chữ: lượt chạy báo lỗi tệp, đọc được rồi vẫn phải duyệt lại.
+function approvalOf(v) {
+  try {
+    const files = links(v[FILES]).map(driveFile);
+    return files.length ? revOf(v) + " " + versionOf(files) : revOf(v);
+  } catch (e) { return revOf(v); }
 }
+function textApproved(v) { return v[APPROVAL].split(" ")[0] === revOf(v); }
 
 // Ảnh chèn thẳng vào ô hiện ra là ô trống: đánh dấu để không đăng bài thiếu ảnh.
 function read(sheet, first, count) {
@@ -101,7 +112,7 @@ function prepare(sheet) {
   // ID bị chép sang nhiều dòng: dòng còn khớp mã duyệt là dòng gốc, không có thì dòng đầu.
   all.forEach(function (v, i) {
     if (!v[ID]) return;
-    if (keeper[v[ID]] === undefined || (all[keeper[v[ID]]][APPROVAL] !== revOf(all[keeper[v[ID]]]) && v[APPROVAL] === revOf(v))) keeper[v[ID]] = i;
+    if (keeper[v[ID]] === undefined || (!textApproved(all[keeper[v[ID]]]) && textApproved(v))) keeper[v[ID]] = i;
   });
   all.forEach(function (v, i) {
     function set(col, value) { v[col] = value; sheet.getRange(i + 2, col + 1).setValue(value); }
@@ -111,13 +122,13 @@ function prepare(sheet) {
     } else if (keeper[v[ID]] !== i) {
       set(ID, Utilities.getUuid()); set(STATUS, "nhap"); set(RESULT, ""); set(APPROVAL, "");
     }
-    const rev = revOf(v);
     if (statusOf(v) === "approved") {
       // Chỉ stamp (lúc chủ chọn duyet) được tạo mã duyệt; ở đây mà tự tạo là duyệt thay chủ.
       if (!v[APPROVAL]) { if (!FINISHED.test(v[RESULT])) set(RESULT, UNCONFIRMED); return; }
-      if (v[APPROVAL] !== rev) { set(STATUS, "nhap"); set(APPROVAL, ""); set(RESULT, EDITED); }
+      if (!textApproved(v)) { set(STATUS, "nhap"); set(APPROVAL, ""); set(RESULT, EDITED); }
     } else if (v[APPROVAL]) set(APPROVAL, "");
-    rows.push({ id: v[ID], status: statusOf(v), rev: rev, at: v[AT], content: v[CONTENT], files: v[FILES], targets: v[TARGETS], result: v[RESULT] });
+    // App nhận cả mã tệp: duyệt lại sau khi tệp đổi phải là phiên bản mới.
+    rows.push({ id: v[ID], status: statusOf(v), rev: statusOf(v) === "approved" ? v[APPROVAL] : revOf(v), at: v[AT], content: v[CONTENT], files: v[FILES], targets: v[TARGETS], result: v[RESULT] });
   });
   return rows;
 }
@@ -157,9 +168,9 @@ function driveFile(link) {
   const found = link.match(/\/d\/([\w-]{20,})/) || link.match(/[?&]id=([\w-]{20,})/);
   if (!found) throw new Error("link Drive không hợp lệ: " + link);
   let meta;
-  try { meta = Drive.Files.get(found[1], { fields: "id,name,mimeType,size,modifiedTime", supportsAllDrives: true }); }
+  try { meta = Drive.Files.get(found[1], { fields: "id,name,mimeType,size,md5Checksum,modifiedTime", supportsAllDrives: true }); }
   catch (e) { throw new Error("Không đọc được tệp, kiểm tra quyền: " + link); }
-  return { id: found[1], name: meta.name, type: meta.mimeType, size: Number(meta.size), rev: meta.modifiedTime };
+  return { id: found[1], link: link, name: meta.name, type: meta.mimeType, size: Number(meta.size), rev: meta.md5Checksum || meta.modifiedTime };
 }
 
 function lines(text) { return text.split("\n").map(function (s) { return s.trim(); }).filter(Boolean); }
@@ -171,6 +182,8 @@ function upload(file, offset, deadline) {
       headers: { Authorization: "Bearer " + ScriptApp.getOAuthToken(), Range: "bytes=" + offset + "-" + end }, muteHttpExceptions: true });
     const code = part.getResponseCode();
     if (code !== 206 && !(code === 200 && offset === 0 && end === file.size - 1)) throw new Error("Drive không cho tải " + file.name + " (" + code + ")");
+    // Đọc lại sau khi tải: tệp bị thay giữa chừng thì không gửi khúc này.
+    if (driveFile(file.link).rev !== file.rev) throw new Error(file.name + " đã đổi trên Drive trong lúc tải, cần duyệt lại");
     const query = ["id", "rev", "size", "type", "name"].map(function (k) { return k + "=" + encodeURIComponent(file[k]); }).join("&");
     const sent = call("/webhook/post-sheet/media?" + query + "&offset=" + offset, { contentType: "application/octet-stream", payload: part.getContent() });
     if (sent.getResponseCode() !== 200) {
@@ -189,8 +202,17 @@ function write(sheet, results) {
   table(sheet).forEach(function (v, i) {
     const text = results[v[ID]];
     if (!text || text === v[RESULT]) return;
-    if (v[RESULT] === EDITED && text === "Chưa duyệt") return;
+    if ((v[RESULT] === EDITED || v[RESULT] === FILE_CHANGED) && text === "Chưa duyệt") return;
     sheet.getRange(i + 2, RESULT + 1).setValue(text);
+  });
+}
+
+function revoke(sheet, id) {
+  table(sheet).forEach(function (v, i) {
+    if (v[ID] !== id) return;
+    sheet.getRange(i + 2, STATUS + 1).setValue("nhap");
+    sheet.getRange(i + 2, APPROVAL + 1).setValue("");
+    sheet.getRange(i + 2, RESULT + 1).setValue(FILE_CHANGED);
   });
 }
 
@@ -225,25 +247,33 @@ function cycle() {
   const sending = rows.filter(function (r) { return r.status === "approved" && live.indexOf(r.id) < 0; }).map(function (r) { return r.id; });
   props.setProperty("LIVE", JSON.stringify(live.concat(sending))); // ghi trước khi gửi: mất phản hồi vẫn huỷ được
   const cancelled = {};
+  // cancelled: ID app đã xác nhận dừng (trả lời không keep cho một yêu cầu huỷ hoặc về nháp).
   function ask(list) {
+    const stopping = {};
+    list.forEach(function (r) { if (r.status !== "approved") stopping[r.id] = true; });
     const out = sync(list);
-    if (out) out.rows.forEach(function (reply) { if (gone.indexOf(reply.id) >= 0 && !reply.keep) cancelled[reply.id] = true; });
+    if (out) out.rows.forEach(function (reply) { if (stopping[reply.id] && !reply.keep) cancelled[reply.id] = true; });
     return out;
   }
   // Đọc lại Sheet: tải tệp lâu, dòng có thể đã bị xoá hay sửa sau khi đọc.
   function current(list) {
     const now = {};
     table(sheet).forEach(function (v) { if (v[ID]) now[v[ID]] = v; });
-    return list.filter(function (r) { return r.status !== "approved" || (now[r.id] && statusOf(now[r.id]) === "approved" && revOf(now[r.id]) === r.rev); });
+    return list.filter(function (r) { return r.status !== "approved" || (now[r.id] && statusOf(now[r.id]) === "approved" && textApproved(now[r.id]) && now[r.id][APPROVAL] === r.rev); });
   }
-  // Dòng đã mất khỏi Sheet vẫn giữ trong LIVE tới khi app xác nhận huỷ.
+  // Dòng đã mất khỏi Sheet, hoặc đổi sang huy/nhap, vẫn giữ trong LIVE tới khi app xác nhận dừng.
   function remember() {
     const shown = table(sheet), there = {};
-    shown.forEach(function (v) { there[v[ID]] = true; });
-    const missing = live.concat(sending).filter(function (k) { return !there[k] && !cancelled[k]; });
-    props.setProperty("LIVE", JSON.stringify(shown.filter(function (v) {
+    shown.forEach(function (v) { if (v[ID]) there[v[ID]] = v; });
+    const next = shown.filter(function (v) {
       return v[ID] && statusOf(v) === "approved" && !FINISHED.test(v[RESULT]) && !/^(Lỗi|Đăng một phần)/.test(v[RESULT]);
-    }).map(function (v) { return v[ID]; }).concat(missing)));
+    }).map(function (v) { return v[ID]; });
+    live.concat(sending).forEach(function (k) {
+      const v = there[k];
+      const stopping = !v || (statusOf(v) !== "approved" && needsSync({ status: statusOf(v), result: v[RESULT] }));
+      if (stopping && !cancelled[k] && next.indexOf(k) < 0) next.push(k);
+    });
+    props.setProperty("LIVE", JSON.stringify(next));
   }
   const results = {}, byId = {};
   rows.forEach(function (r) { byId[r.id] = r; });
@@ -261,7 +291,8 @@ function cycle() {
     if (!reply.full) { results[reply.id] = reply.result; return; }
     const r = byId[reply.id];
     try {
-      const files = r.files.split(/\s+/).filter(Boolean).map(driveFile);
+      const files = links(r.files).map(driveFile);
+      if (files.length && r.rev.split(" ")[1] !== versionOf(files)) return revoke(sheet, r.id);
       files.forEach(function (f) { metas[f.id] = f; });
       full.push({ id: r.id, status: r.status, rev: r.rev, at: r.at, content: r.content, targets: lines(r.targets), files: files });
     } catch (e) { errors[r.id] = "Lỗi: " + e.message; }
