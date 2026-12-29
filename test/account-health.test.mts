@@ -98,6 +98,24 @@ test('checkHealth: lỗi mạng hoặc timeout ghi error, không đổi thành e
   }
 }));
 
+test('checkHealth: hồ sơ trình duyệt đang bận thì bỏ qua, không ghi error', withTestDb(async () => {
+  await store.initializeStore();
+  try {
+    const db = store.getDb();
+    db.accounts = [{ id: 'fb1', platform: 'facebook', label: 'Page A' }];
+    const checker = async () => {
+      throw Object.assign(new Error('hồ sơ trình duyệt của tài khoản đang bận, thử lại sau'), { limit: true, skipped: true });
+    };
+
+    assert.equal(await healthTick(now, { checker }), 0);
+    await assert.rejects(checkHealth('fb1', now, { checker }), { skipped: true });
+    assert.equal(db.accounts[0].health, undefined);
+    assert.equal(await isAccountLocked('fb1'), false);
+  } finally {
+    await store.flushDb();
+  }
+}));
+
 test('checkHealth + healthTick: hết blockedUntil thì hết resting và kiểm lại bình thường', withTestDb(async () => {
   await store.initializeStore();
   try {

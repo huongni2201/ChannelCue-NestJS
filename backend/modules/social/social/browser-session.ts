@@ -69,7 +69,7 @@ export async function openSession(account: BrowserAccount, { actAs = "", headles
       await sleep(1000);
       useProfile = lockProfile(profileId);
     }
-    if (!useProfile) throw Object.assign(new Error("hồ sơ trình duyệt của tài khoản đang bận, thử lại sau"), { limit: true });
+    if (!useProfile) throw Object.assign(new Error("hồ sơ trình duyệt của tài khoản đang bận, thử lại sau"), { limit: true, skipped: true });
   }
 
   if (profileId && useProfile) {
