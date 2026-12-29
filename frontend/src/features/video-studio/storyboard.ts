@@ -28,12 +28,13 @@ export const FORMATS: { id: CreateDraft["format"]; label: string }[] = [
 ];
 
 // Luồng sản phẩm chạy tự động theo thứ tự này; mỗi bước tự biết mình đã xong chưa từ dữ liệu bản nháp.
-export type PipeId = "content" | "scenes" | "sheets" | "videos";
-export const PIPE_STEPS: { id: PipeId; label: string; page: 1 | 2 | 3 | 4 }[] = [
+export type PipeId = "content" | "scenes" | "sheets" | "videos" | "edit";
+export const PIPE_STEPS: { id: PipeId; label: string; page: CreateDraft["step"] }[] = [
   { id: "content", label: "Lên content", page: 1 },
   { id: "scenes", label: "Tạo cảnh + prompt video", page: 2 },
   { id: "sheets", label: "Ảnh storyboard", page: 3 },
   { id: "videos", label: "Video AI (prompt + ảnh storyboard)", page: 4 },
+  { id: "edit", label: "Antigravity ghép & dựng", page: 5 },
 ];
 
 export function hasReportContent(d: CreateDraft): boolean {
@@ -54,11 +55,18 @@ export function pipeDone(id: PipeId, d: CreateDraft): boolean {
     case "scenes": return d.scenes.length > 0;
     case "sheets": return sheets.length === need && sheets.every((s) => s.status === "ready");
     case "videos": return sheets.length === need && sheets.every((s) => s.videoStatus === "ready");
+    case "edit": return d.finalEdit?.status === "ready" && editMatches(d);
   }
 }
 
-/** Video mới hoặc ảnh storyboard mới: bản dựng cũ không còn khớp. */
-export const NO_EDIT = { editJobId: undefined, editFileName: undefined, editStatus: undefined, editError: undefined } as const;
+/** Clip của mọi bảng theo thứ tự ghép; null khi còn bảng chưa có. */
+export function finalClips(d: CreateDraft): string[] | null {
+  const names = d.storyboardSheets.slice(0, productSpec(d.productDuration).sheets).flatMap((s) => (s.videoStatus === "ready" && s.videoFileName ? [s.videoFileName] : []));
+  return names.length === productSpec(d.productDuration).sheets ? names : null;
+}
+
+/** Lượt dựng gần nhất dùng đúng các clip hiện tại. */
+export const editMatches = (d: CreateDraft) => !!d.finalEdit && finalClips(d)?.join("|") === d.finalEdit.clips.join("|");
 
 export function defaultSheetsFor(duration: ProductDuration): StoryboardSheet[] {
   return Array.from({ length: productSpec(duration).sheets }, (_, sheetIndex) => ({ sheetIndex, status: "idle" }));
@@ -71,7 +79,7 @@ export const isOldLayout = (scenes: StoryboardScene[]) => scenes.some((s) => (s.
 
 /** Mọi thứ trỏ tới tệp trong thư mục dự án: đổi `projectId` thì phải bỏ. */
 export const projectFilesReset = (d: CreateDraft): Partial<CreateDraft> => ({
-  scenes: [], scenesScript: undefined, selectedSceneId: "", storyboardSheets: defaultSheetsFor(d.productDuration),
+  scenes: [], scenesScript: undefined, selectedSceneId: "", storyboardSheets: defaultSheetsFor(d.productDuration), finalEdit: undefined,
 });
 
 export function buildLocalProductScenes(draft: CreateDraft): StoryboardScene[] {

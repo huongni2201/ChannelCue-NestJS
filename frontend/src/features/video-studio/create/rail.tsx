@@ -1,6 +1,6 @@
 import { Icon } from "../components/icons";
 import { Badge, Button, Card, cn } from "../components/ui";
-import { PIPE_STEPS, pipeDone } from "../storyboard";
+import { pipeDone } from "../storyboard";
 import type { CreateController } from "./use-create-video";
 import type { IconName } from "../components/icons";
 import type { CreateVideoType } from "../api";
@@ -23,7 +23,7 @@ const FLOW_TYPES: { id: CreateVideoType; title: string; badge: string; desc: str
 ];
 
 export function Rail({ c }: { c: CreateController }) {
-  const { pipeRun, pipeErr, isProduct, gridLabel, steps, patchDraft, switchFlowType, runPipeline, stopPipeline, pipeBusy, pipeDoneCount, draft, onNewProject } = c;
+  const { pipeRun, pipeErr, isProduct, gridLabel, steps, patchDraft, switchFlowType, runPipeline, stopPipeline, pipeBusy, pipeSteps, pipeDoneCount, draft, onNewProject } = c;
   return (
     <aside className="createRail" aria-label="Tiến độ dự án">
       <Card className="railCard">
@@ -102,13 +102,14 @@ export function Rail({ c }: { c: CreateController }) {
               </Button>
             )}
           </div>
-          <div className="railBar" role="progressbar" aria-label="Tiến độ chạy tự động" aria-valuemin={0} aria-valuemax={PIPE_STEPS.length} aria-valuenow={pipeDoneCount}>
-            <i style={{ width: `${(pipeDoneCount / PIPE_STEPS.length) * 100}%` }} />
+          <div className="railBar" role="progressbar" aria-label="Tiến độ chạy tự động" aria-valuemin={0} aria-valuemax={pipeSteps.length} aria-valuenow={pipeDoneCount}>
+            <i style={{ width: `${(pipeDoneCount / pipeSteps.length) * 100}%` }} />
           </div>
           <ol className="pipeList">
-            {PIPE_STEPS.map((st, i) => {
-              const err = pipeErr[st.id];
-              const running = pipeRun === st.id;
+            {pipeSteps.map((st, i) => {
+              const editing = st.id === "edit" ? draft.finalEdit : undefined;
+              const err = pipeErr[st.id] || (editing?.status === "error" ? editing.error : undefined);
+              const running = pipeRun === st.id || editing?.status === "generating";
               const done = !err && !running && pipeDone(st.id, draft);
               return (
                 <li key={st.id} className="pipeItem">

@@ -10,7 +10,7 @@ const VERSION = 1;
 /** Giá trị cho phép của các trường mà giá trị lạ làm hỏng trang. */
 const CHOICES: Partial<Record<keyof CreateDraft, readonly unknown[]>> = {
   createType: ["product", "link", "long"],
-  step: [1, 2, 3, 4],
+  step: [1, 2, 3, 4, 5],
   sourceMode: ["idea", "script", "report"],
   format: ["9:16", "1:1", "16:9"],
   productDuration: [10, 15, 30, 60],
@@ -64,6 +64,10 @@ export function restoreDraft(raw: string | null, fresh: CreateDraft): CreateDraf
   draft.assets = objectsWith(data.assets, ["id", "name", "fileName", "kind", "url"]);
   draft.scenes = (scenes as unknown as StoryboardScene[]).map(resumeScene);
   if (sheets.length) draft.storyboardSheets = (sheets as unknown as StoryboardSheet[]).map(resumeSheet);
+  const edit = data.finalEdit;
+  if (isObject(edit) && /^[0-9a-f]{32}$/.test(String(edit.jobId)) && typeof edit.fileName === "string" && ["generating", "ready", "error"].includes(String(edit.status)) && Array.isArray(edit.clips)) {
+    draft.finalEdit = edit;
+  }
   if (isObject(data.linkDraft)) {
     draft.linkDraft = { ...fresh.linkDraft, ...Object.fromEntries(Object.entries(data.linkDraft).filter(([, v]) => typeof v === "string")) };
   }

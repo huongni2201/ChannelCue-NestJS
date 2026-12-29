@@ -6,7 +6,7 @@ import { readEditBrief, startAiEdit } from '../ai-edit.mjs';
 import { shortVideoSeconds, withVideoDirectorSystemPrompt } from '../../../infrastructure/video-prompt.js';
 import { getVideoEditor, getWebMediaStatus, getWebVideoStatus, makeWebChatMedia } from '../trend-research.mjs';
 import { VideoRoute, type VideoRequestContext, ErrorsFilter } from '../gateway.mjs';
-import { SHOTS_PER_CLIP, maxWords } from '../../../../shared/video-script.js';
+import { MAX_CLIPS, SHOTS_PER_CLIP, maxWords } from '../../../../shared/video-script.js';
 import { PRODUCTS_DIR, respond, callAiJson, sliceGrid, scenesSchema } from '../service.mjs';
 import { clipLines, gridLabelOf, gridCodeOf, productSeconds, productStoryboardSpec, sheetIndexOf, shopProfile, shortEnough, resolveGridSize, readJsonBody, referenceImages, sceneDurations, sheetVideoPrompt, sceneVideoPrompt, sceneSeconds } from '../create-helpers.mjs';
 
@@ -314,8 +314,6 @@ export class VideoStoryboardController {
       if (!release) return respond(res, 409, { error: DUPLICATE_AI }, cors);
       const projectId = String(t.projectId || '');
       const sheetIndex = sheetIndexOf(t.sheetIndex);
-      const format = ['9:16', '1:1', '16:9'].includes(String(t.format)) ? String(t.format) : '9:16';
-      const topic = String(t.topic || '').trim().slice(0, 200);
       if (!/^[0-9a-f]{32}$/.test(projectId)) return respond(res, 400, { error: 'Mã bản nháp không hợp lệ' }, cors);
 
       const rawScenesInput = Array.isArray(t.scenes) ? t.scenes : [];
@@ -340,8 +338,7 @@ export class VideoStoryboardController {
       const ext = /webm/i.test(generated.type) ? 'webm' : /quicktime|mov/i.test(generated.type) ? 'mov' : 'mp4';
       const fileName = `aivid-s${sheetIndex}-${randomBytes(5).toString('hex')}.${ext}`;
       fs.writeFileSync(path.join(dir, fileName), generated.buf);
-      const edit = startAiEdit(path.join(dir, fileName), prompt, readEditBrief(t, rawScenes, format, topic));
-      return respond(res, 200, { ok: true, ...edit, sheetIndex, gridSize, fileName, url: `/create/assets/${projectId}/${fileName}`, provider: generated.provider }, cors);
+      return respond(res, 200, { ok: true, sheetIndex, gridSize, fileName, url: `/create/assets/${projectId}/${fileName}`, provider: generated.provider }, cors);
     } catch (e: any) {
       return respond(res, e?.status || 502, { error: e instanceof Error ? e.message : 'Tạo video AI lỗi' }, cors);
     } finally {
@@ -349,28 +346,30 @@ export class VideoStoryboardController {
     }
   }
 
-  /** Nút "Dựng lại bằng Antigravity": dùng video bảng đang có, không gọi AI video nên không tốn lượt. */
-  @Post("create/storyboard-edit")
+  /** Bước 5: Antigravity ghép mọi clip của video và dựng một lần. Không gọi AI video nên không tốn lượt. */
+  @Post("create/final-edit")
   @VideoRoute()
-  async editStoryboardVideo(ctx: VideoRequestContext) {
+  async finalEdit(ctx: VideoRequestContext) {
     const { req, res, cors, fromOwnPage } = ctx;
-    if (!fromOwnPage) return respond(res, 403, { error: 'Mở Video Studio trên máy để dựng lại video' }, cors);
+    if (!fromOwnPage) return respond(res, 403, { error: 'Mở Video Studio trên máy để dựng video' }, cors);
     try {
       const t = await readJsonBody(req, 131072);
       const projectId = String(t.projectId || '');
       if (!/^[0-9a-f]{32}$/.test(projectId)) return respond(res, 400, { error: 'Mã bản nháp không hợp lệ' }, cors);
-      const input = path.join(PRODUCTS_DIR, projectId, path.basename(String(t.videoFileName || '')));
-      if (!/\.(mp4|mov|m4v|webm)$/i.test(input) || !fs.existsSync(input)) return respond(res, 400, { error: 'Bảng này chưa có video để dựng lại' }, cors);
-      const gridSize = resolveGridSize(t, Array.isArray(t.scenes) ? t.scenes.length : 0);
-      const scenes = Array.isArray(t.scenes) ? t.scenes.slice(0, gridSize * gridSize) : [];
-      if (!scenes.length) return respond(res, 400, { error: 'Chưa có danh sách cảnh cho bảng này' }, cors);
+      const names = Array.isArray(t.videoFileNames) ? t.videoFileNames : [];
+      const scenes = Array.isArray(t.scenes) ? t.scenes : [];
+      if (!names.length || names.length > MAX_CLIPS || Math.ceil(scenes.length / SHOTS_PER_CLIP) !== names.length) {
+        return respond(res, 400, { error: 'Số clip không khớp số cảnh' }, cors);
+      }
+      const inputs = names.map((name: unknown) => path.join(PRODUCTS_DIR, projectId, path.basename(String(name || ''))));
+      const missing = inputs.findIndex((file: string) => !/\.(mp4|mov|m4v|webm)$/i.test(file) || !fs.existsSync(file));
+      if (missing >= 0) return respond(res, 400, { error: `Không thấy video của Bảng ${missing + 1}` }, cors);
       const format = ['9:16', '1:1', '16:9'].includes(String(t.format)) ? String(t.format) : '9:16';
-      const topic = String(t.topic || '').trim().slice(0, 200);
-      const edit = startAiEdit(input, sheetVideoPrompt(t, getWebVideoStatus().provider, true), readEditBrief(t, scenes, format, topic));
+      const edit = startAiEdit(inputs, readEditBrief(t, scenes, format, String(t.topic || '').trim().slice(0, 200)));
       if (!edit) return respond(res, 400, { error: 'Máy chưa cài Antigravity (agy)' }, cors);
       return respond(res, 200, { ok: true, ...edit }, cors);
     } catch (e: any) {
-      return respond(res, e?.status || 500, { error: e instanceof Error ? e.message : 'Không dựng lại được video' }, cors);
+      return respond(res, e?.status || 500, { error: e instanceof Error ? e.message : 'Không dựng được video' }, cors);
     }
   }
 

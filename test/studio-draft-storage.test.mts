@@ -16,7 +16,8 @@ const scene = (over: object) => ({ id: 's1', duration: 3, narration: 'n', visual
 const saved = (draft: object) => JSON.stringify({ v: 1, draft: { ...(fresh() as object), projectId: 'a'.repeat(32), ...draft } });
 
 test('lưu rồi nạp lại giữ nguyên kịch bản, cảnh và clip', () => {
-  const draft = { ...(fresh() as object), projectId: 'a'.repeat(32), step: 4, topic: 'Cây', scriptHook: 'H',
+  const draft = { ...(fresh() as object), projectId: 'a'.repeat(32), step: 5, topic: 'Cây', scriptHook: 'H',
+    finalEdit: { jobId: 'b'.repeat(32), fileName: 'final-1.mp4', status: 'generating', clips: ['v.mp4'] },
     scenes: [scene({})], storyboardSheets: [{ sheetIndex: 0, status: 'ready', fileName: 's.png', videoStatus: 'ready', videoFileName: 'v.mp4' }] } as never;
   assert.deepEqual(restoreDraft(serializeDraft(draft), fresh()), draft);
 });
@@ -36,7 +37,7 @@ test('bản nháp cũ thiếu trường hoặc trường sai kiểu: giữ phầ
 });
 
 test('bản nháp cũ còn trường xuất MP4: bỏ các trường đó, giữ phần còn lại', () => {
-  const restored = restoreDraft(saved({ topic: 'Cây', musicFileName: 'm.mp3', includeSubtitles: false, exportedFile: '/files/a.mp4', logoAssetId: 'l' }), fresh());
+  const restored = restoreDraft(saved({ topic: 'Cây', finalEdit: { jobId: '../x', fileName: 'f.mp4', status: 'ready', clips: [] }, musicFileName: 'm.mp3', includeSubtitles: false, exportedFile: '/files/a.mp4', logoAssetId: 'l' }), fresh());
   assert.deepEqual(restored, { ...(fresh() as object), projectId: 'a'.repeat(32), topic: 'Cây' });
 });
 

@@ -166,11 +166,11 @@ function traced<T>(purpose: Purpose, provider: string, prompt: string, run: () =
 
 export const canEditVideo = () => agyPath() !== "";
 
-/** Giao video cho agy dựng lại (agy được chạy lệnh trong lượt này). */
-export async function editWebVideo(input: string, output: string, prompt: string, opts: { signal?: AbortSignal } = {}): Promise<void> {
+/** Giao các clip cho agy dựng thành một video (agy được chạy lệnh trong lượt này). */
+export async function editWebVideo(inputs: string[], output: string, prompt: string, opts: { signal?: AbortSignal } = {}): Promise<void> {
   await traced("video", "agy", prompt, async () => {
     await recordAiUsage("video", "agy", AGY_MODEL, "api_calls", 1);
-    const out = await makeAgyVideoEdit(input, output, prompt, opts);
+    const out = await makeAgyVideoEdit(inputs, output, prompt, opts);
     await recordAiUsage("video", "agy", AGY_MODEL, "tokens", out.tokens);
     return out;
   }, {}, (r) => ({ tokens: r.tokens }));

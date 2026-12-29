@@ -40,6 +40,13 @@ test('pipeDone: từng bước chỉ xong khi bản nháp có đủ dữ liệu'
   const sheets = defaultSheetsFor(30 as never);
   assert.equal(pipeDone('sheets', draft({ storyboardSheets: sheets })), false);
   assert.equal(pipeDone('sheets', draft({ storyboardSheets: sheets.map((s) => ({ ...s, status: 'ready' })) })), true);
+  // Bản dựng chỉ tính là xong khi còn khớp với clip hiện tại.
+  const videos = sheets.map((s, i) => ({ ...s, videoStatus: 'ready', videoFileName: `v${i}.mp4` }));
+  const finalEdit = { jobId: 'j', fileName: 'f.mp4', status: 'ready', clips: ['v0.mp4', 'v1.mp4', 'v2.mp4', 'v3.mp4'] };
+  assert.equal(pipeDone('edit', draft({ storyboardSheets: videos })), false);
+  assert.equal(pipeDone('edit', draft({ storyboardSheets: videos, finalEdit })), true);
+  assert.equal(pipeDone('edit', draft({ storyboardSheets: videos, finalEdit: { ...finalEdit, status: 'generating' } })), false);
+  assert.equal(pipeDone('edit', draft({ storyboardSheets: [{ ...videos[0], videoFileName: 'moi.mp4' }, ...videos.slice(1)], finalEdit })), false);
 });
 
 test('hasReportContent chỉ đúng khi nguồn là báo cáo và có nội dung', () => {
@@ -84,9 +91,9 @@ test('buildLocalScenes: sản phẩm theo bảng, video dài gắn mọi ảnh m
 test('projectFilesReset: đổi dự án (nhập link sản phẩm) bỏ mọi thứ trỏ tới tệp của dự án cũ, giữ kịch bản', async () => {
   const { projectFilesReset } = await import('../frontend/src/features/video-studio/storyboard.ts');
   const old = { productDuration: 30, scriptHook: 'giữ', scenes: [{ id: 's1' }], scenesScript: 'k', selectedSceneId: 's1',
-    storyboardSheets: [{ sheetIndex: 0, status: 'ready', videoFileName: 'cu.mp4' }] };
+    storyboardSheets: [{ sheetIndex: 0, status: 'ready', videoFileName: 'cu.mp4' }], finalEdit: { jobId: 'j', fileName: 'final-1.mp4', status: 'ready', clips: ['cu.mp4'] } };
   assert.deepEqual({ ...old, ...projectFilesReset(old as never) }, {
     productDuration: 30, scriptHook: 'giữ', scenes: [], scenesScript: undefined, selectedSceneId: '',
-    storyboardSheets: [0, 1, 2, 3].map((sheetIndex) => ({ sheetIndex, status: 'idle' })),
+    storyboardSheets: [0, 1, 2, 3].map((sheetIndex) => ({ sheetIndex, status: 'idle' })), finalEdit: undefined,
   });
 });

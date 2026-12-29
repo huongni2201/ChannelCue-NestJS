@@ -293,13 +293,13 @@ export async function askAgy(prompt: string, opts: AgyOptions = {}): Promise<{ t
   });
 }
 
-/** Giao một video cho agy dựng lại trong thư mục việc riêng; kết quả được chép ra `output`. */
-export async function makeAgyVideoEdit(input: string, output: string, prompt: string, opts: AgyOptions = {}): Promise<{ tokens: number }> {
+/** Giao các clip (`clip-1.mp4`, `clip-2.mp4`… theo thứ tự) cho agy dựng thành một video trong thư mục việc riêng; kết quả được chép ra `output`. */
+export async function makeAgyVideoEdit(inputs: string[], output: string, prompt: string, opts: AgyOptions = {}): Promise<{ tokens: number }> {
   let work = "";
   return runJob({ ...opts, allowRead: true, timeoutMs: opts.timeoutMs ?? EDIT_TIMEOUT_MS, permissions: agyEditRules, skills: true, solo: true },
     (dir) => {
       work = dir;
-      fs.copyFileSync(input, path.join(dir, "input.mp4"));
+      inputs.forEach((input, i) => fs.copyFileSync(input, path.join(dir, `clip-${i + 1}.mp4`)));
       return prompt;
     },
     (result) => {

@@ -1,6 +1,6 @@
 import { type ChangeEvent } from "react";
 import { call, randomHex, uploadCreateAsset, type CreateAsset } from "../api";
-import { NO_EDIT, productSpec } from "../storyboard";
+import { productSpec } from "../storyboard";
 import { STALE_PROJECT } from "./once";
 import type { useCreateState } from "./use-create-state";
 
@@ -101,9 +101,7 @@ export function useUploads(s: ReturnType<typeof useCreateState>) {
       const up = await uploadCreateAsset(projectId, file);
       if (draftRef.current.projectId !== projectId) throw new Error(STALE_PROJECT);
       if (up.kind !== "video") throw new Error("Chỉ nhận video MP4, MOV hoặc WEBM.");
-      const before = draftRef.current.storyboardSheets[sheetIndex];
-      if (before?.editStatus === "generating") void call(`jobs/${before.editJobId}/stop`, {}).catch(() => {});
-      updateSheet(sheetIndex, { videoFileName: up.fileName, videoUrl: up.url, videoStatus: "ready", videoError: undefined, ...NO_EDIT });
+      updateSheet(sheetIndex, { videoFileName: up.fileName, videoUrl: up.url, videoStatus: "ready", videoError: undefined });
       setNotice({ text: `Đã thêm video vào Bảng ${sheetIndex + 1}.` });
     } catch (e) {
       setNotice({ text: (e as Error).message, error: true });
@@ -117,7 +115,7 @@ export function useUploads(s: ReturnType<typeof useCreateState>) {
     // Ảnh storyboard mới → video cũ không còn khớp.
     updateSheet(sheetIndex, {
       fileName: res.sheetFileName, url: res.sheetUrl, status: "ready", error: undefined,
-      videoFileName: undefined, videoUrl: undefined, videoStatus: "idle", videoError: undefined, ...NO_EDIT,
+      videoFileName: undefined, videoUrl: undefined, videoStatus: "idle", videoError: undefined,
     });
     const perSheet = productSpec(draftRef.current.productDuration).scenesPerSheet;
     const startIdx = sheetIndex * perSheet;

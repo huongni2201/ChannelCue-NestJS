@@ -1,6 +1,7 @@
 import { Alert } from "./components/ui";
 import { PreviewSide } from "./create/preview-side";
 import { Rail } from "./create/rail";
+import { StepFinal } from "./create/step-final";
 import { StepLong } from "./create/step-long";
 import { StepScenes } from "./create/step-scenes";
 import { StepSheets } from "./create/step-sheets";
@@ -34,6 +35,7 @@ export function CreateVideo(props: CreateVideoProps) {
               {/* Video dài dừng ở bước 3; bản nháp cũ còn ghi bước 4. */}
               {draft.step >= 3 && isLong && <StepLong c={c} />}
               {draft.step === 4 && isProduct && <StepVideo c={c} />}
+              {draft.step === 5 && isProduct && <StepFinal c={c} />}
             </div>
             <PreviewSide c={c} />
           </div>

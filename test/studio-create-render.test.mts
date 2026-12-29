@@ -44,6 +44,7 @@ const scenarios: Record<string, { draft: unknown; props?: Record<string, unknown
   'product-3-idle': { draft: draft({ ...filled, step: 3, scenes: productScenes }), props: { capabilities: caps } },
   'product-3-ready': { draft: draft({ ...filled, step: 3, scenes: productScenes, storyboardSheets: [readySheet] }), props: { capabilities: caps } },
   'product-4': { draft: draft({ ...filled, step: 4, scenes: productScenes, storyboardSheets: [readySheet] }), props: { capabilities: caps } },
+  'product-5': { draft: draft({ ...filled, step: 5, productDuration: 10, scenes: productScenes.slice(0, 4), storyboardSheets: [readySheet], finalEdit: { jobId: 'j', fileName: 'final-1.mp4', status: 'ready', clips: ['sheet0.mp4'] } }), props: { capabilities: { ...caps, videoEdit: true } } },
   'product-60s-3': { draft: draft({ ...filled, step: 3, productDuration: 60, scenes: productScenes, storyboardSheets: [{ sheetIndex: 0, status: 'idle' }] }), props: { capabilities: caps } },
   'long-1': { draft: draft({ ...filled, createType: 'long' }) },
   'long-2': { draft: draft({ ...filled, createType: 'long', step: 2, scenes: longScenes }), props: { capabilities: caps } },

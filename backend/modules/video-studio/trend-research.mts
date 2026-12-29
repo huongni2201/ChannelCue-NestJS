@@ -37,7 +37,7 @@ export interface WebChatBridge {
 let webChatBridge: WebChatBridge | null = null;
 
 /** video-studio.module.mts gắn cầu nối khi khởi động và tháo khi dừng. */
-export type VideoEditor = (input: string, output: string, prompt: string, opts?: { signal?: AbortSignal }) => Promise<void>;
+export type VideoEditor = (inputs: string[], output: string, prompt: string, opts?: { signal?: AbortSignal }) => Promise<void>;
 
 /** Trình dựng video bằng AI, null khi máy chưa có. */
 export function getVideoEditor(): VideoEditor | null {

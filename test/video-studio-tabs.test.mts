@@ -243,11 +243,11 @@ test('Video Studio exposes capabilities, asset upload, and script/storyboard API
   // Wire mocked Browser AI Web bridge for image (Gemini) & video (Muse) generation independently (no RevidAPI key required)
   const webMediaCalls: { kind: string; prompt: string; files?: string[] }[] = [];
   let videoBridgeReady = true;
-  let editor: ((input: string, output: string, prompt: string, signal?: AbortSignal) => Promise<void>) | undefined;
-  const editCalls: { input: string; prompt: string }[] = [];
+  let editor: ((inputs: string[], output: string, prompt: string, signal?: AbortSignal) => Promise<void>) | undefined;
+  const editCalls: { inputs: string[]; prompt: string }[] = [];
   setWebChatBridge({
     canEditVideo: () => !!editor,
-    editVideo: async (input, output, prompt, opts) => { editCalls.push({ input, prompt }); await editor!(input, output, prompt, opts?.signal); },
+    editVideo: async (inputs, output, prompt, opts) => { editCalls.push({ inputs, prompt }); await editor!(inputs, output, prompt, opts?.signal); },
     status: () => ({ ready: true, provider: 'gemini', providerLabel: 'Gemini', accountLabel: '1 tài khoản', problem: '' }),
     mediaStatus: () => ({ ready: true, provider: 'gemini', providerLabel: 'Gemini', accountLabel: '1 tài khoản', problem: '' }),
     videoStatus: () => (videoBridgeReady
@@ -399,9 +399,8 @@ test('Video Studio exposes capabilities, asset upload, and script/storyboard API
   assert.match(videoPrompt, /no voice-over/i);
   assert.match(videoPrompt, /No on-screen text/);
   assert.match(videoPrompt, /Avoid: /);
-  assert.equal(vid3Json.editJobId, undefined, 'chưa cài agy thì không dựng lại');
 
-  // Muse trả video xong: tự giao Antigravity dựng lại, bản gốc giữ nguyên.
+  // Bước 5: giao các clip rời cho Antigravity ghép và dựng một lần, clip gốc giữ nguyên.
   const { execFileSync } = await import('node:child_process');
   const { PRODUCTS_DIR, OUTPUT_DIR } = await import('../dist/backend/modules/video-studio/service.mjs');
   const storedDir = path.join(PRODUCTS_DIR, projectId);
@@ -420,11 +419,14 @@ test('Video Studio exposes capabilities, asset upload, and script/storyboard API
     }
     throw new Error('việc dựng không kết thúc');
   };
-  const redo = async (topic: string, extra: Record<string, unknown> = {}) => (await (await fetch(`${base}/create/storyboard-video`, {
+  const parts = [1, 2].map((n) => path.basename(clip(`clip-${n}`, 'testsrc2=s=720x1280:d=4', 'sine=frequency=440:duration=4')));
+  const finalEdit = (topic: string, extra: Record<string, unknown> = {}) => fetch(`${base}/create/final-edit`, {
     method: 'POST',
     headers: { ...ownHeaders, 'content-type': 'application/json' },
-    body: JSON.stringify({ projectId, gridSize: 3, format: '9:16', topic, sheetFileName: sheet3Json.sheetFileName, scenes: [{ duration: 4, motionPrompt: 'Spin once', narration: 'Lời duyệt số một' }], ...extra }),
-  })).json());
+    body: JSON.stringify({ projectId, format: '9:16', topic, videoFileNames: parts, scenes: Array.from({ length: 8 }, (_, i) => ({ duration: 1, motionPrompt: `Spin ${i + 1}`, narration: `Lời duyệt số ${i + 1}` })), ...extra }),
+  });
+  const redo = async (topic: string, extra: Record<string, unknown> = {}) => (await finalEdit(topic, extra)).json();
+  const paidCalls = webMediaCalls.length;
 
   editor = async (_input, output) => { fs.copyFileSync(finished, output); };
   const edited = await redo('Váy đen', {
@@ -435,46 +437,38 @@ test('Video Studio exposes capabilities, asset upload, and script/storyboard API
   assert.equal(done.status, 'completed', done.error);
   assert.equal(done.file, `/files/${edited.editJobId}.mp4`);
   assert.equal((await fetch(base + done.file, { headers: ownHeaders })).status, 200);
-  assert.ok(fs.existsSync(path.join(storedDir, edited.fileName)), 'video Muse vẫn còn');
+  for (const file of parts) assert.ok(fs.existsSync(path.join(storedDir, file)), 'clip gốc vẫn còn');
   // Bản dựng nằm trong dự án để trang phát được.
-  assert.match(edited.editFileName, /^edit-aivid-s0-[0-9a-f]+-[0-9a-f]{8}\.mp4$/);
+  assert.match(edited.editFileName, /^final-[0-9a-f]{8}\.mp4$/);
   assert.equal((await fetch(`${base}/create/assets/${projectId}/${edited.editFileName}`, { headers: ownHeaders })).status, 200);
   const call = editCalls[0];
-  assert.equal(path.basename(call.input), edited.fileName);
+  assert.deepEqual(call.inputs.map((file) => path.basename(file)), parts, 'đủ clip, đúng thứ tự');
+  assert.equal(webMediaCalls.length, paidCalls, 'không gọi lại AI video');
   assert.match(call.prompt, /VieNeu/);
   assert.match(call.prompt, /cắt cảnh ghép so sánh/i);
   assert.match(call.prompt, /không khoe.*khóa kéo, túi.*chất liệu/i);
   assert.match(call.prompt, /Váy đen/);
-  assert.match(call.prompt, /Spin once/, 'kèm prompt đã gửi Muse');
-  assert.match(webMediaCalls.at(-1)?.prompt || '', /no voice-over/i, 'Antigravity thêm lời sau nên clip gốc không lời');
+  assert.match(call.prompt, /clip-2\.mp4: Spin 5/, 'biết từng clip quay gì');
   assert.match(call.prompt, /output\.mp4/);
-  for (const part of ['Lời duyệt số một', 'Dân văn phòng', 'Ngại phối đồ', 'Mặc nhanh', 'Sáng nay mặc gì', 'Một chiếc là xong', 'Đặt ngay hôm nay']) {
+  for (const part of ['Lời duyệt số 1', 'Lời duyệt số 8', 'Dân văn phòng', 'Ngại phối đồ', 'Mặc nhanh', 'Sáng nay mặc gì', 'Một chiếc là xong', 'Đặt ngay hôm nay']) {
     assert.ok(call.prompt.includes(part), part);
   }
   assert.match(call.prompt, /tiếng Anh/);
   assert.match(call.prompt, /Không chèn phụ đề/);
 
-  // Nút dựng lại: dùng video đang có, không gọi AI video lần nữa, mỗi lượt một tệp riêng.
-  const editAgain = (extra: Record<string, unknown> = {}) => fetch(`${base}/create/storyboard-edit`, {
-    method: 'POST',
-    headers: { ...ownHeaders, 'content-type': 'application/json' },
-    body: JSON.stringify({ projectId, gridSize: 3, format: '9:16', topic: 'Váy đen', videoFileName: edited.fileName, scenes: [{ duration: 4, motionPrompt: 'Spin once', narration: 'Lời duyệt số một' }], ...extra }),
-  });
-  const paidCalls = webMediaCalls.length;
-  const again = await (await editAgain()).json();
-  assert.notEqual(again.editFileName, edited.editFileName, 'bản dựng trước không bị ghi đè');
+  // Dựng lại: mỗi lượt một tệp riêng.
+  const again = await redo('Váy đen');
   assert.equal((await jobDone(again.editJobId)).status, 'completed');
-  assert.equal(webMediaCalls.length, paidCalls);
-  assert.equal(path.basename(editCalls.at(-1)!.input), edited.fileName);
-  assert.ok(editCalls.at(-1)!.prompt.includes('Lời duyệt số một'));
+  assert.notEqual(again.editFileName, edited.editFileName);
   for (const file of [edited.editFileName, again.editFileName]) assert.ok(fs.existsSync(path.join(storedDir, file)), file);
-  assert.equal((await editAgain({ videoFileName: 'khong-co.mp4' })).status, 400);
-  assert.equal((await editAgain({ videoFileName: sheet3Json.sheetFileName })).status, 400, 'ảnh không phải video');
-  assert.equal((await editAgain({ scenes: [] })).status, 400);
+  for (const videoFileNames of [undefined, [], [parts[0]], [parts[0], 'khong-co.mp4'], [parts[0], sheet3Json.sheetFileName]]) {
+    assert.equal((await finalEdit('Váy đen', { videoFileNames })).status, 400, JSON.stringify(videoFileNames));
+  }
+  assert.equal((await finalEdit('Váy đen', { scenes: [] })).status, 400);
   assert.equal((await (await fetch(`${base}/machine`, { headers: ownHeaders })).json()).capabilities.videoEdit, true);
   const readyEditor = editor;
   editor = undefined;
-  assert.equal((await editAgain()).status, 400, 'máy chưa có Antigravity');
+  assert.equal((await finalEdit('Váy đen')).status, 400, 'máy chưa có Antigravity');
   editor = readyEditor;
   fs.rmSync(path.join(OUTPUT_DIR, `${again.editJobId}.mp4`), { force: true });
 
@@ -484,7 +478,7 @@ test('Video Studio exposes capabilities, asset upload, and script/storyboard API
   fs.mkdirSync(path.dirname(skill), { recursive: true });
   fs.writeFileSync(skill, 'x');
   const { buildEditPrompt } = await import('../dist/backend/modules/video-studio/ai-edit.mjs');
-  const withSkills = buildEditPrompt('b', { topic: 't', format: '9:16', language: 'vi', includeSubtitles: true, script: {} }, gemini);
+  const withSkills = buildEditPrompt({ clips: ['b'], seconds: 10, topic: 't', format: '9:16', language: 'vi', includeSubtitles: true, script: {} }, gemini);
   assert.match(withSkills, /đọc hết các tệp skill/i);
   assert.ok(withSkills.includes(skill));
   assert.ok(!withSkills.includes(path.join(gemini, 'config', 'skills', 'cinematic-direction')), 'tệp không có thì không nhắc');

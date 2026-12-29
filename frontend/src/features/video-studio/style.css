@@ -1769,6 +1769,7 @@
 @media (prefers-reduced-motion: reduce) { .aiJobSlot.isBusy svg { animation: none; } }
 /* Size comes from .previewStage.ratioXXX; never crop what the AI returned. */
 .aiJobVideo video { object-fit: contain; }
+.finalClips { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; }
 .aiJobPrompt { font-size: 13px; }
 .aiJobPrompt summary { cursor: pointer; font-weight: 600; min-height: 32px; display: flex; align-items: center; }
 .aiJobPrompt ol { margin: 6px 0 0; padding: 8px 8px 8px 22px; max-height: 200px; overflow: auto; background: var(--card); border: 1px solid var(--border); border-radius: var(--radius-lg); display: grid; gap: 4px; color: var(--muted-foreground); }

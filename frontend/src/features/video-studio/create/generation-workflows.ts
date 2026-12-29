@@ -2,7 +2,7 @@
 // Same shape as storyboard-workflow.ts: the hook passes in its setters and the HTTP call, so there is no React and no
 // HTTP client here and tests drive them with fakes (test/studio-generation-workflows.test.mts).
 import { MAY_HAVE_SENT } from "../../../../../shared/video-jobs.ts";
-import { NO_EDIT, productSpec } from "../storyboard.ts";
+import { editMatches, finalClips, productSpec } from "../storyboard.ts";
 import type { CreateDraft, StoryboardSheet } from "../api";
 import { once, STALE_PROJECT } from "./once.ts";
 
@@ -153,12 +153,7 @@ export function sheetVideoBody(draft: CreateDraft, sheetIndex: number) {
     topic: draft.topic,
     sheetFileName: draft.storyboardSheets[sheetIndex]?.fileName,
     scenes: slice.map((s) => ({ duration: s.duration, motionPrompt: s.motionPrompt, visualPrompt: s.visualPrompt, narration: s.narration })),
-    // Kịch bản đã duyệt cho người dựng.
-    brief: {
-      audience: draft.targetAudience, painPoints: draft.painPoints, angle: draft.contentAngle,
-      hook: draft.scriptHook, body: draft.scriptBody, cta: draft.scriptCta,
-      language: draft.language,
-    },
+    brief: { language: draft.language },
   };
 }
 
@@ -173,15 +168,13 @@ async function sendSheetVideo(draft: CreateDraft, sheetIndex: number, deps: Shee
   updateSheet(sheetIndex, { videoStatus: "generating", videoError: undefined });
   setNotice({ text: `Đang gửi prompt + ảnh storyboard ${spec.gridLabel} Bảng ${sheetIndex + 1} cho AI video (có thể mất vài phút)…` });
   try {
-    const res = await request<{ fileName: string; url: string; editJobId?: string; editFileName?: string }>("create/storyboard-video", sheetVideoBody(draft, sheetIndex));
+    const res = await request<{ fileName: string; url: string }>("create/storyboard-video", sheetVideoBody(draft, sheetIndex));
     if (latest().projectId !== draft.projectId) {
       setBusyAction("");
       return fail(STALE_PROJECT);
     }
-    updateSheet(sheetIndex, { videoFileName: res.fileName, videoUrl: res.url, videoStatus: "ready", videoError: undefined,
-      ...NO_EDIT, ...(res.editJobId && { editJobId: res.editJobId, editFileName: res.editFileName, editStatus: "generating" as const }),
-    });
-    setNotice({ text: `AI đã tạo xong video Bảng ${sheetIndex + 1}.${res.editJobId ? " Antigravity đang dựng lại, theo dõi ngay tại đây." : ""}` });
+    updateSheet(sheetIndex, { videoFileName: res.fileName, videoUrl: res.url, videoStatus: "ready", videoError: undefined });
+    setNotice({ text: `AI đã tạo xong video Bảng ${sheetIndex + 1}.` });
     setBusyAction("");
     return "";
   } catch (e) {
@@ -196,25 +189,41 @@ async function sendSheetVideo(draft: CreateDraft, sheetIndex: number, deps: Shee
   }
 }
 
-/** Giao video đang có của bảng cho Antigravity dựng lại; không gọi AI video nên không tốn lượt. */
-export function editSheetVideo(draft: CreateDraft, sheetIndex: number, deps: Omit<SheetDeps, "canAi">): Promise<string> {
-  return once(`${draft.projectId}|${sheetIndex}|sheet-edit`, () => sendSheetEdit(draft, sheetIndex, deps));
+/** Bước 5: giao mọi clip cho Antigravity ghép thành một video. `redo`: dựng lại dù các clip không đổi. */
+export function startFinalEdit(draft: CreateDraft, redo: boolean, deps: UiDeps & { latest: () => CreateDraft }): Promise<string> {
+  return once(`${draft.projectId}|final-edit`, () => sendFinalEdit(draft, redo, deps));
 }
 
-async function sendSheetEdit(draft: CreateDraft, sheetIndex: number, { request, updateSheet, setNotice, fail, latest }: Omit<SheetDeps, "canAi">): Promise<string> {
-  const { videoFileName } = draft.storyboardSheets[sheetIndex] ?? {};
-  if (!videoFileName) return fail(`Bảng ${sheetIndex + 1} chưa có video để dựng lại.`);
+async function sendFinalEdit(draft: CreateDraft, redo: boolean, { request, patchDraft, setNotice, fail, latest }: UiDeps & { latest: () => CreateDraft }): Promise<string> {
+  const clips = finalClips(draft);
+  if (!clips) return fail("Cần đủ video của mọi bảng ở Bước 4 trước khi ghép.");
+  const before = draft.finalEdit;
+  if (!redo && before?.status === "generating" && editMatches(draft)) return "";
+  const stop = (jobId: string) => request(`jobs/${jobId}/stop`, {}).catch(() => {});
   try {
-    const res = await request<{ editJobId: string; editFileName: string }>("create/storyboard-edit", { ...sheetVideoBody(draft, sheetIndex), videoFileName });
-    const now = latest();
-    if (now.projectId !== draft.projectId || now.storyboardSheets[sheetIndex]?.videoFileName !== videoFileName) {
-      await request(`jobs/${res.editJobId}/stop`, {}).catch(() => {});
-      return fail(`Video Bảng ${sheetIndex + 1} đã đổi nên lượt dựng lại được dừng.`);
+    const res = await request<{ editJobId: string; editFileName: string }>("create/final-edit", {
+      projectId: draft.projectId,
+      videoFileNames: clips,
+      format: draft.format,
+      topic: draft.topic,
+      scenes: draft.scenes.slice(0, productSpec(draft.productDuration).scenes)
+        .map((s) => ({ duration: s.duration, motionPrompt: s.motionPrompt, visualPrompt: s.visualPrompt, narration: s.narration })),
+      // Kịch bản đã duyệt cho người dựng.
+      brief: {
+        audience: draft.targetAudience, painPoints: draft.painPoints, angle: draft.contentAngle,
+        hook: draft.scriptHook, body: draft.scriptBody, cta: draft.scriptCta,
+        language: draft.language,
+      },
+    });
+    if (latest().projectId !== draft.projectId) {
+      await stop(res.editJobId);
+      return fail(STALE_PROJECT);
     }
-    updateSheet(sheetIndex, { editJobId: res.editJobId, editFileName: res.editFileName, editStatus: "generating", editError: undefined });
-    setNotice({ text: `Đã giao video Bảng ${sheetIndex + 1} cho Antigravity dựng lại.` });
+    if (before?.status === "generating") void stop(before.jobId);
+    patchDraft({ finalEdit: { jobId: res.editJobId, fileName: res.editFileName, status: "generating", clips } });
+    setNotice({ text: `Đã giao ${clips.length} clip cho Antigravity ghép và dựng.` });
     return "";
   } catch (e) {
-    return fail(`Dựng lại video Bảng ${sheetIndex + 1} lỗi: ${(e as Error).message}`);
+    return fail(`Giao Antigravity dựng lỗi: ${(e as Error).message}`);
   }
 }

@@ -23,7 +23,7 @@ export interface Capabilities {
   scriptAI: boolean;
   aiImage: boolean;
   videoAi: boolean;
-  /** Máy có Antigravity để dựng lại video. */
+  /** Máy có Antigravity để ghép và dựng video. */
   videoEdit?: boolean;
   exportVideo: boolean;
 }
@@ -90,11 +90,16 @@ export interface StoryboardSheet {
   videoUrl?: string;
   videoStatus?: "idle" | "generating" | "ready" | "error";
   videoError?: string;
-  /** Bản Antigravity dựng lại từ video trên, nằm cùng thư mục dự án. */
-  editJobId?: string;
-  editFileName?: string;
-  editStatus?: "generating" | "ready" | "error";
-  editError?: string;
+}
+
+/** Bước 5: một lượt Antigravity ghép các clip thành video hoàn chỉnh, tệp nằm trong thư mục dự án. */
+export interface FinalEdit {
+  jobId: string;
+  fileName: string;
+  status: "generating" | "ready" | "error";
+  error?: string;
+  /** Các clip đã giao, để biết bản dựng còn khớp với clip hiện tại. */
+  clips: string[];
 }
 
 export interface CreateAsset {
@@ -148,7 +153,7 @@ interface LinkVideoDraft {
 export interface CreateDraft {
   projectId: string;
   createType: CreateVideoType;
-  step: 1 | 2 | 3 | 4;
+  step: 1 | 2 | 3 | 4 | 5;
   sourceMode: "idea" | "script" | "report";
   topic: string;
   targetAudience: string;
@@ -171,6 +176,7 @@ export interface CreateDraft {
   scriptBody: string;
   scriptCta: string;
   storyboardSheets: StoryboardSheet[];
+  finalEdit?: FinalEdit;
   scenes: StoryboardScene[];
   scenesScript?: string;
   selectedSceneId: string;

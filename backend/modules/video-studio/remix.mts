@@ -252,7 +252,7 @@ export function startRemix(body: any): string {
   let format: Format = '9:16';
   let seconds = 0;
   let log: (line: string) => void = () => {};
-  const editor: VideoEditor = (input, output, prompt, opts) => build({ id, dir, input, output, prompt, format, seconds, log, signal: opts!.signal! });
+  const editor: VideoEditor = ([input], output, prompt, opts) => build({ id, dir, input, output, prompt, format, seconds, log, signal: opts!.signal! });
   enqueueEdit(id, editor, { description: `Dựng lại: ${brief.product || url}`, source: url }, {
     doing: 'Gemini đang xem video và viết lời…',
     prepare: async (signal, addLog) => {
@@ -263,7 +263,7 @@ export function startRemix(body: any): string {
       const ratio = media.width / media.height;
       format = ratio < 0.9 ? '9:16' : ratio > 1.1 ? '16:9' : '1:1';
       seconds = media.seconds;
-      return { input, prompt: buildRemixPrompt(brief, seconds), format };
+      return { inputs: [input], prompt: buildRemixPrompt(brief, seconds), format };
     },
     discard: () => fs.rmSync(dir, RM_RETRY),
   });

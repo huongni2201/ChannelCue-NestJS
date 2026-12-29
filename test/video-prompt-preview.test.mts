@@ -10,7 +10,7 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cc-video-prompt-'));
 process.env.VIDEO_STUDIO_DATA = tmp;
 after(() => fs.rmSync(tmp, { recursive: true, force: true }));
 const { sheetVideoPrompt, sceneVideoPrompt, shortEnough } = await import('../dist/backend/modules/video-studio/create-helpers.mjs');
-const { readEditBrief } = await import('../dist/backend/modules/video-studio/ai-edit.mjs');
+const { buildEditPrompt, readEditBrief } = await import('../dist/backend/modules/video-studio/ai-edit.mjs');
 const { startStudioApp } = await import('./helpers/studio-app.mts');
 
 const sheet = { gridSize: 3, format: '9:16', topic: 'Bình giữ nhiệt', scenes: [{ duration: 3, motionPrompt: 'Pan', narration: 'Giữ nóng\n  cả ngày.' }, { duration: 3, motionPrompt: 'Spin' }] };
@@ -55,15 +55,13 @@ test('lời đọc quá dài: hỏi lại đúng một lần rồi nhận', () =
   assert.equal(shortEnough(z.object({ hook: z.string() }), (v) => [[v.hook]], 10).safeParse({ hook: 'chữ '.repeat(45) }).success, true);
 });
 
-test('Antigravity: mỗi clip chỉ nhận lời của mình, CTA ở clip cuối', () => {
-  const brief = { hook: 'HOOK', body: 'BODY', cta: 'CTA' };
-  const parts = (clip: object) => {
-    const { hook, body, cta } = readEditBrief({ ...clip, brief }, sheet.scenes, '9:16', 'Bình').script as Record<string, unknown>;
-    return [hook, body, cta];
-  };
-  assert.deepEqual(parts({ sheetIndex: 0, sheetCount: 2 }), ['HOOK', undefined, undefined]);
-  assert.deepEqual(parts({ sheetIndex: 1, sheetCount: 2 }), [undefined, undefined, 'CTA']);
-  assert.deepEqual(parts({}), ['HOOK', 'BODY', 'CTA']);
+test('Antigravity: nhận cả kịch bản và nội dung từng clip theo thứ tự ghép', () => {
+  const scenes = Array.from({ length: 8 }, (_, i) => ({ duration: 2, motionPrompt: `Pan ${i + 1}`, narration: `Lời ${i + 1}` }));
+  const prompt = buildEditPrompt(readEditBrief({ brief: { hook: 'HOOK', body: 'BODY', cta: 'CTA' } }, scenes, '9:16', 'Bình'));
+  assert.match(prompt, /Ghép 2 clip clip-1\.mp4, clip-2\.mp4 .*MỘT video.*16 giây/);
+  assert.match(prompt, /- clip-1\.mp4: Pan 1 \| Pan 2 \| Pan 3 \| Pan 4\n- clip-2\.mp4: Pan 5/);
+  for (const part of ['HOOK', 'BODY', 'CTA', 'Lời 1', 'Lời 8', '14.0-16.0s']) assert.ok(prompt.includes(part), part);
+  assert.doesNotMatch(buildEditPrompt(readEditBrief({}, scenes.slice(0, 4), '9:16', 'Bình')), /clip-2|Mặc định giữ thứ tự clip/);
 });
 
 test('video một cảnh: có lời thoại thì yêu cầu giọng đọc và phụ đề, không có thì thôi', () => {

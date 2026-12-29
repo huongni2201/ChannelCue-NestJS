@@ -273,17 +273,19 @@ test('agy: thư mục dữ liệu đặt ở chỗ khác cũng bị cấm đọc
 test('agy dựng video: được chạy lệnh, chỉ ghi trong thư mục việc, vẫn cấm mạng và thư mục nhạy cảm', async () => {
   const src = path.join(brain(), 'goc.mp4');
   fs.writeFileSync(src, 'video-goc');
+  const second = path.join(brain(), 'hai.mp4');
+  fs.writeFileSync(second, 'clip-hai');
   const out = path.join(brain(), 'ra.mp4');
   let seen = { args: [] as string[], input: '', cwd: '', rules: { allow: [] as string[], deny: [] as string[] }, prompt: '' };
   const run = async (args: string[], input: string, cwd: string) => {
-    seen = { args, cwd, input: fs.readFileSync(path.join(cwd, 'input.mp4'), 'utf8'), prompt: JSON.parse(input).message.content,
+    seen = { args, cwd, input: [1, 2].map((n) => fs.readFileSync(path.join(cwd, `clip-${n}.mp4`), 'utf8')).join('|'), prompt: JSON.parse(input).message.content,
       rules: JSON.parse(fs.readFileSync(args[args.indexOf('--settings') + 1], 'utf8')).permissions };
     fs.writeFileSync(path.join(cwd, 'output.mp4'), 'video-moi');
     return result();
   };
-  assert.deepEqual(await makeAgyVideoEdit(src, out, 'dựng lại', { run, brainRoot: brain() }), { tokens: 12 });
+  assert.deepEqual(await makeAgyVideoEdit([src, second], out, 'dựng lại', { run, brainRoot: brain() }), { tokens: 12 });
   assert.equal(fs.readFileSync(out, 'utf8'), 'video-moi');
-  assert.equal(seen.input, 'video-goc');
+  assert.equal(seen.input, 'video-goc|clip-hai');
   assert.equal(seen.prompt, 'dựng lại');
   assert.deepEqual(seen.rules.allow, ['command(*)', `write_file(${seen.cwd})`, 'read_file(*)']);
   for (const r of ['read_url(*)', 'execute_url(*)', 'mcp(*)']) assert.ok(seen.rules.deny.includes(r), r);
@@ -298,7 +300,7 @@ test('agy dựng video: không có output.mp4 là lỗi, kèm câu agy trả l�
   const src = path.join(brain(), 'goc.mp4');
   fs.writeFileSync(src, 'x');
   const out = path.join(brain(), 'ra.mp4');
-  await assert.rejects(makeAgyVideoEdit(src, out, 'p', { run: fake().run, brainRoot: brain() }), /không xuất được video.*completed/);
+  await assert.rejects(makeAgyVideoEdit([src], out, 'p', { run: fake().run, brainRoot: brain() }), /không xuất được video.*completed/);
   assert.equal(fs.existsSync(out), false);
 });
 

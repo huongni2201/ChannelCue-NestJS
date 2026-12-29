@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { call, randomHex, type CreateAsset, type StoryboardScene } from "../api";
 import { productSpec, defaultSheetsFor, projectFilesReset, type AiScene, scriptKey } from "../storyboard";
-import { generateScript as runScriptWorkflow, generateStoryboardSheet as runSheetWorkflow, generateSheetVideo as runVideoWorkflow, editSheetVideo as runEditWorkflow } from "./generation-workflows";
+import { generateScript as runScriptWorkflow, generateStoryboardSheet as runSheetWorkflow, generateSheetVideo as runVideoWorkflow, startFinalEdit as runEditWorkflow } from "./generation-workflows";
 import { generateStoryboard as runStoryboardWorkflow } from "./storyboard-workflow";
 import type { useCreateState } from "./use-create-state";
 import type { useUploads } from "./use-uploads";
@@ -135,15 +135,10 @@ export function useProductGeneration(s: ReturnType<typeof useCreateState> & Retu
     return runSheetWorkflow(draftRef.current, sheetIndex, { ...ui, canAi: canAiImage, updateSheet, applySheetResult });
   }
   function generateSheetVideo(sheetIndex: number): Promise<string> {
-    const before = draftRef.current.storyboardSheets[sheetIndex];
-    return runVideoWorkflow(draftRef.current, sheetIndex, { ...ui, canAi: canAiVideo, updateSheet }).then((err) => {
-      // Video mới đã có: dừng lượt dựng của video cũ để không chiếm hàng đợi.
-      if (!err && before?.editStatus === "generating") void call(`jobs/${before.editJobId}/stop`, {}).catch(() => {});
-      return err;
-    });
+    return runVideoWorkflow(draftRef.current, sheetIndex, { ...ui, canAi: canAiVideo, updateSheet });
   }
 
-  const editSheetVideo = (sheetIndex: number) => runEditWorkflow(draftRef.current, sheetIndex, { ...ui, updateSheet });
+  const startFinalEdit = (redo: boolean) => runEditWorkflow(draftRef.current, redo, ui);
 
   /** Chạy lần lượt từng bảng; bỏ qua bảng đã xong trừ khi `redo`. Dừng ở bảng lỗi đầu tiên. */
   async function runSheets(kind: "image" | "video", redo: boolean): Promise<string> {
@@ -173,7 +168,7 @@ export function useProductGeneration(s: ReturnType<typeof useCreateState> & Retu
     generateStoryboard,
     generateStoryboardSheet,
     generateSheetVideo,
-    editSheetVideo,
+    startFinalEdit,
     runSheets,
     generateAllStoryboardSheets,
   };

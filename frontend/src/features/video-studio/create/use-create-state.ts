@@ -79,6 +79,7 @@ export function useCreateState({
         { id: 2 as const, label: `Storyboard (${expectedProductScenes} cảnh)`, caps: [capScript] },
         { id: 3 as const, label: expectedSheets > 1 ? `${expectedSheets} bảng ảnh ${gridLabel}` : `Ảnh storyboard ${gridLabel}`, caps: [capImage] },
         { id: 4 as const, label: "Video AI", caps: [capVideo] },
+        { id: 5 as const, label: "Ghép & dựng video", caps: [{ text: canEditVideo ? "Antigravity (agy)" : "Chưa cài Antigravity", off: !canEditVideo }] },
       ]
     : [
         { id: 1 as const, label: "Kịch bản & ảnh mẫu", caps: [capScript] },
@@ -103,7 +104,9 @@ export function useCreateState({
   // Scenes displayed in Step 2 for Product mode (grouped by sheet)
   const visibleProductStart = activeSheetTab * scenesPerSheet;
   const visibleProductScenes = draft.scenes.slice(visibleProductStart, visibleProductStart + scenesPerSheet);
-  const pipeDoneCount = PIPE_STEPS.filter((st) => pipeDone(st.id, draft)).length;
+  // Máy chưa có Antigravity thì chạy tự động dừng ở video AI.
+  const pipeSteps = PIPE_STEPS.filter((st) => st.id !== "edit" || canEditVideo);
+  const pipeDoneCount = pipeSteps.filter((st) => pipeDone(st.id, draft)).length;
 
   return {
     draftRef,
@@ -158,6 +161,7 @@ export function useCreateState({
     aspectClass,
     visibleProductStart,
     visibleProductScenes,
+    pipeSteps,
     pipeDoneCount,
     draft,
     setDraftProp,

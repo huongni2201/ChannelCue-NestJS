@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 // Workflows "viết kịch bản", "ảnh storyboard của bảng" và "video của bảng" of "Tạo video", driven with fake setters and a fake HTTP call.
-const { editSheetVideo, generateScript, generateStoryboardSheet, generateSheetVideo } = await import('../frontend/src/features/video-studio/create/generation-workflows.ts');
+const { startFinalEdit, generateScript, generateStoryboardSheet, generateSheetVideo } = await import('../frontend/src/features/video-studio/create/generation-workflows.ts');
 
 const img = (id: string) => ({ id, kind: 'image', name: `${id}.png`, fileName: `${id}.png`, url: `/files/${id}.png` });
 const scene = (id: string) => ({ id, duration: 5, narration: `n-${id}`, visualPrompt: `v-${id}`, motionPrompt: `m-${id}` });
@@ -117,17 +117,10 @@ test('generateSheetVideo: thành công thì lưu video vào bảng; AI lỗi th�
   let f = fakes({ reply: async () => ({ fileName: 'v.mp4', url: '/v.mp4' }) });
   assert.equal(await generateSheetVideo(draft(), 0, f.deps), '');
   assert.deepEqual(f.kinds(), ['busy', 'sheet', 'notice', 'request', 'sheet', 'notice', 'busy']);
-  // Video mới: thông tin bản dựng cũ bị xoá.
-  assert.deepEqual(f.log[4][1], { i: 0, p: { videoFileName: 'v.mp4', videoUrl: '/v.mp4', videoStatus: 'ready', videoError: undefined, editJobId: undefined, editFileName: undefined, editStatus: undefined, editError: undefined } });
+  assert.deepEqual(f.log[4][1], { i: 0, p: { videoFileName: 'v.mp4', videoUrl: '/v.mp4', videoStatus: 'ready', videoError: undefined } });
   const body = (f.log[3][1] as { body: { sheetFileName: string; scenes: { motionPrompt: string }[] } }).body;
   assert.equal(body.sheetFileName, 'sheet0.png');
   assert.equal(body.scenes[0].motionPrompt, 'm-s1');
-
-  // Máy có Antigravity: nhớ việc dựng để theo dõi.
-  f = fakes({ reply: async () => ({ fileName: 'v.mp4', url: '/v.mp4', editJobId: 'j1', editFileName: 'edit-v.mp4' }) });
-  await generateSheetVideo(draft(), 0, f.deps);
-  const { p } = f.log[4][1] as { p: Record<string, unknown> };
-  assert.deepEqual([p.editJobId, p.editFileName, p.editStatus], ['j1', 'edit-v.mp4', 'generating']);
 
   f = fakes({ reply: async () => { throw new Error('quá tải'); } });
   assert.match(await generateSheetVideo(draft(), 0, f.deps), /Video Bảng 1 gặp lỗi: quá tải/);
@@ -135,30 +128,44 @@ test('generateSheetVideo: thành công thì lưu video vào bảng; AI lỗi th�
   assert.deepEqual(f.log[4][1], { i: 0, p: { videoStatus: 'error', videoError: 'quá tải' } });
 });
 
-test('editSheetVideo: giao video đang có cho Antigravity, bấm hai lần chỉ gửi một lượt', async () => {
-  const sheet = { fileName: 'sheet0.png', videoFileName: 'v.mp4' };
-  const d = draft({ storyboardSheets: [sheet] });
-  let f = fakes({ latest: () => d, reply: async () => ({ editJobId: 'j2', editFileName: 'edit-v-2.mp4' }) });
-  assert.deepEqual(await Promise.all([editSheetVideo(d, 0, f.deps), editSheetVideo(d, 0, f.deps)]), ['', '']);
-  assert.deepEqual(f.kinds(), ['request', 'sheet', 'notice']);
-  const req = f.log[0][1] as { path: string; body: { videoFileName: string; scenes: unknown[] } };
-  assert.deepEqual([req.path, req.body.videoFileName, req.body.scenes.length], ['create/storyboard-edit', 'v.mp4', 2]);
-  assert.deepEqual(f.log[1][1], { i: 0, p: { editJobId: 'j2', editFileName: 'edit-v-2.mp4', editStatus: 'generating', editError: undefined } });
+const boards = (...names: string[]) => names.map((videoFileName) => ({ videoStatus: 'ready', videoFileName }));
+const clips = ['v1.mp4', 'v2.mp4'];
+const ready = (over: Record<string, unknown> = {}) => draft({ productDuration: 15, storyboardSheets: boards(...clips), ...over });
+const paths = (log: [string, unknown][]) => log.filter(([k]) => k === 'request').map(([, r]) => (r as { path: string }).path);
 
-  // Gửi lỗi: giữ nguyên bản dựng đang có.
+test('startFinalEdit: giao mọi clip một lượt theo thứ tự, bấm hai lần chỉ gửi một lượt', async () => {
+  const d = ready();
+  let f = fakes({ latest: () => d, reply: async () => ({ editJobId: 'j2', editFileName: 'final-2.mp4' }) });
+  assert.deepEqual(await Promise.all([startFinalEdit(d, true, f.deps), startFinalEdit(d, true, f.deps)]), ['', '']);
+  assert.deepEqual(f.kinds(), ['request', 'patch', 'notice']);
+  const req = f.log[0][1] as { path: string; body: { videoFileNames: string[] } };
+  assert.deepEqual([req.path, req.body.videoFileNames], ['create/final-edit', clips]);
+  assert.deepEqual(f.log[1][1], { finalEdit: { jobId: 'j2', fileName: 'final-2.mp4', status: 'generating', clips } });
+
   f = fakes({ latest: () => d, reply: async () => { throw new Error('hỏng'); } });
-  assert.match(await editSheetVideo(d, 0, f.deps), /Bảng 1.*hỏng/);
-  assert.deepEqual(f.kinds(), ['request', 'fail']);
+  assert.match(await startFinalEdit(d, true, f.deps), /hỏng/);
+  assert.deepEqual(f.kinds(), ['request', 'fail'], 'gửi lỗi: giữ bản dựng đang có');
 
   f = fakes();
-  assert.match(await editSheetVideo(draft(), 0, f.deps), /chưa có video/);
+  assert.match(await startFinalEdit(ready({ storyboardSheets: boards('v1.mp4') }), true, f.deps), /đủ video/);
   assert.deepEqual(f.kinds(), ['fail']);
 });
 
-test('editSheetVideo: video của bảng đổi trong lúc gửi thì dừng lượt vừa xếp', async () => {
-  const d = draft({ storyboardSheets: [{ videoFileName: 'v.mp4' }] });
-  const f = fakes({ latest: () => draft({ storyboardSheets: [{ videoFileName: 'moi.mp4' }] }), reply: async () => ({ editJobId: 'j3', editFileName: 'e.mp4' }) });
-  assert.match(await editSheetVideo(d, 0, f.deps), /đã đổi/);
-  assert.deepEqual(f.kinds(), ['request', 'request', 'fail']);
-  assert.equal((f.log[1][1] as { path: string }).path, 'jobs/j3/stop');
+test('startFinalEdit: lượt đang dựng đúng clip thì để yên, clip đã đổi thì dừng lượt cũ', async () => {
+  const running = (names: string[]) => ready({ finalEdit: { jobId: 'cu', fileName: 'final-1.mp4', status: 'generating', clips: names } });
+  let f = fakes();
+  assert.equal(await startFinalEdit(running(clips), false, f.deps), '');
+  assert.deepEqual(f.kinds(), []);
+
+  const d = running(['cu.mp4', 'v2.mp4']);
+  f = fakes({ latest: () => d, reply: async () => ({ editJobId: 'moi', editFileName: 'final-2.mp4' }) });
+  assert.equal(await startFinalEdit(d, false, f.deps), '');
+  assert.deepEqual(paths(f.log), ['create/final-edit', 'jobs/cu/stop']);
+});
+
+test('startFinalEdit: đã sang dự án khác trong lúc gửi thì dừng lượt vừa xếp', async () => {
+  const f = fakes({ latest: () => ready({ projectId: 'p2' }), reply: async () => ({ editJobId: 'j3', editFileName: 'e.mp4' }) });
+  assert.notEqual(await startFinalEdit(ready(), true, f.deps), '');
+  assert.deepEqual(paths(f.log), ['create/final-edit', 'jobs/j3/stop']);
+  assert.ok(!f.kinds().includes('patch'));
 });
