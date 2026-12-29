@@ -484,15 +484,21 @@ export const muse: WebChatDriver = {
     const beforeMedia = new Set(await snapshotMediaUrls(page));
     wlog("muse", `send: prompt ${prompt.length} ký tự, ${opts?.files?.length ?? 0} tệp, url=${page.url()}`);
 
-    await dismissOverlays(page, "muse");
-    if (opts?.files?.length) {
-      const attached = await attachFiles(page, opts.files, { input: SEL.input, send: SEL.send });
-      if (!attached && opts.beforeSubmit) throw new Error("không đính kèm được ảnh vào Muse nên chưa gửi");
-      // Ghi nhận thêm URL ảnh preview của tệp vừa đính kèm để waitMuseMedia không tải nhầm chính ảnh mẫu/storyboard.
-      for (const u of await snapshotMediaUrls(page)) beforeMedia.add(u);
+    try {
+      await dismissOverlays(page, "muse");
+      if (opts?.files?.length) {
+        const attached = await attachFiles(page, opts.files, { input: SEL.input, send: SEL.send });
+        if (!attached && opts.beforeSubmit) throw new Error("không đính kèm được ảnh vào Muse nên chưa gửi");
+        // Ghi nhận thêm URL ảnh preview của tệp vừa đính kèm để waitMuseMedia không tải nhầm chính ảnh mẫu/storyboard.
+        for (const u of await snapshotMediaUrls(page)) beforeMedia.add(u);
+      }
+      await dismissOverlays(page, "muse");
+      await fillMuseInput(page, prompt);
+    } catch (err) {
+      // Muse có thể đá phiên sau khi ô nhập đã hiện: báo hết phiên thay vì lỗi ô nhập/đính kèm.
+      await checkMuseUsable(page);
+      throw err;
     }
-    await dismissOverlays(page, "muse");
-    await fillMuseInput(page, prompt);
 
     const state: MuseTurnState = {
       minRootCount: beforeCount,

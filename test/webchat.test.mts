@@ -483,6 +483,32 @@ test('muse: newChat phát hiện màn đăng nhập native-auth-access-pane trê
   await assert.rejects(() => museDriver.newChat(fakePage), /chưa đăng nhập Muse/i);
 });
 
+test('muse: phiên rớt sau khi mở trang thì send báo hết phiên thay cho timeout ô nhập, chưa bấm gửi', async () => {
+  const run = async (dropsSession: boolean) => {
+    let loggedOut = false;
+    let submitted = false;
+    const fakePage = {
+      url: () => 'https://muse.ai/',
+      title: async () => 'Muse',
+      evaluate: async (_fn: unknown, arg: unknown) => Array.isArray(arg) && String(arg[0]).includes('native-auth-access-pane') && loggedOut,
+      locator: () => ({
+        allInnerTexts: async () => [],
+        first: () => ({
+          fill: async () => { loggedOut = dropsSession; throw new Error('locator.fill: Timeout 30000ms exceeded.'); },
+        }),
+      }),
+    } as never;
+    await assert.rejects(
+      () => museDriver.send(fakePage, 'Tạo video test', { beforeSubmit: async () => { submitted = true; } }),
+      dropsSession ? /chưa đăng nhập Muse/i : /locator\.fill/,
+    );
+    assert.equal(submitted, false);
+  };
+
+  await run(true);
+  await run(false); // còn đăng nhập: giữ nguyên lỗi gốc
+});
+
 test('waitMedia: hỗ trợ excludeUrls và allowDocumentFallback cho video mới từ Muse', async () => {
   const mp4Buf = Buffer.alloc(1024, 0x42);
   let sawExcluded = false;
@@ -706,6 +732,7 @@ test('muse (video): đính kèm hỏng thì không gửi; beforeSubmit chạy ng
   const order: string[] = [];
   const fakePage = {
     url: () => 'https://muse.ai/',
+    title: async () => 'Muse',
     on: () => {},
     locator: () => ({
       count: async () => 0,
