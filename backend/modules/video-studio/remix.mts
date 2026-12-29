@@ -9,6 +9,7 @@ import { z } from 'zod';
 import { killTree } from '../../infrastructure/kill-tree.js';
 import { NO_INVENT_RULE } from '../../infrastructure/business-profile-text.js';
 import { RM_RETRY, enqueueEdit, probe, tryClean, vieneu } from './ai-edit.mjs';
+import { shopProfile } from './create-helpers.mjs';
 import { APP_DIR, PRODUCTS_DIR, extractJsonObject, jobs, killRender, removeJobFiles, resolveFfmpegCommand } from './service.mjs';
 import { getVideoWatcher, isSupportedVideoUrl, type VideoEditor } from './trend-research.mjs';
 
@@ -127,6 +128,7 @@ function buildRemixPrompt(brief: RemixBrief, seconds: number): string {
       'Hướng lời đọc về sản phẩm này. Không gán giá, công dụng, cam kết của sản phẩm trong video gốc cho nó. Câu cuối là đúng cta nếu có.',
     ] : ['Người dùng không nhập sản phẩm: giữ nội dung của video gốc, không thêm lời bán hàng.']),
     '',
+    shopProfile(),
     'Lời đọc:',
     '- Lời gốc không phải tiếng Việt: dịch sang tiếng Việt tự nhiên, đúng ý, không dịch từng chữ.',
     '- Lời gốc là tiếng Việt: giữ ý, viết gọn lại.',

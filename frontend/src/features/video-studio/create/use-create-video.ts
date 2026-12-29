@@ -1,7 +1,6 @@
 import type { CreateVideoProps } from "./use-create-state";
 import { useCreateState } from "./use-create-state";
 import { useDraftEdits } from "./use-draft-edits";
-import { useExport } from "./use-export";
 import { useLongPipeline } from "./use-long-pipeline";
 import { usePipeline } from "./use-pipeline";
 import { useEditWatch } from "./use-edit-watch";
@@ -18,9 +17,8 @@ export function useCreateVideo(props: CreateVideoProps) {
   const uploads = useUploads(state);
   const product = useProductGeneration({ ...state, ...uploads });
   const long = useLongPipeline(state);
-  const exporting = useExport(state);
-  const pipeline = usePipeline({ ...state, ...product, ...exporting });
-  return { ...state, ...watch, ...edits, ...uploads, ...product, ...long, ...exporting, ...pipeline };
+  const pipeline = usePipeline({ ...state, ...product });
+  return { ...state, ...watch, ...edits, ...uploads, ...product, ...long, ...pipeline };
 }
 
 export type CreateController = ReturnType<typeof useCreateVideo>;

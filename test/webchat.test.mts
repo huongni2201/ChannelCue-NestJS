@@ -483,6 +483,32 @@ test('muse: newChat phát hiện màn đăng nhập native-auth-access-pane trê
   await assert.rejects(() => museDriver.newChat(fakePage), /chưa đăng nhập Muse/i);
 });
 
+test('muse: phiên rớt sau khi mở trang thì send báo hết phiên thay cho timeout ô nhập, chưa bấm gửi', async () => {
+  const run = async (dropsSession: boolean) => {
+    let loggedOut = false;
+    let submitted = false;
+    const fakePage = {
+      url: () => 'https://muse.ai/',
+      title: async () => 'Muse',
+      evaluate: async (_fn: unknown, arg: unknown) => Array.isArray(arg) && String(arg[0]).includes('native-auth-access-pane') && loggedOut,
+      locator: () => ({
+        allInnerTexts: async () => [],
+        first: () => ({
+          fill: async () => { loggedOut = dropsSession; throw new Error('locator.fill: Timeout 30000ms exceeded.'); },
+        }),
+      }),
+    } as never;
+    await assert.rejects(
+      () => museDriver.send(fakePage, 'Tạo video test', { beforeSubmit: async () => { submitted = true; } }),
+      dropsSession ? /chưa đăng nhập Muse/i : /locator\.fill/,
+    );
+    assert.equal(submitted, false);
+  };
+
+  await run(true);
+  await run(false); // còn đăng nhập: giữ nguyên lỗi gốc
+});
+
 test('waitMedia: hỗ trợ excludeUrls và allowDocumentFallback cho video mới từ Muse', async () => {
   const mp4Buf = Buffer.alloc(1024, 0x42);
   let sawExcluded = false;
@@ -706,6 +732,7 @@ test('muse (video): đính kèm hỏng thì không gửi; beforeSubmit chạy ng
   const order: string[] = [];
   const fakePage = {
     url: () => 'https://muse.ai/',
+    title: async () => 'Muse',
     on: () => {},
     locator: () => ({
       count: async () => 0,
@@ -982,3 +1009,38 @@ test('muse (video): bấm thẻ video mới để lấy URL, bỏ qua video cũ 
   assert.deepEqual(fake.clicked, ['new']);
   assert.deepEqual(fake.fetched, ['blob:https://muse.ai/new']);
 }));
+
+const { gemini: geminiDriver } = await import('../dist/backend/modules/social/ai/webchat/gemini.js');
+
+// Gemini đăng xuất không đổi URL và vẫn có ô nhập (chế độ khách): chỉ nút đăng nhập cho biết.
+const geminiPage = (state: { loggedOut: boolean }, fill: () => Promise<void> = async () => {}) => ({
+  url: () => 'https://gemini.google.com/app',
+  title: async () => 'Google Gemini',
+  goto: async () => {},
+  evaluate: async (_fn: unknown, arg: unknown) => Array.isArray(arg) && String(arg[0]).includes('mavatar-sign-in-button') && state.loggedOut,
+  locator: () => ({
+    count: async () => 0,
+    allInnerTexts: async () => [],
+    first: () => ({ waitFor: async () => {}, fill }),
+  }),
+}) as never;
+
+test('gemini: chế độ khách (URL không đổi, vẫn có ô nhập) được báo là chưa đăng nhập', async () => {
+  await assert.rejects(geminiDriver.newChat(geminiPage({ loggedOut: true })), /chưa đăng nhập Gemini/);
+  await geminiDriver.newChat(geminiPage({ loggedOut: false }));
+});
+
+test('gemini: phiên rớt lúc gửi thì báo hết phiên, chưa bấm gửi; còn đăng nhập thì giữ lỗi gốc', async () => {
+  const run = async (dropsSession: boolean) => {
+    const state = { loggedOut: false };
+    let submitted = false;
+    const page = geminiPage(state, async () => { state.loggedOut = dropsSession; throw new Error('locator.fill: Timeout 30000ms exceeded.'); });
+    await assert.rejects(
+      geminiDriver.send(page, 'Xin chào', { beforeSubmit: async () => { submitted = true; } }),
+      dropsSession ? /chưa đăng nhập Gemini/ : /locator\.fill/,
+    );
+    assert.equal(submitted, false);
+  };
+  await run(true);
+  await run(false);
+});

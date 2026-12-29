@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { ProductInfo } from './product-url.mjs';
 import { scriptSchema } from './service.mjs';
+import { wordLimit } from './create-helpers.mjs';
 
 export const ANGLES = {
   review: 'Review thật',
@@ -29,7 +30,7 @@ export function angleSystemPrompt(): string {
   );
 }
 
-export function angleUserPrompt(product: ProductInfo, angles: Angle[], durationSec: number): string {
+export function angleUserPrompt(product: ProductInfo, angles: Angle[], durationSec: number, shop = ''): string {
   const list = angles.length ? angles : ALL_ANGLES;
   const priceLine = product.price != null
     ? `Giá: ${product.price.toLocaleString('vi-VN')} ${product.currency || 'VND'}`
@@ -42,7 +43,8 @@ export function angleUserPrompt(product: ProductInfo, angles: Angle[], durationS
     priceLine,
     ratingLine,
     product.description ? `Mô tả sản phẩm:\n${String(product.description).slice(0, 2000)}` : '',
-    `Thời lượng mục tiêu mỗi kịch bản: ${durationSec} giây`,
+    shop,
+    `Thời lượng mục tiêu mỗi kịch bản: ${durationSec} giây. ${wordLimit(durationSec)}`,
     `Hãy viết đúng ${list.length} kịch bản theo các góc sau:`,
     ...list.map((a) => `- ${a}: ${ANGLES[a]}`),
     'Không bịa đánh giá, con số hay tính năng không có trong dữ liệu.',

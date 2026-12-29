@@ -17,13 +17,13 @@ const FLOW_TYPES: { id: CreateVideoType; title: string; badge: string; desc: str
     id: "long",
     title: "Video dài",
     badge: "5–10s / scene",
-    desc: "AI tạo các scene → lần lượt tạo ảnh từng scene từ ảnh tham chiếu → tạo video 5–10s/scene → ghép thành video dài.",
+    desc: "AI tạo các scene → lần lượt tạo ảnh từng scene từ ảnh tham chiếu → tạo video 5–10s/scene → tải từng clip.",
     icon: "clapperboard",
   },
 ];
 
 export function Rail({ c }: { c: CreateController }) {
-  const { pipeRun, pipeErr, isExporting, isProduct, gridLabel, steps, patchDraft, switchFlowType, runPipeline, stopPipeline, pipeBusy, pipeDoneCount, draft, finished, onNewProject } = c;
+  const { pipeRun, pipeErr, isProduct, gridLabel, steps, patchDraft, switchFlowType, runPipeline, stopPipeline, pipeBusy, pipeDoneCount, draft, onNewProject } = c;
   return (
     <aside className="createRail" aria-label="Tiến độ dự án">
       <Card className="railCard">
@@ -83,8 +83,8 @@ export function Rail({ c }: { c: CreateController }) {
           <Button
             variant="outline"
             size="sm"
-            disabled={pipeBusy || isExporting}
-            onClick={() => { if (window.confirm("Bắt đầu dự án mới? Bản nháp đang soạn sẽ bị bỏ. Video đã xuất vẫn còn trong Thư viện video.")) onNewProject(); }}
+            disabled={pipeBusy}
+            onClick={() => { if (window.confirm("Bắt đầu dự án mới? Bản nháp đang soạn sẽ bị bỏ, kể cả video AI chưa tải về.")) onNewProject(); }}
           >
             Dự án mới
           </Button>
@@ -107,8 +107,8 @@ export function Rail({ c }: { c: CreateController }) {
           </div>
           <ol className="pipeList">
             {PIPE_STEPS.map((st, i) => {
-              const err = pipeErr[st.id] || (st.id === "export" && !isExporting && !draft.exportedFile && finished && finished.status !== "completed" ? finished.error || "Xuất video đã dừng" : "");
-              const running = pipeRun === st.id || (st.id === "export" && isExporting);
+              const err = pipeErr[st.id];
+              const running = pipeRun === st.id;
               const done = !err && !running && pipeDone(st.id, draft);
               return (
                 <li key={st.id} className="pipeItem">
@@ -119,7 +119,7 @@ export function Rail({ c }: { c: CreateController }) {
                   <Button
                     variant="ghost"
                     size="sm"
-                    disabled={pipeBusy || isExporting}
+                    disabled={pipeBusy}
                     title="Chạy lại bước này rồi chạy tiếp các bước sau"
                     onClick={() => void runPipeline(st.id, true)}
                   >
@@ -130,7 +130,7 @@ export function Rail({ c }: { c: CreateController }) {
               );
             })}
           </ol>
-          <Button variant="default" disabled={pipeBusy || isExporting} onClick={() => void runPipeline("content", false)}>
+          <Button variant="default" disabled={pipeBusy} onClick={() => void runPipeline("content", false)}>
             <Icon name="play" size={14} />
             {pipeRun ? "Đang chạy…" : "Chạy từ đầu đến cuối"}
           </Button>

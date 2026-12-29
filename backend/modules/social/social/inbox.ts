@@ -8,7 +8,7 @@ import * as tasks from "../queue/tasks.js";
 import { openSession, jitter, replyToComment, commentLink, afterSubmit, assertSent, isPostLink } from "./browser.js";
 import { checkQuota, useQuota } from "../ai/agent-state.js";
 import { askWebChat, textConcurrency } from "../ai/webchat/run.js";
-import { dataBlock } from "../ai/webchat/prompt.js";
+import { dataBlock, factsIn } from "../ai/webchat/prompt.js";
 import { automationBlock, checkAccount, recordAction, noteFailure, postKey } from "../accounts/guard.js";
 import { hasActiveRules, listRules, type CommentItem } from "./comment-rules.js";
 import { hasActiveZaloPersonal, searchKnowledge } from "../../chat-hub/public-api.mjs";
@@ -521,6 +521,7 @@ export async function suggestNow(itemId: string, deps = { ask: askWebChat, searc
   it.suggestion = String(text).trim().replace(/^"|"$/g, "").replaceAll("[TEN]", it.author || "anh/chị");
   it.sources = [...new Set(passages.map((p) => p.source))];
   it.grounded = passages.some((p) => p.strong !== false);
+  it.facts = factsIn([javis.shopFacts(), ...passages.map((p) => p.text)].join("\n"));
   it.suggestedAt = nowIso();
   saveDb();
   return it;

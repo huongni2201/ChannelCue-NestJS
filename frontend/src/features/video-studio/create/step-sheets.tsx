@@ -9,7 +9,7 @@ export function StepSheets({ c }: { c: CreateController }) {
   return (
     <Card>
       <SectionHeader
-        title={`Bước 3 · Tạo ${expectedSheets === 2 ? "2 bảng" : "bảng"} ảnh Storyboard ${gridLabel} (${draft.productDuration}s · ${draft.scenes.length} cảnh)`}
+        title={`Bước 3 · Tạo ${expectedSheets > 1 ? `${expectedSheets} bảng` : "bảng"} ảnh Storyboard ${gridLabel} (${draft.productDuration}s · ${draft.scenes.length} cảnh)`}
         description={`AI đã chọn dùng ảnh mẫu sản phẩm tạo ảnh lưới ${gridLabel}. Ảnh này sẽ được gửi kèm prompt video cho AI video ở bước sau.`}
         actions={
           <Button
@@ -21,8 +21,8 @@ export function StepSheets({ c }: { c: CreateController }) {
             <Icon name="sparkles" size={14} />
             {busyAction.startsWith("sheet-")
               ? `Đang tạo storyboard ${gridLabel}…`
-              : expectedSheets === 2
-                ? `Tạo cả 2 bảng ${gridLabel} (${expectedProductScenes} cảnh)`
+              : expectedSheets > 1
+                ? `Tạo cả ${expectedSheets} bảng ${gridLabel} (${expectedProductScenes} cảnh)`
                 : `Tạo ảnh Storyboard ${gridLabel} (${expectedProductScenes} cảnh)`}
           </Button>
         }
@@ -44,7 +44,7 @@ export function StepSheets({ c }: { c: CreateController }) {
       </div>
 
       {Array.from({ length: expectedSheets }, (_, idx) => {
-        const sheetIndex = idx as 0 | 1;
+        const sheetIndex = idx;
         const sheet = draft.storyboardSheets[sheetIndex] || { sheetIndex, status: "idle" as const };
         const sheetScenes = draft.scenes.slice(sheetIndex * scenesPerSheet, (sheetIndex + 1) * scenesPerSheet);
         const startNo = sheetIndex * scenesPerSheet + 1;

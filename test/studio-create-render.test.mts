@@ -19,14 +19,14 @@ const scene = (i: number, over: Record<string, unknown> = {}) => ({
 });
 const baseDraft = {
   projectId: 'project-1', createType: 'product', step: 1, sourceMode: 'idea', topic: '', targetAudience: '', painPoints: '', contentAngle: '',
-  existingScript: '', reportBrief: null, selectedPains: [], selectedAngles: [], assets: [], logoAssetId: '', format: '9:16', productDuration: 30,
-  longTargetDuration: 90, longSceneDuration: 6, targetDuration: 30, transitionStyle: 'auto', language: 'vi', voiceId: '', voiceSpeed: 1.05,
-  musicVolume: 25, includeSubtitles: true, scriptHook: '', scriptBody: '', scriptCta: '', storyboardSheets: [{ sheetIndex: 0, status: 'idle' }],
-  scenes: [], selectedSceneId: '', linkDraft: { url: '', mode: 'automatic', style: 'remake' }, exportedFile: '',
+  existingScript: '', reportBrief: null, selectedPains: [], selectedAngles: [], assets: [], format: '9:16', productDuration: 30,
+  longTargetDuration: 90, longSceneDuration: 6, targetDuration: 30, language: 'vi', voiceId: '', voiceSpeed: 1.05,
+  scriptHook: '', scriptBody: '', scriptCta: '', storyboardSheets: [{ sheetIndex: 0, status: 'idle' }],
+  scenes: [], selectedSceneId: '', linkDraft: { url: '', mode: 'automatic', style: 'remake' },
 };
 const filled = {
   topic: 'Cây cảnh mini', targetAudience: 'Dân văn phòng', scriptHook: 'Bạn có biết?', scriptBody: 'Ý một\nÝ hai', scriptCta: 'Mua ngay',
-  assets: [asset('a1', 'image'), asset('a2', 'image'), asset('logo', 'logo')], logoAssetId: 'logo',
+  assets: [asset('a1', 'image'), asset('a2', 'image'), asset('logo', 'logo')],
 };
 const productScenes = Array.from({ length: 16 }, (_, i) => scene(i, { tileIndex: i, status: i < 8 ? 'ready' : 'idle', mediaFileName: i < 4 ? `tile-${i}.png` : undefined }));
 const longScenes = Array.from({ length: 6 }, (_, i) => scene(i, { duration: 6, sceneImageFileName: i < 4 ? `img-${i}.png` : undefined, sceneImageUrl: i < 4 ? `/files/img-${i}.png` : undefined, sceneVideoFileName: i < 2 ? `vid-${i}.mp4` : undefined, sceneVideoUrl: i < 2 ? `/files/vid-${i}.mp4` : undefined }));
@@ -43,14 +43,12 @@ const scenarios: Record<string, { draft: unknown; props?: Record<string, unknown
   'product-2': { draft: draft({ ...filled, step: 2, scenes: productScenes }), props: { capabilities: caps } },
   'product-3-idle': { draft: draft({ ...filled, step: 3, scenes: productScenes }), props: { capabilities: caps } },
   'product-3-ready': { draft: draft({ ...filled, step: 3, scenes: productScenes, storyboardSheets: [readySheet] }), props: { capabilities: caps } },
-  'product-4': { draft: draft({ ...filled, step: 4, scenes: productScenes, storyboardSheets: [readySheet], exportedFile: 'out.mp4' }), props: { capabilities: caps } },
+  'product-4': { draft: draft({ ...filled, step: 4, scenes: productScenes, storyboardSheets: [readySheet] }), props: { capabilities: caps } },
   'product-60s-3': { draft: draft({ ...filled, step: 3, productDuration: 60, scenes: productScenes, storyboardSheets: [{ sheetIndex: 0, status: 'idle' }] }), props: { capabilities: caps } },
-  'product-4-exporting': { draft: draft({ ...filled, step: 4, scenes: productScenes, storyboardSheets: [readySheet] }), props: { capabilities: caps, watched: { id: 'job1', kind: 'export' }, finished: null, jobLog: 'Đang xuất…' } },
-  'product-4-failed': { draft: draft({ ...filled, step: 4, scenes: productScenes, storyboardSheets: [readySheet] }), props: { capabilities: caps, watched: { id: 'job1', kind: 'export' }, finished: { status: 'error', logs: [], error: 'ffmpeg lỗi' }, jobMessage: { text: 'Xuất thất bại', error: true } } },
   'long-1': { draft: draft({ ...filled, createType: 'long' }) },
   'long-2': { draft: draft({ ...filled, createType: 'long', step: 2, scenes: longScenes }), props: { capabilities: caps } },
   'long-3': { draft: draft({ ...filled, createType: 'long', step: 3, scenes: longScenes }), props: { capabilities: { ...caps, videoAi: true } } },
-  'long-4': { draft: draft({ ...filled, createType: 'long', step: 4, scenes: longScenes, exportedFile: 'long.mp4' }), props: { capabilities: caps } },
+  'long-4': { draft: draft({ ...filled, createType: 'long', step: 4, scenes: longScenes }), props: { capabilities: caps } },
 };
 
 test('"Tạo video" renders every step exactly as the saved snapshot', async () => {
@@ -65,12 +63,14 @@ test('"Tạo video" renders every step exactly as the saved snapshot', async () 
     for (const [name, { draft: d, props = {} }] of Object.entries(scenarios)) {
       try {
         html[name] = renderToStaticMarkup(createElement(CreateVideo, {
-          draft: d, setDraft: noop, watched: null, finished: null, jobLog: '', jobMessage: { text: '' },
-          onStartJob: noop, onJobError: noop, onOpenInEdit: noop, ...props,
+          draft: d, setDraft: noop, ...props,
         }));
       } catch (e) { throw new Error(`scenario "${name}": ${(e as Error).message}`); }
       assert.ok(html[name].length > 500, `${name} rendered almost nothing`);
     }
+    // Video dài không còn bước 4: bản nháp cũ ở bước đó vẫn thấy các cảnh.
+    assert.match(html['long-4'], /Copy prompt/);
+    assert.doesNotMatch(Object.values(html).join(''), /xuất MP4|Batch Hook|Nhạc nền/i);
     if (process.env.UPDATE_SNAPSHOT || !existsSync(fixture)) { writeFileSync(fixture, JSON.stringify(html, null, 1) + '\n'); return; }
     const saved = JSON.parse(readFileSync(fixture, 'utf8'));
     assert.deepEqual(Object.keys(html), Object.keys(saved), 'scenario list changed');
@@ -90,14 +90,13 @@ test('"Tạo video": các hành động chỉnh bản nháp chạy đúng qua ho
     let controller: any;
     const props = {
       // Giống useState của trang cha: nhận cả giá trị lẫn hàm cập nhật.
-      draft: start, setDraft: (next: unknown) => { latest = typeof next === 'function' ? next(latest) : next; }, watched: null, finished: null, jobLog: '', jobMessage: { text: '' },
-      onStartJob: () => {}, onJobError: () => {}, onOpenInEdit: () => {},
+      draft: start, setDraft: (next: unknown) => { latest = typeof next === 'function' ? next(latest) : next; },
     };
     const Probe = () => { controller = useCreateVideo(props); return null; };
     renderToStaticMarkup(createElement(Probe));
 
     for (const name of ['moveScene', 'addScene', 'duplicateScene', 'deleteScene', 'switchFlowType', 'changeProductDuration', 'generateScript', 'generateStoryboard',
-      'generateStoryboardSheet', 'generateSheetVideo', 'runPipeline', 'runLongFullPipeline', 'startExport', 'handleUploadFiles']) {
+      'generateStoryboardSheet', 'generateSheetVideo', 'runPipeline', 'runLongFullPipeline', 'handleUploadFiles']) {
       assert.equal(typeof controller[name], 'function', name);
     }
     const ids = () => latest.scenes.map((s: { id: string }) => s.id);

@@ -64,6 +64,7 @@ export async function generateStoryboard(draft: CreateDraft, deps: StoryboardDep
       format: draft.format,
       targetDuration: isProduct ? draft.productDuration : draft.longTargetDuration,
       sceneDuration: draft.longSceneDuration,
+      language: draft.language,
       hook,
       body,
       cta,

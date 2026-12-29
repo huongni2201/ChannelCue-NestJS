@@ -76,10 +76,9 @@ export interface ReportBrief {
 
 export type CreateVideoType = "product" | "link" | "long";
 export type ProductDuration = 10 | 15 | 30 | 60;
-export type TransitionStyle = "auto" | "fade" | "slide" | "wipe" | "none";
 
 export interface StoryboardSheet {
-  sheetIndex: 0 | 1;
+  sheetIndex: number;
   fileName?: string;
   url?: string;
   status: "idle" | "generating" | "ready" | "error";
@@ -111,7 +110,7 @@ export interface StoryboardScene {
   onScreenText?: string;
   visualPrompt: string;
   motionPrompt?: string;
-  sheetIndex?: 0 | 1;
+  sheetIndex?: number;
   tileIndex?: number;
   refAssetIds?: string[];
   sceneImageFileName?: string;
@@ -158,22 +157,14 @@ export interface CreateDraft {
   selectedPains: string[];
   selectedAngles: string[];
   assets: CreateAsset[];
-  logoAssetId: string;
   format: "9:16" | "1:1" | "16:9";
   productDuration: ProductDuration;
   longTargetDuration: number;
   longSceneDuration: number;
   targetDuration: number;
-  transitionStyle: TransitionStyle;
   language: "vi" | "en";
   voiceId: string;
   voiceSpeed: number;
-  musicVolume: number;
-  includeSubtitles: boolean;
-  /** Đọc lời thoại bằng giọng TTS và lấy thời lượng giọng làm nhịp cho cảnh. */
-  voiceover: boolean;
-  /** Giữ âm thanh của clip ở cảnh không có giọng đọc; bỏ trống = bật. */
-  keepClipAudio?: boolean;
   scriptHook: string;
   scriptBody: string;
   scriptCta: string;
@@ -182,12 +173,6 @@ export interface CreateDraft {
   scenesScript?: string;
   selectedSceneId: string;
   linkDraft: LinkVideoDraft;
-  exportedFile: string;
-  /** Nhạc nền đã tải lên thư mục của dự án. */
-  musicFileName?: string;
-  musicLabel?: string;
-  /** Bỏ qua bản Antigravity dựng, xuất MP4 từ video AI gốc. */
-  useOriginalVideo?: boolean;
 }
 
 interface DubOptions {

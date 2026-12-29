@@ -7,6 +7,7 @@ import { context } from "../ai/javis.js";
 import { bestTime, nextSlot } from "../analytics/best-time.js";
 import { registerTicker } from "../queue/tasks.js";
 import { createPost } from "./posts.js";
+import { facebookPostRules } from "./facebook-post-rules.js";
 import { queuePostImages } from "./post-images.js";
 import { slotBusy } from "./evergreen.js";
 import { listIdeas, updateIdea, CATEGORY_KEYS, type Idea, type IdeaCategory } from "./ideas.js";
@@ -69,7 +70,8 @@ function recentCategories(): IdeaCategory[] {
 function writePrompt(idea: Idea) {
   return [
     "Viết một bài đăng Facebook tiếng Việt từ ý tưởng sau.",
-    "Viết hoàn toàn bằng lời mới, không chép câu nào. Không bịa giá, khuyến mãi hay số liệu.",
+    "Viết hoàn toàn bằng lời mới, không chép câu nào.",
+    facebookPostRules(),
     context(),
     `Tiêu đề: ${idea.title}\nGóc viết: ${idea.angle}\nVì sao: ${idea.why}`,
     idea.sources?.length && `Nguồn của ý tưởng (số liệu, chính sách chỉ được lấy đúng như ở đây hoặc hồ sơ trên):\n${idea.sources.map((x) => `- ${maskPhones(x.text).slice(0, 500)}`).join("\n")}`,

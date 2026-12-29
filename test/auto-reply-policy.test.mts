@@ -11,6 +11,7 @@ after(() => rmSync(dataDir, { recursive: true, force: true }));
 
 const store = await import('../dist/backend/infrastructure/store.js');
 const { autoSendVerdict } = await import('../dist/backend/modules/social/social/auto-reply-policy.js');
+const { factsIn } = await import('../dist/backend/modules/social/ai/webchat/prompt.js');
 const care = await import('../dist/backend/modules/social/social/customer-care.js');
 const { bindZaloPersonal } = await import('../dist/backend/modules/chat-hub/public-api.mjs');
 const { claimSend } = await import('../dist/backend/modules/social/social/send-lock.js');
@@ -26,6 +27,21 @@ test('chỉ tự gửi khi có tài liệu hoặc là lời chào', () => {
   assert.equal(verdict({ text: 'ship tỉnh bao nhiêu' }), true);
   assert.equal(verdict({ text: 'chào shop', sources: [] }), true);
   assert.equal(verdict({ text: 'có xuất hóa đơn đỏ không', sources: [] }), false);
+});
+
+test('câu trả lời có giá, %, link, ưu đãi không có trong tài liệu → cần người duyệt', () => {
+  const text = 'ship tỉnh bao nhiêu';
+  const facts = factsIn('Phí ship tỉnh 35.000đ, giảm 10% đơn đầu. Đặt tại https://shopmay.vn/dat-hang. Hotline 0901 234 567');
+  for (const suggestion of ['Dạ ship 35k ạ', 'Dạ 35.000 đồng ạ', 'Giảm 10 % ạ', 'Xem shopmay.vn/dat-hang nhé', 'Gọi +84901234567 ạ', 'Dạ 2-3 ngày ạ']) assert.equal(verdict({ text, facts, suggestion }), true, suggestion);
+  for (const suggestion of ['Dạ ship 25k ạ', 'Dạ 350.000đ ạ', 'Giảm 20% ạ', 'Xem shopmay.com nhé', 'Gọi 0909999999 ạ', 'Dạ miễn phí ship ạ', 'Dạ 1tr2 ạ', 'ok <<<']) assert.equal(verdict({ text, facts, suggestion }), false, suggestion);
+  assert.equal(verdict({ text, suggestion: 'Dạ 35k ạ' }), false, 'nháp cũ chưa ghi facts');
+  assert.equal(verdict({ text: 'chào shop', sources: [], facts, suggestion: 'Chào bạn, đang giảm 50%' }), false);
+});
+
+test('số tiền viết khác kiểu vẫn là một', () => {
+  assert.deepEqual(factsIn('1,2tr'), factsIn('1.200.000đ'));
+  assert.deepEqual(factsIn('1tr2'), factsIn('1.200.000'));
+  assert.deepEqual(factsIn('size 38, ngày 12/11, 3 cái'), []);
 });
 
 test('khiếu nại, hoàn tiền, mặc cả → cần người duyệt, dù có tài liệu', () => {
@@ -53,7 +69,7 @@ const withStore = (fn: () => Promise<void>) => withTestDb(async () => {
 function seed(id: string, extra: Record<string, unknown> = {}) {
   const db = store.getDb();
   db.inbox ||= [];
-  const item = { id, key: id, platform: 'facebook', accountId: 'a1', kind: 'message', threadId: id, author: 'An', text: 'ship tỉnh bao nhiêu', status: 'new', suggestion: 'Dạ 35k ạ', sources: ['ship.txt'], createdAt: new Date().toISOString(), ...extra };
+  const item = { id, key: id, platform: 'facebook', accountId: 'a1', kind: 'message', threadId: id, author: 'An', text: 'ship tỉnh bao nhiêu', status: 'new', suggestion: 'Dạ 35k ạ', facts: ['35000đ'], sources: ['ship.txt'], createdAt: new Date().toISOString(), ...extra };
   db.inbox.unshift(item);
   return item;
 }
@@ -166,7 +182,8 @@ test('đụng hạn mức thì dừng và giữ tin trong hàng chờ', withStor
 test('trợ lý chỉ được tự trả lời tin đủ điều kiện', withStore(async () => {
   seed('ok');
   seed('bad', { text: 'hàng lỗi' });
-  assert.equal(care.canAutoSend('reply_message', { itemId: 'ok' }), true);
+  assert.equal(care.canAutoSend('reply_message', { itemId: 'ok', text: 'Dạ 35.000đ ạ' }), true);
+  assert.equal(care.canAutoSend('reply_message', { itemId: 'ok', text: 'Dạ 20k ạ' }), false, 'kiểm câu sắp gửi, không phải nháp');
   assert.equal(care.canAutoSend('reply_message', { itemId: 'bad' }), false);
 }));
 

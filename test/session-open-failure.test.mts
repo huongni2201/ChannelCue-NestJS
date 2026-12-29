@@ -32,3 +32,18 @@ test('newPage ném lỗi: Chrome được đóng và hồ sơ dùng lại đư�
   assert.equal(profileInUse('p1'), false);
   await store.flushDb();
 })());
+
+const { assertLoggedIn } = await import('../dist/backend/modules/social/social/browser-session.js');
+
+test('assertLoggedIn: hết phiên khi mất cookie c_user hoặc hiện form đăng nhập, dù URL bình thường', async () => {
+  const fakePage = ({ url = 'https://www.facebook.com/groups/feed/', loginForm = false, cookies = ['c_user'] }) => ({
+    url: () => url,
+    context: () => ({ cookies: async () => cookies.map((name) => ({ name, value: '1' })) }),
+    locator: () => ({ first: () => ({ isVisible: async () => loginForm }) }),
+  }) as never;
+  const expired = { message: /phiên đăng nhập đã hết/, fatal: true };
+  await assert.rejects(assertLoggedIn(fakePage({ loginForm: true })), expired);
+  await assert.rejects(assertLoggedIn(fakePage({ cookies: [] })), expired); // form chưa kịp hiện
+  await assertLoggedIn(fakePage({}));
+  await assertLoggedIn(fakePage({ url: 'https://www.tiktok.com/', cookies: [] })); // cookie này chỉ của Facebook
+});

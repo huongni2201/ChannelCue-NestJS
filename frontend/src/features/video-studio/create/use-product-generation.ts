@@ -120,7 +120,6 @@ export function useProductGeneration(s: ReturnType<typeof useCreateState> & Retu
     patchDraft({
       scenes,
       scenesScript: scriptKey(d),
-      exportedFile: "",
       selectedSceneId: scenes[0]?.id || "",
       storyboardSheets: isProduct ? defaultSheetsFor(d.productDuration) : d.storyboardSheets,
       step: 2,
@@ -132,10 +131,10 @@ export function useProductGeneration(s: ReturnType<typeof useCreateState> & Retu
       patchDraft, showScenes, setBusyAction, setNotice, fail,
     });
   }
-  function generateStoryboardSheet(sheetIndex: 0 | 1): Promise<string> {
+  function generateStoryboardSheet(sheetIndex: number): Promise<string> {
     return runSheetWorkflow(draftRef.current, sheetIndex, { ...ui, canAi: canAiImage, updateSheet, applySheetResult });
   }
-  function generateSheetVideo(sheetIndex: 0 | 1): Promise<string> {
+  function generateSheetVideo(sheetIndex: number): Promise<string> {
     const before = draftRef.current.storyboardSheets[sheetIndex];
     return runVideoWorkflow(draftRef.current, sheetIndex, { ...ui, canAi: canAiVideo, updateSheet }).then((err) => {
       // Video mới đã có: dừng lượt dựng của video cũ để không chiếm hàng đợi.
@@ -151,7 +150,7 @@ export function useProductGeneration(s: ReturnType<typeof useCreateState> & Retu
       if (cancelBatchRef.current) return "Đã dừng";
       const sh = draftRef.current.storyboardSheets[idx];
       if (!redo && (kind === "image" ? sh?.status : sh?.videoStatus) === "ready") continue;
-      const err = await (kind === "image" ? generateStoryboardSheet : generateSheetVideo)(idx as 0 | 1);
+      const err = await (kind === "image" ? generateStoryboardSheet : generateSheetVideo)(idx);
       if (err) return err;
     }
     return "";

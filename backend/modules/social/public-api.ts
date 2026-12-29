@@ -5,6 +5,7 @@ export { context } from "./ai/javis.js";
 export { dataBlock } from "./ai/webchat/prompt.js";
 export { askWebChat } from "./ai/webchat/run.js";
 export { RateLimitError } from "./ai/webchat/types.js";
+export { facebookPostRules } from "./social/facebook-post-rules.js";
 export { listIdeas, updateIdea } from "./social/ideas.js";
 export { VN_PHONE } from "./social/leads.js";
 export { nextFreeSlot, pagePlan, targetExists, targetKey } from "./social/page-plan.js";

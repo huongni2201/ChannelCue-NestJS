@@ -1,27 +1,16 @@
 import { PIPE_STEPS, pipeDone, type PipeId } from "../storyboard";
 import type { useCreateState } from "./use-create-state";
 import type { useProductGeneration } from "./use-product-generation";
-import type { useExport } from "./use-export";
 
-// The "chạy tự động" pipeline of the product flow (script → scenes → sheets → videos → export).
-export function usePipeline(s: ReturnType<typeof useCreateState> & ReturnType<typeof useProductGeneration> & ReturnType<typeof useExport>) {
-  const { draftRef, setPipeRun, pipeErr, setPipeErr, setNotice, cancelBatchRef, patchDraft, generateScript, generateStoryboard, runSheets, startExport } = s;
+// The "chạy tự động" pipeline of the product flow (script → scenes → sheets → videos).
+export function usePipeline(s: ReturnType<typeof useCreateState> & ReturnType<typeof useProductGeneration>) {
+  const { draftRef, setPipeRun, pipeErr, setPipeErr, setNotice, cancelBatchRef, patchDraft, generateScript, generateStoryboard, runSheets } = s;
 
   const pipeRunners: Record<PipeId, (redo: boolean) => Promise<string>> = {
     content: (redo) => (redo || !pipeDone("content", draftRef.current) ? generateScript() : Promise.resolve("")),
     scenes: () => generateStoryboard(),
     sheets: (redo) => runSheets("image", redo),
     videos: (redo) => runSheets("video", redo),
-    export: async () => {
-      // Chờ Antigravity dựng xong rồi mới xuất, để bản xuất đúng là bản đã dựng.
-      const editing = () => !draftRef.current.useOriginalVideo && draftRef.current.storyboardSheets.some((sh) => sh.editStatus === "generating");
-      if (editing()) setNotice({ text: "Chờ Antigravity dựng xong rồi xuất (có thể mất 10–30 phút)…" });
-      while (editing()) {
-        if (cancelBatchRef.current) return "Đã dừng";
-        await new Promise((r) => setTimeout(r, 3000));
-      }
-      return startExport();
-    },
   };
 
   /** Chạy từ bước `from` đến hết. Bước đã xong thì bỏ qua; bước vừa lỗi hoặc `force` thì chạy lại và làm lại cả các bước sau nó. */

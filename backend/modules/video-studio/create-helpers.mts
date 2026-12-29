@@ -1,32 +1,58 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { PRODUCTS_DIR } from './service.mjs';
+import { z } from 'zod';
+import { formatBusinessProfile } from '../../infrastructure/business-profile-text.js';
+import { buildVideoGenerationPrompt } from '../../infrastructure/video-prompt.js';
+import { CLIP_GRID, MAX_CLIPS, PRODUCT_CLIPS, PRODUCT_SECONDS, SHOTS_PER_CLIP, countWords, maxWords, tooManyWords, type ProductSeconds } from '../../../shared/video-script.js';
+import { readBusinessProfile } from '../chat-hub/public-api.mjs';
 
-type GridSize = 3 | 4 | 5;
+export type GridSize = 2 | 3 | 4 | 5;
 export const gridLabelOf = (n: GridSize) => `${n}×${n}`;
 export const gridCodeOf = (n: GridSize) => `${n}x${n}`;
 
-export function productStoryboardSpec(duration: number): {
-  gridSize: GridSize;
-  sheetCount: 1 | 2;
-  scenesPerSheet: 9 | 16 | 25;
-  expectedScenes: 9 | 16 | 25 | 32;
-  gridLabel: string;
-  gridCode: string;
-} {
-  const gridSize: GridSize = duration <= 15 ? 3 : duration === 60 ? 5 : 4;
-  const sheetCount: 1 | 2 = 1;
-  const scenesPerSheet = (gridSize * gridSize) as 9 | 16 | 25;
-  const expectedScenes = (sheetCount * scenesPerSheet) as 9 | 16 | 25 | 32;
+export const productSeconds = (value: unknown): ProductSeconds => PRODUCT_SECONDS.find((n) => n === Number(value)) ?? 30;
+
+export function productStoryboardSpec(duration: ProductSeconds) {
+  const sheetCount = PRODUCT_CLIPS[duration];
   return {
-    gridSize,
+    gridSize: CLIP_GRID as GridSize,
     sheetCount,
-    scenesPerSheet,
-    expectedScenes,
-    gridLabel: gridLabelOf(gridSize),
-    gridCode: gridCodeOf(gridSize),
+    scenesPerSheet: SHOTS_PER_CLIP,
+    expectedScenes: sheetCount * SHOTS_PER_CLIP,
+    clipSeconds: duration / sheetCount,
+    gridLabel: gridLabelOf(CLIP_GRID),
+    gridCode: gridCodeOf(CLIP_GRID),
   };
 }
+
+export const sheetIndexOf = (value: unknown) => Math.max(0, Math.min(MAX_CLIPS - 1, Math.trunc(Number(value)) || 0));
+
+/** Hồ sơ shop cho mọi prompt viết lời; "không được nói" luôn đủ. Chưa khai thì rỗng. */
+export function shopProfile(): string {
+  const text = formatBusinessProfile(readBusinessProfile());
+  return text ? `Hồ sơ shop (nền chung; giá và công dụng của sản phẩm này lấy theo thông tin sản phẩm):\n${text}` : '';
+}
+
+/** Dòng giới hạn chữ cho lời đọc. */
+export const wordLimit = (seconds: number, language?: unknown) =>
+  `Lời đọc (hook + body + cta cộng lại) dài tối đa ${maxWords(seconds, language)} chữ để vừa ${seconds} giây. Dài hơn thì bỏ ý phụ, không nén câu.`;
+
+/** Lời dài quá thời lượng thì yêu cầu AI viết lại đúng một lần; lần sau vẫn dài thì nhận, trang hiện cảnh báo để chủ rút. */
+export function shortEnough<T extends Record<string, any>>(schema: z.ZodType<T, unknown>, texts: (value: T) => unknown[][], seconds: number, language?: unknown): z.ZodType<T, unknown> {
+  let asked = 0;
+  // Đếm cả lượt sai cấu trúc: đã hỏi lại một lần rồi thì lời dài không được làm hỏng kết quả.
+  return z.preprocess((value) => { asked++; return value; }, schema).superRefine((value, ctx) => {
+    if (asked > 1) return;
+    texts(value).forEach((parts, i, all) => {
+      const words = countWords(...parts);
+      if (tooManyWords(words, seconds, language)) ctx.addIssue({ code: 'custom', message: `lời đọc ${all.length > 1 ? `phần ${i + 1} ` : ''}dài ${words} chữ, tối đa ${maxWords(seconds, language)} chữ` });
+    });
+  });
+}
+
+/** Lời của từng clip trong danh sách cảnh. */
+export const clipLines = (scenes: { narration?: string | null }[]): unknown[][] =>
+  Array.from({ length: Math.ceil(scenes.length / SHOTS_PER_CLIP) }, (_, i) => scenes.slice(i * SHOTS_PER_CLIP, (i + 1) * SHOTS_PER_CLIP).map((s) => s.narration));
 
 /** Ảnh tham chiếu đã chỉ định mà thiếu tệp thì dừng, không gửi AI bản thiếu ảnh. Tên không phải ảnh (clip, logo) thì bỏ qua. */
 export function referenceImages(dir: string, names: unknown): string[] {
@@ -51,13 +77,9 @@ export function sceneDurations(wanted: unknown[], count: number, total: number):
 
 export function resolveGridSize(t: Record<string, any>, scenesLen = 0): GridSize {
   const explicit = Number(t.gridSize);
-  if (explicit === 3 || explicit === 4 || explicit === 5) return explicit;
-  const dur = Number(t.targetDuration);
-  if (dur === 10 || dur === 15) return 3;
-  if (dur === 60) return 5;
-  if (dur === 30) return 4;
-  if (scenesLen > 0 && scenesLen <= 9) return 3;
-  return 4;
+  if (explicit === 2 || explicit === 3 || explicit === 4 || explicit === 5) return explicit;
+  if (PRODUCT_SECONDS.some((n) => n === Number(t.targetDuration)) || scenesLen <= 4) return CLIP_GRID;
+  return scenesLen <= 9 ? 3 : 4;
 }
 
 export const ASSET_CONTENT_TYPES: Record<string, string> = {
@@ -84,60 +106,82 @@ export async function readJsonBody(req: any, limit = 65536) {
   catch { throw Object.assign(new Error('JSON hỏng'), { status: 400 }); }
 }
 
-/** Video sản phẩm gộp lời cả bảng (tới 25 cảnh × 300 ký tự) vào một đoạn. */
-const MAX_NARRATION_CHARS = 8000;
+const videoFormat = (value: unknown) => (['9:16', '1:1', '16:9'].includes(String(value)) ? String(value) : '9:16');
+const oneLine = (value: unknown) => String(value ?? '').replace(/\s+/g, ' ').trim().slice(0, 1000);
 
-export function buildRenderSpec(t: Record<string, any>, projectId: string) {
-  const createType = ['product', 'long', 'standard'].includes(String(t.createType)) ? String(t.createType) : 'standard';
-  const format = ['9:16', '1:1', '16:9'].includes(t.format) ? t.format : '9:16';
-  const transitionStyle = ['auto', 'fade', 'slide', 'wipe', 'none'].includes(String(t.transitionStyle)) ? String(t.transitionStyle) : 'auto';
-  if (!Array.isArray(t.scenes) || !t.scenes.length || t.scenes.length > 64) {
-    throw Object.assign(new Error('Storyboard cần từ 1 đến 64 cảnh'), { status: 400 });
-  }
-  const dir = path.join(PRODUCTS_DIR, projectId);
-  fs.mkdirSync(dir, { recursive: true });
-  const resolveAsset = (fileName: unknown, label: string) => {
-    if (!fileName || typeof fileName !== 'string') return undefined;
-    const full = path.join(dir, path.basename(fileName));
-    // Thiếu tệp mà vẫn dựng thì ra nền trống báo "hoàn tất".
-    if (!fs.statSync(full, { throwIfNoEntry: false })?.isFile()) {
-      throw Object.assign(new Error(`Thiếu tệp ${label}. Tải lại hoặc tạo lại trước khi xuất.`), { status: 400 });
-    }
-    return full;
-  };
-  const scenes = t.scenes.map((s: any, idx: number) => {
-    const narration = String(s?.narration || '');
-    // Không cắt im lặng: phần cuối (thường là CTA) sẽ mất khỏi giọng đọc và phụ đề.
-    if (narration.length > MAX_NARRATION_CHARS) {
-      throw Object.assign(new Error(`Lời thoại cảnh ${idx + 1} dài ${narration.length} ký tự, tối đa ${MAX_NARRATION_CHARS}. Hãy rút gọn hoặc tách cảnh.`), { status: 400 });
-    }
-    return {
-      id: String(s?.id || `scene-${idx}`),
-      duration: Math.max(0.4, Math.min(30, Number(s?.duration) || 3)),
-      narration,
-      mediaType: s?.mediaType === 'video' ? 'video' : s?.mediaType === 'image' ? 'image' : 'none',
-      mediaFile: resolveAsset(s?.mediaFileName, `của cảnh ${idx + 1}`),
-      fitClip: s?.fitClip === true,
-    };
-  });
-  const hookText = typeof t.hookText === 'string' && t.hookText.trim() ? t.hookText.trim().slice(0, 40) : undefined;
-  return {
-    dir,
-    spec: {
-      projectId,
-      createType,
-      format,
-      transitionStyle,
-      pauseSeconds: createType === 'product' || createType === 'long' ? 0 : 0.25,
-      language: String(t.language || 'vi'),
-      musicVolume: Math.min(1, Math.max(0, Number.isFinite(Number(t.musicVolume ?? NaN)) ? Number(t.musicVolume) : 0.25)),
-      includeSubtitles: t.includeSubtitles !== false,
-      voiceover: t.voiceover === true,
-      keepClipAudio: t.keepClipAudio !== false,
-      logoFile: resolveAsset(t.logoFileName, 'logo'),
-      musicFile: resolveAsset(t.musicFileName, 'nhạc nền'),
-      ...(hookText ? { hookText } : {}),
-      scenes,
-    },
-  };
+// Các clip của một video được tạo riêng: tả cùng một giọng và nhạc để ghép lại không lệch.
+const MUSIC = 'the same light acoustic instrumental track in every clip, around 100 BPM, no vocals';
+
+/** AI video tự làm giọng đọc, phụ đề và nhạc theo các dòng "Lời thoại". */
+function spokenRules(language: unknown): string[] {
+  const name = language === 'en' ? 'English' : 'Vietnamese';
+  return [
+    `Audio: ${name} voice-over reading every "Lời thoại" line verbatim and in order. Use the same narrator in every clip: a ${name} woman about 30, warm clear voice, medium pace, neutral accent. Underneath: ${MUSIC}, kept low, and natural action sounds.`,
+    `Captions: burn in ${name} subtitles that match the voice-over word for word, large and easy to read near the bottom, with correct spelling and diacritics. Add no other on-screen text or price tags. Keep text already printed on the product.`,
+  ];
 }
+
+/** Prompt video của một bảng storyboard. `hasEditor`: Antigravity sẽ thêm lời đọc và phụ đề sau, clip phải sạch. */
+export function sheetVideoPrompt(t: Record<string, any>, provider: string, hasEditor: boolean): string {
+  const scenesIn = Array.isArray(t.scenes) ? t.scenes : [];
+  const gridSize = resolveGridSize(t, scenesIn.length);
+  const scenes = scenesIn.slice(0, gridSize * gridSize);
+  const topic = String(t.topic || '').trim().slice(0, 200);
+  const sheetIndex = sheetIndexOf(t.sheetIndex);
+  const clips = Math.max(1, Math.min(MAX_CLIPS, Math.trunc(Number(t.sheetCount)) || 1));
+  const spoken = !hasEditor && scenes.some((sc: any) => oneLine(sc?.narration));
+  let clock = 0;
+  const shots = scenes.map((sc: any, i: number) => {
+    const sec = Math.max(0.4, Number(sc?.duration) || 1);
+    const span = `${clock.toFixed(1)}–${(clock + sec).toFixed(1)}s`;
+    clock += sec;
+    const motion = String(sc?.motionPrompt || '').trim().slice(0, 350);
+    // Ảnh lưới đã có bố cục: chỉ tả khung bằng chữ khi cảnh không có chuyển động.
+    const action = motion || String(sc?.visualPrompt || '').trim().slice(0, 450);
+    const line = spoken ? oneLine(sc?.narration) : '';
+    return `Shot ${i + 1} (${span}, row ${Math.floor(i / gridSize) + 1} col ${(i % gridSize) + 1}): ${action}${line ? ` | Lời thoại: "${line}"` : ''}`;
+  });
+  const content = [
+    `Video quảng cáo sản phẩm${topic ? ` "${topic}"` : ''}.`,
+    `Ảnh đính kèm là storyboard lưới ${gridCodeOf(gridSize)} (${gridSize * gridSize} khung, đọc từ trái sang phải, từ trên xuống dưới). Video phải đi lần lượt qua đúng ${scenes.length} shot theo thứ tự, giữ nguyên sản phẩm, màu sắc, bố cục và ánh sáng của từng khung.`,
+    ...(clips > 1 ? [`This is clip ${sheetIndex + 1} of ${clips} of one ad; the clips are generated separately and joined in order. Keep the same product, people, location, light and color grade as the storyboard. ${sheetIndex + 1 < clips ? 'End on a clean cut, with no outro and no fade.' : 'End on the final product shot.'}`] : []),
+    ...(sheetIndex === 0 ? ['Shot 1 is the hook: clear subject movement from the very first frame.'] : []),
+    'If a person appears, keep the same face, hair, body, outfit and accessories in every shot unless a shot changes them.',
+    ...(spoken ? spokenRules(t.brief?.language) : [
+      `Audio: ${MUSIC}, and natural action sounds. No voice-over, no dialogue.`,
+      `No on-screen text, captions or price tags, even if a shot mentions them${hasEditor ? '; they are added in editing' : ''}. Keep text already printed on the product.`,
+    ]),
+    'Avoid: objects appearing or vanishing mid-shot, extra fingers, face changes, flickering fabric or surfaces.',
+    'Chi tiết từng shot:',
+    ...shots,
+  ].join('\n');
+  return buildVideoGenerationPrompt(content, {
+    duration: Math.round(clock),
+    aspectRatio: videoFormat(t.format),
+    mode: 'storyboard-grid',
+    hasReferenceImage: true,
+    targetModel: provider,
+  });
+}
+
+/** Prompt video 5–10s của một cảnh. */
+export function sceneVideoPrompt(t: Record<string, any>, provider: string): string {
+  const motion = String(t.motionPrompt || '').trim();
+  const description = String(t.prompt || '').trim();
+  const line = oneLine(t.narration);
+  const hasImage = !!t.imageFileName;
+  const content = [
+    motion ? `Chuyển động camera & hành động: ${motion}` : '',
+    description ? `Mô tả bối cảnh: ${description}` : '',
+    ...(line ? [`Lời thoại: "${line}"`, ...spokenRules(t.language)] : []),
+  ].filter(Boolean).join('\n');
+  return buildVideoGenerationPrompt(content, {
+    duration: sceneSeconds(t.duration),
+    aspectRatio: videoFormat(t.format),
+    mode: hasImage ? 'image-to-video' : 'single',
+    hasReferenceImage: hasImage,
+    targetModel: provider,
+  });
+}
+
+export const sceneSeconds = (value: unknown) => Math.max(5, Math.min(10, Math.round(Number(value) || 5)));

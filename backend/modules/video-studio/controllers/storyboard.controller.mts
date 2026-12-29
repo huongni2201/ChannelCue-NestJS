@@ -3,11 +3,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { readEditBrief, startAiEdit } from '../ai-edit.mjs';
-import { buildVideoGenerationPrompt, shortVideoSeconds, withVideoDirectorSystemPrompt } from '../../../infrastructure/video-prompt.js';
-import { getWebMediaStatus, getWebVideoStatus, makeWebChatMedia } from '../trend-research.mjs';
+import { shortVideoSeconds, withVideoDirectorSystemPrompt } from '../../../infrastructure/video-prompt.js';
+import { getVideoEditor, getWebMediaStatus, getWebVideoStatus, makeWebChatMedia } from '../trend-research.mjs';
 import { VideoRoute, type VideoRequestContext, ErrorsFilter } from '../gateway.mjs';
+import { SHOTS_PER_CLIP, maxWords } from '../../../../shared/video-script.js';
 import { PRODUCTS_DIR, respond, callAiJson, sliceGrid, scenesSchema } from '../service.mjs';
-import { gridLabelOf, gridCodeOf, productStoryboardSpec, resolveGridSize, readJsonBody, referenceImages, sceneDurations } from '../create-helpers.mjs';
+import { clipLines, gridLabelOf, gridCodeOf, productSeconds, productStoryboardSpec, sheetIndexOf, shopProfile, shortEnough, resolveGridSize, readJsonBody, referenceImages, sceneDurations, sheetVideoPrompt, sceneVideoPrompt, sceneSeconds } from '../create-helpers.mjs';
 
 /** Video Studio — Storyboard, ảnh/video cảnh. */
 /** Bảng mới đã cắt xong: bỏ bảng và ô cũ cùng số thứ tự, để tạo lại không làm đầy dự án. */
@@ -60,28 +61,31 @@ export class VideoStoryboardController {
         if (!hasAssetImage) {
           return respond(res, 400, { error: 'Video tạo sản phẩm bắt buộc phải có ít nhất 1 ảnh mẫu sản phẩm' }, cors);
         }
-        const productDurations = [10, 15, 30, 60];
-        const duration = productDurations.includes(Number(t.targetDuration)) ? Number(t.targetDuration) : 30;
+        const duration = productSeconds(t.targetDuration);
         const sb = productStoryboardSpec(duration);
-        const { gridSize, sheetCount, scenesPerSheet, expectedScenes, gridCode } = sb;
+        const { gridSize, sheetCount, scenesPerSheet, expectedScenes, clipSeconds, gridCode } = sb;
+        const clipWords = maxWords(clipSeconds, t.language);
         const perScene = Number((duration / expectedScenes).toFixed(2));
         const systemPrompt = withVideoDirectorSystemPrompt(
           `Bạn là đạo diễn storyboard video sản phẩm theo lưới ảnh ${gridCode}. `
-          + `Hãy tạo ĐÚNG ${expectedScenes} cảnh liên tiếp (1 bảng storyboard ${gridCode} gồm cảnh 1-${scenesPerSheet}) cho video thời lượng ${duration} giây. `
+          + `Hãy tạo ĐÚNG ${expectedScenes} cảnh liên tiếp (${sheetCount} clip, mỗi clip một bảng ${gridCode} gồm ${scenesPerSheet} cảnh dài tổng ${clipSeconds} giây) cho video thời lượng ${duration} giây. `
+          + (sheetCount > 1 ? `Các clip được tạo riêng rồi nối theo thứ tự: mỗi clip trọn một ý, hành động và câu nói không vắt sang clip sau. Tả người, trang phục và bối cảnh bằng cùng một câu chữ ở mọi clip. ` : '')
           + `Mọi cảnh phải bám sát ngoại hình sản phẩm trong ảnh mẫu, đa dạng góc quay (cận chất liệu, góc nghiêng, bối cảnh sử dụng, bàn tay tương tác, chi tiết nổi bật, gói hàng/CTA). `
           + `Cảnh 1 là hook: chuyển động rõ ngay từ khung đầu, một khung hình duy nhất, không ghép trước/sau. `
           + `Hai cảnh liền nhau phải khác cỡ cảnh hoặc hành động, cảnh nào cũng có chuyển động nhìn thấy được. `
           + `Cảnh cuối thấy rõ sản phẩm trong khung đứng yên để chèn lời mua; cảnh đóng gói (nếu có) không chen giữa mạch. `
-          + `Chia thời lượng theo mục đích, không chia đều: cảnh chuyển nhanh ngắn hơn, cảnh hook, cảnh cho thấy điểm đáng mua và cảnh CTA dài hơn; tổng duration bằng ${duration} giây. `
-          + `Một hành động kéo dài được vẽ thành hai ô liền nhau: trạng thái đầu và trạng thái cuối. `
+          + `Chia thời lượng theo mục đích, không chia đều trong từng clip: cảnh chuyển nhanh ngắn hơn, cảnh hook, cảnh cho thấy điểm đáng mua và cảnh CTA dài hơn; tổng duration của mỗi clip bằng ${clipSeconds} giây. `
+          + `Lời thoại của mỗi clip cộng lại tối đa ${clipWords} chữ; kịch bản dài hơn thì rút gọn, giữ ý chính và CTA. `
+          + `Một hành động kéo dài được vẽ thành hai ô liền nhau trong cùng clip: trạng thái đầu và trạng thái cuối. `
           + `Không yêu cầu chữ, bảng size hay giá trong visualPrompt và motionPrompt. `
           + `Không dàn dựng thử nghiệm công dụng (vò, kéo giãn, đổ nước) khi người dùng không yêu cầu. `
-          + `Trả về DUY NHẤT JSON {"scenes":[{"duration":${perScene},"narration":"lời thoại ngắn vừa nhịp (có thể rỗng ở các cảnh chuyển nhanh nếu video 10-15s)","visualPrompt":"tối đa 450 ký tự, mô tả cực kỳ cụ thể bằng tiếng Anh hoặc Việt cho 1 ô trong lưới storyboard ${gridCode}, giữ đúng sản phẩm mẫu","motionPrompt":"prompt VIDEO cho cảnh này bằng tiếng Anh: chuyển động máy quay + hành động của sản phẩm/bàn tay trong đúng thời lượng cảnh, 1-2 câu, nối mạch với cảnh trước/sau"}]}. `
+          + `Trả về DUY NHẤT JSON {"scenes":[{"duration":${perScene},"narration":"lời thoại ngắn vừa nhịp (có thể rỗng ở cảnh chuyển nhanh)","visualPrompt":"tối đa 450 ký tự, mô tả cực kỳ cụ thể bằng tiếng Anh hoặc Việt cho 1 ô trong lưới storyboard ${gridCode}, giữ đúng sản phẩm mẫu","motionPrompt":"prompt VIDEO cho cảnh này bằng tiếng Anh: chuyển động máy quay + hành động của sản phẩm/bàn tay trong đúng thời lượng cảnh, 1-2 câu, nối mạch với cảnh trước/sau"}]}. `
           + `Phải trả ĐÚNG ${expectedScenes} phần tử trong mảng scenes.`
         );
         const userPrompt = [
           `Sản phẩm: ${topic.slice(0, 200)}`,
-          `Định dạng: ${t.format || '9:16'} · Thời lượng mục tiêu: ${duration} giây · Số bảng ${gridCode}: ${sheetCount} · Tổng số cảnh bắt buộc: ${expectedScenes} (~${perScene}s/cảnh)`,
+          `Định dạng: ${t.format || '9:16'} · Thời lượng mục tiêu: ${duration} giây · Số clip: ${sheetCount} · Tổng số cảnh bắt buộc: ${expectedScenes} (~${perScene}s/cảnh)`,
+          shopProfile(),
           targetAudience ? `Khách hàng mục tiêu:\n${targetAudience.slice(0, 600)}` : '',
           painPoints ? `Vấn đề / nỗi đau khách hàng:\n${painPoints.slice(0, 1000)}` : '',
           contentAngle ? `Góc nội dung / gợi ý dựng video:\n${contentAngle.slice(0, 1200)}` : '',
@@ -92,10 +96,11 @@ export class VideoStoryboardController {
         ].filter(Boolean).join('\n\n');
         // Thiếu cảnh thì hỏi lại đúng một lần; lần sau vẫn thiếu thì bù ô và báo rõ số cảnh bị bù.
         let asked = 0;
-        const parsed = await callAiJson(systemPrompt, userPrompt, refImages, scenesSchema.refine(
-          (v) => ++asked > 1 || v.scenes.length >= expectedScenes, `cần đúng ${expectedScenes} cảnh trong scenes`));
+        const parsed = await callAiJson(systemPrompt, userPrompt, refImages, shortEnough(scenesSchema.refine(
+          (v) => ++asked > 1 || v.scenes.length >= expectedScenes, `cần đúng ${expectedScenes} cảnh trong scenes`), (v) => clipLines(v.scenes), clipSeconds, t.language));
         const rawScenes = Array.isArray(parsed.scenes) ? parsed.scenes : [];
-        const durations = sceneDurations(rawScenes.map((s: any) => s?.duration), expectedScenes, duration);
+        const durations = Array.from({ length: sheetCount }, (_, i) =>
+          sceneDurations(rawScenes.slice(i * SHOTS_PER_CLIP, (i + 1) * SHOTS_PER_CLIP).map((s: any) => s?.duration), SHOTS_PER_CLIP, clipSeconds)).flat();
         const scenes = Array.from({ length: expectedScenes }, (_, idx) => {
           const s = rawScenes[idx] || {};
           const fallbackPrompt = `${topic || 'Product'} shot ${idx + 1}/${expectedScenes}, consistent with reference product photo, studio lighting`;
@@ -122,10 +127,12 @@ export class VideoStoryboardController {
           'Bạn là đạo diễn sản xuất video dài bằng AI theo quy trình từng phân cảnh (scene). '
           + 'Mỗi scene sẽ được tạo 1 ảnh keyframe từ ảnh tham chiếu + mô tả phân cảnh, sau đó biến ảnh đó thành 1 video ngắn 5 đến 10 giây rồi ghép lại. '
           + `Hãy chia kịch bản thành khoảng ${targetCount} scene mạch lạc (mỗi scene dài từ 5 đến 10 giây, tổng xấp xỉ ${duration} giây). `
-          + 'Trả về DUY NHẤT JSON {"scenes":[{"duration":6,"narration":"lời thoại vừa đọc trong 5-10 giây","visualPrompt":"mô tả chi tiết khung hình tĩnh keyframe đầu cảnh, nhất quán nhân vật/sản phẩm/bối cảnh với ảnh tham chiếu","motionPrompt":"mô tả chuyển động camera và hành động trong 5-10 giây","suggestedAssets":["tên tệp ảnh tham chiếu phù hợp"]}]}.'
+          + 'Trả về DUY NHẤT JSON {"scenes":[{"duration":6,"narration":"lời thoại đọc vừa trong thời lượng scene","visualPrompt":"mô tả chi tiết khung hình tĩnh keyframe đầu cảnh, nhất quán nhân vật/sản phẩm/bối cảnh với ảnh tham chiếu","motionPrompt":"mô tả chuyển động camera và hành động trong 5-10 giây","suggestedAssets":["tên tệp ảnh tham chiếu phù hợp"]}]}. '
+          + `Lời thoại mỗi scene tối đa ${maxWords(sceneDuration, t.language)} chữ cho ${sceneDuration} giây, scene dài ngắn khác thì tính theo tỉ lệ.`
         );
         const userPrompt = [
           `Chủ đề video dài: ${topic.slice(0, 200)}`,
+          shopProfile(),
           `Định dạng: ${t.format || '16:9'} · Tổng thời lượng: ~${duration} giây · Thời lượng mỗi scene: 5–10 giây (mục tiêu ${sceneDuration}s/scene, khoảng ${targetCount} scene)`,
           targetAudience ? `Khách hàng mục tiêu:\n${targetAudience.slice(0, 600)}` : '',
           painPoints ? `Vấn đề / nỗi đau khách hàng:\n${painPoints.slice(0, 1000)}` : '',
@@ -158,6 +165,8 @@ export class VideoStoryboardController {
       );
       const userPrompt = [
         `Chủ đề: ${topic.slice(0, 200)}`,
+        `Tổng lời thoại tối đa ${maxWords(duration, t.language)} chữ.`,
+        shopProfile(),
         `Định dạng: ${t.format || '9:16'} · Thời lượng mục tiêu: ${duration} giây`,
         targetAudience ? `Khách hàng mục tiêu:\n${targetAudience.slice(0, 600)}` : '',
         painPoints ? `Vấn đề / nỗi đau khách hàng:\n${painPoints.slice(0, 1000)}` : '',
@@ -192,7 +201,7 @@ export class VideoStoryboardController {
     try {
       const t = await readJsonBody(req, 131072);
       const projectId = String(t.projectId || '');
-      const sheetIndex = Math.max(0, Math.min(1, Number(t.sheetIndex) || 0));
+      const sheetIndex = sheetIndexOf(t.sheetIndex);
       // Khoá theo bảng, không theo nội dung: hai lượt chạy song song thì lượt xong sau dọn mất ảnh của lượt kia.
       release = claimAi('storyboard-sheet', { projectId, sheetIndex });
       if (!release) return respond(res, 409, { error: DUPLICATE_AI }, cors);
@@ -218,6 +227,8 @@ export class VideoStoryboardController {
         return respond(res, 400, { error: `Cần ít nhất 1 ảnh mẫu sản phẩm để tạo storyboard ${gridLabel}` }, cors);
       }
 
+      // Bảng sau nhìn bảng 1 để giữ cùng người, trang phục và bối cảnh.
+      const styleFile = sheetIndex > 0 && t.styleFileName ? referenceImages(dir, [t.styleFileName])[0] : undefined;
       const rawScenes = rawScenesInput.slice(0, panelCount);
       if (!rawScenes.length) return respond(res, 400, { error: 'Chưa có danh sách cảnh cho bảng storyboard này' }, cors);
 
@@ -233,11 +244,12 @@ export class VideoStoryboardController {
         `Hãy tạo MỘT ảnh lưới storyboard ${gridCode} (${gridSize} cột × ${gridSize} hàng = ${panelCount} khung hình đều nhau, tỉ lệ khung hình ${format}) cho video quảng cáo sản phẩm${topic ? ` "${topic}"` : ''}. Chỉ tạo ảnh, không cần giải thích.`,
         `CRITICAL LAYOUT RULES: Strictly ${gridSize} columns by ${gridSize} rows, identical cell dimensions, edge-to-edge full-bleed panels, NO thick borders, NO margins, NO panel numbers, NO captions, NO text, NO watermarks.`,
         'PRODUCT CONSISTENCY: Keep the exact same product design, colors, shape, and proportions from the attached reference product photo(s) across every panel. Photorealistic commercial studio & lifestyle photography.',
+        styleFile ? 'CONTINUITY: The LAST attached image is storyboard sheet #1 of the same video. Keep the same people, outfits, location, light and color grade. Do not copy its shots.' : '',
         `Storyboard Sheet #${sheetIndex + 1} (${panelCount} sequential shots):`,
         panelLines,
-      ].join('\n');
+      ].filter(Boolean).join('\n');
 
-      const generated = await makeWebChatMedia('image', prompt, { files: refPaths.slice(0, 3) });
+      const generated = await makeWebChatMedia('image', prompt, { files: styleFile ? [...refPaths.slice(0, 2), styleFile] : refPaths.slice(0, 3) });
       const ext = /jpe?g/i.test(generated.type) ? 'jpg' : /webp/i.test(generated.type) ? 'webp' : 'png';
 
       const token = randomBytes(5).toString('hex');
@@ -267,7 +279,28 @@ export class VideoStoryboardController {
     }
   }
 
-  // Video sản phẩm: đưa prompt video của cả bảng (kèm ảnh storyboard 3×3 / 4×4 / 5×5) cho AI video đã chọn ở Cài đặt, AI tự dựng clip.
+  // Video sản phẩm: đưa prompt video của cả bảng (kèm ảnh storyboard 2×2) cho AI video đã chọn ở Cài đặt, AI tự dựng clip.
+
+  /** Đúng prompt mà `storyboard-video` / `scene-media` sẽ gửi, để chủ copy sang chỗ khác; không gọi AI. */
+  @Post("create/prompt-preview")
+  @VideoRoute()
+  async previewVideoPrompt(ctx: VideoRequestContext) {
+    const { req, res, cors, fromOwnPage } = ctx;
+    if (!fromOwnPage) return respond(res, 403, { error: 'Mở Video Studio trên máy để xem prompt' }, cors);
+    try {
+      const t = await readJsonBody(req, 131072);
+      const { provider } = getWebVideoStatus();
+      if (t.kind === 'sheet' && Array.isArray(t.scenes) && t.scenes.length) {
+        return respond(res, 200, { prompt: sheetVideoPrompt(t, provider, !!getVideoEditor()) }, cors);
+      }
+      if (t.kind === 'scene' && (String(t.prompt || '').trim() || String(t.motionPrompt || '').trim())) {
+        return respond(res, 200, { prompt: sceneVideoPrompt(t, provider) }, cors);
+      }
+      return respond(res, 400, { error: 'Chưa có cảnh nào để dựng prompt' }, cors);
+    } catch (e: any) {
+      return respond(res, e?.status || 500, { error: e instanceof Error ? e.message : 'Không dựng được prompt' }, cors);
+    }
+  }
 
   @Post("create/storyboard-video")
   @VideoRoute()
@@ -280,7 +313,7 @@ export class VideoStoryboardController {
       release = claimAi('storyboard-video', t);
       if (!release) return respond(res, 409, { error: DUPLICATE_AI }, cors);
       const projectId = String(t.projectId || '');
-      const sheetIndex = Math.max(0, Math.min(1, Number(t.sheetIndex) || 0));
+      const sheetIndex = sheetIndexOf(t.sheetIndex);
       const format = ['9:16', '1:1', '16:9'].includes(String(t.format)) ? String(t.format) : '9:16';
       const topic = String(t.topic || '').trim().slice(0, 200);
       if (!/^[0-9a-f]{32}$/.test(projectId)) return respond(res, 400, { error: 'Mã bản nháp không hợp lệ' }, cors);
@@ -289,7 +322,6 @@ export class VideoStoryboardController {
       const gridSize = resolveGridSize(t, rawScenesInput.length);
       const panelCount = gridSize * gridSize;
       const gridLabel = gridLabelOf(gridSize);
-      const gridCode = gridCodeOf(gridSize);
 
       const webVideo = getWebVideoStatus();
       if (!webVideo.ready) return respond(res, 400, { error: webVideo.problem || 'Chưa cấu hình Browser AI web ở Cài đặt để tạo video AI' }, cors);
@@ -302,35 +334,7 @@ export class VideoStoryboardController {
       const rawScenes = rawScenesInput.slice(0, panelCount);
       if (!rawScenes.length) return respond(res, 400, { error: 'Chưa có danh sách cảnh cho bảng này' }, cors);
 
-      let clock = 0;
-      const shots = rawScenes.map((sc: any, i: number) => {
-        const sec = Math.max(0.4, Number(sc?.duration) || 1);
-        const span = `${clock.toFixed(1)}–${(clock + sec).toFixed(1)}s`;
-        clock += sec;
-        const motion = String(sc?.motionPrompt || '').trim().slice(0, 350);
-        // Ảnh lưới đã có bố cục: chỉ tả khung bằng chữ khi cảnh không có chuyển động.
-        const action = motion || String(sc?.visualPrompt || '').trim().slice(0, 450);
-        return `Shot ${i + 1} (${span}, row ${Math.floor(i / gridSize) + 1} col ${(i % gridSize) + 1}): ${action}`;
-      });
-      const total = Math.round(clock);
-      const contentPrompt = [
-        `Video quảng cáo sản phẩm${topic ? ` "${topic}"` : ''}.`,
-        `Ảnh đính kèm là storyboard lưới ${gridCode} (${panelCount} khung, đọc từ trái sang phải, từ trên xuống dưới). Video phải đi lần lượt qua đúng ${rawScenes.length} shot theo thứ tự, giữ nguyên sản phẩm, màu sắc, bố cục và ánh sáng của từng khung.`,
-        'Shot 1 is the hook: clear subject movement from the very first frame.',
-        'If a person appears, keep the same face, hair, body, outfit and accessories in every shot unless a shot changes them.',
-        'Audio: light upbeat instrumental music and natural action sounds, no voice-over, no dialogue.',
-        'No on-screen text, captions or price tags, even if a shot mentions them; they are added in editing. Keep text already printed on the product.',
-        'Avoid: objects appearing or vanishing mid-shot, extra fingers, face changes, flickering fabric or surfaces.',
-        'Chi tiết từng shot:',
-        ...shots,
-      ].join('\n');
-      const prompt = buildVideoGenerationPrompt(contentPrompt, {
-        duration: total,
-        aspectRatio: format,
-        mode: 'storyboard-grid',
-        hasReferenceImage: true,
-        targetModel: webVideo.provider,
-      });
+      const prompt = sheetVideoPrompt(t, webVideo.provider, !!getVideoEditor());
 
       const generated = await makeWebChatMedia('video', prompt, { files: [sheetPath] });
       const ext = /webm/i.test(generated.type) ? 'webm' : /quicktime|mov/i.test(generated.type) ? 'mov' : 'mp4';
@@ -353,7 +357,7 @@ export class VideoStoryboardController {
     try {
       const t = await readJsonBody(req, 32768);
       const projectId = String(t.projectId || '');
-      const sheetIndex = Math.max(0, Math.min(1, Number(t.sheetIndex) || 0));
+      const sheetIndex = sheetIndexOf(t.sheetIndex);
       const fileName = path.basename(String(t.fileName || ''));
       const gridSize = resolveGridSize(t);
       const gridLabel = gridLabelOf(gridSize);
@@ -428,21 +432,11 @@ export class VideoStoryboardController {
         if (!webVideo.ready) {
           return respond(res, 400, { error: webVideo.problem || 'Chưa cấu hình Browser AI web ở Cài đặt để tạo video AI' }, cors);
         }
-        const requestedDuration = Math.max(5, Math.min(10, Math.round(Number(t.duration) || 5)));
+        const requestedDuration = sceneSeconds(t.duration);
         const [imageFullPath] = referenceImages(dir, [t.imageFileName]);
         if (t.imageFileName && !imageFullPath) return respond(res, 400, { error: 'Ảnh tham chiếu phải là JPG, PNG hoặc WebP' }, cors);
         const hasSceneImage = !!imageFullPath;
-        const contentPrompt = [
-          motionPrompt ? `Chuyển động camera & hành động: ${motionPrompt}` : '',
-          prompt ? `Mô tả bối cảnh: ${prompt}` : '',
-        ].filter(Boolean).join('\n');
-        const videoPrompt = buildVideoGenerationPrompt(contentPrompt, {
-          duration: requestedDuration,
-          aspectRatio: format,
-          mode: hasSceneImage ? 'image-to-video' : 'single',
-          hasReferenceImage: hasSceneImage,
-          targetModel: webVideo.provider,
-        });
+        const videoPrompt = sceneVideoPrompt(t, webVideo.provider);
 
         const generated = await makeWebChatMedia('video', videoPrompt, {
           files: hasSceneImage ? [imageFullPath] : undefined,

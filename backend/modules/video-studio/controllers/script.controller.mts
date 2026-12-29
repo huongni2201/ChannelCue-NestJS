@@ -5,7 +5,7 @@ import { VideoRoute, type VideoRequestContext, ErrorsFilter } from '../gateway.m
 import { PRODUCTS_DIR, respond, callAiJson, scriptSchema } from '../service.mjs';
 import { type ProductInfo } from '../product-url.mjs';
 import { ALL_ANGLES, ANGLES, angleSystemPrompt, angleUserPrompt, anglesSchema, type Angle } from '../angles.mjs';
-import { productStoryboardSpec, readJsonBody, referenceImages } from '../create-helpers.mjs';
+import { productSeconds, productStoryboardSpec, readJsonBody, referenceImages, shopProfile, shortEnough, wordLimit } from '../create-helpers.mjs';
 import { NO_INVENT_RULE } from '../../../infrastructure/business-profile-text.js';
 import { shortVideoSeconds } from '../../../infrastructure/video-prompt.js';
 import { writeVideoPrompt } from '../prompt-writer.mjs';
@@ -38,15 +38,15 @@ export class VideoScriptController {
         ? t.angles.filter((a: unknown): a is Angle => typeof a === 'string' && Object.hasOwn(ANGLES, a))
         : [];
       const angles: Angle[] = requestedAngles.length ? requestedAngles : ALL_ANGLES;
-      const productDurations = [10, 15, 30, 60];
-      const duration = productDurations.includes(Number(t.targetDuration)) ? Number(t.targetDuration) : 30;
+      const duration = productSeconds(t.targetDuration);
       const projectId = /^[0-9a-f]{32}$/.test(String(t.projectId || '')) ? String(t.projectId) : '';
       const dir = projectId ? path.join(PRODUCTS_DIR, projectId) : '';
       const names = Array.isArray(t.referenceFileNames) && t.referenceFileNames.length
         ? t.referenceFileNames
         : dir && fs.existsSync(dir) ? fs.readdirSync(dir).sort() : [];
       const refImages = referenceImages(dir, names).slice(0, 4);
-      const parsed = await callAiJson(angleSystemPrompt(), angleUserPrompt(product, angles, duration), refImages, anglesSchema);
+      const parsed = await callAiJson(angleSystemPrompt(), angleUserPrompt(product, angles, duration, shopProfile()), refImages,
+        shortEnough(anglesSchema, (v) => v.scripts.map((s) => [s.hook, s.body, s.cta]), duration));
       const scripts = (parsed.scripts as { angle: Angle; hook: string; body: string; cta: string }[]).map((s) => ({
         angle: s.angle,
         hook: String(s.hook || '').trim(),
@@ -96,9 +96,8 @@ export class VideoScriptController {
         return respond(res, 400, { error: 'Video tạo sản phẩm bắt buộc phải có ít nhất 1 ảnh mẫu sản phẩm' }, cors);
       }
 
-      const productDurations = [10, 15, 30, 60];
       const duration = createType === 'product'
-        ? (productDurations.includes(Number(t.targetDuration)) ? Number(t.targetDuration) : 30)
+        ? productSeconds(t.targetDuration)
         : createType === 'long'
           ? Math.min(600, Math.max(30, Number(t.targetDuration) || 90))
           : shortVideoSeconds(t.targetDuration);
@@ -115,21 +114,23 @@ export class VideoScriptController {
           : 'Bạn là biên kịch video ngắn cho doanh nghiệp Việt Nam. Trả về DUY NHẤT JSON dạng '
             + '{"hook":"1-2 câu mở thu hút trong 3 giây đầu","body":"nội dung chính ngắn gọn, mỗi ý xuống dòng","cta":"1 câu kêu gọi hành động rõ ràng"}. '
             + 'Viết tự nhiên để đọc thành tiếng, không chèn ký hiệu markdown hay emoji dư thừa. ' + NO_INVENT_RULE;
-      const sb = createType === 'product' ? productStoryboardSpec(duration) : null;
+      const sb = createType === 'product' ? productStoryboardSpec(productSeconds(duration)) : null;
       const userPrompt = [
         `Chủ đề / sản phẩm: ${topic || '(theo kịch bản gốc)'}`,
         sb
-          ? `Loại video: Video sản phẩm từ ảnh mẫu · Thời lượng chính xác: ${duration} giây (1 storyboard ${sb.gridLabel} = ${sb.expectedScenes} cảnh). Độ dài lời thoại phải vừa khít ${duration} giây.`
+          ? `Loại video: Video sản phẩm từ ảnh mẫu · Thời lượng chính xác: ${duration} giây (${sb.sheetCount} clip nối tiếp, mỗi clip ${sb.clipSeconds} giây). Viết lời thành các câu ngắn, mỗi clip đọc trọn câu.`
           : createType === 'long'
             ? `Loại video: Video dài · Tổng thời lượng mục tiêu: ~${duration} giây · Mỗi scene kéo dài ${Math.max(5, Math.min(10, Number(t.sceneDuration) || 6))} giây.`
             : '',
+        wordLimit(duration, lang),
+        shopProfile(),
         t.targetAudience ? `Khách hàng mục tiêu: ${String(t.targetAudience).slice(0, 600)}` : '',
         t.painPoints ? `Vấn đề khách hay nhắc: ${String(t.painPoints).slice(0, 1000)}` : '',
         t.contentAngle ? `Góc nội dung gợi ý: ${String(t.contentAngle).slice(0, 1200)}` : '',
         t.existingScript ? `Kịch bản có sẵn cần biên tập lại:\n${String(t.existingScript).slice(0, 6000)}` : '',
         `Định dạng: ${t.format || '9:16'} · Thời lượng mục tiêu: khoảng ${duration} giây · Ngôn ngữ: ${lang === 'en' ? 'Tiếng Anh' : 'Tiếng Việt'}`,
       ].filter(Boolean).join('\n');
-      const parsed = await callAiJson(systemPrompt, userPrompt, refImages, scriptSchema);
+      const parsed = await callAiJson(systemPrompt, userPrompt, refImages, shortEnough(scriptSchema, (v) => [[v.hook, v.body, v.cta]], duration, lang));
       return respond(res, 200, {
         hook: String(parsed.hook || '').trim(),
         body: String(parsed.body || '').trim(),

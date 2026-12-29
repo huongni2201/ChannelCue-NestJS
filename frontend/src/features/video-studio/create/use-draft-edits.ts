@@ -32,7 +32,6 @@ export function useDraftEdits(s: ReturnType<typeof useCreateState>) {
         storyboardSheets: defaultSheetsFor(sec),
         scenes: nextScenes,
         selectedSceneId: nextScenes[0]?.id || "",
-        exportedFile: "",
       };
     });
   }
@@ -40,7 +39,6 @@ export function useDraftEdits(s: ReturnType<typeof useCreateState>) {
     setDraft((d) => ({
       ...d,
       assets: d.assets.filter((a) => a.id !== assetId),
-      logoAssetId: d.logoAssetId === assetId ? "" : d.logoAssetId,
       scenes: d.scenes.map((s) => ({
         ...s,
         refAssetIds: s.refAssetIds ? s.refAssetIds.filter((x) => x !== assetId) : undefined,
@@ -88,7 +86,7 @@ export function useDraftEdits(s: ReturnType<typeof useCreateState>) {
           duration: Number((draft.productDuration / expectedProductScenes).toFixed(2)),
           narration: "",
           visualPrompt: draft.topic ? `Cận cảnh ${draft.topic}` : "",
-          sheetIndex: Math.floor(draft.scenes.length / scenesPerSheet) as 0 | 1,
+          sheetIndex: Math.floor(draft.scenes.length / scenesPerSheet),
           tileIndex: draft.scenes.length % scenesPerSheet,
           mediaSource: "none",
           status: "idle",

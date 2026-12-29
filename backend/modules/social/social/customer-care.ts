@@ -96,11 +96,11 @@ export function enqueueAgentAction(tool: string, args = {}, run: {id?: string; g
 // Cùng cuộc: tin nhắn theo thread; bình luận theo người bình luận trên cùng bài.
 const threadOf = (it: Record<string, any>) => `${it.accountId}|${it.threadId || `${it.author}|${it.postUrl || it.url}`}`;
 
-function inboxVerdict(it: Record<string, any>, inbox: Record<string, any>[]) {
+function inboxVerdict(it: Record<string, any>, inbox: Record<string, any>[], reply = it.suggestion) {
   const at = (x: Record<string, any>) => Date.parse(x.createdAt || x.at || "");
   if (it.autoError) return { auto: false, reason: `gửi tự động lỗi: ${it.autoError} — kiểm tra khách đã nhận chưa rồi mới gửi lại` };
   if (Date.parse(it.autoRetryAt || "") > Date.now()) return { auto: false, reason: "chưa gửi được, đang chờ thử lại" };
-  return autoSendVerdict(it, {
+  return autoSendVerdict({ ...it, suggestion: reply }, {
     now: Date.now(),
     newerFromSameThread: inbox.some((x) => x !== it && !x.fromSelf && threadOf(x) === threadOf(it) && at(x) >= at(it)),
     zaloHandledByChatHub: hasActiveZaloPersonal(),
@@ -170,7 +170,8 @@ export function canAutoSend(tool: string, args: Record<string, any>) {
   if (tool !== "reply_message") return true;
   const inbox = db().inbox || [];
   const it = inbox.find((x: { id: string }) => x.id === args.itemId);
-  return !!it && it.status === "new" && inboxVerdict(it, inbox).auto;
+  // Kiểm đúng câu trợ lý sắp gửi, không phải nháp đang lưu.
+  return !!it && it.status === "new" && inboxVerdict(it, inbox, String(args.text || "")).auto;
 }
 
 /** Duyệt = làm thật. `text` cho phép sửa nội dung trước khi gửi. */

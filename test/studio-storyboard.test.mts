@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 // Pure rules of the "Tạo video" page, loaded straight from the TypeScript source (no bundler, no React).
-const { productSpec, PRODUCT_DURATIONS, pipeDone, defaultSheetsFor, buildLocalProductScenes, buildLocalLongScenes, buildLocalScenes, hasReportContent, splitScript, storyboardScript, mapAiScenes, editedClips } =
+const { productSpec, PRODUCT_DURATIONS, pipeDone, defaultSheetsFor, buildLocalProductScenes, buildLocalLongScenes, buildLocalScenes, hasReportContent, splitScript, storyboardScript, mapAiScenes } =
   await import('../frontend/src/features/video-studio/storyboard.ts');
 
 const draft = (over: Record<string, unknown> = {}) => ({
@@ -11,9 +11,9 @@ const draft = (over: Record<string, unknown> = {}) => ({
   longSceneDuration: 6, longTargetDuration: 60, exportedFile: '', ...over,
 }) as never;
 
-test('productSpec: 10/15s dùng bảng 3x3, 30s bảng 4x4, 60s bảng 5x5, mỗi loại một bảng', () => {
-  assert.deepEqual([10, 15, 30, 60].map((sec) => productSpec(sec as never).scenes), [9, 9, 16, 25]);
-  assert.ok(PRODUCT_DURATIONS.every((d) => d.sheets === 1 && d.scenes === d.scenesPerSheet));
+test('productSpec: chia thành clip 7,5–10 giây, mỗi clip một bảng 2x2', () => {
+  assert.deepEqual([10, 15, 30, 60].map((sec) => productSpec(sec as never).scenes), [4, 8, 16, 32]);
+  assert.ok(PRODUCT_DURATIONS.every((d) => d.sec / d.sheets >= 7.5 && d.sec / d.sheets <= 10 && d.scenes === d.sheets * 4));
   assert.equal(productSpec(999 as never).sec, 30, 'thời lượng lạ rơi về 30s');
 });
 
@@ -21,8 +21,9 @@ test('buildLocalProductScenes: đủ số cảnh, id không trùng, ô xếp đ�
   const scenes = buildLocalProductScenes(draft());
   assert.equal(scenes.length, 16);
   assert.equal(new Set(scenes.map((s) => s.id)).size, 16);
-  assert.deepEqual(scenes.map((s) => s.tileIndex), [...Array(16).keys()]);
-  assert.ok(scenes.every((s) => s.sheetIndex === 0 && s.status === 'idle'));
+  assert.deepEqual(scenes.map((s) => s.sheetIndex), [...Array(16).keys()].map((i) => Math.floor(i / 4)));
+  assert.deepEqual(scenes.map((s) => s.tileIndex), [...Array(16).keys()].map((i) => i % 4));
+  assert.ok(scenes.every((s) => s.status === 'idle'));
 });
 
 test('buildLocalLongScenes: cảnh dài 5-10s, gắn ảnh tham chiếu, tối thiểu 4 cảnh', () => {
@@ -39,7 +40,6 @@ test('pipeDone: từng bước chỉ xong khi bản nháp có đủ dữ liệu'
   const sheets = defaultSheetsFor(30 as never);
   assert.equal(pipeDone('sheets', draft({ storyboardSheets: sheets })), false);
   assert.equal(pipeDone('sheets', draft({ storyboardSheets: sheets.map((s) => ({ ...s, status: 'ready' })) })), true);
-  assert.equal(pipeDone('export', draft({ exportedFile: 'a.mp4' })), true);
 });
 
 test('hasReportContent chỉ đúng khi nguồn là báo cáo và có nội dung', () => {
@@ -83,19 +83,10 @@ test('buildLocalScenes: sản phẩm theo bảng, video dài gắn mọi ảnh m
 
 test('projectFilesReset: đổi dự án (nhập link sản phẩm) bỏ mọi thứ trỏ tới tệp của dự án cũ, giữ kịch bản', async () => {
   const { projectFilesReset } = await import('../frontend/src/features/video-studio/storyboard.ts');
-  const old = { productDuration: 30, scriptHook: 'giữ', scenes: [{ id: 's1' }], scenesScript: 'k', selectedSceneId: 's1', logoAssetId: 'l',
-    storyboardSheets: [{ sheetIndex: 0, status: 'ready', videoFileName: 'cu.mp4' }], musicFileName: 'm.mp3', musicLabel: 'm', exportedFile: '/files/a.mp4' };
+  const old = { productDuration: 30, scriptHook: 'giữ', scenes: [{ id: 's1' }], scenesScript: 'k', selectedSceneId: 's1',
+    storyboardSheets: [{ sheetIndex: 0, status: 'ready', videoFileName: 'cu.mp4' }] };
   assert.deepEqual({ ...old, ...projectFilesReset(old as never) }, {
-    productDuration: 30, scriptHook: 'giữ', scenes: [], scenesScript: undefined, selectedSceneId: '', logoAssetId: '',
-    storyboardSheets: [{ sheetIndex: 0, status: 'idle' }], musicFileName: '', musicLabel: '', exportedFile: '',
+    productDuration: 30, scriptHook: 'giữ', scenes: [], scenesScript: undefined, selectedSceneId: '',
+    storyboardSheets: [0, 1, 2, 3].map((sheetIndex) => ({ sheetIndex, status: 'idle' })),
   });
-});
-
-test('editedClips: xuất bằng bản dựng khi mọi bảng đã dựng xong và không chọn bản gốc', () => {
-  const sheet = (editStatus: string) => ({ sheetIndex: 0, status: 'ready', editStatus, editFileName: 'edit-a.mp4' });
-  assert.deepEqual(editedClips(draft({ storyboardSheets: [sheet('ready')] })), ['edit-a.mp4']);
-  assert.equal(editedClips(draft({ storyboardSheets: [sheet('generating')] })), null);
-  assert.equal(editedClips(draft({ storyboardSheets: [sheet('error')] })), null);
-  assert.equal(editedClips(draft({ storyboardSheets: [sheet('ready')], useOriginalVideo: true })), null);
-  assert.equal(editedClips(draft({ storyboardSheets: [] })), null);
 });

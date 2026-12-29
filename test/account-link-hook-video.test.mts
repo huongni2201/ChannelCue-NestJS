@@ -1,4 +1,4 @@
-// Không đăng dưới nick khác (P1-008), không bình luận nhầm bài (P1-005), bản hook giữ thân bài (P1-013), video không gửi đôi (P1-012).
+// Không đăng dưới nick khác (P1-008), không bình luận nhầm bài (P1-005), video không gửi đôi (P1-012).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { withTestDb } from './helpers/db.mts';
@@ -7,7 +7,6 @@ const store = await import('../dist/backend/infrastructure/store.js');
 const accounts = await import('../dist/backend/modules/social/accounts/accounts.js');
 const browser = await import('../dist/backend/modules/social/social/browser.js');
 const { firstCommentTask } = await import('../dist/backend/modules/social/social/first-comment.js');
-const { withHook } = await import('../dist/backend/modules/video-studio/hook-variants.mjs');
 const { sendForMedia } = await import('../dist/backend/modules/social/ai/webchat/run.js');
 
 test('xoá nick: bài hẹn về nháp, chỉ nối lại khi thêm đúng tài khoản đó', withTestDb(async () => {
@@ -42,12 +41,6 @@ test('link bài lấy từ phản hồi tạo bài, không lấy link đính kè
   ].join('\n');
   assert.equal(browser.postLinkFromResponse(body), 'https://www.facebook.com/groups/9/posts/3/');
   assert.equal(browser.postLinkFromResponse('<html>lỗi</html>'), null);
-});
-
-test('bản hook video sản phẩm chỉ thay lời cảnh 1, giữ thân bài, CTA và thời lượng', () => {
-  const [sheet] = withHook([{ id: 'sheet-0', duration: 30, opening: 'Mở cũ.', narration: 'Mở cũ. Thân bài. Đặt hàng ngay.', mediaType: 'video', fitClip: true }], { text: 'Hook mới!', title: 't' });
-  assert.equal(sheet.narration, 'Hook mới! Thân bài. Đặt hàng ngay.');
-  assert.equal(sheet.duration, 30);
 });
 
 test('video: gửi đúng một lần; lỗi sau khi gửi thì báo có thể đã gửi', async () => {

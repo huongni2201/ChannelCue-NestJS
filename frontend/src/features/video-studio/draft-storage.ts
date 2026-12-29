@@ -1,6 +1,7 @@
 // Bản nháp "Tạo video" lưu trong localStorage để tải lại trang không mất. Dữ liệu đọc lên là chưa tin cậy:
 // trường nào sai kiểu thì lấy mặc định, việc đang tạo dở được đưa về trạng thái bấm tiếp được.
 import { MAY_HAVE_SENT } from "../../../../shared/video-jobs.ts";
+import { isOldLayout, isSheetIndex, projectFilesReset } from "./storyboard.ts";
 import type { CreateDraft, StoryboardScene, StoryboardSheet } from "./api";
 
 export const DRAFT_KEY = "channelcue.videoStudio.createDraft";
@@ -47,7 +48,7 @@ export function restoreDraft(raw: string | null, fresh: CreateDraft): CreateDraf
   if (typeof data.projectId !== "string" || !/^[0-9a-f]{32}$/.test(data.projectId)) return fresh;
 
   // Các trường tuỳ chọn không có trong bản nháp mới, liệt kê để giữ lại.
-  const shape: Fields = { keepClipAudio: true, useOriginalVideo: false, scenesScript: "", musicFileName: "", musicLabel: "", ...fresh };
+  const shape: Fields = { scenesScript: "", ...fresh };
   const draft: Fields = { ...fresh };
   for (const [key, sample] of Object.entries(shape)) {
     const value = data[key];
@@ -55,7 +56,7 @@ export function restoreDraft(raw: string | null, fresh: CreateDraft): CreateDraf
     if (typeof value === typeof sample && typeof sample !== "object" && (!choices || choices.includes(value))) draft[key] = value;
   }
   const scenes = objectsWith(data.scenes, ["id", "narration", "visualPrompt"]).filter((s) => Number.isFinite(s.duration));
-  const sheets = objectsWith(data.storyboardSheets, ["status"]).filter((s) => s.sheetIndex === 0 || s.sheetIndex === 1);
+  const sheets = objectsWith(data.storyboardSheets, ["status"]).filter((s) => isSheetIndex(s.sheetIndex));
   const brief = data.reportBrief;
   if (isObject(brief) && [brief.audienceOptions, brief.painOptions, brief.angleOptions].every(Array.isArray)) draft.reportBrief = brief;
   draft.selectedPains = strings(data.selectedPains);
@@ -66,5 +67,7 @@ export function restoreDraft(raw: string | null, fresh: CreateDraft): CreateDraf
   if (isObject(data.linkDraft)) {
     draft.linkDraft = { ...fresh.linkDraft, ...Object.fromEntries(Object.entries(data.linkDraft).filter(([, v]) => typeof v === "string")) };
   }
-  return draft as unknown as CreateDraft;
+  const restored = draft as unknown as CreateDraft;
+  // Kịch bản và ảnh mẫu giữ nguyên; cảnh phải tạo lại theo khuôn mới. Tệp cũ vẫn nằm trong thư mục dự án.
+  return isOldLayout(restored.scenes) ? { ...restored, ...projectFilesReset(restored), step: 1 } : restored;
 }

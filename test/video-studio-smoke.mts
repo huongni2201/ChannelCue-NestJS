@@ -9,9 +9,6 @@ try {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   let script = Promise.withResolvers<void>();
-  let jobLost = false;
-  let jobDone = false;
-  let polls = 0;
   let aiTab = false;
   let remixBody: any = null;
   let remixStopped = false;
@@ -42,13 +39,7 @@ try {
     ] } });
     if (path === '/video-studio/create/from-url') return route.fulfill({ json: { projectId: 'b'.repeat(32), product: { title: 'Bình giữ nhiệt' }, referenceFileNames: ['a.png'] } });
     if (path === '/video-studio/create/script-angles') return route.fulfill({ json: { scripts: [] } });
-    if (path === '/video-studio/create/render') return route.fulfill({ json: { id: 'a'.repeat(32), jobsAhead: 0 } });
-    if (path.startsWith('/video-studio/jobs/')) {
-      polls++;
-      return jobLost
-        ? route.fulfill({ status: 404, json: { error: 'Không có việc này' } })
-        : route.fulfill({ json: jobDone ? { status: 'completed', file: '/files/old-project.mp4', logs: ['xong'] } : { status: 'running', logs: ['đang dựng'] } });
-    }
+    if (path === '/video-studio/create/prompt-preview') return route.fulfill({ json: { prompt: 'PROMPT-CANH' } });
     if (path === '/api/state') return route.fulfill({ json: { accounts: [], jobs: [], logs: [], settings: {}, stats: {}, bridge: { queued: 0 }, platforms: [], posts: [] } });
     return route.fulfill({ json: {} });
   });
@@ -81,29 +72,33 @@ try {
   await page.getByText(/AI đã lên xong content/).waitFor();
   assert.equal(await hook.inputValue(), 'Hook của AI');
 
-  // P2-081: backend khởi động lại giữa lúc xuất thì giao diện thôi chờ và cho xuất lại.
+  // Copy prompt của cảnh đúng bằng prompt máy chủ trả; video dài không còn bước ghép.
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
   await page.getByRole('button', { name: /AI tạo danh sách scene/ }).click();
-  await page.getByRole('button', { name: /Ghép & edit video dài/ }).click();
-  await page.getByRole('button', { name: 'Ghép & xuất video dài MP4' }).click();
-  await page.getByRole('button', { name: 'Dừng xuất' }).waitFor();
-  jobLost = true;
-  await page.getByText(/Máy chủ đã khởi động lại/).waitFor();
-  assert.equal(await page.getByRole('button', { name: 'Ghép & xuất video dài MP4' }).isEnabled(), true);
-  const settled = polls;
-  await page.waitForTimeout(3000);
-  assert.equal(polls, settled, 'không hỏi tiếp việc đã mất');
+  await page.getByText('Cảnh một').first().waitFor();
+  await page.evaluate(() => {
+    const saved = JSON.parse(localStorage.getItem('channelcue.videoStudio.createDraft')!);
+    saved.draft.step = 3;
+    Object.assign(saved.draft.scenes[0], { sceneImageFileName: 'n.png', sceneImageUrl: '/n.png' });
+    localStorage.setItem('channelcue.videoStudio.createDraft', JSON.stringify(saved));
+  });
+  await page.reload();
+  await tab('Tạo video');
+  await page.getByRole('button', { name: 'Copy prompt' }).first().click();
+  await page.getByText('Đã sao chép prompt.').waitFor();
+  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), 'PROMPT-CANH');
+  assert.equal(await page.getByRole('button', { name: /xuất MP4|Ghép/ }).count(), 0);
 
   // P2-077: tải lại trang giữ bản nháp; "Dự án mới" bỏ nó.
   await page.reload();
   await tab('Tạo video');
-  await page.getByRole('button', { name: 'Ghép & xuất video dài MP4' }).waitFor();
   await page.getByRole('button', { name: /Kịch bản & ảnh mẫu/ }).click();
   assert.equal(await hook.inputValue(), 'Hook của AI');
   // Ảnh tạo lại thì video cũ bị đánh dấu lỗi thời, chủ vẫn lấy lại được.
   await page.evaluate(() => {
     const saved = JSON.parse(localStorage.getItem('channelcue.videoStudio.createDraft')!);
     saved.draft.step = 3;
-    Object.assign(saved.draft.scenes[0], { sceneImageFileName: 'n.png', sceneImageUrl: '/n.png', sceneVideoFileName: 'o.mp4', sceneVideoUrl: '/o.mp4', videoStale: true });
+    Object.assign(saved.draft.scenes[0], { sceneVideoFileName: 'o.mp4', sceneVideoUrl: '/o.mp4', videoStale: true });
     localStorage.setItem('channelcue.videoStudio.createDraft', JSON.stringify(saved));
   });
   await page.reload();
@@ -116,23 +111,12 @@ try {
   // P2-078: nhập link sản phẩm tạo dự án mới, cảnh trỏ tới tệp của dự án cũ phải bỏ.
   const stored = () => page.evaluate(() => JSON.parse(localStorage.getItem('channelcue.videoStudio.createDraft')!).draft);
   assert.equal((await stored()).scenes.length, 2);
-  // Đang xuất dự án này mà nhập sản phẩm khác: MP4 của dự án cũ không được gắn vào dự án mới.
-  jobLost = false;
-  await page.getByRole('button', { name: /Ghép & edit video dài/ }).click();
-  await page.getByRole('button', { name: 'Ghép & xuất video dài MP4' }).click();
-  await page.getByRole('button', { name: 'Dừng xuất' }).waitFor();
-  await page.getByRole('button', { name: /Kịch bản & ảnh mẫu/ }).click();
   await page.getByRole('radio', { name: 'sản phẩm' }).click();
   await page.getByLabel('Dán link sản phẩm').fill('https://shopee.vn/demo');
   await page.getByRole('button', { name: 'Lấy thông tin' }).click();
   await page.getByText(/Đã lấy 1 ảnh mẫu/).waitFor();
   const imported = await stored();
-  assert.deepEqual([imported.projectId, imported.scenes, imported.exportedFile], ['b'.repeat(32), [], '']);
-  const done = page.waitForResponse((r) => r.url().includes('/video-studio/jobs/'));
-  jobDone = true;
-  await done;
-  await page.waitForTimeout(500);
-  assert.equal((await stored()).exportedFile, '', 'MP4 của dự án cũ lọt vào dự án mới');
+  assert.deepEqual([imported.projectId, imported.scenes], ['b'.repeat(32), []]);
 
   page.once('dialog', (dialog) => void dialog.accept());
   await page.getByRole('button', { name: 'Dự án mới' }).click();
@@ -145,7 +129,6 @@ try {
 
   // Chưa có tài khoản tạo video vẫn nhờ AI viết prompt và sao chép được cả khối.
   aiTab = true;
-  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
   await page.reload();
   await tab('Tạo bằng AI');
   await page.getByLabel('Mô tả video').fill('Người mẫu mặc áo dài đi chợ Tết');
@@ -175,7 +158,7 @@ try {
   await page.getByText('Đã dừng').waitFor();
 
   assert.deepEqual(errors, []);
-  console.log('Passed Video Studio tab switching, lost render job and draft restore');
+  console.log('Passed Video Studio tab switching, prompt copy and draft restore');
 } finally {
   await browser.close();
 }

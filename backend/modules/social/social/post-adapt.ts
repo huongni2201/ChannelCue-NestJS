@@ -1,4 +1,7 @@
 import { z } from "zod";
+import { NO_INVENT_RULE } from "../../../infrastructure/business-profile-text.js";
+import { context } from "../ai/javis.js";
+import { dataBlock } from "../ai/webchat/prompt.js";
 import { askWebChat, resolveTextPurpose } from "../ai/webchat/run.js";
 
 export type AdaptPlatform = "facebook" | "tiktok" | "reels" | "youtube";
@@ -6,7 +9,7 @@ export type AdaptPlatform = "facebook" | "tiktok" | "reels" | "youtube";
 export const PLATFORM_RULES: Record<AdaptPlatform, string> = {
   facebook: "bài dài 120–250 chữ, xuống dòng dễ đọc, không đặt link trong bài (link để ở bình luận đầu)",
   tiktok: "caption dưới 150 ký tự, đúng 4 hashtag ngách",
-  reels: "tiêu đề giật tít dưới 60 ký tự + 1 câu mô tả",
+  reels: "tiêu đề dưới 60 ký tự, gợi tò mò nhưng đúng nội dung + 1 câu mô tả",
   youtube: "tiêu đề dưới 70 ký tự + mô tả 2–3 câu",
 };
 
@@ -18,14 +21,16 @@ function uniquePlatforms<P extends AdaptPlatform>(platforms: readonly P[]): P[] 
   return out;
 }
 
-export function adaptPrompt(idea: string, platforms: readonly AdaptPlatform[]): string {
+export function adaptPrompt(idea: string, platforms: readonly AdaptPlatform[], shop = ""): string {
   const list = uniquePlatforms(platforms);
   if (!list.length) throw new Error("Cần chọn ít nhất một nền tảng");
   const rules = list.map((p) => `- "${p}": ${PLATFORM_RULES[p]}`).join("\n");
   const keys = list.map((p) => `"${p}"`).join(", ");
   return [
     "Hãy chuyển ý tưởng sau thành bài viết tiếng Việt phù hợp cho từng nền tảng được yêu cầu.",
-    `Ý tưởng gốc:\n<<<\n${idea.trim()}\n>>>`,
+    dataBlock("Ý tưởng gốc", idea.trim()),
+    ...(shop ? ["Thông tin cửa hàng:\n" + shop] : []),
+    NO_INVENT_RULE,
     "Yêu cầu theo từng nền tảng:",
     rules,
     `Chỉ trả về một đối tượng JSON hợp lệ chứa đúng các khóa: ${keys}. Giá trị mỗi khóa là chuỗi nội dung hoàn chỉnh, không thêm lời dẫn bên ngoài.`,
@@ -82,7 +87,7 @@ export async function adaptPost<P extends AdaptPlatform = AdaptPlatform>(
   const list = uniquePlatforms(platforms);
   if (!list.length) throw new Error("Cần chọn ít nhất một nền tảng");
 
-  const prompt = adaptPrompt(cleanIdea, list);
+  const prompt = adaptPrompt(cleanIdea, list, context());
   const { text } = await askWebChat(prompt, {
     purpose: resolveTextPurpose("write"),
     task: "post-adapt",

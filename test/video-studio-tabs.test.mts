@@ -147,8 +147,8 @@ test('Video Studio exposes capabilities, asset upload, and script/storyboard API
   });
   assert.equal(noRefSb.status, 400);
 
-  // 7. Product video storyboard: 10/15s -> 1 sheet 3x3 (9 scenes), 30s -> 1 sheet 4x4 (16 scenes), 60s -> 1 sheet 5x5 (25 scenes)
-  for (const [dur, expectedGrid, expectedSheets, expectedCount] of [[10, 3, 1, 9], [15, 3, 1, 9], [30, 4, 1, 16], [60, 5, 1, 25]] as const) {
+  // 7. Product video storyboard: mỗi clip 7,5–10s là một bảng 2x2 (4 cảnh)
+  for (const [dur, expectedGrid, expectedSheets, expectedCount] of [[10, 2, 1, 4], [15, 2, 2, 8], [30, 2, 4, 16], [60, 2, 8, 32]] as const) {
     const prodSbRes = await fetch(`${base}/create/storyboard`, {
       method: 'POST',
       headers: { ...ownHeaders, 'content-type': 'application/json' },
@@ -172,6 +172,11 @@ test('Video Studio exposes capabilities, asset upload, and script/storyboard API
     assert.equal(prodSb.scenes.length, expectedCount, `scenes.length for ${dur}s`);
     assert.equal(prodSb.scenes[0].sheetIndex, 0);
     assert.equal(prodSb.scenes[expectedGrid * expectedGrid - 1].tileIndex, expectedGrid * expectedGrid - 1);
+    assert.equal(prodSb.scenes.at(-1).sheetIndex, expectedSheets - 1);
+    for (let i = 0; i < expectedSheets; i++) {
+      const sum = prodSb.scenes.slice(i * 4, (i + 1) * 4).reduce((n: number, sc: { duration: number }) => n + sc.duration, 0);
+      assert.ok(Math.abs(sum - dur / expectedSheets) < 0.1, `clip ${i + 1} của ${dur}s dài ${sum}s`);
+    }
   }
 
   // Luật dựng cảnh bán hàng phải có trong yêu cầu gửi AI viết storyboard
@@ -373,6 +378,15 @@ test('Video Studio exposes capabilities, asset upload, and script/storyboard API
   });
   assert.equal(vid3Res.status, 200);
   const vid3Json = await vid3Res.json();
+  const preview = await (await fetch(`${base}/create/prompt-preview`, {
+    method: 'POST',
+    headers: { ...ownHeaders, 'content-type': 'application/json' },
+    body: JSON.stringify({
+      kind: 'sheet', projectId, gridSize: 3, targetDuration: 15, format: '9:16', topic: 'Bình giữ nhiệt inox',
+      scenes: Array.from({ length: 9 }, (_, i) => ({ duration: 1.67, motionPrompt: i === 1 ? '' : `Pan ${i + 1}`, visualPrompt: i < 2 ? longFrame : `Frame ${i + 1}` })),
+    }),
+  })).json();
+  assert.equal(preview.prompt, webMediaCalls.at(-1)?.prompt, 'prompt copy đúng prompt đã gửi');
   assert.equal(vid3Json.gridSize, 3);
   assert.equal(vid3Json.provider, 'muse');
   assert.match(webMediaCalls.at(-1)?.prompt || '', /3x3 \(9 khung/);
@@ -382,7 +396,7 @@ test('Video Studio exposes capabilities, asset upload, and script/storyboard API
   assert.ok(videoPrompt.includes(`: ${longFrame}\n`), 'mô tả thay thế không bị cắt');
   assert.match(videoPrompt, /Shot 1 is the hook/);
   assert.match(videoPrompt, /same face, hair/);
-  assert.match(videoPrompt, /no voice-over/);
+  assert.match(videoPrompt, /no voice-over/i);
   assert.match(videoPrompt, /No on-screen text/);
   assert.match(videoPrompt, /Avoid: /);
   assert.equal(vid3Json.editJobId, undefined, 'chưa cài agy thì không dựng lại');
@@ -422,7 +436,7 @@ test('Video Studio exposes capabilities, asset upload, and script/storyboard API
   assert.equal(done.file, `/files/${edited.editJobId}.mp4`);
   assert.equal((await fetch(base + done.file, { headers: ownHeaders })).status, 200);
   assert.ok(fs.existsSync(path.join(storedDir, edited.fileName)), 'video Muse vẫn còn');
-  // Bản dựng nằm trong dự án để bước xuất MP4 dùng được.
+  // Bản dựng nằm trong dự án để trang phát được.
   assert.match(edited.editFileName, /^edit-aivid-s0-[0-9a-f]+\.mp4$/);
   assert.equal((await fetch(`${base}/create/assets/${projectId}/${edited.editFileName}`, { headers: ownHeaders })).status, 200);
   const call = editCalls[0];
@@ -432,6 +446,7 @@ test('Video Studio exposes capabilities, asset upload, and script/storyboard API
   assert.match(call.prompt, /không khoe.*khóa kéo, túi.*chất liệu/i);
   assert.match(call.prompt, /Váy đen/);
   assert.match(call.prompt, /Spin once/, 'kèm prompt đã gửi Muse');
+  assert.match(webMediaCalls.at(-1)?.prompt || '', /no voice-over/i, 'Antigravity thêm lời sau nên clip gốc không lời');
   assert.match(call.prompt, /output\.mp4/);
   for (const part of ['Lời duyệt số một', 'Dân văn phòng', 'Ngại phối đồ', 'Mặc nhanh', 'Sáng nay mặc gì', 'Một chiếc là xong', 'Đặt ngay hôm nay']) {
     assert.ok(call.prompt.includes(part), part);
@@ -620,11 +635,11 @@ test('Video Studio exposes capabilities, asset upload, and script/storyboard API
   });
   assert.equal(webSbRes.status, 200);
   const webSb = await webSbRes.json();
-  assert.equal(webSb.gridSize, 3);
-  assert.equal(webSb.scenes.length, 9);
+  assert.equal(webSb.gridSize, 2);
+  assert.equal(webSb.scenes.length, 8);
   assert.equal(webSb.scenes[0].narration, 'Cuối tuần này lên đồ đi chơi sao cho');
   // Thời lượng theo ý AI (cảnh AI nêu ngắn hơn thì ngắn hơn), tổng vẫn đúng 15s.
-  assert.ok(webSb.scenes[0].duration < webSb.scenes[8].duration);
+  assert.ok(webSb.scenes[0].duration < webSb.scenes[3].duration);
   assert.ok(Math.abs(webSb.scenes.reduce((sum: number, sc: { duration: number }) => sum + sc.duration, 0) - 15) < 0.1);
 
   // Storyboard accepts mapped research fields directly (when Step 1 "Lên content" is skipped)

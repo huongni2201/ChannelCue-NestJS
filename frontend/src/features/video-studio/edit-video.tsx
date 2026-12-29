@@ -8,11 +8,10 @@ interface Props {
   draft: EditDraft;
   setDraft: Dispatch<SetStateAction<EditDraft>>;
   folder: string;
-  reloadResults: number;
   onSelectExportedVideo: (fileName: string) => void;
 }
 
-export function EditVideo({ draft, folder, reloadResults, onSelectExportedVideo }: Props) {
+export function EditVideo({ draft, folder, onSelectExportedVideo }: Props) {
   const selectedFile = draft.localOutputFile || "";
   return (
     <div className="pageStack">
@@ -33,7 +32,7 @@ export function EditVideo({ draft, folder, reloadResults, onSelectExportedVideo 
           </div>
         </Card>
       )}
-      <ResultList folder={folder} reload={reloadResults} onEditExported={onSelectExportedVideo} />
+      <ResultList folder={folder} onEditExported={onSelectExportedVideo} />
     </div>
   );
 }
