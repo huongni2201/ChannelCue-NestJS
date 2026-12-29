@@ -2,7 +2,7 @@ import { asError } from "../../../infrastructure/errors.js";
 import { getDb, saveDb, log } from "../../../infrastructure/store.js";
 import { startPublisher, queueState, maxConcurrentBrowsers } from "../social/publisher.js";
 import { startCampaigns } from "../social/campaigns.js";
-import { startInbox } from "../social/inbox.js";
+// import { startInbox } from "../social/inbox.js"; // tạm tắt, xem boot()
 import { startCare, recoverApprovals } from "../social/customer-care.js";
 import { recoverLeadSends } from "../social/marketing-leads.js";
 import { stopAgy, cleanStaleAgyDirs } from "../ai/agy.js";
@@ -190,7 +190,8 @@ export async function boot({ quiet = false } = {}) {
   guard("browser", () => startBrowserTasks());
   guard("customer-care", () => startCare());
   guard("campaigns", () => startCampaigns());
-  guard("inbox", () => startInbox());
+  // Tạm tắt tự quét Hộp thư (Facebook + Zalo cá nhân) từ 29/12/2026. Bật lại: bỏ comment dòng dưới và dòng import.
+  // guard("inbox", () => startInbox());
   guard("marketing", () => startMarketing());
   guard("agent", () => startAgent());
   guard("jobs", () => startJobScheduler());
