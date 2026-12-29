@@ -33,31 +33,12 @@ export function JobResult({ activeJob, aspectRatio, busy, runTryOn, deleteJob, s
 
       {!activeJob && (
         <div className="grid min-h-[420px] place-items-center px-2 text-center">
-          <div className="grid max-w-md justify-items-center gap-4">
-            <span className="grid size-16 place-items-center rounded-2xl bg-primary-soft text-primary">
-              <Icon name="try-on" size={30} />
-            </span>
+          <div className="grid max-w-sm justify-items-center gap-3">
+            <Icon name="try-on" size={32} className="text-muted-foreground" />
             <div>
-              <div className="text-[15px] font-semibold">Chưa có kết quả thay trang phục</div>
-              <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-                Cấu hình AI trong Thiết lập › Cài đặt để ghép trang phục lên người mẫu.
-              </p>
+              <div className="text-[15px] font-semibold">Chưa có ảnh nào</div>
+              <p className="mt-1 text-[13px] text-muted-foreground">Chọn ảnh người mẫu và trang phục ở bên trái rồi bấm “Thay đổi trang phục”. Mỗi lượt mất khoảng 30–90 giây.</p>
             </div>
-            <ol className="m-0 grid w-full list-none gap-2 p-0 text-left text-xs sm:grid-cols-3">
-              {[
-                ["Chọn ảnh", "Người mẫu (#1) và trang phục (#2)"],
-                ["Chọn AI & khung", "Tài khoản AI và tỷ lệ ảnh"],
-                ["Bấm Thay đổi", "Chờ khoảng 30–90 giây"],
-              ].map(([t, d], i) => (
-                <li key={t} className="rounded-lg border bg-muted/30 p-2.5">
-                  <span className="mb-1.5 grid size-5 place-items-center rounded-full bg-primary-soft text-[11px] font-bold text-accent">
-                    {i + 1}
-                  </span>
-                  <div className="font-medium">{t}</div>
-                  <div className="mt-0.5 text-[11px] text-muted-foreground">{d}</div>
-                </li>
-              ))}
-            </ol>
           </div>
         </div>
       )}
@@ -65,11 +46,11 @@ export function JobResult({ activeJob, aspectRatio, busy, runTryOn, deleteJob, s
       {activeJob && (activeJob.status === "queued" || activeJob.status === "running") && (
         <div className="grid min-h-[420px] content-center justify-items-center gap-5 py-8 text-center" role="status" aria-live="polite">
           <div className="flex items-center gap-3">
-            <img src={activeJob.modelUrl} alt="Người mẫu" className="h-36 w-28 rounded-xl border object-cover shadow-sm" />
+            <img src={activeJob.modelUrl} alt="Người mẫu" className="h-36 w-28 rounded-xl border object-cover" />
             <span className="grid size-8 place-items-center rounded-full bg-primary-soft text-accent">
               <Icon name="plus" size={16} />
             </span>
-            <img src={activeJob.outfitUrl} alt="Trang phục" className="h-36 w-28 rounded-xl border object-cover shadow-sm" />
+            <img src={activeJob.outfitUrl} alt="Trang phục" className="h-36 w-28 rounded-xl border object-cover" />
           </div>
           <div className="grid w-full max-w-xs gap-2">
             <div className="h-1.5 overflow-hidden rounded-full bg-muted">
@@ -118,7 +99,7 @@ export function JobResult({ activeJob, aspectRatio, busy, runTryOn, deleteJob, s
               src={activeJob.url}
               alt="Kết quả thay trang phục"
               onClick={() => setLightboxUrl(activeJob.url!)}
-              className="max-h-[560px] w-auto max-w-full cursor-zoom-in rounded-lg object-contain shadow-md"
+              className="max-h-[560px] w-auto max-w-full cursor-zoom-in rounded-lg object-contain"
             />
           </div>
 

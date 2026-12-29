@@ -6,7 +6,6 @@ import {
   type CreateDraft, type EditDraft, type Machine, type ReportBrief,
   type ResearchState, type StudioTab,
 } from "./api";
-import { Icon, type IconName } from "./components/icons";
 import { cn } from "./components/ui";
 import { Research } from "./research";
 import { CreateVideo } from "./create-video";
@@ -16,12 +15,12 @@ import { defaultSheetsFor } from "./storyboard";
 import { VideoLabTab } from "@/features/lab/video";
 import "./style.css";
 
-const TABS: { id: StudioTab; label: string; icon: IconName }[] = [
-  { id: "research", label: "Nghiên cứu thị trường", icon: "search" },
-  { id: "create", label: "Tạo video", icon: "film" },
-  { id: "ai", label: "Tạo bằng AI", icon: "film" },
-  { id: "edit", label: "Thư viện video", icon: "sliders" },
-  { id: "lab", label: "Video Lab", icon: "scissors" },
+const TABS: { id: StudioTab; label: string }[] = [
+  { id: "research", label: "Nghiên cứu thị trường" },
+  { id: "create", label: "Tạo video" },
+  { id: "ai", label: "Tạo bằng AI" },
+  { id: "edit", label: "Thư viện video" },
+  { id: "lab", label: "Video Lab" },
 ];
 
 function initialResearch(): ResearchState {
@@ -200,8 +199,7 @@ export function StudioPage() {
                     aria-current={active ? "page" : undefined}
                     onClick={(e) => { e.preventDefault(); navigateTab(item.id); }}
                   >
-                    <Icon name={item.icon} size={15} />
-                    <span>{item.label}</span>
+                    {item.label}
                   </a>
                 );
               })}

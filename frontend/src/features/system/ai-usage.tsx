@@ -1,6 +1,7 @@
 import { useCallback, useState } from "react";
 import { get, api } from "@/dashboard/api";
 import { useRemote } from "@/shared/lib/use-remote";
+import { Stats } from "@/shared/ui/stats";
 import { Card } from "@/shared/ui/card";
 import { Button } from "@/shared/ui/button";
 import { Input, Select } from "@/shared/ui/input";
@@ -59,9 +60,9 @@ export function AiUsageTab() {
       <Select className="w-auto" aria-label="Khoảng thời gian" value={days} onChange={e => setDays(e.target.value)}><option value="1">24 giờ</option><option value="7">7 ngày</option><option value="30">30 ngày</option><option value="90">90 ngày</option></Select></div>
     {loading && <p role="status">Đang tải…</p>}
     {loadError && <Card role="alert">{loadError} <Button onClick={reload}>Thử lại</Button></Card>}
-    <div className="grid gap-3 sm:grid-cols-3">{units.map(([unit,label]) => <Card key={unit}><p className="text-xs text-muted-foreground">{label}</p><b className="text-2xl">{data ? data.totals.filter(r => r.unit === unit).reduce((sum,r) => sum + Number(r.quantity),0).toLocaleString("vi-VN") : "—"}</b></Card>)}</div>
+    <Stats items={units.map(([unit,label]) => [label, data ? data.totals.filter(r => r.unit === unit).reduce((sum,r) => sum + Number(r.quantity),0).toLocaleString("vi-VN") : "—"])} />
     {data && <>
-      <Card className="grid gap-3"><h2 className="font-semibold">Chi phí ước tính theo đơn giá tự nhập</h2><p className="text-2xl font-semibold">{(data.rates ?? []).length ? (estimate ?? 0).toLocaleString("vi-VN", { maximumFractionDigits: 2 }) + " ₫" : "Chưa nhập đơn giá"}</p><p className="text-sm text-muted-foreground">Mỗi nhà cung cấp và model có một đơn vị tính. Chỉ tính các nguồn đã nhập giá, giá hiện tại áp dụng toàn bộ khoảng xem. Đơn giá token tính trên 1.000 token tổng, không phân biệt đầu vào và đầu ra.</p>
+      <Card className="grid gap-3"><h2 className="font-semibold">Chi phí ước tính theo đơn giá tự nhập</h2><p className="text-xl font-semibold">{(data.rates ?? []).length ? (estimate ?? 0).toLocaleString("vi-VN", { maximumFractionDigits: 2 }) + " ₫" : "Chưa nhập đơn giá"}</p><p className="text-sm text-muted-foreground">Mỗi nhà cung cấp và model có một đơn vị tính. Chỉ tính các nguồn đã nhập giá, giá hiện tại áp dụng toàn bộ khoảng xem. Đơn giá token tính trên 1.000 token tổng, không phân biệt đầu vào và đầu ra.</p>
       {pairs.map(row => {
         const rate = activeRates.find(r => r.provider === row.provider && r.model === row.model);
         const setRate = (next: Rate | null) => setRates([...activeRates.filter(r => r.provider !== row.provider || r.model !== row.model), ...(next ? [next] : [])]);

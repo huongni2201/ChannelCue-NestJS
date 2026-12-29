@@ -21,13 +21,10 @@ export function Sidebar({ activeKey, badges, pending, go }: Props) {
   const online = !!state && !error;
 
   return (
-    <aside className="flex min-w-0 items-center gap-2 border-b md:flex-col md:items-stretch md:overflow-y-auto border-border/90 bg-card px-3 py-3 md:sticky md:top-0 md:h-screen md:gap-4 md:border-b-0 md:border-r md:py-4">
+    <aside className="flex min-w-0 items-center gap-2 border-b md:flex-col md:items-stretch md:overflow-y-auto border-border bg-card px-3 py-3 md:sticky md:top-0 md:h-screen md:gap-4 md:border-b-0 md:border-r md:py-4">
       <div className="flex items-center gap-2.5 px-2 py-0.5">
-        <img className="size-8 shrink-0 rounded-[9px] shadow-xs ring-1 ring-border/60" src={channelCueMark} alt="ChannelCue" />
-        <div className="hidden min-w-0 leading-tight md:block">
-          <div className="truncate text-[15px] font-bold tracking-tight text-foreground">ChannelCue</div>
-          <div className="truncate text-[11px] font-medium text-muted-foreground">Workspace cục bộ</div>
-        </div>
+        <img className="size-8 shrink-0 rounded-[9px]" src={channelCueMark} alt="ChannelCue" />
+        <div className="hidden min-w-0 truncate text-[15px] font-bold tracking-tight text-foreground md:block">ChannelCue</div>
       </div>
 
       <select aria-label="Đi đến trang" value={activeKey} onChange={e => go(e.target.value)}
@@ -38,10 +35,10 @@ export function Sidebar({ activeKey, badges, pending, go }: Props) {
         </optgroup>)}
       </select>
       <span className={cn("size-2 shrink-0 rounded-full md:hidden", online ? "bg-success" : "bg-destructive")} role="status" aria-label={status} />
-      <nav className="hidden shrink-0 flex-col gap-2 md:flex" aria-label="Khu chức năng">
+      <nav className="hidden shrink-0 flex-col gap-3 md:flex" aria-label="Khu chức năng">
         {groups.map(group => (
-          <details key={group.title} open>
-            <summary className="cursor-pointer px-2 py-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{group.title}</summary>
+          <div key={group.title}>
+            <div className="px-3 pb-1 text-xs text-muted-foreground">{group.title}</div>
             {HUBS.filter(hub => group.ids.includes(hub.id)).map((hub) => {
               const n = hub.tabs.reduce((sum, tab) => sum + keysOf(tab).reduce((s, k) => s + (badges[k] ?? 0), 0), 0);
               const on = hub.id === activeHub;
@@ -51,23 +48,22 @@ export function Sidebar({ activeKey, badges, pending, go }: Props) {
                   onClick={() => go(hub.id === "today" && !pending ? "overview" : hub.tabs[0].key)}
                   aria-current={on ? "page" : undefined}
                   className={cn(
-                    "group relative flex min-h-9 w-full cursor-pointer items-center gap-2.5 whitespace-nowrap rounded-lg px-3 py-2 text-left text-[13px] font-medium text-muted-foreground transition-colors duration-150 hover:bg-muted-soft hover:text-foreground",
+                    "group flex min-h-9 w-full cursor-pointer items-center gap-2.5 whitespace-nowrap rounded-lg px-3 py-2 text-left text-[13px] font-medium text-muted-foreground transition-colors duration-150 hover:bg-muted-soft hover:text-foreground",
                     on && "bg-primary-soft font-semibold text-accent hover:bg-primary-soft hover:text-accent",
                   )}
                 >
-                  {on && <span className="absolute inset-y-2 left-0 hidden w-[3px] rounded-r-full bg-primary md:block" />}
                   {isIconName(hub.id) && <Icon name={hub.id} size={17} className={cn("shrink-0 transition-opacity duration-150", on ? "text-primary opacity-100" : "opacity-70 group-hover:opacity-100")} />}
                   <span className="truncate">{hub.name}</span>
                   {n > 0 && <span className="ml-auto min-w-5 rounded-full bg-primary px-1.5 text-center text-[11px] font-semibold leading-5 text-primary-foreground" aria-label={`${n} mục mới`}>{n}</span>}
                 </button>
               );
             })}
-          </details>
+          </div>
         ))}
       </nav>
 
       <div className="hidden min-h-24 flex-1 flex-col gap-0.5 overflow-y-auto border-t border-border/80 pt-3 md:flex">
-        <div className="flex items-center px-2 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+        <div className="flex items-center pb-1 pl-3 pr-2 text-xs text-muted-foreground">
           <span>Kênh ({state?.accounts.length ?? 0})</span>
           <button
             aria-label="Thêm kênh"
@@ -86,14 +82,10 @@ export function Sidebar({ activeKey, badges, pending, go }: Props) {
             className="flex min-h-9 cursor-pointer items-center gap-2.5 rounded-lg px-2 py-1.5 text-left transition-colors duration-150 hover:bg-muted-soft"
           >
             <AccountAvatar account={a} />
-            <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-foreground">{a.profileName || a.label}</span>
-            <span
-              className={cn(
-                "size-1.5 shrink-0 rounded-full",
-                a.status === "ok" ? "bg-success" : a.status === "bad" || a.status === "blocked" ? "bg-destructive" : "bg-muted-foreground/40",
-              )}
-              aria-hidden="true"
-            />
+            <span className="min-w-0 flex-1 leading-tight">
+              <span className="block truncate text-[13px] font-medium text-foreground">{a.profileName || a.label}</span>
+              {(a.status === "bad" || a.status === "blocked") && <span className="block truncate text-xs text-destructive">{STATUS_TEXT[a.status]}</span>}
+            </span>
           </button>
         ))}
         {state && !state.accounts.length && (
@@ -103,10 +95,10 @@ export function Sidebar({ activeKey, badges, pending, go }: Props) {
         )}
       </div>
 
-      <div className="hidden shrink-0 items-center gap-2 rounded-lg border border-border/80 bg-muted-soft md:flex px-3 py-2 text-[11px] text-muted-foreground md:mt-auto">
+      <div className="hidden shrink-0 items-center gap-2 border-t border-border px-3 pt-3 text-xs md:flex text-muted-foreground md:mt-auto">
         <span className={cn("size-2 shrink-0 rounded-full", online ? "bg-success" : "bg-destructive")} aria-hidden="true" />
-        <span className="font-semibold text-foreground">{status}</span>
-        <span className="ml-auto truncate font-mono text-[10.5px]">{location.host}</span>
+        <span className="font-medium text-foreground">{status}</span>
+        <span className="ml-auto truncate text-xs">{location.host}</span>
       </div>
     </aside>
   );

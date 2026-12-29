@@ -5,9 +5,9 @@ import { api, get } from "@/dashboard/api";
 
 export const STATUS_TEXT: Record<string, string> = { ok: "Đang hoạt động", bad: "Hết phiên", blocked: "Bị chặn", unknown: "Chưa kiểm tra" };
 export const STATUS_PILL: Record<string, [text: string, className: string]> = {
-  ok: ["OK", "bg-primary-soft text-success"], bad: ["Lỗi", "bg-destructive-soft text-destructive"], unknown: ["Chưa check", "bg-muted text-muted-foreground"], blocked: ["Bị chặn", "bg-warning-soft text-warning"],
+  ok: ["Hoạt động", "bg-primary-soft text-success"], bad: ["Hết phiên", "bg-destructive-soft text-destructive"], unknown: ["Chưa kiểm tra", "bg-muted text-muted-foreground"], blocked: ["Bị chặn", "bg-warning-soft text-warning"],
 };
-const SHORT_PLATFORM: Record<string, string> = { facebook: "Facebook", tiktok: "TikTok", zalo: "Zalo", chatgpt: "ChatGPT", gemini: "Gemini", muse: "Muse" };
+const SHORT_PLATFORM: Record<string, string> = { facebook: "Facebook", tiktok: "TikTok", zalo: "Zalo", instagram: "Instagram", youtube: "YouTube", telegram: "Telegram", chatgpt: "ChatGPT", gemini: "Gemini", muse: "Muse" };
 export const shortPlatform = (p: string, labels: { platform: string; label: string }[] = []) => SHORT_PLATFORM[p] || labels.find((x) => x.platform === p)?.label || p;
 export const maskProxy = (proxy?: string) => (proxy ? proxy.replace(/\/\/.*@/, "//***@") : "");
 const localDate = new Intl.DateTimeFormat("vi-VN", { dateStyle: "short" });

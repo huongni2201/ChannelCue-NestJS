@@ -24,10 +24,8 @@
   position: sticky;
   top: 0;
   z-index: 20;
-  background: color-mix(in srgb, var(--card) 85%, transparent);
+  background: var(--card);
   border-bottom: 1px solid color-mix(in srgb, var(--border) 90%, transparent);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
   padding: 0 20px;
 }
 @media (min-width: 768px) {
@@ -67,7 +65,7 @@
 .studioLogoMark {
   width: 32px;
   height: 32px;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
   display: block;
   box-shadow: var(--shadow-sm);
   flex: none;
@@ -95,17 +93,15 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  min-height: 56px;
+  min-height: 40px;
 }
 
+/* Giống thanh tab gạch chân ở topbar.tsx. */
 .studioTabs {
   display: flex;
-  flex-wrap: nowrap;
-  gap: 2px;
-  padding: 3px;
-  border-radius: 10px;
-  border: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
-  background: var(--muted);
+  align-self: flex-end;
+  gap: 4px;
+  margin-bottom: -1px;
   overflow-x: auto;
   scrollbar-width: none;
 }
@@ -114,29 +110,29 @@
 }
 
 .studioTab {
-  position: relative;
   flex: none;
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  min-height: 36px;
-  padding: 0 13px;
-  border-radius: 8px;
+  min-height: 40px;
+  padding: 0 12px;
+  border-bottom: 2px solid transparent;
   color: var(--muted-foreground);
   text-decoration: none;
   font-size: 13px;
   font-weight: 500;
   white-space: nowrap;
-  transition: color 150ms ease, background-color 150ms ease;
+  transition: color 150ms ease;
 }
 .studioTab:hover {
   color: var(--foreground);
 }
+.studioTab:focus-visible {
+  outline-offset: -2px;
+}
 .studioTab[aria-current="page"] {
-  background: var(--card);
-  color: var(--foreground);
+  border-bottom-color: var(--primary);
+  color: var(--accent);
   font-weight: 600;
-  box-shadow: var(--shadow-sm);
 }
 
 .studioNavRight {
@@ -154,9 +150,8 @@
   border: 1px solid var(--border);
   background: var(--card);
   color: var(--muted-foreground);
-  padding: 6px 12px;
-  min-height: 34px;
-  font-size: 12.5px;
+  padding: 4px 10px;
+  font-size: 12px;
   font-weight: 500;
   max-width: 340px;
   min-width: 0;
@@ -290,7 +285,7 @@
 .ccInput {
   min-height: 36px;
   width: 100%;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
   border: 1px solid var(--input);
   background: var(--card);
   color: var(--foreground);
@@ -335,7 +330,7 @@
   background: var(--card);
   color: var(--foreground);
   border: 1px solid var(--border);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
   padding: 11px 13px;
   display: grid;
   gap: 3px;
@@ -377,7 +372,7 @@
   gap: 7px;
   min-height: 34px;
   padding: 4px 12px;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
   border: 1px solid var(--border);
   background: var(--card);
   color: var(--foreground);
@@ -439,7 +434,7 @@
 /* Collapsible Details Card */
 .ccDetails {
   border: 1px solid var(--border);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
   background: var(--muted-soft);
   overflow: hidden;
 }
@@ -533,7 +528,7 @@
   overflow-x: auto;
   margin: 10px 0;
   border: 1px solid var(--border);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
 }
 .reportBody table {
   border-collapse: collapse;
@@ -587,7 +582,7 @@
   gap: 12px;
   align-items: center;
   border: 1px solid var(--border);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
   padding: 10px;
   background: var(--card);
   transition: border-color 200ms ease, background-color 200ms ease;
@@ -676,7 +671,7 @@
   gap: 10px;
   min-height: 44px;
   border: 0;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
   background: transparent;
   color: var(--muted-foreground);
   padding: 8px;
@@ -801,7 +796,7 @@
   display: grid;
   gap: 12px;
   padding: 12px 14px;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
   background: var(--muted-soft);
   border: 1px solid var(--border);
 }
@@ -848,7 +843,7 @@
   justify-content: space-between;
   gap: 10px;
   border: 1px dashed var(--input);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
   background: var(--muted-soft);
   padding: 12px 14px;
 }
@@ -860,7 +855,7 @@
 .assetCard {
   position: relative;
   border: 1px solid var(--border);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
   overflow: hidden;
   background: var(--card);
   display: grid;
@@ -937,22 +932,20 @@
 .sceneCard {
   position: relative;
   border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-xl);
   padding: 14px 16px;
   background: var(--card);
   display: grid;
   gap: 12px;
   cursor: pointer;
-  box-shadow: var(--shadow-card);
-  transition: border-color 150ms ease, background-color 150ms ease, box-shadow 150ms ease;
+  transition: border-color 150ms ease, background-color 150ms ease;
 }
 .sceneCard:hover {
   border-color: var(--input);
-  box-shadow: 0 2px 6px rgb(24 35 30 / 0.06);
 }
 .sceneCard.isActive {
   border-color: var(--primary);
-  box-shadow: inset 3px 0 0 var(--primary), 0 2px 8px rgb(35 134 54 / 0.08);
+  box-shadow: 0 0 0 1px var(--primary);
   background: color-mix(in srgb, var(--primary-soft) 24%, var(--card));
 }
 .sceneHead {
@@ -1012,7 +1005,7 @@
   align-items: center;
   gap: 2px;
   padding: 2px;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
   background: var(--muted-soft);
   border: 1px solid var(--border);
 }
@@ -1063,7 +1056,7 @@
   position: relative;
   width: 100%;
   background: #0f1713;
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-xl);
   overflow: hidden;
   display: grid;
   place-items: center;
@@ -1138,7 +1131,7 @@
   gap: 12px;
   flex-wrap: wrap;
   padding: 12px 14px;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
   background: var(--primary-soft);
   border: 1px solid color-mix(in srgb, var(--primary) 30%, var(--border));
 }
@@ -1154,7 +1147,7 @@
   position: relative;
   width: min(100%, 280px);
   margin: 0 auto;
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-xl);
   overflow: hidden;
   border: 1px solid var(--border);
   background: #0f1713;
@@ -1239,7 +1232,7 @@
 }
 .resultCard {
   border: 1px solid var(--border);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
   overflow: hidden;
   background: var(--card);
   box-shadow: var(--shadow-card);
@@ -1450,7 +1443,7 @@
   gap: 7px;
   min-height: 36px;
   padding: 6px 13px;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
   border: 1px solid var(--border);
   background: var(--card);
   color: var(--muted-foreground);
@@ -1649,7 +1642,7 @@
 }
 .mediaSlot {
   border: 1px solid var(--border);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
   padding: 10px;
   background: var(--muted-soft);
   display: grid;
@@ -1735,16 +1728,14 @@
 .aiJobList { display: grid; gap: 14px; }
 .aiJob {
   border: 1px solid var(--border);
-  border-left: 3px solid var(--input);
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-xl);
   background: var(--muted-soft);
   padding: 14px;
   display: grid;
   gap: 12px;
 }
-.aiJob.isState-run { border-left-color: var(--warning); }
-.aiJob.isState-done { border-left-color: var(--success); }
-.aiJob.isState-err { border-left-color: var(--destructive); }
+.aiJob.isState-run { border-color: var(--warning-border); }
+.aiJob.isState-err { border-color: var(--destructive-border); }
 .aiJobHead { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
 .aiJobFlow {
   display: grid;
@@ -1754,13 +1745,13 @@
 }
 .aiJobCol { display: grid; gap: 6px; min-width: 0; align-content: start; }
 .aiJobLabel { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: var(--muted-foreground); }
-.aiJobRef { width: 100%; max-height: 480px; object-fit: contain; border-radius: var(--radius-md); border: 1px solid var(--border); background: var(--card); }
+.aiJobRef { width: 100%; max-height: 480px; object-fit: contain; border-radius: var(--radius-lg); border: 1px solid var(--border); background: var(--card); }
 .aiJobArrow { display: grid; justify-items: center; gap: 2px; color: var(--primary); }
 .aiJobArrow small { font-size: 10px; color: var(--muted-foreground); text-align: center; line-height: 1.2; }
 .aiJobSlot {
   aspect-ratio: 1 / 1;
   border: 1.5px dashed var(--input);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
   background: var(--card);
   display: grid;
   place-content: center;
@@ -1780,7 +1771,7 @@
 .aiJobVideo video { object-fit: contain; }
 .aiJobPrompt { font-size: 13px; }
 .aiJobPrompt summary { cursor: pointer; font-weight: 600; min-height: 32px; display: flex; align-items: center; }
-.aiJobPrompt ol { margin: 6px 0 0; padding: 8px 8px 8px 22px; max-height: 200px; overflow: auto; background: var(--card); border: 1px solid var(--border); border-radius: var(--radius-md); display: grid; gap: 4px; color: var(--muted-foreground); }
+.aiJobPrompt ol { margin: 6px 0 0; padding: 8px 8px 8px 22px; max-height: 200px; overflow: auto; background: var(--card); border: 1px solid var(--border); border-radius: var(--radius-lg); display: grid; gap: 4px; color: var(--muted-foreground); }
 .aiJobPrompt b { color: var(--foreground); }
 .aiJobActions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 @media (max-width: 720px) {

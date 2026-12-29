@@ -8,6 +8,7 @@ import { useRemote } from "@/shared/lib/use-remote";
 import { ActionButton } from "@/shared/ui/action-button";
 import { Alert } from "@/shared/ui/alert";
 import { Button } from "@/shared/ui/button";
+import { Segmented } from "@/shared/ui/choice";
 import { Card } from "@/shared/ui/card";
 import { Field, Select, Switch } from "@/shared/ui/input";
 import { toast } from "@/shared/ui/toast";
@@ -61,13 +62,7 @@ export function IdeasTab() {
         </Button>
       </div>
       {showCompetitors && <CompetitorsSection />}
-      <div className="flex flex-wrap gap-1.5" role="group" aria-label="Lọc theo trạng thái">
-        {TABS.map(([key, label]) => (
-          <Button key={key} size="sm" variant={tab === key ? "default" : "ghost"} aria-pressed={tab === key} onClick={() => setTab(key)}>
-            {label} {list.filter((i) => i.status === key).length}
-          </Button>
-        ))}
-      </div>
+      <Segmented className="justify-self-start" label="Lọc theo trạng thái" value={tab} onChange={setTab} options={TABS.map(([key, label]) => [key, `${label} ${list.filter((i) => i.status === key).length}`] as const)} />
       {ideas.error && <Alert variant="error">{ideas.error} <Button size="sm" onClick={ideas.reload}>Thử lại</Button></Alert>}
       {ideas.data && !shown.length && (
         <Card className="text-center text-muted-foreground">

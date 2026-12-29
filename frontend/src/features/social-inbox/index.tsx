@@ -58,7 +58,7 @@ function InboxTab({ kind }: { kind: "message" | "comment" }) {
       {kind === "comment" && <CommentRulesPanel />}
       {kind === "comment" && <PostFunnelPanel />}
 
-      <div className="grid h-[calc(100dvh-250px)] min-h-[520px] overflow-hidden rounded-xl border bg-card shadow-sm lg:grid-cols-[360px_1fr]">
+      <div className="grid h-[calc(100dvh-250px)] min-h-[520px] overflow-hidden rounded-xl border bg-card lg:grid-cols-[360px_1fr]">
         <aside className={cn("flex min-h-0 flex-col border-r", open && "max-lg:hidden")}>
           <div className="flex flex-col gap-2 border-b p-3">
             <div className="flex flex-wrap gap-1.5" role="group" aria-label="Lọc theo nền tảng">

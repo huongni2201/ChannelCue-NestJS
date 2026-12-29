@@ -68,7 +68,7 @@ function AiTurn({ turn, view, act, onQuote }: { turn: ReviewTurn; view: ReviewVi
   const canPaste = current && session.status === "open" && ["error", "interrupted", "stale"].includes(turn.status);
   const plain = turn.kind === "ask" || turn.kind === "write";
   return (
-    <div className="grid gap-1.5 rounded-xl border border-border border-l-[3px] border-l-info bg-card px-3 py-2 text-sm">
+    <div className="grid gap-1.5 rounded-xl border bg-card px-3 py-2 text-sm">
       <div className="flex flex-wrap items-center gap-1.5">
         <b>{AI_LABELS[ai]}</b>
         <span className="text-xs text-muted-foreground">{turn.role && ROLE_LABELS[turn.role]} · {KIND[turn.kind]} · {STEP_LABELS[turn.step]}{turn.round ? `, vòng ${turn.round}` : ""}</span>

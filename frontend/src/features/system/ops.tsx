@@ -36,14 +36,14 @@ export function OpsTab() {
     <div className="grid gap-3.5">
       <Card className="flex flex-wrap items-center gap-2">
         <Select className="w-auto" value={platform} onChange={(e) => selectedPlatform.set(e.target.value)}>{platforms.map((p) => <option key={p.platform} value={p.platform}>{p.label}</option>)}</Select>
-        <Input className="min-w-0 flex-1" value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Tìm tính năng…" />
-        <Badge>{ops.length} op</Badge>
+        <Input type="search" aria-label="Tìm tính năng" className="min-w-[180px] flex-1" value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Tìm tính năng…" />
+        <span className="text-xs text-muted-foreground">{ops.length} tính năng</span>
       </Card>
       <Recorder />
       <div className="grid gap-3.5 lg:grid-cols-[340px_1fr]">
         <Card className="max-h-[calc(100vh-280px)] overflow-auto p-2">
           {!pack && <div className="py-6 text-center text-muted-foreground">Chưa có platform</div>}
-          {pack && !byCategory.size && <div className="py-6 text-center text-muted-foreground">Không có op khớp</div>}
+          {pack && !byCategory.size && <div className="py-6 text-center text-muted-foreground">Không có tính năng nào khớp</div>}
           {[...byCategory].map(([category, items]) => (
             <div key={category}>
               <div className="px-2 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">{category}</div>

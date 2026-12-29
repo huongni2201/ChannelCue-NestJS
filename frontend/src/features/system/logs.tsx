@@ -12,7 +12,8 @@ import type { Activity } from "@shared/activity";
 
 interface LogLine { id: string; at: string; level: string; scope?: string; message: string; meta?: unknown }
 
-export const levelBadge = (level: string) => <Badge variant={level === "error" ? "error" : level === "warn" ? "warn" : level === "debug" ? "default" : "info"}>{level}</Badge>;
+const LEVELS: Record<string, string> = { debug: "Gỡ lỗi", info: "Thông tin", warn: "Cảnh báo", error: "Lỗi" };
+export const levelBadge = (level: string) => <Badge variant={level === "error" ? "error" : level === "warn" ? "warn" : level === "debug" ? "default" : "info"}>{LEVELS[level] ?? level}</Badge>;
 
 export function LogsTab() {
   // Trang Nhật ký đọc đủ số log đã lưu, không chỉ phần kèm theo trạng thái chung.
@@ -37,12 +38,12 @@ export function LogsTab() {
           ))}
         </Card>
       )}
-      <Card className="flex flex-wrap items-center gap-2">
-        <Select className="w-40" value={level} onChange={(e) => setLevel(e.target.value)}><option value="">Tất cả mức</option><option value="debug">debug</option><option value="info">info</option><option value="warn">warn</option><option value="error">error</option></Select>
-        <Input className="min-w-0 flex-1" value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Lọc nội dung, module hoặc mã việc…" />
-        <Badge>{list.length}</Badge>
-      </Card>
-      <Card className="max-h-[calc(100vh-300px)] overflow-auto p-0">
+      <div className="flex flex-wrap items-center gap-2">
+        <Select aria-label="Mức" className="w-40" value={level} onChange={(e) => setLevel(e.target.value)}><option value="">Tất cả mức</option>{Object.entries(LEVELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</Select>
+        <Input type="search" aria-label="Lọc nhật ký" className="min-w-0 flex-1" value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Lọc nội dung, module hoặc mã việc…" />
+        <span className="text-xs text-muted-foreground">{list.length} dòng</span>
+      </div>
+      <Card className="max-h-[calc(100vh-200px)] overflow-auto p-0">
         {list.length ? (
           <Table>
             <thead><tr><Th>Thời gian</Th><Th>Mức</Th><Th>Nguồn</Th><Th>Nội dung</Th></tr></thead>
@@ -58,7 +59,7 @@ export function LogsTab() {
               </tr>
             ))}</tbody>
           </Table>
-        ) : <div className="py-6 text-center text-muted-foreground">Không có log</div>}
+        ) : <div className="py-6 text-center text-muted-foreground">{logs.length ? "Không có dòng nào khớp bộ lọc." : "Chưa có nhật ký."}</div>}
       </Card>
     </div>
   );

@@ -41,7 +41,7 @@ export function OutreachSettingsPanel({ settings: s, onSaved }: { settings: Outr
   };
   const lbl = "grid gap-1 text-[13px] font-semibold";
   return (
-    <details className="rounded-xl border bg-card p-4 shadow-sm">
+    <details className="rounded-xl border bg-card p-4">
       <summary className="cursor-pointer"><b>Cấu hình nhắn tin</b> <span className="text-muted-foreground">— hạn mức, mẫu tin, tự động gửi</span></summary>
       <div className="mt-3 grid gap-3 sm:grid-cols-3">
         <label className={lbl}>Hạn mức mỗi giờ <Input type="number" min={1} max={200} value={hourly} onChange={(e) => setHourly(Number(e.target.value))} /></label>

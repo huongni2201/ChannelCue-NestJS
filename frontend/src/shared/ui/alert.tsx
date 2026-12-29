@@ -6,7 +6,7 @@ const alert = cva("my-2 rounded-lg border px-3.5 py-2.5 text-[13px] leading-rela
   variants: {
     variant: {
       error: "border-destructive-border bg-destructive-soft text-destructive",
-      warning: "border-warning-border border-l-[3px] border-l-warning bg-warning-soft text-foreground",
+      warning: "border-warning-border bg-warning-soft text-foreground",
       info: "border-border bg-muted-soft text-foreground",
       success: "border-primary/25 bg-primary-soft text-accent",
     },

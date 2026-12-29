@@ -63,7 +63,7 @@ export function Composer({ conversationKey, templates, onSent }: { conversationK
           ))}
         </ul>
       )}
-      <label className="flex cursor-pointer flex-col items-center gap-0.5 text-[11px] text-muted-foreground" title="Ghi chú nội bộ: khách không thấy">
+      <label className="flex cursor-pointer flex-col items-center gap-0.5 whitespace-nowrap text-[11px] text-muted-foreground" title="Ghi chú nội bộ: khách không thấy">
         <input type="checkbox" className="accent-primary" checked={asNote} onChange={(e) => update(conversationKey, () => ({ asNote: e.target.checked }))} />Ghi chú
       </label>
       <Textarea className={cn("h-11 min-h-11", asNote && "bg-note")} value={text} aria-label="Nội dung trả lời"

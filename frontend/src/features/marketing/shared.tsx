@@ -2,7 +2,6 @@ import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { useApp } from "@/dashboard/app-context";
 import { Alert } from "@/shared/ui/alert";
 import { Button } from "@/shared/ui/button";
-import { Card } from "@/shared/ui/card";
 import { Input } from "@/shared/ui/input";
 import { toast } from "@/shared/ui/toast";
 import { api, get } from "@/dashboard/api";
@@ -37,14 +36,7 @@ export async function act<T>(fn: () => Promise<T>, ok?: string): Promise<T | nul
   try { const r = await fn(); if (ok) toast(ok); return r; } catch (e) { toast((e as Error).message); return null; }
 }
 
-const TONE: Record<string, string> = { ok: "text-success", info: "text-accent", warn: "text-warning" };
-export function Stats({ items }: { items: [label: string, value: string | number, tone?: string][] }) {
-  return (
-    <div className="grid grid-cols-2 gap-2.5 md:grid-cols-3">
-      {items.map(([label, value, tone]) => <Card key={label}><div className="text-xs text-muted-foreground">{label}</div><div className={cn("text-[26px] font-semibold", tone && TONE[tone])}>{value}</div></Card>)}
-    </div>
-  );
-}
+export { Stats } from "@/shared/ui/stats";
 
 export function TopLine({ desc, children }: { desc: ReactNode; children?: ReactNode }) {
   return <div className="flex items-start gap-3"><p className="text-muted-foreground">{desc}</p><div className="ml-auto shrink-0">{children}</div></div>;

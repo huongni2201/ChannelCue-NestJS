@@ -17,10 +17,7 @@ export function JobsTab() {
 
   return (
     <div className="grid gap-3.5">
-      <Card className="flex flex-wrap items-center gap-3">
-        <Badge>{items?.length ?? "…"} nơi đang chờ đăng</Badge>
-        <span className="ml-auto text-xs text-muted-foreground">Nơi đang đăng không tính. Sửa giờ hoặc huỷ ở Lịch đăng.</span>
-      </Card>
+      <p className="text-muted-foreground"><b className="font-semibold text-foreground">{items?.length ?? "…"} nơi đang chờ đăng.</b> Nơi đang đăng không tính. Sửa giờ hoặc huỷ ở Lịch đăng.</p>
       {error && <Card className="flex items-center gap-3 text-destructive">{error}<Button size="sm" onClick={reload}>Thử lại</Button></Card>}
       <Card className="overflow-auto p-0">
         {items?.length ? (
@@ -33,7 +30,7 @@ export function JobsTab() {
                 <Td>{item.account}</Td>
                 <Td>
                   <Badge variant={item.state === "limited" ? "warn" : undefined}>{STATE[item.state]}</Badge>
-                  {item.at && <div className="mt-1 font-mono text-xs text-muted-foreground">{item.state === "limited" ? "thử lại " : ""}{isoDateTime(item.at)}</div>}
+                  {item.at && <div className="mt-1 text-xs text-muted-foreground">{item.state === "limited" ? "thử lại " : ""}{isoDateTime(item.at)}</div>}
                 </Td>
               </tr>
             ))}</tbody>

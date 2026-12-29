@@ -46,8 +46,8 @@
   /* Radii */
   --radius-sm: 6px;
   --radius-md: 8px;
-  --radius-lg: 12px;
-  --radius-xl: 16px;
+  --radius-lg: 8px;
+  --radius-xl: 10px;
 }
 
 @theme inline {
@@ -106,6 +106,8 @@
     box-shadow: 0 0 0 3px rgb(21 127 61 / 0.14);
   }
   code { @apply rounded-md bg-muted px-1.5 py-0.5 font-mono text-[12.5px] text-foreground break-all; }
+  /* Checkbox/radio thô ở nhiều trang: cùng cỡ, cùng màu, không co lại khi nhãn dài. */
+  input[type="checkbox"], input[type="radio"] { width: 1rem; height: 1rem; flex: none; accent-color: var(--primary); }
   a:not([class*="rounded"]) { text-underline-offset: 3px; }
   ::selection { background: var(--primary-soft); color: var(--accent); }
   * { scrollbar-width: thin; scrollbar-color: var(--input) transparent; }

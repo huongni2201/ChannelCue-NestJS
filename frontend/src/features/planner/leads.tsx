@@ -39,22 +39,22 @@ export function HuntTab() {
     <div className="grid gap-3.5">
       <Card className="grid gap-2.5">
         <h3 className="m-0 text-sm font-semibold">Săn khách trong nhóm Facebook</h3>
-        <p className="m-0 text-muted-foreground">Quét bài trong nhóm theo từ khoá, bắt số điện thoại Việt Nam, lưu lead và xuất CSV. Quét chạy bằng hồ sơ trình duyệt của tài khoản. Quét tự động, quét bình luận và úp bài nằm ở Tiếp thị → Nhóm → “Quét & úp bài”.</p>
+        <p className="m-0 text-muted-foreground">Quét bài trong nhóm theo từ khoá, bắt số điện thoại Việt Nam, lưu khách và xuất CSV. Quét chạy bằng hồ sơ trình duyệt của tài khoản. Quét tự động, quét bình luận và úp bài nằm ở Tiếp thị → Nhóm → “Quét & úp bài”.</p>
         <ScanForm fb={fb} onDone={() => setTimeout(load, 600)} />
         <div className="flex flex-wrap gap-4 text-muted-foreground">
-          <span>Lead: <b className="text-foreground">{leads.length}</b></span><span>Có SĐT: <b className="text-foreground">{withPhone}</b></span>
+          <span>Khách: <b className="text-foreground">{leads.length}</b></span><span>Có SĐT: <b className="text-foreground">{withPhone}</b></span>
           <span>Từ quét trong app: <b className="text-foreground">{leads.filter((l) => sourceOf(l) === "trong app").length}</b></span><span>Lượt quét: <b className="text-foreground">{scans.length}</b></span>
-          {ext && <span>Op đã ghi: <b className="text-foreground">{ext.customOps}</b></span>}
+          {ext && <span>Thao tác đã ghi: <b className="text-foreground">{ext.customOps}</b></span>}
         </div>
       </Card>
       <Card className="grid gap-2">
-        <h3 className="m-0 text-sm font-semibold">Lead ({leads.length}) <a href="/api/leads/export.csv" className="ml-2 inline-flex items-center gap-1 text-sm text-primary"><Icon name="download" size={14} />CSV</a></h3>
-        {leads.length >= 300 && <p className="m-0 text-muted-foreground">Màn hình chỉ hiện 300 lead mới nhất; tệp CSV có đủ.</p>}
+        <h3 className="m-0 text-sm font-semibold">Khách tìm được ({leads.length}) <a href="/api/leads/export.csv" className="ml-2 inline-flex items-center gap-1 text-sm text-primary"><Icon name="download" size={14} />CSV</a></h3>
+        {leads.length >= 300 && <p className="m-0 text-muted-foreground">Màn hình chỉ hiện 300 khách mới nhất; tệp CSV có đủ.</p>}
         <div className="overflow-auto"><Table>
           <thead><tr><Th>Ngày</Th><Th>Tác giả</Th><Th>SĐT</Th><Th>Nội dung</Th><Th>Ý định</Th><Th>Nguồn</Th><Th>Trạng thái</Th><Th /></tr></thead>
           <tbody>
             {leads.map((l) => <LeadRow key={l.id} lead={l} onDeleted={load} />)}
-            {!leads.length && <tr><Td colSpan={8} className="text-muted-foreground">Chưa có lead nào. Quét một nhóm để bắt đầu.</Td></tr>}
+            {!leads.length && <tr><Td colSpan={8} className="text-muted-foreground">Chưa có khách nào. Quét một nhóm để bắt đầu.</Td></tr>}
           </tbody>
         </Table></div>
       </Card>
@@ -62,7 +62,7 @@ export function HuntTab() {
         <Card className="grid gap-2">
           <h3 className="m-0 text-sm font-semibold">Lịch sử quét ({scans.length})</h3>
           <div className="overflow-auto"><Table>
-            <thead><tr><Th>Lúc</Th><Th>Nguồn</Th><Th>Nhóm</Th><Th>Đã quét</Th><Th>Khớp</Th><Th>Lead mới</Th><Th>Trạng thái</Th></tr></thead>
+            <thead><tr><Th>Lúc</Th><Th>Nguồn</Th><Th>Nhóm</Th><Th>Đã quét</Th><Th>Khớp</Th><Th>Khách mới</Th><Th>Trạng thái</Th></tr></thead>
             <tbody>{scans.slice(0, 20).map((s, i) => (
               <tr key={i}>
                 <Td className="text-muted-foreground">{new Date(s.at).toLocaleString("vi-VN")}</Td><Td className="text-muted-foreground">{s.source || (s.accountId ? "trình duyệt" : "—")}</Td>

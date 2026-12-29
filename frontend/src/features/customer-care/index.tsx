@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useApp } from "@/dashboard/app-context";
 import { Button, buttonVariants } from "@/shared/ui/button";
 import { Card } from "@/shared/ui/card";
+import { Stats } from "@/shared/ui/stats";
 import { Icon } from "@/shared/ui/icons";
 import { Input, Select } from "@/shared/ui/input";
 import { toast } from "@/shared/ui/toast";
@@ -84,25 +85,14 @@ export function OutreachTab() {
   if (!data && !error) return <p role="status">Đang tải…</p>;
   if (!data) return <Card role="alert">{error} <Button onClick={load}>Thử lại</Button></Card>;
   const { items, stats, settings } = data;
-  const pct = settings.daily ? Math.min(100, Math.round(((settings.daily - stats.leftToday) / settings.daily) * 100)) : 0;
-  const kpis: [number, string][] = [[stats.total || 0, "tin trong hàng đợi"], [stats.draft || 0, "chờ duyệt"], [stats.approved || 0, "sẵn sàng gửi"], [stats.sent || 0, "đã gửi"]];
 
   return (
     <div className="grid gap-3.5">
-      <Card className="grid gap-4 lg:grid-cols-[1fr_auto]">
-        <div>
-          <h3 className="mb-1 text-sm font-semibold">Chăm khách — nhắn tin riêng cho từng lead</h3>
-          <p className="m-0 text-muted-foreground">Sau khi <b>Săn khách</b> tìm được người đang có nhu cầu, bước tiếp theo là nhắn tin riêng. Tin được <b>soạn sẵn theo mẫu</b> (mỗi người một câu khác nhau, không trùng), anh <b>duyệt tay</b> rồi mới gửi. Mặc định <b>không tự gửi</b> để tài khoản không bị Facebook gắn cờ spam.</p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          {kpis.map(([n, label]) => <div key={label} className="grid min-w-24 rounded-lg bg-muted px-3 py-2"><span className="text-xl font-semibold">{n}</span><span className="text-xs text-muted-foreground">{label}</span></div>)}
-          <div className="grid min-w-44 rounded-lg bg-muted px-3 py-2">
-            <span className="text-xl font-semibold">{stats.leftToday}<small className="text-xs font-normal text-muted-foreground">/{settings.daily}</small></span>
-            <span className="text-xs text-muted-foreground">còn lại hôm nay · {stats.sentToday || 0} đã gửi 24h</span>
-            <div className="mt-1 h-1.5 overflow-hidden rounded bg-border"><i className="block h-full bg-primary" style={{ width: `${pct}%` }} /></div>
-          </div>
-        </div>
-      </Card>
+      <p className="max-w-[90ch] text-muted-foreground">Nhắn riêng cho người có nhu cầu mà <b>Tìm khách</b> tìm được. Tin soạn theo mẫu, mỗi người một câu khác nhau. Bạn duyệt rồi mới gửi, trừ khi bật tự gửi trong Cấu hình nhắn tin.</p>
+      <Stats items={[
+        ["Tin trong hàng đợi", stats.total || 0], ["Chờ duyệt", stats.draft || 0, stats.draft ? "warn" : ""], ["Sẵn sàng gửi", stats.approved || 0], ["Đã gửi", stats.sent || 0],
+        ["Còn được gửi hôm nay", <>{stats.leftToday}<small className="text-xs font-normal text-muted-foreground"> / {settings.daily}</small></>],
+      ]} />
 
       <Card className="grid gap-2.5">
         <div className="flex flex-wrap items-center gap-2">
@@ -115,7 +105,7 @@ export function OutreachTab() {
           <a className={`${buttonVariants({ variant: "outline" })} ml-auto`} href="/api/outreach/export.csv" download><Icon name="download" size={14} />Xuất CSV</a>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Input className="max-w-[340px] flex-1" aria-label="Tìm tin" placeholder="Tìm theo tên, SĐT, nội dung, nhóm…" value={query} onChange={(e) => setQuery(e.target.value)} />
+          <Input className="min-w-[200px] max-w-[340px] flex-1" aria-label="Tìm tin" placeholder="Tìm theo tên, SĐT, nội dung, nhóm…" value={query} onChange={(e) => setQuery(e.target.value)} />
           <Select className="w-auto" aria-label="Lọc theo trạng thái" value={status} onChange={(e) => setStatus(e.target.value)}>
             <option value="">Tất cả trạng thái</option>
             {STATUS_ORDER.map((s) => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}

@@ -8,6 +8,7 @@ import { channelName } from "./channels";
 import { formatShortTime } from "./format";
 import { Dialog } from "@/shared/ui/dialog";
 import { Card } from "@/shared/ui/card";
+import { Chip } from "@/shared/ui/choice";
 import { Button } from "@/shared/ui/button";
 import { Checkbox, Input, Select, Textarea } from "@/shared/ui/input";
 import { Table, Td, Th } from "@/shared/ui/table";
@@ -29,7 +30,7 @@ function CrmEditor({ customer, close, done }: { customer: CustomerRow; close: ()
     <label className="block mt-3">Giai đoạn<Select value={stage} onChange={e => setStage(e.target.value as CrmStage)}>{STAGES.map(([id,label]) => <option key={id} value={id}>{label}</option>)}</Select></label>
     <label className="block mt-3">Ghi chú bán hàng<Textarea value={note} maxLength={2000} onChange={e => setNote(e.target.value)} /></label>
     {error && <p role="alert" className="text-destructive">{error}</p>}
-    <div className="mt-3 flex gap-2"><Button disabled={saving} onClick={async () => {
+    <div className="mt-3 flex gap-2"><Button variant="default" disabled={saving} onClick={async () => {
       setSaving(true); setError("");
       try { await api.customers.saveCrm(customer.key, stage, note); await done(); close(); toast("Đã cập nhật CRM"); }
       catch (e) { setError((e as Error).message); toast((e as Error).message); } finally { setSaving(false); }
@@ -51,9 +52,9 @@ export function CustomersPage() {
   const { data: customers, error, reload, loading } = useRemote(load);
 
   return (
-    <PageShell title="Khách hàng" description={<>Mỗi người từng nhắn một dòng. Tên, SĐT, email, địa chỉ do bot tự ghi khi khách nhắn (sửa ở ô "Ghi nhớ về khách" trong cuộc chat). Lọc theo thẻ rồi <b>Xuất CSV</b> để remarketing: gửi Zalo ZNS/SMS theo SĐT, tạo tệp đối tượng quảng cáo Facebook/Google theo SĐT, email.</>}>
-      <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-5">
-        {STAGES.map(([id,label]) => <button key={id} aria-pressed={stage === id} onClick={() => setStage(stage === id ? "" : id)} className="text-left"><Card className={stage === id ? "border-primary bg-primary-soft" : ""}><p className="text-xs text-muted-foreground">{label}</p><b className="text-xl">{customers?.counts?.[id] ?? "—"}</b></Card></button>)}
+    <PageShell wide description="Mỗi người từng nhắn là một dòng. Bot tự ghi tên, SĐT, email, địa chỉ khi khách nhắn; sửa ở ô “Ghi nhớ về khách” trong cuộc chat. Tệp CSV theo đúng bộ lọc đang chọn.">
+      <div className="flex flex-wrap gap-1.5" role="group" aria-label="Lọc theo giai đoạn">
+        {STAGES.map(([id,label]) => <Chip key={id} active={stage === id} onClick={() => setStage(stage === id ? "" : id)}>{label} <b>{customers?.counts?.[id] ?? "—"}</b></Chip>)}
       </div>
       {editing && <CrmEditor customer={editing} close={() => setEditing(null)} done={reload} />}
       {error && <p role="alert">{error} <Button onClick={reload}>Thử lại</Button></p>}
@@ -63,28 +64,28 @@ export function CustomersPage() {
           <option value="">Mọi thẻ</option>{tags.map((tag) => <option key={tag.id} value={tag.id}>{tag.name}</option>)}
         </Select>
         <Checkbox className="whitespace-nowrap text-[13px] text-muted-foreground" checked={withPhone} onChange={(e) => setWithPhone(e.target.checked)}>Có SĐT</Checkbox>
-        <Button variant="default" onClick={() => { const link = document.createElement("a"); link.href = api.customers.csvUrl(filter); link.download = "customers.csv"; link.click(); }}><Icon name="download" size={16} />Xuất CSV</Button>
+        <Button onClick={() => { const link = document.createElement("a"); link.href = api.customers.csvUrl(filter); link.download = "customers.csv"; link.click(); }}><Icon name="download" size={16} />Xuất CSV</Button>
       </div>
       {loading && <p role="status" className="text-sm text-muted-foreground">Đang tải khách hàng…</p>}
       {customers && <p className="my-2 text-[13px] text-muted-foreground">{customers.total} khách{customers.total > customers.customers.length ? ` · hiện ${customers.customers.length} người gần nhất, Xuất CSV lấy đủ` : ""}</p>}
-      <div className="overflow-x-auto">
+      <Card className="overflow-x-auto p-0">
         <Table>
-          <thead><tr><Th>Tên</Th><Th>Giai đoạn</Th><Th>Ghi chú</Th><Th>SĐT</Th><Th>Email</Th><Th>Địa chỉ</Th><Th>Thẻ</Th><Th>Kênh</Th><Th className="tabular-nums">Nhắn lần cuối</Th></tr></thead>
+          <thead><tr><Th>Tên</Th><Th>Giai đoạn</Th><Th>Ghi chú</Th><Th>SĐT</Th><Th>Email</Th><Th>Địa chỉ</Th><Th>Thẻ</Th><Th>Kênh</Th><Th className="whitespace-nowrap">Nhắn lần cuối</Th></tr></thead>
           <tbody>
             {customers?.customers.map((customer) => (
               <tr key={customer.key} title={customer.hasConversation ? "Mở cuộc chat" : undefined} className={customer.hasConversation ? "cursor-pointer hover:bg-primary-soft" : ""} onClick={() => customer.hasConversation && openConversation(customer.key)}>
-                <Td className="align-top">{customer.hasConversation
+                <Td className="min-w-[140px]">{customer.hasConversation
                   ? <button type="button" className="cursor-pointer text-left underline-offset-2 hover:underline" onClick={e => { e.stopPropagation(); openConversation(customer.key); }}>{customer.name || "—"}</button>
-                  : customer.name || "—"}</Td><Td><Button size="sm" variant="outline" onClick={e => { e.stopPropagation(); setEditing(customer); }}>{STAGES.find(([id]) => id === (customer.stage ?? "new"))?.[1]}</Button></Td><Td className="max-w-48 truncate" title={customer.crmNote}>{customer.crmNote || "—"}</Td><Td className="whitespace-nowrap align-top">{customer.memory["SĐT"] || ""}</Td><Td className="align-top">{customer.memory["Email"] || ""}</Td>
-                <Td className="align-top">{customer.memory["Địa chỉ"] || ""}</Td>
-                <Td className="align-top"><TagChips ids={customer.tags} tags={tags} /></Td>
-                <Td className="align-top">{channelName(customer.channel)}</Td><Td className="align-top tabular-nums">{formatShortTime(customer.updatedAt)}</Td>
+                  : customer.name || "—"}</Td><Td><Button size="sm" variant="outline" onClick={e => { e.stopPropagation(); setEditing(customer); }}>{STAGES.find(([id]) => id === (customer.stage ?? "new"))?.[1]}</Button></Td><Td className="max-w-48 truncate" title={customer.crmNote}>{customer.crmNote || "—"}</Td><Td className="whitespace-nowrap">{customer.memory["SĐT"] || "—"}</Td><Td>{customer.memory["Email"] || "—"}</Td>
+                <Td>{customer.memory["Địa chỉ"] || "—"}</Td>
+                <Td><TagChips ids={customer.tags} tags={tags} /></Td>
+                <Td>{channelName(customer.channel)}</Td><Td className="whitespace-nowrap tabular-nums">{formatShortTime(customer.updatedAt)}</Td>
               </tr>
             ))}
             {customers && !customers.customers.length && <tr><Td colSpan={9} className="text-[13px] text-muted-foreground">Chưa có khách khớp bộ lọc.</Td></tr>}
           </tbody>
         </Table>
-      </div>
+      </Card>
     </PageShell>
   );
 }

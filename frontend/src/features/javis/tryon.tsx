@@ -149,7 +149,7 @@ export function TryOnTab() {
   const canRun = !loading && !error && !uploading && !submitting && !hasActive && missing.length === 0;
 
   return (
-    <div className="grid items-start gap-4 lg:grid-cols-[340px_minmax(0,1fr)] xl:grid-cols-[340px_minmax(0,1fr)_300px]">
+    <div className="grid items-start gap-4 px-5 pb-8 pt-5 md:px-7 lg:grid-cols-[340px_minmax(0,1fr)] xl:grid-cols-[340px_minmax(0,1fr)_300px]">
       {/* Cột trái: thiết lập đầu vào */}
       <div className="grid min-w-0 gap-3.5">
         {error && <Alert variant="error">{error} <Button onClick={() => void load()}>Thử lại</Button></Alert>}
@@ -181,7 +181,7 @@ export function TryOnTab() {
               onClick={swapImages}
               title="Đổi vị trí người mẫu và trang phục"
               aria-label="Đổi vị trí người mẫu và trang phục"
-              className="absolute left-1/2 top-[42%] z-10 grid size-8 -translate-x-1/2 -translate-y-1/2 cursor-pointer place-items-center rounded-full border bg-card text-muted-foreground shadow-sm transition-colors hover:border-primary hover:bg-primary-soft hover:text-accent"
+              className="absolute left-1/2 top-[42%] z-10 grid size-8 -translate-x-1/2 -translate-y-1/2 cursor-pointer place-items-center rounded-full border bg-card text-muted-foreground transition-colors hover:border-primary hover:bg-primary-soft hover:text-accent"
             >
               <Icon name="swap" size={14} />
             </button>
@@ -326,7 +326,7 @@ export function TryOnTab() {
           <Button
             type="button"
             variant="default"
-            className="h-11 w-full text-sm shadow-md"
+            className="h-11 w-full"
             disabled={!canRun}
             onClick={() => runTryOn()}
           >

@@ -1,7 +1,7 @@
 import { useCallback, useState } from "react";
 import { get } from "@/dashboard/api";
 import { useRemote } from "@/shared/lib/use-remote";
-import { Chip } from "@/shared/ui/choice";
+import { Segmented } from "@/shared/ui/choice";
 import { Button } from "@/shared/ui/button";
 import { Card } from "@/shared/ui/card";
 import { Table, Td, Th } from "@/shared/ui/table";
@@ -31,11 +31,7 @@ export function PostFunnelPanel() {
           <h3 className="m-0 text-sm font-semibold">Bài nào ra khách</h3>
           <p className="m-0 text-xs text-muted-foreground">Số bình luận, trả lời tự động, tin nhắn và SĐT thu được theo từng bài trong {days} ngày.</p>
         </div>
-        <div className="ml-auto flex gap-1.5" role="group" aria-label="Khoảng thời gian báo cáo">
-          {[7, 30, 90].map((d) => (
-            <Chip key={d} active={days === d} onClick={() => setDays(d)}>{d} ngày</Chip>
-          ))}
-        </div>
+        <Segmented className="ml-auto" label="Khoảng thời gian báo cáo" value={String(days)} onChange={(d) => setDays(Number(d))} options={["7", "30", "90"].map((d) => [d, `${d} ngày`] as const)} />
       </div>
 
       {error ? (

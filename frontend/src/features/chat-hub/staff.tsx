@@ -29,7 +29,7 @@ export function StaffPage() {
   const config = status.config;
 
   return (
-    <PageShell title="Nhân viên" description="Danh sách người phụ trách để giao cuộc chat. Không có đăng nhập hay phân quyền: ai mở được trang này đều dùng được mọi thứ.">
+    <PageShell description="Danh sách người phụ trách để giao cuộc chat. Không có đăng nhập hay phân quyền: ai mở được trang này đều dùng được mọi thứ.">
       {(statsError || botError) && <p role="alert">{statsError || botError} <Button onClick={loadStats}>Thử lại</Button></p>}
       <Card className="mt-4">
         <Checkbox checked={!!config.autoAssign} onChange={(e) => run(() => api.staff.setAutoAssign(e.target.checked), () => toast(e.target.checked ? "Đã bật tự chia" : "Đã tắt tự chia"))}>Tự chia khách mới cho nhân viên đang ít việc nhất (24 giờ qua)</Checkbox>

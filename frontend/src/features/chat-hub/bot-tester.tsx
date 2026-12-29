@@ -23,7 +23,7 @@ export function BotTesterPage() {
     finally { inFlight.current = false; setBusy(false); }
   };
   return (
-    <PageShell title="Thử bot" description="Gõ như khách hàng để xem bot trả lời thế nào trước khi bật cho khách thật. Lượt thử vẫn tính token.">
+    <PageShell description="Gõ như khách hàng để xem bot trả lời thế nào trước khi bật cho khách thật. Lượt thử vẫn tính token.">
       <Card className="mt-4">
         <Input placeholder="shop có giao hàng tỉnh không?" aria-label="Câu hỏi thử" value={question} onChange={(e) => setQuestion(e.target.value)} onKeyDown={(e) => e.key === "Enter" && ask()} />
         <div className="mt-3"><Button variant="default" disabled={busy} onClick={ask}>Gửi thử</Button></div>

@@ -55,8 +55,8 @@ export function EngageTab() {
   return (
     <div>
       {error && <p role="alert">{error} <Button onClick={loadJobs}>Thử lại</Button></p>}
-      <p className="mb-4 max-w-[62ch] text-muted-foreground">Thả cảm xúc và bình luận vào một loạt bài bằng nhiều tài khoản. Dán link bài, chọn việc cần làm, chọn tài khoản.</p>
-      <form onSubmit={submit} className={cn(cardClass, "grid gap-6 p-5 md:grid-cols-[3fr_2fr]")}>
+      <p className="mb-4 text-muted-foreground">Thả cảm xúc và bình luận vào một loạt bài bằng nhiều tài khoản. Dán link bài, chọn việc cần làm, chọn tài khoản.</p>
+      <form onSubmit={submit} className={cn(cardClass, "grid gap-6 md:grid-cols-[3fr_2fr]")}>
         <div className="flex flex-col gap-2">
           <label htmlFor="engage-urls" className="mt-1.5 text-[13px] font-semibold">Link bài viết <span className="font-normal text-muted-foreground">mỗi dòng một link</span></label>
           <Textarea id="engage-urls" rows={5} value={urls} onChange={(e) => setUrls(e.target.value)} placeholder="https://www.facebook.com/groups/…/posts/…" />

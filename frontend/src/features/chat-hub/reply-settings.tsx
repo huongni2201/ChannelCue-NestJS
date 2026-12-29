@@ -19,7 +19,7 @@ export function ReplySettingsPage() {
   if (!draft) return null;
   const config = status.config;
   return (
-    <PageShell title="Cách trả lời">
+    <PageShell>
       <Card className="mt-4">
         <Switch checked={config.enabled} disabled={savingConfig} onChange={(on) => void setBotEnabled(on)}>Bot tự trả lời khách {config.enabled ? "(đang bật)" : "(đang tắt)"}</Switch>
       </Card>

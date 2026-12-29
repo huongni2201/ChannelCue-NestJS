@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { useApp } from "@/dashboard/app-context";
-import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import { Card } from "@/shared/ui/card";
+import { Icon } from "@/shared/ui/icons";
 import { Select } from "@/shared/ui/input";
 import { Table, Td, Th } from "@/shared/ui/table";
 import { toast } from "@/shared/ui/toast";
@@ -15,7 +15,7 @@ interface Risk { platform: string; noProxy?: boolean; proxy?: string; accounts: 
 
 export const StatusPill = ({ account }: { account: Account }) => {
   const [text, cls] = STATUS_PILL[account.status ?? "unknown"] ?? STATUS_PILL.unknown;
-  return <span className={cn("rounded-full px-2 py-0.5 text-xs", cls)}>{text}</span>;
+  return <span className={cn("whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium", cls)}>{text}</span>;
 };
 
 export function AccountsTab() {
@@ -32,7 +32,7 @@ export function AccountsTab() {
     setChecking(a.id);
     try {
       const r = await api<{ ok: boolean; statusText?: string; error?: string }>("POST", `/api/accounts/${a.id}/check`);
-      toast(r.ok ? `Check OK: ${r.statusText}` : `Check thất bại: ${r.error || r.statusText}`);
+      toast(r.ok ? `Tài khoản hoạt động: ${r.statusText}` : `Kiểm tra thất bại: ${r.error || r.statusText}`);
     } catch (e) { toast((e as Error).message); }
     setChecking(null);
     await reload();
@@ -58,12 +58,12 @@ export function AccountsTab() {
 
   return (
     <div className="grid gap-3.5">
-      <Card className="flex flex-wrap items-center gap-2">
-        <Button variant="default" onClick={() => accountDialog.set({ kind: "add" })}>＋ Thêm tài khoản</Button>
-        <Button onClick={() => accountDialog.set({ kind: "bulk" })}>⇪ Import hàng loạt</Button>
-        <Select className="max-w-[200px]" value={platform} onChange={(e) => setPlatform(e.target.value)}><option value="">Tất cả nền tảng</option>{state?.platforms.map((p) => <option key={p.platform} value={p.platform}>{p.label}</option>)}</Select>
-        <span className="ml-auto font-mono text-xs text-muted-foreground">Cookie được lưu cục bộ, chỉ máy này đọc được</span>
-      </Card>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button variant="default" onClick={() => accountDialog.set({ kind: "add" })}><Icon name="plus" size={15} />Thêm tài khoản</Button>
+        <Button onClick={() => accountDialog.set({ kind: "bulk" })}><Icon name="upload" size={15} />Nhập hàng loạt</Button>
+        <Select aria-label="Lọc theo nền tảng" className="max-w-[200px]" value={platform} onChange={(e) => setPlatform(e.target.value)}><option value="">Tất cả nền tảng</option>{state?.platforms.map((p) => <option key={p.platform} value={p.platform}>{p.label}</option>)}</Select>
+        <span className="text-xs text-muted-foreground md:ml-auto">Cookie chỉ lưu trên máy này.</span>
+      </div>
       {accounts.length > 0 && risks.length > 0 && (
         <div className="rounded-xl border border-warning bg-warning-soft px-4 py-3">
           <b>Các tài khoản này đang dùng chung một IP, dễ bị nền tảng khoá cùng lúc.</b> Hãy gán mỗi tài khoản một proxy riêng.
@@ -76,13 +76,13 @@ export function AccountsTab() {
             <thead><tr><Th>Nền tảng</Th><Th>Tên</Th><Th>Trạng thái</Th><Th>Cookie</Th><Th>Proxy</Th><Th>Lần chạy cuối</Th><Th /></tr></thead>
             <tbody>{accounts.map((a) => (
               <tr key={a.id}>
-                <Td><Badge variant="info">{shortPlatform(a.platform, state?.platforms)}</Badge></Td>
-                <Td>{a.label}{a.note && <div className="font-mono text-xs text-muted-foreground">{a.note}</div>}</Td>
-                <Td><StatusPill account={a} /> {a.statusText && <span className="font-mono text-xs text-muted-foreground">{a.statusText}</span>}</Td>
-                <Td className="font-mono text-muted-foreground">{(a.cookieNames ?? []).length} keys</Td>
+                <Td>{shortPlatform(a.platform, state?.platforms)}</Td>
+                <Td className="font-medium">{a.label}{a.note && <div className="text-xs font-normal text-muted-foreground">{a.note}</div>}</Td>
+                <Td><StatusPill account={a} /> {a.statusText && a.statusText !== STATUS_PILL[a.status ?? "unknown"]?.[0] && <span className="text-xs text-muted-foreground">{a.statusText}</span>}</Td>
+                <Td className="whitespace-nowrap text-muted-foreground">{a.cookieNames?.length ? `${a.cookieNames.length} mục` : "Chưa có"}</Td>
                 <Td className="font-mono text-muted-foreground">{a.proxy ? maskProxy(a.proxy) : "—"}</Td>
-                <Td className="font-mono text-muted-foreground">{a.lastUsedAt ? isoDateTime(a.lastUsedAt) : "—"}</Td>
-                <Td className="whitespace-nowrap"><Button size="sm" variant="default" disabled={loggingIn !== null} onClick={() => login(a)}>{loggingIn === a.id ? "Đang chờ…" : "Đăng nhập"}</Button> <Button size="sm" disabled={checking === a.id} onClick={() => check(a)}>{checking === a.id ? "…" : "Check"}</Button> <Button size="sm" onClick={() => accountDialog.set({ kind: "edit", id: a.id })}>Sửa</Button> <Button size="sm" className="text-destructive" onClick={() => remove(a)}>Xoá</Button></Td>
+                <Td className="whitespace-nowrap text-muted-foreground">{a.lastUsedAt ? isoDateTime(a.lastUsedAt) : "—"}</Td>
+                <Td className="whitespace-nowrap"><Button size="sm" variant={a.status === "ok" ? "outline" : "default"} disabled={loggingIn !== null} onClick={() => login(a)}>{loggingIn === a.id ? "Đang chờ…" : "Đăng nhập"}</Button> <Button size="sm" disabled={checking === a.id} onClick={() => check(a)}>{checking === a.id ? "Đang kiểm…" : "Kiểm tra"}</Button> <Button size="sm" onClick={() => accountDialog.set({ kind: "edit", id: a.id })}>Sửa</Button> <Button size="sm" variant="ghost" className="text-destructive hover:text-destructive" onClick={() => remove(a)}>Xoá</Button></Td>
               </tr>
             ))}</tbody>
           </Table>

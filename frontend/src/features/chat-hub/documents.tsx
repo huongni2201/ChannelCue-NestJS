@@ -66,7 +66,7 @@ export function DocumentsPage() {
   };
 
   return (
-    <PageShell title="Tài liệu" description="Bảng giá, chính sách, FAQ, catalogue… Bot chỉ đưa cho AI tối đa 3 đoạn khớp nhất với câu hỏi, nên tài liệu dài bao nhiêu cũng không làm tăng tiền mỗi tin.">
+    <PageShell description="Bảng giá, chính sách, FAQ, catalogue… Bot chỉ đưa cho AI tối đa 3 đoạn khớp nhất với câu hỏi, nên tài liệu dài bao nhiêu cũng không làm tăng tiền mỗi tin.">
       <Card className="mt-4">
         <Field label="Chọn tệp PDF, Word, Excel (tới 60 MB) hoặc .txt, .md, .csv (tới 4 MB)"><Input ref={fileInput} type="file" accept=".pdf,.docx,.xlsx,.txt,.md,.csv" multiple /></Field>
         <Field label="…hoặc dán chữ"><Textarea placeholder="Dán bảng giá, chính sách…" value={text} onChange={(e) => setText(e.target.value)} /></Field>

@@ -35,16 +35,18 @@ export function Topbar({ activeKey, badges, care, queued, paused, onTogglePause,
   };
 
   return (
-    <header className="shrink-0 border-b border-border/90 bg-card/85 px-5 pt-3.5 backdrop-blur-md md:px-7">
-      <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2">
-        <div className="mr-auto min-w-0">
-          <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{hub.name}</div>
-          <h1 className="truncate text-[19px] font-bold tracking-tight text-foreground">{TITLES[activeKey] ?? activeKey}</h1>
-        </div>
-        <div className="flex items-center gap-2 max-md:order-last max-md:w-full max-md:overflow-x-auto">
+    <header className={cn("shrink-0 border-b border-border bg-card px-5 pt-3 md:px-7", activeKey === "video-studio" && "border-b-0")}>{/* Dựng video tự có thanh tab ngay bên dưới. */}
+      <div className="mb-2 flex flex-wrap items-center gap-2 md:gap-3">
+        <h1 className="min-w-0 flex-1 truncate text-[19px] font-bold tracking-tight text-foreground">{TITLES[activeKey] ?? activeKey}</h1>
+        {/* Phần có lúc hiện lúc ẩn đứng trước, để cụm điều khiển bên phải không nhảy chỗ khi đổi trang. */}
+        {queued > 0 && <span className="hidden items-center rounded-full border border-warning-border bg-warning-soft px-2.5 py-1 text-xs font-medium text-warning md:inline-flex">{queued} việc đang chờ</span>}
+        {["today", "post"].includes(hub.id) && <Button variant="default" size="sm" onClick={onCompose} aria-label="Tạo bài">
+          <Icon name="plus" size={15} /><span className="max-sm:hidden">Tạo bài</span>
+        </Button>}
+        <div className="flex items-center gap-2 max-xl:order-last max-xl:w-full max-xl:overflow-x-auto">
           <span className="text-xs font-medium text-muted-foreground max-xl:hidden">Chế độ</span>
           {care.error && <button type="button" className="text-xs text-destructive underline" onClick={() => void care.reload()}>Tải lại chế độ</button>}
-          <div role="radiogroup" aria-label="Chế độ chăm sóc" className="inline-flex gap-0.5 rounded-[10px] border border-border/70 bg-muted p-[3px]">
+          <div role="radiogroup" aria-label="Chế độ chăm sóc" className="inline-flex gap-0.5 rounded-lg border border-border/70 bg-muted p-[3px]">
             {CARE.map(([mode, label, hint]) => (
               <button
                 key={mode}
@@ -63,20 +65,13 @@ export function Topbar({ activeKey, badges, care, queued, paused, onTogglePause,
             ))}
           </div>
         </div>
-        <span className={cn("hidden md:inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium", queued ? "border-warning-border bg-warning-soft text-warning" : "border-border bg-muted-soft text-muted-foreground")}>
-          <span className={cn("size-1.5 rounded-full", queued ? "bg-warning" : "bg-success")} aria-hidden="true" />
-          {queued ? `${queued} việc đang chờ` : "Cục bộ"}
-        </span>
         <Button variant="destructive" size="sm" aria-pressed={paused} onClick={onTogglePause} title={paused ? "Cho phép app tự chạy lại" : "Ngừng mọi việc app tự làm trên trình duyệt: quét, đăng, bình luận, nhắn tin"}
           className={paused ? "border-destructive bg-destructive-soft font-semibold" : undefined}>
-          {paused ? "Đang dừng khẩn cấp · Bật lại" : "Dừng khẩn cấp"}
+          {paused ? "Đã dừng · Bật lại" : "Dừng khẩn cấp"}
         </Button>
-        <Button variant="ghost" size="sm" onClick={onRefresh} aria-label="Làm mới dữ liệu" title="Làm mới">
-          <Icon name="refresh" size={15} /><span className="max-sm:hidden">Làm mới</span>
+        <Button variant="ghost" size="icon" onClick={onRefresh} aria-label="Làm mới dữ liệu" title="Làm mới">
+          <Icon name="refresh" size={16} />
         </Button>
-        {["today", "post"].includes(hub.id) && <Button variant="default" size="sm" onClick={onCompose}>
-          <Icon name="plus" size={15} />Tạo bài
-        </Button>}
       </div>
 
       {hub.tabs.length > 1 && (

@@ -26,7 +26,7 @@ export function Dialog({ open, onClose, busy, discardable, className, label, chi
         if (e.clientX >= box.left && e.clientX <= box.right && e.clientY >= box.top && e.clientY <= box.bottom) return;
         if (mayClose()) onClose();
       }}
-      className={cn("m-auto max-h-[92vh] w-[min(94vw,720px)] rounded-2xl border border-border/90 bg-card p-0 text-card-foreground shadow-lg backdrop:bg-foreground/35 backdrop:backdrop-blur-xs", className)}
+      className={cn("m-auto max-h-[92vh] w-[min(94vw,720px)] rounded-xl border border-border bg-card p-0 text-card-foreground shadow-lg backdrop:bg-foreground/35", className)}
     >
       {open && <div className="p-5 md:p-6">{children}</div>}
     </dialog>

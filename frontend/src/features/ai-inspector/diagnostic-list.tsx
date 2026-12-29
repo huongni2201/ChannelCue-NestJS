@@ -2,13 +2,12 @@ import type { Diagnostic, InspectorTab } from "@shared/ai-inspector";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import { Icon, type IconName } from "@/shared/ui/icons";
-import { cn } from "@/shared/lib/utils";
 import { Empty, pageKeyOf } from "./parts";
 
-const SEVERITY: Record<Diagnostic["severity"], { label: string; icon: IconName; badge: "error" | "warn" | "info"; border: string }> = {
-  error: { label: "Lỗi", icon: "close", badge: "error", border: "border-l-destructive" },
-  warning: { label: "Cảnh báo", icon: "alert", badge: "warn", border: "border-l-warning" },
-  info: { label: "Lưu ý", icon: "note", badge: "info", border: "border-l-info" },
+const SEVERITY: Record<Diagnostic["severity"], { label: string; icon: IconName; badge: "error" | "warn" | "info" }> = {
+  error: { label: "Lỗi", icon: "close", badge: "error" },
+  warning: { label: "Cảnh báo", icon: "alert", badge: "warn" },
+  info: { label: "Lưu ý", icon: "note", badge: "info" },
 };
 const RANK = { error: 0, warning: 1, info: 2 };
 const CONFIDENCE = { high: "cao", medium: "vừa", low: "thấp" };
@@ -28,7 +27,7 @@ export function DiagnosticList({ items, onSegment, onTab, onPage }: { items: Dia
         const path = d.target?.path;
         const tab = d.target?.tab;
         return (
-          <li key={d.id} className={cn("rounded-lg border border-l-4 px-3 py-2.5", s.border)}>
+          <li key={d.id} className="rounded-lg border px-3 py-2.5">
             <div className="flex flex-wrap items-center gap-2">
               <Badge variant={s.badge}><Icon name={s.icon} size={12} />{s.label}</Badge>
               <b className="text-[13px]">{d.title}</b>

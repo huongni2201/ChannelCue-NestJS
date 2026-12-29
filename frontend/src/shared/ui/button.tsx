@@ -7,10 +7,10 @@ export const buttonVariants = cva(
   {
     variants: {
       variant: {
-        default: "border-primary bg-primary font-semibold text-primary-foreground shadow-xs hover:border-accent hover:bg-accent",
-        outline: "border-input bg-card text-foreground shadow-xs hover:border-muted-foreground/40 hover:bg-muted-soft",
+        default: "border-primary bg-primary font-semibold text-primary-foreground hover:border-accent hover:bg-accent",
+        outline: "border-input bg-card text-foreground hover:border-muted-foreground/40 hover:bg-muted-soft",
         ghost: "border-transparent text-muted-foreground hover:bg-muted hover:text-foreground",
-        destructive: "border-destructive-border bg-card text-destructive shadow-xs hover:bg-destructive-soft",
+        destructive: "border-destructive-border bg-card text-destructive hover:bg-destructive-soft",
       },
       size: {
         default: "min-h-9 px-3.5 py-1.5",

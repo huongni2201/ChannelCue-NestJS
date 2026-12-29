@@ -68,10 +68,10 @@ export function ApprovalsTab() {
   return (
     <div className="grid gap-3.5">
       {error && <LoadFailed error={error} retry={load} />}
-      <Card className="flex items-center gap-3">
-        <div><h3 className="m-0 text-sm font-semibold">{data.label}</h3><p className="m-0 text-muted-foreground">{HINT[data.mode]}</p></div>
+      <div className="flex flex-wrap items-center gap-3">
+        <p className="m-0 text-muted-foreground"><b className="font-semibold text-foreground">{data.label}.</b> {HINT[data.mode]}</p>
         {ready.length > 1 && <Button size="sm" className="ml-auto" disabled={bulk} onClick={approveAll}>Duyệt tất cả ({ready.length})</Button>}
-      </Card>
+      </div>
       {data.items.length ? data.items.map((it) => (
         <ApprovalCard key={it.id} item={it} onReload={load} text={edits[it.id] ?? it.text} onText={(t) => setEdits({ ...edits, [it.id]: t })} onDecide={async (action, text) => { if (await decide(it, action, text)) { toast(action === "ok" ? "Đã duyệt" : "Đã bỏ qua"); await load(); } }} />
       )) : <div className="py-8 text-center text-muted-foreground">Không có gì chờ duyệt. Khi AI soạn câu trả lời, bài viết hay tin chăm khách, chúng sẽ hiện ở đây trước khi gửi.</div>}

@@ -50,7 +50,7 @@ function SearchForm({ fbs, onStarted }: { fbs: { id: string; label: string }[]; 
   const go = async () => { if (await act(() => api("POST", "/api/mk/groupsearch", { accountId, q }), "Đang tìm, mất khoảng 30–60 giây")) onStarted(); };
   return (
     <div className="flex flex-wrap items-end gap-3">
-      <Field label="Từ khoá nhóm" className="mt-0 min-w-0 flex-1"><Input value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") void go(); }} placeholder="VD: mua bán đồ cũ Hà Nội" /></Field>
+      <Field label="Từ khoá nhóm" className="mt-0 min-w-[200px] flex-1"><Input value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") void go(); }} placeholder="VD: mua bán đồ cũ Hà Nội" /></Field>
       <Field label="Tài khoản" className="mt-0"><Select value={accountId} onChange={(e) => setAccountId(e.target.value)}>{accountSelect(fbs)}</Select></Field>
       <Button variant="default" size="sm" onClick={go}>Tìm nhóm</Button>
     </div>
