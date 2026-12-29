@@ -52,3 +52,10 @@ test('đang tạo dở lúc tải lại: ảnh về chờ, video đã gửi AI t
   assert.deepEqual([s0.status, s0.videoStatus, s1.status], ['idle', 'error', 'ready']);
   assert.ok(s0.videoError?.includes(MAY_HAVE_SENT));
 });
+
+test('bản nháp từ lúc bảng còn 9–25 ô: tạo lại cảnh theo khuôn mới, giữ kịch bản', () => {
+  const restored = restoreDraft(saved({ step: 4, scriptHook: 'H', scenes: [scene({ tileIndex: 8, sheetIndex: 0 })],
+    storyboardSheets: [{ sheetIndex: 0, status: 'ready', fileName: 's.png' }] }), fresh());
+  assert.deepEqual([restored.step, restored.scriptHook, restored.scenes.length, restored.storyboardSheets.length], [1, 'H', 0, 4]);
+  assert.ok(restored.storyboardSheets.every((s: { status: string }) => s.status === 'idle'));
+});

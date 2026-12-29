@@ -1,14 +1,14 @@
 // Pure storyboard and pipeline rules of the "Tạo video" page: durations, grid sizes, which pipeline step is done,
 // and the local fallback scenes. No React here, so it can be unit-tested and reused (e.g. by a future CLI or API).
+import { CLIP_GRID, MAX_CLIPS, PRODUCT_CLIPS, PRODUCT_SECONDS, SHOTS_PER_CLIP } from "../../../../shared/video-script.ts";
 import { randomHex } from "./ids.ts";
 import type { CreateAsset, CreateDraft, ProductDuration, StoryboardScene, StoryboardSheet } from "./api";
 
-export const PRODUCT_DURATIONS: { sec: ProductDuration; grid: 3 | 4 | 5; sheets: 1 | 2; scenesPerSheet: 9 | 16 | 25; scenes: 9 | 16 | 25 | 32; hint: string }[] = [
-  { sec: 10, grid: 3, sheets: 1, scenesPerSheet: 9, scenes: 9, hint: "1 bảng 3×3 · 9 cảnh" },
-  { sec: 15, grid: 3, sheets: 1, scenesPerSheet: 9, scenes: 9, hint: "1 bảng 3×3 · 9 cảnh" },
-  { sec: 30, grid: 4, sheets: 1, scenesPerSheet: 16, scenes: 16, hint: "1 bảng 4×4 · 16 cảnh" },
-  { sec: 60, grid: 5, sheets: 1, scenesPerSheet: 25, scenes: 25, hint: "1 bảng 5×5 · 25 cảnh" },
-];
+/** Mỗi bảng storyboard 2×2 thành một clip AI ngắn. */
+export const PRODUCT_DURATIONS = PRODUCT_SECONDS.map((sec) => {
+  const sheets = PRODUCT_CLIPS[sec];
+  return { sec, grid: CLIP_GRID, sheets, scenesPerSheet: SHOTS_PER_CLIP, scenes: sheets * SHOTS_PER_CLIP, hint: `${sheets} clip ${String(sec / sheets).replace(".", ",")}s · ${sheets * SHOTS_PER_CLIP} cảnh` };
+});
 
 export function productSpec(duration: ProductDuration) {
   const row = PRODUCT_DURATIONS.find((d) => d.sec === duration) || PRODUCT_DURATIONS[2];
@@ -61,10 +61,13 @@ export function pipeDone(id: PipeId, d: CreateDraft): boolean {
 export const NO_EDIT = { editJobId: undefined, editFileName: undefined, editStatus: undefined, editError: undefined } as const;
 
 export function defaultSheetsFor(duration: ProductDuration): StoryboardSheet[] {
-  return productSpec(duration).sheets === 2
-    ? [{ sheetIndex: 0, status: "idle" }, { sheetIndex: 1, status: "idle" }]
-    : [{ sheetIndex: 0, status: "idle" }];
+  return Array.from({ length: productSpec(duration).sheets }, (_, sheetIndex) => ({ sheetIndex, status: "idle" }));
 }
+
+export const isSheetIndex = (n: unknown) => Number.isInteger(n) && Number(n) >= 0 && Number(n) < MAX_CLIPS;
+
+/** Bản nháp từ lúc một bảng còn 9–25 ô: ảnh và cảnh không khớp khuôn 4 ô nữa. */
+export const isOldLayout = (scenes: StoryboardScene[]) => scenes.some((s) => (s.tileIndex ?? 0) >= SHOTS_PER_CLIP);
 
 /** Mọi thứ trỏ tới tệp trong thư mục dự án: đổi `projectId` thì phải bỏ. */
 export const projectFilesReset = (d: CreateDraft): Partial<CreateDraft> => ({
@@ -106,7 +109,7 @@ export function buildLocalProductScenes(draft: CreateDraft): StoryboardScene[] {
       narration,
       visualPrompt: `${topic} — Cảnh ${idx + 1}/${total}: ${shots[idx % shots.length]}`,
       motionPrompt: `Smooth cinematic camera movement, natural subtle motion: ${shots[idx % shots.length]}`,
-      sheetIndex: Math.floor(idx / spec.scenesPerSheet) as 0 | 1,
+      sheetIndex: Math.floor(idx / spec.scenesPerSheet),
       tileIndex: idx % spec.scenesPerSheet,
       mediaSource: "none",
       status: "idle",
@@ -185,7 +188,7 @@ export function mapAiScenes(scenes: AiScene[], draft: CreateDraft, imageAssets: 
         narration: s.narration || "",
         visualPrompt: s.visualPrompt || "",
         motionPrompt: s.motionPrompt || "Smooth cinematic camera movement, natural subtle motion",
-        sheetIndex: Math.floor(idx / spec.scenesPerSheet) as 0 | 1,
+        sheetIndex: Math.floor(idx / spec.scenesPerSheet),
         tileIndex: idx % spec.scenesPerSheet,
         mediaSource: "none",
         status: "idle",

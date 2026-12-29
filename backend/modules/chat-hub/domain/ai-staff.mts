@@ -112,8 +112,8 @@ Trả về DUY NHẤT một JSON:
    {"store":"documents","folder":"...","name":"...","content":"..."} ]}
 Việc cần phòng khác làm tiếp thì tạo tasks kèm "assignTo": id AI phòng đó (ai-inventory, ai-sales, ai-accounting, ai-marketing, ai-hr) và ghi rõ số liệu cần trong description; AI đó sẽ tự nhận làm.
 Nếu chủ yêu cầu giao cho nhân viên (người) thì "assignTo" là id nhân viên trong danh sách "Nhân viên người", chọn đúng phòng ban; việc đó chờ người làm, AI không tự làm.
-Tài liệu (documents): "folder" chọn đúng MỘT trong: Báo cáo, Kho, Bán hàng, Kế toán, Khách hàng, Nhân sự, Thị trường, Quy trình. "name" tiếng Việt có dấu, ngắn, không lặp ngày nếu không cần. "content" viết markdown: tiêu đề ## từng phần, số liệu dạng bảng | cột |, gạch đầu dòng, xuống dòng bằng \n — không dồn thành một đoạn. Cùng tên với tài liệu cũ thì bản mới thay bản cũ.
-Chỉ tạo mục trong taoMoi khi việc được giao yêu cầu. Đề nghị chi tiền phải có số tiền tính từ số liệu.`;
+Tài liệu (documents): "folder" chọn đúng MỘT trong: Báo cáo, Kho, Bán hàng, Kế toán, Khách hàng, Nhân sự, Thị trường, Quy trình. "name" tiếng Việt có dấu, ngắn, không lặp ngày nếu không cần. "content" viết markdown: tiêu đề ## từng phần, số liệu dạng bảng | cột |, gạch đầu dòng, xuống dòng bằng \\n — không dồn thành một đoạn. Cùng tên với tài liệu cũ thì bản mới thay bản cũ.
+Chỉ tạo mục trong create khi việc được giao yêu cầu. Đề nghị chi tiền phải có số tiền tính từ số liệu.`;
 
 const REVIEWER = `Bạn kiểm tra kết quả do một nhân viên AI khác nộp. Bạn không làm thay việc đó.
 Đối chiếu từng con số trong KẾT QUẢ NỘP với DỮ LIỆU GỐC.

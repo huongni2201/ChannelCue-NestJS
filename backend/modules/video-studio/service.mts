@@ -274,7 +274,7 @@ async function sliceGrid(
   inputImagePath: string,
   outDir: string,
   prefix: string,
-  gridSize: 3 | 4 | 5 = 4,
+  gridSize: 2 | 3 | 4 | 5 = 4,
   trimBorder = false,
 ): Promise<{ index: number; row: number; col: number; fileName: string }[]> {
   const { bin, prefixArgs } = resolveFfmpegCommand();

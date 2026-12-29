@@ -78,7 +78,7 @@ export type CreateVideoType = "product" | "link" | "long";
 export type ProductDuration = 10 | 15 | 30 | 60;
 
 export interface StoryboardSheet {
-  sheetIndex: 0 | 1;
+  sheetIndex: number;
   fileName?: string;
   url?: string;
   status: "idle" | "generating" | "ready" | "error";
@@ -110,7 +110,7 @@ export interface StoryboardScene {
   onScreenText?: string;
   visualPrompt: string;
   motionPrompt?: string;
-  sheetIndex?: 0 | 1;
+  sheetIndex?: number;
   tileIndex?: number;
   refAssetIds?: string[];
   sceneImageFileName?: string;

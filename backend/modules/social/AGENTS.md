@@ -68,3 +68,8 @@ Dùng [hướng dẫn test](../../../test/AGENTS.md) với `task-queue.test.mts`
 - Video tải từ mạng (`video-studio/remix.mts`) đi qua `watchWebVideo`: Gemini web xem và trả chữ, không có công cụ nào trên máy.
 - Đổi luật cấm hoặc cách chạy tiến trình thì sửa `test/agy.test.mts` và spec `docs/superpowers/specs/2026-12-23-agy-provider-design.md`.
 - Từng tác vụ chọn AI riêng, mặc định agy trừ video chỉ dùng AI web. Viết lại bài nhóm, soạn tin chăm khách và tự gợi ý trả lời qua agy chạy song song, chung trần `settings.aiParallel` (mặc định 4, tối đa 12; hàng `parallel`); nhà cung cấp khác tuần tự. Kiểm tra dữ kiện và lưu từng kết quả ngay khi xong.
+
+## Câu AI viết gửi cho khách
+
+- Câu tự gửi phải qua `unbackedFact` (`ai/webchat/prompt.ts`): giá, %, link, số điện thoại, ưu đãi không có trong tài liệu hoặc hồ sơ shop thì chờ duyệt; tin chào khách mới thì dùng mẫu. Nơi ghi `suggestion` mới phải ghi cả `facts`.
+- Prompt viết bài Facebook dùng chung `social/facebook-post-rules.ts`.

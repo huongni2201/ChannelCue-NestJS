@@ -11,9 +11,9 @@ const draft = (over: Record<string, unknown> = {}) => ({
   longSceneDuration: 6, longTargetDuration: 60, exportedFile: '', ...over,
 }) as never;
 
-test('productSpec: 10/15s dùng bảng 3x3, 30s bảng 4x4, 60s bảng 5x5, mỗi loại một bảng', () => {
-  assert.deepEqual([10, 15, 30, 60].map((sec) => productSpec(sec as never).scenes), [9, 9, 16, 25]);
-  assert.ok(PRODUCT_DURATIONS.every((d) => d.sheets === 1 && d.scenes === d.scenesPerSheet));
+test('productSpec: chia thành clip 7,5–10 giây, mỗi clip một bảng 2x2', () => {
+  assert.deepEqual([10, 15, 30, 60].map((sec) => productSpec(sec as never).scenes), [4, 8, 16, 32]);
+  assert.ok(PRODUCT_DURATIONS.every((d) => d.sec / d.sheets >= 7.5 && d.sec / d.sheets <= 10 && d.scenes === d.sheets * 4));
   assert.equal(productSpec(999 as never).sec, 30, 'thời lượng lạ rơi về 30s');
 });
 
@@ -21,8 +21,9 @@ test('buildLocalProductScenes: đủ số cảnh, id không trùng, ô xếp đ�
   const scenes = buildLocalProductScenes(draft());
   assert.equal(scenes.length, 16);
   assert.equal(new Set(scenes.map((s) => s.id)).size, 16);
-  assert.deepEqual(scenes.map((s) => s.tileIndex), [...Array(16).keys()]);
-  assert.ok(scenes.every((s) => s.sheetIndex === 0 && s.status === 'idle'));
+  assert.deepEqual(scenes.map((s) => s.sheetIndex), [...Array(16).keys()].map((i) => Math.floor(i / 4)));
+  assert.deepEqual(scenes.map((s) => s.tileIndex), [...Array(16).keys()].map((i) => i % 4));
+  assert.ok(scenes.every((s) => s.status === 'idle'));
 });
 
 test('buildLocalLongScenes: cảnh dài 5-10s, gắn ảnh tham chiếu, tối thiểu 4 cảnh', () => {
@@ -86,6 +87,6 @@ test('projectFilesReset: đổi dự án (nhập link sản phẩm) bỏ mọi t
     storyboardSheets: [{ sheetIndex: 0, status: 'ready', videoFileName: 'cu.mp4' }] };
   assert.deepEqual({ ...old, ...projectFilesReset(old as never) }, {
     productDuration: 30, scriptHook: 'giữ', scenes: [], scenesScript: undefined, selectedSceneId: '',
-    storyboardSheets: [{ sheetIndex: 0, status: 'idle' }],
+    storyboardSheets: [0, 1, 2, 3].map((sheetIndex) => ({ sheetIndex, status: 'idle' })),
   });
 });

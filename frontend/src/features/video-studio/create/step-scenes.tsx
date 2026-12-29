@@ -25,19 +25,19 @@ export function StepScenes({ c }: { c: CreateController }) {
         }
       />
 
-      {/* For Product 60s (2 sheets = 32 scenes), provide crisp Sheet 1 / Sheet 2 switcher + 4x4 jump grid */}
+      {/* Video sản phẩm nhiều clip: chọn bảng, rồi nhảy tới cảnh */}
       {isProduct && draft.scenes.length > 0 && (
         <>
-          {expectedSheets === 2 && (
+          {expectedSheets > 1 && (
             <div className="sheetTabRow" role="tablist" aria-label="Chọn bảng storyboard">
-              {[0, 1].map((idx) => (
+              {Array.from({ length: expectedSheets }, (_, idx) => (
                 <button
                   key={idx}
                   type="button"
                   role="tab"
                   aria-selected={activeSheetTab === idx}
                   className={cn("sheetTabBtn", activeSheetTab === idx && "isActive")}
-                  onClick={() => setActiveSheetTab(idx as 0 | 1)}
+                  onClick={() => setActiveSheetTab(idx)}
                 >
                   <Icon name="grid" size={14} />
                   Bảng {idx + 1} · Cảnh {idx * scenesPerSheet + 1}–{Math.min((idx + 1) * scenesPerSheet, draft.scenes.length)}
@@ -84,8 +84,8 @@ export function StepScenes({ c }: { c: CreateController }) {
                     <Badge variant={active ? "info" : "default"}>
                       {isProduct ? `Cảnh ${index + 1} · Ô (${rowNum},${colNum})` : `Scene ${index + 1}`}
                     </Badge>
-                    {isProduct && expectedSheets === 2 && (
-                      <Badge variant="default">Bảng {index < scenesPerSheet ? 1 : 2}</Badge>
+                    {isProduct && expectedSheets > 1 && (
+                      <Badge variant="default">Bảng {Math.floor(index / scenesPerSheet) + 1}</Badge>
                     )}
                     <label className="sceneDurationPill" onClick={(e) => e.stopPropagation()}>
                       <Icon name="clock" size={13} />
@@ -207,7 +207,7 @@ export function StepScenes({ c }: { c: CreateController }) {
         </Button>
         <Button variant="default" disabled={!draft.scenes.length} onClick={() => patchDraft({ step: 3 })}>
           {isProduct
-            ? (expectedSheets === 2 ? `Sang bước tạo 2 bảng Storyboard ${gridLabel}` : `Sang bước tạo ảnh Storyboard ${gridLabel}`)
+            ? (expectedSheets > 1 ? `Sang bước tạo ${expectedSheets} bảng Storyboard ${gridLabel}` : `Sang bước tạo ảnh Storyboard ${gridLabel}`)
             : "Sang Bước 3: Tạo ảnh → Tạo video"}
           <Icon name="arrowRight" size={15} />
         </Button>

@@ -16,7 +16,7 @@ export function useEditWatch(s: ReturnType<typeof useCreateState>) {
     const projectId = draftRef.current.projectId;
     async function check(entry: string) {
       const [index, jobId, fileName] = entry.split(":");
-      const sheetIndex = Number(index) as 0 | 1;
+      const sheetIndex = Number(index);
       let job: Pick<Job, "status" | "error">;
       try {
         job = await read<Job>(`jobs/${jobId}`);

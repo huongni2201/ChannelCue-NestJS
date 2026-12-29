@@ -7,6 +7,7 @@ import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
+import { sheetIndexOf } from './create-helpers.mjs';
 import { OUTPUT_DIR, jobs, resolveFfmpegCommand } from './service.mjs';
 import { getVideoEditor, type VideoEditor } from './trend-research.mjs';
 import { NO_INVENT_RULE } from '../../infrastructure/business-profile-text.js';
@@ -38,6 +39,8 @@ interface EditBrief {
   format: '9:16' | '1:1' | '16:9';
   language: 'vi' | 'en';
   includeSubtitles: boolean;
+  /** Clip thứ mấy của một video nhiều clip; không có = cả video là một clip. */
+  part?: { index: number; count: number };
   /** Lời bán hàng đã duyệt, bỏ trường trống. */
   script: Record<string, unknown>;
 }
@@ -54,14 +57,17 @@ export function readEditBrief(t: Record<string, any>, scenes: any[], format: str
     const narration = text(s?.narration, 300);
     return narration ? [{ time: `${start.toFixed(1)}-${clock.toFixed(1)}s`, narration }] : [];
   });
+  // Clip là một phần của video dài hơn: chỉ giao lời của chính nó, không thì clip nào cũng đọc cả kịch bản.
+  const count = Math.trunc(Number(t.sheetCount)) || 1;
+  const part = count > 1 ? { index: sheetIndexOf(t.sheetIndex) + 1, count } : undefined;
   const script = Object.fromEntries(Object.entries({
     product: topic,
     audience: text(b.audience, 600),
     painPoints: text(b.painPoints, 1000),
     angle: text(b.angle, 1200),
-    hook: text(b.hook, 600),
-    body: text(b.body, 3000),
-    cta: text(b.cta, 500),
+    hook: !part || part.index === 1 ? text(b.hook, 600) : '',
+    body: part ? '' : text(b.body, 3000),
+    cta: !part || part.index === part.count ? text(b.cta, 500) : '',
     lines,
   }).filter(([, v]) => v.length));
   return {
@@ -69,6 +75,7 @@ export function readEditBrief(t: Record<string, any>, scenes: any[], format: str
     format: format as EditBrief['format'],
     language: b.language === 'en' ? 'en' : 'vi',
     includeSubtitles: b.includeSubtitles !== false,
+    ...(part && { part }),
     script,
   };
 }
@@ -115,6 +122,7 @@ export function buildEditPrompt(videoPrompt: string, brief: EditBrief, gemini = 
     JSON.stringify(brief.script, null, 2).replace(/```/g, ''),
     '```',
     'Lời đọc bám lời thoại, câu mở, CTA đã duyệt: được rút gọn cho vừa nhịp, không thêm ý mới. Kết video bằng đúng CTA đã duyệt nếu có.',
+    ...(brief.part ? [`Đây là đoạn ${brief.part.index}/${brief.part.count} của một video, các đoạn được dựng riêng rồi nối lại: chỉ đọc lời trong "lines", giữ thời lượng gần bằng input.mp4.${brief.part.index > 1 ? ' Không mở đầu lại, không chèn tiêu đề đầu video.' : ''}${brief.part.index < brief.part.count ? ' Không thêm lời kết, CTA hay hiệu ứng kết thúc.' : ''} Yêu cầu này được ưu tiên hơn các quyết định dựng bên dưới.`] : []),
     '',
     'Trình tự: (1) tách khung hình input.mp4 bằng ffmpeg để biết từng cảnh thật sự có gì, chỗ nào lỗi hình; (2) tạo giọng đọc và đo thời lượng thật; (3) rồi mới chốt điểm cắt theo giọng.',
     'Quyết định dựng:',

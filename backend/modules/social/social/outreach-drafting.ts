@@ -1,6 +1,8 @@
 import { fingerprint, type SegmentInput } from "../../../infrastructure/ai-trace/index.js";
 import { render, renderVariants } from "../../../infrastructure/spin.js";
-import { dataBlock } from "../ai/webchat/prompt.js";
+import { NO_INVENT_RULE } from "../../../infrastructure/business-profile-text.js";
+import { context, contextSegments, shopFacts } from "../ai/javis.js";
+import { dataBlock, factsIn, unbackedFact } from "../ai/webchat/prompt.js";
 import { maskPhones } from "./leads.js";
 import { DEFAULT_TEMPLATES, INTENT_TEMPLATES, MAX_LEN, PHONE_TEMPLATE, detectIntent, getSettings } from "./outreach-settings.js";
 import type { DraftOptions } from "./outreach-settings.js";
@@ -131,7 +133,10 @@ const AI_SYSTEM = [
   "Yêu cầu bắt buộc:",
   "- Tiếng Việt, lịch sự, ngắn gọn (tối đa 400 ký tự), không dùng emoji.",
   "- Xưng 'em', gọi người nhận theo tên nếu có; tên được ghi là [TEN] thì giữ đúng chuỗi đó.",
-  "- Nêu đúng nhu cầu đọc được từ bài viết của họ, không bịa sản phẩm.",
+  "- Nêu đúng nhu cầu đọc được từ bài viết của họ, rồi nối với đúng một sản phẩm/dịch vụ của cửa hàng nếu hợp.",
+  "- Chưa có thông tin cửa hàng, hoặc cửa hàng không bán thứ họ cần: chỉ hỏi thêm nhu cầu, không nói là có hàng.",
+  "- Không ghi giá, %, ưu đãi, số điện thoại hay link nào không có trong thông tin cửa hàng, kể cả số lấy từ bài của họ.",
+  `- ${NO_INVENT_RULE}`,
   "- Kết thúc bằng một câu hỏi để họ trả lời.",
   "- Chỉ trả về nội dung tin nhắn, không giải thích, không đặt trong ngoặc kép.",
 ].join("\n");
@@ -158,13 +163,15 @@ export function outreachPrompt(lead: Record<string, any>, settings: Record<strin
   const ctx = buildContext(lead, opts.context);
   // Tên và số điện thoại của khách không rời máy: số bị che, tên điền vào sau khi AI trả lời.
   const hidden = { ...ctx, author: ctx.author ? "[TEN]" : "", phone: "", snippet: maskPhones(ctx.snippet) };
+  const shop = context();
   const messages: import("../ai/webchat/run.js").ChatMessage[] = [
-    { role: "system", content: AI_SYSTEM },
+    { role: "system", content: `${AI_SYSTEM}${shop ? "\n\nThông tin cửa hàng:\n" + shop : ""}` },
     { role: "user", content: aiUserPrompt(settings, hidden) },
   ];
   const custom = Boolean(settings.aiPrompt?.trim());
   const segments = (): SegmentInput[] => [
-    { role: "system", category: "default_instruction", sourceType: "social.outreach.system", content: messages[0].content },
+    { role: "system", category: "default_instruction", sourceType: "social.outreach.system", content: AI_SYSTEM },
+    ...contextSegments(shop),
     {
       role: "user", category: custom ? "custom_instruction" : "customer_profile", sourceType: custom ? "social.outreach.aiPrompt" : "social.outreach.lead",
       content: messages[1].content, ...(custom && { metadata: { promptFingerprint: fingerprint(String(settings.aiPrompt)) } }),
@@ -179,7 +186,11 @@ export async function draftFromAi(lead: Record<string, any>, settings = getSetti
   const { messages, segments, author } = outreachPrompt(lead, settings, opts);
   const r = await askWebChatMessages(messages, { purpose: resolveTextPurpose("write"), task: "outreach", timeoutMs: 180_000, segments, parallel: true });
   let text = String(r.text || "").trim();
-  text = text.replace(/^["'“”]+|["'“”]+$/g, "").trim().replaceAll("[TEN]", author || "anh/chị");
+  text = text.replace(/^["'“”]+|["'“”]+$/g, "").trim();
   if (!text) throw new Error("AI không trả về nội dung");
+  // Tin này có thể tự gửi: có dữ kiện lạ thì nơi gọi dùng mẫu tin thay thế.
+  const unbacked = unbackedFact(text, factsIn(shopFacts()));
+  if (unbacked) throw new Error(`AI viết "${unbacked}" không có trong thông tin cửa hàng`);
+  text = text.replaceAll("[TEN]", author || "anh/chị");
   return { text: text.slice(0, MAX_LEN), model: r.provider, credits: 0 };
 }

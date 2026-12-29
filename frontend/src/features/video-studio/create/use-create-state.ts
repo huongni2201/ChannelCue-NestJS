@@ -32,12 +32,12 @@ export function useCreateState({
   const [pipeRun, setPipeRun] = useState<PipeId | "">("");
   const [pipeErr, setPipeErr] = useState<Partial<Record<PipeId, string>>>({});
   const [busyAction, setBusyAction] = useState("");
-  const [activeSheetTab, setActiveSheetTab] = useState<0 | 1>(0);
+  const [activeSheetTab, setActiveSheetTab] = useState<number>(0);
   const [longPreviewTab, setLongPreviewTab] = useState<"video" | "image">("video");
   const [notice, setNotice] = useState<{ text: string; error?: boolean }>({ text: "" });
   const productInputRef = useRef<HTMLInputElement>(null);
   const sheetUploadRef = useRef<HTMLInputElement>(null);
-  const uploadSheetTargetRef = useRef<0 | 1>(0);
+  const uploadSheetTargetRef = useRef<number>(0);
   const cancelBatchRef = useRef(false);
   useEffect(() => {
     gone.current = false;
@@ -75,7 +75,7 @@ export function useCreateState({
     ? [
         { id: 1 as const, label: "Ảnh mẫu & content", caps: [capScript] },
         { id: 2 as const, label: `Storyboard (${expectedProductScenes} cảnh)`, caps: [capScript] },
-        { id: 3 as const, label: expectedSheets === 2 ? `2 bảng ảnh ${gridLabel}` : `Ảnh storyboard ${gridLabel}`, caps: [capImage] },
+        { id: 3 as const, label: expectedSheets > 1 ? `${expectedSheets} bảng ảnh ${gridLabel}` : `Ảnh storyboard ${gridLabel}`, caps: [capImage] },
         { id: 4 as const, label: "Video AI", caps: [capVideo] },
       ]
     : [
@@ -86,10 +86,10 @@ export function useCreateState({
   const patchDraft = (patch: Partial<CreateDraft>) => setDraft((d) => ({ ...d, ...patch }));
   const updateScene = (id: string, patch: Partial<StoryboardScene>) =>
     setDraft((d) => ({ ...d, scenes: d.scenes.map((s) => (s.id === id ? { ...s, ...patch } : s)) }));
-  const updateSheet = (sheetIndex: 0 | 1, patch: Partial<StoryboardSheet>) =>
+  const updateSheet = (sheetIndex: number, patch: Partial<StoryboardSheet>) =>
     setDraft((d) => {
       const next = [...d.storyboardSheets];
-      while (next.length <= sheetIndex) next.push({ sheetIndex: next.length as 0 | 1, status: "idle" });
+      while (next.length <= sheetIndex) next.push({ sheetIndex: next.length, status: "idle" });
       next[sheetIndex] = { ...next[sheetIndex], ...patch };
       return { ...d, storyboardSheets: next };
     });
@@ -98,7 +98,7 @@ export function useCreateState({
   /** Các bước tạo trả về chuỗi lỗi ("" = thành công) để pipeline biết dừng ở đâu. */
   const pipeBusy = !!pipeRun || !!busyAction;
   const aspectClass = draft.format === "16:9" ? "ratio169" : draft.format === "1:1" ? "ratio11" : "ratio916";
-  // Scenes displayed in Step 2 for Product mode (grouped by Sheet 0 / Sheet 1 for clean navigation)
+  // Scenes displayed in Step 2 for Product mode (grouped by sheet)
   const visibleProductStart = activeSheetTab * scenesPerSheet;
   const visibleProductScenes = draft.scenes.slice(visibleProductStart, visibleProductStart + scenesPerSheet);
   const pipeDoneCount = PIPE_STEPS.filter((st) => pipeDone(st.id, draft)).length;

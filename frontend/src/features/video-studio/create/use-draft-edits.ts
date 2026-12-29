@@ -86,7 +86,7 @@ export function useDraftEdits(s: ReturnType<typeof useCreateState>) {
           duration: Number((draft.productDuration / expectedProductScenes).toFixed(2)),
           narration: "",
           visualPrompt: draft.topic ? `Cận cảnh ${draft.topic}` : "",
-          sheetIndex: Math.floor(draft.scenes.length / scenesPerSheet) as 0 | 1,
+          sheetIndex: Math.floor(draft.scenes.length / scenesPerSheet),
           tileIndex: draft.scenes.length % scenesPerSheet,
           mediaSource: "none",
           status: "idle",

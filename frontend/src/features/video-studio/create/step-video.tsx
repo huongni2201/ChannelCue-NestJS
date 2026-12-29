@@ -1,5 +1,6 @@
 import { Icon } from "../components/icons";
 import { Alert, Button, Card, cn, LinkButton, SectionHeader } from "../components/ui";
+import { countWords, maxWords, tooManyWords } from "../../../../../shared/video-script.ts";
 import { rel } from "../api";
 import { statusBadge } from "./status-badge";
 import { CopyPromptButton } from "./copy-prompt";
@@ -15,15 +16,16 @@ export function StepVideo({ c }: { c: CreateController }) {
     <Card>
       <SectionHeader
         title="Bước 4 · Video AI"
-        description={`Gửi prompt video của ${draft.scenes.length} cảnh kèm ảnh storyboard ${gridLabel} cho AI video${videoBrowserAi?.providerLabel ? ` (${videoBrowserAi.providerLabel})` : ""} (mục tiêu ${draft.productDuration}s). AI làm luôn giọng đọc, phụ đề và nhạc.`}
+        description={`Gửi prompt video của ${draft.scenes.length} cảnh kèm ảnh storyboard ${gridLabel} cho AI video${videoBrowserAi?.providerLabel ? ` (${videoBrowserAi.providerLabel})` : ""} (mục tiêu ${draft.productDuration}s). AI làm luôn giọng đọc, phụ đề và nhạc.${expectedSheets > 1 ? ` Kết quả là ${expectedSheets} clip rời, ghép theo thứ tự bảng.` : ""}`}
       />
 
       <div className="aiJobList">
           {Array.from({ length: expectedSheets }, (_, idx) => {
-            const sheetIndex = idx as 0 | 1;
+            const sheetIndex = idx;
             const sheet = draft.storyboardSheets[sheetIndex] || { sheetIndex, status: "idle" as const };
             const part = draft.scenes.slice(sheetIndex * scenesPerSheet, (sheetIndex + 1) * scenesPerSheet);
             const partSec = Number(part.reduce((sum, sc) => sum + (Number(sc.duration) || 0), 0).toFixed(1));
+            const words = countWords(...part.map((sc) => sc.narration));
             const generating = sheet.videoStatus === "generating";
             const state = generating ? "run" : sheet.videoStatus === "ready" ? "done" : sheet.videoStatus === "error" ? "err" : "idle";
             const provider = videoBrowserAi?.providerLabel || "AI video";
@@ -101,6 +103,9 @@ export function StepVideo({ c }: { c: CreateController }) {
                   </div>
                 )}
 
+                {tooManyWords(words, partSec, draft.language) && (
+                  <Alert>Lời của clip này dài {words} chữ, {partSec}s chỉ đọc kịp khoảng {maxWords(partSec, draft.language)} chữ. Rút gọn ở Bước 2 trước khi gửi.</Alert>
+                )}
                 {sheet.videoError && <Alert variant="error">Lỗi video Bảng {sheetIndex + 1}: {sheet.videoError}</Alert>}
 
                 <div className="aiJobActions">
@@ -124,10 +129,10 @@ export function StepVideo({ c }: { c: CreateController }) {
               </section>
             );
           })}
-          {expectedSheets === 2 && (
-            <Button variant="outline" disabled={!canAiVideo || pipeBusy || !draft.storyboardSheets.slice(0, 2).every((sh) => sh.fileName)} onClick={() => { cancelBatchRef.current = false; void runSheets("video", false); }}>
+          {expectedSheets > 1 && (
+            <Button variant="outline" disabled={!canAiVideo || pipeBusy || !Array.from({ length: expectedSheets }, (_, i) => draft.storyboardSheets[i]).every((sh) => sh?.fileName)} onClick={() => { cancelBatchRef.current = false; void runSheets("video", false); }}>
               <Icon name="sparkles" size={14} />
-              Gửi lần lượt cả 2 bảng
+              Gửi lần lượt cả {expectedSheets} bảng
             </Button>
           )}
         </div>

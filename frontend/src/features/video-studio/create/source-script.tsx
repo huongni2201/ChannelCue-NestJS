@@ -1,17 +1,20 @@
 import { Icon } from "../components/icons";
-import { Button, Card, SectionHeader } from "../components/ui";
+import { Alert, Button, Card, SectionHeader } from "../components/ui";
+import { countWords, maxWords, tooManyWords } from "../../../../../shared/video-script.ts";
 import type { CreateController } from "./use-create-video";
 
 // Hook / body / CTA editor and the button that turns the script into scenes.
 export function SourceScript({ c }: { c: CreateController }) {
   const { busyAction, canAiScript, isProduct, gridLabel, expectedSheets, expectedProductScenes, patchDraft, generateScript, generateStoryboard, draft } = c;
+  const seconds = isProduct ? draft.productDuration : draft.longTargetDuration;
+  const words = countWords(draft.scriptHook, draft.scriptBody, draft.scriptCta);
   return (
   <Card>
     <SectionHeader
       title="Nội dung & kịch bản"
       description={
         isProduct
-          ? `AI xem ảnh mẫu để lên content chuẩn cho video ${draft.productDuration}s (${expectedSheets === 2 ? `2 storyboard ${gridLabel} = ${expectedProductScenes} cảnh` : `1 storyboard ${gridLabel} = ${expectedProductScenes} cảnh`}).`
+          ? `AI xem ảnh mẫu để lên content chuẩn cho video ${draft.productDuration}s (${`${expectedSheets} clip, ${expectedProductScenes} cảnh`}).`
           : "Chỉnh sửa dàn ý / lời thoại trước khi AI tách thành các phân cảnh 5–10 giây."
       }
       actions={
@@ -33,6 +36,9 @@ export function SourceScript({ c }: { c: CreateController }) {
       Lời kết & kêu gọi hành động (CTA)
       <textarea rows={2} value={draft.scriptCta} onChange={(e) => patchDraft({ scriptCta: e.target.value })} placeholder="Nhắn tin ngay để nhận tư vấn và báo giá chi tiết." />
     </label>
+    {words > 0 && (tooManyWords(words, seconds, draft.language)
+      ? <Alert>Lời dài {words} chữ, video {seconds}s chỉ đọc kịp khoảng {maxWords(seconds, draft.language)} chữ. Nên rút gọn trước khi tạo cảnh.</Alert>
+      : <small className="ccMuted">Lời dài {words}/{maxWords(seconds, draft.language)} chữ cho {seconds}s.</small>)}
     <div className="stepFooter">
       <Button variant="default" disabled={busyAction === "storyboard"} onClick={generateStoryboard}>
         <Icon name="layers" size={15} />

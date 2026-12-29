@@ -17,11 +17,11 @@ interface UiDeps {
 }
 interface SheetDeps extends UiDeps {
   canAi: boolean;
-  updateSheet: (sheetIndex: 0 | 1, patch: Partial<StoryboardSheet>) => void;
+  updateSheet: (sheetIndex: number, patch: Partial<StoryboardSheet>) => void;
   latest: () => CreateDraft;
 }
 interface SheetResult {
-  sheetIndex: 0 | 1;
+  sheetIndex: number;
   sheetFileName: string;
   sheetUrl: string;
   tiles: { index: number; row: number; col: number; fileName: string; url: string }[];
@@ -80,13 +80,13 @@ export async function generateScript(draft: CreateDraft, deps: UiDeps & { isProd
   }
 }
 
-type ImageDeps = SheetDeps & { applySheetResult: (sheetIndex: 0 | 1, res: SheetResult) => void };
+type ImageDeps = SheetDeps & { applySheetResult: (sheetIndex: number, res: SheetResult) => void };
 
-export function generateStoryboardSheet(draft: CreateDraft, sheetIndex: 0 | 1, deps: ImageDeps): Promise<string> {
+export function generateStoryboardSheet(draft: CreateDraft, sheetIndex: number, deps: ImageDeps): Promise<string> {
   return once(`${draft.projectId}|${sheetIndex}|sheet-image`, () => sendSheetImage(draft, sheetIndex, deps));
 }
 
-async function sendSheetImage(draft: CreateDraft, sheetIndex: 0 | 1, deps: ImageDeps): Promise<string> {
+async function sendSheetImage(draft: CreateDraft, sheetIndex: number, deps: ImageDeps): Promise<string> {
   const { canAi, request, updateSheet, applySheetResult, setBusyAction, setNotice, fail, latest } = deps;
   const spec = productSpec(draft.productDuration);
   const imageAssets = draft.assets.filter((a) => a.kind === "image");
@@ -111,6 +111,7 @@ async function sendSheetImage(draft: CreateDraft, sheetIndex: 0 | 1, deps: Image
       format: draft.format,
       topic: draft.topic,
       referenceFileNames: imageAssets.map((a) => a.fileName),
+      ...(sheetIndex > 0 && { styleFileName: draft.storyboardSheets[0]?.fileName }),
       scenes: slice.map((s) => ({ id: s.id, visualPrompt: s.visualPrompt, narration: s.narration })),
     });
     if (latest().projectId !== draft.projectId) {
@@ -133,18 +134,19 @@ async function sendSheetImage(draft: CreateDraft, sheetIndex: 0 | 1, deps: Image
   }
 }
 
-// Bước 4 (sản phẩm): đưa prompt video của các cảnh trong bảng + ảnh storyboard (3×3 / 4×4 / 5×5) cho AI video đã chọn.
-export function generateSheetVideo(draft: CreateDraft, sheetIndex: 0 | 1, deps: SheetDeps): Promise<string> {
+// Bước 4 (sản phẩm): đưa prompt video của các cảnh trong bảng + ảnh storyboard cho AI video đã chọn.
+export function generateSheetVideo(draft: CreateDraft, sheetIndex: number, deps: SheetDeps): Promise<string> {
   return once(`${draft.projectId}|${sheetIndex}|sheet-video`, () => sendSheetVideo(draft, sheetIndex, deps));
 }
 
 /** Thân yêu cầu tạo video của một bảng: nút gửi và nút copy prompt dùng chung nên không lệch nhau. */
-export function sheetVideoBody(draft: CreateDraft, sheetIndex: 0 | 1) {
+export function sheetVideoBody(draft: CreateDraft, sheetIndex: number) {
   const spec = productSpec(draft.productDuration);
   const slice = draft.scenes.slice(sheetIndex * spec.scenesPerSheet, (sheetIndex + 1) * spec.scenesPerSheet);
   return {
     projectId: draft.projectId,
     sheetIndex,
+    sheetCount: spec.sheets,
     gridSize: spec.grid,
     targetDuration: draft.productDuration,
     format: draft.format,
@@ -160,7 +162,7 @@ export function sheetVideoBody(draft: CreateDraft, sheetIndex: 0 | 1) {
   };
 }
 
-async function sendSheetVideo(draft: CreateDraft, sheetIndex: 0 | 1, deps: SheetDeps): Promise<string> {
+async function sendSheetVideo(draft: CreateDraft, sheetIndex: number, deps: SheetDeps): Promise<string> {
   const { canAi, request, updateSheet, setBusyAction, setNotice, fail, latest } = deps;
   const spec = productSpec(draft.productDuration);
   const sheet = draft.storyboardSheets[sheetIndex];

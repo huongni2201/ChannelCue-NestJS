@@ -1,4 +1,5 @@
 import { foldText } from "../../chat-hub/public-api.mjs";
+import { unbackedFact } from "../ai/webchat/prompt.js";
 
 /** Chế độ "AI tự chăm sóc" chỉ tự gửi câu có căn cứ; còn lại nằm ở Chờ duyệt kèm lý do. */
 
@@ -22,6 +23,9 @@ interface AutoReplyItem {
   backlog?: boolean;
   /** false = tài liệu tìm được chỉ khớp một từ. */
   grounded?: boolean;
+  /** Câu AI viết, và dữ kiện có trong tài liệu + hồ sơ shop lúc viết. Thiếu `facts` thì coi như không có căn cứ. */
+  suggestion?: string;
+  facts?: string[];
 }
 
 interface AutoReplyContext {
@@ -52,6 +56,10 @@ export function autoSendVerdict(item: AutoReplyItem, ctx: AutoReplyContext): { a
   const text = words(item.text);
   if (needsHuman(item.text)) return no("khiếu nại hoặc mặc cả");
   if (ctx.openComplaint) return no("khách còn khiếu nại chưa xử lý");
+  const suggestion = String(item.suggestion || "");
+  if (suggestion.includes("<<<") || suggestion.includes(">>>")) return no("câu trả lời lẫn ký hiệu của lệnh");
+  const unbacked = unbackedFact(suggestion, item.facts ?? []);
+  if (unbacked) return no(`câu trả lời có "${unbacked}" không thấy trong tài liệu`);
   const list = text.split(" ");
   if (list.some((w) => GREETINGS.has(w)) && list.every((w) => GREETINGS.has(w) || FILLERS.has(w))) return { auto: true, reason: "" };
   if (!item.sources?.length) return no("chưa có trong tài liệu");

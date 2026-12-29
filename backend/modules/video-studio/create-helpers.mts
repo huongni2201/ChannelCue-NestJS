@@ -1,32 +1,58 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { z } from 'zod';
+import { formatBusinessProfile } from '../../infrastructure/business-profile-text.js';
 import { buildVideoGenerationPrompt } from '../../infrastructure/video-prompt.js';
+import { CLIP_GRID, MAX_CLIPS, PRODUCT_CLIPS, PRODUCT_SECONDS, SHOTS_PER_CLIP, countWords, maxWords, tooManyWords, type ProductSeconds } from '../../../shared/video-script.js';
+import { readBusinessProfile } from '../chat-hub/public-api.mjs';
 
-type GridSize = 3 | 4 | 5;
+export type GridSize = 2 | 3 | 4 | 5;
 export const gridLabelOf = (n: GridSize) => `${n}×${n}`;
 export const gridCodeOf = (n: GridSize) => `${n}x${n}`;
 
-export function productStoryboardSpec(duration: number): {
-  gridSize: GridSize;
-  sheetCount: 1 | 2;
-  scenesPerSheet: 9 | 16 | 25;
-  expectedScenes: 9 | 16 | 25 | 32;
-  gridLabel: string;
-  gridCode: string;
-} {
-  const gridSize: GridSize = duration <= 15 ? 3 : duration === 60 ? 5 : 4;
-  const sheetCount: 1 | 2 = 1;
-  const scenesPerSheet = (gridSize * gridSize) as 9 | 16 | 25;
-  const expectedScenes = (sheetCount * scenesPerSheet) as 9 | 16 | 25 | 32;
+export const productSeconds = (value: unknown): ProductSeconds => PRODUCT_SECONDS.find((n) => n === Number(value)) ?? 30;
+
+export function productStoryboardSpec(duration: ProductSeconds) {
+  const sheetCount = PRODUCT_CLIPS[duration];
   return {
-    gridSize,
+    gridSize: CLIP_GRID as GridSize,
     sheetCount,
-    scenesPerSheet,
-    expectedScenes,
-    gridLabel: gridLabelOf(gridSize),
-    gridCode: gridCodeOf(gridSize),
+    scenesPerSheet: SHOTS_PER_CLIP,
+    expectedScenes: sheetCount * SHOTS_PER_CLIP,
+    clipSeconds: duration / sheetCount,
+    gridLabel: gridLabelOf(CLIP_GRID),
+    gridCode: gridCodeOf(CLIP_GRID),
   };
 }
+
+export const sheetIndexOf = (value: unknown) => Math.max(0, Math.min(MAX_CLIPS - 1, Math.trunc(Number(value)) || 0));
+
+/** Hồ sơ shop cho mọi prompt viết lời; "không được nói" luôn đủ. Chưa khai thì rỗng. */
+export function shopProfile(): string {
+  const text = formatBusinessProfile(readBusinessProfile());
+  return text ? `Hồ sơ shop (nền chung; giá và công dụng của sản phẩm này lấy theo thông tin sản phẩm):\n${text}` : '';
+}
+
+/** Dòng giới hạn chữ cho lời đọc. */
+export const wordLimit = (seconds: number, language?: unknown) =>
+  `Lời đọc (hook + body + cta cộng lại) dài tối đa ${maxWords(seconds, language)} chữ để vừa ${seconds} giây. Dài hơn thì bỏ ý phụ, không nén câu.`;
+
+/** Lời dài quá thời lượng thì yêu cầu AI viết lại đúng một lần; lần sau vẫn dài thì nhận, trang hiện cảnh báo để chủ rút. */
+export function shortEnough<T extends Record<string, any>>(schema: z.ZodType<T, unknown>, texts: (value: T) => unknown[][], seconds: number, language?: unknown): z.ZodType<T, unknown> {
+  let asked = 0;
+  // Đếm cả lượt sai cấu trúc: đã hỏi lại một lần rồi thì lời dài không được làm hỏng kết quả.
+  return z.preprocess((value) => { asked++; return value; }, schema).superRefine((value, ctx) => {
+    if (asked > 1) return;
+    texts(value).forEach((parts, i, all) => {
+      const words = countWords(...parts);
+      if (tooManyWords(words, seconds, language)) ctx.addIssue({ code: 'custom', message: `lời đọc ${all.length > 1 ? `phần ${i + 1} ` : ''}dài ${words} chữ, tối đa ${maxWords(seconds, language)} chữ` });
+    });
+  });
+}
+
+/** Lời của từng clip trong danh sách cảnh. */
+export const clipLines = (scenes: { narration?: string | null }[]): unknown[][] =>
+  Array.from({ length: Math.ceil(scenes.length / SHOTS_PER_CLIP) }, (_, i) => scenes.slice(i * SHOTS_PER_CLIP, (i + 1) * SHOTS_PER_CLIP).map((s) => s.narration));
 
 /** Ảnh tham chiếu đã chỉ định mà thiếu tệp thì dừng, không gửi AI bản thiếu ảnh. Tên không phải ảnh (clip, logo) thì bỏ qua. */
 export function referenceImages(dir: string, names: unknown): string[] {
@@ -51,13 +77,9 @@ export function sceneDurations(wanted: unknown[], count: number, total: number):
 
 export function resolveGridSize(t: Record<string, any>, scenesLen = 0): GridSize {
   const explicit = Number(t.gridSize);
-  if (explicit === 3 || explicit === 4 || explicit === 5) return explicit;
-  const dur = Number(t.targetDuration);
-  if (dur === 10 || dur === 15) return 3;
-  if (dur === 60) return 5;
-  if (dur === 30) return 4;
-  if (scenesLen > 0 && scenesLen <= 9) return 3;
-  return 4;
+  if (explicit === 2 || explicit === 3 || explicit === 4 || explicit === 5) return explicit;
+  if (PRODUCT_SECONDS.some((n) => n === Number(t.targetDuration)) || scenesLen <= 4) return CLIP_GRID;
+  return scenesLen <= 9 ? 3 : 4;
 }
 
 export const ASSET_CONTENT_TYPES: Record<string, string> = {
@@ -87,11 +109,14 @@ export async function readJsonBody(req: any, limit = 65536) {
 const videoFormat = (value: unknown) => (['9:16', '1:1', '16:9'].includes(String(value)) ? String(value) : '9:16');
 const oneLine = (value: unknown) => String(value ?? '').replace(/\s+/g, ' ').trim().slice(0, 1000);
 
+// Các clip của một video được tạo riêng: tả cùng một giọng và nhạc để ghép lại không lệch.
+const MUSIC = 'the same light acoustic instrumental track in every clip, around 100 BPM, no vocals';
+
 /** AI video tự làm giọng đọc, phụ đề và nhạc theo các dòng "Lời thoại". */
 function spokenRules(language: unknown): string[] {
   const name = language === 'en' ? 'English' : 'Vietnamese';
   return [
-    `Audio: ${name} voice-over reading every "Lời thoại" line verbatim and in order, with light instrumental music and natural action sounds underneath.`,
+    `Audio: ${name} voice-over reading every "Lời thoại" line verbatim and in order. Use the same narrator in every clip: a ${name} woman about 30, warm clear voice, medium pace, neutral accent. Underneath: ${MUSIC}, kept low, and natural action sounds.`,
     `Captions: burn in ${name} subtitles that match the voice-over word for word, large and easy to read near the bottom, with correct spelling and diacritics. Add no other on-screen text or price tags. Keep text already printed on the product.`,
   ];
 }
@@ -102,6 +127,8 @@ export function sheetVideoPrompt(t: Record<string, any>, provider: string, hasEd
   const gridSize = resolveGridSize(t, scenesIn.length);
   const scenes = scenesIn.slice(0, gridSize * gridSize);
   const topic = String(t.topic || '').trim().slice(0, 200);
+  const sheetIndex = sheetIndexOf(t.sheetIndex);
+  const clips = Math.max(1, Math.min(MAX_CLIPS, Math.trunc(Number(t.sheetCount)) || 1));
   const spoken = !hasEditor && scenes.some((sc: any) => oneLine(sc?.narration));
   let clock = 0;
   const shots = scenes.map((sc: any, i: number) => {
@@ -117,10 +144,11 @@ export function sheetVideoPrompt(t: Record<string, any>, provider: string, hasEd
   const content = [
     `Video quảng cáo sản phẩm${topic ? ` "${topic}"` : ''}.`,
     `Ảnh đính kèm là storyboard lưới ${gridCodeOf(gridSize)} (${gridSize * gridSize} khung, đọc từ trái sang phải, từ trên xuống dưới). Video phải đi lần lượt qua đúng ${scenes.length} shot theo thứ tự, giữ nguyên sản phẩm, màu sắc, bố cục và ánh sáng của từng khung.`,
-    'Shot 1 is the hook: clear subject movement from the very first frame.',
+    ...(clips > 1 ? [`This is clip ${sheetIndex + 1} of ${clips} of one ad; the clips are generated separately and joined in order. Keep the same product, people, location, light and color grade as the storyboard. ${sheetIndex + 1 < clips ? 'End on a clean cut, with no outro and no fade.' : 'End on the final product shot.'}`] : []),
+    ...(sheetIndex === 0 ? ['Shot 1 is the hook: clear subject movement from the very first frame.'] : []),
     'If a person appears, keep the same face, hair, body, outfit and accessories in every shot unless a shot changes them.',
     ...(spoken ? spokenRules(t.brief?.language) : [
-      'Audio: light upbeat instrumental music and natural action sounds, no voice-over, no dialogue.',
+      `Audio: ${MUSIC}, and natural action sounds. No voice-over, no dialogue.`,
       `No on-screen text, captions or price tags, even if a shot mentions them${hasEditor ? '; they are added in editing' : ''}. Keep text already printed on the product.`,
     ]),
     'Avoid: objects appearing or vanishing mid-shot, extra fingers, face changes, flickering fabric or surfaces.',

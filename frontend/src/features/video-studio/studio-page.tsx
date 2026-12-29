@@ -12,6 +12,7 @@ import { Research } from "./research";
 import { CreateVideo } from "./create-video";
 import { DRAFT_KEY, restoreDraft, serializeDraft } from "./draft-storage";
 import { EditVideo } from "./edit-video";
+import { defaultSheetsFor } from "./storyboard";
 import { VideoLabTab } from "@/features/lab/video";
 import "./style.css";
 
@@ -58,7 +59,7 @@ function initialCreateDraft(): CreateDraft {
     scriptHook: "",
     scriptBody: "",
     scriptCta: "",
-    storyboardSheets: [{ sheetIndex: 0, status: "idle" }],
+    storyboardSheets: defaultSheetsFor(30),
     scenes: [],
     selectedSceneId: "",
     linkDraft: {

@@ -64,7 +64,7 @@ export function useUploads(s: ReturnType<typeof useCreateState>) {
     try {
       const uploaded = await uploadCreateAsset(projectId, file);
       const sliced = await call<{
-        sheetIndex: 0 | 1;
+        sheetIndex: number;
         sheetFileName: string;
         sheetUrl: string;
         tiles: { index: number; row: number; col: number; fileName: string; url: string }[];
@@ -89,7 +89,7 @@ export function useUploads(s: ReturnType<typeof useCreateState>) {
     setBusyAction("");
   }
   function applySheetResult(
-    sheetIndex: 0 | 1,
+    sheetIndex: number,
     res: { sheetFileName: string; sheetUrl: string; tiles: { index: number; fileName: string; url: string }[] },
   ) {
     // Ảnh storyboard mới → video cũ không còn khớp.

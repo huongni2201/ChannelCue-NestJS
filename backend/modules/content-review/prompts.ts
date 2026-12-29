@@ -2,7 +2,7 @@
 import { z } from "zod";
 import { NO_INVENT_RULE } from "../../infrastructure/business-profile-text.js";
 import { id } from "../../infrastructure/util.js";
-import { context, dataBlock, VN_PHONE } from "../social/public-api.js";
+import { context, dataBlock, facebookPostRules, VN_PHONE } from "../social/public-api.js";
 import {
   PLAN_KEYS, PLAN_LABELS, versionText,
   type Finding, type PlanFields, type Response, type ReviewSession, type ReviewTurn, type ReviewVersion, type Role, type Step,
@@ -46,23 +46,43 @@ export function phoneMask(view: Snapshot) {
 
 const ROLE_TASKS: Record<Role, string> = {
   maker: "Bạn là Người làm: viết và sửa nội dung, trả lời từng góp ý.",
-  audience: "Bạn là Khán giả: soi câu mở, đoạn dễ chán, nhịp đọc và lời mời.",
-  critic: "Bạn là Phản biện: soi mục tiêu, dữ kiện thiếu nguồn và chỗ thiếu thuyết phục.",
+  audience: "Bạn là Khán giả: người theo dõi kênh đang lướt điện thoại, soi câu mở, đoạn dễ chán, nhịp đọc và lời mời.",
+  critic: "Bạn là Phản biện: người kiểm trước khi đăng, soi mục tiêu, dữ kiện thiếu nguồn và chỗ thiếu thuyết phục.",
+};
+
+/** Câu hỏi đạt/không đạt của lượt đọc đầu; lượt kiểm lại chỉ xét ý đã nêu. */
+const REVIEW_CHECKS: Record<Exclude<Role, "maker">, string> = {
+  audience: [
+    "1. Đọc riêng câu đầu có biết bài nói về chuyện gì và muốn đọc tiếp không?",
+    "2. Có đoạn nào lặp ý, vòng vo hoặc dài quá 3 câu không?",
+    "3. Có từ nào người ngoài ngành không hiểu không?",
+    "4. Giọng bài có hợp với khách và giọng văn trong thông tin của kênh không?",
+    "5. Đọc xong có biết đúng một việc nên làm tiếp không?",
+  ].join("\n"),
+  critic: [
+    "1. Bài có phục vụ đúng mục tiêu và thông điệp trong kế hoạch không?",
+    "2. Mỗi giá, con số, ưu đãi, cam kết có trong thông tin của kênh hoặc nguồn không? Không có thì để block.",
+    "3. Có câu nào phạm mục không được nói hoặc hứa không? Có thì để block.",
+    "4. Lợi ích chính có lý do hoặc chi tiết cụ thể đi kèm không?",
+    "5. Có câu nào dễ bị hiểu sai, gây tranh cãi hoặc nói quá không?",
+  ].join("\n"),
 };
 
 const findingsFormat = (levels: string) => [
   "Chỉ trả về JSON, không kèm chữ nào khác:",
   `{"findings":[{"level":"${levels}","quote":"câu trích nguyên văn từ bản đang xét","reason":"vì sao","suggestion":"đề xuất sửa"}]}`,
+  "quote phải chép đúng từng chữ một câu có trong bản đang xét, không để trống. Góp ý về thứ còn thiếu thì chép câu gần chỗ cần thêm nhất.",
 ].join("\n");
 
 const findingList = (session: ReviewSession, findings: Finding[]) => findings.map((f) =>
   `[${f.id}] ${f.level}${session.rulings[f.id] === "accept" ? " (chủ kênh đồng ý, phải sửa)" : ""}: “${f.quote}” | Lý do: ${f.reason} | Đề xuất: ${f.suggestion}`).join("\n");
 
-function taskText(session: ReviewSession, task: Task, hide: (text: string) => string): string {
-  if (task.kind === "write") return "Viết bài đăng Facebook hoàn chỉnh theo kế hoạch đã chốt. Chỉ trả về bài viết, không lời dẫn.";
+function taskText(session: ReviewSession, role: Role, task: Task, hide: (text: string) => string): string {
+  if (task.kind === "write") return `Viết bài đăng Facebook hoàn chỉnh theo kế hoạch đã chốt.\n${hide(facebookPostRules())}\nChỉ trả về bài viết, không lời dẫn.`;
   if (task.kind === "ask") return `Chủ kênh hỏi bạn: ${hide(task.question)}\nTrả lời ngắn, thẳng, bằng tiếng Việt, không cần JSON.`;
   if (task.kind === "review") return [
     "Đọc bản đang xét và quyết định: đồng ý, hay còn chỗ phải sửa. Đồng ý là kết quả bình thường, không cố tìm lỗi cho có.",
+    ...(role === "maker" ? [] : [`Tự trả lời từng câu dưới đây, câu nào không đạt thì thành một góp ý. Câu không hợp với bản đang xét thì bỏ qua:\n${REVIEW_CHECKS[role]}`]),
     "Nêu hết các ý quan trọng ngay lần này, nặng nhất trước, vì lần sau chỉ kiểm lại các ý đó. Khác biệt về sở thích thì để note.",
     findingsFormat("block|fix|note"),
     'block: không nên đăng nếu chưa sửa. fix: nên sửa. note: ghi chú. Đồng ý thì trả {"findings":[]}.',
@@ -120,7 +140,7 @@ export function buildReviewPrompt(view: Snapshot, role: Role, task: Task): { pro
     ...(current ? [block(`Bản đang xét (V${current.n})`, versionText(step, current.content))] : []),
     ...(state.protected.length ? [block("Đoạn chủ kênh đã khóa, giữ nguyên từng chữ", state.protected.join("\n"))] : []),
     ...(rejected.length ? [block("Chủ kênh đã bác ý ở các câu sau, không nêu lại", rejected.join("\n"))] : []),
-    taskText(session, task, hide),
+    taskText(session, role, task, hide),
   ];
   return { prompt: parts.join("\n\n"), show };
 }

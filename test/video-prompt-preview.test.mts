@@ -4,11 +4,13 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { after, test } from 'node:test';
+import { z } from 'zod';
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cc-video-prompt-'));
 process.env.VIDEO_STUDIO_DATA = tmp;
 after(() => fs.rmSync(tmp, { recursive: true, force: true }));
-const { sheetVideoPrompt, sceneVideoPrompt } = await import('../dist/backend/modules/video-studio/create-helpers.mjs');
+const { sheetVideoPrompt, sceneVideoPrompt, shortEnough } = await import('../dist/backend/modules/video-studio/create-helpers.mjs');
+const { readEditBrief } = await import('../dist/backend/modules/video-studio/ai-edit.mjs');
 const { startStudioApp } = await import('./helpers/studio-app.mts');
 
 const sheet = { gridSize: 3, format: '9:16', topic: 'Bình giữ nhiệt', scenes: [{ duration: 3, motionPrompt: 'Pan', narration: 'Giữ nóng\n  cả ngày.' }, { duration: 3, motionPrompt: 'Spin' }] };
@@ -25,10 +27,43 @@ test('video sản phẩm: AI làm giọng đọc và phụ đề theo lời tho�
 test('video sản phẩm: cảnh không lời, hoặc Antigravity sẽ thêm lời sau, thì clip không lời không chữ', () => {
   const silent = { ...sheet, scenes: [{ duration: 3, motionPrompt: 'Pan' }] };
   for (const prompt of [sheetVideoPrompt(silent, 'muse', false), sheetVideoPrompt(sheet, 'muse', true)]) {
-    assert.match(prompt, /no voice-over/);
+    assert.match(prompt, /no voice-over/i);
     assert.match(prompt, /No on-screen text/);
     assert.doesNotMatch(prompt, /Lời thoại/);
   }
+});
+
+test('video nhiều clip: hook chỉ ở clip đầu, mọi clip tả cùng một giọng và nhạc', () => {
+  const clip = (sheetIndex: number) => sheetVideoPrompt({ ...sheet, gridSize: 2, sheetIndex, sheetCount: 4 }, 'muse', false);
+  assert.match(clip(0), /clip 1 of 4/);
+  assert.match(clip(0), /Shot 1 is the hook/);
+  assert.match(clip(3), /clip 4 of 4/);
+  assert.doesNotMatch(clip(3), /Shot 1 is the hook/);
+  const voice = (prompt: string) => prompt.match(/Use the same narrator[^\n]*/)?.[0];
+  assert.ok(voice(clip(0)));
+  assert.equal(voice(clip(0)), voice(clip(3)));
+});
+
+test('lời đọc quá dài: hỏi lại đúng một lần rồi nhận', () => {
+  const schema = shortEnough(z.object({ hook: z.string() }), (v) => [[v.hook]], 10);
+  const long = { hook: 'chữ '.repeat(80) };
+  assert.match(schema.safeParse(long).error!.issues[0].message, /80 chữ, tối đa 45 chữ/);
+  assert.equal(schema.safeParse(long).success, true);
+  const broken = shortEnough(z.object({ hook: z.string() }), (v) => [[v.hook]], 10);
+  assert.equal(broken.safeParse({}).success, false);
+  assert.equal(broken.safeParse(long).success, true, 'lượt đầu sai cấu trúc cũng tính là đã hỏi');
+  assert.equal(shortEnough(z.object({ hook: z.string() }), (v) => [[v.hook]], 10).safeParse({ hook: 'chữ '.repeat(45) }).success, true);
+});
+
+test('Antigravity: mỗi clip chỉ nhận lời của mình, CTA ở clip cuối', () => {
+  const brief = { hook: 'HOOK', body: 'BODY', cta: 'CTA' };
+  const parts = (clip: object) => {
+    const { hook, body, cta } = readEditBrief({ ...clip, brief }, sheet.scenes, '9:16', 'Bình').script as Record<string, unknown>;
+    return [hook, body, cta];
+  };
+  assert.deepEqual(parts({ sheetIndex: 0, sheetCount: 2 }), ['HOOK', undefined, undefined]);
+  assert.deepEqual(parts({ sheetIndex: 1, sheetCount: 2 }), [undefined, undefined, 'CTA']);
+  assert.deepEqual(parts({}), ['HOOK', 'BODY', 'CTA']);
 });
 
 test('video một cảnh: có lời thoại thì yêu cầu giọng đọc và phụ đề, không có thì thôi', () => {
