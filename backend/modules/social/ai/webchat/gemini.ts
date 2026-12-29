@@ -83,6 +83,8 @@ const SEL = {
     'tts-control',
   ].join(", "),
   reply: "model-response, message-content, .response-container",
+  // Nút đăng nhập của hai bản giao diện Gemini đang chạy.
+  loggedOutDom: '.mavatar-sign-in-button, a[data-test-id="sign-in-button"], a[href*="gemini.google.com/signin"]',
 };
 const BLOCKED = /too many requests|reached your limit|unusual traffic|đạt giới hạn/i;
 const LOGGED_OUT = /accounts\.google\.com/;
@@ -91,6 +93,12 @@ const DISCLAIMER_RE = /^(?:sử dụng mã một cách thận trọng\.?|use cod
 
 /** Lưu số lượng `model-response` trước khi gửi để `readReply` luôn chờ câu trả lời mới thay vì đọc nhầm lượt cũ. */
 const prevResponseCount = new WeakMap<Page, number>();
+
+/** Đăng xuất thì Gemini giữ nguyên URL và cho chat kiểu khách, nên phải nhìn cả nút đăng nhập. */
+async function checkGeminiUsable(page: Page): Promise<void> {
+  await assertUsable(page, { blocked: BLOCKED, loggedOut: LOGGED_OUT, name: "Gemini" });
+  if (await hasVisibleSelector(page, SEL.loggedOutDom)) throw new Error("chưa đăng nhập Gemini (cookie hết hạn)");
+}
 
 /** Chuẩn hoá văn bản đọc từ thẻ code-block JSON của Gemini Web (kể cả khi chỉ có `JSON\n{...}`). */
 export function formatGeminiReply(raw: { fullText: string; codeBlocks: { lang: string; code: string }[] }): string {
@@ -203,22 +211,32 @@ export const gemini: WebChatDriver = {
   url: "https://gemini.google.com/app",
   async newChat(page) {
     await page.goto(this.url, { waitUntil: "domcontentloaded" });
-    await assertUsable(page, { blocked: BLOCKED, loggedOut: LOGGED_OUT, name: "Gemini" });
-    await page.locator(SEL.input).first().waitFor({ state: "visible", timeout: 30_000 });
+    await checkGeminiUsable(page);
+    await page.locator(SEL.input).first().waitFor({ state: "visible", timeout: 30_000 }).catch(async (err) => {
+      await checkGeminiUsable(page);
+      throw err;
+    });
+    await checkGeminiUsable(page);
     prevResponseCount.set(page, 0);
   },
   async send(page, prompt, opts) {
     const beforeCount = await page.locator("model-response").count().catch(() => 0);
     prevResponseCount.set(page, beforeCount);
     wlog("gemini", `send: prompt ${prompt.length} ký tự, ${opts?.files?.length ?? 0} tệp, url=${page.url()}`);
-    await dismissOverlays(page, "gemini");
-    if (opts?.files?.length) {
-      const attached = await attachFiles(page, opts.files, { input: SEL.input, send: SEL.send });
-      if (!attached && opts.beforeSubmit) throw new Error("Không đính kèm được tệp nên chưa gửi");
-    }
-    await dismissOverlays(page, "gemini");
     const inputLoc = page.locator(SEL.input).first();
-    await inputLoc.fill(prompt);
+    try {
+      await dismissOverlays(page, "gemini");
+      if (opts?.files?.length) {
+        const attached = await attachFiles(page, opts.files, { input: SEL.input, send: SEL.send });
+        if (!attached && opts.beforeSubmit) throw new Error("Không đính kèm được tệp nên chưa gửi");
+      }
+      await dismissOverlays(page, "gemini");
+      await inputLoc.fill(prompt);
+    } catch (err) {
+      // Phiên có thể rớt sau khi ô nhập đã hiện: báo hết phiên thay vì lỗi ô nhập/đính kèm.
+      await checkGeminiUsable(page);
+      throw err;
+    }
 
     const isSubmitted = async (): Promise<boolean> => {
       if (await isGeminiBusy(page)) return true;
@@ -297,7 +315,7 @@ export const gemini: WebChatDriver = {
       },
       timeoutMs: opts?.timeoutMs,
     });
-    await assertUsable(page, { blocked: BLOCKED, loggedOut: LOGGED_OUT, name: "Gemini" });
+    await checkGeminiUsable(page);
 
     // Nếu thẻ code JSON bị cắt/virtualize trong DOM, thử lấy bản đầy đủ qua nút Sao chép của chính thẻ code-block.
     if (looksLikeIncompleteJson(text) || !text) {
@@ -317,7 +335,7 @@ export const gemini: WebChatDriver = {
       isBusy: () => isGeminiBusy(page),
       isDone: () => hasVisibleSelector(page, SEL.footer, "model-response"),
       readText: () => readLastResponse(page, minCount),
-      checkUsable: () => assertUsable(page, { blocked: BLOCKED, loggedOut: LOGGED_OUT, name: "Gemini" }),
+      checkUsable: () => checkGeminiUsable(page),
     });
   },
 };

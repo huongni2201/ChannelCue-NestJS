@@ -149,6 +149,8 @@ export async function openSession(account: BrowserAccount, { actAs = "", headles
   }
 }
 
+const LOGIN_FORM = 'input[name="pass"], form[action*="/login"]';
+
 /**
  * Kiểm tra phiên Facebook bằng chính trình duyệt Playwright (nạp cookie → mở /me), thay cho request thô từ Node
  * vốn hay bị Facebook chuyển hướng/chặn rồi báo "hết phiên" oan. Trả cookie sống trong trình duyệt để lưu lại.
@@ -160,7 +162,7 @@ export async function checkFacebookSession(account: BrowserAccount, { headless =
     await s.page.waitForLoadState("networkidle", { timeout: 8000 }).catch(() => {});
     const url = s.page.url();
     const cookies = await liveJar(s.context, COOKIE_DOMAINS.facebook);
-    const loginForm = await s.page.locator('input[name="pass"], form[action*="/login"]').first().isVisible().catch(() => false);
+    const loginForm = await s.page.locator(LOGIN_FORM).first().isVisible().catch(() => false);
     if (/\/checkpoint/.test(url)) return { ok: false, verdict: "expired", url, cookies, error: "Tài khoản bị checkpoint (Facebook yêu cầu xác minh)" };
     if (/\/(login|recover)/.test(url) || loginForm || !cookies.c_user) return { ok: false, verdict: "expired", url, cookies, error: `Hết phiên: trình duyệt bị đưa về trang đăng nhập (${url})` };
     return { ok: true, verdict: "ok", url, cookies };
@@ -273,7 +275,12 @@ export async function openAiSession(account: BrowserAccount, { headless = true }
 
 export async function assertLoggedIn(page: Page) {
   const url = page.url();
-  if (/\/(login|checkpoint)/.test(url)) throw Object.assign(new Error(url.includes("checkpoint") ? "tài khoản bị checkpoint" : "phiên đăng nhập đã hết, cần cập nhật cookie"), { fatal: true });
+  // Facebook hay hiện form đăng nhập ngay tại URL thường (/, /me, nhóm) chứ không chuyển sang /login.
+  // Form có thể hiện chậm vài giây (trang nhóm), còn mất cookie c_user thì biết ngay.
+  const noUser = /^https:\/\/([\w-]+\.)?facebook\.com\//.test(url)
+    && !(await page.context().cookies("https://www.facebook.com")).some((c) => c.name === "c_user");
+  const loggedOut = /\/(login|checkpoint)/.test(url) || noUser || await page.locator(LOGIN_FORM).first().isVisible().catch(() => false);
+  if (loggedOut) throw Object.assign(new Error(url.includes("checkpoint") ? "tài khoản bị checkpoint" : "phiên đăng nhập đã hết, cần cập nhật cookie"), { fatal: true });
 }
 
 export async function dismissPopups(page: Page) {
