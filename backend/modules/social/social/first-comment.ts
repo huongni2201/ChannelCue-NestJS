@@ -1,5 +1,6 @@
 import { getDb, saveDb, log } from "../../../infrastructure/store.js";
 import { nowIso } from "../../../infrastructure/util.js";
+import { startActivity } from "../../../infrastructure/activity.js";
 import { checkAccount, recordAction, noteFailure } from "../accounts/guard.js";
 import { registerHandler, type EnqueueInput } from "../queue/task-queue.js";
 import { createComment, isPostLink } from "./browser.js";
@@ -136,6 +137,8 @@ export async function runFirstComment(
     return { ok: true };
   }
 
+  const activity = startActivity("publish", { ref: payload.postId, title: "Bình luận đầu", total: 1 });
+  activity.step("Đang bình luận vào bài vừa đăng", 1);
   try {
     await deps.comment(account, payload.url, {
       text: payload.text,
@@ -149,7 +152,10 @@ export async function runFirstComment(
     if (!wanted() && !err?.unsure) return { ok: true };
     const message = err?.message || String(err);
     saveResult("failed", err?.unsure ? `${message}. Bình luận có thể đã lên: mở bài kiểm tra.` : message);
+    activity.fail(message);
     throw err;
+  } finally {
+    activity.end();
   }
 
   recordAction(payload.accountId, payload.url, { comment: true, kind: "comment" });

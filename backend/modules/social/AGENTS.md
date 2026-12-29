@@ -36,6 +36,10 @@ Dùng [hướng dẫn test](../../../test/AGENTS.md) với `task-queue.test.mts`
 - Mọi phiên tự động đi qua `openSession` (chặn khi dừng khẩn cấp hoặc tài khoản đang nghỉ). Việc ghi (gửi tin, úp bài) bắt buộc hồ sơ đã đăng nhập trong app.
 - Việc dở dang khi app tắt không tự chạy lại; tin đang gửi dở chuyển sang lỗi để người dùng kiểm tra.
 
+- Gửi tin đã bấm Enter mà chưa xác nhận được thì trả `maybeSent`: không soạn thêm cho khách đó, chỉ người dùng tự bấm duyệt riêng tin mới gửi lại (`approve` với `confirmed`).
+- Tiêu đề `startActivity` và log của việc gửi tin không chứa tên, id hay SĐT khách.
+- Việc dài đọc lại cấu hình và dữ liệu nguồn sau mỗi `await`: chiến dịch đổi tài khoản/nội dung thì dừng, khách bị xoá thì bỏ nháp.
+
 ## Marketing, Outreach và Agent
 
 - Marketing dùng một bộ trạng thái và hàng đợi trong `marketing-shared.ts`. Radar, leads, bump và nhóm ở các file cùng tên. Entry point `marketing.ts` đăng ký scheduler.
@@ -63,4 +67,4 @@ Dùng [hướng dẫn test](../../../test/AGENTS.md) với `task-queue.test.mts`
 - Ngoại lệ duy nhất được chạy lệnh và ghi tệp: `makeAgyVideoEdit` (dựng lại video AI vừa tạo, gọi từ `video-studio/ai-edit.mts`). Người dùng đã chọn quyền này. Luật cấm đọc không chặn được lệnh và `--sandbox` trên Windows cũng không, nên không dùng lại quyền này cho việc khác, nhất là việc có nội dung từ khách hoặc từ web.
 - Video tải từ mạng (`video-studio/remix.mts`) đi qua `watchWebVideo`: Gemini web xem và trả chữ, không có công cụ nào trên máy.
 - Đổi luật cấm hoặc cách chạy tiến trình thì sửa `test/agy.test.mts` và spec `docs/superpowers/specs/2026-12-23-agy-provider-design.md`.
-- Từng tác vụ chọn AI riêng, mặc định agy trừ video chỉ dùng AI web. Viết lại bài nhóm gọi AI tuần tự, kiểm tra dữ kiện và lưu từng kết quả trước khi chạy nhóm tiếp theo.
+- Từng tác vụ chọn AI riêng, mặc định agy trừ video chỉ dùng AI web. Viết lại bài nhóm, soạn tin chăm khách và tự gợi ý trả lời qua agy chạy song song, chung trần `settings.aiParallel` (mặc định 4, tối đa 12; hàng `parallel`); nhà cung cấp khác tuần tự. Kiểm tra dữ kiện và lưu từng kết quả ngay khi xong.

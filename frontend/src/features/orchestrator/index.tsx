@@ -9,6 +9,8 @@ import { toast } from "@/shared/ui/toast";
 import { get } from "@/dashboard/api";
 import { useRemote } from "@/shared/lib/use-remote";
 import { ALL_KEYS } from "@shared/nav";
+import { activityText } from "@/shared/lib/activity-text";
+import type { Activity } from "@shared/activity";
 import { cn } from "@/shared/lib/utils";
 
 const WHO: Record<string, { label: string; icon: IconName }> = { human: { label: "Người điều phối", icon: "user" }, ai: { label: "Trợ lý AI", icon: "sparkle" }, schedule: { label: "Lịch tự động", icon: "clock" } };
@@ -24,7 +26,7 @@ const LIVE = new Set(["publishing", "running", "sending", "queued", "active", "a
 const FILTERS: [string, string][] = [["", "Tất cả"], ["human", "Người"], ["ai", "AI"], ["schedule", "Lịch"]];
 const REFRESH_MS = 5000;
 
-interface Row { who: string; kind: string; kindLabel?: string; title?: string; detail?: string; note?: string; status: string; statusLabel?: string; at?: string; href?: string; account?: { label?: string }; places?: Record<string, number> }
+interface Row { who: string; kind: string; kindLabel?: string; title?: string; detail?: string; note?: string; status: string; statusLabel?: string; at?: string; href?: string; account?: { label?: string }; places?: Record<string, number>; progress?: Activity }
 interface Data { counts?: Record<string, number>; rows?: Row[] }
 interface QueueStats {
   byStatus?: Record<string, number>; byCreatedBy?: Record<string, number>; lockedAccounts?: number;
@@ -109,6 +111,7 @@ function RowView({ row: r }: { row: Row }) {
         <div className="flex gap-2"><b className="truncate">{r.title || "(không tiêu đề)"}</b><span className="text-xs text-muted-foreground">{r.kindLabel}</span></div>
         <div className="text-xs text-muted-foreground">{r.detail}{r.detail && r.account?.label ? " · " : ""}{r.account?.label}</div>
         {places.length > 0 && <div className="mt-1 flex flex-wrap gap-1 text-xs">{places.map(([k, n]) => <span key={k} className={cn("inline-flex items-center gap-1 rounded-full px-2 py-0.5", PLACES[k].color)}><Icon name={PLACES[k].icon} size={12} />{PLACES[k].label} {n}</span>)}</div>}
+        {r.progress && <div className="text-xs font-medium text-warning">{activityText(r.progress)}</div>}
         {r.note && <div className="text-xs">{r.note}</div>}
       </div>
       <div className="flex flex-none flex-col items-end gap-0.5 text-xs">

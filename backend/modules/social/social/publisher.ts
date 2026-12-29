@@ -2,6 +2,7 @@ import { asError } from "../../../infrastructure/errors.js";
 import { shotPath } from "../../../infrastructure/media.js";
 import { getDb, saveDb, log } from "../../../infrastructure/store.js";
 import { nowIso } from "../../../infrastructure/util.js";
+import { startActivity } from "../../../infrastructure/activity.js";
 import * as tasks from "../queue/tasks.js";
 import { createPost as browserPost, createReel, createStory, createComment, jitter } from "./browser.js";
 import { automationBlock, checkAccount, recordAction, noteFailure } from "../accounts/guard.js";
@@ -155,7 +156,7 @@ function logSummary(post: ScheduledPost, keys: string[], label: string, started:
   const line = `■ ${logName(post)} ${label}: ${parts.join(", ")}`;
   if (!started && line === post.loggedSummary) return;
   post.loggedSummary = line;
-  log(count("failed") || count("skipped") ? "warn" : "info", line);
+  log(count("failed") || count("skipped") ? "warn" : "info", line, { ref: post.id });
 }
 
 /** Run one post. `onlyFailed` = retry targets that didn't succeed. */
@@ -168,51 +169,65 @@ export async function publishPost(postId: string, { onlyFailed = false } = {}) {
   saveDb();
   const todo = pendingTargets(post, onlyFailed);
   remaining.set(post.id, todo);
-  // Mỗi nhóm một bản viết lại bằng AI, xong hết mới bắt đầu đăng (chạy trong hàng đợi trình duyệt này).
-  if (post.aiRewrite && post.kind !== "comment") await rewritePost(post, (post.recycledFrom ? todo : todo.filter((t) => t.type === "group")).map(tKey));
   const exhausted = new Map<string, string>();   // tài khoản đã chạm trần trong lượt này
   const name = logName(post);
   const keys = [...new Set(post.targets.map(tKey))];
   const started = todo.some((t) => canAct(t.accountId));
-  if (started) log("info", `▶ ${name} bắt đầu đăng ${todo.length} nơi`);
-  for (const [i, t] of todo.entries()) {
-    // Bị huỷ hoặc rút lại giữa chừng: dừng trước nơi kế tiếp.
-    if (post.status !== "publishing") break;
-    remaining.set(post.id, todo.slice(i + 1));
-    const k = tKey(t);
-    const where = `${name} ${keys.indexOf(k) + 1}/${keys.length} ${t.targetName || t.type}`;
-    const full = exhausted.get(t.accountId);
-    if (full) { results[k] = { status: "skipped", at: nowIso(), error: full }; continue; }
-    results[k] = { status: "running", at: nowIso() };
-    saveDb();
-    try {
-      const r = await publishTarget(post, t);
-      results[k] = { status: r.pending ? "pending" : "ok", at: nowIso(), url: r.url || "" };
-      const fc = firstCommentTask(post, t, results[k]);
-      if (!fc && !r.pending && post.kind !== "comment" && post.firstComment?.text) {
-        results[k].firstComment = { status: "failed", at: nowIso(), error: "Không lấy được link bài vừa đăng nên chưa bình luận đầu. Mở bài rồi bình luận tay." };
-      }
-      if (fc) {
-        await tasks.enqueue(fc).catch((e) => log("error", `Xếp bình luận đầu ${post.id}: ${e.message}`));
-      }
-      log("info", r.pending ? `⏳ ${where}: chờ duyệt` : `✓ ${where}: đã đăng`);
-    } catch (caught) {
-      const err = asError(caught);
-      const skip = err.limit === true;
-      if (skip) exhausted.set(t.accountId, err.message);
-      results[k] = {
-        status: skip ? "skipped" : "failed",
-        at: nowIso(),
-        error: err.unsure ? `${err.message}. Bài có thể đã lên: kiểm tra trên Facebook rồi bấm đăng lại.` : err.message,
-        ...(err.unsure ? { unsure: true } : {}),
-        shot: shotPath(err.shot),
-      };
-      // Nơi bị hoãn chỉ gộp vào dòng tổng kết.
-      if (!skip) log("error", `✗ ${where}: ${err.message}${err.unsure ? " (có thể đã lên, kiểm tra trước khi đăng lại)" : ""}`);
+  const run = started ? startActivity("publish", { ref: post.id, title: name, total: keys.length }) : null;
+  const meta = run?.meta ?? { ref: post.id };
+  try {
+    // Mỗi nhóm một bản viết lại bằng AI, xong hết mới bắt đầu đăng (chạy trong hàng đợi trình duyệt này).
+    if (post.aiRewrite && post.kind !== "comment") {
+      const rewriteKeys = (post.recycledFrom ? todo : todo.filter((t) => t.type === "group")).map(tKey);
+      // Bước viết lại đếm theo số bản, không theo số nơi đăng.
+      await rewritePost(post, rewriteKeys, (done, total) => run?.step(`Đang viết lại bằng AI ${done}/${total} bản, đã đăng`, 0));
     }
-    saveDb();
-    // Nơi bị hoãn không mở trình duyệt nên không cần nghỉ.
-    if (i < todo.length - 1 && results[k].status !== "skipped") await io.jitter(GROUP_JITTER_MIN_MS, GROUP_JITTER_MAX_MS);
+    if (started) log("info", `▶ ${name} bắt đầu đăng ${todo.length} nơi`, meta);
+    for (const [i, t] of todo.entries()) {
+      // Bị huỷ hoặc rút lại giữa chừng: dừng trước nơi kế tiếp.
+      if (post.status !== "publishing") break;
+      remaining.set(post.id, todo.slice(i + 1));
+      const k = tKey(t);
+      const where = `${name} ${keys.indexOf(k) + 1}/${keys.length} ${t.targetName || t.type}`;
+      const full = exhausted.get(t.accountId);
+      if (full) { results[k] = { status: "skipped", at: nowIso(), error: full }; continue; }
+      results[k] = { status: "running", at: nowIso() };
+      saveDb();
+      run?.step(`Đang đăng: ${t.targetName || t.type}`, keys.indexOf(k) + 1);
+      try {
+        const r = await publishTarget(post, t);
+        results[k] = { status: r.pending ? "pending" : "ok", at: nowIso(), url: r.url || "" };
+        const fc = firstCommentTask(post, t, results[k]);
+        if (!fc && !r.pending && post.kind !== "comment" && post.firstComment?.text) {
+          results[k].firstComment = { status: "failed", at: nowIso(), error: "Không lấy được link bài vừa đăng nên chưa bình luận đầu. Mở bài rồi bình luận tay." };
+        }
+        if (fc) {
+          await tasks.enqueue(fc).catch((e) => log("error", `Xếp bình luận đầu ${post.id}: ${e.message}`, meta));
+        }
+        log("info", r.pending ? `⏳ ${where}: chờ duyệt` : `✓ ${where}: đã đăng`, meta);
+      } catch (caught) {
+        const err = asError(caught);
+        const skip = err.limit === true;
+        if (skip) exhausted.set(t.accountId, err.message);
+        results[k] = {
+          status: skip ? "skipped" : "failed",
+          at: nowIso(),
+          error: err.unsure ? `${err.message}. Bài có thể đã lên: kiểm tra trên Facebook rồi bấm đăng lại.` : err.message,
+          ...(err.unsure ? { unsure: true } : {}),
+          shot: shotPath(err.shot),
+        };
+        // Nơi bị hoãn chỉ gộp vào dòng tổng kết.
+        if (!skip) log("error", `✗ ${where}: ${err.message}${err.unsure ? " (có thể đã lên, kiểm tra trước khi đăng lại)" : ""}`, meta);
+      }
+      saveDb();
+      // Nơi bị hoãn không mở trình duyệt nên không cần nghỉ.
+      if (i < todo.length - 1 && results[k].status !== "skipped") {
+        run?.step(`Nghỉ ${GROUP_JITTER_MIN_MS / 1000}–${GROUP_JITTER_MAX_MS / 1000} giây trước nơi kế tiếp`);
+        await io.jitter(GROUP_JITTER_MIN_MS, GROUP_JITTER_MAX_MS);
+      }
+    }
+  } finally {
+    run?.end();
   }
   if (post.status !== "publishing") {
     if (Object.values(results).some((r) => r.status === "ok" || r.status === "pending")) post.retryOnly = true;

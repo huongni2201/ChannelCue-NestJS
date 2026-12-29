@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { BACKEND_DIR, getDb, saveDb, log } from "../../../infrastructure/store.js";
 import { id, nowIso, splitLines as list, foldVi as norm, fieldPicker } from "../../../infrastructure/util.js";
+import { startActivity } from "../../../infrastructure/activity.js";
 import * as tasks from "../queue/tasks.js";
 import { readGroupFeed, engagePost, spin, jitter } from "./browser.js";
 import { enqueueTask } from "./publisher.js";
@@ -135,6 +136,15 @@ export function skipPost(c: Record<string, any>, url: string, group: string, tex
 }
 
 export async function runCampaign(c: Record<string, any>, io = { readGroupFeed, engagePost, jitter }) {
+  const activity = startActivity("campaign", { ref: c.id, title: `Chiến dịch ${c.name}`, total: c.groups?.length || 0 });
+  try {
+    await campaignRound(c, io, activity);
+  } finally {
+    activity.end();
+  }
+}
+
+async function campaignRound(c: Record<string, any>, io: { readGroupFeed: typeof readGroupFeed; engagePost: typeof engagePost; jitter: typeof jitter }, activity: ReturnType<typeof startActivity>) {
   const account = getDb().accounts.find((a) => a.id === c.accountId);
   if (!account) {
     // Tài khoản bị xoá: tắt chiến dịch luôn, không thì vòng 60s báo lỗi mãi (loi.log 174 dòng).
@@ -153,20 +163,25 @@ export async function runCampaign(c: Record<string, any>, io = { readGroupFeed, 
   const wasActive = c.active;
   const exists = () => db().campaigns.some((x: { id: string }) => x.id === c.id);
   const saved = exists();
-  const stopped = () => (saved && !exists()) || (wasActive && !c.active) || campaignHow(c) !== how;
+  // Đổi tài khoản, nhóm hay nội dung giữa lượt cũng dừng: lượt cũ còn giữ tài khoản cũ, lượt sau chạy cấu hình mới.
+  const setup = () => JSON.stringify([c.accountId, c.actAs, c.groups, c.keywords, c.comments, c.aiMode, c.aiPrompt, c.model, c.images, c.imageRate, c.reaction]);
+  const began = setup();
+  const stopped = () => (saved && !exists()) || (wasActive && !c.active) || campaignHow(c) !== how || setup() !== began;
   const auto = getCareMode() === "automatic";
   c.lastRunAt = nowIso();
   saveDb();
   const kws = c.keywords.map(norm);
-  for (const g of c.groups) {
+  for (const [gi, g] of c.groups.entries()) {
     if (stopped()) return;
     if (todayCount(c) >= c.dailyLimit) { record(c, { status: "skip", group: g.name, note: "đã đủ giới hạn hôm nay" }); return; }
+    activity.step(`Đang đọc nhóm ${g.name}`, gi + 1);
     let posts;
     try {
       posts = await io.readGroupFeed(account, g.id, { limit: 15, actAs: c.actAs[0] || "", headless: getDb().settings.browserHeadless !== false });
     } catch (caught) {
       const err = asError(caught);
       record(c, { status: "failed", group: g.name, error: `đọc nhóm lỗi: ${err.message}` });
+      activity.fail(err.message);
       if (err.fatal) return;
       continue;
     }
@@ -182,6 +197,7 @@ export async function runCampaign(c: Record<string, any>, io = { readGroupFeed, 
         } catch (caught) { const err = asError(caught); record(c, { status: "skip", group: g.name, note: err.message }); return; }
       }
       let text = "";
+      activity.step(`${c.aiMode ? "AI đang viết bình luận" : "Đang bình luận"}: ${g.name}`);
       if (c.aiMode) {
         const input = maskPhones([p.text && `Nội dung: ${p.text}`, p.imgAlt && `Mô tả ảnh: ${p.imgAlt}`].filter(Boolean).join("\n"));
         if (!String(p.text || p.imgAlt || "").trim()) { record(c, { status: "skip", group: g.name, url: p.url, note: "bài không có chữ hay mô tả ảnh" }); continue; }
@@ -196,6 +212,7 @@ export async function runCampaign(c: Record<string, any>, io = { readGroupFeed, 
           }
         } catch (caught) { const err = asError(caught); record(c, { status: "failed", group: g.name, url: p.url, error: `AI lỗi: ${err.message}` }); continue; }
       } else text = spin(c.comments[Math.floor(Math.random() * c.comments.length)]);
+      if (stopped()) return;
       if (c.aiMode && skipPost(c, p.url, g.name, text)) continue;
       const actAs = c.actAs[Math.floor(Math.random() * c.actAs.length)] || "";
       const img = c.images.length && Math.random() * 100 < c.imageRate ? c.images[Math.floor(Math.random() * c.images.length)] : "";

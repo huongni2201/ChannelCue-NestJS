@@ -1,5 +1,6 @@
 type BoardRow = { id: string; kind: string; who: string; at: string; status: string; [key: string]: unknown };
 import { getDb } from "../../../infrastructure/store.js";
+import { activityOf } from "../../../infrastructure/activity.js";
 
 /**
  * Bảng điều phối hợp nhất.
@@ -99,6 +100,7 @@ function fromPosts(acc: ReturnType<typeof accIndex>) {
       editable: true,
       href: "#planner",
       note: p.note || p.lastError || "",
+      progress: activityOf(p.id),
       account: acc((p.targets || [])[0]?.accountId),
     });
   }

@@ -115,7 +115,8 @@ export function schedulePosts({ erp, getConfig, patchConfig, reportError, listCh
             attempted.add(channelId);
             const r = target ? await target.publish({ ...post, content: text, media }).catch(async (e: unknown) => { delete results[channelId]; await save([channelId], false); throw e; }) : { error: "Kênh chưa nối hoặc đã gỡ" };
             results[channelId] = r.pending ? { ...r, desde: Date.now() } : r;
-            if (r.id && !(await save([channelId], false))) continue posts;
+            // Lưu ngay mọi kết quả, kể cả lỗi và "chưa rõ": lượt có thể dừng trước khi tới lần ghi cuối.
+            if (!(await save([channelId], false))) continue posts;
           }
           // Kết quả y như lần trước vẫn phải ghi: trên đĩa đang là dấu "đang đăng".
           const changedKeys = Object.keys(results).filter((k) => attempted.has(k) || JSON.stringify(results[k]) !== JSON.stringify(b.results?.[k]));

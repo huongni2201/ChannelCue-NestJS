@@ -1,6 +1,7 @@
 import { asError } from "../../../infrastructure/errors.js";
 import { getDb, saveDb, log } from "../../../infrastructure/store.js";
 import { id, nowIso, noFormula } from "../../../infrastructure/util.js";
+import { startActivity } from "../../../infrastructure/activity.js";
 import { variantCount } from "../../../infrastructure/spin.js";
 import { assertAutomation, quota, recordAction, noteFailure } from "../accounts/guard.js";
 import { authorName, draftFromAi, draftFromTemplate, snippet } from "./outreach-drafting.js";
@@ -11,6 +12,14 @@ export { buildContext, templateFits, chooseTemplate, draftFromTemplate, previewT
 /* --------------------------------- hàng đợi -------------------------------- */
 
 const STATUSES = ["draft", "approved", "sending", "sent", "failed", "skipped"];
+
+// Khách đã có tin đang chờ/gửi/đã gửi: không soạn thêm.
+const taken = (it: { status: string }) => ["draft", "approved", "sending", "sent"].includes(it.status);
+
+// Tin chưa rõ đã đi chưa. Cùng một người ở bài khác là lead khác nên so cả link hồ sơ.
+const unsureFor = (leadId: string | null, profileUrl = "") =>
+  db().outreach.items.some((o: { leadId: string; profileUrl?: string; maybeSent?: boolean }) =>
+    o.maybeSent && ((!!leadId && o.leadId === leadId) || (!!profileUrl && o.profileUrl === profileUrl)));
 
 function itemFromLead(lead: Record<string, any>, draft: Record<string, any>, extra: {accountId?: string} = {}) {
   return {
@@ -44,15 +53,15 @@ function itemFromLead(lead: Record<string, any>, draft: Record<string, any>, ext
  * input: { leadIds?: string[], limit?: number, accountId?: string, useAi?: boolean }
  * Trả { created, skipped, items }.
  */
-export function draftBatch(input: {limit?: number; leadIds?: string[]; useAi?: boolean; accountId?: string} = {}) {
+export function draftBatch(input: {limit?: number; leadIds?: string[]; useAi?: boolean; accountId?: string} = {}, ai = draftFromAi) {
   // Một lượt soạn tại một thời điểm: hai lượt chồng nhau cùng thấy khách chưa có tin.
-  const next = drafting.then(() => draftNow(input), () => draftNow(input));
+  const next = drafting.then(() => draftNow(input, ai), () => draftNow(input, ai));
   drafting = next;
   return next;
 }
 let drafting: Promise<unknown> = Promise.resolve();
 
-async function draftNow(input: {limit?: number; leadIds?: string[]; useAi?: boolean; accountId?: string}) {
+async function draftNow(input: {limit?: number; leadIds?: string[]; useAi?: boolean; accountId?: string}, ai: typeof draftFromAi) {
   const d = db();
   const settings = getSettings();
   const limit = Math.max(1, Math.min(Math.floor(Number(input.limit) || 10), 100));
@@ -65,19 +74,18 @@ async function draftNow(input: {limit?: number; leadIds?: string[]; useAi?: bool
   if (settings.requirePhone) leads = leads.filter((l: { phones: string[] }) => (l.phones || []).length);
 
   // Không soạn cho lead đã có tin đang chờ/gửi/đã gửi.
-  const busy = new Set(
-    d.outreach.items.filter((it: { status: string }) => ["draft", "approved", "sending", "sent"].includes(it.status)).map((it: { leadId: string }) => it.leadId),
-  );
-  leads = leads.filter((l: { id: string }) => l?.id && !busy.has(l.id));
+  const busy = new Set(d.outreach.items.filter(taken).map((it: { leadId: string }) => it.leadId));
+  leads = leads.filter((l: { id: string; authorUrl?: string; profileUrl?: string }) => l?.id && !busy.has(l.id) && !unsureFor(l.id, l.authorUrl || l.profileUrl));
 
   const created: ReturnType<typeof itemFromLead>[] = [];
   const skipped: {leadId: string; reason: string}[] = [];
-  for (const lead of leads) {
-    if (created.length >= limit) break;
+  const useAi = input.useAi ?? settings.useAi;
+  const width = useAi ? (await import("../ai/webchat/run.js")).textConcurrency("write") : 1;
+  const draftOne = async (lead: Record<string, any>) => {
     let draft;
-    if (input.useAi ?? settings.useAi) {
+    if (useAi) {
       try {
-        draft = await draftFromAi(lead, settings);
+        draft = await ai(lead, settings);
       } catch (caught) {
         const err = asError(caught);
         log("warn", `soạn tin AI thất bại, dùng mẫu: ${err.message}`);
@@ -88,14 +96,31 @@ async function draftNow(input: {limit?: number; leadIds?: string[]; useAi?: bool
     }
     if (!draft.text) {
       skipped.push({ leadId: lead.id, reason: "mẫu tin rỗng" });
-      continue;
+      return;
     }
-    // Kiểm lại sau khi chờ AI: khách có thể vừa được soạn bằng đường khác.
-    if (d.outreach.items.some((it: { leadId: string; status: string }) => it.leadId === lead.id && ["draft", "approved", "sending", "sent"].includes(it.status))) continue;
-    const item = itemFromLead(lead, draft, { accountId: input.accountId });
+    // Kiểm lại sau khi chờ AI: khách có thể vừa bị xoá hoặc được soạn bằng đường khác.
+    const current = (db().leads || []).find((l: { id: string }) => l.id === lead.id);
+    if (!current) { skipped.push({ leadId: lead.id, reason: "khách đã bị xoá" }); return; }
+    if (d.outreach.items.some((it: { leadId: string; status: string }) => it.leadId === lead.id && taken(it)) || unsureFor(lead.id, current.authorUrl || current.profileUrl)) return;
+    const item = itemFromLead(current, draft, { accountId: input.accountId });
     d.outreach.items.unshift(item);
     created.push(item);
     saveDb();   // lưu từng tin: tắt giữa chừng không mất nháp đã tốn lượt AI
+  };
+  // Lượt đang chờ AI cũng tính vào `limit`, để không soạn dư.
+  let next = 0, pending = 0;
+  const total = Math.min(limit, leads.length);
+  const activity = total ? startActivity("outreach", { ref: "outreach-draft", title: `Soạn ${total} tin chăm khách`, total }) : null;
+  const worker = async () => {
+    while (next < leads.length && created.length + pending < limit) {
+      pending++;
+      try { await draftOne(leads[next++]); } finally { pending--; activity?.step("Đã soạn", created.length); }
+    }
+  };
+  try {
+    await Promise.all(Array.from({ length: width }, worker));
+  } finally {
+    activity?.end();
   }
 
   d.outreach.items = d.outreach.items.slice(0, MAX_ITEMS);
@@ -130,16 +155,16 @@ export function updateItem(itemId: string, patch: Record<string, string> = {}) {
   return it;
 }
 
-/** Duyệt để cho phép gửi. */
-export function approve(ids: string[]) {
+/** Duyệt để cho phép gửi. `confirmed`: người dùng tự bấm, đường tự động không truyền. */
+export function approve(ids: string[], { confirmed = false } = {}) {
   const d = db();
   const list = Array.isArray(ids) ? ids : [ids];
   const out: Record<string, unknown>[] = [];
   for (const it of d.outreach.items) {
     if (!list.includes(it.id)) continue;
     if (!["draft", "failed"].includes(it.status)) continue;
-    // Tin có thể đã gửi: chỉ duyệt lại khi chọn riêng tin đó, không theo lô.
-    if (it.maybeSent && list.length > 1) continue;
+    // Tin (hoặc khách) có tin chưa rõ đã gửi: chỉ duyệt khi người dùng chọn riêng tin đó, không theo lô hay tự động.
+    if ((it.maybeSent || unsureFor(it.leadId, it.profileUrl)) && !(confirmed && list.length === 1)) continue;
     delete it.maybeSent;
     it.status = "approved";
     it.approvedAt = nowIso();
@@ -320,7 +345,7 @@ export async function queueSend(itemId: string, { accountId = null } = {}) {
   saveDb();
   const { runBrowserTask } = await import("./browser-tasks.js");
   runBrowserTask(task);
-  log("info", `Đã xếp tin ${it.id} vào hàng đợi gửi (bridge ${task.id})`, { to: it.author });
+  log("info", `Đã xếp tin ${it.id} vào hàng đợi gửi (bridge ${task.id})`);
   return { item: it, task: { id: task.id, platform: task.platform } };
 }
 
@@ -328,10 +353,14 @@ export async function queueSend(itemId: string, { accountId = null } = {}) {
  * Nhận kết quả của một việc gửi tin và cập nhật đúng bản ghi.
  * Trả về bản ghi đã cập nhật (hoặc null nếu không khớp việc nào).
  */
-export function applyDmResult(ref: string | null, result: {ok?: boolean; sent?: boolean; error?: string} = {}, sentText = "") {
+export function applyDmResult(ref: string | null, result: {ok?: boolean; sent?: boolean; maybeSent?: boolean; error?: string} = {}, sentText = "") {
   if (!ref) return null;
   const ok = result?.ok !== false && result?.sent !== false;
-  if (!ok) return markFailed(ref, result?.error || "không gửi được");
+  if (!ok) {
+    const failed = markFailed(ref, result?.error || "không gửi được");
+    if (failed && result?.maybeSent) { failed.maybeSent = true; saveDb(); }
+    return failed;
+  }
   const d = db();
   const it = d.outreach.items.find((x: { id: string }) => x.id === ref);
   if (!it) return null;

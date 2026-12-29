@@ -15,6 +15,10 @@ test('settings AI: số tài khoản chạy song song kẹp trong 1–12', () =>
   applyAiPatch(s, { aiMaxAccounts: 50 });
   assert.equal(readAiSettings(s).maxAccounts, 12);
   applyAiPatch(s, { aiMaxAccounts: 2 });
+  for (const [sent, saved] of [[20, 12], [8, 8], [0, 4], ['x', 4]]) {
+    applyAiPatch(s, { aiParallel: sent });
+    assert.equal(s.aiParallel, saved);
+  }
   assert.equal(readAiSettings(s).maxAccounts, 2);
 });
 
@@ -106,6 +110,22 @@ test('rewriteMany: chờ lưu từng bản, dừng trước nhóm tiếp theo', 
   assert.deepEqual(saved, ['g0', 'g1']);
   assert.equal(calls, 2);
   assert.ok(out.every(o => o.ok));
+});
+
+test('rewriteMany: chạy song song có giới hạn, giữ thứ tự và vẫn chặn bản trùng', async () => {
+  let active = 0, peak = 0;
+  const out = await rewriteMany(jobs(6), {
+    concurrency: 4,
+    ask: async () => {
+      peak = Math.max(peak, ++active);
+      await new Promise(resolve => setTimeout(resolve, 5));
+      active--;
+      return 'Mời liên hệ ngay 0901234567';
+    },
+  });
+  assert.equal(peak, 4);
+  assert.deepEqual(out.map(o => o.key), jobs(6).map(j => j.key));
+  assert.equal(out.filter(o => o.ok && !o.note).length, 1);
 });
 
 test('rewriteMany: từ chối rỗng, sai số, lỗi riêng và tiếp tục nhóm sau', async () => {

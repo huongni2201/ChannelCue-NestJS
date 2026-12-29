@@ -11,7 +11,7 @@ import { agyPath, AGY_MODEL, askAgy, makeAgyImage, makeAgyVideoEdit } from "../a
 import { askCodex, codexPath, makeCodexImage } from "../codex.js";
 import { wantsVideoSkills } from "../../../../infrastructure/video-prompt.js";
 import { addNote, recordCall, type SegmentInput } from "../../../../infrastructure/ai-trace/index.js";
-import { providerAllowed, PROVIDERS, PROVIDER_LABELS, isWebProvider, isCliProvider, readAiSettings, type CliProvider, type Provider, type Purpose } from "./settings.js";
+import { providerAllowed, PROVIDERS, PROVIDER_LABELS, isWebProvider, isCliProvider, readAiSettings, type CliProvider, type Provider, type Purpose, parallelLimit } from "./settings.js";
 import type { Media, MediaKind, WebChatDriver } from "./types.js";
 import type { Page } from "playwright-core";
 
@@ -132,6 +132,8 @@ interface AskOptions {
   files?: string[];
   /** Việc nền: agy xếp sau yêu cầu người dùng đang chờ. */
   background?: boolean;
+  /** agy chạy ở hàng song song; nhà cung cấp khác bỏ qua. */
+  parallel?: boolean;
   /** Ép nhà cung cấp cho riêng lượt này. */
   provider?: Provider;
   /** Dừng tiến trình agy của lượt này; đường trình duyệt không hủy được. */
@@ -199,6 +201,9 @@ export async function watchWebVideo(file: string, prompt: string, opts: { signal
   }, { files: [file] }, (text) => ({ parsed: text }));
 }
 
+/** Số việc chữ nên gọi cùng lúc: chỉ agy chạy song song (AI web dùng chung tài khoản trình duyệt, codex một việc một lúc). */
+export const textConcurrency = (purpose: Purpose) => webChatStatus(purpose).provider === "agy" ? parallelLimit(getDb().settings.aiParallel) : 1;
+
 /** Gửi yêu cầu văn bản qua nhà cung cấp đã chọn. */
 export async function askWebChat(prompt: string, opts?: AskOptions): Promise<{ text: string; provider: Provider }> {
   const purpose = opts?.purpose ?? "research";
@@ -212,7 +217,7 @@ export async function askWebChat(prompt: string, opts?: AskOptions): Promise<{ t
   }
   // Lượt ép `agy` (ghế Gemini của hội đồng) dùng model mặc định: model theo việc có thể là Claude.
   const model = opts?.provider === "agy" ? AGY_MODEL : cliModelFor(provider, opts?.task ?? purpose);
-  const cli = { timeoutMs: opts?.timeoutMs, files: opts?.files, background: opts?.background };
+  const cli = { timeoutMs: opts?.timeoutMs, files: opts?.files, background: opts?.background, parallel: opts?.parallel };
   const { text } = await traced(purpose, provider, prompt, () => viaCli(purpose, provider, model, () => provider === "agy" ? askAgy(prompt, { ...cli, model, signal: opts?.signal }) : askCodex(prompt, cli)),
     { model, task: opts?.task, files: opts?.files, segments: opts?.segments }, (r) => ({ parsed: r.text, tokens: r.tokens }));
   return { text, provider };

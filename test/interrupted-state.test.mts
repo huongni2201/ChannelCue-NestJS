@@ -58,7 +58,7 @@ test('tin có thể đã gửi không được duyệt lại theo lô', run(() =
   store.getDb().outreach = { settings: {}, items: [{ id: 'm1', status: 'sending' }, { id: 'm2', status: 'draft' }] } as never;
   outreach.abortSend('m1', 'app tắt giữa lúc gửi', { maybeSent: true });
   assert.deepEqual(outreach.approve(['m1', 'm2']).map((x: { id: string }) => x.id), ['m2']);
-  assert.deepEqual(outreach.approve(['m1']).map((x: { id: string }) => x.id), ['m1']);
+  assert.deepEqual(outreach.approve(['m1'], { confirmed: true }).map((x: { id: string }) => x.id), ['m1']);
 }));
 
 test('tắt app dừng agy đang chạy; thư mục việc cũ được dọn, mới thì giữ', async () => {

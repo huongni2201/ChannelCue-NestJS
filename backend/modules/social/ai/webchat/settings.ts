@@ -30,6 +30,12 @@ const MAX_TABS = 12;
 type Bag = Record<string, unknown>;
 
 export const providerAllowed = (v: unknown, purpose: Purpose): v is Provider => isWebProvider(v) || (purpose !== "video" && isCliProvider(v));
+/** Số lượt agy chạy song song (`settings.aiParallel`): 1–12, giá trị lạ thì 4. */
+export const parallelLimit = (v: unknown): number => {
+  const n = Math.floor(Number(v));
+  return n >= 1 ? Math.min(12, n) : 4;
+};
+
 const clampTabs = (v: unknown): number => {
   const n = Math.round(Number(v));
   return Number.isFinite(n) ? Math.min(MAX_TABS, Math.max(1, n)) : DEFAULT_TABS;
@@ -71,6 +77,7 @@ export function applyAiPatch(settings: Bag, body: Bag): void {
   if (typeof body.browserHeadless === "boolean") settings.browserHeadless = body.browserHeadless;
   if (typeof body.browserPath === "string") settings.browserPath = body.browserPath.trim();
   if (body.aiMaxAccounts !== undefined) settings.aiMaxAccounts = clampTabs(body.aiMaxAccounts);
+  if (body.aiParallel !== undefined) settings.aiParallel = parallelLimit(body.aiParallel);
   if (body.aiTabs && typeof body.aiTabs === "object") {
     const next = readAiSettings(settings).tabs;
     for (const p of WEB_PROVIDERS) if ((body.aiTabs as Bag)[p] !== undefined) next[p] = clampTabs((body.aiTabs as Bag)[p]);

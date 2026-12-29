@@ -19,6 +19,7 @@
 - Mặc định route quản trị chỉ phục vụ cục bộ. Giữ kiểm tra Host, Origin, CORS, `denyForwardedRequest` và middleware của module. Khi cần webhook công khai, đối chiếu cả cổng chung và danh sách cho phép của module, kiểm thử một đường dẫn được phép và một đường dẫn bị chặn.
 - Giới hạn body trước khi phân tích. Giữ byte gốc khi cần xác minh webhook. Giữ đúng định dạng lỗi mà client đang xử lý. Với cấu hình trả ra UI, chọn trường được phép hoặc che bí mật trước khi serialize.
 - Dùng logger theo module. Ghi ID tác vụ, trạng thái và thời lượng khi cần điều tra. Lọc header xác thực, payload chứa phiên và nội dung khách.
+- Việc chạy lâu báo tiến độ qua `infrastructure/activity.ts` (`startActivity`, `step`, `end` trong `finally`) và gắn `meta` của nó vào log.
 
 ## SQLite và tác vụ nền
 

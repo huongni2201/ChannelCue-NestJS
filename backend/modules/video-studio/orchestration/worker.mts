@@ -7,6 +7,7 @@ import path from 'node:path';
 import type { VideoJob, VideoJobStatus, VideoOutput } from '../../../../shared/video-jobs.js';
 import { query, tx } from '../../../infrastructure/db.js';
 import { createLogger, errorMeta } from '../../../infrastructure/logger.js';
+import { startActivity } from '../../../infrastructure/activity.js';
 import { reject, type OrchestrationOptions, type VideoProvider } from './contracts.mjs';
 import * as repo from './repository.mjs';
 import { findResultFile, outputWarnings, probeVideo, projectDir, removeResultFiles, saveResultFile } from './results.mjs';
@@ -132,11 +133,13 @@ export class Orchestrator {
       query(`UPDATE video_job_attempts SET ${col} = $1 WHERE job_id = $2 AND number = $3`, [value, job.id, number]);
     await query('INSERT INTO video_job_attempts(job_id, number, started_at) VALUES($1, $2, $3)', [job.id, number, repo.now()]);
     let sendStarted = false;
+    const activity = startActivity('video-studio:jobs', { ref: job.id, title: `Video AI (${job.provider})`, total: 4 });
     const aborted = new Promise<never>((_, no) => signal.addEventListener('abort', () => no(new Error('đã dừng')), { once: true }));
     try {
       const provider = this.providers.get(job.provider);
       if (!provider) throw new Error(`Không còn bộ kết nối ${job.provider}`);
       removeResultFiles(job.project_id, job.id);
+      activity.step('Đang chuẩn bị tư liệu', 1);
       const { operation, sourceAssetId, referenceAssetIds, prompt, output } = repo.toJob(job);
       const files: string[] = [];
       for (const id of [sourceAssetId, ...referenceAssetIds].filter(Boolean)) {
@@ -151,21 +154,27 @@ export class Orchestrator {
         onSend: async () => {
           if (signal.aborted || !(await repo.moveJob(job.id, ['preparing'], 'submitting', {}, job.owner))) throw new Error('Việc đã dừng, không gửi');
           sendStarted = true;
+          activity.step('Đang gửi yêu cầu cho AI', 2);
           await mark('send_started_at', repo.now());
         },
         onSent: async () => {
+          activity.step('Đang chờ AI tạo video', 3);
           await repo.moveJob(job.id, ['submitting'], 'waiting', {}, job.owner);
           await mark('sent_at', repo.now());
         },
       }), aborted]);
       if (!(await repo.moveJob(job.id, ['preparing', 'submitting', 'waiting'], 'checking', {}, job.owner))) return;
+      activity.step('Đang kiểm tra và lưu tệp', 4);
       const saved = await this.store(job, media);
       await this.publish(job, saved.fileName, ['checking'], saved.info);
     } catch (e) {
       // Huỷ hoặc tắt app: trạng thái do bên huỷ/lần khởi động sau quyết định.
       if (signal.aborted) return;
+      activity.fail(clean(e));
       await mark('error', clean(e));
       await this.settleFailure(job, e, sendStarted);
+    } finally {
+      activity.end();
     }
   }
 

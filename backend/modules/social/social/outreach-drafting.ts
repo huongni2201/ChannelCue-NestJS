@@ -177,7 +177,7 @@ export async function draftFromAi(lead: Record<string, any>, settings = getSetti
   if (!settings.useAi) throw new Error("chưa bật AI");
   const { askWebChatMessages, resolveTextPurpose } = await import("../ai/webchat/run.js");
   const { messages, segments, author } = outreachPrompt(lead, settings, opts);
-  const r = await askWebChatMessages(messages, { purpose: resolveTextPurpose("write"), task: "outreach", timeoutMs: 180_000, segments });
+  const r = await askWebChatMessages(messages, { purpose: resolveTextPurpose("write"), task: "outreach", timeoutMs: 180_000, segments, parallel: true });
   let text = String(r.text || "").trim();
   text = text.replace(/^["'“”]+|["'“”]+$/g, "").trim().replaceAll("[TEN]", author || "anh/chị");
   if (!text) throw new Error("AI không trả về nội dung");

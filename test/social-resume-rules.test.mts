@@ -69,3 +69,17 @@ test("tắt chiến dịch giữa lượt: không bình luận thêm", fresh(asy
   } as never);
   assert.equal(posted, 1);
 }));
+
+test("đổi tài khoản và nội dung giữa lượt quét: lượt cũ không bình luận", fresh(async () => {
+  const db = store.getDb() as Record<string, any>;
+  db.settings.careMode = "automatic";
+  db.accounts = [{ id: "a", platform: "facebook", cookies: {} }, { id: "b", platform: "facebook", cookies: {} }];
+  const c = { id: "c", name: "c", accountId: "a", active: true, autoApprove: true, keywords: [], groups: [{ id: "g", name: "g" }], actAs: [""], comments: ["của A"], images: [], imageRate: 0, dailyLimit: 10 };
+  let posted = 0;
+  await runCampaign(c, {
+    readGroupFeed: async () => { Object.assign(c, { accountId: "b", comments: ["của B"] }); return [{ url: "u1", text: "a" }]; },
+    engagePost: async () => { posted++; },
+    jitter: async () => {},
+  } as never);
+  assert.equal(posted, 0);
+}));

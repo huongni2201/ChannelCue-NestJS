@@ -57,19 +57,19 @@ export function createBrowserPool({ folder, reportError, onLoginChange }: {
     return { f, video };   // f: đường dẫn tệp tạm
   }
   // Chờ nút bật lên (video còn đang tải/xử lý) rồi bấm.
-  async function clickWhenEnabled(button: import("playwright-core").Locator, max = 300e3) {
+  async function clickWhenEnabled(button: import("playwright-core").Locator, submit: () => void, max = 300e3) {
     const deadline = Date.now() + max;
     await button.waitFor({ timeout: 60e3 });
     while (Date.now() < deadline) {
       const disabled = await button.evaluate((e) => ("disabled" in e && e.disabled) || e.getAttribute("aria-disabled") === "true" || e.getAttribute("data-disabled") === "true").catch(() => true);
-      if (!disabled) return button.click();
+      if (!disabled) { submit(); return button.click(); }
       await sleep(2000);
     }
     throw new Error("Nút đăng không bật lên sau " + max / 1000 + " giây");
   }
 
-  const PUBLISHERS: Record<string, (p: import("playwright-core").Page, text: string, file: {f:string; video:boolean} | null) => Promise<void>> = {
-    async fbcn(p: import("playwright-core").Page, text: string, file: { f: string; video: boolean } | null) {
+  const PUBLISHERS: Record<string, (p: import("playwright-core").Page, text: string, file: {f:string; video:boolean} | null, submit: () => void) => Promise<void>> = {
+    async fbcn(p: import("playwright-core").Page, text: string, file: { f: string; video: boolean } | null, submit: () => void) {
       await p.goto("https://www.facebook.com/", { waitUntil: "domcontentloaded" });
       await p.getByRole("button", { name: /Bạn đang nghĩ gì|What's on your mind/i }).first().click({ timeout: 30e3 });
       const dialog = p.getByRole("dialog").filter({ has: p.getByRole("textbox") }).last();
@@ -80,10 +80,10 @@ export function createBrowserPool({ folder, reportError, onLoginChange }: {
         await dialog.locator("input[type=file]").first().setInputFiles(file.f);
         await sleep(3000);
       }
-      await clickWhenEnabled(dialog.getByRole("button", { name: /^(Đăng|Post)$/ }).last(), 180e3);
+      await clickWhenEnabled(dialog.getByRole("button", { name: /^(Đăng|Post)$/ }).last(), submit, 180e3);
       await dialog.waitFor({ state: "detached", timeout: 180e3 });
     },
-    async tiktok(p: import("playwright-core").Page, text: string, file: { f: string; video: boolean } | null) {
+    async tiktok(p: import("playwright-core").Page, text: string, file: { f: string; video: boolean } | null, submit: () => void) {
       if (!file) throw new Error("TikTok cần ảnh hoặc video — dán link cho bài này");
       await p.goto("https://www.tiktok.com/tiktokstudio/upload", { waitUntil: "domcontentloaded" });
       await p.locator("input[type=file]").first().setInputFiles(file.f, { timeout: 60e3 });
@@ -91,12 +91,12 @@ export function createBrowserPool({ folder, reportError, onLoginChange }: {
       await caption.waitFor({ timeout: 180e3 }); await caption.click();
       await p.keyboard.press(process.platform === "darwin" ? "Meta+A" : "Control+A"); await p.keyboard.press("Delete");
       await p.keyboard.insertText(text.slice(0, 2200));
-      await clickWhenEnabled(p.locator('button[data-e2e="post_video_button"]').or(p.getByRole("button", { name: /^(Đăng|Post)$/ })).first());
+      await clickWhenEnabled(p.locator('button[data-e2e="post_video_button"]').or(p.getByRole("button", { name: /^(Đăng|Post)$/ })).first(), submit);
       await p.waitForURL((u) => !/\/upload/.test(u.pathname), { timeout: 180e3 }).catch(async () => {
         if (!(await p.getByText(/đã được đăng|được tải lên|uploaded|posted/i).count())) throw new Error("TikTok chưa xác nhận đã đăng");
       });
     },
-    async youtube(p: import("playwright-core").Page, text: string, file: { f: string; video: boolean } | null) {
+    async youtube(p: import("playwright-core").Page, text: string, file: { f: string; video: boolean } | null, submit: () => void) {
       if (!file?.video) throw new Error("YouTube chỉ nhận video — dán link video cho bài này");
       await p.goto("https://www.youtube.com/upload", { waitUntil: "domcontentloaded" });
       await p.locator("input[type=file]").first().setInputFiles(file.f, { timeout: 60e3 });
@@ -107,7 +107,7 @@ export function createBrowserPool({ folder, reportError, onLoginChange }: {
       await p.locator('tp-yt-paper-radio-button[name="VIDEO_MADE_FOR_KIDS_NOT_MFK"]').click();
       for (let i = 0; i < 3; i++) { await p.locator("#next-button").click(); await sleep(1500); }
       await p.locator('tp-yt-paper-radio-button[name="PUBLIC"]').click();
-      await clickWhenEnabled(p.locator("#done-button"));
+      await clickWhenEnabled(p.locator("#done-button"), submit);
       await p.locator("ytcp-video-share-dialog, ytcp-uploads-still-processing-dialog").first().waitFor({ timeout: 300e3 });
     },
   };
@@ -115,19 +115,22 @@ export function createBrowserPool({ folder, reportError, onLoginChange }: {
   /** Đăng một bài lên kênh k = { id, loai }. Trả { id } hoặc { loi } như các kênh API. */
   async function publish(k: Record<string, any>, b: Record<string, any>) {
     const wasOpen = openContexts.has(k.id);
-    let ctx, p, file;
+    let ctx, p, file, submitted = false;
     try {
       ctx = await openContext(k.id);
       if (!(await isLoggedIn(ctx, k.kind))) return { error: "Chưa đăng nhập — bấm \"Đăng nhập\" ở kênh này trong Lịch đăng bài" };
       const src = b.media?.[0] || b.image;
       file = src ? await downloadMedia(src) : null;
       p = await ctx.newPage();
-      await PUBLISHERS[k.kind](p, b.content, file);
+      await PUBLISHERS[k.kind](p, b.content, file, () => { submitted = true; });
       return { id: "td-" + Date.now().toString(36) };
     } catch (caught) {
       const e = asError(caught);
       reportError?.("publishing", `${BROWSER_KINDS[k.kind]?.name}: ${e.message.split("\n")[0]}`);
-      return { error: e.message.split("\n")[0].slice(0, 200) };
+      const error = e.message.split("\n")[0].slice(0, 200);
+      // Đã bấm đăng thì bài có thể đã lên: "chưa rõ" để không đăng lại.
+      if (submitted) return { error: `Chưa rõ đã đăng chưa (${error}) — kiểm tra trên trang. Nếu chưa có bài thì tạo bài mới, duyệt lại bài này không đăng kênh này`, unknown: true };
+      return { error };
     } finally {
       if (file) fs.rm(file.f, () => {});
       await p?.close().catch(() => {});

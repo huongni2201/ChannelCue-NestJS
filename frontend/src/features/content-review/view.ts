@@ -1,5 +1,5 @@
 // Phần tính thuần của màn hội đồng. Chỉ `import type` để test chạy thẳng tệp nguồn.
-import type { Finding, ReviewVersion, ReviewView, Step } from "@shared/content-review";
+import type { Finding, ReviewAI, ReviewVersion, ReviewView, Role, Step } from "@shared/content-review";
 
 export function currentVersion(view: ReviewView, step: Step = view.session.step): ReviewVersion | undefined {
   return view.versions.find((v) => v.id === view.session.steps[step].versionId);
@@ -14,14 +14,47 @@ const isReview = (t: ReviewView["turns"][number]) => t.kind === "review" || t.ki
 export function openFindings(view: ReviewView): Finding[] {
   const { rulings } = view.session;
   const turns = turnsOnCurrent(view);
-  // Vòng chạy lại không ra kết quả thì ý của vòng trước vẫn còn. Câu trích không khớp vẫn tính: chỉ không được tự sửa.
-  const reviewed = Math.max(0, ...turns.filter((t) => t.status === "done" && isReview(t)).map((t) => t.round));
+  // Mỗi ghế giữ ý ở lượt đọc được gần nhất của mình. Câu trích không khớp vẫn tính: chỉ không được tự sửa.
+  const latest = new Map<Role | null, number>();
+  for (const t of turns) if (t.status === "done" && isReview(t)) latest.set(t.role, Math.max(latest.get(t.role) ?? 0, t.round));
   return turns.flatMap((t) => t.findings.filter((f) => rulings[f.id] === "accept" || (
-    t.status === "done" && t.round === reviewed && rulings[f.id] !== "reject" && f.level !== "note")));
+    t.status === "done" && t.round === latest.get(t.role) && rulings[f.id] !== "reject" && f.level !== "note")));
 }
 
 /** Ý máy chủ nhận để sửa: câu trích phải khớp, trừ khi chủ kênh đã đồng ý. */
 export const fixable = (view: ReviewView) => openFindings(view).filter((f) => f.quoteOk || view.session.rulings[f.id] === "accept");
+
+const AGREED = "Đồng ý";
+export interface Stance { role: Role; ai: ReviewAI; text: string; tone: "ok" | "warn" | "info" | "default" }
+
+/** Từng AI đang nghĩ gì về bản đang xét, kể cả AI chưa có lượt nào. */
+export function stances(view: ReviewView): Stance[] {
+  const { session, turns } = view;
+  const { seats, round, versionId } = session.steps[session.step];
+  const current = currentVersion(view);
+  const open = new Set(openFindings(view).map((f) => f.id));
+  const last = (role: Role) => turns.filter((t) =>
+    t.step === session.step && t.versionId === versionId && t.role === role && t.author === seats[role] && t.kind !== "ask").at(-1);
+
+  const maker = (): Pick<Stance, "text" | "tone"> => {
+    const turn = last("maker");
+    if (turn?.status === "running") return { text: "Đang viết…", tone: "info" };
+    if (turn && turn.status !== "done") return { text: "Chưa có kết quả", tone: "warn" };
+    if (fixable(view).length) return { text: view.running ? "Chờ tới lượt sửa" : "Chờ bạn bấm “Sửa theo ý kiến”", tone: "warn" };
+    if (!current) return { text: "Chưa viết", tone: "default" };
+    return current.author === seats.maker ? { text: `Đã viết V${current.n}`, tone: "ok" } : { text: "Chưa có ý phải sửa", tone: "default" };
+  };
+  const reviewer = (role: Role): Pick<Stance, "text" | "tone"> => {
+    const turn = last(role);
+    if (!turn || turn.round !== round) return { text: "Chưa góp ý", tone: "default" };
+    if (turn.status === "running") return { text: "Đang đọc…", tone: "info" };
+    if (turn.status !== "done") return { text: "Chưa có kết quả", tone: "warn" };
+    const left = turn.findings.filter((f) => open.has(f.id)).length;
+    if (left) return { text: `Còn ${left} ý`, tone: "warn" };
+    return turn.findings.some((f) => f.level !== "note") ? { text: "Bạn đã bác ý", tone: "default" } : { text: AGREED, tone: "ok" };
+  };
+  return (["maker", "audience", "critic"] as const).map((role) => ({ role, ai: seats[role], ...(role === "maker" ? maker() : reviewer(role)) }));
+}
 
 export function verdict(view: ReviewView): { title: string; detail: string } {
   const { session } = view;
@@ -44,6 +77,9 @@ export function verdict(view: ReviewView): { title: string; detail: string } {
   const title = parts.filter(([n]) => n).map(([n, label]) => `${n} ${label}`).join(", ");
   if (title) {
     return { title, detail: fresh ? "Sửa theo ý kiến, phán từng ý, hoặc chốt nếu bạn chấp nhận." : "Đây là ý của vòng trước: vòng vừa rồi không có kết quả dùng được." };
+  }
+  if (stances(view).filter((s) => s.text === AGREED).length === 2) {
+    return { title: "Hội đồng đồng thuận", detail: "Hai bên góp ý đều đồng ý với bản này. Bạn có thể chốt bước này." };
   }
   return fresh
     ? { title: "Không còn ý chặn hay nên sửa", detail: "Bạn có thể chốt bước này." }

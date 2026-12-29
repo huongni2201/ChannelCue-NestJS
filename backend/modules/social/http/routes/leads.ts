@@ -43,7 +43,7 @@ route("POST", /^\/api\/outreach\/preview$/, async (req) => {
   return { ok: true, variants: outreach.previewTemplate(body.template, lead, Number(body.n) || 3) };
 });
 
-route("POST", /^\/api\/outreach\/approve$/, async (req) => ({ ok: true, items: outreach.approve((await readJson(req)).ids) }));
+route("POST", /^\/api\/outreach\/approve$/, async (req) => ({ ok: true, items: outreach.approve((await readJson(req)).ids, { confirmed: true }) }));
 route("POST", /^\/api\/outreach\/skip$/, async (req) => ({ ok: true, items: outreach.skip((await readJson(req)).ids) }));
 
 route("POST", /^\/api\/outreach\/sent$/, async (req) => {

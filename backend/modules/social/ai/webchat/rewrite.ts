@@ -7,11 +7,13 @@ interface RewriteOptions {
   previous?: Record<string, { status?: string; text?: string }>;
   ask?: (prompt: string) => Promise<string>;
   shouldStop?: () => boolean;
+  /** Số lượt gọi AI cùng lúc, mặc định 1. */
+  concurrency?: number;
   onResult?: (outcome: RewriteOutcome, provider: Provider | "") => void | Promise<void>;
 }
 
 async function askRewrite(prompt: string) {
-  return askWebChat(prompt, { purpose: "rewrite", timeoutMs: 180_000, background: true });
+  return askWebChat(prompt, { purpose: "rewrite", timeoutMs: 180_000, background: true, parallel: true });
 }
 
 const MAX_RETRIES = 2;
@@ -37,16 +39,16 @@ export function rewriteSimilarity(a: string, b: string): number {
   return dice(phrases(a), phrases(b));
 }
 
-/** Lưu xong từng nhóm trước khi gọi AI tiếp. Khi dừng, để trống các nhóm chưa chạy. */
+/** Mỗi luồng lưu xong một nhóm mới nhận nhóm tiếp. Khi dừng, để trống các nhóm chưa chạy. */
 export async function rewriteMany(jobs: RewriteJob[], opts: RewriteOptions): Promise<RewriteOutcome[]> {
   const out: RewriteOutcome[] = [];
-  let provider: Provider | "" = "";
   const accepted = Object.values(opts.previous ?? {})
     .flatMap(r => r?.status === "ok" && typeof r.text === "string" && r.text.trim() ? [phrases(r.text)] : []);
-  let index = accepted.length;
+  const start = accepted.length;
+  let next = 0;
   let blocked = "";
-  for (const { key, text } of jobs) {
-    if (opts.shouldStop?.()) break;
+  const run = async ({ key, text }: RewriteJob, at: number) => {
+    let provider: Provider | "" = "";
     let result: RewriteOutcome;
     let spare: { text: string; pairs: Set<string>; score: number } | null = null;   // bản hợp lệ ít giống nhất
     if (blocked) {
@@ -55,8 +57,8 @@ export async function rewriteMany(jobs: RewriteJob[], opts: RewriteOptions): Pro
       try {
         result = { key, ok: false, error: "bản viết lại quá giống nhóm khác sau 2 lần thử lại" };
         for (let retry = 0; retry <= MAX_RETRIES; retry++) {
-          if (retry && opts.shouldStop?.()) return out;
-          const prompt = buildPrompt(text, index, retry);
+          if (retry && opts.shouldStop?.()) return;
+          const prompt = buildPrompt(text, start + at, retry);
           provider = "";
           const response = opts.ask ? { text: await opts.ask(prompt), provider: "" as const } : await askRewrite(prompt);
           provider = response.provider;
@@ -88,9 +90,15 @@ export async function rewriteMany(jobs: RewriteJob[], opts: RewriteOptions): Pro
       accepted.push(spare.pairs);
       result = { key, ok: true, text: spare.text, note: "còn khá giống bản của nhóm khác" };
     }
-    index++;
-    out.push(result);
+    out[at] = result;
     await opts.onResult?.(result, provider);
-  }
-  return out;
+  };
+  const worker = async () => {
+    while (next < jobs.length && !opts.shouldStop?.()) {
+      const at = next++;
+      await run(jobs[at], at);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(opts.concurrency ?? 1, jobs.length) }, worker));
+  return out.filter(Boolean);
 }

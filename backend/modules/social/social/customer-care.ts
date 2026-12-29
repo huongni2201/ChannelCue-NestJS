@@ -219,8 +219,9 @@ export async function approvePending(key: string, { text }: {text?: string} = {}
     if (!it) throw new Error("không tìm thấy tin chăm khách");
     // Thẻ cũ: kiểm trước khi sửa gì, để khối catch dưới chỉ trả về nháp tin do chính lượt này duyệt.
     if (it.status !== "draft" && it.status !== "failed") throw new Error("tin này đã được xử lý hoặc đang gửi");
+    if (it.maybeSent) throw new Error("tin này có thể đã gửi: kiểm tra Messenger rồi duyệt lại ở tab Chăm khách");
     if (text) outreach.updateItem(rid, { text: String(text) });
-    outreach.approve([rid]);
+    if (!outreach.approve([rid]).length) throw new Error("khách này có tin chưa rõ đã gửi: kiểm tra Messenger rồi duyệt lại ở tab Chăm khách");
     let r;
     try { r = await outreach.queueSend(rid, {}); }
     catch (caught) {

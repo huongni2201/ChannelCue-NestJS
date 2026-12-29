@@ -88,7 +88,7 @@ export async function runCommentAction(
   // Việc nằm chờ trong hàng đợi: luật có thể đã bị xoá, tắt hay chuyển về chạy thử.
   const rule = listRules().find((r) => r.id === payload.ruleId);
   if (!rule?.active) {
-    log("info", `Bỏ việc tự xử lý bình luận ${item.author || item.id}: luật đã xoá hoặc đã tắt`);
+    log("info", `Bỏ việc tự xử lý bình luận ${item.id}: luật đã xoá hoặc đã tắt`);
     return [];
   }
   const dryRun = Boolean(payload.dryRun) || rule.mode !== "live";
@@ -210,7 +210,7 @@ export async function runCommentAction(
     });
   }
 
-  log("info", `Tự xử lý bình luận ${item.author || item.id}: ${steps.map((s) => `${s.step}=${s.status}`).join(", ")}`);
+  log("info", `Tự xử lý bình luận ${item.id}: ${steps.map((s) => `${s.step}=${s.status}`).join(", ")}`);
   return steps;
 }
 
