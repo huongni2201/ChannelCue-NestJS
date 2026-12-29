@@ -4,7 +4,6 @@ import { VideoCoreController } from './controllers/core.controller.mjs';
 import { VideoAssetsController } from './controllers/assets.controller.mjs';
 import { VideoScriptController } from './controllers/script.controller.mjs';
 import { VideoStoryboardController } from './controllers/storyboard.controller.mjs';
-import { VideoRenderController } from './controllers/render.controller.mjs';
 import { VideoNotFoundController } from './controllers/not-found.controller.mjs';
 import { VideoRequestsController } from './controllers/requests.controller.mjs';
 import type { OrchestrationOptions } from './orchestration/contracts.mjs';
@@ -42,7 +41,7 @@ export class VideoStudioModule implements NestModule {
     return {
       module: VideoStudioModule,
       // VideoNotFoundController bắt mọi đường dẫn còn lại nên phải đứng cuối.
-      controllers: [VideoCoreController, VideoAssetsController, VideoScriptController, VideoStoryboardController, VideoRenderController, VideoRequestsController, VideoNotFoundController],
+      controllers: [VideoCoreController, VideoAssetsController, VideoScriptController, VideoStoryboardController, VideoRequestsController, VideoNotFoundController],
       providers: [{ provide: WEB_CHAT_BRIDGE, useValue: options.webChat }, { provide: ORCHESTRATION, useValue: options.orchestration ?? null }, VideoStudioRuntime],
     };
   }

@@ -3,11 +3,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { readEditBrief, startAiEdit } from '../ai-edit.mjs';
-import { buildVideoGenerationPrompt, shortVideoSeconds, withVideoDirectorSystemPrompt } from '../../../infrastructure/video-prompt.js';
-import { getWebMediaStatus, getWebVideoStatus, makeWebChatMedia } from '../trend-research.mjs';
+import { shortVideoSeconds, withVideoDirectorSystemPrompt } from '../../../infrastructure/video-prompt.js';
+import { getVideoEditor, getWebMediaStatus, getWebVideoStatus, makeWebChatMedia } from '../trend-research.mjs';
 import { VideoRoute, type VideoRequestContext, ErrorsFilter } from '../gateway.mjs';
 import { PRODUCTS_DIR, respond, callAiJson, sliceGrid, scenesSchema } from '../service.mjs';
-import { gridLabelOf, gridCodeOf, productStoryboardSpec, resolveGridSize, readJsonBody, referenceImages, sceneDurations } from '../create-helpers.mjs';
+import { gridLabelOf, gridCodeOf, productStoryboardSpec, resolveGridSize, readJsonBody, referenceImages, sceneDurations, sheetVideoPrompt, sceneVideoPrompt, sceneSeconds } from '../create-helpers.mjs';
 
 /** Video Studio — Storyboard, ảnh/video cảnh. */
 /** Bảng mới đã cắt xong: bỏ bảng và ô cũ cùng số thứ tự, để tạo lại không làm đầy dự án. */
@@ -269,6 +269,27 @@ export class VideoStoryboardController {
 
   // Video sản phẩm: đưa prompt video của cả bảng (kèm ảnh storyboard 3×3 / 4×4 / 5×5) cho AI video đã chọn ở Cài đặt, AI tự dựng clip.
 
+  /** Đúng prompt mà `storyboard-video` / `scene-media` sẽ gửi, để chủ copy sang chỗ khác; không gọi AI. */
+  @Post("create/prompt-preview")
+  @VideoRoute()
+  async previewVideoPrompt(ctx: VideoRequestContext) {
+    const { req, res, cors, fromOwnPage } = ctx;
+    if (!fromOwnPage) return respond(res, 403, { error: 'Mở Video Studio trên máy để xem prompt' }, cors);
+    try {
+      const t = await readJsonBody(req, 131072);
+      const { provider } = getWebVideoStatus();
+      if (t.kind === 'sheet' && Array.isArray(t.scenes) && t.scenes.length) {
+        return respond(res, 200, { prompt: sheetVideoPrompt(t, provider, !!getVideoEditor()) }, cors);
+      }
+      if (t.kind === 'scene' && (String(t.prompt || '').trim() || String(t.motionPrompt || '').trim())) {
+        return respond(res, 200, { prompt: sceneVideoPrompt(t, provider) }, cors);
+      }
+      return respond(res, 400, { error: 'Chưa có cảnh nào để dựng prompt' }, cors);
+    } catch (e: any) {
+      return respond(res, e?.status || 500, { error: e instanceof Error ? e.message : 'Không dựng được prompt' }, cors);
+    }
+  }
+
   @Post("create/storyboard-video")
   @VideoRoute()
   async createStoryboardVideo(ctx: VideoRequestContext) {
@@ -289,7 +310,6 @@ export class VideoStoryboardController {
       const gridSize = resolveGridSize(t, rawScenesInput.length);
       const panelCount = gridSize * gridSize;
       const gridLabel = gridLabelOf(gridSize);
-      const gridCode = gridCodeOf(gridSize);
 
       const webVideo = getWebVideoStatus();
       if (!webVideo.ready) return respond(res, 400, { error: webVideo.problem || 'Chưa cấu hình Browser AI web ở Cài đặt để tạo video AI' }, cors);
@@ -302,35 +322,7 @@ export class VideoStoryboardController {
       const rawScenes = rawScenesInput.slice(0, panelCount);
       if (!rawScenes.length) return respond(res, 400, { error: 'Chưa có danh sách cảnh cho bảng này' }, cors);
 
-      let clock = 0;
-      const shots = rawScenes.map((sc: any, i: number) => {
-        const sec = Math.max(0.4, Number(sc?.duration) || 1);
-        const span = `${clock.toFixed(1)}–${(clock + sec).toFixed(1)}s`;
-        clock += sec;
-        const motion = String(sc?.motionPrompt || '').trim().slice(0, 350);
-        // Ảnh lưới đã có bố cục: chỉ tả khung bằng chữ khi cảnh không có chuyển động.
-        const action = motion || String(sc?.visualPrompt || '').trim().slice(0, 450);
-        return `Shot ${i + 1} (${span}, row ${Math.floor(i / gridSize) + 1} col ${(i % gridSize) + 1}): ${action}`;
-      });
-      const total = Math.round(clock);
-      const contentPrompt = [
-        `Video quảng cáo sản phẩm${topic ? ` "${topic}"` : ''}.`,
-        `Ảnh đính kèm là storyboard lưới ${gridCode} (${panelCount} khung, đọc từ trái sang phải, từ trên xuống dưới). Video phải đi lần lượt qua đúng ${rawScenes.length} shot theo thứ tự, giữ nguyên sản phẩm, màu sắc, bố cục và ánh sáng của từng khung.`,
-        'Shot 1 is the hook: clear subject movement from the very first frame.',
-        'If a person appears, keep the same face, hair, body, outfit and accessories in every shot unless a shot changes them.',
-        'Audio: light upbeat instrumental music and natural action sounds, no voice-over, no dialogue.',
-        'No on-screen text, captions or price tags, even if a shot mentions them; they are added in editing. Keep text already printed on the product.',
-        'Avoid: objects appearing or vanishing mid-shot, extra fingers, face changes, flickering fabric or surfaces.',
-        'Chi tiết từng shot:',
-        ...shots,
-      ].join('\n');
-      const prompt = buildVideoGenerationPrompt(contentPrompt, {
-        duration: total,
-        aspectRatio: format,
-        mode: 'storyboard-grid',
-        hasReferenceImage: true,
-        targetModel: webVideo.provider,
-      });
+      const prompt = sheetVideoPrompt(t, webVideo.provider, !!getVideoEditor());
 
       const generated = await makeWebChatMedia('video', prompt, { files: [sheetPath] });
       const ext = /webm/i.test(generated.type) ? 'webm' : /quicktime|mov/i.test(generated.type) ? 'mov' : 'mp4';
@@ -428,21 +420,11 @@ export class VideoStoryboardController {
         if (!webVideo.ready) {
           return respond(res, 400, { error: webVideo.problem || 'Chưa cấu hình Browser AI web ở Cài đặt để tạo video AI' }, cors);
         }
-        const requestedDuration = Math.max(5, Math.min(10, Math.round(Number(t.duration) || 5)));
+        const requestedDuration = sceneSeconds(t.duration);
         const [imageFullPath] = referenceImages(dir, [t.imageFileName]);
         if (t.imageFileName && !imageFullPath) return respond(res, 400, { error: 'Ảnh tham chiếu phải là JPG, PNG hoặc WebP' }, cors);
         const hasSceneImage = !!imageFullPath;
-        const contentPrompt = [
-          motionPrompt ? `Chuyển động camera & hành động: ${motionPrompt}` : '',
-          prompt ? `Mô tả bối cảnh: ${prompt}` : '',
-        ].filter(Boolean).join('\n');
-        const videoPrompt = buildVideoGenerationPrompt(contentPrompt, {
-          duration: requestedDuration,
-          aspectRatio: format,
-          mode: hasSceneImage ? 'image-to-video' : 'single',
-          hasReferenceImage: hasSceneImage,
-          targetModel: webVideo.provider,
-        });
+        const videoPrompt = sceneVideoPrompt(t, webVideo.provider);
 
         const generated = await makeWebChatMedia('video', videoPrompt, {
           files: hasSceneImage ? [imageFullPath] : undefined,

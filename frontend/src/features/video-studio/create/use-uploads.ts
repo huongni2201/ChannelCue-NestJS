@@ -4,11 +4,11 @@ import { NO_EDIT, productSpec } from "../storyboard";
 import { STALE_PROJECT } from "./once";
 import type { useCreateState } from "./use-create-state";
 
-// Uploading product images, logos and storyboard sheets.
+// Uploading product images and storyboard sheets.
 export function useUploads(s: ReturnType<typeof useCreateState>) {
   const { draftRef, setDraft, setBusyAction, setNotice, uploadSheetTargetRef, updateSheet } = s;
 
-  async function handleUploadFiles(event: ChangeEvent<HTMLInputElement>, asLogo: boolean) {
+  async function handleUploadFiles(event: ChangeEvent<HTMLInputElement>) {
     const files = Array.from(event.target.files || []);
     event.target.value = "";
     if (!files.length) return;
@@ -24,7 +24,7 @@ export function useUploads(s: ReturnType<typeof useCreateState>) {
           id: randomHex(6),
           name: res.name,
           fileName: res.fileName,
-          kind: asLogo ? "logo" : res.kind,
+          kind: res.kind,
           url: res.url,
         });
       } catch (e) {
@@ -39,11 +39,8 @@ export function useUploads(s: ReturnType<typeof useCreateState>) {
       const newImageIds = uploaded.filter((a) => a.kind === "image").map((a) => a.id);
       setDraft((d) => ({
         ...d,
-        assets: asLogo
-          ? [...d.assets.filter((a) => a.kind !== "logo"), uploaded[0]]
-          : [...d.assets, ...uploaded],
-        logoAssetId: asLogo ? uploaded[0].id : d.logoAssetId,
-        scenes: !asLogo && newImageIds.length && d.createType === "long"
+        assets: [...d.assets, ...uploaded],
+        scenes: newImageIds.length && d.createType === "long"
           ? d.scenes.map((s) => ({ ...s, refAssetIds: s.refAssetIds?.length ? s.refAssetIds : [...newImageIds] }))
           : d.scenes,
       }));

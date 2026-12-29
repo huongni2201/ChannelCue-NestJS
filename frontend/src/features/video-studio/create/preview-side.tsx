@@ -4,21 +4,17 @@ import { rel } from "../api";
 import type { CreateController } from "./use-create-video";
 
 export function PreviewSide({ c }: { c: CreateController }) {
-  const { longPreviewTab, setLongPreviewTab, isLong, logoAsset, totalDuration, selectedScene, patchDraft, aspectClass, draft } = c;
+  const { longPreviewTab, setLongPreviewTab, isLong, totalDuration, selectedScene, patchDraft, aspectClass, draft } = c;
   return (
     <aside className="splitSide">
       <Card className="previewSticky">
         <SectionHeader
           as="h3"
-          title={draft.step === 4 && draft.exportedFile ? "Video đã xuất" : "Xem trước cảnh"}
+          title="Xem trước cảnh"
           actions={<Badge variant="default">{draft.format} · {totalDuration}s</Badge>}
         />
 
-        {draft.step === 4 && draft.exportedFile ? (
-          <div className={`previewStage ${aspectClass}`}>
-            <video key={draft.exportedFile} src={rel(draft.exportedFile)} controls playsInline />
-          </div>
-        ) : selectedScene ? (
+        {selectedScene ? (
           <>
             {isLong && (selectedScene.sceneImageUrl || selectedScene.sceneVideoUrl) && (
               <div className="previewToggleRow" role="group" aria-label="Chế độ xem trước scene">
@@ -53,8 +49,6 @@ export function PreviewSide({ c }: { c: CreateController }) {
                   </div>
                 );
               })()}
-              {logoAsset && <img className="previewLogo" src={rel(logoAsset.url)} alt="Logo" />}
-              {draft.includeSubtitles && selectedScene.narration && <div className="previewSub">{selectedScene.narration}</div>}
             </div>
             <div className="previewSceneNav" role="group" aria-label="Chọn cảnh xem trước">
               {draft.scenes.map((s, idx) => (

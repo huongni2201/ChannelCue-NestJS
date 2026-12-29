@@ -127,7 +127,7 @@ export function buildEditPrompt(videoPrompt: string, brief: EditBrief, gemini = 
       ? `- Phụ đề ${language} lấy mốc thời gian từ tệp giọng đã tạo, ngắt theo cụm nghĩa, chữ to, đủ dấu, không che mặt hay sản phẩm, chừa đáy khung cho nút của TikTok.`
       : '- Không chèn phụ đề. Chỉ giữ tiêu đề ngắn đầu video và chữ CTA cuối.',
     '- Nhạc gốc nhỏ lại khi có lời; âm lượng tổng khoảng -14 LUFS.',
-    '- Không chèn logo và không thêm nhạc nền mới: ChannelCue thêm ở bước xuất.',
+    '- Không chèn logo và không thêm nhạc nền mới.',
     `- Khung hình ${brief.format}, không thấp hơn độ phân giải gốc, H.264 + AAC, không để màn đen hay đoạn câm.`,
     `- ${NO_INVENT_RULE}`,
     '- Hình và prompt tạo video do AI làm ra, không phải thông tin sản phẩm đã xác nhận. Lời đọc, tiêu đề, phụ đề không khoe chi tiết (khóa kéo, túi, đường may), chất liệu, cảm giác vải, độ bền, co giãn, công dụng, cách đóng gói hay dịch vụ nếu DỮ LIỆU ĐÃ DUYỆT không nói. Ngoài đó chỉ nói tên sản phẩm, màu, kiểu dáng nhìn thấy, gợi ý phối đồ, cảm xúc khi mặc hoặc dùng, và lời mời mua.',
@@ -222,7 +222,7 @@ async function editJob({ id, editor, prepare, discard, doing = 'Antigravity đan
     await editor(input, part, prompt, { signal: stop.signal });
     await assertPublishable(part, input, format);
     if (stop.signal.aborted) return;
-    // Bản trong dự án để bước xuất MP4 dùng; ghi tệp tạm rồi đổi tên để không ai đọc phải tệp dở.
+    // Bản trong dự án để trang Tạo video phát; ghi tệp tạm rồi đổi tên để không ai đọc phải tệp dở.
     if (output) {
       fs.copyFileSync(part, `${output}.part`);
       fs.renameSync(`${output}.part`, output);

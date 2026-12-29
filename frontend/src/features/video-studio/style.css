@@ -139,20 +139,6 @@
   box-shadow: var(--shadow-sm);
 }
 
-.studioTabBadge {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 20px;
-  padding: 1px 7px;
-  border-radius: 999px;
-  background: var(--primary);
-  color: var(--primary-foreground);
-  font-size: 11px;
-  font-weight: 600;
-  line-height: 1.4;
-}
-
 .studioNavRight {
   display: flex;
   align-items: center;
@@ -202,36 +188,6 @@
 }
 .studioStatusPill--error .studioStatusDot {
   background: var(--destructive);
-}
-
-.studioJobsPill {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  border-radius: 999px;
-  border: 1px solid color-mix(in srgb, var(--primary) 35%, transparent);
-  background: var(--primary-soft);
-  color: var(--accent);
-  padding: 3px 10px;
-  font-family: inherit;
-  font-size: 12px;
-  font-weight: 600;
-  transition: background-color 150ms ease;
-}
-.studioJobsPill:hover {
-  background: color-mix(in srgb, var(--primary) 18%, var(--card));
-}
-
-.pulseDot {
-  width: 7px;
-  height: 7px;
-  border-radius: 999px;
-  background: var(--primary);
-  animation: ccPulse 1.6s ease-in-out infinite;
-}
-@keyframes ccPulse {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.35; }
 }
 
 /* Main Content Area (matches Dashboard PageHost padding) */
@@ -1146,29 +1102,6 @@
   font-size: 12px;
   line-height: 1.45;
 }
-.previewLogo {
-  position: absolute;
-  top: 10px;
-  right: 10px;
-  max-width: 52px;
-  max-height: 34px;
-  object-fit: contain !important;
-  width: auto !important;
-  height: auto !important;
-}
-.previewSub {
-  position: absolute;
-  bottom: 12%;
-  left: 8%;
-  right: 8%;
-  text-align: center;
-  background: rgb(0 0 0 / 0.72);
-  color: #ffe135;
-  font-weight: 700;
-  font-size: 12.5px;
-  padding: 5px 8px;
-  border-radius: var(--radius-sm);
-}
 .previewSceneNav {
   display: flex;
   flex-wrap: wrap;
@@ -1245,23 +1178,6 @@
   border: 2px solid #ef4444;
   background: rgb(239 68 68 / 0.2);
   border-radius: 3px;
-}
-
-/* Terminal Log Box */
-.logBox {
-  margin: 0;
-  max-height: 240px;
-  overflow: auto;
-  background: var(--muted-soft);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  padding: 10px 12px;
-  font-family: var(--font-mono);
-  font-size: 12px;
-  line-height: 1.55;
-  color: var(--foreground);
-  white-space: pre-wrap;
-  word-break: break-word;
 }
 
 /* Queue List (matches Dashboard OverviewTab activity rows) */
@@ -1867,8 +1783,6 @@
 .aiJobPrompt ol { margin: 6px 0 0; padding: 8px 8px 8px 22px; max-height: 200px; overflow: auto; background: var(--card); border: 1px solid var(--border); border-radius: var(--radius-md); display: grid; gap: 4px; color: var(--muted-foreground); }
 .aiJobPrompt b { color: var(--foreground); }
 .aiJobActions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.finishBlock { display: grid; gap: 8px; border-top: 1px solid var(--border); padding-top: 14px; }
-.finishBlock p { margin: 0; }
 @media (max-width: 720px) {
   .aiJobFlow { grid-template-columns: 1fr; }
   .aiJobArrow svg { transform: rotate(90deg); }

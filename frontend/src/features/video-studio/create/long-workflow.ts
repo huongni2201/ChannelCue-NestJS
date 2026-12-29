@@ -70,6 +70,21 @@ export function generateLongSceneVideo(
   return once(`${draft.projectId}|${scene.id}|video`, () => sendSceneVideo(draft, scene, overrideImageFileName, deps));
 }
 
+/** Thân yêu cầu tạo video của một cảnh: nút gửi và nút copy prompt dùng chung. */
+export function sceneVideoBody(draft: CreateDraft, scene: StoryboardScene, imageFileName: string) {
+  return {
+    projectId: draft.projectId,
+    source: "ai-video",
+    prompt: scene.visualPrompt || scene.narration || draft.topic,
+    motionPrompt: scene.motionPrompt || "",
+    narration: scene.narration,
+    language: draft.language,
+    imageFileName,
+    duration: clampDuration(Number(scene.duration) || 6),
+    format: draft.format,
+  };
+}
+
 async function sendSceneVideo(
   draft: CreateDraft, scene: StoryboardScene, overrideImageFileName: string | undefined, deps: LongDeps,
 ): Promise<boolean> {
@@ -83,15 +98,7 @@ async function sendSceneVideo(
   const dur = clampDuration(Number(scene.duration) || 6);
   updateScene(scene.id, { videoStatus: "preparing", videoError: undefined, status: "preparing", error: undefined });
   try {
-    const res = await request<{ kind: "video"; fileName: string; url: string; duration?: number }>("create/scene-media", {
-      projectId: draft.projectId,
-      source: "ai-video",
-      prompt: scene.visualPrompt || scene.narration || draft.topic,
-      motionPrompt: scene.motionPrompt || "",
-      imageFileName: imgFile,
-      duration: dur,
-      format: draft.format,
-    });
+    const res = await request<{ kind: "video"; fileName: string; url: string; duration?: number }>("create/scene-media", sceneVideoBody(draft, scene, imgFile));
     if (latest().projectId !== draft.projectId) return false;
     // Ảnh cảnh đã đổi trong lúc chờ: giữ tệp video nhưng không coi nó khớp với ảnh mới.
     const image = latest().scenes.find((s) => s.id === scene.id)?.sceneImageFileName;
@@ -186,7 +193,7 @@ export async function runLongVideos(draft: CreateDraft, deps: LongDeps, imageMap
   setNotice(cancel.current
     ? { text: `Đã dừng tạo video. Hiện có ${okCount}/${total} scene đã có video 5–10s.` }
     : okCount === total
-      ? { text: `Đã tạo xong toàn bộ ${total}/${total} clip video 5–10s! Chuyển sang Bước 4 để ghép & edit thành video dài.` }
+      ? { text: `Đã tạo xong toàn bộ ${total}/${total} clip video 5–10s! Tải từng clip hoặc copy prompt ở bên dưới.` }
       : { text: `Hoàn tất lượt tạo video: ${okCount}/${total} scene thành công. Bạn có thể tạo lại riêng các scene bị lỗi.`, error: true });
 }
 

@@ -138,34 +138,40 @@ export function generateSheetVideo(draft: CreateDraft, sheetIndex: 0 | 1, deps: 
   return once(`${draft.projectId}|${sheetIndex}|sheet-video`, () => sendSheetVideo(draft, sheetIndex, deps));
 }
 
+/** Thân yêu cầu tạo video của một bảng: nút gửi và nút copy prompt dùng chung nên không lệch nhau. */
+export function sheetVideoBody(draft: CreateDraft, sheetIndex: 0 | 1) {
+  const spec = productSpec(draft.productDuration);
+  const slice = draft.scenes.slice(sheetIndex * spec.scenesPerSheet, (sheetIndex + 1) * spec.scenesPerSheet);
+  return {
+    projectId: draft.projectId,
+    sheetIndex,
+    gridSize: spec.grid,
+    targetDuration: draft.productDuration,
+    format: draft.format,
+    topic: draft.topic,
+    sheetFileName: draft.storyboardSheets[sheetIndex]?.fileName,
+    scenes: slice.map((s) => ({ duration: s.duration, motionPrompt: s.motionPrompt, visualPrompt: s.visualPrompt, narration: s.narration })),
+    // Kịch bản đã duyệt cho người dựng.
+    brief: {
+      audience: draft.targetAudience, painPoints: draft.painPoints, angle: draft.contentAngle,
+      hook: draft.scriptHook, body: draft.scriptBody, cta: draft.scriptCta,
+      language: draft.language,
+    },
+  };
+}
+
 async function sendSheetVideo(draft: CreateDraft, sheetIndex: 0 | 1, deps: SheetDeps): Promise<string> {
   const { canAi, request, updateSheet, setBusyAction, setNotice, fail, latest } = deps;
   const spec = productSpec(draft.productDuration);
   const sheet = draft.storyboardSheets[sheetIndex];
   if (!canAi) return fail("Chưa cấu hình Browser AI web ở Cài đặt để tạo video AI.");
   if (!sheet?.fileName) return fail(`Bảng ${sheetIndex + 1} chưa có ảnh storyboard ${spec.gridLabel} để gửi cho AI video.`);
-  const slice = draft.scenes.slice(sheetIndex * spec.scenesPerSheet, (sheetIndex + 1) * spec.scenesPerSheet);
   if (sheet.videoError?.includes(MAY_HAVE_SENT) && !window.confirm("Lượt trước có thể đã gửi. Gửi lại có thể bị tính lượt hai lần. Gửi lại?")) return fail(sheet.videoError);
   setBusyAction(`video-${sheetIndex}`);
   updateSheet(sheetIndex, { videoStatus: "generating", videoError: undefined });
   setNotice({ text: `Đang gửi prompt + ảnh storyboard ${spec.gridLabel} Bảng ${sheetIndex + 1} cho AI video (có thể mất vài phút)…` });
   try {
-    const res = await request<{ fileName: string; url: string; editJobId?: string; editFileName?: string }>("create/storyboard-video", {
-      projectId: draft.projectId,
-      sheetIndex,
-      gridSize: spec.grid,
-      targetDuration: draft.productDuration,
-      format: draft.format,
-      topic: draft.topic,
-      sheetFileName: sheet.fileName,
-      scenes: slice.map((s) => ({ duration: s.duration, motionPrompt: s.motionPrompt, visualPrompt: s.visualPrompt, narration: s.narration })),
-      // Kịch bản đã duyệt cho người dựng.
-      brief: {
-        audience: draft.targetAudience, painPoints: draft.painPoints, angle: draft.contentAngle,
-        hook: draft.scriptHook, body: draft.scriptBody, cta: draft.scriptCta,
-        language: draft.language, includeSubtitles: draft.includeSubtitles,
-      },
-    });
+    const res = await request<{ fileName: string; url: string; editJobId?: string; editFileName?: string }>("create/storyboard-video", sheetVideoBody(draft, sheetIndex));
     if (latest().projectId !== draft.projectId) {
       setBusyAction("");
       return fail(STALE_PROJECT);
@@ -173,7 +179,7 @@ async function sendSheetVideo(draft: CreateDraft, sheetIndex: 0 | 1, deps: Sheet
     updateSheet(sheetIndex, { videoFileName: res.fileName, videoUrl: res.url, videoStatus: "ready", videoError: undefined,
       ...NO_EDIT, ...(res.editJobId && { editJobId: res.editJobId, editFileName: res.editFileName, editStatus: "generating" as const }),
     });
-    setNotice({ text: `AI đã tạo xong video Bảng ${sheetIndex + 1}.${res.editJobId ? " Antigravity đang dựng lại, theo dõi ở bước Xuất." : ""}` });
+    setNotice({ text: `AI đã tạo xong video Bảng ${sheetIndex + 1}.${res.editJobId ? " Antigravity đang dựng lại, theo dõi ngay tại đây." : ""}` });
     setBusyAction("");
     return "";
   } catch (e) {

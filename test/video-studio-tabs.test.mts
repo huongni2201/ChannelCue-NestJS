@@ -373,6 +373,15 @@ test('Video Studio exposes capabilities, asset upload, and script/storyboard API
   });
   assert.equal(vid3Res.status, 200);
   const vid3Json = await vid3Res.json();
+  const preview = await (await fetch(`${base}/create/prompt-preview`, {
+    method: 'POST',
+    headers: { ...ownHeaders, 'content-type': 'application/json' },
+    body: JSON.stringify({
+      kind: 'sheet', projectId, gridSize: 3, targetDuration: 15, format: '9:16', topic: 'Bình giữ nhiệt inox',
+      scenes: Array.from({ length: 9 }, (_, i) => ({ duration: 1.67, motionPrompt: i === 1 ? '' : `Pan ${i + 1}`, visualPrompt: i < 2 ? longFrame : `Frame ${i + 1}` })),
+    }),
+  })).json();
+  assert.equal(preview.prompt, webMediaCalls.at(-1)?.prompt, 'prompt copy đúng prompt đã gửi');
   assert.equal(vid3Json.gridSize, 3);
   assert.equal(vid3Json.provider, 'muse');
   assert.match(webMediaCalls.at(-1)?.prompt || '', /3x3 \(9 khung/);
@@ -422,7 +431,7 @@ test('Video Studio exposes capabilities, asset upload, and script/storyboard API
   assert.equal(done.file, `/files/${edited.editJobId}.mp4`);
   assert.equal((await fetch(base + done.file, { headers: ownHeaders })).status, 200);
   assert.ok(fs.existsSync(path.join(storedDir, edited.fileName)), 'video Muse vẫn còn');
-  // Bản dựng nằm trong dự án để bước xuất MP4 dùng được.
+  // Bản dựng nằm trong dự án để trang phát được.
   assert.match(edited.editFileName, /^edit-aivid-s0-[0-9a-f]+\.mp4$/);
   assert.equal((await fetch(`${base}/create/assets/${projectId}/${edited.editFileName}`, { headers: ownHeaders })).status, 200);
   const call = editCalls[0];
@@ -432,6 +441,7 @@ test('Video Studio exposes capabilities, asset upload, and script/storyboard API
   assert.match(call.prompt, /không khoe.*khóa kéo, túi.*chất liệu/i);
   assert.match(call.prompt, /Váy đen/);
   assert.match(call.prompt, /Spin once/, 'kèm prompt đã gửi Muse');
+  assert.match(webMediaCalls.at(-1)?.prompt || '', /no voice-over/, 'Antigravity thêm lời sau nên clip gốc không lời');
   assert.match(call.prompt, /output\.mp4/);
   for (const part of ['Lời duyệt số một', 'Dân văn phòng', 'Ngại phối đồ', 'Mặc nhanh', 'Sáng nay mặc gì', 'Một chiếc là xong', 'Đặt ngay hôm nay']) {
     assert.ok(call.prompt.includes(part), part);

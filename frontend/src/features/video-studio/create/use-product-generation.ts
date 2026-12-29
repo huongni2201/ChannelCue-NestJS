@@ -120,7 +120,6 @@ export function useProductGeneration(s: ReturnType<typeof useCreateState> & Retu
     patchDraft({
       scenes,
       scenesScript: scriptKey(d),
-      exportedFile: "",
       selectedSceneId: scenes[0]?.id || "",
       storyboardSheets: isProduct ? defaultSheetsFor(d.productDuration) : d.storyboardSheets,
       step: 2,

@@ -3,7 +3,7 @@ import type { VideoCapability } from "@shared/video-jobs";
 import { AiVideo } from "./ai-video";
 import {
   call, PLATFORM_NAMES, randomHex,
-  type CreateDraft, type EditDraft, type Job, type Machine, type ReportBrief,
+  type CreateDraft, type EditDraft, type Machine, type ReportBrief,
   type ResearchState, type StudioTab,
 } from "./api";
 import { Icon, type IconName } from "./components/icons";
@@ -13,7 +13,6 @@ import { CreateVideo } from "./create-video";
 import { DRAFT_KEY, restoreDraft, serializeDraft } from "./draft-storage";
 import { EditVideo } from "./edit-video";
 import { VideoLabTab } from "@/features/lab/video";
-import { useJob, type Watched } from "./use-job";
 import "./style.css";
 
 const TABS: { id: StudioTab; label: string; icon: IconName }[] = [
@@ -48,19 +47,14 @@ function initialCreateDraft(): CreateDraft {
     selectedPains: [],
     selectedAngles: [],
     assets: [],
-    logoAssetId: "",
     format: "9:16",
     productDuration: 30,
     longTargetDuration: 90,
     longSceneDuration: 6,
     targetDuration: 30,
-    transitionStyle: "auto",
     language: "vi",
     voiceId: "",
     voiceSpeed: 1.05,
-    musicVolume: 25,
-    includeSubtitles: true,
-    voiceover: false,
     scriptHook: "",
     scriptBody: "",
     scriptCta: "",
@@ -77,7 +71,6 @@ function initialCreateDraft(): CreateDraft {
       previewFile: "",
       previewUrl: "",
     },
-    exportedFile: "",
   };
 }
 
@@ -112,7 +105,6 @@ export function StudioPage() {
   const [machine, setMachine] = useState<Machine | "error" | null>(null);
   // null = máy chủ chưa bật điều phối video AI: ẩn tab.
   const [aiProviders, setAiProviders] = useState<VideoCapability[] | null>(null);
-  const [reloadResults, setReloadResults] = useState(0);
 
   const [research, setResearch] = useState<ResearchState>(initialResearch);
   const [createDraft, setCreateDraft] = useState<CreateDraft>(loadCreateDraft);
@@ -122,10 +114,6 @@ export function StudioPage() {
     try { localStorage.setItem(DRAFT_KEY, serializeDraft(createDraft)); } catch { /* xem loadCreateDraft */ }
   }, [createDraft]);
   const [editDraft, setEditDraft] = useState<EditDraft>(initialEditDraft);
-
-  const [createWatched, setCreateWatched] = useState<Watched | null>(null);
-  const [createFinished, setCreateFinished] = useState<Job | null>(null);
-  const [createJobMessage, setCreateJobMessage] = useState<{ text: string; error?: boolean }>({ text: "" });
 
   useEffect(() => {
     const refreshMachine = () => {
@@ -144,24 +132,6 @@ export function StudioPage() {
   }, []);
 
   const navigateTab = setTab;
-
-  const createLog = useJob(createWatched, (job) => {
-    setCreateFinished(job);
-    setReloadResults((n) => n + 1);
-    const projectId = createWatched?.projectId;
-    if (projectId !== createDraft.projectId) {
-      setCreateJobMessage(job.status === "completed"
-        ? { text: "Video của dự án trước đã xuất xong, xem trong Thư viện video." }
-        : { text: `Dự án trước: ${job.error || "Xuất video đã dừng"}`, error: true });
-    } else if (job.status === "completed" && job.file) {
-      setCreateDraft((d) => d.projectId === projectId ? { ...d, exportedFile: job.file! } : d);
-      setCreateJobMessage(job.warning?.length
-        ? { text: `Video đã xuất nhưng thiếu giọng đọc: ${job.warning.join("; ")}. Hãy xem lại trước khi đăng.`, error: true }
-        : { text: "Xuất video hoàn tất. Bạn có thể tải MP4 hoặc xem trong Thư viện video." });
-    } else {
-      setCreateJobMessage({ text: job.error || "Xuất video đã dừng", error: true });
-    }
-  });
 
   const machineObj = typeof machine === "object" && machine ? machine : null;
   const browserAi = machineObj?.browserAI;
@@ -197,9 +167,6 @@ export function StudioPage() {
 
   const handleNewProject = () => {
     setCreateDraft(initialCreateDraft());
-    setCreateWatched(null);
-    setCreateFinished(null);
-    setCreateJobMessage({ text: "" });
     setCreateSession((n) => n + 1);
   };
 
@@ -216,8 +183,6 @@ export function StudioPage() {
     navigateTab("edit");
   };
 
-  const activeJobsCount = createWatched && !createFinished ? 1 : 0;
-
   return (
     <div className="studioShell">
       <header className="studioHeader">
@@ -226,7 +191,6 @@ export function StudioPage() {
             <nav className="studioTabs" aria-label="Điều hướng Video Studio">
               {TABS.filter((item) => item.id !== "ai" || aiProviders).map((item) => {
                 const active = tab === item.id;
-                const hasActivity = item.id === "create" && !!createWatched && !createFinished;
                 return (
                   <a
                     key={item.id}
@@ -237,23 +201,12 @@ export function StudioPage() {
                   >
                     <Icon name={item.icon} size={15} />
                     <span>{item.label}</span>
-                    {hasActivity && <span className="studioTabBadge">Đang chạy</span>}
                   </a>
                 );
               })}
             </nav>
 
             <div className="studioNavRight">
-              {activeJobsCount > 0 && (
-                <button
-                  type="button"
-                  className="studioJobsPill"
-                  onClick={() => navigateTab("create")}
-                >
-                  <span className="pulseDot" aria-hidden="true" />
-                  {activeJobsCount} tiến trình đang chạy
-                </button>
-              )}
               <span
                 className={cn(
                   "studioStatusPill",
@@ -281,7 +234,7 @@ export function StudioPage() {
           />
         )}
 
-        {/* Giữ mounted: yêu cầu AI đang chờ, hàng hook và nhạc nền không mất khi đổi tab. */}
+        {/* Giữ mounted: yêu cầu AI đang chờ không mất khi đổi tab. */}
         <div hidden={tab !== "create"}>
           <CreateVideo
             key={createSession}
@@ -291,18 +244,6 @@ export function StudioPage() {
             scriptBrowserAi={machineObj?.browserAI}
             imageBrowserAi={machineObj?.browserImageAI}
             videoBrowserAi={machineObj?.browserVideoAI}
-            watched={createWatched}
-            finished={createFinished}
-            jobLog={createWatched ? createLog : ""}
-            jobMessage={createJobMessage}
-            onStartJob={(job, msg) => {
-              setCreateWatched(job);
-              setCreateFinished(null);
-              setCreateJobMessage({ text: msg });
-              setReloadResults((n) => n + 1);
-            }}
-            onJobError={(msg) => setCreateJobMessage({ text: msg, error: true })}
-            onOpenInEdit={handleOpenExportedInEdit}
             onNewProject={handleNewProject}
           />
         </div>
@@ -315,7 +256,6 @@ export function StudioPage() {
             draft={editDraft}
             setDraft={setEditDraft}
             folder={machineObj?.folder || ""}
-            reloadResults={reloadResults}
             onSelectExportedVideo={(fileName) => handleOpenExportedInEdit(`/files/${fileName}`, editDraft.industry)}
           />
         )}

@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
-import { type BrowserAiStatus, type Capabilities, type CreateDraft, type Job, type StoryboardScene, type StoryboardSheet } from "../api";
+import { type BrowserAiStatus, type Capabilities, type CreateDraft, type StoryboardScene, type StoryboardSheet } from "../api";
 import { productSpec, PIPE_STEPS, pipeDone, type PipeId } from "../storyboard";
-import type { Watched } from "../use-job";
 
 // Page state, values derived from the draft, and the small draft mutators every other part uses.
 export interface CreateVideoProps {
@@ -11,19 +10,11 @@ export interface CreateVideoProps {
   scriptBrowserAi?: BrowserAiStatus;
   imageBrowserAi?: BrowserAiStatus;
   videoBrowserAi?: BrowserAiStatus;
-  watched: Watched | null;
-  finished: Job | null;
-  jobLog: string;
-  jobMessage: { text: string; error?: boolean };
-  onStartJob: (job: Watched, message: string) => void;
-  onJobError: (message: string) => void;
-  onOpenInEdit: (exportedFile: string, topic: string) => void;
   onNewProject?: () => void;
 }
 
 export function useCreateState({
-  draft, setDraft: setDraftProp, capabilities, scriptBrowserAi, imageBrowserAi, videoBrowserAi, watched, finished, jobLog, jobMessage,
-  onStartJob, onJobError, onOpenInEdit, onNewProject,
+  draft, setDraft: setDraftProp, capabilities, scriptBrowserAi, imageBrowserAi, videoBrowserAi, onNewProject,
 }: CreateVideoProps) {
 
   // Pipeline chạy qua nhiều await: các bước đọc bản nháp mới nhất qua ref (cập nhật ngay khi setDraft), không đọc `draft` cũ của lần render.
@@ -58,10 +49,8 @@ export function useCreateState({
   const canAiScript = capabilities?.scriptAI ?? false;
   const canAiImage = capabilities?.aiImage ?? false;
   const canAiVideo = capabilities?.videoAi ?? false;
-  const isExporting = !!watched && !finished;
   const isProduct = draft.createType === "product";
   const isLong = draft.createType === "long";
-  const logoAsset = draft.assets.find((a) => a.id === draft.logoAssetId) || null;
   const mediaAssets = draft.assets.filter((a) => a.kind !== "logo");
   const imageAssets = draft.assets.filter((a) => a.kind === "image");
   const prodSpec = productSpec(draft.productDuration);
@@ -78,7 +67,6 @@ export function useCreateState({
   const allLongImagesReady = draft.scenes.length > 0 && longImagesReady === draft.scenes.length;
   // Product storyboard counters
   const sheetsReady = draft.storyboardSheets.slice(0, expectedSheets).filter((sh) => sh.status === "ready").length;
-  const allProductVideosReady = draft.storyboardSheets.slice(0, expectedSheets).filter((sh) => sh.videoStatus === "ready" && sh.videoFileName).length === expectedSheets;
   const productTilesReady = draft.scenes.filter((s) => !!s.mediaFileName).length;
   const capScript = { text: canAiScript ? scriptBrowserAi?.providerLabel || "Browser AI" : "Nhập tay", off: !canAiScript };
   const capImage = { text: canAiImage ? imageBrowserAi?.providerLabel || "Browser AI" : "Chưa cấu hình", off: !canAiImage };
@@ -88,13 +76,12 @@ export function useCreateState({
         { id: 1 as const, label: "Ảnh mẫu & content", caps: [capScript] },
         { id: 2 as const, label: `Storyboard (${expectedProductScenes} cảnh)`, caps: [capScript] },
         { id: 3 as const, label: expectedSheets === 2 ? `2 bảng ảnh ${gridLabel}` : `Ảnh storyboard ${gridLabel}`, caps: [capImage] },
-        { id: 4 as const, label: "Xem trước & xuất", caps: [capVideo] },
+        { id: 4 as const, label: "Video AI", caps: [capVideo] },
       ]
     : [
         { id: 1 as const, label: "Kịch bản & ảnh mẫu", caps: [capScript] },
         { id: 2 as const, label: "Tạo các scene", caps: [capScript] },
         { id: 3 as const, label: "Tạo ảnh → Tạo video", caps: [capImage, capVideo] },
-        { id: 4 as const, label: "Ghép & edit video dài", caps: [] as { text: string; off: boolean }[] },
       ];
   const patchDraft = (patch: Partial<CreateDraft>) => setDraft((d) => ({ ...d, ...patch }));
   const updateScene = (id: string, patch: Partial<StoryboardScene>) =>
@@ -138,10 +125,8 @@ export function useCreateState({
     canAiScript,
     canAiImage,
     canAiVideo,
-    isExporting,
     isProduct,
     isLong,
-    logoAsset,
     mediaAssets,
     imageAssets,
     prodSpec,
@@ -156,7 +141,6 @@ export function useCreateState({
     longVideosReady,
     allLongImagesReady,
     sheetsReady,
-    allProductVideosReady,
     productTilesReady,
     capScript,
     capImage,
@@ -177,13 +161,6 @@ export function useCreateState({
     scriptBrowserAi,
     imageBrowserAi,
     videoBrowserAi,
-    watched,
-    finished,
-    jobLog,
-    jobMessage,
-    onStartJob,
-    onJobError,
-    onOpenInEdit,
     onNewProject,
   };
 }

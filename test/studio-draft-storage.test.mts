@@ -6,18 +6,18 @@ const { MAY_HAVE_SENT } = await import('../shared/video-jobs.ts');
 
 const fresh = () => ({
   projectId: 'f'.repeat(32), createType: 'product', step: 1, sourceMode: 'idea', topic: '', targetAudience: '', painPoints: '', contentAngle: '',
-  existingScript: '', reportBrief: null, selectedPains: [], selectedAngles: [], assets: [], logoAssetId: '', format: '9:16', productDuration: 30,
-  longTargetDuration: 90, longSceneDuration: 6, targetDuration: 30, transitionStyle: 'auto', language: 'vi', voiceId: '', voiceSpeed: 1.05,
-  musicVolume: 25, includeSubtitles: true, voiceover: false, scriptHook: '', scriptBody: '', scriptCta: '',
+  existingScript: '', reportBrief: null, selectedPains: [], selectedAngles: [], assets: [], format: '9:16', productDuration: 30,
+  longTargetDuration: 90, longSceneDuration: 6, targetDuration: 30, language: 'vi', voiceId: '', voiceSpeed: 1.05,
+  scriptHook: '', scriptBody: '', scriptCta: '',
   storyboardSheets: [{ sheetIndex: 0, status: 'idle' }], scenes: [], selectedSceneId: '',
-  linkDraft: { url: '', mode: 'automatic', style: 'remake', lifestyleScenes: 'pexels', voice: '', secondVoice: '', previewFile: '', previewUrl: '' }, exportedFile: '',
+  linkDraft: { url: '', mode: 'automatic', style: 'remake', lifestyleScenes: 'pexels', voice: '', secondVoice: '', previewFile: '', previewUrl: '' },
 }) as never;
 const scene = (over: object) => ({ id: 's1', duration: 3, narration: 'n', visualPrompt: 'v', mediaSource: 'none', status: 'idle', ...over });
 const saved = (draft: object) => JSON.stringify({ v: 1, draft: { ...(fresh() as object), projectId: 'a'.repeat(32), ...draft } });
 
-test('lưu rồi nạp lại giữ nguyên kịch bản, cảnh, clip và nhạc nền', () => {
-  const draft = { ...(fresh() as object), projectId: 'a'.repeat(32), step: 4, topic: 'Cây', scriptHook: 'H', musicFileName: 'm.mp3', musicLabel: 'Nhạc',
-    keepClipAudio: false, scenes: [scene({})], storyboardSheets: [{ sheetIndex: 0, status: 'ready', fileName: 's.png', videoStatus: 'ready', videoFileName: 'v.mp4' }] } as never;
+test('lưu rồi nạp lại giữ nguyên kịch bản, cảnh và clip', () => {
+  const draft = { ...(fresh() as object), projectId: 'a'.repeat(32), step: 4, topic: 'Cây', scriptHook: 'H',
+    scenes: [scene({})], storyboardSheets: [{ sheetIndex: 0, status: 'ready', fileName: 's.png', videoStatus: 'ready', videoFileName: 'v.mp4' }] } as never;
   assert.deepEqual(restoreDraft(serializeDraft(draft), fresh()), draft);
 });
 
@@ -33,6 +33,11 @@ test('bản nháp cũ thiếu trường hoặc trường sai kiểu: giữ phầ
     storyboardSheets: [], reportBrief: { topic: 'x' }, selectedPains: [1, 'đau'],
   } }), fresh());
   assert.deepEqual(restored, { ...(fresh() as object), projectId: 'a'.repeat(32), topic: 'Cây', scenes: [scene({})], selectedPains: ['đau'] });
+});
+
+test('bản nháp cũ còn trường xuất MP4: bỏ các trường đó, giữ phần còn lại', () => {
+  const restored = restoreDraft(saved({ topic: 'Cây', musicFileName: 'm.mp3', includeSubtitles: false, exportedFile: '/files/a.mp4', logoAssetId: 'l' }), fresh());
+  assert.deepEqual(restored, { ...(fresh() as object), projectId: 'a'.repeat(32), topic: 'Cây' });
 });
 
 test('đang tạo dở lúc tải lại: ảnh về chờ, video đã gửi AI thành lỗi phải xác nhận trước khi gửi lại', () => {

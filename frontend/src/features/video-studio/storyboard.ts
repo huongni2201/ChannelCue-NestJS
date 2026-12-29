@@ -1,7 +1,7 @@
 // Pure storyboard and pipeline rules of the "Tạo video" page: durations, grid sizes, which pipeline step is done,
 // and the local fallback scenes. No React here, so it can be unit-tested and reused (e.g. by a future CLI or API).
 import { randomHex } from "./ids.ts";
-import type { CreateAsset, CreateDraft, ProductDuration, StoryboardScene, StoryboardSheet, TransitionStyle } from "./api";
+import type { CreateAsset, CreateDraft, ProductDuration, StoryboardScene, StoryboardSheet } from "./api";
 
 export const PRODUCT_DURATIONS: { sec: ProductDuration; grid: 3 | 4 | 5; sheets: 1 | 2; scenesPerSheet: 9 | 16 | 25; scenes: 9 | 16 | 25 | 32; hint: string }[] = [
   { sec: 10, grid: 3, sheets: 1, scenesPerSheet: 9, scenes: 9, hint: "1 bảng 3×3 · 9 cảnh" },
@@ -27,22 +27,13 @@ export const FORMATS: { id: CreateDraft["format"]; label: string }[] = [
   { id: "16:9", label: "16:9 Ngang (YouTube)" },
 ];
 
-export const TRANSITIONS: { id: TransitionStyle; label: string }[] = [
-  { id: "auto", label: "Tự động đa dạng (Trượt / Quét / Mờ dần)" },
-  { id: "fade", label: "Mờ dần mượt (Fade)" },
-  { id: "slide", label: "Trượt ngang (Slide)" },
-  { id: "wipe", label: "Quét khung (Wipe)" },
-  { id: "none", label: "Cắt thẳng (Không hiệu ứng)" },
-];
-
 // Luồng sản phẩm chạy tự động theo thứ tự này; mỗi bước tự biết mình đã xong chưa từ dữ liệu bản nháp.
-export type PipeId = "content" | "scenes" | "sheets" | "videos" | "export";
+export type PipeId = "content" | "scenes" | "sheets" | "videos";
 export const PIPE_STEPS: { id: PipeId; label: string; page: 1 | 2 | 3 | 4 }[] = [
   { id: "content", label: "Lên content", page: 1 },
   { id: "scenes", label: "Tạo cảnh + prompt video", page: 2 },
   { id: "sheets", label: "Ảnh storyboard", page: 3 },
   { id: "videos", label: "Video AI (prompt + ảnh storyboard)", page: 4 },
-  { id: "export", label: "Thêm phụ đề, logo & xuất MP4", page: 4 },
 ];
 
 export function hasReportContent(d: CreateDraft): boolean {
@@ -63,19 +54,11 @@ export function pipeDone(id: PipeId, d: CreateDraft): boolean {
     case "scenes": return d.scenes.length > 0;
     case "sheets": return sheets.length === need && sheets.every((s) => s.status === "ready");
     case "videos": return sheets.length === need && sheets.every((s) => s.videoStatus === "ready");
-    case "export": return !!d.exportedFile;
   }
 }
 
 /** Video mới hoặc ảnh storyboard mới: bản dựng cũ không còn khớp. */
 export const NO_EDIT = { editJobId: undefined, editFileName: undefined, editStatus: undefined, editError: undefined } as const;
-
-/** Tên tệp bản dựng của mọi bảng khi dùng được để xuất, không thì null. */
-export function editedClips(d: CreateDraft): string[] | null {
-  const need = productSpec(d.productDuration).sheets;
-  const files = d.storyboardSheets.slice(0, need).flatMap((s) => (s.editStatus === "ready" && s.editFileName ? [s.editFileName] : []));
-  return !d.useOriginalVideo && files.length === need ? files : null;
-}
 
 export function defaultSheetsFor(duration: ProductDuration): StoryboardSheet[] {
   return productSpec(duration).sheets === 2
@@ -86,7 +69,6 @@ export function defaultSheetsFor(duration: ProductDuration): StoryboardSheet[] {
 /** Mọi thứ trỏ tới tệp trong thư mục dự án: đổi `projectId` thì phải bỏ. */
 export const projectFilesReset = (d: CreateDraft): Partial<CreateDraft> => ({
   scenes: [], scenesScript: undefined, selectedSceneId: "", storyboardSheets: defaultSheetsFor(d.productDuration),
-  logoAssetId: "", musicFileName: "", musicLabel: "", exportedFile: "",
 });
 
 export function buildLocalProductScenes(draft: CreateDraft): StoryboardScene[] {

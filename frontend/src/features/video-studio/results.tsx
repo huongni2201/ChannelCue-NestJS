@@ -20,9 +20,9 @@ const STATUS_VARIANT: Record<string, BadgeVariant> = {
   "stopped": "error",
 };
 
-/** Queue status + newest rendered videos. `reload` changes whenever a build starts or finishes. */
-export function ResultList({ folder, reload, onEditExported }: { folder: string; reload: number; onEditExported?: (fileName: string) => void }) {
-  const load = useCallback((signal: AbortSignal) => read<Results>("results", signal), [reload]);
+/** Queue status + newest rendered videos. */
+export function ResultList({ folder, onEditExported }: { folder: string; onEditExported?: (fileName: string) => void }) {
+  const load = useCallback((signal: AbortSignal) => read<Results>("results", signal), []);
   const { data, error, reload: retry } = useRemote(load, 5000);
   const items = data?.items ?? [];
   const queueJobs = data?.recentJobs ?? [];

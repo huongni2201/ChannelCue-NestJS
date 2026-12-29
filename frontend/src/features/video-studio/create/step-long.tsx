@@ -1,7 +1,9 @@
 import { Icon } from "../components/icons";
-import { Alert, Badge, Button, Card, cn, SectionHeader } from "../components/ui";
+import { Alert, Badge, Button, Card, cn, LinkButton, SectionHeader } from "../components/ui";
 import { rel } from "../api";
 import { statusBadge } from "./status-badge";
+import { CopyPromptButton } from "./copy-prompt";
+import { sceneVideoBody } from "./long-workflow";
 import type { CreateController } from "./use-create-video";
 
 export function StepLong({ c }: { c: CreateController }) {
@@ -157,7 +159,7 @@ export function StepLong({ c }: { c: CreateController }) {
                   </div>
                   {scene.videoStale && scene.sceneVideoUrl && (
                     <Alert variant="warning">
-                      Video này làm từ ảnh cũ. Xuất video sẽ dùng ảnh mới cho đến khi bạn tạo lại.{" "}
+                      Video này làm từ ảnh cũ, không còn khớp ảnh mới cho đến khi bạn tạo lại.{" "}
                       <Button variant="outline" size="sm" onClick={() => updateScene(scene.id, {
                         videoStale: false, videoStatus: "ready", mediaSource: "ai-video", mediaFileName: scene.sceneVideoFileName, mediaUrl: scene.sceneVideoUrl, mediaKind: "video",
                       })}>
@@ -166,6 +168,15 @@ export function StepLong({ c }: { c: CreateController }) {
                     </Alert>
                   )}
                   {scene.videoError && <Alert variant="error">{scene.videoError}</Alert>}
+                  <div className="ccActions">
+                    <CopyPromptButton kind="scene" body={() => sceneVideoBody(draft, scene, scene.sceneImageFileName!)} disabled={!scene.sceneImageFileName} />
+                    {scene.sceneVideoUrl && (
+                      <LinkButton variant="outline" size="sm" href={rel(scene.sceneVideoUrl)} download={scene.sceneVideoFileName}>
+                        <Icon name="download" size={14} />
+                        Tải video
+                      </LinkButton>
+                    )}
+                  </div>
                 </div>
               </div>
             </div>
@@ -177,10 +188,6 @@ export function StepLong({ c }: { c: CreateController }) {
         <Button variant="outline" onClick={() => patchDraft({ step: 2 })}>
           <Icon name="arrowLeft" size={15} />
           Quay lại danh sách scene
-        </Button>
-        <Button variant="default" onClick={() => patchDraft({ step: 4 })}>
-          Ghép &amp; edit video dài
-          <Icon name="arrowRight" size={15} />
         </Button>
       </div>
     </Card>
