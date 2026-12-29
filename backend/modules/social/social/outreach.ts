@@ -123,7 +123,10 @@ async function draftNow(input: {limit?: number; leadIds?: string[]; useAi?: bool
     activity?.end();
   }
 
-  d.outreach.items = d.outreach.items.slice(0, MAX_ITEMS);
+  // Tin đã gửi hoặc chưa rõ là căn cứ chống nhắn trùng: vượt trần chỉ bỏ tin lỗi, tin bỏ qua cũ nhất.
+  const kept = (it: { status: string; maybeSent?: boolean }) => taken(it) || !!it.maybeSent;
+  let room = MAX_ITEMS - d.outreach.items.filter(kept).length;
+  d.outreach.items = d.outreach.items.filter((it: { status: string; maybeSent?: boolean }) => kept(it) || room-- > 0);
   saveDb();
   if (created.length) log("info", `soạn ${created.length} tin nhắn chăm khách`);
   return { created: created.length, skipped: skipped.length, items: created, reasons: skipped };
@@ -149,7 +152,8 @@ export function updateItem(itemId: string, patch: Record<string, string> = {}) {
   if (it.status === "sending") throw new Error("tin này đang được gửi, đợi xong rồi sửa");
   if (typeof patch.text === "string") it.text = patch.text.slice(0, MAX_LEN);
   if (typeof patch.accountId === "string") it.accountId = patch.accountId;
-  if (STATUSES.includes(patch.status)) it.status = patch.status;
+  // Chỉ được trả về nháp: duyệt phải qua approve() để kiểm tin chưa rõ đã gửi.
+  if (patch.status === "draft" && it.status !== "sent") it.status = "draft";
   if (typeof patch.error === "string") it.error = patch.error.slice(0, 500);
   saveDb();
   return it;
@@ -358,7 +362,12 @@ export function applyDmResult(ref: string | null, result: {ok?: boolean; sent?: 
   const ok = result?.ok !== false && result?.sent !== false;
   if (!ok) {
     const failed = markFailed(ref, result?.error || "không gửi được");
-    if (failed && result?.maybeSent) { failed.maybeSent = true; saveDb(); }
+    if (failed && result?.maybeSent) {
+      failed.maybeSent = true;
+      // Tin có thể đã đi: vẫn tính vào hạn mức nhắn tin.
+      if (failed.accountId) recordAction(failed.accountId, failed.threadUrl || failed.profileUrl || failed.postUrl, { kind: "dm" });
+      saveDb();
+    }
     return failed;
   }
   const d = db();
@@ -385,7 +394,10 @@ export function abortSend(itemId: string, reason: string, { maybeSent = false } 
   const it = db().outreach.items.find((x: { id: string }) => x.id === itemId);
   if (!it || it.status === "sent") return;
   it.status = maybeSent ? "failed" : "approved";
-  if (maybeSent) it.maybeSent = true;
+  if (maybeSent) {
+    it.maybeSent = true;
+    if (it.accountId) recordAction(it.accountId, it.threadUrl || it.profileUrl || it.postUrl, { kind: "dm" });
+  }
   it.error = String(reason).slice(0, 500);
   delete it.sendingAt;
   saveDb();

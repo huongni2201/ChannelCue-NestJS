@@ -532,7 +532,7 @@ export async function suggestNow(itemId: string, deps = { ask: askWebChat, searc
 }
 
 /** Gửi 1 tin tới khách của item (dùng chung cho trả lời + remarketing). */
-export async function sendToItem(it: Record<string, any>, text: string, { kind = "dm" } = {}) {
+export async function sendToItem(it: Record<string, any>, text: string, { kind = "dm", io = { replyMessenger, replyFacebook } } = {}) {
   const acc = db().accounts.find((a) => a.id === it.accountId);
   if (!acc) throw new Error("tài khoản đã bị xoá");
   // Zalo gửi qua API nên không đi qua openSession: phải chặn dừng khẩn cấp ngay tại đây.
@@ -541,21 +541,23 @@ export async function sendToItem(it: Record<string, any>, text: string, { kind =
   checkQuota("comments", 1);
   // Hạn mức an toàn dùng chung với chăm khách: trả lời hộp thư cũng là nhắn tin.
   checkAccount(acc.id, Date.now(), { kind });
+  const url = it.url || it.postUrl || `inbox:${it.id}`;
   try {
     if (it.platform === "zalo") {
       const z = zalo.get(acc.id);
       if (!z) throw Object.assign(new Error("Zalo chưa kết nối — bấm Làm mới trước"), { notSent: true });
       await z.api.sendMessage(text, it.threadId, it.threadType);
     } else if (it.kind === "message") {
-      await replyMessenger(acc, it, text);
+      await io.replyMessenger(acc, it, text);
     } else {
-      await replyFacebook(acc, it, text);
+      await io.replyFacebook(acc, it, text);
     }
   } catch (err) {
-    noteFailure(acc.id, err);
+    noteFailure(acc.id, err, { url, kind });
+    if ((err as { unsure?: boolean }).unsure) useQuota("comments", 1);
     throw err;
   }
-  recordAction(acc.id, it.url || it.postUrl || `inbox:${it.id}`, { kind });
+  recordAction(acc.id, url, { kind });
   useQuota("comments", 1);
 }
 

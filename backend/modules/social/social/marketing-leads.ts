@@ -9,6 +9,9 @@ import { askWebChatMessages, resolveTextPurpose } from "../ai/webchat/run.js";
 import { checkAccount, recordAction, noteFailure } from "../accounts/guard.js";
 import { account, db, headless, queueOnce } from "./marketing-shared.js";
 
+/** Tách ra để test thay bằng hàm giả. */
+export const io = { replyToComment };
+
 export function listLeads({ status = "" } = {}) {
   // db.leads dùng chung với leads.js: lead của radar có score/reason, lead của bộ
   // quét group thì không. Chuẩn hoá để giao diện không phải đoán.
@@ -71,14 +74,14 @@ export function sendLeadReply(lid: string, { dryRun = false, reply }: { dryRun?:
   saveDb();
   return queueOnce(`lead:${lid}`, async () => {
     try {
-      const res = await replyToComment(acc, l.commentUrl, l.reply, { dryRun, headless: headless(), actAs: l.actAs || "" });
+      const res = await io.replyToComment(acc, l.commentUrl, l.reply, { dryRun, headless: headless(), actAs: l.actAs || "" });
       if (dryRun) l.lastDry = { at: nowIso(), shot: res.shot };
       else { l.status = "sent"; l.sentAt = nowIso(); recordAction(acc.id, l.commentUrl); }
       delete l.error;
     } catch (caught) {
       const err = asError(caught);
-      l.error = err.message;
-      noteFailure(acc.id, err);
+      l.error = err.unsure ? `${err.message}. Trả lời có thể đã lên: kiểm tra trên Facebook trước khi gửi lại.` : err.message;
+      noteFailure(acc.id, err, { url: l.commentUrl });
     } finally {
       delete l.sending;
       saveDb();

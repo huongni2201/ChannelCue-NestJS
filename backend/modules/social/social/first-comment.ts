@@ -148,7 +148,7 @@ export async function runFirstComment(
       beforeSend: () => { if (!wanted()) throw new Error("bài đã xoá hoặc đã đổi nên không bình luận"); },
     });
   } catch (err: any) {
-    noteFailure(payload.accountId, err);   // bị chặn thì vẫn phải cho tài khoản nghỉ, kể cả khi bài đã xoá
+    noteFailure(payload.accountId, err, { url: payload.url, comment: true, kind: "comment" });   // bị chặn thì vẫn phải cho tài khoản nghỉ, kể cả khi bài đã xoá
     if (!wanted() && !err?.unsure) return { ok: true };
     const message = err?.message || String(err);
     saveResult("failed", err?.unsure ? `${message}. Bình luận có thể đã lên: mở bài kiểm tra.` : message);

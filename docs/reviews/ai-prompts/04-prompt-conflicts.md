@@ -324,7 +324,7 @@ Tin cuối của `lich_su` chính là `cau` hiện tại. Câu trả lời của
 ### [PROMPT-027] Một số prompt viết nội dung thiếu quy tắc không bịa
 
 - **Severity:** P2. **Trạng thái:** Runtime (chữ thiếu), Cần đánh giá model (hậu quả)
-- **File:line:** [script.controller.mts:104](../../../backend/modules/video-studio/controllers/script.controller.mts#L104), [script.controller.mts:101](../../../backend/modules/video-studio/controllers/script.controller.mts#L101), [render.controller.mts:26](../../../backend/modules/video-studio/controllers/render.controller.mts#L26), [competitors.ts:61](../../../backend/modules/social/social/competitors.ts#L61), [marketing-leads.ts:34](../../../backend/modules/social/social/marketing-leads.ts#L34)
+- **File:line:** [script.controller.mts:104](../../../backend/modules/video-studio/controllers/script.controller.mts#L104), [script.controller.mts:101](../../../backend/modules/video-studio/controllers/script.controller.mts#L101), `render.controller.mts:26` (đã xóa ở `cb53343`), [competitors.ts:61](../../../backend/modules/social/social/competitors.ts#L61), [marketing-leads.ts:34](../../../backend/modules/social/social/marketing-leads.ts#L34)
 - **Tác động:** Kịch bản thường, kịch bản dài, hook, bài làm lại từ đối thủ và câu trả lời khách tiềm năng không cấm thêm giá hay ưu đãi. Bài làm lại từ đối thủ còn không có hồ sơ shop.
 - **Đề xuất sửa:** Dùng chung một khối quy tắc. Với `rewriteLead`, kiểm bằng `keepsFacts`.
 - **Test cần bổ sung:** Mỗi prompt trên chứa khối quy tắc.

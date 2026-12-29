@@ -8,7 +8,7 @@ Một repo; mã ứng dụng dùng một `package.json` ở gốc, vỏ cài đ�
 |---|---|---|
 | `backend/` | Máy chủ Node.js 26, một ứng dụng NestJS | `npm run build` → `dist/backend`. Widget của Chat Hub dùng `tsconfig.widget.json` riêng vì chạy trên trình duyệt. |
 | `frontend/` | Giao diện web (Vite + React 19 + Tailwind) | `npm run build:frontend` → `frontend/build/*` (đã commit) |
-| `shared/` | Mã thuần dùng cả hai phía (`nav.ts`, `lead-text.ts`, `ai-video-provider.ts`, `video-jobs.ts`, `content-review.ts`, `ai-inspector.ts`, `publish-queue.ts`, `research.ts`) | Được hai bên import trực tiếp |
+| `shared/` | Mã thuần dùng cả hai phía (`nav.ts`, `lead-text.ts`, `ai-video-provider.ts`, `video-jobs.ts`, `content-review.ts`, `ai-inspector.ts`, `publish-queue.ts`, `research.ts`, `activity.ts`, `video-script.ts`) | Được hai bên import trực tiếp |
 | `desktop/` | Vỏ Electron và bộ cài Windows | `npm --prefix desktop run dist` |
 
 Quy tắc phụ thuộc (đừng phá): `frontend` và `backend` **không import mã của nhau**. Backend chỉ *đọc* `frontend/build` và `frontend/assets`; hai phía chỉ nói chuyện qua HTTP. Mã dùng chung phải nằm trong `shared/` và không có phụ thuộc runtime (không React, không Node API).

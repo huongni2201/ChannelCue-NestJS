@@ -240,7 +240,8 @@ async function campaignRound(c: Record<string, any>, io: { readGroupFeed: typeof
         // Chưa rõ đã gửi chưa thì giữ dấu "đã làm"; lỗi chắc chắn chưa gửi thì lượt sau thử lại.
         if (!err.unsure) delete c.done[p.url];
         record(c, { status: "failed", group: g.name, url: p.url, error: err.unsure ? `${err.message}. Bình luận có thể đã lên: kiểm tra trên Facebook.` : err.message });
-        if (noteFailure(account.id, err)) { c.active = false; saveDb(); log("warn", `Chiến dịch ${c.name}: Facebook chặn, đã tắt chiến dịch và cho tài khoản nghỉ 24 giờ`); return; }
+        if (err.unsure && auto) (await import("../ai/agent.js")).useQuota("comments", 1);
+        if (noteFailure(account.id, err, { url: p.url, comment: true })) { c.active = false; saveDb(); log("warn", `Chiến dịch ${c.name}: Facebook chặn, đã tắt chiến dịch và cho tài khoản nghỉ 24 giờ`); return; }
         if (err.fatal) return;
       }
     }
@@ -248,7 +249,7 @@ async function campaignRound(c: Record<string, any>, io: { readGroupFeed: typeof
 }
 
 /** Đăng một bình luận chiến dịch đã được duyệt trong hàng chờ. */
-export async function postCampaignComment(a: Record<string, string> = {}) {
+export async function postCampaignComment(a: Record<string, string> = {}, io = { engagePost }) {
   const account = getDb().accounts.find((x) => x.id === a.accountId);
   if (!account) throw new Error("tài khoản của chiến dịch không còn");
   if (!/^https:\/\/(www|m|web)\.facebook\.com\//.test(String(a.url || ""))) throw new Error("link bài không hợp lệ");
@@ -258,12 +259,13 @@ export async function postCampaignComment(a: Record<string, string> = {}) {
   const img = a.image ? path.join(MEDIA_DIR, path.basename(a.image)) : "";
   const c = db().campaigns.find((x: { id: string }) => x.id === a.campaignId);
   try {
-    const run = await tasks.withAccountLock(account.id, "đăng bình luận đã duyệt", () => engagePost(account, a.url, { comment: a.text, actAs: a.actAs || "", image: img, reaction: a.reaction || "", dryRun: false, headless: getDb().settings.browserHeadless !== false }));
+    const run = await tasks.withAccountLock(account.id, "đăng bình luận đã duyệt", () => io.engagePost(account, a.url, { comment: a.text, actAs: a.actAs || "", image: img, reaction: a.reaction || "", dryRun: false, headless: getDb().settings.browserHeadless !== false }));
     if (!run.ok) throw new Error(run.reason);
   } catch (caught) {
     const err = asError(caught);
+    noteFailure(account.id, err, { url: a.url, comment: true });
+    if (err.unsure) err.message += ". Bình luận có thể đã lên: kiểm tra trên Facebook.";
     if (c) record(c, { status: "failed", group: a.group, url: a.url, error: err.message });
-    noteFailure(account.id, err);
     throw err;
   }
   recordAction(account.id, a.url, { comment: true });

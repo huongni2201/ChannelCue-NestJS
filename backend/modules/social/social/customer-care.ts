@@ -203,6 +203,7 @@ export async function approvePending(key: string, { text }: {text?: string} = {}
       a.status = "done";
     } catch (caught) {
       const err = asError(caught);
+      if (a.tool === "campaign_comment" && err.unsure) (await import("../ai/agent.js")).useQuota("comments", 1);
       a.status = "failed"; a.error = err.message;
       saveDb();
       throw err;

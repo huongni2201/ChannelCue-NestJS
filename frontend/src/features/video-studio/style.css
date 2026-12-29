@@ -46,46 +46,6 @@
   min-width: 0;
 }
 
-/* Brand row shown only in standalone mode (hidden when embedded in Dashboard iframe) */
-.studioBrandBar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 10px 0;
-}
-
-.studioBrand {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-}
-
-.studioLogoMark {
-  width: 32px;
-  height: 32px;
-  border-radius: var(--radius-lg);
-  display: block;
-  box-shadow: var(--shadow-sm);
-  flex: none;
-}
-
-.studioBrandText {
-  line-height: 1.25;
-  min-width: 0;
-}
-.studioBrandTitle {
-  margin: 0;
-  font-size: 15px;
-  font-weight: 600;
-  letter-spacing: -0.01em;
-  color: var(--foreground);
-}
-.studioBrandSub {
-  display: none;
-}
-
 /* Unified Sub-nav row: Tabs left, Status + Jobs right */
 .studioNavRow {
   flex: 1;
@@ -281,8 +241,7 @@
 
 .ccField input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
 .ccField select,
-.ccField textarea,
-.ccInput {
+.ccField textarea {
   min-height: 36px;
   width: 100%;
   border-radius: var(--radius-lg);
@@ -298,13 +257,11 @@
 }
 .ccField input:not([type="checkbox"]):hover:not(:disabled),
 .ccField select:hover:not(:disabled),
-.ccField textarea:hover:not(:disabled),
-.ccInput:hover:not(:disabled) {
+.ccField textarea:hover:not(:disabled) {
   border-color: color-mix(in srgb, var(--muted-foreground) 55%, transparent);
 }
 .ccField input::placeholder,
-.ccField textarea::placeholder,
-.ccInput::placeholder {
+.ccField textarea::placeholder {
   color: color-mix(in srgb, var(--muted-foreground) 72%, transparent);
 }
 .ccField textarea {
@@ -469,12 +426,6 @@
   background: var(--card);
   display: grid;
   gap: 12px;
-}
-
-.checkGrid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
-  gap: 8px;
 }
 
 .stepFooter {
@@ -779,12 +730,6 @@
   .railBar > i { transition: none; }
 }
 
-.capabilityStrip {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
 .createStep1Grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -1045,12 +990,6 @@
   padding-top: 10px;
   border-top: 1px solid var(--muted);
 }
-.sceneAiActions {
-  display: grid;
-  gap: 6px;
-  align-content: start;
-}
-
 /* Preview Stage */
 .previewStage {
   position: relative;
@@ -1122,55 +1061,6 @@
   border-color: var(--primary);
   color: var(--primary-foreground);
   font-weight: 600;
-}
-
-.sourceBanner {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
-  padding: 12px 14px;
-  border-radius: var(--radius-lg);
-  background: var(--primary-soft);
-  border: 1px solid color-mix(in srgb, var(--primary) 30%, var(--border));
-}
-.sourceBannerTitle {
-  display: block;
-  font-size: 13.5px;
-  font-weight: 600;
-  color: var(--accent);
-}
-
-/* Frame drawer */
-.frameDrawerWrap {
-  position: relative;
-  width: min(100%, 280px);
-  margin: 0 auto;
-  border-radius: var(--radius-xl);
-  overflow: hidden;
-  border: 1px solid var(--border);
-  background: #0f1713;
-}
-.frameDrawerWrap video {
-  width: 100%;
-  display: block;
-  background: #0f1713;
-}
-.frameOverlay {
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 0;
-  bottom: 44px;
-  cursor: crosshair;
-  touch-action: none;
-}
-.frameBox {
-  position: absolute;
-  border: 2px solid #ef4444;
-  background: rgb(239 68 68 / 0.2);
-  border-radius: 3px;
 }
 
 /* Queue List (matches Dashboard OverviewTab activity rows) */
@@ -1682,12 +1572,6 @@
   .durationGrid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-}
-
-.pipePanel {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
 }
 
 .pipeList {

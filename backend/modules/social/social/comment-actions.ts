@@ -166,7 +166,7 @@ export async function runCommentAction(
         ...(res?.shot ? { shot: res.shot } : {}),
       });
     } catch (err: any) {
-      noteFailure(payload.accountId, err);
+      noteFailure(payload.accountId, err, { url: commentUrl, kind: s.kind });
       steps.push({
         step: s.step,
         status: "failed",

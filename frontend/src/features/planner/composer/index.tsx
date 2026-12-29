@@ -12,7 +12,7 @@ import { BumpTab } from "@/features/marketing/bump";
 import { AdaptPanel } from "./adapt-panel";
 import { BestTime } from "./best-time";
 import { postsApi } from "./api";
-import { postRequest, publishedChanged, unsavedForRetry, type SaveMode } from "./post-request";
+import { postRequest, publishedChanged, unsavedDraft, unsavedForRetry, type SaveMode } from "./post-request";
 import { composerRequest, type ComposerPreset, isSeeded } from "@/features/planner/open-composer";
 import { navigateTo } from "@/dashboard/navigation";
 import { cn } from "@/shared/lib/utils";
@@ -83,7 +83,7 @@ function Composer({ request, existing, onReset }: { request: ComposerPreset; exi
     : initial.targets.length && initial.targets.every((t) => t.type === "profile") ? "profile" : "page"));
   const [format, setFormat] = useState<PostFormat>(draft?.format ?? (existing?.format || request.format || (request.media?.length ? "photo" : "status")));
   const [link, setLink] = useState(draft?.link ?? existing?.link ?? "");
-  const [background, setBackground] = useState(existing?.background || 1);
+  const [background, setBackground] = useState(draft?.background ?? (existing?.background || 1));
   const [content, setContent] = useState(draft?.content ?? (existing?.content || request.content || ""));
   const [media, setMedia] = useState<Media[]>(draft?.media ?? (existing ? [...existing.media] : [...(request.media ?? [])]));
   const [postUrl, setPostUrl] = useState(draft?.postUrl ?? (existing?.postUrl || request.postUrl || ""));
@@ -92,11 +92,11 @@ function Composer({ request, existing, onReset }: { request: ComposerPreset; exi
   const [accountId, setAccountId] = useState(draft?.accountId || initial.firstAccount);
   const [armedDelete, setArmedDelete] = useArmed();
   const [busy, setBusy] = useState(false);
-  const [aiRewrite, setAiRewrite] = useState(!!existing?.aiRewrite);
+  const [aiRewrite, setAiRewrite] = useState(draft?.aiRewrite ?? !!existing?.aiRewrite);
   const [firstCommentText, setFirstCommentText] = useState(draft?.firstCommentText ?? existing?.firstComment?.text ?? "");
-  const [firstCommentDelay, setFirstCommentDelay] = useState(String(existing?.firstComment?.delaySec || 60));
-  const [category, setCategory] = useState((existing as EvergreenPost | undefined)?.category || "");
-  const [evergreen, setEvergreen] = useState(!!(existing as EvergreenPost | undefined)?.evergreen);
+  const [firstCommentDelay, setFirstCommentDelay] = useState(draft?.firstCommentDelay ?? String(existing?.firstComment?.delaySec || 60));
+  const [category, setCategory] = useState(draft?.category ?? ((existing as EvergreenPost | undefined)?.category || ""));
+  const [evergreen, setEvergreen] = useState(draft?.evergreen ?? !!(existing as EvergreenPost | undefined)?.evergreen);
   const [adaptOpen, setAdaptOpen] = useState(false);
   const [making, setMaking] = useState(!!existing?.makingImages);
 
@@ -115,19 +115,23 @@ function Composer({ request, existing, onReset }: { request: ComposerPreset; exi
     return () => stop.abort();
   }, [making]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const pickedList = [...picked.values()];
+  const form = {
+    scope, format, aiRewrite, link, background, content, media, postUrl,
+    firstCommentText, firstCommentDelay, targets: pickedList, category, evergreen, at,
+  };
   useEffect(() => {
     if (saved.current) return;
     const changed = existing
-      ? content !== existing.content || link !== (existing.link || "") || media.length !== existing.media.length
+      ? unsavedDraft(existing, form)
       : !!(content || media.length || link || postUrl || firstCommentText);
-    if (changed) writeDraft(draftId, { content, link, postUrl, at, firstCommentText, format, scope, accountId, media, picked: [...picked], base: mediaKey(serverMedia.current) });
+    if (changed) writeDraft(draftId, { content, link, postUrl, at, firstCommentText, firstCommentDelay, format, background, category, evergreen, aiRewrite, scope, accountId, media, picked: [...picked], base: mediaKey(serverMedia.current) });
     else clearDraft(draftId);
   });
 
   const comment = scope === "comment";
   const effectiveFormat: PostFormat = comment ? "status" : format;
   const formats = scope === "group" ? FORMATS.filter(([v]) => !GROUP_BLOCKED_FORMATS.includes(v)) : FORMATS;
-  const pickedList = [...picked.values()];
   const bestAccount = pickedList.find((t) => t.type === "page")?.targetId || accountId || "";
   const wantsVideo = effectiveFormat === "video" || effectiveFormat === "reel";
   const showFile = !comment && !["status", "link", "background"].includes(effectiveFormat);
@@ -165,10 +169,7 @@ function Composer({ request, existing, onReset }: { request: ComposerPreset; exi
     }
   };
 
-  const formBody = (mode: SaveMode) => postRequest({
-    scope, format, aiRewrite, link, background, content, media, postUrl,
-    firstCommentText, firstCommentDelay, targets: pickedList, category, evergreen, at,
-  }, mode);
+  const formBody = (mode: SaveMode) => postRequest(form, mode);
   const save = (mode: SaveMode) => {
     const posted = mode === "draft" ? 0 : Object.values(existing?.results ?? {}).filter((r) => r.status === "ok" || r.status === "pending").length;
     let changed = false;

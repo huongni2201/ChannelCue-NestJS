@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
+import { promisify } from 'node:util';
 import { test } from 'node:test';
 import { api } from '../dist/backend/modules/video-studio/http.mjs';
 
@@ -401,16 +402,16 @@ test('Video Studio exposes capabilities, asset upload, and script/storyboard API
   assert.match(videoPrompt, /Avoid: /);
 
   // Bước 5: giao các clip rời cho Antigravity ghép và dựng một lần, clip gốc giữ nguyên.
-  const { execFileSync } = await import('node:child_process');
+  const run = promisify((await import('node:child_process')).execFile);
   const { PRODUCTS_DIR, OUTPUT_DIR } = await import('../dist/backend/modules/video-studio/service.mjs');
   const storedDir = path.join(PRODUCTS_DIR, projectId);
-  // Video giả: `picture` và `sound` là nguồn lavfi.
-  const clip = (name: string, picture: string, sound: string) => {
+  // Video giả: `picture` và `sound` là nguồn lavfi. Chạy bất đồng bộ: chặn máy chủ cùng tiến trình quá 5 giây thì kết nối giữ sẵn bị đứt.
+  const clip = async (name: string, picture: string, sound: string) => {
     const file = path.join(storedDir, `gia-lap-${name}.mp4`);
-    execFileSync(ffmpeg, ['-y', '-v', 'error', '-f', 'lavfi', '-i', picture, '-f', 'lavfi', '-i', sound, '-t', '4', '-c:v', 'libx264', '-c:a', 'aac', '-pix_fmt', 'yuv420p', file]);
+    await run(ffmpeg, ['-y', '-v', 'error', '-f', 'lavfi', '-i', picture, '-f', 'lavfi', '-i', sound, '-t', '4', '-c:v', 'libx264', '-c:a', 'aac', '-pix_fmt', 'yuv420p', file]);
     return file;
   };
-  const finished = clip('dat', 'testsrc2=s=720x1280:d=4', 'sine=frequency=440:duration=4');
+  const finished = await clip('dat', 'testsrc2=s=720x1280:d=4', 'sine=frequency=440:duration=4');
   const jobDone = async (id: string) => {
     for (let i = 0; i < 200; i++) {
       const job = await (await fetch(`${base}/jobs/${id}`, { headers: ownHeaders })).json();
@@ -419,7 +420,8 @@ test('Video Studio exposes capabilities, asset upload, and script/storyboard API
     }
     throw new Error('việc dựng không kết thúc');
   };
-  const parts = [1, 2].map((n) => path.basename(clip(`clip-${n}`, 'testsrc2=s=720x1280:d=4', 'sine=frequency=440:duration=4')));
+  const parts: string[] = [];
+  for (const n of [1, 2]) parts.push(path.basename(await clip(`clip-${n}`, 'testsrc2=s=720x1280:d=4', 'sine=frequency=440:duration=4')));
   const finalEdit = (topic: string, extra: Record<string, unknown> = {}) => fetch(`${base}/create/final-edit`, {
     method: 'POST',
     headers: { ...ownHeaders, 'content-type': 'application/json' },
@@ -486,10 +488,10 @@ test('Video Studio exposes capabilities, asset upload, and script/storyboard API
 
   // Bản dựng hỏng không được vào thư viện.
   const bad: [string, string, RegExp][] = [
-    [clip('den', 'color=c=black:s=720x1280:d=4', 'sine=frequency=440:duration=4'), 'Đen', /hình đen/],
-    [clip('cam', 'testsrc2=s=720x1280:d=4', 'anullsrc'), 'Câm', /im lặng/],
-    [clip('ngang', 'testsrc2=s=1280x720:d=4', 'sine=frequency=440:duration=4'), 'Ngang', /tỉ lệ/],
-    [clip('nho', 'testsrc2=s=90x160:d=4', 'sine=frequency=440:duration=4'), 'Nhỏ', /độ phân giải/],
+    [await clip('den', 'color=c=black:s=720x1280:d=4', 'sine=frequency=440:duration=4'), 'Đen', /hình đen/],
+    [await clip('cam', 'testsrc2=s=720x1280:d=4', 'anullsrc'), 'Câm', /im lặng/],
+    [await clip('ngang', 'testsrc2=s=1280x720:d=4', 'sine=frequency=440:duration=4'), 'Ngang', /tỉ lệ/],
+    [await clip('nho', 'testsrc2=s=90x160:d=4', 'sine=frequency=440:duration=4'), 'Nhỏ', /độ phân giải/],
   ];
   for (const [file, topic, reason] of bad) {
     editor = async (_input, output) => { fs.copyFileSync(file, output); };

@@ -400,7 +400,7 @@ Câu “Chỉ nêu giá, con số…” dùng lại cho kịch bản dài (P55).
 
 ## 10. Biến thể hook (P67)
 
-**Hiện tại** [render.controller.mts:26](../../../backend/modules/video-studio/controllers/render.controller.mts#L26)
+**Hiện tại** `render.controller.mts:26` (đã xóa ở `cb53343`)
 
 ```text
 Bạn là chuyên gia viết câu mở (hook) 3 giây đầu cho video bán hàng ngắn tiếng Việt. Hãy tạo đúng 5 biến thể hook khác nhau hoàn toàn về góc tiếp cận cho cùng một thân bài. Trả về DUY NHẤT JSON dạng {"hooks":[{"text":"lời thoại đọc trong 3 giây đầu","title":"chữ in đậm hiển thị trên màn hình, tối đa 40 ký tự"}]}. Không chèn markdown hay emoji dư thừa.

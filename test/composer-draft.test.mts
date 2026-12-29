@@ -17,3 +17,16 @@ test('máy chủ không đổi: nháp giữ nguyên, kể cả khi người dùn
   assert.equal(freshDraft(draft as never, undefined), draft);
   assert.equal(freshDraft(undefined, []), undefined);
 });
+
+test('sửa bài cũ: đổi màu nền, giờ đăng, nơi đăng hay chủ đề đều tính là đang soạn dở', async () => {
+  const { postRequest, unsavedDraft } = await import('../frontend/src/features/planner/composer/post-request.ts');
+  const target = { accountId: 'a', type: 'group', targetId: '1', targetName: 'G' };
+  const form = { scope: 'group', format: 'background', aiRewrite: false, link: '', background: 1, content: 'x', media: [], postUrl: '',
+    firstCommentText: '', firstCommentDelay: '60', targets: [target], category: '', evergreen: false, at: '2026-12-30T08:00' } as never as Parameters<typeof postRequest>[0];
+  const saved = { ...postRequest(form, 'draft'), status: 'scheduled' };
+  assert.equal(unsavedDraft(saved, form), false);
+  for (const patch of [{ background: 2 }, { at: '2026-12-30T09:00' }, { at: '' }, { targets: [] }, { category: 'Review' }, { evergreen: true }, { content: 'y' }]) {
+    assert.equal(unsavedDraft(saved, { ...form, ...patch } as never), true, JSON.stringify(patch));
+  }
+  assert.equal(unsavedDraft(saved, { ...form, at: 'đang gõ' }), true);
+});

@@ -12,6 +12,8 @@ import { checkAccount, alreadyCommented, recordAction, noteFailure } from "../ac
  * job = { id, createdAt, accountIds[], urls[], reaction, comments[], dryRun,
  *         status: queued|running|done|stopped, items:[{accountId,url,status,at,error,text,shot}] }
  */
+/** Tách ra để test thay bằng hàm giả. */
+export const io = { engagePost, jitter };
 const MAX_ITEMS = 100;
 const stopFlags = new Set();
 
@@ -81,14 +83,14 @@ async function runJob(jid: string) {
     it.status = "running"; it.at = nowIso(); saveDb();
     activity.step(`Đang tương tác: ${it.url}`, i + 1);
     try {
-      const r = await engagePost(account, it.url, { reaction: j.reaction, comment: text, dryRun: j.dryRun, headless });
+      const r = await io.engagePost(account, it.url, { reaction: j.reaction, comment: text, dryRun: j.dryRun, headless });
       if (!j.dryRun) recordAction(account.id, it.url, { comment: !!text });
       Object.assign(it, { status: j.dryRun ? "dry" : "ok", at: nowIso(), text, already: r.already, shot: shotPath(r.shot) });
     } catch (caught) {
       const err = asError(caught);
       Object.assign(it, { status: "failed", at: nowIso(), text, error: err.unsure ? `${err.message}. Bình luận có thể đã lên: kiểm tra trước khi chạy lại.` : err.message, shot: shotPath(err.shot) });
       activity.fail(`${it.url}: ${err.message}`);
-      const blocked = noteFailure(it.accountId, err);
+      const blocked = noteFailure(it.accountId, err, { url: it.url, comment: !!text });
       if (err.fatal || blocked) j.items.filter((x: { accountId: string; status: string }) => x.accountId === it.accountId && x.status === "pending").forEach((x: Record<string, any>) => Object.assign(x, { status: "failed", error: blocked ? "Facebook chặn, tài khoản nghỉ 24 giờ" : "tài khoản lỗi đăng nhập" }));
     }
     saveDb();
