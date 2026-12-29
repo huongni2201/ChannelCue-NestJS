@@ -9,7 +9,7 @@ import { BACKEND_DIR, ROOT } from '../../infrastructure/store.js';
 import { PORT } from '../../infrastructure/runtime.js';
 import { RESEARCH_DIRECTIONS } from '../../../shared/research.js';
 import { api } from './http.mjs';
-import { askWebChatPrompt, getWebChatStatus, getWebMediaStatus, getWebVideoStatus, PLATFORMS } from './trend-research.mjs';
+import { askWebChatPrompt, getVideoEditor, getWebChatStatus, getWebMediaStatus, getWebVideoStatus, PLATFORMS } from './trend-research.mjs';
 
 const require = createRequire(import.meta.url);
 /** Folder of @remotion/cli wherever npm put it (workspace install hoists it to the repo root). */
@@ -46,6 +46,7 @@ function capabilities() {
     scriptAI: hasGeminiKey || hasBrowserAi,
     aiImage: hasBrowserImage,
     videoAi: hasBrowserVideo,
+    videoEdit: !!getVideoEditor(),
     exportVideo: true,
   };
 }

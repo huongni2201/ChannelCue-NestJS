@@ -349,6 +349,31 @@ export class VideoStoryboardController {
     }
   }
 
+  /** Nút "Dựng lại bằng Antigravity": dùng video bảng đang có, không gọi AI video nên không tốn lượt. */
+  @Post("create/storyboard-edit")
+  @VideoRoute()
+  async editStoryboardVideo(ctx: VideoRequestContext) {
+    const { req, res, cors, fromOwnPage } = ctx;
+    if (!fromOwnPage) return respond(res, 403, { error: 'Mở Video Studio trên máy để dựng lại video' }, cors);
+    try {
+      const t = await readJsonBody(req, 131072);
+      const projectId = String(t.projectId || '');
+      if (!/^[0-9a-f]{32}$/.test(projectId)) return respond(res, 400, { error: 'Mã bản nháp không hợp lệ' }, cors);
+      const input = path.join(PRODUCTS_DIR, projectId, path.basename(String(t.videoFileName || '')));
+      if (!/\.(mp4|mov|m4v|webm)$/i.test(input) || !fs.existsSync(input)) return respond(res, 400, { error: 'Bảng này chưa có video để dựng lại' }, cors);
+      const gridSize = resolveGridSize(t, Array.isArray(t.scenes) ? t.scenes.length : 0);
+      const scenes = Array.isArray(t.scenes) ? t.scenes.slice(0, gridSize * gridSize) : [];
+      if (!scenes.length) return respond(res, 400, { error: 'Chưa có danh sách cảnh cho bảng này' }, cors);
+      const format = ['9:16', '1:1', '16:9'].includes(String(t.format)) ? String(t.format) : '9:16';
+      const topic = String(t.topic || '').trim().slice(0, 200);
+      const edit = startAiEdit(input, sheetVideoPrompt(t, getWebVideoStatus().provider, true), readEditBrief(t, scenes, format, topic));
+      if (!edit) return respond(res, 400, { error: 'Máy chưa cài Antigravity (agy)' }, cors);
+      return respond(res, 200, { ok: true, ...edit }, cors);
+    } catch (e: any) {
+      return respond(res, e?.status || 500, { error: e instanceof Error ? e.message : 'Không dựng lại được video' }, cors);
+    }
+  }
+
   @Post("create/storyboard-slice")
   @VideoRoute()
   async sliceStoryboardSheet(ctx: VideoRequestContext) {

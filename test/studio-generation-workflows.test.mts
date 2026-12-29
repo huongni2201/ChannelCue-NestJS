@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 // Workflows "viết kịch bản", "ảnh storyboard của bảng" và "video của bảng" of "Tạo video", driven with fake setters and a fake HTTP call.
-const { generateScript, generateStoryboardSheet, generateSheetVideo } = await import('../frontend/src/features/video-studio/create/generation-workflows.ts');
+const { editSheetVideo, generateScript, generateStoryboardSheet, generateSheetVideo } = await import('../frontend/src/features/video-studio/create/generation-workflows.ts');
 
 const img = (id: string) => ({ id, kind: 'image', name: `${id}.png`, fileName: `${id}.png`, url: `/files/${id}.png` });
 const scene = (id: string) => ({ id, duration: 5, narration: `n-${id}`, visualPrompt: `v-${id}`, motionPrompt: `m-${id}` });
@@ -133,4 +133,32 @@ test('generateSheetVideo: thành công thì lưu video vào bảng; AI lỗi th�
   assert.match(await generateSheetVideo(draft(), 0, f.deps), /Video Bảng 1 gặp lỗi: quá tải/);
   assert.deepEqual(f.kinds(), ['busy', 'sheet', 'notice', 'request', 'sheet', 'busy', 'fail']);
   assert.deepEqual(f.log[4][1], { i: 0, p: { videoStatus: 'error', videoError: 'quá tải' } });
+});
+
+test('editSheetVideo: giao video đang có cho Antigravity, bấm hai lần chỉ gửi một lượt', async () => {
+  const sheet = { fileName: 'sheet0.png', videoFileName: 'v.mp4' };
+  const d = draft({ storyboardSheets: [sheet] });
+  let f = fakes({ latest: () => d, reply: async () => ({ editJobId: 'j2', editFileName: 'edit-v-2.mp4' }) });
+  assert.deepEqual(await Promise.all([editSheetVideo(d, 0, f.deps), editSheetVideo(d, 0, f.deps)]), ['', '']);
+  assert.deepEqual(f.kinds(), ['request', 'sheet', 'notice']);
+  const req = f.log[0][1] as { path: string; body: { videoFileName: string; scenes: unknown[] } };
+  assert.deepEqual([req.path, req.body.videoFileName, req.body.scenes.length], ['create/storyboard-edit', 'v.mp4', 2]);
+  assert.deepEqual(f.log[1][1], { i: 0, p: { editJobId: 'j2', editFileName: 'edit-v-2.mp4', editStatus: 'generating', editError: undefined } });
+
+  // Gửi lỗi: giữ nguyên bản dựng đang có.
+  f = fakes({ latest: () => d, reply: async () => { throw new Error('hỏng'); } });
+  assert.match(await editSheetVideo(d, 0, f.deps), /Bảng 1.*hỏng/);
+  assert.deepEqual(f.kinds(), ['request', 'fail']);
+
+  f = fakes();
+  assert.match(await editSheetVideo(draft(), 0, f.deps), /chưa có video/);
+  assert.deepEqual(f.kinds(), ['fail']);
+});
+
+test('editSheetVideo: video của bảng đổi trong lúc gửi thì dừng lượt vừa xếp', async () => {
+  const d = draft({ storyboardSheets: [{ videoFileName: 'v.mp4' }] });
+  const f = fakes({ latest: () => draft({ storyboardSheets: [{ videoFileName: 'moi.mp4' }] }), reply: async () => ({ editJobId: 'j3', editFileName: 'e.mp4' }) });
+  assert.match(await editSheetVideo(d, 0, f.deps), /đã đổi/);
+  assert.deepEqual(f.kinds(), ['request', 'request', 'fail']);
+  assert.equal((f.log[1][1] as { path: string }).path, 'jobs/j3/stop');
 });

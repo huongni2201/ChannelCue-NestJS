@@ -65,6 +65,9 @@ const LOGGED_OUT = /\/(?:login|accounts|oidc\/logged-out|auth_platform)|auth\.me
 // Video: Muse hay báo "đang tạo" rồi mới xong, nên chỉ lời từ chối mới được dừng sớm.
 const VIDEO_REFUSAL = /chưa (?:tạo|thể)|không (?:thể|khả dụng|tạo được|hỗ trợ)|cannot|can[’']t|couldn[’']t|unable to|(?:not|isn[’']t) (?:currently )?(?:available|supported)/i;
 
+const HISTORY_TIMEOUT_MS = 5_000;
+const HISTORY_SETTLE_MS = 1_000;
+
 interface CapturedNetMedia {
   url: string;
   kind: MediaKind;
@@ -147,6 +150,18 @@ async function countReplyRoots(page: Page): Promise<number> {
     return 0;
   }, SEL.reply).catch(() => 0);
   return typeof res === "number" && Number.isFinite(res) ? res : 0;
+}
+
+/** Tin cũ hiện sau ô nhập khoảng 1 giây: chờ đủ để không tính nhầm là trả lời hay video mới. Thread trống thì thôi. */
+async function waitHistory(page: Page): Promise<void> {
+  const end = Date.now() + HISTORY_TIMEOUT_MS;
+  while (Date.now() < end) {
+    if (await countReplyRoots(page) > 0) {
+      await page.waitForTimeout(HISTORY_SETTLE_MS); // thẻ video hiện sau tin chữ
+      return;
+    }
+    await page.waitForTimeout(250);
+  }
 }
 
 async function readLastMuseReply(page: Page, state?: MuseTurnState): Promise<string> {
@@ -464,6 +479,7 @@ export const muse: WebChatDriver = {
     await page.locator(SEL.input).first().waitFor({ state: "visible", timeout: 30_000 });
 
     // Nếu Muse mở sẵn thread cũ (/thread/main) có nút tạo cuộc trò chuyện mới, bấm để có ngữ cảnh sạch.
+    await waitHistory(page);
     const existingReplies = await countReplyRoots(page);
     if (existingReplies > 0) {
       const newBtn = page.locator(SEL.newThread).first();
@@ -512,10 +528,9 @@ export const muse: WebChatDriver = {
     const inputLoc = page.locator(SEL.input).first();
     const hasRichLocator = typeof inputLoc.evaluate === "function" && typeof inputLoc.isVisible === "function";
 
+    // Chỉ ô nhập trống mới là đã gửi: tin cũ tải trễ và vòng quay tải ảnh cũng làm trang "có trả lời" hay "đang bận".
     const isSubmitted = async (): Promise<boolean> => {
       if (!hasRichLocator) return true;
-      if (await isMuseBusy(page)) return true;
-      if ((await countReplyRoots(page)) > beforeCount) return true;
       const remaining = await inputLoc.evaluate((el) => {
         if (el.tagName.toLowerCase() === "textarea") return ((el as HTMLTextAreaElement).value || "").trim();
         return (el.textContent || "").trim();

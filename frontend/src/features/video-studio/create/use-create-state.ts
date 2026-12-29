@@ -37,6 +37,7 @@ export function useCreateState({
   const [notice, setNotice] = useState<{ text: string; error?: boolean }>({ text: "" });
   const productInputRef = useRef<HTMLInputElement>(null);
   const sheetUploadRef = useRef<HTMLInputElement>(null);
+  const videoUploadRef = useRef<HTMLInputElement>(null);
   const uploadSheetTargetRef = useRef<number>(0);
   const cancelBatchRef = useRef(false);
   useEffect(() => {
@@ -49,6 +50,7 @@ export function useCreateState({
   const canAiScript = capabilities?.scriptAI ?? false;
   const canAiImage = capabilities?.aiImage ?? false;
   const canAiVideo = capabilities?.videoAi ?? false;
+  const canEditVideo = capabilities?.videoEdit ?? false;
   const isProduct = draft.createType === "product";
   const isLong = draft.createType === "long";
   const mediaAssets = draft.assets.filter((a) => a.kind !== "logo");
@@ -120,11 +122,13 @@ export function useCreateState({
     setNotice,
     productInputRef,
     sheetUploadRef,
+    videoUploadRef,
     uploadSheetTargetRef,
     cancelBatchRef,
     canAiScript,
     canAiImage,
     canAiVideo,
+    canEditVideo,
     isProduct,
     isLong,
     mediaAssets,

@@ -11,12 +11,13 @@ export function StepVideo({ c }: { c: CreateController }) {
   const {
     cancelBatchRef, canAiVideo, gridLabel, scenesPerSheet, expectedSheets,
     patchDraft, generateSheetVideo, runSheets, pipeBusy, aspectClass, draft, videoBrowserAi, stopEdit,
+    canEditVideo, editSheetVideo, videoUploadRef, uploadSheetTargetRef,
   } = c;
   return (
     <Card>
       <SectionHeader
         title="Bước 4 · Video AI"
-        description={`Gửi prompt video của ${draft.scenes.length} cảnh kèm ảnh storyboard ${gridLabel} cho AI video${videoBrowserAi?.providerLabel ? ` (${videoBrowserAi.providerLabel})` : ""} (mục tiêu ${draft.productDuration}s). AI làm luôn giọng đọc, phụ đề và nhạc.${expectedSheets > 1 ? ` Kết quả là ${expectedSheets} clip rời, ghép theo thứ tự bảng.` : ""}`}
+        description={`Gửi prompt video của ${draft.scenes.length} cảnh kèm ảnh storyboard ${gridLabel} cho AI video${videoBrowserAi?.providerLabel ? ` (${videoBrowserAi.providerLabel})` : ""} (mục tiêu ${draft.productDuration}s). ${canEditVideo ? "Có video về, Antigravity tự dựng lại: thêm giọng đọc và phụ đề." : "AI làm luôn giọng đọc, phụ đề và nhạc."}${expectedSheets > 1 ? ` Kết quả là ${expectedSheets} clip rời, ghép theo thứ tự bảng.` : ""}`}
       />
 
       <div className="aiJobList">
@@ -117,6 +118,27 @@ export function StepVideo({ c }: { c: CreateController }) {
                     <Icon name={sheet.videoUrl ? "play" : "sparkles"} size={14} />
                     {generating ? "AI đang tạo video…" : sheet.videoUrl ? "Tạo lại video AI" : "Gửi prompt + ảnh cho AI video"}
                   </Button>
+                  {sheet.videoFileName && !generating && (
+                    <Button
+                      variant="outline"
+                      disabled={!canEditVideo || !part.length || pipeBusy || sheet.editStatus === "generating"}
+                      onClick={() => void editSheetVideo(sheetIndex)}
+                    >
+                      <Icon name="sparkles" size={14} />
+                      {sheet.editStatus === "generating" ? "Antigravity đang dựng…" : "Dựng lại bằng Antigravity"}
+                    </Button>
+                  )}
+                  <Button
+                    variant="outline"
+                    disabled={pipeBusy || generating}
+                    onClick={() => {
+                      uploadSheetTargetRef.current = sheetIndex;
+                      videoUploadRef.current?.click();
+                    }}
+                  >
+                    <Icon name="upload" size={14} />
+                    Tải lên video AI có sẵn
+                  </Button>
                   <CopyPromptButton kind="sheet" body={() => sheetVideoBody(draft, sheetIndex)} disabled={!part.length} />
                   {sheet.videoUrl && !generating && (
                     <LinkButton variant="outline" size="sm" href={rel(sheet.videoUrl)} download={sheet.videoFileName}>
@@ -125,6 +147,7 @@ export function StepVideo({ c }: { c: CreateController }) {
                     </LinkButton>
                   )}
                   {!canAiVideo && <small className="ccMuted">Chưa cấu hình Browser AI video ở Cài đặt.</small>}
+                  {!canEditVideo && sheet.videoFileName && <small className="ccMuted">Máy chưa cài Antigravity nên chưa dựng lại được.</small>}
                 </div>
               </section>
             );

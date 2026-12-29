@@ -437,7 +437,7 @@ test('Video Studio exposes capabilities, asset upload, and script/storyboard API
   assert.equal((await fetch(base + done.file, { headers: ownHeaders })).status, 200);
   assert.ok(fs.existsSync(path.join(storedDir, edited.fileName)), 'video Muse vẫn còn');
   // Bản dựng nằm trong dự án để trang phát được.
-  assert.match(edited.editFileName, /^edit-aivid-s0-[0-9a-f]+\.mp4$/);
+  assert.match(edited.editFileName, /^edit-aivid-s0-[0-9a-f]+-[0-9a-f]{8}\.mp4$/);
   assert.equal((await fetch(`${base}/create/assets/${projectId}/${edited.editFileName}`, { headers: ownHeaders })).status, 200);
   const call = editCalls[0];
   assert.equal(path.basename(call.input), edited.fileName);
@@ -453,6 +453,30 @@ test('Video Studio exposes capabilities, asset upload, and script/storyboard API
   }
   assert.match(call.prompt, /tiếng Anh/);
   assert.match(call.prompt, /Không chèn phụ đề/);
+
+  // Nút dựng lại: dùng video đang có, không gọi AI video lần nữa, mỗi lượt một tệp riêng.
+  const editAgain = (extra: Record<string, unknown> = {}) => fetch(`${base}/create/storyboard-edit`, {
+    method: 'POST',
+    headers: { ...ownHeaders, 'content-type': 'application/json' },
+    body: JSON.stringify({ projectId, gridSize: 3, format: '9:16', topic: 'Váy đen', videoFileName: edited.fileName, scenes: [{ duration: 4, motionPrompt: 'Spin once', narration: 'Lời duyệt số một' }], ...extra }),
+  });
+  const paidCalls = webMediaCalls.length;
+  const again = await (await editAgain()).json();
+  assert.notEqual(again.editFileName, edited.editFileName, 'bản dựng trước không bị ghi đè');
+  assert.equal((await jobDone(again.editJobId)).status, 'completed');
+  assert.equal(webMediaCalls.length, paidCalls);
+  assert.equal(path.basename(editCalls.at(-1)!.input), edited.fileName);
+  assert.ok(editCalls.at(-1)!.prompt.includes('Lời duyệt số một'));
+  for (const file of [edited.editFileName, again.editFileName]) assert.ok(fs.existsSync(path.join(storedDir, file)), file);
+  assert.equal((await editAgain({ videoFileName: 'khong-co.mp4' })).status, 400);
+  assert.equal((await editAgain({ videoFileName: sheet3Json.sheetFileName })).status, 400, 'ảnh không phải video');
+  assert.equal((await editAgain({ scenes: [] })).status, 400);
+  assert.equal((await (await fetch(`${base}/machine`, { headers: ownHeaders })).json()).capabilities.videoEdit, true);
+  const readyEditor = editor;
+  editor = undefined;
+  assert.equal((await editAgain()).status, 400, 'máy chưa có Antigravity');
+  editor = readyEditor;
+  fs.rmSync(path.join(OUTPUT_DIR, `${again.editJobId}.mp4`), { force: true });
 
   // Nhắc tên thì agy không mở skill: prompt phải đưa đường dẫn những tệp đang có.
   const gemini = fs.mkdtempSync(path.join((await import('node:os')).tmpdir(), 'gemini-'));

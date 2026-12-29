@@ -11,12 +11,13 @@ import { useCreateVideo, type CreateVideoProps } from "./create/use-create-video
 /** Page "Tạo video": the state and actions live in create/use-create-video.ts, each area of the page in its own component in create/. */
 export function CreateVideo(props: CreateVideoProps) {
   const c = useCreateVideo(props);
-  const { draft, notice, isProduct, isLong, productInputRef, sheetUploadRef, handleUploadFiles, handleUploadSheet } = c;
+  const { draft, notice, isProduct, isLong, productInputRef, sheetUploadRef, videoUploadRef, handleUploadFiles, handleUploadSheet, handleUploadSheetVideo } = c;
   return (
     <div className="createBench">
       {/* Shared hidden file inputs */}
       <input ref={productInputRef} type="file" multiple accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime,video/webm" hidden onChange={(e) => void handleUploadFiles(e)} />
       <input ref={sheetUploadRef} type="file" accept="image/png,image/webp,image/jpeg" hidden onChange={(e) => void handleUploadSheet(e)} />
+      <input ref={videoUploadRef} type="file" accept="video/mp4,video/quicktime,video/webm" hidden onChange={(e) => void handleUploadSheetVideo(e)} />
 
       <Rail c={c} />
 

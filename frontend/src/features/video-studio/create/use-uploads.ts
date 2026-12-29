@@ -88,6 +88,28 @@ export function useUploads(s: ReturnType<typeof useCreateState>) {
     }
     setBusyAction("");
   }
+  /** Video AI đã có sẵn (ví dụ tải tay từ Muse) thay cho video của bảng. */
+  async function handleUploadSheetVideo(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    const sheetIndex = uploadSheetTargetRef.current;
+    const projectId = draftRef.current.projectId;
+    setBusyAction(`video-${sheetIndex}`);
+    setNotice({ text: `Đang tải video lên Bảng ${sheetIndex + 1}…` });
+    try {
+      const up = await uploadCreateAsset(projectId, file);
+      if (draftRef.current.projectId !== projectId) throw new Error(STALE_PROJECT);
+      if (up.kind !== "video") throw new Error("Chỉ nhận video MP4, MOV hoặc WEBM.");
+      const before = draftRef.current.storyboardSheets[sheetIndex];
+      if (before?.editStatus === "generating") void call(`jobs/${before.editJobId}/stop`, {}).catch(() => {});
+      updateSheet(sheetIndex, { videoFileName: up.fileName, videoUrl: up.url, videoStatus: "ready", videoError: undefined, ...NO_EDIT });
+      setNotice({ text: `Đã thêm video vào Bảng ${sheetIndex + 1}.` });
+    } catch (e) {
+      setNotice({ text: (e as Error).message, error: true });
+    }
+    setBusyAction("");
+  }
   function applySheetResult(
     sheetIndex: number,
     res: { sheetFileName: string; sheetUrl: string; tiles: { index: number; fileName: string; url: string }[] },
@@ -121,5 +143,5 @@ export function useUploads(s: ReturnType<typeof useCreateState>) {
     }));
   }
 
-  return { handleUploadFiles, handleUploadSheet, applySheetResult };
+  return { handleUploadFiles, handleUploadSheet, handleUploadSheetVideo, applySheetResult };
 }

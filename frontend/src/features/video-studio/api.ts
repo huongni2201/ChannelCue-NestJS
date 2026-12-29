@@ -23,6 +23,8 @@ export interface Capabilities {
   scriptAI: boolean;
   aiImage: boolean;
   videoAi: boolean;
+  /** Máy có Antigravity để dựng lại video. */
+  videoEdit?: boolean;
   exportVideo: boolean;
 }
 

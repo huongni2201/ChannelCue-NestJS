@@ -195,3 +195,26 @@ async function sendSheetVideo(draft: CreateDraft, sheetIndex: number, deps: Shee
     return fail(`Video Bảng ${sheetIndex + 1} gặp lỗi: ${msg}`);
   }
 }
+
+/** Giao video đang có của bảng cho Antigravity dựng lại; không gọi AI video nên không tốn lượt. */
+export function editSheetVideo(draft: CreateDraft, sheetIndex: number, deps: Omit<SheetDeps, "canAi">): Promise<string> {
+  return once(`${draft.projectId}|${sheetIndex}|sheet-edit`, () => sendSheetEdit(draft, sheetIndex, deps));
+}
+
+async function sendSheetEdit(draft: CreateDraft, sheetIndex: number, { request, updateSheet, setNotice, fail, latest }: Omit<SheetDeps, "canAi">): Promise<string> {
+  const { videoFileName } = draft.storyboardSheets[sheetIndex] ?? {};
+  if (!videoFileName) return fail(`Bảng ${sheetIndex + 1} chưa có video để dựng lại.`);
+  try {
+    const res = await request<{ editJobId: string; editFileName: string }>("create/storyboard-edit", { ...sheetVideoBody(draft, sheetIndex), videoFileName });
+    const now = latest();
+    if (now.projectId !== draft.projectId || now.storyboardSheets[sheetIndex]?.videoFileName !== videoFileName) {
+      await request(`jobs/${res.editJobId}/stop`, {}).catch(() => {});
+      return fail(`Video Bảng ${sheetIndex + 1} đã đổi nên lượt dựng lại được dừng.`);
+    }
+    updateSheet(sheetIndex, { editJobId: res.editJobId, editFileName: res.editFileName, editStatus: "generating", editError: undefined });
+    setNotice({ text: `Đã giao video Bảng ${sheetIndex + 1} cho Antigravity dựng lại.` });
+    return "";
+  } catch (e) {
+    return fail(`Dựng lại video Bảng ${sheetIndex + 1} lỗi: ${(e as Error).message}`);
+  }
+}

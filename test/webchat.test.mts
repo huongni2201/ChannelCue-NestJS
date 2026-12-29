@@ -690,6 +690,51 @@ test('muse (video): không thấy phản hồi hay bấm lỗi cũng chỉ bấm
   }
 }));
 
+// Lịch sử thread tải trễ và vòng quay tải ảnh không phải bằng chứng Muse đã nhận tin.
+test('muse (video): tin cũ tải trễ hoặc trang đang bận mà ô nhập còn nguyên thì báo chưa gửi được', () => withFakeClock(async (wait) => {
+  for (const signal of ['history', 'busy']) {
+    let clicked = false;
+    const input = { isVisible: async () => true, click: async () => {}, fill: async () => {}, evaluate: async (fn: (el: unknown) => unknown) => fn({ tagName: 'TEXTAREA', value: 'Tạo video' }) };
+    const send = { isVisible: async () => true, evaluate: async () => false, click: async () => { clicked = true; } };
+    const none = { isVisible: async () => false, click: async () => {}, evaluate: async () => '' };
+    const page = {
+      url: () => 'https://muse.ai/',
+      on: () => {},
+      locator: (sel: string) => ({ first: () => (sel.startsWith('textarea') ? input : sel.startsWith('button[aria-label*="Send"') ? send : none) }),
+      keyboard: { press: async () => {} },
+      evaluate: async (_fn: unknown, arg: unknown) => {
+        if (arg === "[data-message-role='assistant']") return clicked && signal === 'history' ? 6 : 0;
+        if (Array.isArray(arg)) return clicked && signal === 'busy';
+        return null;
+      },
+      waitForTimeout: wait,
+    } as never;
+    await assert.rejects(muse.send(page, 'Tạo video', { beforeSubmit: async () => {} }), /Không gửi được/, signal);
+  }
+}));
+
+test('muse: newChat chờ lịch sử thread tải xong, thread trống thì không chờ mãi', () => withFakeClock(async (wait) => {
+  for (const total of [6, 0]) {
+    const start = Date.now();
+    let shown = 0;
+    const page = {
+      url: () => 'https://muse.ai/',
+      title: async () => 'Muse',
+      goto: async () => {},
+      locator: () => ({ allInnerTexts: async () => [], first: () => ({ waitFor: async () => {}, isVisible: async () => false }) }),
+      evaluate: async (_fn: unknown, arg: unknown) => {
+        if (arg !== "[data-message-role='assistant']") return false;
+        shown = Date.now() - start >= 900 ? total : 0;
+        return shown;
+      },
+      waitForTimeout: wait,
+    } as never;
+    await muse.newChat(page);
+    assert.equal(shown, total);
+    assert.ok(Date.now() - start <= 6000);
+  }
+}));
+
 test('attachFiles: trang không nhận lệnh dán thì báo đính kèm hỏng', () => withFakeClock(async (wait) => {
   const fs = await import('node:fs');
   const os = await import('node:os');

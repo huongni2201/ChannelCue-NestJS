@@ -266,7 +266,8 @@ export function startAiEdit(input: string, videoPrompt: string, brief: EditBrief
   const editor = getVideoEditor();
   if (!editor) return null;
   const id = randomBytes(16).toString('hex');
-  const editFileName = `edit-${path.parse(input).name}.mp4`;
+  // Mỗi lượt một tệp: dựng lại lỗi thì bản dựng trước vẫn còn.
+  const editFileName = `edit-${path.parse(input).name}-${id.slice(0, 8)}.mp4`;
   const source = { input, output: path.join(path.dirname(input), editFileName), prompt: buildEditPrompt(videoPrompt, brief), format: brief.format };
   enqueueEdit(id, editor, { description: `Antigravity dựng: ${brief.topic || path.basename(input)}` }, { prepare: async () => source });
   return { editJobId: id, editFileName };
