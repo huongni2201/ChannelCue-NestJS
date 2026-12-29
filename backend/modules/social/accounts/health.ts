@@ -100,7 +100,8 @@ export async function checkHealth(
     const locked = await tasks.withAccountLock(accountId, "kiểm sức khỏe", async () => {
       try {
         return await checker(acc);
-      } catch (err) {
+      } catch (err: any) {
+        if (err?.skipped) throw err;   // chưa kiểm được gì: thử lại nhịp sau, không ghi "error"
         return err instanceof Error ? err : new Error(String(err));
       }
     });
