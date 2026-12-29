@@ -26,7 +26,7 @@ export function WebhooksTab() {
       <p className="text-muted-foreground">Gửi sự kiện sang Zapier, Google Sheet… bằng một lệnh POST JSON tới địa chỉ bạn nhập.</p>
       <Card className="grid gap-2">
         <h3 className="m-0 text-sm font-semibold">Thêm webhook</h3>
-        <Input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://example.com/webhook/..." />
+        <Input aria-label="Địa chỉ webhook" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://example.com/webhook/..." />
         <div className="flex flex-wrap gap-4">
           {data.events.map((e) => <label key={e} className="flex items-center gap-1.5"><input type="checkbox" className="accent-primary" checked={selected.has(e)} onChange={() => toggle(e)} /> {EVENT_NAME[e] || e}</label>)}
         </div>

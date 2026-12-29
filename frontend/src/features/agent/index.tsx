@@ -69,7 +69,7 @@ export function AgentTab() {
       {!status.aiReady && <Card className="border-warning bg-warning-soft">Chưa cấu hình AI ({status.aiProblem || "kiểm tra nhà cung cấp ở Cài đặt"}).</Card>}
 
       <form onSubmit={give} className="grid gap-2.5 rounded-xl border bg-card p-4">
-        <Textarea rows={3} value={goal} onChange={(e) => setGoal(e.target.value)} placeholder="Giao việc cho trợ lý, ví dụ: tạo video 5 giây giới thiệu sản phẩm rồi đăng vào nhóm phù hợp" />
+        <Textarea aria-label="Việc giao cho trợ lý" rows={3} value={goal} onChange={(e) => setGoal(e.target.value)} placeholder="Giao việc cho trợ lý, ví dụ: tạo video 5 giây giới thiệu sản phẩm rồi đăng vào nhóm phù hợp" />
         <div className="flex flex-wrap gap-1.5">
           {EXAMPLES.map((ex) => <button key={ex} type="button" onClick={() => setGoal(ex)} className="rounded-lg border px-2.5 py-1 text-left text-xs text-muted-foreground transition-colors hover:bg-muted-soft hover:text-foreground">{ex}</button>)}
         </div>
@@ -155,8 +155,8 @@ function TasksCard({ tasks, reload }: { tasks: Task[]; reload: () => Promise<voi
         ))}
         {!tasks.length && <div className="text-muted-foreground">Chưa có việc định kỳ.</div>}
         <form onSubmit={add} className="flex flex-wrap gap-2">
-          <Input className="min-w-0 flex-1" value={goal} onChange={(e) => setGoal(e.target.value)} placeholder="Ví dụ: mỗi ngày đăng 1 bài kèm ảnh sản phẩm lên trang cá nhân" />
-          <Select className="w-auto" value={every} onChange={(e) => setEvery(e.target.value)}><option value="360">6 giờ</option><option value="720">12 giờ</option><option value="1440">mỗi ngày</option></Select>
+          <Input aria-label="Việc định kỳ" className="min-w-0 flex-1" value={goal} onChange={(e) => setGoal(e.target.value)} placeholder="Ví dụ: mỗi ngày đăng 1 bài kèm ảnh sản phẩm lên trang cá nhân" />
+          <Select aria-label="Lặp lại mỗi" className="w-auto" value={every} onChange={(e) => setEvery(e.target.value)}><option value="360">6 giờ</option><option value="720">12 giờ</option><option value="1440">mỗi ngày</option></Select>
           <Button size="sm">Thêm</Button>
         </form>
       </div>

@@ -89,7 +89,7 @@ async function runBump(b: Record<string, any>, slot = "") {
     // Chắc chắn chưa gửi thì trả lại chỗ đã giữ.
     if (reserved && !err.unsure) reserved.n--;
     pushHist(b, { status: "failed", slot, error: err.message, shot: err.shot });
-    if (noteFailure(acc.id, err)) { b.active = false; log("warn", `Úp bài ${b.label}: Facebook chặn, đã tắt và cho tài khoản nghỉ 24 giờ`); }
+    if (noteFailure(acc.id, err, { url: b.postUrl })) { b.active = false; log("warn", `Úp bài ${b.label}: Facebook chặn, đã tắt và cho tài khoản nghỉ 24 giờ`); }
   }
   saveDb();
 }

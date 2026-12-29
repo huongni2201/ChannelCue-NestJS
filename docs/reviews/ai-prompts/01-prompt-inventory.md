@@ -81,7 +81,7 @@ Phạm vi: mã ngày 25/12/2026, số dòng theo commit `18490f2`. Một “prom
 | P64 | Nội dung video từ lưới | [storyboard.controller.mts:282](../../../backend/modules/video-studio/controllers/storyboard.controller.mts#L282) | createStoryboardVideo | join | video | Danh sách shot | Bấm tạo video | Không | Active, lặp thời lượng và tỉ lệ |
 | P65 | Ảnh từng cảnh | [storyboard.controller.mts:370](../../../backend/modules/video-studio/controllers/storyboard.controller.mts#L370) | prepareSceneMedia | join | ảnh | Khung đầu cảnh | Bấm tạo ảnh cảnh | Không | Active |
 | P66 | Video từng cảnh | [storyboard.controller.mts:396](../../../backend/modules/video-studio/controllers/storyboard.controller.mts#L396) | prepareSceneMedia | join | video | Chuyển động cảnh | Bấm tạo video cảnh | Không | Active |
-| P67 | Biến thể hook | [render.controller.mts:26](../../../backend/modules/video-studio/controllers/render.controller.mts#L26) | createHookVariants | Literal | system + user | Câu mở khác nhau | Bấm tạo biến thể | Không | Active |
+| P67 | Biến thể hook | `render.controller.mts:26` (đã xóa ở `cb53343`) | createHookVariants | Literal | system + user | Câu mở khác nhau | Bấm tạo biến thể | Không | Đã xóa |
 | P68 | Nghiên cứu xu hướng | [trend-research.mts:290](../../../backend/modules/video-studio/trend-research.mts#L290) | buildResearchPrompt | join | một khối | Báo cáo và video mẫu | Bấm nghiên cứu | Qua form | Active |
 
 ## Phân loại

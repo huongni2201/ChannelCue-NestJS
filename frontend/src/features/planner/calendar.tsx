@@ -243,7 +243,7 @@ export function CalendarTab() {
               })}
             </div>
           ) : isWeek ? (
-            <div className="grid min-w-[760px] grid-cols-[56px_repeat(7,1fr)]">
+            <div className="grid min-w-[700px] grid-cols-[56px_repeat(7,1fr)]">
               <div className="sticky top-0 z-10 border-b bg-card" />
               {DAYS.map((d, i) => { const day = addDays(start, i); return <div key={d} className={cn("sticky top-0 z-10 border-b border-l bg-card py-1.5 text-center text-xs text-muted-foreground", sameDay(day, today) && "text-primary")}>{d}<b className="block text-base text-foreground">{day.getDate()}</b></div>; })}
               {Array.from({ length: 24 }, (_, h) => (

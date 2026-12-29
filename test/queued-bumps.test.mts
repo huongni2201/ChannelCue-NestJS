@@ -93,3 +93,19 @@ test('lượt úp lỗi chắc chắn chưa gửi thì trả lại chỗ, lỗi 
   await once();
   assert.equal(calls, 2);
 }));
+
+test('lịch 23:55, app mở lại lúc 00:05: vẫn úp đúng một lần, quá 20 phút thì bỏ', dbTest(async () => {
+  const { d } = seed();
+  d.bumps = [{ ...bump('x', 'a'), times: ['23:55'] }] as never;
+  const slots: string[] = [];
+  const run = (_: unknown, slot: string) => slots.push(slot);
+  const night = (h: number, m: number) => new Date(2026, 0, 6, h, m, 0).getTime();
+  runDueBumps(night(0, 16), run);
+  assert.deepEqual(slots, []);
+  runDueBumps(night(0, 5), run);
+  runDueBumps(night(0, 6), run);
+  assert.deepEqual(slots, ['23:55']);
+  runDueBumps(night(23, 56), run);
+  runDueBumps(new Date(2026, 0, 7, 0, 5, 0).getTime(), run);
+  assert.deepEqual(slots, ['23:55', '23:55'], 'lượt tối hôm sau vẫn chạy, qua nửa đêm không lặp');
+}));

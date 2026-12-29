@@ -105,7 +105,7 @@ async function publishTarget(post: ScheduledPost, t: PostTarget): Promise<{pendi
     }
   } catch (err) {
     // Facebook vừa chặn/checkpoint → cho tài khoản nghỉ 24 giờ.
-    noteFailure(account.id, err);
+    noteFailure(account.id, err, { url: post.postUrl || `${t.type}:${t.targetId}`, comment: post.kind === "comment", kind });
     throw err;
   }
   // Ghi nhận lượt đã dùng (bài chờ duyệt thì chưa tính — chưa thực sự đăng).
@@ -119,6 +119,9 @@ function markInterrupted(post: ScheduledPost) {
   for (const [k, r] of Object.entries(post.results ?? {})) {
     if (r.status !== "running") continue;
     post.results![k] = { status: "failed", at: nowIso(), unsure: true, error: "App tắt giữa lúc đăng, chưa rõ đã lên chưa. Kiểm tra trên Facebook rồi bấm đăng lại." };
+    const t = post.targets.find((x) => tKey(x) === k);
+    const comment = post.kind === "comment";
+    if (t) recordAction(t.accountId, post.postUrl || `${t.type}:${t.targetId}`, { comment, kind: comment ? "comment" : "post" });
   }
 }
 

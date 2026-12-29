@@ -41,7 +41,7 @@ export function ChatbotTab() {
       <Card className="grid gap-2">
         <h3 className="m-0 text-sm font-semibold">Cài đặt chatbot</h3>
         <Checkbox checked={auto} onChange={(e) => setAuto(e.target.checked)}>Tự soạn gợi ý trả lời cho tin mới trong Hộp thư (vẫn chờ bạn bấm gửi)</Checkbox>
-        <Textarea rows={2} value={persona} onChange={(e) => setPersona(e.target.value)} placeholder="Giọng và cách xưng hô, ví dụ: xưng em, gọi anh/chị, thân thiện" />
+        <Textarea aria-label="Giọng và cách xưng hô" rows={2} value={persona} onChange={(e) => setPersona(e.target.value)} placeholder="Giọng và cách xưng hô, ví dụ: xưng em, gọi anh/chị, thân thiện" />
         <div><Button variant="default" size="sm" onClick={async () => { if (await attempt(() => api("PATCH", "/api/brain/chatbot", { autoSuggest: auto, persona }))) toast("Đã lưu"); }}>Lưu</Button></div>
       </Card>
       <Card className="grid gap-2">
@@ -52,7 +52,7 @@ export function ChatbotTab() {
           <div ref={end} />
         </div>
         <div className="flex gap-2">
-          <Input value={input} onChange={(e) => setInput(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") void send(); }} placeholder="Ví dụ: Khoá học giá bao nhiêu?" />
+          <Input aria-label="Câu hỏi thử chatbot" value={input} onChange={(e) => setInput(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") void send(); }} placeholder="Ví dụ: Khoá học giá bao nhiêu?" />
           <Button variant="default" size="sm" disabled={busy} onClick={send}>Gửi</Button>
         </div>
       </Card>

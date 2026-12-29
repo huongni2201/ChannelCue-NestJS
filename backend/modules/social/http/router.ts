@@ -1,5 +1,6 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { flushDb } from "../../../infrastructure/store.js";
+import { flushDb, saveDb } from "../../../infrastructure/store.js";
+import { asError } from "../../../infrastructure/errors.js";
 import { createLogger, errorMeta } from "../../../infrastructure/logger.js";
 
 const httpLog = createLogger("http");
@@ -76,7 +77,13 @@ function runRoute(route: Route, match: RegExpMatchArray, req: IncomingMessage & 
   Promise.resolve()
     .then(() => route.handler(req, match.slice(1), url))
     .then(async (result) => {
-      if (req.method !== "GET") await flushDb();
+      if (req.method !== "GET") {
+        try { await flushDb(); } catch (caught) {
+          saveDb();   // hẹn ghi lại
+          // Thao tác đã chạy xong (có thể đã gửi hoặc đăng): trả 400 như lỗi nhập liệu thì người dùng sẽ bấm lại.
+          throw Object.assign(new Error(`Đã thực hiện nhưng chưa lưu được xuống đĩa (${asError(caught).message}). Đừng bấm lại: app sẽ tự lưu lại, hãy kiểm tra ổ đĩa.`), { status: 500 });
+        }
+      }
       const durationMs = Date.now() - started;
       let status = 200;
       if (result && typeof result === "object" && "status" in result && "body" in result) {

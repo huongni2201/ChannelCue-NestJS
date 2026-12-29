@@ -1,5 +1,32 @@
 # ChannelCue · Đánh giá trước phát hành
 
+> **Bản cũ, chỉ để tra cứu.** Viết ngày 24/12/2026 cho HEAD `5c1cd76`. Đến 30/12/2026 cả 16 lỗi đã được xử lý trong mã, xem [bảng trạng thái](#trạng-thái-ngày-30122026). Đường dẫn và số dòng bên dưới có thể không còn đúng.
+
+## Trạng thái ngày 30/12/2026
+
+Đối chiếu bằng cách đọc mã tại `f4fb944`, không chạy lại từng phép tái hiện cũ. Kết luận "hoãn phát hành" bên dưới không còn hiệu lực với 16 lỗi này.
+
+|ID|Trạng thái|Nơi xử lý|
+|---|---|---|
+|P1-01|Đã sửa|`post-scheduler.mts` đọc lại bài và ghi dấu trước mỗi kênh|
+|P1-02|Đã sửa|`marketing.ts` nhớ từng giờ đã chạy trong `firedSlots`|
+|P1-03|Đã sửa|`queueBump` đọc lại lịch và tài khoản khi tới lượt|
+|P1-04|Đã sửa|`generation-workflows.ts` bỏ kết quả AI khi nội dung đã đổi|
+|P1-05|Đã sửa|`incoming.mts` bắt lỗi từng tin|
+|P1-06|Đã sửa|`service.mts` nghe sự kiện `error` của tiến trình render|
+|P2-07|Đã sửa|`post-scheduler.mts` chốt bài đã đủ kết quả|
+|P2-08|Đã sửa|`post-scheduler.mts` chỉ vá token của tài khoản còn tồn tại|
+|P2-09|Đã sửa|`marketing-bumps.ts` có bộ đếm ngày riêng `bumpDay`|
+|P2-10|Đã sửa|`jobs.ts` khóa đủ tài khoản, kể cả chạy tay|
+|P2-11|Đã sửa|`desktop/main.cjs` chờ lõi sẵn sàng, không chờ mọi module|
+|P2-12|Đã sửa|`runNext` dừng khi `state.stopping`|
+|P2-13|Không còn mã này|Đã xóa `render.controller.mts` ở `cb53343`|
+|P2-14|Không còn chặn máy chủ|Cắt ảnh chạy bất đồng bộ. `execFileSync` chỉ còn trong tiến trình render riêng|
+|P2-15|Đã sửa|`core.controller.mts` gọi `removeJobFiles` khi hủy việc chờ|
+|P2-17|Đã sửa|`results.mts` coi mã thoát ngoài 1–255 là chưa biết|
+|P2-18|Không phải lỗi|Vẫn chạy `npm run verify:release` trước khi phát hành|
+|P3-16|Không còn mã này|Đã xóa `render.controller.mts` ở `cb53343`|
+
 24/12/2026 · HEAD `5c1cd76` cùng thay đổi cục bộ · [Chi tiết](FINDINGS.md) · [Kế hoạch](REMEDIATION_PLAN.md) · [Phạm vi và kết quả chạy](REVIEW_COVERAGE.md)
 
 **Hoãn phát hành để xử lý 6 lỗi P1.** Sau khi kiểm chứng 18 mục trên mã nguồn hiện tại, giữ 16 lỗi cần sửa. Ưu tiên các hành động có thể đi ngược quyết định của người dùng. ERP có thể tiếp tục gửi sau khi đổi lịch hoặc bỏ kênh, còn lịch úp bài có thể gửi lặp hoặc chạy sau khi xóa. Hủy hẳn bài ERP bằng `tt=huy` đã hoạt động đúng trong ca đối chứng.

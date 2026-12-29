@@ -1,5 +1,7 @@
 # Kết quả kiểm chứng 18 phát hiện
 
+> **Bản cũ, chỉ để tra cứu.** Viết ngày 24/12/2026 cho HEAD `5c1cd76`. Đến 30/12/2026 cả 16 lỗi đã được xử lý trong mã, xem [bảng trạng thái](PROJECT_AUDIT.md#trạng-thái-ngày-30122026). Đường dẫn và số dòng bên dưới có thể không còn đúng.
+
 Ngày 24/12/2026 · [Tổng quan](PROJECT_AUDIT.md) · [Kế hoạch](REMEDIATION_PLAN.md)
 
 **16 lỗi cần sửa, 1 rủi ro cần đo và 1 mục kiểm tra phát hành.** ID giữ theo báo cáo đầu. Mức sau kiểm chứng ghi ngay dưới tiêu đề. [Phương pháp và giới hạn](REVIEW_COVERAGE.md).

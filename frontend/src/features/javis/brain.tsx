@@ -28,8 +28,8 @@ export function BrainTab() {
       <p className="text-muted-foreground">Chỉ ghi nhớ được đánh dấu “Được nói với khách” mới đưa vào AI khi trả lời khách, viết bài và nhắn remarketing; còn lại là ghi chú nội bộ. Thông tin thương hiệu chung sửa ở tab Trợ lý AI.</p>
       <Card className="grid gap-2">
         <h3 className="m-0 text-sm font-semibold">Thêm ghi nhớ</h3>
-        <Input value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder="Tiêu đề, ví dụ: Bảng giá khoá học" />
-        <Textarea rows={4} value={form.content} onChange={(e) => setForm({ ...form, content: e.target.value })} placeholder="Nội dung: giá, chính sách, câu hỏi thường gặp…" />
+        <Input aria-label="Tiêu đề ghi nhớ" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder="Tiêu đề, ví dụ: Bảng giá khoá học" />
+        <Textarea aria-label="Nội dung ghi nhớ" rows={4} value={form.content} onChange={(e) => setForm({ ...form, content: e.target.value })} placeholder="Nội dung: giá, chính sách, câu hỏi thường gặp…" />
         <Checkbox checked={form.forCustomers} onChange={(e) => setForm({ ...form, forCustomers: e.target.checked })}>Được nói với khách (đừng chọn cho giá vốn, giá sàn, ghi chú riêng)</Checkbox>
         <div><Button variant="default" size="sm" onClick={saveNote}>Lưu ghi nhớ</Button></div>
       </Card>

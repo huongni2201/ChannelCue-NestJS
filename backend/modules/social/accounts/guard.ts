@@ -133,8 +133,12 @@ export function isBlockError(err: unknown) {
   return BLOCK_RE.test(String((err instanceof Error ? err.message : err) || ""));
 }
 
-/** Put the account to rest after a block. Returns true if it was a block. */
-export function noteFailure(accountId: string, err: unknown) {
+/**
+ * Put the account to rest after a block. Returns true if it was a block.
+ * `attempt`: lượt vừa thử. Lỗi `unsure` (có thể đã gửi) vẫn tính vào hạn mức như lượt thành công.
+ */
+export function noteFailure(accountId: string, err: unknown, attempt?: { url: string; comment?: boolean; kind?: string }) {
+  if (attempt && (err as { unsure?: boolean })?.unsure) recordAction(accountId, attempt.url, attempt);
   // Lỗi do chính app chặn (hạn mức, dừng khẩn cấp) không phải nền tảng chặn.
   if ((err as { limit?: boolean })?.limit || !isBlockError(err)) return false;
   const acc = getDb().accounts.find((a) => a.id === accountId);

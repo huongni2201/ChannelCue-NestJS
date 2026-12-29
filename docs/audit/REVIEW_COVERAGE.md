@@ -1,5 +1,7 @@
 # Phạm vi và bằng chứng
 
+> **Bản cũ, chỉ để tra cứu.** Viết ngày 24/12/2026 cho HEAD `5c1cd76`. Đến 30/12/2026 cả 16 lỗi đã được xử lý trong mã, xem [bảng trạng thái](PROJECT_AUDIT.md#trạng-thái-ngày-30122026). Đường dẫn và số dòng bên dưới có thể không còn đúng.
+
 Ngày 24/12/2026 · [Tổng quan](PROJECT_AUDIT.md) · [Phát hiện](FINDINGS.md)
 
 ## Kiểm chứng lại 18 mục · 24/12/2026

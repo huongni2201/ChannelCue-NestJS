@@ -37,6 +37,7 @@ Dùng [hướng dẫn test](../../../test/AGENTS.md) với `task-queue.test.mts`
 - Việc dở dang khi app tắt không tự chạy lại; tin đang gửi dở chuyển sang lỗi để người dùng kiểm tra.
 
 - Gửi tin đã bấm Enter mà chưa xác nhận được thì trả `maybeSent`: không soạn thêm cho khách đó, chỉ người dùng tự bấm duyệt riêng tin mới gửi lại (`approve` với `confirmed`).
+- Đường gửi mới gọi `noteFailure(tài khoản, lỗi, { url, comment, kind })`: lỗi `unsure` có thể đã lên nên vẫn tính vào hạn mức (`test/unsure-quota.test.mts`).
 - Tiêu đề `startActivity` và log của việc gửi tin không chứa tên, id hay SĐT khách.
 - Việc dài đọc lại cấu hình và dữ liệu nguồn sau mỗi `await`: chiến dịch đổi tài khoản/nội dung thì dừng, khách bị xoá thì bỏ nháp.
 

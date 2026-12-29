@@ -1,5 +1,7 @@
 # Kế hoạch khắc phục
 
+> **Bản cũ, chỉ để tra cứu.** Viết ngày 24/12/2026 cho HEAD `5c1cd76`. Đến 30/12/2026 cả 16 lỗi đã được xử lý trong mã, xem [bảng trạng thái](PROJECT_AUDIT.md#trạng-thái-ngày-30122026). Đường dẫn và số dòng bên dưới có thể không còn đúng.
+
 **Phạm vi sau kiểm chứng gồm 16 lỗi.** Giữ ID cũ. P2-15 chuyển xuống P3. P2-14 là phép đo, P2-18 là bước xác nhận phát hành. A-17 và A-18 là công việc hỗ trợ.
 
 Đây là đề xuất. Chưa áp dụng thay đổi. Mỗi ID dẫn chiếu [bằng chứng và vị trí mã](FINDINGS.md). XS là một phép tính, S là thay đổi cục bộ, M cần phối hợp nhiều bước hoặc nhiều lớp. Các phụ thuộc dưới đây là thứ tự khuyến nghị. Với mỗi lỗi, viết test thất bại trước, sửa và chạy lại trên DB tạm hoặc dịch vụ giả.

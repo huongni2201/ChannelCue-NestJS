@@ -122,9 +122,10 @@ const RUN: Record<string, (task: Task, account: BrowserAccount) => Promise<Task>
     requireProfile(account);
     checkAccount(account.id);
     assertDailyCap(account.id, "bumps");
-    const out = await io.bumpPost(account, o.url, { text: spin(o.message), headless: headless() });
-    recordAction(account.id, o.url);
-    addDailyUse(account.id, "bumps", 1);
+    const count = () => { recordAction(account.id, o.url); addDailyUse(account.id, "bumps", 1); };
+    const out = await io.bumpPost(account, o.url, { text: spin(o.message), headless: headless() })
+      .catch((err) => { if (err?.unsure) count(); throw err; });   // có thể đã lên: vẫn tính lượt
+    count();
     return { ok: true, sent: out.commented };
   },
 };

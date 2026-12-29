@@ -5,6 +5,7 @@ interface ComposerDraft {
   content: string; link: string; postUrl: string; at: string; firstCommentText: string;
   format?: PostFormat; scope: string; accountId: string; media?: Media[]; picked: [string, Target][];
   base?: string;
+  background?: number; category?: string; evergreen?: boolean; aiRewrite?: boolean; firstCommentDelay?: string;
 }
 
 export const mediaKey = (media: Media[]) => media.map((m) => m.url || m.dataUrl).join("\n");

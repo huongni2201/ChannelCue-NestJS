@@ -442,7 +442,7 @@ export class ReplyEngine {
   async askOwner(key: string, question: string, name?: string | null, kind?: string) {
     const config = this.getConfig(), ownerChannel = config.ownerChannel;
     if (!config.askOwnerWhenUnsure || !ownerChannel?.channel || !this.sendVia || kind === "group") return false;
-    // Khách hỏi dồn nhiều câu: một vé đang mở cho cuộc này trong 10 phút thì gộp vào, không báo chủ liên tục.
+    // Khách hỏi dồn nhiều câu: trong 10 phút dùng chung một số vé. Câu nào cũng báo chủ, để không sót câu khách hỏi thêm.
     const { ticketNo } = await this.tickets.create(key, question, name);
     const [channel] = key.split(":");
     const channelName = { zalo: "Zalo", zalo2: "Zalo 2", zalo3: "Zalo 3", "zalo-oa": "Zalo OA", fb: "Fanpage", telegram: "Telegram", web: "Web" }[channel] || channel;

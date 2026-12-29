@@ -17,16 +17,18 @@ export function runDueBumps(
   now = Date.now(),
   run: (b: Record<string, any>, slot: string) => unknown = queueBump,
 ) {
-  const day = new Date(now).toDateString();
+  const dayOf = (offset: number) => { const d = new Date(now); d.setDate(d.getDate() + offset); return d; };
+  const days = [dayOf(0), dayOf(-1)];   // giờ 23:55 có thể tới lượt lúc 00:05 hôm sau
   for (const b of db().bumps) {
     if (!b.active) continue;
     // lastSlot: dữ liệu cũ chỉ nhớ một giờ.
-    const fired: string[] = (b.firedSlots || [b.lastSlot]).filter((k: unknown) => String(k || "").startsWith(`${day}|`));
+    const fired: string[] = (b.firedSlots || [b.lastSlot]).filter((k: unknown) => days.some((d) => String(k || "").startsWith(`${d.toDateString()}|`)));
     for (const slot of b.times) {
       const [h, m] = slot.split(":").map(Number);
-      const due = new Date(now); due.setHours(h, m, 0, 0);
-      const key = `${day}|${slot}`;
-      if (now >= due.getTime() && now - due.getTime() < 20 * 60_000 && !fired.includes(key)) {
+      const due = new Date(days[0]); due.setHours(h, m, 0, 0);
+      if (due.getTime() > now) due.setTime(new Date(days[1]).setHours(h, m, 0, 0));
+      const key = `${due.toDateString()}|${slot}`;
+      if (now - due.getTime() < 20 * 60_000 && !fired.includes(key)) {
         b.firedSlots = [...fired, key];
         saveDb();
         run(b, slot);

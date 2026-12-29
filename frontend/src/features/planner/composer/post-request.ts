@@ -57,6 +57,17 @@ export const unsavedForRetry = (saved: Retried, form: Retried) => publishedChang
   || !!saved.aiRewrite !== !!form.aiRewrite
   || destinations(saved) !== destinations(form) || firstComment(saved) !== firstComment(form);
 
+const minute = (at?: string | null) => (at ? Math.floor(Date.parse(at) / 60_000) : 0);
+/** Form khác bản trên máy chủ thì phải giữ nháp, kể cả khi chỉ đổi giờ, nơi đăng, màu nền hay chủ đề. */
+export function unsavedDraft(saved: Retried & { scheduledAt?: string | null; category?: string; evergreen?: boolean }, form: Draft) {
+  let body: ReturnType<typeof postRequest>;
+  try { body = postRequest(form, "draft"); } catch { return true; }   // giờ đang gõ dở
+  return unsavedForRetry(saved, body)
+    || form.link !== (saved.link || "") || form.media.length !== (saved.media ?? []).length
+    || minute(saved.scheduledAt) !== minute(body.scheduledAt)
+    || (saved.category || "") !== body.category || !!saved.evergreen !== body.evergreen;
+}
+
 export const DEFAULT_BEST_HOURS = [11, 19, 21];
 
 export function nextBestSlot(hours: number[], now: Date): Date {

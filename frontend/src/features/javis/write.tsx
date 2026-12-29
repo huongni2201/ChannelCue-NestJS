@@ -53,8 +53,8 @@ export function WriteTab() {
     <div className="grid gap-3.5">
       <Card className="grid gap-2">
         <h3 className="m-0 text-sm font-semibold">Viết bài bằng AI</h3>
-        <Textarea rows={3} value={topic} onChange={(e) => setTopic(e.target.value)} placeholder="Chủ đề, ví dụ: Ra mắt khoá học dựng video AI cho người mới" />
-        <Input value={extra} onChange={(e) => setExtra(e.target.value)} placeholder="Yêu cầu thêm (không bắt buộc)" />
+        <Textarea aria-label="Chủ đề bài viết" rows={3} value={topic} onChange={(e) => setTopic(e.target.value)} placeholder="Chủ đề, ví dụ: Ra mắt khoá học dựng video AI cho người mới" />
+        <Input aria-label="Yêu cầu thêm" value={extra} onChange={(e) => setExtra(e.target.value)} placeholder="Yêu cầu thêm (không bắt buộc)" />
         <div className="flex flex-wrap items-center gap-3">
           <Checkbox checked={research} disabled={busy} onChange={e => setResearch(e.target.checked)}>Nghiên cứu trước khi viết</Checkbox>
           <Button variant="default" size="sm" disabled={busy || !topic.trim()} onClick={write}>
@@ -129,11 +129,11 @@ function Studio() {
       <Card className="grid gap-2">
         <h3 className="m-0 text-sm font-semibold">Tạo ảnh / video AI</h3>
         <div className="flex flex-wrap gap-2">
-          <Select className="w-auto" value={kind} onChange={(e) => changeKind(e.target.value as "image" | "video")}><option value="image">Ảnh</option><option value="video">Video</option></Select>
+          <Select aria-label="Ảnh hay video" className="w-auto" value={kind} onChange={(e) => changeKind(e.target.value as "image" | "video")}><option value="image">Ảnh</option><option value="video">Video</option></Select>
           <div className="flex min-w-0 flex-1 items-center text-muted-foreground">{provider === "agy" ? "Dùng Antigravity (agy) trên máy" : provider ? `Dùng ${PROVIDER_NAME[provider]} qua trình duyệt — đổi ở Thiết lập › Cài đặt` : "Chưa chọn AI tạo video — chọn ở Thiết lập › Cài đặt"}</div>
-          <Select className="w-auto" value={aspect} onChange={(e) => setAspect(e.target.value)}>{ASPECTS.map((r) => <option key={r}>{r}</option>)}</Select>
+          <Select aria-label="Tỷ lệ khung hình" className="w-auto" value={aspect} onChange={(e) => setAspect(e.target.value)}>{ASPECTS.map((r) => <option key={r}>{r}</option>)}</Select>
         </div>
-        <Textarea rows={3} value={prompt} onChange={(e) => setPrompt(e.target.value)} placeholder="Mô tả, ví dụ: cốc cà phê sữa đá trên bàn gỗ, ánh nắng sáng, ảnh sản phẩm" />
+        <Textarea aria-label="Mô tả ảnh hoặc video" rows={3} value={prompt} onChange={(e) => setPrompt(e.target.value)} placeholder="Mô tả, ví dụ: cốc cà phê sữa đá trên bàn gỗ, ánh nắng sáng, ảnh sản phẩm" />
         <div className="flex items-center gap-2"><Button variant="default" size="sm" disabled={busy} onClick={create}><Icon name="sparkle" size={14} />Tạo</Button><span className="text-muted-foreground">{kind === "video" ? "Video có thể mất vài phút và cần gói của nhà cung cấp hỗ trợ tạo video." : "Mỗi lượt mất khoảng 30–90 giây."}</span></div>
       </Card>
       <div className="grid gap-3 md:grid-cols-2">
