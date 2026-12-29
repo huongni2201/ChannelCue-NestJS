@@ -9,9 +9,8 @@ import { automationBlock } from "../accounts/guard.js";
 import { withAccountLock } from "./account-locks.js";
 import type { BrowserAccount } from "../social/browser-session.js";
 
-import { appendRun, tailRuns } from "../../../infrastructure/state-store.js";
+import { appendRun } from "../../../infrastructure/state-store.js";
 import { checkRate, noteAction } from "../platforms/tiktok-rate.js";
-export { tailRuns };
 
 /** Execute one op for one account. Updates account health/stats/cookies. */
 type OperationResult = {
@@ -118,13 +117,6 @@ export async function runOp({ accountId, opId, params = {}, source = "ui", jobId
 export async function runOpLocked(args: Parameters<typeof runOp>[0]): Promise<OperationResult> {
   const got = await withAccountLock(args.accountId, `chạy ${args.opId}`, () => runOp(args));
   return got.ok ? got.value : { ok: false, error: got.reason, limit: true };
-}
-
-export async function runStats() {
-  const runs = await tailRuns({ limit: 500 });
-  const total = runs.length;
-  const ok = runs.filter((r) => r.ok).length;
-  return { total, ok, fail: total - ok, recent: runs.slice(0, 10) };
 }
 
 /**

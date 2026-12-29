@@ -23,7 +23,6 @@ export interface AppState {
   settings: Record<string, any>;
   platforms: { platform: string; label: string; requiredCookies?: string[] }[];
   accounts: Account[];
-  stats: { total: number; ok: number; fail: number; recent: unknown[] };
   bridge: { pending: number; dispatched: number; queued: number };
   agyReady?: boolean;
   codexReady?: boolean;

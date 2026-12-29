@@ -6,7 +6,7 @@ function record(value: unknown): value is Record<string, unknown> {
 }
 
 function isDashboard(data: unknown): data is AppState {
-  return record(data) && record(data.bridge) && record(data.settings) && record(data.stats)
+  return record(data) && record(data.bridge) && record(data.settings)
     && Array.isArray(data.accounts) && data.accounts.every(a => record(a) && typeof a.id === "string" && typeof a.platform === "string")
     && Array.isArray(data.jobs) && data.jobs.every(record)
     && Array.isArray(data.platforms) && data.platforms.every(record)

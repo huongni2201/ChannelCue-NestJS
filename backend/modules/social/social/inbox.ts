@@ -86,6 +86,9 @@ function addItem(item: Record<string, any>) {
   return true;
 }
 
+/** Vòng tự quét có đang chạy không (boot.ts quyết định bật hay tắt). */
+const isAutoScanOn = () => tasks.tickerStats().rows.some((t) => t.name === "inbox");
+
 export function listInbox({ platform, status, accountId }: {platform?: string | null; status?: string | null; accountId?: string | null} = {}) {
   const d = db();
   const items = d.inbox.filter((x: { platform: string; status: string; accountId: string }) => (!platform || x.platform === platform) && (!status || x.status === status) && (!accountId || x.accountId === accountId)).slice(0, 300);
@@ -93,7 +96,7 @@ export function listInbox({ platform, status, accountId }: {platform?: string | 
     const s = d.inboxState[a.id] || {};
     return { id: a.id, platform: a.platform, label: a.label || a.pagesCache?.profile?.name || a.id, lastPollAt: s.lastPollAt || null, nextAt: s.nextAt || null, error: s.error || "", live: zalo.get(a.id)?.status || "" };
   });
-  return { items, accounts, unread: d.inbox.filter((x: { status: string }) => x.status === "new").length };
+  return { items, accounts, autoScan: isAutoScanOn(), unread: d.inbox.filter((x: { status: string }) => x.status === "new").length };
 }
 
 export function updateItem(itemId: string, patch: Record<string, any>) {
@@ -428,10 +431,11 @@ async function pollAccount(acc: BrowserAccount, { manual = false } = {}) {
 export async function refreshAccount(accId: string) {
   const acc = db().accounts.find((a) => a.id === accId);
   if (!acc) throw new Error("không tìm thấy tài khoản");
-  if (busy) return { added: 0, note: "App đang tự quét hộp thư, tin mới sẽ tự hiện sau khoảng 1 phút." };
+  if (busy) return { added: 0, note: "App đang quét hộp thư, thử lại sau khoảng 1 phút." };
   const s0 = st(acc.id);
   if (acc.platform !== "zalo" && s0.lastPollAt && Date.now() - Date.parse(s0.lastPollAt) < MIN_GAP) {
     const t = (x: string | number) => new Date(x).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" });
+    if (!isAutoScanOn()) return { added: 0, note: `Vừa quét lúc ${t(s0.lastPollAt)}. Tự quét đang tắt: bấm Làm mới lại sau ${t(Date.parse(s0.lastPollAt) + MIN_GAP)}.` };
     return { added: 0, note: `Vừa quét lúc ${t(s0.lastPollAt)}${s0.nextAt ? `, app tự quét tiếp lúc ${t(s0.nextAt)}` : ""}. Tin mới sẽ tự hiện, không cần bấm.` };
   }
   busy = true;

@@ -284,3 +284,36 @@ test('kênh trình duyệt: lỗi sau khi đã bấm Đăng là "chưa rõ", l�
     rmSync(folder, { recursive: true, force: true });
   }
 });
+
+/** Chạy "AI tự lên lịch" nhiều lượt với AI và kho giả; trả giờ (HH:MM) và ngày của mọi bài đã xếp. */
+async function plan(autoSchedule: Record<string, unknown>, rounds: number) {
+  const { http } = await import('../dist/backend/modules/chat-hub/lib/http.mjs');
+  const { withTestDb } = await import('./helpers/db.mts');
+  const docs: { folder: string; content: string }[] = [];
+  const real = http.post;
+  http.post = (async (_url: string, body: { messages: { content: string }[] }) => {
+    const count = Number(/Viết (\d+) bài/.exec(body.messages[0].content)![1]);
+    const posts = Array.from({ length: count }, (_, i) => ({ idea: `ý ${i}`, variants: { fb1: `bài ${i}` } }));
+    return { status: 200, data: { choices: [{ message: { content: JSON.stringify({ posts }) } }] } };
+  }) as never;
+  try {
+    await withTestDb(async () => {
+      const erp = { planningDocuments: async () => docs, readAll: async () => [], writeMany: async (rows: any[]) => { docs.push(...rows.filter((r) => r.store === 'documents').map((r) => r.v)); } };
+      const scheduler = schedulePosts({ erp, getConfig: () => ({ apiKey: 'k', apiBaseUrl: 'http://x.test', model: 'm', autoSchedule: { enabled: true, autoApprove: true, ...autoSchedule } }), patchConfig: () => {}, reportError: () => {}, startTimers: false, listChannels: () => [{ code: 'fb1', kind: 'facebook' }], postChannels: {} } as never);
+      for (let i = 0; i < rounds; i++) await scheduler.dailyRepeat();
+    })();
+  } finally { http.post = real; }
+  return docs.map((d) => new Date(JSON.parse(d.content).timestamp)).map((t) => ({ day: t.toDateString(), time: t.toTimeString().slice(0, 5) }));
+}
+
+test('AI tự lên lịch: giờ tối nhiều bài không tràn sang hôm sau, chạy lại không thêm bài thừa', async () => {
+  const slots = await plan({ days: 2, perDay: 3, hours: '19:00' }, 3);
+  assert.equal(slots.length, 6);
+  assert.equal(new Set(slots.map((s) => s.day)).size, 2);
+  assert.deepEqual(slots.slice(0, 3).map((s) => s.time), ['19:00', '20:40', '22:20']);
+});
+
+test('AI tự lên lịch: còn đủ chỗ trong ngày thì vẫn cách nhau 3 giờ; 00:30 không bị đổi thành 19:30', async () => {
+  assert.deepEqual((await plan({ days: 1, perDay: 2, hours: '19:00' }, 1)).map((s) => s.time), ['19:00', '22:00']);
+  assert.deepEqual((await plan({ days: 1, perDay: 1, hours: '00:30' }, 1)).map((s) => s.time), ['00:30']);
+});

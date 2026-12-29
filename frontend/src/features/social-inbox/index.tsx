@@ -53,6 +53,11 @@ function InboxTab({ kind }: { kind: "message" | "comment" }) {
       <p className="mb-3 text-muted-foreground">
         {kind === "comment" ? "Bình luận mới trên các bài app đã đăng." : "Tin nhắn Zalo/Messenger của khách."} Mỗi tài khoản được quét tối đa 10 phút/lần. Trả lời chỉ gửi khi bạn bấm, và tính vào giới hạn bình luận/ngày của Trợ lý AI.
       </p>
+      {data?.autoScan === false && (
+        <div role="status" className="mb-2 rounded-lg border bg-muted px-3 py-2">
+          Tự quét đang tắt. Mở “Tài khoản quét tin” dưới danh sách rồi bấm Làm mới để lấy tin mới.{kind === "comment" && " Luật tự xử lý bình luận cũng chỉ chạy khi bạn bấm Làm mới."}
+        </div>
+      )}
       {error && <div role="alert" className="mb-2 text-destructive">{error} <Button size="sm" onClick={() => void reload()}>Thử lại</Button></div>}
       {broken.map((a) => <div key={a.id} role="alert" className="mb-2 rounded-lg border border-destructive-border bg-destructive-soft px-3 py-2 text-destructive"><strong>{a.label}:</strong> {a.error}</div>)}
       {kind === "comment" && <CommentRulesPanel />}
@@ -123,7 +128,7 @@ function InboxTab({ kind }: { kind: "message" | "comment" }) {
                 <div key={a.id} className="flex items-center justify-between gap-2">
                   <div className="min-w-0">
                     <div className="truncate font-semibold" title={a.label}>{a.label} {a.live && <Badge variant="info">{a.live}</Badge>}</div>
-                    <div className="text-xs text-muted-foreground">Quét: {clock(a.lastPollAt)} · tới: {clock(a.nextAt)}</div>
+                    <div className="text-xs text-muted-foreground">Quét: {clock(a.lastPollAt)}{data?.autoScan && <> · tới: {clock(a.nextAt)}</>}</div>
                   </div>
                   <Button size="sm" disabled={refreshing.includes(a.id)} onClick={() => refreshAccount(a.id)}>
                     {refreshing.includes(a.id) ? "Đang quét…" : "Làm mới"}

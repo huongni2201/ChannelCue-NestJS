@@ -11,7 +11,7 @@ export interface InboxItem {
   id: string; accountId: string; platform: string; kind: "comment" | "message"; status: string; author?: string; at?: string;
   text: string; url?: string; threadId?: string; postUrl?: string; suggestion?: string; sources?: string[]; reply?: { at: string; text: string };
 }
-export interface InboxData { items: InboxItem[]; accounts: InboxAccount[] }
+export interface InboxData { items: InboxItem[]; accounts: InboxAccount[]; autoScan?: boolean }
 
 /** All items of one chat on one account, oldest first. */
 export interface Thread { key: string; accountId: string; platform: string; author: string; items: InboxItem[]; unread: number; lastAt: number; last: InboxItem }

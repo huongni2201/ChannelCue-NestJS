@@ -165,65 +165,6 @@ export function isJobRunning(jobId: string) {
 
 /* --------------------- Nối job vào hàng đợi thống nhất --------------------- */
 
-/**
- * Xếp một lượt chạy op vào hàng đợi chung thay vì gọi thẳng runner. Nhờ vậy việc
- * do người bấm / do AI quyết / do lịch hẹn đều nằm cùng một chỗ, có khoá theo
- * kênh và có số lượt thử lại — đúng kiểu hàng đợi worker.
- *
- * @param {object} t
- * @param {string} t.accountId
- * @param {string} t.platform
- * @param {string} t.opId
- * @param {object} [t.params]
- * @param {"human"|"ai"|"schedule"} [t.createdBy="human"]
- * @param {"high"|"normal"|"low"} [t.priority="normal"]
- * @param {string} [t.what]  mô tả; mặc định lấy nhãn của op
- * @param {string} [t.notBefore]
- * @param {string|null} [t.refOf]
- */
-export async function enqueueOp(t: Partial<import("./task-queue.js").EnqueueInput> & { opId?: string; params?: object } = {}) {
-  const d = getDb();
-  if (!t.platform || !t.opId || !t.accountId) throw new Error("Thiếu platform, opId hoặc accountId");
-  const op = getOp(t.platform, t.opId, { customOps: d.customOps });
-  if (!op) throw new Error(`không có op "${t.opId}" cho ${t.platform}`);
-  if (!getAccount(t.accountId)) throw new Error("account không tồn tại: " + t.accountId);
-  return tasks.enqueue({
-    kind: "op",
-    what: String(t.what || `${op.label || t.opId} — ${getAccount(t.accountId)?.label || t.accountId}`),
-    createdBy: t.createdBy || "human",
-    priority: t.priority || "normal",
-    accountId: t.accountId,
-    platform: t.platform,
-    payload: { opId: t.opId, params: t.params && typeof t.params === "object" ? t.params : {} },
-    notBefore: t.notBefore || null,
-    refOf: t.refOf || null,
-  });
-}
-
-// Bộ xử lý cho loại việc "op". Đăng ký ở đây (không phải trong tasks.js) để
-// tasks.js không phải import ngược runner/ops — tránh vòng import tròn.
-tasks.registerHandler("op", async (task) => {
-  const { opId, params } = task.payload || {};
-  if (typeof opId !== "string" || !opId || !task.accountId) return { ok: false, error: "việc thiếu payload.opId", retryable: false };
-  const rec = await runOp({
-    accountId: task.accountId,
-    opId,
-    params: params || {},
-    source: task.createdBy === "ai" ? "agent" : task.createdBy === "schedule" ? "scheduler" : "manual",
-    mode: "server",
-  });
-  // Lệnh ghi không có mã trả về là "chưa rõ": nền tảng có thể đã nhận, gửi lại là làm hai lần.
-  const method = String(getOp(task.platform ?? "", opId, { customOps: getDb().customOps })?.method || "GET").toUpperCase();
-  const unsure = !rec.ok && !rec.status && !rec.limit && method !== "GET" && method !== "HEAD";
-  return {
-    ok: Boolean(rec.ok),
-    result: { runId: rec.id, status: rec.status, error: rec.error || rec.statusText || null },
-    error: rec.ok ? null : rec.error || rec.statusText || `HTTP ${rec.status || "?"}`,
-    // Lỗi mạng/hạn mức thì thử lại có ích; 4xx vì sai tham số thì không.
-    retryable: !unsure && !(rec.status !== undefined && rec.status >= 400 && rec.status < 500 && rec.status !== 429),
-  };
-});
-
 // Job tới hạn do ticker xếp vào hàng đợi bền; handler chạy nó.
 tasks.registerTaskAccounts("job.run", (task) => getJob(task.refOf ?? "")?.accountIds ?? []);
 tasks.registerHandler("job.run", async (task) => {

@@ -142,10 +142,13 @@ export function schedulePosts({ erp, getConfig, patchConfig, reportError, listCh
       const docs = await erp.planningDocuments(), posts = docs.filter((t) => t.folder === POST_FOLDER).flatMap((t) => { try { return [JSON.parse(t.content)]; } catch { return []; } });
       const dayCount = Math.min(30, Math.max(1, +cf.days || 7)), everyDay = Math.min(3, Math.max(1, +cf.perDay || 1));
       const [hh, mm] = String(cf.hours || "19:00").split(":").map(Number), today = new Date(); today.setHours(0, 0, 0, 0);
+      const startMinute = (hh >= 0 && hh < 24 ? hh : 19) * 60 + (mm || 0);
+      // Cách nhau 3 giờ; tràn qua nửa đêm thì chia đều phần còn lại, vì số bài đã có được đếm theo ngày.
+      const gapMinutes = startMinute + 180 * (everyDay - 1) < 1440 ? 180 : Math.floor((1440 - startMinute) / everyDay);
       const emptySlots: number[] = [];
       for (let i = 1; i <= dayCount; i++) {
         const d = new Date(today.getTime() + i * 864e5), existingCount = posts.filter((b) => new Date(b.timestamp).toDateString() === d.toDateString()).length;
-        for (let j = existingCount; j < everyDay; j++) emptySlots.push(new Date(d.getFullYear(), d.getMonth(), d.getDate(), hh || 19, mm || 0).getTime() + j * 3 * 3600e3);
+        for (let j = existingCount; j < everyDay; j++) emptySlots.push(new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, startMinute + j * gapMinutes).getTime());
       }
       if (!emptySlots.length) return 0;
       const targetChannels = (listChannels?.() || []).filter((k) => !cf.channel?.length || cf.channel.includes(k.code));

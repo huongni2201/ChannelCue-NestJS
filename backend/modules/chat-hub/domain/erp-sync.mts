@@ -122,6 +122,9 @@ export class ErpSync {
       const remember = (s: any) => { if (s.code && (byCode.get(s.code)?.id ?? s.id) === s.id) byCode.set(s.code, s); if ((byName.get(s.name)?.id ?? s.id) === s.id) byName.set(s.name, s); };
       list.forEach(remember);
       let blankPrices = 0;
+      // Mã tự sinh nối tiếp số SP lớn nhất, tính cả mã ghi sẵn ở các dòng sau của Sheet.
+      let lastAutoCode = [...list.map((s) => s.code), ...rows.slice(1).map((r) => (r[c.code] || "").trim())]
+        .reduce((max, x) => Math.max(max, Number(/^SP(\d{1,9})$/i.exec(x || "")?.[1] || 0)), 0);
       // Sản phẩm đã có phiếu kho là tồn do app quản lý: số 0 của nó là số thật.
       const tracked = new Set((await this.records.readAll("revidapi-erp", "inventoryMovements")).map((p) => p.productId));
       for (const r of rows.slice(1)) {
@@ -144,7 +147,7 @@ export class ErpSync {
         // Ô giá trống là chủ shop đã bỏ giá: xoá giá (0 = chưa có giá), đừng giữ giá lần trước.
         const noPrice = ["", "-"].includes((r[c.price] || "").trim());
         if (noPrice) blankPrices++;
-        const v = { id: existing?.id || this.makeId(), code: code || existing?.code || "SP" + (list.length + changes.length + 1), name: name || existing?.name, unit: (c.unit >= 0 && r[c.unit]) || existing?.unit || "cái",
+        const v = { id: existing?.id || this.makeId(), code: code || existing?.code || "SP" + ++lastAutoCode, name: name || existing?.name, unit: (c.unit >= 0 && r[c.unit]) || existing?.unit || "cái",
           group: (c.group >= 0 && r[c.group]) || existing?.group || "Chung", costPrice: toInt(c.capital, existing?.costPrice || 0), salePrice: noPrice ? 0 : toInt(c.price, existing?.salePrice || 0), stock: noStock ? null : toInt(c.stock, existing?.stock ?? null), minStock: existing?.minStock ?? 5, createdAt: existing?.createdAt || now, updatedAt: now, ...sheetOwner(sourceKey, existing) };
         const change = { db: "revidapi-erp", store: "products", id: v.id, v };
         changes.push(change);

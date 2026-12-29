@@ -6,7 +6,7 @@ import { codexPath } from "./ai/codex.js";
 import * as tasks from "./queue/tasks.js";
 import * as boot from "./queue/boot.js";
 import { listAccounts } from "./accounts/accounts.js";
-import { runStats, bridgeStats } from "./queue/runner.js";
+import { bridgeStats } from "./queue/runner.js";
 import { listJobs, isJobRunning } from "./queue/jobs.js";
 import { compactPosts, listPosts } from "./social/posts.js";
 import { cors, send, dispatch, isAllowedOrigin } from "./http/router.js";
@@ -41,7 +41,6 @@ export async function dashboardState(compact = false) {
     platforms,
     accounts,
     jobs: listJobs().map((j) => ({ ...j, running: isJobRunning(j.id) })),
-    stats: await runStats(),
     bridge: bridgeStats(),
     agyReady: !!agyPath(),
     codexReady: !!codexPath(),

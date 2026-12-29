@@ -1,6 +1,5 @@
 import { route, readJson } from "../router.js";
 import * as tasks from "../../queue/tasks.js";
-import { enqueueOp } from "../../queue/jobs.js";
 
 // Routes /api: tasks. Thứ tự đăng ký trong từng module giữ nguyên như bản cũ (dispatch dừng ở match đầu tiên).
 // Một hàng đợi duy nhất cho MỌI việc: người bấm, AI tự quyết, lịch hẹn. Việc do
@@ -46,24 +45,6 @@ route("POST", /^\/api\/tasks$/, async (req) => {
     notBefore: body.notBefore,
     refOf: body.refOf,
     maxAttempts: body.maxAttempts,
-  });
-  return { status: 201, body: { ok: true, task: t } };
-});
-
-// Xếp một lượt chạy op vào hàng đợi (thay vì gọi thẳng runner) — đây là đường
-// đi có khoá kênh và có thử lại, dùng được cả cho người và cho AI.
-route("POST", /^\/api\/tasks\/op$/, async (req) => {
-  const b = await readJson(req);
-  const t = await enqueueOp({
-    accountId: b?.accountId,
-    platform: b?.platform,
-    opId: b?.opId,
-    params: b?.params,
-    createdBy: b?.createdBy,
-    priority: b?.priority,
-    what: b?.what,
-    notBefore: b?.notBefore,
-    refOf: b?.refOf,
   });
   return { status: 201, body: { ok: true, task: t } };
 });

@@ -25,3 +25,20 @@ test('nhập Sheet: ô giá không đọc được giữ giá cũ và ghi nhật
   assert.match(logged.join('\n'), /Liên hệ/);
   await db.close();
 }));
+
+test('nhập Sheet không có mã: mã SP tự sinh không trùng hàng đang có hay mã ghi ở dòng sau', withTestDb(async () => {
+  const db = await openDatabase();
+  const erp = new Erp(db, { log: () => {} });
+  const codes = async () => Object.fromEntries((await erp.readAll('revidapi-erp', 'products')).map((p: { name: string; code: string }) => [p.name, p.code]));
+  await erp.importCsv('Tên,Giá bán\nÁo,1000\nQuần,2000\nMũ,3000\n', 'products', 's#1');
+  const before = await codes();
+  await erp.importCsv('Tên,Giá bán\nÁo,1000\nGiày,9000\nQuần,2000\nMũ,3000\n', 'products', 's#1');   // chèn vào giữa
+  const after = await codes();
+  assert.deepEqual({ ...after, ...before }, after);   // hàng cũ giữ mã
+  assert.equal(new Set(Object.values(after)).size, 4);
+  await erp.importCsv('Mã,Tên,Giá bán\n,Tất,500\nSP5,Khăn,700\n', 'products');
+  const mixed = await codes();
+  assert.equal(mixed['Khăn'], 'SP5');
+  assert.equal(new Set(Object.values(mixed)).size, 6);
+  await db.close();
+}));

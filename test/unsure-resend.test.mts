@@ -22,15 +22,17 @@ const withStore = (fn: () => Promise<void>) => withTestDb(async () => {
   try { await fn(); } finally { http.request = real; await store.flushDb(); }
 });
 
-test('POST mất mạng: chỉ gửi một lần, việc dừng ở failed', withStore(async () => {
+test('việc "op" bản cũ còn sót, đứt giữa lúc gửi: mở lại app không gửi lần nữa', withStore(async () => {
   store.getDb().accounts = [{ id: 'a1', platform: 'facebook', label: 'A', cookies: { c_user: '1', xs: 'x' } }];
   store.getDb().customOps = [{ id: 'x.write', platform: 'facebook', label: 'writeRules', method: 'POST', url: 'https://www.facebook.com/x' }] as never;
   let sent = 0;
-  http.request = (async () => { sent++; throw Object.assign(new Error('timeout'), { code: 'ETIMEDOUT' }); }) as never;
+  http.request = (async () => { sent++; throw new Error('mất mạng'); }) as never;
   const task = await tasks.enqueue({ kind: 'op', what: 'writeRules', accountId: 'a1', platform: 'facebook', payload: { opId: 'x.write', params: {} } });
+  await tasks.claimNext();   // lần trước đang gửi thì app tắt
+  await tasks.recoverStale({ all: true });
   await tasks.drain();
-  assert.equal(sent, 1);
-  assert.equal((await tasks.getTask(task.id))?.status, 'failed');
+  assert.equal(sent, 0);
+  assert.equal((await tasks.getTask(task.id))?.status, 'dead');
 }));
 
 test('bình luận đầu gặp hạn mức: lùi lại, không tính lượt', withStore(async () => {
