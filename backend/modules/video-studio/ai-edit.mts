@@ -67,6 +67,8 @@ interface EditBrief {
   /** Các clip theo thứ tự ghép và nội dung từng clip. */
   clips: string[];
   seconds: number;
+  /** Video kể nhiều cảnh khác nhau (du lịch, quán ăn...), không bán một món hàng. */
+  manyScenes: boolean;
   /** Lời bán hàng đã duyệt, bỏ trường trống. */
   script: Record<string, unknown>;
 }
@@ -105,6 +107,7 @@ export function readEditBrief(t: Record<string, any>, scenes: any[], format: str
     voice: pickVoice(b.voice),
     clips,
     seconds: Math.round(clock),
+    manyScenes: t.imageUse === 'scenes',
     script,
   };
 }
@@ -177,6 +180,7 @@ export function buildEditPrompt(brief: EditBrief, gemini = path.join(os.homedir(
     'Lời đọc bám lời thoại, câu mở, CTA đã duyệt: được rút gọn cho vừa nhịp, không thêm ý mới. Kết video bằng đúng CTA đã duyệt nếu có.',
     '',
     'Trình tự: (1) tách khung hình từng clip bằng ffmpeg để biết từng cảnh thật sự có gì, chỗ nào lỗi hình; (2) tạo giọng đọc và đo thời lượng thật; (3) rồi mới chốt điểm cắt theo giọng.',
+    ...(brief.manyScenes ? ['Video này kể về nơi chốn, hoạt động hoặc trải nghiệm, không bán một món hàng. Chỗ nào dưới đây ghi "sản phẩm" thì hiểu là chủ thể chính của cảnh đang chiếu; giữ đúng cảnh vật thật, không tách nền một món hàng. Lời mời cuối video theo CTA đã duyệt.'] : []),
     'Quyết định dựng:',
     '- 2 giây đầu giữ người xem: khung đầu tiên (cũng là ảnh bìa) đã thấy rõ mặt trước sản phẩm, và mặt người nếu có; cắt bỏ đoạn mở đầu quay lưng, bị che hay mờ.',
     '- Tiêu đề lớn trong 2 giây đầu là câu móc tối đa 7 chữ rút từ câu mở hoặc nỗi đau đã duyệt, không chỉ ghi tên sản phẩm.',

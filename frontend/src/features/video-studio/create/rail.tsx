@@ -8,9 +8,9 @@ import type { CreateVideoType } from "../api";
 const FLOW_TYPES: { id: CreateVideoType; title: string; badge: string; desc: string; icon: IconName }[] = [
   {
     id: "product",
-    title: "Video tạo sản phẩm",
-    badge: "Storyboard 3×3 / 4×4 / 5×5",
-    desc: "Bắt buộc có ảnh mẫu → AI lên content, tạo storyboard 3×3 (9 cảnh cho 10/15s) 4×4 (16 cảnh cho 30s) hoặc 5×5 (25 cảnh cho 60s).",
+    title: "Video ngắn",
+    badge: "10–60 giây",
+    desc: "Đưa 1 hoặc nhiều ảnh → AI lên content, chia cảnh, tạo ảnh storyboard 2×2 và video từng clip rồi ghép lại.",
     icon: "grid",
   },
   {
@@ -41,7 +41,7 @@ export function Rail({ c }: { c: CreateController }) {
                 onClick={() => switchFlowType(flow.id)}
               >
                 <Icon name={flow.icon} size={14} />
-                {flow.title.replace("Video tạo ", "")}
+                {flow.title}
               </button>
             ))}
           </div>

@@ -31,7 +31,7 @@ function fakes(opts: { isProduct?: boolean; canAi?: boolean; reply?: () => Promi
 test('sản phẩm không có ảnh mẫu: báo lỗi, không đổi gì khác', async () => {
   const f = fakes();
   const err = await generateStoryboard(draft({ assets: [] }), f.deps);
-  assert.match(err, /ít nhất 1 ảnh mẫu/);
+  assert.match(err, /ít nhất 1 ảnh/);
   assert.deepEqual(f.kinds(), ['fail']);
 });
 

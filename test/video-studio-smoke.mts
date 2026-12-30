@@ -121,10 +121,10 @@ try {
   // P2-078: nhập link sản phẩm tạo dự án mới, cảnh trỏ tới tệp của dự án cũ phải bỏ.
   const stored = () => page.evaluate(() => JSON.parse(localStorage.getItem('channelcue.videoStudio.createDraft')!).draft);
   assert.equal((await stored()).scenes.length, 2);
-  await page.getByRole('radio', { name: 'sản phẩm' }).click();
+  await page.getByRole('radio', { name: 'Video ngắn' }).click();
   await page.getByLabel('Dán link sản phẩm').fill('https://shopee.vn/demo');
   await page.getByRole('button', { name: 'Lấy thông tin' }).click();
-  await page.getByText(/Đã lấy 1 ảnh mẫu/).waitFor();
+  await page.getByText(/Đã lấy 1 ảnh/).waitFor();
   const imported = await stored();
   assert.deepEqual([imported.projectId, imported.scenes], ['b'.repeat(32), []]);
 

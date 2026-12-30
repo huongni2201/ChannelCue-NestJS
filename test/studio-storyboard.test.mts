@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 // Pure rules of the "Tạo video" page, loaded straight from the TypeScript source (no bundler, no React).
-const { productSpec, PRODUCT_DURATIONS, pipeDone, defaultSheetsFor, buildLocalProductScenes, buildLocalLongScenes, buildLocalScenes, hasReportContent, splitScript, storyboardScript, mapAiScenes } =
+const { productSpec, PRODUCT_DURATIONS, pipeDone, defaultSheetsFor, buildLocalProductScenes, buildLocalLongScenes, buildLocalScenes, hasReportContent, splitScript, storyboardScript, mapAiScenes, scenePhotos } =
   await import('../frontend/src/features/video-studio/storyboard.ts');
 
 const draft = (over: Record<string, unknown> = {}) => ({
@@ -74,6 +74,29 @@ test('mapAiScenes: cảnh sản phẩm xếp ô theo bảng, cảnh dài kẹp 5
   const long = mapAiScenes(ai as never, draft(), imgs, false) as { duration: number; refAssetIds: string[] }[];
   assert.deepEqual(long.map((x) => x.duration), [6, 10]);
   assert.deepEqual(long.map((x) => x.refAssetIds), [['i1'], ['i1', 'i2']]);
+});
+
+test('scenePhotos: giữ ảnh đã chọn, cảnh còn lại chia đều; ảnh đã xoá thì chia lại; không ảnh thì để trống', () => {
+  const photos = ['a', 'b'].map((id) => ({ id, kind: 'image' }));
+  const ids = (assets: unknown[], refs: (string | undefined)[]) => scenePhotos(draft({ assets, scenes: refs.map((r) => ({ refAssetIds: r && [r] })) })).map((p) => p?.id);
+  const none = undefined;
+  assert.deepEqual(ids(photos, [none, none, none, none]), ['a', 'a', 'b', 'b']);
+  assert.deepEqual(ids([...photos, { id: 'l', kind: 'logo' }], ['b', 'x', none, none]), ['b', 'a', 'b', 'b']);
+  assert.deepEqual(ids(['a', 'b', 'c'].map((id) => ({ id, kind: 'image' })), [none, none]), ['a', 'b'], 'nhiều ảnh hơn cảnh');
+  assert.deepEqual(ids([], [none]), [undefined]);
+});
+
+test('mapAiScenes: nhiều cảnh khác nhau thì nhận ảnh AI chọn, bỏ tên lạ', () => {
+  const imgs = [{ id: 'i1', name: 'x', fileName: 'x.png', kind: 'image' }] as never;
+  const ai = [{ id: 'a', refFileName: 'x.png' }, { id: 'b', refFileName: 'la.png' }] as never;
+  assert.deepEqual(mapAiScenes(ai, draft({ imageUse: 'scenes' }), imgs, true).map((s) => s.refAssetIds), [['i1'], undefined]);
+  assert.deepEqual(mapAiScenes(ai, draft({ imageUse: 'item' }), imgs, true).map((s) => s.refAssetIds), [undefined, undefined]);
+});
+
+test('scriptKey: đổi sang nhiều cảnh thì cảnh cũ phải làm lại; bản nháp cũ không bị ảnh hưởng', () => {
+  const old = draft({ scenes: [{}], scenesScript: JSON.stringify(['', '', '', '']) }) as object;
+  assert.equal(pipeDone('scenes', { ...old, imageUse: 'item' } as never), true);
+  assert.equal(pipeDone('scenes', { ...old, imageUse: 'scenes' } as never), false);
 });
 
 test('storyboardScript: ưu tiên hook/body/cta đã sửa; chỉ tách kịch bản dán khi cả ba trống và nguồn là kịch bản', () => {

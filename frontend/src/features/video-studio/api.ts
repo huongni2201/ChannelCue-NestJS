@@ -1,5 +1,6 @@
 import { createHttp } from "@/shared/lib/http";
 import type { Channel } from "../../../../shared/post-content";
+import type { ImageUse } from "../../../../shared/video-script";
 import type { ResearchDirection, ResearchVideo } from "../../../../shared/research";
 
 // The Video Studio backend lives under /video-studio/ (backend/modules/video-studio); the page itself is a Dashboard tab.
@@ -85,6 +86,7 @@ export interface ReportBrief {
   angleOptions: string[];
 }
 
+export type { ImageUse };
 export type CreateVideoType = "product" | "link" | "long";
 export type ProductDuration = 10 | 15 | 30 | 60;
 
@@ -173,6 +175,8 @@ interface LinkVideoDraft {
 export interface CreateDraft {
   projectId: string;
   createType: CreateVideoType;
+  /** Video ngắn: ảnh là một món giữ y hệt, hay nhiều cảnh khác nhau. */
+  imageUse: ImageUse;
   step: 1 | 2 | 3 | 4 | 5;
   sourceMode: "idea" | "script" | "report";
   topic: string;
