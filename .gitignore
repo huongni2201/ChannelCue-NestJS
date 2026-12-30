@@ -4,6 +4,7 @@ data/
 backend/modules/video-studio/output/
 backend/modules/video-studio/products/
 backend/modules/video-studio/preview/
+backend/modules/video-studio/voices/
 backend/modules/video-studio/store/
 backend/modules/video-studio/tmp/
 backend/modules/video-studio/khoa

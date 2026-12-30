@@ -28,7 +28,7 @@ const targets = (layout: BackupLayout) => [
   { name:"state.sqlite", target:layout.database },
   ...["media","profiles","lab","shots",".env"].map(name=>({name:"social/"+name,target:path.join(layout.social,name)})),
   {name:"chat",target:layout.chat},
-  ...["output","products","store","preview","results","schedule.json","key"].map(name=>({name:"studio/"+name,target:path.join(layout.studio,name)})),
+  ...["output","products","store","preview","results","voices","schedule.json","key"].map(name=>({name:"studio/"+name,target:path.join(layout.studio,name)})),
 ];
 type Entry = {path:string; bytes:number; sha256:string};
 type Manifest = {format:1; createdAt:string; files:Entry[]; sections:string[]};

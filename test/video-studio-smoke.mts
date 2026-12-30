@@ -15,6 +15,13 @@ try {
   let editBody: any = null;
   const library = { videos: ['d', 'e'], projects: ['1', '2'] };
   const deleted: string[] = [];
+  const voiceLibrary = { installed: true, defaultVoice: 'Trúc Ly', lost: [], voices: [
+    { name: 'Trúc Ly', description: 'Nữ · Bắc · Phong cách tự nhiên', clone: false }, { name: 'Thái Sơn', description: 'Nam · Nam · Phong cách kể chuyện', clone: false },
+  ] };
+  const previews: any[] = [];
+  let cloneQuery: any = null;
+  // 20 giây im lặng, PCM 8 bit 8 kHz.
+  const silentWav = Buffer.concat([Buffer.from('UklGRiRxAgBXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQBxAgA=', 'base64'), Buffer.alloc(160_000, 128)]);
   await page.route('**/*', async (route) => {
     const req = route.request();
     const path = new URL(req.url()).pathname;
@@ -23,6 +30,18 @@ try {
       folder: '', browserAI: { ready: true, provider: 'fake', problem: '' },
       capabilities: { scriptAI: true, aiImage: false, videoAi: false, exportVideo: true, videoEdit: true, defaultVoice: 'Trúc Ly', voices: [{ name: 'Trúc Ly', description: 'Nữ · Bắc' }, { name: 'Thục Đoan', description: 'Nữ · Nam' }] },
     } });
+    if (path === '/video-studio/voices') return route.fulfill({ json: voiceLibrary });
+    if (path === '/video-studio/voices/preview') {
+      previews.push(req.postDataJSON());
+      return previews.length === 1 ? route.fulfill({ json: { url: '/voices/preview/a.wav' } }) : route.fulfill({ status: 400, json: { error: 'giọng giả lỗi' } });
+    }
+    if (path === '/video-studio/voices/preview/a.wav') return route.fulfill({ body: silentWav, contentType: 'audio/wav' });
+    if (path === '/video-studio/voices/default') { voiceLibrary.defaultVoice = req.postDataJSON().name; return route.fulfill({ json: { ok: true } }); }
+    if (path === '/video-studio/voices/clone') {
+      cloneQuery = Object.fromEntries(new URL(req.url()).searchParams);
+      voiceLibrary.voices.push({ name: cloneQuery.name, description: 'Nữ · Nam · Giọng clone', clone: true });
+      return route.fulfill({ json: { ok: true, name: cloneQuery.name } });
+    }
     if (path === '/video-studio/providers') return route.fulfill({ json: { enabled: aiTab, providers: [] } });
     if (path === '/video-studio/search') return route.fulfill({ json: { total: 2, provider: 'fake', report: { text: '## Tóm tắt' }, items: [
       { link: 'https://www.tiktok.com/@a/video/1', platform: 'tiktok', title: 'Video một', views: 10 },
@@ -201,6 +220,33 @@ try {
   await page.getByRole('button', { name: 'Ghép và dựng bằng Antigravity' }).click();
   await page.getByText(/giả lập/).first().waitFor();
   assert.equal(editBody.brief.voice, 'Thục Đoan');
+
+  await tab('Giọng đọc');
+  await page.getByLabel('Câu nghe thử').fill('Xin chào');
+  await page.getByRole('button', { name: 'Nghe thử Thái Sơn' }).click();
+  const stopButton = page.getByRole('button', { name: 'Dừng Thái Sơn' });
+  await stopButton.filter({ hasText: /^Dừng$/ }).waitFor();
+  assert.deepEqual(previews, [{ voice: 'Thái Sơn', text: 'Xin chào' }]);
+  await stopButton.click();
+  await page.getByRole('button', { name: 'Nghe thử Trúc Ly' }).click();
+  await page.getByText('giọng giả lỗi').waitFor();
+  await page.getByRole('button', { name: 'Đặt Thái Sơn làm mặc định' }).click();
+  await page.getByRole('button', { name: 'Đặt Trúc Ly làm mặc định' }).waitFor();
+  await page.getByLabel(/^Giới tính/).selectOption('Nữ');
+  assert.equal(await page.getByText('Thái Sơn', { exact: true }).count(), 0);
+  await page.getByLabel(/^Giới tính/).selectOption('');
+  await page.getByRole('button', { name: 'Clone giọng', exact: true }).click();
+  await page.getByLabel('Tệp ghi âm').setInputFiles({ name: 'hoa.wav', mimeType: 'audio/wav', buffer: silentWav });
+  await page.getByLabel('Tên giọng').fill('Chị Hoa');
+  await page.getByLabel('Miền của giọng').selectOption('Nam');
+  const cloneButton = page.getByRole('button', { name: 'Clone giọng này' });
+  assert.equal(await cloneButton.isDisabled(), true, 'chưa xác nhận quyền thì chưa clone');
+  await page.getByLabel(/đã đồng ý/).check();
+  await page.screenshot({ path: process.env.CLONE_SHOT || undefined, fullPage: true });
+  await cloneButton.click();
+  await page.getByRole('button', { name: 'Xoá giọng Chị Hoa' }).waitFor();
+  await page.screenshot({ path: process.env.VOICES_SHOT || undefined, fullPage: true });
+  assert.deepEqual(cloneQuery, { name: 'Chị Hoa', gender: 'Nữ', region: 'Nam', rights: '1' });
 
   assert.deepEqual(errors, []);
   console.log('Passed Video Studio tab switching, prompt copy and draft restore');

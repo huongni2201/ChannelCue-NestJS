@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { VideoCapability } from "@shared/video-jobs";
 import { AiVideo } from "./ai-video";
 import {
@@ -12,6 +12,7 @@ import { CreateVideo } from "./create-video";
 import { DRAFT_KEY, restoreDraft, serializeDraft } from "./draft-storage";
 import { EditVideo } from "./edit-video";
 import { defaultSheetsFor } from "./storyboard";
+import { Voices } from "./voices";
 import { VideoLabTab } from "@/features/lab/video";
 import "./style.css";
 
@@ -19,6 +20,7 @@ const TABS: { id: StudioTab; label: string }[] = [
   { id: "research", label: "Nghiên cứu thị trường" },
   { id: "create", label: "Tạo video" },
   { id: "ai", label: "Tạo bằng AI" },
+  { id: "voices", label: "Giọng đọc" },
   { id: "edit", label: "Thư viện video" },
   { id: "lab", label: "Video Lab" },
 ];
@@ -115,9 +117,10 @@ export function StudioPage() {
   }, [createDraft]);
   const [editDraft, setEditDraft] = useState<EditDraft>(initialEditDraft);
 
+  const loadMachine = useCallback(() => { call<Machine>("machine").then(setMachine).catch(() => setMachine("error")); }, []);
   useEffect(() => {
     const refreshMachine = () => {
-      call<Machine>("machine").then(setMachine).catch(() => setMachine("error"));
+      loadMachine();
       call<{ enabled: boolean; providers: VideoCapability[] }>("providers").then((r) => setAiProviders(r.enabled ? r.providers : null)).catch(() => {});
     };
     refreshMachine();
@@ -129,7 +132,7 @@ export function StudioPage() {
       window.removeEventListener("focus", onFocus);
       document.removeEventListener("visibilitychange", onVisibility);
     };
-  }, []);
+  }, [loadMachine]);
 
   const navigateTab = setTab;
 
@@ -250,6 +253,8 @@ export function StudioPage() {
 
         {/* Giữ mounted để đổi tab không mất nội dung đang nhập. */}
         {aiProviders && <div hidden={tab !== "ai"}><AiVideo providers={aiProviders} /></div>}
+
+        {tab === "voices" && <Voices onChanged={loadMachine} />}
 
         {tab === "edit" && (
           <EditVideo

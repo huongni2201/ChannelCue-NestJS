@@ -8,6 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { OUTPUT_DIR, jobs, resolveFfmpegCommand } from './service.mjs';
+import { pickVoice, vieneu } from './voices.mjs';
 import { getVideoEditor, type VideoEditor } from './trend-research.mjs';
 import { SHOTS_PER_CLIP } from '../../../shared/video-script.js';
 import { NO_INVENT_RULE } from '../../infrastructure/business-profile-text.js';
@@ -21,40 +22,6 @@ export const RM_RETRY = { recursive: true, force: true, maxRetries: 3, retryDela
 /** Dọn không được thì chỉ ghi log: lỗi dọn tệp không được làm hỏng hàng đợi. */
 export function tryClean(clean: () => void) {
   try { clean(); } catch (e) { log.warn('Không dọn được tệp dựng', errorMeta(e)); }
-}
-
-/** VieNeu cài trên máy; đổi chỗ cài thì đặt VIENEU_PYTHON, VIENEU_HF_HOME, VIENEU_VOICE. */
-export function vieneu() {
-  const scratch = path.join(os.homedir(), '.gemini', 'antigravity', 'scratch');
-  return {
-    python: process.env.VIENEU_PYTHON || path.join(scratch, 'vieneu-env', 'Scripts', 'python.exe'),
-    cache: process.env.VIENEU_HF_HOME || path.join(scratch, 'vieneu-cache'),
-    voice: process.env.VIENEU_VOICE || 'Trúc Ly',
-  };
-}
-
-/** Giọng của bản VieNeu đang cài, gồm cả giọng clone đã lưu bằng `add_voice(save=True)`; chưa cài thì rỗng. */
-// shortcut: chỉ dò theo thư mục venv của Windows; máy khác không có ô chọn và dùng giọng mặc định.
-export function listVoices(): { name: string; description: string }[] {
-  const file = path.join(path.dirname(path.dirname(vieneu().python)), 'Lib', 'site-packages', 'vieneu', 'assets', 'voices_v3_turbo.json');
-  if (!fs.existsSync(file)) return [];
-  try {
-    const { presets } = JSON.parse(fs.readFileSync(file, 'utf8')) as { presets?: Record<string, { description?: unknown }> };
-    // Tên giọng được ghép vào mã Python trong prompt: chỉ nhận chữ, số, dấu cách, . _ -
-    return Object.entries(presets ?? {}).filter(([name]) => /^[\p{L}\p{M}\p{N} ._-]{1,80}$/u.test(name))
-      .map(([name, v]) => ({ name, description: text(v?.description, 120) }));
-  } catch (e) {
-    log.warn('Không đọc được danh sách giọng VieNeu', errorMeta(e));
-    return [];
-  }
-}
-
-/** Giọng cho một video: để trống là giọng mặc định, tên lạ thì từ chối. */
-export function pickVoice(value: unknown): string {
-  const name = text(value, 80);
-  if (!name) return vieneu().voice;
-  if (!listVoices().some((v) => v.name === name)) throw Object.assign(new Error(`VieNeu trên máy không có giọng "${name}"`), { status: 400 });
-  return name;
 }
 
 /** Kịch bản và cấu hình người dùng đã duyệt, giao cho người dựng. */

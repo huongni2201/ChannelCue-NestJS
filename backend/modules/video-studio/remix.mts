@@ -1,16 +1,16 @@
 // Tải một video tìm được ở tab Nghiên cứu bằng yt-dlp rồi dựng lại bằng tiếng Việt.
 // Video tải về không đáng tin: AI chỉ xem và trả chữ (không công cụ nào trên máy), còn cắt, đọc và dựng là mã của app.
-import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { z } from 'zod';
-import { killTree } from '../../infrastructure/kill-tree.js';
 import { NO_INVENT_RULE } from '../../infrastructure/business-profile-text.js';
-import { RM_RETRY, enqueueEdit, probe, pickVoice, tryClean, vieneu } from './ai-edit.mjs';
+import { RM_RETRY, enqueueEdit, probe, tryClean } from './ai-edit.mjs';
 import { shopProfile } from './create-helpers.mjs';
-import { APP_DIR, PRODUCTS_DIR, extractJsonObject, jobs, killRender, removeJobFiles, resolveFfmpegCommand } from './service.mjs';
+import { APP_DIR, PRODUCTS_DIR, extractJsonObject, jobs, removeJobFiles, resolveFfmpegCommand } from './service.mjs';
+import { runTool } from './run-tool.mjs';
+import { pickVoice, speak, vieneu } from './voices.mjs';
 import { getVideoWatcher, isSupportedVideoUrl, type VideoEditor } from './trend-research.mjs';
 
 const MIN_SECONDS = 3;
@@ -20,7 +20,6 @@ const DAY_MS = 86_400_000;
 const INFO_TIMEOUT_MS = 90_000;
 const DOWNLOAD_TIMEOUT_MS = 10 * 60_000;
 const CUT_TIMEOUT_MS = 5 * 60_000;
-const SPEAK_TIMEOUT_MS = 10 * 60_000;
 const RENDER_TIMEOUT_MS = 20 * 60_000;
 const MAX_SCENES = 30;
 const MAX_NARRATION = 400;
@@ -38,34 +37,6 @@ function ytDlpPath(): string {
   const name = process.platform === 'win32' ? 'yt-dlp.exe' : 'yt-dlp';
   const dirs = [path.join(os.homedir(), '.channelcue', 'bin'), ...(process.env.PATH ?? '').split(path.delimiter).filter(Boolean)];
   return dirs.map((dir) => path.join(dir, name)).find((file) => fs.existsSync(file)) ?? '';
-}
-
-interface RunOptions { signal: AbortSignal; timeoutMs: number; cwd?: string; env?: NodeJS.ProcessEnv }
-
-/** Chạy một chương trình (tham số đi thẳng, không qua shell), dừng cả tiến trình con khi bị dừng hoặc quá giờ; trả stdout. */
-function runTool(name: string, bin: string, args: string[], { signal, timeoutMs, cwd, env }: RunOptions): Promise<string> {
-  return new Promise((resolve, reject) => {
-    if (signal.aborted) return reject(new Error('Đã dừng'));
-    // Test đưa vào một tệp .mjs giả thay cho chương trình thật.
-    const [cmd, head] = /\.m?js$/.test(bin) ? [process.execPath, [bin]] : [bin, []];
-    const child = spawn(cmd, [...head, ...args], { cwd, env, windowsHide: true, detached: process.platform !== 'win32' });
-    let out = '';
-    let err = '';
-    let timedOut = false;
-    child.stdout.setEncoding('utf8').on('data', (d) => { out += d; });
-    child.stderr.setEncoding('utf8').on('data', (d) => { err = (err + d).slice(-4000); });
-    const stop = () => (process.platform === 'win32' ? killTree(child) : killRender(child));
-    const timer = setTimeout(() => { timedOut = true; stop(); }, timeoutMs);
-    signal.addEventListener('abort', stop, { once: true });
-    child.on('error', (e) => { err += `\nError: ${e.message}`; });
-    child.on('close', (code) => {
-      clearTimeout(timer);
-      signal.removeEventListener('abort', stop);
-      if (code === 0 && !timedOut) return resolve(out);
-      const line = err.split('\n').filter((l) => /^\w*(ERROR|Error):/.test(l)).pop()?.replace(/^ERROR:\s*/, '');
-      reject(new Error(`${name}: ${timedOut ? 'quá thời gian chờ' : (line || err.trim().slice(-200) || `mã thoát ${code}`).slice(0, 300).trim()}`));
-    });
-  });
 }
 
 // Tắt bộ tải chung: nó mở mọi địa chỉ, kể cả mạng nội bộ, khi link rút gọn dẫn đi nơi khác.
@@ -172,23 +143,6 @@ async function cut(input: string, output: string, scene: { start: number; end: n
     ...prefixArgs, '-v', 'error', '-y', '-ss', String(scene.start), '-i', input, '-t', String(scene.end - scene.start),
     '-an', '-filter_complex', filter, '-r', '30', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-pix_fmt', 'yuv420p', output,
   ], { signal, timeoutMs: CUT_TIMEOUT_MS });
-}
-
-// Lời đọc vào bằng tệp JSON, không ghép vào mã hay dòng lệnh.
-const SPEAK_SCRIPT = `import json, sys
-from vieneu import Vieneu
-tts = Vieneu()
-for line in json.load(open(sys.argv[1], encoding="utf-8")):
-    tts.save(tts.infer(text=line["text"], voice=sys.argv[2]), line["out"])
-`;
-
-async function speak(lines: { text: string; out: string }[], voice: string, dir: string, signal: AbortSignal) {
-  const { python, cache } = vieneu();
-  const file = path.join(dir, 'lines.json');
-  fs.writeFileSync(file, JSON.stringify(lines));
-  const script = /\.m?js$/.test(python) ? [] : ['-I', '-X', 'utf8', '-c', SPEAK_SCRIPT];
-  await runTool('VieNeu', python, [...script, file, voice], { signal, timeoutMs: SPEAK_TIMEOUT_MS, env: { ...process.env, HF_HOME: cache, HF_HUB_OFFLINE: '1' } });
-  if (lines.some((line) => !fs.statSync(line.out, { throwIfNoEntry: false })?.size)) throw new Error('VieNeu không tạo đủ giọng đọc');
 }
 
 /** Test thay `render` bằng bản giả: dựng thật cần Chrome và vài phút. */

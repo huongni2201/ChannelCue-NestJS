@@ -11,6 +11,8 @@ import { Orchestrator, setOrchestrator } from './orchestration/worker.mjs';
 import { GatewayMiddleware } from './gateway.mjs';
 import { state, stopRenders } from './service.mjs';
 import { stopAllAiEdits } from './ai-edit.mjs';
+import { stopVoiceWork } from './voices.mjs';
+import { VideoVoicesController } from './controllers/voices.controller.mjs';
 import { setWebChatBridge, type WebChatBridge } from './trend-research.mjs';
 
 /** Cầu nối AI trình duyệt do AppModule cấp; Video Studio không tự import module AI của Social. */
@@ -26,7 +28,7 @@ class VideoStudioRuntime {
       start: async () => { state.stopping = false; if (jobs) { await jobs.start(); setOrchestrator(jobs); } },
       // Tiến trình render đang chạy chết cùng ứng dụng, không mồ côi.
       stop: async () => {
-        await Promise.all([stopRenders(), stopAllAiEdits()]);
+        await Promise.all([stopRenders(), stopAllAiEdits(), stopVoiceWork()]);
         setOrchestrator(null);
         await jobs?.stop();
         setWebChatBridge(null);
@@ -41,7 +43,7 @@ export class VideoStudioModule implements NestModule {
     return {
       module: VideoStudioModule,
       // VideoNotFoundController bắt mọi đường dẫn còn lại nên phải đứng cuối.
-      controllers: [VideoCoreController, VideoAssetsController, VideoScriptController, VideoStoryboardController, VideoRequestsController, VideoNotFoundController],
+      controllers: [VideoCoreController, VideoAssetsController, VideoScriptController, VideoStoryboardController, VideoRequestsController, VideoVoicesController, VideoNotFoundController],
       providers: [{ provide: WEB_CHAT_BRIDGE, useValue: options.webChat }, { provide: ORCHESTRATION, useValue: options.orchestration ?? null }, VideoStudioRuntime],
     };
   }

@@ -17,10 +17,13 @@ export const uploadCreateAsset = (projectId: string, file: File) =>
   http.upload<{ ok: boolean; assetId?: string; name: string; fileName: string; kind: "image" | "video"; url: string }>(
     `create/assets/${projectId}/${encodeURIComponent(file.name)}`, file, {}, (status) => `Tải tệp lỗi ${status}`);
 
+export const uploadVoice = (file: File, voice: { name: string; gender: string; region: string; rights: string }) =>
+  http.upload<{ ok: boolean; name: string }>("voices/clone", file, { params: voice }, (status) => `Clone giọng lỗi ${status}`);
+
 /** The server answers with paths such as "/files/x.mp4"; give them the /video-studio prefix so the browser can load them. */
 export const rel = (path: string) => `${PREFIX}/${path.replace(/^\//, "")}`;
 
-export type StudioTab = "research" | "create" | "ai" | "edit" | "lab";
+export type StudioTab = "research" | "create" | "ai" | "voices" | "edit" | "lab";
 
 export interface Capabilities {
   scriptAI: boolean;
@@ -33,6 +36,10 @@ export interface Capabilities {
   defaultVoice?: string;
   exportVideo: boolean;
 }
+
+export interface LibraryVoice { name: string; description: string; clone: boolean }
+/** `lost`: giọng clone mà bản VieNeu đang cài không còn. */
+export interface VoiceLibrary { installed: boolean; defaultVoice: string; voices: LibraryVoice[]; lost: { name: string; description: string }[] }
 
 export interface BrowserAiStatus {
   ready: boolean;
