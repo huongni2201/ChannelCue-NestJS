@@ -111,10 +111,11 @@ export function useUploads(s: ReturnType<typeof useCreateState>) {
   function applySheetResult(
     sheetIndex: number,
     res: { sheetFileName: string; sheetUrl: string; tiles: { index: number; fileName: string; url: string }[] },
+    photos?: (string | undefined)[],
   ) {
     // Ảnh storyboard mới → video cũ không còn khớp.
     updateSheet(sheetIndex, {
-      fileName: res.sheetFileName, url: res.sheetUrl, status: "ready", error: undefined,
+      fileName: res.sheetFileName, url: res.sheetUrl, status: "ready", error: undefined, photos,
       videoFileName: undefined, videoUrl: undefined, videoStatus: "idle", videoError: undefined,
     });
     const perSheet = productSpec(draftRef.current.productDuration).scenesPerSheet;

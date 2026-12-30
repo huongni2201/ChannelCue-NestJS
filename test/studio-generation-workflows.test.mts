@@ -24,7 +24,7 @@ function fakes(opts: { canAi?: boolean; isProduct?: boolean; reply?: () => Promi
     setBusyAction: (a: string) => { log.push(['busy', a]); },
     setNotice: (n: { text: string }) => { log.push(['notice', n.text]); },
     updateSheet: (i: number, p: unknown) => { log.push(['sheet', { i, p }]); },
-    applySheetResult: (i: number, r: unknown) => { log.push(['apply', { i, r }]); },
+    applySheetResult: (i: number, r: unknown, photos?: string[]) => { log.push(['apply', { i, r, photos }]); },
     fail: (t: string) => { log.push(['fail', t]); return t; },
   };
   return { deps: deps as never, log, kinds: () => log.map(([k]) => k) };
@@ -105,6 +105,7 @@ test('generateStoryboardSheet: nhiều cảnh khác nhau thì mỗi cảnh kèm 
   const { body } = f.log.find(([k]) => k === 'request')![1] as { body: { imageUse: string; scenes: { refFileName?: string }[] } };
   assert.equal(body.imageUse, 'scenes');
   assert.deepEqual(body.scenes.map((s) => s.refFileName), ['a2.png', 'a1.png', 'a2.png', 'a2.png']);
+  assert.deepEqual((f.log.find(([k]) => k === 'apply')![1] as { photos: string[] }).photos, ['a2.png', 'a1.png', 'a2.png', 'a2.png'], 'bảng nhớ ảnh đã dùng');
 });
 
 test('generateStoryboardSheet: AI lỗi thì bảng ở trạng thái error, hết busy rồi mới fail', async () => {
@@ -119,6 +120,13 @@ test('generateSheetVideo: chưa cấu hình AI video hoặc bảng chưa có ả
   assert.match(await generateSheetVideo(draft(), 0, f.deps), /Chưa cấu hình Browser AI/);
   f = fakes();
   assert.match(await generateSheetVideo(draft({ storyboardSheets: [{}] }), 0, f.deps), /Bảng 1 chưa có ảnh storyboard/);
+  assert.deepEqual(f.kinds(), ['fail']);
+});
+
+test('generateSheetVideo: ảnh của cảnh đã đổi thì không gửi bảng ảnh cũ', async () => {
+  const f = fakes();
+  const d = draft({ imageUse: 'scenes', storyboardSheets: [{ status: 'ready', fileName: 'sheet0.png', photos: ['cu.png', 'cu.png'] }] });
+  assert.match(await generateSheetVideo(d, 0, f.deps), /Bước 3/);
   assert.deepEqual(f.kinds(), ['fail']);
 });
 
@@ -151,7 +159,7 @@ test('startFinalEdit: giao mọi clip một lượt theo thứ tự, bấm hai l
   assert.equal(req.body.brief.voice, 'Thục Đoan');
   assert.equal((req.body as { resolution?: number }).resolution, 720);
   assert.deepEqual([req.path, req.body.videoFileNames], ['create/final-edit', clips]);
-  assert.deepEqual(f.log[1][1], { finalEdit: { jobId: 'j2', fileName: 'final-2.mp4', status: 'generating', clips } });
+  assert.deepEqual(f.log[1][1], { finalEdit: { jobId: 'j2', fileName: 'final-2.mp4', status: 'generating', clips, resolution: 720 } });
 
   f = fakes({ latest: () => d, reply: async () => { throw new Error('hỏng'); } });
   assert.match(await startFinalEdit(d, true, f.deps), /hỏng/);

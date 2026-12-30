@@ -2,7 +2,7 @@
 // Same shape as storyboard-workflow.ts: the hook passes in its setters and the HTTP call, so there is no React and no
 // HTTP client here and tests drive them with fakes (test/studio-generation-workflows.test.mts).
 import { MAY_HAVE_SENT } from "../../../../../shared/video-jobs.ts";
-import { editMatches, finalClips, productSpec, scenePhotos } from "../storyboard.ts";
+import { editMatches, finalClips, productSpec, scenePhotos, sheetStale } from "../storyboard.ts";
 import type { CreateDraft, StoryboardSheet } from "../api";
 import { once, STALE_PROJECT } from "./once.ts";
 
@@ -81,7 +81,7 @@ export async function generateScript(draft: CreateDraft, deps: UiDeps & { isProd
   }
 }
 
-type ImageDeps = SheetDeps & { applySheetResult: (sheetIndex: number, res: SheetResult) => void };
+type ImageDeps = SheetDeps & { applySheetResult: (sheetIndex: number, res: SheetResult, photos?: (string | undefined)[]) => void };
 
 export function generateStoryboardSheet(draft: CreateDraft, sheetIndex: number, deps: ImageDeps): Promise<string> {
   return once(`${draft.projectId}|${sheetIndex}|sheet-image`, () => sendSheetImage(draft, sheetIndex, deps));
@@ -98,7 +98,7 @@ async function sendSheetImage(draft: CreateDraft, sheetIndex: number, deps: Imag
     return fail(`Cần cấu hình AI để tạo ảnh Storyboard ${spec.gridLabel} (hoặc dùng nút tải ảnh ${spec.gridLabel} có sẵn để cắt).`);
   }
   const slice = draft.scenes.slice(sheetIndex * spec.scenesPerSheet, (sheetIndex + 1) * spec.scenesPerSheet);
-  const photos = draft.imageUse === "scenes" ? scenePhotos(draft).slice(sheetIndex * spec.scenesPerSheet) : [];
+  const photos = draft.imageUse === "scenes" ? scenePhotos(draft).slice(sheetIndex * spec.scenesPerSheet, (sheetIndex + 1) * spec.scenesPerSheet).map((a) => a?.fileName) : undefined;
   if (!slice.length) return fail(`Chưa có cảnh cho Bảng ${sheetIndex + 1}.`);
 
   setBusyAction(`sheet-${sheetIndex}`);
@@ -115,13 +115,13 @@ async function sendSheetImage(draft: CreateDraft, sheetIndex: number, deps: Imag
       topic: draft.topic,
       referenceFileNames: imageAssets.map((a) => a.fileName),
       ...(sheetIndex > 0 && { styleFileName: draft.storyboardSheets[0]?.fileName }),
-      scenes: slice.map((s, i) => ({ id: s.id, visualPrompt: s.visualPrompt, narration: s.narration, refFileName: photos[i]?.fileName })),
+      scenes: slice.map((s, i) => ({ id: s.id, visualPrompt: s.visualPrompt, narration: s.narration, refFileName: photos?.[i] })),
     });
     if (latest().projectId !== draft.projectId) {
       setBusyAction("");
       return fail(STALE_PROJECT);
     }
-    applySheetResult(sheetIndex, res);
+    applySheetResult(sheetIndex, res, photos);
     setNotice({ text: `Đã tạo và cắt xong Bảng Storyboard ${sheetIndex + 1} (${spec.scenesPerSheet} cảnh).` });
     setBusyAction("");
     return "";
@@ -167,6 +167,7 @@ async function sendSheetVideo(draft: CreateDraft, sheetIndex: number, deps: Shee
   const sheet = draft.storyboardSheets[sheetIndex];
   if (!canAi) return fail("Chưa cấu hình Browser AI web ở Cài đặt để tạo video AI.");
   if (!sheet?.fileName) return fail(`Bảng ${sheetIndex + 1} chưa có ảnh storyboard ${spec.gridLabel} để gửi cho AI video.`);
+  if (sheetStale(draft, sheetIndex)) return fail(`Cảnh trong Bảng ${sheetIndex + 1} đã đổi ảnh. Tạo lại ảnh bảng này ở Bước 3 trước.`);
   if (sheet.videoError?.includes(MAY_HAVE_SENT) && !window.confirm("Lượt trước có thể đã gửi. Gửi lại có thể bị tính lượt hai lần. Gửi lại?")) return fail(sheet.videoError);
   setBusyAction(`video-${sheetIndex}`);
   updateSheet(sheetIndex, { videoStatus: "generating", videoError: undefined });
@@ -226,7 +227,7 @@ async function sendFinalEdit(draft: CreateDraft, redo: boolean, { request, patch
       return fail(STALE_PROJECT);
     }
     if (before?.status === "generating") void stop(before.jobId);
-    patchDraft({ finalEdit: { jobId: res.editJobId, fileName: res.editFileName, status: "generating", clips } });
+    patchDraft({ finalEdit: { jobId: res.editJobId, fileName: res.editFileName, status: "generating", clips, resolution: draft.resolution } });
     setNotice({ text: `Đã giao ${clips.length} clip cho Antigravity ghép và dựng.` });
     return "";
   } catch (e) {

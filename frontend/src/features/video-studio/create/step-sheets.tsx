@@ -1,6 +1,7 @@
 import { Icon } from "../components/icons";
 import { Alert, Badge, Button, Card, cn, SectionHeader } from "../components/ui";
 import { rel } from "../api";
+import { sheetStale } from "../storyboard";
 import { statusBadge } from "./status-badge";
 import type { CreateController } from "./use-create-video";
 
@@ -85,6 +86,7 @@ export function StepSheets({ c }: { c: CreateController }) {
               </div>
             </div>
 
+            {sheetStale(draft, sheetIndex) && <Alert>Cảnh trong bảng này đã đổi ảnh. Tạo lại bảng để dùng ảnh mới.</Alert>}
             {sheet.error && <Alert variant="error">Lỗi Bảng {sheetIndex + 1}: {sheet.error}</Alert>}
 
             <div className="sheetGridWrap">

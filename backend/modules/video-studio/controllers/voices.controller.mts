@@ -21,14 +21,15 @@ async function answer({ res, cors, fromOwnPage }: VideoRequestContext, action: (
   }
 }
 
+/** Nhận hết tệp rồi mới từ chối: đóng sớm thì trình duyệt có lúc chỉ báo mất kết nối. */
 async function receive(req: any): Promise<Buffer> {
   const chunks: Buffer[] = [];
   let size = 0;
   for await (const chunk of req) {
     size += chunk.length;
-    if (size > MAX_RECORDING_BYTES) throw Object.assign(new Error('Tệp ghi âm quá 30MB'), { status: 413 });
-    chunks.push(chunk);
+    if (size <= MAX_RECORDING_BYTES) chunks.push(chunk);
   }
+  if (size > MAX_RECORDING_BYTES) throw Object.assign(new Error('Tệp ghi âm quá 30MB'), { status: 413 });
   return Buffer.concat(chunks);
 }
 
@@ -60,7 +61,6 @@ export class VideoVoicesController {
   @VideoRoute()
   clone(ctx: VideoRequestContext) {
     return answer(ctx, async () => {
-      // Nhận hết tệp rồi mới từ chối: đóng sớm thì trình duyệt chỉ báo mất kết nối.
       const recording = await receive(ctx.req);
       const q = ctx.u.searchParams;
       const voice = checkClone({ name: q.get('name'), gender: q.get('gender'), region: q.get('region'), rights: q.get('rights') === '1' });

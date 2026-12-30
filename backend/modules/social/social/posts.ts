@@ -251,6 +251,11 @@ export function updatePost(postId: string, patch: Record<string, any>) {
   // Lưu lại y nguyên (đổi giờ, thêm nhóm) giữ kết quả để không đăng trùng.
   if (next.status === "scheduled" && Object.values<{ status?: string }>(post.results ?? {}).some((r) => r.status === "ok" || r.status === "pending")) post.retryOnly = true;
   if (next.content !== post.content || !next.aiRewrite) delete post.rewrites; // bản viết lại là của nội dung cũ, hoặc chủ đã tắt
+  // Đặt giờ mới thì lý do hủy, hoãn của lượt trước hết đúng. Hạn mức an toàn vẫn được kiểm lúc đăng.
+  if (next.status === "scheduled" && patch.scheduledAt) {
+    delete post.note;
+    delete post.retryAfter;
+  }
   const before = post.media;
   Object.assign(post, next, { updatedAt: nowIso() });
   dropUnusedMedia(before);

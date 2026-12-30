@@ -103,6 +103,8 @@ export interface StoryboardSheet {
   url?: string;
   status: "idle" | "generating" | "ready" | "error";
   error?: string;
+  /** Tên tệp ảnh từng ô đã dùng khi AI vẽ bảng (video nhiều cảnh), để biết cảnh đã đổi ảnh. */
+  photos?: (string | undefined)[];
   /** Video AI tạo từ prompt các cảnh + ảnh storyboard của bảng này. */
   videoFileName?: string;
   videoUrl?: string;
@@ -118,6 +120,8 @@ export interface FinalEdit {
   error?: string;
   /** Các clip đã giao, để biết bản dựng còn khớp với clip hiện tại. */
   clips: string[];
+  /** Độ phân giải đã giao; lượt dựng cũ không ghi. */
+  resolution?: Resolution;
 }
 
 /** Nội dung đăng của video hoàn chỉnh và bài đã tạo từ nó trong Chờ duyệt. */

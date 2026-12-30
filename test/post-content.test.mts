@@ -107,6 +107,21 @@ test("thẻ duyệt cho biết phần Facebook đang ở đâu: chờ duyệt, �
   assert.equal((listPending().find((x) => x.id === `po:${manual.id}`) as any).facebook, undefined);
 }));
 
+test("hẹn lại giờ hoặc đăng ngay thì bỏ lý do hủy, hoãn của lượt trước; sửa nội dung thì giữ", fresh(async () => {
+  const post = await createContentPost({ content: "Pha nhanh", contentType: "video", channels: ["facebook", "tiktok"], media: [video] });
+  await approvePending(`po:${post.id}`);
+  const later = new Date(Date.now() + 5 * 3_600_000).toISOString();
+  const old = { note: "Tạm hoãn", retryAfter: new Date(Date.now() + 600_000).toISOString() };
+  Object.assign(post, old);
+  updatePost(post.id, { content: "Pha rất nhanh" });
+  assert.deepEqual([post.note, post.retryAfter], [old.note, old.retryAfter]);
+  updatePost(post.id, { status: "scheduled", scheduledAt: later });
+  assert.deepEqual([post.note, post.retryAfter], [undefined, undefined]);
+  Object.assign(post, { status: "draft", note: "Đã huỷ đăng, bài về nháp." });
+  await publishNow(post.id);
+  assert.equal(post.note, undefined);
+}));
+
 test("bỏ qua: chưa đăng đâu thì từ chối cả bài, đã đăng một kênh thì giữ kênh đó", fresh(async () => {
   const untouched = await createContentPost({ content: "A", contentType: "video", channels: ["tiktok"], media: [video] });
   await rejectPending(`po:${untouched.id}`);

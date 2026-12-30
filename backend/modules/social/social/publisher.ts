@@ -344,6 +344,8 @@ export async function publishNow(postId: string, opts: { onlyFailed?: boolean } 
   if (post && isHeld(post)) {
     post.status = "scheduled";
     post.scheduledAt = nowIso();
+    delete post.note;
+    delete post.retryAfter;
     saveDb();
   }
   return queuePost(postId, opts);

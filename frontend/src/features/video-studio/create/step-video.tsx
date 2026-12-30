@@ -2,6 +2,7 @@ import { Icon } from "../components/icons";
 import { Alert, Button, Card, cn, LinkButton, SectionHeader } from "../components/ui";
 import { countWords, maxWords, tooManyWords } from "../../../../../shared/video-script.ts";
 import { rel } from "../api";
+import { sheetStale } from "../storyboard";
 import { statusBadge } from "./status-badge";
 import { CopyPromptButton } from "./copy-prompt";
 import { sheetVideoBody } from "./generation-workflows";
@@ -39,6 +40,7 @@ export function StepVideo({ c }: { c: CreateController }) {
                   </div>
                   <span className="ccMuted">{provider} · ~{partSec}s</span>
                 </header>
+                {sheetStale(draft, sheetIndex) && <Alert>Cảnh trong bảng này đã đổi ảnh. Tạo lại ảnh bảng ở Bước 3 rồi tạo lại video.</Alert>}
 
                 <div className="aiJobFlow">
                   <div className="aiJobCol">
