@@ -86,6 +86,27 @@ test("thiếu video thì không duyệt, không đánh dấu; gắn tệp xong t
   assert.deepEqual([post.status, listPending().length], ["scheduled", 0]);
 }));
 
+test("thẻ duyệt cho biết phần Facebook đang ở đâu: chờ duyệt, đã hẹn, tạm hoãn, lỗi; bài chỉ đăng tay thì không có", fresh(async () => {
+  const post = await createContentPost({ content: "Pha nhanh", contentType: "video", channels: ["facebook", "tiktok"], media: [video] });
+  const card = () => listPending().find((x) => x.id === `po:${post.id}`)! as any;
+  assert.deepEqual(card().facebook, { status: "review", scheduledAt: post.scheduledAt, note: "", urls: [] });
+  await approvePending(`po:${post.id}`);
+  assert.equal(card().facebook.status, "scheduled");
+  assert.match(card().title, /TikTok/);
+  assert.equal(card().note, "");
+  const later = new Date(Date.now() + 5 * 3_600_000).toISOString();
+  updatePost(post.id, { status: "scheduled", scheduledAt: later });
+  assert.equal(card().facebook.scheduledAt, later);
+  Object.assign(post, { retryAfter: later, note: "Tạm hoãn" });
+  assert.deepEqual([card().facebook.retryAfter, card().facebook.note], [later, "Tạm hoãn"]);
+  Object.assign(post, { status: "failed", note: "", retryAfter: undefined, results: { "a1:page:p1": { status: "failed", at: later, error: "Hết phiên" } } });
+  assert.deepEqual([card().facebook.status, card().facebook.note], ["failed", "Hết phiên"]);
+  Object.assign(post, { status: "published", results: { "a1:page:p1": { status: "ok", at: later, url: "https://www.facebook.com/1" } } });
+  assert.deepEqual(card().facebook.urls, ["https://www.facebook.com/1"]);
+  const manual = await createContentPost({ content: "B", contentType: "video", channels: ["tiktok"], media: [video] });
+  assert.equal((listPending().find((x) => x.id === `po:${manual.id}`) as any).facebook, undefined);
+}));
+
 test("bỏ qua: chưa đăng đâu thì từ chối cả bài, đã đăng một kênh thì giữ kênh đó", fresh(async () => {
   const untouched = await createContentPost({ content: "A", contentType: "video", channels: ["tiktok"], media: [video] });
   await rejectPending(`po:${untouched.id}`);
