@@ -22,12 +22,14 @@ export function dropOldSheetFiles(dir: string, sheetIndex: number, token: string
 // Yêu cầu AI tính phí đang chạy: gửi y hệt lần nữa bị từ chối thay vì tốn lượt hai lần.
 const runningAi = new Set<string>();
 const DUPLICATE_AI = 'Yêu cầu này đang chạy, chờ kết quả trước khi gửi lại';
-function claimAi(route: string, body: unknown): (() => void) | null {
+export function claimAi(route: string, body: unknown): (() => void) | null {
   const key = `${route} ${JSON.stringify(body)}`;
   if (runningAi.has(key)) return null;
   runningAi.add(key);
   return () => { runningAi.delete(key); };
 }
+/** Dự án đang chờ AI trả ảnh hoặc video. */
+export const aiBusy = (projectId: string) => [...runningAi].some((key) => key.includes(projectId));
 
 @Controller('video-studio')
 @UseFilters(ErrorsFilter)

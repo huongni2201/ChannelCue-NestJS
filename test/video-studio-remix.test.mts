@@ -29,9 +29,14 @@ else if (!info.tooBig) fs.copyFileSync(${JSON.stringify(clip)}, a[a.indexOf('-o'
 `);
   process.env.YTDLP_PATH = fake;
   // VieNeu giả: mỗi câu thành một đoạn tiếng 1 giây.
-  const voice = path.join(tmp, 'vieneu.mjs');
+  const voice = path.join(tmp, 'env', 'Scripts', 'vieneu.mjs');
+  const voicesFile = path.join(tmp, 'env', 'Lib', 'site-packages', 'vieneu', 'assets', 'voices_v3_turbo.json');
+  const usedVoice = path.join(tmp, 'voice.txt');
+  for (const file of [voice, voicesFile]) fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(voicesFile, JSON.stringify({ presets: { 'Trúc Ly': { description: 'Nữ · Bắc' }, 'Thục Đoan': { description: 'Nữ · Nam' }, 'x"); import os': {} } }));
   fs.writeFileSync(voice, `import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
+fs.writeFileSync(${JSON.stringify(usedVoice)}, process.argv[3]);
 for (const line of JSON.parse(fs.readFileSync(process.argv[2], 'utf8'))) execFileSync(${JSON.stringify(ffmpeg)}, ['-v', 'error', '-f', 'lavfi', '-i', 'sine=duration=1', line.out]);
 `);
   process.env.VIENEU_PYTHON = voice;
@@ -105,7 +110,7 @@ for (const line of JSON.parse(fs.readFileSync(process.argv[2], 'utf8'))) execFil
   await t.test('từ chối yêu cầu sai trước khi chạy yt-dlp', async () => {
     setInfo({});
     assert.equal((await post({ url, rights: true }, { 'content-type': 'application/json', 'sec-fetch-site': 'cross-site' })).status, 403);
-    for (const body of [{ url }, { url, rights: 'true' }, { url: 'http://127.0.0.1/video/1', rights: true }, { url: '--exec=calc', rights: true }, { url, rights: true, frame: 0 }]) {
+    for (const body of [{ url }, { url, rights: 'true' }, { url: 'http://127.0.0.1/video/1', rights: true }, { url: '--exec=calc', rights: true }, { url, rights: true, frame: 0 }, { url, rights: true, voice: 'Không Có' }, { url, rights: true, voice: 'x"); import os' }]) {
       assert.equal((await post(body)).status, 400, JSON.stringify(body));
     }
     hasWatcher = false;
@@ -120,12 +125,23 @@ for (const line of JSON.parse(fs.readFileSync(process.argv[2], 'utf8'))) execFil
     assert.equal(ytCalls().length, 0);
   });
 
+  await t.test('trang nhận danh sách giọng của VieNeu, bỏ tên có thể chen mã', async () => {
+    const machine = async () => (await (await fetch(`${base}/machine`, { headers: own })).json()).capabilities;
+    const { voices, defaultVoice } = await machine();
+    assert.deepEqual(voices, [{ name: 'Trúc Ly', description: 'Nữ · Bắc' }, { name: 'Thục Đoan', description: 'Nữ · Nam' }]);
+    assert.equal(defaultVoice, 'Trúc Ly');
+    process.env.VIENEU_PYTHON = path.join(tmp, 'khong-co', 'Scripts', 'python.exe');
+    assert.deepEqual((await machine()).voices, []);
+    process.env.VIENEU_PYTHON = voice;
+  });
+
   await t.test('AI viết lời, app cắt, đọc và dựng; giữ bản gốc', async () => {
     setInfo({});
     reply = 'Đây ạ:\n```json\n' + JSON.stringify(plan) + '\n```';
-    const id = await start({ product: 'Váy đen', cta: 'Đặt ngay' });
+    const id = await start({ product: 'Váy đen', cta: 'Đặt ngay', voice: 'Thục Đoan' });
     const done = await finish(id);
     assert.equal(done.status, 'completed', done.error);
+    assert.equal(fs.readFileSync(usedVoice, 'utf8'), 'Thục Đoan');
     assert.equal((await fetch(base + done.file, { headers: own })).status, 200);
     assert.ok(done.logs.some((l: string) => l.includes('1.234 lượt xem')), done.logs.join('\n'));
     for (const args of ytCalls()) {

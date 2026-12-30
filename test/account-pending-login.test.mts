@@ -8,7 +8,7 @@ import { initializeStore, getDb, flushDb } from "../dist/backend/infrastructure/
 import { createAccount, updateAccount, getAccount } from "../dist/backend/modules/social/accounts/accounts.js";
 import { aiAccounts } from "../dist/backend/modules/social/ai/webchat/pool.js";
 import { openSession } from "../dist/backend/modules/social/social/browser-session.js";
-import { startLoginSession, getLoginSession } from "../dist/backend/modules/social/accounts/login.js";
+import { startLoginSession, getLoginSession, openAccountBrowser } from "../dist/backend/modules/social/accounts/login.js";
 
 const fresh = (fn: () => Promise<void>) => withTestDb(async () => {
   await initializeStore();
@@ -61,6 +61,18 @@ test("Chrome không mở được: kênh vẫn còn, thử lại dùng đúng k�
   await failed(first.id);
   await failed((await startLoginSession({ accountId: first.accountId })).id);
   assert.deepEqual(getDb().accounts.map((a: { id: string; label: string }) => [a.id, a.label]), [[first.accountId, "Shop"]]);
+}));
+
+test("mở trình duyệt của kênh: chưa đăng nhập thì từ chối; mở lỗi thì nhả hồ sơ", fresh(async () => {
+  getDb().settings = { ...getDb().settings, browserPath: fileURLToPath(import.meta.url) };
+  await assert.rejects(openAccountBrowser("khong-co"), /không tìm thấy/);
+  const { id } = pending("tiktok");
+  await assert.rejects(openAccountBrowser(id), /Đăng nhập/);
+
+  updateAccount(id, { cookies: "sessionid=abc", extra: { profileId: "pf_tiktok", loginMode: "profile" } });
+  const launchFailed = (e: Error) => !/đang được dùng/.test(e.message);
+  await assert.rejects(openAccountBrowser(id), launchFailed);
+  await assert.rejects(openAccountBrowser(id), launchFailed);
 }));
 
 test("thêm tài khoản chỉ lưu, chưa mở Chrome; có sẵn hồ sơ để đăng nhập sau", fresh(async () => {

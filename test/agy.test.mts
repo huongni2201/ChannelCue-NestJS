@@ -132,6 +132,30 @@ test('agy: lấy ảnh trong brain rồi xoá đúng thư mục đó', async () 
   assert.ok(fs.existsSync(path.join(root, 'giu.txt')));
 });
 
+test('agy: máy chủ ảnh hết chỗ (503) thì tự thử lại, hết hạn mức (429) thì dừng ngay', async () => {
+  const root = brain();
+  const busy = result({ response: 'Không thể tạo ảnh do lỗi từ máy chủ tạo ảnh (HTTP 503): No capacity available for model' });
+  let calls = 0;
+  const run = async () => {
+    if (++calls < 3) return busy;
+    fs.mkdirSync(path.join(root, ID), { recursive: true });
+    fs.writeFileSync(path.join(root, ID, 'a.jpg'), 'anh');
+    return result();
+  };
+  assert.equal((await makeAgyImage('cốc', { run, brainRoot: root, retryDelaysMs: [1, 1] })).buf.toString(), 'anh');
+  assert.equal(calls, 3);
+
+  calls = 0;
+  await assert.rejects(makeAgyImage('cốc', { run: async () => { calls++; return busy; }, brainRoot: root, retryDelaysMs: [1, 1] }), /quá tải.*503/s);
+  assert.equal(calls, 3);
+
+  calls = 0;
+  const spent = result({ response: 'Lỗi hết hạn mức (RESOURCE_EXHAUSTED - HTTP 429): Your quota will reset after 1h50m22s.' });
+  await assert.rejects(makeAgyImage('cốc', { run: async () => { calls++; return spent; }, brainRoot: root, retryDelaysMs: [1, 1] }),
+    (e: Error) => e instanceof RateLimitError && /1h50m22s/.test(e.message));
+  assert.equal(calls, 1);
+});
+
 test('agy: xoá cả thư mục agy phụ của đúng việc này, kể cả khi việc lỗi', async () => {
   for (const extra of [{}, { status: 'ERROR', error: 'hỏng' }]) {
     const root = brain();

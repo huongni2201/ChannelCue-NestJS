@@ -1,5 +1,6 @@
 // Bản nháp "Tạo video" lưu trong localStorage để tải lại trang không mất. Dữ liệu đọc lên là chưa tin cậy:
 // trường nào sai kiểu thì lấy mặc định, việc đang tạo dở được đưa về trạng thái bấm tiếp được.
+import { CHANNEL_LABELS } from "../../../../shared/post-content.ts";
 import { MAY_HAVE_SENT } from "../../../../shared/video-jobs.ts";
 import { isOldLayout, isSheetIndex, projectFilesReset } from "./storyboard.ts";
 import type { CreateDraft, StoryboardScene, StoryboardSheet } from "./api";
@@ -67,6 +68,11 @@ export function restoreDraft(raw: string | null, fresh: CreateDraft): CreateDraf
   const edit = data.finalEdit;
   if (isObject(edit) && /^[0-9a-f]{32}$/.test(String(edit.jobId)) && typeof edit.fileName === "string" && ["generating", "ready", "error"].includes(String(edit.status)) && Array.isArray(edit.clips)) {
     draft.finalEdit = edit;
+  }
+  const post = data.finalPost;
+  if (isObject(post) && typeof post.caption === "string" && Array.isArray(post.channels) && post.channels.length && post.channels.every((k) => Object.hasOwn(CHANNEL_LABELS, String(k)))
+    && [post.postId, post.fileName, post.sentCaption].every((v) => v === undefined || typeof v === "string")) {
+    draft.finalPost = post;
   }
   if (isObject(data.linkDraft)) {
     draft.linkDraft = { ...fresh.linkDraft, ...Object.fromEntries(Object.entries(data.linkDraft).filter(([, v]) => typeof v === "string")) };

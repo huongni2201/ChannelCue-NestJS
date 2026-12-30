@@ -12,13 +12,16 @@ try {
   let aiTab = false;
   let remixBody: any = null;
   let remixStopped = false;
+  let editBody: any = null;
+  const library = { videos: ['d', 'e'], projects: ['1', '2'] };
+  const deleted: string[] = [];
   await page.route('**/*', async (route) => {
     const req = route.request();
     const path = new URL(req.url()).pathname;
     if (req.resourceType() === 'document') return route.fulfill({ path: 'frontend/build/index.html', contentType: 'text/html' });
     if (path === '/video-studio/machine') return route.fulfill({ json: {
       folder: '', browserAI: { ready: true, provider: 'fake', problem: '' },
-      capabilities: { scriptAI: true, aiImage: false, videoAi: false, exportVideo: true },
+      capabilities: { scriptAI: true, aiImage: false, videoAi: false, exportVideo: true, videoEdit: true, defaultVoice: 'Trúc Ly', voices: [{ name: 'Trúc Ly', description: 'Nữ · Bắc' }, { name: 'Thục Đoan', description: 'Nữ · Nam' }] },
     } });
     if (path === '/video-studio/providers') return route.fulfill({ json: { enabled: aiTab, providers: [] } });
     if (path === '/video-studio/search') return route.fulfill({ json: { total: 2, provider: 'fake', report: { text: '## Tóm tắt' }, items: [
@@ -26,8 +29,15 @@ try {
       { link: 'https://www.kuaishou.com/short-video/x', platform: 'kuaishou', title: 'Video hai', views: 5 },
     ] } });
     if (path === '/video-studio/remix') { remixBody = req.postDataJSON(); return route.fulfill({ json: { ok: true, jobId: 'c'.repeat(32) } }); }
-    if (path === '/video-studio/results') return route.fulfill({ json: { items: [], recentJobs: remixBody ? [{ id: 'c'.repeat(32), status: remixStopped ? 'stopped' : 'running', last: 'Đang tải video…', description: 'Dựng lại: Váy' }] : [] } });
+    if (path === '/video-studio/create/final-edit') { editBody = req.postDataJSON(); return route.fulfill({ status: 400, json: { error: 'giả lập' } }); }
+    if (path === '/video-studio/results') return route.fulfill({ json: { items: library.videos.map((c) => ({ file: `/files/${c.repeat(32)}.mp4`, timestamp: 1, size: 5e6 })), recentJobs: remixBody ? [{ id: 'c'.repeat(32), status: remixStopped ? 'stopped' : 'running', last: 'Đang tải video…', description: 'Dựng lại: Váy' }] : [] } });
     if (path === `/video-studio/jobs/${'c'.repeat(32)}/stop`) { remixStopped = true; return route.fulfill({ json: { status: 'stopped', logs: [] } }); }
+    if (req.method() === 'DELETE') {
+      deleted.push(path);
+      if (path.includes('/files/')) library.videos.shift(); else library.projects.shift();
+      return route.fulfill({ json: { ok: true } });
+    }
+    if (path === '/video-studio/create/projects') return route.fulfill({ json: { projects: library.projects.map((c) => ({ id: c.repeat(32), topic: `Dự án ${c}`, files: 2, size: 3e6, timestamp: 1, cover: '' })) } });
     if (path === '/video-studio/requests') return route.fulfill({ json: { jobs: [] } });
     if (path === '/video-studio/create/video-prompt') return route.fulfill({ json: { text: '=== Clip 1/1 ===\nPROMPT-GIA' } });
     if (path === '/video-studio/create/script') {
@@ -149,13 +159,48 @@ try {
   const begin = page.getByRole('button', { name: 'Bắt đầu' });
   assert.equal(await begin.isDisabled(), true, 'chưa xác nhận quyền thì chưa gửi được');
   await page.getByLabel('Sản phẩm của bạn').fill('Váy đen');
+  await page.getByLabel('Giọng đọc').selectOption('Thục Đoan');
   await page.getByLabel('Tôi có quyền dùng video này').check();
   await page.screenshot({ path: process.env.REMIX_SHOT || undefined, fullPage: true });
   await begin.click();
   await page.getByRole('button', { name: 'Xem ở Thư viện video' }).click();
-  assert.deepEqual(remixBody, { url: 'https://www.tiktok.com/@a/video/1', frame: 3, rights: true, product: 'Váy đen', sales: '', cta: '' });
+  assert.deepEqual(remixBody, { url: 'https://www.tiktok.com/@a/video/1', frame: 3, rights: true, product: 'Váy đen', sales: '', cta: '', voice: 'Thục Đoan' });
   await page.getByRole('button', { name: 'Dừng', exact: true }).click();
   await page.getByText('Đã dừng').waitFor();
+
+  // Xoá video và dự án cũ: bấm Huỷ thì không gửi gì, đồng ý thì xoá đúng mục.
+  page.once('dialog', (dialog) => void dialog.dismiss());
+  await page.getByRole('button', { name: 'Xoá', exact: true }).first().click();
+  assert.deepEqual(deleted, []);
+  page.on('dialog', (dialog) => void dialog.accept());
+  await page.getByRole('button', { name: 'Xoá', exact: true }).first().click();
+  await page.getByText('Video đã xuất (1)').waitFor();
+  await page.getByRole('button', { name: 'Xoá dự án' }).first().click();
+  await page.getByText('Dự án trên máy (1)').waitFor();
+  assert.deepEqual(deleted, [`/video-studio/files/${'d'.repeat(32)}.mp4`, `/video-studio/create/projects/${'1'.repeat(32)}`]);
+  await page.screenshot({ path: process.env.LIBRARY_SHOT || undefined, fullPage: true });
+
+  // Bước 5: giọng chọn cho video được giữ qua tải lại trang và gửi kèm yêu cầu dựng.
+  await tab('Tạo video');
+  await page.evaluate(() => {
+    const saved = JSON.parse(localStorage.getItem('channelcue.videoStudio.createDraft')!);
+    Object.assign(saved.draft, {
+      createType: 'product', step: 5, productDuration: 10,
+      scenes: [1, 2, 3, 4].map((n) => ({ id: `s${n}`, duration: 2.5, narration: `Lời ${n}`, visualPrompt: 'v' })),
+      storyboardSheets: [{ sheetIndex: 0, status: 'ready', videoStatus: 'ready', videoFileName: 'v.mp4', videoUrl: '/v.mp4' }],
+    });
+    localStorage.setItem('channelcue.videoStudio.createDraft', JSON.stringify(saved));
+  });
+  await page.reload();
+  await tab('Tạo video');
+  await page.getByLabel('Giọng đọc').selectOption('Thục Đoan');
+  await page.reload();
+  await tab('Tạo video');
+  assert.equal(await page.getByLabel('Giọng đọc').inputValue(), 'Thục Đoan');
+  await page.screenshot({ path: process.env.VOICE_SHOT || undefined, fullPage: true });
+  await page.getByRole('button', { name: 'Ghép và dựng bằng Antigravity' }).click();
+  await page.getByText(/giả lập/).first().waitFor();
+  assert.equal(editBody.brief.voice, 'Thục Đoan');
 
   assert.deepEqual(errors, []);
   console.log('Passed Video Studio tab switching, prompt copy and draft restore');

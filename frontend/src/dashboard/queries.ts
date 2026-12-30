@@ -14,9 +14,15 @@ function isDashboard(data: unknown): data is AppState {
     && Array.isArray(data.posts) && data.posts.every(record);
 }
 
+/** Lượt tải gần nhất: máy chủ báo không đổi thì dùng lại đúng đối tượng này, trang không phải vẽ lại. */
+let latest: { version: string; data: AppState } | null = null;
+
 export async function readDashboard(signal: AbortSignal) {
-  const data = await get("/api/state?compact=1", signal);
+  const data = await get(`/api/state?compact=1&version=${latest?.version ?? ""}`, signal);
+  if (latest && record(data) && data.unchanged === true && data.version === latest.version) return latest.data;
   if (!isDashboard(data)) throw new Error("Dữ liệu tổng quan không hợp lệ");
+  const { version } = data as { version?: unknown };
+  latest = typeof version === "string" ? { version, data } : null;
   return data;
 }
 

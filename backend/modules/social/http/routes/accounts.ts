@@ -1,7 +1,7 @@
 import { route, readJson } from "../router.js";
 import { getDb } from "../../../../infrastructure/store.js";
 import { listAccounts, createAccount, updateAccount, deleteAccount, checkAccount, bulkImport, accountSecrets, getAccount, listJoinedGroups, listDestinations } from "../../accounts/accounts.js";
-import { startLoginSession, listLoginSessions, getLoginSession, cancelLoginSession } from "../../accounts/login.js";
+import { startLoginSession, listLoginSessions, getLoginSession, cancelLoginSession, openAccountBrowser } from "../../accounts/login.js";
 import { profileInfo, removeProfile } from "../../accounts/profiles.js";
 import { readGroupFeed, readPostComments } from "../../social/browser.js";
 import { healthSummary, checkHealth } from "../../accounts/health.js";
@@ -25,6 +25,7 @@ route("GET", /^\/api\/login-sessions\/([\w-]+)$/, async (_req, [sid]) => {
 });
 
 route("POST", /^\/api\/login-sessions\/([\w-]+)\/cancel$/, async (_req, [sid]) => cancelLoginSession(sid));
+route("POST", /^\/api\/accounts\/([\w-]+)\/open-browser$/, async (_req, [accountId]) => openAccountBrowser(accountId));
 route("GET", /^\/api\/profiles\/([\w.-]+)$/, async (_req, [pid]) => profileInfo(pid));
 route("DELETE", /^\/api\/profiles\/([\w.-]+)$/, async (_req, [pid]) => ({ removed: removeProfile(pid) }));
 

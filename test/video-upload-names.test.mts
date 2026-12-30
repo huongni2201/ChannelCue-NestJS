@@ -43,3 +43,21 @@ test('mã phần trăm hỏng trong tên tệp: 400, không phải 500', async (
   assert.equal(await status('POST'), 400);
   assert.equal(await status('GET'), 400);
 });
+
+test('đĩa ghi chậm: chờ đĩa thay vì giữ cả tệp trong bộ nhớ', async (t) => {
+  const real = fs.createWriteStream;
+  let peak = 0;
+  t.mock.method(fs, 'createWriteStream', ((...args: Parameters<typeof real>) => {
+    const w = real(...args);
+    const write = w._write.bind(w);
+    w._writev = undefined;
+    w._write = (chunk, encoding, done) => { setTimeout(() => { peak = Math.max(peak, w.writableLength); write(chunk, encoding, done); }, 2); };
+    return w;
+  }) as typeof real);
+  const body = Buffer.alloc(4 * 1024 * 1024, 7);
+  const res = await fetch(`${app.base}/create/assets/${project}/cham.mp4`, { method: 'POST', headers: OWN, body });
+  assert.equal(res.status, 200);
+  const { fileName } = await res.json() as { fileName: string };
+  assert.ok(fs.readFileSync(path.join(tmp, 'products', project, fileName)).equals(body));
+  assert.ok(peak < 1024 * 1024, `đang giữ ${peak} byte`);
+});

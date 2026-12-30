@@ -94,6 +94,6 @@ test('projectFilesReset: đổi dự án (nhập link sản phẩm) bỏ mọi t
     storyboardSheets: [{ sheetIndex: 0, status: 'ready', videoFileName: 'cu.mp4' }], finalEdit: { jobId: 'j', fileName: 'final-1.mp4', status: 'ready', clips: ['cu.mp4'] } };
   assert.deepEqual({ ...old, ...projectFilesReset(old as never) }, {
     productDuration: 30, scriptHook: 'giữ', scenes: [], scenesScript: undefined, selectedSceneId: '',
-    storyboardSheets: [0, 1, 2, 3].map((sheetIndex) => ({ sheetIndex, status: 'idle' })), finalEdit: undefined,
+    storyboardSheets: [0, 1, 2, 3].map((sheetIndex) => ({ sheetIndex, status: 'idle' })), finalEdit: undefined, finalPost: undefined,
   });
 });

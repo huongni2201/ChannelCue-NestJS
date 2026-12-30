@@ -1115,6 +1115,26 @@
 }
 
 /* Exported Videos Grid */
+.projectItem {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.projectItem img,
+.projectNoCover {
+  width: 44px;
+  height: 44px;
+  flex: none;
+  border-radius: 6px;
+  object-fit: cover;
+  background: var(--muted);
+}
+.projectNoCover {
+  display: grid;
+  place-items: center;
+  color: var(--muted-foreground);
+}
+
 .resultGrid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));

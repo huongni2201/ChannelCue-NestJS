@@ -1,12 +1,14 @@
 import { Icon } from "../components/icons";
 import { Alert, Button, Card, LinkButton, SectionHeader } from "../components/ui";
+import { VoiceField } from "../components/voice-field";
 import { rel } from "../api";
 import { editMatches, finalClips } from "../storyboard";
+import { FinalPostBox } from "./final-post-box";
 import type { CreateController } from "./use-create-video";
 
 /** Bước 5: Antigravity ghép các clip của Bước 4 thành một video. */
 export function StepFinal({ c }: { c: CreateController }) {
-  const { draft, expectedSheets, aspectClass, canEditVideo, pipeBusy, patchDraft, startFinalEdit, stopEdit } = c;
+  const { draft, expectedSheets, aspectClass, canEditVideo, capabilities, pipeBusy, patchDraft, startFinalEdit, stopEdit } = c;
   const edit = draft.finalEdit;
   const generating = edit?.status === "generating";
   const clips = finalClips(draft);
@@ -16,7 +18,7 @@ export function StepFinal({ c }: { c: CreateController }) {
     <Card>
       <SectionHeader
         title="Bước 5 · Ghép & dựng video"
-        description={`Antigravity ghép ${expectedSheets} clip theo thứ tự, thêm giọng đọc, phụ đề và chuyển cảnh thành một video ${draft.productDuration}s.`}
+        description={`Antigravity ghép ${expectedSheets} clip theo thứ tự, thêm giọng đọc, chữ nhấn theo câu, zoom và hiệu ứng thành một video ${draft.productDuration}s.`}
       />
 
       {!canEditVideo && <Alert>Máy chưa cài Antigravity (agy) nên chưa ghép được. Bạn vẫn tải được từng clip ở Bước 4.</Alert>}
@@ -37,6 +39,7 @@ export function StepFinal({ c }: { c: CreateController }) {
         </div>
       )}
 
+      {canEditVideo && <VoiceField capabilities={capabilities} value={draft.voiceId} onChange={(voiceId) => patchDraft({ voiceId })} />}
       <div className="aiJobActions">
         <Button variant={edit?.status === "ready" ? "outline" : "default"} disabled={!canEditVideo || !clips || pipeBusy || (generating && editMatches(draft))} onClick={() => void startFinalEdit(true)}>
           <Icon name="sparkles" size={14} />
@@ -50,6 +53,8 @@ export function StepFinal({ c }: { c: CreateController }) {
         )}
         {canEditVideo && !clips && <small className="ccMuted">Cần đủ {expectedSheets} clip ở Bước 4.</small>}
       </div>
+
+      {edit?.status === "ready" && <FinalPostBox c={c} />}
 
       <div className="finalClips">
         {sheets.map((sheet, i) => (

@@ -8,7 +8,7 @@ import path from 'node:path';
 import { z } from 'zod';
 import { killTree } from '../../infrastructure/kill-tree.js';
 import { NO_INVENT_RULE } from '../../infrastructure/business-profile-text.js';
-import { RM_RETRY, enqueueEdit, probe, tryClean, vieneu } from './ai-edit.mjs';
+import { RM_RETRY, enqueueEdit, probe, pickVoice, tryClean, vieneu } from './ai-edit.mjs';
 import { shopProfile } from './create-helpers.mjs';
 import { APP_DIR, PRODUCTS_DIR, extractJsonObject, jobs, killRender, removeJobFiles, resolveFfmpegCommand } from './service.mjs';
 import { getVideoWatcher, isSupportedVideoUrl, type VideoEditor } from './trend-research.mjs';
@@ -182,8 +182,8 @@ for line in json.load(open(sys.argv[1], encoding="utf-8")):
     tts.save(tts.infer(text=line["text"], voice=sys.argv[2]), line["out"])
 `;
 
-async function speak(lines: { text: string; out: string }[], dir: string, signal: AbortSignal) {
-  const { python, cache, voice } = vieneu();
+async function speak(lines: { text: string; out: string }[], voice: string, dir: string, signal: AbortSignal) {
+  const { python, cache } = vieneu();
   const file = path.join(dir, 'lines.json');
   fs.writeFileSync(file, JSON.stringify(lines));
   const script = /\.m?js$/.test(python) ? [] : ['-I', '-X', 'utf8', '-c', SPEAK_SCRIPT];
@@ -198,9 +198,9 @@ export const remixTools = {
   },
 };
 
-interface Build { id: string; dir: string; input: string; output: string; prompt: string; format: Format; seconds: number; signal: AbortSignal; log: (line: string) => void }
+interface Build { id: string; dir: string; input: string; output: string; prompt: string; format: Format; voice: string; seconds: number; signal: AbortSignal; log: (line: string) => void }
 
-async function build({ id, dir, input, output, prompt, format, seconds, signal, log }: Build) {
+async function build({ id, dir, input, output, prompt, format, voice, seconds, signal, log }: Build) {
   const watch = getVideoWatcher();
   if (!watch) throw new Error(NEED_GEMINI);
   const plan = parsePlan(await watch(input, prompt, { signal }), seconds);
@@ -216,7 +216,7 @@ async function build({ id, dir, input, output, prompt, format, seconds, signal, 
       scenes.push({ id: `scene-${i}`, duration: scene.end - scene.start, narration: scene.narration, mediaType: 'video', mediaFile, audioFile: path.join(work, `scene-${i}.wav`), still: true });
     }
     log('VieNeu đang đọc lời…');
-    await speak(scenes.map((s) => ({ text: s.narration, out: s.audioFile })), work, signal);
+    await speak(scenes.map((s) => ({ text: s.narration, out: s.audioFile })), voice, work, signal);
     fs.writeFileSync(specFile, JSON.stringify({
       projectId: id, format, scale: format === '1:1' ? 1 : 1.5, includeSubtitles: true, voiceover: false, keepClipAudio: false, hookText: plan.hook, scenes,
     }));
@@ -240,6 +240,7 @@ export function startRemix(body: any): string {
   if (maxAgeDays !== null && !(maxAgeDays >= 1 && maxAgeDays <= 365)) throw fail('Khung ngày không hợp lệ');
   const field = (value: unknown, max: number) => (typeof value === 'string' ? value.trim().slice(0, max) : '');
   const brief: RemixBrief = { product: field(t.product, 200), sales: field(t.sales, 3000), cta: field(t.cta, 500) };
+  const voice = pickVoice(t.voice);
   if (!getVideoWatcher()) throw fail(NEED_GEMINI);
   // Kiểm trước để không tải và gửi video đi rồi mới biết thiếu giọng đọc.
   if (!fs.existsSync(vieneu().python)) throw fail('Máy chưa cài giọng đọc VieNeu');
@@ -252,7 +253,7 @@ export function startRemix(body: any): string {
   let format: Format = '9:16';
   let seconds = 0;
   let log: (line: string) => void = () => {};
-  const editor: VideoEditor = ([input], output, prompt, opts) => build({ id, dir, input, output, prompt, format, seconds, log, signal: opts!.signal! });
+  const editor: VideoEditor = ([input], output, prompt, opts) => build({ id, dir, input, output, prompt, format, voice, seconds, log, signal: opts!.signal! });
   enqueueEdit(id, editor, { description: `Dựng lại: ${brief.product || url}`, source: url }, {
     doing: 'Gemini đang xem video và viết lời…',
     prepare: async (signal, addLog) => {

@@ -33,6 +33,9 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm --prefix desktop ci
+      # Chỉ cảnh báo: electron-builder chưa có bản vá cho tar, minimatch và semver. Bỏ continue-on-error khi có.
+      - run: npm --prefix desktop audit --audit-level=high
+        continue-on-error: true
       - run: npm run build
       - run: npm run build:web
       - run: npm --prefix desktop run pack

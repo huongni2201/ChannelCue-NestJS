@@ -4,6 +4,7 @@ import path from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { VideoRoute, type VideoRequestContext, ErrorsFilter } from '../gateway.mjs';
 import { PRODUCTS_DIR, respond } from '../service.mjs';
+import { once } from 'node:events';
 import { finished } from 'node:stream/promises';
 import { sendFile } from '../../../infrastructure/send-file.js';
 import { assertProductUrl, downloadProductImages, fetchProductInfo } from '../product-url.mjs';
@@ -53,7 +54,8 @@ export class VideoAssetsController {
           w.destroy(); fs.rmSync(tmpFile, { force: true });
           return respond(res, 413, { error: 'Tệp quá 150MB' }, cors);
         }
-        w.write(c);
+        // Đĩa chậm hơn mạng: chờ ghi bớt. `written` báo lỗi nếu đĩa hỏng giữa lúc chờ.
+        if (!w.write(c)) await Promise.race([once(w, 'drain'), written]);
       }
       w.end();
       await written;

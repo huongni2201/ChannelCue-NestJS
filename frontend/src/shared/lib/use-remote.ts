@@ -26,7 +26,7 @@ export function useRemote<T>(load: Loader<T>, interval?: number | ((data?: T) =>
       const data = await load(signal);
       if (!signal.aborted) {
         // Lượt poll không đổi gì thì không render lại cả cây (trạng thái chung được tải mỗi vài giây).
-        setSnapshot(prev => background && prev.load === load && !prev.loading && !prev.error && JSON.stringify(prev.data) === JSON.stringify(data) ? prev : { load, data, loading: false });
+        setSnapshot(prev => background && prev.load === load && !prev.loading && !prev.error && (prev.data === data || JSON.stringify(prev.data) === JSON.stringify(data)) ? prev : { load, data, loading: false });
         return data;
       }
       signal.throwIfAborted();

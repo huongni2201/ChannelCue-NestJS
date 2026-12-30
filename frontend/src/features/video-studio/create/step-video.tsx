@@ -17,7 +17,7 @@ export function StepVideo({ c }: { c: CreateController }) {
     <Card>
       <SectionHeader
         title="Bước 4 · Video AI"
-        description={`Gửi prompt video của ${draft.scenes.length} cảnh kèm ảnh storyboard ${gridLabel} cho AI video${videoBrowserAi?.providerLabel ? ` (${videoBrowserAi.providerLabel})` : ""} (mục tiêu ${draft.productDuration}s). ${canEditVideo ? "Clip chưa có lời và phụ đề, Antigravity thêm ở Bước 5." : "AI làm luôn giọng đọc, phụ đề và nhạc."}${expectedSheets > 1 ? ` Kết quả là ${expectedSheets} clip rời${canEditVideo ? ", Bước 5 ghép thành một video" : ", ghép theo thứ tự bảng"}.` : ""}`}
+        description={`Gửi prompt video của ${draft.scenes.length} cảnh kèm ảnh storyboard ${gridLabel} cho AI video${videoBrowserAi?.providerLabel ? ` (${videoBrowserAi.providerLabel})` : ""} (mục tiêu ${draft.productDuration}s). ${canEditVideo ? "Clip chưa có lời và chữ, Antigravity thêm ở Bước 5." : "AI làm luôn giọng đọc, phụ đề và nhạc."}${expectedSheets > 1 ? ` Kết quả là ${expectedSheets} clip rời${canEditVideo ? ", Bước 5 ghép thành một video" : ", ghép theo thứ tự bảng"}.` : ""}`}
       />
 
       <div className="aiJobList">

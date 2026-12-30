@@ -1,4 +1,5 @@
 import { createHttp } from "@/shared/lib/http";
+import type { Channel } from "../../../../shared/post-content";
 import type { ResearchDirection, ResearchVideo } from "../../../../shared/research";
 
 // The Video Studio backend lives under /video-studio/ (backend/modules/video-studio); the page itself is a Dashboard tab.
@@ -9,6 +10,8 @@ const http = createHttp({ baseURL: PREFIX, fallbackError: (status) => `Lỗi ${s
 export const read = http.get;
 
 export const call = <T>(path: string, body?: unknown): Promise<T> => http.call<T>(path, body);
+
+export const remove = (path: string) => http.json<{ ok: boolean }>("DELETE", path);
 
 export const uploadCreateAsset = (projectId: string, file: File) =>
   http.upload<{ ok: boolean; assetId?: string; name: string; fileName: string; kind: "image" | "video"; url: string }>(
@@ -25,6 +28,9 @@ export interface Capabilities {
   videoAi: boolean;
   /** Máy có Antigravity để ghép và dựng video. */
   videoEdit?: boolean;
+  /** Giọng VieNeu trên máy; rỗng khi chưa cài. */
+  voices?: { name: string; description: string }[];
+  defaultVoice?: string;
   exportVideo: boolean;
 }
 
@@ -50,7 +56,10 @@ export interface Report { text?: string; error?: string }
 export interface SearchResult { total: number; items: Video[]; trending?: number; query?: string[]; platformError?: string[]; report?: Report | null; provider?: string }
 export interface Job { status: "pending" | "running" | "completed" | "error" | "stopped"; logs: string[]; error?: string; file?: string; mode?: string; warning?: string[] }
 interface QueueJob { id: string; status: string; mode?: string; last: string; error?: string; file?: string; description?: string }
-export interface Results { items: { file: string; timestamp: number }[]; recentJobs?: QueueJob[] }
+export interface Results { items: { file: string; timestamp: number; size: number }[]; recentJobs?: QueueJob[] }
+
+/** Thư mục ảnh và clip của một dự án "Tạo video" trên máy. */
+export interface SavedProject { id: string; topic: string; files: number; size: number; timestamp: number; cover: string }
 
 interface Frame { x: number; y: number; w: number; h: number }
 
@@ -100,6 +109,17 @@ export interface FinalEdit {
   error?: string;
   /** Các clip đã giao, để biết bản dựng còn khớp với clip hiện tại. */
   clips: string[];
+}
+
+/** Nội dung đăng của video hoàn chỉnh và bài đã tạo từ nó trong Chờ duyệt. */
+export interface FinalPost {
+  caption: string;
+  channels: Channel[];
+  postId?: string;
+  /** Video của bài đã tạo; dựng lại video thì cần bài mới. */
+  fileName?: string;
+  /** Caption lần cuối gửi sang bài. */
+  sentCaption?: string;
 }
 
 export interface CreateAsset {
@@ -170,6 +190,7 @@ export interface CreateDraft {
   longSceneDuration: number;
   targetDuration: number;
   language: "vi" | "en";
+  /** Tên giọng VieNeu; rỗng là giọng mặc định. */
   voiceId: string;
   voiceSpeed: number;
   scriptHook: string;
@@ -177,6 +198,7 @@ export interface CreateDraft {
   scriptCta: string;
   storyboardSheets: StoryboardSheet[];
   finalEdit?: FinalEdit;
+  finalPost?: FinalPost;
   scenes: StoryboardScene[];
   scenesScript?: string;
   selectedSceneId: string;
@@ -222,6 +244,7 @@ export const PLATFORM_NAMES: Record<string, string> = {
 };
 
 export const formatNumber = (n?: number | null) => new Intl.NumberFormat("vi-VN").format(n || 0);
+export const formatSize = (bytes: number) => `${formatNumber(Math.max(0.1, Math.round(bytes / 1024 / 102.4) / 10))} MB`;
 export const formatMinutes = (seconds?: number | null) => (seconds == null ? "" : `${Math.floor(seconds / 60)}:${String(Math.round(seconds) % 60).padStart(2, "0")}`);
 
 /** Request body of /search, same keys the bridge validates. Empty optional fields are left out. */

@@ -212,7 +212,7 @@ async function sendFinalEdit(draft: CreateDraft, redo: boolean, { request, patch
       brief: {
         audience: draft.targetAudience, painPoints: draft.painPoints, angle: draft.contentAngle,
         hook: draft.scriptHook, body: draft.scriptBody, cta: draft.scriptCta,
-        language: draft.language,
+        language: draft.language, voice: draft.voiceId,
       },
     });
     if (latest().projectId !== draft.projectId) {

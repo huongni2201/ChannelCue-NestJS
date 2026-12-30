@@ -25,6 +25,8 @@ test("real server E2E: compact dashboard, full draft attachment and CRM write", 
     page.on("pageerror",e=>errors.push(e.message));
     await page.route("**/*",route => new URL(route.request().url()).origin===server.base || route.request().url().startsWith("data:") ? route.continue() : route.abort());
     await page.goto(server.base+"/post/calendar");
+    // Lượt hỏi sau không có gì mới: máy chủ chỉ báo không đổi, bài vẫn hiện.
+    await page.waitForResponse(async r=>r.url().includes("/api/state?compact=1&version=") && (await r.json()).unchanged===true,{timeout:20000});
     await page.getByText("Bài nháp kiểm thử",{exact:true}).click();
     await page.getByAltText("fixture.png").first().waitFor();
     assert.equal(await page.getByAltText("fixture.png").first().getAttribute("src"),url);

@@ -2,16 +2,18 @@ import type { Dispatch, SetStateAction } from "react";
 import { rel, type EditDraft } from "./api";
 import { Icon } from "./components/icons";
 import { Card, LinkButton, SectionHeader } from "./components/ui";
+import { ProjectList } from "./project-list";
 import { ResultList } from "./results";
 
 interface Props {
   draft: EditDraft;
   setDraft: Dispatch<SetStateAction<EditDraft>>;
   folder: string;
+  openProjectId: string;
   onSelectExportedVideo: (fileName: string) => void;
 }
 
-export function EditVideo({ draft, folder, onSelectExportedVideo }: Props) {
+export function EditVideo({ draft, setDraft, folder, openProjectId, onSelectExportedVideo }: Props) {
   const selectedFile = draft.localOutputFile || "";
   return (
     <div className="pageStack">
@@ -32,7 +34,9 @@ export function EditVideo({ draft, folder, onSelectExportedVideo }: Props) {
           </div>
         </Card>
       )}
-      <ResultList folder={folder} onEditExported={onSelectExportedVideo} />
+      <ResultList folder={folder} onEditExported={onSelectExportedVideo}
+        onDeleted={(fileName) => setDraft((d) => (d.localOutputFile === fileName ? { ...d, localOutputFile: "", preview: null } : d))} />
+      <ProjectList openId={openProjectId} />
     </div>
   );
 }

@@ -33,6 +33,13 @@ const targets = (layout: BackupLayout) => [
 type Entry = {path:string; bytes:number; sha256:string};
 type Manifest = {format:1; createdAt:string; files:Entry[]; sections:string[]};
 const manifestName = "manifest.json";
+/** Chrome tự tạo lại các thư mục này; bỏ khỏi bản sao để nhanh và nhẹ. Hồ sơ đang dùng không bị đụng tới. */
+const BROWSER_CACHE = new Set(["Cache","Code Cache","GPUCache","DawnGraphiteCache","DawnWebGPUCache","GrShaderCache","ShaderCache","GraphiteDawnCache","component_crx_cache","optimization_guide_model_store"]);
+/** Chỉ tính ở gốc hồ sơ (`<hồ sơ>/X`) và trong hồ sơ con của Chrome (`<hồ sơ>/Default/X`): sâu hơn có thể là dữ liệu của trang web. */
+const isBrowserCache = (profiles: string, source: string) => {
+  const parts = path.relative(profiles, source).split(path.sep);
+  return (parts.length === 2 || parts.length === 3) && BROWSER_CACHE.has(parts[parts.length - 1]);
+};
 const portable = (s:string) => s.split(path.sep).join("/");
 function safeTree(root: string): string[] {
   const stat = fs.lstatSync(root);
@@ -115,7 +122,8 @@ export async function createBackup(layout:BackupLayout, archive:string) {
       safeTree(entry.target);
       const dest=path.join(archive,entry.name);
       fs.mkdirSync(path.dirname(dest),{recursive:true});
-      fs.cpSync(entry.target,dest,{recursive:true,errorOnExist:true,force:false});
+      const filter = entry.name === "social/profiles" ? (source: string) => !isBrowserCache(entry.target, source) : undefined;
+      fs.cpSync(entry.target,dest,{recursive:true,errorOnExist:true,force:false,filter});
       sections.push(entry.name);
     }
     const files=await record(archive,safeTree(archive));

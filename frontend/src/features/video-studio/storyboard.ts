@@ -79,7 +79,7 @@ export const isOldLayout = (scenes: StoryboardScene[]) => scenes.some((s) => (s.
 
 /** Mọi thứ trỏ tới tệp trong thư mục dự án: đổi `projectId` thì phải bỏ. */
 export const projectFilesReset = (d: CreateDraft): Partial<CreateDraft> => ({
-  scenes: [], scenesScript: undefined, selectedSceneId: "", storyboardSheets: defaultSheetsFor(d.productDuration), finalEdit: undefined,
+  scenes: [], scenesScript: undefined, selectedSceneId: "", storyboardSheets: defaultSheetsFor(d.productDuration), finalEdit: undefined, finalPost: undefined,
 });
 
 export function buildLocalProductScenes(draft: CreateDraft): StoryboardScene[] {

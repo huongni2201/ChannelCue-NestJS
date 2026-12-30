@@ -1,4 +1,4 @@
-import { All, Controller, Get, Post, UseFilters } from '@nestjs/common';
+import { All, Controller, Delete, Get, Post, UseFilters } from '@nestjs/common';
 import fs from 'node:fs';
 import path from 'node:path';
 import { getWebChatStatus, getWebMediaStatus, getWebVideoStatus, researchMarket } from '../trend-research.mjs';
@@ -6,8 +6,22 @@ import { VideoRoute, type VideoRequestContext, ErrorsFilter } from '../gateway.m
 import { readJsonBody } from '../create-helpers.mjs';
 import { OUTPUT_DIR, jobs, queue, processes, killRender, checkSearchQuery, respond, state, capabilities, removeJobFiles } from '../service.mjs';
 import { sendFile } from '../../../infrastructure/send-file.js';
-import { stopAiEdit } from '../ai-edit.mjs';
+import { listVoices, stopAiEdit, vieneu } from '../ai-edit.mjs';
 import { startRemix } from '../remix.mjs';
+import { deleteProject, deleteVideo, listProjects, listVideos } from '../library.mjs';
+
+async function remove({ res, cors, fromOwnPage }: VideoRequestContext, action: () => Promise<void>) {
+  if (!fromOwnPage) return respond(res, 403, { error: 'Mở Video Studio trên máy để xoá' }, cors);
+  try {
+    await action();
+    return respond(res, 200, { ok: true }, cors);
+  } catch (e: any) {
+    if (e?.status) return respond(res, e.status, { error: e.message }, cors);
+    // Windows không cho xoá tệp đang mở ở chương trình khác.
+    if (['EBUSY', 'EPERM', 'EACCES', 'ENOTEMPTY'].includes(e?.code)) return respond(res, 409, { error: 'Tệp đang được mở ở nơi khác, đóng lại rồi xoá tiếp' }, cors);
+    throw e;
+  }
+}
 
 /** Video Studio — Trạng thái, tìm kiếm, kết quả và tệp video. */
 @Controller('video-studio')
@@ -23,7 +37,7 @@ export class VideoCoreController {
         browserImageAI: getWebMediaStatus(),
         browserVideoAI: getWebVideoStatus(),
         folder: OUTPUT_DIR,
-        capabilities: capabilities(),
+        capabilities: { ...capabilities(), voices: listVoices(), defaultVoice: vieneu().voice },
       }, cors);
     }
     return respond(res, 404, { error: 'Không có' }, cors);
@@ -68,7 +82,6 @@ export class VideoCoreController {
   results(ctx: VideoRequestContext) {
     const { req, res, cors, u } = ctx;
     if (req.method === 'GET' && u.pathname === '/results') {
-      const videoFiles = fs.readdirSync(OUTPUT_DIR).filter((f) => /^[0-9a-f]{32}\.mp4$/.test(f)).map((f) => ({ file: `/files/${f}`, timestamp: fs.statSync(path.join(OUTPUT_DIR, f)).mtimeMs })).sort((a, b) => b.timestamp - a.timestamp).slice(0, 30);
       // Việc đang chờ hoặc đang chạy luôn có mặt để còn nút Dừng; việc đã xong chỉ giữ trong 20 mục mới nhất.
       const recentJobs = [...jobs].reverse().filter(([, v], i) => i < 20 || v.status === 'pending' || v.status === 'running').map(([id, v]) => ({
         id,
@@ -79,7 +92,7 @@ export class VideoCoreController {
         file: v.file || '',
         description: v.description || '',
       }));
-      return respond(res, 200, { items: videoFiles, recentJobs }, cors);
+      return respond(res, 200, { items: listVideos(), recentJobs }, cors);
     }
     return respond(res, 404, { error: 'Không có' }, cors);
   }
@@ -119,6 +132,25 @@ export class VideoCoreController {
     const m = /^\/jobs\/([0-9a-f]{32})$/.exec(u.pathname);
     if (m) return jobs.has(m[1]) ? respond(res, 200, jobs.get(m[1]), cors) : respond(res, 404, { error: 'Không có việc này' }, cors);
     return respond(res, 404, { error: 'Không có' }, cors);
+  }
+
+  @Get("create/projects")
+  @VideoRoute()
+  async projects({ res, cors }: VideoRequestContext) {
+    return respond(res, 200, { projects: await listProjects() }, cors);
+  }
+
+  @Delete("create/projects/:id")
+  @VideoRoute()
+  removeProject(ctx: VideoRequestContext) {
+    return remove(ctx, () => deleteProject(ctx.u.pathname.replace('/create/projects/', '')));
+  }
+
+  // Đứng trước @All cùng đường dẫn, nếu không DELETE sẽ trả về chính tệp video.
+  @Delete("files/:name")
+  @VideoRoute()
+  removeVideo(ctx: VideoRequestContext) {
+    return remove(ctx, () => deleteVideo(ctx.u.pathname.replace('/files/', '')));
   }
 
   @All("files/:name")

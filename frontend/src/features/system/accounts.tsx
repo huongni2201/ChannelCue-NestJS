@@ -49,6 +49,10 @@ export function AccountsTab() {
     setLoggingIn(null);
     await reload();
   };
+  const openBrowser = async (a: Account) => {
+    try { toast((await api<{ message: string }>("POST", `/api/accounts/${a.id}/open-browser`)).message); }
+    catch (e) { toast((e as Error).message); }
+  };
   const remove = async (a: Account) => {
     if (!confirm(`Xoá tài khoản "${a.label}"? Đăng nhập đã lưu sẽ mất, bài đã hẹn cho tài khoản này chuyển về nháp.`)) return;
     try {
@@ -84,7 +88,7 @@ export function AccountsTab() {
                 <Td className="whitespace-nowrap text-muted-foreground">{a.cookieNames?.length ? `${a.cookieNames.length} mục` : "Chưa có"}</Td>
                 <Td className="font-mono text-muted-foreground">{a.proxy ? maskProxy(a.proxy) : "—"}</Td>
                 <Td className="whitespace-nowrap text-muted-foreground">{dateTime(a.lastUsedAt)}</Td>
-                <Td className="whitespace-nowrap"><Button size="sm" variant={a.status === "ok" ? "outline" : "default"} disabled={loggingIn !== null} onClick={() => login(a)}>{loggingIn === a.id ? "Đang chờ…" : "Đăng nhập"}</Button> <Button size="sm" disabled={checking === a.id} onClick={() => check(a)}>{checking === a.id ? "Đang kiểm…" : "Kiểm tra"}</Button> <Button size="sm" onClick={() => accountDialog.set({ kind: "edit", id: a.id })}>Sửa</Button> <Button size="sm" variant="ghost" className="text-destructive hover:text-destructive" onClick={() => remove(a)}>Xoá</Button></Td>
+                <Td className="whitespace-nowrap"><Button size="sm" variant={a.status === "ok" ? "outline" : "default"} disabled={loggingIn !== null} onClick={() => login(a)}>{loggingIn === a.id ? "Đang chờ…" : "Đăng nhập"}</Button> <Button size="sm" variant="outline" disabled={loggingIn === a.id} onClick={() => openBrowser(a)}>Mở trình duyệt</Button> <Button size="sm" disabled={checking === a.id} onClick={() => check(a)}>{checking === a.id ? "Đang kiểm…" : "Kiểm tra"}</Button> <Button size="sm" onClick={() => accountDialog.set({ kind: "edit", id: a.id })}>Sửa</Button> <Button size="sm" variant="ghost" className="text-destructive hover:text-destructive" onClick={() => remove(a)}>Xoá</Button></Td>
               </tr>
             ))}</tbody>
           </Table>

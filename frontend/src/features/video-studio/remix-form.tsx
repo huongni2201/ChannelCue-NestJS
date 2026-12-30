@@ -1,12 +1,13 @@
 import { useState, type FormEvent } from "react";
-import { call } from "./api";
+import { call, type Capabilities } from "./api";
 import { Icon } from "./components/icons";
 import { Alert, Button } from "./components/ui";
+import { VoiceField } from "./components/voice-field";
 
 /** Tải một video tham khảo rồi dựng lại bằng tiếng Việt: Gemini viết lời, app tự cắt và đọc. */
-export function RemixForm({ link, frame, onOpenLibrary }: { link: string; frame: number; onOpenLibrary: () => void }) {
+export function RemixForm({ link, frame, capabilities, onOpenLibrary }: { link: string; frame: number; capabilities?: Capabilities; onOpenLibrary: () => void }) {
   const [open, setOpen] = useState(false);
-  const [brief, setBrief] = useState({ product: "", sales: "", cta: "" });
+  const [brief, setBrief] = useState({ product: "", sales: "", cta: "", voice: "" });
   const [rights, setRights] = useState(false);
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
@@ -54,6 +55,7 @@ export function RemixForm({ link, frame, onOpenLibrary }: { link: string; frame:
             Lời kêu gọi mua
             <input value={brief.cta} maxLength={500} onChange={(e) => setBrief({ ...brief, cta: e.target.value })} />
           </label>
+          <VoiceField capabilities={capabilities} value={brief.voice} onChange={(voice) => setBrief({ ...brief, voice })} />
           <label className="remixRights">
             <input type="checkbox" checked={rights} onChange={(e) => setRights(e.target.checked)} />
             <span>Tôi có quyền dùng video này</span>

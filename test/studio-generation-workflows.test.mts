@@ -134,11 +134,12 @@ const ready = (over: Record<string, unknown> = {}) => draft({ productDuration: 1
 const paths = (log: [string, unknown][]) => log.filter(([k]) => k === 'request').map(([, r]) => (r as { path: string }).path);
 
 test('startFinalEdit: giao mọi clip một lượt theo thứ tự, bấm hai lần chỉ gửi một lượt', async () => {
-  const d = ready();
+  const d = ready({ voiceId: 'Thục Đoan' });
   let f = fakes({ latest: () => d, reply: async () => ({ editJobId: 'j2', editFileName: 'final-2.mp4' }) });
   assert.deepEqual(await Promise.all([startFinalEdit(d, true, f.deps), startFinalEdit(d, true, f.deps)]), ['', '']);
   assert.deepEqual(f.kinds(), ['request', 'patch', 'notice']);
-  const req = f.log[0][1] as { path: string; body: { videoFileNames: string[] } };
+  const req = f.log[0][1] as { path: string; body: { videoFileNames: string[]; brief: { voice: string } } };
+  assert.equal(req.body.brief.voice, 'Thục Đoan');
   assert.deepEqual([req.path, req.body.videoFileNames], ['create/final-edit', clips]);
   assert.deepEqual(f.log[1][1], { finalEdit: { jobId: 'j2', fileName: 'final-2.mp4', status: 'generating', clips } });
 

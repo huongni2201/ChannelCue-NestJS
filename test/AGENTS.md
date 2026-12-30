@@ -1,6 +1,6 @@
 # Kiểm thử và xác nhận thay đổi
 
-Chạy từ gốc repo bằng Node theo `.nvmrc`. Đọc script trong `package.json` khi đổi cách build. Nhiều test import trực tiếp từ `dist/`, do đó cần build lại sau khi sửa nguồn backend.
+Chạy từ gốc repo bằng Node theo `.nvmrc`. Đọc script trong `package.json` khi đổi cách build. Nhiều test import trực tiếp từ `dist/`, do đó cần build lại sau khi sửa nguồn backend. Khi chạy lẻ luôn kèm `--import ./test/helpers/env.mts`: thiếu nó, log và ảnh thử ghi thẳng vào `data/` thật.
 
 ## Chọn kiểm tra theo phạm vi
 
@@ -8,10 +8,10 @@ Chạy từ gốc repo bằng Node theo `.nvmrc`. Đọc script trong `package.j
 | --- | --- |
 | Chỉ tài liệu | Kiểm tra tệp liên kết tồn tại, lệnh có trong package và đường dẫn còn đúng |
 | Backend và widget | `npm run typecheck`, `npm run build`, sau đó chạy test liên quan |
-| Chat Hub | Sau build chạy `node --test test/chat-hub-drip.test.mts test/chat-hub-regression.test.mts` cho luồng nhắc và vận hành |
-| Queue | Sau build chạy `node --test test/task-queue.test.mts test/publisher-queue.test.mts` |
-| Dashboard | `npm run build:frontend`, kiểm tra tương tác. Khi sửa tab chạy `node --test test/dashboard-nav.test.mts test/dashboard-routes.test.mts` sau build backend |
-| Việc chạy trong trình duyệt (quét, gửi tin, ghi request) | `npm run build`, sau đó `node --test test/desktop-tasks.test.mts`. Thay `browserTasks.io` bằng hàm giả, không mở Facebook thật |
+| Chat Hub | Sau build chạy `node --import ./test/helpers/env.mts --test test/chat-hub-drip.test.mts test/chat-hub-regression.test.mts` cho luồng nhắc và vận hành |
+| Queue | Sau build chạy `node --import ./test/helpers/env.mts --test test/task-queue.test.mts test/publisher-queue.test.mts` |
+| Dashboard | `npm run build:frontend`, kiểm tra tương tác. Khi sửa tab chạy `node --import ./test/helpers/env.mts --test test/dashboard-nav.test.mts test/dashboard-routes.test.mts` sau build backend |
+| Việc chạy trong trình duyệt (quét, gửi tin, ghi request) | `npm run build`, sau đó `node --import ./test/helpers/env.mts --test test/desktop-tasks.test.mts`. Thay `browserTasks.io` bằng hàm giả, không mở Facebook thật |
 | Nhiều module, hợp đồng chung hoặc chuẩn bị phát hành | `npm test` chạy typecheck, build backend, web và test. Kiểm tra desktop riêng nếu có thay đổi liên quan |
 
 `npm test` không nạp `.env` và sẽ ghi lại `frontend/build/index.html` đang được Git theo dõi. Nếu đầu ra đã có thay đổi cần giữ hoặc môi trường trỏ đến dịch vụ thật, dùng bản sao cô lập chứa đủ thay đổi đang review, kể cả tệp mới. Tránh đặt bản sao trong thư mục được đóng gói. Ghi nhận bản mã được kiểm tra và xem lại trạng thái Git sau khi chạy.

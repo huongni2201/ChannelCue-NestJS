@@ -5,6 +5,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { killTree } from "../../../infrastructure/kill-tree.js";
 import { createLogger, errorMeta } from "../../../infrastructure/logger.js";
 import { DATA_DIR, ROOT, getDb } from "../../../infrastructure/store.js";
@@ -18,6 +19,8 @@ export const AGY_MODEL = "gemini-4-neon-medium";
 const TEXT_TIMEOUT_MS = 180_000;
 const IMAGE_TIMEOUT_MS = 300_000;
 const EDIT_TIMEOUT_MS = 30 * 60_000;
+/** Máy chủ ảnh của Google hết chỗ (503) thường chỉ vài giây tới vài phút: chờ từng này rồi thử lại. */
+const IMAGE_RETRY_DELAYS_MS = [10_000, 30_000];
 const KILL_GRACE_MS = 5_000;
 /** agy đã thoát mà tiến trình con còn giữ stdout: chờ thêm chừng này rồi chốt. */
 const EXIT_GRACE_MS = 1_000;
@@ -310,19 +313,40 @@ export async function makeAgyVideoEdit(inputs: string[], output: string, prompt:
     });
 }
 
+/** Máy chủ ảnh hết chỗ tạm thời, chưa có ảnh nào được tạo: thử lại được. */
+class ImageBusyError extends Error {}
+
+/** agy vẫn báo SUCCESS khi công cụ ảnh hỏng, nên phải đọc lý do từ câu trả lời. */
+function noImageError(response: string): Error {
+  if (/RESOURCE_EXHAUSTED|\b429\b/.test(response)) return agyError(response.slice(0, 500));
+  if (/\b503\b|\bUNAVAILABLE\b|No capacity available/.test(response)) return new ImageBusyError(`Máy chủ tạo ảnh của Google đang quá tải, hãy thử lại sau vài phút. Chi tiết: ${response.slice(0, 300)}`);
+  return new Error(`agy không tạo được ảnh: ${response.slice(0, 300)}`);
+}
+
 /** Tạo một ảnh. Ảnh tham chiếu đi thẳng vào công cụ tạo ảnh nên không cần mở quyền đọc. */
-export async function makeAgyImage(prompt: string, opts: AgyOptions = {}): Promise<{ buf: Buffer; type: string; tokens: number }> {
+export async function makeAgyImage(prompt: string, opts: AgyOptions & { retryDelaysMs?: number[] } = {}): Promise<{ buf: Buffer; type: string; tokens: number }> {
   const files = checkImages(opts.files ?? []);
   const refs = files.length
     ? `Đưa thẳng các tệp sau làm ảnh đầu vào theo đúng thứ tự, không tự mở:\n${files.map((f, i) => `${i + 1}. ${f}`).join("\n")}\n\n`
     : "";
   const full = `Dùng công cụ tạo ảnh để tạo đúng một ảnh.\n${refs}${prompt}\n\nChỉ trả về đường dẫn ảnh kết quả.`;
-  return runJob({ ...opts, allowRead: false, timeoutMs: opts.timeoutMs ?? IMAGE_TIMEOUT_MS }, () => full, (result, brainDir) => {
+  const attempt = () => runJob({ ...opts, allowRead: false, timeoutMs: opts.timeoutMs ?? IMAGE_TIMEOUT_MS }, () => full, (result, brainDir) => {
     const images = brainDir && fs.existsSync(brainDir)
       ? fs.readdirSync(brainDir).filter((name) => /\.(jpe?g|png)$/i.test(name)).map((name) => path.join(brainDir, name))
       : [];
     const newest = images.sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs)[0];
-    if (!newest) throw new Error(`agy không tạo được ảnh: ${(result.response ?? "").slice(0, 300)}`);
+    if (!newest) throw noImageError(result.response ?? "");
     return { buf: fs.readFileSync(newest), type: newest.toLowerCase().endsWith(".png") ? "image/png" : "image/jpeg", tokens: result.usage?.total_tokens ?? 0 };
   });
+  // Chờ ngoài hàng đợi để việc chữ không bị chặn.
+  for (const delay of opts.retryDelaysMs ?? IMAGE_RETRY_DELAYS_MS) {
+    try {
+      return await attempt();
+    } catch (err) {
+      if (!(err instanceof ImageBusyError)) throw err;
+      agyLog.warn(`Máy chủ tạo ảnh quá tải, thử lại sau ${delay / 1000} giây`, errorMeta(err));
+      await sleep(delay, undefined, { signal: opts.signal });
+    }
+  }
+  return attempt();
 }

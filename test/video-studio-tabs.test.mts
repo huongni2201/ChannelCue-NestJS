@@ -447,6 +447,8 @@ test('Video Studio exposes capabilities, asset upload, and script/storyboard API
   assert.deepEqual(call.inputs.map((file) => path.basename(file)), parts, 'đủ clip, đúng thứ tự');
   assert.equal(webMediaCalls.length, paidCalls, 'không gọi lại AI video');
   assert.match(call.prompt, /VieNeu/);
+  assert.match(call.prompt, /voice="Trúc Ly"/, 'không chọn thì dùng giọng mặc định');
+  assert.equal((await finalEdit('Váy đen', { brief: { voice: 'Không Có' } })).status, 400, 'giọng lạ');
   assert.match(call.prompt, /cắt cảnh ghép so sánh/i);
   assert.match(call.prompt, /không khoe.*khóa kéo, túi.*chất liệu/i);
   assert.match(call.prompt, /Váy đen/);

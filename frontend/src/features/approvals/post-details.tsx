@@ -68,7 +68,7 @@ export function PostDetails({ item, text, onReload }: { item: PostItem; text: st
       {(item.makingImages || item.canAddImages) && <AiImages postId={item.id.slice(3)} content={text} making={item.makingImages} counts={item.contentType === "album" ? [4] : [1, 4]} onStarted={() => void onReload()} />}
       {!!manual.length && (
         <div className="flex flex-wrap items-center gap-1.5">
-          {manual.some((m) => !m.doneAt) && <PhoneLink postId={item.id.slice(3)} text={text} disabled={busy || !!item.mediaProblem || item.makingImages} onReload={onReload} />}
+          {manual.some((m) => !m.doneAt) && <PhoneLink getPostId={async () => item.id.slice(3)} text={text} disabled={busy || !!item.mediaProblem || item.makingImages} onReload={onReload} />}
           <Button size="sm" onClick={copy}>Chép nội dung</Button>
           {manual.map((m) => m.doneAt
             ? <span key={m.channel} className="text-[13px] text-muted-foreground">Đã đăng {CHANNEL_LABELS[m.channel]} lúc {dateTime(m.doneAt)}</span>

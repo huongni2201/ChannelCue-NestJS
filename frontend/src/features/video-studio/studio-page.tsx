@@ -228,6 +228,7 @@ export function StudioPage() {
             state={research}
             setState={setResearch}
             browserAi={machineObj?.browserAI}
+            capabilities={machineObj?.capabilities}
             onCreateFromReport={handleCreateFromReport}
             onOpenLibrary={() => navigateTab("edit")}
           />
@@ -255,6 +256,7 @@ export function StudioPage() {
             draft={editDraft}
             setDraft={setEditDraft}
             folder={machineObj?.folder || ""}
+            openProjectId={createDraft.projectId}
             onSelectExportedVideo={(fileName) => handleOpenExportedInEdit(`/files/${fileName}`, editDraft.industry)}
           />
         )}

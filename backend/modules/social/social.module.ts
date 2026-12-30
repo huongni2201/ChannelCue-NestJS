@@ -5,7 +5,7 @@ import { saveDbNow } from '../../infrastructure/store.js';
 import { tailRuns } from '../../infrastructure/state-store.js';
 import { boot, shutdown } from './queue/boot.js';
 import { registerSocialPrompts } from './ai/prompt-owners.js';
-import { handleRequest, dashboardHealth, dashboardState, appStatus } from './app.js';
+import { handleRequest, dashboardHealth, dashboardPoll, dashboardState, appStatus } from './app.js';
 
 @Controller('api')
 class StatusController {
@@ -25,7 +25,8 @@ class StatusController {
 
   @Get('state')
   @Header('Cache-Control', 'no-store')
-  state(@Query("compact") compact?: string) {
+  state(@Query("compact") compact?: string, @Query("version") version?: string) {
+    if (compact === "1" && typeof version === "string") return dashboardPoll(version);
     return dashboardState(compact === "1");
   }
 

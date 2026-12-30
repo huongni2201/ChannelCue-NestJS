@@ -1,5 +1,5 @@
 import { parseProxy } from "../social/browser-session.js";
-import { chromium } from "playwright-core";
+import { chromium, type BrowserContext } from "playwright-core";
 import { getDb, log } from "../../../infrastructure/store.js";
 import { getPacks } from "../platforms/ops.js";
 import { createAccount, getAccount, updateAccount, checkAccount } from "./accounts.js";
@@ -69,6 +69,34 @@ export function getLoginSession(sessionId: string) {
   if (!s) return null;
   const { browser, context, ...rest } = s;
   return rest;
+}
+
+/**
+ * Mở Chrome có cửa sổ bằng hồ sơ của kênh để người dùng tự thao tác; app không làm gì trong đó.
+ * Không qua `assertAutomation`: dừng khẩn cấp chỉ chặn việc tự động. Đóng cửa sổ thì nhả hồ sơ.
+ */
+export async function openAccountBrowser(accountId: string) {
+  const account = getAccount(accountId);
+  if (!account) throw new Error("không tìm thấy account");
+  const profileId = account.extra?.profileId;
+  if (!profileId || account.extra?.pendingLogin) throw new Error("kênh này chưa đăng nhập: bấm «Đăng nhập» trước");
+  const url = getPacks({ customOps: getDb().customOps })[account.platform]?.loginUrl;
+  if (!lockProfile(profileId)) throw new Error("hồ sơ đang được dùng (cửa sổ đang mở hoặc app đang chạy việc), thử lại sau");
+
+  let context: BrowserContext | undefined;
+  try {
+    const options = launchOptions({ headless: false, proxy: parseProxy(account.proxy) });
+    context = await chromium.launchPersistentContext(ensureProfile(profileId), { ...options, viewport: null, args: [...options.args, "--start-maximized"] });
+    context.once("close", () => unlockProfile(profileId));
+    const page = context.pages()[0] || (await context.newPage());
+    if (url) await page.goto(url, { waitUntil: "domcontentloaded" }).catch(() => {});
+  } catch (err) {
+    // Chrome còn mở mà đã nhả hồ sơ thì việc khác sẽ mở chồng lên cùng hồ sơ.
+    await context?.close().catch(() => {});
+    unlockProfile(profileId);
+    throw err;
+  }
+  return { message: `Đã mở trình duyệt của ${account.label}. Đóng cửa sổ khi xong để app dùng lại tài khoản.` };
 }
 
 export async function cancelLoginSession(sessionId: string) {

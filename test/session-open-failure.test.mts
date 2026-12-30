@@ -33,6 +33,24 @@ test('newPage ném lỗi: Chrome được đóng và hồ sơ dùng lại đư�
   await store.flushDb();
 })());
 
+const { openAccountBrowser } = await import('../dist/backend/modules/social/accounts/login.js');
+
+test('mở trình duyệt của kênh mà newPage lỗi: đóng Chrome xong mới nhả hồ sơ', async (t) => withTestDb(async () => {
+  await store.initializeStore();
+  store.getDb().accounts = [{ id: 'a2', platform: 'tiktok', label: 'Shop', extra: { profileId: 'p2' }, cookies: {} }];
+  const lockedAtClose: boolean[] = [];
+  t.mock.method(chromium, 'launchPersistentContext', async () => ({
+    once: () => {},
+    pages: () => [],
+    newPage: async () => { throw new Error('Chrome sập'); },
+    close: async () => { lockedAtClose.push(profileInUse('p2')); },
+  }) as never);
+  await assert.rejects(openAccountBrowser('a2'), /Chrome sập/);
+  assert.deepEqual(lockedAtClose, [true]);
+  assert.equal(profileInUse('p2'), false);
+  await store.flushDb();
+})());
+
 const { assertLoggedIn } = await import('../dist/backend/modules/social/social/browser-session.js');
 
 test('assertLoggedIn: hết phiên khi mất cookie c_user hoặc hiện form đăng nhập, dù URL bình thường', async () => {

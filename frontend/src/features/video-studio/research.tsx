@@ -1,7 +1,7 @@
 import { useState, type Dispatch, type FormEvent, type SetStateAction } from "react";
 import {
   call, extractReportBrief, formatMinutes, formatNumber, PLATFORM_NAMES, searchBody,
-  type BrowserAiStatus, type ReportBrief, type ResearchState, type SearchForm, type SearchResult,
+  type BrowserAiStatus, type Capabilities, type ReportBrief, type ResearchState, type SearchForm, type SearchResult,
 } from "./api";
 import { Icon } from "./components/icons";
 import { Alert, Badge, Button, Card, cn, SectionHeader } from "./components/ui";
@@ -21,11 +21,12 @@ interface Props {
   state: ResearchState;
   setState: Dispatch<SetStateAction<ResearchState>>;
   browserAi?: BrowserAiStatus;
+  capabilities?: Capabilities;
   onCreateFromReport: (brief: ReportBrief) => void;
   onOpenLibrary: () => void;
 }
 
-export function Research({ state, setState, browserAi, onCreateFromReport, onOpenLibrary }: Props) {
+export function Research({ state, setState, browserAi, capabilities, onCreateFromReport, onOpenLibrary }: Props) {
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
 
@@ -284,7 +285,7 @@ export function Research({ state, setState, browserAi, onCreateFromReport, onOpe
                           )}
                         </div>
                         {/* yt-dlp không có bộ tải cho Kuaishou. */}
-                        {video.platform !== "kuaishou" && <RemixForm link={video.link} frame={result.frame} onOpenLibrary={onOpenLibrary} />}
+                        {video.platform !== "kuaishou" && <RemixForm link={video.link} frame={result.frame} capabilities={capabilities} onOpenLibrary={onOpenLibrary} />}
                       </div>
                     </li>
                   );

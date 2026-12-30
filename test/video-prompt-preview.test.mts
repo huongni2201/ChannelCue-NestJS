@@ -61,6 +61,14 @@ test('Antigravity: nhận cả kịch bản và nội dung từng clip theo th�
   assert.match(prompt, /Ghép 2 clip clip-1\.mp4, clip-2\.mp4 .*MỘT video.*16 giây/);
   assert.match(prompt, /- clip-1\.mp4: Pan 1 \| Pan 2 \| Pan 3 \| Pan 4\n- clip-2\.mp4: Pan 5/);
   for (const part of ['HOOK', 'BODY', 'CTA', 'Lời 1', 'Lời 8', '14.0-16.0s']) assert.ok(prompt.includes(part), part);
+  // Chữ nhấn đổi theo câu thay cho phụ đề cố định ở đáy; tắt phụ đề vẫn giữ nhịp hình.
+  assert.match(prompt, /câu nào hình đã nói đủ thì để trống/);
+  assert.match(prompt, /Chữ nằm SAU người hoặc sản phẩm/);
+  assert.match(prompt, /\(\\move, \\t, \\fscx/);
+  const noText = buildEditPrompt(readEditBrief({ brief: { includeSubtitles: false } }, scenes, '9:16', 'Bình'));
+  assert.match(noText, /Không chèn phụ đề/);
+  assert.match(noText, /Nhịp hình/);
+  assert.doesNotMatch(noText, /Chữ trên hình \(/);
   assert.doesNotMatch(buildEditPrompt(readEditBrief({}, scenes.slice(0, 4), '9:16', 'Bình')), /clip-2|Mặc định giữ thứ tự clip/);
 });
 

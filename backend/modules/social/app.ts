@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { getDb, saveFailing, tailLogs } from "../../infrastructure/store.js";
 import { nowIso } from "../../infrastructure/util.js";
 import { listPlatforms } from "./platforms/ops.js";
@@ -48,6 +49,14 @@ export async function dashboardState(compact = false) {
     logs: tailLogs(60),
     posts: compact ? compactPosts(listPosts()) : listPosts(),
   };
+}
+
+/** Lượt hỏi định kỳ: dashboard gửi phiên bản đang giữ, không có gì mới thì khỏi gửi lại toàn bộ bài. */
+export async function dashboardPoll(version: string) {
+  const { at, ...state } = await dashboardState(true);
+  // Kèm phút hiện tại: chữ kiểu "5 phút trước" tính lúc vẽ nên mỗi phút vẫn cần một lượt mới.
+  const next = createHash("sha1").update(at.slice(0, 16)).update(JSON.stringify(state)).digest("base64url");
+  return next === version ? { unchanged: true, version } : { ...state, at, version: next };
 }
 
 export function denyForwardedRequest(req: import("node:http").IncomingMessage, res: import("node:http").ServerResponse) {
