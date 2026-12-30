@@ -1,6 +1,7 @@
 import { defaultTaskModel } from '../dist/shared/ai-video-provider.js';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { reviewModel } from '../dist/shared/content-review.js';
 import { applyAiPatch, readAiSettings } from '../dist/backend/modules/social/ai/webchat/settings.js';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -309,6 +310,17 @@ test('lỗi của agy không mang email ra ngoài', async () => {
   const failed = fake(result({ status: 'ERROR', error: 'token of chu@example.com expired' }));
   await assert.rejects(askAgy('p', { run: failed.run, brainRoot: brain() }), clean);
   await assert.rejects(askAgy('p', { run: fake('crash for chu@example.com').run, brainRoot: brain() }), clean);
+});
+
+test('model hội đồng: theo việc và AI, bỏ giá trị lạ, chuỗi rỗng trả về mặc định', () => {
+  const s: Record<string, unknown> = {};
+  applyAiPatch(s, { reviewModels: { write: { chatgpt: 'gpt-6.2-sol:high', claude: 'opus:max" -c y', agy: 'claude-opus-5-5-high' }, check: { claude: 'opus:max' }, la: { claude: 'opus' } } });
+  assert.deepEqual(s.reviewModels, { write: { chatgpt: 'gpt-6.2-sol:high' }, review: {}, revise: {}, check: { claude: 'opus:max' }, ask: {} });
+  applyAiPatch(s, { reviewModels: { write: { chatgpt: '' } } });
+  assert.deepEqual(s.reviewModels, { write: {}, review: {}, revise: {}, check: { claude: 'opus:max' }, ask: {} });
+  applyAiPatch(s, { browserHeadless: true });
+  assert.equal(reviewModel(s.reviewModels, 'check', 'claude'), 'opus:max');
+  assert.equal(reviewModel(undefined, 'write', 'agy'), '');
 });
 
 test('model theo việc: chỉ nhận model trong danh sách, chuỗi rỗng trả về mặc định', () => {

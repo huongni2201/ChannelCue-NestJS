@@ -7,6 +7,7 @@ import { Icon } from "./components/icons";
 import { Alert, Badge, Button, Card, cn, SectionHeader } from "./components/ui";
 import { RemixForm } from "./remix-form";
 import { Report } from "./report";
+import { fullDate } from "@/shared/lib/time";
 
 const MODES = [
   { id: "top", title: "Theo top", hint: "Video nhiều xem nhất ngành trong khung ngày" },
@@ -254,7 +255,7 @@ export function Research({ state, setState, browserAi, onCreateFromReport, onOpe
                   const platformLabel = PLATFORM_NAMES[video.platform || ""] || video.platform || "";
                   const metaParts = [
                     video.channel,
-                    video.date ? new Date(video.date).toLocaleDateString("vi-VN") : "",
+                    video.date ? fullDate(video.date) : "",
                     formatMinutes(video.seconds),
                   ].filter(Boolean);
                   return (

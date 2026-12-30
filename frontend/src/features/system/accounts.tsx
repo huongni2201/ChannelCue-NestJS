@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useApp } from "@/dashboard/app-context";
+import { Alert } from "@/shared/ui/alert";
 import { Button } from "@/shared/ui/button";
 import { Card } from "@/shared/ui/card";
 import { Icon } from "@/shared/ui/icons";
@@ -9,7 +10,8 @@ import { toast } from "@/shared/ui/toast";
 import { api } from "@/dashboard/api";
 import type { Account } from "@/dashboard/types";
 import { cn } from "@/shared/lib/utils";
-import { STATUS_PILL, accountDialog, browserLogin, isoDateTime, maskProxy, shortPlatform } from "@/dashboard/accounts";
+import { dateTime } from "@/shared/lib/time";
+import { STATUS_PILL, accountDialog, browserLogin, maskProxy, shortPlatform } from "@/dashboard/accounts";
 
 interface Risk { platform: string; noProxy?: boolean; proxy?: string; accounts: { label: string }[] }
 
@@ -65,10 +67,10 @@ export function AccountsTab() {
         <span className="text-xs text-muted-foreground md:ml-auto">Cookie chỉ lưu trên máy này.</span>
       </div>
       {accounts.length > 0 && risks.length > 0 && (
-        <div className="rounded-xl border border-warning bg-warning-soft px-4 py-3">
+        <Alert className="my-0">
           <b>Các tài khoản này đang dùng chung một IP, dễ bị nền tảng khoá cùng lúc.</b> Hãy gán mỗi tài khoản một proxy riêng.
           <ul className="mb-0 mt-1 ml-5 list-disc">{risks.map((w, i) => <li key={i}>{shortPlatform(w.platform, state?.platforms)} · {w.noProxy ? "không có proxy" : `cùng proxy ${w.proxy}`}: {w.accounts.map((a) => a.label).join(", ")}</li>)}</ul>
-        </div>
+        </Alert>
       )}
       <Card className="overflow-auto p-0">
         {accounts.length ? (
@@ -81,7 +83,7 @@ export function AccountsTab() {
                 <Td><StatusPill account={a} /> {a.statusText && a.statusText !== STATUS_PILL[a.status ?? "unknown"]?.[0] && <span className="text-xs text-muted-foreground">{a.statusText}</span>}</Td>
                 <Td className="whitespace-nowrap text-muted-foreground">{a.cookieNames?.length ? `${a.cookieNames.length} mục` : "Chưa có"}</Td>
                 <Td className="font-mono text-muted-foreground">{a.proxy ? maskProxy(a.proxy) : "—"}</Td>
-                <Td className="whitespace-nowrap text-muted-foreground">{a.lastUsedAt ? isoDateTime(a.lastUsedAt) : "—"}</Td>
+                <Td className="whitespace-nowrap text-muted-foreground">{dateTime(a.lastUsedAt)}</Td>
                 <Td className="whitespace-nowrap"><Button size="sm" variant={a.status === "ok" ? "outline" : "default"} disabled={loggingIn !== null} onClick={() => login(a)}>{loggingIn === a.id ? "Đang chờ…" : "Đăng nhập"}</Button> <Button size="sm" disabled={checking === a.id} onClick={() => check(a)}>{checking === a.id ? "Đang kiểm…" : "Kiểm tra"}</Button> <Button size="sm" onClick={() => accountDialog.set({ kind: "edit", id: a.id })}>Sửa</Button> <Button size="sm" variant="ghost" className="text-destructive hover:text-destructive" onClick={() => remove(a)}>Xoá</Button></Td>
               </tr>
             ))}</tbody>

@@ -1,4 +1,5 @@
 import { useCallback, useState } from "react";
+import { Alert } from "@/shared/ui/alert";
 import { Button } from "@/shared/ui/button";
 import { Card } from "@/shared/ui/card";
 import { Input, Select, Textarea, Checkbox } from "@/shared/ui/input";
@@ -7,6 +8,7 @@ import { api, get } from "@/dashboard/api";
 import { useRemote } from "@/shared/lib/use-remote";
 import { cn } from "@/shared/lib/utils";
 import { ConfirmButton } from "@/shared/ui/action-button";
+import { dateTime } from "@/shared/lib/time";
 
 const TOOL_LABEL: Record<string, string> = {
   list_channels: "Xem kênh đăng",
@@ -66,7 +68,7 @@ export function AgentTab() {
         <div className="text-muted-foreground">AI: <b className="text-foreground">{status.aiReady ? (status.aiProvider || "Đã sẵn sàng") : "Chưa cấu hình"}</b></div>
         <UsageLine status={status} />
       </Card>
-      {!status.aiReady && <Card className="border-warning bg-warning-soft">Chưa cấu hình AI ({status.aiProblem || "kiểm tra nhà cung cấp ở Cài đặt"}).</Card>}
+      {!status.aiReady && <Alert className="my-0">Chưa cấu hình AI ({status.aiProblem || "kiểm tra nhà cung cấp ở Cài đặt"}).</Alert>}
 
       <form onSubmit={give} className="grid gap-2.5 rounded-xl border bg-card p-4">
         <Textarea aria-label="Việc giao cho trợ lý" rows={3} value={goal} onChange={(e) => setGoal(e.target.value)} placeholder="Giao việc cho trợ lý, ví dụ: tạo video 5 giây giới thiệu sản phẩm rồi đăng vào nhóm phù hợp" />
@@ -122,7 +124,7 @@ function RunCard({ run: r, onStop, onDelete }: { run: Run; onStop: () => void; o
   return (
     <Card className="grid gap-2.5">
       <header className="flex items-center gap-3">
-        <div><strong>{r.goal}</strong><div className="text-muted-foreground">{new Date(r.createdAt).toLocaleString("vi-VN")}{r.taskId ? " · việc định kỳ" : ""}</div></div>
+        <div><strong>{r.goal}</strong><div className="text-muted-foreground">{dateTime(r.createdAt)}{r.taskId ? " · việc định kỳ" : ""}</div></div>
         <span className={cn("ml-auto rounded-full px-2.5 py-0.5 text-xs", RUN_PILL[r.status])}>{RUN_LABEL[r.status] || r.status}</span>
         {r.status === "running" ? <Button size="sm" onClick={onStop}>Dừng</Button> : <ConfirmButton size="sm" variant="ghost" onConfirm={onDelete} />}
       </header>
@@ -149,7 +151,7 @@ function TasksCard({ tasks, reload }: { tasks: Task[]; reload: () => Promise<voi
         {tasks.map((t) => (
           <div key={t.id} className="flex items-center gap-3">
             <span>{t.goal}</span>
-            <span className="text-muted-foreground">mỗi {t.everyMin >= 60 ? `${t.everyMin / 60} giờ` : `${t.everyMin} phút`}{t.lastRunAt ? `, lần cuối ${new Date(t.lastRunAt).toLocaleString("vi-VN")}` : ""}</span>
+            <span className="text-muted-foreground">mỗi {t.everyMin >= 60 ? `${t.everyMin / 60} giờ` : `${t.everyMin} phút`}{t.lastRunAt ? `, lần cuối ${dateTime(t.lastRunAt)}` : ""}</span>
             <ConfirmButton size="sm" variant="ghost" className="ml-auto" onConfirm={() => remove(t.id)} />
           </div>
         ))}

@@ -9,6 +9,7 @@ import { Card } from "@/shared/ui/card";
 import { Input, Select } from "@/shared/ui/input";
 import { toast } from "@/shared/ui/toast";
 import { LoadFailed } from "@/shared/ui/load-failed";
+import { dateTime } from "@/shared/lib/time";
 
 interface CompetitorPost {
   url: string;
@@ -146,7 +147,7 @@ export function CompetitorsSection() {
               </a>
               <span className="text-xs text-muted-foreground">
                 {c.posts?.length || 0} bài
-                {c.lastScanAt ? ` · quét lúc ${new Date(c.lastScanAt).toLocaleString("vi-VN")}` : " · chưa quét"}
+                {c.lastScanAt ? ` · quét lúc ${dateTime(c.lastScanAt)}` : " · chưa quét"}
               </span>
               <div className="ml-auto flex gap-1.5">
                 <ActionButton

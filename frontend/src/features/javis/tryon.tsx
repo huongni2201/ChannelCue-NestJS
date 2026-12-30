@@ -350,7 +350,7 @@ export function TryOnTab() {
       }} />}
 
       {/* Dialog xem ảnh lớn */}
-      <Dialog open={!!lightboxUrl} onClose={() => setLightboxUrl("")} className="w-[min(94vw,860px)]">
+      <Dialog open={!!lightboxUrl} onClose={() => setLightboxUrl("")} label="Xem ảnh lớn" className="w-[min(94vw,860px)]">
         <div className="grid gap-3">
           <div className="flex items-center justify-between">
             <span className="text-sm font-semibold">Xem ảnh kết quả</span>

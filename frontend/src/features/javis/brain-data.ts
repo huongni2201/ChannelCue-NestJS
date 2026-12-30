@@ -1,13 +1,14 @@
+import type { PostContent } from "@shared/post-content";
 import { useCallback, useEffect } from "react";
 import { toast } from "@/shared/ui/toast";
 import { get } from "@/dashboard/api";
 import { useRemote } from "@/shared/lib/use-remote";
 
 export interface Note { id: string; title: string; content: string; at?: string; forCustomers?: boolean }
-export interface WriteRecord { topic: string; text: string; at?: string; credits?: number; provider?: string }
+export interface WriteRecord extends Partial<PostContent> { topic: string; text: string; at?: string; credits?: number; provider?: string }
 interface Brain { notes: Note[]; writes: WriteRecord[]; chatbot: { autoSuggest: boolean; persona: string }; model?: string }
 
-export const time = (t?: string) => (t ? new Date(t).toLocaleString("vi-VN") : "—");
+export { dateTime as time } from "@/shared/lib/time";
 
 /** GET /api/brain (notes, written posts, chatbot settings), reloadable. null until loaded. */
 export function useBrain() {

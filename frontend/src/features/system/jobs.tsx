@@ -1,7 +1,7 @@
 import { useCallback } from "react";
 import type { QueueItem } from "@shared/publish-queue";
 import { get } from "@/dashboard/api";
-import { isoDateTime } from "@/dashboard/accounts";
+import { dateTime } from "@/shared/lib/time";
 import { useRemote } from "@/shared/lib/use-remote";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
@@ -21,16 +21,16 @@ export function JobsTab() {
       {error && <Card className="flex items-center gap-3 text-destructive">{error}<Button size="sm" onClick={reload}>Thử lại</Button></Card>}
       <Card className="overflow-auto p-0">
         {items?.length ? (
-          <Table>
+          <Table className="min-w-[560px]">
             <thead><tr><Th>Nơi đăng</Th><Th>Nội dung</Th><Th>Tài khoản</Th><Th>Trạng thái</Th></tr></thead>
             <tbody>{items.map((item) => (
               <tr key={`${item.postId}:${item.account}:${item.target}`}>
-                <Td><b>{item.target}</b></Td>
+                <Td className="min-w-40"><b>{item.target}</b></Td>
                 <Td className="max-w-80 truncate text-muted-foreground">{item.content || "(bài chỉ có ảnh)"}</Td>
                 <Td>{item.account}</Td>
                 <Td>
                   <Badge variant={item.state === "limited" ? "warn" : undefined}>{STATE[item.state]}</Badge>
-                  {item.at && <div className="mt-1 text-xs text-muted-foreground">{item.state === "limited" ? "thử lại " : ""}{isoDateTime(item.at)}</div>}
+                  {item.at && <div className="mt-1 text-xs text-muted-foreground">{item.state === "limited" ? "thử lại " : ""}{dateTime(item.at)}</div>}
                 </Td>
               </tr>
             ))}</tbody>

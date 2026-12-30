@@ -35,7 +35,7 @@ export function OpsTab() {
   return (
     <div className="grid gap-3.5">
       <Card className="flex flex-wrap items-center gap-2">
-        <Select className="w-auto" value={platform} onChange={(e) => selectedPlatform.set(e.target.value)}>{platforms.map((p) => <option key={p.platform} value={p.platform}>{p.label}</option>)}</Select>
+        <Select className="w-auto" aria-label="Nền tảng" value={platform} onChange={(e) => selectedPlatform.set(e.target.value)}>{platforms.map((p) => <option key={p.platform} value={p.platform}>{p.label}</option>)}</Select>
         <Input type="search" aria-label="Tìm tính năng" className="min-w-[180px] flex-1" value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Tìm tính năng…" />
         <span className="text-xs text-muted-foreground">{ops.length} tính năng</span>
       </Card>
@@ -50,7 +50,7 @@ export function OpsTab() {
               {items.map((o) => (
                 <button key={o.id} onClick={() => setOpId(o.id)} className={cn("block w-full rounded-lg px-2 py-1.5 text-left hover:bg-muted", o.id === opId && "bg-primary-soft")}>
                   <div className="font-medium">{o.label || o.id}</div>
-                  <div className="font-mono text-xs text-muted-foreground">{o.id}{o.referenceOnly ? <> · <Badge>tham khảo</Badge></> : o.captureNeeded ? <> · <Badge variant="warn">cần capture</Badge></> : null}</div>
+                  <div className="font-mono text-xs text-muted-foreground wrap-anywhere">{o.id}{o.referenceOnly ? <> · <Badge>tham khảo</Badge></> : o.captureNeeded ? <> · <Badge variant="warn">cần capture</Badge></> : null}</div>
                 </button>
               ))}
             </div>
@@ -96,7 +96,7 @@ function OpDetail({ platform, op }: { platform: string; op: Operation }) {
   return (
     <div>
       <div className="flex items-start gap-3">
-        <div><h2 className="m-0 text-base font-semibold">{op.label || op.id}</h2><div className="font-mono text-xs text-muted-foreground">{platform}/{op.id} · {op.method}</div></div>
+        <div><h2 className="m-0 text-base font-semibold">{op.label || op.id}</h2><div className="font-mono text-xs text-muted-foreground wrap-anywhere">{platform}/{op.id} · {op.method}</div></div>
         <Badge variant={op.referenceOnly ? "default" : op.captureNeeded ? "warn" : "info"} className="ml-auto">{label}</Badge>
       </div>
       {op.referenceOnly && <Alert>Op này được ghi lại từ SDK nhưng không chạy trực tiếp từ server: {op.referenceReason || "cần ngữ cảnh trình duyệt"}. Dùng làm tài liệu đặc tả hoặc chạy thủ công trong DevTools.</Alert>}
@@ -118,7 +118,7 @@ function OpDetail({ platform, op }: { platform: string; op: Operation }) {
       <div className="mt-3 flex flex-wrap items-center gap-3">
         <Button variant="default" disabled={running || op.referenceOnly || !accounts.length} onClick={run}>▶ Chạy</Button>
         <label title="Gửi request từ trang đã đăng nhập trong hồ sơ của tài khoản — dùng khi nền tảng chặn request từ server" className="flex items-center gap-1.5"><input type="checkbox" className="accent-primary" checked={browserMode} onChange={(e) => setBrowserMode(e.target.checked)} /> Chạy trong trình duyệt của app</label>
-        <span className="font-mono text-xs text-muted-foreground">{running ? "đang chạy…" : error}</span>
+        <span className="font-mono text-xs text-muted-foreground wrap-anywhere">{running ? "đang chạy…" : error}</span>
       </div>
       {result && <RunResult rec={result} />}
     </div>

@@ -12,6 +12,7 @@ import { useCare } from "@/dashboard/use-care";
 import { CampaignEditor } from "./editor";
 import type { Campaign } from "./types";
 import { useArmed } from "@/shared/ui/action-button";
+import { dateTime } from "@/shared/lib/time";
 
 // Giao diện công khai cho feature khác (Planner dùng khi nhúng form tạo chiến dịch).
 export { CampaignEditor } from "./editor";
@@ -69,7 +70,7 @@ export function CampaignsTab() {
             const resting = a.blockedUntil && Date.parse(a.blockedUntil) > Date.now();
             return (
               <div key={a.id}>{a.label || a.id}: {a.last24h}/{guard.caps.daily} lượt 24 giờ qua
-                {resting && <> · <b>đang nghỉ tới {new Date(a.blockedUntil!).toLocaleString("vi-VN")}</b> <Button size="sm" variant="ghost" onClick={() => act(() => api("POST", `/api/guard/${a.id}/unblock`), "Đã cho tài khoản chạy lại")}>Cho chạy lại</Button></>}
+                {resting && <> · <b>đang nghỉ tới {dateTime(a.blockedUntil)}</b> <Button size="sm" variant="ghost" onClick={() => act(() => api("POST", `/api/guard/${a.id}/unblock`), "Đã cho tài khoản chạy lại")}>Cho chạy lại</Button></>}
               </div>
             );
           })}
@@ -105,7 +106,7 @@ function CampaignCard({ c, needsApproval, onToggle, onRun, onEdit, onDelete }: {
         {(c.history ?? []).slice(0, 6).map((h, i) => (
           <div key={i} className="grid grid-cols-[90px_1fr] gap-x-2 rounded-lg bg-muted px-2 py-1">
             <span className={cn("font-semibold", HISTORY_COLOR[h.status])}>{HISTORY_LABEL[h.status] || h.status}</span>
-            <span className="text-muted-foreground">{new Date(h.at).toLocaleString("vi-VN")} · {h.group || ""}</span>
+            <span className="text-muted-foreground">{dateTime(h.at)} · {h.group || ""}</span>
             <span className="col-start-2 break-words">{h.error || h.note || h.text || ""}{h.url && <> <a href={h.url} target="_blank" rel="noreferrer" className="text-primary">mở bài</a></>}</span>
           </div>
         ))}

@@ -55,7 +55,7 @@ export function RadarTab() {
           </Card>
         );
       }) : <Empty>Chưa theo dõi bài nào. Dán link bài bạn đã đăng (bài bán hàng, bài livestream…) để AI lọc khách.</Empty>}
-      {editing && <Dialog open onClose={() => setEditing(null)}><RadarForm radar={editing === "new" ? undefined : editing} fbs={fbs} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); void reload(); }} /></Dialog>}
+      {editing && <Dialog open onClose={() => setEditing(null)} label="Radar bình luận"><RadarForm radar={editing === "new" ? undefined : editing} fbs={fbs} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); void reload(); }} /></Dialog>}
     </div>
   );
 }

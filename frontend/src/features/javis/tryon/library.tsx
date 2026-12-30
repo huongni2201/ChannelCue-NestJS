@@ -16,7 +16,7 @@ export function ImageLibrary({ libraryFor, onPick, onClose }: Props) {
   const [libraryFilter, setLibraryFilter] = useState<string>("all");
   const filteredLibrary = libraryFilter === "all" ? items : items.filter(item => item.kind === libraryFilter);
   return (
-    <Dialog open onClose={onClose}>
+    <Dialog open onClose={onClose} label="Thư viện">
       <div className="grid gap-3">
         <div className="flex items-center justify-between">
           <h3 className="m-0 text-base font-semibold">

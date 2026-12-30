@@ -29,6 +29,7 @@ import { clearDraft, freshDraft, mediaKey, readDraft, writeDraft } from "./draft
 import { OtherPlatformForm } from "./other-platforms";
 import { Preview } from "./preview";
 import { ScheduleBar } from "./schedule-bar";
+import { dateTime } from "@/shared/lib/time";
 
 const identity = (t: Target): Target => (t.type === "page" ? t : { accountId: t.accountId, type: "profile", targetId: "", targetName: "", picture: "" });
 const CATEGORIES = ["Mẹo hay", "Review", "Hài hước", "Bán hàng"] as const;
@@ -81,7 +82,7 @@ function Composer({ request, existing, onReset }: { request: ComposerPreset; exi
   const [bumping, setBumping] = useState(false);
   const [scope, setScope] = useState<FbScope>((draft?.scope as FbScope | undefined) ?? (initialComment ? "comment" : initial.targets.some((t) => t.type === "group") ? "group"
     : initial.targets.length && initial.targets.every((t) => t.type === "profile") ? "profile" : "page"));
-  const [format, setFormat] = useState<PostFormat>(draft?.format ?? (existing?.format || request.format || (request.media?.length ? "photo" : "status")));
+  const [format, setFormat] = useState<PostFormat>(draft?.format ?? (existing?.format || request.format || (request.media?.length ? (request.media.some((m) => m.type.startsWith("video/")) ? "video" : "photo") : "status")));
   const [link, setLink] = useState(draft?.link ?? existing?.link ?? "");
   const [background, setBackground] = useState(draft?.background ?? (existing?.background || 1));
   const [content, setContent] = useState(draft?.content ?? (existing?.content || request.content || ""));
@@ -309,7 +310,7 @@ function Composer({ request, existing, onReset }: { request: ComposerPreset; exi
                     return (
                       <div key={targetKey(t)} className="flex items-center gap-2.5 rounded-lg border p-2">
                         <Picture src={t.picture || accounts.find((a) => a.id === t.accountId)?.picture} name={targetName(t, accounts)} round={t.type !== "group"} />
-                        <div className="min-w-0 text-[13px]"><b className="block">{targetName(t, accounts)}</b><span className="text-muted-foreground">{RESULT_LABEL[r.status ?? ""] || "Chưa chạy"}{r.at ? ` · ${new Date(r.at).toLocaleString("vi-VN")}` : ""}</span>{r.error && <span className="block text-destructive">{r.error}</span>}</div>
+                        <div className="min-w-0 text-[13px]"><b className="block">{targetName(t, accounts)}</b><span className="text-muted-foreground">{RESULT_LABEL[r.status ?? ""] || "Chưa chạy"}{r.at ? ` · ${dateTime(r.at)}` : ""}</span>{r.error && <span className="block text-destructive">{r.error}</span>}</div>
                         {r.shot && <a className="ml-auto text-primary" href={`/${r.shot}`} target="_blank" rel="noreferrer">Ảnh lỗi</a>}
                       </div>
                     );

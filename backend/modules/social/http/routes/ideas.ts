@@ -16,6 +16,6 @@ route("GET", /^\/api\/ideas\/results$/, async () => categoryResults(Date.now() -
 route("GET", /^\/api\/ideas$/, async (_r, _p, url) =>
   ideas.listIdeas((url.searchParams.get("status") || undefined) as ideas.Idea["status"] | undefined));
 route("PATCH", /^\/api\/ideas\/([\w-]+)$/, async (req, [x]) => {
-  const { status, title, angle } = await readJson(req);
-  return ideas.updateIdea(x, { status, title, angle });
+  const { status, title, angle, contentType, channels } = await readJson(req);
+  return ideas.updateIdea(x, { status, title, angle, contentType, channels });
 });

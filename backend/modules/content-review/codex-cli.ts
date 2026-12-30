@@ -11,7 +11,6 @@ const ARGS = [
   "exec", "--ignore-user-config", "--ignore-rules", "--ephemeral", "--skip-git-repo-check", "--sandbox", "read-only", "--json",
   "-c", 'forced_login_method="chatgpt"', "-c", 'web_search="disabled"',
   ...DISABLED.flatMap((feature) => ["--disable", feature]),
-  "-",
 ];
 /** Mọi mục khác (chạy lệnh, công cụ, sửa tệp, loại mới) đều làm hỏng lượt. */
 const HARMLESS = new Set(["agent_message", "reasoning", "todo_list", "error"]);
@@ -46,11 +45,11 @@ export async function codexStatus(run: CliRun = runCli): Promise<Gate> {
   }
 }
 
-export async function askCodex(prompt: string, opts: { timeoutMs?: number; signal?: AbortSignal; run?: CliRun } = {}): Promise<{ text: string; tokens: number }> {
+export async function askCodex(prompt: string, opts: { model?: string; effort?: string; timeoutMs?: number; signal?: AbortSignal; run?: CliRun } = {}): Promise<{ text: string; tokens: number }> {
   const run = opts.run ?? runCli;
   const status = await codexStatus(run);
   if (!status.ready) throw new NotSentError(status.problem);
-  const out = await inEmptyDir((cwd) => run("codex", ARGS, { cwd, env: cleanEnv(), input: prompt, timeoutMs: opts.timeoutMs ?? ASK_TIMEOUT_MS, signal: opts.signal, forbid: usesTool }));
+  const out = await inEmptyDir((cwd) => run("codex", [...ARGS, ...(opts.model ? ["--model", opts.model] : []), ...(opts.effort ? ["-c", `model_reasoning_effort="${opts.effort}"`] : []), "-"], { cwd, env: cleanEnv(), input: prompt, timeoutMs: opts.timeoutMs ?? ASK_TIMEOUT_MS, signal: opts.signal, forbid: usesTool }));
   if (out.stdout.split("\n").some(usesTool)) throw new Error("Codex định dùng công cụ nên đã dừng và bỏ kết quả");
   const events = out.stdout.split("\n").map(parse).filter((e) => e !== null);
   const done = events.findLast((e) => e.type === "turn.completed");

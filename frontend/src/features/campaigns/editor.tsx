@@ -25,7 +25,7 @@ export function CampaignEditor({ campaign, preset, onClose, onSaved }: { campaig
       safe(api<{ kind: string; status: string; url?: string }[]>("GET", "/api/studio").then((r) => r.filter((j) => j.kind === "image" && j.status === "done" && j.url).map((j) => j.url!)), [] as string[]),
     ]).then(([defaultPrompt, studioImages]) => setLookups({ defaultPrompt, studioImages }));
   }, []);
-  return <Dialog open onClose={onClose} className="w-[min(94vw,760px)]">{lookups && <Form campaign={campaign} preset={preset} lookups={lookups} onClose={onClose} onSaved={onSaved} />}</Dialog>;
+  return <Dialog open onClose={onClose} label={campaign ? "Sửa chiến dịch" : "Chiến dịch mới"} className="w-[min(94vw,760px)]">{lookups && <Form campaign={campaign} preset={preset} lookups={lookups} onClose={onClose} onSaved={onSaved} />}</Dialog>;
 }
 
 function Form({ campaign: c, preset, lookups, onClose, onSaved }: { campaign?: Campaign; preset?: CampaignPreset; lookups: Lookups; onClose: () => void; onSaved: () => void }) {

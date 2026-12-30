@@ -60,7 +60,7 @@ export function BumpTab() {
           </footer>
         </Card>
       )) : <Empty>Chưa có lịch úp bài nào.</Empty>}
-      {editing && <Dialog open onClose={() => setEditing(null)}><BumpForm bump={editing === "new" ? undefined : editing} fbs={fbs} cap={d.cap} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); void reload(); }} /></Dialog>}
+      {editing && <Dialog open onClose={() => setEditing(null)} label="Lịch úp bài"><BumpForm bump={editing === "new" ? undefined : editing} fbs={fbs} cap={d.cap} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); void reload(); }} /></Dialog>}
     </div>
   );
 }

@@ -6,6 +6,7 @@ import { asError } from "../../../infrastructure/errors.js";
 import { id, nowIso } from "../../../infrastructure/util.js";
 import { aiProblem } from "../ai/webchat/run.js";
 import { normalizeFirstComment } from "./first-comment.js";
+import { CHANNEL_LABELS, isContentType, mediaProblem, type ContentType, type ManualChannel, type ManualPost } from "../../../../shared/post-content.js";
 
 /**
  * Scheduled posts and comments (the calendar's data).
@@ -26,6 +27,10 @@ export interface Post {
   content?: string;
   media?: { name: string; type: string; dataUrl: string; url?: string }[];
   targets?: { accountId: string; type?: string; targetId?: string; targetName?: string; picture?: string; groupId?: string; groupName?: string }[];
+  /** Loại bài chủ chọn; bài cũ không có. */
+  contentType?: ContentType;
+  /** Kênh chủ tự đăng tay (TikTok, Instagram); `doneAt` có là đã đăng. */
+  manual?: ManualPost[];
   postUrl?: string;
   scheduledAt?: string | null;
   publishedAt?: string;
@@ -85,6 +90,14 @@ export function moveMediaToFiles() {
   return moved;
 }
 
+function cleanManual(value: unknown): ManualPost[] {
+  if (!Array.isArray(value)) return [];
+  return value.map((m: { channel?: unknown; doneAt?: unknown }) => {
+    if (m?.channel !== "tiktok" && m?.channel !== "instagram") throw new Error("kênh đăng tay không hợp lệ");
+    return { channel: m.channel, ...(m.doneAt ? { doneAt: String(m.doneAt) } : {}) };
+  });
+}
+
 function clean(input: Record<string, any>, prev: Record<string, any> = {}) {
   const kind = input.kind ?? prev.kind ?? "post";
   if (!KINDS.has(kind)) throw new Error("kind không hợp lệ");
@@ -113,7 +126,10 @@ function clean(input: Record<string, any>, prev: Record<string, any> = {}) {
     };
   });
   const targets = [...new Map<string, any>(listed.map((t: { accountId: string; type: string; targetId: string }) => [`${t.accountId}:${t.type}:${t.targetId}`, t])).values()];
-  if (!targets.length || targets.some((t: { accountId: string }) => !t.accountId)) throw new Error("chưa chọn kênh để đăng");
+  const manual = cleanManual(input.manual ?? prev.manual);
+  const contentType = input.contentType ?? prev.contentType;
+  if (contentType !== undefined && !isContentType(contentType)) throw new Error("loại bài không hợp lệ");
+  if ((!targets.length && !manual.length) || targets.some((t: { accountId: string }) => !t.accountId)) throw new Error("chưa chọn kênh để đăng");
   const accounts = new Set(getDb().accounts.map((a) => a.id));
   if (targets.some((t: { accountId: string }) => !accounts.has(t.accountId))) throw new Error("kênh không tồn tại");
 
@@ -138,6 +154,7 @@ function clean(input: Record<string, any>, prev: Record<string, any> = {}) {
   let status = input.status ?? prev.status ?? (scheduledAt ? "scheduled" : "draft");
   if (!STATUSES.has(status)) throw new Error("status không hợp lệ");
   if (status === "scheduled" && !scheduledAt) throw new Error("chưa chọn giờ hẹn");
+  if (status === "scheduled" && !targets.length) throw new Error("bài này chỉ đăng tay, app không tự đăng");
 
   const category = String(input.category ?? prev.category ?? "").trim();
   const evergreen = kind === "post" && !!(input.evergreen ?? prev.evergreen);
@@ -157,6 +174,8 @@ function clean(input: Record<string, any>, prev: Record<string, any> = {}) {
     content,
     media: media.map(toStoredMedia),
     targets,
+    ...(contentType ? { contentType } : {}),
+    ...(manual.length ? { manual } : {}),
     postUrl: kind === "comment" ? postUrl : "",
     firstComment,
     scheduledAt: scheduledAt ? new Date(scheduledAt).toISOString() : null,
@@ -191,7 +210,7 @@ export function createPost(input: Record<string, any>) {
   const post = { id: id("post"), ...clean(input), createdAt: nowIso(), updatedAt: nowIso() };
   db().posts.push(post);
   saveDb();
-  log("info", `${post.kind === "comment" ? "Bình luận" : "Bài viết"} mới (${post.status}) cho ${post.targets.length} nơi`);
+  log("info", `${post.kind === "comment" ? "Bình luận" : "Bài viết"} mới (${post.status}) cho ${post.targets.length + (post.manual?.length ?? 0)} nơi`);
   return post;
 }
 
@@ -246,6 +265,9 @@ export async function approvePost(postId: string, patch: Record<string, any> = {
     if (!post) throw new Error("không tìm thấy bài viết");
     if (post.status !== "review") throw new Error("bài này không còn ở trạng thái chờ duyệt");
     assertImagesReady(post);
+    // Màn soạn bài gửi kèm dạng bài thì đó là lựa chọn mới của chủ, không xét theo loại cũ.
+    const problem = patch.format ? "" : mediaProblem(post.contentType, patch.media ?? post.media);
+    if (problem) throw new Error(problem);
     return post;
   };
   const post = pending();
@@ -258,6 +280,46 @@ export async function approvePost(postId: string, patch: Record<string, any> = {
     pending(); // trong lúc tìm khung giờ, bài có thể đã được duyệt hoặc từ chối
   }
   return updatePost(postId, { ...patch, status: "scheduled", scheduledAt });
+}
+
+export const manualLeft = (post: Post): ManualPost[] => (post.manual ?? []).filter((m) => !m.doneAt);
+
+/** Còn chờ chủ đăng tay, kể cả khi phần Facebook đã duyệt, đã đăng hoặc bị hủy về nháp. Bài đã bỏ qua thì không. */
+export const waitsForManual = (post: Post): boolean => !post.rejected && manualLeft(post).length > 0;
+
+/** Bài không còn việc nào ngoài đăng tay thì xong khi hết kênh chờ. */
+function finishManual(post: Post) {
+  if (manualLeft(post).length || post.targets?.length) return;
+  post.status = "published";
+  post.publishedAt = nowIso();
+}
+
+/** Chủ báo đã tự đăng lên một kênh. `content`: caption vừa sửa trên thẻ, là bản đã đăng thật. */
+export function markPosted(postId: string, channel: ManualChannel, content?: string) {
+  const post: Post | undefined = db().posts.find((p: { id: string }) => p.id === postId);
+  if (!post) throw new Error("không tìm thấy bài viết");
+  if (!waitsForManual(post) || !manualLeft(post).some((m) => m.channel === channel)) throw new Error("kênh này không còn chờ đăng tay");
+  if (post.status === "review") assertImagesReady(post);
+  const problem = mediaProblem(post.contentType, post.media);
+  if (problem) throw new Error(problem);
+  if (post.status === "review" && content?.trim()) updatePost(postId, { content });
+  post.manual = post.manual!.map((m) => m.channel === channel ? { ...m, doneAt: nowIso() } : m);
+  finishManual(post);
+  post.updatedAt = nowIso();
+  saveDb();
+  log("info", `Đã đăng tay lên ${CHANNEL_LABELS[channel]}`, { ref: post.id });
+  return post;
+}
+
+/** Bỏ các kênh chưa đăng tay, giữ phần đã đăng. Trả false khi bài chưa đăng ở đâu, để nơi gọi từ chối cả bài. */
+export function skipManual(post: Post): boolean {
+  const done = (post.manual ?? []).filter((m) => m.doneAt);
+  if (post.targets?.length ? post.status === "review" : !done.length) return false;
+  post.manual = done;
+  finishManual(post);
+  post.updatedAt = nowIso();
+  saveDb();
+  return true;
 }
 
 export function deletePost(postId: string) {

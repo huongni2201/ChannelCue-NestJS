@@ -9,22 +9,35 @@ import { toast } from "@/shared/ui/toast";
 import { useApp } from "@/dashboard/app-context";
 import { api, get } from "@/dashboard/api";
 import { useRemote } from "@/shared/lib/use-remote";
+import { navigateTo } from "@/dashboard/navigation";
+import { ContentPicker } from "@/features/planner/content-picker";
+import { CONTENT_TYPES, contentLabel, contentOf, DEFAULT_CONTENT, postFormat, type PostContent } from "@shared/post-content";
 import { openComposerOnCalendar, urlsToMedia } from "@/features/planner/open-composer";
+import type { PostFormat } from "@/features/planner/post-model";
 import { createStore } from "@/shared/lib/store";
 import { ResearchDetails, useResearch, type Research } from "@/features/lab/research";
 import { attempt, time, useBrain, type WriteRecord } from "./brain-data";
-import { ConfirmButton } from "@/shared/ui/action-button";
+import { ActionButton, ConfirmButton } from "@/shared/ui/action-button";
 import { LoadFailed } from "@/shared/ui/load-failed";
 
-// Kept in a store so picked images survive switching tabs.
-const pickedImages = createStore<string[]>([]);
+// Kept in a store so picked images and videos survive switching tabs.
+const pickedMedia = createStore<string[]>([]);
+const isVideo = (url: string) => /\.(mp4|webm|mov)$/i.test(url);
+/** Kiểu tệp theo đuôi, đúng các đuôi mà Tạo ảnh / video AI lưu ra. */
+const typeOf = (url: string) => { const ext = url.split(".").pop()!.toLowerCase(); return isVideo(url) ? `video/${ext}` : `image/${ext === "jpg" ? "jpeg" : ext}`; };
+/** Tệp đã chọn hợp với loại bài: loại video chỉ nhận một video. */
+const matching = (urls: string[], { contentType }: PostContent) => {
+  const { media, max } = CONTENT_TYPES[contentType];
+  return urls.filter((url) => isVideo(url) === (media === "video")).slice(0, max);
+};
 
 export function WriteTab() {
   const { brain, reload, error: brainError } = useBrain();
   const reloadBrain = reload;
   const [research, setResearch] = useState(false);
   const reports = useResearch();
-  const picked = pickedImages.use();
+  const picked = pickedMedia.use();
+  const [content, setContent] = useState<PostContent>(DEFAULT_CONTENT);
   const [topic, setTopic] = useState("");
   const [extra, setExtra] = useState("");
   const [busy, setBusy] = useState(false);
@@ -37,11 +50,11 @@ export function WriteTab() {
     setBusy(true);
     try {
       if (research) {
-        if (await attempt(() => api("POST", "/api/research", { topic, goal: extra }))) {
+        if (await attempt(() => api("POST", "/api/research", { topic, goal: extra, ...content }))) {
           toast("Đang nghiên cứu trước khi viết");
           await reports.reload();
         }
-      } else if (await attempt(() => api("POST", "/api/write", { topic, extra }))) {
+      } else if (await attempt(() => api("POST", "/api/write", { topic, extra, ...content }))) {
         await reload();
         toast("Đã viết xong");
       }
@@ -53,6 +66,8 @@ export function WriteTab() {
     <div className="grid gap-3.5">
       <Card className="grid gap-2">
         <h3 className="m-0 text-sm font-semibold">Viết bài bằng AI</h3>
+        <ContentPicker value={content} onChange={setContent} disabled={busy} />
+        {content.contentType === "video" && <p className="m-0 text-xs text-muted-foreground">AI viết caption cho video. Kịch bản và video làm ở Video Studio.</p>}
         <Textarea aria-label="Chủ đề bài viết" rows={3} value={topic} onChange={(e) => setTopic(e.target.value)} placeholder="Chủ đề, ví dụ: Ra mắt khoá học dựng video AI cho người mới" />
         <Input aria-label="Yêu cầu thêm" value={extra} onChange={(e) => setExtra(e.target.value)} placeholder="Yêu cầu thêm (không bắt buộc)" />
         <div className="flex flex-wrap items-center gap-3">
@@ -67,26 +82,36 @@ export function WriteTab() {
       <div className="grid gap-3">
         {reports.error && <div role="alert">{reports.error} <Button onClick={reports.reload}>Tải lại nghiên cứu</Button></div>}
         {history.map((item, i) => "status" in item
-          ? <WriteCard key={item.id} w={{ topic: item.topic, at: item.at, text: item.post ?? "", provider: item.writeProvider ?? item.provider }}
-              pickedCount={picked.length} report={item} reload={reports.reload} />
-          : <WriteCard key={item.at ?? i} w={item} pickedCount={picked.length} />)}
+          ? <WriteCard key={item.id} w={{ topic: item.topic, contentType: item.contentType, channels: item.channels, at: item.at, text: item.post ?? "", provider: item.writeProvider ?? item.provider }}
+              picked={picked} report={item} reload={reports.reload} />
+          : <WriteCard key={item.at ?? i} w={item} picked={picked} />)}
         {!history.length && !reports.loading && !reports.error && <div className="py-6 text-center text-muted-foreground">Chưa viết bài nào.</div>}
       </div>
     </div>
   );
 }
 
-function WriteCard({ w, pickedCount, report, reload }: { w: WriteRecord; pickedCount: number; report?: Research; reload?: () => Promise<void> }) {
+function WriteCard({ w, picked, report, reload }: { w: WriteRecord; picked: string[]; report?: Research; reload?: () => Promise<void> }) {
+  const content = contentOf(w);
+  const files = matching(picked, content);
+  const withFiles = files.length ? ` kèm ${files.length} ${CONTENT_TYPES[content.contentType].media === "video" ? "video" : "ảnh"}` : "";
+  const toReview = async () => {
+    const media = files.map((url) => ({ name: url.split("/").pop(), type: typeOf(url), url }));
+    await api("POST", "/api/posts/content", { content: w.text, ...content, media });
+    toast("Đã đưa vào Chờ duyệt");
+    navigateTo("approvals");
+  };
   return (
     <Card className="grid gap-1.5">
-      <div className="text-muted-foreground">{time(w.at)} · {PROVIDER_NAME[w.provider ?? ""] ?? "AI"}</div>
+      <div className="text-muted-foreground">{time(w.at)} · {PROVIDER_NAME[w.provider ?? ""] ?? "AI"} · {contentLabel(content)}</div>
       <strong>{w.topic}</strong>
       {report && reload && <ResearchDetails row={report} reload={reload} />}
       {w.text && <>
       <div className="max-h-60 overflow-auto whitespace-pre-wrap break-words">{w.text}</div>
-      <div className="flex gap-1.5">
+      <div className="flex flex-wrap gap-1.5">
+        <ActionButton size="sm" variant="default" onAction={toReview}>Đưa vào Chờ duyệt{withFiles}</ActionButton>
         <Button size="sm" onClick={async () => { await attempt(() => navigator.clipboard.writeText(w.text)); toast("Đã chép"); }}>Chép</Button>
-        <Button size="sm" onClick={async () => { try { openComposerOnCalendar({ content: w.text, media: await urlsToMedia(pickedImages.get()) }); } catch (e) { toast((e as Error).message); } }}>Đăng bài{pickedCount ? ` kèm ${pickedCount} ảnh` : ""}</Button>
+        {content.channels.includes("facebook") && <ActionButton size="sm" onAction={async () => { const media = await urlsToMedia(files); openComposerOnCalendar({ content: w.text, media, ...(media.length ? { format: postFormat(content.contentType, media) as PostFormat } : {}) }); }}>Soạn trên Facebook{withFiles}</ActionButton>}
       </div>
       </>}
     </Card>
@@ -100,7 +125,7 @@ const POLL_MS = 8000;
 const PROVIDER_NAME: Record<string, string> = { gemini: "Gemini", muse: "Muse (Meta)", agy: "Antigravity (agy)" };
 
 function Studio() {
-  const picked = pickedImages.use();
+  const picked = pickedMedia.use();
   const { state } = useApp();
   const readJobs = useCallback((signal: AbortSignal) => get<Job[]>("/api/studio", signal), []);
   const { data: jobs = [], error, reload: loadJobs } = useRemote(readJobs, jobs => jobs?.some(j => j.status === "running") ? POLL_MS : undefined);
@@ -122,7 +147,7 @@ function Studio() {
     setPrompt(""); toast("Đang tạo — kết quả hiện bên dưới");
     await loadJobs();
   };
-  const togglePick = (url: string) => pickedImages.set((p) => (p.includes(url) ? p.filter((x) => x !== url) : [...p, url]));
+  const togglePick = (url: string) => pickedMedia.set((p) => (p.includes(url) ? p.filter((x) => x !== url) : [...p, url]));
 
   return (
     <>
@@ -146,10 +171,8 @@ function Studio() {
             <div className="flex flex-wrap items-center gap-1.5">
               {j.status === "done" && <>
                 <a className={buttonVariants({ size: "sm" })} href={j.url} download>Tải về</a>
-                {j.kind !== "video" && <>
-                  <Button size="sm" variant="default" onClick={async () => { try { openComposerOnCalendar({ content: "", media: await urlsToMedia([j.url!]) }); } catch (e) { toast((e as Error).message); } }}>Đăng bài với ảnh này</Button>
-                  <label className="flex items-center gap-1 text-[13px]"><input type="checkbox" className="accent-primary" checked={picked.includes(j.url!)} onChange={() => togglePick(j.url!)} /> chọn</label>
-                </>}
+                <ActionButton size="sm" variant="default" onAction={async () => openComposerOnCalendar({ content: "", media: await urlsToMedia([j.url!]) })}>Đăng Facebook với {j.kind === "video" ? "video" : "ảnh"} này</ActionButton>
+                <label className="flex items-center gap-1 text-[13px]"><input type="checkbox" className="accent-primary" checked={picked.includes(j.url!)} onChange={() => togglePick(j.url!)} /> chọn</label>
               </>}
               {j.status !== "running" && <ConfirmButton size="sm" variant="ghost" onConfirm={async () => { if (await attempt(() => api("DELETE", `/api/studio/${j.id}`))) await loadJobs(); }} />}
             </div>

@@ -64,6 +64,14 @@ export function bindZaloPersonal(connected: () => boolean) {
 /** Kênh Chat đang giữ phiên Zalo cá nhân → module khác không tự trả lời Zalo, tránh hai bot cùng nhắn. */
 export const hasActiveZaloPersonal = (): boolean | null => zaloStatus ? zaloStatus() : null;   // null = chưa sẵn sàng
 
+let originSource: (() => string) | undefined;
+export function bindPublicOrigin(source: () => string) {
+  originSource = source;
+  return () => { if (originSource === source) originSource = undefined; };
+}
+/** Địa chỉ HTTPS mà Internet gọi vào app; rỗng khi chưa có. */
+export const publicOrigin = (): string => originSource?.() ?? "";
+
 export interface PostSheet {
   sync(rows: unknown): Promise<unknown>;
   chunk(file: unknown, offset: number, data: Buffer): unknown;

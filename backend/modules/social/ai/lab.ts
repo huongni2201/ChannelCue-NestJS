@@ -6,6 +6,7 @@ import { DATA_DIR, getDb, saveDb, log } from "../../../infrastructure/store.js";
 import { id, nowIso } from "../../../infrastructure/util.js";
 import { MEDIA_DIR, saveMediaBuffer } from "../../../infrastructure/media.js";
 import { buildVideoGenerationPrompt, withVideoDirectorSystemPrompt } from "../../../infrastructure/video-prompt.js";
+import { readContent } from "../../../../shared/post-content.js";
 import * as javis from "./javis.js";
 import { killTree } from "./agy.js";
 import { isTransientStatusText } from "./webchat/common.js";
@@ -102,11 +103,12 @@ export function deleteResearch(rid: string) {
   const d = db(); d.lab.research = d.lab.research.filter((r: { id: string }) => r.id !== rid); saveDb(); return { ok: true };
 }
 
-export function startResearch({ topic, goal }: { topic: string; goal: string }) {
+export function startResearch({ topic, goal, contentType, channels }: { topic: string; goal: string; contentType?: unknown; channels?: unknown }) {
   topic = String(topic || "").trim().slice(0, 300);
   if (!topic) throw new Error("nhập chủ đề cần nghiên cứu");
+  const content = readContent(contentType, channels);
   const d = db();
-  const r = { id: id("rs"), topic, goal: String(goal || "").trim().slice(0, 500), status: "running", step: "Đang tìm nguồn…", sources: [], at: nowIso(), credits: 0 };
+  const r = { id: id("rs"), topic, goal: String(goal || "").trim().slice(0, 500), status: "running", step: "Đang tìm nguồn…", sources: [], at: nowIso(), credits: 0, ...content };
   d.lab.research.push(r);
   if (d.lab.research.length > 50) d.lab.research.shift();
   saveDb();
@@ -131,7 +133,7 @@ async function doResearch(r: Record<string, any>) {
   r.report = text;
   r.step = "Đang viết bài từ kết quả nghiên cứu…";
   saveDb();
-  const post = await javis.composePost({ topic: r.topic, extra: r.goal }, text);
+  const post = await javis.composePost({ topic: r.topic, extra: r.goal, contentType: r.contentType, channels: r.channels }, text);
   r.post = post.text;
   r.writeProvider = post.provider;
   r.status = "done"; r.step = ""; r.doneAt = nowIso();

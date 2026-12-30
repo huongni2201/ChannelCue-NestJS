@@ -4,6 +4,7 @@ import { useRemote } from "@/shared/lib/use-remote";
 import { Dialog } from "@/shared/ui/dialog";
 import { call, randomHex, read, rel, uploadCreateAsset } from "./api";
 import { Alert, Badge, Button, Card, LinkButton, SectionHeader } from "./components/ui";
+import { dateTime } from "@/shared/lib/time";
 
 const STATUS: Record<VideoJobStatus, string> = {
   queued: "Đang chờ lượt", preparing: "Đang chuẩn bị", submitting: "Đang gửi", waiting: "Đang chờ AI",
@@ -217,7 +218,7 @@ export function AiVideo({ providers }: { providers: VideoCapability[] }) {
           <article key={job.id} className="grid gap-2 rounded-lg border p-3">
             <div className="flex flex-wrap items-center gap-2">
               <Badge variant={job.status === "failed" || job.status === "needs_check" || job.status === "blocked" ? "warn" : "info"}>{STATUS[job.status]}</Badge>
-              <span className="ccMuted">{job.provider} · {new Date(job.createdAt).toLocaleString("vi-VN")}</span>
+              <span className="ccMuted">{job.provider} · {dateTime(job.createdAt)}</span>
             </div>
             <p className="m-0 break-words">{job.prompt}</p>
             {job.error && <Alert variant="error">{job.error}</Alert>}
@@ -248,7 +249,7 @@ export function AiVideo({ providers }: { providers: VideoCapability[] }) {
           </article>
         ))}
       </Card>
-      <Dialog open={!!accepting} onClose={() => setAccepting(null)}>
+      <Dialog open={!!accepting} onClose={() => setAccepting(null)} label="Nhận video AI">
         <h3>Bản này có cảnh báo</h3>
         <ul>{accepting?.result?.warnings.map((warning) => <li key={warning}>{warning}</li>)}</ul>
         <label className="ccField">

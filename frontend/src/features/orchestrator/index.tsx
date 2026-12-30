@@ -13,6 +13,7 @@ import { ALL_KEYS } from "@shared/nav";
 import { activityText } from "@/shared/lib/activity-text";
 import type { Activity } from "@shared/activity";
 import { cn } from "@/shared/lib/utils";
+import { shortDateTime } from "@/shared/lib/time";
 
 const WHO: Record<string, { label: string; icon: IconName }> = { human: { label: "Người điều phối", icon: "user" }, ai: { label: "Trợ lý AI", icon: "sparkle" }, schedule: { label: "Lịch tự động", icon: "clock" } };
 const KIND_ICON: Record<string, IconName> = { post: "edit", comment: "message", campaign: "target", engagement: "heart", outreach: "mail", agentRun: "sparkle", job: "refresh" };
@@ -34,10 +35,6 @@ interface QueueStats {
   loop?: { running?: boolean; tickMs?: number; ticks?: number }; tickers?: { label?: string; name?: string; lastError?: unknown }[];
 }
 
-const fmt = (iso?: string) => {
-  const t = Date.parse(iso ?? "");
-  return Number.isNaN(t) ? "—" : new Date(t).toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" });
-};
 const rel = (iso?: string) => {
   const t = Date.parse(iso ?? "");
   if (Number.isNaN(t)) return "";
@@ -80,7 +77,7 @@ export function OrchestratorTab() {
       <p className="text-muted-foreground">Bài hẹn giờ, chiến dịch, tương tác, chăm khách, lượt chạy AI và việc tự động đang chờ hoặc đang chạy. Tự cập nhật mỗi 5 giây.</p>
       <Stats items={stats} />
       <Card className="flex items-center gap-3">
-        {next ? <><div><b>Tiếp theo:</b> {next.what}</div><span className="ml-auto text-muted-foreground">{fmt(next.at)} · {rel(next.at)}</span></> : <div className="text-muted-foreground">Không có việc nào đang hẹn giờ. Hàng đợi trống.</div>}
+        {next ? <><div><b>Tiếp theo:</b> {next.what}</div><span className="ml-auto text-muted-foreground">{shortDateTime(next.at)} · {rel(next.at)}</span></> : <div className="text-muted-foreground">Không có việc nào đang hẹn giờ. Hàng đợi trống.</div>}
       </Card>
       <QueueBlock stats={queue ?? null} />
       <div className="flex flex-wrap gap-1.5">
@@ -108,7 +105,7 @@ function RowView({ row: r }: { row: Row }) {
     <>
       <div title={who.label} className={cn("grid size-8 flex-none place-items-center rounded-lg", only?.color ?? KIND_COLOR[r.kind] ?? "bg-muted text-muted-foreground")}><Icon name={only?.icon ?? KIND_ICON[r.kind] ?? "activity"} size={15} /></div>
       <div className="min-w-0 flex-1">
-        <div className="flex gap-2"><b className="truncate">{r.title || "(không tiêu đề)"}</b><span className="text-xs text-muted-foreground">{r.kindLabel}</span></div>
+        <div className="flex gap-2"><b className="truncate">{r.title || "(không tiêu đề)"}</b><span className="shrink-0 text-xs text-muted-foreground">{r.kindLabel}</span></div>
         <div className="text-xs text-muted-foreground">{r.detail}{r.detail && r.account?.label ? " · " : ""}{r.account?.label}</div>
         {places.length > 0 && <div className="mt-1 flex flex-wrap gap-1 text-xs">{places.map(([k, n]) => <span key={k} className={cn("inline-flex items-center gap-1 rounded-full px-2 py-0.5", PLACES[k].color)}><Icon name={PLACES[k].icon} size={12} />{PLACES[k].label} {n}</span>)}</div>}
         {r.progress && <div className="text-xs font-medium text-warning">{activityText(r.progress)}</div>}
@@ -116,7 +113,7 @@ function RowView({ row: r }: { row: Row }) {
       </div>
       <div className="flex flex-none flex-col items-end gap-0.5 text-xs">
         <span className={cn("rounded-full px-2 py-0.5", LIVE.has(r.status) ? "bg-warning-soft text-warning" : "bg-muted text-muted-foreground")}>{r.statusLabel || r.status}</span>
-        <span className="text-muted-foreground" title={r.at}>{rel(r.at) || fmt(r.at)}</span>
+        <span className="text-muted-foreground" title={r.at}>{rel(r.at) || shortDateTime(r.at)}</span>
       </div>
     </>
   );

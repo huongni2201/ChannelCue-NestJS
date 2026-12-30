@@ -37,14 +37,6 @@ const SEL = {
     "[data-testid='hatch-chat-typing-indicator']",
   ].join(", "),
   loggedOutDom: '[data-testid="native-auth-access-pane"], [data-testid="native-auth-account-list"]',
-  newThread: [
-    'a[href="/thread/new"]',
-    'button[aria-label*="New chat" i]',
-    'button[aria-label*="New thread" i]',
-    'button[aria-label*="Cuộc trò chuyện mới" i]',
-    '[data-testid*="new-thread" i]',
-    '[data-testid*="new-chat" i]',
-  ].join(", "),
   // Lấy từ mã trang Muse; không thêm selector đoán mò: extractReplyMarkdown gộp mọi selector nên sẽ đọc nhầm phần tử khác.
   reply: "[data-message-role='assistant']",
   strip: [
@@ -467,7 +459,8 @@ export async function waitMuseMedia(
 }
 
 export const muse: WebChatDriver = {
-  url: "https://muse.ai/",
+  // Thread trống: trang gốc mở lại thread chính cùng mọi lượt cũ (kể cả lời từ chối), và không còn nút New chat.
+  url: "https://muse.ai/thread/new",
   async newChat(page) {
     await page.goto(this.url, { waitUntil: "domcontentloaded" });
     // Chờ nhanh ô nhập hoặc màn hình đăng nhập để báo hết phiên ngay (không đợi đủ 30s).
@@ -478,18 +471,8 @@ export const muse: WebChatDriver = {
     await checkMuseUsable(page);
     await page.locator(SEL.input).first().waitFor({ state: "visible", timeout: 30_000 });
 
-    // Nếu Muse mở sẵn thread cũ (/thread/main) có nút tạo cuộc trò chuyện mới, bấm để có ngữ cảnh sạch.
+    // Trang có thể đổi hướng về thread chính: chờ lịch sử để send() không tính tin cũ là trả lời mới.
     await waitHistory(page);
-    const existingReplies = await countReplyRoots(page);
-    if (existingReplies > 0) {
-      const newBtn = page.locator(SEL.newThread).first();
-      if (typeof newBtn.isVisible === "function" && await newBtn.isVisible().catch(() => false)) {
-        wlog("muse", `đang có ${existingReplies} tin cũ → mở thread mới`);
-        await newBtn.click({ timeout: 5000 }).catch(() => {});
-        await page.waitForTimeout(600);
-        await page.locator(SEL.input).first().waitFor({ state: "visible", timeout: 15_000 }).catch(() => {});
-      }
-    }
     turnState.get(page)?.detachListener?.();
     turnState.delete(page);
   },

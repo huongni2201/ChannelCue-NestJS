@@ -29,7 +29,7 @@ const plain = <T extends string>(type: T) => z.object({ type: z.literal(type) })
 const actionSchema = z.discriminatedUnion("type", [
   plain("run"), plain("revise"), plain("stop"), plain("cancel"),
   z.object({ type: z.literal("say"), text: note }),
-  z.object({ type: z.literal("ask"), ai, text: note }),
+  z.object({ type: z.literal("ask"), ai, also: z.array(ai).max(2).optional(), text: note }),
   z.object({ type: z.literal("direct"), text: note.optional(), withdraw: ref.optional() }),
   z.object({ type: z.literal("rule"), findingId: ref, verdict: z.enum(["accept", "reject"]).nullable() }),
   z.object({ type: z.literal("protect"), text: note }),

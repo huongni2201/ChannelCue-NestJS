@@ -1,7 +1,7 @@
 // Phần tính của giao diện hội đồng: kết luận chung và tô câu trích.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { openFindings, splitQuote, stances, verdict } from "../frontend/src/features/content-review/view.ts";
+import { chatMessage, openFindings, readMentions, splitQuote, stances, timeline, verdict } from "../frontend/src/features/content-review/view.ts";
 
 const finding = (id: string, level: string, quoteOk = true) => ({ id, level, quote: "q", reason: "r", suggestion: "s", quoteOk });
 function view(patch: { findings?: object[]; rulings?: object; status?: string; running?: boolean; versionId?: string | null; postId?: string } = {}) {
@@ -73,4 +73,58 @@ test("vòng sau chỉ một bên đọc được: ý chặn của bên kia khôn
   v.session.steps.plan.round = 2;
   v.turns.push({ ...v.turns[0], author: "agy", role: "audience", round: 2, findings: [] });
   assert.deepEqual(openFindings(v).map((f) => f.id), ["a"]);
+});
+
+test("bác một ý chỉ ẩn ý đó và lần chính ghế ấy nêu lại, không ẩn ý của bên kia về cùng câu", () => {
+  const v = view({ findings: [finding("a", "block"), finding("same", "fix")], rulings: { a: "reject" } });
+  v.session.steps.plan.round = 2;
+  v.turns.push({ ...v.turns[0], author: "agy", role: "audience", findings: [finding("b", "fix")] });
+  assert.deepEqual(openFindings(v).map((f) => f.id), ["same", "b"]);
+  v.turns.push({ ...v.turns[0], round: 2, findings: [finding("again", "block")] });
+  assert.deepEqual(openFindings(v).map((f) => f.id), ["b"]);
+});
+
+test("chọn lại bản cũ đã đồng thuận thì vẫn báo đồng thuận", () => {
+  const v = view({ findings: [] });
+  v.turns.push({ ...v.turns[0], author: "agy", role: "audience" });
+  v.turns.push(...v.turns.map((t: object) => ({ ...t, round: 2, versionId: "v2" })));
+  v.session.steps.plan.round = 2;
+  assert.deepEqual(stances(v).slice(1).map((s) => s.text), ["Đồng ý", "Đồng ý"]);
+  assert.match(verdict(v).title, /đồng thuận/);
+});
+
+test("lời nhắn cả nhóm: lấy câu AI viết, lượt cũ hoặc chữ hỏng thì có câu thay thế", () => {
+  const turn = (patch: object) => ({ kind: "review", status: "done", reply: "", findings: [], responses: [], ...patch }) as any;
+  assert.equal(chatMessage(turn({ reply: 'Đây: {"say":" Mình thấy ổn sếp ạ. ","findings":[]}' })), "Mình thấy ổn sếp ạ.");
+  assert.match(chatMessage(turn({ reply: '{"findings":[]}' })), /đồng ý/);
+  assert.match(chatMessage(turn({ reply: "không phải JSON", findings: [finding("a", "fix")] })), /1 góp ý/);
+  assert.match(chatMessage(turn({ reply: '{"say":{"x":1}}', kind: "revise" })), /bản mới/);
+  assert.equal(chatMessage(turn({ kind: "ask", reply: "Vì câu đó dài." })), "Vì câu đó dài.");
+});
+
+test("dòng chat xếp theo thời gian: lượt, chỉ đạo và bản viết nằm đúng chỗ, sang vòng mới thì có vạch ngăn", () => {
+  const v = view({ findings: [] });
+  const at = (s: number) => `2026-12-30T00:00:0${s}.000Z`;
+  v.versions = [{ id: "v1", step: "plan", n: 1, author: "owner", createdAt: at(1) }, { id: "v2", step: "plan", n: 2, author: "chatgpt", createdAt: at(5) }];
+  v.session.directives = [{ id: "d", text: "ngắn thôi", at: at(3) }];
+  v.turns = [
+    { ...v.turns[0], id: "t1", createdAt: at(2) }, { ...v.turns[0], id: "t2", kind: "revise", createdAt: at(4) },
+    { ...v.turns[0], id: "t3", round: 2, createdAt: at(6) },
+  ];
+  assert.deepEqual(timeline(v).map((i) => `${i.type}:${i.type === "divider" ? `${i.step} ${i.round}` : i.key}`),
+    ["version:v1", "divider:plan 1", "turn:t1", "directive:d", "turn:t2", "version:v2", "divider:plan 2", "turn:t3"]);
+});
+
+test("không gắn tag thì nhắn cả nhóm; @tên gọi riêng AI, @chỉđạo thành chỉ đạo", () => {
+  assert.deepEqual(readMentions("Bài ổn chưa?"), { ais: [], direct: false, text: "Bài ổn chưa?" });
+  assert.deepEqual(readMentions("@Gemini @claude @gemini thấy sao?").ais, ["agy", "claude"]);
+  assert.deepEqual(readMentions("@chỉđạo viết ngắn hơn"), { ais: [], direct: true, text: "viết ngắn hơn" });
+  assert.deepEqual(readMentions("@chidao  bỏ giá").text, "bỏ giá");
+  assert.deepEqual(readMentions("gửi a@gemini.com và @lan").ais, []);
+});
+
+test("lượt chấm mù nói rõ chọn bản nào", () => {
+  const vote = (decision: "accept" | "reject") => chatMessage({ kind: "compare", reply: "", findings: [], responses: [{ id: "v2", decision, reason: "Câu mở rõ hơn." }] } as never);
+  assert.equal(vote("accept"), "Mình chọn bản mới. Câu mở rõ hơn.");
+  assert.equal(vote("reject"), "Mình chọn giữ bản cũ. Câu mở rõ hơn.");
 });

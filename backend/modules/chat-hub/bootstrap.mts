@@ -22,7 +22,7 @@ import { createPostChannels } from "./domain/post-channels.mjs";
 import { createBrowserPool } from "./lib/browser.mjs";
 import { chatPersonaOwner } from "./domain/reply-preview.mjs";
 import { registerPromptOwner } from "../../infrastructure/ai-trace/index.js";
-import { migrateBusinessProfile, bindBusinessProfile, unbindBusinessProfile, bindKnowledge, bindZaloPersonal, bindKnowledgeGaps } from "./public-api.mjs";
+import { migrateBusinessProfile, bindBusinessProfile, unbindBusinessProfile, bindKnowledge, bindZaloPersonal, bindKnowledgeGaps, bindPublicOrigin } from "./public-api.mjs";
 import { getDb } from "../../infrastructure/store.js";
 import { ConfigStore } from "./config.mjs";
 import { ChannelRegistry } from "./channels/registry.mjs";
@@ -213,6 +213,7 @@ export async function bootstrap() {
     unbindPrompt();
     unbindGaps();
     unbindZaloPersonal();
+    unbindPublicOrigin();
     for (const channel of channels.all()) try { channel.stop?.(); } catch { /* kênh đã dừng */ }
     stopQuickTunnel(tunnel);
     postScheduler.stop();
@@ -221,6 +222,7 @@ export async function bootstrap() {
   };
 
   bindBusinessProfile(config);
+  const unbindPublicOrigin = bindPublicOrigin(() => tunnel.origin);
   const unbindPrompt = registerPromptOwner(chatPersonaOwner(replyEngine, patchConfig));
   // shortcut: coi mọi Zalo của Kênh Chat là trùng với Zalo bên Social; so theo uid nếu cần chạy hai tài khoản khác nhau.
   const unbindZaloPersonal = bindZaloPersonal(() => Object.values(zaloAccounts).some((z) => !!z.api || fs.existsSync(z.sessionFile)));

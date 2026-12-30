@@ -74,6 +74,22 @@ test("codex: đủ cờ khoá, prompt qua stdin, thư mục tạm trống, khôn
   await flushDb();
 }));
 
+test("model và effort đã chọn đi vào lệnh CLI; không chọn thì không có cờ", withTestDb(async () => {
+  await confirmed();
+  const f = fake({});
+  await askCodex("x", { run: f.run, model: "gpt-6.2-sol", effort: "high" });
+  await askClaude("x", { run: f.run, model: "opus", effort: "max" });
+  await askCodex("x", { run: f.run });
+  await askClaude("x", { run: f.run });
+  const [codex, claude, ...plain] = f.calls.map((c) => c.args);
+  assert.deepEqual(codex.slice(-5), ["--model", "gpt-6.2-sol", "-c", 'model_reasoning_effort="high"', "-"]);
+  assert.equal(claude[claude.indexOf("--model") + 1], "opus");
+  assert.equal(claude[claude.indexOf("--effort") + 1], "max");
+  assert.equal(plain[0].at(-1), "-");
+  for (const args of plain) assert.ok(!args.some((a) => a === "--model" || a === "--effort" || a.startsWith("model_reasoning_effort")));
+  await flushDb();
+}));
+
 test("claude: chế độ hạn chế, không --bare, không mang biến tính phí", withTestDb(async () => {
   await confirmed();
   const f = fake({});

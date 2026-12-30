@@ -4,6 +4,7 @@ import { api, get } from "@/dashboard/api";
 import { openReview } from "@/features/content-review/api";
 import { CompetitorsSection } from "@/features/lab/competitors";
 import { useDestinations } from "@/features/planner/composer/use-destinations";
+import { ContentPicker } from "@/features/planner/content-picker";
 import { useRemote } from "@/shared/lib/use-remote";
 import { ActionButton } from "@/shared/ui/action-button";
 import { Alert } from "@/shared/ui/alert";
@@ -11,11 +12,14 @@ import { Button } from "@/shared/ui/button";
 import { Segmented } from "@/shared/ui/choice";
 import { Card } from "@/shared/ui/card";
 import { Field, Select, Switch } from "@/shared/ui/input";
+import { Table, Td, Th } from "@/shared/ui/table";
 import { toast } from "@/shared/ui/toast";
+import { contentLabel, contentOf, type PostContent } from "@shared/post-content";
+import { fullDate } from "@/shared/lib/time";
 
 type Status = "new" | "picked" | "used" | "dropped";
 type Category = "huu-ich" | "cau-chuyen" | "tuong-tac" | "ban-hang";
-interface Idea { id: string; title: string; angle: string; why: string; category: Category; status: Status; reviewSessionId?: string; sources: { kind: "competitor" | "question" | "trend"; ref: string; text: string }[] }
+interface Idea extends Partial<PostContent> { id: string; title: string; angle: string; why: string; category: Category; status: Status; reviewSessionId?: string; sources: { kind: "competitor" | "question" | "trend"; ref: string; text: string }[] }
 interface Result { category: Category; posts: number; comments: number; phones: number }
 interface Settings { enabled: boolean; lastError?: string }
 interface Plan { enabled: boolean; images: 0 | 1 | 4; target: { accountId: string; targetId: string; targetName: string } | null; lastError?: string; coveredUntil: string | null }
@@ -45,6 +49,7 @@ export function IdeasTab() {
     await ideas.reload();
   };
   const setStatus = (id: string, status: Status) => act(async () => { await api("PATCH", `/api/ideas/${id}`, { status }); await ideas.reload(); });
+  const setContent = (id: string, content: PostContent) => act(async () => { await api("PATCH", `/api/ideas/${id}`, content); await ideas.reload(); });
   const list = ideas.data ?? [];
   const shown = list.filter((i) => i.status === tab).reverse();
 
@@ -79,6 +84,9 @@ export function IdeasTab() {
               <li key={i} className="break-words">Nguồn: {SOURCE[s.kind]} — {s.text.slice(0, 120)}{/^https:\/\//.test(s.ref) && <> <a href={s.ref} target="_blank" rel="noreferrer" className="text-primary">mở</a></>}</li>
             ))}
           </ul>
+          {!idea.reviewSessionId && (idea.status === "new" || idea.status === "picked")
+            ? <ContentPicker value={contentOf(idea)} onChange={(content) => void setContent(idea.id, content)} />
+            : <p className="m-0 text-xs text-muted-foreground">{contentLabel(contentOf(idea))}</p>}
           {(idea.status !== "used" || idea.reviewSessionId) && (
             <div className="flex flex-wrap justify-end gap-1.5">
               {idea.reviewSessionId && <Button size="sm" onClick={() => openReview({ sessionId: idea.reviewSessionId })}>Mở hội đồng</Button>}
@@ -90,12 +98,12 @@ export function IdeasTab() {
         </Card>
       ))}
       {!!results.data?.length && (
-        <Card className="overflow-x-auto">
+        <Card>
           <h3 className="m-0 mb-2 text-sm font-semibold">Kết quả 30 ngày</h3>
-          <table className="w-full text-left text-sm">
-            <thead><tr><th>Loại</th><th>Bài</th><th>Bình luận</th><th>SĐT</th></tr></thead>
-            <tbody>{results.data.map((r) => <tr key={r.category}><td>{CATEGORY[r.category]}</td><td>{r.posts}</td><td>{r.comments}</td><td>{r.phones}</td></tr>)}</tbody>
-          </table>
+          <Table>
+            <thead><tr><Th>Loại</Th><Th>Bài</Th><Th>Bình luận</Th><Th>SĐT</Th></tr></thead>
+            <tbody>{results.data.map((r) => <tr key={r.category}><Td>{CATEGORY[r.category]}</Td><Td>{r.posts}</Td><Td>{r.comments}</Td><Td>{r.phones}</Td></tr>)}</tbody>
+          </Table>
           <p className="m-0 mt-2 text-xs text-muted-foreground">SĐT chỉ đếm từ luật bình luận nên có thể thiếu.</p>
         </Card>
       )}
@@ -145,8 +153,9 @@ function PagePlanCard({ onFilled }: { onFilled: () => void }) {
       {destinations.error && <Alert variant="error">{destinations.error}</Alert>}
       {plan.data?.lastError && <Alert variant="error">{plan.data.lastError}</Alert>}
       <Switch checked={!!plan.data?.enabled} disabled={!plan.data?.target} onChange={(enabled) => save({ enabled })}>Tự soạn bài chờ duyệt từ ý đã chọn</Switch>
+      <p className="m-0 text-xs text-muted-foreground">Chỉ tự soạn ý loại Bài + ảnh. Loại khác đưa vào hội đồng.</p>
       <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
-        <span>{plan.data?.coveredUntil ? `Đủ bài tới ngày ${new Date(plan.data.coveredUntil).toLocaleDateString("vi-VN")}` : "Ngày mai chưa có bài"}</span>
+        <span>{plan.data?.coveredUntil ? `Đủ bài tới ngày ${fullDate(plan.data.coveredUntil)}` : "Ngày mai chưa có bài"}</span>
         <ActionButton size="sm" disabled={!plan.data?.enabled} onAction={fill}>Soạn ngay</ActionButton>
       </div>
     </Card>

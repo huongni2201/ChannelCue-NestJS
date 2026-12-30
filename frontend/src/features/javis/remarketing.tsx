@@ -73,7 +73,7 @@ export function RemarketingTab() {
       </Card>
       <Card>
         <h3 className="mb-2 text-sm font-semibold">Khách ({audience.length}) · đã chọn <span>{selected.length}</span></h3>
-        <Table>
+        <Table className="min-w-[680px]">
           <thead><tr>
             <Th><input type="checkbox" aria-label="Chọn tất cả khách" className="accent-primary" checked={!!audience.length && selected.length === audience.length} onChange={(e) => selection.set(e.target.checked ? audience.map((c) => c.key) : [])} /></Th>
             <Th>Khách</Th><Th>Nền tảng</Th><Th>Tin cuối</Th><Th>Im lặng</Th><Th>Đã nhắn lại</Th>

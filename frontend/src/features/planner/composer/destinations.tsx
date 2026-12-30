@@ -116,7 +116,7 @@ export function DestinationPicker({ picked, onToggle, onPickMany, accountId, set
       {error && <Alert variant="error" className="my-0">{error}</Alert>}
       {!!notes.length && !error && <Alert className="my-0">{notes.join("; ")}</Alert>}
 
-      <div className={cn("grid gap-1.5 overflow-auto sm:grid-cols-2", isGroup ? "max-h-72" : "max-h-60 lg:grid-cols-3")}>
+      <div className={cn("grid grid-cols-1 gap-1.5 overflow-auto sm:grid-cols-2", isGroup ? "max-h-72" : "max-h-60 lg:grid-cols-3")}>
         {loading && Array.from({ length: isGroup ? 6 : 3 }, (_, i) => <div key={i} className="h-[50px] animate-pulse rounded-lg bg-muted motion-reduce:animate-none" />)}
         {shown.map((x) => {
           const t = toTarget(x);

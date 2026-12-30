@@ -79,7 +79,7 @@ export function Sidebar({ activeKey, badges, pending, go }: Props) {
             key={a.id}
             onClick={() => accountDialog.set({ kind: "channel", id: a.id })}
             title={STATUS_TEXT[a.status ?? "unknown"]}
-            className="flex min-h-9 cursor-pointer items-center gap-2.5 rounded-lg px-2 py-1.5 text-left transition-colors duration-150 hover:bg-muted-soft"
+            className="flex min-h-9 shrink-0 cursor-pointer items-center gap-2.5 rounded-lg px-2 py-1.5 text-left transition-colors duration-150 hover:bg-muted-soft"
           >
             <AccountAvatar account={a} />
             <span className="min-w-0 flex-1 leading-tight">

@@ -735,7 +735,21 @@ test('muse: newChat chờ lịch sử thread tải xong, thread trống thì kh�
   }
 }));
 
-test('attachFiles: trang không nhận lệnh dán thì báo đính kèm hỏng', () => withFakeClock(async (wait) => {
+test('muse: newChat vào thẳng thread trống, không dồn vào thread chính (trang không còn nút New chat)', () => withFakeClock(async (wait) => {
+  const visited: string[] = [];
+  const page = {
+    url: () => visited.at(-1) ?? '',
+    title: async () => 'Muse',
+    goto: async (url: string) => { visited.push(url); },
+    locator: () => ({ allInnerTexts: async () => [], first: () => ({ waitFor: async () => {}, isVisible: async () => false }) }),
+    evaluate: async (_fn: unknown, arg: unknown) => (arg === "[data-message-role='assistant']" ? 0 : false),
+    waitForTimeout: wait,
+  } as never;
+  await muse.newChat(page);
+  assert.deepEqual(visited, ['https://muse.ai/thread/new']);
+}));
+
+test('attachFiles: trang không nhận lệnh dán thì báo đính kèm hỏng',() => withFakeClock(async (wait) => {
   const fs = await import('node:fs');
   const os = await import('node:os');
   const path = await import('node:path');

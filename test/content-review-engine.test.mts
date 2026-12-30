@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { withTestDb } from "./helpers/db.mts";
 import { initializeStore, getDb, flushDb } from "../dist/backend/infrastructure/store.js";
 import { RateLimitError } from "../dist/backend/modules/social/ai/webchat/types.js";
-import type { PlanFields, ReviewSession, Seat } from "../dist/shared/content-review.js";
+import type { AiTask, PlanFields, ReviewSession, Seat } from "../dist/shared/content-review.js";
 import * as store from "../dist/backend/modules/content-review/store.js";
 import { applyAction, isRunning, runRound, type ReviewDeps } from "../dist/backend/modules/content-review/engine.js";
 
@@ -16,8 +16,8 @@ const FIX = JSON.stringify({ findings: [{ level: "fix", quote: "vừa có đơn 
 const NONE = JSON.stringify({ findings: [] });
 const V2 = JSON.stringify({ responses: [], plan: { ...PLAN, audience: "người pha tại nhà" } });
 
-type Reply = string | Error | (() => Promise<string>);
-interface Seen { seat: Seat; prompt: string }
+type Reply = string | Error | ((prompt: string) => Promise<string>);
+interface Seen { seat: Seat; prompt: string; task: AiTask }
 
 /** AI giả: `replies` trả lời theo tên AI, mỗi lần gọi lấy phần tử kế tiếp (hết thì lặp phần tử cuối). */
 function fake(replies: Partial<Record<Seat["ai"], Reply[]>>, extra: Partial<ReviewDeps> = {}) {
@@ -25,13 +25,13 @@ function fake(replies: Partial<Record<Seat["ai"], Reply[]>>, extra: Partial<Revi
   const next: Record<string, number> = {};
   const deps: ReviewDeps = {
     ...extra,
-    ask: async (seat, prompt) => {
-      calls.push({ seat, prompt });
+    ask: async (seat, prompt, _signal, task) => {
+      calls.push({ seat, prompt, task });
       const list = replies[seat.ai] ?? [NONE];
       const reply = list[Math.min(next[seat.ai] ?? 0, list.length - 1)];
       next[seat.ai] = (next[seat.ai] ?? 0) + 1;
       if (reply instanceof Error) throw reply;
-      return { text: typeof reply === "function" ? await reply() : reply };
+      return { text: typeof reply === "function" ? await reply(prompt) : reply };
     },
   };
   return { deps, calls };
@@ -69,6 +69,7 @@ test("có block ở chế độ tự sửa thì đúng 5 lượt: sửa xong c�
   const f = fake({ claude: [BLOCK, NONE], chatgpt: [V2] });
   await runRound(s.id, f.deps);
   assert.deepEqual(f.calls.map((c) => `${c.seat.ai}:${c.seat.role}`), ["agy:audience", "claude:critic", "chatgpt:maker", "agy:audience", "claude:critic"]);
+  assert.deepEqual(f.calls.map((c) => c.task), ["review", "review", "revise", "check", "check"]);
   const { versions, session, turns } = await view(s);
   assert.deepEqual(versions.map((v) => v.author), ["owner", "chatgpt"]);
   assert.equal(session.steps.plan.versionId, versions[1].id);
@@ -88,7 +89,7 @@ test("chế độ hỏi trước dừng sau 2 lượt, bấm sửa thì thêm đ
   await flushDb();
 }));
 
-test("Phản biện luôn chặn thì tự sửa đúng 2 lần rồi dừng, để chủ kênh phân xử", withTestDb(async () => {
+test("Kiểm duyệt nội dung luôn chặn thì tự sửa đúng 2 lần rồi dừng, để chủ kênh phân xử", withTestDb(async () => {
   const s = await open({ mode: "auto", limit: 60 });
   const stubborn = JSON.stringify({ findings: [{ level: "block", quote: "mỗi người một gu", reason: "vẫn chưa thuyết phục", suggestion: "đổi" }] });
   const f = fake({ claude: [stubborn], chatgpt: [V2] });
@@ -110,7 +111,7 @@ test("lượt kiểm lại chỉ nêu thêm ý nên sửa thì thành ghi chú, 
   await flushDb();
 }));
 
-test("chạy lại vòng trên bản Người làm đã sửa thì chỉ kiểm ý cũ, không soi lại từ đầu; bản chủ kênh tự sửa thì soi mới", withTestDb(async () => {
+test("chạy lại vòng trên bản Chuyên viên nội dung đã sửa thì chỉ kiểm ý cũ, không soi lại từ đầu; bản chủ kênh tự sửa thì soi mới", withTestDb(async () => {
   const s = await open();
   const f = fake({ claude: [BLOCK, NONE], chatgpt: [V2] });
   await runRound(s.id, f.deps);
@@ -187,7 +188,7 @@ test("đang chạy thì không mở vòng thứ hai", withTestDb(async () => {
   await flushDb();
 }));
 
-test("hai người phản biện không thấy ý kiến của nhau", withTestDb(async () => {
+test("hai bên góp ý không thấy ý kiến của nhau", withTestDb(async () => {
   const s = await open();
   const f = fake({ claude: [BLOCK], agy: [FIX] });
   await runRound(s.id, f.deps);
@@ -197,7 +198,7 @@ test("hai người phản biện không thấy ý kiến của nhau", withTestDb
   await flushDb();
 }));
 
-test("đổi vai thì bước chạy lại, lượt kiểm lại vẫn không gọi Người làm", withTestDb(async () => {
+test("đổi vai thì bước chạy lại, lượt kiểm lại vẫn không gọi Chuyên viên nội dung", withTestDb(async () => {
   const s = await open({ mode: "auto" });
   const f = fake({ claude: [V2], agy: [BLOCK, NONE], chatgpt: [NONE] });
   await act(s, f.deps, { type: "seats", role: "maker", ai: "claude" });
@@ -233,7 +234,24 @@ test("ý đã bị bác không gây sửa, kể cả khi AI nêu lại", withTes
   await act(s, f.deps, { type: "mode", mode: "auto" });
   await runRound(s.id, f.deps);
   assert.equal(await planVersions(s), 1);
-  assert.ok(f.calls.slice(-2).every((c) => c.prompt.includes("không nêu lại")));
+  // Chỉ ghế có ý bị bác được dặn không nêu lại: bên kia không biết ý đó và vẫn được góp ý câu ấy.
+  assert.deepEqual(f.calls.slice(-2).map((c) => [c.seat.role, c.prompt.includes("không nêu lại")]), [["audience", false], ["critic", true]]);
+  await flushDb();
+}));
+
+test("bác ý của một bên thì ý của bên kia về cùng câu vẫn được gửi đi sửa", withTestDb(async () => {
+  const s = await open();
+  const other = JSON.stringify({ findings: [{ level: "fix", quote: "mọi người", reason: "nghe nhạt", suggestion: "gọi tên" }] });
+  const f = fake({ claude: [BLOCK, NONE], agy: [other, NONE], chatgpt: [V2] });
+  await runRound(s.id, f.deps);
+  const rejected = (await aiTurns(s)).find((t) => t.role === "critic")!.findings[0];
+  await act(s, f.deps, { type: "rule", findingId: rejected.id, verdict: "reject" });
+  await act(s, f.deps, { type: "revise" });
+  const { prompt } = f.calls.find((c) => c.seat.role === "maker")!;
+  const todo = prompt.slice(prompt.indexOf("Các ý cần xử lý"));
+  assert.ok(todo.includes("nghe nhạt") && !todo.includes("quá rộng"));
+  // Chuyên viên nội dung phải biết ý nào bị bác, không chỉ câu nào, kẻo tưởng câu đó không được sửa.
+  assert.ok(prompt.slice(0, prompt.indexOf("Các ý cần xử lý")).includes("quá rộng"));
   await flushDb();
 }));
 
@@ -294,6 +312,35 @@ test("hỏi một AI tốn đúng 1 lượt", withTestDb(async () => {
   assert.match(f.calls[0].prompt, /Sao câu mở yếu/);
   const { turns } = await view(s);
   assert.deepEqual(turns.map((t) => [t.author, t.kind, t.counted]), [["owner", "ask", false], ["agy", "ask", true]]);
+  await flushDb();
+}));
+
+test("nhắn cả nhóm: Chuyên viên nội dung trả lời ngay, tốn đúng 1 lượt và nhớ các tin trước", withTestDb(async () => {
+  const s = await open();
+  const f = fake({ chatgpt: ["Dạ bản V1 đang xét, chưa chốt.", "Dạ vâng."] });
+  await act(s, f.deps, { type: "say", text: "Bản cuối là bản nào?" });
+  await act(s, f.deps, { type: "say", text: "Vậy giữ bản đó" });
+  assert.deepEqual(f.calls.map((c) => [c.seat.role, c.task]), [["maker", "ask"], ["maker", "ask"]]);
+  assert.match(f.calls[0].prompt, /Bước Kế hoạch chưa chốt/);
+  // Chat phải ngắn: chép lại cả bài vừa khó đọc vừa tốn token, khung chat chỉ hiện chữ thuần.
+  assert.match(f.calls[0].prompt, /tối đa 3 câu/i);
+  assert.match(f.calls[0].prompt, /không chép lại bài/i);
+  assert.match(f.calls[0].prompt, /không dùng markdown/i);
+  assert.match(f.calls[1].prompt, /Dạ bản V1 đang xét, chưa chốt\./);
+  assert.deepEqual((await view(s)).turns.map((t) => [t.author, t.kind, t.counted]),
+    [["owner", "say", false], ["chatgpt", "ask", true], ["owner", "say", false], ["chatgpt", "ask", true]]);
+  await flushDb();
+}));
+
+test("nhắn cả nhóm khi hết lượt: tin vẫn được lưu, không gọi AI, có báo lý do", withTestDb(async () => {
+  const s = await open({ limit: 1 });
+  const f = fake({ chatgpt: ["Dạ."] });
+  await act(s, f.deps, { type: "say", text: "Một" });
+  await act(s, f.deps, { type: "say", text: "Hai" });
+  assert.equal(f.calls.length, 1);
+  const { turns, session } = await view(s);
+  assert.equal(turns.at(-1)!.reply, "Hai");
+  assert.match(session.notice, /hết lượt/);
   await flushDb();
 }));
 
@@ -360,7 +407,7 @@ test("còn 1 lượt khi mở vòng: bên gọi được vẫn chạy xong, khô
   await flushDb();
 }));
 
-test("Người làm hết hạn mức thì dán bản sửa bằng tay được", withTestDb(async () => {
+test("Chuyên viên nội dung hết hạn mức thì dán bản sửa bằng tay được", withTestDb(async () => {
   const s = await open({ mode: "auto" });
   const f = fake({ claude: [BLOCK], chatgpt: [new RateLimitError("Codex hết hạn mức")] });
   await runRound(s.id, f.deps);
@@ -415,7 +462,7 @@ test("sửa kế hoạch trong lúc kiểm kết nối thì không gửi bản m
   await flushDb();
 }));
 
-test("chốt trong lúc đang kiểm kết nối để sửa thì không gọi Người làm nữa", withTestDb(async () => {
+test("chốt trong lúc đang kiểm kết nối để sửa thì không gọi Chuyên viên nội dung nữa", withTestDb(async () => {
   const s = await open();
   await runRound(s.id, fake({ claude: [BLOCK] }).deps);
   const gate = held("");
@@ -456,7 +503,7 @@ test("dán tay trả lại đúng số điện thoại, kể cả số chỉ có
   await flushDb();
 }));
 
-test("vòng sau thiếu lượt cho Phản biện thì ý chặn của vòng trước vẫn còn", withTestDb(async () => {
+test("vòng sau thiếu lượt cho Kiểm duyệt nội dung thì ý chặn của vòng trước vẫn còn", withTestDb(async () => {
   const s = await open({ limit: 3 });
   const f = fake({ claude: [BLOCK], chatgpt: [V2] });
   await runRound(s.id, f.deps);
@@ -474,5 +521,92 @@ test("kiểm V2 mà một bên hết hạn mức thì không tự sửa tiếp",
   await runRound(s.id, f.deps);
   assert.equal(await planVersions(s), 2);
   assert.equal(f.calls.length, 5);
+  await flushDb();
+}));
+
+test("lời gửi đặt AI vào vai đồng nghiệp trong nhóm và xin một lời nhắn; AI kèm lời nhắn vẫn đọc được góp ý", withTestDb(async () => {
+  const s = await open({ mode: "auto" });
+  const f = fake({ claude: [JSON.stringify({ say: "Sếp ơi có một chỗ chặn.", ...JSON.parse(BLOCK) }), NONE], chatgpt: [JSON.stringify({ say: "Mình sửa rồi.", ...JSON.parse(V2) })] });
+  await runRound(s.id, f.deps);
+  const prompt = (role: string) => f.calls.find((c) => c.seat.role === role)!.prompt;
+  assert.match(prompt("maker"), /Chuyên viên nội dung/);
+  assert.match(prompt("audience"), /Chăm sóc khách hàng/);
+  assert.match(prompt("critic"), /Kiểm duyệt nội dung/);
+  assert.ok(f.calls.every((c) => c.prompt.includes('"say"') && !/Người làm|Khán giả|Phản biện/.test(c.prompt)));
+  assert.equal(await planVersions(s), 2);
+  await flushDb();
+}));
+
+const OPENING = "Sáng nay bạn pha cà phê kiểu gì?";
+const BETTER = "6 giờ sáng, nước vừa sôi. Bạn pha cà phê kiểu gì?";
+const REST = "\nPhin hay máy đều được.\nKể mình nghe nhé!";
+const OLD_POST = OPENING + REST;
+const NEW_POST = BETTER + REST;
+const IDEA = JSON.stringify({ findings: [{ level: "note", quote: OPENING, reason: "câu mở chưa có cảnh", suggestion: "thêm giờ" }] });
+/** Chuyên viên nội dung đổi đúng câu được góp ý, kèm một mã lạ để thử chen chỗ khác. */
+const UPGRADE = async (prompt: string) => JSON.stringify({
+  say: "Mình sửa câu mở.",
+  edits: [{ id: /\[(find_[^\]]+)\]/.exec(prompt)?.[1], replace: BETTER }, { id: "find_la", replace: "Viết lại hết" }],
+});
+const pick = (letter: "A" | "B", findings: object[] = []) => JSON.stringify({ say: "Câu mở rõ cảnh hơn.", pick: letter, findings });
+
+/** Chốt kế hoạch rồi chạy vòng nội dung. Chăm sóc khách hàng thấy bản mới là A, Kiểm duyệt thấy bản mới là B. */
+async function contentRound(critic: string, limit?: number, idea = IDEA) {
+  const s = await open({ limit });
+  const f = fake({ chatgpt: [OLD_POST, UPGRADE], agy: [idea, pick("A")], claude: [NONE, critic] });
+  await act(s, f.deps, { type: "lock", step: "plan" });
+  await runRound(s.id, f.deps);
+  const current = async () => { const v = await view(s); return v.versions.find((x) => x.id === v.session.steps.content.versionId)!.content; };
+  return { s, f, current, contents: async () => (await view(s)).versions.filter((v) => v.step === "content").map((v) => v.content) };
+}
+
+test("nội dung hết lỗi thì tự nâng bản; hai bên chấm mù cùng chọn mới đổi, và không nâng tiếp bản vừa thắng", withTestDb(async () => {
+  const { s, f, current } = await contentRound(pick("B"));
+  assert.deepEqual(f.calls.map((c) => `${c.seat.role}:${c.task}`), ["maker:write", "audience:review", "critic:review", "maker:revise", "audience:check", "critic:check"]);
+  assert.match(f.calls[1].prompt, /hay hơn/);
+  const [first, second] = f.calls.slice(4).map((c) => c.prompt);
+  assert.ok(first.indexOf(NEW_POST) < first.indexOf(OLD_POST) && second.indexOf(OLD_POST) < second.indexOf(NEW_POST), "đảo thứ tự giữa hai người chấm");
+  assert.ok(!/Bản đang xét|V1|V2/.test(first + second), "không lộ bản nào cũ");
+  assert.equal(await current(), NEW_POST);
+  await runRound(s.id, f.deps);
+  assert.deepEqual(f.calls.slice(6).map((c) => c.task), ["review", "review"]);
+  await flushDb();
+}));
+
+test("không ai nêu ý làm hay hơn thì không tốn lượt nâng bản", withTestDb(async () => {
+  const { f, contents } = await contentRound(pick("B"), undefined, NONE);
+  assert.equal(f.calls.length, 3);
+  assert.deepEqual(await contents(), [OLD_POST]);
+  await flushDb();
+}));
+
+test("một bên chọn bản cũ thì giữ bản cũ, bản nâng cấp vẫn xem được", withTestDb(async () => {
+  const { s, current, contents } = await contentRound(pick("A"));
+  assert.equal(await current(), OLD_POST);
+  assert.deepEqual(await contents(), [OLD_POST, NEW_POST]);
+  assert.match((await view(s)).session.notice, /giữ V1/);
+  await flushDb();
+}));
+
+test("người chấm chọn bản mới nhưng thấy lỗi chặn thì vẫn giữ bản cũ", withTestDb(async () => {
+  const { current } = await contentRound(pick("B", [{ level: "block", quote: "6 giờ sáng", reason: "bịa giờ", suggestion: "bỏ" }]));
+  assert.equal(await current(), OLD_POST);
+  await flushDb();
+}));
+
+test("không đủ 3 lượt thì không nâng bản và báo lý do", withTestDb(async () => {
+  const { s, f, current } = await contentRound(pick("B"), 5);
+  assert.equal(f.calls.length, 3);
+  assert.equal(await current(), OLD_POST);
+  assert.match((await view(s)).session.notice, /nâng bản/);
+  await flushDb();
+}));
+
+test("gắn tag nhiều AI: một tin của chủ kênh, mỗi AI được gọi trả lời một lượt", withTestDb(async () => {
+  const s = await open();
+  const f = fake({ agy: ["Dạ."], claude: ["Dạ."] });
+  await act(s, f.deps, { type: "ask", ai: "agy", also: ["claude", "agy"], text: "@gemini @claude thấy sao?" });
+  assert.deepEqual(f.calls.map((c) => c.seat.ai), ["agy", "claude"]);
+  assert.equal((await view(s)).turns.filter((t) => t.author === "owner").length, 1);
   await flushDb();
 }));

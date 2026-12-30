@@ -1,5 +1,6 @@
 import { getDb, saveDb } from "../../../infrastructure/store.js";
 import { id } from "../../../infrastructure/util.js";
+import { contentOf, readContent, type Channel, type ContentType } from "../../../../shared/post-content.js";
 
 export const CATEGORY_KEYS = ["huu-ich", "cau-chuyen", "tuong-tac", "ban-hang"] as const;
 const STATUSES = ["new", "picked", "dropped", "used"] as const;
@@ -12,6 +13,9 @@ export type IdeaSource = { kind: "competitor" | "question" | "trend"; ref: strin
 export interface Idea {
   id: string; title: string; angle: string; why: string; category: IdeaCategory;
   sources: IdeaSource[]; status: (typeof STATUSES)[number]; postId?: string; createdAt: string;
+  /** Loại bài và kênh chủ chọn; ý cũ không có thì là Bài + ảnh lên Facebook. */
+  contentType?: ContentType;
+  channels?: Channel[];
   /** Đang ở hội đồng AI: lịch tự động không viết bài từ ý này. */
   reviewSessionId?: string;
 }
@@ -70,11 +74,14 @@ function trim(list: Idea[]) {
   }
 }
 
-export function updateIdea(ideaId: string, patch: { status?: Idea["status"]; title?: string; angle?: string; postId?: string; reviewSessionId?: string }): Idea {
+export function updateIdea(ideaId: string, patch: { status?: Idea["status"]; title?: string; angle?: string; postId?: string; reviewSessionId?: string; contentType?: unknown; channels?: unknown }): Idea {
   const idea = store().find((i) => i.id === ideaId);
   if (!idea) throw new Error("không tìm thấy ý tưởng");
   if (patch.status !== undefined && !STATUSES.includes(patch.status)) throw new Error("trạng thái không hợp lệ");
   if (patch.title !== undefined && !String(patch.title).trim()) throw new Error("tiêu đề đang trống");
+  const contentChanged = patch.contentType !== undefined || patch.channels !== undefined;
+  if (contentChanged && idea.reviewSessionId) throw new Error("ý đang ở hội đồng, không đổi loại bài được");
+  if (contentChanged) Object.assign(idea, readContent(patch.contentType ?? contentOf(idea).contentType, patch.channels));
   if (patch.status !== undefined) idea.status = patch.status;
   if (patch.title !== undefined) idea.title = String(patch.title).trim();
   if (patch.angle !== undefined) idea.angle = String(patch.angle).trim();

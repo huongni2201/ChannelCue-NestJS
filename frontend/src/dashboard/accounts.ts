@@ -2,6 +2,7 @@ import { createStore } from "@/shared/lib/store";
 import { pollUntil } from "@/shared/lib/poll-until";
 import { ApiError } from "@/shared/lib/http";
 import { api, get } from "@/dashboard/api";
+import { fullDate } from "@/shared/lib/time";
 
 export const STATUS_TEXT: Record<string, string> = { ok: "Đang hoạt động", bad: "Hết phiên", blocked: "Bị chặn", unknown: "Chưa kiểm tra" };
 export const STATUS_PILL: Record<string, [text: string, className: string]> = {
@@ -10,13 +11,13 @@ export const STATUS_PILL: Record<string, [text: string, className: string]> = {
 const SHORT_PLATFORM: Record<string, string> = { facebook: "Facebook", tiktok: "TikTok", zalo: "Zalo", instagram: "Instagram", youtube: "YouTube", telegram: "Telegram", chatgpt: "ChatGPT", gemini: "Gemini", muse: "Muse" };
 export const shortPlatform = (p: string, labels: { platform: string; label: string }[] = []) => SHORT_PLATFORM[p] || labels.find((x) => x.platform === p)?.label || p;
 export const maskProxy = (proxy?: string) => (proxy ? proxy.replace(/\/\/.*@/, "//***@") : "");
-const localDate = new Intl.DateTimeFormat("vi-VN", { dateStyle: "short" });
 const localTime = new Intl.DateTimeFormat("vi-VN", { timeStyle: "medium", hour12: false });
+/** Có giây, chỉ dùng cho nhật ký. */
 export function isoDateTime(iso?: string, timeOnly = false) {
   if (!iso) return "";
   const date = new Date(iso);
   if (!Number.isFinite(date.getTime())) return "—";
-  return timeOnly ? localTime.format(date) : localDate.format(date) + " " + localTime.format(date);
+  return timeOnly ? localTime.format(date) : localTime.format(date) + " " + fullDate(iso);
 }
 
 /** Mở Chrome riêng để người dùng tự đăng nhập, chờ server lưu cookie. Trả thông báo kết quả; `ok` = đã đăng nhập xong. */

@@ -129,13 +129,14 @@ export function buildEditPrompt(brief: EditBrief, gemini = path.join(os.homedir(
     '',
     'Trình tự: (1) tách khung hình từng clip bằng ffmpeg để biết từng cảnh thật sự có gì, chỗ nào lỗi hình; (2) tạo giọng đọc và đo thời lượng thật; (3) rồi mới chốt điểm cắt theo giọng.',
     'Quyết định dựng:',
-    '- 2 giây đầu: chọn cảnh cho người mua thấy ngay điểm đáng chú ý nhất của sản phẩm, có tiêu đề ngắn.',
+    '- 2 giây đầu giữ người xem: khung đầu tiên (cũng là ảnh bìa) đã thấy rõ mặt trước sản phẩm, và mặt người nếu có; cắt bỏ đoạn mở đầu quay lưng, bị che hay mờ.',
+    '- Tiêu đề lớn trong 2 giây đầu là câu móc tối đa 7 chữ rút từ câu mở hoặc nỗi đau đã duyệt, không chỉ ghi tên sản phẩm.',
     '- Cắt cảnh lặp và đoạn lỗi hình; được đổi thứ tự. Giữ cảnh tĩnh khi người xem cần đọc CTA hoặc nhìn chi tiết, nhất là khung cuối.',
     '- Cắt cảnh ghép so sánh: chia đôi khung, trước/sau, hai người đứng cạnh nhau.',
     '- Cắt theo hành động và giữ hướng chuyển động giữa hai cảnh. Chỉ zoom để làm rõ thứ đang được nói tới; chuyển cảnh mặc định là cắt thẳng.',
     `- Lời đọc ${language} tự nhiên như người bán hàng, khớp từng cảnh; lời kêu gọi mua ở cuối.`,
     brief.includeSubtitles
-      ? `- Phụ đề ${language} lấy mốc thời gian từ tệp giọng đã tạo, ngắt theo cụm nghĩa, chữ to, đủ dấu, không che mặt hay sản phẩm, chừa đáy khung cho nút của TikTok.`
+      ? `- Phụ đề ${language} lấy mốc thời gian từ tệp giọng đã tạo, ngắt theo cụm nghĩa, chữ to (cỡ khoảng 6% cạnh ngắn của khung, đậm, viền tối), đủ dấu, không che mặt hay sản phẩm, chừa đáy khung cho nút của TikTok.`
       : '- Không chèn phụ đề. Chỉ giữ tiêu đề ngắn đầu video và chữ CTA cuối.',
     ...(files.length > 1 ? [
       '- Mặc định giữ thứ tự clip. Các clip được tạo riêng: chỉnh màu, độ sáng cho đều, chỗ nối không khựng hay lặp hình.',

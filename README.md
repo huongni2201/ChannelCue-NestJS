@@ -147,9 +147,11 @@ Tab **Hàng đợi** liệt kê từng nơi đang chờ đăng: phần còn lạ
 
 ### Hội đồng AI
 
-Ba AI (ChatGPT, Gemini, Claude) góp ý một bài trước khi bài vào **Chờ duyệt**, mỗi AI giữ một vai: Người làm, Khán giả, Phản biện. Mở ở **Đăng bài → Hội đồng AI**, hoặc bấm **Đưa vào hội đồng** ở một ý tưởng đã chọn. Cần chọn Page trong Lịch đăng Page trước.
+Ba AI (ChatGPT, Gemini, Claude) góp ý một bài trước khi bài vào **Chờ duyệt**, trong một nhóm chat như ở công ty, mỗi AI giữ một vai: Chuyên viên nội dung, Chăm sóc khách hàng, Kiểm duyệt nội dung; bạn là Giám đốc. Mở ở **Đăng bài → Hội đồng AI**, hoặc bấm **Đưa vào hội đồng** ở một ý tưởng đã chọn. Cần chọn Page trong Lịch đăng Page trước.
 
-- Trình tự: kế hoạch → góp ý → bạn chốt kế hoạch → Người làm viết → góp ý → bạn chốt nội dung → bài chờ duyệt. App không tự duyệt, lên lịch hay đăng.
+- Trình tự: kế hoạch → góp ý → bạn chốt kế hoạch → Chuyên viên nội dung viết → góp ý → bạn chốt nội dung → bài chờ duyệt. App không tự duyệt, lên lịch hay đăng.
+- Bản nội dung hết lỗi thì hội đồng tự thử nâng bản: chỉ sửa đúng câu được góp ý, hai bên chấm mù, cùng chọn mới thay. Tốn thêm 3 lượt, không đủ lượt thì bỏ qua.
+- Trong ô nhắn: không gắn tag là nhắn cả nhóm (Chuyên viên nội dung trả lời), `@chatgpt`, `@gemini`, `@claude` gọi riêng, `@chỉđạo` ra chỉ đạo.
 - Gọi AI thật, tính vào hạn mức gói của bạn. Mỗi phiên mặc định 12 lượt, tối đa 60.
 - Để không phát sinh phí, `codex` phải đăng nhập bằng gói ChatGPT, `claude` bằng gói claude.ai (không dùng khoá API). Bạn xác nhận một lần trong app là credit ChatGPT bằng 0 và đã tắt tự nạp, Usage credits của Claude đã tắt, AI credits của Antigravity đã tắt.
 - Ghế Claude chỉ dành cho chủ máy, không dùng trên bản cài phát cho người khác.

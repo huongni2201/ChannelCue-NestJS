@@ -32,11 +32,11 @@ export async function claudeStatus(run: CliRun = runCli): Promise<Gate> {
   }
 }
 
-export async function askClaude(prompt: string, opts: { timeoutMs?: number; signal?: AbortSignal; run?: CliRun } = {}): Promise<{ text: string; tokens: number }> {
+export async function askClaude(prompt: string, opts: { model?: string; effort?: string; timeoutMs?: number; signal?: AbortSignal; run?: CliRun } = {}): Promise<{ text: string; tokens: number }> {
   const run = opts.run ?? runCli;
   const status = await claudeStatus(run);
   if (!status.ready) throw new NotSentError(status.problem);
-  const out = await inEmptyDir((cwd) => run("claude", ARGS, { cwd, env: cleanEnv(), input: prompt, timeoutMs: opts.timeoutMs ?? ASK_TIMEOUT_MS, signal: opts.signal }));
+  const out = await inEmptyDir((cwd) => run("claude", [...ARGS, ...(opts.model ? ["--model", opts.model] : []), ...(opts.effort ? ["--effort", opts.effort] : [])], { cwd, env: cleanEnv(), input: prompt, timeoutMs: opts.timeoutMs ?? ASK_TIMEOUT_MS, signal: opts.signal }));
   const reply = parse<ClaudeReply>(out.stdout);
   const text = reply?.result?.trim();
   if (reply && !reply.is_error && text) {

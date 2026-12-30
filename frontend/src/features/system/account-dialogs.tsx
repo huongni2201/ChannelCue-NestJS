@@ -9,14 +9,17 @@ import { Dialog } from "@/shared/ui/dialog";
 import { Field, Input, Select, Textarea } from "@/shared/ui/input";
 import { toast } from "@/shared/ui/toast";
 import { api } from "@/dashboard/api";
-import { STATUS_TEXT, accountDialog, isoDateTime, maskProxy, shortPlatform } from "@/dashboard/accounts";
+import { dateTime } from "@/shared/lib/time";
+import { STATUS_TEXT, accountDialog, maskProxy, shortPlatform } from "@/dashboard/accounts";
+
+const DIALOG_LABEL = { add: "Thêm tài khoản", bulk: "Nhập hàng loạt", edit: "Sửa tài khoản", channel: "Thông tin kênh" };
 
 export function AccountDialogsHost() {
   const dialog = accountDialog.use();
   const close = () => accountDialog.set(null);
   if (!dialog) return null;
   return (
-    <Dialog open onClose={close}>
+    <Dialog open onClose={close} label={DIALOG_LABEL[dialog.kind]}>
       {dialog.kind === "add" && <AddAccount onClose={close} />}
       {dialog.kind === "bulk" && <BulkImport onClose={close} />}
       {dialog.kind === "edit" && <EditAccount id={dialog.id} onClose={close} />}
@@ -164,7 +167,7 @@ function ChannelDrawer({ id, initialTab = "info", onClose }: { id: string; initi
           <dt className="text-muted-foreground">Trạng thái</dt><dd>{account.statusText || STATUS_TEXT[account.status ?? ""] || "—"}</dd>
           <dt className="text-muted-foreground">Cookie</dt><dd>{(account.cookieNames ?? []).length} khoá</dd>
           <dt className="text-muted-foreground">Proxy</dt><dd>{account.proxy ? maskProxy(account.proxy) : "Không dùng"}</dd>
-          <dt className="text-muted-foreground">Lần chạy cuối</dt><dd>{account.lastUsedAt ? isoDateTime(account.lastUsedAt) : "Chưa chạy"}</dd>
+          <dt className="text-muted-foreground">Lần chạy cuối</dt><dd>{account.lastUsedAt ? dateTime(account.lastUsedAt) : "Chưa chạy"}</dd>
         </dl>
       ) : groups === "loading" || !groups ? <div className="py-6 text-center text-muted-foreground">Đang tải danh sách group…</div>
         : "error" in groups ? <div className="rounded-lg bg-destructive-soft px-3 py-2 text-destructive">Không tải được group: {groups.error}</div>

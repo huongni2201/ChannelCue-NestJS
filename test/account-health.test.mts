@@ -15,6 +15,7 @@ const { lockAccount, unlockAccount, isAccountLocked, tickerStats, unregisterTick
 );
 const {
   classify,
+  buildHealth,
   dueAccounts,
   checkHealth,
   healthTick,
@@ -238,3 +239,33 @@ test('healthSummary và startHealth', withTestDb(async () => {
     await store.flushDb();
   }
 }));
+
+test('checkHealth: kết quả thật cập nhật cả trạng thái ở màn Tài khoản, lỗi mạng và lúc nghỉ thì giữ nguyên', withTestDb(async () => {
+  await store.initializeStore();
+  try {
+    const db = store.getDb();
+    db.accounts = [{ id: 'fb1', platform: 'facebook', label: 'Page A', status: 'ok', statusText: 'cũ' }];
+
+    await checkHealth('fb1', now, { checker: async () => { throw new Error('Timeout'); } });
+    assert.equal(db.accounts[0].status, 'ok');
+
+    await checkHealth('fb1', now, { checker: async () => ({ ok: false, url: 'https://www.facebook.com/login' }) });
+    assert.equal(db.accounts[0].status, 'bad');
+    assert.equal(db.accounts[0].statusText, 'Hết phiên — đăng nhập lại');
+
+    db.accounts[0].blockedUntil = new Date(now + 1800_000).toISOString();
+    await checkHealth('fb1', now, { checker: async () => ({ ok: true }) });
+    assert.equal(db.accounts[0].status, 'bad');
+
+    delete db.accounts[0].blockedUntil;
+    await checkHealth('fb1', now, { checker: async () => ({ ok: true }) });
+    assert.equal(db.accounts[0].status, 'ok');
+  } finally {
+    await store.flushDb();
+  }
+}));
+
+test('buildHealth: kiểm tay thấy còn phiên thì xoá cảnh báo hết phiên cũ', () => {
+  const h = buildHealth({ ok: true }, undefined, now, () => 0);
+  assert.deepEqual(h, { status: 'ok', note: '', checkedAt: new Date(now).toISOString(), nextAt: new Date(now + 6 * 3600_000).toISOString() });
+});

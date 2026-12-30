@@ -10,6 +10,7 @@ import { createPost } from "./posts.js";
 import { facebookPostRules } from "./facebook-post-rules.js";
 import { queuePostImages } from "./post-images.js";
 import { slotBusy } from "./evergreen.js";
+import { contentOf } from "../../../../shared/post-content.js";
 import { listIdeas, updateIdea, CATEGORY_KEYS, type Idea, type IdeaCategory } from "./ideas.js";
 
 const DAYS = 7;
@@ -53,7 +54,8 @@ export function targetExists(t: PlanTarget): boolean {
 export function pickNextIdea(ideas: Idea[], recent: IdeaCategory[]): Idea | null {
   const last = recent.slice(0, 10);
   const lack = (c: IdeaCategory) => RATIO[c] / 10 - last.filter((x) => x === c).length / (last.length || 1);
-  const picked = ideas.filter((i) => i.status === "picked" && !i.reviewSessionId);
+  // Lịch chỉ tự làm được bài kèm ảnh AI; loại khác cần chủ đưa video hoặc chọn kênh đăng tay.
+  const picked = ideas.filter((i) => i.status === "picked" && !i.reviewSessionId && contentOf(i).contentType === "photo");
   picked.sort((a, b) => lack(b.category) - lack(a.category) || a.createdAt.localeCompare(b.createdAt));
   return picked[0] || null;
 }
@@ -131,7 +133,7 @@ export async function fillCalendar(now = new Date(), deps: { ask: typeof askWebC
       const content = reply.text.trim();
       if (!content) throw new Error("AI trả bài trống");
       day.setHours(hour, 0, 0, 0);
-      const post = createPost({ content, targets: [t], status: "review", scheduledAt: day.toISOString(), source: "idea" });
+      const post = createPost({ content, targets: [t], status: "review", scheduledAt: day.toISOString(), source: "idea", ...(plan.images ? { contentType: "photo" } : {}) });
       Object.assign(post, { ideaId: idea.id });
       updateIdea(idea.id, { status: "used", postId: post.id });
       created++;

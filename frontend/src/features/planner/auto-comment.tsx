@@ -7,6 +7,7 @@ import { api, get } from "@/dashboard/api";
 import { useRemote } from "@/shared/lib/use-remote";
 import { cn } from "@/shared/lib/utils";
 import { CampaignEditor, type Campaign } from "@/features/campaigns";
+import { timeOfDay } from "@/shared/lib/time";
 
 const HOW: Record<string, string> = { live: "AI viết và đăng luôn", queue: "AI viết, chờ bạn duyệt ở mục Duyệt", dry: "chỉ thử, không đăng" };
 const HISTORY_LABEL: Record<string, string> = { ok: "Đã bình luận", queued: "Chờ duyệt", failed: "Lỗi", skip: "Bỏ qua", scan: "Quét", dry: "Thử" };
@@ -79,13 +80,13 @@ export function AutoCommentBox({ accountId, group }: { accountId: string; group:
       </div>
       <p className="m-0 text-muted-foreground">
         Mỗi {campaign.intervalMin >= 60 ? `${campaign.intervalMin / 60} giờ` : `${campaign.intervalMin} phút`} · {campaign.keywords.length ? `bài có: ${campaign.keywords.join(", ")}` : "mọi bài mới"} · hôm nay {today}/{campaign.dailyLimit} · {HOW[campaign.how ?? ""] || ""}
-        {lastRunAt ? ` · quét lần cuối ${new Date(lastRunAt).toLocaleTimeString("vi-VN")}` : ""}
+        {lastRunAt ? ` · quét lần cuối ${timeOfDay(lastRunAt)}` : ""}
       </p>
       {!!campaign.history?.length && (
         <div className="grid gap-1 text-xs">
           {campaign.history.slice(0, 6).map((h, i) => (
             <div key={i}><span className="rounded-full bg-muted px-2 py-0.5">{HISTORY_LABEL[h.status] || h.status}</span>{" "}
-              {h.url && <><a className="text-primary" href={h.url} target="_blank" rel="noopener noreferrer">bài</a>{" "}</>}{h.text || h.note || h.error} <span className="text-muted-foreground">{new Date(h.at).toLocaleTimeString("vi-VN")}</span></div>
+              {h.url && <><a className="text-primary" href={h.url} target="_blank" rel="noopener noreferrer">bài</a>{" "}</>}{h.text || h.note || h.error} <span className="text-muted-foreground">{timeOfDay(h.at)}</span></div>
           ))}
         </div>
       )}

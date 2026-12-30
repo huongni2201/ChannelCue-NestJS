@@ -54,7 +54,7 @@ export function LogsTab() {
                 <Td className="whitespace-nowrap font-mono text-xs text-muted-foreground">{l.scope || "core"}</Td>
                 <Td className="break-words">
                   <div>{l.message}</div>
-                  {l.meta !== undefined && <pre className="mt-1 max-w-2xl overflow-x-auto rounded bg-muted/50 px-2 py-1 text-[11px] text-muted-foreground">{JSON.stringify(l.meta)}</pre>}
+                  {l.meta !== undefined && <pre className="mt-1 max-w-2xl whitespace-pre-wrap break-all rounded bg-muted/50 px-2 py-1 text-[11px] text-muted-foreground">{JSON.stringify(l.meta)}</pre>}
                 </Td>
               </tr>
             ))}</tbody>

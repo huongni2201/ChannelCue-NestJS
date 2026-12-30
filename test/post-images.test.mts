@@ -43,7 +43,7 @@ test("tạo 4 ảnh khác nhau, bài thành Chữ + ảnh và vẫn chờ duyệ
   assert.equal(new Set(prompts).size, 4);
   assert.doesNotMatch(prompts[0], /0912345678/);
   const [card] = listPending() as any[];
-  assert.equal(card.images.length, 4);
+  assert.equal(card.media.length, 4);
   assert.equal(card.canAddImages, false);
 }));
 

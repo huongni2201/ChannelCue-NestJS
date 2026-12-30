@@ -105,7 +105,7 @@
     border-color: var(--ring);
     box-shadow: 0 0 0 3px rgb(21 127 61 / 0.14);
   }
-  code { @apply rounded-md bg-muted px-1.5 py-0.5 font-mono text-[12.5px] text-foreground break-all; }
+  code { @apply rounded-md bg-muted px-1.5 py-0.5 font-mono text-[12.5px] text-foreground wrap-anywhere; }
   /* Checkbox/radio thô ở nhiều trang: cùng cỡ, cùng màu, không co lại khi nhãn dài. */
   input[type="checkbox"], input[type="radio"] { width: 1rem; height: 1rem; flex: none; accent-color: var(--primary); }
   a:not([class*="rounded"]) { text-underline-offset: 3px; }

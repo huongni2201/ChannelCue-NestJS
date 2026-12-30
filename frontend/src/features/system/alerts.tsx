@@ -12,6 +12,7 @@ import { Badge } from "@/shared/ui/badge";
 import { read as readStudio, type Results } from "@/features/video-studio/api";
 import type { Report } from "./ai-usage";
 import { api as chatApi } from "@/features/chat-hub/api";
+import { dateTime } from "@/shared/lib/time";
 
 type Notice = { id: string; title: string; message: string; level: "error" | "warn"; page: string };
 type SystemHealth = { apps?: Record<string,{ ok: boolean }> };
@@ -42,7 +43,7 @@ export function AlertsTab() {
   if (chat.data?.apiError) add({ id: "chat-api", title: "AI Kênh Chat", message: chat.data.apiError, level: "error", page: "chat-hub:reply-settings" });
   [...(sheetSync.data?.sheets ?? []), ...(sheetSync.data?.standaloneSheets ?? [])].forEach((sheet, i) => {
     if (!sheet.warning) return;
-    const last = sheet.lastSyncAt ? "Đồng bộ thành công lần cuối " + new Date(sheet.lastSyncAt).toLocaleString("vi-VN") : "Chưa đồng bộ thành công";
+    const last = sheet.lastSyncAt ? "Đồng bộ thành công lần cuối " + dateTime(sheet.lastSyncAt) : "Chưa đồng bộ thành công";
     add({ id: "sheet:" + i, title: "Google Sheet không đồng bộ được", message: [sheet.error, last].filter(Boolean).join(". "), level: "error", page: "chat-hub:documents" });
   });
   for (const post of state?.posts ?? []) {
@@ -75,7 +76,7 @@ export function AlertsTab() {
     {!loading && !unavailable && !notices.length && <Card className="text-success">Hiện không có cảnh báo cần xử lý.</Card>}
     {notices.length > 0 && <Card className="divide-y divide-border py-0">{notices.map(n => <div key={n.id} className="flex flex-wrap items-center gap-3 py-3">
       <Badge variant={n.level} className="w-20 justify-center">{n.level === "error" ? "Lỗi" : "Theo dõi"}</Badge>
-      <div className="min-w-0 flex-1"><h3 className="font-semibold">{n.title}</h3><p className="break-words text-sm text-muted-foreground">{n.message}</p></div>
+      <div className="min-w-0 flex-1 max-sm:basis-[60%]"><h3 className="font-semibold">{n.title}</h3><p className="break-words text-sm text-muted-foreground">{n.message}</p></div>
       <Button size="sm" aria-label={`Mở ${TITLES[n.page] ?? n.page} để xử lý: ${n.title}`} onClick={() => navigateTo(n.page)}>Mở {TITLES[n.page] ?? n.page}</Button>
     </div>)}</Card>}
   </section>;

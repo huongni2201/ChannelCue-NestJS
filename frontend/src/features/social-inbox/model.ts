@@ -1,3 +1,4 @@
+import { dateTime, fullDate, shortDate, timeOfDay } from "../../shared/lib/time.ts";
 // Shapes and helpers of the Hộp thư tab: the server sends one flat item per message/comment; the UI groups them into chats.
 
 const PLATFORM: Record<string, { name: string; color: string }> = {
@@ -46,12 +47,12 @@ export const threadMatches = (t: Thread, filter: ThreadFilter) => !filter || (fi
 /** What the list row shows: our reply when it is the latest word, otherwise the customer's text. */
 export const preview = (t: Thread) => (t.last.reply && ms(t.last.reply.at) >= ms(t.last.at) ? "Bạn: " + t.last.reply.text : t.last.text);
 
-export const clock = (t?: string | number) => (t ? new Date(t).toLocaleString("vi-VN") : "—");
+export const clock = dateTime;
 const sameDay = (t: number) => new Date(t).toDateString() === new Date().toDateString();
 /** "14:05" today, "03/11" otherwise. */
 export const shortTime = (t: number) => !t ? "" : sameDay(t)
-  ? new Date(t).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })
-  : new Date(t).toLocaleDateString("vi-VN", { day: "2-digit", month: "2-digit" });
-export const dayLabel = (t: number) => sameDay(t) ? "Hôm nay" : new Date(t).toLocaleDateString("vi-VN", { day: "2-digit", month: "2-digit", year: "numeric" });
-export const clockTime = (t: number) => new Date(t).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" });
+  ? timeOfDay(t)
+  : shortDate(t);
+export const dayLabel = (t: number) => sameDay(t) ? "Hôm nay" : fullDate(t);
+export const clockTime = timeOfDay;
 export const toMs = ms;

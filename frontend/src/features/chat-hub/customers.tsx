@@ -10,7 +10,7 @@ import { Dialog } from "@/shared/ui/dialog";
 import { Card } from "@/shared/ui/card";
 import { Chip } from "@/shared/ui/choice";
 import { Button } from "@/shared/ui/button";
-import { Checkbox, Input, Select, Textarea } from "@/shared/ui/input";
+import { Checkbox, Field, Input, Select, Textarea } from "@/shared/ui/input";
 import { Table, Td, Th } from "@/shared/ui/table";
 import { toast } from "@/shared/ui/toast";
 import { PageShell } from "./page-shell";
@@ -25,10 +25,10 @@ function CrmEditor({ customer, close, done }: { customer: CustomerRow; close: ()
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   // The browser may still force-close on a second Esc, so closing always updates state and errors also toast.
-  return <Dialog open busy={saving} onClose={close}>
+  return <Dialog open busy={saving} onClose={close} label={`CRM ${customer.name || customer.key}`}>
     <h2 className="text-base font-semibold">CRM · {customer.name || customer.key}</h2>
-    <label className="block mt-3">Giai đoạn<Select value={stage} onChange={e => setStage(e.target.value as CrmStage)}>{STAGES.map(([id,label]) => <option key={id} value={id}>{label}</option>)}</Select></label>
-    <label className="block mt-3">Ghi chú bán hàng<Textarea value={note} maxLength={2000} onChange={e => setNote(e.target.value)} /></label>
+    <Field label="Giai đoạn"><Select value={stage} onChange={e => setStage(e.target.value as CrmStage)}>{STAGES.map(([id,label]) => <option key={id} value={id}>{label}</option>)}</Select></Field>
+    <Field label="Ghi chú bán hàng"><Textarea value={note} maxLength={2000} onChange={e => setNote(e.target.value)} /></Field>
     {error && <p role="alert" className="text-destructive">{error}</p>}
     <div className="mt-3 flex gap-2"><Button variant="default" disabled={saving} onClick={async () => {
       setSaving(true); setError("");

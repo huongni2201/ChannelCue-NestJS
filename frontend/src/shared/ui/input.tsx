@@ -1,11 +1,11 @@
-import type { ComponentProps } from "react";
+import { useId, type ComponentProps } from "react";
 import { cn } from "@/shared/lib/utils";
 
 const o = "min-h-9 w-full rounded-lg border border-input bg-card px-3 py-2 text-sm font-normal text-foreground transition-colors duration-150 placeholder:text-muted-foreground/75 hover:border-muted-foreground/45 disabled:bg-muted disabled:opacity-70";
 
 export const Input = ({ className, ...p }: ComponentProps<"input">) => <input className={cn(o, className)} {...p} />;
 export const Textarea = ({ className, ...p }: ComponentProps<"textarea">) => <textarea className={cn(o, "min-h-[90px] resize-y", className)} {...p} />;
-export const Select = ({ className, ...p }: ComponentProps<"select">) => <select className={cn(o, className)} {...p} />;
+export const Select = ({ className, ...p }: ComponentProps<"select">) => <select className={cn(o, "max-w-full", className)} {...p} />;
 
 export function Checkbox({ className, children, ...p }: ComponentProps<"input">) {
   return (
@@ -17,10 +17,11 @@ export function Checkbox({ className, children, ...p }: ComponentProps<"input">)
 
 /** Công tắc bật/tắt; bấm cả dòng nhãn cũng đổi trạng thái. */
 export function Switch({ checked, onChange, children, className, disabled }: { checked: boolean; onChange: (on: boolean) => void; children: React.ReactNode; className?: string; disabled?: boolean }) {
+  const id = useId();
   return (
     <label className={cn("flex cursor-pointer items-center justify-between gap-3 text-sm", disabled && "cursor-not-allowed opacity-60", className)}>
-      <span>{children}</span>
-      <button type="button" role="switch" aria-checked={checked} disabled={disabled} onClick={() => onChange(!checked)}
+      <span id={id}>{children}</span>
+      <button type="button" role="switch" aria-labelledby={id} aria-checked={checked} disabled={disabled} onClick={() => onChange(!checked)}
         className={cn("relative h-5 w-9 flex-none rounded-full transition-colors duration-150 motion-reduce:transition-none", checked ? "bg-primary" : "bg-muted-foreground/35")}>
         <span className={cn("absolute left-0.5 top-0.5 size-4 rounded-full bg-card shadow-xs transition-transform duration-150 motion-reduce:transition-none", checked && "translate-x-4")} />
       </button>

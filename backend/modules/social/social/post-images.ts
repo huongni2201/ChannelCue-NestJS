@@ -5,6 +5,7 @@ import { dataBlock } from "../ai/webchat/prompt.js";
 import { makeWebMedia } from "../ai/webchat/run.js";
 import { maskPhones } from "./leads.js";
 import { imagesInProgress, updatePost, type Post } from "./posts.js";
+import { CONTENT_TYPES } from "../../../../shared/post-content.js";
 
 const SCENES = ["toàn cảnh, không gian rộng", "con người đang trải nghiệm, nhìn từ xa hoặc sau lưng", "cận cảnh một chi tiết hoặc đồ vật", "khoảnh khắc thư giãn, ánh sáng ấm"];
 // shortcut: hàng chờ nằm trong bộ nhớ, tắt app thì mất; bài vẫn còn chữ và có nút tạo lại.
@@ -12,7 +13,8 @@ let queue: Promise<void> = Promise.resolve();
 
 /** Chỉ bài chữ thuần đang chờ duyệt mới nhận ảnh, để không đè lên thứ chủ đã tự chọn. */
 export const canAddImages = (p: Post) =>
-  p.status === "review" && p.kind === "post" && p.format === "status" && !p.media?.length && !imagesInProgress.has(p.id);
+  p.status === "review" && p.kind === "post" && p.format === "status" && !p.media?.length
+  && (!p.contentType || CONTENT_TYPES[p.contentType].media === "image") && !imagesInProgress.has(p.id);
 
 function imagePrompt(content: string, index: number, count: number) {
   return [

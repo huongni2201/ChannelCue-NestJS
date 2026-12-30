@@ -1,4 +1,5 @@
 import { AGY_MODELS, AI_PURPOSES, defaultTaskModel, taskModel, taskProvider, type AiPurpose } from "@shared/ai-video-provider";
+import { AI_LABELS, AI_TASKS, AI_TASK_LABELS, REVIEW_AIS, REVIEW_MODELS, reviewModel, type AiTask, type ReviewAI } from "@shared/content-review";
 import { useState } from "react";
 import { useApp } from "@/dashboard/app-context";
 import { Badge } from "@/shared/ui/badge";
@@ -40,8 +41,12 @@ const MODEL_GROUPS: typeof GROUPED = UNGROUPED.length ? [...GROUPED, ["Khác", U
 
 const modelName = (id: string) => (AGY_MODELS.find(([model]) => model === id)?.[1] ?? id).replace(/[()]/g, "");
 
+const REVIEW_DEFAULTS: Record<ReviewAI, string> = { chatgpt: "theo Codex CLI", agy: modelName(defaultTaskModel("write")), claude: "theo Claude CLI" };
+
 interface Draft {
   models?: Record<string, string>;
+  /** Khóa `việc:AI`. */
+  reviewModels?: Record<string, string>;
   providers?: Partial<Record<AiPurpose, string>>;
   headless?: boolean;
   accounts?: string;
@@ -56,6 +61,7 @@ export function AiSettingsCards() {
   const [error, setError] = useState("");
   const providerFor = (id: AiPurpose) => draft.providers?.[id] ?? taskProvider(settings, id);
   const modelFor = (key: string) => draft.models?.[key] ?? taskModel(settings, key);
+  const reviewModelFor = (task: AiTask, ai: ReviewAI) => draft.reviewModels?.[`${task}:${ai}`] ?? reviewModel(settings?.reviewModels, task, ai);
   const headless = draft.headless ?? (settings?.browserHeadless !== false);
   const accounts = draft.accounts ?? String(settings?.aiMaxAccounts ?? DEFAULT_ACCOUNTS);
   const tabsFor = (key: string) => draft.tabs?.[key] ?? String(settings?.aiTabs?.[key] ?? DEFAULT_TABS);
@@ -68,6 +74,7 @@ export function AiSettingsCards() {
       await api("PATCH", "/api/settings", {
         aiUse: Object.fromEntries(AI_PURPOSES.map(id => [id, { provider: providerFor(id) }])),
         aiModels: Object.fromEntries(Object.keys(MODEL_LABELS).map(key => [key, modelFor(key)])),
+        reviewModels: Object.fromEntries(AI_TASKS.map(task => [task, Object.fromEntries(REVIEW_AIS.map(ai => [ai, reviewModelFor(task, ai)]))])),
         browserHeadless: headless,
         aiMaxAccounts: Number(accounts),
         aiTabs: Object.fromEntries(PROVIDERS.map(([key]) => [key, Number(tabsFor(key))])),
@@ -135,6 +142,30 @@ export function AiSettingsCards() {
                         value={modelFor(key)} onChange={e => setDraft({ ...draft, models: { ...draft.models, [key]: e.target.value } })}>
                         <option value="">Mặc định ({modelName(defaultTaskModel(key))})</option>
                         {AGY_MODELS.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+                      </Select>
+                    </label>
+                  ))}
+                </section>
+              ))}
+            </div>
+          </details>
+          <details className="border-t border-border py-2">
+            <summary className="cursor-pointer text-[13px] font-semibold">
+              Model hội đồng AI cho từng việc
+              <span className="ml-2 font-normal text-muted-foreground">{AI_TASKS.flatMap(task => REVIEW_AIS.filter(ai => reviewModelFor(task, ai))).length} ô chọn riêng</span>
+            </summary>
+            <p className="mb-3 mt-1 text-xs text-muted-foreground">Mỗi việc dùng model của AI đang ngồi ghế đó. Áp dụng từ lượt kế tiếp. Gói của bạn không có model đã chọn thì lượt đó báo lỗi, không tự đổi model. Mức trong ngoặc càng cao càng lâu và tốn hạn mức.</p>
+            <div className="grid items-start gap-3 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-5">
+              {AI_TASKS.map(task => (
+                <section key={task} aria-label={AI_TASK_LABELS[task]} className="min-w-0 rounded-lg border border-border px-3 pb-3 pt-2.5">
+                  <h4 className="text-[13px] font-semibold">{AI_TASK_LABELS[task]}</h4>
+                  {REVIEW_AIS.map(ai => (
+                    <label key={ai} className="mt-2.5 block text-xs font-medium text-muted-foreground">
+                      {AI_LABELS[ai]}
+                      <Select className={`mt-1 w-full text-[13px] ${reviewModelFor(task, ai) ? "border-primary font-semibold text-foreground" : "text-muted-foreground"}`}
+                        value={reviewModelFor(task, ai)} onChange={e => setDraft({ ...draft, reviewModels: { ...draft.reviewModels, [`${task}:${ai}`]: e.target.value } })}>
+                        <option value="">Mặc định ({REVIEW_DEFAULTS[ai]})</option>
+                        {REVIEW_MODELS[ai].map(([id, name]) => <option key={id} value={id}>{name}</option>)}
                       </Select>
                     </label>
                   ))}

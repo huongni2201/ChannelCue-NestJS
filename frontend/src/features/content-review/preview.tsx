@@ -1,4 +1,4 @@
-// Cột trái: phân vai, bản đang xét, khóa đoạn và tự sửa.
+// Cột phải: phân công, bản đang xét, khóa đoạn và tự sửa.
 import { useState } from "react";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
@@ -15,7 +15,7 @@ export function Crew({ view, act }: { view: ReviewView; act: Act }) {
   const locked = session.status !== "open" || state.status === "locked";
   return (
     <Card className="grid gap-2">
-      <h3 className="m-0 text-sm font-semibold">Vai trò ở bước {STEP_LABELS[session.step]}</h3>
+      <h3 className="m-0 text-sm font-semibold">Phân công ở bước {STEP_LABELS[session.step]}</h3>
       <div className="grid grid-cols-[repeat(auto-fit,minmax(8.5rem,1fr))] gap-2">
         {ROLES.map((role) => (
           <Field key={role} className="mt-0" label={ROLE_LABELS[role]}>
@@ -25,7 +25,7 @@ export function Crew({ view, act }: { view: ReviewView; act: Act }) {
           </Field>
         ))}
       </div>
-      <p className="m-0 text-xs text-muted-foreground">Đổi vai là hai AI hoán chỗ và bước này chạy lại từ đầu; lượt đã dùng không hoàn lại.</p>
+      <p className="m-0 text-xs text-muted-foreground">Đổi người là hai AI hoán chỗ và bước này chạy lại từ đầu; lượt đã dùng không hoàn lại.</p>
     </Card>
   );
 }
@@ -36,13 +36,13 @@ function Highlighted({ text, quote }: { text: string; quote: string }) {
   return <>{parts[0]}<mark className="rounded bg-warning-soft px-0.5 text-foreground">{parts[1]}</mark>{parts[2]}</>;
 }
 
-export function Preview({ view, act, quote }: { view: ReviewView; act: Act; quote: string }) {
+/** `shownId`: bản đang mở xem, `null` là bản đang xét. */
+export function Preview({ view, act, quote, shownId, onShow }: { view: ReviewView; act: Act; quote: string; shownId: string | null; onShow: (versionId: string | null) => void }) {
   const { session } = view;
   const step = session.step;
   const state = session.steps[step];
   const current = currentVersion(view);
   const versions = view.versions.filter((v) => v.step === step);
-  const [shownId, setShownId] = useState<string | null>(null);
   const [compare, setCompare] = useState(false);
   const shown = versions.find((v) => v.id === shownId) ?? current;
   const before = shown && versions.filter((v) => v.n < shown.n).at(-1);
@@ -55,14 +55,14 @@ export function Preview({ view, act, quote }: { view: ReviewView; act: Act; quot
         <h3 className="m-0 text-sm font-semibold">{STEP_LABELS[step]}</h3>
         <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Phiên bản">
           {versions.map((v) => (
-            <Button key={v.id} size="sm" variant={shown?.id === v.id ? "default" : "ghost"} aria-pressed={shown?.id === v.id} onClick={() => setShownId(v.id)}>
+            <Button key={v.id} size="sm" variant={shown?.id === v.id ? "default" : "ghost"} aria-pressed={shown?.id === v.id} onClick={() => onShow(v.id)}>
               V{v.n} · {v.author === "owner" ? "Bạn" : AI_LABELS[v.author]}
             </Button>
           ))}
           {before && <Button size="sm" aria-pressed={compare} onClick={() => setCompare(!compare)}>So sánh</Button>}
         </div>
       </div>
-      {!shown && <p className="m-0 text-sm text-muted-foreground">Chưa có bản viết. Chạy vòng góp ý để Người làm viết, hoặc tự viết bên dưới.</p>}
+      {!shown && <p className="m-0 text-sm text-muted-foreground">Chưa có bản viết. Chạy vòng góp ý để Chuyên viên nội dung viết, hoặc tự viết bên dưới.</p>}
       {shown && (
         <div className={compare && before ? "grid gap-2 md:grid-cols-2" : "grid"}>
           {compare && before && (
@@ -78,9 +78,9 @@ export function Preview({ view, act, quote }: { view: ReviewView; act: Act; quot
         </div>
       )}
       {shown && current && shown.id !== current.id && !locked && (
-        <div><Button size="sm" variant="default" onClick={async () => { if (await act({ type: "choose", versionId: shown.id })) setShownId(null); }}>Dùng V{shown.n}</Button></div>
+        <div><Button size="sm" variant="default" onClick={async () => { if (await act({ type: "choose", versionId: shown.id })) onShow(null); }}>Dùng V{shown.n}</Button></div>
       )}
-      {!locked && <Editor key={`edit-${step}`} step={step} content={current?.content} act={act} onSaved={() => setShownId(null)} />}
+      {!locked && <Editor key={`edit-${step}`} step={step} content={current?.content} act={act} onSaved={() => onShow(null)} />}
       {!locked && current && <Protected key={step} passages={state.protected} act={act} />}
       {step === "content" && planLocked && (
         <details className="text-sm">

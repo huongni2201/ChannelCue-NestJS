@@ -1,5 +1,8 @@
 // Kiểu dữ liệu và luật thuần của hội đồng AI, dùng chung máy chủ và giao diện.
 
+import { AGY_MODELS } from "./ai-video-provider.js";
+import type { PostContent } from "./post-content.js";
+
 /** Những điều chủ kênh tự xác nhận vì app không đọc được từ tài khoản. */
 export interface Confirmations { codexNoCredit: boolean; claudeNoUsageCredits: boolean; agyNoCredits: boolean }
 
@@ -9,7 +12,9 @@ export const AI_LABELS: Record<ReviewAI, string> = { chatgpt: "ChatGPT", agy: "G
 
 export const ROLES = ["maker", "audience", "critic"] as const;
 export type Role = (typeof ROLES)[number];
-export const ROLE_LABELS: Record<Role, string> = { maker: "Người làm", audience: "Khán giả", critic: "Phản biện" };
+export const ROLE_LABELS: Record<Role, string> = { maker: "Chuyên viên nội dung", audience: "Chăm sóc khách hàng", critic: "Kiểm duyệt nội dung" };
+/** Chủ kênh trong nhóm chat. */
+export const OWNER_LABEL = "Giám đốc";
 export type Seats = Record<Role, ReviewAI>;
 export interface Seat { role: Role; ai: ReviewAI }
 export const DEFAULT_SEATS: Seats = { maker: "chatgpt", audience: "agy", critic: "claude" };
@@ -18,7 +23,7 @@ export type Step = "plan" | "content";
 export const STEP_LABELS: Record<Step, string> = { plan: "Kế hoạch", content: "Nội dung" };
 export const DEFAULT_LIMIT = 12;
 export const MAX_LIMIT = 60;
-/** Số lần Người làm tự sửa trong một lần chạy; hết mà còn ý chặn thì chủ kênh phân xử. */
+/** Số lần Chuyên viên nội dung tự sửa trong một lần chạy; hết mà còn ý chặn thì chủ kênh phân xử. */
 export const MAX_FIXES = 2;
 
 export interface PlanFields {
@@ -46,10 +51,39 @@ export interface Finding {
 }
 export type Verdict = "accept" | "reject";
 export interface Directive { id: string; text: string; at: string }
-/** Người làm nhận hay bác từng ý, kèm lý do. */
+/** Chuyên viên nội dung nhận hay bác từng ý, kèm lý do. */
 export interface Response { id: string; decision: "accept" | "reject"; reason: string }
 
-export type TurnKind = "write" | "review" | "revise" | "check" | "ask" | "say";
+/** `upgrade` và `compare`: viết bản hay hơn rồi chấm mù; dùng model của `revise` và `check`. */
+export type TurnKind = "write" | "review" | "revise" | "check" | "upgrade" | "compare" | "ask" | "say";
+/** Việc hội đồng gọi AI, chọn model riêng được. */
+export const AI_TASKS = ["write", "review", "revise", "check", "ask"] as const satisfies TurnKind[];
+export type AiTask = (typeof AI_TASKS)[number];
+export const AI_TASK_LABELS: Record<AiTask, string> = {
+  write: "Viết bài", review: "Góp ý", revise: "Sửa theo góp ý", check: "Kiểm lại bản sửa", ask: "Trả lời chủ kênh",
+};
+const EFFORTS = ["low", "medium", "high", "xhigh", "max"];
+/** Codex và Claude CLI nhận mức suy nghĩ riêng: ghép vào id dạng `model:mức` để chọn một ô như Gemini. */
+const withEfforts = (models: [id: string, label: string][]) =>
+  models.flatMap(([id, label]) => EFFORTS.map((effort) => [`${id}:${effort}`, `${label} (${effort})`] as const));
+/** Model chọn được cho từng AI. CLI đổi danh sách thì sửa ở đây. Ghế Gemini chỉ nhận model Gemini dù agy có cả Claude. */
+export const REVIEW_MODELS: Record<ReviewAI, readonly (readonly [id: string, label: string])[]> = {
+  chatgpt: withEfforts([
+    ["gpt-6.3-astra", "GPT-6.3 Astra"], ["gpt-6.2-astra", "GPT-6.2 Astra"], ["gpt-6.2-sol", "GPT-6.2 Sol"],
+    ["gpt-6.1-terra", "GPT-6.1 Terra"], ["gpt-6.1-sol", "GPT-6.1 Sol"], ["gpt-6-astra", "GPT-6 Astra"],
+    ["gpt-6-sol", "GPT-6 Sol"], ["gpt-6-luna", "GPT-6 Luna"], ["gpt-5.6-luna", "GPT-5.6 Luna"],
+  ]),
+  agy: AGY_MODELS.filter(([id]) => id.startsWith("gemini-")),
+  claude: withEfforts([["fable", "Claude Fable"], ["opus", "Claude Opus"], ["sonnet", "Claude Sonnet"], ["haiku", "Claude Haiku"]]),
+};
+export type ReviewModels = Partial<Record<AiTask, Partial<Record<ReviewAI, string>>>>;
+
+/** Model chủ kênh chọn cho một việc của một AI; "" là dùng mặc định. */
+export function reviewModel(models: unknown, task: AiTask, ai: ReviewAI): string {
+  const saved = (models as ReviewModels | null | undefined)?.[task]?.[ai];
+  return REVIEW_MODELS[ai].find(([id]) => id === saved)?.[0] ?? "";
+}
+
 export type TurnStatus = "running" | "done" | "error" | "interrupted" | "stale";
 
 export interface ReviewTurn {
@@ -69,7 +103,7 @@ export interface StepState {
   versionId: string | null;
   seats: Seats;
   round: number;
-  /** Đoạn Người làm không được đổi. */
+  /** Đoạn Chuyên viên nội dung không được đổi. */
   protected: string[];
 }
 
@@ -77,7 +111,7 @@ export interface ReviewSession {
   id: string;
   source: { kind: "idea"; ref: string };
   /** Ý tưởng lúc mở phiên, để báo khi bản gốc đã đổi; `sources` là nguồn dữ kiện của ý. */
-  snapshot: { title: string; angle: string; sources?: string[]; target?: string };
+  snapshot: { title: string; angle: string; sources?: string[]; target?: string } & Partial<PostContent>;
   status: "open" | "done" | "cancelled";
   mode: "ask" | "auto";
   limit: number;
@@ -100,7 +134,7 @@ export const versionText = (step: Step, content: string): string => step === "pl
 export type ReviewAction =
   | { type: "run" } | { type: "revise" }
   | { type: "say"; text: string }
-  | { type: "ask"; ai: ReviewAI; text: string }
+  | { type: "ask"; ai: ReviewAI; also?: ReviewAI[]; text: string }
   | { type: "direct"; text?: string; withdraw?: string }
   | { type: "rule"; findingId: string; verdict: Verdict | null }
   | { type: "protect"; text: string }

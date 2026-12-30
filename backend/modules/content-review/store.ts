@@ -48,12 +48,12 @@ function change<T>(sessionId: string, revision: number, bump: boolean, work: (s:
   });
 }
 
-async function insertVersion(c: Client, session: ReviewSession, input: Pick<ReviewVersion, "step" | "author" | "content">) {
+async function insertVersion(c: Client, session: ReviewSession, input: Pick<ReviewVersion, "step" | "author" | "content">, select = true) {
   const n = (await c.query("SELECT COALESCE(MAX(n), 0) + 1 AS n FROM review_versions WHERE session_id = $1 AND step = $2", [session.id, input.step])).rows[0].n;
   const version: ReviewVersion = { id: id("rev"), ...input, n, createdAt: nowIso() };
   await c.query("INSERT INTO review_versions(id, session_id, step, n, author, content, created_at) VALUES ($1,$2,$3,$4,$5,$6,$7)",
     [version.id, session.id, version.step, n, version.author, version.content, version.createdAt]);
-  session.steps[input.step].versionId = version.id;
+  if (select) session.steps[input.step].versionId = version.id;
   return version;
 }
 
@@ -93,10 +93,10 @@ export async function sessionIdFor(ref: string): Promise<string> {
   return row?.id ?? "";
 }
 
-export async function addVersion(sessionId: string, revision: number, input: Pick<ReviewVersion, "step" | "author" | "content">): Promise<ReviewVersion> {
+export async function addVersion(sessionId: string, revision: number, input: Pick<ReviewVersion, "step" | "author" | "content">, { select = true } = {}): Promise<ReviewVersion> {
   return (await change(sessionId, revision, true, (s, c) => {
     if (s.steps[input.step].status === "locked") throw new ReviewError("Bước này đã chốt, mở lại trước khi sửa");
-    return insertVersion(c, s, input);
+    return insertVersion(c, s, input, select);
   })).value;
 }
 

@@ -136,6 +136,8 @@ interface AskOptions {
   parallel?: boolean;
   /** Ép nhà cung cấp cho riêng lượt này. */
   provider?: Provider;
+  /** Model cho lượt ép `agy`; bỏ trống là model mặc định. */
+  model?: string;
   /** Dừng tiến trình agy của lượt này; đường trình duyệt không hủy được. */
   signal?: AbortSignal;
   /** Nguồn của từng phần prompt, chỉ cho AI Inspector: không đổi chữ được gửi. */
@@ -216,7 +218,7 @@ export async function askWebChat(prompt: string, opts?: AskOptions): Promise<{ t
     }, opts?.provider), { task: opts?.task, files: opts?.files, segments: opts?.segments }, (r) => ({ parsed: r.text }));
   }
   // Lượt ép `agy` (ghế Gemini của hội đồng) dùng model mặc định: model theo việc có thể là Claude.
-  const model = opts?.provider === "agy" ? AGY_MODEL : cliModelFor(provider, opts?.task ?? purpose);
+  const model = opts?.provider === "agy" ? opts.model || AGY_MODEL : cliModelFor(provider, opts?.task ?? purpose);
   const cli = { timeoutMs: opts?.timeoutMs, files: opts?.files, background: opts?.background, parallel: opts?.parallel };
   const { text } = await traced(purpose, provider, prompt, () => viaCli(purpose, provider, model, () => provider === "agy" ? askAgy(prompt, { ...cli, model, signal: opts?.signal }) : askCodex(prompt, cli)),
     { model, task: opts?.task, files: opts?.files, segments: opts?.segments }, (r) => ({ parsed: r.text, tokens: r.tokens }));

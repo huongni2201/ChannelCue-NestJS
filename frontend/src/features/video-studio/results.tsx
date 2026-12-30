@@ -3,6 +3,7 @@ import { useRemote } from "@/shared/lib/use-remote";
 import { call, read, rel, type Results } from "./api";
 import { Icon } from "./components/icons";
 import { Badge, Button, Card, LinkButton, SectionHeader, type BadgeVariant } from "./components/ui";
+import { dateTime } from "@/shared/lib/time";
 
 const STATUS_LABELS: Record<string, string> = {
   pending: "Đang chờ",
@@ -83,7 +84,7 @@ export function ResultList({ folder, onEditExported }: { folder: string; onEditE
                 <div key={item.file} className="resultCard">
                   <video src={rel(item.file)} controls preload="metadata" playsInline />
                   <div className="resultMeta">
-                    <span className="resultDate">{new Date(item.timestamp).toLocaleString("vi-VN")}</span>
+                    <span className="resultDate">{dateTime(item.timestamp)}</span>
                     <div className="ccActions">
                       <LinkButton variant="outline" size="sm" href={rel(item.file)} download={fileName}>
                         <Icon name="download" size={13} />

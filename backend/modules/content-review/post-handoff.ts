@@ -1,18 +1,20 @@
 // Nối ý tưởng → phiên hội đồng → bài chờ duyệt. Chỉ tạo bài `review`: không duyệt, không lên lịch, không đăng.
 import {
-  createPost, listPosts, listIdeas, nextFreeSlot, pagePlan, queuePostImages, targetExists, targetKey, updateIdea, updatePost, type Post,
+  contentFields, createPost, listPosts, listIdeas, nextFreeSlot, pagePlan, pageTarget as findPage, queuePostImages, targetKey, updateIdea, updatePost, type Post,
 } from "../social/public-api.js";
 import * as store from "./store.js";
 import type { ReviewDeps } from "./engine.js";
 import type { PlanFields, ReviewSession } from "../../../shared/content-review.js";
+import { contentOf, type PostContent } from "../../../shared/post-content.js";
 
 const OPENING = "opening";
+/** Bộ ảnh AI cho bài nhiều ảnh. */
+const ALBUM_IMAGES = 4;
 
-function pageTarget() {
-  const target = pagePlan().target;
-  if (!target) throw new store.ReviewError("Chưa chọn Page trong Lịch đăng Page. Chọn Page rồi thử lại.");
-  if (!targetExists(target)) throw new store.ReviewError("Page hoặc tài khoản đăng bài không còn. Chọn lại Page trong Lịch đăng Page.");
-  return target;
+/** Page nhận bài; bài chỉ đăng tay thì không cần Page. */
+function pageTarget({ channels }: PostContent) {
+  if (!channels.includes("facebook")) return null;
+  try { return findPage(); } catch (error) { throw new store.ReviewError((error as Error).message); }
 }
 
 /** Mở phiên và giữ ý tưởng để lịch tự động không viết trùng. */
@@ -20,13 +22,14 @@ export async function openIdeaSession(input: { ideaId: string; plan: PlanFields;
   const idea = listIdeas().find((i) => i.id === input.ideaId);
   if (!idea) throw new store.ReviewError("Không tìm thấy ý tưởng", 404);
   if (idea.status !== "picked") throw new store.ReviewError("Chỉ đưa ý đã chọn vào hội đồng");
-  const target = pageTarget();
+  const content = contentOf(idea);
+  const target = pageTarget(content);
   // Giữ ngay, trước khi ghi phiên: lịch có thể đang viết bài từ chính ý này.
   updateIdea(idea.id, { reviewSessionId: idea.reviewSessionId || OPENING });
   try {
     const session = await store.createSession({
       source: { kind: "idea", ref: idea.id },
-      snapshot: { title: idea.title, angle: idea.angle, sources: idea.sources.map((s) => s.text).filter(Boolean), target: targetKey(target) },
+      snapshot: { title: idea.title, angle: idea.angle, sources: idea.sources.map((s) => s.text).filter(Boolean), ...content, ...(target ? { target: targetKey(target) } : {}) },
       plan: input.plan, mode: input.mode, limit: input.limit,
     });
     updateIdea(idea.id, { reviewSessionId: session.id });
@@ -51,11 +54,12 @@ function check(session: ReviewSession, content: string) {
   if (post && post.status !== "review" && !(post.status === "draft" && post.rejected)) {
     throw new store.ReviewError("Bài của phiên này đã duyệt hoặc đã đăng. Sửa ở màn Bài viết.");
   }
+  if (post?.manual?.some((m) => m.doneAt)) throw new store.ReviewError("Bài của phiên này đã đăng tay ở một kênh, không ghi đè được.");
   if (post && post.content !== post.reviewContent && post.content !== content) {
     throw new store.ReviewError("Bài ở Chờ duyệt đã được sửa tay sau lần chốt trước nên không ghi đè. Giữ bản đó thì sửa tiếp ở màn Bài viết; muốn thay thì xóa bài đó rồi chốt.");
   }
-  const target = pageTarget();
-  if (!post && session.snapshot.target && targetKey(target) !== session.snapshot.target) {
+  const target = pageTarget(contentOf(session.snapshot));
+  if (!post && target && session.snapshot.target && targetKey(target) !== session.snapshot.target) {
     throw new store.ReviewError("Page trong Lịch đăng Page đã đổi so với lúc mở phiên. Chọn lại đúng Page rồi chốt.");
   }
   return target;
@@ -63,7 +67,7 @@ function check(session: ReviewSession, content: string) {
 
 export async function createReviewedPost(session: ReviewSession, content: string, queueImages: typeof queuePostImages = queuePostImages): Promise<Post> {
   const target = check(session, content);
-  const scheduledAt = await nextFreeSlot({ targets: [target] });
+  const scheduledAt = target && await nextFreeSlot({ targets: [target] });
   // Trong lúc xếp giờ, bài của phiên có thể vừa được tạo, duyệt hay sửa.
   check(session, content);
   const existing = postOf(session);
@@ -74,11 +78,15 @@ export async function createReviewedPost(session: ReviewSession, content: string
       : updatePost(existing.id, { content, ...(rejected ? { status: "review", scheduledAt } : {}) });
     return Object.assign(post, { rejected: false, reviewContent: post.content });
   }
-  const post = createPost({ content, targets: [target], status: "review", scheduledAt, source: "idea" });
+  const kind = contentOf(session.snapshot);
+  const { images } = pagePlan();
+  // Chủ chọn không dùng ảnh AI trong Lịch 7 ngày: bài Facebook thường vẫn duyệt được khi chỉ có chữ.
+  const textOnly = kind.contentType === "photo" && !images;
+  const post = createPost({ ...contentFields(kind), ...(textOnly ? { contentType: undefined } : {}), content, status: "review", scheduledAt, source: "idea" });
   Object.assign(post, { ideaId: session.source.ref, reviewSessionId: session.id, reviewContent: post.content });
   if (listIdeas().some((i) => i.id === session.source.ref)) updateIdea(session.source.ref, { status: "used", postId: post.id });
-  const { images } = pagePlan();
-  if (images) void queueImages(post.id, images);
+  if (kind.contentType === "album") void queueImages(post.id, ALBUM_IMAGES);
+  else if (kind.contentType === "photo" && images) void queueImages(post.id, images);
   return post;
 }
 

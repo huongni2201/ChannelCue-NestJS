@@ -5,6 +5,7 @@ import { Card } from "@/shared/ui/card";
 import { Field, Input, Select } from "@/shared/ui/input";
 import { toast } from "@/shared/ui/toast";
 import { api, type SheetLink, type SheetPreview, type SheetReport } from "./api";
+import { dateTime } from "@/shared/lib/time";
 
 const KINDS = { products: "Hàng hoá (tên, giá, tồn)", contacts: "Khách hàng (tên, SĐT)" } as const;
 
@@ -61,7 +62,7 @@ export function SheetCard() {
 
   return (
     <Card className="mt-3.5">
-      <Field label="Google Sheet (đã chia sẻ “Bất kỳ ai có đường liên kết”)"><Input placeholder="https://docs.google.com/spreadsheets/d/…" value={link} disabled={busy} onChange={(e) => { setLink(e.target.value); reset(); }} /></Field>
+      <Field className="mt-0" label="Google Sheet (đã chia sẻ “Bất kỳ ai có đường liên kết”)"><Input placeholder="https://docs.google.com/spreadsheets/d/…" value={link} disabled={busy} onChange={(e) => { setLink(e.target.value); reset(); }} /></Field>
       <Field label="Loại bảng">
         <Select value={kind} disabled={busy} onChange={(e) => { setKind(e.target.value as SheetLink["kind"]); reset(); }}>
           {Object.entries(KINDS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
@@ -83,7 +84,7 @@ export function SheetCard() {
         </div>
       )}
       <div className="mt-3 flex flex-wrap items-center gap-2 text-[13px] text-muted-foreground">
-        <span className="min-w-0 flex-1">Sheet không muốn chia sẻ công khai: dán mã vào Tiện ích mở rộng → Apps Script, rồi chạy hàm <code>install</code> một lần. Không chia sẻ mã vì có khoá của app.</span>
+        <span className="min-w-[240px] flex-1">Sheet không muốn chia sẻ công khai: dán mã vào Tiện ích mở rộng → Apps Script, rồi chạy hàm <code>install</code> một lần. Không chia sẻ mã vì có khoá của app.</span>
         <Button size="sm" disabled={busy} onClick={copyScript}>Lấy mã cho Sheet riêng tư</Button>
       </div>
       {manual && <textarea readOnly aria-label="Mã Apps Script để sao chép" className="mt-2 h-40 w-full rounded-lg border bg-muted p-2 font-mono text-xs" value={manual} onFocus={(e) => e.currentTarget.select()} />}
@@ -93,7 +94,7 @@ export function SheetCard() {
           <Button size="sm" disabled={busy} onClick={() => load(sheet)}>Nhập lại</Button>
           {sheet.error?.includes("chưa xoá") && <Button size="sm" disabled={busy} onClick={() => confirm("Xoá các dòng không còn trên Sheet?") && load(sheet, true)}>Đồng ý xoá</Button>}
           <Button size="sm" disabled={busy} onClick={() => run(async () => { await api.sheets.remove(sheet); return "Đã gỡ, dữ liệu đã nhập vẫn giữ"; })}>Gỡ</Button>
-          <span className="w-full text-muted-foreground">{sheet.lastSyncAt ? `Đồng bộ thành công lần cuối: ${new Date(sheet.lastSyncAt).toLocaleString("vi-VN")}` : "Chưa đồng bộ thành công lần nào"}{sheet.stale && " (dữ liệu đã cũ)"}</span>
+          <span className="w-full text-muted-foreground">{sheet.lastSyncAt ? `Đồng bộ thành công lần cuối: ${dateTime(sheet.lastSyncAt)}` : "Chưa đồng bộ thành công lần nào"}{sheet.stale && " (dữ liệu đã cũ)"}</span>
           {sheet.error && <span className="w-full text-destructive">Lỗi gần nhất: {sheet.error}</span>}
           <ReportNotes report={sheet} kind={sheet.kind} />
         </div>
@@ -103,7 +104,7 @@ export function SheetCard() {
         <div key={key} className="mt-2 flex flex-wrap items-center gap-2 text-[13px]">
           <span className="min-w-0 flex-1 truncate" title={key}>{key}</span>
           <Button size="sm" disabled={busy} onClick={() => confirm("Bỏ theo dõi Sheet này? Dữ liệu vẫn giữ, bot sẽ coi giá và tồn là do app quản lý.") && run(async () => { await api.sheets.forget(key); return "Đã bỏ theo dõi"; })}>Bỏ theo dõi</Button>
-          <span className="w-full text-muted-foreground">{lastSyncAt ? `Đồng bộ thành công lần cuối: ${new Date(lastSyncAt).toLocaleString("vi-VN")}` : "Chưa đồng bộ thành công lần nào"}</span>
+          <span className="w-full text-muted-foreground">{lastSyncAt ? `Đồng bộ thành công lần cuối: ${dateTime(lastSyncAt)}` : "Chưa đồng bộ thành công lần nào"}</span>
           {error && <span className="w-full text-destructive">Lỗi gần nhất: {error}</span>}
         </div>
       ))}

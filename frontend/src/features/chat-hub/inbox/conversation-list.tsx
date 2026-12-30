@@ -29,7 +29,7 @@ export function ConversationList({ conversations, narrowed, search, onSearch, fi
   return (
     <div className={cn("flex min-h-0 flex-col border-r bg-card", hiddenOnMobile && "max-md:hidden")}>
       <div className="px-3.5 pb-2.5 pt-4">
-        <h1 className="mb-2 text-[19px] font-bold tracking-tight">Hộp thư</h1>
+        <h2 className="mb-2 text-sm font-semibold">Hộp thư</h2>
         {!status.config.enabled && <p role="status" className="mb-2 rounded-md bg-muted-soft px-2 py-1 text-[13px] text-muted-foreground">Bot đang tắt — bật ở mục Cách trả lời.</p>}
         <Input value={search} onChange={(e) => onSearch(e.target.value)} placeholder="Tìm tên khách hoặc nội dung…" aria-label="Tìm cuộc chat" />
         <div className="mt-2.5 flex flex-wrap items-center gap-1.5" role="group" aria-label="Lọc">

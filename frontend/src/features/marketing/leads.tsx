@@ -15,7 +15,7 @@ interface Lead {
   id: string; author?: string; score?: number | string | null; reason?: string; radarName?: string; status: string; text: string; phone?: string; at?: string;
   commentUrl?: string; postUrl?: string; reply: string; sentAt?: string; error?: string; sending?: boolean; lastDry?: { at: string; shot?: string };
 }
-const STATUS: Record<string, string> = { new: "Mới", saved: "Tiềm năng", sent: "Đã trả lời", skipped: "Bỏ qua" };
+const STATUS: Record<string, string> = { new: "Mới", saved: "Tiềm năng", sent: "Đã trả lời", skipped: "Bỏ qua", contacted: "Đã liên hệ", ignored: "Bỏ qua" };
 const FILTERS: [string, string][] = [["new", "Mới"], ["saved", "Tiềm năng"], ["sent", "Đã trả lời"], ["skipped", "Bỏ qua"], ["", "Tất cả"]];
 
 export function LeadsTab() {
@@ -24,8 +24,10 @@ export function LeadsTab() {
   if (error && !all) return <LoadError message={error} retry={reload} />;
   if (!all) return null;
 
-  const count = (s: string) => all.filter((l) => l.status === s).length;
-  const list = all.filter((l) => !filter || l.status === filter);
+  // Màn “Tất cả khách” ghi "ignored" cho khách bỏ qua.
+  const matches = (l: Lead, s: string) => l.status === s || (s === "skipped" && l.status === "ignored");
+  const count = (s: string) => all.filter((l) => matches(l, s)).length;
+  const list = all.filter((l) => !filter || matches(l, filter));
   const changed = async () => { await reload(); refreshBadges(); };
   return (
     <div className="grid gap-3.5">
@@ -39,7 +41,7 @@ export function LeadsTab() {
 }
 
 function LeadCard({ lead: l, onChange }: { lead: Lead; onChange: () => Promise<void> }) {
-  const [reply, setReply] = useState(l.reply);
+  const [reply, setReply] = useState(l.reply ?? "");
   const [rewriting, setRewriting] = useState(false);
   // Leads come from the AI radar (score/reason) or the group scanner (post + author only): hide the badge when there is no score.
   const hasScore = l.score !== "" && l.score != null && Number.isFinite(Number(l.score));
@@ -73,9 +75,9 @@ function LeadCard({ lead: l, onChange }: { lead: Lead; onChange: () => Promise<v
       <div className="text-[13px]">
         {l.reason?.trim() && <><span className="text-muted-foreground">AI:</span> {l.reason.trim()} · </>}
         {l.phone && <><Button size="sm" variant="ghost" onClick={copyPhone}><Icon name="phone" size={13} />{l.phone}</Button> · </>}
-        <a className="text-primary" href={l.commentUrl || l.postUrl} target="_blank" rel="noopener noreferrer">mở bình luận</a>
+        <a className="text-primary" href={l.commentUrl || l.postUrl} target="_blank" rel="noopener noreferrer">{l.commentUrl ? "mở bình luận" : "mở bài viết"}</a>
       </div>
-      {l.status !== "sent" ? <Textarea rows={2} className="min-h-0" value={reply} onChange={(e) => setReply(e.target.value)} placeholder="Câu trả lời…" /> : <div className="text-muted-foreground">Đã trả lời lúc {fmt(l.sentAt)}: {l.reply}</div>}
+      {l.status !== "sent" ? <Textarea rows={2} aria-label={`Câu trả lời cho ${l.author || "khách"}`} className="min-h-0" value={reply} onChange={(e) => setReply(e.target.value)} placeholder="Câu trả lời…" /> : <div className="text-muted-foreground">Đã trả lời lúc {fmt(l.sentAt)}: {l.reply}</div>}
       {l.error && <div className="rounded-lg bg-destructive-soft px-3 py-2 text-destructive">{l.error}</div>}
       {l.lastDry?.shot && <div className="text-muted-foreground">Chạy thử {fmt(l.lastDry.at)}: <a className="text-primary" href={shotUrl(l.lastDry.shot)} target="_blank" rel="noreferrer">xem ảnh chụp</a></div>}
       {l.status !== "sent" && (
@@ -83,7 +85,7 @@ function LeadCard({ lead: l, onChange }: { lead: Lead; onChange: () => Promise<v
           {l.sending ? <span className="text-muted-foreground">đang gửi…</span> : <Button size="sm" variant="default" disabled={!l.commentUrl} title={l.commentUrl ? undefined : "Bình luận không có link riêng"} onClick={send}>Gửi</Button>}
           <Button size="sm" variant="ghost" disabled={rewriting} onClick={rewrite}>{rewriting ? "Đang viết…" : "Viết lại"}</Button>
           {l.status !== "saved" && <Button size="sm" variant="ghost" onClick={() => setStatus("saved")}>Lưu tiềm năng</Button>}
-          {l.status !== "skipped" ? <Button size="sm" variant="ghost" className="ml-auto" onClick={() => setStatus("skipped")}>Bỏ qua</Button> : <Button size="sm" variant="ghost" className="ml-auto" onClick={() => setStatus("new")}>Đưa về Mới</Button>}
+          {STATUS[l.status] !== STATUS.skipped ? <Button size="sm" variant="ghost" className="ml-auto" onClick={() => setStatus("skipped")}>Bỏ qua</Button> : <Button size="sm" variant="ghost" className="ml-auto" onClick={() => setStatus("new")}>Đưa về Mới</Button>}
         </footer>
       )}
     </Card>

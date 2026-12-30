@@ -18,7 +18,8 @@ import { id, nowIso } from "../../../infrastructure/util.js";
 import { hasActiveZaloPersonal } from "../../chat-hub/public-api.mjs";
 import { autoSendVerdict, needsHuman } from "./auto-reply-policy.js";
 import { canAddImages } from "./post-images.js";
-import { imagesInProgress } from "./posts.js";
+import { imagesInProgress, skipManual, waitsForManual } from "./posts.js";
+import { mediaProblem } from "../../../../shared/post-content.js";
 import { claimSend } from "./send-lock.js";
 import { isAccountLocked } from "../queue/account-locks.js";
 
@@ -136,9 +137,14 @@ export function listPending() {
     out.push({ id: `ag:${a.id}`, kind: "agent", title: TOOL_LABEL[a.tool] || a.tool, text: summarize(a.tool, a.args), note: (a.error ? `⚠ ${a.error} · ` : "") + (a.tool === "campaign_comment" ? `${a.goal || "Chiến dịch"} · ${a.args.group || ""} · bài: ${String(a.args.snippet || "").slice(0, 100)}` : a.goal ? `Trợ lý AI · ${a.goal}` : "Trợ lý AI"), url: a.args?.url || "", at: a.at });
   }
   for (const p of d.posts || []) {
-    if (p.status !== "review") continue;
-    out.push({ id: `po:${p.id}`, kind: "post", title: "Bài chờ duyệt", text: String(p.content || ""), note: (p.imageError ? `⚠ Thiếu ảnh, ${p.imageError} · ` : "") + (p.scheduledAt ? `Hẹn đăng ${p.scheduledAt}` : "Đăng ngay khi duyệt"), at: p.updatedAt || p.createdAt,
-      images: (p.media || []).filter((m: { type?: string; url?: string }) => m.url && m.type?.startsWith("image/")).map((m: { url: string }) => m.url), makingImages: imagesInProgress.has(p.id), canAddImages: canAddImages(p) });
+    if (p.status !== "review" && !waitsForManual(p)) continue;
+    const approvable = p.status === "review" && !!p.targets?.length;
+    out.push({ id: `po:${p.id}`, kind: "post", title: approvable ? "Bài chờ duyệt" : "Bài chờ đăng tay", text: String(p.content || ""), note: (p.imageError ? `⚠ Thiếu ảnh, ${p.imageError} · ` : "") + (!approvable ? "Tải về, đăng tay rồi bấm Đã đăng" : p.scheduledAt ? `Hẹn đăng ${new Date(p.scheduledAt).toLocaleString("vi-VN")}` : "Đăng ngay khi duyệt"), at: p.updatedAt || p.createdAt,
+      makingImages: imagesInProgress.has(p.id), canAddImages: canAddImages(p),
+      approvable, editable: p.status === "review", contentType: p.contentType, manual: p.manual ?? [],
+      targetNames: (p.targets || []).map((t: { targetName?: string }) => t.targetName).filter(Boolean),
+      media: (p.media || []).filter((m: { url?: string }) => m.url).map((m: { name: string; type: string; url: string }) => ({ name: m.name, type: m.type, url: m.url })),
+      mediaProblem: mediaProblem(p.contentType, p.media) });
   }
   for (const it of d.outreach?.items || []) {
     if (it.status !== "draft") continue;
@@ -259,8 +265,8 @@ export async function rejectPending(key: string) {
   } else if (k === "po") {
     const p = (d.posts || []).find((x: { id: string }) => x.id === rid);
     if (!p) throw new Error("không tìm thấy bài viết");
-    stillPending(p.status === "review");
-    p.status = "draft"; p.rejected = true; p.updatedAt = nowIso();
+    stillPending(p.status === "review" || waitsForManual(p));
+    if (!skipManual(p)) { p.status = "draft"; p.rejected = true; p.updatedAt = nowIso(); }
   } else if (k === "ck") {
     stillPending(d.outreach?.items?.some((x: { id: string; status: string }) => x.id === rid && x.status === "draft"));
     (await import("./outreach.js")).skip([rid]);

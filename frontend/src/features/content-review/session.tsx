@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { useRemote } from "@/shared/lib/use-remote";
 import { Alert } from "@/shared/ui/alert";
 import { Badge } from "@/shared/ui/badge";
@@ -6,11 +6,12 @@ import { Button } from "@/shared/ui/button";
 import { Card } from "@/shared/ui/card";
 import { toast } from "@/shared/ui/toast";
 import { STEP_LABELS, type ReviewView, type Step } from "@shared/content-review";
+import { contentLabel, contentOf } from "@shared/post-content";
 import { readSession, sendAction, type Act } from "./api";
 import { Connections } from "./connections";
 import { Crew, Preview } from "./preview";
 import { Thread } from "./thread";
-import { Verdict } from "./verdict";
+import { Usage } from "./verdict";
 
 /** Chỉ làm mới nhanh khi có lượt đang chạy. */
 const RUNNING_POLL_MS = 2000;
@@ -21,6 +22,14 @@ export function SessionView({ sessionId, onBack }: { sessionId: string; onBack: 
   const load = useCallback((signal: AbortSignal) => readSession(sessionId, signal), [sessionId]);
   const remote = useRemote(load, poll);
   const [quote, setQuote] = useState("");
+  const [shownId, setShownId] = useState<string | null>(null);
+  const paper = useRef<HTMLDivElement>(null);
+  /** Mở một bản ở khung bài; màn hẹp thì khung bài nằm dưới chat nên phải cuộn tới. */
+  const show = (versionId: string | null, mark = "") => {
+    setQuote(mark);
+    setShownId(versionId);
+    paper.current?.scrollIntoView({ block: "nearest" });
+  };
   const view = remote.data;
 
   const act: Act = async (action) => {
@@ -52,21 +61,20 @@ export function SessionView({ sessionId, onBack }: { sessionId: string; onBack: 
       {view && (
         <>
           <h2 className="m-0 break-words text-base font-semibold">{view.session.snapshot.title}</h2>
+          <p className="m-0 text-xs text-muted-foreground">{contentLabel(contentOf(view.session.snapshot))}</p>
           <Journey view={view} />
           {view.ideaChanged && <Alert>Ý tưởng gốc đã đổi. Phiên này giữ bản chép lúc mở.</Alert>}
           {view.session.notice && <Alert>{view.session.notice}</Alert>}
-          <div className="grid items-start gap-3.5 lg:grid-cols-[1.11fr_1fr]">
+          <div className="grid items-start gap-3.5 lg:grid-cols-[1.35fr_1fr]">
+            <Thread view={view} act={act} onQuote={(text, versionId) => show(versionId, text)} onShow={show} />
             <div className="grid min-w-0 gap-3.5">
+              <div ref={paper} className="min-w-0"><Preview view={view} act={act} quote={quote} shownId={shownId} onShow={setShownId} /></div>
               <Crew view={view} act={act} />
-              <Preview view={view} act={act} quote={quote} />
+              <Usage view={view} act={act} />
               <details>
                 <summary className="cursor-pointer text-sm text-muted-foreground">Kết nối AI</summary>
                 <div className="mt-2"><Connections /></div>
               </details>
-            </div>
-            <div className="grid min-w-0 gap-3.5">
-              <Thread view={view} act={act} onQuote={setQuote} />
-              <Verdict view={view} act={act} />
             </div>
           </div>
         </>

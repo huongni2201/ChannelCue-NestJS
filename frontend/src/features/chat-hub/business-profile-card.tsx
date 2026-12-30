@@ -48,8 +48,8 @@ export function BusinessProfileCard() {
       <h2 className="font-semibold">Thông tin cho trợ lý AI</h2>
       <p className="mt-1 text-sm text-muted-foreground">AI dùng tên và ngành hàng để đề xuất công việc. Thêm ít nhất một từ khoá để nghiên cứu thị trường. Nhập mỗi từ khoá hoặc đối thủ trên một dòng.</p>
       <fieldset disabled={saving} className="grid min-w-0 gap-x-4 sm:grid-cols-2">
-        <Field label="Tên cửa hàng"><Input maxLength={100} value={name} onChange={(e) => setName(e.target.value)} /></Field>
-        <Field label="Ngành hàng (vd. đồ gỗ nội thất)"><Input maxLength={100} value={industry} onChange={(e) => setIndustry(e.target.value)} /></Field>
+        <Field label="Tên cửa hàng (bắt buộc)"><Input maxLength={100} value={name} onChange={(e) => setName(e.target.value)} /></Field>
+        <Field label="Ngành hàng (bắt buộc, vd. đồ gỗ nội thất)"><Input maxLength={100} value={industry} onChange={(e) => setIndustry(e.target.value)} /></Field>
         <Field label="Từ khoá tìm kiếm trên mạng xã hội"><Textarea className="min-h-16" value={keywords} onChange={(e) => setKeywords(e.target.value)} /></Field>
         <Field label="Kênh TikTok đối thủ (tên người dùng, không có @)"><Textarea className="min-h-12" value={competitors} onChange={(e) => setCompetitors(e.target.value)} /></Field>
         {brandFields.map(([key,label]) => <Field key={key} label={label}><Textarea maxLength={1500} value={brand[key] ?? ""} onChange={e => setBrand(current => ({ ...current, [key]: e.target.value }))} /></Field>)}
@@ -57,7 +57,7 @@ export function BusinessProfileCard() {
       <p className="mt-2 text-xs text-muted-foreground">{searchKeywords.length}/10 từ khoá · {channels.length}/10 đối thủ</p>
       {(error || overLimit) && <p role="alert" className="mt-2 text-sm text-destructive">{overLimit ? "Mỗi danh sách tối đa 10 mục." : error}</p>}
       <div className="mt-3 flex flex-wrap gap-2">
-        <Button disabled={saving || overLimit || !name.trim() || !industry.trim()} onClick={() => save()}>Lưu hồ sơ</Button>
+        <Button variant="default" disabled={saving || overLimit || !name.trim() || !industry.trim()} onClick={() => save()}>Lưu hồ sơ</Button>
         {saved && <Button variant="ghost" className="text-destructive" disabled={saving} onClick={() => save(true)}>Xoá hồ sơ</Button>}
       </div>
     </Card>

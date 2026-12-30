@@ -5,7 +5,9 @@ import { Button } from "@/shared/ui/button";
 import { Card } from "@/shared/ui/card";
 import { Field, Input, Select, Textarea } from "@/shared/ui/input";
 import { DEFAULT_LIMIT, MAX_FIXES, MAX_LIMIT, PLAN_KEYS, PLAN_LABELS, type PlanFields } from "@shared/content-review";
-import { openSession, readIdeas, type Idea } from "./api";
+import { ContentPicker } from "@/features/planner/content-picker";
+import { contentOf } from "@shared/post-content";
+import { openSession, readIdeas, saveContent, type Idea } from "./api";
 import { Connections } from "./connections";
 
 export function OpenForm({ ideaId, onOpened, onBack }: { ideaId: string; onOpened: (sessionId: string) => void; onBack: () => void }) {
@@ -38,6 +40,7 @@ export function PlanInputs({ plan, onChange }: { plan: PlanFields; onChange: (ne
 
 function PlanForm({ idea, onOpened }: { idea: Idea; onOpened: (sessionId: string) => void }) {
   const [plan, setPlan] = useState<PlanFields>({ title: idea.title, angle: idea.angle, audience: "", goal: "", measure: "", message: "", materials: "", keep: "" });
+  const [content, setContent] = useState(contentOf(idea));
   const [mode, setMode] = useState<"ask" | "auto">("ask");
   const [limit, setLimit] = useState(DEFAULT_LIMIT);
   const [busy, setBusy] = useState(false);
@@ -47,7 +50,10 @@ function PlanForm({ idea, onOpened }: { idea: Idea; onOpened: (sessionId: string
     event.preventDefault();
     setBusy(true);
     setError("");
-    try { onOpened((await openSession({ ideaId: idea.id, plan, mode, limit })).session.id); }
+    try {
+      await saveContent(idea.id, content);
+      onOpened((await openSession({ ideaId: idea.id, plan, mode, limit })).session.id);
+    }
     catch (e) { setError((e as Error).message); setBusy(false); }
   };
 
@@ -55,6 +61,8 @@ function PlanForm({ idea, onOpened }: { idea: Idea; onOpened: (sessionId: string
     <Card>
       <form onSubmit={submit}>
         <h3 className="m-0 text-sm font-semibold">Kế hoạch V1</h3>
+        <ContentPicker value={content} onChange={setContent} disabled={busy} />
+        {content.contentType === "video" && <p className="m-0 text-xs text-muted-foreground">Hội đồng viết caption. Kịch bản và video làm ở Video Studio, gắn video ở Chờ duyệt.</p>}
         <PlanInputs plan={plan} onChange={setPlan} />
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Cách chỉnh sửa">

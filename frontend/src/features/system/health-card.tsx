@@ -6,6 +6,7 @@ import { Card } from "@/shared/ui/card";
 import { toast } from "@/shared/ui/toast";
 
 import type { Account } from "@/dashboard/types";
+import { timeOfDay } from "@/shared/lib/time";
 
 type Health = NonNullable<Account["health"]>;
 
@@ -13,7 +14,7 @@ function formatTime(iso?: string): string {
   if (!iso) return "—";
   const ms = Date.parse(iso);
   if (!Number.isFinite(ms)) return "—";
-  return new Date(ms).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" });
+  return timeOfDay(ms);
 }
 
 export function HealthCard() {

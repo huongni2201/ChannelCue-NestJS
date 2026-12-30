@@ -79,6 +79,16 @@ function nextCheckAt(now: number, status: HealthStatus, blockedUntil: string | u
   return new Date(nextMs).toISOString();
 }
 
+export function buildHealth(
+  result: SessionCheckResult | Error,
+  blockedUntil: string | undefined,
+  now = Date.now(),
+  rand: () => number = Math.random,
+): Health {
+  const { status, note } = classify(result, blockedUntil, now);
+  return { status, note, checkedAt: new Date(now).toISOString(), nextAt: nextCheckAt(now, status, blockedUntil, rand) };
+}
+
 export async function checkHealth(
   accountId: string,
   now = Date.now(),
@@ -92,8 +102,9 @@ export async function checkHealth(
   const rand = opts.rand ?? Math.random;
 
   const initialBlockedMs = acc.blockedUntil ? Date.parse(acc.blockedUntil) : NaN;
+  const resting = Number.isFinite(initialBlockedMs) && initialBlockedMs > now;
   let result: SessionCheckResult | Error;
-  if (Number.isFinite(initialBlockedMs) && initialBlockedMs > now) {
+  if (resting) {
     // Tài khoản đang nghỉ vì bị chặn: không mở trình duyệt chạm vào Facebook.
     result = { ok: true };
   } else {
@@ -114,16 +125,17 @@ export async function checkHealth(
   // Đọc lại tài khoản sau khi kiểm xong; tài khoản đã bị xóa thì bỏ qua, không ghi.
   const fresh = (getDb().accounts || []).find((a) => a.id === accountId);
   const blockedUntil = fresh ? fresh.blockedUntil : acc.blockedUntil;
-  const { status, note } = classify(result, blockedUntil, now);
-  const health: Health = {
-    status,
-    note,
-    checkedAt: new Date(now).toISOString(),
-    nextAt: nextCheckAt(now, status, blockedUntil, rand),
-  };
+  const health = buildHealth(result, blockedUntil, now, rand);
+  const { status, note } = health;
 
   if (fresh) {
     fresh.health = health;
+    // Màn Tài khoản đọc `status`: chỉ đổi khi đã thật sự kiểm được phiên.
+    if (!resting && !(result instanceof Error)) {
+      fresh.status = result.ok ? "ok" : "bad";
+      fresh.statusText = result.ok ? "Còn phiên (kiểm tra bằng trình duyệt)" : note;
+      fresh.lastCheckedAt = health.checkedAt;
+    }
     saveDb("accounts");
     if (status !== "ok") {
       log("warn", `Sức khỏe ${fresh.label || fresh.id}: ${note}`, { accountId, status });

@@ -26,6 +26,14 @@ test('tunnel guard checks the normalized path, so dot segments cannot reach the 
   assert.equal(guard('/web/widget.js', tunnel), 403);
 });
 
+test('tunnel guard opens only the phone page, never its management routes', () => {
+  const tunnel = { 'cf-connecting-ip': '1.2.3.4' }, token = 'a'.repeat(32);
+  for (const url of [`/phone/${token}`, `/phone/${token}/file/0`, `/phone/${token}/posted`]) assert.equal(guard(url, tunnel), 0, url);
+  for (const url of ['/phone/', '/phone/short', `/phone/${token}/`, `/phone/${token}/file/../../../api/state`, `/phone/${token}/x`, '/api/posts/p1/phone-link', '/media/m_1.mp4', '/api/posts/p1/posted']) {
+    assert.equal(guard(url, tunnel, 'POST'), 403, url);
+  }
+});
+
 test('local API rejects foreign Host (DNS rebinding) and foreign Origin on writes (CSRF)', () => {
   assert.equal(guard('/api/accounts', { host: 'evil.example:8788' }), 403);
   assert.equal(guard('/api/accounts', { host: 'localhost:8788' }), 0);

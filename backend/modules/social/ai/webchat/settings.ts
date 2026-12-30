@@ -1,4 +1,5 @@
 import { WEB_PROVIDERS, isWebProvider, taskProvider, AI_PURPOSES, isAgyModel, type AiPurpose, type WebProvider } from "../../../../../shared/ai-video-provider.js";
+import { AI_TASKS, REVIEW_AIS, reviewModel } from "../../../../../shared/content-review.js";
 export { WEB_PROVIDERS, isWebProvider, type WebProvider };
 /** `agy`, `codex`: CLI chạy trên máy, không có tài khoản trong app (xem ai/agy.ts, ai/codex.ts). */
 export type CliProvider = "agy" | "codex";
@@ -73,6 +74,13 @@ export function applyAiPatch(settings: Bag, body: Bag): void {
       else if (isAgyModel(model)) next[task] = model;
     }
     settings.aiModels = next;
+  }
+  if (body.reviewModels && typeof body.reviewModels === "object") {
+    settings.reviewModels = Object.fromEntries(AI_TASKS.map((task) => [task, Object.fromEntries(REVIEW_AIS.flatMap((ai) => {
+      const sent = (body.reviewModels as Record<string, Bag | undefined>)[task]?.[ai];
+      const model = sent === "" ? "" : reviewModel(body.reviewModels, task, ai) || reviewModel(settings.reviewModels, task, ai);
+      return model ? [[ai, model]] : [];
+    }))]));
   }
   if (typeof body.browserHeadless === "boolean") settings.browserHeadless = body.browserHeadless;
   if (typeof body.browserPath === "string") settings.browserPath = body.browserPath.trim();

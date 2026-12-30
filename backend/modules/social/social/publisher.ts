@@ -339,6 +339,7 @@ function isHeld(post: ScheduledPost) {
 export async function publishNow(postId: string, opts: { onlyFailed?: boolean } = {}) {
   const post = findPost(postId);
   if (post) assertImagesReady(post);
+  if (post && !post.targets?.length) throw new Error("bài này chỉ đăng tay, app không tự đăng");
   for (const r of Object.values(post?.results ?? {})) delete r.unsure; // người dùng đã bấm đăng lại
   if (post && isHeld(post)) {
     post.status = "scheduled";

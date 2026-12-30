@@ -51,6 +51,8 @@ Dùng [hướng dẫn test](../../../test/AGENTS.md) với `task-queue.test.mts`
 
 - `social/ideas.ts` giữ kho ý tưởng (`getDb().ideas`); `idea-generator.ts` thu tín hiệu và gọi AI mỗi tuần; `idea-learning.ts` tổng kết theo loại; `page-plan.ts` soạn bài 7 ngày.
 - Bài `source: "idea"` luôn vào `review`. Mọi màn duyệt đi qua `approvePost` (`social/posts.ts`): lưu nội dung vừa sửa cùng lúc, duyệt muộn thì dời sang khung giờ trống. Hai ticker mặc định tắt.
+- Loại bài (`shared/post-content.ts`) quyết định kênh, tệp cần có và dạng bài. `targets` là nơi app tự đăng, `manual` là TikTok, Instagram do chủ đăng tay: app không gọi các kênh đó, chỉ `markPosted` ghi khi chủ bấm “Đã đăng”. Bài không có `targets` không được vào lịch đăng. Bài cũ không có `contentType` thì không xét thiếu tệp.
+- `phone-links.ts` cấp mã QR mở bài trên điện thoại; `http/phone-page.ts` là trang Social duy nhất trả lời Internet. Không thêm thao tác sửa bài, không ghi mã vào log. Chạy `test/phone-links.test.mts` và `test/request-guards.test.mts` khi đổi.
 - `post-images.ts` tạo ảnh AI nền cho bài chữ đang chờ duyệt (0, 1 hoặc 4 ảnh theo `pagePlan().images`). Bài trong `imagesInProgress` chưa vào lịch đăng được, đường mới phải gọi `assertImagesReady` (`social/posts.ts`); trạng thái bài đổi giữa chừng thì bỏ ảnh. Test phải truyền hàm tạo ảnh giả hoặc `images: 0`.
 - Che SĐT và bỏ tên khách trước khi gửi AI. Bình luận chiến dịch chỉ tự đăng khi chế độ `automatic` và chiến dịch bật `autoApprove`.
 
@@ -73,4 +75,4 @@ Dùng [hướng dẫn test](../../../test/AGENTS.md) với `task-queue.test.mts`
 ## Câu AI viết gửi cho khách
 
 - Câu tự gửi phải qua `unbackedFact` (`ai/webchat/prompt.ts`): giá, %, link, số điện thoại, ưu đãi không có trong tài liệu hoặc hồ sơ shop thì chờ duyệt; tin chào khách mới thì dùng mẫu. Nơi ghi `suggestion` mới phải ghi cả `facts`.
-- Prompt viết bài Facebook dùng chung `social/facebook-post-rules.ts`.
+- Prompt viết bài Facebook dùng chung `social/facebook-post-rules.ts`; hội đồng và Viết bài bằng AI lấy luật theo loại bài ở `social/content-rules.ts`.

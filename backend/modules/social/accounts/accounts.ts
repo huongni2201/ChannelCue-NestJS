@@ -1,5 +1,6 @@
 import { asError } from "../../../infrastructure/errors.js";
 import { automationBlock } from "./guard.js";
+import { buildHealth } from "./health.js";
 import { getDb, saveDb, log, healOrphans, accountIdentity } from "../../../infrastructure/store.js";
 import { id, nowIso, parseCookies, maskSecret, mergeSetCookie } from "../../../infrastructure/util.js";
 import { http } from "../../../infrastructure/http.js";
@@ -183,6 +184,8 @@ export async function checkAccount(accountId: string) {
       account.lastCheckedAt = nowIso();
       account.status = browser.ok ? "ok" : "bad";
       account.statusText = browser.ok ? "Còn phiên (kiểm tra bằng trình duyệt)" : browser.error;
+      // Đăng nhập lại xong thì cảnh báo "Hết phiên" ở Tổng quan và Cảnh báo phải tắt ngay, không đợi nhịp 6 giờ.
+      account.health = buildHealth(browser, account.blockedUntil);
       saveDb();
       log(browser.ok ? "info" : "warn", `Check ${account.label}: ${account.statusText}`, { accountId });
       return { ok: browser.ok, verdict: browser.verdict, status: browser.ok ? 200 : 0, statusText: account.statusText, error: browser.ok ? null : browser.error, bodyPreview: browser.url };

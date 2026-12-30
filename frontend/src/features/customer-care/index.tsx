@@ -50,7 +50,7 @@ export function OutreachTab() {
     try {
       const r = await api<{ created?: number; skipped?: unknown[] }>("POST", "/api/outreach/draft", { accountId, limit: Math.max(1, Math.min(100, limit || data!.settings.perRun)) });
       const created = r.created || 0, skipped = r.skipped?.length || 0;
-      toast(created ? `Đã soạn ${created} tin${skipped ? `, bỏ qua ${skipped} lead` : ""}` : "Không có lead mới nào để soạn (lead đã có tin rồi)");
+      toast(created ? `Đã soạn ${created} tin${skipped ? `, bỏ qua ${skipped} khách` : ""}` : "Không có khách mới nào để soạn (khách đã có tin rồi)");
       await load();
     } catch (e) { toast(`Soạn tin lỗi: ${(e as Error).message}`); } finally { setDrafting(false); }
   };
@@ -100,7 +100,7 @@ export function OutreachTab() {
             {fb.length ? fb.map((a) => <option key={a.id} value={a.id}>{a.label}</option>) : <option value="">— chưa có tài khoản Facebook —</option>}
           </Select>
           <Input className="w-[90px]" aria-label="Số tin soạn mỗi lượt" type="number" min={1} max={100} value={limit || settings.perRun} title="Số tin soạn mỗi lượt" onChange={(e) => setLimit(Number(e.target.value))} />
-          <Button variant="default" disabled={drafting} onClick={draft}><Icon name="edit" size={14} />{drafting ? "Đang soạn…" : "Soạn tin cho lead mới"}</Button>
+          <Button variant="default" disabled={drafting} onClick={draft}><Icon name="edit" size={14} />{drafting ? "Đang soạn…" : "Soạn tin cho khách mới"}</Button>
           <Button onClick={approveAll}><Icon name="check" size={14} />Duyệt tất cả nháp</Button>
           <a className={`${buttonVariants({ variant: "outline" })} ml-auto`} href="/api/outreach/export.csv" download><Icon name="download" size={14} />Xuất CSV</a>
         </div>
@@ -129,7 +129,7 @@ export function OutreachTab() {
           ))}
         </Card>
       ) : (
-        <Card><p className="m-0"><b>Chưa có tin nào.</b></p><p className="m-0 text-muted-foreground">Bấm <b>“Soạn tin cho lead mới”</b> để tạo tin từ danh sách Săn khách. Nếu chưa có lead, hãy sang tab <b>Săn khách</b> quét một nhóm trước.</p></Card>
+        <Card><p className="m-0"><b>Chưa có tin nào.</b></p><p className="m-0 text-muted-foreground">Bấm <b>“Soạn tin cho khách mới”</b> để tạo tin từ khách đã tìm được. Nếu chưa có khách, hãy vào <b>Tìm khách › Khách tiềm năng › Tất cả khách & SĐT</b> quét một nhóm trước.</p></Card>
       )}
     </div>
   );

@@ -1,3 +1,4 @@
+import type { ManualPost } from "@shared/post-content";
 import type { Account } from "@/dashboard/types";
 
 export type PostKind = "post" | "comment";
@@ -26,6 +27,7 @@ export interface Post {
   firstComment?: FirstComment | null;
   scheduledAt?: string | null; status: string; targets: Record<string, any>[]; results?: Record<string, PostResult>;
   makingImages?: boolean; canAddImages?: boolean; imageError?: string;
+  manual?: ManualPost[];
 }
 
 export const STATUS_LABEL: Record<string, string> = { draft: "Nháp", review: "Chờ duyệt", scheduled: "Đã hẹn", publishing: "Đang đăng", published: "Đã đăng", partial: "Đăng một phần", failed: "Lỗi" };

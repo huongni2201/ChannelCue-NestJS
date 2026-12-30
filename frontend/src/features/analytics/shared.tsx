@@ -9,6 +9,7 @@ import { api, get } from "@/dashboard/api";
 import { cn } from "@/shared/lib/utils";
 import { engagementRate, lastDays, periodChange, shortDay } from "./metrics";
 import type { Summary, SyncStatus } from "./types";
+import { shortDateTime } from "@/shared/lib/time";
 
 // Phần dùng chung của các tab Phân tích (TikTok, Facebook).
 
@@ -18,7 +19,6 @@ const TERMINAL = ["done", "failed", "dead", "cancelled"];
 
 export const nf = (n: number) => n.toLocaleString("vi-VN");
 export const percent = (v: number) => `${(v * 100).toLocaleString("vi-VN", { maximumFractionDigits: 1 })}%`;
-const when = (iso: string) => new Date(iso).toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" });
 export const selectClass = "h-9 rounded-lg border border-input bg-card px-2.5 text-sm";
 
 /**
@@ -94,7 +94,7 @@ export function AnalyticsControls({ source, emptyText, children }: {
         </select>
         <Button variant="default" onClick={startSync} disabled={syncing}>{syncing ? "Đang lấy số liệu…" : "Lấy số liệu ngay"}</Button>
         <span className="text-xs text-muted-foreground">
-          {summary?.updatedAt ? `Cập nhật lúc ${when(summary.updatedAt)} · tự lấy lại mỗi ngày` : "Chưa lấy số liệu lần nào"}
+          {summary?.updatedAt ? `Cập nhật lúc ${shortDateTime(summary.updatedAt)} · tự lấy lại mỗi ngày` : "Chưa lấy số liệu lần nào"}
         </span>
       </div>
       {error && <Alert variant="error">{error}</Alert>}
@@ -131,7 +131,7 @@ export function PostsTable({ posts, noun, likesLabel }: { posts: Post[]; noun: s
   const sorted = [...posts].sort((a, b) => (sortValue(a, sort.key) - sortValue(b, sort.key)) * sort.dir);
   const head = (key: SortKey, text: string) => (
     <Th className="whitespace-nowrap" aria-sort={sort.key === key ? (sort.dir === -1 ? "descending" : "ascending") : "none"}>
-      <button type="button" className="cursor-pointer uppercase tracking-wide hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+      <button type="button" className="cursor-pointer hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
         onClick={() => setSort((s) => ({ key, dir: s.key === key ? (s.dir === 1 ? -1 : 1) : -1 }))}>
         {text}{sort.key === key ? (sort.dir === -1 ? " ↓" : " ↑") : ""}
       </button>

@@ -11,6 +11,7 @@ import { listJobs, isJobRunning } from "./queue/jobs.js";
 import { compactPosts, listPosts } from "./social/posts.js";
 import { cors, send, dispatch, isAllowedOrigin } from "./http/router.js";
 import { serveStatic, serveGeneratedFile } from "./http/static.js";
+import { PHONE_PATH, servePhonePage } from "./http/phone-page.js";
 import { createLogger } from "../../infrastructure/logger.js";
 import { isForwarded } from "../../infrastructure/net-guard.js";
 import "./http/routes/index.js";   // nạp các module route; import này phải có để router có dữ liệu
@@ -57,7 +58,7 @@ export function denyForwardedRequest(req: import("node:http").IncomingMessage, r
   if (viaTunnel) {
     // Express định tuyến theo đường dẫn thô: đường thô khác bản đã kiểm thì không cho qua.
     if ((req.url || "/").split("?")[0] !== pathname) return deny("Đường dẫn không hợp lệ.");
-    return /^\/(chat-hub\/|webhook\/|board\/|board$|web-widget\.js|zalo_verifier)/.test(pathname) ? false : deny("Chỉ mở trên máy này.");
+    return /^\/(chat-hub\/|webhook\/|board\/|board$|web-widget\.js|zalo_verifier)/.test(pathname) || PHONE_PATH.test(pathname) ? false : deny("Chỉ mở trên máy này.");
   }
   // Chống DNS rebinding: trên máy này Host phải là địa chỉ local.
   const host = String(req.headers.host || "").replace(/:\d+$/, "");
@@ -77,6 +78,7 @@ export function handleRequest(req: import("node:http").IncomingMessage, res: imp
     return res.end();
   }
 
+  if (servePhonePage(req, res, pathname)) return;
   if (serveGeneratedFile(res, pathname)) return;
   if (dispatch(req, res, pathname, url)) return;
 

@@ -23,4 +23,6 @@ export const api = <T = any>(method: Method, path: string, body?: unknown): Prom
 
 /** Same-origin binary download (media attachments). */
 export const apiBlob = social.blob;
+/** Gửi tệp thô, không qua base64 (video dài). */
+export const apiUpload = social.upload;
 export const get = social.get;

@@ -2,7 +2,9 @@ import { route, readJson } from "../router.js";
 import { shotPath } from "../../../../infrastructure/media.js";
 import { getDb } from "../../../../infrastructure/store.js";
 import { getAccount } from "../../accounts/accounts.js";
-import { listPosts, createPost, updatePost, deletePost, approvePost, imagesInProgress } from "../../social/posts.js";
+import { listPosts, createPost, updatePost, deletePost, approvePost, imagesInProgress, markPosted } from "../../social/posts.js";
+import { createContentPost } from "../../social/content-posts.js";
+import { createPhoneLink, revokePhoneLinks } from "../../social/phone-links.js";
 import { canAddImages, queuePostImages } from "../../social/post-images.js";
 import { cancelByRef } from "../../queue/task-queue.js";
 import { adaptPost, PLATFORM_RULES, type AdaptPlatform } from "../../social/post-adapt.js";
@@ -44,6 +46,20 @@ route("POST", /^\/api\/test-post$/, async (req) => {
 });
 
 route("POST", /^\/api\/posts\/([\w-]+)\/approve$/, async (req, [postId]) => approvePost(postId, await readJson(req)));
+
+route("POST", /^\/api\/posts\/content$/, async (req) => createContentPost(await readJson(req)));
+
+/** Chủ báo đã tự đăng lên TikTok hoặc Instagram; app không gọi các kênh đó. */
+route("POST", /^\/api\/posts\/([\w-]+)\/posted$/, async (req, [postId]) => {
+  const { channel, content } = await readJson(req);
+  return markPosted(postId, channel, typeof content === "string" ? content : undefined);
+});
+
+route("POST", /^\/api\/posts\/([\w-]+)\/phone-link$/, async (req, [postId]) => {
+  const { content } = await readJson(req);
+  return createPhoneLink(postId, typeof content === "string" ? content : undefined);
+});
+route("DELETE", /^\/api\/posts\/([\w-]+)\/phone-link$/, async (_r, [postId]) => { revokePhoneLinks(postId); return { ok: true }; });
 
 // Trả lời ngay; giao diện hỏi lại `makingImages` cho tới khi ảnh xong.
 route("POST", /^\/api\/posts\/([\w-]+)\/images$/, async (req, [postId]) => {

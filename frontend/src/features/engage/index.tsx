@@ -10,6 +10,7 @@ import { api, get } from "@/dashboard/api";
 import { useRemote } from "@/shared/lib/use-remote";
 import { cn } from "@/shared/lib/utils";
 import { useArmed } from "@/shared/ui/action-button";
+import { dateTime } from "@/shared/lib/time";
 
 const REACTS: [string, string][] = [["", "Không thả"], ["like", "👍 Thích"], ["love", "❤️ Yêu thích"], ["care", "🥰 Thương thương"], ["haha", "😆 Haha"], ["wow", "😮 Wow"], ["sad", "😢 Buồn"], ["angry", "😡 Phẫn nộ"]];
 const ITEM_LABEL: Record<string, string> = { pending: "Chờ", running: "Đang làm", ok: "Xong", dry: "Chạy thử", failed: "Lỗi", skip: "Bỏ qua" };
@@ -116,7 +117,7 @@ function JobCard({ job: j, accounts, onChange }: { job: Job; accounts: { id: str
       <header className="flex items-center gap-3">
         <div>
           <strong>{title}</strong>
-          <div className="text-xs text-muted-foreground">{new Date(j.createdAt).toLocaleString("vi-VN")} · {j.urls.length} bài × {j.accountIds.length} tài khoản{j.dryRun ? " · chạy thử" : ""}</div>
+          <div className="text-xs text-muted-foreground">{dateTime(j.createdAt)} · {j.urls.length} bài × {j.accountIds.length} tài khoản{j.dryRun ? " · chạy thử" : ""}</div>
         </div>
         <span className={cn("ml-auto rounded-full px-2.5 py-0.5 text-xs", JOB_PILL[j.status])}>{JOB_LABEL[j.status] || j.status}</span>
       </header>

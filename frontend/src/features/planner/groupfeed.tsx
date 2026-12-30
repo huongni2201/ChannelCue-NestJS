@@ -14,6 +14,7 @@ import { AutoCommentBox } from "./auto-comment";
 import { Picture } from "./picture";
 import { PostChip } from "./post-chip";
 import { normTarget, type Post, type Target } from "./post-model";
+import { timeOfDay } from "@/shared/lib/time";
 
 interface Group { id: string; name: string; url: string; picture?: string }
 interface FeedPost { author?: string; url: string; text?: string; imgAlt?: string; image?: string }
@@ -121,7 +122,7 @@ function GroupPanel({ accountId, group }: { accountId: string; group: Group }) {
       {feed?.status === "error" && <div className="rounded-lg bg-destructive-soft px-3 py-2 text-destructive">Đọc bài lỗi: {feed.error}. Bấm "Đọc lại" để thử lần nữa.</div>}
       {feed?.status === "done" && (feed.posts.length ? (
         <div className="grid gap-2.5">
-          <p className="m-0 text-muted-foreground">{feed.posts.length} bài · đọc lúc {new Date(feed.at).toLocaleTimeString("vi-VN")}</p>
+          <p className="m-0 text-muted-foreground">{feed.posts.length} bài · đọc lúc {timeOfDay(feed.at)}</p>
           {feed.posts.map((p, i) => <FeedPostCard key={i} post={p} accountId={accountId} onReply={() => openComposer({ kind: "comment", postUrl: p.url, targets: target })} />)}
         </div>
       ) : <p className="m-0 text-muted-foreground">Không đọc được bài nào. Có thể nhóm cần duyệt thành viên, tài khoản chưa vào nhóm, hoặc phiên Facebook đã hết (đăng nhập lại kênh trong app).</p>)}

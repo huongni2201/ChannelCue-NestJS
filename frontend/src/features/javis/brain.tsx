@@ -25,7 +25,7 @@ export function BrainTab() {
           <div className="text-muted-foreground">Chọn nhà cung cấp cho Viết bài (Javis) trong Thiết lập › Cài đặt.</div>
         </div>
       </Card>
-      <p className="text-muted-foreground">Chỉ ghi nhớ được đánh dấu “Được nói với khách” mới đưa vào AI khi trả lời khách, viết bài và nhắn remarketing; còn lại là ghi chú nội bộ. Thông tin thương hiệu chung sửa ở tab Trợ lý AI.</p>
+      <p className="text-muted-foreground">Chỉ ghi nhớ được đánh dấu “Được nói với khách” mới đưa vào AI khi trả lời khách, viết bài và nhắn remarketing; còn lại là ghi chú nội bộ. Thông tin thương hiệu chung sửa ở tab Hồ sơ thương hiệu.</p>
       <Card className="grid gap-2">
         <h3 className="m-0 text-sm font-semibold">Thêm ghi nhớ</h3>
         <Input aria-label="Tiêu đề ghi nhớ" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder="Tiêu đề, ví dụ: Bảng giá khoá học" />
