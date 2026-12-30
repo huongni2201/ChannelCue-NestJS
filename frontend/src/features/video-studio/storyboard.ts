@@ -51,6 +51,15 @@ export function scenePhotos(d: CreateDraft): (CreateAsset | undefined)[] {
   return d.scenes.map((s, i) => photos.find((a) => a.id === s.refAssetIds?.[0]) ?? photos[photos.length >= total ? i : Math.floor((i * photos.length) / total)]);
 }
 
+/** Cảnh trong bảng đã đổi ảnh sau khi AI vẽ bảng. Bảng không ghi ảnh đã dùng (tự tải lên, bản nháp cũ) thì coi như còn khớp. */
+export function sheetStale(d: CreateDraft, sheetIndex: number): boolean {
+  const used = d.storyboardSheets[sheetIndex]?.photos;
+  if (d.imageUse !== "scenes" || !Array.isArray(used)) return false;
+  const start = sheetIndex * productSpec(d.productDuration).scenesPerSheet;
+  const now = scenePhotos(d).slice(start, start + used.length);
+  return used.some((name, i) => name !== now[i]?.fileName);
+}
+
 export function pipeDone(id: PipeId, d: CreateDraft): boolean {
   // Đổi kịch bản sau khi tạo cảnh: mọi thứ dựng từ cảnh cũ phải làm lại. Bản nháp cũ chưa ghi khoá thì giữ nguyên.
   if (id !== "content" && d.scenesScript && d.scenesScript !== scriptKey(d)) return false;
@@ -60,9 +69,9 @@ export function pipeDone(id: PipeId, d: CreateDraft): boolean {
   switch (id) {
     case "content": return !!(d.scriptHook.trim() || d.scriptBody.trim() || d.scriptCta.trim() || (d.sourceMode === "script" && d.existingScript.trim()) || hasReportContent(d));
     case "scenes": return d.scenes.length > 0;
-    case "sheets": return sheets.length === need && sheets.every((s) => s.status === "ready");
-    case "videos": return sheets.length === need && sheets.every((s) => s.videoStatus === "ready");
-    case "edit": return d.finalEdit?.status === "ready" && editMatches(d);
+    case "sheets": return sheets.length === need && sheets.every((s, i) => s.status === "ready" && !sheetStale(d, i));
+    case "videos": return sheets.length === need && sheets.every((s, i) => s.videoStatus === "ready" && !sheetStale(d, i));
+    case "edit": return pipeDone("videos", d) && d.finalEdit?.status === "ready" && editMatches(d);
   }
 }
 
@@ -72,8 +81,9 @@ export function finalClips(d: CreateDraft): string[] | null {
   return names.length === productSpec(d.productDuration).sheets ? names : null;
 }
 
-/** Lượt dựng gần nhất dùng đúng các clip hiện tại. */
-export const editMatches = (d: CreateDraft) => !!d.finalEdit && finalClips(d)?.join("|") === d.finalEdit.clips.join("|");
+/** Lượt dựng gần nhất dùng đúng các clip và độ phân giải hiện tại. */
+export const editMatches = (d: CreateDraft) => !!d.finalEdit && finalClips(d)?.join("|") === d.finalEdit.clips.join("|")
+  && (d.finalEdit.resolution ?? d.resolution) === d.resolution;
 
 export function defaultSheetsFor(duration: ProductDuration): StoryboardSheet[] {
   return Array.from({ length: productSpec(duration).sheets }, (_, sheetIndex) => ({ sheetIndex, status: "idle" }));

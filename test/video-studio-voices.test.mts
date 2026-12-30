@@ -27,7 +27,8 @@ fs.appendFileSync(${JSON.stringify(calls)}, JSON.stringify([input.endsWith('.wav
 if (input.endsWith('.wav')) {
   if (!fs.existsSync(input)) process.exit(1);
   fs.writeFileSync(second, fs.existsSync(${JSON.stringify(badClone)}) ? '{"speaker_emb":[],"codes":[]}' : '{"speaker_emb":[0.1,0.2],"codes":[[3]]}');
-} else for (const line of JSON.parse(fs.readFileSync(input, 'utf8'))) fs.writeFileSync(line.out, 'RIFF ' + second + ': ' + line.text);
+} else if (fs.readFileSync(input, 'utf8').includes('CHẬM')) setTimeout(() => {}, 20_000);
+else for (const line of JSON.parse(fs.readFileSync(input, 'utf8'))) fs.writeFileSync(line.out, 'RIFF ' + second + ': ' + line.text);
 `);
   process.env.VIENEU_PYTHON = python;
   delete process.env.VIENEU_VOICE;
@@ -78,6 +79,23 @@ if (input.endsWith('.wav')) {
     assert.equal(count('speak'), 1);
     for (const body of [{ voice: 'Thái Sơn', text: ' ' }, { voice: 'Thái Sơn', text: 'a'.repeat(201) }, { voice: 'Không có', text: 'a' }]) assert.equal((await post('voices/preview', body)).status, 400);
     assert.equal((await fetch(`${base}/voices/preview/..%2f..%2fsaved.json`)).status, 404);
+  });
+
+  await t.test('nghe thử giọng khác thì bỏ các lượt trước, không bắt chờ', async () => {
+    const before = count('speak');
+    const slow = post('voices/preview', { voice: 'Thái Sơn', text: 'CHẬM một' });
+    while (count('speak') === before) await new Promise((r) => setTimeout(r, 20));
+    const waiting = post('voices/preview', { voice: 'Thái Sơn', text: 'CHẬM hai' });
+    await new Promise((r) => setTimeout(r, 50));
+    const last = await post('voices/preview', { voice: 'Trúc Ly', text: 'câu cuối' });
+    assert.equal(last.status, 200, last.error);
+    assert.deepEqual([(await slow).status, (await waiting).status], [409, 409]);
+    assert.ok(count('speak') <= before + 3);
+  });
+
+  await t.test('tệp ghi âm quá 30MB: lần nào cũng nói rõ lý do', async () => {
+    const big = Buffer.alloc(31 * 1024 * 1024);
+    for (let i = 0; i < 6; i++) assert.match((await clone({}, big)).error, /quá 30MB/);
   });
 
   await t.test('clone sai thì từ chối, không để lại gì', async () => {

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { call, randomHex, type CreateAsset, type StoryboardScene } from "../api";
-import { productSpec, defaultSheetsFor, projectFilesReset, type AiScene, scriptKey } from "../storyboard";
+import { productSpec, defaultSheetsFor, projectFilesReset, type AiScene, scriptKey, sheetStale } from "../storyboard";
 import { generateScript as runScriptWorkflow, generateStoryboardSheet as runSheetWorkflow, generateSheetVideo as runVideoWorkflow, startFinalEdit as runEditWorkflow } from "./generation-workflows";
 import { generateStoryboard as runStoryboardWorkflow } from "./storyboard-workflow";
 import type { useCreateState } from "./use-create-state";
@@ -147,7 +147,7 @@ export function useProductGeneration(s: ReturnType<typeof useCreateState> & Retu
     for (let idx = 0; idx < n; idx++) {
       if (cancelBatchRef.current) return "Đã dừng";
       const sh = draftRef.current.storyboardSheets[idx];
-      if (!redo && (kind === "image" ? sh?.status : sh?.videoStatus) === "ready") continue;
+      if (!redo && (kind === "image" ? sh?.status : sh?.videoStatus) === "ready" && !sheetStale(draftRef.current, idx)) continue;
       const err = await (kind === "image" ? generateStoryboardSheet : generateSheetVideo)(idx);
       if (err) return err;
     }

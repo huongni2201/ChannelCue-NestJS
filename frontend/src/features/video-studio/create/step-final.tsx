@@ -28,7 +28,7 @@ export function StepFinal({ c }: { c: CreateController }) {
           <Button variant="ghost" size="sm" onClick={stopEdit}>Dừng dựng</Button>
         </p>
       )}
-      {edit && !editMatches(draft) && <Alert>Clip ở Bước 4 đã đổi sau lượt dựng này. Dựng lại để dùng clip mới.</Alert>}
+      {edit && !editMatches(draft) && <Alert>Clip hoặc độ phân giải đã đổi sau lượt dựng này. Dựng lại để cập nhật.</Alert>}
       {edit?.status === "error" && <Alert variant="error">{edit.error} Các clip gốc vẫn còn.</Alert>}
       {edit?.status === "ready" && (
         <div className="aiJobCol">

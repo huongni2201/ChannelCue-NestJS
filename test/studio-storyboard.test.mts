@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 // Pure rules of the "Tạo video" page, loaded straight from the TypeScript source (no bundler, no React).
-const { productSpec, PRODUCT_DURATIONS, pipeDone, defaultSheetsFor, buildLocalProductScenes, buildLocalLongScenes, buildLocalScenes, hasReportContent, splitScript, storyboardScript, mapAiScenes, scenePhotos } =
+const { productSpec, PRODUCT_DURATIONS, pipeDone, defaultSheetsFor, buildLocalProductScenes, buildLocalLongScenes, buildLocalScenes, hasReportContent, splitScript, storyboardScript, mapAiScenes, scenePhotos, sheetStale } =
   await import('../frontend/src/features/video-studio/storyboard.ts');
 
 const draft = (over: Record<string, unknown> = {}) => ({
@@ -24,6 +24,29 @@ test('buildLocalProductScenes: đủ số cảnh, id không trùng, ô xếp đ�
   assert.deepEqual(scenes.map((s) => s.sheetIndex), [...Array(16).keys()].map((i) => Math.floor(i / 4)));
   assert.deepEqual(scenes.map((s) => s.tileIndex), [...Array(16).keys()].map((i) => i % 4));
   assert.ok(scenes.every((s) => s.status === 'idle'));
+});
+
+test('đổi ảnh của cảnh sau khi có bảng ảnh: bảng đó, video và bản dựng phải làm lại', () => {
+  const photo = (id: string) => ({ id, kind: 'image', fileName: `${id}.png` });
+  const made = (over: Record<string, unknown> = {}) => draft({
+    imageUse: 'scenes', productDuration: 15, assets: [photo('a'), photo('b')], scenes: Array.from({ length: 8 }, () => ({ refAssetIds: ['a'] })),
+    storyboardSheets: [0, 1].map((sheetIndex) => ({ sheetIndex, status: 'ready', photos: Array(4).fill('a.png'), videoStatus: 'ready', videoFileName: `v${sheetIndex}.mp4` })),
+    finalEdit: { status: 'ready', clips: ['v0.mp4', 'v1.mp4'] }, ...over,
+  });
+  const done = (d: never) => (['sheets', 'videos', 'edit'] as const).map((id) => pipeDone(id, d));
+  assert.deepEqual(done(made()), [true, true, true]);
+  const changed = made({ scenes: Array.from({ length: 8 }, (_, i) => ({ refAssetIds: [i === 5 ? 'b' : 'a'] })) });
+  assert.deepEqual([sheetStale(changed, 0), sheetStale(changed, 1)], [false, true]);
+  assert.deepEqual(done(changed), [false, false, false]);
+  // Bảng tự tải lên hoặc từ bản nháp cũ không ghi ảnh đã dùng: giữ nguyên.
+  const unknown = made({ assets: [photo('b')], storyboardSheets: [0, 1].map((sheetIndex) => ({ sheetIndex, status: 'ready', videoStatus: 'ready', videoFileName: `v${sheetIndex}.mp4` })) });
+  assert.deepEqual(done(unknown), [true, true, true]);
+});
+
+test('đổi độ phân giải thì bản dựng cũ không còn khớp; bản dựng chưa ghi độ phân giải thì giữ nguyên', () => {
+  const edit = (resolution?: number) => pipeDone('edit', draft({ productDuration: 10, resolution: 720, finalEdit: { status: 'ready', clips: ['v.mp4'], resolution },
+    storyboardSheets: [{ sheetIndex: 0, status: 'ready', videoStatus: 'ready', videoFileName: 'v.mp4' }] }));
+  assert.deepEqual([edit(720), edit(1080), edit()], [true, false, true]);
 });
 
 test('buildLocalLongScenes: cảnh dài 5-10s, gắn ảnh tham chiếu, tối thiểu 4 cảnh', () => {

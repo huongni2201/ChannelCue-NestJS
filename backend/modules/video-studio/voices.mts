@@ -178,20 +178,29 @@ function prunePreviews() {
   }
 }
 
-/** Đọc một câu bằng một giọng; trả mã tệp WAV. Câu đã đọc thì dùng lại. */
+let latestPreview = new AbortController();
+
+/** Đọc một câu bằng một giọng; trả mã tệp WAV. Câu đã đọc thì dùng lại. Lượt mới bỏ lượt nghe thử trước, kể cả đang chờ. */
 export async function previewVoice(body: any): Promise<string> {
   const text = typeof body?.text === 'string' ? body.text.replace(/\s+/g, ' ').trim() : '';
   if (!text) throw fail('Nhập câu để nghe thử');
   if (text.length > MAX_PREVIEW_TEXT) throw fail(`Câu nghe thử tối đa ${MAX_PREVIEW_TEXT} ký tự`);
   assertInstalled();
   const voice = pickVoice(body.voice);
-  return inTurn(async (signal) => {
+  latestPreview.abort();
+  const mine = latestPreview = new AbortController();
+  return inTurn(async (stopped) => {
+    const signal = AbortSignal.any([stopped, mine.signal]);
     // Khoá theo cả dữ liệu giọng: xoá rồi clone lại cùng tên không phát nhầm giọng cũ.
     const id = createHash('sha256').update(JSON.stringify([voice, text, readVoices().presets?.[voice]])).digest('hex').slice(0, 40);
     if (fs.existsSync(previewFile(id))) return id;
     await inTempDir(async (dir) => {
       const out = path.join(dir, 'out.wav');
-      await speak([{ text, out }], voice, dir, signal);
+      try {
+        await speak([{ text, out }], voice, dir, signal);
+      } catch (e) {
+        throw mine.signal.aborted ? fail('Đã chuyển sang nghe thử giọng khác', 409) : e;
+      }
       fs.mkdirSync(PREVIEW_DIR, { recursive: true });
       const part = `${previewFile(id)}.part`;
       fs.copyFileSync(out, part);
