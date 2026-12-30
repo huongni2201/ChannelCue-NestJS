@@ -24,7 +24,7 @@ export async function generateStoryboard(draft: CreateDraft, deps: StoryboardDep
   const { isProduct, canAi, latest, requestScenes, patchDraft, showScenes, setBusyAction, setNotice, fail } = deps;
   const imageAssets = draft.assets.filter((a) => a.kind === "image");
   if (isProduct && imageAssets.length === 0) {
-    return fail("Video tạo sản phẩm bắt buộc phải có ít nhất 1 ảnh mẫu sản phẩm.");
+    return fail("Video ngắn cần ít nhất 1 ảnh.");
   }
   const { hook, body, cta, split } = storyboardScript(draft);
   if (split) {
@@ -55,6 +55,7 @@ export async function generateStoryboard(draft: CreateDraft, deps: StoryboardDep
   try {
     const res = await requestScenes({
       createType: draft.createType,
+      imageUse: draft.imageUse,
       projectId: draft.projectId,
       referenceFileNames: imageAssets.map((a) => a.fileName),
       topic: draft.topic,

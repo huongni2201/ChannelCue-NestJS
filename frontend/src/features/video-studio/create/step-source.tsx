@@ -16,10 +16,10 @@ export function StepSource({ c }: { c: CreateController }) {
     <div className="createStep1Grid">
       <Card>
         <SectionHeader
-          title={isProduct ? "Bước 1 · Ảnh mẫu sản phẩm & thời lượng" : "Bước 1 · Kịch bản & ảnh tham chiếu video dài"}
+          title={isProduct ? "Bước 1 · Ảnh & thời lượng" : "Bước 1 · Kịch bản & ảnh tham chiếu video dài"}
           description={
             isProduct
-              ? "Tải ảnh mẫu sản phẩm (bắt buộc) và chọn thời lượng 10 / 15 / 30 / 60 giây."
+              ? "Tải ít nhất 1 ảnh, chọn cách dùng ảnh và thời lượng 10 / 15 / 30 / 60 giây."
               : "Tải các ảnh tham chiếu (nhân vật, sản phẩm, bối cảnh) để AI tạo ảnh từng scene đồng nhất trước khi tạo video 5–10s."
           }
         />
@@ -27,7 +27,7 @@ export function StepSource({ c }: { c: CreateController }) {
         {isProduct && (
           <div className="fieldGroup" style={{ marginBottom: 12 }}>
             <label className="ccField">
-              Dán link sản phẩm
+              Dán link sản phẩm (không bắt buộc)
               <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
                 <input
                   type="url"
@@ -70,7 +70,7 @@ export function StepSource({ c }: { c: CreateController }) {
 
         <div className="modeGrid" role="radiogroup" aria-label="Nguồn khởi tạo nội dung">
           {[
-            { id: "idea" as const, title: "Từ ý tưởng / mô tả", hint: "AI tự lên content từ mô tả & ảnh mẫu" },
+            { id: "idea" as const, title: "Từ ý tưởng / mô tả", hint: "AI tự lên content từ mô tả & ảnh" },
             { id: "script" as const, title: "Kịch bản có sẵn", hint: "Dán kịch bản sẵn để AI chia cảnh" },
             { id: "report" as const, title: "Từ báo cáo nghiên cứu", hint: "Chọn nỗi đau & góc nội dung đã nghiên cứu" },
           ].map((m) => (
@@ -90,11 +90,11 @@ export function StepSource({ c }: { c: CreateController }) {
 
         <div className="fieldGrid2">
           <label className="ccField">
-            {isProduct ? "Tên sản phẩm / điểm nổi bật" : "Chủ đề video dài"}
+            {isProduct ? "Chủ đề / điểm nổi bật" : "Chủ đề video dài"}
             <input
               value={draft.topic}
               onChange={(e) => patchDraft({ topic: e.target.value })}
-              placeholder={isProduct ? "VD: Bình giữ nhiệt inox 316 chống tràn 12 giờ" : "VD: Hành trình 1 ngày làm việc cùng trợ lý AI cho chủ shop"}
+              placeholder={isProduct ? (draft.imageUse === "scenes" ? "VD: Tour Phú Quốc 3 ngày 2 đêm" : "VD: Bình giữ nhiệt inox 316 chống tràn 12 giờ") : "VD: Hành trình 1 ngày làm việc cùng trợ lý AI cho chủ shop"}
               maxLength={200}
             />
           </label>

@@ -10,7 +10,7 @@ export function StepSheets({ c }: { c: CreateController }) {
     <Card>
       <SectionHeader
         title={`Bước 3 · Tạo ${expectedSheets > 1 ? `${expectedSheets} bảng` : "bảng"} ảnh Storyboard ${gridLabel} (${draft.productDuration}s · ${draft.scenes.length} cảnh)`}
-        description={`AI đã chọn dùng ảnh mẫu sản phẩm tạo ảnh lưới ${gridLabel}. Ảnh này sẽ được gửi kèm prompt video cho AI video ở bước sau.`}
+        description={`AI dùng ảnh của bạn để tạo ảnh lưới ${gridLabel}. Ảnh này sẽ được gửi kèm prompt video cho AI video ở bước sau.`}
         actions={
           <Button
             variant="default"
@@ -95,7 +95,7 @@ export function StepSheets({ c }: { c: CreateController }) {
                   <div className="sheetMasterEmpty">
                     <Icon name="grid" size={24} />
                     <span>Ảnh Storyboard {gridLabel} (Bảng {sheetIndex + 1})</span>
-                    <small>Bấm “Tạo ảnh {gridLabel} bằng Browser AI” để tạo lưới {scenesPerSheet} khung từ ảnh mẫu sản phẩm và cắt tự động.</small>
+                    <small>Bấm “Tạo ảnh {gridLabel} bằng Browser AI” để tạo lưới {scenesPerSheet} khung từ ảnh của bạn và cắt tự động.</small>
                   </div>
                 )}
               </div>

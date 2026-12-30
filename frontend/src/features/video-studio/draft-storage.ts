@@ -11,6 +11,7 @@ const VERSION = 1;
 /** Giá trị cho phép của các trường mà giá trị lạ làm hỏng trang. */
 const CHOICES: Partial<Record<keyof CreateDraft, readonly unknown[]>> = {
   createType: ["product", "link", "long"],
+  imageUse: ["item", "scenes"],
   step: [1, 2, 3, 4, 5],
   sourceMode: ["idea", "script", "report"],
   format: ["9:16", "1:1", "16:9"],

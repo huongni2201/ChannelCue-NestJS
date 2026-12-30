@@ -1,9 +1,14 @@
 import { Icon } from "../components/icons";
-import { Badge, Button, Card, cn, SectionHeader } from "../components/ui";
+import { rel } from "../api";
+import { scenePhotos } from "../storyboard";
+import { Alert, Badge, Button, Card, cn, SectionHeader } from "../components/ui";
 import type { CreateController } from "./use-create-video";
 
 export function StepScenes({ c }: { c: CreateController }) {
   const { activeSheetTab, setActiveSheetTab, isProduct, isLong, imageAssets, expectedGrid, gridLabel, scenesPerSheet, expectedSheets, totalDuration, selectedScene, patchDraft, updateScene, toggleSceneRef, addScene, duplicateScene, deleteScene, moveScene, visibleProductStart, visibleProductScenes, draft } = c;
+  const manyScenes = isProduct && draft.imageUse === "scenes";
+  const photos = manyScenes ? scenePhotos(draft) : [];
+  const unused = manyScenes ? imageAssets.filter((a) => !photos.includes(a)) : [];
   return (
     <Card>
       <SectionHeader
@@ -24,6 +29,10 @@ export function StepScenes({ c }: { c: CreateController }) {
           </Button>
         }
       />
+
+      {draft.scenes.length > 0 && unused.length > 0 && (
+        <Alert>{unused.length} ảnh chưa dùng trong cảnh nào: {unused.map((a) => a.name).join(", ")}.</Alert>
+      )}
 
       {/* Video sản phẩm nhiều clip: chọn bảng, rồi nhảy tới cảnh */}
       {isProduct && draft.scenes.length > 0 && (
@@ -167,6 +176,25 @@ export function StepScenes({ c }: { c: CreateController }) {
                       />
                     </label>
                   </div>
+
+                  {manyScenes && imageAssets.length > 0 && (
+                    <div className="sceneRefBar" onClick={(e) => e.stopPropagation()}>
+                      <span className="sceneFieldLabel">
+                        <Icon name="image" size={13} />
+                        Ảnh dùng cho cảnh này
+                      </span>
+                      <div className="chipList" role="group" aria-label={`Ảnh dùng cho cảnh ${index + 1}`}>
+                        {imageAssets.map((a) => {
+                          const on = photos[index]?.id === a.id;
+                          return (
+                            <button key={a.id} type="button" aria-pressed={on} aria-label={a.name} title={a.name} className={cn("scenePhoto", on && "isActive")} onClick={() => updateScene(scene.id, { refAssetIds: [a.id] })}>
+                              <img src={rel(a.url)} alt="" loading="lazy" />
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
 
                   {isLong && imageAssets.length > 0 && (
                     <div className="sceneRefBar" onClick={(e) => e.stopPropagation()}>

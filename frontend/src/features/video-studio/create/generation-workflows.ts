@@ -2,7 +2,7 @@
 // Same shape as storyboard-workflow.ts: the hook passes in its setters and the HTTP call, so there is no React and no
 // HTTP client here and tests drive them with fakes (test/studio-generation-workflows.test.mts).
 import { MAY_HAVE_SENT } from "../../../../../shared/video-jobs.ts";
-import { editMatches, finalClips, productSpec } from "../storyboard.ts";
+import { editMatches, finalClips, productSpec, scenePhotos } from "../storyboard.ts";
 import type { CreateDraft, StoryboardSheet } from "../api";
 import { once, STALE_PROJECT } from "./once.ts";
 
@@ -28,14 +28,14 @@ interface SheetResult {
 }
 
 /** Đổi một trong các mục này trong lúc chờ AI thì phản hồi thuộc yêu cầu cũ. */
-const SCRIPT_INPUTS = ["projectId", "sourceMode", "topic", "existingScript", "scriptHook", "scriptBody", "scriptCta"] as const;
+const SCRIPT_INPUTS = ["projectId", "imageUse", "sourceMode", "topic", "existingScript", "scriptHook", "scriptBody", "scriptCta"] as const;
 
 /** Each workflow returns "" on success, else the error text (the pipeline stops on it). */
 export async function generateScript(draft: CreateDraft, deps: UiDeps & { isProduct: boolean; canAi: boolean; latest: () => CreateDraft }): Promise<string> {
   const { isProduct, canAi, latest, request, patchDraft, setBusyAction, setNotice, fail } = deps;
   const imageAssets = draft.assets.filter((a) => a.kind === "image");
   if (isProduct && imageAssets.length === 0) {
-    return fail("Video tạo sản phẩm bắt buộc phải tải ít nhất 1 ảnh mẫu sản phẩm trước khi AI lên content.");
+    return fail("Tải ít nhất 1 ảnh trước khi AI lên content.");
   }
   if (!canAi) {
     return fail("Chưa cấu hình AI (hoặc GEMINI_API_KEY). Bạn có thể tự nhập kịch bản bên dưới.");
@@ -46,12 +46,13 @@ export async function generateScript(draft: CreateDraft, deps: UiDeps & { isProd
   setBusyAction("script");
   setNotice({
     text: isProduct
-      ? `AI đang xem ${imageAssets.length} ảnh mẫu và lên content cho video sản phẩm ${draft.productDuration}s…`
+      ? `AI đang xem ${imageAssets.length} ảnh và lên content cho video ${draft.productDuration}s…`
       : `AI đang viết kịch bản video dài (~${draft.longTargetDuration}s)…`,
   });
   try {
     const res = await request<{ hook: string; body: string; cta: string }>("create/script", {
       createType: draft.createType,
+      imageUse: draft.imageUse,
       projectId: draft.projectId,
       referenceFileNames: imageAssets.map((a) => a.fileName),
       sourceMode: draft.sourceMode,
@@ -91,28 +92,30 @@ async function sendSheetImage(draft: CreateDraft, sheetIndex: number, deps: Imag
   const spec = productSpec(draft.productDuration);
   const imageAssets = draft.assets.filter((a) => a.kind === "image");
   if (imageAssets.length === 0) {
-    return fail(`Cần ít nhất 1 ảnh mẫu sản phẩm để tạo storyboard ${spec.gridLabel}.`);
+    return fail(`Cần ít nhất 1 ảnh để tạo storyboard ${spec.gridLabel}.`);
   }
   if (!canAi) {
     return fail(`Cần cấu hình AI để tạo ảnh Storyboard ${spec.gridLabel} (hoặc dùng nút tải ảnh ${spec.gridLabel} có sẵn để cắt).`);
   }
   const slice = draft.scenes.slice(sheetIndex * spec.scenesPerSheet, (sheetIndex + 1) * spec.scenesPerSheet);
+  const photos = draft.imageUse === "scenes" ? scenePhotos(draft).slice(sheetIndex * spec.scenesPerSheet) : [];
   if (!slice.length) return fail(`Chưa có cảnh cho Bảng ${sheetIndex + 1}.`);
 
   setBusyAction(`sheet-${sheetIndex}`);
   updateSheet(sheetIndex, { status: "generating", error: undefined });
-  setNotice({ text: `Đang tạo ảnh Storyboard ${spec.gridLabel} (Bảng ${sheetIndex + 1}/${spec.sheets}) từ ảnh mẫu và tự cắt thành ${spec.scenesPerSheet} cảnh…` });
+  setNotice({ text: `Đang tạo ảnh Storyboard ${spec.gridLabel} (Bảng ${sheetIndex + 1}/${spec.sheets}) từ ảnh của bạn và tự cắt thành ${spec.scenesPerSheet} cảnh…` });
   try {
     const res = await request<SheetResult>("create/storyboard-sheet", {
       projectId: draft.projectId,
       sheetIndex,
+      imageUse: draft.imageUse,
       gridSize: spec.grid,
       targetDuration: draft.productDuration,
       format: draft.format,
       topic: draft.topic,
       referenceFileNames: imageAssets.map((a) => a.fileName),
       ...(sheetIndex > 0 && { styleFileName: draft.storyboardSheets[0]?.fileName }),
-      scenes: slice.map((s) => ({ id: s.id, visualPrompt: s.visualPrompt, narration: s.narration })),
+      scenes: slice.map((s, i) => ({ id: s.id, visualPrompt: s.visualPrompt, narration: s.narration, refFileName: photos[i]?.fileName })),
     });
     if (latest().projectId !== draft.projectId) {
       setBusyAction("");
@@ -147,6 +150,7 @@ export function sheetVideoBody(draft: CreateDraft, sheetIndex: number) {
     projectId: draft.projectId,
     sheetIndex,
     sheetCount: spec.sheets,
+    imageUse: draft.imageUse,
     gridSize: spec.grid,
     targetDuration: draft.productDuration,
     format: draft.format,
@@ -204,6 +208,7 @@ async function sendFinalEdit(draft: CreateDraft, redo: boolean, { request, patch
     const res = await request<{ editJobId: string; editFileName: string }>("create/final-edit", {
       projectId: draft.projectId,
       videoFileNames: clips,
+      imageUse: draft.imageUse,
       format: draft.format,
       topic: draft.topic,
       scenes: draft.scenes.slice(0, productSpec(draft.productDuration).scenes)

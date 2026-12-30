@@ -8,7 +8,11 @@ import { ALL_ANGLES, ANGLES, angleSystemPrompt, angleUserPrompt, anglesSchema, t
 import { productSeconds, productStoryboardSpec, readJsonBody, referenceImages, shopProfile, shortEnough, wordLimit } from '../create-helpers.mjs';
 import { NO_INVENT_RULE } from '../../../infrastructure/business-profile-text.js';
 import { shortVideoSeconds } from '../../../infrastructure/video-prompt.js';
+import { withPhotos } from '../photo-sheets.mjs';
 import { writeVideoPrompt } from '../prompt-writer.mjs';
+
+const SCRIPT_JSON = 'Trả về DUY NHẤT JSON dạng {"hook":"1 câu mở thu hút","body":"nội dung chính ngắn gọn đúng nhịp thời lượng, mỗi ý xuống dòng","cta":"1 câu kêu gọi hành động rõ ràng"}. '
+  + 'Viết tự nhiên để đọc thành tiếng, không chèn ký hiệu markdown hay emoji dư thừa. ' + NO_INVENT_RULE;
 
 /** Video Studio — Góc nhìn và kịch bản. */
 @Controller('video-studio')
@@ -93,7 +97,7 @@ export class VideoScriptController {
       const refImages = referenceImages(dir, t.referenceFileNames);
 
       if (createType === 'product' && !refImages.length) {
-        return respond(res, 400, { error: 'Video tạo sản phẩm bắt buộc phải có ít nhất 1 ảnh mẫu sản phẩm' }, cors);
+        return respond(res, 400, { error: 'Video ngắn cần ít nhất 1 ảnh' }, cors);
       }
 
       const duration = createType === 'product'
@@ -102,11 +106,15 @@ export class VideoScriptController {
           ? Math.min(600, Math.max(30, Number(t.targetDuration) || 90))
           : shortVideoSeconds(t.targetDuration);
       const lang = String(t.language || 'vi');
-      const systemPrompt = createType === 'product'
+      const manyScenes = createType === 'product' && t.imageUse === 'scenes';
+      const systemPrompt = manyScenes
+        ? 'Bạn là biên kịch video ngắn cho doanh nghiệp Việt Nam, kể về nơi chốn, hoạt động hoặc trải nghiệm từ nhiều ảnh thật. '
+          + 'Quan sát mọi ảnh gửi kèm, chỉ kể điều thấy trong ảnh hoặc có trong thông tin được cung cấp, sắp các ý thành một mạch đi qua các ảnh. '
+          + SCRIPT_JSON
+        : createType === 'product'
         ? 'Bạn là biên kịch video quảng cáo sản phẩm chuyên nghiệp cho doanh nghiệp Việt Nam. '
           + 'Quan sát kỹ ảnh mẫu sản phẩm được gửi kèm để mô tả đúng đặc điểm sản phẩm (không bịa sai màu sắc/kiểu dáng). '
-          + 'Trả về DUY NHẤT JSON dạng {"hook":"1 câu mở thu hút","body":"nội dung chính ngắn gọn đúng nhịp thời lượng, mỗi ý xuống dòng","cta":"1 câu kêu gọi hành động rõ ràng"}. '
-          + 'Viết tự nhiên để đọc thành tiếng, không chèn ký hiệu markdown hay emoji dư thừa. ' + NO_INVENT_RULE
+          + SCRIPT_JSON
         : createType === 'long'
           ? 'Bạn là biên kịch video dài (storytelling / giải thích / bán hàng chuyên sâu) cho doanh nghiệp Việt Nam. '
             + 'Trả về DUY NHẤT JSON dạng {"hook":"đoạn mở đầu hấp dẫn 5-10 giây đầu","body":"nội dung triển khai theo từng phân đoạn rõ ràng, mỗi phân đoạn 1-2 câu xuống dòng để dễ chia thành các scene 5-10 giây","cta":"lời kết và kêu gọi hành động rõ ràng"}. '
@@ -118,7 +126,7 @@ export class VideoScriptController {
       const userPrompt = [
         `Chủ đề / sản phẩm: ${topic || '(theo kịch bản gốc)'}`,
         sb
-          ? `Loại video: Video sản phẩm từ ảnh mẫu · Thời lượng chính xác: ${duration} giây (${sb.sheetCount} clip nối tiếp, mỗi clip ${sb.clipSeconds} giây). Viết lời thành các câu ngắn, mỗi clip đọc trọn câu.`
+          ? `Loại video: ${manyScenes ? 'Video ngắn từ nhiều ảnh' : 'Video sản phẩm từ ảnh mẫu'} · Thời lượng chính xác: ${duration} giây (${sb.sheetCount} clip nối tiếp, mỗi clip ${sb.clipSeconds} giây). Viết lời thành các câu ngắn, mỗi clip đọc trọn câu.`
           : createType === 'long'
             ? `Loại video: Video dài · Tổng thời lượng mục tiêu: ~${duration} giây · Mỗi scene kéo dài ${Math.max(5, Math.min(10, Number(t.sceneDuration) || 6))} giây.`
             : '',
@@ -130,7 +138,8 @@ export class VideoScriptController {
         t.existingScript ? `Kịch bản có sẵn cần biên tập lại:\n${String(t.existingScript).slice(0, 6000)}` : '',
         `Định dạng: ${t.format || '9:16'} · Thời lượng mục tiêu: khoảng ${duration} giây · Ngôn ngữ: ${lang === 'en' ? 'Tiếng Anh' : 'Tiếng Việt'}`,
       ].filter(Boolean).join('\n');
-      const parsed = await callAiJson(systemPrompt, userPrompt, refImages, shortEnough(scriptSchema, (v) => [[v.hook, v.body, v.cta]], duration, lang));
+      const ask = (files: string[], prompt: string) => callAiJson(systemPrompt, prompt, files, shortEnough(scriptSchema, (v) => [[v.hook, v.body, v.cta]], duration, lang));
+      const parsed = manyScenes ? await withPhotos(refImages, (files, legend) => ask(files, `${userPrompt}\n${legend}`)) : await ask(refImages, userPrompt);
       return respond(res, 200, {
         hook: String(parsed.hook || '').trim(),
         body: String(parsed.body || '').trim(),

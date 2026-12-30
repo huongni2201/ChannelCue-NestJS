@@ -38,6 +38,7 @@ function initialCreateDraft(): CreateDraft {
   return {
     projectId: randomHex(16),
     createType: "product",
+    imageUse: "item",
     step: 1,
     sourceMode: "idea",
     topic: "",
