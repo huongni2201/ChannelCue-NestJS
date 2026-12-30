@@ -18,8 +18,8 @@ import { id, nowIso } from "../../../infrastructure/util.js";
 import { hasActiveZaloPersonal } from "../../chat-hub/public-api.mjs";
 import { autoSendVerdict, needsHuman } from "./auto-reply-policy.js";
 import { canAddImages } from "./post-images.js";
-import { imagesInProgress, skipManual, waitsForManual } from "./posts.js";
-import { mediaProblem } from "../../../../shared/post-content.js";
+import { imagesInProgress, manualLeft, skipManual, waitsForManual, type Post } from "./posts.js";
+import { CHANNEL_LABELS, mediaProblem } from "../../../../shared/post-content.js";
 import { claimSend } from "./send-lock.js";
 import { isAccountLocked } from "../queue/account-locks.js";
 
@@ -123,6 +123,16 @@ export function recoverApprovals() {
   return n;
 }
 
+/** Phần app tự đăng của bài đang ở đâu, cho thẻ duyệt. */
+function facebookState(p: Post) {
+  const results = Object.values<{ error?: string; url?: string }>(p.results ?? {});
+  return {
+    status: p.status, scheduledAt: p.scheduledAt ?? null, ...(p.retryAfter ? { retryAfter: p.retryAfter } : {}),
+    note: p.note || [...new Set(results.map((r) => r.error).filter(Boolean))].join("; "),
+    urls: results.map((r) => r.url).filter((url) => url?.startsWith("https://")),
+  };
+}
+
 export function listPending() {
   const d = db();
   // Gom theo cuộc một lần: mỗi tin chỉ cần so với cuộc của nó, không quét cả hộp thư.
@@ -139,9 +149,10 @@ export function listPending() {
   for (const p of d.posts || []) {
     if (p.status !== "review" && !waitsForManual(p)) continue;
     const approvable = p.status === "review" && !!p.targets?.length;
-    out.push({ id: `po:${p.id}`, kind: "post", title: approvable ? "Bài chờ duyệt" : "Bài chờ đăng tay", text: String(p.content || ""), note: (p.imageError ? `⚠ Thiếu ảnh, ${p.imageError} · ` : "") + (!approvable ? "Tải về, đăng tay rồi bấm Đã đăng" : p.scheduledAt ? `Hẹn đăng ${new Date(p.scheduledAt).toLocaleString("vi-VN")}` : "Đăng ngay khi duyệt"), at: p.updatedAt || p.createdAt,
+    out.push({ id: `po:${p.id}`, kind: "post", title: approvable ? "Bài chờ duyệt" : `Bài chờ bạn đăng ${manualLeft(p).map((m) => CHANNEL_LABELS[m.channel]).join(", ")}`, text: String(p.content || ""), note: p.imageError ? `⚠ Thiếu ảnh, ${p.imageError}` : "", at: p.updatedAt || p.createdAt,
       makingImages: imagesInProgress.has(p.id), canAddImages: canAddImages(p),
       approvable, editable: p.status === "review", contentType: p.contentType, manual: p.manual ?? [],
+      ...(p.targets?.length ? { facebook: facebookState(p) } : {}),
       targetNames: (p.targets || []).map((t: { targetName?: string }) => t.targetName).filter(Boolean),
       media: (p.media || []).filter((m: { url?: string }) => m.url).map((m: { name: string; type: string; url: string }) => ({ name: m.name, type: m.type, url: m.url })),
       mediaProblem: mediaProblem(p.contentType, p.media) });

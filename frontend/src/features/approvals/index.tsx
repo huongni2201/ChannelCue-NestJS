@@ -9,8 +9,10 @@ import { api } from "@/dashboard/api";
 import { CARE_EVENT, refreshBadges } from "@/dashboard/badge-events";
 import type { CareMode } from "@/dashboard/types";
 import { LoadFailed } from "@/shared/ui/load-failed";
+import { isPosting } from "./facebook-row";
 import { PostDetails, type PostItem } from "./post-details";
 import { dateTime } from "@/shared/lib/time";
+import { CHANNEL_LABELS } from "@shared/post-content";
 
 const HINT: Record<CareMode, string> = {
   manual: "Bạn tự trả lời và đăng. AI không soạn sẵn, không gửi gì.",
@@ -39,12 +41,12 @@ export function ApprovalsTab() {
     return () => { for (const name of events) window.removeEventListener(name, load); };
   }, [load]);
 
-  const making = !!data?.items.some((it) => it.makingImages);
+  const changing = !!data?.items.some((it) => it.makingImages || isPosting(it.facebook));
   useEffect(() => {
-    if (!making) return;
+    if (!changing) return;
     const timer = setInterval(() => void load(), 5000);
     return () => clearInterval(timer);
-  }, [making, load]);
+  }, [changing, load]);
 
   if (!data) return error ? <LoadFailed error={error} retry={load} /> : null;
 
@@ -87,17 +89,25 @@ const blocked = (it: Item) => !!it.makingImages || !!it.mediaProblem;
 // Agent replies shown as plain text unless they are a quoted reply to a customer (those the owner may reword).
 const isEditable = (it: Item) => it.kind === "post" ? it.editable !== false : !(it.kind === "agent" && !/^".*"$/.test(it.text) && it.title !== "Trả lời khách");
 
+// Bài có Facebook thì duyệt ngay trên dòng Facebook, vì phải chọn hẹn giờ hay đăng ngay.
+const approvesInFooter = (it: Item) => canApprove(it) && !it.facebook;
+/** Facebook đã duyệt thì bỏ qua chỉ còn bỏ các kênh đăng tay. */
+const skipLabel = (it: Item) => {
+  const left = it.facebook && !canApprove(it) ? (it.manual ?? []).filter((m) => !m.doneAt) : [];
+  return left.length ? `Bỏ qua ${left.map((m) => CHANNEL_LABELS[m.channel]).join(", ")}` : "Bỏ qua";
+};
+
 function ApprovalCard({ item: it, text, onReload, onText, onDecide }: { item: Item; text: string; onReload: () => Promise<void>; onText: (t: string) => void; onDecide: (action: "ok" | "reject", text?: string) => Promise<void> }) {
   const [busy, setBusy] = useState(false);
   const act = async (action: "ok" | "reject") => { setBusy(true); await onDecide(action, isEditable(it) ? text : undefined); setBusy(false); };
+  const body = isEditable(it) ? <Textarea rows={3} aria-label={`Nội dung: ${it.title}`} value={text} onChange={(e) => onText(e.target.value)} /> : <div className="whitespace-pre-wrap break-words">{it.text}</div>;
   return (
     <Card className="grid gap-2">
       <div className="flex flex-wrap items-center gap-2"><Badge variant="info">{KIND[it.kind] || it.kind}</Badge><b>{it.title}</b><span className="text-muted-foreground">{it.at ? dateTime(it.at) : ""}</span></div>
       {it.note && <div className="rounded-lg bg-warning-soft px-3 py-1.5 text-[13px]">{it.note}</div>}
-      {isEditable(it) ? <Textarea rows={3} aria-label={`Nội dung: ${it.title}`} value={text} onChange={(e) => onText(e.target.value)} /> : <div className="whitespace-pre-wrap break-words">{it.text}</div>}
-      {it.kind === "post" && <PostDetails item={it} text={isEditable(it) ? text : it.text} onReload={onReload} />}
+      {it.kind === "post" ? <PostDetails item={it} text={isEditable(it) ? text : it.text} onReload={onReload}>{body}</PostDetails> : body}
       {it.kind === "inbox" && <div className="break-words text-[12px] text-muted-foreground">{it.sources?.length ? `Theo tài liệu: ${it.sources.join(", ")}` : it.auto ? "Lời chào, không cần tài liệu" : "Chưa có trong tài liệu, cần bạn xem"}</div>}
-      <div className="flex justify-end gap-1.5"><Button size="sm" variant="ghost" disabled={busy} onClick={() => act("reject")}>Bỏ qua</Button>{canApprove(it) && <Button size="sm" variant="default" disabled={busy || blocked(it)} onClick={() => act("ok")}>Duyệt & gửi</Button>}</div>
+      <div className="flex justify-end gap-1.5"><Button size="sm" variant="ghost" disabled={busy} onClick={() => act("reject")}>{skipLabel(it)}</Button>{approvesInFooter(it) && <Button size="sm" variant="default" disabled={busy || blocked(it)} onClick={() => act("ok")}>Duyệt & gửi</Button>}</div>
     </Card>
   );
 }
