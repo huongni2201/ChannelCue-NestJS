@@ -19,7 +19,7 @@ const scene = (i: number, over: Record<string, unknown> = {}) => ({
 });
 const baseDraft = {
   projectId: 'project-1', createType: 'product', imageUse: 'item', step: 1, sourceMode: 'idea', topic: '', targetAudience: '', painPoints: '', contentAngle: '',
-  existingScript: '', reportBrief: null, selectedPains: [], selectedAngles: [], assets: [], format: '9:16', productDuration: 30,
+  existingScript: '', reportBrief: null, selectedPains: [], selectedAngles: [], assets: [], format: '9:16', resolution: 1080, productDuration: 30,
   longTargetDuration: 90, longSceneDuration: 6, targetDuration: 30, language: 'vi', voiceId: '', voiceSpeed: 1.05,
   scriptHook: '', scriptBody: '', scriptCta: '', storyboardSheets: [{ sheetIndex: 0, status: 'idle' }],
   scenes: [], selectedSceneId: '', linkDraft: { url: '', mode: 'automatic', style: 'remake' },

@@ -1,6 +1,7 @@
 import { Button, Card, SectionHeader, cn } from "../components/ui";
 import type { CreateDraft } from "../api";
 import { FORMATS } from "../storyboard";
+import { RESOLUTIONS, type Resolution } from "../../../../../shared/video-script";
 import type { CreateController } from "./use-create-video";
 import { ANGLE_LABELS } from "./use-product-generation";
 import { SourceAssets } from "./source-assets";
@@ -170,6 +171,14 @@ export function StepSource({ c }: { c: CreateController }) {
               {FORMATS.map((f) => <option key={f.id} value={f.id}>{f.label}</option>)}
             </select>
           </label>
+          {isProduct && (
+            <label className="ccField">
+              Độ phân giải bản dựng
+              <select value={draft.resolution} onChange={(e) => patchDraft({ resolution: Number(e.target.value) as Resolution })}>
+                {RESOLUTIONS.map((r) => <option key={r} value={r}>{r}p</option>)}
+              </select>
+            </label>
+          )}
           <label className="ccField">
             Ngôn ngữ
             <select value={draft.language} onChange={(e) => patchDraft({ language: e.target.value as "vi" | "en" })}>

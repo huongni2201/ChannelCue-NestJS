@@ -10,7 +10,7 @@ import { promisify } from 'node:util';
 import { OUTPUT_DIR, jobs, resolveFfmpegCommand } from './service.mjs';
 import { pickVoice, vieneu } from './voices.mjs';
 import { getVideoEditor, type VideoEditor } from './trend-research.mjs';
-import { SHOTS_PER_CLIP } from '../../../shared/video-script.js';
+import { SHOTS_PER_CLIP, RESOLUTIONS, type Resolution } from '../../../shared/video-script.js';
 import { NO_INVENT_RULE } from '../../infrastructure/business-profile-text.js';
 import { createLogger, errorMeta } from '../../infrastructure/logger.js';
 
@@ -28,6 +28,8 @@ export function tryClean(clean: () => void) {
 interface EditBrief {
   topic: string;
   format: '9:16' | '1:1' | '16:9';
+  /** Cạnh ngắn người dùng chọn; bỏ trống thì giữ từ mức clip gốc trở lên. */
+  resolution?: Resolution;
   language: 'vi' | 'en';
   includeSubtitles: boolean;
   voice: string;
@@ -69,6 +71,7 @@ export function readEditBrief(t: Record<string, any>, scenes: any[], format: str
   return {
     topic,
     format: format as EditBrief['format'],
+    resolution: RESOLUTIONS.find((r) => r === t.resolution),
     language: b.language === 'en' ? 'en' : 'vi',
     includeSubtitles: b.includeSubtitles !== false,
     voice: pickVoice(b.voice),
@@ -133,6 +136,12 @@ function toolLines(voice: string): string[] {
   ];
 }
 
+/** Cỡ khung theo tỉ lệ và cạnh ngắn, vd 9:16 + 720 → 720×1280. */
+function frameSize(format: EditBrief['format'], shortSide: Resolution): string {
+  const [w, h] = format.split(':').map(Number);
+  return [w, h].map((side) => Math.round((side * shortSide) / Math.min(w, h))).join('×');
+}
+
 export function buildEditPrompt(brief: EditBrief, gemini = path.join(os.homedir(), '.gemini')): string {
   const language = brief.language === 'en' ? 'tiếng Anh' : 'tiếng Việt';
   const files = brief.clips.map((_, i) => `clip-${i + 1}.mp4`);
@@ -162,7 +171,7 @@ export function buildEditPrompt(brief: EditBrief, gemini = path.join(os.homedir(
     ] : []),
     '- Nhạc gốc nhỏ lại khi có lời; âm lượng tổng khoảng -14 LUFS.',
     '- Không chèn logo và không thêm nhạc nền từ ngoài.',
-    `- Khung hình ${brief.format}, không thấp hơn độ phân giải gốc, H.264 + AAC, không để màn đen hay đoạn câm.`,
+    `- Khung hình ${brief.format}, ${brief.resolution ? `xuất đúng ${frameSize(brief.format, brief.resolution)}` : 'không thấp hơn độ phân giải gốc'}, H.264 + AAC, không để màn đen hay đoạn câm.`,
     `- ${NO_INVENT_RULE}`,
     '- Hình và prompt tạo video do AI làm ra, không phải thông tin sản phẩm đã xác nhận. Lời đọc, tiêu đề, chữ trên hình không khoe chi tiết (khóa kéo, túi, đường may), chất liệu, cảm giác vải, độ bền, co giãn, công dụng, cách đóng gói hay dịch vụ nếu DỮ LIỆU ĐÃ DUYỆT không nói. Ngoài đó chỉ nói tên sản phẩm, màu, kiểu dáng nhìn thấy, gợi ý phối đồ, cảm xúc khi mặc hoặc dùng, và lời mời mua.',
     '- Không sửa hình dáng, màu, chất liệu sản phẩm và gương mặt người.',
@@ -197,7 +206,7 @@ const MAX_BLACK_SECONDS = 1.5;
 const MAX_SILENT_SHARE = 0.4;
 
 /** Nghiệm thu bản dựng: codec, tỉ lệ, độ phân giải, thời lượng, hình đen, đoạn câm. */
-async function assertPublishable(file: string, inputs: string[], format: EditBrief['format']): Promise<void> {
+async function assertPublishable(file: string, inputs: string[], format: EditBrief['format'], resolution?: Resolution): Promise<void> {
   const made = await probe(file);
   const fail = (why: string) => { throw new Error(`Bản dựng không đạt: ${why}`); };
   if (made.video !== 'h264' || made.audio !== 'aac') fail(`cần hình H.264 và tiếng AAC (đang là ${made.video ?? 'không có hình'} / ${made.audio ?? 'không có tiếng'})`);
@@ -205,10 +214,12 @@ async function assertPublishable(file: string, inputs: string[], format: EditBri
   const [w, h] = format.split(':').map(Number);
   if (Math.abs(made.width / made.height / (w / h) - 1) > 0.03) fail(`sai tỉ lệ khung: ${made.width}×${made.height}, cần ${format}`);
   if (Math.min(made.width, made.height) < MIN_SHORT_SIDE) fail(`độ phân giải ${made.width}×${made.height} quá thấp, cạnh ngắn cần từ ${MIN_SHORT_SIDE}px`);
+  if (resolution && Math.abs(Math.min(made.width, made.height) / resolution - 1) > 0.03) fail(`độ phân giải ${made.width}×${made.height}, cần ${frameSize(format, resolution)}`);
   // Video gốc không đọc được thì bỏ hai phép so sánh với gốc.
   const sources = await Promise.all(inputs.map(probe)).catch(() => []);
   const pixels = Math.min(...sources.map((s) => s.width * s.height));
-  if (sources.length && made.width * made.height < pixels * 0.9) fail(`độ phân giải ${made.width}×${made.height} thấp hơn clip gốc`);
+  // Đã chọn độ phân giải thì được phép thấp hơn clip gốc.
+  if (!resolution && sources.length && made.width * made.height < pixels * 0.9) fail(`độ phân giải ${made.width}×${made.height} thấp hơn clip gốc`);
   // shortcut: khoảng 50–200% thời lượng gốc; nới nếu cần kiểu dựng cắt rất ngắn hoặc kể thêm.
   const seconds = sources.reduce((sum, s) => sum + s.seconds, 0);
   if (seconds && !(made.seconds >= seconds * 0.5 && made.seconds <= seconds * 2)) fail(`dài ${made.seconds.toFixed(1)}s, lệch quá xa bản gốc ${seconds.toFixed(1)}s`);
@@ -240,7 +251,7 @@ export async function stopAllAiEdits(timeoutMs = 5000): Promise<void> {
 }
 
 /** Thứ giao cho trình dựng; `output` là chỗ chép thêm bản dựng vào dự án, nếu có. */
-interface EditSource { inputs: string[]; output?: string; prompt: string; format: EditBrief['format'] }
+interface EditSource { inputs: string[]; output?: string; prompt: string; format: EditBrief['format']; resolution?: Resolution }
 /** `doing`: dòng nhật ký khi trình dựng bắt đầu. */
 interface Edit { id: string; editor: VideoEditor; prepare: (signal: AbortSignal, log: (line: string) => void) => Promise<EditSource>; discard?: () => void; doing?: string }
 
@@ -254,11 +265,11 @@ async function editJob({ id, editor, prepare, discard, doing = 'Antigravity đan
     const { python } = vieneu();
     if (!fs.existsSync(python)) throw new Error(`Không thấy VieNeu tại ${python} (đặt biến VIENEU_PYTHON)`);
     job.status = 'running';
-    const { inputs, output, prompt, format } = await prepare(stop.signal, (line) => job.logs.push(line));
+    const { inputs, output, prompt, format, resolution } = await prepare(stop.signal, (line) => job.logs.push(line));
     if (stop.signal.aborted) return;
     job.logs.push(doing);
     await editor(inputs, part, prompt, { signal: stop.signal });
-    await assertPublishable(part, inputs, format);
+    await assertPublishable(part, inputs, format, resolution);
     if (stop.signal.aborted) return;
     // Bản trong dự án để trang Tạo video phát; ghi tệp tạm rồi đổi tên để không ai đọc phải tệp dở.
     if (output) {
@@ -298,7 +309,7 @@ export function startAiEdit(inputs: string[], brief: EditBrief): { editJobId: st
   const id = randomBytes(16).toString('hex');
   // Mỗi lượt một tệp: dựng lại lỗi thì bản dựng trước vẫn còn.
   const editFileName = `final-${id.slice(0, 8)}.mp4`;
-  const source = { inputs, output: path.join(path.dirname(inputs[0]), editFileName), prompt: buildEditPrompt(brief), format: brief.format };
+  const source = { inputs, output: path.join(path.dirname(inputs[0]), editFileName), prompt: buildEditPrompt(brief), format: brief.format, resolution: brief.resolution };
   enqueueEdit(id, editor, { description: `Antigravity dựng: ${brief.topic || editFileName}`, projectId: path.basename(path.dirname(inputs[0])) }, { prepare: async () => source });
   return { editJobId: id, editFileName };
 }

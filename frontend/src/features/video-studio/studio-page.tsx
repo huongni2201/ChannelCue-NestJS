@@ -51,6 +51,7 @@ function initialCreateDraft(): CreateDraft {
     selectedAngles: [],
     assets: [],
     format: "9:16",
+    resolution: 1080,
     productDuration: 30,
     longTargetDuration: 90,
     longSceneDuration: 6,

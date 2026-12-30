@@ -476,6 +476,14 @@ test('Video Studio exposes capabilities, asset upload, and script/storyboard API
   editor = readyEditor;
   fs.rmSync(path.join(OUTPUT_DIR, `${again.editJobId}.mp4`), { force: true });
 
+  // Chọn 720p/1080p: prompt ghi đúng cỡ khung, bản dựng khác cỡ bị loại.
+  editor = async (input, output, prompt) => { await readyEditor!(input, output, prompt); };
+  const sized = await redo('Váy đen', { resolution: 720 });
+  assert.equal((await jobDone(sized.editJobId)).status, 'completed');
+  assert.match(editCalls.at(-1)!.prompt, /xuất đúng 720×1280/);
+  const wrong = await jobDone((await redo('Váy đen', { resolution: 1080 })).editJobId);
+  assert.match(wrong.error, /cần 1080×1920/);
+
   // Nhắc tên thì agy không mở skill: prompt phải đưa đường dẫn những tệp đang có.
   const gemini = fs.mkdtempSync(path.join((await import('node:os')).tmpdir(), 'gemini-'));
   const skill = path.join(gemini, 'config', 'skills', 'story-and-shots', 'SKILL.md');

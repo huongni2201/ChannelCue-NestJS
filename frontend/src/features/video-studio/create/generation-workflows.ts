@@ -210,6 +210,7 @@ async function sendFinalEdit(draft: CreateDraft, redo: boolean, { request, patch
       videoFileNames: clips,
       imageUse: draft.imageUse,
       format: draft.format,
+      resolution: draft.resolution,
       topic: draft.topic,
       scenes: draft.scenes.slice(0, productSpec(draft.productDuration).scenes)
         .map((s) => ({ duration: s.duration, motionPrompt: s.motionPrompt, visualPrompt: s.visualPrompt, narration: s.narration })),
