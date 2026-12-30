@@ -70,6 +70,7 @@ export function useProductGeneration(s: ReturnType<typeof useCreateState> & Retu
         projectId: res.projectId,
         topic: res.product.title || d.topic,
         assets: importedAssets,
+        imageUse: "item",
       });
       if (canAiScript) {
         setNotice({ text: "Đã lấy thông tin sản phẩm. Đang viết 4 kịch bản theo góc…" });
@@ -81,7 +82,7 @@ export function useProductGeneration(s: ReturnType<typeof useCreateState> & Retu
             referenceFileNames: res.referenceFileNames,
           });
           setAngleScripts(angleRes.scripts || []);
-          setNotice({ text: `Đã lấy ${importedAssets.length} ảnh mẫu và tạo ${(angleRes.scripts || []).length} kịch bản theo góc.` });
+          setNotice({ text: `Đã lấy ${importedAssets.length} ảnh và tạo ${(angleRes.scripts || []).length} kịch bản theo góc.` });
         } catch (angleErr) {
           setNotice({
             text: `Đã lấy thông tin sản phẩm (${importedAssets.length} ảnh), nhưng chưa tạo được kịch bản theo góc: ${angleErr instanceof Error ? angleErr.message : "lỗi"}`,
@@ -89,7 +90,7 @@ export function useProductGeneration(s: ReturnType<typeof useCreateState> & Retu
           });
         }
       } else {
-        setNotice({ text: `Đã lấy thông tin sản phẩm và ${importedAssets.length} ảnh mẫu.` });
+        setNotice({ text: `Đã lấy thông tin sản phẩm và ${importedAssets.length} ảnh.` });
       }
       return "";
     } catch (e) {

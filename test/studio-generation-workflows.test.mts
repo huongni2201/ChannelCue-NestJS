@@ -32,7 +32,7 @@ function fakes(opts: { canAi?: boolean; isProduct?: boolean; reply?: () => Promi
 
 test('generateScript: sản phẩm không có ảnh mẫu, chưa cấu hình AI hay thiếu chủ đề: báo lỗi và không đổi gì khác', async () => {
   let f = fakes();
-  assert.match(await generateScript(draft({ assets: [] }), f.deps), /ít nhất 1 ảnh mẫu/);
+  assert.match(await generateScript(draft({ assets: [] }), f.deps), /ít nhất 1 ảnh/);
   assert.deepEqual(f.kinds(), ['fail']);
   f = fakes({ canAi: false });
   assert.match(await generateScript(draft(), f.deps), /Chưa cấu hình AI/);
@@ -78,7 +78,7 @@ test('generateScript: video dài dùng longTargetDuration, nguồn ý tưởng t
 
 test('generateStoryboardSheet: thiếu ảnh mẫu, chưa cấu hình AI ảnh, hoặc bảng chưa có cảnh: báo lỗi sớm', async () => {
   let f = fakes();
-  assert.match(await generateStoryboardSheet(draft({ assets: [] }), 0, f.deps), /Cần ít nhất 1 ảnh mẫu/);
+  assert.match(await generateStoryboardSheet(draft({ assets: [] }), 0, f.deps), /Cần ít nhất 1 ảnh/);
   f = fakes({ canAi: false });
   assert.match(await generateStoryboardSheet(draft(), 0, f.deps), /Cần cấu hình AI/);
   f = fakes();
@@ -96,6 +96,15 @@ test('generateStoryboardSheet: thành công thì đánh dấu generating trướ
   assert.equal(req.path, 'create/storyboard-sheet');
   assert.equal(req.body.scenes.length, 2);
   assert.equal(f.log[4][1] && (f.log[4][1] as { r: unknown }).r, result);
+});
+
+test('generateStoryboardSheet: nhiều cảnh khác nhau thì mỗi cảnh kèm đúng ảnh của nó, kể cả bảng sau', async () => {
+  const d = draft({ imageUse: 'scenes', assets: [img('a1'), img('a2')], scenes: Array.from({ length: 8 }, (_, i) => ({ ...scene(`s${i}`), ...(i === 5 && { refAssetIds: ['a1'] }) })) });
+  const f = fakes({ reply: async () => ({}) });
+  assert.equal(await generateStoryboardSheet(d, 1, f.deps), '');
+  const { body } = f.log.find(([k]) => k === 'request')![1] as { body: { imageUse: string; scenes: { refFileName?: string }[] } };
+  assert.equal(body.imageUse, 'scenes');
+  assert.deepEqual(body.scenes.map((s) => s.refFileName), ['a2.png', 'a1.png', 'a2.png', 'a2.png']);
 });
 
 test('generateStoryboardSheet: AI lỗi thì bảng ở trạng thái error, hết busy rồi mới fail', async () => {

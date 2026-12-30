@@ -42,7 +42,14 @@ export function hasReportContent(d: CreateDraft): boolean {
 }
 
 /** Kịch bản mà bộ cảnh được tạo ra từ đó. */
-export const scriptKey = (d: CreateDraft) => JSON.stringify([d.scriptHook, d.scriptBody, d.scriptCta, d.existingScript]);
+export const scriptKey = (d: CreateDraft) => JSON.stringify([d.scriptHook, d.scriptBody, d.scriptCta, d.existingScript, ...(d.imageUse === "scenes" ? ["scenes"] : [])]);
+
+/** Video nhiều cảnh khác nhau: ảnh của từng cảnh. Cảnh chưa chọn ảnh thì chia đều các ảnh theo thứ tự. */
+export function scenePhotos(d: CreateDraft): (CreateAsset | undefined)[] {
+  const photos = d.assets.filter((a) => a.kind === "image");
+  const total = d.scenes.length;
+  return d.scenes.map((s, i) => photos.find((a) => a.id === s.refAssetIds?.[0]) ?? photos[photos.length >= total ? i : Math.floor((i * photos.length) / total)]);
+}
 
 export function pipeDone(id: PipeId, d: CreateDraft): boolean {
   // Đổi kịch bản sau khi tạo cảnh: mọi thứ dựng từ cảnh cũ phải làm lại. Bản nháp cũ chưa ghi khoá thì giữ nguyên.
@@ -96,8 +103,18 @@ export function buildLocalProductScenes(draft: CreateDraft): StoryboardScene[] {
     : draft.sourceMode === "report"
       ? [...draft.painPoints.split(/\n+/), ...draft.contentAngle.split(/\n+/)].map((l) => l.trim()).filter(Boolean)
       : [];
-  const topic = draft.topic.trim() || "Sản phẩm mẫu";
-  const shots = [
+  const manyScenes = draft.imageUse === "scenes";
+  const topic = draft.topic.trim() || (manyScenes ? "Video của bạn" : "Sản phẩm mẫu");
+  const shots = manyScenes ? [
+    "Toàn cảnh mở đầu, ánh sáng tự nhiên",
+    "Người đi vào khung cảnh",
+    "Cận chi tiết nổi bật",
+    "Khoảnh khắc trải nghiệm thật",
+    "Góc nhìn từ mắt người xem",
+    "Hoạt động đang diễn ra",
+    "Cảm xúc của người trong khung",
+    "Khung đẹp nhất đứng yên để chốt lời mời",
+  ] : [
     "Cận cảnh sản phẩm góc chính diện ánh sáng studio",
     "Góc nghiêng 45 độ nổi bật chất liệu và thiết kế",
     "Bàn tay cầm và thao tác sử dụng sản phẩm thực tế",
@@ -175,7 +192,7 @@ export function storyboardScript(d: CreateDraft) {
 /** Scene as the AI returns it (fields can be missing or loosely typed). */
 export interface AiScene {
   id: string; duration: number; narration: string; visualPrompt: string;
-  motionPrompt?: string; sheetIndex?: number; tileIndex?: number; suggestedAssets?: string[]; suggestedAsset?: string;
+  motionPrompt?: string; sheetIndex?: number; tileIndex?: number; suggestedAssets?: string[]; suggestedAsset?: string; refFileName?: string;
 }
 
 /** Existing script text -> hook (first line), body (middle lines) and cta (last line when there are 3+ lines). */
@@ -190,8 +207,10 @@ export function mapAiScenes(scenes: AiScene[], draft: CreateDraft, imageAssets: 
   const defaultRefIds = imageAssets.map((a) => a.id);
   return scenes.map((s, idx) => {
     if (isProduct) {
+      const photo = draft.imageUse === "scenes" ? imageAssets.find((a) => a.fileName === s.refFileName) : undefined;
       return {
         id: s.id || randomHex(6),
+        ...(photo && { refAssetIds: [photo.id] }),
         duration: Number(s.duration) || Number((draft.productDuration / spec.scenes).toFixed(2)),
         narration: s.narration || "",
         visualPrompt: s.visualPrompt || "",

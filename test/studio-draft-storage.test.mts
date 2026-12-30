@@ -5,7 +5,7 @@ const { restoreDraft, serializeDraft } = await import('../frontend/src/features/
 const { MAY_HAVE_SENT } = await import('../shared/video-jobs.ts');
 
 const fresh = () => ({
-  projectId: 'f'.repeat(32), createType: 'product', step: 1, sourceMode: 'idea', topic: '', targetAudience: '', painPoints: '', contentAngle: '',
+  projectId: 'f'.repeat(32), createType: 'product', imageUse: 'item', step: 1, sourceMode: 'idea', topic: '', targetAudience: '', painPoints: '', contentAngle: '',
   existingScript: '', reportBrief: null, selectedPains: [], selectedAngles: [], assets: [], format: '9:16', productDuration: 30,
   longTargetDuration: 90, longSceneDuration: 6, targetDuration: 30, language: 'vi', voiceId: '', voiceSpeed: 1.05,
   scriptHook: '', scriptBody: '', scriptCta: '',
@@ -34,6 +34,10 @@ test('bản nháp cũ thiếu trường hoặc trường sai kiểu: giữ phầ
     storyboardSheets: [], reportBrief: { topic: 'x' }, selectedPains: [1, 'đau'],
   } }), fresh());
   assert.deepEqual(restored, { ...(fresh() as object), projectId: 'a'.repeat(32), topic: 'Cây', scenes: [scene({})], selectedPains: ['đau'] });
+});
+
+test('cách dùng ảnh: giữ giá trị đúng, thiếu hoặc lạ thì về cùng một món', () => {
+  for (const [value, want] of [['scenes', 'scenes'], ['la', 'item'], [undefined, 'item']]) assert.equal(restoreDraft(saved({ imageUse: value }), fresh()).imageUse, want);
 });
 
 test('bản nháp cũ còn trường xuất MP4: bỏ các trường đó, giữ phần còn lại', () => {

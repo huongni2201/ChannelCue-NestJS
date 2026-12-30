@@ -75,7 +75,7 @@ export function useCreateState({
   const capVideo = { text: canAiVideo ? videoBrowserAi?.providerLabel || "Browser AI" : "Chưa cấu hình", off: !canAiVideo };
   const steps = isProduct
     ? [
-        { id: 1 as const, label: "Ảnh mẫu & content", caps: [capScript] },
+        { id: 1 as const, label: "Ảnh & content", caps: [capScript] },
         { id: 2 as const, label: `Storyboard (${expectedProductScenes} cảnh)`, caps: [capScript] },
         { id: 3 as const, label: expectedSheets > 1 ? `${expectedSheets} bảng ảnh ${gridLabel}` : `Ảnh storyboard ${gridLabel}`, caps: [capImage] },
         { id: 4 as const, label: "Video AI", caps: [capVideo] },

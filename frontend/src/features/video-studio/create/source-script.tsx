@@ -14,13 +14,13 @@ export function SourceScript({ c }: { c: CreateController }) {
       title="Nội dung & kịch bản"
       description={
         isProduct
-          ? `AI xem ảnh mẫu để lên content chuẩn cho video ${draft.productDuration}s (${`${expectedSheets} clip, ${expectedProductScenes} cảnh`}).`
+          ? `AI xem ảnh của bạn để lên content cho video ${draft.productDuration}s (${`${expectedSheets} clip, ${expectedProductScenes} cảnh`}).`
           : "Chỉnh sửa dàn ý / lời thoại trước khi AI tách thành các phân cảnh 5–10 giây."
       }
       actions={
         <Button variant="outline" size="sm" disabled={busyAction === "script" || !canAiScript} onClick={generateScript}>
           <Icon name="sparkles" size={14} />
-          {busyAction === "script" ? "AI đang lên content…" : isProduct ? "AI lên content từ ảnh mẫu" : "AI đề xuất kịch bản"}
+          {busyAction === "script" ? "AI đang lên content…" : isProduct ? "AI lên content từ ảnh" : "AI đề xuất kịch bản"}
         </Button>
       }
     />
