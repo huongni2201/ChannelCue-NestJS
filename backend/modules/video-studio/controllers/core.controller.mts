@@ -6,7 +6,8 @@ import { VideoRoute, type VideoRequestContext, ErrorsFilter } from '../gateway.m
 import { readJsonBody } from '../create-helpers.mjs';
 import { OUTPUT_DIR, jobs, queue, processes, killRender, checkSearchQuery, respond, state, capabilities, removeJobFiles } from '../service.mjs';
 import { sendFile } from '../../../infrastructure/send-file.js';
-import { listVoices, stopAiEdit, vieneu } from '../ai-edit.mjs';
+import { stopAiEdit } from '../ai-edit.mjs';
+import { defaultVoice, listVoices } from '../voices.mjs';
 import { startRemix } from '../remix.mjs';
 import { deleteProject, deleteVideo, listProjects, listVideos } from '../library.mjs';
 
@@ -37,7 +38,7 @@ export class VideoCoreController {
         browserImageAI: getWebMediaStatus(),
         browserVideoAI: getWebVideoStatus(),
         folder: OUTPUT_DIR,
-        capabilities: { ...capabilities(), voices: listVoices(), defaultVoice: vieneu().voice },
+        capabilities: { ...capabilities(), voices: listVoices(), defaultVoice: defaultVoice() },
       }, cors);
     }
     return respond(res, 404, { error: 'Không có' }, cors);

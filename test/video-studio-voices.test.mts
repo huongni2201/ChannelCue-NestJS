@@ -1,0 +1,147 @@
+// Tab Giọng đọc với VieNeu giả và ffmpeg thật.
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import { createRequire } from 'node:module';
+import os from 'node:os';
+import path from 'node:path';
+import { test } from 'node:test';
+
+const ffmpeg = createRequire(import.meta.url)('ffmpeg-static') as string;
+
+test('Giọng đọc: nghe thử, clone, khôi phục, xoá', async (t) => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'voices-'));
+  const saved = { VIENEU_PYTHON: process.env.VIENEU_PYTHON, VIENEU_VOICE: process.env.VIENEU_VOICE };
+  const python = path.join(tmp, 'env', 'Scripts', 'vieneu.mjs');
+  const voicesFile = path.join(tmp, 'env', 'Lib', 'site-packages', 'vieneu', 'assets', 'voices_v3_turbo.json');
+  const calls = path.join(tmp, 'calls.jsonl');
+  const badClone = path.join(tmp, 'bad-clone');
+  const builtin = { meta: { note: 'gốc' }, default_voice: 'Trúc Ly', presets: { 'Trúc Ly': { description: 'Nữ · Bắc · Phong cách tự nhiên', speaker_emb: [0.5], codes: [[1]] }, 'Thái Sơn': { description: 'Nam · Nam · Phong cách kể chuyện', speaker_emb: [0.25], codes: [[2]] } } };
+  for (const file of [python, voicesFile]) fs.mkdirSync(path.dirname(file), { recursive: true });
+  const reinstall = () => fs.writeFileSync(voicesFile, JSON.stringify(builtin));
+  reinstall();
+  // Đọc: [lines.json, giọng]. Clone: [ref.wav, out.json].
+  fs.writeFileSync(python, `import fs from 'node:fs';
+const [input, second] = process.argv.slice(2);
+fs.appendFileSync(${JSON.stringify(calls)}, JSON.stringify([input.endsWith('.wav') ? 'clone' : 'speak', second]) + '\\n');
+if (input.endsWith('.wav')) {
+  if (!fs.existsSync(input)) process.exit(1);
+  fs.writeFileSync(second, fs.existsSync(${JSON.stringify(badClone)}) ? '{"speaker_emb":[],"codes":[]}' : '{"speaker_emb":[0.1,0.2],"codes":[[3]]}');
+} else for (const line of JSON.parse(fs.readFileSync(input, 'utf8'))) fs.writeFileSync(line.out, 'RIFF ' + second + ': ' + line.text);
+`);
+  process.env.VIENEU_PYTHON = python;
+  delete process.env.VIENEU_VOICE;
+  const count = (kind: string) => (fs.existsSync(calls) ? fs.readFileSync(calls, 'utf8').trim().split('\n') : []).filter((l) => JSON.parse(l)[0] === kind).length;
+  const recording = (name: string, filter: string) => {
+    const file = path.join(tmp, name);
+    execFileSync(ffmpeg, ['-v', 'error', '-f', 'lavfi', '-i', filter, file]);
+    return fs.readFileSync(file);
+  };
+  const long = recording('long.mp3', 'sine=duration=12');
+
+  const { startStudioApp } = await import('./helpers/studio-app.mts');
+  const { DATA_ROOT, jobs } = await import('../dist/backend/modules/video-studio/service.mjs');
+  const voicesDir = path.join(DATA_ROOT, 'voices');
+  const { base, close } = await startStudioApp();
+  t.after(async () => {
+    await close();
+    for (const [key, value] of Object.entries(saved)) { if (value === undefined) delete process.env[key]; else process.env[key] = value; }
+    fs.rmSync(voicesDir, { recursive: true, force: true });
+    fs.rmSync(tmp, { recursive: true, force: true });
+  });
+
+  const own = { 'sec-fetch-site': 'same-origin' };
+  const send = async (method: string, url: string, body?: BodyInit, headers: Record<string, string> = own) => {
+    const res = await fetch(`${base}/${url}`, { method, headers, body });
+    return { status: res.status, ...(await res.json()) };
+  };
+  const post = (url: string, body: object) => send('POST', url, JSON.stringify(body));
+  const library = () => send('GET', 'voices');
+  const clone = (query: Record<string, string>, body: Buffer = long) =>
+    send('POST', `voices/clone?${new URLSearchParams({ name: 'Chị Hoa', gender: 'Nữ', region: 'Bắc', rights: '1', ...query })}`, new Uint8Array(body));
+  const recordings = () => fs.existsSync(voicesDir) ? fs.readdirSync(voicesDir).filter((f) => f.endsWith('.wav')) : [];
+
+  await t.test('trang khác không gọi được', async () => {
+    const other = { 'sec-fetch-site': 'cross-site' };
+    for (const [method, url] of [['GET', 'voices'], ['POST', 'voices/preview'], ['POST', 'voices/clone'], ['POST', 'voices/default'], ['POST', 'voices/restore'], ['DELETE', 'voices/x']]) {
+      assert.equal((await send(method, url, undefined, other)).status, 403, url);
+    }
+  });
+
+  await t.test('nghe thử: đọc đúng giọng, câu cũ dùng lại', async () => {
+    const first = await post('voices/preview', { voice: 'Thái Sơn', text: ' Chào  bạn ' });
+    assert.equal(first.status, 200, first.error);
+    const audio = await fetch(base + first.url);
+    assert.equal(audio.headers.get('content-type'), 'audio/wav');
+    assert.equal(await audio.text(), 'RIFF Thái Sơn: Chào bạn');
+    assert.equal((await post('voices/preview', { voice: 'Thái Sơn', text: 'Chào bạn' })).url, first.url);
+    assert.equal(count('speak'), 1);
+    for (const body of [{ voice: 'Thái Sơn', text: ' ' }, { voice: 'Thái Sơn', text: 'a'.repeat(201) }, { voice: 'Không có', text: 'a' }]) assert.equal((await post('voices/preview', body)).status, 400);
+    assert.equal((await fetch(`${base}/voices/preview/..%2f..%2fsaved.json`)).status, 404);
+  });
+
+  await t.test('clone sai thì từ chối, không để lại gì', async () => {
+    const before = fs.readFileSync(voicesFile, 'utf8');
+    assert.match((await clone({ rights: '' })).error, /quyền/);
+    for (const name of ['', '__proto__', 'x"); import os', 'a'.repeat(41)]) assert.equal((await clone({ name })).status, 400, name);
+    assert.equal((await clone({ region: 'Mỹ' })).status, 400);
+    assert.equal((await clone({ name: 'trúc ly' })).status, 409);
+    assert.match((await clone({}, Buffer.from('không phải âm thanh'))).error, /Không đọc được âm thanh/);
+    assert.match((await clone({}, recording('short.wav', 'sine=duration=1'))).error, /ít nhất 3 giây/);
+    assert.match((await clone({}, recording('silent.wav', 'anullsrc=d=6'))).error, /ít nhất 3 giây/);
+    assert.equal(count('clone'), 0);
+    fs.writeFileSync(badClone, '');
+    assert.equal((await clone({})).status, 500);
+    fs.rmSync(badClone);
+    assert.equal(fs.readFileSync(voicesFile, 'utf8'), before);
+    assert.deepEqual(recordings(), []);
+  });
+
+  await t.test('clone xong thì chọn được, giữ nguyên giọng có sẵn', async () => {
+    const made = await clone({});
+    assert.equal(made.status, 200, made.error);
+    const data = JSON.parse(fs.readFileSync(voicesFile, 'utf8'));
+    const { 'Chị Hoa': added, ...rest } = data.presets;
+    assert.deepEqual({ ...data, presets: rest }, builtin);
+    assert.deepEqual([added.speaker_emb, added.codes], [[0.1, 0.2], [[3]]]);
+    assert.deepEqual((await library()).voices.at(-1), { name: 'Chị Hoa', description: 'Nữ · Bắc · Giọng clone', clone: true });
+    const seconds = fs.statSync(path.join(voicesDir, recordings()[0])).size / 88_200;
+    assert.ok(Math.abs(seconds - 8) < 0.1, String(seconds));
+    assert.equal((await clone({})).status, 409);
+  });
+
+  await t.test('giọng mặc định đứng trước VIENEU_VOICE', async () => {
+    process.env.VIENEU_VOICE = 'Thái Sơn';
+    assert.equal((await library()).defaultVoice, 'Thái Sơn');
+    assert.equal((await post('voices/default', { name: 'Chị Hoa' })).status, 200);
+    assert.equal((await library()).defaultVoice, 'Chị Hoa');
+    assert.equal((await send('GET', 'machine')).capabilities.defaultVoice, 'Chị Hoa');
+    assert.equal((await post('voices/default', { name: 'Không có' })).status, 400);
+    assert.equal((await post('voices/default', { name: '' })).status, 400);
+  });
+
+  await t.test('cài lại VieNeu thì khôi phục được giọng clone', async () => {
+    reinstall();
+    const gone = await library();
+    assert.deepEqual(gone.lost, [{ name: 'Chị Hoa', description: 'Nữ · Bắc · Giọng clone' }]);
+    assert.equal(gone.defaultVoice, 'Thái Sơn');
+    const before = count('clone');
+    for (let i = 0; i < 2; i++) assert.equal((await post('voices/restore', { name: 'Chị Hoa' })).status, 200);
+    assert.equal(count('clone'), before + 1);
+    const back = await library();
+    assert.deepEqual([back.lost, back.defaultVoice, back.voices.length], [[], 'Chị Hoa', 3]);
+    assert.equal((await post('voices/restore', { name: 'Trúc Ly' })).status, 404);
+  });
+
+  await t.test('chỉ xoá được giọng clone, và chỉ khi không có video đang dựng', async () => {
+    const remove = (name: string) => send('DELETE', `voices/${encodeURIComponent(name)}`);
+    assert.equal((await remove('Trúc Ly')).status, 404);
+    jobs.set('dang-dung', { status: 'running', mode: 'dung-ai', logs: [], createdAt: Date.now() });
+    assert.equal((await remove('Chị Hoa')).status, 409);
+    jobs.delete('dang-dung');
+    assert.equal((await remove('Chị Hoa')).status, 200);
+    assert.deepEqual(JSON.parse(fs.readFileSync(voicesFile, 'utf8')), builtin);
+    assert.deepEqual(recordings(), []);
+    assert.equal((await library()).defaultVoice, 'Thái Sơn');
+  });
+});

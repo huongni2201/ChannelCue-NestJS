@@ -567,6 +567,12 @@
 }
 .remixBox { display: grid; gap: 10px; justify-items: start; margin-top: 4px; }
 .remixBox form { width: 100%; }
+.voicePick { display: flex; flex-wrap: wrap; gap: 8px; }
+.voicePick select { flex: 1 1 200px; min-width: 0; }
+.voiceFilters { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.voiceClone { padding: 14px; border: 1px solid var(--border); border-radius: 10px; }
+.voiceLost { display: grid; gap: 6px; margin: 8px 0 0; padding: 0; list-style: none; }
+.voiceLost li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .remixRights { display: flex; align-items: center; gap: 8px; min-height: 32px; font-size: 13px; }
 .refVideoTitle {
   color: var(--foreground);
@@ -1132,6 +1138,9 @@
 .textError {
   color: var(--destructive);
 }
+
+.voiceItem { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.voiceItem .queueTitle { overflow-wrap: anywhere; }
 
 /* Exported Videos Grid */
 .projectItem {

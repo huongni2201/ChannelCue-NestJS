@@ -373,5 +373,5 @@ const respond = (res: import("node:http").ServerResponse, status: number, json: 
 
 export {
   PORT, OUTPUT_DIR, PRODUCTS_DIR, ALLOWED_ORIGINS, jobs, queue, processes, runNext, killRender, stopRenders, resolveFfmpegCommand,
-  checkSearchQuery, respond, capabilities, callAiJson, extractJsonObject, sliceGrid, PUBLIC_DIR, APP_DIR, removeJobFiles,
+  checkSearchQuery, respond, capabilities, callAiJson, extractJsonObject, sliceGrid, PUBLIC_DIR, DATA_ROOT, APP_DIR, removeJobFiles,
 };
