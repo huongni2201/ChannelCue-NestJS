@@ -11,6 +11,10 @@ export type ProductSeconds = (typeof PRODUCT_SECONDS)[number];
 export const PRODUCT_CLIPS: Record<ProductSeconds, number> = { 10: 1, 15: 2, 30: 4, 60: 8 };
 export const MAX_CLIPS = 8;
 
+/** Cạnh ngắn (px) của bản dựng cuối: 720p hoặc 1080p. */
+export const RESOLUTIONS = [720, 1080] as const;
+export type Resolution = (typeof RESOLUTIONS)[number];
+
 /** Ảnh người dùng đưa lên là một món giữ y hệt mọi cảnh (`item`), hay nhiều nơi/hoạt động, mỗi cảnh một ảnh (`scenes`). */
 export type ImageUse = "item" | "scenes";
 

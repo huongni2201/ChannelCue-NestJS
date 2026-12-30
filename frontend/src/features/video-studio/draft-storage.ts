@@ -15,6 +15,7 @@ const CHOICES: Partial<Record<keyof CreateDraft, readonly unknown[]>> = {
   step: [1, 2, 3, 4, 5],
   sourceMode: ["idea", "script", "report"],
   format: ["9:16", "1:1", "16:9"],
+  resolution: [720, 1080],
   productDuration: [10, 15, 30, 60],
   language: ["vi", "en"],
 };

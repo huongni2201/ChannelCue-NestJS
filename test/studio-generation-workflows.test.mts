@@ -8,7 +8,7 @@ const img = (id: string) => ({ id, kind: 'image', name: `${id}.png`, fileName: `
 const scene = (id: string) => ({ id, duration: 5, narration: `n-${id}`, visualPrompt: `v-${id}`, motionPrompt: `m-${id}` });
 const draft = (over: Record<string, unknown> = {}) => ({
   projectId: 'p1', createType: 'product', topic: 'Cây cảnh mini', existingScript: '', sourceMode: 'idea', painPoints: '', contentAngle: '',
-  targetAudience: '', productDuration: 30, longTargetDuration: 60, longSceneDuration: 6, format: '9:16', language: 'vi',
+  targetAudience: '', productDuration: 30, longTargetDuration: 60, longSceneDuration: 6, format: '9:16', resolution: 720, language: 'vi',
   assets: [img('a1')], scenes: [scene('s1'), scene('s2')], storyboardSheets: [{ fileName: 'sheet0.png' }], ...over,
 }) as never;
 
@@ -149,6 +149,7 @@ test('startFinalEdit: giao mọi clip một lượt theo thứ tự, bấm hai l
   assert.deepEqual(f.kinds(), ['request', 'patch', 'notice']);
   const req = f.log[0][1] as { path: string; body: { videoFileNames: string[]; brief: { voice: string } } };
   assert.equal(req.body.brief.voice, 'Thục Đoan');
+  assert.equal((req.body as { resolution?: number }).resolution, 720);
   assert.deepEqual([req.path, req.body.videoFileNames], ['create/final-edit', clips]);
   assert.deepEqual(f.log[1][1], { finalEdit: { jobId: 'j2', fileName: 'final-2.mp4', status: 'generating', clips } });
 

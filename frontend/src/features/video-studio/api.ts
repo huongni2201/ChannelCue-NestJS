@@ -1,6 +1,6 @@
 import { createHttp } from "@/shared/lib/http";
 import type { Channel } from "../../../../shared/post-content";
-import type { ImageUse } from "../../../../shared/video-script";
+import type { ImageUse, Resolution } from "../../../../shared/video-script";
 import type { ResearchDirection, ResearchVideo } from "../../../../shared/research";
 
 // The Video Studio backend lives under /video-studio/ (backend/modules/video-studio); the page itself is a Dashboard tab.
@@ -196,6 +196,7 @@ export interface CreateDraft {
   selectedAngles: string[];
   assets: CreateAsset[];
   format: "9:16" | "1:1" | "16:9";
+  resolution: Resolution;
   productDuration: ProductDuration;
   longTargetDuration: number;
   longSceneDuration: number;
