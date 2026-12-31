@@ -22,7 +22,7 @@ import { createPostChannels } from "./domain/post-channels.mjs";
 import { createBrowserPool } from "./lib/browser.mjs";
 import { chatPersonaOwner } from "./domain/reply-preview.mjs";
 import { registerPromptOwner } from "../../infrastructure/ai-trace/index.js";
-import { migrateBusinessProfile, bindBusinessProfile, unbindBusinessProfile, bindKnowledge, bindZaloPersonal, bindKnowledgeGaps, bindPublicOrigin } from "./public-api.mjs";
+import { migrateBusinessProfile, bindBusinessProfile, unbindBusinessProfile, bindKnowledge, bindZaloPersonal, bindKnowledgeGaps, bindPublicOrigin, bindTourPrices } from "./public-api.mjs";
 import { getDb } from "../../infrastructure/store.js";
 import { ConfigStore } from "./config.mjs";
 import { ChannelRegistry } from "./channels/registry.mjs";
@@ -56,10 +56,11 @@ export async function bootstrap() {
   const db = await openKnowledgeBase(DATA);
   journal = openJournal(db);
   const knowledgeBase = new KnowledgeBase(db);
-  if (getConfig().ragIndexVersion < 2) {
-    try { await knowledgeBase.reindex(); patchConfig({ ragIndexVersion: 2 }); }
+  if (getConfig().ragIndexVersion < 3) {
+    try { await knowledgeBase.reindex(); patchConfig({ ragIndexVersion: 3 }); }
     catch (e) { reportError("document", "Lập lại chỉ mục tài liệu lỗi, lần khởi động sau thử lại: " + asError(e).message); }
   }
+  await knowledgeBase.loadPriceList();
   // Nạp model chạy nền; chưa xong thì tìm bằng FTS.
   knowledgeBase.rag = ragFromEnv(db);
   void knowledgeBase.rag?.start().catch(e => reportError("document", asError(e).message));
@@ -210,6 +211,7 @@ export async function bootstrap() {
   const stop = async () => {
     unbindBusinessProfile(config);
     unbindKnowledge();
+    unbindTourPrices();
     unbindPrompt();
     unbindGaps();
     unbindZaloPersonal();
@@ -226,6 +228,7 @@ export async function bootstrap() {
   const unbindPrompt = registerPromptOwner(chatPersonaOwner(replyEngine, patchConfig));
   // shortcut: coi mọi Zalo của Kênh Chat là trùng với Zalo bên Social; so theo uid nếu cần chạy hai tài khoản khác nhau.
   const unbindZaloPersonal = bindZaloPersonal(() => Object.values(zaloAccounts).some((z) => !!z.api || fs.existsSync(z.sessionFile)));
+  const unbindTourPrices = bindTourPrices(() => knowledgeBase.priceList);
   // Hộp thư Social đọc chung kho với bot: giá/tồn từ bảng Kho đứng đầu, rồi đến tài liệu.
   const unbindKnowledge = bindKnowledge(async (question) => {
     const product = await erp.findProducts(question);

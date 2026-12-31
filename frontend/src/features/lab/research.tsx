@@ -5,7 +5,7 @@ import { useRemote } from "@/shared/lib/use-remote";
 import type { PostContent } from "@shared/post-content";
 import { JobBadge } from "./job-status";
 
-export interface Research extends Partial<PostContent> { id: string; topic: string; status: string; at?: string; step?: string; error?: string; report?: string; sources?: { url: string; title: string }[]; post?: string; provider?: string; writeProvider?: string }
+export interface Research extends Partial<PostContent> { id: string; topic: string; status: string; at?: string; step?: string; error?: string; report?: string; sources?: { url: string; title: string }[]; post?: string; provider?: string; writeProvider?: string; warning?: string }
 
 const read = (signal: AbortSignal) => get<Research[]>("/api/research", signal);
 export function useResearch() {

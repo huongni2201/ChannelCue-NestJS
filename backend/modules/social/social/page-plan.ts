@@ -4,6 +4,7 @@ import { getDb, saveDb, log } from "../../../infrastructure/store.js";
 import { asError } from "../../../infrastructure/errors.js";
 import { askWebChat, resolveTextPurpose } from "../ai/webchat/run.js";
 import { context } from "../ai/javis.js";
+import { tourPriceBlock } from "../../chat-hub/public-api.mjs";
 import { bestTime, nextSlot } from "../analytics/best-time.js";
 import { registerTicker } from "../queue/tasks.js";
 import { createPost } from "./posts.js";
@@ -75,8 +76,9 @@ function writePrompt(idea: Idea) {
     "Viết hoàn toàn bằng lời mới, không chép câu nào.",
     facebookPostRules(),
     context(),
+    tourPriceBlock(),
     `Tiêu đề: ${idea.title}\nGóc viết: ${idea.angle}\nVì sao: ${idea.why}`,
-    idea.sources?.length && `Nguồn của ý tưởng (số liệu, chính sách chỉ được lấy đúng như ở đây hoặc hồ sơ trên):\n${idea.sources.map((x) => `- ${maskPhones(x.text).slice(0, 500)}`).join("\n")}`,
+    idea.sources?.length && `Nguồn của ý tưởng (số liệu, chính sách chỉ được lấy đúng như ở đây, hồ sơ hoặc bảng giá trên):\n${idea.sources.map((x) => `- ${maskPhones(x.text).slice(0, 500)}`).join("\n")}`,
     "Chỉ trả về nội dung bài viết, không thêm lời dẫn hay giải thích.",
   ].filter(Boolean).join("\n\n");
 }

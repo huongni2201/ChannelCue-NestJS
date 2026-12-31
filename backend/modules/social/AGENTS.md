@@ -60,7 +60,7 @@ Dùng [hướng dẫn test](../../../test/AGENTS.md) với `task-queue.test.mts`
 
 - Ghi nhớ "Bộ não" mặc định là nội bộ; chỉ ghi nhớ `forCustomers` mới vào `context()`.
 - Tin AI viết được gửi thẳng (remarketing) phải qua `outboundProblem`, không đạt thì dùng mẫu gốc.
-- Chữ từ bên ngoài (tin khách, bài viết, bình luận) bọc bằng `dataBlock`. Prompt viết nội dung kèm `NO_INVENT_RULE`.
+- Chữ từ bên ngoài (tin khách, bài viết, bình luận) bọc bằng `dataBlock`. Prompt viết nội dung kèm `NO_INVENT_RULE`. Prompt viết bài đăng kèm `tourPriceBlock()` (`chat-hub/public-api.mts`): bảng giá là tài liệu `tour-schedule-for-bot.txt`. Đường nào tự đăng bài AI viết phải hỏi `tourPostProblem()` (cùng tệp) trước: lệch giá hoặc ngày thì để Chờ duyệt. Màn hiện bài thì tính cảnh báo lúc đọc, không lưu.
 - Công cụ mới của Trợ lý phải được xếp vào `TOOL_GROUPS` (`ai/agent.ts`), nếu không sẽ không tới AI khi mục tiêu khớp nhóm khác.
 
 ## AI qua Antigravity (`agy`)
