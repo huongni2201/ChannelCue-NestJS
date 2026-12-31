@@ -2,12 +2,14 @@
 import { maskPhones } from "./leads.js";
 import { getDb, saveDb, log } from "../../../infrastructure/store.js";
 import { asError } from "../../../infrastructure/errors.js";
+import { currentFieldId } from "../../../infrastructure/fields.js";
 import { askWebChat, resolveTextPurpose } from "../ai/webchat/run.js";
 import { context } from "../ai/javis.js";
 import { tourPriceBlock } from "../../chat-hub/public-api.mjs";
 import { bestTime, nextSlot } from "../analytics/best-time.js";
 import { registerTicker } from "../queue/tasks.js";
 import { createPost } from "./posts.js";
+import { targetsProblem } from "./page-fields.js";
 import { facebookPostRules } from "./facebook-post-rules.js";
 import { queuePostImages } from "./post-images.js";
 import { slotBusy } from "./evergreen.js";
@@ -36,6 +38,9 @@ export function savePagePlan(input: { enabled?: unknown; target?: Partial<PlanTa
     : null;
   const enabled = input.enabled === undefined ? plan.enabled : input.enabled === true;
   if (enabled && !target) throw new Error("chọn Page trước khi bật");
+  // Tắt lịch mà không đổi Page thì luôn được.
+  const wrongPage = target && (enabled || input.target !== undefined) ? targetsProblem([target], currentFieldId()) : "";
+  if (wrongPage) throw new Error(wrongPage);
   const images = input.images ?? plan.images;
   if (images !== 0 && images !== 1 && images !== 4) throw new Error("số ảnh mỗi bài phải là 0, 1 hoặc 4");
   Object.assign(plan, { enabled, target, images, lastError: "" });

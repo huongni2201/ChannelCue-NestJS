@@ -1,6 +1,7 @@
 /** Ảnh AI cho bài chờ duyệt. Chạy nền, lần lượt từng ảnh, vì một ảnh có thể mất vài phút. */
 import { getDb, saveDb, log } from "../../../infrastructure/store.js";
 import { asError } from "../../../infrastructure/errors.js";
+import { fieldIdOf, runInField } from "../../../infrastructure/fields.js";
 import { dataBlock } from "../ai/webchat/prompt.js";
 import { makeWebMedia } from "../ai/webchat/run.js";
 import { maskPhones } from "./leads.js";
@@ -56,7 +57,7 @@ export function queuePostImages(postId: string, count: unknown, make: typeof mak
   if (!post || !canAddImages(post)) throw new Error("chỉ thêm ảnh AI được cho bài chữ đang chờ duyệt và chưa có ảnh");
   imagesInProgress.add(postId);
   queue = queue
-    .then(() => makeImages(postId, count, make, typeof content === "string" ? content.trim() : ""))
+    .then(() => runInField(fieldIdOf(post), () => makeImages(postId, count, make, typeof content === "string" ? content.trim() : "")))
     .catch((caught) => { log("error", `Ảnh AI cho bài ${postId}: ${asError(caught).message}`); })
     .finally(() => { imagesInProgress.delete(postId); });
   return queue;

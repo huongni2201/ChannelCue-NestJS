@@ -114,5 +114,6 @@ export async function deleteField(id: string) {
 /** Chỉ có một lĩnh vực thì Page nào cũng là của mặc định; `null` = chưa gán. */
 export function pageFieldId(pageId: string): string | null {
   if (!records().some((f) => f.id !== DEFAULT_FIELD_ID)) return DEFAULT_FIELD_ID;
-  return getDb().pageFields?.[pageId] ?? null;
+  const assigned = getDb().pageFields;
+  return assigned && Object.hasOwn(assigned, pageId) ? assigned[pageId] : null;
 }

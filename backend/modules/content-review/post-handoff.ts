@@ -3,6 +3,7 @@ import {
   contentFields, createPost, listPosts, listIdeas, nextFreeSlot, pagePlan, pageTarget as findPage, queuePostImages, targetKey, updateIdea, updatePost, type Post,
 } from "../social/public-api.js";
 import * as store from "./store.js";
+import { fieldIdOf, runInField } from "../../infrastructure/fields.js";
 import type { ReviewDeps } from "./engine.js";
 import type { PlanFields, ReviewSession } from "../../../shared/content-review.js";
 import { contentOf, type PostContent } from "../../../shared/post-content.js";
@@ -82,7 +83,9 @@ export async function createReviewedPost(session: ReviewSession, content: string
   const { images } = pagePlan();
   // Chủ chọn không dùng ảnh AI trong Lịch 7 ngày: bài Facebook thường vẫn duyệt được khi chỉ có chữ.
   const textOnly = kind.contentType === "photo" && !images;
-  const post = createPost({ ...contentFields(kind), ...(textOnly ? { contentType: undefined } : {}), content, status: "review", scheduledAt, source: "idea" });
+  // Lượt chốt chạy nền, thừa hưởng lĩnh vực của request đã bấm chạy: bài mới phải theo lĩnh vực của ý.
+  const idea = (listIdeas().find((i) => i.id === session.source.ref) ?? {}) as { fieldId?: string };
+  const post = runInField(fieldIdOf(idea), () => createPost({ ...contentFields(kind), ...(textOnly ? { contentType: undefined } : {}), content, status: "review", scheduledAt, source: "idea" }));
   Object.assign(post, { ideaId: session.source.ref, reviewSessionId: session.id, reviewContent: post.content });
   if (listIdeas().some((i) => i.id === session.source.ref)) updateIdea(session.source.ref, { status: "used", postId: post.id });
   if (kind.contentType === "album") void queueImages(post.id, ALBUM_IMAGES);
