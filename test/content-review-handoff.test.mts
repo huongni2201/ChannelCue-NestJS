@@ -10,6 +10,8 @@ import type { PlanFields, ReviewAction } from "../dist/shared/content-review.js"
 import * as store from "../dist/backend/modules/content-review/store.js";
 import { applyAction, type ReviewDeps } from "../dist/backend/modules/content-review/engine.js";
 import { createReviewedPost, openIdeaSession, postHandoff } from "../dist/backend/modules/content-review/post-handoff.js";
+import { runInField } from "../dist/backend/infrastructure/fields.js";
+import { createField } from "../dist/backend/modules/social/social/page-fields.js";
 
 const target = { accountId: "a1", type: "page" as const, targetId: "p1", targetName: "Page" };
 const PLAN: PlanFields = {
@@ -104,6 +106,17 @@ test("Page trong lịch đổi sau khi mở phiên thì không chốt, chưa t�
   await assert.rejects(act(s.id, deps, { type: "lock" }), /Page/);
   assert.equal(posts().length, 0);
   assert.equal((await store.readSession(s.id))!.session.steps.content.status, "open");
+  await flushDb();
+}));
+
+test("chốt ý du lịch khi đang chọn lĩnh vực khác vẫn ra bài du lịch", withTestDb(async () => {
+  const { idea: made, deps } = await seed();
+  const { id: fashion } = createField("Thời trang");
+  const s = await drafted(made.id, deps);
+  await runInField(fashion, () => act(s.id, deps, { type: "lock" }));
+  assert.equal(posts()[0].fieldId, undefined);
+  assert.equal(posts()[0].targets[0].targetId, "p1");
+  assert.equal(idea().status, "used");
   await flushDb();
 }));
 

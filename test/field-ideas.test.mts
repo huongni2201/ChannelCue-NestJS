@@ -12,11 +12,13 @@ import { addIdeas, findIdea, listIdeas, updateIdea } from "../dist/backend/modul
 import { collectSignals, generateIdeas, ideaSettings, ideasTick, saveIdeaSettings } from "../dist/backend/modules/social/social/idea-generator.js";
 import { addCompetitor, listCompetitors } from "../dist/backend/modules/social/social/competitors.js";
 import { fillCalendar, pagePlan, pagePlanTick, savePagePlan } from "../dist/backend/modules/social/social/page-plan.js";
-import { createReviewedPost } from "../dist/backend/modules/content-review/post-handoff.js";
+import { createReviewedPost, openIdeaSession, postHandoff } from "../dist/backend/modules/content-review/post-handoff.js";
+import { applyAction, type ReviewDeps } from "../dist/backend/modules/content-review/engine.js";
+import * as reviews from "../dist/backend/modules/content-review/store.js";
 import { withTestDb } from "./helpers/db.mts";
 
 const { ConfigStore } = await import("../dist/backend/modules/chat-hub/config.mjs");
-const { bindBusinessProfile, unbindBusinessProfile, updateBusinessBrand } = await import("../dist/backend/modules/chat-hub/public-api.mjs");
+const { bindBusinessProfile, bindTourPrices, unbindBusinessProfile, updateBusinessBrand } = await import("../dist/backend/modules/chat-hub/public-api.mjs");
 
 const TRAVEL = { name: "Biển Xanh", industry: "du lịch", searchKeywords: [], competitors: [] };
 const FASHION = { name: "Mặc Đẹp", industry: "thời trang", searchKeywords: [], competitors: [] };
@@ -173,4 +175,48 @@ test("chốt phiên hội đồng khi đang ở lĩnh vực khác vẫn theo lĩ
   assert.equal(post.targets![0].targetId, "101");
   assert.ok(!("fieldId" in post));
   assert.equal(findIdea(mine.id)!.status, "used");
+}));
+
+test("hội đồng chạy theo lĩnh vực của ý, không theo lĩnh vực đang chọn", fresh(async (fashion) => {
+  const unbind = bindTourPrices(() => "Hà Giang: 3N2Đ, giá 3.990.000đ/khách");
+  try {
+    savePagePlan({ enabled: false, target: target("101"), images: 0 });
+    runInField(fashion, () => savePagePlan({ enabled: false, target: target("102"), images: 0 }));
+    const prompts: string[] = [];
+    const background: Promise<void>[] = [];
+    const deps: ReviewDeps = {
+      ask: async (_seat, prompt) => { prompts.push(prompt); return { text: '{"say":"","findings":[]}' }; },
+      detach: (work) => { background.push(work); },
+      handoff: postHandoff(async () => {}),
+    };
+    const act = async (id: string, action: Parameters<typeof applyAction>[2]) => {
+      await applyAction(id, (await reviews.readSession(id))!.session.revision, action, deps);
+      await Promise.all(background.splice(0));
+    };
+    const plan = { title: "t", angle: "a", audience: "n", goal: "g", measure: "m", message: "c", materials: "v", keep: "" };
+    const asked = async (ideaId: string) => {
+      const session = await openIdeaSession({ ideaId, plan });
+      prompts.length = 0;
+      await act(session.id, { type: "run" });
+      assert.equal(prompts.length, 2);
+      return { session, text: prompts.join("\n") };
+    };
+
+    const travel = await asked(picked("Hà Giang mùa hoa").id);
+    assert.ok(!("fieldId" in travel.session.snapshot));
+    assert.ok(travel.text.includes("Biển Xanh") && travel.text.includes("3.990.000"));
+
+    // Màn hình đang ở Du lịch, ý thì của Thời trang.
+    const theirs = runInField(fashion, () => picked("Váy linen mùa hè"));
+    const mine = await asked(theirs.id);
+    assert.equal(mine.session.snapshot.fieldId, fashion);
+    assert.equal(mine.session.snapshot.target, "a1:page:102");
+    assert.ok(mine.text.includes("Mặc Đẹp"));
+    assert.ok(!mine.text.includes("Biển Xanh") && !mine.text.includes("3.990.000"));
+
+    await act(mine.session.id, { type: "lock" });
+    await act(mine.session.id, { type: "edit", content: "Váy linen về rồi" });
+    await act(mine.session.id, { type: "lock" });
+    assert.deepEqual(posts().map((p) => [p.targets[0].targetId, p.fieldId]), [["102", fashion]]);
+  } finally { unbind(); }
 }));
