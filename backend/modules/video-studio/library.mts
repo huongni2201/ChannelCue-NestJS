@@ -39,6 +39,11 @@ registerFieldUse('video', async (fieldId) => {
     ...(await ids('video_projects')).filter((id) => fs.existsSync(path.join(PRODUCTS_DIR, id))),
     ...(await ids('video_outputs')).filter((id) => fs.existsSync(path.join(OUTPUT_DIR, `${id}.mp4`))),
   ]);
+  // Việc AI video đã xếp: dự án có thể chưa có thư mục nhưng nhà cung cấp vẫn chạy và lưu về.
+  const { rows } = await query<{ project_id: string }>(
+    `SELECT j.project_id FROM video_jobs j JOIN video_projects p ON p.id = j.project_id WHERE p.field_id = $1 AND j.status NOT IN (${SETTLED.map((_, i) => `$${i + 2}`).join(', ')})`,
+    [fieldId, ...SETTLED]);
+  for (const r of rows) left.add(r.project_id);
   // Việc đang chờ hay đang dựng chưa có tệp nhưng sắp ghi vào lĩnh vực này.
   for (const [id, job] of jobs) if (isOpen(job) && job.fieldId === fieldId) left.add(job.projectId ?? id);
   return left.size;

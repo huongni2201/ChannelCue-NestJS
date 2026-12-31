@@ -2,6 +2,7 @@ import { navigateTo } from "@/dashboard/navigation";
 import { apiBlob } from "@/dashboard/api";
 import { createStore } from "@/shared/lib/store";
 import { clearDraft, draftKey, readDraft } from "@/features/planner/composer/draft";
+import { holdField } from "@/shared/lib/field";
 import type { Media, PostFormat, Target } from "@/features/planner/post-model";
 import { readDataUrl } from "@/shared/lib/read-data-url";
 
@@ -29,9 +30,13 @@ export function openComposer(preset: ComposerPreset = {}) {
 export const openComposerOnCalendar = openComposer;
 
 /** Fetch same-origin media URLs and turn them into the data-URL attachments the composer takes. */
-export const urlsToMedia = (urls: string[]): Promise<Media[]> =>
-  Promise.all(urls.map(async (u) => {
+export async function urlsToMedia(urls: string[]): Promise<Media[]> {
+  const sameField = holdField();
+  const media = await Promise.all(urls.map(async (u) => {
     const blob = await apiBlob(u);
     const dataUrl = await readDataUrl(blob);
     return { name: u.split("/").pop() ?? "media", type: blob.type, dataUrl };
   }));
+  sameField();
+  return media;
+}

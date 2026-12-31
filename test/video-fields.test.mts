@@ -159,3 +159,13 @@ test('danh sách việc AI video chỉ có của lĩnh vực đang chọn, phân
   const main = await ids('default');
   assert.deepEqual([main.length, main.includes('vay')], [20, false]);
 }));
+
+test('việc AI video đã xếp mà chưa có tệp vẫn giữ lĩnh vực', fresh(async (_base, fashion) => {
+  const project = newId();
+  await query('INSERT INTO video_projects (id, field_id, topic, description, updated_at) VALUES ($1, $2, \'\', \'\', $3)', [project, fashion, new Date().toISOString()]);
+  await query(`INSERT INTO video_jobs (id, project_id, request_key, fingerprint, provider, account_id, request, status, created_at, updated_at)
+    VALUES ($1, $2, 'k', 'f', 'veo', 'a', '{}', 'queued', $3, $3)`, [newId(), project, new Date().toISOString()]);
+  await assert.rejects(() => deleteField(fashion), /video/);
+  await query(`UPDATE video_jobs SET status = 'failed'`);
+  await deleteField(fashion);
+}));

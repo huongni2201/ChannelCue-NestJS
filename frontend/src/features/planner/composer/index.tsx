@@ -250,14 +250,14 @@ function Composer({ request, existing, onReset }: { request: ComposerPreset; exi
 
             <Block
               label={comment ? "Nội dung bình luận" : "Nội dung"}
-              aside={!comment ? (
+              aside={!comment && fieldId === current.id ? (
                 <Button size="sm" variant="ghost" onClick={() => setAdaptOpen((v) => !v)}>
                   Viết cho từng nền tảng
                 </Button>
               ) : undefined}
             >
               <ContentBox value={content} onChange={setContent} placeholder={comment ? "Viết bình luận…" : "Bạn muốn chia sẻ điều gì?"} />
-              <AdaptPanel open={!comment && adaptOpen} content={content} setContent={setContent} />
+              <AdaptPanel open={!comment && fieldId === current.id && adaptOpen} content={content} setContent={setContent} />
             </Block>
             {scope === "group" && (
               <div className="rounded-lg border p-3">

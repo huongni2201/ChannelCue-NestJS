@@ -84,3 +84,15 @@ test('tải lại trang giữ caption và bài đã tạo; dữ liệu hỏng th
   assert.equal(load({ caption: 1, channels: ['tiktok'] }), undefined);
   assert.equal(load({ caption: 'x', channels: ['lạ'] }), undefined);
 });
+
+test('đổi lĩnh vực lúc đang tải video lên thì không tạo bài ở lĩnh vực kia', async () => {
+  const { setFieldId } = await import('../frontend/src/shared/lib/field.ts');
+  const f = fakes();
+  const deps = f.deps as { uploadVideo: (name: string) => Promise<object> };
+  const upload = deps.uploadVideo;
+  deps.uploadVideo = async (name) => { setFieldId('field_2'); return upload(name); };
+  try {
+    await assert.rejects(ensureFinalPost(f.deps), /đổi lĩnh vực/);
+    assert.deepEqual(f.names(), ['upload']);
+  } finally { setFieldId('default'); }
+});

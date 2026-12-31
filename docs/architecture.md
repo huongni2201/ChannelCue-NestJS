@@ -233,4 +233,4 @@ Một app phục vụ nhiều lĩnh vực (du lịch, thời trang…). Lĩnh v�
 
 **Page.** Có từ hai lĩnh vực thì chỉ đăng được bằng Page cùng lĩnh vực với bài; Page chưa gán thì không đăng. Kênh Chat chỉ đăng, và bot chỉ trả lời, trên Page của lĩnh vực mặc định. Xoá lĩnh vực bị chặn khi còn dữ liệu đăng ký qua `registerFieldUse`.
 
-**Bình luận.** Bình luận, trả lời, thả cảm xúc, ẩn và nhắn riêng dưới tên Page bị chặn ở `assertActingAs` (`social/browser.ts`) nếu Page không thuộc lĩnh vực đang chạy: chiến dịch, luật bình luận, lead và Trợ lý chỉ dùng được Page của mặc định; bài đăng và bình luận đầu theo lĩnh vực của bài. Màn cấu hình các việc này vẫn liệt kê mọi Page, sai thì báo lỗi lúc chạy.
+**Bình luận.** Bình luận, trả lời, thả cảm xúc, ẩn và nhắn riêng dưới tên Page bị chặn ở `assertActingAs` (`social/browser.ts`) nếu Page không thuộc lĩnh vực đang chạy: chiến dịch, luật bình luận, lead và Trợ lý chỉ dùng được Page của mặc định; bài đăng và bình luận đầu theo lĩnh vực của bài. Màn cấu hình các việc này vẫn liệt kê mọi Page, sai thì báo lỗi lúc chạy. Luật bình luận dưới bài app đã đăng cho lĩnh vực khác chỉ được ẩn, không trả lời hay nhắn riêng (`comment-actions.ts`).

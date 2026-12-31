@@ -24,6 +24,12 @@ export function fieldHeaders(): Record<string, string> {
   return id === DEFAULT_FIELD_ID ? {} : { [FIELD_HEADER]: id };
 }
 
+/** Gọi trước một việc dài; hàm trả về ném lỗi nếu trong lúc chờ đã đổi lĩnh vực, để kết quả không sang nhầm bên. */
+export function holdField(): () => void {
+  const held = getFieldId();
+  return () => { if (getFieldId() !== held) throw new Error("Đã đổi lĩnh vực trong lúc chờ nên dừng lại. Quay lại lĩnh vực cũ rồi bấm lại."); };
+}
+
 /** Page của lĩnh vực; Page chưa gán (kể cả Page app chưa từng thấy) đếm riêng. Một lĩnh vực thì không lọc. */
 export function pagesOfField<T extends { id: string }>(list: T[], pages: PageInfo[], fieldId: string, fieldCount: number): { shown: T[]; unassigned: number } {
   if (fieldCount < 2) return { shown: list, unassigned: 0 };

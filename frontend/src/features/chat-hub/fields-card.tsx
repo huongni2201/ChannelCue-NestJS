@@ -92,7 +92,7 @@ export function FieldsCard() {
           <ul className="mt-2 grid gap-2">
             {[...pages].sort((a, b) => Number(!!a.fieldId) - Number(!!b.fieldId)).map((p) => (
               <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 text-sm">
-                <span className="min-w-0 flex-1 break-words">{p.name}{!p.fieldId && <span className="block text-xs text-warning">Chưa gán: chưa đăng được, bot chưa trả lời</span>}</span>
+                <span className="min-w-0 flex-1 basis-40 break-words">{p.name}{!p.fieldId && <span className="block text-xs text-warning">Chưa gán: chưa đăng được, bot chưa trả lời</span>}</span>
                 <Select aria-label={`Lĩnh vực của ${p.name}`} className="w-auto max-w-full" disabled={busy} value={p.fieldId ?? ""} onChange={(e) => void assign(p.id, e.target.value)}>
                   {!p.fieldId && <option value="" disabled>Chưa gán</option>}
                   {fields.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}

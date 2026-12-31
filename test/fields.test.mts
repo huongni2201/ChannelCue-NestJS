@@ -150,3 +150,12 @@ test("server: mã lạ trả 400, /api/fields vẫn đọc được", withTestDb
     assert.match(preflight.headers.get("access-control-allow-headers") ?? "", /x-field-id/);
   } finally { await server.close(); }
 }));
+
+test('trần lịch sử tính riêng từng lĩnh vực, không xoá bản ghi của bên kia', async () => {
+  const { capCurrentField } = await import('../dist/backend/infrastructure/fields.js');
+  const rows = () => [{ n: 1, fieldId: 'other' }, { n: 2 }, { n: 3 }, { n: 4 }];
+  const newestLast = rows(); capCurrentField(newestLast, 2, 'last');
+  assert.deepEqual(newestLast.map((r) => r.n), [1, 3, 4]);
+  const newestFirst = rows(); capCurrentField(newestFirst, 2, 'first');
+  assert.deepEqual(newestFirst.map((r) => r.n), [1, 2, 3]);
+});

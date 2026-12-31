@@ -46,3 +46,11 @@ test('sửa bài cũ: đổi màu nền, giờ đăng, nơi đăng hay chủ đ�
   }
   assert.equal(unsavedDraft(saved, { ...form, at: 'đang gõ' }), true);
 });
+
+test('bài đã lưu chỉ có một nháp, dù đang chọn lĩnh vực nào', async () => {
+  const { draftKey } = await import('../frontend/src/features/planner/composer/draft.ts');
+  const { setFieldId } = await import('../frontend/src/shared/lib/field.ts');
+  setFieldId('field_2');
+  try { assert.equal(draftKey('post_1'), 'composer-draft:post_1'); }
+  finally { setFieldId('default'); }
+});

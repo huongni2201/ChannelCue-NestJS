@@ -18,7 +18,7 @@ import { askWebChat, makeWebMedia, resolveTextPurpose } from "./webchat/run.js";
  */
 const LAB_DIR = path.join(DATA_DIR, "lab");
 import { readBusinessProfile, tourPostProblem, updateBusinessBrand } from "../../chat-hub/public-api.mjs";
-import { fieldStamp, inCurrentField } from "../../../infrastructure/fields.js";
+import { capCurrentField, fieldStamp, inCurrentField } from "../../../infrastructure/fields.js";
 const EXE = process.platform === "win32" ? ".exe" : "";
 
 function db() {
@@ -111,7 +111,7 @@ export function startResearch({ topic, goal, contentType, channels }: { topic: s
   const d = db();
   const r = { id: id("rs"), topic, goal: String(goal || "").trim().slice(0, 500), status: "running", step: "Đang tìm nguồn…", sources: [], at: nowIso(), credits: 0, ...content, ...fieldStamp() };
   d.lab.research.push(r);
-  if (d.lab.research.length > 50) d.lab.research.shift();
+  capCurrentField(d.lab.research, 50, "last");
   saveDb();
   doResearch(r).catch((e) => { r.status = "error"; r.step = ""; Object.assign(r, {error: e.message}); saveDb(); log("warn", `nghiên cứu lỗi: ${e.message}`); });
   return r;

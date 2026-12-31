@@ -29,6 +29,8 @@ const { addIdeas } = await import("../dist/backend/modules/social/social/ideas.j
 const { createReviewedPost } = await import("../dist/backend/modules/content-review/post-handoff.js");
 const { autoTick, canAutoSend, listPending, setCareMode } = await import("../dist/backend/modules/social/social/customer-care.js");
 const { bindTourPrices, bindZaloPersonal } = await import("../dist/backend/modules/chat-hub/public-api.mjs");
+const { runCommentAction } = await import("../dist/backend/modules/social/social/comment-actions.js");
+const { __runTool } = await import("../dist/backend/modules/social/ai/agent-tools.js");
 
 const IDS = { p1: "101", p2: "102", p3: "103" } as const;
 const page = (name: keyof typeof IDS) => ({ accountId: "a1", type: "page", targetId: IDS[name], targetName: name });
@@ -345,4 +347,25 @@ pageTest("bình luận đầu chạy theo lĩnh vực của bài, không theo l�
   assignPage(IDS.p2, "default");
   await assert.rejects(runFirstComment(task, { comment }), /Page "p2" thuộc lĩnh vực Du lịch/);
   assert.equal(typed.length, 1);
+});
+
+careTest("luật bình luận không trả lời hay nhắn riêng dưới bài của lĩnh vực khác, vẫn ẩn được", async (fashion) => {
+  const url = "https://www.facebook.com/102/posts/333";
+  getDb().posts = [{ id: "tt", status: "published", content: "x", targets: [], fieldId: fashion, results: { k: { status: "ok", url } } }];
+  (getDb().commentRules ||= []).push({ id: "r1", accountId: "a1", active: true, mode: "live", keywords: [], replies: [], postUrls: [], createdAt: new Date().toISOString() });
+  getDb().inbox = [commentOn("duoi-thoi-trang", url)];
+  const calls: string[] = [];
+  const step = (name: string) => async () => { calls.push(name); return { ok: true }; };
+  await runCommentAction(
+    { itemId: "duoi-thoi-trang", ruleId: "r1", accountId: "a1", actAs: "", hide: true, reply: "Chào", dm: "Chào", phones: [], dryRun: false } as never,
+    { hide: step("hide"), reply: step("reply"), dm: step("dm") } as never,
+  );
+  assert.deepEqual(calls, ["hide"]);
+});
+
+careTest("Trợ lý chỉ đọc bài của lĩnh vực đang chạy", async (fashion) => {
+  runInField(fashion, () => createPost({ content: "Áo", targets: [page("p2")] }));
+  createPost({ content: "Tour", targets: [page("p1")] });
+  const listed = await __runTool("check_posts", {}, {} as never) as { text: string }[];
+  assert.deepEqual(listed.map((p) => p.text), ["Tour"]);
 });

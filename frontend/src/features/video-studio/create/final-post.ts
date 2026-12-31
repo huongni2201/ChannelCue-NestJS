@@ -1,5 +1,6 @@
 import type { CreateDraft, FinalPost } from "../api";
 import { once, STALE_PROJECT } from "./once.ts";
+import { holdField } from "../../../shared/lib/field.ts";
 
 export const DEFAULT_FINAL_POST: FinalPost = { caption: "", channels: ["tiktok", "facebook"] };
 
@@ -43,6 +44,7 @@ export function ensureFinalPost(deps: FinalPostDeps): Promise<string> {
 }
 
 async function sendFinalPost(deps: FinalPostDeps): Promise<string> {
+  const sameField = holdField();
   const draft = deps.latest();
   const fileName = draft.finalEdit?.status === "ready" ? draft.finalEdit.fileName : "";
   if (!fileName) throw new Error("Chưa có video hoàn chỉnh");
@@ -59,6 +61,7 @@ async function sendFinalPost(deps: FinalPostDeps): Promise<string> {
     }
   }
   const media = [{ name: fileName, ...await deps.uploadVideo(fileName) }];
+  sameField();
   const { id } = await deps.createPost({ content: caption.trim() || topicOf(draft), contentType: "video", channels, media });
   patchPost(deps, draft.projectId, { postId: id, fileName, sentCaption: caption });
   return id;

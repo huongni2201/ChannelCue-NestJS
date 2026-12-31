@@ -10,6 +10,7 @@ import { Input, Select } from "@/shared/ui/input";
 import { toast } from "@/shared/ui/toast";
 import { LoadFailed } from "@/shared/ui/load-failed";
 import { dateTime } from "@/shared/lib/time";
+import { holdField } from "@/shared/lib/field";
 
 interface CompetitorPost {
   url: string;
@@ -200,7 +201,9 @@ export function CompetitorsSection() {
                   size="sm"
                   variant="default"
                   onAction={async () => {
+                    const sameField = holdField();
                     const res = await api<{ content: string }>("POST", "/api/competitors/remake", post);
+                    sameField();
                     openComposer({ content: res.content });
                   }}
                 >

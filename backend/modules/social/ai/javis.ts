@@ -5,7 +5,7 @@ import { getDb, saveDb, log } from "../../../infrastructure/store.js";
 import { formatBusinessProfile } from "../../../infrastructure/business-profile-text.js";
 import { id, nowIso } from "../../../infrastructure/util.js";
 import { readBusinessProfile, tourPostProblem, tourPriceBlock } from "../../chat-hub/public-api.mjs";
-import { currentFieldId, fieldIdOf, fieldSettings, fieldStamp, inCurrentField } from "../../../infrastructure/fields.js";
+import { capCurrentField, currentFieldId, fieldIdOf, fieldSettings, fieldStamp, inCurrentField } from "../../../infrastructure/fields.js";
 import { DEFAULT_FIELD_ID } from "../../../../shared/fields.js";
 import { agentSettings, checkQuota, useQuota } from "./agent-state.js";
 import { contentRules, contentTask } from "../social/content-rules.js";
@@ -119,7 +119,7 @@ export async function composePost({ topic, extra, contentType, channels }: Write
 export async function write(input: WriteInput) {
   const w = await composePost(input);
   db().brain.writes.unshift(w);
-  db().brain.writes.length = Math.min(db().brain.writes.length, 100);
+  capCurrentField(db().brain.writes, 100, "first");
   saveDb();
   return w;
 }

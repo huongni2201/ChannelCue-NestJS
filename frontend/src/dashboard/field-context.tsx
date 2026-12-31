@@ -8,7 +8,7 @@ import { get } from "./api";
 /** `loaded: false` là danh sách giữ chỗ khi không đọc được máy chủ: chỉ để vẽ, không được lưu đè lên dữ liệu thật. */
 interface Listing { fields: FieldInfo[]; pages: PageInfo[]; loaded: boolean }
 const DEFAULT_ONLY: Listing = { fields: [{ id: DEFAULT_FIELD_ID, name: "Du lịch", tiktok: "", brief: "", persona: "" }], pages: [], loaded: false };
-const SWITCH_WARNING = "Đang có việc AI chạy. Đổi lĩnh vực thì kết quả không hiện ở màn này nữa. Vẫn đổi?";
+const SWITCH_WARNING = "Đang có việc AI chạy. Đổi lĩnh vực thì kết quả có thể bị mất dù vẫn tốn lượt AI. Vẫn đổi?";
 
 interface FieldsValue extends Listing {
   current: FieldInfo;

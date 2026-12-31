@@ -18,8 +18,9 @@ export function freshDraft(draft: ComposerDraft | undefined, server: Media[] | u
 }
 
 const memory = new Map<string, ComposerDraft>();
-/** Khoá của bài đang soạn trong lĩnh vực hiện tại. Form giữ khoá lấy lúc mở, để việc chạy xong muộn không đụng nháp lĩnh vực khác. */
-export const draftKey = (id: string) => fieldKey(`composer-draft:${id}`);
+/** Bài mới giữ nháp riêng từng lĩnh vực; bài đã lưu thuộc một lĩnh vực cố định nên chỉ có một nháp.
+ *  Form giữ khoá lấy lúc mở, để việc chạy xong muộn không đụng nháp lĩnh vực khác. */
+export const draftKey = (id: string) => (id === "new" ? fieldKey(`composer-draft:${id}`) : `composer-draft:${id}`);
 
 export function readDraft(key: string): ComposerDraft | undefined {
   const held = memory.get(key);

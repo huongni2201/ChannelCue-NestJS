@@ -37,6 +37,12 @@ export const fieldIdOf = (record: { fieldId?: string }): string => record.fieldI
 
 export const inCurrentField = (record: { fieldId?: string }): boolean => fieldIdOf(record) === currentFieldId();
 
+/** Trần lịch sử tính riêng lĩnh vực đang chạy: bên này đầy không đẩy bản ghi của bên kia ra. `newest` là đầu giữ bản mới. */
+export function capCurrentField<T extends { fieldId?: string }>(list: T[], max: number, newest: 'first' | 'last'): void {
+  const mine = list.filter(inCurrentField);
+  for (const old of newest === 'first' ? mine.slice(max) : mine.slice(0, -max)) list.splice(list.indexOf(old), 1);
+}
+
 export function fieldStamp(): { fieldId?: string } {
   const id = currentFieldId();
   return id === DEFAULT_FIELD_ID ? {} : { fieldId: id };

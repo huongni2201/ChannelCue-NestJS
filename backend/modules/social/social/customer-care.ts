@@ -108,7 +108,7 @@ const samePost = (a: string, b: string) => {
 };
 
 /** Bình luận dưới bài app đã đăng cho lĩnh vực khác: nháp lấy từ tài liệu của mặc định nên không tự gửi. */
-function underOtherFieldPost(url: string) {
+export function underOtherFieldPost(url: string) {
   return !!url && (db().posts || []).some((p: Post) => fieldIdOf(p) !== DEFAULT_FIELD_ID
     && liveResults(p).some(([, r]) => r.url && samePost(url, r.url)));
 }
