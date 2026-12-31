@@ -4,11 +4,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { after, test } from 'node:test';
 import { startStudioApp, offBridge } from './helpers/studio-app.mts';
+import { fakeVieneu } from './helpers/vieneu.mts';
 
 const { enqueueEdit, stopAllAiEdits } = await import('../dist/backend/modules/video-studio/ai-edit.mjs');
 const { jobs, PRODUCTS_DIR } = await import('../dist/backend/modules/video-studio/service.mjs');
 
-process.env.VIENEU_PYTHON = process.execPath;
+fakeVieneu(process.env.VIDEO_STUDIO_DATA!);
 const projectId = '0123456789abcdef0123456789abcdef';
 after(() => fs.rmSync(path.join(PRODUCTS_DIR, projectId), { recursive: true, force: true }));
 

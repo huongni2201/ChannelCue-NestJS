@@ -8,7 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { OUTPUT_DIR, jobs, resolveFfmpegCommand } from './service.mjs';
-import { pickVoice, vieneu } from './voices.mjs';
+import { assertInstalled, pickVoice, speechArgs, vieneu } from './voices.mjs';
 import { getVideoEditor, type VideoEditor } from './trend-research.mjs';
 import type { VideoAspect } from '../../../shared/video-jobs.js';
 import { SHOTS_PER_CLIP, RESOLUTIONS, type Resolution } from '../../../shared/video-script.js';
@@ -121,12 +121,11 @@ function styleLines(language: string, withText: boolean): string[] {
 }
 
 function toolLines(voice: string): string[] {
-  const v = vieneu();
+  const command = [vieneu().bin, ...speechArgs(voice, 'loi.txt', 'loi.wav')];
   return [
-    'Giọng đọc: CHỈ dùng VieNeu-TTS đã cài trên máy, chạy offline. Không dùng giọng của Microsoft hay dịch vụ mạng nào khác.',
-    `- Python: ${v.python}`,
-    `- Trong script đặt trước khi import: os.environ["HF_HOME"] = r"${v.cache}"; os.environ["HF_HUB_OFFLINE"] = "1"`,
-    `- Cách gọi: from vieneu import Vieneu; tts = Vieneu(); audio = tts.infer(text=..., voice="${voice}"); tts.save(audio, "lời.wav")`,
+    'Chỉ dùng VieNeu Rust Q8 ngoại tuyến. Ghi lời đọc vào loi.txt (UTF-8) trong thư mục hiện tại.',
+    `- Chạy chương trình và danh sách đối số sau (mảng JSON, không qua shell): ${JSON.stringify(command)}`,
+    '- Chỉ truyền đường dẫn hồ sơ giọng cho VieNeu. Không mở, sao chép hay gửi hồ sơ ra ngoài. Dừng và báo lỗi nếu không tạo được loi.wav.',
     '',
     'Công cụ: ffmpeg và ffprobe có sẵn trong PATH. Chỉ tạo và sửa tệp trong thư mục hiện tại, không cài thêm gì, không xoá gì bên ngoài.',
     'Chạy từng lệnh và đợi xong, không để tiến trình chạy nền. Trước khi trả lời, kiểm tra output.mp4: tách khung hình ở từng điểm cắt, đối chiếu chữ, CTA, tiếng, tỉ lệ khung và plan.json; lỗi, hoặc còn đoạn quá 3 giây hình và chữ đứng yên (trừ khung CTA cuối), thì sửa.',
@@ -260,8 +259,7 @@ async function editJob({ id, editor, prepare, discard, doing = 'Antigravity đan
   let kept = false;
   try {
     if (job.status === 'stopped') return;
-    const { python } = vieneu();
-    if (!fs.existsSync(python)) throw new Error(`Không thấy VieNeu tại ${python} (đặt biến VIENEU_PYTHON)`);
+    assertInstalled();
     job.status = 'running';
     const { inputs, output, prompt, format, resolution } = await prepare(stop.signal, (line) => job.logs.push(line));
     if (stop.signal.aborted) return;

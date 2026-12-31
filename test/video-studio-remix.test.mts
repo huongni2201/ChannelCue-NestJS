@@ -5,12 +5,13 @@ import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
+import { fakeVieneu } from './helpers/vieneu.mts';
 
 const ffmpeg = createRequire(import.meta.url)('ffmpeg-static') as string;
 
 test('Tải video tìm được: AI chỉ viết lời, app tự dựng', async (t) => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'remix-'));
-  const saved = { YTDLP_PATH: process.env.YTDLP_PATH, VIENEU_PYTHON: process.env.VIENEU_PYTHON };
+  const saved = { YTDLP_PATH: process.env.YTDLP_PATH, VIENEU_RUST: process.env.VIENEU_RUST, VIENEU_HOME: process.env.VIENEU_HOME };
   const clip = path.join(tmp, 'clip.mp4');
   execFileSync(ffmpeg, ['-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=s=720x1280:d=4', '-f', 'lavfi', '-i', 'sine=frequency=440:duration=4', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-shortest', clip]);
 
@@ -29,17 +30,17 @@ else if (!info.tooBig) fs.copyFileSync(${JSON.stringify(clip)}, a[a.indexOf('-o'
 `);
   process.env.YTDLP_PATH = fake;
   // VieNeu giả: mỗi câu thành một đoạn tiếng 1 giây.
-  const voice = path.join(tmp, 'env', 'Scripts', 'vieneu.mjs');
-  const voicesFile = path.join(tmp, 'env', 'Lib', 'site-packages', 'vieneu', 'assets', 'voices_v3_turbo.json');
+  const { bin: voice, presets: voicesFile } = fakeVieneu(tmp);
   const usedVoice = path.join(tmp, 'voice.txt');
-  for (const file of [voice, voicesFile]) fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(voicesFile, JSON.stringify({ presets: { 'Trúc Ly': { description: 'Nữ · Bắc' }, 'Thục Đoan': { description: 'Nữ · Nam' }, 'x"); import os': {} } }));
   fs.writeFileSync(voice, `import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
-fs.writeFileSync(${JSON.stringify(usedVoice)}, process.argv[3]);
-for (const line of JSON.parse(fs.readFileSync(process.argv[2], 'utf8'))) execFileSync(${JSON.stringify(ffmpeg)}, ['-v', 'error', '-f', 'lavfi', '-i', 'sine=duration=1', line.out]);
+const args = process.argv.slice(2);
+const option = flag => args[args.indexOf(flag)+1];
+if (args[0] !== 'speak' || option('--model') !== 'q8' || !fs.readFileSync(option('--file'), 'utf8')) process.exit(1);
+fs.writeFileSync(${JSON.stringify(usedVoice)}, option('--voice'));
+execFileSync(${JSON.stringify(ffmpeg)}, ['-v', 'error', '-f', 'lavfi', '-i', 'sine=duration=1', option('--out')]);
 `);
-  process.env.VIENEU_PYTHON = voice;
   const ytCalls = () => fs.existsSync(calls) ? fs.readFileSync(calls, 'utf8').trim().split('\n').map((l) => JSON.parse(l) as string[]) : [];
   const now = Math.floor(Date.now() / 1000);
   const setInfo = (info: object) => { fs.rmSync(calls, { force: true }); fs.writeFileSync(infoFile, JSON.stringify({ duration: 4, timestamp: now - 3600, view_count: 1234, ...info })); };
@@ -119,9 +120,9 @@ for (const line of JSON.parse(fs.readFileSync(process.argv[2], 'utf8'))) execFil
     process.env.YTDLP_PATH = path.join(tmp, 'khong-co');
     assert.match((await (await post({ url, rights: true })).json()).error, /yt-dlp/);
     process.env.YTDLP_PATH = fake;
-    process.env.VIENEU_PYTHON = path.join(tmp, 'khong-co');
+    process.env.VIENEU_RUST = path.join(tmp, 'khong-co');
     assert.match((await (await post({ url, rights: true })).json()).error, /VieNeu/);
-    process.env.VIENEU_PYTHON = voice;
+    process.env.VIENEU_RUST = voice;
     assert.equal(ytCalls().length, 0);
   });
 
@@ -130,9 +131,9 @@ for (const line of JSON.parse(fs.readFileSync(process.argv[2], 'utf8'))) execFil
     const { voices, defaultVoice } = await machine();
     assert.deepEqual(voices, [{ name: 'Trúc Ly', description: 'Nữ · Bắc' }, { name: 'Thục Đoan', description: 'Nữ · Nam' }]);
     assert.equal(defaultVoice, 'Trúc Ly');
-    process.env.VIENEU_PYTHON = path.join(tmp, 'khong-co', 'Scripts', 'python.exe');
+    process.env.VIENEU_RUST = path.join(tmp, 'khong-co', 'vieneu.exe');
     assert.deepEqual((await machine()).voices, []);
-    process.env.VIENEU_PYTHON = voice;
+    process.env.VIENEU_RUST = voice;
   });
 
   await t.test('AI viết lời, app cắt, đọc và dựng; giữ bản gốc', async () => {

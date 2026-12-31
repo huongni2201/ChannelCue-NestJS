@@ -86,7 +86,7 @@ export function agyDenyRules(allowRead: boolean, dirs: string[] = sensitiveDirs(
  * không chặn được lệnh, và --sandbox trên Windows cũng không chặn: đừng dùng quyền này cho việc khác.
  */
 function agyEditRules(dir: string) {
-  // Skill và VieNeu của người dùng nằm trong ~/.gemini nên không cấm đọc thư mục đó.
+  // Skill của người dùng nằm trong ~/.gemini nên không cấm đọc thư mục đó.
   const blocked = sensitiveDirs().filter((d) => d !== path.join(os.homedir(), ".gemini"));
   return {
     allow: ["command(*)", `write_file(${dir})`, "read_file(*)"],
