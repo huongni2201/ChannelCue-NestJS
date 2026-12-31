@@ -1,10 +1,12 @@
 // Cửa duy nhất để module khác hỏi dữ liệu của Kênh Chat. Chat Hub giữ vị trí và cấu trúc config.json; ngoài đây không ai được đọc tệp đó.
 import fs from "node:fs";
 import path from "node:path";
-import { BRAND_FIELDS, normalizeBusinessProfile, parseProfileChange } from "./domain/business-profile.mjs";
+import { BRAND_FIELDS, normalizeBusinessProfile, parseProfileChange, type BusinessProfile } from "./domain/business-profile.mjs";
 import { openSecret, type ConfigStore } from "./config.mjs";
 import * as tourPrices from "./domain/tour-prices.mjs";
-import { BACKEND_DIR } from "../../infrastructure/store.js";
+import { BACKEND_DIR, saveDb } from "../../infrastructure/store.js";
+import { currentFieldId, fieldSettings } from "../../infrastructure/fields.js";
+import { DEFAULT_FIELD_ID } from "../../../shared/fields.js";
 
 export type ConnectedFacebookPage = { id: string; name: string; token: string };
 
@@ -38,22 +40,41 @@ export function migrateBusinessProfile(config: ConfigStore, legacy: unknown) {
   config.patch({ businessProfile: profile, businessProfileDraft: profile || current.businessProfile === null ? null : draft, businessProfileVersion: 1 });
 }
 
+/** Bot, Kênh Chat và config.json chỉ thuộc lĩnh vực mặc định; lĩnh vực khác giữ hồ sơ trong bản ghi của nó. */
+const otherField = () => currentFieldId() !== DEFAULT_FIELD_ID;
+
+export function readProfileForm(): { businessProfile: BusinessProfile | null; businessProfileDraft: Record<string, string> | null } {
+  if (otherField()) return { businessProfile: normalizeBusinessProfile(fieldSettings().profile), businessProfileDraft: null };
+  const config = activeConfig?.get();
+  return { businessProfile: normalizeBusinessProfile(config?.businessProfile), businessProfileDraft: (config?.businessProfileDraft ?? null) as Record<string, string> | null };
+}
+
+export function writeBusinessProfile(profile: BusinessProfile | null): void {
+  if (otherField()) {
+    fieldSettings().profile = profile;
+    saveDb();
+    return;
+  }
+  if (!activeConfig) throw new Error("Kênh Chat chưa sẵn sàng");
+  activeConfig.patch({ businessProfile: profile, businessProfileDraft: null, businessProfileVersion: 1 });
+}
+
+/** undefined = Kênh Chat chưa sẵn sàng (chỉ ở mặc định). */
 export function readBusinessProfile() {
-  if (activeConfig) return normalizeBusinessProfile(activeConfig.get().businessProfile);
-  return undefined;
+  return otherField() || activeConfig ? readProfileForm().businessProfile : undefined;
 }
 
 /** Compatibility for the original Social brand form, including partial edits. */
 export function updateBusinessBrand(input: unknown) {
-  if (!activeConfig) throw new Error("Kênh Chat chưa sẵn sàng");
+  if (!otherField() && !activeConfig) throw new Error("Kênh Chat chưa sẵn sàng");
   if (!input || typeof input !== "object" || Array.isArray(input)) throw new Error("Hồ sơ không hợp lệ");
   const body = input as Record<string, unknown>;
-  const current = readBusinessProfile();
-  const next: Record<string, unknown> = { searchKeywords: [], competitors: [], ...(activeConfig.get().businessProfileDraft ?? {}), ...current };
+  const { businessProfile: current, businessProfileDraft: draft } = readProfileForm();
+  const next: Record<string, unknown> = { searchKeywords: [], competitors: [], ...draft, ...current };
   for (const key of ["name", "industry", ...BRAND_FIELDS]) if (key in body) next[key] = body[key];
   const profile = parseProfileChange(next);
   if (!profile) throw new Error("Cần tên, ngành và nội dung hợp lệ");
-  activeConfig.patch({ businessProfile: profile, businessProfileDraft: null, businessProfileVersion: 1 });
+  writeBusinessProfile(profile);
   return profile;
 }
 
@@ -119,7 +140,7 @@ export function bindTourPrices(read: () => string) {
 
 /** Khối chèn vào mọi lời nhờ AI viết bài đăng. Chưa nạp bảng giá thì rỗng. Cả bảng chứ không tìm vài đoạn: bài liệt kê tour không được sót. */
 export function tourPriceBlock(now = new Date()): string {
-  const table = priceList?.().trim();
+  const table = otherField() ? "" : priceList?.().trim();
   if (!table) return "";
   return [
     `Bảng giá tour đang bán (hôm nay ${now.toLocaleDateString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })}). Đây là nguồn duy nhất về tour:`,
@@ -132,7 +153,7 @@ export function tourPriceBlock(now = new Date()): string {
 }
 /** Bài viết ghi giá hoặc ngày lệch bảng giá tour; "" = không thấy sai. */
 export function tourPostProblem(post: string): string {
-  const table = priceList?.();
+  const table = otherField() ? "" : priceList?.();
   if (!table) return "";
   const profile = Object.entries(readBusinessProfile() ?? {}).filter(([key]) => key !== "avoid").map(([, value]) => String(value)).join("\n");
   return tourPrices.tourPostProblem(post, table, profile);

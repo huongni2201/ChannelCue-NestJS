@@ -18,6 +18,7 @@ import { askWebChat, makeWebMedia, resolveTextPurpose } from "./webchat/run.js";
  */
 const LAB_DIR = path.join(DATA_DIR, "lab");
 import { readBusinessProfile, tourPostProblem, updateBusinessBrand } from "../../chat-hub/public-api.mjs";
+import { fieldStamp, inCurrentField } from "../../../infrastructure/fields.js";
 const EXE = process.platform === "win32" ? ".exe" : "";
 
 function db() {
@@ -98,9 +99,9 @@ export function getBusiness() {
 export function saveBusiness(body: unknown) { return updateBusinessBrand(body); }
 
 /* ---------------- AI Research ---------------- */
-export function listResearch() { return db().lab.research.map((r: { post?: string }) => ({ ...r, warning: tourPostProblem(r.post ?? "") })).reverse(); }
+export function listResearch() { return db().lab.research.filter(inCurrentField).map((r: { post?: string }) => ({ ...r, warning: tourPostProblem(r.post ?? "") })).reverse(); }
 export function deleteResearch(rid: string) {
-  const d = db(); d.lab.research = d.lab.research.filter((r: { id: string }) => r.id !== rid); saveDb(); return { ok: true };
+  const d = db(); d.lab.research = d.lab.research.filter((r: { id: string; fieldId?: string }) => r.id !== rid || !inCurrentField(r)); saveDb(); return { ok: true };
 }
 
 export function startResearch({ topic, goal, contentType, channels }: { topic: string; goal: string; contentType?: unknown; channels?: unknown }) {
@@ -108,7 +109,7 @@ export function startResearch({ topic, goal, contentType, channels }: { topic: s
   if (!topic) throw new Error("nhập chủ đề cần nghiên cứu");
   const content = readContent(contentType, channels);
   const d = db();
-  const r = { id: id("rs"), topic, goal: String(goal || "").trim().slice(0, 500), status: "running", step: "Đang tìm nguồn…", sources: [], at: nowIso(), credits: 0, ...content };
+  const r = { id: id("rs"), topic, goal: String(goal || "").trim().slice(0, 500), status: "running", step: "Đang tìm nguồn…", sources: [], at: nowIso(), credits: 0, ...content, ...fieldStamp() };
   d.lab.research.push(r);
   if (d.lab.research.length > 50) d.lab.research.shift();
   saveDb();

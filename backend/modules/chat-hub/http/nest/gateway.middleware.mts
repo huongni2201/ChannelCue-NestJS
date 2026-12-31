@@ -3,6 +3,7 @@ import type { AppServices } from "../../bootstrap.mjs";
 import { createLogger } from "../../../../infrastructure/logger.js";
 import { AppLifecycle } from "../../../../infrastructure/lifecycle.js";
 import { respondNotReady } from "../../../../infrastructure/not-ready.js";
+import { FIELD_HEADER } from "../../../../../shared/fields.js";
 import { CHAT_HUB_PREFIX } from "../context.mjs";
 import { viaTunnel } from "../auth.mjs";
 import { OPEN_PATH, SERVICES } from "./support.mjs";
@@ -34,7 +35,7 @@ export class GatewayMiddleware implements NestMiddleware {
     const origin = req.headers.origin;
     if (origin && DASHBOARD_ORIGINS.has(origin) && path.startsWith("/api/")) {
       res.setHeader("Access-Control-Allow-Origin", origin);
-      res.setHeader("Access-Control-Allow-Headers", "Content-Type, X-Session");
+      res.setHeader("Access-Control-Allow-Headers", `Content-Type, X-Session, ${FIELD_HEADER}`);
       res.setHeader("Vary", "Origin");
       if (req.method === "OPTIONS") { res.writeHead(204); return res.end(); }
     }

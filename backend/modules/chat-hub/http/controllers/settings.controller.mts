@@ -7,6 +7,7 @@ import { ChatHubController, Access, RawHandler, SERVICES } from "../nest/support
 import type { RequestContext } from "../context.mjs";
 import { normalizeDripRules } from "../../domain/drip.mjs";
 import { parseProfileChange } from "../../domain/business-profile.mjs";
+import { readProfileForm, writeBusinessProfile } from "../../public-api.mjs";
 
 const MAX_DRIP_RULES = 20;
 
@@ -119,9 +120,9 @@ export class SettingsController {
     try { input = JSON.parse(body.toString()); }
     catch { return ctx.json(400, { error: "Dữ liệu hồ sơ không hợp lệ." }); }
     const parsed = parseProfileChange(input);
-    const businessProfile = parsed && input && typeof input === "object" ? { ...this.svc.config.get().businessProfile, ...parsed, ...Object.fromEntries(["products","audience","usp","tone","avoid"].filter(key => key in input && !(key in parsed)).map(key => [key, ""])) } : parsed;
+    const businessProfile = parsed && input && typeof input === "object" ? { ...readProfileForm().businessProfile, ...parsed, ...Object.fromEntries(["products","audience","usp","tone","avoid"].filter(key => key in input && !(key in parsed)).map(key => [key, ""])) } : parsed;
     if (businessProfile === undefined) return ctx.json(400, { error: "Kiểm tra tên, ngành hàng và danh sách từ khoá, đối thủ (tối đa 10 mục mỗi loại)." });
-    this.svc.patchConfig({ businessProfile, businessProfileDraft: null, businessProfileVersion: 1 });
+    writeBusinessProfile(businessProfile);
     return ctx.json(200, { businessProfile });
   }
 }

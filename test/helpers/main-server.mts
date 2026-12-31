@@ -41,7 +41,8 @@ export async function startMainServer(chatHubConfig: object = {}) {
     base,
     port,
     output: () => output,
-    close: async () => {
+    /** `inspect` đọc thư mục dữ liệu sau khi server đã nhả DB, trước khi xoá. */
+    close: async (inspect?: (dataDir: string) => void) => {
       if (!exited) {
         const done = new Promise(resolve => child.once('exit', resolve));
         if (child.connected) child.send('channelcue:shutdown');
@@ -50,7 +51,8 @@ export async function startMainServer(chatHubConfig: object = {}) {
         clearTimeout(timer!);
         if (!exited) { child.kill(); await done; }
       }
-      rmSync(dataDir, { recursive: true, force: true });
+      try { inspect?.(dataDir); }
+      finally { rmSync(dataDir, { recursive: true, force: true }); }
     },
   };
 }

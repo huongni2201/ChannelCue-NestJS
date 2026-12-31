@@ -1,6 +1,7 @@
 import { All, Inject } from "@nestjs/common";
 import { publicConfig } from "../../config.mjs";
 import { readWooStatus } from "../../domain/woo-catch-up.mjs";
+import { readProfileForm } from "../../public-api.mjs";
 import type { AppServices } from "../../bootstrap.mjs";
 import { ChatHubController, Access, RawHandler, SERVICES } from "../nest/support.mjs";
 import type { RequestContext } from "../context.mjs";
@@ -18,7 +19,7 @@ export class StatusController {
     const cfg = config.get();
     const channels = { zalo: zaloPersonal.status, zalo2: zaloAccounts.zalo2.status, zalo3: zaloAccounts.zalo3.status, zaloOA: zaloOA.status, facebook: facebookPage.status, telegram: telegram.status };
     return ctx.json(200, {
-      config: publicConfig(cfg),
+      config: { ...publicConfig(cfg), ...readProfileForm() },
       channels,
       publishingChannels: listPostChannels(),
       woo: await readWooStatus(db, cfg.woocommerce), webReceivedAt: await inbox.lastCustomerAt("web"),
