@@ -2,6 +2,7 @@ import { type ArgumentsHost, Catch, type ExceptionFilter, Inject, Injectable, ty
 import { createLogger, errorMeta } from '../../infrastructure/logger.js';
 import { AppLifecycle } from '../../infrastructure/lifecycle.js';
 import { respondNotReady } from '../../infrastructure/not-ready.js';
+import { FIELD_HEADER } from '../../../shared/fields.js';
 import { ALLOWED_ORIGINS, PORT, respond } from './service.mjs';
 
 const httpLog = createLogger('video-studio:http');
@@ -44,7 +45,7 @@ export class GatewayMiddleware implements NestMiddleware {
     // Chống DNS rebinding: tên miền lạ trỏ về 127.0.0.1 vẫn mang Host lạ.
     if (!/^(127\.0\.0\.1|localhost)(:\d+)?$/.test(req.headers.host || '')) return respond(res, 403, { error: 'Host không được phép' }, {});
     const origin = req.headers.origin || '';
-    const cors: Record<string, string> = ALLOWED_ORIGINS.test(origin) ? { 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Headers': 'content-type', 'Access-Control-Allow-Private-Network': 'true', Vary: 'Origin' } : {};
+    const cors: Record<string, string> = ALLOWED_ORIGINS.test(origin) ? { 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Headers': `content-type, ${FIELD_HEADER}`, 'Access-Control-Allow-Private-Network': 'true', Vary: 'Origin' } : {};
     if (req.method === 'OPTIONS') { res.writeHead(204, cors); return res.end(); }
     if (origin && !cors['Access-Control-Allow-Origin']) return respond(res, 403, { error: 'Nguồn không được phép' }, {});
     const fromOwnPage = origin ? origin === `http://127.0.0.1:${PORT}` || origin === `http://localhost:${PORT}` : req.headers['sec-fetch-site'] === 'same-origin';
