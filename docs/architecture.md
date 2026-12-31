@@ -210,3 +210,26 @@ Thư mục model (đặt ngoài thư mục cài đặt, không tự tải) gồm
 Social mặc định dùng Antigravity (`agy`) cho văn bản, ảnh, thử trang phục và viết lại bài. Mỗi tác vụ (trừ video) có thể chọn riêng Codex CLI (`ai/codex.ts`, thay ChatGPT web), Gemini hoặc Muse web qua `aiUse`. Bài đăng nhóm dùng `ai/webchat/rewrite.ts`, xử lý song song với agy (tuần tự với nhà cung cấp khác) và giữ bản gốc khi bản viết lại lỗi. Video Studio vẫn có thể dùng Gemini API cho kịch bản.
 
 Tạo video bắt buộc dùng tài khoản AI web. `shared/ai-video-provider.ts` đọc lựa chọn video, sau đó xét cấu hình ảnh, nhà cung cấp chung và nghiên cứu của phiên bản cũ. Bỏ chọn video sẽ ngừng kế thừa. Hàng đợi Tạo bằng AI chỉ nhận việc mới cho nhà cung cấp video đã chọn. Việc đã xếp hàng và lượt thử lại giữ nguyên nhà cung cấp và tài khoản ban đầu.
+
+## Nhiều lĩnh vực
+
+Một app phục vụ nhiều lĩnh vực (du lịch, thời trang…). Lĩnh vực mặc định có mã `default`. Thiết kế: [spec](superpowers/specs/2026-12-31-shop-context-in-content-design.md). Chỉ có một lĩnh vực thì màn hình, prompt và dữ liệu ghi ra như trước.
+
+**Request.** Giao diện gửi header `x-field-id` (`shared/fields.ts`) kèm mọi request. `infrastructure/field-request.ts` trả 400 với mã lạ, và chỉ chạy đường nằm trong `FIELD_PATHS` trong lĩnh vực đó (`AsyncLocalStorage` ở `infrastructure/fields.ts`). Đường còn lại (bot, Hộp thư, CRM, chăm khách, Trợ lý tự chạy) và request từ tunnel luôn ở mặc định. **Route nội dung mới phải thêm vào `FIELD_PATHS`**, không thì nó đọc và ghi vào mặc định mà không báo lỗi.
+
+**Nơi lưu.**
+
+| Dữ liệu | Chỗ lưu |
+| --- | --- |
+| Danh sách lĩnh vực; hồ sơ, mô tả, giọng, lịch Page, cài đặt ý tưởng của lĩnh vực khác | `db.fields` |
+| Page thuộc lĩnh vực nào | `db.pageFields` |
+| Bài, ý tưởng, đối thủ, ghi nhớ, bài AI, nghiên cứu, video mẫu | trường `fieldId` trên bản ghi; thiếu là của mặc định, không ghi cho mặc định |
+| Hồ sơ của mặc định | cấu hình Chat Hub như trước |
+| Dự án và video Video Studio | `video_projects.field_id`, `video_outputs` (migration 055); thư mục hay video không có dòng là của mặc định |
+| Bản nháp trong trình duyệt | khoá qua `fieldKey` |
+
+**Việc nền không có request** (hẹn giờ, đăng bài, hội đồng, tạo ảnh) lấy lĩnh vực từ chính bản ghi: `runInField(fieldIdOf(record), …)`. Ngược lại, hẹn giờ hay hàng đợi khởi động giữa một request sẽ giữ lĩnh vực của request đó; `jobQueue` chạy mỗi việc trong ngữ cảnh của người xếp, hàng đợi mới cũng phải vậy.
+
+**Page.** Có từ hai lĩnh vực thì chỉ đăng được bằng Page cùng lĩnh vực với bài; Page chưa gán thì không đăng. Kênh Chat chỉ đăng, và bot chỉ trả lời, trên Page của lĩnh vực mặc định. Xoá lĩnh vực bị chặn khi còn dữ liệu đăng ký qua `registerFieldUse`.
+
+**Chưa làm.** Bình luận bằng Page của lĩnh vực khác (chiến dịch, luật bình luận, trả lời lead, Trợ lý tương tác) chưa bị chặn.

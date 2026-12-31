@@ -6,6 +6,7 @@ Luồng: ý đã chọn → phiên (kế hoạch V1) → vòng góp ý → chủ
 
 - `engine.ts` điều phối: thứ tự lượt, điều kiện dừng và mọi thao tác của chủ kênh (`applyAction`). `prompts.ts` dựng lời gửi và đọc JSON trả về, không gọi AI.
 - `store.ts` giữ ba bảng `review_*`. `post-handoff.ts` nối ý tưởng và bài viết qua `social/public-api.ts`. Loại bài và kênh chép vào `snapshot` lúc mở phiên, prompt lấy luật viết từ đó.
+- Phiên thuộc lĩnh vực của ý (`snapshot.fieldId`): mọi thao tác và vòng AI chạy trong lĩnh vực đó, không theo nút đang chọn.
 - `live.ts` là đường gọi thật; `codex-cli.ts`, `claude-cli.ts`, `cli-process.ts`, `connections.ts` giữ điều kiện và tiến trình CLI. `engine.ts` chỉ nhận `ask` được truyền vào nên test dùng AI giả.
 
 ## Luật không được nới

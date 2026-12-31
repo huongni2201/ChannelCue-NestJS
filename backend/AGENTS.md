@@ -1,5 +1,7 @@
 # Backend — HTTP, dữ liệu và vòng đời
 
+Nội dung tách theo lĩnh vực: route mới đọc hay ghi nội dung phải nằm trong `FIELD_PATHS`, việc nền gọi `runInField(fieldIdOf(record))`. Xem [Nhiều lĩnh vực](../docs/architecture.md#nhiều-lĩnh-vực).
+
 Đọc [kiến trúc](../docs/architecture.md) khi thêm route, module hay bảng. Quy tắc riêng cho [Chat Hub](modules/chat-hub/AGENTS.md), [Social](modules/social/AGENTS.md) và [Video Studio](modules/video-studio/AGENTS.md) bổ sung cho tệp này.
 
 ## Phân trách nhiệm
