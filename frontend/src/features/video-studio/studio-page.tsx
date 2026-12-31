@@ -38,9 +38,7 @@ function initialCreateDraft(): CreateDraft {
   return {
     projectId: randomHex(16),
     createType: "product",
-    imageUse: "item",
     step: 1,
-    sourceMode: "idea",
     topic: "",
     targetAudience: "",
     painPoints: "",
@@ -158,7 +156,6 @@ export function StudioPage() {
     setCreateDraft((d) => ({
       ...d,
       step: 1,
-      sourceMode: "report",
       topic: brief.topic,
       targetAudience: brief.targetAudience,
       painPoints: brief.painPoints,

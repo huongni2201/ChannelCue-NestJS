@@ -6,9 +6,8 @@ import type { CreateController } from "./use-create-video";
 
 export function StepScenes({ c }: { c: CreateController }) {
   const { activeSheetTab, setActiveSheetTab, isProduct, isLong, imageAssets, expectedGrid, gridLabel, scenesPerSheet, expectedSheets, totalDuration, selectedScene, patchDraft, updateScene, toggleSceneRef, addScene, duplicateScene, deleteScene, moveScene, visibleProductStart, visibleProductScenes, draft } = c;
-  const manyScenes = isProduct && draft.imageUse === "scenes";
-  const photos = manyScenes ? scenePhotos(draft) : [];
-  const unused = manyScenes ? imageAssets.filter((a) => !photos.includes(a)) : [];
+  const photos = isProduct ? scenePhotos(draft) : [];
+  const unused = isProduct ? imageAssets.filter((a) => !photos.includes(a)) : [];
   return (
     <Card>
       <SectionHeader
@@ -177,7 +176,7 @@ export function StepScenes({ c }: { c: CreateController }) {
                     </label>
                   </div>
 
-                  {manyScenes && imageAssets.length > 0 && (
+                  {isProduct && imageAssets.length > 0 && (
                     <div className="sceneRefBar" onClick={(e) => e.stopPropagation()}>
                       <span className="sceneFieldLabel">
                         <Icon name="image" size={13} />

@@ -25,6 +25,7 @@ export const FORMATS: { id: CreateDraft["format"]; label: string }[] = [
   { id: "9:16", label: "9:16 Dọc (TikTok / Reels / Shorts)" },
   { id: "1:1", label: "1:1 Vuông (Facebook / Feed)" },
   { id: "16:9", label: "16:9 Ngang (YouTube)" },
+  { id: "4:3", label: "4:3 Ngang (cổ điển)" },
 ];
 
 // Luồng sản phẩm chạy tự động theo thứ tự này; mỗi bước tự biết mình đã xong chưa từ dữ liệu bản nháp.
@@ -38,13 +39,13 @@ export const PIPE_STEPS: { id: PipeId; label: string; page: CreateDraft["step"] 
 ];
 
 export function hasReportContent(d: CreateDraft): boolean {
-  return d.sourceMode === "report" && !!(d.reportBrief || d.painPoints.trim() || d.contentAngle.trim() || d.targetAudience.trim());
+  return !!d.reportBrief;
 }
 
 /** Kịch bản mà bộ cảnh được tạo ra từ đó. */
-export const scriptKey = (d: CreateDraft) => JSON.stringify([d.scriptHook, d.scriptBody, d.scriptCta, d.existingScript, ...(d.imageUse === "scenes" ? ["scenes"] : [])]);
+export const scriptKey = (d: CreateDraft) => JSON.stringify([d.scriptHook, d.scriptBody, d.scriptCta, d.existingScript]);
 
-/** Video nhiều cảnh khác nhau: ảnh của từng cảnh. Cảnh chưa chọn ảnh thì chia đều các ảnh theo thứ tự. */
+/** Video ngắn: ảnh của từng cảnh. Cảnh chưa chọn ảnh thì chia đều các ảnh theo thứ tự. */
 export function scenePhotos(d: CreateDraft): (CreateAsset | undefined)[] {
   const photos = d.assets.filter((a) => a.kind === "image");
   const total = d.scenes.length;
@@ -54,7 +55,7 @@ export function scenePhotos(d: CreateDraft): (CreateAsset | undefined)[] {
 /** Cảnh trong bảng đã đổi ảnh sau khi AI vẽ bảng. Bảng không ghi ảnh đã dùng (tự tải lên, bản nháp cũ) thì coi như còn khớp. */
 export function sheetStale(d: CreateDraft, sheetIndex: number): boolean {
   const used = d.storyboardSheets[sheetIndex]?.photos;
-  if (d.imageUse !== "scenes" || !Array.isArray(used)) return false;
+  if (!Array.isArray(used)) return false;
   const start = sheetIndex * productSpec(d.productDuration).scenesPerSheet;
   const now = scenePhotos(d).slice(start, start + used.length);
   return used.some((name, i) => name !== now[i]?.fileName);
@@ -67,7 +68,7 @@ export function pipeDone(id: PipeId, d: CreateDraft): boolean {
   const sheets = d.storyboardSheets.slice(0, spec.sheets);
   const need = spec.sheets;
   switch (id) {
-    case "content": return !!(d.scriptHook.trim() || d.scriptBody.trim() || d.scriptCta.trim() || (d.sourceMode === "script" && d.existingScript.trim()) || hasReportContent(d));
+    case "content": return !!(d.scriptHook.trim() || d.scriptBody.trim() || d.scriptCta.trim() || d.existingScript.trim() || hasReportContent(d));
     case "scenes": return d.scenes.length > 0;
     case "sheets": return sheets.length === need && sheets.every((s, i) => s.status === "ready" && !sheetStale(d, i));
     case "videos": return sheets.length === need && sheets.every((s, i) => s.videoStatus === "ready" && !sheetStale(d, i));
@@ -110,29 +111,19 @@ export function buildLocalProductScenes(draft: CreateDraft): StoryboardScene[] {
   ].filter(Boolean);
   const rawLines = scriptLines.length
     ? scriptLines
-    : draft.sourceMode === "report"
+    : draft.reportBrief
       ? [...draft.painPoints.split(/\n+/), ...draft.contentAngle.split(/\n+/)].map((l) => l.trim()).filter(Boolean)
       : [];
-  const manyScenes = draft.imageUse === "scenes";
-  const topic = draft.topic.trim() || (manyScenes ? "Video của bạn" : "Sản phẩm mẫu");
-  const shots = manyScenes ? [
+  const topic = draft.topic.trim() || "Video của bạn";
+  const shots = [
     "Toàn cảnh mở đầu, ánh sáng tự nhiên",
-    "Người đi vào khung cảnh",
+    "Góc nghiêng làm nổi chủ thể",
     "Cận chi tiết nổi bật",
     "Khoảnh khắc trải nghiệm thật",
     "Góc nhìn từ mắt người xem",
     "Hoạt động đang diễn ra",
     "Cảm xúc của người trong khung",
     "Khung đẹp nhất đứng yên để chốt lời mời",
-  ] : [
-    "Cận cảnh sản phẩm góc chính diện ánh sáng studio",
-    "Góc nghiêng 45 độ nổi bật chất liệu và thiết kế",
-    "Bàn tay cầm và thao tác sử dụng sản phẩm thực tế",
-    "Cận cảnh chi tiết hoàn thiện sắc nét",
-    "Sản phẩm đặt trong không gian sử dụng hiện đại",
-    "Khoảnh khắc giải quyết vấn đề của khách hàng",
-    "So sánh trước và sau khi dùng sản phẩm",
-    "Toàn cảnh gói sản phẩm và chốt lời kêu gọi",
   ];
   return Array.from({ length: total }, (_, idx) => {
     const lineIdx = rawLines.length ? Math.floor((idx * rawLines.length) / total) : -1;
@@ -162,7 +153,7 @@ export function buildLocalLongScenes(draft: CreateDraft, refIds: string[]): Stor
   ].filter(Boolean);
   const lines = scriptLines.length
     ? scriptLines
-    : draft.sourceMode === "report"
+    : draft.reportBrief
       ? [...draft.painPoints.split(/\n+/), ...draft.contentAngle.split(/\n+/)].map((l) => l.trim()).filter(Boolean)
       : [];
   const count = Math.max(lines.length, Math.min(targetCount, Math.max(lines.length, 4)));
@@ -191,11 +182,11 @@ export function buildLocalScenes(draft: CreateDraft, isProduct: boolean): Storyb
     : buildLocalLongScenes(draft, draft.assets.filter((a) => a.kind === "image").map((a) => a.id));
 }
 
-/** Script a storyboard is built from: the edited hook/body/cta, or, when all three are empty and the source is a pasted
- *  script, that script split into parts (`split` = true: the caller stores the parts in the draft). */
+/** Script a storyboard is built from: the edited hook/body/cta, or, when all three are empty, the pasted
+ *  script split into parts (`split` = true: the caller stores the parts in the draft). */
 export function storyboardScript(d: CreateDraft) {
   const own = { hook: d.scriptHook.trim(), body: d.scriptBody.trim(), cta: d.scriptCta.trim() };
-  if (own.hook || own.body || own.cta || d.sourceMode !== "script" || !d.existingScript.trim()) return { ...own, split: false };
+  if (own.hook || own.body || own.cta || !d.existingScript.trim()) return { ...own, split: false };
   return { ...splitScript(d.existingScript), split: true };
 }
 
@@ -217,7 +208,7 @@ export function mapAiScenes(scenes: AiScene[], draft: CreateDraft, imageAssets: 
   const defaultRefIds = imageAssets.map((a) => a.id);
   return scenes.map((s, idx) => {
     if (isProduct) {
-      const photo = draft.imageUse === "scenes" ? imageAssets.find((a) => a.fileName === s.refFileName) : undefined;
+      const photo = imageAssets.find((a) => a.fileName === s.refFileName);
       return {
         id: s.id || randomHex(6),
         ...(photo && { refAssetIds: [photo.id] }),

@@ -6,7 +6,7 @@ const { productSpec, PRODUCT_DURATIONS, pipeDone, defaultSheetsFor, buildLocalPr
   await import('../frontend/src/features/video-studio/storyboard.ts');
 
 const draft = (over: Record<string, unknown> = {}) => ({
-  topic: 'Cây cảnh mini', scriptHook: '', scriptBody: '', scriptCta: '', existingScript: '', sourceMode: 'idea',
+  topic: 'Cây cảnh mini', scriptHook: '', scriptBody: '', scriptCta: '', existingScript: '',
   painPoints: '', contentAngle: '', targetAudience: '', reportBrief: null, productDuration: 30, scenes: [], storyboardSheets: [],
   longSceneDuration: 6, longTargetDuration: 60, exportedFile: '', ...over,
 }) as never;
@@ -29,7 +29,7 @@ test('buildLocalProductScenes: đủ số cảnh, id không trùng, ô xếp đ�
 test('đổi ảnh của cảnh sau khi có bảng ảnh: bảng đó, video và bản dựng phải làm lại', () => {
   const photo = (id: string) => ({ id, kind: 'image', fileName: `${id}.png` });
   const made = (over: Record<string, unknown> = {}) => draft({
-    imageUse: 'scenes', productDuration: 15, assets: [photo('a'), photo('b')], scenes: Array.from({ length: 8 }, () => ({ refAssetIds: ['a'] })),
+    productDuration: 15, assets: [photo('a'), photo('b')], scenes: Array.from({ length: 8 }, () => ({ refAssetIds: ['a'] })),
     storyboardSheets: [0, 1].map((sheetIndex) => ({ sheetIndex, status: 'ready', photos: Array(4).fill('a.png'), videoStatus: 'ready', videoFileName: `v${sheetIndex}.mp4` })),
     finalEdit: { status: 'ready', clips: ['v0.mp4', 'v1.mp4'] }, ...over,
   });
@@ -72,10 +72,9 @@ test('pipeDone: từng bước chỉ xong khi bản nháp có đủ dữ liệu'
   assert.equal(pipeDone('edit', draft({ storyboardSheets: [{ ...videos[0], videoFileName: 'moi.mp4' }, ...videos.slice(1)], finalEdit })), false);
 });
 
-test('hasReportContent chỉ đúng khi nguồn là báo cáo và có nội dung', () => {
-  assert.equal(hasReportContent(draft({ sourceMode: 'report' })), false);
-  assert.equal(hasReportContent(draft({ sourceMode: 'report', painPoints: 'đau' })), true);
-  assert.equal(hasReportContent(draft({ sourceMode: 'idea', painPoints: 'đau' })), false);
+test('hasReportContent chỉ đúng khi bản nháp đến từ báo cáo', () => {
+  assert.equal(hasReportContent(draft({ painPoints: 'đau' })), false);
+  assert.equal(hasReportContent(draft({ reportBrief: {} })), true);
 });
 
 test('splitScript: dòng đầu là hook, dòng cuối là CTA khi có từ 3 dòng', () => {
@@ -109,23 +108,15 @@ test('scenePhotos: giữ ảnh đã chọn, cảnh còn lại chia đều; ảnh
   assert.deepEqual(ids([], [none]), [undefined]);
 });
 
-test('mapAiScenes: nhiều cảnh khác nhau thì nhận ảnh AI chọn, bỏ tên lạ', () => {
+test('mapAiScenes: video ngắn nhận ảnh AI chọn, bỏ tên lạ', () => {
   const imgs = [{ id: 'i1', name: 'x', fileName: 'x.png', kind: 'image' }] as never;
   const ai = [{ id: 'a', refFileName: 'x.png' }, { id: 'b', refFileName: 'la.png' }] as never;
-  assert.deepEqual(mapAiScenes(ai, draft({ imageUse: 'scenes' }), imgs, true).map((s) => s.refAssetIds), [['i1'], undefined]);
-  assert.deepEqual(mapAiScenes(ai, draft({ imageUse: 'item' }), imgs, true).map((s) => s.refAssetIds), [undefined, undefined]);
+  assert.deepEqual(mapAiScenes(ai, draft({}), imgs, true).map((s) => s.refAssetIds), [['i1'], undefined]);
 });
 
-test('scriptKey: đổi sang nhiều cảnh thì cảnh cũ phải làm lại; bản nháp cũ không bị ảnh hưởng', () => {
-  const old = draft({ scenes: [{}], scenesScript: JSON.stringify(['', '', '', '']) }) as object;
-  assert.equal(pipeDone('scenes', { ...old, imageUse: 'item' } as never), true);
-  assert.equal(pipeDone('scenes', { ...old, imageUse: 'scenes' } as never), false);
-});
-
-test('storyboardScript: ưu tiên hook/body/cta đã sửa; chỉ tách kịch bản dán khi cả ba trống và nguồn là kịch bản', () => {
-  assert.deepEqual(storyboardScript(draft({ scriptHook: ' H ', sourceMode: 'script', existingScript: 'A\nB' })), { hook: 'H', body: '', cta: '', split: false });
-  assert.deepEqual(storyboardScript(draft({ sourceMode: 'script', existingScript: 'A\nB\nC' })), { hook: 'A', body: 'B', cta: 'C', split: true });
-  assert.deepEqual(storyboardScript(draft({ sourceMode: 'idea', existingScript: 'A\nB\nC' })), { hook: '', body: '', cta: '', split: false });
+test('storyboardScript: ưu tiên hook/body/cta đã sửa; chỉ tách kịch bản dán khi cả ba trống', () => {
+  assert.deepEqual(storyboardScript(draft({ scriptHook: ' H ', existingScript: 'A\nB' })), { hook: 'H', body: '', cta: '', split: false });
+  assert.deepEqual(storyboardScript(draft({ existingScript: 'A\nB\nC' })), { hook: 'A', body: 'B', cta: 'C', split: true });
 });
 
 test('buildLocalScenes: sản phẩm theo bảng, video dài gắn mọi ảnh mẫu (bỏ logo)', () => {

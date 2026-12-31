@@ -53,7 +53,7 @@ function remotionFfprobe() {
   const dir = fs.readdirSync(scope).find((d) => d.startsWith("compositor-") && fs.existsSync(path.join(scope, d, "ffprobe" + EXE)));
   return dir ? path.join(scope, dir, "ffprobe" + EXE) : "";
 }
-const FFMPEG = binOf(() => String(awaitImport("ffmpeg-static") || ""), "ffmpeg");
+export const FFMPEG = binOf(() => String(awaitImport("ffmpeg-static") || ""), "ffmpeg");
 export const FFPROBE = binOf(remotionFfprobe, "ffprobe");
 
 function reaBin() {

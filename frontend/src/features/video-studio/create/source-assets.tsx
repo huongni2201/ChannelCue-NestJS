@@ -1,16 +1,11 @@
 import { Icon } from "../components/icons";
 import { Badge, Button, cn } from "../components/ui";
-import { rel, type ImageUse } from "../api";
+import { rel } from "../api";
 import type { CreateController } from "./use-create-video";
 
-const IMAGE_USES: { id: ImageUse; title: string; hint: string }[] = [
-  { id: "item", title: "Cùng một món", hint: "Giày, túi, quần áo… Giữ y hệt trong mọi cảnh" },
-  { id: "scenes", title: "Nhiều cảnh khác nhau", hint: "Du lịch, quán ăn, sự kiện… Mỗi cảnh dùng một ảnh" },
-];
-
-// Upload panel: short-video photos (required) and how to use them, or long-video reference images, plus the asset tray.
+// Upload panel: short-video photos (required), or long-video reference images, plus the asset tray.
 export function SourceAssets({ c }: { c: CreateController }) {
-  const { busyAction, productInputRef, isProduct, imageAssets, removeAsset, patchDraft, pipeBusy, draft } = c;
+  const { busyAction, productInputRef, isProduct, imageAssets, removeAsset, draft } = c;
   return (
     <div className="assetUploadPanel" style={{ paddingTop: 0, borderTop: 0 }}>
       <div
@@ -64,19 +59,6 @@ export function SourceAssets({ c }: { c: CreateController }) {
             </div>
           ))}
         </div>
-      )}
-      {isProduct && (
-        <fieldset className="ccFieldset">
-          <legend className="fieldLabel">Ảnh dùng thế nào?</legend>
-          <div className="modeGrid" role="radiogroup" aria-label="Ảnh dùng thế nào">
-            {IMAGE_USES.map((u) => (
-              <button key={u.id} type="button" role="radio" aria-checked={draft.imageUse === u.id} disabled={pipeBusy} className="modeCard" onClick={() => patchDraft({ imageUse: u.id })}>
-                <span className="modeCardTitle">{u.title}</span>
-                <span className="modeCardHint">{u.hint}</span>
-              </button>
-            ))}
-          </div>
-        </fieldset>
       )}
     </div>
   );

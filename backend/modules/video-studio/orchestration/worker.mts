@@ -4,6 +4,7 @@
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { VIDEO_ASPECTS } from '../../../../shared/video-jobs.js';
 import type { VideoJob, VideoJobStatus, VideoOutput } from '../../../../shared/video-jobs.js';
 import { query, tx } from '../../../infrastructure/db.js';
 import { createLogger, errorMeta } from '../../../infrastructure/logger.js';
@@ -41,7 +42,7 @@ function parseRequest(raw: unknown) {
   const durationSec = Number(output.durationSec);
   if (!requestKey || !prompt || (b.operation !== 'generate' && b.operation !== 'edit')
     || !Array.isArray(refs) || refs.length > 20 || !refs.every((x) => typeof x === 'string')
-    || !['9:16', '1:1', '16:9'].includes(String(output.aspectRatio)) || !['with', 'none', 'preserve'].includes(String(output.audio))
+    || !(VIDEO_ASPECTS as readonly string[]).includes(String(output.aspectRatio)) || !['with', 'none', 'preserve'].includes(String(output.audio))
     || !(durationSec >= 1 && durationSec <= 600)) {
     throw reject('bad_request', 'Yêu cầu thiếu hoặc sai thông tin');
   }

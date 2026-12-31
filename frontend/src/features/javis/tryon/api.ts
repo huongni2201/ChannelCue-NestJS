@@ -1,4 +1,5 @@
 import { api, get } from "@/dashboard/api";
+import type { Resolution } from "../../../../../shared/video-script";
 
 export interface TryOnJob {
   id: string;
@@ -6,6 +7,7 @@ export interface TryOnJob {
   outfitUrl: string;
   aspectRatio: string;
   autoAspect: boolean;
+  resolution?: Resolution;
   note: string;
   customPrompt: string;
   prompt: string;
@@ -41,7 +43,7 @@ interface LibraryItem {
   createdAt: string;
 }
 
-type TryOnInput = Pick<TryOnJob, "modelUrl" | "outfitUrl" | "aspectRatio" | "autoAspect" | "note" | "customPrompt">;
+type TryOnInput = Pick<TryOnJob, "modelUrl" | "outfitUrl" | "aspectRatio" | "autoAspect" | "resolution" | "note" | "customPrompt">;
 
 export async function readJobs(signal: AbortSignal) {
   const data = await get<TryOnResponse>("/api/tryon", signal);

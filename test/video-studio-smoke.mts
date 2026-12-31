@@ -222,11 +222,10 @@ try {
   assert.equal(editBody.brief.voice, 'Thục Đoan');
 
   await tab('Giọng đọc');
-  await page.getByLabel('Câu nghe thử').fill('Xin chào');
   await page.getByRole('button', { name: 'Nghe thử Thái Sơn' }).click();
   const stopButton = page.getByRole('button', { name: 'Dừng Thái Sơn' });
   await stopButton.filter({ hasText: /^Dừng$/ }).waitFor();
-  assert.deepEqual(previews, [{ voice: 'Thái Sơn', text: 'Xin chào' }]);
+  assert.deepEqual(previews, [{ voice: 'Thái Sơn' }]);
   await stopButton.click();
   await page.getByRole('button', { name: 'Nghe thử Trúc Ly' }).click();
   await page.getByText('giọng giả lỗi').waitFor();

@@ -20,7 +20,7 @@ export function StepSource({ c }: { c: CreateController }) {
           title={isProduct ? "Bước 1 · Ảnh & thời lượng" : "Bước 1 · Kịch bản & ảnh tham chiếu video dài"}
           description={
             isProduct
-              ? "Tải ít nhất 1 ảnh, chọn cách dùng ảnh và thời lượng 10 / 15 / 30 / 60 giây."
+              ? "Tải ít nhất 1 ảnh và chọn thời lượng 10 / 15 / 30 / 60 giây."
               : "Tải các ảnh tham chiếu (nhân vật, sản phẩm, bối cảnh) để AI tạo ảnh từng scene đồng nhất trước khi tạo video 5–10s."
           }
         />
@@ -69,33 +69,13 @@ export function StepSource({ c }: { c: CreateController }) {
 
         <SourceDuration c={c} />
 
-        <div className="modeGrid" role="radiogroup" aria-label="Nguồn khởi tạo nội dung">
-          {[
-            { id: "idea" as const, title: "Từ ý tưởng / mô tả", hint: "AI tự lên content từ mô tả & ảnh" },
-            { id: "script" as const, title: "Kịch bản có sẵn", hint: "Dán kịch bản sẵn để AI chia cảnh" },
-            { id: "report" as const, title: "Từ báo cáo nghiên cứu", hint: "Chọn nỗi đau & góc nội dung đã nghiên cứu" },
-          ].map((m) => (
-            <button
-              key={m.id}
-              type="button"
-              role="radio"
-              aria-checked={draft.sourceMode === m.id}
-              className="modeCard"
-              onClick={() => patchDraft({ sourceMode: m.id })}
-            >
-              <span className="modeCardTitle">{m.title}</span>
-              <span className="modeCardHint">{m.hint}</span>
-            </button>
-          ))}
-        </div>
-
         <div className="fieldGrid2">
           <label className="ccField">
             {isProduct ? "Chủ đề / điểm nổi bật" : "Chủ đề video dài"}
             <input
               value={draft.topic}
               onChange={(e) => patchDraft({ topic: e.target.value })}
-              placeholder={isProduct ? (draft.imageUse === "scenes" ? "VD: Tour Phú Quốc 3 ngày 2 đêm" : "VD: Bình giữ nhiệt inox 316 chống tràn 12 giờ") : "VD: Hành trình 1 ngày làm việc cùng trợ lý AI cho chủ shop"}
+              placeholder={isProduct ? "VD: Bình giữ nhiệt inox 316, hoặc tour Phú Quốc 3 ngày 2 đêm" : "VD: Hành trình 1 ngày làm việc cùng trợ lý AI cho chủ shop"}
               maxLength={200}
             />
           </label>
@@ -105,7 +85,7 @@ export function StepSource({ c }: { c: CreateController }) {
           </label>
         </div>
 
-        {draft.sourceMode === "report" && draft.reportBrief && (
+        {draft.reportBrief && (
           <div className="reportSuggestionsBox">
             {draft.reportBrief.painOptions.length > 0 && (
               <div className="fieldGroup">
@@ -146,23 +126,21 @@ export function StepSource({ c }: { c: CreateController }) {
           </div>
         )}
 
-        {draft.sourceMode === "script" ? (
+        <div className="fieldGrid2">
           <label className="ccField">
-            Kịch bản có sẵn
-            <textarea rows={5} value={draft.existingScript} onChange={(e) => patchDraft({ existingScript: e.target.value })} placeholder="Dán kịch bản hoàn chỉnh hoặc các gạch đầu dòng…" />
+            Nỗi đau / vấn đề khách gặp
+            <textarea rows={3} value={draft.painPoints} onChange={(e) => patchDraft({ painPoints: e.target.value })} placeholder="Mỗi ý một dòng…" />
           </label>
-        ) : (
-          <div className="fieldGrid2">
-            <label className="ccField">
-              Nỗi đau / vấn đề khách gặp
-              <textarea rows={3} value={draft.painPoints} onChange={(e) => patchDraft({ painPoints: e.target.value })} placeholder="Mỗi ý một dòng…" />
-            </label>
-            <label className="ccField">
-              Góc nội dung / phong cách quay
-              <textarea rows={3} value={draft.contentAngle} onChange={(e) => patchDraft({ contentAngle: e.target.value })} placeholder="VD: Quay cận chất liệu, ánh sáng tự nhiên, chốt ưu đãi rõ ràng…" />
-            </label>
-          </div>
-        )}
+          <label className="ccField">
+            Góc nội dung / phong cách quay
+            <textarea rows={3} value={draft.contentAngle} onChange={(e) => patchDraft({ contentAngle: e.target.value })} placeholder="VD: Quay cận chất liệu, ánh sáng tự nhiên, chốt ưu đãi rõ ràng…" />
+          </label>
+        </div>
+
+        <label className="ccField">
+          Kịch bản có sẵn (không bắt buộc)
+          <textarea rows={3} value={draft.existingScript} onChange={(e) => patchDraft({ existingScript: e.target.value })} placeholder="Đã có kịch bản thì dán vào đây, để AI biên tập lại hoặc chia cảnh…" />
+        </label>
 
         <div className="fieldGrid">
           <label className="ccField">
@@ -175,7 +153,7 @@ export function StepSource({ c }: { c: CreateController }) {
             <label className="ccField">
               Độ phân giải bản dựng
               <select value={draft.resolution} onChange={(e) => patchDraft({ resolution: Number(e.target.value) as Resolution })}>
-                {RESOLUTIONS.map((r) => <option key={r} value={r}>{r}p</option>)}
+                {RESOLUTIONS.map((r) => <option key={r} value={r}>{r === 1440 ? "2K (1440p)" : `${r}p`}</option>)}
               </select>
             </label>
           )}

@@ -18,7 +18,7 @@ const scene = (i: number, over: Record<string, unknown> = {}) => ({
   sheetIndex: 0, tileIndex: i, mediaSource: 'none', status: 'idle', imageStatus: 'idle', videoStatus: 'idle', refAssetIds: ['a1'], ...over,
 });
 const baseDraft = {
-  projectId: 'project-1', createType: 'product', imageUse: 'item', step: 1, sourceMode: 'idea', topic: '', targetAudience: '', painPoints: '', contentAngle: '',
+  projectId: 'project-1', createType: 'product', step: 1, topic: '', targetAudience: '', painPoints: '', contentAngle: '',
   existingScript: '', reportBrief: null, selectedPains: [], selectedAngles: [], assets: [], format: '9:16', resolution: 1080, productDuration: 30,
   longTargetDuration: 90, longSceneDuration: 6, targetDuration: 30, language: 'vi', voiceId: '', voiceSpeed: 1.05,
   scriptHook: '', scriptBody: '', scriptCta: '', storyboardSheets: [{ sheetIndex: 0, status: 'idle' }],
@@ -39,10 +39,10 @@ const ai = (label: string) => ({ ready: true, provider: label, providerLabel: la
 const scenarios: Record<string, { draft: unknown; props?: Record<string, unknown> }> = {
   'product-1-empty': { draft: draft({}) },
   'product-1-filled': { draft: draft({ ...filled }), props: { capabilities: caps, scriptBrowserAi: ai('Gemini'), imageBrowserAi: ai('Muse') } },
-  'product-1-report': { draft: draft({ ...filled, sourceMode: 'report', reportBrief: { topic: 'Cây cảnh', targetAudience: 'Dân văn phòng', painPoints: 'đau 1', contentAngle: 'góc 1', audienceOptions: ['Dân văn phòng'], painOptions: ['đau 1', 'đau 2'], angleOptions: ['góc 1', 'góc 2'] }, selectedPains: ['đau 1'], selectedAngles: ['góc 1'], painPoints: 'đau 1\nđau 2', contentAngle: 'góc 1' }) },
+  'product-1-report': { draft: draft({ ...filled, reportBrief: { topic: 'Cây cảnh', targetAudience: 'Dân văn phòng', painPoints: 'đau 1', contentAngle: 'góc 1', audienceOptions: ['Dân văn phòng'], painOptions: ['đau 1', 'đau 2'], angleOptions: ['góc 1', 'góc 2'] }, selectedPains: ['đau 1'], selectedAngles: ['góc 1'], painPoints: 'đau 1\nđau 2', contentAngle: 'góc 1' }) },
   'product-2': { draft: draft({ ...filled, step: 2, scenes: productScenes }), props: { capabilities: caps } },
-  'product-1-many': { draft: draft({ ...filled, imageUse: 'scenes', productDuration: 10, assets: ['a1', 'a2', 'a3', 'a4', 'a5'].map((id) => asset(id, 'image')) }), props: { capabilities: caps } },
-  'product-2-many': { draft: draft({ ...filled, imageUse: 'scenes', step: 2, scenes: productScenes }), props: { capabilities: caps } },
+  'product-1-many': { draft: draft({ ...filled, productDuration: 10, assets: ['a1', 'a2', 'a3', 'a4', 'a5'].map((id) => asset(id, 'image')) }), props: { capabilities: caps } },
+  'product-2-many': { draft: draft({ ...filled, step: 2, scenes: productScenes }), props: { capabilities: caps } },
   'product-3-idle': { draft: draft({ ...filled, step: 3, scenes: productScenes }), props: { capabilities: caps } },
   'product-3-ready': { draft: draft({ ...filled, step: 3, scenes: productScenes, storyboardSheets: [readySheet] }), props: { capabilities: caps } },
   'product-4': { draft: draft({ ...filled, step: 4, scenes: productScenes, storyboardSheets: [readySheet] }), props: { capabilities: caps } },

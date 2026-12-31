@@ -55,7 +55,6 @@ export async function generateStoryboard(draft: CreateDraft, deps: StoryboardDep
   try {
     const res = await requestScenes({
       createType: draft.createType,
-      imageUse: draft.imageUse,
       projectId: draft.projectId,
       referenceFileNames: imageAssets.map((a) => a.fileName),
       topic: draft.topic,

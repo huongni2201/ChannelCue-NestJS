@@ -11,8 +11,6 @@ const log = createLogger('video-studio:voices');
 const VOICES_DIR = path.join(DATA_ROOT, 'voices');
 const SAVED_FILE = path.join(VOICES_DIR, 'saved.json');
 const PREVIEW_DIR = path.join(PUBLIC_DIR, 'voice-preview');
-const MAX_PREVIEWS = 60;
-const MAX_PREVIEW_TEXT = 200;
 const SPEAK_TIMEOUT_MS = 10 * 60_000;
 const CLONE_TIMEOUT_MS = 3 * 60_000;
 const WAV_RATE = 44_100;
@@ -29,9 +27,9 @@ const CLONE_NAME = /^\p{L}[\p{L}\p{M}\p{N} ._-]{0,39}$/u;
 const fail = (message: string, status = 400) => Object.assign(new Error(message), { status });
 
 export interface Voice { name: string; description: string }
-interface Clone extends Voice { file: string }
+interface Clone extends Voice { file: string; sample?: string }
 interface Saved { defaultVoice?: string; clones: Clone[] }
-interface VoiceFile { presets?: Record<string, { description?: unknown }>; [key: string]: unknown }
+interface VoiceFile { presets?: Record<string, { description?: unknown; sample?: unknown }>; [key: string]: unknown }
 
 /** VieNeu cài trên máy; đổi chỗ cài thì đặt VIENEU_PYTHON, VIENEU_HF_HOME. */
 export function vieneu() {
@@ -85,7 +83,11 @@ function writeSaved(saved: Saved) {
 export function defaultVoice(voices = listVoices()): string {
   let chosen: string | undefined;
   try { chosen = readSaved().defaultVoice; } catch (e) { log.warn('Không đọc được giọng mặc định đã lưu', errorMeta(e)); }
-  return voices.some((v) => v.name === chosen) ? chosen! : process.env.VIENEU_VOICE || 'Trúc Ly';
+  const has = (name?: string) => voices.some((v) => v.name === name);
+  if (has(chosen)) return chosen!;
+  const fallback = process.env.VIENEU_VOICE || 'Trúc Ly';
+  // Giọng gốc có thể đã bị thay bằng giọng clone: không trả về tên không còn.
+  return has(fallback) ? fallback : voices[0]?.name ?? fallback;
 }
 
 /** Giọng cho một video: để trống là giọng mặc định, tên lạ thì từ chối. */
@@ -169,56 +171,91 @@ function assertInstalled() {
 
 export const previewFile = (id: string) => path.join(PREVIEW_DIR, `${id}.wav`);
 
-function prunePreviews() {
-  const files = fs.readdirSync(PREVIEW_DIR).map((name) => path.join(PREVIEW_DIR, name))
-    .map((file) => ({ file, at: fs.statSync(file).mtimeMs })).sort((a, b) => b.at - a.at);
-  for (const { file } of files.slice(MAX_PREVIEWS)) {
-    // Windows không cho xoá tệp đang phát: để lượt sau dọn.
-    try { fs.rmSync(file, { force: true }); } catch (e) { log.warn('Không dọn được tệp nghe thử', errorMeta(e)); }
-  }
+// Câu mẫu khoảng 10 giây, viết hợp với tính cách và phong cách của từng giọng.
+const NAME_SAMPLES: Record<string, string> = {
+  'Adam bựa': 'Ê khoan, lướt gì mà lướt nhanh thế! Đứng lại xem cái này đã. Món này mà bỏ qua là tối nay về tiếc hùi hụi, lúc đó đừng có nhắn tin kêu mình nha.',
+  'Thiền Tâm Đức': 'Giữa bộn bề công việc, hãy dành cho mình một phút lắng lại. Hít vào thật sâu, thở ra thật chậm, và để những điều dịu dàng tìm đến với bạn.',
+};
+const STYLE_SAMPLES: [string, string][] = [
+  ['tin tức', 'Xin kính chào quý vị và các bạn. Trong bản tin hôm nay, cửa hàng chính thức công bố chương trình ưu đãi mới, áp dụng cho toàn bộ khách hàng từ nay đến hết tuần.'],
+  ['kể chuyện', 'Bạn biết không, có một buổi chiều mưa, một cô chủ nhỏ đã quyết định thử làm điều chưa ai làm. Và chính từ hôm đó, mọi chuyện bắt đầu thay đổi. Câu chuyện ấy là thế này.'],
+  ['đọc truyện', 'Ngày xửa ngày xưa, ở một thị trấn nhỏ bên dòng sông, có một tiệm hàng luôn sáng đèn. Người ta kể rằng, ai bước vào cũng mang về một niềm vui.'],
+  ['tự nhiên', 'Chào bạn, hôm nay shop vừa về mẫu mới xinh lắm luôn. Mình đã dùng thử rồi, thấy rất ưng, nên muốn khoe với bạn ngay. Giá đang mềm lắm, ghé xem thử một chút nha!'],
+];
+export function sampleText({ name, description }: Voice): string {
+  return NAME_SAMPLES[name] ?? (STYLE_SAMPLES.find(([style]) => description.includes(style)) ?? STYLE_SAMPLES[STYLE_SAMPLES.length - 1])[1];
+}
+
+function sampleOf(voice: string) {
+  const preset = readVoices().presets?.[voice];
+  // Câu mẫu riêng của giọng (lưu cùng dữ liệu giọng) đứng trước câu theo phong cách.
+  const text = typeof preset?.sample === 'string' && preset.sample
+    ? preset.sample : sampleText(listVoices().find((v) => v.name === voice) ?? { name: voice, description: '' });
+  // Khoá theo cả dữ liệu giọng: xoá rồi clone lại cùng tên không phát nhầm giọng cũ.
+  const id = createHash('sha256').update(JSON.stringify([voice, text, preset])).digest('hex').slice(0, 40);
+  return { id, text };
+}
+
+async function makeSample(voice: string, signal: AbortSignal): Promise<string> {
+  const { id, text } = sampleOf(voice);
+  if (fs.existsSync(previewFile(id))) return id;
+  await inTempDir(async (dir) => {
+    const out = path.join(dir, 'out.wav');
+    await speak([{ text, out }], voice, dir, signal);
+    fs.mkdirSync(PREVIEW_DIR, { recursive: true });
+    const part = `${previewFile(id)}.part`;
+    fs.copyFileSync(out, part);
+    fs.renameSync(part, previewFile(id));
+  });
+  return id;
+}
+
+let warming: Promise<void> | undefined;
+
+/** Tạo sẵn câu mẫu cho mọi giọng, mỗi lượt một giọng để việc người dùng bấm chen vào được. */
+export function warmSamples(): Promise<void> {
+  if (!fs.existsSync(vieneu().python)) return Promise.resolve();
+  const { signal } = stop;
+  return warming ??= (async () => {
+    for (const { name } of listVoices()) {
+      if (signal.aborted) break;
+      try {
+        if (!fs.existsSync(previewFile(sampleOf(name).id))) await inTurn((stopped) => makeSample(name, stopped));
+      } catch (e) {
+        log.warn('Không tạo được câu mẫu', errorMeta(e));
+      }
+    }
+  })().finally(() => { warming = undefined; });
 }
 
 let latestPreview = new AbortController();
 
-/** Đọc một câu bằng một giọng; trả mã tệp WAV. Câu đã đọc thì dùng lại. Lượt mới bỏ lượt nghe thử trước, kể cả đang chờ. */
+/** Trả mã tệp WAV câu mẫu của một giọng; chưa có thì tạo. Lượt mới bỏ lượt nghe thử trước, kể cả đang chờ. */
 export async function previewVoice(body: any): Promise<string> {
-  const text = typeof body?.text === 'string' ? body.text.replace(/\s+/g, ' ').trim() : '';
-  if (!text) throw fail('Nhập câu để nghe thử');
-  if (text.length > MAX_PREVIEW_TEXT) throw fail(`Câu nghe thử tối đa ${MAX_PREVIEW_TEXT} ký tự`);
   assertInstalled();
-  const voice = pickVoice(body.voice);
+  const voice = pickVoice(body?.voice);
   latestPreview.abort();
   const mine = latestPreview = new AbortController();
+  // Đã tạo sẵn thì trả ngay, không xếp hàng.
+  const { id } = sampleOf(voice);
+  if (fs.existsSync(previewFile(id))) return id;
   return inTurn(async (stopped) => {
-    const signal = AbortSignal.any([stopped, mine.signal]);
-    // Khoá theo cả dữ liệu giọng: xoá rồi clone lại cùng tên không phát nhầm giọng cũ.
-    const id = createHash('sha256').update(JSON.stringify([voice, text, readVoices().presets?.[voice]])).digest('hex').slice(0, 40);
-    if (fs.existsSync(previewFile(id))) return id;
-    await inTempDir(async (dir) => {
-      const out = path.join(dir, 'out.wav');
-      try {
-        await speak([{ text, out }], voice, dir, signal);
-      } catch (e) {
-        throw mine.signal.aborted ? fail('Đã chuyển sang nghe thử giọng khác', 409) : e;
-      }
-      fs.mkdirSync(PREVIEW_DIR, { recursive: true });
-      const part = `${previewFile(id)}.part`;
-      fs.copyFileSync(out, part);
-      fs.renameSync(part, previewFile(id));
-    });
-    prunePreviews();
-    return id;
+    try {
+      return await makeSample(voice, AbortSignal.any([stopped, mine.signal]));
+    } catch (e) {
+      throw mine.signal.aborted ? fail('Đã chuyển sang nghe thử giọng khác', 409) : e;
+    }
   });
 }
 
 /** Tính dữ liệu giọng từ bản ghi âm đã cắt rồi thêm vào tệp giọng của VieNeu. */
-async function enroll({ name, description, file }: Clone, dir: string, signal: AbortSignal) {
+async function enroll({ name, description, file, sample }: Clone, dir: string, signal: AbortSignal) {
   const out = path.join(dir, 'voice.json');
   await runVieneu(CLONE_SCRIPT, [path.join(VOICES_DIR, file), out], signal, CLONE_TIMEOUT_MS);
   const { speaker_emb, codes } = JSON.parse(fs.readFileSync(out, 'utf8'));
   if (!Array.isArray(speaker_emb) || !speaker_emb.length || !speaker_emb.every(Number.isFinite) || !Array.isArray(codes)) throw new Error('VieNeu không đọc được giọng trong bản ghi âm');
   const data = readVoices();
-  writeJson(voicesFile(), { ...data, presets: { ...data.presets, [name]: { description, gender: '', style: 'tu_nhien', speaker_emb, codes } } });
+  writeJson(voicesFile(), { ...data, presets: { ...data.presets, [name]: { description, gender: '', style: 'tu_nhien', sample, speaker_emb, codes } } });
 }
 
 export interface CloneRequest { name: string | null; gender: string | null; region: string | null; rights: boolean }

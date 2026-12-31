@@ -170,12 +170,13 @@ export const canEditVideo = () => agyPath() !== "";
 
 /** Giao các clip cho agy dựng thành một video (agy được chạy lệnh trong lượt này). */
 export async function editWebVideo(inputs: string[], output: string, prompt: string, opts: { signal?: AbortSignal } = {}): Promise<void> {
+  const model = agyModelFor("video-edit");
   await traced("video", "agy", prompt, async () => {
-    await recordAiUsage("video", "agy", AGY_MODEL, "api_calls", 1);
-    const out = await makeAgyVideoEdit(inputs, output, prompt, opts);
-    await recordAiUsage("video", "agy", AGY_MODEL, "tokens", out.tokens);
+    await recordAiUsage("video", "agy", model, "api_calls", 1);
+    const out = await makeAgyVideoEdit(inputs, output, prompt, { ...opts, model });
+    await recordAiUsage("video", "agy", model, "tokens", out.tokens);
     return out;
-  }, {}, (r) => ({ tokens: r.tokens }));
+  }, { model }, (r) => ({ tokens: r.tokens }));
 }
 
 const WATCH_TIMEOUT_MS = 5 * 60_000;
