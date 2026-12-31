@@ -78,6 +78,7 @@ export function createField(name: string): FieldInfo {
 
 registerFieldUse("Page", (fieldId) => Object.values(getDb().pageFields ?? {}).filter((x) => x === fieldId).length);
 registerFieldUse("bài", (fieldId) => (getDb().posts ?? []).filter((p: { fieldId?: string }) => fieldIdOf(p) === fieldId).length);
+registerFieldUse("khung đăng lại", (fieldId) => (getDb().evergreenSlots ?? []).filter((s: { fieldId?: string }) => fieldIdOf(s) === fieldId).length);
 registerFieldUse("video mẫu", (fieldId) => (getDb().lab?.videos ?? []).filter((v: { fieldId?: string }) => fieldIdOf(v) === fieldId).length);
 // Ý đã thành bài thì tính ở "bài"; ở đây chỉ ý còn đang chờ hội đồng.
 registerFieldUse("ý ở hội đồng", (fieldId) => (getDb().ideas ?? []).filter((i: { fieldId?: string; status?: string; reviewSessionId?: string }) => fieldIdOf(i) === fieldId && i.reviewSessionId && i.status !== "used").length);

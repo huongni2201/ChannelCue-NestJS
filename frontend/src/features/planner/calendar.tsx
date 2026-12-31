@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Icon } from "@/shared/ui/icons";
 import { useApp } from "@/dashboard/app-context";
 import { useFields } from "@/dashboard/field-context";
-import { FieldFilter, matchesField } from "@/dashboard/field-tag";
+import { FieldFilter, FieldTag, matchesField } from "@/dashboard/field-tag";
 import { UnassignedPages } from "@/dashboard/unassigned-pages";
 import { useRemote } from "@/shared/lib/use-remote";
 import { api, get } from "@/dashboard/api";
@@ -36,6 +36,7 @@ interface EvergreenSlot {
   hours: number[];
   category: string | null;
   active: boolean;
+  fieldId?: string;
 }
 
 function EvergreenPanel({ onClose }: { onClose: () => void }) {
@@ -49,7 +50,7 @@ function EvergreenPanel({ onClose }: { onClose: () => void }) {
   const [category, setCategory] = useState("");
   const [saving, setSaving] = useState(false);
   const { data: dests } = useDestinations(accountId);
-  // Khung đăng lại chọn bài theo lĩnh vực của Page, nên hiện mọi Page đã gán, không chỉ lĩnh vực đang chọn.
+  // Khung đăng lại vào Page chọn bài theo lĩnh vực của Page, nên hiện mọi Page đã gán, không chỉ lĩnh vực đang chọn.
   const { fields, pages: known } = useFields();
   const owned = new Set(known.filter((p) => p.fieldId).map((p) => p.id));
   const allPages = dests?.pages ?? [];
@@ -135,6 +136,7 @@ function EvergreenPanel({ onClose }: { onClose: () => void }) {
         <div>
           <h3 className="m-0 text-sm font-semibold">Kho Evergreen · Khung giờ tự đăng lại</h3>
           <p className="m-0 text-xs text-muted-foreground">Khi trống lịch trong ±3 giờ, hệ thống chọn bài đã đăng ≥ 30 ngày trong kho Evergreen và viết lại bằng AI.</p>
+          {fields.length > 1 && <p className="m-0 text-xs text-muted-foreground">Nhóm và trang cá nhân chỉ đăng lại bài của lĩnh vực đang chọn lúc thêm khung.</p>}
         </div>
         <Button size="sm" variant="ghost" onClick={onClose}>Đóng</Button>
       </div>
@@ -158,6 +160,7 @@ function EvergreenPanel({ onClose }: { onClose: () => void }) {
           {slots.map((s) => (
             <div key={s.id} className="flex flex-wrap items-center gap-2 rounded-lg border px-2.5 py-1.5 text-[13px]">
               <span className="font-semibold">{s.target.targetName || s.target.targetId || s.target.accountId}</span>
+              {s.target.type !== "page" && <FieldTag fieldId={s.fieldId} />}
               <span className="text-muted-foreground">{s.hours.map((h) => `${h}h`).join(" · ")}</span>
               <span className="rounded-full bg-muted px-2 py-0.5 text-xs">{s.category || "Tất cả chủ đề"}</span>
               <ConfirmButton size="sm" variant="ghost" className="ml-auto text-destructive" onConfirm={() => removeSlot(s.id)} />

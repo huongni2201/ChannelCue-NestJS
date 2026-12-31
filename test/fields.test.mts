@@ -130,6 +130,7 @@ test("middleware chỉ mở lĩnh vực cho đường dẫn nội dung, bỏ qua
   const header = { "x-field-id": id };
   assert.equal(seen("/api/ideas?x=1", header), id);
   assert.equal(seen("/video-studio/", header), id);
+  assert.equal(seen("/api/evergreen/slots", header), id);
   assert.equal(seen("/api/inbox", header), "default");
   assert.equal(seen("/api/ideas", { ...header, "x-forwarded-for": "1.2.3.4" }), "default");
   for (const path of ["/api/chatbot/test", "/api/inbox", "/api/agent/runs", "/api/approvals"]) assert.doesNotMatch(path, FIELD_PATHS);

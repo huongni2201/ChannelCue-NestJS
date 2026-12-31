@@ -231,6 +231,6 @@ Một app phục vụ nhiều lĩnh vực (du lịch, thời trang…). Lĩnh v�
 
 **Việc nền không có request** (hẹn giờ, đăng bài, hội đồng, tạo ảnh) lấy lĩnh vực từ chính bản ghi: `runInField(fieldIdOf(record), …)`. Ngược lại, hẹn giờ hay hàng đợi khởi động giữa một request sẽ giữ lĩnh vực của request đó; `jobQueue` chạy mỗi việc trong ngữ cảnh của người xếp, hàng đợi mới cũng phải vậy.
 
-**Page.** Có từ hai lĩnh vực thì chỉ đăng được bằng Page cùng lĩnh vực với bài; Page chưa gán thì không đăng. Kênh Chat chỉ đăng, và bot chỉ trả lời, trên Page của lĩnh vực mặc định. Xoá lĩnh vực bị chặn khi còn dữ liệu đăng ký qua `registerFieldUse`.
+**Page.** Có từ hai lĩnh vực thì chỉ đăng được bằng Page cùng lĩnh vực với bài; Page chưa gán thì không đăng. Kênh Chat chỉ đăng, và bot chỉ trả lời, trên Page của lĩnh vực mặc định. Xoá lĩnh vực bị chặn khi còn dữ liệu đăng ký qua `registerFieldUse`. Khung Evergreen vào Page chọn bài theo lĩnh vực của Page; khung vào nhóm, trang cá nhân theo lĩnh vực lúc tạo (`fieldId` trên khung, thiếu là mặc định).
 
 **Bình luận.** Bình luận, trả lời, thả cảm xúc, ẩn và nhắn riêng dưới tên Page bị chặn ở `assertActingAs` (`social/browser.ts`) nếu Page không thuộc lĩnh vực đang chạy: chiến dịch, luật bình luận, lead và Trợ lý chỉ dùng được Page của mặc định; bài đăng và bình luận đầu theo lĩnh vực của bài. Màn cấu hình các việc này vẫn liệt kê mọi Page, sai thì báo lỗi lúc chạy. Luật bình luận dưới bài app đã đăng cho lĩnh vực khác chỉ được ẩn, không trả lời hay nhắn riêng (`comment-actions.ts`).

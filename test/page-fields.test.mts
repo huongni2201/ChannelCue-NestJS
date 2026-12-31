@@ -156,6 +156,21 @@ pageTest("đăng lại chỉ lấy bài cùng lĩnh vực với Page của khung
   assert.equal(posts()[1].targets[0].targetId, IDS.p2);
 });
 
+pageTest("đăng lại vào nhóm, trang cá nhân chỉ lấy bài của lĩnh vực đã tạo khung", async () => {
+  const fashion = await seed();
+  const now = new Date();
+  const publishedAt = new Date(now.getTime() - 60 * 86_400_000).toISOString();
+  getDb().posts = [{ id: "ao", status: "published", evergreen: true, content: "Áo", fieldId: fashion, targets: [], publishedAt }];
+  const profile = { accountId: "a1", type: "profile", targetId: "", targetName: "Nick" };
+  // Khung đã lưu từ trước không có `fieldId` là của mặc định.
+  createEvergreenSlot({ target: group(), hours: [now.getHours()] });
+  assert.equal(await evergreenTick(now), 0);
+  runInField(fashion, () => createEvergreenSlot({ target: profile, hours: [now.getHours()] }));
+  assert.equal(await evergreenTick(now), 1);
+  assert.equal(posts()[1].targets[0].type, "profile");
+  await assert.rejects(deleteField(fashion), /1 khung đăng lại/);
+});
+
 pageTest("bài đã đăng vẫn lưu được sau khi Page đổi lĩnh vực", async () => {
   const fashion = await seed();
   const post = runInField(fashion, () => createPost({ content: "Áo", targets: [page("p2")], status: "published" }));

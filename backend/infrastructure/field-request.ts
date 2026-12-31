@@ -5,7 +5,7 @@ import { FIELD_GONE, hasField, runInField } from './fields.js';
 import { isForwarded } from './net-guard.js';
 
 /** Đường dẫn nội dung theo lĩnh vực đang chọn; còn lại (bot, Hộp thư, CRM, trợ lý) luôn chạy ở mặc định. */
-export const FIELD_PATHS = /^\/(api\/(business|brain|write|research|lab|ideas|page-plan|competitors|posts|content-review)|chat-hub\/api\/(business-profile|status)|video-studio)(\/|$)/;
+export const FIELD_PATHS = /^\/(api\/(business|brain|write|research|lab|ideas|page-plan|competitors|posts|evergreen|content-review)|chat-hub\/api\/(business-profile|status)|video-studio)(\/|$)/;
 
 export function fieldMiddleware(req: IncomingMessage, res: ServerResponse, next: () => void) {
   const header = req.headers[FIELD_HEADER];

@@ -1,6 +1,6 @@
 import { getDb, saveDb, log } from "../../../infrastructure/store.js";
 import { id } from "../../../infrastructure/util.js";
-import { fieldIdOf, pageFieldId } from "../../../infrastructure/fields.js";
+import { fieldIdOf, fieldStamp, pageFieldId } from "../../../infrastructure/fields.js";
 import { DEFAULT_FIELD_ID } from "../../../../shared/fields.js";
 import { targetsProblem } from "./page-fields.js";
 import * as tasks from "../queue/tasks.js";
@@ -27,6 +27,8 @@ interface EvergreenSlot {
   hours: number[];
   category: string | null;
   active: boolean;
+  /** Chỉ khung không nhắm Page mới có: Page tự quyết lĩnh vực, nhóm và trang cá nhân thì không. */
+  fieldId?: string;
 }
 
 function targetKeyOf(t: { accountId?: string; type?: string; targetId?: string; groupId?: string }): string {
@@ -148,6 +150,7 @@ export function createEvergreenSlot(input: {
     hours: cleanHours(input?.hours),
     category,
     active: input?.active !== false,
+    ...(type === "page" && targetId ? {} : fieldStamp()),
   };
   db.evergreenSlots.push(slot);
   saveDb();
@@ -182,8 +185,10 @@ export async function evergreenTick(now = new Date()): Promise<number> {
     if (runs[slotKey] === stamp) continue;
     if (slotBusy(posts, slotKey, nowMs)) continue;
 
-    // Chỉ đăng lại bài cùng lĩnh vực với Page của khung giờ.
-    const fitting = posts.filter((post) => post.evergreen && !targetsProblem([slot.target], fieldIdOf(post)));
+    // Chỉ đăng lại bài cùng lĩnh vực: theo Page, khung không có Page thì theo lĩnh vực lúc tạo.
+    const hasPage = slot.target.type === "page" && !!slot.target.targetId;
+    const fitting = posts.filter((post) => post.evergreen && (hasPage || fieldIdOf(post) === fieldIdOf(slot))
+      && !targetsProblem([slot.target], fieldIdOf(post)));
     const src = pickEvergreen(fitting, { category: slot.category ?? null, targetKey: slotKey, now: nowMs });
     if (!src) continue;
 
