@@ -38,7 +38,7 @@ export function knownPages(): PageInfo[] {
 }
 
 /** "" = đăng được. */
-export function targetsProblem(targets: AnyTarget[], fieldId: string): string {
+export function targetsProblem(targets: AnyTarget[], fieldId: string, what = "bài này"): string {
   for (const t of targets) {
     const pageId = pageOf(t);
     if (!pageId) continue;
@@ -46,7 +46,7 @@ export function targetsProblem(targets: AnyTarget[], fieldId: string): string {
     if (owner === fieldId) continue;
     const name = (t.type === "page" && t.targetName) || knownPages().find((p) => p.id === pageId)?.name || pageId;
     return owner
-      ? `Page "${name}" thuộc lĩnh vực ${fieldName(owner)}, bài này thuộc ${fieldName(fieldId)}.`
+      ? `Page "${name}" thuộc lĩnh vực ${fieldName(owner)}, ${what} thuộc ${fieldName(fieldId)}.`
       : `Page "${name}" chưa gán lĩnh vực. Gán ở Hồ sơ doanh nghiệp.`;
   }
   return "";

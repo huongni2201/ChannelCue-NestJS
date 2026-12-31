@@ -8,6 +8,8 @@ import { MEDIA_DIR } from "../../../infrastructure/media.js";
 
 import { log } from "../../../infrastructure/store.js";
 import { openSession, assertLoggedIn, dismissPopups, jitter, sleep, type BrowserAccount } from "./browser-session.js";
+import { currentFieldId } from "../../../infrastructure/fields.js";
+import { targetsProblem } from "./page-fields.js";
 export { openSession, openAiSession, checkFacebookSession, jitter, sleep, type BrowserAccount } from "./browser-session.js";
 
 type MediaFile = {type?: string; name?: string; dataUrl?: string; url?: string};
@@ -16,6 +18,10 @@ type Destination = {type: string; targetId: string; actAs?: string};
 /** Facebook có thể âm thầm bỏ cookie Page (Page bị tắt, mất quyền). Kiểm trước khi soạn để không đăng nhầm bằng trang cá nhân. */
 export async function assertActingAs(s: { context: { cookies(): Promise<{ name: string; value: string }[]> } }, actAs: string) {
   if (!actAs) return;
+  // Mọi việc ghi dưới tên Page đều qua đây. Chiến dịch, luật bình luận, lead, Trợ lý chạy ở lĩnh vực mặc định;
+  // bài đăng và bình luận đầu chạy theo lĩnh vực của bài.
+  const wrongField = targetsProblem([{ type: "page", targetId: actAs }], currentFieldId(), "việc này");
+  if (wrongField) throw new Error(wrongField);
   const cookies = await s.context.cookies();
   if (!cookies.some((c) => c.name === "i_user" && c.value === actAs)) throw new Error("không chuyển được sang Page nên chưa đăng — kiểm tra Page còn hoạt động và bạn còn quyền quản trị");
 }

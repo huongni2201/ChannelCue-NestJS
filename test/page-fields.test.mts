@@ -20,6 +20,8 @@ const { approvePost, createPost, updatePost } = await import("../dist/backend/mo
 const { publishPost, io } = await import("../dist/backend/modules/social/social/publisher.js");
 const { queuePostImages } = await import("../dist/backend/modules/social/social/post-images.js");
 const { postRequest } = await import("../frontend/src/features/planner/composer/post-request.ts");
+const { assertActingAs } = await import("../dist/backend/modules/social/social/browser.js");
+const { runFirstComment } = await import("../dist/backend/modules/social/social/first-comment.js");
 const { syncSheetRows } = await import("../dist/backend/modules/social/social/sheet-posts.js");
 const { createEvergreenSlot, evergreenTick } = await import("../dist/backend/modules/social/social/evergreen.js");
 const { savePagePlan, pagePlan } = await import("../dist/backend/modules/social/social/page-plan.js");
@@ -313,4 +315,34 @@ careTest("permalink.php pfbid: chỉ bình luận đúng bài lĩnh vực khác 
   getDb().inbox = [commentOn("duoi-du-lich", travel), commentOn("duoi-thoi-trang", clothes)];
   assert.equal(autoOf("duoi-du-lich"), true);
   assert.equal(autoOf("duoi-thoi-trang"), false);
+});
+
+// Bình luận, trả lời, thả cảm xúc, ẩn, nhắn riêng dưới tên Page đều hỏi assertActingAs trước khi gõ
+// (test/review-2.0.test.mts giữ cho đủ hàm), nên chặn ở đó là chặn mọi đường.
+const asPage = (id: string) => ({ context: { cookies: async () => [{ name: "i_user", value: id }] } });
+
+pageTest("bình luận dưới tên Page: chỉ Page của lĩnh vực đang chạy", async () => {
+  const fashion = await seed();
+  await assertActingAs(asPage(IDS.p1), IDS.p1);
+  await assertActingAs(asPage(""), "");
+  await assert.rejects(assertActingAs(asPage(IDS.p2), IDS.p2), /Page "p2" thuộc lĩnh vực Thời trang, việc này thuộc Du lịch\./);
+  await assert.rejects(assertActingAs(asPage(IDS.p3), IDS.p3), /Page "p3" chưa gán lĩnh vực/);
+  await runInField(fashion, () => assertActingAs(asPage(IDS.p2), IDS.p2));
+  await assert.rejects(runInField(fashion, () => assertActingAs(asPage(IDS.p1), IDS.p1)), /Du lịch/);
+});
+
+pageTest("bình luận đầu chạy theo lĩnh vực của bài, không theo lượt hẹn giờ", async () => {
+  const fashion = await seed();
+  const url = "https://www.facebook.com/102/posts/9", targetKey = `a1:page:${IDS.p2}`;
+  const post = runInField(fashion, () => createPost({ content: "Áo", targets: [page("p2")], status: "published" }));
+  post.results = { [targetKey]: { status: "ok", at: new Date().toISOString(), url } };
+  const typed: string[] = [];
+  const comment = (async (_account: unknown, at: string, { actAs = "" }) => { await assertActingAs(asPage(actAs), actAs); typed.push(at); }) as never;
+  const task = { postId: post.id, targetKey, accountId: "a1", actAs: IDS.p2, url, text: "Link ở đây" };
+  await runFirstComment(task, { comment });
+  assert.deepEqual(typed, [url]);
+  // Page đã chuyển sang lĩnh vực khác sau khi bài lên: không bình luận bằng Page đó nữa.
+  assignPage(IDS.p2, "default");
+  await assert.rejects(runFirstComment(task, { comment }), /Page "p2" thuộc lĩnh vực Du lịch/);
+  assert.equal(typed.length, 1);
 });
