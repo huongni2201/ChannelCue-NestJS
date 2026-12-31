@@ -2,6 +2,8 @@ import { buildPrompt, keepsFacts, rewriteProblem } from "./prompt.js";
 import { RateLimitError, type RewriteJob, type RewriteOutcome } from "./types.js";
 import type { Provider } from "./settings.js";
 import { askWebChat } from "./run.js";
+import { moneyIn } from "../../../../../shared/money.js";
+import { tourPostProblem } from "../../../chat-hub/public-api.mjs";
 
 interface RewriteOptions {
   previous?: Record<string, { status?: string; text?: string }>;
@@ -39,6 +41,12 @@ export function rewriteSimilarity(a: string, b: string): number {
   return dice(phrases(a), phrases(b));
 }
 
+/** Bản viết lại nêu giá bài gốc không có, hoặc làm lệch bảng giá tour khi bài gốc đang đúng. */
+function addsWrongPrice(original: string, reply: string): boolean {
+  const known = new Set(moneyIn(original).map((m) => m.value));
+  return moneyIn(reply).some((m) => !known.has(m.value)) || (!!tourPostProblem(reply) && !tourPostProblem(original));
+}
+
 /** Mỗi luồng lưu xong một nhóm mới nhận nhóm tiếp. Khi dừng, để trống các nhóm chưa chạy. */
 export async function rewriteMany(jobs: RewriteJob[], opts: RewriteOptions): Promise<RewriteOutcome[]> {
   const out: RewriteOutcome[] = [];
@@ -64,7 +72,7 @@ export async function rewriteMany(jobs: RewriteJob[], opts: RewriteOptions): Pro
           provider = response.provider;
           const reply = response.text.trim();
           const error = rewriteProblem(text, reply) ||
-            (!keepsFacts(text, reply) ? "bản viết lại làm mất link, số điện thoại hoặc giá" : "");
+            (!keepsFacts(text, reply) ? "bản viết lại làm mất link, số điện thoại hoặc giá" : addsWrongPrice(text, reply) ? "bản viết lại ghi giá hoặc ngày khác bài gốc" : "");
           if (error) {
             result = { key, ok: false, error };
             break;

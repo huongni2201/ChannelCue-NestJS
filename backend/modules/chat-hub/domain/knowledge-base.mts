@@ -6,7 +6,10 @@ import path from "node:path";
 import { stripDiacritics, foldText } from "../lib/text.mjs";
 import { openDatabase, insertChunks } from "../database.mjs";
 import { expandSynonyms } from "./synonyms.mjs";
+import { tourPassage } from "./tour-prices.mjs";
 
+/** Tài liệu bảng giá tour: tên mặc định của tools/tour-xlsx-to-txt.mjs. */
+export const PRICE_LIST_NAME = "tour-schedule-for-bot.txt";
 const PASSAGE_LENGTH = 700;
 const CHUNK_OVERLAP = 120;
 export const MAX_PASSAGES = 3;
@@ -46,7 +49,11 @@ function splitIntoPassages(text: string) {
     if (passage.trim()) passages.push(passage.trim());
     if (i + PASSAGE_LENGTH >= clean.length) break;
     // Đi tiếp từ chỗ đoạn này thật sự dừng: bước cố định sẽ làm rơi chữ sau một chỗ cắt sớm.
-    i += passage.length - CHUNK_OVERLAP;
+    const end = i + passage.length;
+    i = end - CHUNK_OVERLAP;
+    // Phần gối đầu bắt đầu từ đầu dòng, để dòng giá không mất tên ở đầu.
+    const lineStart = clean.indexOf("\n", i) + 1;
+    if (lineStart && lineStart <= end) i = lineStart;
   }
   return passages;
 }
@@ -61,6 +68,8 @@ function indexText(text: string) { return tokenize(text).join(" "); }
 export class KnowledgeBase {
   /** Gắn ở bootstrap khi RAG_MODE bật tìm lai. */
   rag?: RagEngine;
+  /** Bản đang lưu của bảng giá, cho prompt viết bài (dựng đồng bộ). */
+  priceList = "";
 
   constructor(readonly db: Database) {}
 
@@ -70,6 +79,10 @@ export class KnowledgeBase {
   /** Đổi khi sửa kho, đổi chế độ hoặc model — dùng trong khoá đệm câu trả lời. */
   async version() {
     return `${this.rag?.tag ?? "fts"}:${(await this.db.get("SELECT generation FROM rag_state"))?.generation}`;
+  }
+
+  async loadPriceList() {
+    this.priceList = (await this.db.get("SELECT content FROM documents WHERE name=$1", [PRICE_LIST_NAME]))?.content ?? "";
   }
 
   async list() {
@@ -91,6 +104,7 @@ export class KnowledgeBase {
       await this.indexDocument(fileName, String(text || ""));
       return existed;
     });
+    await this.loadPriceList();
     void this.rag?.sync();
     return { name: fileName, replaced };
   }
@@ -118,12 +132,16 @@ export class KnowledgeBase {
 
   async remove(name: string) {
     await this.db.exec("DELETE FROM documents WHERE name=$1", [name]);
+    await this.loadPriceList();
     void this.rag?.sync();
   }
 
   async search(question: string, extra: string[] = []) {
     const keyword = (limit: number) => this.matches(question, extra, limit);
-    return this.rag ? this.rag.search(question, keyword) : packPassages(await keyword(MAX_PASSAGES * 3));
+    const found = this.rag ? await this.rag.search(question, keyword) : packPassages(await keyword(MAX_PASSAGES * 3));
+    // So giá và lọc ngày thì tìm theo chữ không làm được: tính thẳng từ bảng giá.
+    const tours = tourPassage(question, this.priceList);
+    return tours ? [{ source: PRICE_LIST_NAME, text: tours, strong: true }, ...found] : found;
   }
 
   /** Đoạn khớp từ khoá, theo hạng FTS. */

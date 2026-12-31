@@ -2,7 +2,7 @@ import { getDb, saveDb, log } from "../../../infrastructure/store.js";
 import { id, nowIso } from "../../../infrastructure/util.js";
 import { FACEBOOK_POST_RULES, facebookPostRules } from "./facebook-post-rules.js";
 import { formatBusinessProfile } from "../../../infrastructure/business-profile-text.js";
-import { readBusinessProfile } from "../../chat-hub/public-api.mjs";
+import { readBusinessProfile, tourPriceBlock } from "../../chat-hub/public-api.mjs";
 import { checkAccount, recordAction } from "../accounts/guard.js";
 import { askWebChat, resolveTextPurpose } from "../ai/webchat/run.js";
 import { emit } from "../ai/studio.js";
@@ -191,7 +191,7 @@ export async function remakeCompetitorPost(post: Partial<CompetitorPost>): Promi
     text,
     reactions: typeof post?.reactions === "number" ? post.reactions : null,
     seenAt: String(post?.seenAt || ""),
-  }, formatBusinessProfile(readBusinessProfile()), facebookPostRules());
+  }, formatBusinessProfile(readBusinessProfile()), [facebookPostRules(), tourPriceBlock()].filter(Boolean).join("\n\n"));
   const reply = await askWebChat(prompt, {
     purpose: resolveTextPurpose("write"),
     task: "competitor-remake",

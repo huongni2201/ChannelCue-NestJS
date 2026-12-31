@@ -5,6 +5,7 @@ import { mediaToAttachment, saveMediaBuffer } from "../../../infrastructure/medi
 import { makeWebMedia } from "./webchat/run.js";
 import { listDestinations } from "../accounts/accounts.js";
 import { createPost } from "../social/posts.js";
+import { tourPostProblem } from "../../chat-hub/public-api.mjs";
 import { tick as publishTick, enqueueTask } from "../social/publisher.js";
 import { createJob as createEngage } from "../social/engage.js";
 import { createCampaign, listCampaigns } from "../social/campaigns.js";
@@ -91,11 +92,13 @@ export const TOOLS: Record<string, AgentTool> = {
       const media = (a.media_ids || []).map(mediaToAttachment);
       const hasVideo = media.some((m: { type: string }) => m.type.startsWith("video"));
       const at = a.scheduledAt && Date.parse(a.scheduledAt) > Date.now() ? a.scheduledAt : new Date().toISOString();
-      const p = createPost({ content: a.content || "", media, targets, format: media.length ? (hasVideo ? "video" : "photo") : "status", scheduledAt: at, status: agentSettings().requireApproval || run.readExternal ? "review" : "scheduled", source: "agent" });
+      const problem = tourPostProblem(String(a.content || ""));
+      const p = createPost({ content: a.content || "", media, targets, format: media.length ? (hasVideo ? "video" : "photo") : "status", scheduledAt: at, status: agentSettings().requireApproval || run.readExternal || problem ? "review" : "scheduled", source: "agent" });
       Object.assign(p, { agentRun: run.id });
       saveDb();
       spend(run, 0, "posts", targets.length);
       setTimeout(publishTick, 500);
+      if (problem) return { postId: p.id, queued: true, note: `${problem} Bài nằm ở Chờ duyệt, chủ xem lại rồi mới đăng` };
       return { postId: p.id, scheduledAt: at, note: "đã đưa vào hàng chờ đăng; dùng check_posts để xem kết quả" };
     },
   },

@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { BRAND_FIELDS, normalizeBusinessProfile, parseProfileChange } from "./domain/business-profile.mjs";
 import { openSecret, type ConfigStore } from "./config.mjs";
+import * as tourPrices from "./domain/tour-prices.mjs";
 import { BACKEND_DIR } from "../../infrastructure/store.js";
 
 export type ConnectedFacebookPage = { id: string; name: string; token: string };
@@ -108,5 +109,32 @@ export function bindKnowledgeGaps(list: (days: number) => Promise<KnowledgeGap[]
 }
 export async function listKnowledgeGaps(days: number): Promise<KnowledgeGap[]> {
   return activeGaps ? activeGaps(days) : [];
+}
+let priceList: (() => string) | undefined;
+/** Kênh Chat cấp bảng giá tour đang lưu trong Tài liệu. Trả hàm gỡ. */
+export function bindTourPrices(read: () => string) {
+  priceList = read;
+  return () => { if (priceList === read) priceList = undefined; };
+}
+
+/** Khối chèn vào mọi lời nhờ AI viết bài đăng. Chưa nạp bảng giá thì rỗng. Cả bảng chứ không tìm vài đoạn: bài liệt kê tour không được sót. */
+export function tourPriceBlock(now = new Date()): string {
+  const table = priceList?.().trim();
+  if (!table) return "";
+  return [
+    `Bảng giá tour đang bán (hôm nay ${now.toLocaleDateString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })}). Đây là nguồn duy nhất về tour:`,
+    "- Bài bán tour: tên tour, giá, ngày khởi hành, số ngày đêm, phương tiện, dịch vụ gồm hay chưa gồm chỉ lấy đúng từ bảng. Bảng không ghi thì không viết: không tự thêm lịch trình, điểm tham quan, khách sạn, bữa ăn, ưu đãi. Chỉ mời ngày khởi hành từ hôm nay trở đi.",
+    "- Bài xây kênh, lấy tương tác, không bán tour thì không cần dùng bảng; nếu vẫn nhắc giá hay ngày thì phải đúng bảng.",
+    "--- Đầu bảng giá ---",
+    table,
+    "--- Hết bảng giá ---",
+  ].join("\n");
+}
+/** Bài viết ghi giá hoặc ngày lệch bảng giá tour; "" = không thấy sai. */
+export function tourPostProblem(post: string): string {
+  const table = priceList?.();
+  if (!table) return "";
+  const profile = Object.entries(readBusinessProfile() ?? {}).filter(([key]) => key !== "avoid").map(([, value]) => String(value)).join("\n");
+  return tourPrices.tourPostProblem(post, table, profile);
 }
 export { foldText } from "./lib/text.mjs";

@@ -1,4 +1,4 @@
-import { readBusinessProfile } from "../../chat-hub/public-api.mjs";
+import { readBusinessProfile, tourPriceBlock } from "../../chat-hub/public-api.mjs";
 import { formatBusinessProfile, NO_INVENT_RULE } from "../../../infrastructure/business-profile-text.js";
 import { asError } from "../../../infrastructure/errors.js";
 import { saveDb, log } from "../../../infrastructure/store.js";
@@ -39,7 +39,7 @@ export function systemPrompt(goal: string) {
   return `Bạn là trợ lý marketing tự động của ChannelCue, điều khiển các tài khoản mạng xã hội và công cụ tạo ảnh/video AI. Bạn tự quyết định và tự làm, không hỏi lại người dùng.
 Bây giờ là ${new Date().toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })} (giờ Việt Nam).
 ${s.brief ? `\nThông tin thương hiệu/sản phẩm do chủ tài khoản cung cấp:\n${s.brief}\n` : ""}
-${business ? "Hồ sơ doanh nghiệp:\n" + business + "\n" : ""}
+${business ? "Hồ sơ doanh nghiệp:\n" + business + "\n" : ""}${tourPriceBlock()}
 Công cụ:
 ${toolDoc}
 
