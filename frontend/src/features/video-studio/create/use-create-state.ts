@@ -100,7 +100,7 @@ export function useCreateState({
 
   /** Các bước tạo trả về chuỗi lỗi ("" = thành công) để pipeline biết dừng ở đâu. */
   const pipeBusy = !!pipeRun || !!busyAction;
-  const aspectClass = draft.format === "16:9" ? "ratio169" : draft.format === "1:1" ? "ratio11" : "ratio916";
+  const aspectClass = draft.format === "16:9" ? "ratio169" : draft.format === "1:1" ? "ratio11" : draft.format === "4:3" ? "ratio43" : "ratio916";
   // Scenes displayed in Step 2 for Product mode (grouped by sheet)
   const visibleProductStart = activeSheetTab * scenesPerSheet;
   const visibleProductScenes = draft.scenes.slice(visibleProductStart, visibleProductStart + scenesPerSheet);

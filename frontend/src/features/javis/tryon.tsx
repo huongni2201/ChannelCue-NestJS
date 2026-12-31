@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from "react";
+import { RESOLUTIONS, type Resolution } from "../../../../shared/video-script";
 import { Alert } from "@/shared/ui/alert";
 import { Badge } from "@/shared/ui/badge";
 import { Button, buttonVariants } from "@/shared/ui/button";
 import { Card } from "@/shared/ui/card";
 import { Dialog } from "@/shared/ui/dialog";
 import { Icon } from "@/shared/ui/icons";
-import { Checkbox, Input, Textarea } from "@/shared/ui/input";
+import { Checkbox, Input, Select, Textarea } from "@/shared/ui/input";
 import { toast } from "@/shared/ui/toast";
 import { cn } from "@/shared/lib/utils";
 import { useRemote } from "@/shared/lib/use-remote";
@@ -60,6 +61,7 @@ export function TryOnTab() {
   const [customPrompt, setCustomPrompt] = useState("");
   const [aspectRatio, setAspectRatio] = useState("9:16");
   const [autoAspect, setAutoAspect] = useState(true);
+  const [resolution, setResolution] = useState<Resolution>(1080);
   const uploading = model.uploading || outfit.uploading;
   const [submitting, setSubmitting] = useState(false);
 
@@ -102,6 +104,7 @@ export function TryOnTab() {
         outfitUrl: oUrl,
         aspectRatio: override?.aspectRatio ?? aspectRatio,
         autoAspect: override?.autoAspect ?? autoAspect,
+        resolution: override ? override.resolution : resolution,
         note: override?.note ?? note,
         customPrompt: override?.customPrompt ?? (showCustomPrompt ? customPrompt : ""),
       });
@@ -133,6 +136,7 @@ export function TryOnTab() {
     setAspectRatio(job.aspectRatio || "9:16");
     setNote(job.note || "");
     setAutoAspect(job.autoAspect);
+    if (job.resolution) setResolution(job.resolution);
     setShowCustomPrompt(!!job.customPrompt);
     setCustomPrompt(job.customPrompt || "");
     toast("Đã nạp lại ảnh mẫu và trang phục");
@@ -320,6 +324,13 @@ export function TryOnTab() {
           >
             <span className="text-xs">Tự động khớp tỷ lệ theo ảnh người mẫu</span>
           </Checkbox>
+
+          <label className="grid gap-1">
+            <span className="text-xs font-medium">Độ phân giải</span>
+            <Select value={resolution} onChange={(e) => setResolution(Number(e.target.value) as Resolution)}>
+              {RESOLUTIONS.map((r) => <option key={r} value={r}>{r === 1440 ? "2K (1440p)" : `${r}p`}</option>)}
+            </Select>
+          </label>
         </Card>
 
         <div className="grid gap-1.5">

@@ -1,10 +1,10 @@
-import { Alert, cn } from "../components/ui";
+import { cn } from "../components/ui";
 import { PRODUCT_DURATIONS, LONG_DURATION_PRESETS, LONG_SCENE_DURATIONS } from "../storyboard";
 import type { CreateController } from "./use-create-video";
 
 // Duration picker: fixed product durations, or total + per-scene duration for the long flow.
 export function SourceDuration({ c }: { c: CreateController }) {
-  const { isProduct, imageAssets, expectedProductScenes, patchDraft, changeProductDuration, draft } = c;
+  const { isProduct, patchDraft, changeProductDuration, draft } = c;
   return isProduct ? (
       <fieldset className="ccFieldset">
         <legend className="fieldLabel">Chọn thời lượng video</legend>
@@ -23,9 +23,6 @@ export function SourceDuration({ c }: { c: CreateController }) {
             </button>
           ))}
         </div>
-        {draft.imageUse === "scenes" && imageAssets.length > expectedProductScenes && (
-          <Alert>Có {imageAssets.length} ảnh nhưng video {draft.productDuration} giây chỉ có {expectedProductScenes} cảnh, mỗi cảnh một ảnh. Chọn thời lượng dài hơn hoặc bớt ảnh.</Alert>
-        )}
       </fieldset>
     ) : (
       <div className="fieldGrid2">

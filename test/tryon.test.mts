@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 import { applyAiPatch, readAiSettings } from '../dist/backend/modules/social/ai/webchat/settings.js';
-import { buildTryOnPrompt, DEFAULT_TRYON_PROMPT, resolveMediaFile } from '../dist/backend/modules/social/ai/tryon.js';
+import { buildTryOnPrompt, DEFAULT_TRYON_PROMPT, resizeImage, resolveMediaFile } from '../dist/backend/modules/social/ai/tryon.js';
 import { MEDIA_DIR } from '../dist/backend/infrastructure/media.js';
 
 test('tryon ưu tiên lựa chọn riêng', () => {
@@ -38,4 +38,12 @@ test('tryon: resolveMediaFile chặn đường dẫn độc hại và chấp nh�
   } finally {
     fs.rmSync(file, { force: true });
   }
+});
+
+test('tryon: resizeImage đưa cạnh ngắn về đúng độ phân giải', async () => {
+  // PNG 1×2 px
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAACCAIAAAAW4yFwAAAADklEQVR4nGP4z8DAAMQACf4B/8pEvD0AAAAASUVORK5CYII=', 'base64');
+  const out = await resizeImage(png, 'image/png', 720);
+  // IHDR: rộng ở byte 16, cao ở byte 20
+  assert.deepEqual([out.readUInt32BE(16), out.readUInt32BE(20)], [720, 1440]);
 });

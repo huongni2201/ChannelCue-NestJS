@@ -12,7 +12,7 @@ const { generateStoryboard } = await import('../frontend/src/features/video-stud
 type Draft = Record<string, any>;
 const scene = (id: string) => ({ id, duration: 6, narration: id, visualPrompt: id, motionPrompt: '', sceneImageFileName: `${id}.png` });
 const baseDraft = (over: Draft = {}): Draft => ({
-  projectId: 'A', createType: 'long', sourceMode: 'topic', topic: 'x', format: '16:9', productDuration: 15,
+  projectId: 'A', createType: 'long', topic: 'x', format: '16:9', productDuration: 15,
   longTargetDuration: 60, longSceneDuration: 6, scriptHook: 'h', scriptBody: 'b', scriptCta: 'c',
   assets: [{ id: 'a1', kind: 'image', name: 'a', fileName: 'a.png', url: '/a.png' }],
   scenes: [scene('s1'), scene('s2')],

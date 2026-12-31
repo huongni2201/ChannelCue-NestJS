@@ -2,7 +2,7 @@ import { useCallback, useState } from "react";
 import { useRemote } from "@/shared/lib/use-remote";
 import { call, formatSize, read, rel, remove, type Results } from "./api";
 import { Icon } from "./components/icons";
-import { Badge, Button, Card, LinkButton, SectionHeader, type BadgeVariant } from "./components/ui";
+import { Badge, Button, Card, SectionHeader, type BadgeVariant } from "./components/ui";
 import { dateTime } from "@/shared/lib/time";
 
 const STATUS_LABELS: Record<string, string> = {
@@ -94,14 +94,16 @@ export function ResultList({ folder, onEditExported, onDeleted }: { folder: stri
               const fileName = item.file.split("/").pop() || "";
               return (
                 <div key={item.file} className="resultCard">
-                  <video src={rel(item.file)} controls preload="metadata" playsInline />
+                  <div className="relative">
+                    <video src={rel(item.file)} controls preload="metadata" playsInline />
+                    {/* Cùng kiểu nút tải ở trang Chờ duyệt: chỉ icon, hover mới hiện nền mờ. */}
+                    <a className="absolute right-1.5 top-1.5 grid size-9 place-items-center rounded-lg text-white/80 transition-colors duration-150 hover:bg-black/45 hover:text-white focus-visible:bg-black/45 focus-visible:text-white focus-visible:outline-2 focus-visible:outline-white [&_svg]:drop-shadow-[0_0_2px_rgb(0_0_0/0.9)]" href={rel(item.file)} download={fileName} aria-label={`Tải MP4 ${fileName}`} title="Tải MP4">
+                      <Icon name="download" size={16} />
+                    </a>
+                  </div>
                   <div className="resultMeta">
                     <span className="resultDate">{dateTime(item.timestamp)} · {formatSize(item.size)}</span>
                     <div className="ccActions">
-                      <LinkButton variant="outline" size="sm" href={rel(item.file)} download={fileName}>
-                        <Icon name="download" size={13} />
-                        Tải MP4
-                      </LinkButton>
                       {onEditExported && fileName && (
                         <Button variant="ghost" size="sm" onClick={() => onEditExported(fileName)}>
                           <Icon name="scissors" size={13} />

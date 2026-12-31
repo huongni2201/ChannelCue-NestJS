@@ -3,6 +3,7 @@ import path from 'node:path';
 import { z } from 'zod';
 import { formatBusinessProfile } from '../../infrastructure/business-profile-text.js';
 import { buildVideoGenerationPrompt } from '../../infrastructure/video-prompt.js';
+import { VIDEO_ASPECTS } from '../../../shared/video-jobs.js';
 import { CLIP_GRID, MAX_CLIPS, PRODUCT_CLIPS, PRODUCT_SECONDS, SHOTS_PER_CLIP, countWords, maxWords, tooManyWords, type ProductSeconds } from '../../../shared/video-script.js';
 import { readBusinessProfile } from '../chat-hub/public-api.mjs';
 
@@ -106,7 +107,7 @@ export async function readJsonBody(req: any, limit = 65536) {
   catch { throw Object.assign(new Error('JSON hỏng'), { status: 400 }); }
 }
 
-const videoFormat = (value: unknown) => (['9:16', '1:1', '16:9'].includes(String(value)) ? String(value) : '9:16');
+const videoFormat = (value: unknown) => ((VIDEO_ASPECTS as readonly string[]).includes(String(value)) ? String(value) : '9:16');
 const oneLine = (value: unknown) => String(value ?? '').replace(/\s+/g, ' ').trim().slice(0, 1000);
 
 // Các clip của một video được tạo riêng: tả cùng một giọng và nhạc để ghép lại không lệch.
@@ -129,7 +130,6 @@ export function sheetVideoPrompt(t: Record<string, any>, provider: string, hasEd
   const topic = String(t.topic || '').trim().slice(0, 200);
   const sheetIndex = sheetIndexOf(t.sheetIndex);
   const clips = Math.max(1, Math.min(MAX_CLIPS, Math.trunc(Number(t.sheetCount)) || 1));
-  const manyScenes = t.imageUse === 'scenes';
   const spoken = !hasEditor && scenes.some((sc: any) => oneLine(sc?.narration));
   let clock = 0;
   const shots = scenes.map((sc: any, i: number) => {
@@ -143,14 +143,14 @@ export function sheetVideoPrompt(t: Record<string, any>, provider: string, hasEd
     return `Shot ${i + 1} (${span}, row ${Math.floor(i / gridSize) + 1} col ${(i % gridSize) + 1}): ${action}${line ? ` | Lời thoại: "${line}"` : ''}`;
   });
   const content = [
-    `${manyScenes ? 'Video ngắn' : 'Video quảng cáo sản phẩm'}${topic ? ` "${topic}"` : ''}.`,
-    `Ảnh đính kèm là storyboard lưới ${gridCodeOf(gridSize)} (${gridSize * gridSize} khung, đọc từ trái sang phải, từ trên xuống dưới). Video phải đi lần lượt qua đúng ${scenes.length} shot theo thứ tự, giữ nguyên ${manyScenes ? 'nơi chốn, người, đồ vật' : 'sản phẩm'}, màu sắc, bố cục và ánh sáng của từng khung.`,
-    ...(clips > 1 ? [`This is clip ${sheetIndex + 1} of ${clips} of one ${manyScenes ? 'video' : 'ad'}; the clips are generated separately and joined in order. ${manyScenes ? 'Each shot may be a different place: keep the place, people and light of its own storyboard panel.' : 'Keep the same product, people, location, light and color grade as the storyboard.'} ${sheetIndex + 1 < clips ? 'End on a clean cut, with no outro and no fade.' : `End on the final ${manyScenes ? 'storyboard' : 'product'} shot.`}`] : []),
+    `Video ngắn${topic ? ` "${topic}"` : ''}.`,
+    `Ảnh đính kèm là storyboard lưới ${gridCodeOf(gridSize)} (${gridSize * gridSize} khung, đọc từ trái sang phải, từ trên xuống dưới). Video phải đi lần lượt qua đúng ${scenes.length} shot theo thứ tự, giữ nguyên sản phẩm, nơi chốn, người, đồ vật, màu sắc, bố cục và ánh sáng của từng khung.`,
+    ...(clips > 1 ? [`This is clip ${sheetIndex + 1} of ${clips} of one video; the clips are generated separately and joined in order. Keep the product, people, place and light of each shot\'s own storyboard panel, with one color grade. ${sheetIndex + 1 < clips ? 'End on a clean cut, with no outro and no fade.' : `End on the final storyboard shot.`}`] : []),
     ...(sheetIndex === 0 ? ['Shot 1 is the hook: clear subject movement from the very first frame.'] : []),
     'If a person appears, keep the same face, hair, body, outfit and accessories in every shot unless a shot changes them.',
     ...(spoken ? spokenRules(t.brief?.language) : [
       `Audio: ${MUSIC}, and natural action sounds. No voice-over, no dialogue.`,
-      `No on-screen text, captions or price tags, even if a shot mentions them${hasEditor ? '; they are added in editing' : ''}. Keep text already ${manyScenes ? 'visible in the storyboard' : 'printed on the product'}.`,
+      `No on-screen text, captions or price tags, even if a shot mentions them${hasEditor ? '; they are added in editing' : ''}. Keep text already visible in the storyboard.`,
     ]),
     'Avoid: objects appearing or vanishing mid-shot, extra fingers, face changes, flickering fabric or surfaces.',
     'Chi tiết từng shot:',

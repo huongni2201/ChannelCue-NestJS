@@ -1,10 +1,12 @@
 // Ghép storyboard theo từng cảnh thành MP4 cục bộ bằng pipeline Remotion + ffmpeg (không gọi API ngoài).
 // node dist/render-storyboard.mjs --spec <spec.json> --out <out.mp4>
+import type { VideoAspect } from '../../../shared/video-jobs.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { openVoice, speak } from './tts.mjs';
+import { pickVoice, speakStoryboard } from './voices.mjs';
+import { resolveFfmpegCommand } from './service.mjs';
 import { finalMixArgs, keepTrimmed, sfxCues, silenceTrimArgs } from './audio-plan.mjs';
 
 interface SpecScene {
@@ -24,7 +26,7 @@ interface SpecScene {
 interface RenderSpec {
   projectId: string;
   createType?: 'product' | 'long' | 'standard';
-  format: '9:16' | '1:1' | '16:9';
+  format: VideoAspect;
   transitionStyle?: 'auto' | 'fade' | 'slide' | 'wipe' | 'none';
   pauseSeconds?: number;
   language?: string;
@@ -83,11 +85,7 @@ log(`Chuẩn bị ${spec.scenes.length} cảnh (${spec.format})`);
 
 const VOICE_TAIL_SECONDS = 0.12;
 const MAX_SCENE_SECONDS = 600; // đủ cho lời dài nhất buildRenderSpec nhận; thấp hơn sẽ cắt cụt giọng đọc
-let voice: Awaited<ReturnType<typeof openVoice>> | undefined;
-if (spec.voiceover) {
-  try { voice = await openVoice(spec.language); }
-  catch (e) { log('CẢNH BÁO: không mở được giọng đọc, video không có lời đọc.', e instanceof Error ? e.message : e); }
-}
+const voice = spec.voiceover && spec.scenes.some((sc) => !sc.audioFile && sc.narration?.trim()) ? pickVoice('') : undefined;
 
 const renderedScenes: { narration: string; source: string; mediaPath: string; audioPath: string; seconds: number; clipSeconds?: number; still?: boolean }[] = [];
 for (let i = 0; i < spec.scenes.length; i++) {
@@ -118,13 +116,15 @@ for (let i = 0; i < spec.scenes.length; i++) {
     seconds = Math.min(MAX_SCENE_SECONDS, Number((probeDuration(path.join(jobDir, voiceName)) + VOICE_TAIL_SECONDS).toFixed(2)));
   } else if (voice && narration) {
     // Âm thanh trước: cảnh kéo dài đúng bằng giọng đọc (clip AI ngắn hơn thì để Reup lặp, dài hơn thì giữ nguyên clip).
-    const voiceName = `sb-voice-${i}.mp3`;
+    const voiceName = `sb-voice-${i}.wav`;
     const voicePath = path.join(jobDir, voiceName);
-    if (await speak(voice, narration, voicePath)) {
-      const trimmedPath = path.join(jobDir, `sb-voice-${i}.trim.mp3`);
+    if (await speakStoryboard(voice, narration, voicePath)) {
+      const trimmedPath = path.join(jobDir, `sb-voice-${i}.trim.wav`);
       try {
         const origDur = probeDuration(voicePath);
-        ffmpeg(...silenceTrimArgs(voicePath, trimmedPath));
+        // ffmpeg của Remotion có thể thiếu bộ lọc silenceremove.
+        const { bin, prefixArgs } = resolveFfmpegCommand();
+        execFileSync(bin, [...prefixArgs, '-y', '-v', 'error', ...silenceTrimArgs(voicePath, trimmedPath)], { windowsHide: true });
         const trimDur = probeDuration(trimmedPath);
         if (keepTrimmed(origDur, trimDur)) {
           fs.renameSync(trimmedPath, voicePath);
@@ -135,15 +135,11 @@ for (let i = 0; i < spec.scenes.length; i++) {
         fs.rmSync(trimmedPath, { force: true });
         log(`Cảnh ${i + 1}: cắt khoảng lặng lỗi, giữ giọng gốc:`, e instanceof Error ? e.message : e);
       }
-      try {
-        const d = probeDuration(voicePath);
-        if (Number.isFinite(d) && d > 0.2) {
-          audioPath = `${jobRel}/${voiceName}`;
-          seconds = Math.min(MAX_SCENE_SECONDS, Math.max(Number((d + VOICE_TAIL_SECONDS).toFixed(2)), sc.fitClip && clipSeconds ? clipSeconds : 0));
-        }
-      } catch { /* giữ thời lượng ước lượng */ }
+      const d = probeDuration(voicePath);
+      if (!Number.isFinite(d) || d <= 0) throw new Error(`Cảnh ${i + 1}: tệp giọng đọc Q8 không hợp lệ`);
+      audioPath = `${jobRel}/${voiceName}`;
+      seconds = Math.min(MAX_SCENE_SECONDS, Math.max(Number((d + VOICE_TAIL_SECONDS).toFixed(2)), sc.fitClip && clipSeconds ? clipSeconds : 0));
     }
-    if (!audioPath) log(`CẢNH BÁO: cảnh ${i + 1} không tạo được giọng đọc, dùng ${seconds}s ước lượng`);
   }
   renderedScenes.push({
     narration: narration,
@@ -155,7 +151,6 @@ for (let i = 0; i < spec.scenes.length; i++) {
     ...(sc.still ? { still: true } : {}),
   });
 }
-voice?.close();
 
 const propsFile = path.join(jobDir, 'props.json');
 fs.writeFileSync(propsFile, JSON.stringify({

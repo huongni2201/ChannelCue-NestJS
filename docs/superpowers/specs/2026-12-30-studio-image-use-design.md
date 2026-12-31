@@ -1,5 +1,7 @@
 # Tạo video ngắn cho mọi chủ đề: chọn cách dùng ảnh
 
+> Đã thay đổi: bỏ lựa chọn `imageUse`. Mọi bước AI nhận toàn bộ ảnh, mỗi cảnh một ảnh chính.
+
 **Mục đích.** Luồng "Video sản phẩm" ban đầu làm cho quần áo. Người dùng muốn làm cả giày dép, du lịch và chủ đề khác, với một hoặc nhiều ảnh.
 
 **Hiện trạng.** Tải được nhiều ảnh, nhưng storyboard chỉ dùng 3 ảnh đầu (2 từ clip thứ hai) và mọi prompt yêu cầu giữ một sản phẩm y hệt trong mọi khung.

@@ -6,7 +6,7 @@ import { sendFile } from '../../../infrastructure/send-file.js';
 import { readJsonBody } from '../create-helpers.mjs';
 import { ErrorsFilter, VideoRoute, type VideoRequestContext } from '../gateway.mjs';
 import { respond } from '../service.mjs';
-import { checkClone, cloneVoice, deleteVoice, previewFile, previewVoice, restoreVoice, setDefaultVoice, voiceLibrary } from '../voices.mjs';
+import { checkClone, cloneVoice, deleteVoice, previewFile, previewVoice, restoreVoice, setDefaultVoice, voiceLibrary, warmSamples } from '../voices.mjs';
 
 const MAX_RECORDING_BYTES = 30 * 1024 * 1024;
 const JSON_LIMIT = 4096;
@@ -40,7 +40,10 @@ export class VideoVoicesController {
   @Get('voices')
   @VideoRoute()
   list(ctx: VideoRequestContext) {
-    return answer(ctx, voiceLibrary);
+    return answer(ctx, () => {
+      void warmSamples();
+      return voiceLibrary();
+    });
   }
 
   @Post('voices/preview')

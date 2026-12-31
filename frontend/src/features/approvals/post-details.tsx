@@ -9,7 +9,7 @@ import { toast } from "@/shared/ui/toast";
 import { ChannelRow } from "./channel-row";
 import { FacebookRow, type FacebookState } from "./facebook-row";
 import { PhoneLink } from "./phone-link";
-import { CHANNEL_LABELS, CONTENT_TYPES, postFormat, type ContentType, type ManualPost } from "@shared/post-content";
+import { CONTENT_TYPES, postFormat, type ContentType, type ManualPost } from "@shared/post-content";
 import { shortDateTime } from "@/shared/lib/time";
 
 interface PostFile { name: string; type: string; url: string }
@@ -19,7 +19,7 @@ export interface PostItem {
 }
 
 /** Phần riêng của bài viết trên thẻ duyệt: tệp bên trái, nội dung (`children`) và từng kênh bên phải. */
-export function PostDetails({ item, text, onReload, children }: { item: PostItem; text: string; onReload: () => Promise<void>; children: ReactNode }) {
+export function PostDetails({ item, text, onReload, skip, children }: { item: PostItem; text: string; onReload: () => Promise<void>; skip?: ReactNode; children: ReactNode }) {
   const [busy, setBusy] = useState(false);
   const url = `/api/posts/${encodeURIComponent(item.id.slice(3))}`;
   const media = item.media ?? [], manual = item.manual ?? [];
@@ -43,6 +43,8 @@ export function PostDetails({ item, text, onReload, children }: { item: PostItem
   };
 
   const blocked = busy || !!item.mediaProblem || item.makingImages;
+  // Một nút bỏ qua cho mọi kênh còn chờ, nên chỉ đặt ở dòng chờ cuối.
+  const lastWaiting = manual.filter((m) => !m.doneAt).at(-1);
   const canAttach = spec && item.editable && !item.makingImages && (spec.max === 1 || media.length < spec.max);
   const single = media.length === 1;
 
@@ -55,10 +57,16 @@ export function PostDetails({ item, text, onReload, children }: { item: PostItem
               {media.map((file, i) => (
                 <div key={file.url} className="grid gap-1">
                   {file.type.startsWith("video/")
-                    ? <video src={file.url} controls preload="metadata" playsInline aria-label={`Video của bài: ${file.name}`} className="max-h-80 w-full rounded-lg border bg-foreground" />
+                    ? (
+                      <div className="relative">
+                        <video src={file.url} controls preload="metadata" playsInline aria-label={`Video của bài: ${file.name}`} className="block max-h-80 w-full rounded-lg border bg-foreground" />
+                        {/* Bình thường chỉ có icon (bóng đổ để đọc được trên nền sáng), hover mới hiện nền mờ. */}
+                        {!!manual.length && <a className="absolute right-1.5 top-1.5 grid size-9 place-items-center rounded-lg text-white/80 transition-colors duration-150 hover:bg-black/45 hover:text-white focus-visible:bg-black/45 focus-visible:text-white focus-visible:outline-2 focus-visible:outline-white [&_svg]:drop-shadow-[0_0_2px_rgb(0_0_0/0.9)]" href={file.url} download={file.name} aria-label={`Tải về ${file.name}`} title="Tải về"><Icon name="download" size={16} /></a>}
+                      </div>
+                    )
                     : <a href={file.url} target="_blank" rel="noreferrer"><img src={file.url} alt={`Ảnh ${i + 1} của bài, bấm để xem lớn`} className="aspect-square w-full rounded-lg border object-cover" /></a>}
                   <div className="flex flex-wrap gap-1">
-                    {!!manual.length && <a className={buttonVariants({ size: "sm", variant: "ghost" })} href={file.url} download={file.name} aria-label={`Tải về ${file.name}`}><Icon name="download" size={15} />Tải về</a>}
+                    {!!manual.length && !file.type.startsWith("video/") && <a className={buttonVariants({ size: "sm", variant: "ghost" })} href={file.url} download={file.name} aria-label={`Tải về ${file.name}`}><Icon name="download" size={15} />Tải về</a>}
                     {spec && item.editable && !item.makingImages && <Button size="sm" variant="ghost" disabled={busy} aria-label={`Gỡ ${file.name}`} onClick={() => change(() => saveMedia(media.filter((f) => f !== file)))}>Gỡ</Button>}
                   </div>
                 </div>
@@ -92,8 +100,9 @@ export function PostDetails({ item, text, onReload, children }: { item: PostItem
               : (
                 <ChannelRow key={m.channel} channel={m.channel} variant="warn" status="Chờ bạn đăng tay" note="App chưa tự đăng kênh này. Mở bài trên điện thoại hoặc tải tệp về để đăng, xong thì đánh dấu.">
                   <PhoneLink getPostId={async () => item.id.slice(3)} text={text} disabled={blocked} onReload={onReload} />
-                  <ConfirmButton size="sm" disabled={blocked} label={`Đã đăng ${CHANNEL_LABELS[m.channel]}`} armedLabel={`Bấm lần nữa: đã đăng ${CHANNEL_LABELS[m.channel]}`}
+                  <ConfirmButton size="sm" disabled={blocked} label="Đã đăng" armedLabel="Bấm lần nữa: đã đăng"
                     onConfirm={() => change(() => api("POST", `${url}/posted`, { channel: m.channel, content: text }))} />
+                  {m === lastWaiting && skip}
                 </ChannelRow>
               ))}
           </div>

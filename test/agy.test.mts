@@ -315,7 +315,7 @@ test('agy dựng video: được chạy lệnh, chỉ ghi trong thư mục việ
   assert.deepEqual(seen.rules.allow, ['command(*)', `write_file(${seen.cwd})`, 'read_file(*)']);
   for (const r of ['read_url(*)', 'execute_url(*)', 'mcp(*)']) assert.ok(seen.rules.deny.includes(r), r);
   for (const d of [path.join(os.homedir(), '.ssh'), ROOT, DATA_DIR]) assert.ok(seen.rules.deny.includes(`read_file(${d})`), d);
-  // Skill và VieNeu của người dùng nằm trong ~/.gemini.
+  // Skill của người dùng nằm trong ~/.gemini.
   assert.ok(!seen.rules.deny.includes(`read_file(${path.join(os.homedir(), '.gemini')})`));
   assert.ok(!seen.args.includes('--disable-slash-commands'), 'skill phải được nạp');
   assert.equal(fs.existsSync(seen.cwd), false);
