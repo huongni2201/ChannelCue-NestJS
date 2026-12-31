@@ -48,9 +48,10 @@ export class VideoScriptController {
       const names = Array.isArray(t.referenceFileNames) && t.referenceFileNames.length
         ? t.referenceFileNames
         : dir && fs.existsSync(dir) ? fs.readdirSync(dir).sort() : [];
-      const refImages = referenceImages(dir, names).slice(0, 4);
-      const parsed = await callAiJson(angleSystemPrompt(), angleUserPrompt(product, angles, duration, shopProfile()), refImages,
-        shortEnough(anglesSchema, (v) => v.scripts.map((s) => [s.hook, s.body, s.cta]), duration));
+      const refImages = referenceImages(dir, names);
+      const parsed = await withPhotos(refImages, (files, legend) => callAiJson(angleSystemPrompt(),
+        [angleUserPrompt(product, angles, duration, shopProfile()), files.length ? legend : ''].filter(Boolean).join('\n'), files,
+        shortEnough(anglesSchema, (v) => v.scripts.map((s) => [s.hook, s.body, s.cta]), duration)));
       const scripts = (parsed.scripts as { angle: Angle; hook: string; body: string; cta: string }[]).map((s) => ({
         angle: s.angle,
         hook: String(s.hook || '').trim(),
@@ -106,14 +107,10 @@ export class VideoScriptController {
           ? Math.min(600, Math.max(30, Number(t.targetDuration) || 90))
           : shortVideoSeconds(t.targetDuration);
       const lang = String(t.language || 'vi');
-      const manyScenes = createType === 'product' && t.imageUse === 'scenes';
-      const systemPrompt = manyScenes
-        ? 'Bạn là biên kịch video ngắn cho doanh nghiệp Việt Nam, kể về nơi chốn, hoạt động hoặc trải nghiệm từ nhiều ảnh thật. '
-          + 'Quan sát mọi ảnh gửi kèm, chỉ kể điều thấy trong ảnh hoặc có trong thông tin được cung cấp, sắp các ý thành một mạch đi qua các ảnh. '
-          + SCRIPT_JSON
-        : createType === 'product'
-        ? 'Bạn là biên kịch video quảng cáo sản phẩm chuyên nghiệp cho doanh nghiệp Việt Nam. '
-          + 'Quan sát kỹ ảnh mẫu sản phẩm được gửi kèm để mô tả đúng đặc điểm sản phẩm (không bịa sai màu sắc/kiểu dáng). '
+      const systemPrompt = createType === 'product'
+        ? 'Bạn là biên kịch video ngắn cho doanh nghiệp Việt Nam. '
+          + 'Quan sát mọi ảnh gửi kèm: có thể là nhiều góc của một sản phẩm, hoặc nhiều nơi chốn, hoạt động. Chỉ kể điều thấy trong ảnh hoặc có trong thông tin được cung cấp '
+          + '(không bịa sai màu sắc, kiểu dáng), sắp các ý thành một mạch đi qua các ảnh. '
           + SCRIPT_JSON
         : createType === 'long'
           ? 'Bạn là biên kịch video dài (storytelling / giải thích / bán hàng chuyên sâu) cho doanh nghiệp Việt Nam. '
@@ -126,7 +123,7 @@ export class VideoScriptController {
       const userPrompt = [
         `Chủ đề / sản phẩm: ${topic || '(theo kịch bản gốc)'}`,
         sb
-          ? `Loại video: ${manyScenes ? 'Video ngắn từ nhiều ảnh' : 'Video sản phẩm từ ảnh mẫu'} · Thời lượng chính xác: ${duration} giây (${sb.sheetCount} clip nối tiếp, mỗi clip ${sb.clipSeconds} giây). Viết lời thành các câu ngắn, mỗi clip đọc trọn câu.`
+          ? `Loại video: Video ngắn từ ảnh của người dùng · Thời lượng chính xác: ${duration} giây (${sb.sheetCount} clip nối tiếp, mỗi clip ${sb.clipSeconds} giây). Viết lời thành các câu ngắn, mỗi clip đọc trọn câu.`
           : createType === 'long'
             ? `Loại video: Video dài · Tổng thời lượng mục tiêu: ~${duration} giây · Mỗi scene kéo dài ${Math.max(5, Math.min(10, Number(t.sceneDuration) || 6))} giây.`
             : '',
@@ -139,7 +136,7 @@ export class VideoScriptController {
         `Định dạng: ${t.format || '9:16'} · Thời lượng mục tiêu: khoảng ${duration} giây · Ngôn ngữ: ${lang === 'en' ? 'Tiếng Anh' : 'Tiếng Việt'}`,
       ].filter(Boolean).join('\n');
       const ask = (files: string[], prompt: string) => callAiJson(systemPrompt, prompt, files, shortEnough(scriptSchema, (v) => [[v.hook, v.body, v.cta]], duration, lang));
-      const parsed = manyScenes ? await withPhotos(refImages, (files, legend) => ask(files, `${userPrompt}\n${legend}`)) : await ask(refImages, userPrompt);
+      const parsed = await withPhotos(refImages, (files, legend) => ask(files, files.length ? `${userPrompt}\n${legend}` : userPrompt));
       return respond(res, 200, {
         hook: String(parsed.hook || '').trim(),
         body: String(parsed.body || '').trim(),

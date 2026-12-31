@@ -6,7 +6,8 @@ export const MAY_HAVE_SENT = "Yêu cầu tạo video có thể đã được g�
 
 export type VideoProviderId = WebProvider | "claude";
 export type VideoOperation = "generate" | "edit";
-export type VideoAspect = "9:16" | "1:1" | "16:9";
+export const VIDEO_ASPECTS = ["9:16", "1:1", "16:9", "4:3"] as const;
+export type VideoAspect = (typeof VIDEO_ASPECTS)[number];
 export type VideoAudio = "with" | "none" | "preserve";
 export type VideoJobStatus =
   | "queued" | "preparing" | "submitting" | "waiting" | "checking"

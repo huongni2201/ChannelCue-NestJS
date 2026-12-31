@@ -3,12 +3,14 @@ import { useRemote } from "@/shared/lib/use-remote";
 import { call, read, remove, type LibraryVoice, type VoiceLibrary } from "./api";
 import { Icon } from "./components/icons";
 import { Alert, Badge, Button, Card, SectionHeader } from "./components/ui";
-import { SAMPLE_TEXT, useVoicePreview } from "./components/use-voice-preview";
+import { useVoicePreview } from "./components/use-voice-preview";
 import { VoiceCloneForm } from "./voice-clone-form";
 
 // Mô tả của VieNeu luôn theo khuôn "Nữ · Bắc · Phong cách tự nhiên".
 const FILTERS = ["Giới tính", "Vùng miền", "Phong cách"];
 const traits = (voice: LibraryVoice) => voice.description.split(" · ");
+// Gõ "truc ly" vẫn ra "Trúc Ly".
+const plain = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").replace(/đ/gi, "d").toLowerCase().trim();
 const message = (e: unknown) => (e instanceof Error ? e.message : "Có lỗi xảy ra");
 
 /** Tab Giọng đọc: nghe, lọc, clone, xoá và đặt giọng mặc định. `onChanged` để các ô chọn giọng tải lại danh sách. */
@@ -16,8 +18,8 @@ export function Voices({ onChanged }: { onChanged: () => void }) {
   const load = useCallback((signal: AbortSignal) => read<VoiceLibrary>("voices", signal), []);
   const { data, error, reload } = useRemote(load);
   const preview = useVoicePreview();
-  const [sample, setSample] = useState(SAMPLE_TEXT);
   const [filter, setFilter] = useState(["", "", ""]);
+  const [query, setQuery] = useState("");
   const [cloning, setCloning] = useState(false);
   const [busy, setBusy] = useState("");
   const [failure, setFailure] = useState("");
@@ -39,7 +41,11 @@ export function Voices({ onChanged }: { onChanged: () => void }) {
   if (!data) return <Card>{error ? <Alert variant="error">{error}</Alert> : <div className="emptyState">Đang tải…</div>}</Card>;
   if (!data.installed) return <Card><Alert variant="warning">Máy chưa cài giọng đọc VieNeu. Cài xong thì đặt đường dẫn Python vào VIENEU_PYTHON trong tệp .env.</Alert></Card>;
 
-  const shown = data.voices.filter((v) => filter.every((want, i) => !want || traits(v)[i] === want));
+  // Giọng mặc định đứng đầu danh sách.
+  const shown = data.voices
+    .filter((v) => plain(v.name).includes(plain(query)) && filter.every((want, i) => !want || traits(v)[i] === want))
+    .sort((a, b) => Number(b.name === data.defaultVoice) - Number(a.name === data.defaultVoice));
+  const filtering = !!query || filter.some(Boolean);
   const options = (i: number) => [...new Set(data.voices.map((v) => traits(v)[i]).filter(Boolean))];
 
   return (
@@ -50,11 +56,11 @@ export function Voices({ onChanged }: { onChanged: () => void }) {
         actions={<Button variant="outline" aria-expanded={cloning} onClick={() => setCloning(!cloning)}><Icon name="plus" size={14} />Clone giọng</Button>}
       />
       {cloning && <VoiceCloneForm onDone={() => { setCloning(false); void refresh(); }} />}
-      <label className="ccField">
-        Câu nghe thử
-        <input value={sample} maxLength={200} onChange={(e) => setSample(e.target.value)} />
-      </label>
       <div className="voiceFilters">
+        <label className="ccField">
+          Tìm giọng
+          <input type="search" value={query} placeholder="Tên giọng" onChange={(e) => setQuery(e.target.value)} />
+        </label>
         {FILTERS.map((label, i) => (
           <label key={label} className="ccField">
             {label}
@@ -80,32 +86,42 @@ export function Voices({ onChanged }: { onChanged: () => void }) {
           </ul>
         </Alert>
       )}
+      {filtering && (
+        <div className="voiceCount">
+          <span role="status">{shown.length}/{data.voices.length} giọng</span>
+          <Button size="sm" variant="ghost" onClick={() => { setQuery(""); setFilter(["", "", ""]); }}>Bỏ lọc</Button>
+        </div>
+      )}
       {shown.length === 0 ? <div className="emptyState">Không có giọng nào khớp bộ lọc.</div> : (
-        <ul className="queueList">
+        <ul className="voiceGrid">
           {shown.map((voice) => {
             const active = preview.active === voice.name;
             return (
-              <li key={voice.name} className="queueItem voiceItem">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  aria-label={`${active ? "Dừng" : "Nghe thử"} ${voice.name}`}
-                  disabled={!active && !sample.trim()}
-                  onClick={() => (active ? preview.stop() : void preview.play(voice.name, sample))}
-                >
-                  <Icon name={active ? "square" : "play"} size={13} />
-                  {active && preview.loading ? "Đang đọc…" : active ? "Dừng" : "Nghe"}
-                </Button>
-                <div className="min-w-0 flex-1">
-                  <div className="queueTitle">{voice.name}</div>
-                  <div className="queueMeta">{voice.description}</div>
+              <li key={voice.name} className="voiceItem" data-playing={active || undefined}>
+                <div className="voiceHead">
+                  <div className="min-w-0">
+                    <div className="queueTitle">{voice.name}</div>
+                    <div className="queueMeta">{voice.description}</div>
+                  </div>
+                  {voice.name === data.defaultVoice && <Badge variant="default">Mặc định</Badge>}
                 </div>
-                {voice.name === data.defaultVoice
-                  ? <Badge variant="default">Mặc định</Badge>
-                  : <Button variant="ghost" size="sm" disabled={!!busy} aria-label={`Đặt ${voice.name} làm mặc định`} onClick={() => void change(voice.name, () => call("voices/default", { name: voice.name }))}>Đặt mặc định</Button>}
-                {voice.clone && (
-                  <Button variant="ghost" size="sm" disabled={!!busy} aria-label={`Xoá giọng ${voice.name}`} onClick={() => discard(voice.name)}><Icon name="trash" size={13} />Xoá</Button>
-                )}
+                <div className="voiceActions">
+                  <Button
+                    variant={active ? "default" : "outline"}
+                    size="sm"
+                    aria-label={`${active ? "Dừng" : "Nghe thử"} ${voice.name}`}
+                    onClick={() => (active ? preview.stop() : void preview.play(voice.name))}
+                  >
+                    <Icon name={active ? "square" : "play"} size={13} />
+                    {active && preview.loading ? "Đang đọc…" : active ? "Dừng" : "Nghe"}
+                  </Button>
+                  {voice.name !== data.defaultVoice && (
+                    <Button variant="ghost" size="sm" disabled={!!busy} aria-label={`Đặt ${voice.name} làm mặc định`} onClick={() => void change(voice.name, () => call("voices/default", { name: voice.name }))}>Đặt mặc định</Button>
+                  )}
+                  {voice.clone && (
+                    <Button variant="ghost" size="sm" disabled={!!busy} aria-label={`Xoá giọng ${voice.name}`} onClick={() => discard(voice.name)}><Icon name="trash" size={13} />Xoá</Button>
+                  )}
+                </div>
               </li>
             );
           })}

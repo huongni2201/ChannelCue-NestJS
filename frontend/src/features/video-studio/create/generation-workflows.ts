@@ -28,7 +28,7 @@ interface SheetResult {
 }
 
 /** Đổi một trong các mục này trong lúc chờ AI thì phản hồi thuộc yêu cầu cũ. */
-const SCRIPT_INPUTS = ["projectId", "imageUse", "sourceMode", "topic", "existingScript", "scriptHook", "scriptBody", "scriptCta"] as const;
+const SCRIPT_INPUTS = ["projectId", "topic", "existingScript", "scriptHook", "scriptBody", "scriptCta"] as const;
 
 /** Each workflow returns "" on success, else the error text (the pipeline stops on it). */
 export async function generateScript(draft: CreateDraft, deps: UiDeps & { isProduct: boolean; canAi: boolean; latest: () => CreateDraft }): Promise<string> {
@@ -52,15 +52,13 @@ export async function generateScript(draft: CreateDraft, deps: UiDeps & { isProd
   try {
     const res = await request<{ hook: string; body: string; cta: string }>("create/script", {
       createType: draft.createType,
-      imageUse: draft.imageUse,
       projectId: draft.projectId,
       referenceFileNames: imageAssets.map((a) => a.fileName),
-      sourceMode: draft.sourceMode,
       topic: draft.topic,
       targetAudience: draft.targetAudience,
       painPoints: draft.painPoints,
       contentAngle: draft.contentAngle,
-      existingScript: draft.sourceMode === "script" ? draft.existingScript : "",
+      existingScript: draft.existingScript,
       format: draft.format,
       targetDuration: isProduct ? draft.productDuration : draft.longTargetDuration,
       sceneDuration: draft.longSceneDuration,
@@ -98,7 +96,7 @@ async function sendSheetImage(draft: CreateDraft, sheetIndex: number, deps: Imag
     return fail(`Cần cấu hình AI để tạo ảnh Storyboard ${spec.gridLabel} (hoặc dùng nút tải ảnh ${spec.gridLabel} có sẵn để cắt).`);
   }
   const slice = draft.scenes.slice(sheetIndex * spec.scenesPerSheet, (sheetIndex + 1) * spec.scenesPerSheet);
-  const photos = draft.imageUse === "scenes" ? scenePhotos(draft).slice(sheetIndex * spec.scenesPerSheet, (sheetIndex + 1) * spec.scenesPerSheet).map((a) => a?.fileName) : undefined;
+  const photos = scenePhotos(draft).slice(sheetIndex * spec.scenesPerSheet, (sheetIndex + 1) * spec.scenesPerSheet).map((a) => a?.fileName);
   if (!slice.length) return fail(`Chưa có cảnh cho Bảng ${sheetIndex + 1}.`);
 
   setBusyAction(`sheet-${sheetIndex}`);
@@ -108,14 +106,13 @@ async function sendSheetImage(draft: CreateDraft, sheetIndex: number, deps: Imag
     const res = await request<SheetResult>("create/storyboard-sheet", {
       projectId: draft.projectId,
       sheetIndex,
-      imageUse: draft.imageUse,
       gridSize: spec.grid,
       targetDuration: draft.productDuration,
       format: draft.format,
       topic: draft.topic,
       referenceFileNames: imageAssets.map((a) => a.fileName),
       ...(sheetIndex > 0 && { styleFileName: draft.storyboardSheets[0]?.fileName }),
-      scenes: slice.map((s, i) => ({ id: s.id, visualPrompt: s.visualPrompt, narration: s.narration, refFileName: photos?.[i] })),
+      scenes: slice.map((s, i) => ({ id: s.id, visualPrompt: s.visualPrompt, narration: s.narration, refFileName: photos[i] })),
     });
     if (latest().projectId !== draft.projectId) {
       setBusyAction("");
@@ -150,7 +147,6 @@ export function sheetVideoBody(draft: CreateDraft, sheetIndex: number) {
     projectId: draft.projectId,
     sheetIndex,
     sheetCount: spec.sheets,
-    imageUse: draft.imageUse,
     gridSize: spec.grid,
     targetDuration: draft.productDuration,
     format: draft.format,
@@ -209,7 +205,6 @@ async function sendFinalEdit(draft: CreateDraft, redo: boolean, { request, patch
     const res = await request<{ editJobId: string; editFileName: string }>("create/final-edit", {
       projectId: draft.projectId,
       videoFileNames: clips,
-      imageUse: draft.imageUse,
       format: draft.format,
       resolution: draft.resolution,
       topic: draft.topic,

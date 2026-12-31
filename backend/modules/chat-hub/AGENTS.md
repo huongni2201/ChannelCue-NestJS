@@ -41,4 +41,5 @@
 - Đoạn chỉ khớp ngữ nghĩa luôn `strong: false`. ReplyEngine không đưa đoạn `strong === false` vào câu tự gửi; Social Inbox không coi là có căn cứ. Nguồn mới phải đặt `strong` rõ ràng.
 - Chỉ luồng chính đọc ghi SQLite; `domain/rag-worker.mts` chỉ giữ model và ma trận vector. Không chạy inference trong giao dịch.
 - Log RAG chỉ ghi thời gian, số lượng, lỗi; không ghi câu hỏi, nội dung hay vector.
+- Câu hỏi rộng về tour (rẻ nhất, dưới X triệu, ngày, dịp) do `domain/tour-prices.mts` lọc thẳng từ bảng giá, `KnowledgeBase.search` đặt lên đầu, `strong: true`. Đổi định dạng dòng của `tools/tour-xlsx-to-txt.mjs` thì sửa `TOUR_LINE` theo. Đổi cách cắt đoạn thì tăng `ragIndexVersion` trong `bootstrap.mts`.
 - Sửa cách tìm thì đo lại: `npm run build`, `node test/rag-eval.mts --calibrate --model <thư mục>` để gợi ý ngưỡng (tập tune). Câu gõ không dấu không qua vector/rerank (model chấm quá thấp), chỉ dùng FTS kèm lọc mã hàng, `--split eval` để kết luận; thêm `--model <thư mục>` và `--scale 1000|10000|50000`.

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { NO_INVENT_RULE } from "../../../infrastructure/business-profile-text.js";
 import { context } from "../ai/javis.js";
+import { tourPriceBlock } from "../../chat-hub/public-api.mjs";
 import { dataBlock } from "../ai/webchat/prompt.js";
 import { askWebChat, resolveTextPurpose } from "../ai/webchat/run.js";
 
@@ -87,7 +88,7 @@ export async function adaptPost<P extends AdaptPlatform = AdaptPlatform>(
   const list = uniquePlatforms(platforms);
   if (!list.length) throw new Error("Cần chọn ít nhất một nền tảng");
 
-  const prompt = adaptPrompt(cleanIdea, list, context());
+  const prompt = adaptPrompt(cleanIdea, list, [context(), tourPriceBlock()].filter(Boolean).join("\n\n"));
   const { text } = await askWebChat(prompt, {
     purpose: resolveTextPurpose("write"),
     task: "post-adapt",

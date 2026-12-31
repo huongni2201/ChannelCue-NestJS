@@ -92,7 +92,7 @@ test("thẻ duyệt cho biết phần Facebook đang ở đâu: chờ duyệt, �
   assert.deepEqual(card().facebook, { status: "review", scheduledAt: post.scheduledAt, note: "", urls: [] });
   await approvePending(`po:${post.id}`);
   assert.equal(card().facebook.status, "scheduled");
-  assert.match(card().title, /TikTok/);
+  assert.equal(card().title, "Bài chờ bạn đăng");
   assert.equal(card().note, "");
   const later = new Date(Date.now() + 5 * 3_600_000).toISOString();
   updatePost(post.id, { status: "scheduled", scheduledAt: later });

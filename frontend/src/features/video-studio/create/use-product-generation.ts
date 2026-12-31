@@ -70,7 +70,6 @@ export function useProductGeneration(s: ReturnType<typeof useCreateState> & Retu
         projectId: res.projectId,
         topic: res.product.title || d.topic,
         assets: importedAssets,
-        imageUse: "item",
       });
       if (canAiScript) {
         setNotice({ text: "Đã lấy thông tin sản phẩm. Đang viết 4 kịch bản theo góc…" });

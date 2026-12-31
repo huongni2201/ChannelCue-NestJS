@@ -5,7 +5,7 @@ import { get } from "@/dashboard/api";
 import { useRemote } from "@/shared/lib/use-remote";
 
 export interface Note { id: string; title: string; content: string; at?: string; forCustomers?: boolean }
-export interface WriteRecord extends Partial<PostContent> { topic: string; text: string; at?: string; credits?: number; provider?: string }
+export interface WriteRecord extends Partial<PostContent> { topic: string; text: string; at?: string; credits?: number; provider?: string; warning?: string }
 interface Brain { notes: Note[]; writes: WriteRecord[]; chatbot: { autoSuggest: boolean; persona: string }; model?: string }
 
 export { dateTime as time } from "@/shared/lib/time";

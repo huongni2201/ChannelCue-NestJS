@@ -1,5 +1,6 @@
 // Ghép storyboard theo từng cảnh thành MP4 cục bộ bằng pipeline Remotion + ffmpeg (không gọi API ngoài).
 // node dist/render-storyboard.mjs --spec <spec.json> --out <out.mp4>
+import type { VideoAspect } from '../../../shared/video-jobs.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -24,7 +25,7 @@ interface SpecScene {
 interface RenderSpec {
   projectId: string;
   createType?: 'product' | 'long' | 'standard';
-  format: '9:16' | '1:1' | '16:9';
+  format: VideoAspect;
   transitionStyle?: 'auto' | 'fade' | 'slide' | 'wipe' | 'none';
   pauseSeconds?: number;
   language?: string;

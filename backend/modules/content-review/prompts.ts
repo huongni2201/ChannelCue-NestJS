@@ -1,5 +1,6 @@
 // Lời gửi cho từng lượt của hội đồng và cách đọc câu trả lời. Chỉ xử lý chữ, không gọi AI.
 import { z } from "zod";
+import { tourPriceBlock } from "../chat-hub/public-api.mjs";
 import { NO_INVENT_RULE } from "../../infrastructure/business-profile-text.js";
 import { id } from "../../infrastructure/util.js";
 import { contentRules, contentTask, context, dataBlock, VN_PHONE } from "../social/public-api.js";
@@ -167,6 +168,7 @@ export function buildReviewPrompt(view: Snapshot, role: Role, task: Task): { pro
   const block = (label: string, text: string) => dataBlock(label, hide(text));
   const said = turns.filter((t) => t.author === "owner" && t.kind === "say").map((t) => `- ${t.reply}`);
   const business = context();
+  const tours = tourPriceBlock();
   const content = contentOf(session.snapshot);
   const sources = session.snapshot.sources ?? [];
   const plan = step === "content" ? versionOf(view, "plan") : undefined;
@@ -188,6 +190,7 @@ export function buildReviewPrompt(view: Snapshot, role: Role, task: Task): { pro
     ].join("\n"))] : []),
     ...(said.length ? [hide(["Chủ kênh nói trong cuộc thảo luận:", ...said].join("\n"))] : []),
     ...(business ? [block("Thông tin của kênh", business)] : []),
+    ...(tours ? [hide(tours)] : []),
     ...(sources.length ? [block("Nguồn của ý tưởng", sources.join("\n"))] : []),
     ...(plan ? [block("Kế hoạch đã chốt", versionText("plan", plan.content))] : []),
     ...(current && !blind ? [block(`Bản đang xét (V${current.n})`, versionText(step, current.content))] : []),

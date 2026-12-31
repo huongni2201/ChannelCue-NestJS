@@ -1,5 +1,10 @@
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import { RESOLUTIONS, type Resolution } from "../../../../shared/video-script.js";
+import { FFMPEG } from "./lab.js";
 import { getDb, saveDb, log } from "../../../infrastructure/store.js";
 import { id, nowIso } from "../../../infrastructure/util.js";
 import { MEDIA_DIR, saveMediaBuffer } from "../../../infrastructure/media.js";
@@ -22,6 +27,8 @@ export interface TryOnJob {
   outfitUrl: string;
   aspectRatio: string;
   autoAspect: boolean;
+  /** Cạnh ngắn (px) của ảnh lưu lại; lượt cũ không có. */
+  resolution?: Resolution;
   note: string;
   customPrompt: string;
   prompt: string;
@@ -68,6 +75,21 @@ export function buildTryOnPrompt(opts: { aspectRatio?: string; note?: string; cu
   return parts.join("\n\n");
 }
 
+/** AI tự chọn cỡ ảnh nên phải phóng/thu sau khi tạo: cạnh ngắn đúng `shortSide` px. Phóng to không thêm chi tiết. */
+export async function resizeImage(buf: Buffer, type: string, shortSide: Resolution): Promise<Buffer> {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cc-tryon-"));
+  const ext = type.includes("png") ? "png" : type.includes("webp") ? "webp" : "jpg";
+  const input = path.join(dir, `in.${ext}`), output = path.join(dir, `out.${ext}`);
+  try {
+    fs.writeFileSync(input, buf);
+    const scale = `scale='if(gt(iw,ih),-2,${shortSide})':'if(gt(iw,ih),${shortSide},-2)':flags=lanczos`;
+    await promisify(execFile)(FFMPEG, ["-y", "-i", input, "-vf", scale, "-frames:v", "1", ...(ext === "jpg" ? ["-q:v", "2"] : []), output], { windowsHide: true, timeout: 60_000 });
+    return fs.readFileSync(output);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 export function statusInfo() {
   const s = webTryOnStatus();
   // CLI (agy, codex) dùng lần đăng nhập trên máy, không có tài khoản trong app: sẵn sàng thì tính là 1.
@@ -110,6 +132,7 @@ export function create(body: {
   outfitUrl?: string;
   aspectRatio?: string;
   autoAspect?: boolean;
+  resolution?: unknown;
   note?: string;
   customPrompt?: string;
 }): TryOnJob {
@@ -143,6 +166,7 @@ export function create(body: {
     outfitUrl,
     aspectRatio,
     autoAspect: body.autoAspect !== false,
+    resolution: RESOLUTIONS.find((r) => r === body.resolution),
     note,
     customPrompt,
     prompt,
@@ -161,7 +185,15 @@ export function create(body: {
       saveDb("tryons");
       const purpose = resolveTryOnPurpose();
       const r = await makeWebMedia("image", prompt, { files: [modelFile, outfitFile], purpose });
-      const saved = saveMediaBuffer(r.buf, r.type);
+      let buf = r.buf;
+      if (job.resolution) {
+        // Đổi cỡ hỏng thì vẫn giữ ảnh gốc: lượt tạo đã tốn hạn mức.
+        try { buf = await resizeImage(r.buf, r.type, job.resolution); } catch (e) {
+          job.resolution = undefined;
+          log("error", `Thay trang phục: không đổi được độ phân giải, giữ ảnh gốc. ${e instanceof Error ? e.message : String(e)}`);
+        }
+      }
+      const saved = saveMediaBuffer(buf, r.type);
       Object.assign(job, {
         status: "done",
         url: saved.url,

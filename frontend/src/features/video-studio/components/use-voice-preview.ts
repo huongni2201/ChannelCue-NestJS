@@ -1,8 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { call, rel } from "../api";
 
-export const SAMPLE_TEXT = "Chào bạn, hôm nay shop có ưu đãi mới, ghé xem thử nhé.";
-
 /** Nghe thử một giọng; mỗi lúc chỉ một giọng được tải hoặc phát. `active` là tên giọng đó. */
 export function useVoicePreview() {
   const [active, setActive] = useState("");
@@ -20,14 +18,14 @@ export function useVoicePreview() {
   }, []);
   useEffect(() => () => { turn.current++; audio.current?.pause(); }, []);
 
-  const play = useCallback(async (voice: string, text = SAMPLE_TEXT) => {
+  const play = useCallback(async (voice: string) => {
     stop();
     const mine = turn.current;
     setError("");
     setActive(voice);
     setLoading(true);
     try {
-      const { url } = await call<{ url: string }>("voices/preview", { voice, text });
+      const { url } = await call<{ url: string }>("voices/preview", { voice });
       if (mine !== turn.current) return;
       const player = new Audio(rel(url));
       audio.current = player;

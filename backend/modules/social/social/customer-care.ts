@@ -15,11 +15,11 @@ import { asError } from "../../../infrastructure/errors.js";
  */
 import { getDb, saveDb, log } from "../../../infrastructure/store.js";
 import { id, nowIso } from "../../../infrastructure/util.js";
-import { hasActiveZaloPersonal } from "../../chat-hub/public-api.mjs";
+import { hasActiveZaloPersonal, tourPostProblem } from "../../chat-hub/public-api.mjs";
 import { autoSendVerdict, needsHuman } from "./auto-reply-policy.js";
 import { canAddImages } from "./post-images.js";
-import { imagesInProgress, manualLeft, skipManual, waitsForManual, type Post } from "./posts.js";
-import { CHANNEL_LABELS, mediaProblem } from "../../../../shared/post-content.js";
+import { imagesInProgress, skipManual, waitsForManual, type Post } from "./posts.js";
+import { mediaProblem } from "../../../../shared/post-content.js";
 import { claimSend } from "./send-lock.js";
 import { isAccountLocked } from "../queue/account-locks.js";
 
@@ -149,7 +149,7 @@ export function listPending() {
   for (const p of d.posts || []) {
     if (p.status !== "review" && !waitsForManual(p)) continue;
     const approvable = p.status === "review" && !!p.targets?.length;
-    out.push({ id: `po:${p.id}`, kind: "post", title: approvable ? "Bài chờ duyệt" : `Bài chờ bạn đăng ${manualLeft(p).map((m) => CHANNEL_LABELS[m.channel]).join(", ")}`, text: String(p.content || ""), note: p.imageError ? `⚠ Thiếu ảnh, ${p.imageError}` : "", at: p.updatedAt || p.createdAt,
+    out.push({ id: `po:${p.id}`, kind: "post", title: approvable ? "Bài chờ duyệt" : "Bài chờ bạn đăng", text: String(p.content || ""), note: [p.imageError && `⚠ Thiếu ảnh, ${p.imageError}`, tourPostProblem(String(p.content || "")).replace(/^(?=.)/, "⚠ ")].filter(Boolean).join(" · "), at: p.updatedAt || p.createdAt,
       makingImages: imagesInProgress.has(p.id), canAddImages: canAddImages(p),
       approvable, editable: p.status === "review", contentType: p.contentType, manual: p.manual ?? [],
       ...(p.targets?.length ? { facebook: facebookState(p) } : {}),

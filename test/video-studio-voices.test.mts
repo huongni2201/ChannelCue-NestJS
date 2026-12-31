@@ -11,10 +11,13 @@ const ffmpeg = createRequire(import.meta.url)('ffmpeg-static') as string;
 
 test('Giọng đọc: nghe thử, clone, khôi phục, xoá', async (t) => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'voices-'));
-  const saved = { VIENEU_PYTHON: process.env.VIENEU_PYTHON, VIENEU_VOICE: process.env.VIENEU_VOICE };
+  const saved = { VIENEU_PYTHON: process.env.VIENEU_PYTHON, VIENEU_VOICE: process.env.VIENEU_VOICE, VIDEO_STUDIO_DATA: process.env.VIDEO_STUDIO_DATA };
+  // Chạy lẻ không nạp helpers/env.mts vẫn không đụng giọng thật: cuối test xoá cả thư mục giọng.
+  process.env.VIDEO_STUDIO_DATA = path.join(tmp, 'studio');
   const python = path.join(tmp, 'env', 'Scripts', 'vieneu.mjs');
   const voicesFile = path.join(tmp, 'env', 'Lib', 'site-packages', 'vieneu', 'assets', 'voices_v3_turbo.json');
   const calls = path.join(tmp, 'calls.jsonl');
+  const slowFlag = path.join(tmp, 'slow');
   const badClone = path.join(tmp, 'bad-clone');
   const builtin = { meta: { note: 'gốc' }, default_voice: 'Trúc Ly', presets: { 'Trúc Ly': { description: 'Nữ · Bắc · Phong cách tự nhiên', speaker_emb: [0.5], codes: [[1]] }, 'Thái Sơn': { description: 'Nam · Nam · Phong cách kể chuyện', speaker_emb: [0.25], codes: [[2]] } } };
   for (const file of [python, voicesFile]) fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -27,7 +30,7 @@ fs.appendFileSync(${JSON.stringify(calls)}, JSON.stringify([input.endsWith('.wav
 if (input.endsWith('.wav')) {
   if (!fs.existsSync(input)) process.exit(1);
   fs.writeFileSync(second, fs.existsSync(${JSON.stringify(badClone)}) ? '{"speaker_emb":[],"codes":[]}' : '{"speaker_emb":[0.1,0.2],"codes":[[3]]}');
-} else if (fs.readFileSync(input, 'utf8').includes('CHẬM')) setTimeout(() => {}, 20_000);
+} else if (second === 'Thái Sơn' && fs.existsSync(${JSON.stringify(slowFlag)})) setTimeout(() => {}, 20_000);
 else for (const line of JSON.parse(fs.readFileSync(input, 'utf8'))) fs.writeFileSync(line.out, 'RIFF ' + second + ': ' + line.text);
 `);
   process.env.VIENEU_PYTHON = python;
@@ -69,28 +72,40 @@ else for (const line of JSON.parse(fs.readFileSync(input, 'utf8'))) fs.writeFile
     }
   });
 
-  await t.test('nghe thử: đọc đúng giọng, câu cũ dùng lại', async () => {
-    const first = await post('voices/preview', { voice: 'Thái Sơn', text: ' Chào  bạn ' });
+  await t.test('nghe thử: câu mẫu theo phong cách, tạo một lần rồi dùng lại', async () => {
+    const first = await post('voices/preview', { voice: 'Thái Sơn' });
     assert.equal(first.status, 200, first.error);
     const audio = await fetch(base + first.url);
     assert.equal(audio.headers.get('content-type'), 'audio/wav');
-    assert.equal(await audio.text(), 'RIFF Thái Sơn: Chào bạn');
-    assert.equal((await post('voices/preview', { voice: 'Thái Sơn', text: 'Chào bạn' })).url, first.url);
+    assert.match(await audio.text(), /^RIFF Thái Sơn: Bạn biết không/);
+    assert.equal((await post('voices/preview', { voice: 'Thái Sơn' })).url, first.url);
     assert.equal(count('speak'), 1);
-    for (const body of [{ voice: 'Thái Sơn', text: ' ' }, { voice: 'Thái Sơn', text: 'a'.repeat(201) }, { voice: 'Không có', text: 'a' }]) assert.equal((await post('voices/preview', body)).status, 400);
+    assert.equal((await post('voices/preview', { voice: 'Không có' })).status, 400);
     assert.equal((await fetch(`${base}/voices/preview/..%2f..%2fsaved.json`)).status, 404);
   });
 
   await t.test('nghe thử giọng khác thì bỏ các lượt trước, không bắt chờ', async () => {
+    fs.rmSync(path.join(DATA_ROOT, 'public', 'voice-preview'), { recursive: true, force: true });
     const before = count('speak');
-    const slow = post('voices/preview', { voice: 'Thái Sơn', text: 'CHẬM một' });
+    fs.writeFileSync(slowFlag, '');
+    const slow = post('voices/preview', { voice: 'Thái Sơn' });
     while (count('speak') === before) await new Promise((r) => setTimeout(r, 20));
-    const waiting = post('voices/preview', { voice: 'Thái Sơn', text: 'CHẬM hai' });
+    const waiting = post('voices/preview', { voice: 'Thái Sơn' });
     await new Promise((r) => setTimeout(r, 50));
-    const last = await post('voices/preview', { voice: 'Trúc Ly', text: 'câu cuối' });
+    const last = await post('voices/preview', { voice: 'Trúc Ly' });
+    fs.rmSync(slowFlag);
     assert.equal(last.status, 200, last.error);
     assert.deepEqual([(await slow).status, (await waiting).status], [409, 409]);
     assert.ok(count('speak') <= before + 3);
+  });
+
+  await t.test('mở danh sách thì tạo sẵn câu mẫu cho mọi giọng', async () => {
+    const before = count('speak');
+    await library();
+    while (count('speak') === before) await new Promise((r) => setTimeout(r, 20));
+    const { warmSamples } = await import('../dist/backend/modules/video-studio/voices.mjs');
+    await warmSamples();
+    assert.equal(count('speak'), before + 1, 'chỉ giọng chưa có mới được tạo');
   });
 
   await t.test('tệp ghi âm quá 30MB: lần nào cũng nói rõ lý do', async () => {
@@ -161,5 +176,11 @@ else for (const line of JSON.parse(fs.readFileSync(input, 'utf8'))) fs.writeFile
     assert.deepEqual(JSON.parse(fs.readFileSync(voicesFile, 'utf8')), builtin);
     assert.deepEqual(recordings(), []);
     assert.equal((await library()).defaultVoice, 'Thái Sơn');
+  });
+
+  await t.test('giọng gốc đã bị bỏ thì mặc định là giọng còn lại', async () => {
+    delete process.env.VIENEU_VOICE;
+    fs.writeFileSync(voicesFile, JSON.stringify({ presets: { 'Duyên Hà My': { description: 'Nữ · Nam · Giọng clone' } } }));
+    assert.equal((await library()).defaultVoice, 'Duyên Hà My');
   });
 });

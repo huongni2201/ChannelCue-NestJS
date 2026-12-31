@@ -17,7 +17,7 @@ import { askWebChat, makeWebMedia, resolveTextPurpose } from "./webchat/run.js";
  * (phân tích video bằng rea-video chạy trên máy, rồi AI viết kịch bản làm lại / dựng lại).
  */
 const LAB_DIR = path.join(DATA_DIR, "lab");
-import { readBusinessProfile, updateBusinessBrand } from "../../chat-hub/public-api.mjs";
+import { readBusinessProfile, tourPostProblem, updateBusinessBrand } from "../../chat-hub/public-api.mjs";
 const EXE = process.platform === "win32" ? ".exe" : "";
 
 function db() {
@@ -53,7 +53,7 @@ function remotionFfprobe() {
   const dir = fs.readdirSync(scope).find((d) => d.startsWith("compositor-") && fs.existsSync(path.join(scope, d, "ffprobe" + EXE)));
   return dir ? path.join(scope, dir, "ffprobe" + EXE) : "";
 }
-const FFMPEG = binOf(() => String(awaitImport("ffmpeg-static") || ""), "ffmpeg");
+export const FFMPEG = binOf(() => String(awaitImport("ffmpeg-static") || ""), "ffmpeg");
 export const FFPROBE = binOf(remotionFfprobe, "ffprobe");
 
 function reaBin() {
@@ -98,7 +98,7 @@ export function getBusiness() {
 export function saveBusiness(body: unknown) { return updateBusinessBrand(body); }
 
 /* ---------------- AI Research ---------------- */
-export function listResearch() { return db().lab.research.slice().reverse(); }
+export function listResearch() { return db().lab.research.map((r: { post?: string }) => ({ ...r, warning: tourPostProblem(r.post ?? "") })).reverse(); }
 export function deleteResearch(rid: string) {
   const d = db(); d.lab.research = d.lab.research.filter((r: { id: string }) => r.id !== rid); saveDb(); return { ok: true };
 }

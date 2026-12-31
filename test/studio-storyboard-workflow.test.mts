@@ -7,7 +7,7 @@ const { generateStoryboard } = await import('../frontend/src/features/video-stud
 const img = (id: string) => ({ id, kind: 'image', name: `${id}.png`, fileName: `${id}.png`, url: `/files/${id}.png` });
 const draft = (over: Record<string, unknown> = {}) => ({
   projectId: 'p1', createType: 'product', topic: 'Cây cảnh mini', scriptHook: '', scriptBody: '', scriptCta: '', existingScript: '',
-  sourceMode: 'idea', painPoints: '', contentAngle: '', targetAudience: '', reportBrief: null, productDuration: 30, format: '9:16',
+  painPoints: '', contentAngle: '', targetAudience: '', reportBrief: null, productDuration: 30, format: '9:16',
   longSceneDuration: 6, longTargetDuration: 60, assets: [img('a1')], scenes: [], storyboardSheets: [], ...over,
 }) as never;
 
@@ -44,7 +44,7 @@ test('không có kịch bản, chủ đề hay báo cáo: báo lỗi', async () 
 
 test('kịch bản dán sẵn, không có AI: lưu hook/body/cta vào bản nháp rồi hiện cảnh cục bộ', async () => {
   const f = fakes();
-  const err = await generateStoryboard(draft({ topic: '', sourceMode: 'script', existingScript: 'A\nB\nC' }), f.deps);
+  const err = await generateStoryboard(draft({ topic: '', existingScript: 'A\nB\nC' }), f.deps);
   assert.equal(err, '');
   assert.deepEqual(f.kinds(), ['patch', 'scenes', 'notice']);
   assert.deepEqual(f.log[0][1], { scriptHook: 'A', scriptBody: 'B', scriptCta: 'C' });

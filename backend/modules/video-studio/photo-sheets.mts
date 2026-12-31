@@ -24,9 +24,9 @@ async function tile(files: string[], out: string): Promise<void> {
  * Đưa mọi ảnh cho AI xem trong giới hạn tệp: quá giới hạn thì ghép thành tấm lưới 3×3, xoá sau khi dùng.
  * `legend` nói cho AI biết ảnh số mấy nằm ở đâu.
  */
-export async function withPhotos<T>(photos: string[], use: (files: string[], legend: string) => Promise<T>): Promise<T> {
+export async function withPhotos<T>(photos: string[], use: (files: string[], legend: string) => Promise<T>, maxFiles = MAX_AI_FILES): Promise<T> {
   const all = photos.slice(0, MAX_PHOTOS);
-  if (all.length <= MAX_AI_FILES) return use(all, `Ảnh đính kèm được đánh số 1–${all.length} theo thứ tự đính kèm.`);
+  if (all.length <= maxFiles) return use(all, `Ảnh đính kèm được đánh số 1–${all.length} theo thứ tự đính kèm.`);
   const count = Math.ceil(all.length / (COLS * COLS));
   const start = (i: number) => Math.floor((i * all.length) / count);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cc-photos-'));

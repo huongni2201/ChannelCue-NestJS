@@ -28,11 +28,12 @@ const MODEL_LABELS: Record<string, string> = {
   // Các lời gọi chỉ ghi loại tác vụ, không có tên việc riêng.
   rewrite: "Viết lại bài đăng nhóm (tránh spam)", media: "Tạo ảnh (Studio)", tryon: "Thay đổi trang phục",
   research: "Kịch bản Video Studio và việc khác",
+  "video-edit": "Ghép & dựng video (bước 5)",
 };
 const GROUPED: [title: string, keys: string[]][] = [
   ["Bài đăng", ["post", "post-scheduled", "post-adapt", "rewrite", "competitor-remake", "ideas"]],
   ["Khách hàng", ["reply-suggest", "comment", "lead-scan", "lead-reply", "outreach", "remarketing", "chat-test"]],
-  ["Nghiên cứu và video", ["market-research", "video-trend", "video-script", "research"]],
+  ["Nghiên cứu và video", ["market-research", "video-trend", "video-script", "video-edit", "research"]],
   ["Ảnh và trợ lý", ["post-image", "media", "tryon", "agent"]],
 ];
 // Việc mới chưa xếp nhóm vẫn hiện ra để chọn được.

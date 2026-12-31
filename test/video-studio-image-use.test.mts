@@ -1,4 +1,4 @@
-// Video ngắn gồm nhiều cảnh khác nhau (du lịch, quán ăn...): mỗi cảnh một ảnh, AI chỉ nhận ảnh của cảnh đó.
+// Video ngắn: mọi bước AI nhận toàn bộ ảnh người dùng đưa lên, mỗi cảnh một ảnh chính.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -54,18 +54,17 @@ const scenes = (photos: unknown[]) => ({ scenes: photos.map((n, i) => ({ duratio
 
 test('chia cảnh: AI chọn ảnh cho từng cảnh, số ảnh lạ thì để trang tự chia', async () => {
   answer = scenes([3, 1, 99, 'x']);
-  const { status, json } = await post('storyboard', { imageUse: 'scenes', targetDuration: 10, referenceFileNames: names(3) });
+  const { status, json } = await post('storyboard', { targetDuration: 10, referenceFileNames: names(3) });
   assert.equal(status, 200);
   assert.deepEqual(json.scenes.map((s: any) => s.refFileName), [photo(3), photo(1), undefined, undefined]);
   const { prompt, files } = asks.at(-1)!;
   assert.deepEqual(files.map((f) => path.basename(f)), names(3), 'tới 4 ảnh thì gửi nguyên ảnh');
   assert.match(prompt, /"photo"/);
-  assert.doesNotMatch(prompt, /ngoại hình sản phẩm|gói hàng/);
 });
 
 test('hơn 4 ảnh: ghép thành tấm lưới để AI thấy hết, rồi xoá tệp tạm', async () => {
   answer = scenes([10, 5, 1, 2]);
-  const { json } = await post('storyboard', { imageUse: 'scenes', targetDuration: 10, referenceFileNames: names(10) });
+  const { json } = await post('storyboard', { targetDuration: 10, referenceFileNames: names(10) });
   assert.equal(json.scenes[0].refFileName, photo(10));
   const { prompt, files, bytes } = asks.at(-1)!;
   assert.equal(files.length, 2);
@@ -75,49 +74,39 @@ test('hơn 4 ảnh: ghép thành tấm lưới để AI thấy hết, rồi xoá
   assert.ok(files.every((f) => !fs.existsSync(f)));
 
   answer = { hook: 'H', body: 'B', cta: 'C' };
-  assert.equal((await post('script', { imageUse: 'scenes', targetDuration: 10, referenceFileNames: names(10) })).status, 200);
+  assert.equal((await post('script', { targetDuration: 10, referenceFileNames: names(10) })).status, 200);
   assert.equal(asks.at(-1)!.files.length, 2);
-  assert.doesNotMatch(asks.at(-1)!.prompt, /quảng cáo sản phẩm/);
 });
 
-test('cùng một món: vẫn gửi ảnh như trước, không ghép', async () => {
-  answer = scenes([1, 1, 1, 1]);
-  const { json } = await post('storyboard', { targetDuration: 10, referenceFileNames: names(6) });
-  assert.equal(json.scenes[0].refFileName, undefined);
-  assert.deepEqual(asks.at(-1)!.files.map((f) => path.basename(f)), names(4));
-  assert.match(asks.at(-1)!.prompt, /ngoại hình sản phẩm/);
+test('góc nội dung từ link sản phẩm: cũng gửi đủ ảnh', async () => {
+  answer = { scripts: [{ angle: 'benefit', hook: 'H', body: 'B', cta: 'C' }] };
+  await post('script-angles', { product: { title: 'Bình' }, angles: ['benefit'], referenceFileNames: names(10) });
+  assert.equal(asks.at(-1)!.files.length, 2);
+  assert.match(asks.at(-1)!.prompt, /Tệp 2[^\n]*ảnh 6–10/);
 });
 
-test('ảnh storyboard: chỉ gửi ảnh của các cảnh trong bảng và ghi ô nào dùng ảnh nào', async () => {
-  const sheet = (refs: number[], over = {}) => post('storyboard-sheet', {
-    imageUse: 'scenes', sheetIndex: 1, gridSize: 2, styleFileName: 'bang-1.png', referenceFileNames: names(10),
-    scenes: refs.map((n, i) => ({ id: `s${i}`, visualPrompt: `Khung ${i + 1}`, refFileName: n ? photo(n) : undefined })), ...over,
+test('ảnh storyboard: gửi mọi ảnh và ghi ô nào dùng ảnh nào', async () => {
+  const sheet = (count: number, over = {}) => post('storyboard-sheet', {
+    sheetIndex: 1, gridSize: 2, styleFileName: 'bang-1.png', referenceFileNames: names(count),
+    scenes: [2, 1, 2, 0].map((n, i) => ({ id: `s${i}`, visualPrompt: `Khung ${i + 1}`, refFileName: n ? photo(n) : undefined })), ...over,
   });
-  assert.equal((await sheet([7, 8, 7, 9])).status, 200);
-  assert.deepEqual(media.at(-1)!.files, [photo(7), photo(8), photo(9), 'bang-1.png']);
-  assert.match(media.at(-1)!.prompt, /Row 1 Col 2 \(attached image 2\): Khung 2/);
-  assert.match(media.at(-1)!.prompt, /Row 2 Col 1 \(attached image 1\): Khung 3/);
+  assert.equal((await sheet(3)).status, 200);
+  assert.deepEqual(media.at(-1)!.files, [...names(3), 'bang-1.png']);
+  assert.match(media.at(-1)!.prompt, /Row 1 Col 2 \(photo 1\): Khung 2/);
   assert.match(media.at(-1)!.prompt, /LAST attached image is storyboard sheet #1/);
-  assert.doesNotMatch(media.at(-1)!.prompt, /exact same product/);
 
-  // Đủ 4 ảnh khác nhau: hết chỗ cho ảnh giữ phong cách, prompt không được nhắc tới nó.
-  assert.equal((await sheet([1, 2, 3, 4])).status, 200);
-  assert.deepEqual(media.at(-1)!.files, names(4));
-  assert.doesNotMatch(media.at(-1)!.prompt, /LAST attached image/);
+  // 4 ảnh trở lên: ghép lưới để còn chỗ cho bảng 1.
+  assert.equal((await sheet(10)).status, 200);
+  assert.deepEqual(media.at(-1)!.files, ['anh-1.png', 'anh-2.png', 'bang-1.png']);
+  assert.match(media.at(-1)!.prompt, /Tệp 2[^\n]*ảnh 6–10/);
 
-  assert.equal((await sheet([0, 0, 0, 0])).status, 400, 'không cảnh nào có ảnh');
-  assert.equal((await sheet([77, 1, 1, 1])).status, 400, 'ảnh của cảnh đã mất');
+  assert.equal((await sheet(0)).status, 400, 'không có ảnh');
 });
 
-test('prompt video và prompt dựng: nhiều cảnh thì không đòi giữ một sản phẩm', () => {
+test('prompt video và prompt dựng dùng được cho cả sản phẩm lẫn nơi chốn', () => {
   const clip = { gridSize: 2, sheetIndex: 1, sheetCount: 2, scenes: [{ duration: 2, motionPrompt: 'Pan' }] };
-  assert.match(sheetVideoPrompt(clip, 'muse', false), /Keep the same product/);
-  const varied = sheetVideoPrompt({ ...clip, imageUse: 'scenes' }, 'muse', false);
-  assert.doesNotMatch(varied, /same product|product shot|quảng cáo sản phẩm/);
-  assert.match(varied, /place/);
+  assert.match(sheetVideoPrompt(clip, 'muse', false), /product, people, place/);
 
   const list = Array.from({ length: 4 }, () => ({ duration: 2, motionPrompt: 'Pan' }));
-  const note = /không bán một món hàng/;
-  assert.match(buildEditPrompt(readEditBrief({ imageUse: 'scenes' }, list, '9:16', 'Tour')), note);
-  assert.doesNotMatch(buildEditPrompt(readEditBrief({}, list, '9:16', 'Bình')), note);
+  assert.match(buildEditPrompt(readEditBrief({}, list, '9:16', 'Tour')), /không bán một món hàng/);
 });

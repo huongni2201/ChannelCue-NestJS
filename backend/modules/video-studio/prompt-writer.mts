@@ -2,7 +2,7 @@
 // Quy tắc viết rút từ universal-video-skills và seedance-prompt-skill (MIT).
 import { z } from 'zod';
 import { callAiJson } from './service.mjs';
-import { PROMPT_TARGETS, type PromptTarget } from '../../../shared/video-jobs.js';
+import { PROMPT_TARGETS, VIDEO_ASPECTS, type PromptTarget } from '../../../shared/video-jobs.js';
 import { VIDEO_PROMPT_WRITER_MARK } from '../../infrastructure/video-prompt.js';
 import { NO_INVENT_RULE } from '../../infrastructure/business-profile-text.js';
 
@@ -48,7 +48,7 @@ export async function writeVideoPrompt(request: PromptRequest): Promise<string> 
   const files = (request.files ?? []).slice(0, 4);
   if (!idea && !files.length) throw badRequest('Nhập ý tưởng hoặc tải ảnh tham chiếu trước');
   const target = Object.hasOwn(PROMPT_TARGETS, String(request.target)) ? request.target as PromptTarget : 'veo';
-  const aspect = ['9:16', '1:1', '16:9'].includes(String(request.aspectRatio)) ? String(request.aspectRatio) : '9:16';
+  const aspect = (VIDEO_ASPECTS as readonly string[]).includes(String(request.aspectRatio)) ? String(request.aspectRatio) : '9:16';
   const total = Math.max(1, Math.round(Number(request.durationSec) || 8));
   const { clipSec } = PROMPT_TARGETS[target];
   const count = Math.ceil(total / clipSec);

@@ -1,7 +1,8 @@
 // Bản nháp "Tạo video" lưu trong localStorage để tải lại trang không mất. Dữ liệu đọc lên là chưa tin cậy:
 // trường nào sai kiểu thì lấy mặc định, việc đang tạo dở được đưa về trạng thái bấm tiếp được.
 import { CHANNEL_LABELS } from "../../../../shared/post-content.ts";
-import { MAY_HAVE_SENT } from "../../../../shared/video-jobs.ts";
+import { RESOLUTIONS } from "../../../../shared/video-script.ts";
+import { MAY_HAVE_SENT, VIDEO_ASPECTS } from "../../../../shared/video-jobs.ts";
 import { isOldLayout, isSheetIndex, projectFilesReset } from "./storyboard.ts";
 import type { CreateDraft, StoryboardScene, StoryboardSheet } from "./api";
 
@@ -11,11 +12,9 @@ const VERSION = 1;
 /** Giá trị cho phép của các trường mà giá trị lạ làm hỏng trang. */
 const CHOICES: Partial<Record<keyof CreateDraft, readonly unknown[]>> = {
   createType: ["product", "link", "long"],
-  imageUse: ["item", "scenes"],
   step: [1, 2, 3, 4, 5],
-  sourceMode: ["idea", "script", "report"],
-  format: ["9:16", "1:1", "16:9"],
-  resolution: [720, 1080],
+  format: VIDEO_ASPECTS,
+  resolution: RESOLUTIONS,
   productDuration: [10, 15, 30, 60],
   language: ["vi", "en"],
 };
@@ -58,6 +57,8 @@ export function restoreDraft(raw: string | null, fresh: CreateDraft): CreateDraf
     const choices = CHOICES[key as keyof CreateDraft];
     if (typeof value === typeof sample && typeof sample !== "object" && (!choices || choices.includes(value))) draft[key] = value;
   }
+  // Khoá kịch bản của bản nháp cũ kiểu "nhiều cảnh" có thêm đuôi; không bỏ thì cảnh và video đã tạo bị coi là phải làm lại.
+  if (data.imageUse === "scenes" && typeof draft.scenesScript === "string") draft.scenesScript = draft.scenesScript.replace(/,"scenes"\]$/, "]");
   const scenes = objectsWith(data.scenes, ["id", "narration", "visualPrompt"]).filter((s) => Number.isFinite(s.duration));
   const sheets = objectsWith(data.storyboardSheets, ["status"]).filter((s) => isSheetIndex(s.sheetIndex));
   const brief = data.reportBrief;

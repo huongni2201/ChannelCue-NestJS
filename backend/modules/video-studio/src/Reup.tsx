@@ -1,3 +1,4 @@
+import type { VideoAspect } from '../../../../shared/video-jobs';
 import { AbsoluteFill, Audio, Img, Loop, OffthreadVideo, Sequence, interpolate, spring, staticFile, useCurrentFrame, useVideoConfig } from 'remotion';
 import { TransitionSeries, linearTiming, type TransitionPresentation } from '@remotion/transitions';
 import { slide } from '@remotion/transitions/slide';
@@ -22,7 +23,7 @@ type Scene = {
 };
 export type Props = {
   scenes: Scene[];
-  format?: '9:16' | '1:1' | '16:9';
+  format?: VideoAspect;
   showSubtitles?: boolean;
   logo?: string;
   pauseSeconds?: number;

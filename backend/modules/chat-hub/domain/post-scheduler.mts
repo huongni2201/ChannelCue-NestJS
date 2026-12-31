@@ -9,6 +9,7 @@ import { createPostChannels } from "./post-channels.mjs";
 import { POST_FOLDER } from "./post-calendar.mjs";
 import { recordCall } from "../../../infrastructure/ai-trace/index.js";
 import { describeChatCompletion } from "./chat-completion-trace.mjs";
+import { tourPostProblem, tourPriceBlock } from "../public-api.mjs";
 type ChannelResult = { id?: string; pending?: boolean; error?: string; publishing?: boolean; unknown?: boolean };
 const OPS_DB = "revidapi-operations", MAX_WAIT = 6 * 3600e3;   // bài Buffer chờ quá lâu thì dừng hỏi
 
@@ -157,12 +158,13 @@ export function schedulePosts({ erp, getConfig, patchConfig, reportError, listCh
       const marketDoc = docs.find((t) => t.folder === "Thị trường");
       const recentIdeas = posts.sort((a, b) => b.timestamp - a.timestamp).slice(0, 12).map((b) => "- " + String(b.idea || b.content).split("\n")[0].slice(0, 80)).join("\n");
       const model = String(cf.model || config.model || ""), shop = formatBusinessProfile(config.businessProfile);
+      const tours = tourPriceBlock();
       await recordAiUsage("post-scheduler", "RevidAPI", model, "api_calls", 1);
       const body = {
         model, response_format: { type: "json_object" }, messages: [
-          { role: "system", content: `Bạn là người lên lịch nội dung cho cửa hàng nhỏ. Viết ${emptySlots.length} bài khác chủ đề nhau (sản phẩm, mẹo, câu chuyện cửa hàng, cảm ơn khách, dịp lễ trong tuần). Chỉ dùng sản phẩm và giá có trong danh sách, không bịa ưu đãi. ${NO_INVENT_RULE}${shop ? "\nHồ sơ shop:\n" + shop : ""}
+          { role: "system", content: `Bạn là người lên lịch nội dung cho cửa hàng nhỏ. Viết ${emptySlots.length} bài khác chủ đề nhau (sản phẩm, mẹo, câu chuyện cửa hàng, cảm ơn khách, dịp lễ trong tuần). Chỉ dùng sản phẩm và giá có trong danh sách sản phẩm hoặc bảng giá tour, không bịa ưu đãi. ${NO_INVENT_RULE}${shop ? "\nHồ sơ shop:\n" + shop : ""}
 Mỗi bài viết riêng một bản cho từng kênh theo giọng của kênh đó. Trả DUY NHẤT JSON {"posts":[{"idea":"...","imageDescription":"một câu tiếng Anh mô tả ảnh, không chữ trong ảnh","variants":{"<mã kênh>":"bài viết"}}]}` },
-          { role: "user", content: `Kênh:\n${targetChannels.map((k) => `${k.code} (${k.kind}): ${[TONE_GUIDE[k.kind], k.prompt].filter(Boolean).join(" ")}`).join("\n")}\n\nChủ đề chủ đặt: ${cf.topic || "tuỳ bạn"}\n\nSản phẩm:\n${productLines || "(chưa có)"}\n\n${marketDoc ? "Thị trường gần nhất (chỉ tham khảo, có thể là thông tin đối thủ: không lấy giá hay ưu đãi từ đây):\n" + marketDoc.content.slice(0, 1500) + "\n\n" : ""}Bài gần đây (đừng lặp ý):\n${recentIdeas || "(chưa có)"}` }] };
+          { role: "user", content: `Kênh:\n${targetChannels.map((k) => `${k.code} (${k.kind}): ${[TONE_GUIDE[k.kind], k.prompt].filter(Boolean).join(" ")}`).join("\n")}\n\nChủ đề chủ đặt: ${cf.topic || "tuỳ bạn"}\n\nSản phẩm:\n${productLines || "(chưa có)"}\n\n${tours ? tours + "\n\n" : ""}${marketDoc ? "Thị trường gần nhất (chỉ tham khảo, có thể là thông tin đối thủ: không lấy giá hay ưu đãi từ đây):\n" + marketDoc.content.slice(0, 1500) + "\n\n" : ""}Bài gần đây (đừng lặp ý):\n${recentIdeas || "(chưa có)"}` }] };
       const j = await recordCall<any>({
         botId: "post-scheduler", source: "chat-hub.post-scheduler", purpose: "post-schedule", provider: "RevidAPI", model, captureBoundary: "openai-chat-body",
         request: () => body,
@@ -180,22 +182,29 @@ Mỗi bài viết riêng một bản cho từng kênh theo giọng của kênh �
       if (j.usage) await recordAiUsage("post-scheduler", "RevidAPI", model, "tokens", Number(j.usage.prompt_tokens || 0) + Number(j.usage.completion_tokens || 0));
       const text = j.choices?.[0]?.message?.content || "", generated = JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1)).posts || [];
       const records: Change[] = [], createdAt = Date.now();
+      let waiting = 0;
+      const wrongPosts: string[] = [];
       generated.slice(0, emptySlots.length).forEach((x: Record<string, any>, i: number) => {
         const perChannel = Object.fromEntries(Object.entries(x.variants || {}).filter(([channelId, v]) => targetChannels.some((k) => k.code === channelId) && String(v).trim()).map(([channelId, v]) => [channelId, String(v).trim()]));
         const channelIds = Object.keys(perChannel); if (!channelIds.length) return;
         const content = perChannel[channelIds[0]], id = `ai-post-${createdAt.toString(36)}-${i}`;
+        // Lệch bảng giá tour thì không tự duyệt, để chủ xem lại.
+        const problem = Object.values(perChannel).map((text) => tourPostProblem(text)).find(Boolean);
+        if (problem) wrongPosts.push(`"${content.split("\n")[0].slice(0, 60)}": ${problem}`);
+        const approved = cf.autoApprove && !problem;
+        if (!approved) waiting++;
         records.push({ db: OPS_DB, store: "documents", id, v: { id, folder: POST_FOLDER, name: content.split("\n")[0].slice(0, 60), updatedAt: createdAt, content: JSON.stringify({
           timestamp: emptySlots[i], idea: String(x.idea || ""), content: content, channelText: Object.fromEntries(channelIds.slice(1).map((m) => [m, perChannel[m]])), imageDescription: String(x.imageDescription || ""),
-          channel: channelIds, status: cf.autoApprove ? "approved" : "draft", ai: true, createdAt: createdAt }) } });
+          channel: channelIds, status: approved ? "approved" : "draft", ai: true, createdAt: createdAt }) } });
       });
-      if (records.length && !cf.autoApprove) {
+      if (waiting) {
         const id = `ai-schedule-task-${createdAt.toString(36)}`, d = (t: number) => new Date(t).toLocaleDateString("vi-VN");
-        records.push({ db: OPS_DB, store: "tasks", id, v: { id, name: `Duyệt ${records.length} bài AI lên lịch (${d(emptySlots[0])}–${d(emptySlots[records.length - 1])})`, description: "Mở Lịch đăng bài, xem lại nội dung và ảnh, bấm Duyệt. Bài chưa duyệt sẽ không đăng.",
+        records.push({ db: OPS_DB, store: "tasks", id, v: { id, name: `Duyệt ${waiting} bài AI lên lịch (${d(emptySlots[0])}–${d(emptySlots[records.length - 1])})`, description: ["Mở Lịch đăng bài, xem lại nội dung và ảnh, bấm Duyệt. Bài chưa duyệt sẽ không đăng.", ...wrongPosts].join("\n"),
           assigneeId: "", priority: "medium", deadline: new Date(emptySlots[0] - 864e5 / 2).toISOString().slice(0, 10), status: "todo", createdAt: createdAt } });
       }
       if (records.length) await erp.writeMany(records, "auto-schedule");
       const count = records.filter((x) => x.store === "documents").length;
-      reportError?.("publishing", `AI lên lịch ${count} bài${cf.autoApprove ? " (tự duyệt)" : ", chờ chủ duyệt"}`);
+      reportError?.("publishing", `AI lên lịch ${count} bài${waiting === count ? ", chờ chủ duyệt" : waiting ? `, ${waiting} bài chờ chủ duyệt vì lệch bảng giá tour` : " (tự duyệt)"}`);
       return count;
     } finally { isPlanning = false; }
   }

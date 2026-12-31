@@ -1,3 +1,5 @@
+import { MONEY, moneyValue } from "../../../../../shared/money.js";
+
 const styles = [
   "Giới thiệu trực tiếp. Mở bằng tên sản phẩm và giá nếu có, dùng hai câu ngắn, giọng trung tính.",
   "Mở bằng một câu hỏi cụ thể dành cho người đọc. Trả lời ngay ở đoạn sau bằng giọng trò chuyện.",
@@ -39,17 +41,6 @@ export function keepsFacts(original: string, rewrite: string): boolean {
 }
 
 const LEAD_IN = /^\s*(đây là|dưới đây|sau đây|bản viết lại|here is|here's|sure|tất nhiên|được rồi|bạn muốn|bạn có muốn|mình có thể|tôi có thể)/i;
-
-const UNITS: Record<string, number> = { k: 1e3, "nghìn": 1e3, "ngàn": 1e3, tr: 1e6, "triệu": 1e6 };
-const MONEY = /(\d+(?:[.,]\d+)*)(?:\s?(k|tr|triệu|nghìn|ngàn|đồng|đ|vnđ|vnd|₫)(\d{1,3})?(?![\p{L}\d]))?/giu;
-const THOUSANDS = /^[1-9]\d{0,2}(?:[.,]\d{3})+$/;
-
-/** 35k = 35.000đ = 35000. 0 = không phải số tiền. */
-function moneyValue(digits: string, unit = "", rest = ""): number {
-  const whole = THOUSANDS.test(digits) || !unit ? Number(digits.replace(/[.,]/g, "")) : Number(digits.replace(",", "."));
-  if (!unit) return THOUSANDS.test(digits) || /^[1-9]\d{4,7}$/.test(digits) ? whole : 0;
-  return Math.round((whole + (rest ? Number(`0.${rest}`) : 0)) * (UNITS[unit.toLowerCase()] ?? 1)) || 0;
-}
 
 const LINK = /(?:https?:\/\/|www\.)[^\s)]+|(?<![\w@.-])(?:[a-z0-9-]+\.)+(?:com|vn|net|org|shop|store|info|link|me|ly|io)(?![\w.-]*@)\b(?:\/[^\s)]*)?/gi;
 const PROMISES: [string, RegExp][] = [

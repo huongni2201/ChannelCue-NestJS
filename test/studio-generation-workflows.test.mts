@@ -7,7 +7,7 @@ const { startFinalEdit, generateScript, generateStoryboardSheet, generateSheetVi
 const img = (id: string) => ({ id, kind: 'image', name: `${id}.png`, fileName: `${id}.png`, url: `/files/${id}.png` });
 const scene = (id: string) => ({ id, duration: 5, narration: `n-${id}`, visualPrompt: `v-${id}`, motionPrompt: `m-${id}` });
 const draft = (over: Record<string, unknown> = {}) => ({
-  projectId: 'p1', createType: 'product', topic: 'Cây cảnh mini', existingScript: '', sourceMode: 'idea', painPoints: '', contentAngle: '',
+  projectId: 'p1', createType: 'product', topic: 'Cây cảnh mini', existingScript: '', painPoints: '', contentAngle: '',
   targetAudience: '', productDuration: 30, longTargetDuration: 60, longSceneDuration: 6, format: '9:16', resolution: 720, language: 'vi',
   assets: [img('a1')], scenes: [scene('s1'), scene('s2')], storyboardSheets: [{ fileName: 'sheet0.png' }], ...over,
 }) as never;
@@ -43,7 +43,7 @@ test('generateScript: sản phẩm không có ảnh mẫu, chưa cấu hình AI 
 });
 
 test('generateScript: thành công thì busy → notice → request → patch kịch bản → notice → hết busy', async () => {
-  const d = draft({ sourceMode: 'script', existingScript: 'dán sẵn' });
+  const d = draft({ existingScript: 'dán sẵn' });
   const f = fakes({ latest: () => d, reply: async () => ({ hook: 'H', body: 'B', cta: 'C' }) });
   assert.equal(await generateScript(d, f.deps), '');
   assert.deepEqual(f.kinds(), ['busy', 'notice', 'request', 'patch', 'notice', 'busy']);
@@ -64,13 +64,13 @@ test('generateScript: người dùng sửa nội dung trong lúc AI viết: khô
   }
 });
 
-test('generateScript: video dài dùng longTargetDuration, nguồn ý tưởng thì không gửi kịch bản có sẵn; AI lỗi thì hết busy rồi mới fail', async () => {
-  const long = draft({ createType: 'long', existingScript: 'bỏ qua' });
+test('generateScript: video dài dùng longTargetDuration, kịch bản dán sẵn được gửi kèm; AI lỗi thì hết busy rồi mới fail', async () => {
+  const long = draft({ createType: 'long', existingScript: 'dán sẵn' });
   let f = fakes({ isProduct: false, latest: () => long, reply: async () => ({ hook: '', body: '', cta: '' }) });
   await generateScript(long, f.deps);
   const body = (f.log.find(([k]) => k === 'request')![1] as { body: Record<string, unknown> }).body;
   assert.equal(body.targetDuration, 60);
-  assert.equal(body.existingScript, '');
+  assert.equal(body.existingScript, 'dán sẵn');
   f = fakes({ reply: async () => { throw new Error('hết quota'); } });
   assert.equal(await generateScript(draft(), f.deps), 'hết quota');
   assert.deepEqual(f.kinds(), ['busy', 'notice', 'request', 'busy', 'fail']);
@@ -98,12 +98,12 @@ test('generateStoryboardSheet: thành công thì đánh dấu generating trướ
   assert.equal(f.log[4][1] && (f.log[4][1] as { r: unknown }).r, result);
 });
 
-test('generateStoryboardSheet: nhiều cảnh khác nhau thì mỗi cảnh kèm đúng ảnh của nó, kể cả bảng sau', async () => {
-  const d = draft({ imageUse: 'scenes', assets: [img('a1'), img('a2')], scenes: Array.from({ length: 8 }, (_, i) => ({ ...scene(`s${i}`), ...(i === 5 && { refAssetIds: ['a1'] }) })) });
+test('generateStoryboardSheet: mỗi cảnh kèm đúng ảnh của nó, kể cả bảng sau', async () => {
+  const d = draft({ assets: [img('a1'), img('a2')], scenes: Array.from({ length: 8 }, (_, i) => ({ ...scene(`s${i}`), ...(i === 5 && { refAssetIds: ['a1'] }) })) });
   const f = fakes({ reply: async () => ({}) });
   assert.equal(await generateStoryboardSheet(d, 1, f.deps), '');
-  const { body } = f.log.find(([k]) => k === 'request')![1] as { body: { imageUse: string; scenes: { refFileName?: string }[] } };
-  assert.equal(body.imageUse, 'scenes');
+  const { body } = f.log.find(([k]) => k === 'request')![1] as { body: { referenceFileNames: string[]; scenes: { refFileName?: string }[] } };
+  assert.deepEqual(body.referenceFileNames, ['a1.png', 'a2.png'], 'gửi mọi ảnh');
   assert.deepEqual(body.scenes.map((s) => s.refFileName), ['a2.png', 'a1.png', 'a2.png', 'a2.png']);
   assert.deepEqual((f.log.find(([k]) => k === 'apply')![1] as { photos: string[] }).photos, ['a2.png', 'a1.png', 'a2.png', 'a2.png'], 'bảng nhớ ảnh đã dùng');
 });
@@ -125,7 +125,7 @@ test('generateSheetVideo: chưa cấu hình AI video hoặc bảng chưa có ả
 
 test('generateSheetVideo: ảnh của cảnh đã đổi thì không gửi bảng ảnh cũ', async () => {
   const f = fakes();
-  const d = draft({ imageUse: 'scenes', storyboardSheets: [{ status: 'ready', fileName: 'sheet0.png', photos: ['cu.png', 'cu.png'] }] });
+  const d = draft({ storyboardSheets: [{ status: 'ready', fileName: 'sheet0.png', photos: ['cu.png', 'cu.png'] }] });
   assert.match(await generateSheetVideo(d, 0, f.deps), /Bước 3/);
   assert.deepEqual(f.kinds(), ['fail']);
 });

@@ -157,7 +157,7 @@ export function AiVideo({ providers }: { providers: VideoCapability[] }) {
             <div className="fieldGrid">
               <label className="ccField">Tỉ lệ
                 <select value={aspectRatio} onChange={(e) => setAspect(e.target.value as VideoAspect)}>
-                  <option value="9:16">9:16</option><option value="1:1">1:1</option><option value="16:9">16:9</option>
+                  <option value="9:16">9:16</option><option value="1:1">1:1</option><option value="16:9">16:9</option><option value="4:3">4:3</option>
                 </select>
               </label>
               <label className="ccField">Thời lượng (giây)

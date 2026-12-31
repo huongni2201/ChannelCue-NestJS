@@ -1,5 +1,6 @@
 import { taskProvider } from "@shared/ai-video-provider";
 import { useCallback, useEffect, useState } from "react";
+import { Alert } from "@/shared/ui/alert";
 import { Badge } from "@/shared/ui/badge";
 import { Button, buttonVariants } from "@/shared/ui/button";
 import { Card } from "@/shared/ui/card";
@@ -82,7 +83,7 @@ export function WriteTab() {
       <div className="grid gap-3">
         {reports.error && <div role="alert">{reports.error} <Button onClick={reports.reload}>Tải lại nghiên cứu</Button></div>}
         {history.map((item, i) => "status" in item
-          ? <WriteCard key={item.id} w={{ topic: item.topic, contentType: item.contentType, channels: item.channels, at: item.at, text: item.post ?? "", provider: item.writeProvider ?? item.provider }}
+          ? <WriteCard key={item.id} w={{ topic: item.topic, contentType: item.contentType, channels: item.channels, at: item.at, text: item.post ?? "", warning: item.warning, provider: item.writeProvider ?? item.provider }}
               picked={picked} report={item} reload={reports.reload} />
           : <WriteCard key={item.at ?? i} w={item} picked={picked} />)}
         {!history.length && !reports.loading && !reports.error && <div className="py-6 text-center text-muted-foreground">Chưa viết bài nào.</div>}
@@ -108,6 +109,7 @@ function WriteCard({ w, picked, report, reload }: { w: WriteRecord; picked: stri
       {report && reload && <ResearchDetails row={report} reload={reload} />}
       {w.text && <>
       <div className="max-h-60 overflow-auto whitespace-pre-wrap break-words">{w.text}</div>
+      {w.warning && <Alert className="my-0">{w.warning} Sửa lại trước khi đăng.</Alert>}
       <div className="flex flex-wrap gap-1.5">
         <ActionButton size="sm" variant="default" onAction={toReview}>Đưa vào Chờ duyệt{withFiles}</ActionButton>
         <Button size="sm" onClick={async () => { await attempt(() => navigator.clipboard.writeText(w.text)); toast("Đã chép"); }}>Chép</Button>
