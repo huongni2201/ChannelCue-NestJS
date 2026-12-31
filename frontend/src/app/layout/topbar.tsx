@@ -1,6 +1,8 @@
 import { toast } from "@/shared/ui/toast";
 import { Button } from "@/shared/ui/button";
 import { Icon } from "@/shared/ui/icons";
+import { Select } from "@/shared/ui/input";
+import { useFields } from "@/dashboard/field-context";
 import type { CareMode } from "@/dashboard/types";
 import { cn } from "@/shared/lib/utils";
 import { hubOf, tabOf, viewsOf, keysOf, TITLES } from "@shared/nav";
@@ -24,6 +26,7 @@ interface Props {
 }
 
 export function Topbar({ activeKey, badges, care, queued, paused, onTogglePause, go, onCompose, onRefresh }: Props) {
+  const { fields, current, select } = useFields();
   const hub = hubOf(activeKey);
   const tab = tabOf(activeKey);
   const views = tab?.views ? viewsOf(tab) : [];
@@ -43,6 +46,9 @@ export function Topbar({ activeKey, badges, care, queued, paused, onTogglePause,
         {["today", "post"].includes(hub.id) && <Button variant="default" size="sm" onClick={onCompose} aria-label="Tạo bài">
           <Icon name="plus" size={15} /><span className="max-sm:hidden">Tạo bài</span>
         </Button>}
+        {fields.length > 1 && <Select aria-label="Lĩnh vực" title="Lĩnh vực" className="min-h-8 w-auto max-w-64 py-1 text-[13px] max-sm:order-last max-sm:w-full max-sm:max-w-none" value={current.id} onChange={(e) => select(e.target.value)}>
+          {fields.map((field) => <option key={field.id} value={field.id}>{field.name}</option>)}
+        </Select>}
         <div className="flex items-center gap-2 max-xl:order-last max-xl:w-full max-xl:overflow-x-auto">
           <span className="text-xs font-medium text-muted-foreground max-xl:hidden">Chế độ</span>
           {care.error && <button type="button" className="text-xs text-destructive underline" onClick={() => void care.reload()}>Tải lại chế độ</button>}

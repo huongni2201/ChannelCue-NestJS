@@ -7,6 +7,8 @@ import { BackgroundAiCard } from "./background-ai-card";
 import { navigateTo } from "@/dashboard/navigation";
 import { PromptPreviewButton } from "@/features/ai-inspector/prompt-preview";
 import { profileRecord } from "@/features/ai-inspector/query";
+import { getFieldId } from "@/shared/lib/field";
+import { DEFAULT_FIELD_ID } from "@shared/fields";
 
 const MODELS: [value: string, label: string][] = [
   ["deepseek-v4-flash", "deepseek-v4-flash — rẻ nhất, đủ cho tư vấn"], ["deepseek-v4.1-flash", "deepseek-v4.1-flash"],
@@ -52,7 +54,9 @@ export function ReplySettingsPage() {
         <div className="mt-3 flex flex-wrap gap-2">
           <Button variant="default" onClick={saveConfig}>Lưu</Button>
           <PromptPreviewButton scope="chat-hub.persona" draft={{
-            persona: draft.persona, businessProfile: profileRecord(config.businessProfile), model: draft.model,
+            persona: draft.persona, model: draft.model,
+            // Bot dùng hồ sơ mặc định: ở lĩnh vực khác thì để máy chủ lấy hồ sơ đã lưu của bot.
+            ...(getFieldId() === DEFAULT_FIELD_ID && { businessProfile: profileRecord(config.businessProfile) }),
             ...(Number(draft.maxOutputTokens) > 0 && { maxTokens: Number(draft.maxOutputTokens) }),
           }} />
         </div>

@@ -1,5 +1,10 @@
 // All three services use the same error response field.
 import axios, { type AxiosRequestConfig } from "axios";
+import { fieldHeaders } from "./field.ts";
+
+let writing = 0;
+/** Số request khác GET đang chờ, mọi client. Dùng để hỏi trước khi đổi lĩnh vực làm mất kết quả đang chạy. */
+export const pendingWrites = (): number => writing;
 
 export class ApiError extends Error {
   readonly status: number;
@@ -32,8 +37,11 @@ export function createHttp({ baseURL = "", fallbackError = (status) => `HTTP ${s
   });
 
   async function request<T = any>(config: AxiosRequestConfig, failure = fallbackError): Promise<T> {
+    const write = (config.method ?? "GET").toUpperCase() !== "GET";
+    if (write) writing++;
     try {
-      const res = await client.request<unknown>(config);
+      // Mã lĩnh vực chốt lúc gọi: đổi lĩnh vực sau đó không đổi request đã bấm.
+      const res = await client.request<unknown>({ ...config, headers: { ...config.headers, ...fieldHeaders() } });
       if (res.status >= 400) {
         const data = res.data;
         const message = data && typeof data === "object" ? (data as Record<string, unknown>).error : undefined;
@@ -43,6 +51,8 @@ export function createHttp({ baseURL = "", fallbackError = (status) => `HTTP ${s
     } catch (error) {
       if (error instanceof ApiError || config.signal?.aborted) throw error;
       throw new ApiError("Không kết nối được máy chủ. Vui lòng thử lại.", 0);
+    } finally {
+      if (write) writing--;
     }
   }
 

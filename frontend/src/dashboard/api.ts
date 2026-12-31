@@ -1,4 +1,5 @@
 import { createHttp, type Method } from "../shared/lib/http.ts";
+import { getFieldId } from "../shared/lib/field.ts";
 
 const social = createHttp({});
 
@@ -9,7 +10,7 @@ export const api = <T = any>(method: Method, path: string, body?: unknown): Prom
   if (method === "GET") return social.json<T>(method, path, body);
   // Nhấp đúp hay Enter hai lần không tạo hai bản ghi: lệnh ghi y hệt vừa gửi thì dùng chung kết quả.
   // Chỉ nhớ lệnh cuối của mỗi đường dẫn: Dừng → Bật → Dừng là ba lệnh, không được nuốt lệnh Dừng sau.
-  const key = `${method} ${path}`, payload = JSON.stringify(body) ?? "";
+  const key = `${getFieldId()} ${method} ${path}`, payload = JSON.stringify(body) ?? "";
   const last = writing.get(key);
   if (last?.body === payload) return last.run as Promise<T>;
   const entry = { body: payload, run: social.json<T>(method, path, body) };

@@ -5,6 +5,22 @@ import { test } from 'node:test';
 const { mediaKey, freshDraft } = await import('../frontend/src/features/planner/composer/draft.ts');
 const img = (url: string) => ({ name: url, type: 'image/png', dataUrl: '', url });
 
+test('mỗi lĩnh vực giữ bài đang soạn riêng; mặc định giữ khoá cũ', async () => {
+  const { draftKey, readDraft, writeDraft, clearDraft } = await import('../frontend/src/features/planner/composer/draft.ts');
+  const { setFieldId } = await import('../frontend/src/shared/lib/field.ts');
+  const travel = draftKey('new');
+  assert.equal(travel, 'composer-draft:new');
+  writeDraft(travel, { content: 'du lịch' } as never);
+  setFieldId('field_2');
+  const fashion = draftKey('new');
+  assert.equal(readDraft(fashion), undefined);
+  writeDraft(fashion, { content: 'thời trang' } as never);
+  setFieldId('default');
+  // Khoá chốt lúc mở form: đăng xong muộn sau khi đổi lĩnh vực không xoá nhầm nháp kia.
+  clearDraft(fashion);
+  assert.equal(readDraft(travel)?.content, 'du lịch');
+});
+
 test('máy chủ đổi ảnh sau khi ghi nháp: giữ chữ, bỏ tệp và loại bài trong nháp', () => {
   const draft = { content: 'sửa dở', media: [], format: 'status', base: mediaKey([]) };
   const got = freshDraft(draft as never, [img('/m/a.png')] as never)!;

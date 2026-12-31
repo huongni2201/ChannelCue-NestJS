@@ -25,7 +25,7 @@ import {
 } from "../post-model";
 import { DestinationPicker } from "./destinations";
 import { Block, Body, Chips, ContentBox, MediaField } from "./fields";
-import { clearDraft, freshDraft, mediaKey, readDraft, writeDraft } from "./draft";
+import { clearDraft, draftKey, freshDraft, mediaKey, readDraft, writeDraft } from "./draft";
 import { OtherPlatformForm } from "./other-platforms";
 import { Preview } from "./preview";
 import { ScheduleBar } from "./schedule-bar";
@@ -74,7 +74,7 @@ function Composer({ request, existing, onReset }: { request: ComposerPreset; exi
     return { targets, firstAccount: targets[0]?.accountId || (accounts.find((a) => a.platform === "facebook") ?? accounts[0])?.id || "" };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const draftId = existing?.id ?? "new";
+  const [draftId] = useState(() => draftKey(existing?.id ?? "new"));
   // Nội dung chuyển sang từ nơi khác thắng nháp cũ (openComposer đã hỏi trước khi thay).
   const draft = useMemo(() => (!existing && isSeeded(request) ? undefined : freshDraft(readDraft(draftId), existing?.media)), []); // eslint-disable-line react-hooks/exhaustive-deps
   const saved = useRef(false); // đã lưu bài lên máy chủ thì không ghi nháp nữa

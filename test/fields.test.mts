@@ -62,6 +62,63 @@ test("sửa, gán Page và xoá lĩnh vực", withTestDb(async () => {
   await flushDb();
 }));
 
+test("xoá lĩnh vực dọn ý, đối thủ, ghi nhớ, bài AI, nghiên cứu của nó; mặc định và lĩnh vực khác còn nguyên", withTestDb(async () => {
+  await initializeStore();
+  const { id } = addField("Thời trang");
+  const { id: other } = addField("Mỹ phẩm");
+  const rows = () => [{ id: "cu" }, { id: "xoa", fieldId: id }, { id: "giu", fieldId: other }];
+  const db = getDb();
+  db.ideas = rows(); db.competitors = rows();
+  db.brain = { notes: rows(), writes: rows() };
+  db.lab = { research: rows(), videos: [] };
+  await deleteField(id);
+  const left = { ideas: db.ideas, competitors: db.competitors, notes: db.brain.notes, writes: db.brain.writes, research: db.lab.research };
+  for (const [name, list] of Object.entries(left)) assert.deepEqual(list.map((r: { id: string }) => r.id), ["cu", "giu"], name);
+  await flushDb();
+}));
+
+test("bị từ chối xoá thì không mất gì; chưa có kho nào thì không tạo kho rỗng", withTestDb(async () => {
+  await initializeStore();
+  const { id: held } = addField("Thời trang");
+  const { id: empty } = addField("Mỹ phẩm");
+  registerFieldUse("mục giữ", (f) => (f === held ? 1 : 0));
+  getDb().ideas = [{ id: "a", fieldId: held }];
+  await assert.rejects(deleteField(held), /1 mục giữ/);
+  assert.equal(getDb().ideas.length, 1);
+  await deleteField(empty);
+  assert.ok(!("competitors" in getDb()) && !("lab" in getDb()));
+  await flushDb();
+}));
+
+test("server: thêm, sửa, xoá lĩnh vực qua /api/fields", withTestDb(async () => {
+  await initializeStore(); await flushDb();
+  const server = await startMainServer();
+  try {
+    const send = async (method: string, url: string, body?: unknown, field?: string) => {
+      const res = await fetch(server.base + url, {
+        method, headers: { "content-type": "application/json", ...(field ? { "x-field-id": field } : {}) },
+        ...(body ? { body: JSON.stringify(body) } : {}),
+      });
+      return { status: res.status, body: await res.json() as any };
+    };
+    assert.deepEqual((await send("GET", "/api/fields")).body, {
+      fields: [{ id: "default", name: "Du lịch", tiktok: "", brief: "", persona: "" }], pages: [],
+    });
+    const added = await send("POST", "/api/fields", { name: "Thời trang" });
+    assert.equal(added.status, 200);
+    assert.equal((await send("POST", "/api/fields", { name: "Thời trang" })).status, 400);
+    const url = "/api/fields/" + added.body.id;
+    assert.equal((await send("PATCH", url, { tiktok: "shop.vay", persona: "xưng shop" })).body.persona, "xưng shop");
+    assert.equal((await send("PATCH", "/api/fields/default", { brief: "x" })).status, 400);
+    await send("POST", "/api/brain/notes", { title: "Đổi trả", content: "7 ngày" }, added.body.id);
+    await send("POST", "/api/brain/notes", { title: "Đón khách", content: "tại sân bay" });
+    assert.equal((await send("DELETE", url, undefined, added.body.id)).status, 200, "xoá lĩnh vực đang chọn");
+    assert.deepEqual((await send("GET", "/api/brain")).body.notes.map((n: { title: string }) => n.title), ["Đón khách"]);
+    assert.equal((await send("DELETE", "/api/fields/default")).status, 400);
+    assert.equal((await send("GET", "/api/fields")).body.fields.length, 1);
+  } finally { await server.close(); }
+}));
+
 test("middleware chỉ mở lĩnh vực cho đường dẫn nội dung, bỏ qua header từ đường hầm", withTestDb(async () => {
   await initializeStore();
   const { id } = addField("Thời trang");

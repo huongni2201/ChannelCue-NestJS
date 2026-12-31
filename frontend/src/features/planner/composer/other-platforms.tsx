@@ -5,6 +5,7 @@ import { Button } from "@/shared/ui/button";
 import { Input, Switch } from "@/shared/ui/input";
 import { toast } from "@/shared/ui/toast";
 import { openAddChannel } from "@/dashboard/add-channel";
+import { fieldKey } from "@/shared/lib/field";
 import { cn } from "@/shared/lib/utils";
 import { Picture } from "../picture";
 import { mediaSrc, type Media, type Platform } from "../post-model";
@@ -47,7 +48,7 @@ export function OtherPlatformForm({ platform }: { platform: OtherPlatform }) {
 
   // Chưa đăng được nhưng chữ đã gõ không được mất: nháp nằm trên máy này (không gồm tệp).
   const [saved] = useState((): Partial<Record<"type" | "text" | "title" | "tags" | "place" | "privacy" | "at", string>> => {
-    try { return JSON.parse(localStorage.getItem(`draft:${platform}`) || "{}"); } catch { return {}; }
+    try { return JSON.parse(localStorage.getItem(fieldKey(`draft:${platform}`)) || "{}"); } catch { return {}; }
   });
   const [type, setType] = useState(saved.type ?? TYPES[platform][0][0]);
   const [picked, setPicked] = useState<Set<string>>(new Set());
@@ -128,7 +129,7 @@ export function OtherPlatformForm({ platform }: { platform: OtherPlatform }) {
   );
   const unsupported = () => toast(`Chưa hỗ trợ đăng lên ${LABEL[platform]}. Hiện mới có giao diện soạn bài.`);
   const saveDraft = () => {
-    try { localStorage.setItem(`draft:${platform}`, JSON.stringify({ type, text, title, tags, place, privacy, at })); toast("Đã lưu nháp trên máy này (chưa gồm tệp)"); }
+    try { localStorage.setItem(fieldKey(`draft:${platform}`), JSON.stringify({ type, text, title, tags, place, privacy, at })); toast("Đã lưu nháp trên máy này (chưa gồm tệp)"); }
     catch { toast("Không lưu được nháp: bộ nhớ trình duyệt đầy hoặc bị chặn"); }
   };
   return (

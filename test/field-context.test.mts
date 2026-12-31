@@ -104,7 +104,11 @@ test("ghi nhớ, bài viết và nghiên cứu chỉ thấy và chỉ xoá trong
   assert.deepEqual(brain().writes.map((w: { id?: string }) => w.id), ["w1"]);
   assert.deepEqual(listResearch().map((r: { id?: string }) => r.id), ["rs1"]);
   assert.equal(brain().brief, "Bán tour trọn gói");
+  db.brain.notes.push({ id: "n-noi-bo", title: "Giá vốn", content: "x", forCustomers: false, fieldId: fashion });
+  assert.deepEqual(brain().chatNotes, { shared: 1, total: 1 });
   runInField(fashion, () => {
+    assert.deepEqual(brain().chatNotes, { shared: 1, total: 1 }, "chat thử luôn dùng ghi nhớ mặc định");
+    db.brain.notes.pop();
     assert.deepEqual(titles(), ["Đổi trả"]);
     assert.deepEqual(brain().writes.map((w: { id?: string }) => w.id), ["w2"]);
     assert.deepEqual(listResearch().map((r: { id?: string }) => r.id), ["rs2"]);

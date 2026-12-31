@@ -5,7 +5,7 @@ import { getDb, saveDb, log } from "../../../infrastructure/store.js";
 import { formatBusinessProfile } from "../../../infrastructure/business-profile-text.js";
 import { id, nowIso } from "../../../infrastructure/util.js";
 import { readBusinessProfile, tourPostProblem, tourPriceBlock } from "../../chat-hub/public-api.mjs";
-import { currentFieldId, fieldSettings, fieldStamp, inCurrentField } from "../../../infrastructure/fields.js";
+import { currentFieldId, fieldIdOf, fieldSettings, fieldStamp, inCurrentField } from "../../../infrastructure/fields.js";
 import { DEFAULT_FIELD_ID } from "../../../../shared/fields.js";
 import { agentSettings, checkQuota, useQuota } from "./agent-state.js";
 import { contentRules, contentTask } from "../social/content-rules.js";
@@ -37,7 +37,10 @@ const fieldPersona = (): string => String((currentFieldId() === DEFAULT_FIELD_ID
 
 export function brain() {
   const b = db().brain;
-  return { notes: b.notes.filter(inCurrentField), chatbot: b.chatbot, brief: fieldBrief(), writes: b.writes.filter(inCurrentField).slice(0, 30).map((w: { text?: string }) => ({ ...w, warning: tourPostProblem(w.text ?? "") })) };
+  // Chat thử luôn chạy ở mặc định nên số ghi nhớ của nó không theo lĩnh vực đang chọn.
+  const tested = b.notes.filter((n: { fieldId?: string }) => fieldIdOf(n) === DEFAULT_FIELD_ID);
+  const chatNotes = { shared: tested.filter((n: { forCustomers?: boolean }) => n.forCustomers === true).length, total: tested.length };
+  return { chatNotes, notes: b.notes.filter(inCurrentField), chatbot: b.chatbot, brief: fieldBrief(), writes: b.writes.filter(inCurrentField).slice(0, 30).map((w: { text?: string }) => ({ ...w, warning: tourPostProblem(w.text ?? "") })) };
 }
 
 /** Mọi nơi dùng context() đều viết cho người ngoài đọc: chỉ ghi nhớ chủ đã cho phép. */

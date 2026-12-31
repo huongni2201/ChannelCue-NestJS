@@ -8,6 +8,7 @@ import { Icon } from "@/shared/ui/icons";
 import { Checkbox, Input, Select, Textarea } from "@/shared/ui/input";
 import { toast } from "@/shared/ui/toast";
 import { useApp } from "@/dashboard/app-context";
+import { ProfileReminder } from "@/dashboard/profile-reminder";
 import { api, get } from "@/dashboard/api";
 import { useRemote } from "@/shared/lib/use-remote";
 import { navigateTo } from "@/dashboard/navigation";
@@ -16,13 +17,16 @@ import { CONTENT_TYPES, contentLabel, contentOf, DEFAULT_CONTENT, postFormat, ty
 import { openComposerOnCalendar, urlsToMedia } from "@/features/planner/open-composer";
 import type { PostFormat } from "@/features/planner/post-model";
 import { createStore } from "@/shared/lib/store";
+import { getFieldId } from "@/shared/lib/field";
 import { ResearchDetails, useResearch, type Research } from "@/features/lab/research";
 import { attempt, time, useBrain, type WriteRecord } from "./brain-data";
 import { ActionButton, ConfirmButton } from "@/shared/ui/action-button";
 import { LoadFailed } from "@/shared/ui/load-failed";
 
-// Kept in a store so picked images and videos survive switching tabs.
-const pickedMedia = createStore<string[]>([]);
+// Kept in a store so picked images and videos survive switching tabs; one selection per field.
+const pickedMedia = createStore<Record<string, string[]>>({});
+const NONE: string[] = [];
+const usePickedMedia = () => pickedMedia.use()[getFieldId()] ?? NONE;
 const isVideo = (url: string) => /\.(mp4|webm|mov)$/i.test(url);
 /** Kiểu tệp theo đuôi, đúng các đuôi mà Tạo ảnh / video AI lưu ra. */
 const typeOf = (url: string) => { const ext = url.split(".").pop()!.toLowerCase(); return isVideo(url) ? `video/${ext}` : `image/${ext === "jpg" ? "jpeg" : ext}`; };
@@ -37,7 +41,7 @@ export function WriteTab() {
   const reloadBrain = reload;
   const [research, setResearch] = useState(false);
   const reports = useResearch();
-  const picked = pickedMedia.use();
+  const picked = usePickedMedia();
   const [content, setContent] = useState<PostContent>(DEFAULT_CONTENT);
   const [topic, setTopic] = useState("");
   const [extra, setExtra] = useState("");
@@ -65,6 +69,7 @@ export function WriteTab() {
   };
   return (
     <div className="grid gap-3.5">
+      <ProfileReminder />
       <Card className="grid gap-2">
         <h3 className="m-0 text-sm font-semibold">Viết bài bằng AI</h3>
         <ContentPicker value={content} onChange={setContent} disabled={busy} />
@@ -127,7 +132,7 @@ const POLL_MS = 8000;
 const PROVIDER_NAME: Record<string, string> = { gemini: "Gemini", muse: "Muse (Meta)", agy: "Antigravity (agy)" };
 
 function Studio() {
-  const picked = pickedMedia.use();
+  const picked = usePickedMedia();
   const { state } = useApp();
   const readJobs = useCallback((signal: AbortSignal) => get<Job[]>("/api/studio", signal), []);
   const { data: jobs = [], error, reload: loadJobs } = useRemote(readJobs, jobs => jobs?.some(j => j.status === "running") ? POLL_MS : undefined);
@@ -149,7 +154,13 @@ function Studio() {
     setPrompt(""); toast("Đang tạo — kết quả hiện bên dưới");
     await loadJobs();
   };
-  const togglePick = (url: string) => pickedMedia.set((p) => (p.includes(url) ? p.filter((x) => x !== url) : [...p, url]));
+  const togglePick = (url: string) => {
+    const field = getFieldId();
+    pickedMedia.set((all) => {
+      const p = all[field] ?? NONE;
+      return { ...all, [field]: p.includes(url) ? p.filter((x) => x !== url) : [...p, url] };
+    });
+  };
 
   return (
     <>

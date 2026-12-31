@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { fieldKey } from "@/shared/lib/field";
 import type { VideoCapability } from "@shared/video-jobs";
 import { AiVideo } from "./ai-video";
 import {
@@ -77,8 +78,8 @@ function initialCreateDraft(): CreateDraft {
 }
 
 /** localStorage có thể bị chặn hoặc đầy: khi đó chỉ mất khả năng khôi phục, trang vẫn dùng được. */
-function loadCreateDraft(): CreateDraft {
-  try { return restoreDraft(localStorage.getItem(DRAFT_KEY), initialCreateDraft()); }
+function loadCreateDraft(key: string): CreateDraft {
+  try { return restoreDraft(localStorage.getItem(key), initialCreateDraft()); }
   catch { return initialCreateDraft(); }
 }
 
@@ -109,12 +110,14 @@ export function StudioPage() {
   const [aiProviders, setAiProviders] = useState<VideoCapability[] | null>(null);
 
   const [research, setResearch] = useState<ResearchState>(initialResearch);
-  const [createDraft, setCreateDraft] = useState<CreateDraft>(loadCreateDraft);
+  // Đổi lĩnh vực thì trang dựng lại, nên khoá nháp chốt một lần là đủ.
+  const [draftKey] = useState(() => fieldKey(DRAFT_KEY));
+  const [createDraft, setCreateDraft] = useState<CreateDraft>(() => loadCreateDraft(draftKey));
   // Đổi số này để dựng lại trang tạo video (bỏ mọi trạng thái của dự án cũ).
   const [createSession, setCreateSession] = useState(0);
   useEffect(() => {
-    try { localStorage.setItem(DRAFT_KEY, serializeDraft(createDraft)); } catch { /* xem loadCreateDraft */ }
-  }, [createDraft]);
+    try { localStorage.setItem(draftKey, serializeDraft(createDraft)); } catch { /* xem loadCreateDraft */ }
+  }, [createDraft, draftKey]);
   const [editDraft, setEditDraft] = useState<EditDraft>(initialEditDraft);
 
   const loadMachine = useCallback(() => { call<Machine>("machine").then(setMachine).catch(() => setMachine("error")); }, []);

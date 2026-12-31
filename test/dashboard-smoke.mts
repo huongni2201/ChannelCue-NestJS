@@ -21,7 +21,13 @@ try {
   let showChannels = false;
   let profile: unknown = null;
   let writes = 0;
-  await page.route('**/*', route => {
+  const travel = { id: 'default', name: 'Du lịch', tiktok: '', brief: '', persona: '' };
+  const fashion = { id: 'field_2', name: 'Thời trang', tiktok: '', brief: '', persona: '' };
+  let fieldList: (typeof travel)[] = [travel];
+  let finishWrite = () => {};
+  let fieldsDown = false;
+  const job = { id: 'job_1', kind: 'image', status: 'done', url: '/media/gia-lap.png', model: 'thử', prompt: 'ảnh thử', createdAt: '2026-12-30T01:00:00Z' };
+  await page.route('**/*', async route => {
     const req = route.request();
     if (req.resourceType() === 'document') return route.fulfill({ path: 'frontend/build/index.html', contentType: 'text/html' });
     const path = new URL(req.url()).pathname;
@@ -35,6 +41,23 @@ try {
       writes++;
       profile = data.remove ? null : data;
     }
+    if (path === '/api/fields') {
+      if (fieldsDown) return route.fulfill({ status: 500, json: { error: 'lỗi giả' } });
+      if (req.method() !== 'POST') return route.fulfill({ json: { fields: fieldList, pages: [] } });
+      const field = { ...travel, id: 'field_3', name: req.postDataJSON().name };
+      fieldList = [...fieldList, field];
+      return route.fulfill({ json: field });
+    }
+    if (path.startsWith('/api/fields/') && req.method() === 'DELETE') {
+      fieldList = fieldList.filter(field => path !== '/api/fields/' + field.id);
+      return route.fulfill({ json: { ok: true } });
+    }
+    if (path === '/api/business') return route.fulfill({ json: profile ?? {} });
+    if (path === '/api/research') return route.fulfill({ json: [] });
+    if (path === '/api/studio') return route.fulfill({ json: [job] });
+    if (path === '/api/brain') return route.fulfill({ json: { chatNotes: { shared: 0, total: 0 }, notes: [], writes: [], chatbot: { autoSuggest: false, persona: '' } } });
+    // Giữ lượt viết đang chạy cho tới khi bài kiểm xong phần đổi lĩnh vực.
+    if (path === '/api/write') await new Promise<void>(done => { finishWrite = done; });
     const json = path === '/api/state' ? {
       accounts: showChannels ? accounts : [{ id: 'a', platform: 'facebook', label: 'Demo', health: { status: health, checkedAt: new Date().toISOString() } }],
       jobs: [], settings: {}, platforms: [], stats: { recent: [] }, bridge: { queued: 0 }, logs: [{ id: 'demo', at, level: 'info', message: 'Đã tải lịch' }], posts: [],
@@ -46,6 +69,8 @@ try {
   await page.goto('http://localhost/');
   const menu = page.getByLabel('Đi đến trang');
   await page.getByText(/Facebook hoạt động bình thường/).waitFor();
+  const picker = page.getByLabel('Lĩnh vực', { exact: true });
+  assert.equal(await picker.count(), 0, 'một lĩnh vực thì không có nút chọn');
   const localTime = new Date(at).toLocaleTimeString('vi-VN', { hour12: false });
   await page.getByText(localTime, { exact: true }).waitFor();
   health = 'checkpoint';
@@ -118,6 +143,93 @@ try {
   await sidebar.getByRole('button', { name: /Kênh khác/ }).getByText('K', { exact: true }).waitFor();
   await sidebar.getByRole('button', { name: 'facebook', exact: true }).click();
   await page.getByRole('dialog').getByText('facebook', { exact: true }).first().waitFor();
+
+  // Hồ sơ trống: dòng nhắc ở Viết bài và Tạo video, lưu hồ sơ rồi thì mất.
+  showChannels = false;
+  await page.setViewportSize({ width: 390, height: 800 });
+  await page.goto('http://localhost/');
+  const reminder = page.getByText('AI chưa biết lĩnh vực này bán gì nên dễ viết chung chung.');
+  await menu.selectOption('jv-write');
+  await reminder.waitFor();
+  await menu.selectOption('video-studio');
+  await page.getByRole('link', { name: 'Tạo video' }).click();
+  await reminder.waitFor();
+  await page.getByRole('button', { name: 'Điền hồ sơ' }).click();
+  await fields.first().fill('Gỗ');
+  await fields.nth(1).fill('Nội thất');
+  await save.click();
+  await page.getByText('Đã lưu hồ sơ doanh nghiệp').waitFor();
+  await menu.selectOption('video-studio');
+  await page.getByText(/Bước 1 · Ảnh/).waitFor();
+  await reminder.waitFor({ state: 'detached' });
+
+  // Hai lĩnh vực: có nút chọn, chọn xong thì request mang mã, việc đang chạy thì hỏi trước.
+  fieldList = [travel, fashion];
+  await page.reload();
+  await picker.waitFor();
+  await menu.selectOption('jv-write');
+  const pickImage = page.getByRole('checkbox', { name: 'chọn' });
+  await pickImage.check();
+  await page.getByLabel('Chủ đề bài viết').fill('Váy hè');
+  const writing = page.waitForRequest(req => req.url().endsWith('/api/write'));
+  await page.getByRole('button', { name: 'Viết bằng AI' }).click();
+  await writing;
+  let asked = '';
+  page.once('dialog', dialog => { asked = dialog.message(); void dialog.dismiss(); });
+  await picker.selectOption('field_2');
+  assert.match(asked, /Đang có việc AI chạy/);
+  assert.equal(await picker.inputValue(), 'default');
+  finishWrite();
+  await page.getByText('Đã viết xong').waitFor();
+  await menu.selectOption('business-profile');
+  const sent = page.waitForRequest(req => req.url().endsWith('/chat-hub/api/status') && req.headers()['x-field-id'] === 'field_2');
+  await picker.selectOption('field_2');
+  await sent;
+  await page.getByLabel('Mô tả thêm cho AI').waitFor();
+
+  // Ảnh chọn ở lĩnh vực này không theo sang lĩnh vực khác.
+  await menu.selectOption('jv-write');
+  await pickImage.waitFor();
+  assert.equal(await pickImage.isChecked(), false);
+
+  // Xoá lĩnh vực khi AI còn đang chạy thì hộp xác nhận phải nói.
+  await page.getByLabel('Chủ đề bài viết').fill('Váy thu');
+  const stillWriting = page.waitForRequest(req => req.url().endsWith('/api/write'));
+  await page.getByRole('button', { name: 'Viết bằng AI' }).click();
+  await stillWriting;
+  await menu.selectOption('business-profile');
+  let warned = '';
+  page.once('dialog', dialog => { warned = dialog.message(); void dialog.dismiss(); });
+  await page.getByRole('button', { name: 'Xoá lĩnh vực' }).click();
+  assert.match(warned, /Đang có việc AI chạy/);
+  finishWrite();
+  await page.getByText('Đã viết xong').last().waitFor();
+
+  // Xoá lĩnh vực đang chọn thì về mặc định; thêm lĩnh vực thì chuyển sang lĩnh vực mới.
+  page.once('dialog', dialog => void dialog.accept());
+  await page.getByRole('button', { name: 'Xoá lĩnh vực' }).click();
+  await picker.waitFor({ state: 'detached' });
+  assert.equal(await page.evaluate(() => localStorage.getItem('channelcue.field')), 'default');
+  await page.getByLabel('Tên lĩnh vực mới').fill('Mỹ phẩm');
+  await page.getByRole('button', { name: 'Thêm', exact: true }).click();
+  await picker.waitFor();
+  assert.equal(await picker.inputValue(), 'field_3');
+
+  // Trình duyệt còn nhớ lĩnh vực đã xoá: trang vẫn mở và về mặc định.
+  await page.evaluate(() => localStorage.setItem('channelcue.field', 'da-xoa'));
+  await page.reload();
+  await picker.waitFor();
+  assert.equal(await picker.inputValue(), 'default');
+  assert.equal(await page.evaluate(() => localStorage.getItem('channelcue.field')), 'default');
+
+  // Không tải được danh sách: thẻ không cho ghi, kẻo tên và TikTok giữ chỗ đè lên dữ liệu thật.
+  fieldsDown = true;
+  for (const remembered of ['default', 'field_3']) {
+    await page.evaluate(id => localStorage.setItem('channelcue.field', id), remembered);
+    await page.reload();
+    await page.getByText('Không tải được danh sách lĩnh vực nên chưa sửa được ở đây.').waitFor();
+    for (const name of ['Lưu lĩnh vực', 'Thêm', 'Xoá lĩnh vực']) assert.equal(await page.getByRole('button', { name, exact: true }).count(), 0, remembered + ': ' + name);
+  }
   assert.deepEqual(errors, []);
   console.log('Dashboard smoke passed, mobile main top =', top);
 } finally {

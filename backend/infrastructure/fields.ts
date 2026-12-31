@@ -88,6 +88,15 @@ export function registerFieldUse(label: string, count: (fieldId: string) => numb
   uses.set(label, count);
 }
 
+/** Dữ liệu đi theo lĩnh vực khi bị xoá. Bản ghi không có `fieldId` là của mặc định nên không bao giờ khớp. */
+function dropFieldRecords(fieldId: string) {
+  const db = getDb();
+  const stores = [[db, 'ideas'], [db, 'competitors'], [db.brain, 'notes'], [db.brain, 'writes'], [db.lab, 'research']] as const;
+  for (const [owner, key] of stores) {
+    if (owner?.[key]) owner[key] = owner[key].filter((r: { fieldId?: string }) => r.fieldId !== fieldId);
+  }
+}
+
 export async function deleteField(id: string) {
   if (id === DEFAULT_FIELD_ID) throw new Error('Không xoá được lĩnh vực mặc định.');
   if (!hasField(id)) throw new Error(FIELD_GONE);
@@ -97,6 +106,7 @@ export async function deleteField(id: string) {
     if (n) left.push(`${n} ${label}`);
   }
   if (left.length) throw new Error(`Chưa xoá được: lĩnh vực này còn ${left.join(', ')}.`);
+  dropFieldRecords(id);
   getDb().fields = records().filter((f) => f.id !== id);
   saveDb();
 }
