@@ -5,6 +5,7 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import { test } from 'node:test';
 import { api } from '../dist/backend/modules/video-studio/http.mjs';
+import { fakeVieneu } from './helpers/vieneu.mts';
 
 const ffmpeg = createRequire(import.meta.url)('ffmpeg-static') as string;
 
@@ -12,7 +13,7 @@ test('Video Studio exposes capabilities, asset upload, and script/storyboard API
   const previousAdapter = api.defaults.adapter;
   const previousGemini = process.env.GEMINI_API_KEY;
   process.env.GEMINI_API_KEY = 'fake-gemini-key';
-  process.env.VIENEU_PYTHON = process.execPath; // test không cần VieNeu thật
+  fakeVieneu(process.env.VIDEO_STUDIO_DATA!);
 
   const { startStudioApp } = await import('./helpers/studio-app.mts');
   const { base, close } = await startStudioApp();
@@ -447,7 +448,8 @@ test('Video Studio exposes capabilities, asset upload, and script/storyboard API
   assert.deepEqual(call.inputs.map((file) => path.basename(file)), parts, 'đủ clip, đúng thứ tự');
   assert.equal(webMediaCalls.length, paidCalls, 'không gọi lại AI video');
   assert.match(call.prompt, /VieNeu/);
-  assert.match(call.prompt, /voice="Trúc Ly"/, 'không chọn thì dùng giọng mặc định');
+  assert.match(call.prompt, /"--model","q8","--voice","Trúc Ly","--file","loi.txt"/, 'không chọn thì dùng giọng mặc định');
+  assert.doesNotMatch(call.prompt, /from vieneu|HF_HOME/);
   assert.equal((await finalEdit('Váy đen', { brief: { voice: 'Không Có' } })).status, 400, 'giọng lạ');
   assert.match(call.prompt, /cắt cảnh ghép so sánh/i);
   assert.match(call.prompt, /không khoe.*khóa kéo, túi.*chất liệu/i);

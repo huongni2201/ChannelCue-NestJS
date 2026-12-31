@@ -11,7 +11,7 @@ import { claimProject } from './orchestration/repository.mjs';
 import { shopProfile } from './create-helpers.mjs';
 import { APP_DIR, PRODUCTS_DIR, extractJsonObject, jobs, removeJobFiles, resolveFfmpegCommand } from './service.mjs';
 import { runTool } from './run-tool.mjs';
-import { pickVoice, speak, vieneu } from './voices.mjs';
+import { assertInstalled, pickVoice, speak } from './voices.mjs';
 import { getVideoWatcher, isSupportedVideoUrl, type VideoEditor } from './trend-research.mjs';
 
 const MIN_SECONDS = 3;
@@ -170,7 +170,7 @@ async function build({ id, dir, input, output, prompt, format, voice, seconds, s
       await cut(input, mediaFile, scene, format, signal);
       scenes.push({ id: `scene-${i}`, duration: scene.end - scene.start, narration: scene.narration, mediaType: 'video', mediaFile, audioFile: path.join(work, `scene-${i}.wav`), still: true });
     }
-    log('VieNeu đang đọc lời…');
+    log('VieNeu Rust Q8 đang đọc lời…');
     await speak(scenes.map((s) => ({ text: s.narration, out: s.audioFile })), voice, work, signal);
     fs.writeFileSync(specFile, JSON.stringify({
       projectId: id, format, scale: format === '1:1' ? 1 : 1.5, includeSubtitles: true, voiceover: false, keepClipAudio: false, hookText: plan.hook, scenes,
@@ -198,7 +198,7 @@ export function startRemix(body: any): string {
   const voice = pickVoice(t.voice);
   if (!getVideoWatcher()) throw fail(NEED_GEMINI);
   // Kiểm trước để không tải và gửi video đi rồi mới biết thiếu giọng đọc.
-  if (!fs.existsSync(vieneu().python)) throw fail('Máy chưa cài giọng đọc VieNeu');
+  assertInstalled();
   const bin = ytDlpPath();
   if (!bin) throw fail('Máy chưa cài yt-dlp: đặt yt-dlp vào thư mục .channelcue/bin trong thư mục người dùng');
   if ([...jobs.values()].some((job) => job.source === url && (job.status === 'pending' || job.status === 'running'))) throw fail('Video này đang được dựng lại', 409);

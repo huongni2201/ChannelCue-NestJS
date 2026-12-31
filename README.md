@@ -39,7 +39,7 @@ Các chương trình sau **không đi kèm bộ cài**, chỉ cài khi dùng t�
 | `codex` (Codex CLI) | Lựa chọn ChatGPT của Social, ghế ChatGPT của Hội đồng AI | Đăng nhập bằng `codex login` |
 | `claude` (Claude Code CLI) | Ghế Claude của Hội đồng AI | Đăng nhập bằng `claude auth login` |
 | `yt-dlp` | Tải video ở tab Nghiên cứu để dựng lại bằng tiếng Việt | Đặt trong `%USERPROFILE%\.channelcue\bin` hoặc PATH |
-| VieNeu | Giọng đọc tiếng Việt khi dựng lại video | Đường dẫn Python đặt bằng `VIENEU_PYTHON` |
+| [VieNeu Rust](https://github.com/vuisme/VieNeu-TTS-Rust/releases/tag/v0.2.8) | Giọng đọc ngoại tuyến cho Video Studio | Giải nén vào `%LOCALAPPDATA%\Programs\VieNeu-Rust\v0.2.8` rồi chạy `.\vieneu.exe download --model q8 --with-clone` tại đó. Nếu cài nơi khác, đặt `VIENEU_RUST` trỏ tới tệp chạy và `VIENEU_HOME` trỏ tới thư mục chứa `models/`. |
 
 Đường dẫn riêng và các biến môi trường khác nằm trong [.env.example](.env.example).
 

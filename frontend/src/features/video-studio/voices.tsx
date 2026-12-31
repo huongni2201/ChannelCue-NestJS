@@ -39,7 +39,7 @@ export function Voices({ onChanged }: { onChanged: () => void }) {
   };
 
   if (!data) return <Card>{error ? <Alert variant="error">{error}</Alert> : <div className="emptyState">Đang tải…</div>}</Card>;
-  if (!data.installed) return <Card><Alert variant="warning">Máy chưa cài giọng đọc VieNeu. Cài xong thì đặt đường dẫn Python vào VIENEU_PYTHON trong tệp .env.</Alert></Card>;
+  if (!data.installed) return <Card><Alert variant="warning">Chưa tìm thấy VieNeu Rust Q8. Kiểm tra mô hình Q8 và đường dẫn VIENEU_RUST, VIENEU_HOME trong tệp .env.</Alert></Card>;
 
   // Giọng mặc định đứng đầu danh sách.
   const shown = data.voices
@@ -52,7 +52,7 @@ export function Voices({ onChanged }: { onChanged: () => void }) {
     <Card>
       <SectionHeader
         title={`Giọng đọc (${data.voices.length})`}
-        description="Dùng khi ghép và dựng video ở Bước 5, và khi tải video về dựng lại."
+        description="VieNeu Rust Q8 đọc lời ngay trên máy khi dựng video, ghép clip ở Bước 5 và dựng lại video đã tải."
         actions={<Button variant="outline" aria-expanded={cloning} onClick={() => setCloning(!cloning)}><Icon name="plus" size={14} />Clone giọng</Button>}
       />
       {cloning && <VoiceCloneForm onDone={() => { setCloning(false); void refresh(); }} />}
@@ -74,7 +74,7 @@ export function Voices({ onChanged }: { onChanged: () => void }) {
       {(failure || preview.error || error) && <Alert variant="error">{failure || preview.error || error}</Alert>}
       {data.lost.length > 0 && (
         <Alert variant="warning">
-          VieNeu đã được cài lại nên thiếu giọng clone. App còn giữ bản ghi âm để khôi phục.
+          Một số giọng clone thiếu hồ sơ Rust. Bạn có thể khôi phục từ bản ghi âm đã lưu.
           <ul className="voiceLost">
             {data.lost.map(({ name }) => (
               <li key={name}>

@@ -8,6 +8,7 @@ import { test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { withTestDb } from './helpers/db.mts';
 import { startStudioApp } from './helpers/studio-app.mts';
+import { fakeVieneu } from './helpers/vieneu.mts';
 import { query } from '../dist/backend/infrastructure/db.js';
 import { addField, currentFieldId, deleteField, runInField } from '../dist/backend/infrastructure/fields.js';
 import { FIELD_PATHS } from '../dist/backend/infrastructure/field-request.js';
@@ -86,12 +87,16 @@ test('video của thời trang chỉ hiện ở thời trang; còn dự án hay 
   await deleteField(fashion);
 }));
 
-/** Cho hàng đợi dựng tới được bước `prepare`: chỉ cần tệp VieNeu tồn tại. */
+/** Cho hàng đợi dựng tới được bước `prepare`: chỉ cần bản VieNeu giả được coi là đã cài. */
 const withVoice = async (fn: () => Promise<void>) => {
-  const saved = process.env.VIENEU_PYTHON;
-  process.env.VIENEU_PYTHON = process.execPath;
+  const { VIENEU_RUST, VIENEU_HOME } = process.env;
+  fakeVieneu(process.env.VIDEO_STUDIO_DATA!);
   try { await fn(); }
-  finally { if (saved === undefined) delete process.env.VIENEU_PYTHON; else process.env.VIENEU_PYTHON = saved; }
+  finally {
+    for (const [key, value] of Object.entries({ VIENEU_RUST, VIENEU_HOME })) {
+      if (value === undefined) delete process.env[key]; else process.env[key] = value;
+    }
+  }
 };
 
 test('việc dựng giữ lĩnh vực của người bấm, kể cả khi phải chờ hàng', fresh(async (base, fashion) => withVoice(async () => {
