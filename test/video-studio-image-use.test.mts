@@ -110,3 +110,14 @@ test('prompt video và prompt dựng dùng được cho cả sản phẩm lẫn 
   const list = Array.from({ length: 4 }, () => ({ duration: 2, motionPrompt: 'Pan' }));
   assert.match(buildEditPrompt(readEditBrief({}, list, '9:16', 'Tour')), /không bán một món hàng/);
 });
+
+test('bước dựng cuối bám kịch bản và CTA đã duyệt, không ép mua', () => {
+  const list = Array.from({ length: 4 }, () => ({ duration: 2, motionPrompt: 'Pan' }));
+  const text = buildEditPrompt(readEditBrief({ brief: { cta: 'Nhắn tin nhận lịch' } }, list, '9:16', 'Tour'));
+  for (const old of ['vì sao nên mua', 'như người bán hàng', 'lời kêu gọi mua ở cuối', 'và lời mời mua', 'video quảng cáo']) assert.ok(!text.includes(old), old);
+  assert.match(text, /MỘT video ngắn hoàn chỉnh/);
+  assert.match(text, /để người xem nắm ngay ý chính của kịch bản đã duyệt/);
+  assert.match(text, /tự nhiên như đang nói với người xem, khớp từng cảnh; kết bằng CTA đã duyệt, không có CTA thì không tự thêm lời mời mua/);
+  assert.match(text, /cảm xúc khi mặc hoặc dùng, và CTA đã duyệt/);
+  assert.ok(text.includes('Nhắn tin nhận lịch'));
+});
