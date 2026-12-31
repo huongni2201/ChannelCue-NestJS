@@ -7,6 +7,7 @@ import path from 'node:path';
 import { z } from 'zod';
 import { NO_INVENT_RULE } from '../../infrastructure/business-profile-text.js';
 import { RM_RETRY, enqueueEdit, probe, tryClean } from './ai-edit.mjs';
+import { claimProject } from './orchestration/repository.mjs';
 import { shopProfile } from './create-helpers.mjs';
 import { APP_DIR, PRODUCTS_DIR, extractJsonObject, jobs, removeJobFiles, resolveFfmpegCommand } from './service.mjs';
 import { runTool } from './run-tool.mjs';
@@ -212,6 +213,8 @@ export function startRemix(body: any): string {
     doing: 'Gemini đang xem video và viết lời…',
     prepare: async (signal, addLog) => {
       log = addLog;
+      // Hàng đợi chạy việc trong lĩnh vực của request đã xếp nó.
+      await claimProject(id);
       const input = await download(bin, url, dir, maxAgeDays, signal, log);
       const media = await probe(input);
       if (!(media.seconds >= MIN_SECONDS && media.seconds <= MAX_SECONDS)) throw new Error(`Video dài ${media.seconds.toFixed(1)}s, chỉ nhận ${MIN_SECONDS}–${MAX_SECONDS}s`);

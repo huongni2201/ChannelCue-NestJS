@@ -8,12 +8,15 @@ import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { OUTPUT_DIR, jobs, resolveFfmpegCommand } from './service.mjs';
+import { recordOutput } from './orchestration/repository.mjs';
 import { pickVoice, vieneu } from './voices.mjs';
 import { getVideoEditor, type VideoEditor } from './trend-research.mjs';
 import type { VideoAspect } from '../../../shared/video-jobs.js';
 import { SHOTS_PER_CLIP, RESOLUTIONS, type Resolution } from '../../../shared/video-script.js';
 import { NO_INVENT_RULE } from '../../infrastructure/business-profile-text.js';
 import { createLogger, errorMeta } from '../../infrastructure/logger.js';
+import { currentFieldId } from '../../infrastructure/fields.js';
+import { DEFAULT_FIELD_ID } from '../../../shared/fields.js';
 
 const REMOTION = path.join(path.dirname(createRequire(import.meta.url).resolve('@remotion/cli/package.json')), 'remotion-cli.js');
 const run = promisify(execFile);
@@ -260,6 +263,7 @@ async function editJob({ id, editor, prepare, discard, doing = 'Antigravity đan
   let kept = false;
   try {
     if (job.status === 'stopped') return;
+    if (job.fieldId !== DEFAULT_FIELD_ID) await recordOutput(id, job.fieldId);
     const { python } = vieneu();
     if (!fs.existsSync(python)) throw new Error(`Không thấy VieNeu tại ${python} (đặt biến VIENEU_PYTHON)`);
     job.status = 'running';
@@ -295,7 +299,7 @@ let queue = Promise.resolve();
 
 /** Xếp một việc dựng; `prepare` chạy khi tới lượt. */
 export function enqueueEdit(id: string, editor: VideoEditor, info: { description: string; source?: string; projectId?: string }, work: Pick<Edit, 'prepare' | 'discard' | 'doing'>): void {
-  jobs.set(id, { status: 'pending', logs: [], mode: 'dung-ai', createdAt: Date.now(), ...info, description: info.description.slice(0, 80) });
+  jobs.set(id, { status: 'pending', logs: [], mode: 'dung-ai', createdAt: Date.now(), fieldId: currentFieldId(), ...info, description: info.description.slice(0, 80) });
   aborts.set(id, new AbortController());
   queue = queue.then(() => editJob({ id, editor, ...work })).catch((e) => { log.error('Việc dựng lỗi ngoài dự kiến', errorMeta(e)); });
 }

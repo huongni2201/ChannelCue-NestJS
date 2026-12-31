@@ -10,6 +10,7 @@ import { VIDEO_ASPECTS } from '../../../../shared/video-jobs.js';
 import { MAX_CLIPS, SHOTS_PER_CLIP, maxWords } from '../../../../shared/video-script.js';
 import { MAX_AI_FILES, withPhotos } from '../photo-sheets.mjs';
 import { PRODUCTS_DIR, respond, callAiJson, sliceGrid, scenesSchema } from '../service.mjs';
+import { claimProject } from '../orchestration/repository.mjs';
 import { clipLines, gridLabelOf, gridCodeOf, productSeconds, productStoryboardSpec, sheetIndexOf, shopProfile, shortEnough, resolveGridSize, readJsonBody, referenceImages, sceneDurations, sheetVideoPrompt, sceneVideoPrompt, sceneSeconds } from '../create-helpers.mjs';
 
 /** Video Studio — Storyboard, ảnh/video cảnh. */
@@ -228,6 +229,7 @@ export class VideoStoryboardController {
       }
 
       const dir = path.join(PRODUCTS_DIR, projectId);
+      await claimProject(projectId);
       fs.mkdirSync(dir, { recursive: true });
       const rawScenes = rawScenesInput.slice(0, panelCount);
       const refPaths = referenceImages(dir, t.referenceFileNames);
@@ -442,6 +444,7 @@ export class VideoStoryboardController {
       if (!/^[0-9a-f]{32}$/.test(projectId)) return respond(res, 400, { error: 'Mã bản nháp không hợp lệ' }, cors);
       if (!prompt && !motionPrompt) return respond(res, 400, { error: 'Nhập mô tả hình ảnh cho cảnh trước' }, cors);
       const dir = path.join(PRODUCTS_DIR, projectId);
+      await claimProject(projectId);
       fs.mkdirSync(dir, { recursive: true });
 
       if (source === 'ai-image') {

@@ -2,11 +2,15 @@
 // Bài ở Chờ duyệt giữ bản chép riêng trong media nên xoá ở đây không làm mất video của bài.
 import fs from 'node:fs';
 import path from 'node:path';
+import { DEFAULT_FIELD_ID } from '../../../shared/fields.js';
 import { query, tx } from '../../infrastructure/db.js';
+import { currentFieldId, registerFieldUse } from '../../infrastructure/fields.js';
 import { OUTPUT_DIR, PRODUCTS_DIR, jobs } from './service.mjs';
 import { RM_RETRY } from './ai-edit.mjs';
 import { ASSET_CONTENT_TYPES } from './create-helpers.mjs';
 import { aiBusy } from './controllers/storyboard.controller.mjs';
+
+export { recordOutput } from './orchestration/repository.mjs';
 
 const VIDEO_FILE = /^([0-9a-f]{32})\.mp4$/;
 const PROJECT_ID = /^[0-9a-f]{32}$/;
@@ -16,28 +20,48 @@ const SETTLED = ['review', 'approved', 'failed', 'cancelled'];
 const fail = (status: number, message: string) => Object.assign(new Error(message), { status });
 const isOpen = (job?: { status: string }) => job?.status === 'pending' || job?.status === 'running';
 
-export const listVideos = () => fs.readdirSync(OUTPUT_DIR).filter((name) => VIDEO_FILE.test(name)).map((name) => {
-  const { mtimeMs, size } = fs.statSync(path.join(OUTPUT_DIR, name));
-  return { file: `/files/${name}`, timestamp: mtimeMs, size };
-}).sort((a, b) => b.timestamp - a.timestamp);
+/** Lĩnh vực của từng mã; mã không có ở đây là của mặc định. */
+const owners = async (table: 'video_projects' | 'video_outputs') =>
+  new Map((await query<{ id: string; field_id: string }>(`SELECT id, field_id FROM ${table}`)).rows.map((r) => [r.id, r.field_id]));
+const isCurrent = (fieldId: string | undefined) => (fieldId ?? DEFAULT_FIELD_ID) === currentFieldId();
+
+export async function listVideos() {
+  const fields = await owners('video_outputs');
+  return fs.readdirSync(OUTPUT_DIR).filter((name) => VIDEO_FILE.test(name) && isCurrent(fields.get(VIDEO_FILE.exec(name)![1]))).map((name) => {
+    const { mtimeMs, size } = fs.statSync(path.join(OUTPUT_DIR, name));
+    return { file: `/files/${name}`, timestamp: mtimeMs, size };
+  }).sort((a, b) => b.timestamp - a.timestamp);
+}
+
+registerFieldUse('video', async (fieldId) => {
+  const ids = async (table: 'video_projects' | 'video_outputs') => [...await owners(table)].filter(([, f]) => f === fieldId).map(([id]) => id);
+  const left = new Set([
+    ...(await ids('video_projects')).filter((id) => fs.existsSync(path.join(PRODUCTS_DIR, id))),
+    ...(await ids('video_outputs')).filter((id) => fs.existsSync(path.join(OUTPUT_DIR, `${id}.mp4`))),
+  ]);
+  // Việc đang chờ hay đang dựng chưa có tệp nhưng sắp ghi vào lĩnh vực này.
+  for (const [id, job] of jobs) if (isOpen(job) && job.fieldId === fieldId) left.add(job.projectId ?? id);
+  return left.size;
+});
 
 export async function deleteVideo(name: string): Promise<void> {
   const id = VIDEO_FILE.exec(name)?.[1];
   if (!id || !fs.existsSync(path.join(OUTPUT_DIR, name))) throw fail(404, 'Không có video này');
   if (isOpen(jobs.get(id))) throw fail(409, 'Video này đang được dựng, hãy dừng việc trước');
   await fs.promises.rm(path.join(OUTPUT_DIR, name), RM_RETRY);
+  await query('DELETE FROM video_outputs WHERE id = $1', [id]);
 }
 
 export async function listProjects() {
-  const topics = new Map((await query<{ id: string; topic: string }>('SELECT id, topic FROM video_projects')).rows.map((r) => [r.id, r.topic]));
-  return fs.readdirSync(PRODUCTS_DIR).filter((id) => PROJECT_ID.test(id)).map((id) => {
+  const rows = new Map((await query<{ id: string; topic: string; field_id: string }>('SELECT id, topic, field_id FROM video_projects')).rows.map((r) => [r.id, r]));
+  return fs.readdirSync(PRODUCTS_DIR).filter((id) => PROJECT_ID.test(id) && isCurrent(rows.get(id)?.field_id)).map((id) => {
     const dir = path.join(PRODUCTS_DIR, id);
     const files = fs.readdirSync(dir, { withFileTypes: true, recursive: true }).filter((f) => f.isFile());
     const stats = files.map((f) => fs.statSync(path.join(f.parentPath, f.name)));
     const cover = files.find((f) => f.parentPath === dir && !f.name.startsWith('.') && ASSET_CONTENT_TYPES[path.extname(f.name).toLowerCase()]?.startsWith('image/'));
     return {
       id,
-      topic: topics.get(id) || '',
+      topic: rows.get(id)?.topic || '',
       files: files.length,
       size: stats.reduce((sum, s) => sum + s.size, 0),
       timestamp: Math.max(fs.statSync(dir).mtimeMs, ...stats.map((s) => s.mtimeMs)),

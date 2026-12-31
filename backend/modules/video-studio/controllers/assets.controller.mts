@@ -4,6 +4,7 @@ import path from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { VideoRoute, type VideoRequestContext, ErrorsFilter } from '../gateway.mjs';
 import { PRODUCTS_DIR, respond } from '../service.mjs';
+import { claimProject } from '../orchestration/repository.mjs';
 import { once } from 'node:events';
 import { finished } from 'node:stream/promises';
 import { sendFile } from '../../../infrastructure/send-file.js';
@@ -38,6 +39,7 @@ export class VideoAssetsController {
       return respond(res, 400, { error: 'Chỉ nhận ảnh (JPG, PNG, WEBP), video (MP4, MOV, WEBM) hoặc nhạc nền (MP3, M4A)' }, cors);
     }
     const dir = path.join(PRODUCTS_DIR, projectId);
+    await claimProject(projectId);
     fs.mkdirSync(dir, { recursive: true });
     if (fs.readdirSync(dir).length >= 240) return respond(res, 413, { error: 'Tối đa 240 tư liệu mỗi bản nháp' }, cors);
     const storedName = `${randomBytes(6).toString('hex')}-${cleanName}`;
@@ -102,6 +104,7 @@ export class VideoAssetsController {
       const product = await fetchProductInfo(rawUrl);
       const projectId = randomBytes(16).toString('hex');
       const dir = path.join(PRODUCTS_DIR, projectId);
+      await claimProject(projectId);
       fs.mkdirSync(dir, { recursive: true });
       const referenceFileNames = await downloadProductImages(product.images, dir);
       return respond(res, 200, { projectId, product, referenceFileNames }, cors);

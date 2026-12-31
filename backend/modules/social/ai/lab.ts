@@ -142,8 +142,8 @@ async function doResearch(r: Record<string, any>) {
 }
 
 /* ---------------- Video Lab ---------------- */
-export function listVideos() { return db().lab.videos.slice().reverse(); }
-const findVideo = (vid: string) => { const v = db().lab.videos.find((x: { id: string }) => x.id === vid); if (!v) throw new Error("không thấy video"); return v; };
+export function listVideos() { return db().lab.videos.filter(inCurrentField).reverse(); }
+const findVideo = (vid: string) => { const v = db().lab.videos.find((x: { id: string; fieldId?: string }) => x.id === vid && inCurrentField(x)); if (!v) throw new Error("không thấy video"); return v; };
 
 export function deleteVideo(vid: string) {
   const d = db(); const v = findVideo(vid);
@@ -154,7 +154,7 @@ export function deleteVideo(vid: string) {
 
 export function addVideo({ dataUrl, name }: { dataUrl: string; name?: string }) {
   if (!dataUrl) throw new Error("hãy chọn tệp video từ máy để phân tích");
-  const v = { id: id("lv"), source: String(name || "tệp tải lên").slice(0, 120), status: "running", step: "Đang chuẩn bị video…", at: nowIso(), credits: 0 };
+  const v = { id: id("lv"), source: String(name || "tệp tải lên").slice(0, 120), status: "running", step: "Đang chuẩn bị video…", at: nowIso(), credits: 0, ...fieldStamp() };
   const dir = path.join(LAB_DIR, v.id);
   fs.mkdirSync(dir, { recursive: true });
   const m = String(dataUrl).match(/^data:video\/[\w.+-]+;base64,(.+)$/);
