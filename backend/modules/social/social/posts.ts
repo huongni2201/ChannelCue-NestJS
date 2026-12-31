@@ -163,7 +163,10 @@ function clean(input: Record<string, any>, prev: Record<string, any> = {}, moveT
   // Bài cũ giữ lĩnh vực của nó dù request đang ở lĩnh vực khác; `input.fieldId` không được nhận.
   const fieldId = moveTo ?? (prev.id ? fieldIdOf(prev) : currentFieldId());
   // Bài đã đăng vẫn lưu được (bật đăng lại…) kể cả khi Page đã chuyển lĩnh vực.
-  const wrongPage = status === "published" ? "" : targetsProblem(targets, fieldId);
+  // Trình soạn lưu bài đã đăng bằng "draft"/"scheduled". Nơi đã lên đúng bản này thì không đăng thêm gì
+  // (và publisher vẫn kiểm Page trước khi đăng), nên Page chuyển lĩnh vực không chặn lần lưu đó.
+  const same = published({ kind, content, media, format: kind === "comment" ? "status" : format, link: format === "link" ? link : "", background: kind === "comment" ? 0 : background, postUrl: kind === "comment" ? postUrl : "" }) === published(prev);
+  const wrongPage = status === "published" ? "" : targetsProblem(targets.filter((t: { accountId: string; type: string; targetId: string }) => !(same && reached(prev.results?.[`${t.accountId}:${t.type}:${t.targetId}`]))), fieldId);
   if (wrongPage) throw new Error(wrongPage);
 
   const category = String(input.category ?? prev.category ?? "").trim();
@@ -230,7 +233,8 @@ const published = (p: Record<string, any>) => JSON.stringify([p.kind, p.content,
 
 type Result = { status?: string; unsure?: boolean };
 /** Có nơi nào đã (hoặc có thể đã) lên Facebook. */
-const sent = (results: Record<string, Result> | undefined) => Object.values(results ?? {}).some((r) => r.status === "ok" || r.status === "pending" || r.unsure);
+const reached = (r: Result | undefined) => r?.status === "ok" || r?.status === "pending" || !!r?.unsure;
+const sent = (results: Record<string, Result> | undefined) => Object.values(results ?? {}).some(reached);
 
 /** Bài chờ duyệt đang được AI vẽ ảnh thì chưa được vào lịch đăng. */
 export function assertImagesReady(post: { id: string; status?: string }) {

@@ -19,6 +19,7 @@ const { assignPage, createField, knownPages, targetsProblem } = await import("..
 const { approvePost, createPost, updatePost } = await import("../dist/backend/modules/social/social/posts.js");
 const { publishPost, io } = await import("../dist/backend/modules/social/social/publisher.js");
 const { queuePostImages } = await import("../dist/backend/modules/social/social/post-images.js");
+const { postRequest } = await import("../frontend/src/features/planner/composer/post-request.ts");
 const { syncSheetRows } = await import("../dist/backend/modules/social/social/sheet-posts.js");
 const { createEvergreenSlot, evergreenTick } = await import("../dist/backend/modules/social/social/evergreen.js");
 const { savePagePlan, pagePlan } = await import("../dist/backend/modules/social/social/page-plan.js");
@@ -157,6 +158,29 @@ pageTest("bài đã đăng vẫn lưu được sau khi Page đổi lĩnh vực",
   assignPage(IDS.p2, "default");
   assert.equal(updatePost(post.id, { evergreen: true }).fieldId, fashion);
   assert.throws(() => updatePost(post.id, { status: "draft" }), /Du lịch/);
+});
+
+pageTest("trình soạn bật đăng lại bài đã đăng được sau khi Page đổi lĩnh vực", async () => {
+  const fashion = await seed();
+  const post = runInField(fashion, () => createPost({ content: "Áo", targets: [page("p2")], status: "published" }));
+  post.results = { [`a1:page:${IDS.p2}`]: { status: "ok", at: new Date().toISOString() } };
+  assignPage(IDS.p2, "default");
+  // Đúng những gì ba nút của trình soạn gửi lên: chỉ "draft" hoặc "scheduled", không bao giờ "published".
+  const form = (content: string, targets: ReturnType<typeof page>[], mode: "draft" | "now") => postRequest({ scope: "page", format: "status", aiRewrite: false, link: "", background: 0, content, media: [], postUrl: "",
+    firstCommentText: "", firstCommentDelay: "", targets: targets as never, category: "", evergreen: true, at: "" }, mode);
+  assert.equal(updatePost(post.id, form("Áo", [page("p2")], "draft")).evergreen, true);
+  assert.equal(updatePost(post.id, form("Áo", [page("p2")], "now")).fieldId, fashion);
+  const real = { ...io };
+  const sent: unknown[] = [];
+  try {
+    io.createPost = (async (...args: unknown[]) => { sent.push(args); return { ok: true }; }) as never;
+    await publishPost(post.id);
+  } finally { Object.assign(io, real); }
+  assert.equal(sent.length, 0, "không đăng lại lên Page đã chuyển");
+  // Đăng thêm thứ gì mới lên Page đó thì vẫn chặn.
+  assert.throws(() => updatePost(post.id, form("Áo mới", [page("p2")], "now")), /Du lịch/);
+  assert.throws(() => updatePost(post.id, form("Áo", [page("p2"), page("p1")], "now")), /Page "p1"/);
+  assert.equal(posts()[0].content, "Áo");
 });
 
 pageTest("lịch Page: không nhận Page lĩnh vực khác, Page đang trong lịch không đổi được", async () => {
