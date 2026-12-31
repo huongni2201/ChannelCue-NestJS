@@ -27,6 +27,8 @@ try {
   let finishWrite = () => {};
   let pageList: { id: string; name: string; fieldId: string | null }[] = [];
   let posts: unknown[] = [];
+  let planTarget: { accountId: string; targetId: string; targetName: string } | null = null;
+  const planWrites: unknown[] = [];
   const assigned: [string, unknown][] = [];
   let fieldsDown = false;
   const job = { id: 'job_1', kind: 'image', status: 'done', url: '/media/gia-lap.png', model: 'thử', prompt: 'ảnh thử', createdAt: '2026-12-30T01:00:00Z' };
@@ -66,7 +68,10 @@ try {
     const post = posts.find(p => path === '/api/posts/' + (p as { id: string }).id);
     if (post) return route.fulfill({ json: post });
     if (path === '/api/ideas' || path === '/api/ideas/results' || path === '/api/evergreen/slots') return route.fulfill({ json: [] });
-    if (path === '/api/page-plan') return route.fulfill({ json: { enabled: false, images: 1, target: null, coveredUntil: null } });
+    if (path === '/api/page-plan') {
+      if (req.method() === 'PATCH') { planWrites.push(req.postDataJSON()); planTarget = null; }
+      return route.fulfill({ json: { enabled: false, images: 1, target: planTarget, coveredUntil: null } });
+    }
     if (path === '/api/business') return route.fulfill({ json: profile ?? {} });
     if (path === '/api/research') return route.fulfill({ json: [] });
     if (path === '/api/studio') return route.fulfill({ json: [job] });
@@ -264,7 +269,13 @@ try {
   assert.equal(await target('Trang Du lịch').isChecked(), true);
   assert.equal(await target('Trang Váy').count(), 0);
 
+  planTarget = { accountId: 'a', targetId: 'p2', targetName: 'Trang Váy' };
   await menu.selectOption('ideas');
+  // Page đang trong lịch thì không đổi lĩnh vực được, nên phải có đường gỡ ra.
+  const dropPlanned = page.getByRole('button', { name: 'Bỏ Page khỏi lịch' });
+  await dropPlanned.click();
+  await dropPlanned.waitFor({ state: 'detached' });
+  assert.deepEqual(planWrites, [{ target: null, enabled: false }]);
   const planPage = page.locator('label').filter({ hasText: /^Page/ }).locator('select');
   await planPage.locator('option', { hasText: 'Trang Váy' }).waitFor({ state: 'attached' });
   assert.deepEqual(await planPage.locator('option').allTextContents(), ['Chọn Page', 'Trang Váy']);

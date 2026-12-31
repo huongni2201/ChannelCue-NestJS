@@ -1,6 +1,6 @@
 // Nối ý tưởng → phiên hội đồng → bài chờ duyệt. Chỉ tạo bài `review`: không duyệt, không lên lịch, không đăng.
 import {
-  contentFields, createPost, listPosts, listIdeas, nextFreeSlot, pagePlan, pageTarget as findPage, queuePostImages, targetKey, updateIdea, updatePost, type Post,
+  contentFields, createPost, listPosts, findIdea, nextFreeSlot, pagePlan, pageTarget as findPage, queuePostImages, targetKey, updateIdea, updatePost, type Post,
 } from "../social/public-api.js";
 import * as store from "./store.js";
 import { fieldIdOf, runInField } from "../../infrastructure/fields.js";
@@ -9,6 +9,9 @@ import type { PlanFields, ReviewSession } from "../../../shared/content-review.j
 import { contentOf, type PostContent } from "../../../shared/post-content.js";
 
 const OPENING = "opening";
+
+/** Lượt chốt chạy nền hoặc bấm lúc đang chọn lĩnh vực khác: lịch Page và bài mới phải theo lĩnh vực của ý. */
+const inIdeaField = <T>(ideaId: string, work: () => T): T => runInField(fieldIdOf(findIdea(ideaId) ?? {}), work);
 /** Bộ ảnh AI cho bài nhiều ảnh. */
 const ALBUM_IMAGES = 4;
 
@@ -20,11 +23,11 @@ function pageTarget({ channels }: PostContent) {
 
 /** Mở phiên và giữ ý tưởng để lịch tự động không viết trùng. */
 export async function openIdeaSession(input: { ideaId: string; plan: PlanFields; mode?: ReviewSession["mode"]; limit?: number }): Promise<ReviewSession> {
-  const idea = listIdeas().find((i) => i.id === input.ideaId);
+  const idea = findIdea(input.ideaId);
   if (!idea) throw new store.ReviewError("Không tìm thấy ý tưởng", 404);
   if (idea.status !== "picked") throw new store.ReviewError("Chỉ đưa ý đã chọn vào hội đồng");
   const content = contentOf(idea);
-  const target = pageTarget(content);
+  const target = inIdeaField(idea.id, () => pageTarget(content));
   // Giữ ngay, trước khi ghi phiên: lịch có thể đang viết bài từ chính ý này.
   updateIdea(idea.id, { reviewSessionId: idea.reviewSessionId || OPENING });
   try {
@@ -67,6 +70,10 @@ function check(session: ReviewSession, content: string) {
 }
 
 export async function createReviewedPost(session: ReviewSession, content: string, queueImages: typeof queuePostImages = queuePostImages): Promise<Post> {
+  return inIdeaField(session.source.ref, () => reviewedPost(session, content, queueImages));
+}
+
+async function reviewedPost(session: ReviewSession, content: string, queueImages: typeof queuePostImages): Promise<Post> {
   const target = check(session, content);
   const scheduledAt = target && await nextFreeSlot({ targets: [target] });
   // Trong lúc xếp giờ, bài của phiên có thể vừa được tạo, duyệt hay sửa.
@@ -83,21 +90,19 @@ export async function createReviewedPost(session: ReviewSession, content: string
   const { images } = pagePlan();
   // Chủ chọn không dùng ảnh AI trong Lịch 7 ngày: bài Facebook thường vẫn duyệt được khi chỉ có chữ.
   const textOnly = kind.contentType === "photo" && !images;
-  // Lượt chốt chạy nền, thừa hưởng lĩnh vực của request đã bấm chạy: bài mới phải theo lĩnh vực của ý.
-  const idea = (listIdeas().find((i) => i.id === session.source.ref) ?? {}) as { fieldId?: string };
-  const post = runInField(fieldIdOf(idea), () => createPost({ ...contentFields(kind), ...(textOnly ? { contentType: undefined } : {}), content, status: "review", scheduledAt, source: "idea" }));
+  const post = createPost({ ...contentFields(kind), ...(textOnly ? { contentType: undefined } : {}), content, status: "review", scheduledAt, source: "idea" });
   Object.assign(post, { ideaId: session.source.ref, reviewSessionId: session.id, reviewContent: post.content });
-  if (listIdeas().some((i) => i.id === session.source.ref)) updateIdea(session.source.ref, { status: "used", postId: post.id });
+  if (findIdea(session.source.ref)) updateIdea(session.source.ref, { status: "used", postId: post.id });
   if (kind.contentType === "album") void queueImages(post.id, ALBUM_IMAGES);
   else if (kind.contentType === "photo" && images) void queueImages(post.id, images);
   return post;
 }
 
 export const postHandoff = (queueImages: typeof queuePostImages = queuePostImages): NonNullable<ReviewDeps["handoff"]> => ({
-  check: (session, content) => { check(session, content); },
+  check: (session, content) => { inIdeaField(session.source.ref, () => check(session, content)); },
   create: (session, content) => createReviewedPost(session, content, queueImages),
   release: (session) => {
-    if (listIdeas().some((i) => i.id === session.source.ref && i.reviewSessionId === session.id)) {
+    if (findIdea(session.source.ref)?.reviewSessionId === session.id) {
       updateIdea(session.source.ref, { reviewSessionId: "" });
     }
   },

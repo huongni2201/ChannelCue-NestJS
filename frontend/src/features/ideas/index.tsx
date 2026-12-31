@@ -158,6 +158,8 @@ function PagePlanCard({ onFilled }: { onFilled: () => void }) {
       </div>
       {destinations.error && <Alert variant="error">{destinations.error}</Alert>}
       <UnassignedPages count={unassigned} />
+      {/* Page đang trong lịch thì không đổi lĩnh vực được, nên phải gỡ ra được. */}
+      {fields.length > 1 && plan.data?.target && <Button size="sm" variant="ghost" className="justify-self-start" onClick={() => save({ target: null, enabled: false })}>Bỏ Page khỏi lịch</Button>}
       {plan.data?.lastError && <Alert variant="error">{plan.data.lastError}</Alert>}
       <Switch checked={!!plan.data?.enabled} disabled={!plan.data?.target} onChange={(enabled) => save({ enabled })}>Tự soạn bài chờ duyệt từ ý đã chọn</Switch>
       <p className="m-0 text-xs text-muted-foreground">Chỉ tự soạn ý loại Bài + ảnh. Loại khác đưa vào hội đồng.</p>

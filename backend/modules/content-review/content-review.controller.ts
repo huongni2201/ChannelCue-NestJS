@@ -4,7 +4,7 @@ import { Controller, Get, HttpException, Param, Post, Put, Req, UseFilters, UseG
 import { z } from "zod";
 import { createLogger, errorMeta } from "../../infrastructure/logger.js";
 import { ErrorBodyFilter, LocalOnlyGuard, parse, readJsonBody } from "../../infrastructure/local-api.js";
-import { listIdeas } from "../social/public-api.js";
+import { findIdea } from "../social/public-api.js";
 import { confirmations, setConfirmations } from "./connections.js";
 import { applyAction, isRunning, type ReviewDeps } from "./engine.js";
 import { connectionStatus, liveAsk, readyProblem } from "./live.js";
@@ -67,7 +67,7 @@ async function view(sessionId: string): Promise<ReviewView> {
   const data = await readSession(sessionId);
   if (!data) throw new ReviewError("Không tìm thấy phiên hội đồng", 404);
   const { snapshot, source } = data.session;
-  const idea = listIdeas().find((i) => i.id === source.ref);
+  const idea = findIdea(source.ref);
   return {
     ...data,
     used: data.turns.filter((t) => t.counted).length,

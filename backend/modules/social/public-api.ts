@@ -7,7 +7,7 @@ export { askWebChat } from "./ai/webchat/run.js";
 export { RateLimitError } from "./ai/webchat/types.js";
 export { contentFields, pageTarget } from "./social/content-posts.js";
 export { contentRules, contentTask } from "./social/content-rules.js";
-export { listIdeas, updateIdea } from "./social/ideas.js";
+export { findIdea, updateIdea } from "./social/ideas.js";
 export { VN_PHONE } from "./social/leads.js";
 export { nextFreeSlot, pagePlan, targetKey } from "./social/page-plan.js";
 export { queuePostImages } from "./social/post-images.js";

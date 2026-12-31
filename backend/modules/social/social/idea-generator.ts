@@ -1,5 +1,7 @@
 import { getDb, saveDb, log } from "../../../infrastructure/store.js";
 import { asError } from "../../../infrastructure/errors.js";
+import { currentFieldId, fieldSettings, hasField, listFields, runInField } from "../../../infrastructure/fields.js";
+import { DEFAULT_FIELD_ID } from "../../../../shared/fields.js";
 import { listKnowledgeGaps } from "../../chat-hub/public-api.mjs";
 import { askWebChat, resolveTextPurpose } from "../ai/webchat/run.js";
 import { context } from "../ai/javis.js";
@@ -14,7 +16,8 @@ const PER_KIND = 15;
 const EVERY_MS = 7 * DAY;
 const RETRY_MS = 6 * 3_600_000;
 const PHONE = /(?:\+?84|0)(?:[\s.-]?\d){9}/g;
-let busy = false;
+/** Lĩnh vực đang tạo ý. */
+const busy = new Set<string>();
 
 const scrub = (text: unknown, author?: unknown) => {
   const name = String(author || "").trim();
@@ -31,10 +34,12 @@ export async function collectSignals(now = Date.now()): Promise<IdeaSource[]> {
       competitor.push({ kind: "competitor", ref: post.url, text: scrub(post.text) });
     }
   }
-  const asked: IdeaSource[] = (getDb().inbox || [])
+  // Hộp thư và câu bot chưa trả lời được là của bot, mà bot chỉ làm lĩnh vực mặc định.
+  const travel = currentFieldId() === DEFAULT_FIELD_ID;
+  const asked: IdeaSource[] = ((travel && getDb().inbox) || [])
     .filter((x: { fromSelf?: boolean; text?: string; createdAt?: string }) => !x.fromSelf && String(x.text).includes("?") && fresh(x.createdAt))
     .map((x: { id: string; text: string; author?: string }) => ({ kind: "question" as const, ref: x.id, text: scrub(x.text, x.author) }));
-  const gaps: IdeaSource[] = (await listKnowledgeGaps(WINDOW_DAYS))
+  const gaps: IdeaSource[] = (travel ? await listKnowledgeGaps(WINDOW_DAYS) : [])
     .map((g) => ({ kind: "question", ref: `gap:${g.id}`, text: scrub(g.question) }));
   // shortcut: hộp thư và câu chưa có đáp án chia đều 15 chỗ; thêm xếp hạng theo tần suất nếu cần.
   const half = Math.ceil(PER_KIND / 2);
@@ -79,22 +84,24 @@ function toIdea(raw: Record<string, any>, signals: IdeaSource[]): IdeaInput | nu
 }
 
 export async function generateIdeas(deps: { ask: typeof askWebChat } = { ask: askWebChat }): Promise<{ added: number; rejected: number }> {
-  if (busy) throw new Error("Đang tạo ý tưởng, chờ lượt này xong");
-  busy = true;
+  const field = currentFieldId();
+  if (busy.has(field)) throw new Error("Đang tạo ý tưởng, chờ lượt này xong");
+  busy.add(field);
   try {
     const signals = await collectSignals();
     const reply = await deps.ask(buildPrompt(signals), { purpose: resolveTextPurpose("research"), task: "ideas", timeoutMs: 300_000 });
     const raw = parseArray(reply.text);
     const ideas = raw.map((r) => toIdea(r, signals)).filter((i): i is IdeaInput => !!i);
+    fieldSettings(); // lĩnh vực bị xoá trong lúc AI nghĩ: báo lỗi, không ghi ý mồ côi
     const added = addIdeas(ideas).added.length;
     return { added, rejected: raw.length - ideas.length };
   } finally {
-    busy = false;
+    busy.delete(field);
   }
 }
 
 export function ideaSettings(): { enabled: boolean; lastRunAt: string | null; lastErrorAt?: string | null; lastError?: string } {
-  return (getDb().settings.ideas ||= { enabled: false, lastRunAt: null });
+  return (fieldSettings().ideas ||= { enabled: false, lastRunAt: null });
 }
 
 export function saveIdeaSettings(input: { enabled?: unknown }) {
@@ -104,9 +111,16 @@ export function saveIdeaSettings(input: { enabled?: unknown }) {
   return s;
 }
 
+/** Lần lượt từng lĩnh vực, mỗi bên có công tắc và lỗi riêng. */
 export async function ideasTick(now = Date.now(), deps?: { ask: typeof askWebChat }) {
+  for (const { id } of listFields()) {
+    if (hasField(id)) await runInField(id, () => fieldIdeasTick(now, deps)); // bị xoá giữa lượt thì bỏ qua
+  }
+}
+
+async function fieldIdeasTick(now: number, deps?: { ask: typeof askWebChat }) {
   const s = ideaSettings();
-  if (!s.enabled || busy) return;
+  if (!s.enabled || busy.has(currentFieldId())) return;
   if (s.lastRunAt && now - Date.parse(s.lastRunAt) < EVERY_MS) return;
   if (s.lastErrorAt && now - Date.parse(s.lastErrorAt) < RETRY_MS) return;
   try {

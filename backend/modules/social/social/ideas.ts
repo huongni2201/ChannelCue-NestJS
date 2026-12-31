@@ -1,4 +1,5 @@
 import { getDb, saveDb } from "../../../infrastructure/store.js";
+import { fieldStamp, inCurrentField } from "../../../infrastructure/fields.js";
 import { id } from "../../../infrastructure/util.js";
 import { contentOf, readContent, type Channel, type ContentType } from "../../../../shared/post-content.js";
 
@@ -18,8 +19,10 @@ export interface Idea {
   channels?: Channel[];
   /** Đang ở hội đồng AI: lịch tự động không viết bài từ ý này. */
   reviewSessionId?: string;
+  /** Ý của lĩnh vực mặc định không ghi trường này. */
+  fieldId?: string;
 }
-export type IdeaInput = Omit<Idea, "id" | "status" | "createdAt">;
+export type IdeaInput = Omit<Idea, "id" | "status" | "createdAt" | "fieldId">;
 
 function store(): Idea[] {
   const db = getDb();
@@ -38,12 +41,17 @@ function sameTitle(a: Set<string>, b: Set<string>): boolean {
 }
 
 export function listIdeas(status?: Idea["status"]): Idea[] {
-  return store().filter((i) => !status || i.status === status);
+  return store().filter((i) => inCurrentField(i) && (!status || i.status === status));
+}
+
+/** Mọi lĩnh vực: việc chạy nền tìm ý theo mã rồi mới biết nó thuộc đâu. */
+export function findIdea(ideaId: string): Idea | undefined {
+  return store().find((i) => i.id === ideaId);
 }
 
 export function addIdeas(input: IdeaInput[], now = Date.now()): { added: Idea[]; duplicates: number } {
   const list = store();
-  const recent = list.filter((i) => now - Date.parse(i.createdAt) <= DUPLICATE_WINDOW_MS).map((i) => words(i.title));
+  const recent = list.filter((i) => inCurrentField(i) && now - Date.parse(i.createdAt) <= DUPLICATE_WINDOW_MS).map((i) => words(i.title));
   const added: Idea[] = [];
   let duplicates = 0;
   for (const raw of input) {
@@ -55,7 +63,7 @@ export function addIdeas(input: IdeaInput[], now = Date.now()): { added: Idea[];
     recent.push(key);
     added.push({
       id: id("idea"), title, angle: String(raw.angle || "").trim(), why: String(raw.why || "").trim(),
-      category: raw.category, sources, status: "new", createdAt: new Date(now).toISOString(),
+      category: raw.category, sources, status: "new", createdAt: new Date(now).toISOString(), ...fieldStamp(),
     });
   }
   list.push(...added);
@@ -64,18 +72,20 @@ export function addIdeas(input: IdeaInput[], now = Date.now()): { added: Idea[];
   return { added, duplicates };
 }
 
-/** Giữ tối đa MAX_IDEAS: bỏ `dropped` cũ trước, rồi ý cũ khác; không bao giờ bỏ `picked`. */
+/** Mỗi lĩnh vực giữ tối đa MAX_IDEAS: bỏ `dropped` cũ trước, rồi ý cũ khác; không bao giờ bỏ `picked`. */
 function trim(list: Idea[]) {
-  while (list.length > MAX_IDEAS) {
-    let at = list.findIndex((i) => i.status === "dropped");
-    if (at < 0) at = list.findIndex((i) => i.status !== "picked");
+  let held = list.filter(inCurrentField).length;
+  while (held > MAX_IDEAS) {
+    let at = list.findIndex((i) => inCurrentField(i) && i.status === "dropped");
+    if (at < 0) at = list.findIndex((i) => inCurrentField(i) && i.status !== "picked");
     if (at < 0) return;
     list.splice(at, 1);
+    held--;
   }
 }
 
 export function updateIdea(ideaId: string, patch: { status?: Idea["status"]; title?: string; angle?: string; postId?: string; reviewSessionId?: string; contentType?: unknown; channels?: unknown }): Idea {
-  const idea = store().find((i) => i.id === ideaId);
+  const idea = findIdea(ideaId);
   if (!idea) throw new Error("không tìm thấy ý tưởng");
   if (patch.status !== undefined && !STATUSES.includes(patch.status)) throw new Error("trạng thái không hợp lệ");
   if (patch.title !== undefined && !String(patch.title).trim()) throw new Error("tiêu đề đang trống");
