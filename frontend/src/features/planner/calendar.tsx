@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Icon } from "@/shared/ui/icons";
 import { useApp } from "@/dashboard/app-context";
 import { useFields } from "@/dashboard/field-context";
+import { FieldFilter, matchesField } from "@/dashboard/field-tag";
 import { UnassignedPages } from "@/dashboard/unassigned-pages";
 import { useRemote } from "@/shared/lib/use-remote";
 import { api, get } from "@/dashboard/api";
@@ -172,7 +173,8 @@ function EvergreenPanel({ onClose }: { onClose: () => void }) {
 
 export function CalendarTab() {
   const { state } = useApp();
-  const posts = (state?.posts ?? []) as EvergreenPost[];
+  const [field, setField] = useState("all");
+  const posts = ((state?.posts ?? []) as EvergreenPost[]).filter((p) => matchesField(field, p));
   const [view, setView] = useState<"list" | "week" | "month">(() => window.innerWidth < 1024 ? "list" : "week");
   const [anchor, setAnchor] = useState(() => startOfDay(new Date()));
   const [showEvergreen, setShowEvergreen] = useState(false);
@@ -203,14 +205,15 @@ export function CalendarTab() {
   const pickSlot = (at: Date) => (at < new Date() ? toast("Khung giờ này đã qua") : openComposer({ scheduledAt: at }));
   const edit = (postId: string) => openComposer({ postId });
   const at = (d: Date, hour: number) => { const x = new Date(d); x.setHours(hour, 0, 0, 0); return x; };
-  const renderChip = (p: EvergreenPost) => (
+  // `compact`: ô lịch tuần, tháng.
+  const renderChip = (compact: boolean) => (p: EvergreenPost) => (
     <div key={p.id} className="flex min-w-0 items-center gap-1">
       {p.recycledFrom && (
         <span className="inline-flex flex-none items-center gap-0.5 rounded bg-primary-soft px-1 py-0.5 text-[10px] font-medium text-primary" title="Bài đăng lại từ kho Evergreen">
           <Icon name="refresh" size={10} />Đăng lại
         </span>
       )}
-      <div className="min-w-0 flex-1"><PostChip post={p} onOpen={edit} /></div>
+      <div className="min-w-0 flex-1"><PostChip post={p} onOpen={edit} compact={compact} /></div>
     </div>
   );
 
@@ -224,6 +227,7 @@ export function CalendarTab() {
           <Button size="sm" variant="ghost" aria-label="Sau" onClick={() => move(1)}>›</Button>
         </div>
         <h2 className="m-0 text-base font-semibold">{title}</h2>
+        <FieldFilter value={field} onChange={setField} />
         <Button size="sm" variant={showEvergreen ? "default" : "ghost"} className="ml-auto" onClick={() => setShowEvergreen((v) => !v)}>Kho Evergreen</Button>
         <Button size="sm" variant={showSheet ? "default" : "ghost"} onClick={() => setShowSheet((v) => !v)}>Google Sheet</Button>
         <span className="text-muted-foreground">{inRange.length} bài trong {isWeek ? "tuần" : "tháng"}</span>
@@ -245,7 +249,7 @@ export function CalendarTab() {
                       <h3 className="text-sm font-semibold">{sameDay(day, today) ? "Hôm nay" : DAYS[i]} · {day.getDate()}/{day.getMonth() + 1}</h3>
                       {sameDay(slot, day) && <Button size="sm" variant="ghost" onClick={() => pickSlot(slot)}>+ Hẹn giờ</Button>}
                     </div>
-                    {here.length ? here.map(renderChip) : <span className="text-xs text-muted-foreground">Chưa có bài</span>}
+                    {here.length ? here.map(renderChip(false)) : <span className="text-xs text-muted-foreground">Chưa có bài</span>}
                   </section>
                 );
               })}
@@ -263,7 +267,7 @@ export function CalendarTab() {
                     const past = new Date(day).setHours(h + 1) < Date.now();
                     return <div key={i} {...slotButton(() => pickSlot(at(day, h)), `Đặt bài ${day.getDate()}/${day.getMonth() + 1} lúc ${h} giờ`)} className={cn("grid cursor-pointer content-start gap-0.5 overflow-auto border-b border-l p-0.5 hover:bg-muted/50", past && "bg-muted/40")} style={{ height: HOUR_PX }}>
                       {here.length > 1 && <span className="pointer-events-none justify-self-end text-[10px] font-semibold text-primary">{here.length} bài</span>}
-                      {here.map(renderChip)}
+                      {here.map(renderChip(true))}
                     </div>;
                   })}
                 </div>
@@ -278,7 +282,7 @@ export function CalendarTab() {
                 return (
                   <div key={i} {...slotButton(() => pickSlot(at(day, 9)), `Đặt bài ngày ${day.getDate()}/${day.getMonth() + 1}`)} className={cn("grid min-h-24 cursor-pointer content-start gap-0.5 border-b border-l p-1 hover:bg-muted/50", day.getMonth() !== anchor.getMonth() && "bg-muted/40 text-muted-foreground", sameDay(day, today) && "bg-primary-soft")}>
                     <div className="text-xs font-semibold">{day.getDate()}</div>
-                    {here.slice(0, 3).map(renderChip)}
+                    {here.slice(0, 3).map(renderChip(true))}
                     {here.length > 3 && <button className="text-left text-xs text-primary" onClick={(e) => { e.stopPropagation(); setView("week"); setAnchor(day); }}>+{here.length - 3} bài nữa</button>}
                   </div>
                 );
@@ -288,7 +292,7 @@ export function CalendarTab() {
         </div>
         <aside className="grid content-start gap-1.5">
           <h3 className="m-0 text-sm font-semibold">Bản nháp <span className="font-normal text-muted-foreground">{drafts.length}</span></h3>
-          {drafts.length ? drafts.map(renderChip) : <p className="m-0 text-muted-foreground">Bài lưu nháp sẽ nằm ở đây cho tới khi bạn hẹn giờ.</p>}
+          {drafts.length ? drafts.map(renderChip(false)) : <p className="m-0 text-muted-foreground">Bài lưu nháp sẽ nằm ở đây cho tới khi bạn hẹn giờ.</p>}
           <Button size="sm" onClick={() => openComposer({})}>＋ Viết nháp</Button>
         </aside>
       </div>

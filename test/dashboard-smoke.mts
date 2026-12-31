@@ -29,6 +29,9 @@ try {
   let posts: unknown[] = [];
   let planTarget: { accountId: string; targetId: string; targetName: string } | null = null;
   const planWrites: unknown[] = [];
+  let pending: { id: string }[] = [];
+  const approved: string[] = [];
+  const card = (id: string, fieldId: string, manual: { channel: string }[] = []) => ({ id, kind: 'post', title: 'Bài chờ duyệt', text: 'Nội dung ' + id, fieldId, approvable: true, editable: true, manual });
   const assigned: [string, unknown][] = [];
   let fieldsDown = false;
   const job = { id: 'job_1', kind: 'image', status: 'done', url: '/media/gia-lap.png', model: 'thử', prompt: 'ảnh thử', createdAt: '2026-12-30T01:00:00Z' };
@@ -65,6 +68,14 @@ try {
       return route.fulfill({ json: { ok: true } });
     }
     if (/^\/api\/accounts\/[^/]+\/destinations$/.test(path)) return route.fulfill({ json: { pages: pageList.map(({ id, name }) => ({ id, name })), groups: [], instagram: [] } });
+    if (path === '/api/approvals') return route.fulfill({ json: { items: pending, mode: 'review', label: 'Duyệt tay' } });
+    const decided = /^\/api\/approvals\/([^/]+)\/ok$/.exec(path);
+    if (decided) {
+      const id = decodeURIComponent(decided[1]);
+      approved.push(id);
+      pending = pending.filter(item => item.id !== id);
+      return route.fulfill({ json: { ok: true } });
+    }
     const post = posts.find(p => path === '/api/posts/' + (p as { id: string }).id);
     if (post) return route.fulfill({ json: post });
     if (path === '/api/ideas' || path === '/api/ideas/results' || path === '/api/evergreen/slots') return route.fulfill({ json: [] });
@@ -98,6 +109,16 @@ try {
   await page.getByText('Cảnh báo tài khoản Facebook').waitFor();
   await menu.selectOption('calendar');
   await page.getByText('Chưa có bài', { exact: true }).first().waitFor();
+  const fieldFilter = page.getByLabel('Lọc theo lĩnh vực');
+  const tag = (name: string) => page.locator('main span').filter({ hasText: new RegExp(`^${name}$`) });
+  assert.equal(await fieldFilter.count(), 0, 'một lĩnh vực thì không có bộ lọc');
+  pending = [card('po:t1', 'default')];
+  await menu.selectOption('approvals');
+  await page.getByRole('button', { name: 'Duyệt & gửi' }).waitFor();
+  assert.equal(await fieldFilter.count(), 0);
+  assert.equal(await tag('Du lịch').count(), 0, 'một lĩnh vực thì không nhãn');
+  pending = [];
+  await menu.selectOption('calendar');
   await page.getByLabel('Sau', { exact: true }).click();
   await page.getByRole('button', { name: 'Hôm nay', exact: true }).click();
   await menu.selectOption('business-profile');
@@ -298,6 +319,53 @@ try {
   await menu.selectOption('post-facebook');
   await target('Trang Mới').waitFor();
   assert.equal(await unassignedNote.count(), 0);
+
+  // Nhãn và bộ lọc lĩnh vực: bộ lọc là của màn, mặc định Tất cả dù đầu trang đang chọn Thời trang.
+  fieldList = [travel, { ...fashion, tiktok: 'macdep' }];
+  pending = [card('po:t1', 'default'), card('po:f1', 'field_2', [{ channel: 'tiktok' }]), card('po:f2', 'field_2')];
+  // Đặt ở ô muộn nhất, cột phải nhất: chỗ dễ đẩy phần tử ra ngoài khung cuộn của lịch.
+  const sunday = new Date();
+  sunday.setDate(sunday.getDate() + ((7 - sunday.getDay()) % 7));
+  sunday.setHours(23, 0, 0, 0);
+  posts = [...posts, { ...(posts[0] as object), id: 'post_new', content: 'Váy linen', fieldId: 'field_2', scheduledAt: sunday.toISOString() }];
+  await page.reload();
+  await picker.waitFor();
+  assert.equal(await picker.inputValue(), 'field_2');
+  await menu.selectOption('approvals');
+  await page.getByRole('button', { name: 'Duyệt tất cả (3)' }).waitFor();
+  assert.equal(await fieldFilter.inputValue(), 'all');
+  assert.equal(await tag('Du lịch').count(), 1);
+  assert.equal(await tag('Thời trang').count(), 2);
+  assert.match(await page.getByRole('region', { name: 'TikTok' }).innerText(), /TikTok\s*·\s*@macdep/);
+  await fieldFilter.selectOption('field_2');
+  page.once('dialog', dialog => void dialog.accept());
+  await page.getByRole('button', { name: 'Duyệt tất cả (2)' }).click();
+  await page.getByText('Không có gì chờ duyệt ở lĩnh vực này.').waitFor();
+  assert.deepEqual(approved, ['po:f1', 'po:f2'], 'chỉ gửi bài đang hiện');
+  await fieldFilter.selectOption('all');
+  await page.getByText('Bài chờ duyệt').waitFor();
+
+  await menu.selectOption('calendar');
+  const tour = page.getByRole('button', { name: /Tour Đà Nẵng/ });
+  const dress = page.getByRole('button', { name: /Váy linen/ });
+  await dress.waitFor();
+  assert.equal(await tour.locator('span', { hasText: /^Du lịch$/ }).count(), 1);
+  assert.equal(await dress.locator('span', { hasText: /^Thời trang$/ }).count(), 1);
+  // Ô tuần và tháng hẹp: nhãn viết tắt, không được tràn ra ngoài ô.
+  await page.setViewportSize({ width: 1366, height: 800 });
+  for (const view of ['Tuần', 'Tháng']) {
+    await page.getByRole('tab', { name: view }).click();
+    await dress.getByText('TT', { exact: true }).waitFor();
+    for (const chip of [tour, dress]) assert.ok(await chip.evaluate(el => el.scrollWidth <= el.clientWidth), `${view}: thẻ bài tràn ô`);
+    // Khung cuộn của trang không được dài thêm: chỉ lịch bên trong mới cuộn.
+    assert.ok(await page.locator('main div.flex-1.overflow-auto').first().evaluate(el => el.scrollHeight <= el.clientHeight && el.scrollWidth <= el.clientWidth), `${view}: trang cuộn vào khoảng trống`);
+  }
+  await page.getByRole('tab', { name: 'Danh sách' }).click();
+  await page.setViewportSize({ width: 390, height: 800 });
+  await fieldFilter.selectOption('field_2');
+  await tour.waitFor({ state: 'detached' });
+  await dress.waitFor();
+  await menu.selectOption('business-profile');
   pageList = [];
   posts = [];
   await menu.selectOption('business-profile');

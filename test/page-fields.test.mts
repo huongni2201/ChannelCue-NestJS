@@ -238,6 +238,8 @@ pageTest("Chờ duyệt: bình luận dưới bài lĩnh vực khác không tự
     getDb().inbox = [comment("duoi-du-lich", 111), comment("duoi-thoi-trang", 222)];
 
     const card = (id: string) => listPending().find((x) => x.id === id) as any;
+    // Thẻ nào cũng mang mã lĩnh vực; mục không phải bài là của mặc định.
+    assert.deepEqual(["po:cho-dl", "po:cho-tt", "ib:duoi-thoi-trang"].map((id) => card(id).fieldId), ["default", fashion, "default"]);
     assert.equal(card("ib:duoi-du-lich").auto, true);
     assert.equal(card("ib:duoi-thoi-trang").auto, false);
     assert.match(card("ib:duoi-thoi-trang").note, /lĩnh vực khác/);

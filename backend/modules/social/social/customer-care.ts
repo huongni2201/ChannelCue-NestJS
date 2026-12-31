@@ -168,7 +168,7 @@ export function listPending() {
     const approvable = p.status === "review" && !!p.targets?.length;
     out.push({ id: `po:${p.id}`, kind: "post", title: approvable ? "Bài chờ duyệt" : "Bài chờ bạn đăng", text: String(p.content || ""), note: [p.imageError && `⚠ Thiếu ảnh, ${p.imageError}`, runInField(fieldIdOf(p), () => tourPostProblem(String(p.content || ""))).replace(/^(?=.)/, "⚠ ")].filter(Boolean).join(" · "), at: p.updatedAt || p.createdAt,
       makingImages: imagesInProgress.has(p.id), canAddImages: canAddImages(p),
-      approvable, editable: p.status === "review", contentType: p.contentType, manual: p.manual ?? [],
+      approvable, editable: p.status === "review", contentType: p.contentType, manual: p.manual ?? [], fieldId: fieldIdOf(p),
       ...(p.targets?.length ? { facebook: facebookState(p) } : {}),
       targetNames: (p.targets || []).map((t: { targetName?: string }) => t.targetName).filter(Boolean),
       media: (p.media || []).filter((m: { url?: string }) => m.url).map((m: { name: string; type: string; url: string }) => ({ name: m.name, type: m.type, url: m.url })),
@@ -183,7 +183,8 @@ export function listPending() {
     const verdict = inboxVerdict(it, threads.get(threadOf(it)) || []);
     out.push({ id: `ib:${it.id}`, kind: "inbox", title: `${it.kind === "comment" ? "Trả lời bình luận" : "Trả lời tin nhắn"} · ${it.author || "khách"}`, text: it.suggestion, note: `Khách: ${String(it.text || "").slice(0, 120)}${verdict.auto ? "" : ` · Cần bạn duyệt: ${verdict.reason}`}`, auto: verdict.auto, sources: it.sources || [], at: it.createdAt });
   }
-  return out.sort((x, y) => String(y.at || "").localeCompare(String(x.at || "")));
+  // Mục không phải bài (trợ lý, chăm khách, hộp thư) là việc của lĩnh vực mặc định.
+  return out.map((x): (typeof out)[number] => ({ fieldId: DEFAULT_FIELD_ID, ...x })).sort((x, y) => String(y.at || "").localeCompare(String(x.at || "")));
 }
 
 function split(key: string) {
