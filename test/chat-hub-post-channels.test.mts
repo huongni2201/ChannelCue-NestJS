@@ -3,6 +3,9 @@ import { Readable } from 'node:stream';
 import { test } from 'node:test';
 
 // Kênh đăng bài: registry theo loại (domain/post-channels) và route /api/post-channels dùng nó.
+const { withTestDb } = await import('./helpers/db.mts');
+const { flushDb, getDb, initializeStore } = await import('../dist/backend/infrastructure/store.js');
+const { addField } = await import('../dist/backend/infrastructure/fields.js');
 const { createPostChannels } = await import('../dist/backend/modules/chat-hub/domain/post-channels.mjs');
 const { PostChannelsController } = await import('../dist/backend/modules/chat-hub/http/controllers/post-channels.controller.mjs');
 const { http } = await import('../dist/backend/modules/chat-hub/lib/http.mjs');
@@ -207,4 +210,29 @@ test('đăng bài: quá hạn hoặc đứt kết nối sau khi gửi là "chưa
   }
   reply = () => { throw fail('ECONNABORTED'); };
   assert.deepEqual(await publish('th:th1'), { error: 'ECONNABORTED' });
+});
+
+test('post-channels: Page lĩnh vực khác hoặc chưa gán không đăng được, không gọi mạng, vẫn gỡ được', async (t) => {
+  await withTestDb(async () => {
+    await initializeStore();
+    try {
+      const fashion = addField('Thời trang').id;
+      getDb().pageFields = { '1': 'default', '2': fashion };
+      const post = t.mock.method(http, 'post', async () => ({ status: 200, data: { id: 'ok' } }));
+      const { postChannels, call, cfg } = setup({ facebook: { pages: [
+        { id: '1', name: 'A', token: 'gia', ig: '91' }, { id: '2', name: 'B', token: 'gia', ig: '92' }, { id: '3', name: 'C', token: 'gia' },
+      ] } });
+      for (const code of ['fb:2', 'ig:92', 'fb:3']) {
+        await assert.rejects(postChannels.find(code)!.publish({ content: 'x', image: 'https://x.vn/a.jpg' }), /không thuộc lĩnh vực mặc định/, code);
+        assert.match(postChannels.find(code)!.blocked!, /không thuộc lĩnh vực mặc định/);
+      }
+      assert.equal(post.mock.callCount(), 0);
+      const blocked = postChannels.list().filter((c: { blocked?: string }) => c.blocked).map((c: { code: string }) => c.code);
+      assert.deepEqual(blocked, ['fb:2', 'fb:3', 'ig:92']);
+      assert.equal(postChannels.find('fb:1')!.blocked, undefined);
+      assert.deepEqual(await postChannels.find('fb:1')!.publish({ content: 'x' }), { id: 'ok' });
+      assert.equal((await call({ deleted: 'fb:2' })).status, 200);
+      assert.deepEqual(cfg.facebook.pages.map((p: { id: string }) => p.id), ['1', '3']);
+    } finally { getDb().fields = []; await flushDb(); }
+  })();
 });

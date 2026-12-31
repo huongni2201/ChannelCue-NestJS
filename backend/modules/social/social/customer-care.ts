@@ -22,6 +22,10 @@ import { imagesInProgress, skipManual, waitsForManual, type Post } from "./posts
 import { mediaProblem } from "../../../../shared/post-content.js";
 import { claimSend } from "./send-lock.js";
 import { isAccountLocked } from "../queue/account-locks.js";
+import { postKey } from "../accounts/guard.js";
+import { liveResults } from "./post-report.js";
+import { fieldIdOf, runInField } from "../../../infrastructure/fields.js";
+import { DEFAULT_FIELD_ID } from "../../../../shared/fields.js";
 
 const MODES = ["manual", "review", "automatic"];
 const MODE_LABEL: Record<string, string> = { manual: "Người chăm sóc", review: "AI soạn, tôi duyệt", "automatic": "AI tự chăm sóc" };
@@ -97,10 +101,23 @@ export function enqueueAgentAction(tool: string, args = {}, run: {id?: string; g
 // Cùng cuộc: tin nhắn theo thread; bình luận theo người bình luận trên cùng bài.
 const threadOf = (it: Record<string, any>) => `${it.accountId}|${it.threadId || `${it.author}|${it.postUrl || it.url}`}`;
 
+/** `postKey` chỉ nhận id số: `permalink.php?story_fbid=pfbid...` rút còn đường dẫn chung, phải so cả URL. */
+const samePost = (a: string, b: string) => {
+  const key = postKey(a);
+  return key.endsWith(".php") ? a === b : key === postKey(b);
+};
+
+/** Bình luận dưới bài app đã đăng cho lĩnh vực khác: nháp lấy từ tài liệu của mặc định nên không tự gửi. */
+function underOtherFieldPost(url: string) {
+  return !!url && (db().posts || []).some((p: Post) => fieldIdOf(p) !== DEFAULT_FIELD_ID
+    && liveResults(p).some(([, r]) => r.url && samePost(url, r.url)));
+}
+
 function inboxVerdict(it: Record<string, any>, inbox: Record<string, any>[], reply = it.suggestion) {
   const at = (x: Record<string, any>) => Date.parse(x.createdAt || x.at || "");
   if (it.autoError) return { auto: false, reason: `gửi tự động lỗi: ${it.autoError} — kiểm tra khách đã nhận chưa rồi mới gửi lại` };
   if (Date.parse(it.autoRetryAt || "") > Date.now()) return { auto: false, reason: "chưa gửi được, đang chờ thử lại" };
+  if (underOtherFieldPost(it.postUrl)) return { auto: false, reason: "bình luận dưới bài của lĩnh vực khác" };
   return autoSendVerdict({ ...it, suggestion: reply }, {
     now: Date.now(),
     newerFromSameThread: inbox.some((x) => x !== it && !x.fromSelf && threadOf(x) === threadOf(it) && at(x) >= at(it)),
@@ -149,7 +166,7 @@ export function listPending() {
   for (const p of d.posts || []) {
     if (p.status !== "review" && !waitsForManual(p)) continue;
     const approvable = p.status === "review" && !!p.targets?.length;
-    out.push({ id: `po:${p.id}`, kind: "post", title: approvable ? "Bài chờ duyệt" : "Bài chờ bạn đăng", text: String(p.content || ""), note: [p.imageError && `⚠ Thiếu ảnh, ${p.imageError}`, tourPostProblem(String(p.content || "")).replace(/^(?=.)/, "⚠ ")].filter(Boolean).join(" · "), at: p.updatedAt || p.createdAt,
+    out.push({ id: `po:${p.id}`, kind: "post", title: approvable ? "Bài chờ duyệt" : "Bài chờ bạn đăng", text: String(p.content || ""), note: [p.imageError && `⚠ Thiếu ảnh, ${p.imageError}`, runInField(fieldIdOf(p), () => tourPostProblem(String(p.content || ""))).replace(/^(?=.)/, "⚠ ")].filter(Boolean).join(" · "), at: p.updatedAt || p.createdAt,
       makingImages: imagesInProgress.has(p.id), canAddImages: canAddImages(p),
       approvable, editable: p.status === "review", contentType: p.contentType, manual: p.manual ?? [],
       ...(p.targets?.length ? { facebook: facebookState(p) } : {}),

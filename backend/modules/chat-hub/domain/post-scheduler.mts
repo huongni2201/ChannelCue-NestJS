@@ -114,7 +114,9 @@ export function schedulePosts({ erp, getConfig, patchConfig, reportError, listCh
             // Kênh ném lỗi nghĩa là app còn sống → gỡ dấu, nhịp sau thử lại như cũ.
             results[channelId] = { publishing: true };
             attempted.add(channelId);
-            const r = target ? await target.publish({ ...post, content: text, media }).catch(async (e: unknown) => { delete results[channelId]; await save([channelId], false); throw e; }) : { error: "Kênh chưa nối hoặc đã gỡ" };
+            // Kênh bị chặn là lỗi chắc chắn: ghi vào bài, không ném để khỏi thử lại mỗi nhịp.
+            const r = !target ? { error: "Kênh chưa nối hoặc đã gỡ" } : target.blocked ? { error: target.blocked }
+              : await target.publish({ ...post, content: text, media }).catch(async (e: unknown) => { delete results[channelId]; await save([channelId], false); throw e; });
             results[channelId] = r.pending ? { ...r, desde: Date.now() } : r;
             // Lưu ngay mọi kết quả, kể cả lỗi và "chưa rõ": lượt có thể dừng trước khi tới lần ghi cuối.
             if (!(await save([channelId], false))) continue posts;
@@ -152,7 +154,7 @@ export function schedulePosts({ erp, getConfig, patchConfig, reportError, listCh
         for (let j = existingCount; j < everyDay; j++) emptySlots.push(new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, startMinute + j * gapMinutes).getTime());
       }
       if (!emptySlots.length) return 0;
-      const targetChannels = (listChannels?.() || []).filter((k) => !cf.channel?.length || cf.channel.includes(k.code));
+      const targetChannels = (listChannels?.() || []).filter((k) => !k.blocked && (!cf.channel?.length || cf.channel.includes(k.code)));
       if (!targetChannels.length) throw new Error("Chưa có kênh đăng nào để AI lên lịch.");
       const productLines = (await erp.readAll("revidapi-erp", "products")).filter((x) => x.salePrice).slice(0, 30).map((x) => `${x.name} – ${x.salePrice}đ${Number(x.stock) <= 0 ? " (HẾT HÀNG, không viết bài mời mua)" : ""}`).join("\n");
       const marketDoc = docs.find((t) => t.folder === "Thị trường");

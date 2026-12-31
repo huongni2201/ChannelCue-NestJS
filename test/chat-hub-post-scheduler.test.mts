@@ -317,3 +317,19 @@ test('AI tự lên lịch: còn đủ chỗ trong ngày thì vẫn cách nhau 3 
   assert.deepEqual((await plan({ days: 1, perDay: 2, hours: '19:00' }, 1)).map((s) => s.time), ['19:00', '22:00']);
   assert.deepEqual((await plan({ days: 1, perDay: 1, hours: '00:30' }, 1)).map((s) => s.time), ['00:30']);
 });
+
+test('scheduler: kênh bị chặn (Page lĩnh vực khác) ghi lỗi, không gọi đăng, kênh còn lại vẫn đăng', async () => {
+  const blocked = { name: 'B', blocked: 'Page này không thuộc lĩnh vực mặc định', publish: async () => { throw new Error('không được gọi'); } };
+  const other = { name: 'tt', publish: async () => ({ id: 'x' }) };
+  const { tick, state } = setup(due({ channel: ['fb:2', 'bf:c1'] }), { 'fb:2': blocked, 'bf:c1': other });
+  await tick();
+  assert.equal(state().results['fb:2'].error, blocked.blocked);
+  assert.equal(state().results['bf:c1'].id, 'x');
+  assert.equal(state().status, 'error');
+});
+
+test('scheduler: AI lên lịch bỏ kênh bị chặn', async () => {
+  const scheduler = schedulePosts({ erp: { planningDocuments: async () => [] }, getConfig: () => ({ apiKey: 'gia' }), patchConfig: () => {}, reportError: () => {}, startTimers: false,
+    listChannels: () => [{ code: 'fb:2', name: 'B', kind: 'facebook', blocked: 'chặn' }] } as never);
+  await assert.rejects(scheduler.dailyRepeat(), /Chưa có kênh đăng nào/);
+});

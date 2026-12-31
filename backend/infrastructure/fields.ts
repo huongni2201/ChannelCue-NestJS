@@ -1,7 +1,7 @@
 // Danh sách lĩnh vực, lĩnh vực đang chạy và Page thuộc lĩnh vực nào.
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { DEFAULT_FIELD_ID, type FieldInfo } from '../../shared/fields.js';
-import { getDb, saveDb } from './store.js';
+import { getDb, saveDb, storeReady } from './store.js';
 import { id as newId } from './util.js';
 
 export const FIELD_GONE = 'Lĩnh vực này không còn. Tải lại trang.';
@@ -113,7 +113,7 @@ export async function deleteField(id: string) {
 
 /** Chỉ có một lĩnh vực thì Page nào cũng là của mặc định; `null` = chưa gán. */
 export function pageFieldId(pageId: string): string | null {
-  if (!records().some((f) => f.id !== DEFAULT_FIELD_ID)) return DEFAULT_FIELD_ID;
+  if (!storeReady() || !records().some((f) => f.id !== DEFAULT_FIELD_ID)) return DEFAULT_FIELD_ID;
   const assigned = getDb().pageFields;
   return assigned && Object.hasOwn(assigned, pageId) ? assigned[pageId] : null;
 }

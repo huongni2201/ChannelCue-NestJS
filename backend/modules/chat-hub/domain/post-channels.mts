@@ -3,6 +3,8 @@ import { http, jsonBody } from "../lib/http.mjs";
 import { FACEBOOK_GRAPH as GRAPH } from "../lib/facebook-graph.mjs";
 import { BROWSER_KINDS } from "../lib/browser.mjs";
 import { keepIfMasked } from "../config.mjs";
+import { pageFieldId } from "../../../infrastructure/fields.js";
+import { DEFAULT_FIELD_ID } from "../../../../shared/fields.js";
 
 // Kênh đăng bài (Fanpage, Instagram, Threads, Telegram, WordPress, kênh trình duyệt). Mỗi loại là một PostChannelKind
 // gom đủ 4 việc: liệt kê, tìm theo mã, đăng, nối/gỡ. Thêm loại mới = thêm một phần tử vào `kinds` ở createPostChannels.
@@ -31,7 +33,8 @@ async function send(url: string, body: unknown, config: Parameters<typeof http.p
   if ([502, 504, 524].includes(r.status)) throw Object.assign(new Error("HTTP " + r.status), { code: "ERR_BAD_RESPONSE" });
   return r;
 }
-export type PostChannelInfo = { code: string; name: string; kind: string; expiresAt?: number; loggedIn?: boolean; prompt?: string };
+/** `blocked` = vì sao Kênh Chat không được đăng lên kênh này; vẫn liệt kê để gỡ được. */
+export type PostChannelInfo = { code: string; name: string; kind: string; expiresAt?: number; loggedIn?: boolean; prompt?: string; blocked?: string };
 /** Bản sao `dangBai` đã chuẩn hóa: các connector sửa nó rồi ghi lại bằng patchConfig({ dangBai }). */
 type Posting = { prompt: Record<string, string>; telegram: any[]; wordpress: any[]; threads: any[]; browser: any[]; buffer: any[]; bufferKey: string };
 type Connect = (m: Record<string, any>) => Promise<string | null>;
@@ -41,7 +44,7 @@ interface PostChannelKind {
   /** Giá trị `loai` trong yêu cầu nối kênh mà loại này xử lý; để trống nếu không có luồng nối riêng (Instagram đi kèm Fanpage). */
   connectAs?: readonly string[];
   list(): Omit<PostChannelInfo, "prompt">[];
-  find(id: string): { name: string; publish(body: PostBody): Promise<PublishResult>; status?(postId: string): Promise<PublishResult> } | undefined;
+  find(id: string): { name: string; blocked?: string; publish(body: PostBody): Promise<PublishResult>; status?(postId: string): Promise<PublishResult> } | undefined;
   /** Phần cấu hình cần ghi để gỡ kênh `id`. */
   remove(id: string): Record<string, unknown>;
   connect?: Connect;
@@ -54,6 +57,13 @@ export function createPostChannels({ getConfig, patchConfig, browserPool }: { ge
   };
   const pages = () => getConfig().facebook?.pages || [];
   const patchPages = (next: Record<string, any>[]) => ({ facebook: { ...getConfig().facebook, pages: next } });
+  // Kênh Chat luôn viết theo lĩnh vực mặc định nên chỉ đăng lên Page của lĩnh vực đó (Instagram đi theo Trang).
+  const pageBlock = (page: Record<string, any>): { blocked?: string } =>
+    pageFieldId(String(page.id)) === DEFAULT_FIELD_ID ? {} : { blocked: "Page này không thuộc lĩnh vực mặc định nên Kênh Chat không đăng." };
+  function pageChannel(page: Record<string, any>, name: string, publish: (body: PostBody) => Promise<PublishResult>) {
+    const { blocked } = pageBlock(page);
+    return { name, blocked, publish: blocked ? async () => { throw new Error(blocked); } : publish };
+  }
 
   // ---- Đăng bài ----
   async function postForm(url: string, form: Record<string, string>) {
@@ -240,12 +250,12 @@ export function createPostChannels({ getConfig, patchConfig, browserPool }: { ge
 
   const kinds: PostChannelKind[] = [
     { prefix: "fb", connectAs: ["facebook"], connect: (m) => (m.appSecret ? connectFacebookApp(m) : connectFacebookPage(m)),
-      list: () => pages().map((t: { id: string; name: string }) => ({ code: "fb:" + t.id, name: t.name || "Fanpage " + t.id, kind: "facebook" })),
-      find: (id) => { const t = pages().find((x: { id: string }) => x.id === id); return t && { name: t.name || id, publish: (b) => postFacebook(t, asImage(b)) }; },
+      list: () => pages().map((t: { id: string; name: string }) => ({ code: "fb:" + t.id, name: t.name || "Fanpage " + t.id, kind: "facebook", ...pageBlock(t) })),
+      find: (id) => { const t = pages().find((x: { id: string }) => x.id === id); return t && pageChannel(t, t.name || id, (b) => postFacebook(t, asImage(b))); },
       remove: (id) => patchPages(pages().filter((t: { id: string }) => t.id !== id)) },
     { prefix: "ig",   // Instagram đi kèm Trang Facebook: nối cùng Fanpage, gỡ chỉ xóa phần ig của Trang đó
-      list: () => pages().filter((t: { ig: string }) => t.ig).map((t: { ig: string; instagramName: string }) => ({ code: "ig:" + t.ig, name: "@" + (t.instagramName || t.ig), kind: "instagram" })),
-      find: (id) => { const t = pages().find((x: { ig: string }) => x.ig === id); return t && { name: "Instagram " + (t.instagramName || id), publish: (b) => postInstagram(t, asImage(b)) }; },
+      list: () => pages().filter((t: { ig: string }) => t.ig).map((t: { ig: string; instagramName: string }) => ({ code: "ig:" + t.ig, name: "@" + (t.instagramName || t.ig), kind: "instagram", ...pageBlock(t) })),
+      find: (id) => { const t = pages().find((x: { ig: string }) => x.ig === id); return t && pageChannel(t, "Instagram " + (t.instagramName || id), (b) => postInstagram(t, asImage(b))); },
       remove: (id) => patchPages(pages().map((t: { ig: string }) => (t.ig === id ? { ...t, ig: undefined, instagramName: undefined } : t))) },
     listedKind("threads", { prefix: "th", connectAs: ["threads"], connect: connectThreads, info: (t) => ({ name: "@" + t.name, kind: "threads", expiresAt: t.expiresAt }), name: (t) => "Threads " + t.name, publish: (t, b) => postThreads(t, asImage(b)) }),
     listedKind("telegram", { prefix: "tg", connectAs: ["telegram"], connect: connectTelegram, info: (t) => ({ name: t.name, kind: "telegram" }), name: (t) => t.name, publish: (t, b) => postTelegram(t, asImage(b)) }),

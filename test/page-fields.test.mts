@@ -24,6 +24,8 @@ const { createEvergreenSlot, evergreenTick } = await import("../dist/backend/mod
 const { savePagePlan, pagePlan } = await import("../dist/backend/modules/social/social/page-plan.js");
 const { addIdeas } = await import("../dist/backend/modules/social/social/ideas.js");
 const { createReviewedPost } = await import("../dist/backend/modules/content-review/post-handoff.js");
+const { autoTick, canAutoSend, listPending, setCareMode } = await import("../dist/backend/modules/social/social/customer-care.js");
+const { bindTourPrices, bindZaloPersonal } = await import("../dist/backend/modules/chat-hub/public-api.mjs");
 
 const IDS = { p1: "101", p2: "102", p3: "103" } as const;
 const page = (name: keyof typeof IDS) => ({ accountId: "a1", type: "page", targetId: IDS[name], targetName: name });
@@ -221,3 +223,68 @@ test("server: danh sách Page và gán Page qua /api/fields", withTestDb(async (
     ]);
   } finally { await server.close(); }
 }));
+
+pageTest("Chờ duyệt: bình luận dưới bài lĩnh vực khác không tự gửi, bài lĩnh vực khác không kiểm bảng giá", async () => {
+  const fashion = await seed();
+  const unbindZalo = bindZaloPersonal(() => false);
+  const unbindPrices = bindTourPrices(() => "Tour: Nam Ninh: 3N2Đ, khởi hành 06/02/2099, giá 4.590.000đ/khách");
+  try {
+    setCareMode("automatic");
+    const shot = (id: string, fieldId?: string) => ({ id, status: "published", content: "x", targets: [], results: { k: { status: "ok", url: `https://www.facebook.com/${id}/posts/${fieldId ? 222 : 111}` } }, ...(fieldId ? { fieldId } : {}) });
+    const comment = (id: string, post: number) => ({ id, key: id, accountId: "a1", platform: "facebook", kind: "comment", status: "new", author: id, text: "chào shop", suggestion: "Chào bạn",
+      createdAt: new Date().toISOString(), postUrl: `https://www.facebook.com/nick/posts/${post}?comment_id=9` });
+    const draft = (id: string, fieldId?: string) => ({ id, status: "review", content: "Tour Hà Giang 1.000.000đ", targets: [], ...(fieldId ? { fieldId } : {}) });
+    getDb().posts = [shot("dl"), shot("tt", fashion), draft("cho-dl"), draft("cho-tt", fashion)];
+    getDb().inbox = [comment("duoi-du-lich", 111), comment("duoi-thoi-trang", 222)];
+
+    const card = (id: string) => listPending().find((x) => x.id === id) as any;
+    assert.equal(card("ib:duoi-du-lich").auto, true);
+    assert.equal(card("ib:duoi-thoi-trang").auto, false);
+    assert.match(card("ib:duoi-thoi-trang").note, /lĩnh vực khác/);
+    assert.equal(canAutoSend("reply_message", { itemId: "duoi-thoi-trang", text: "Chào bạn" }), false);
+    assert.match(card("po:cho-dl").note, /⚠/);
+    assert.equal(card("po:cho-tt").note, "");
+    assert.equal(runInField(fashion, () => card("po:cho-dl")).note, card("po:cho-dl").note, "cảnh báo theo bài, không theo lĩnh vực đang chọn");
+
+    const sent: string[] = [];
+    await autoTick({ sendReply: async (itemId) => { sent.push(itemId); return {}; } });
+    assert.deepEqual(sent, ["duoi-du-lich"]);
+  } finally {
+    unbindPrices();
+    unbindZalo();
+  }
+});
+
+const commentOn = (id: string, postUrl: string) => ({ id, key: id, accountId: "a1", platform: "facebook", kind: "comment", status: "new", author: id, text: "chào shop", suggestion: "Chào bạn", createdAt: new Date().toISOString(), postUrl });
+const autoOf = (id: string): boolean => (listPending().find((x) => x.id === `ib:${id}`) as any).auto;
+/** "AI tự chăm sóc", Zalo không do Kênh Chat giữ: bình luận chào hỏi dưới bài mặc định được tự gửi. */
+const careTest = (name: string, fn: (fashion: string) => Promise<void>) => pageTest(name, async () => {
+  const fashion = await seed();
+  const unbindZalo = bindZaloPersonal(() => false);
+  try {
+    setCareMode("automatic");
+    await fn(fashion);
+  } finally {
+    unbindZalo();
+  }
+});
+
+careTest("sửa bài lĩnh vực khác đã đăng: bình luận dưới bản đã đăng vẫn không tự gửi", async (fashion) => {
+  const url = "https://www.facebook.com/102/posts/222";
+  const post = runInField(fashion, () => createPost({ content: "Áo", targets: [page("p2")], status: "published" }));
+  post.results = { [`a1:page:${IDS.p2}`]: { status: "ok", url } };
+  getDb().inbox = [commentOn("duoi-thoi-trang", url)];
+  assert.equal(autoOf("duoi-thoi-trang"), false);
+  const edited = updatePost(post.id, { content: "Áo mới", status: "draft" });
+  assert.equal(edited.results, undefined, "kết quả đã đăng được cất sang stash");
+  assert.equal(autoOf("duoi-thoi-trang"), false);
+});
+
+careTest("permalink.php pfbid: chỉ bình luận đúng bài lĩnh vực khác bị giữ lại", async (fashion) => {
+  const permalink = (story: string, pageId: string) => `https://www.facebook.com/permalink.php?story_fbid=${story}&id=${pageId}`;
+  const travel = permalink("pfbid0DuLich", IDS.p1), clothes = permalink("pfbid0ThoiTrang", IDS.p2);
+  getDb().posts = [{ id: "tt", status: "published", content: "x", targets: [], fieldId: fashion, results: { k: { status: "ok", url: clothes } } }];
+  getDb().inbox = [commentOn("duoi-du-lich", travel), commentOn("duoi-thoi-trang", clothes)];
+  assert.equal(autoOf("duoi-du-lich"), true);
+  assert.equal(autoOf("duoi-thoi-trang"), false);
+});
