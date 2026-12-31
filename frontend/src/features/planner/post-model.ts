@@ -28,6 +28,8 @@ export interface Post {
   scheduledAt?: string | null; status: string; targets: Record<string, any>[]; results?: Record<string, PostResult>;
   makingImages?: boolean; canAddImages?: boolean; imageError?: string;
   manual?: ManualPost[];
+  /** Bài của lĩnh vực mặc định không ghi trường này. */
+  fieldId?: string;
 }
 
 export const STATUS_LABEL: Record<string, string> = { draft: "Nháp", review: "Chờ duyệt", scheduled: "Đã hẹn", publishing: "Đang đăng", published: "Đã đăng", partial: "Đăng một phần", failed: "Lỗi" };

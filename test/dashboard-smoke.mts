@@ -25,6 +25,9 @@ try {
   const fashion = { id: 'field_2', name: 'Thời trang', tiktok: '', brief: '', persona: '' };
   let fieldList: (typeof travel)[] = [travel];
   let finishWrite = () => {};
+  let pageList: { id: string; name: string; fieldId: string | null }[] = [];
+  let posts: unknown[] = [];
+  const assigned: [string, unknown][] = [];
   let fieldsDown = false;
   const job = { id: 'job_1', kind: 'image', status: 'done', url: '/media/gia-lap.png', model: 'thử', prompt: 'ảnh thử', createdAt: '2026-12-30T01:00:00Z' };
   await page.route('**/*', async route => {
@@ -43,7 +46,7 @@ try {
     }
     if (path === '/api/fields') {
       if (fieldsDown) return route.fulfill({ status: 500, json: { error: 'lỗi giả' } });
-      if (req.method() !== 'POST') return route.fulfill({ json: { fields: fieldList, pages: [] } });
+      if (req.method() !== 'POST') return route.fulfill({ json: { fields: fieldList, pages: pageList } });
       const field = { ...travel, id: 'field_3', name: req.postDataJSON().name };
       fieldList = [...fieldList, field];
       return route.fulfill({ json: field });
@@ -52,6 +55,18 @@ try {
       fieldList = fieldList.filter(field => path !== '/api/fields/' + field.id);
       return route.fulfill({ json: { ok: true } });
     }
+    if (path.startsWith('/api/fields/pages/') && req.method() === 'PATCH') {
+      const id = path.slice('/api/fields/pages/'.length);
+      const { fieldId } = req.postDataJSON();
+      assigned.push([id, fieldId]);
+      pageList = pageList.map(p => (p.id === id ? { ...p, fieldId } : p));
+      return route.fulfill({ json: { ok: true } });
+    }
+    if (/^\/api\/accounts\/[^/]+\/destinations$/.test(path)) return route.fulfill({ json: { pages: pageList.map(({ id, name }) => ({ id, name })), groups: [], instagram: [] } });
+    const post = posts.find(p => path === '/api/posts/' + (p as { id: string }).id);
+    if (post) return route.fulfill({ json: post });
+    if (path === '/api/ideas' || path === '/api/ideas/results' || path === '/api/evergreen/slots') return route.fulfill({ json: [] });
+    if (path === '/api/page-plan') return route.fulfill({ json: { enabled: false, images: 1, target: null, coveredUntil: null } });
     if (path === '/api/business') return route.fulfill({ json: profile ?? {} });
     if (path === '/api/research') return route.fulfill({ json: [] });
     if (path === '/api/studio') return route.fulfill({ json: [job] });
@@ -60,7 +75,7 @@ try {
     if (path === '/api/write') await new Promise<void>(done => { finishWrite = done; });
     const json = path === '/api/state' ? {
       accounts: showChannels ? accounts : [{ id: 'a', platform: 'facebook', label: 'Demo', health: { status: health, checkedAt: new Date().toISOString() } }],
-      jobs: [], settings: {}, platforms: [], stats: { recent: [] }, bridge: { queued: 0 }, logs: [{ id: 'demo', at, level: 'info', message: 'Đã tải lịch' }], posts: [],
+      jobs: [], settings: {}, platforms: [], stats: { recent: [] }, bridge: { queued: 0 }, logs: [{ id: 'demo', at, level: 'info', message: 'Đã tải lịch' }], posts,
     } : path === '/api/inbox' ? { items: [], accounts: [] } : path === '/api/customer-care' ? { mode: 'review', pending: 2 } : path === '/chat-hub/api/status' ? {
       config: { zalo: {}, zaloOA: {}, telegram: {}, facebook: {}, businessProfile: profile }, channels: {},
     } : {};
@@ -221,6 +236,60 @@ try {
   await picker.waitFor();
   assert.equal(await picker.inputValue(), 'default');
   assert.equal(await page.evaluate(() => localStorage.getItem('channelcue.field')), 'default');
+
+  // Gán Page: ô chọn nơi đăng chỉ hiện Page của lĩnh vực; bài cũ giữ Page của lĩnh vực nó.
+  fieldList = [travel, fashion];
+  pageList = [
+    { id: 'p1', name: 'Trang Du lịch', fieldId: 'default' },
+    { id: 'p2', name: 'Trang Váy', fieldId: 'field_2' },
+    { id: 'p3', name: 'Trang Mới', fieldId: null },
+  ];
+  posts = [{
+    id: 'post_old', kind: 'post', format: 'status', link: '', background: 0, content: 'Tour Đà Nẵng', media: [], postUrl: '', status: 'scheduled',
+    scheduledAt: new Date().toISOString(), targets: [{ accountId: 'a', type: 'page', targetId: 'p1', targetName: 'Trang Du lịch' }],
+  }];
+  await page.evaluate(() => { localStorage.setItem('channelcue.field', 'field_2'); sessionStorage.clear(); });
+  await page.reload();
+  await picker.waitFor();
+  const unassignedNote = page.getByText('Còn 1 Page chưa gán lĩnh vực');
+  const target = (name: string) => page.getByRole('checkbox', { name, exact: true });
+  await menu.selectOption('post-facebook');
+  await target('Trang Váy').waitFor();
+  assert.equal(await target('Trang Du lịch').count(), 0);
+  assert.equal(await target('Trang Mới').count(), 0);
+  await unassignedNote.waitFor();
+  await menu.selectOption('calendar');
+  await page.getByRole('button', { name: /Tour Đà Nẵng/ }).click();
+  await target('Trang Du lịch').waitFor();
+  assert.equal(await target('Trang Du lịch').isChecked(), true);
+  assert.equal(await target('Trang Váy').count(), 0);
+
+  await menu.selectOption('ideas');
+  const planPage = page.locator('label').filter({ hasText: /^Page/ }).locator('select');
+  await planPage.locator('option', { hasText: 'Trang Váy' }).waitFor({ state: 'attached' });
+  assert.deepEqual(await planPage.locator('option').allTextContents(), ['Chọn Page', 'Trang Váy']);
+
+  await menu.selectOption('calendar');
+  await page.getByRole('button', { name: 'Kho Evergreen' }).click();
+  const evergreen = page.getByLabel('Nơi đăng Evergreen');
+  await evergreen.locator('option', { hasText: 'Trang Váy' }).waitFor({ state: 'attached' });
+  const places = (await evergreen.locator('option').allTextContents()).filter(text => text.startsWith('Trang ·'));
+  assert.deepEqual(places, ['Trang · Trang Du lịch', 'Trang · Trang Váy'], 'khung đăng lại hiện mọi Page đã gán');
+
+  await menu.selectOption('post-facebook');
+  await page.getByRole('button', { name: 'Gán ở Hồ sơ' }).click();
+  await page.getByText('Chưa gán: chưa đăng được, bot chưa trả lời').waitFor();
+  const owners = page.getByRole('combobox', { name: /^Lĩnh vực của / });
+  assert.equal(await owners.first().getAttribute('aria-label'), 'Lĩnh vực của Trang Mới', 'Page chưa gán đứng đầu');
+  await owners.first().selectOption('field_2');
+  await page.getByText('Chưa gán: chưa đăng được, bot chưa trả lời').waitFor({ state: 'detached' });
+  assert.deepEqual(assigned, [['p3', 'field_2']]);
+  await menu.selectOption('post-facebook');
+  await target('Trang Mới').waitFor();
+  assert.equal(await unassignedNote.count(), 0);
+  pageList = [];
+  posts = [];
+  await menu.selectOption('business-profile');
 
   // Không tải được danh sách: thẻ không cho ghi, kẻo tên và TikTok giữ chỗ đè lên dữ liệu thật.
   fieldsDown = true;

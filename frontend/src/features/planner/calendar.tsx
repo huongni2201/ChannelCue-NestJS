@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Icon } from "@/shared/ui/icons";
 import { useApp } from "@/dashboard/app-context";
+import { useFields } from "@/dashboard/field-context";
+import { UnassignedPages } from "@/dashboard/unassigned-pages";
 import { useRemote } from "@/shared/lib/use-remote";
 import { api, get } from "@/dashboard/api";
 import { Button } from "@/shared/ui/button";
@@ -46,6 +48,11 @@ function EvergreenPanel({ onClose }: { onClose: () => void }) {
   const [category, setCategory] = useState("");
   const [saving, setSaving] = useState(false);
   const { data: dests } = useDestinations(accountId);
+  // Khung đăng lại chọn bài theo lĩnh vực của Page, nên hiện mọi Page đã gán, không chỉ lĩnh vực đang chọn.
+  const { fields, pages: known } = useFields();
+  const owned = new Set(known.filter((p) => p.fieldId).map((p) => p.id));
+  const allPages = dests?.pages ?? [];
+  const assignedPages = fields.length > 1 ? allPages.filter((p) => owned.has(p.id)) : allPages;
 
   const readSlots = useCallback((signal: AbortSignal) => get<EvergreenSlot[]>("/api/evergreen/slots", signal), []);
   const { data: slots = [], error: slotsError, reload: loadSlots, replace } = useRemote(readSlots);
@@ -67,7 +74,7 @@ function EvergreenPanel({ onClose }: { onClose: () => void }) {
         label: `Trang cá nhân · ${dests?.profile?.name || acc.profileName || acc.label}`,
       },
     ];
-    for (const p of dests?.pages ?? []) {
+    for (const p of assignedPages) {
       list.push({ value: `page:${p.id}`, type: "page", targetId: p.id, targetName: p.name, label: `Trang · ${p.name}` });
     }
     for (const g of dests?.groups ?? []) {
@@ -144,6 +151,7 @@ function EvergreenPanel({ onClose }: { onClose: () => void }) {
         </Select>
         <Button size="sm" variant="default" disabled={saving || !fbAccounts.length} onClick={addSlot}>Thêm khung giờ</Button>
       </div>
+      <UnassignedPages count={allPages.length - assignedPages.length} />
       {slots.length > 0 ? (
         <div className="grid gap-1.5">
           {slots.map((s) => (

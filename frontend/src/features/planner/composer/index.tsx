@@ -3,6 +3,9 @@ import { Icon } from "@/shared/ui/icons";
 import { get } from "@/dashboard/api";
 import { useRemote } from "@/shared/lib/use-remote";
 import { useApp } from "@/dashboard/app-context";
+import { useFields } from "@/dashboard/field-context";
+import { inField } from "@/shared/lib/field";
+import { DEFAULT_FIELD_ID } from "@shared/fields";
 import { useArmed } from "@/shared/ui/action-button";
 import { Button } from "@/shared/ui/button";
 import { Chip, Segmented } from "@/shared/ui/choice";
@@ -66,6 +69,8 @@ export function FacebookPage() {
 function Composer({ request, existing, onReset }: { request: ComposerPreset; existing?: Post; onReset: () => void }) {
   const { state, reload } = useApp();
   const accounts = state?.accounts ?? [];
+  const { fields, current, pages } = useFields();
+  const fieldId = existing ? existing.fieldId ?? DEFAULT_FIELD_ID : current.id;
   const initialComment = (existing?.kind ?? request.kind) === "comment";
   const initial = useMemo(() => {
     const raw = (existing ? existing.targets : request.targets ?? []).map(normTarget);
@@ -89,7 +94,11 @@ function Composer({ request, existing, onReset }: { request: ComposerPreset; exi
   const [media, setMedia] = useState<Media[]>(draft?.media ?? (existing ? [...existing.media] : [...(request.media ?? [])]));
   const [postUrl, setPostUrl] = useState(draft?.postUrl ?? (existing?.postUrl || request.postUrl || ""));
   const [at, setAt] = useState(() => { if (draft) return draft.at; const d = existing?.scheduledAt ? new Date(existing.scheduledAt) : request.scheduledAt; return d ? toLocalInput(d) : ""; });
-  const [picked, setPicked] = useState(() => new Map<string, Target>(draft?.picked ?? initial.targets.map((t) => [targetKey(t), t])));
+  const [picked, setPicked] = useState(() => {
+    const start = new Map<string, Target>(draft?.picked ?? initial.targets.map((t) => [targetKey(t), t]));
+    // Bản nháp mới: Page có thể đã chuyển lĩnh vực, hoặc nơi đăng được mang sang từ màn khác.
+    return existing ? start : new Map([...start].filter(([, t]) => inField(t, pages, fieldId, fields.length)));
+  });
   const [accountId, setAccountId] = useState(draft?.accountId || initial.firstAccount);
   const [armedDelete, setArmedDelete] = useArmed();
   const [busy, setBusy] = useState(false);
@@ -210,7 +219,7 @@ function Composer({ request, existing, onReset }: { request: ComposerPreset; exi
         form={
           <>
             <Block label={comment ? "Bình luận bằng" : "Đăng lên"} aside={pickedList.length ? `${pickedList.length} ${scope === "group" ? "nhóm" : "nơi"} đã chọn` : undefined}>
-              <DestinationPicker picked={picked} onToggle={toggleTarget} onPickMany={pickMany} accountId={accountId} setAccountId={setAccountId} scope={scope} />
+              <DestinationPicker picked={picked} onToggle={toggleTarget} onPickMany={pickMany} accountId={accountId} setAccountId={setAccountId} scope={scope} fieldId={fieldId} />
               {scope !== "group" && pickedList.length > 0 && (
                 <div className="mt-2 flex flex-wrap gap-1.5">
                   {pickedList.map((t) => (

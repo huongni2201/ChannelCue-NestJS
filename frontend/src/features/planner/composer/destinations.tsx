@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { useApp } from "@/dashboard/app-context";
+import { useFields } from "@/dashboard/field-context";
+import { UnassignedPages } from "@/dashboard/unassigned-pages";
 import { AccountAvatar } from "@/dashboard/account-avatar";
 import { Alert } from "@/shared/ui/alert";
 import { Button } from "@/shared/ui/button";
@@ -9,6 +11,7 @@ import { useDestinations, type Dest } from "./use-destinations";
 import { openAddChannel } from "@/dashboard/add-channel";
 import { filterGroups, pickRandom } from "@/shared/lib/group-filter";
 import { cn } from "@/shared/lib/utils";
+import { pagesOfField } from "@/shared/lib/field";
 import { Picture } from "../picture";
 import { targetKey, type FbScope, type Target, type TargetType } from "../post-model";
 
@@ -20,9 +23,11 @@ const nameOf = { page: "trang", profile: "trang", group: "nhóm", comment: "tran
  * Where a Facebook post goes. "page"/"comment": your profile and Pages as cards (the account that posts or comments).
  * "group": a searchable list with select-all and random pick that both act on the filtered rows only.
  */
-export function DestinationPicker({ picked, onToggle, onPickMany, accountId, setAccountId, scope }: {
+export function DestinationPicker({ picked, onToggle, onPickMany, accountId, setAccountId, scope, fieldId }: {
   picked: Map<string, Target>; onToggle: (t: Target, on: boolean) => void; onPickMany: (ts: Target[], replace: boolean) => void;
   accountId: string; setAccountId: (id: string) => void; scope: FbScope;
+  /** Lĩnh vực của bài: chỉ hiện Page thuộc lĩnh vực này. */
+  fieldId: string;
 }) {
   const { state } = useApp();
   const accounts = (state?.accounts ?? []).filter((a) => a.platform === "facebook");
@@ -35,14 +40,15 @@ export function DestinationPicker({ picked, onToggle, onPickMany, accountId, set
   const actAs = isGroup ? identity : "";
   const { data, error, reload, loading } = useDestinations(accountId, actAs);
   const own = useDestinations(actAs ? accountId : "").data; // danh sách Page vẫn hiện trong lúc đang tải nhóm của Page
-  const identities = (actAs ? own?.pages : data?.pages) ?? [];
+  const { fields, pages: known } = useFields();
+  const { shown: identities, unassigned } = pagesOfField((actAs ? own?.pages : data?.pages) ?? [], known, fieldId, fields.length);
   const account = accounts.find((a) => a.id === accountId);
   useEffect(() => setQuery(""), [scope]); // a filter typed for groups must not hide Pages
 
   if (!accounts.length) return <div className="rounded-lg border border-dashed p-3 text-center text-muted-foreground">Chưa có tài khoản Facebook. <Button size="sm" onClick={openAddChannel}>Thêm kênh</Button></div>;
 
   const profileRow: Row[] = !data || !account ? [] : [{ id: "", name: data.profile?.name || account.profileName || account.label, picture: data.profile?.picture || account.picture, type: "profile", sub: "Trang cá nhân" }];
-  const pageRows: Row[] = (data?.pages ?? []).map((x) => ({ ...x, type: "page", sub: "Trang bạn quản lý" }));
+  const pageRows: Row[] = pagesOfField(data?.pages ?? [], known, fieldId, fields.length).shown.map((x) => ({ ...x, type: "page", sub: "Trang bạn quản lý" }));
   const rows: Row[] = !data || !account ? [] : scope === "group" ? data.groups.map((x): Row => ({ ...x, type: "group", sub: "Nhóm đã tham gia" }))
     : scope === "profile" ? profileRow : scope === "page" ? pageRows : [...profileRow, ...pageRows];
   const items = filterGroups(rows, query); // lọc trên TOÀN BỘ nhóm; chỉ phần hiển thị mới chia trang
@@ -84,6 +90,7 @@ export function DestinationPicker({ picked, onToggle, onPickMany, accountId, set
           </Select>
         </label>
       )}
+      {scope !== "profile" && <UnassignedPages count={unassigned} />}
       {otherIdentity > 0 && <Alert className="my-0">{otherIdentity} nhóm đã chọn sẽ đăng bằng tư cách khác với đang xem.</Alert>}
 
       <div className="flex flex-wrap items-center gap-2">
@@ -142,7 +149,7 @@ export function DestinationPicker({ picked, onToggle, onPickMany, accountId, set
         ? <div className="py-4 text-center text-muted-foreground">Không có kết quả cho “{query}”.</div>
         : <div className="grid justify-items-center gap-2 rounded-xl border border-dashed px-4 py-7 text-center">
             <span className="grid size-10 place-items-center rounded-full bg-muted text-muted-foreground"><Icon name={isGroup ? "users" : "facebook"} size={20} /></span>
-            <div className="font-medium">{isGroup ? "Chưa có danh sách nhóm" : "Tài khoản này chưa quản lý trang nào"}</div>
+            <div className="font-medium">{isGroup ? "Chưa có danh sách nhóm" : data.pages.length ? "Lĩnh vực này chưa có Page nào" : "Tài khoản này chưa quản lý trang nào"}</div>
             {isGroup && <p className="max-w-sm text-[13px] text-muted-foreground">Lấy các nhóm {actAs ? "Page này" : "tài khoản này"} đã tham gia từ Facebook, sau đó chọn nhóm cần đăng.</p>}
             {isGroup && fetchBtn(true, "Lấy danh sách nhóm")}
           </div>)}

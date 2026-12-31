@@ -1,5 +1,5 @@
 // Lĩnh vực đang chọn: gửi kèm mọi request và tách bản nháp trong trình duyệt. Import tương đối để test node nạp được.
-import { DEFAULT_FIELD_ID, FIELD_HEADER } from "../../../../shared/fields.ts";
+import { DEFAULT_FIELD_ID, FIELD_HEADER, type PageInfo } from "../../../../shared/fields.ts";
 
 const KEY = "channelcue.field";
 // Đọc một lần rồi giữ trong tab: tab khác đổi lĩnh vực không được đổi ngầm request của màn đang mở.
@@ -22,6 +22,19 @@ export function setFieldId(id: string, remember = true): void {
 export function fieldHeaders(): Record<string, string> {
   const id = getFieldId();
   return id === DEFAULT_FIELD_ID ? {} : { [FIELD_HEADER]: id };
+}
+
+/** Page của lĩnh vực; Page chưa gán (kể cả Page app chưa từng thấy) đếm riêng. Một lĩnh vực thì không lọc. */
+export function pagesOfField<T extends { id: string }>(list: T[], pages: PageInfo[], fieldId: string, fieldCount: number): { shown: T[]; unassigned: number } {
+  if (fieldCount < 2) return { shown: list, unassigned: 0 };
+  const owner = new Map(pages.map((p) => [p.id, p.fieldId]));
+  return { shown: list.filter((x) => owner.get(x.id) === fieldId), unassigned: list.filter((x) => !owner.get(x.id)).length };
+}
+
+/** Đích đăng dưới tên một Page thì Page đó phải cùng lĩnh vực; nhóm thường và trang cá nhân không ràng buộc. */
+export function inField(target: { type: string; targetId?: string; actAs?: string }, pages: PageInfo[], fieldId: string, fieldCount: number): boolean {
+  const id = target.type === "page" ? target.targetId : target.actAs;
+  return !id || pagesOfField([{ id }], pages, fieldId, fieldCount).shown.length > 0;
 }
 
 /** Khoá lưu trong trình duyệt: mặc định giữ nguyên để không mất bản nháp cũ. */

@@ -5,7 +5,7 @@ import { once } from 'node:events';
 import path from 'node:path';
 import { createServer as createViteServer } from 'vite';
 import { createHttp, pendingWrites, ApiError } from '../frontend/src/shared/lib/http.ts';
-import { fieldKey, getFieldId, setFieldId } from '../frontend/src/shared/lib/field.ts';
+import { fieldKey, getFieldId, inField, pagesOfField, setFieldId } from '../frontend/src/shared/lib/field.ts';
 import { api } from '../frontend/src/dashboard/api.ts';
 import { postRequest, nextBestSlot } from '../frontend/src/features/planner/composer/post-request.ts';
 import { closestAspect } from '../frontend/src/features/javis/tryon/model.ts';
@@ -103,6 +103,28 @@ const draft = {
   content: 'Bản nháp', postUrl: '', firstCommentText: ' Mẫu ', firstCommentDelay: '30', at: '',
 };
 const now = new Date(2026, 5, 1, 10, 50);
+test('nơi đăng chỉ còn Page của lĩnh vực; Page chưa gán hoặc chưa từng thấy được đếm riêng', () => {
+  const pages = [
+    { id: 'p1', name: 'Tour', fieldId: 'default' },
+    { id: 'p2', name: 'Váy', fieldId: 'field_2' },
+    { id: 'p3', name: 'Mới', fieldId: null },
+  ];
+  const [p1, p2, p3, p4] = [{ id: 'p1' }, { id: 'p2' }, { id: 'p3' }, { id: 'p4' }];
+  const list = [p1, p2, p3, p4];
+  assert.deepEqual(pagesOfField(list, pages, 'default', 2), { shown: [p1], unassigned: 2 });
+  assert.deepEqual(pagesOfField(list, pages, 'field_2', 2), { shown: [p2], unassigned: 2 });
+  assert.deepEqual(pagesOfField(list, pages, 'default', 1), { shown: list, unassigned: 0 });
+
+  const own = (target: { type: string; targetId?: string; actAs?: string }) => inField(target, pages, 'field_2', 2);
+  assert.equal(own({ type: 'page', targetId: 'p2' }), true);
+  assert.equal(own({ type: 'page', targetId: 'p1' }), false);
+  assert.equal(own({ type: 'page', targetId: 'p3' }), false);
+  assert.equal(own({ type: 'group', targetId: 'g1', actAs: 'p1' }), false, 'vào nhóm dưới tên Page khác lĩnh vực');
+  assert.equal(own({ type: 'group', targetId: 'g1' }), true);
+  assert.equal(own({ type: 'profile', targetId: '' }), true);
+  assert.equal(inField({ type: 'page', targetId: 'p1' }, pages, 'field_2', 1), true, 'một lĩnh vực thì không lọc');
+});
+
 test('composer giữ riêng bản nháp, đăng ngay và hẹn giờ', () => {
   const saved = postRequest(draft, 'draft', now);
   assert.equal(saved.scheduledAt, null);

@@ -1,6 +1,9 @@
 import { useCallback, useState } from "react";
 import { useApp } from "@/dashboard/app-context";
 import { api, get } from "@/dashboard/api";
+import { useFields } from "@/dashboard/field-context";
+import { UnassignedPages } from "@/dashboard/unassigned-pages";
+import { pagesOfField } from "@/shared/lib/field";
 import { openReview } from "@/features/content-review/api";
 import { CompetitorsSection } from "@/features/lab/competitors";
 import { useDestinations } from "@/features/planner/composer/use-destinations";
@@ -118,8 +121,11 @@ function PagePlanCard({ onFilled }: { onFilled: () => void }) {
   const facebook = (state?.accounts ?? []).filter((a) => a.platform === "facebook");
   const accountId = chosen || plan.data?.target?.accountId || facebook[0]?.id || "";
   const destinations = useDestinations(accountId);
-  const pages = destinations.data?.pages ?? [];
-  const pageId = plan.data?.target?.accountId === accountId ? plan.data.target.targetId : "";
+  const { fields, current, pages: known } = useFields();
+  const { shown: pages, unassigned } = pagesOfField(destinations.data?.pages ?? [], known, current.id, fields.length);
+  const planned = plan.data?.target?.accountId === accountId ? plan.data.target.targetId : "";
+  // Page không có trong ô chọn thì để trống, không thì trình duyệt hiện Page đầu như đã chọn.
+  const pageId = pages.some((p) => p.id === planned) ? planned : "";
 
   const save = async (body: unknown) => {
     try { await api("PATCH", "/api/page-plan", body); await plan.reload(); } catch (e) { toast((e as Error).message); }
@@ -151,6 +157,7 @@ function PagePlanCard({ onFilled }: { onFilled: () => void }) {
         </Field>
       </div>
       {destinations.error && <Alert variant="error">{destinations.error}</Alert>}
+      <UnassignedPages count={unassigned} />
       {plan.data?.lastError && <Alert variant="error">{plan.data.lastError}</Alert>}
       <Switch checked={!!plan.data?.enabled} disabled={!plan.data?.target} onChange={(enabled) => save({ enabled })}>Tự soạn bài chờ duyệt từ ý đã chọn</Switch>
       <p className="m-0 text-xs text-muted-foreground">Chỉ tự soạn ý loại Bài + ảnh. Loại khác đưa vào hội đồng.</p>
