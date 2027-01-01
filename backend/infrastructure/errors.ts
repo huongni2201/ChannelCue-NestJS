@@ -9,6 +9,18 @@ export type TaskError = Error & {
   shot?: string;
 };
 
+const LOST_REPLY = /^(ECONNABORTED|ETIMEDOUT|ECONNRESET|EPIPE|ERR_NETWORK|ERR_BAD_RESPONSE)$/;
+/** `fetch` không nối được tới máy chủ: chắc chắn chưa gửi. */
+const NEVER_CONNECTED = /^(ENOTFOUND|EAI_AGAIN|ECONNREFUSED|UND_ERR_CONNECT_TIMEOUT)$/;
+
+/** Yêu cầu có thể đã tới nơi dù báo lỗi: không được tự gửi lại. Lỗi kết nối hoặc bị từ chối rõ ràng là chưa gửi. */
+export function maybeSent(caught: unknown): boolean {
+  const e = asError(caught);
+  if (e.unsure || LOST_REPLY.test(e.code || "")) return true;
+  if (!["TypeError", "TimeoutError", "AbortError"].includes(e.name)) return false;
+  return !NEVER_CONNECTED.test(String((e.cause as { code?: unknown } | undefined)?.code ?? ""));
+}
+
 export function asError(cause: unknown): TaskError {
   if (cause instanceof Error) return cause;
   if (cause && typeof cause === "object" && "message" in cause) {

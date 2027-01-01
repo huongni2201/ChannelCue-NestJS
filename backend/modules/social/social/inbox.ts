@@ -1,5 +1,5 @@
 import type { BrowserAccount } from "./browser.js";
-import { asError } from "../../../infrastructure/errors.js";
+import { asError, maybeSent } from "../../../infrastructure/errors.js";
 import { maskPhones } from "./leads.js";
 import { getDb, saveDb, log } from "../../../infrastructure/store.js";
 import { id, nowIso } from "../../../infrastructure/util.js";
@@ -531,8 +531,14 @@ export async function suggestNow(itemId: string, deps = { ask: askWebChat, searc
   return it;
 }
 
+async function replyZalo(acc: { id: string }, it: Record<string, any>, text: string) {
+  const z = zalo.get(acc.id);
+  if (!z) throw Object.assign(new Error("Zalo chưa kết nối — bấm Làm mới trước"), { notSent: true });
+  await z.api.sendMessage(text, it.threadId, it.threadType);
+}
+
 /** Gửi 1 tin tới khách của item (dùng chung cho trả lời + remarketing). */
-export async function sendToItem(it: Record<string, any>, text: string, { kind = "dm", io = { replyMessenger, replyFacebook } } = {}) {
+export async function sendToItem(it: Record<string, any>, text: string, { kind = "dm", io = { replyMessenger, replyFacebook, replyZalo } } = {}) {
   const acc = db().accounts.find((a) => a.id === it.accountId);
   if (!acc) throw new Error("tài khoản đã bị xoá");
   // Zalo gửi qua API nên không đi qua openSession: phải chặn dừng khẩn cấp ngay tại đây.
@@ -544,9 +550,7 @@ export async function sendToItem(it: Record<string, any>, text: string, { kind =
   const url = it.url || it.postUrl || `inbox:${it.id}`;
   try {
     if (it.platform === "zalo") {
-      const z = zalo.get(acc.id);
-      if (!z) throw Object.assign(new Error("Zalo chưa kết nối — bấm Làm mới trước"), { notSent: true });
-      await z.api.sendMessage(text, it.threadId, it.threadType);
+      await io.replyZalo(acc, it, text).catch((caught) => { throw maybeSent(caught) ? Object.assign(asError(caught), { unsure: true }) : caught; });
     } else if (it.kind === "message") {
       await io.replyMessenger(acc, it, text);
     } else {

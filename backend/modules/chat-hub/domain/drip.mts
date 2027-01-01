@@ -1,7 +1,7 @@
 // Phễu nhắc lại khách im lặng theo thẻ (drip follow-up).
 import { isWithinHours, otherFieldPage, silencedByConfig } from "./reply-rules.mjs";
 import type { Channel } from "../channels/channel.mjs";
-import { isTimeout } from "../lib/http.mjs";
+import { maybeSent } from "../../../infrastructure/errors.js";
 
 const MIN_MINUTES = 30;
 const MAX_MINUTES = 4320;
@@ -195,11 +195,11 @@ export async function runDrip(o: {
       await withDeadline(o.channels.require(item.channel).send(item.contactId, item.text));
     } catch (err) {
       const msg = (err instanceof Error ? err.message : String(err)).slice(0, 500);
-      // Hết giờ thì giữ sending = 1: có thể khách đã nhận, không tự gửi lại.
+      // Không rõ kết quả thì giữ sending = 1: có thể khách đã nhận, không tự gửi lại.
       await o.db.exec(
         `UPDATE drip_sent SET sending = $5, error = $4
          WHERE conversation_key = $1 AND rule_id = $2 AND attempts = $3 AND sending = 1`,
-        [...owner, msg, isTimeout(err) ? 1 : 0],
+        [...owner, msg, maybeSent(err) ? 1 : 0],
       );
       failed++;
       continue;

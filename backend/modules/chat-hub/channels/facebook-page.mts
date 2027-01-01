@@ -3,10 +3,13 @@ import { http, jsonBody } from "../lib/http.mjs";
 import { FACEBOOK_GRAPH } from "../lib/facebook-graph.mjs";
 import crypto from "node:crypto";
 import { imageDataUri, extractImages } from "../lib/web-content.mjs";
-import { staffReplied, reportSendFailure, sendImages } from "./shared.mjs";
+import { staffReplied, reportSendFailure, sendImages, sendText } from "./shared.mjs";
 import type { WebhookChannel } from "./channel.mjs";
 import { openIncoming, type Incoming } from "../domain/incoming.mjs";
 import { TAKEOVER_MINUTES } from "../domain/inbox.mjs";
+
+/** Số ký tự tối đa của một tin Messenger. */
+const MAX_TEXT = 2000;
 
 // ---------------- Facebook Fanpage (Messenger) ----------------
 // Gắn vào mọi tin app này gửi; Meta trả lại nguyên trong tin vọng, nên nhận ra được cả khi vọng về trước lúc lệnh gửi trả xong.
@@ -152,7 +155,7 @@ export class FacebookPage implements WebhookChannel {
   /** `byStaff`: tin do người gõ — chỉ loại này được dùng thẻ HUMAN_AGENT. */
   async send(contactId: string, fullText: string, _kind?: string, byStaff = false) {
     const { text, images } = extractImages(fullText);
-    if (text) await this._sendRaw(contactId, { text: text.slice(0, 2000) }, byStaff);
+    await sendText(text, MAX_TEXT, (part) => this._sendRaw(contactId, { text: part }, byStaff));
     await sendImages(this.inbox, this.reportError, "fb", contactId, images, !!text, (url) => this._sendRaw(contactId, { attachment: { type: "image", payload: { url, is_reusable: false } } }, byStaff));
   }
 

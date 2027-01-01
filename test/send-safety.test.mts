@@ -105,3 +105,31 @@ test("lịch úp đã chạy theo dữ liệu cũ (lastSlot) không chạy lại
   getDb().bumps = [{ id: "b", active: true, times: ["08:00"], lastSlot: `${start.toDateString()}|08:00` }] as never;
   runDueBumps(start.getTime(), () => assert.fail("không được chạy lại"));
 }));
+
+test("nhắn lại: khách có thể đã nhận thì chỉ gửi lại khi người dùng xác nhận", fresh(async () => {
+  zaloInbox();
+  const [key] = javis.audience().map((c: { key: string }) => c.key);
+  let sends = 0;
+  const finish = async (run: { status: string }) => { while (run.status === "running") await new Promise((done) => setTimeout(done, 5)); };
+  const deps = (error?: Error) => ({ personalize: async () => "", send: async () => { sends++; if (error) throw error; } });
+  const unsure = () => javis.audience().find((c: { key: string }) => c.key === key)?.maybeSentAt;
+
+  await finish(javis.startRun({ keys: [key], template: "chào" }, deps(Object.assign(new Error("mất mạng"), { unsure: true }))));
+  assert.ok(unsure());
+  assert.throws(() => javis.startRun({ keys: [key], template: "chào" }, deps()), /có thể đã nhận/);
+  assert.equal(sends, 1);
+
+  await finish(javis.startRun({ keys: [key], template: "chào", confirmed: true }, deps()));
+  assert.equal(sends, 2);
+  assert.equal(unsure(), null);
+}));
+
+test("Zalo đứt mạng giữa lúc gửi thì lỗi mang dấu chưa rõ; Zalo từ chối thì không", fresh(async () => {
+  zaloInbox();
+  const failure = async (error: Error) => {
+    const io = { replyMessenger: async () => {}, replyFacebook: async () => {}, replyZalo: async () => { throw error; } };
+    return sendToItem(getDb().inbox[0], "chào", { io } as never).then(() => null, (e: Error & { unsure?: boolean }) => !!e.unsure);
+  };
+  assert.equal(await failure(new TypeError("fetch failed", { cause: { code: "UND_ERR_SOCKET" } })), true);
+  assert.equal(await failure(new Error("Zalo từ chối")), false);
+}));

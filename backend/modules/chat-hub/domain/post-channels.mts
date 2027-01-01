@@ -1,4 +1,4 @@
-import { asError } from "../../../infrastructure/errors.js";
+import { asError, maybeSent } from "../../../infrastructure/errors.js";
 import { http, jsonBody } from "../lib/http.mjs";
 import { FACEBOOK_GRAPH as GRAPH } from "../lib/facebook-graph.mjs";
 import { BROWSER_KINDS } from "../lib/browser.mjs";
@@ -24,9 +24,7 @@ const asImage = (b: PostBody): PostBody => ({ ...b, image: mediaOf(b).find((u) =
 /** { id } khi đăng được, { loi } khi lỗi — kênh API và kênh trình duyệt trả cùng dạng. */
 type PublishResult = { id?: string; link?: string; error?: string; pending?: boolean; unknown?: boolean };   // cho: đã gửi, nền tảng còn xử lý; chuaRo: không biết kênh đã nhận chưa
 const UNSURE = "Chưa rõ đã đăng chưa (quá hạn hoặc mất kết nối sau khi gửi) — kiểm tra trên trang trước khi đăng lại. Nếu chưa có bài thì tạo bài mới, duyệt lại bài này không đăng kênh này";
-/** Yêu cầu có thể đã tới máy chủ. Mã khác (không tìm thấy máy chủ, bị từ chối kết nối, lỗi chứng chỉ) là chưa gửi. */
-const MAYBE_SENT = /^(ECONNABORTED|ETIMEDOUT|ECONNRESET|EPIPE|ERR_NETWORK|ERR_BAD_RESPONSE)$/;
-const sendError = (caught: unknown): PublishResult => { const e = asError(caught); return MAYBE_SENT.test(e.code || "") ? { error: UNSURE, unknown: true } : { error: e.message }; };
+const sendError = (caught: unknown): PublishResult => maybeSent(caught) ? { error: UNSURE, unknown: true } : { error: asError(caught).message };
 /** POST lên kênh đăng; cổng trung gian báo quá hạn (502/504/524) cũng là "chưa rõ". */
 async function send(url: string, body: unknown, config: Parameters<typeof http.post>[2]) {
   const r = await http.post(url, body, config);

@@ -1,13 +1,9 @@
-import { asError } from "../../../../infrastructure/errors.js";
+import { asError, maybeSent } from "../../../../infrastructure/errors.js";
 import { All, Inject, Post } from "@nestjs/common";
 import type { AppServices } from "../../bootstrap.mjs";
 import { ChatHubController, Access, RawHandler, SERVICES } from "../nest/support.mjs";
 import type { RequestContext } from "../context.mjs";
 import { isRecord } from "../../config.mjs";
-
-// Lỗi từ đường truyền (hoặc kênh báo `unsure`): không biết tin đã tới khách chưa.
-const maybeSent = (e: import("../../../../infrastructure/errors.js").TaskError & { isAxiosError?: boolean }) =>
-  !!(e.unsure || e.isAxiosError || e.code != null || ["TypeError", "TimeoutError", "AbortError"].includes(e.name));
 
 @ChatHubController()
 export class InboxController {
