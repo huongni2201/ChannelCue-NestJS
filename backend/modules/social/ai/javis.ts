@@ -5,6 +5,8 @@ import { getDb, saveDb, log } from "../../../infrastructure/store.js";
 import { formatBusinessProfile } from "../../../infrastructure/business-profile-text.js";
 import { id, nowIso } from "../../../infrastructure/util.js";
 import { readBusinessProfile, tourPostProblem, tourPriceBlock } from "../../chat-hub/public-api.mjs";
+import { capCurrentField, currentFieldId, fieldIdOf, fieldSettings, fieldStamp, inCurrentField } from "../../../infrastructure/fields.js";
+import { DEFAULT_FIELD_ID } from "../../../../shared/fields.js";
 import { agentSettings, checkQuota, useQuota } from "./agent-state.js";
 import { contentRules, contentTask } from "../social/content-rules.js";
 import { readContent } from "../../../../shared/post-content.js";
@@ -29,20 +31,28 @@ function db() {
   return d;
 }
 
+/** Mô tả thêm và giọng của lĩnh vực đang chạy; mặc định lấy ở Trợ lý AI và Chatbot. */
+const fieldBrief = (): string => currentFieldId() === DEFAULT_FIELD_ID ? agentSettings().brief : String(fieldSettings().brief || "");
+const fieldPersona = (): string => String((currentFieldId() === DEFAULT_FIELD_ID ? db().brain.chatbot.persona : fieldSettings().persona) || "");
+
 export function brain() {
   const b = db().brain;
-  return { notes: b.notes, chatbot: b.chatbot, brief: agentSettings().brief, writes: b.writes.slice(0, 30).map((w: { text?: string }) => ({ ...w, warning: tourPostProblem(w.text ?? "") })) };
+  // Chat thử luôn chạy ở mặc định nên số ghi nhớ của nó không theo lĩnh vực đang chọn.
+  const tested = b.notes.filter((n: { fieldId?: string }) => fieldIdOf(n) === DEFAULT_FIELD_ID);
+  const chatNotes = { shared: tested.filter((n: { forCustomers?: boolean }) => n.forCustomers === true).length, total: tested.length };
+  return { chatNotes, notes: b.notes.filter(inCurrentField), chatbot: b.chatbot, brief: fieldBrief(), writes: b.writes.filter(inCurrentField).slice(0, 30).map((w: { text?: string }) => ({ ...w, warning: tourPostProblem(w.text ?? "") })) };
 }
 
 /** Mọi nơi dùng context() đều viết cho người ngoài đọc: chỉ ghi nhớ chủ đã cho phép. */
-export function context({ persona = String(db().brain.chatbot.persona || ""), profile = readBusinessProfile() as unknown } = {}) {
+export function context({ persona = fieldPersona(), profile = readBusinessProfile() as unknown } = {}) {
   const b = db().brain;
   const parts: string[] = [];
-  if (agentSettings().brief) parts.push(agentSettings().brief);
+  const brief = fieldBrief();
+  if (brief) parts.push(brief);
   const business = formatBusinessProfile(profile, 4000);
   if (business) parts.push("# Hồ sơ doanh nghiệp\n" + business);
   if (persona) parts.push("Cách xưng hô/giọng: " + persona);
-  for (const n of b.notes.filter((x: { forCustomers?: boolean }) => x.forCustomers === true)) parts.push(`# ${n.title}\n${n.content}`);
+  for (const n of b.notes.filter((x: { forCustomers?: boolean; fieldId?: string }) => x.forCustomers === true && inCurrentField(x))) parts.push(`# ${n.title}\n${n.content}`);
   return parts.join("\n\n").slice(0, 8000);
 }
 
@@ -63,14 +73,14 @@ export function saveNote({ id: nid, title, content, forCustomers }: { id: string
   title = String(title || "").trim().slice(0, 120);
   content = String(content || "").trim().slice(0, 6000);
   if (!title || !content) throw new Error("cần tiêu đề và nội dung");
-  let n = nid && b.notes.find((x: { id: string }) => x.id === nid);
+  let n = nid && b.notes.find((x: { id: string; fieldId?: string }) => x.id === nid && inCurrentField(x));
   const shared = forCustomers === undefined ? n?.forCustomers === true : forCustomers === true;
   if (n) Object.assign(n, { title, content, forCustomers: shared, at: nowIso() });
-  else b.notes.unshift((n = { id: id("note"), title, content, forCustomers: shared, at: nowIso() }));
+  else b.notes.unshift((n = { id: id("note"), title, content, forCustomers: shared, at: nowIso(), ...fieldStamp() }));
   saveDb();
   return n;
 }
-export function deleteNote(nid: string) { const b = db().brain; b.notes = b.notes.filter((x: { id: string }) => x.id !== nid); saveDb(); return { ok: true }; }
+export function deleteNote(nid: string) { const b = db().brain; b.notes = b.notes.filter((x: { id: string; fieldId?: string }) => x.id !== nid || !inCurrentField(x)); saveDb(); return { ok: true }; }
 
 export function saveChatbot(patch: Record<string, any>) {
   const c = db().brain.chatbot;
@@ -103,13 +113,13 @@ export async function composePost({ topic, extra, contentType, channels }: Write
     `\nYêu cầu: ${topic}${extra ? `\nYêu cầu thêm: ${extra}` : ""}`,
   ].join("\n"), { purpose: "write", task: "post" });
   if (!text.trim()) throw new Error("AI không trả về nội dung bài viết");
-  return { id: id("w"), topic, text: text.trim(), credits: 0, provider, at: nowIso(), ...content };
+  return { id: id("w"), topic, text: text.trim(), credits: 0, provider, at: nowIso(), ...content, ...fieldStamp() };
 }
 
 export async function write(input: WriteInput) {
   const w = await composePost(input);
   db().brain.writes.unshift(w);
-  db().brain.writes.length = Math.min(db().brain.writes.length, 100);
+  capCurrentField(db().brain.writes, 100, "first");
   saveDb();
   return w;
 }

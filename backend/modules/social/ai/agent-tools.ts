@@ -17,6 +17,7 @@ import * as marketing from "../social/marketing.js";
 import { runOpLocked } from "../queue/runner.js";
 import * as tiktok from "../platforms/tiktok.js";
 import { agentSettings, guard, spend } from "./agent-state.js";
+import { inCurrentField } from "../../../infrastructure/fields.js";
 
 /* ---------------- tools ---------------- */
 
@@ -106,7 +107,7 @@ export const TOOLS: Record<string, AgentTool> = {
     desc: "Xem trạng thái các bài gần đây (published/failed/partial) và lỗi từng nơi.",
     args: '{"limit":5}',
     async run({ limit = 5 }) {
-      return (getDb().posts || []).slice(-limit).reverse().map((p: Record<string, any>) => ({ id: p.id, status: p.status, at: p.scheduledAt, text: p.content.slice(0, 80), results: Object.values<Record<string, string>>(p.results || {}).map((r) => ({ status: r.status, error: r.error, url: r.url })) }));
+      return (getDb().posts || []).filter(inCurrentField).slice(-limit).reverse().map((p: Record<string, any>) => ({ id: p.id, status: p.status, at: p.scheduledAt, text: p.content.slice(0, 80), results: Object.values<Record<string, string>>(p.results || {}).map((r) => ({ status: r.status, error: r.error, url: r.url })) }));
     },
   },
   read_group: {

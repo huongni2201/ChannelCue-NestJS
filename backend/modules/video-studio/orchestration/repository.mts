@@ -2,8 +2,10 @@
 import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { DEFAULT_FIELD_ID } from '../../../../shared/fields.js';
 import type { VideoAsset, VideoJob, VideoJobStatus, VideoProject } from '../../../../shared/video-jobs.js';
 import { query } from '../../../infrastructure/db.js';
+import { currentFieldId } from '../../../infrastructure/fields.js';
 import { projectDir } from './results.mjs';
 
 export const newId = () => randomBytes(16).toString('hex');
@@ -40,12 +42,24 @@ export const toProject = (r: ProjectRow): VideoProject => ({
 });
 
 export async function ensureProject(id: string, topic = '', description = '') {
+  const dir = projectDir(id);
+  // Thư mục đã có tệp mà chưa có dòng là dự án cũ của mặc định: lĩnh vực đang chạy không được nhận.
+  const field = fs.existsSync(dir) && fs.readdirSync(dir).length ? DEFAULT_FIELD_ID : currentFieldId();
   await query(
-    `INSERT INTO video_projects(id, topic, description, updated_at) VALUES($1, $2, $3, $4)
+    `INSERT INTO video_projects(id, topic, description, updated_at, field_id) VALUES($1, $2, $3, $4, $5)
      ON CONFLICT(id) DO UPDATE SET topic = CASE WHEN $2 = '' THEN topic ELSE $2 END,
        description = CASE WHEN $3 = '' THEN description ELSE $3 END`,
-    [id, topic, description, now()],
+    [id, topic, description, now(), field],
   );
+}
+
+/** Gọi trước khi tạo thư mục dự án. Không có dòng là của mặc định, nên chỉ lĩnh vực khác mới cần ghi. */
+export async function claimProject(id: string) {
+  if (currentFieldId() !== DEFAULT_FIELD_ID) await ensureProject(id);
+}
+
+export async function recordOutput(id: string, fieldId: string) {
+  await query('INSERT INTO video_outputs(id, field_id) VALUES($1, $2) ON CONFLICT(id) DO UPDATE SET field_id = $2', [id, fieldId]);
 }
 
 export const getProject = async (id: string) => (await query<ProjectRow>('SELECT * FROM video_projects WHERE id = $1', [id])).rows[0];
@@ -73,6 +87,8 @@ export const getJobByKey = async (projectId: string, key: string) =>
 export async function listJobs(filter: { projectId?: string; status?: string; page?: number }) {
   const where: string[] = [];
   const params: unknown[] = [];
+  // Lọc trong SQL vì danh sách chia trang.
+  where.push(`(SELECT p.field_id FROM video_projects p WHERE p.id = j.project_id) = $${params.push(currentFieldId())}`);
   if (filter.projectId) where.push(`j.project_id = $${params.push(filter.projectId)}`);
   if (filter.status) where.push(`j.status = $${params.push(filter.status)}`);
   const offset = (Math.max(1, Math.floor(filter.page || 1)) - 1) * 20;

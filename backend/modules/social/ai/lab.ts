@@ -18,6 +18,7 @@ import { askWebChat, makeWebMedia, resolveTextPurpose } from "./webchat/run.js";
  */
 const LAB_DIR = path.join(DATA_DIR, "lab");
 import { readBusinessProfile, tourPostProblem, updateBusinessBrand } from "../../chat-hub/public-api.mjs";
+import { capCurrentField, fieldStamp, inCurrentField } from "../../../infrastructure/fields.js";
 const EXE = process.platform === "win32" ? ".exe" : "";
 
 function db() {
@@ -98,9 +99,9 @@ export function getBusiness() {
 export function saveBusiness(body: unknown) { return updateBusinessBrand(body); }
 
 /* ---------------- AI Research ---------------- */
-export function listResearch() { return db().lab.research.map((r: { post?: string }) => ({ ...r, warning: tourPostProblem(r.post ?? "") })).reverse(); }
+export function listResearch() { return db().lab.research.filter(inCurrentField).map((r: { post?: string }) => ({ ...r, warning: tourPostProblem(r.post ?? "") })).reverse(); }
 export function deleteResearch(rid: string) {
-  const d = db(); d.lab.research = d.lab.research.filter((r: { id: string }) => r.id !== rid); saveDb(); return { ok: true };
+  const d = db(); d.lab.research = d.lab.research.filter((r: { id: string; fieldId?: string }) => r.id !== rid || !inCurrentField(r)); saveDb(); return { ok: true };
 }
 
 export function startResearch({ topic, goal, contentType, channels }: { topic: string; goal: string; contentType?: unknown; channels?: unknown }) {
@@ -108,9 +109,9 @@ export function startResearch({ topic, goal, contentType, channels }: { topic: s
   if (!topic) throw new Error("nhập chủ đề cần nghiên cứu");
   const content = readContent(contentType, channels);
   const d = db();
-  const r = { id: id("rs"), topic, goal: String(goal || "").trim().slice(0, 500), status: "running", step: "Đang tìm nguồn…", sources: [], at: nowIso(), credits: 0, ...content };
+  const r = { id: id("rs"), topic, goal: String(goal || "").trim().slice(0, 500), status: "running", step: "Đang tìm nguồn…", sources: [], at: nowIso(), credits: 0, ...content, ...fieldStamp() };
   d.lab.research.push(r);
-  if (d.lab.research.length > 50) d.lab.research.shift();
+  capCurrentField(d.lab.research, 50, "last");
   saveDb();
   doResearch(r).catch((e) => { r.status = "error"; r.step = ""; Object.assign(r, {error: e.message}); saveDb(); log("warn", `nghiên cứu lỗi: ${e.message}`); });
   return r;
@@ -141,8 +142,8 @@ async function doResearch(r: Record<string, any>) {
 }
 
 /* ---------------- Video Lab ---------------- */
-export function listVideos() { return db().lab.videos.slice().reverse(); }
-const findVideo = (vid: string) => { const v = db().lab.videos.find((x: { id: string }) => x.id === vid); if (!v) throw new Error("không thấy video"); return v; };
+export function listVideos() { return db().lab.videos.filter(inCurrentField).reverse(); }
+const findVideo = (vid: string) => { const v = db().lab.videos.find((x: { id: string; fieldId?: string }) => x.id === vid && inCurrentField(x)); if (!v) throw new Error("không thấy video"); return v; };
 
 export function deleteVideo(vid: string) {
   const d = db(); const v = findVideo(vid);
@@ -153,7 +154,7 @@ export function deleteVideo(vid: string) {
 
 export function addVideo({ dataUrl, name }: { dataUrl: string; name?: string }) {
   if (!dataUrl) throw new Error("hãy chọn tệp video từ máy để phân tích");
-  const v = { id: id("lv"), source: String(name || "tệp tải lên").slice(0, 120), status: "running", step: "Đang chuẩn bị video…", at: nowIso(), credits: 0 };
+  const v = { id: id("lv"), source: String(name || "tệp tải lên").slice(0, 120), status: "running", step: "Đang chuẩn bị video…", at: nowIso(), credits: 0, ...fieldStamp() };
   const dir = path.join(LAB_DIR, v.id);
   fs.mkdirSync(dir, { recursive: true });
   const m = String(dataUrl).match(/^data:video\/[\w.+-]+;base64,(.+)$/);

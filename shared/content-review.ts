@@ -111,7 +111,8 @@ export interface ReviewSession {
   id: string;
   source: { kind: "idea"; ref: string };
   /** Ý tưởng lúc mở phiên, để báo khi bản gốc đã đổi; `sources` là nguồn dữ kiện của ý. */
-  snapshot: { title: string; angle: string; sources?: string[]; target?: string } & Partial<PostContent>;
+  /** `fieldId`: lĩnh vực của ý; phiên của lĩnh vực mặc định không ghi. */
+  snapshot: { title: string; angle: string; sources?: string[]; target?: string; fieldId?: string } & Partial<PostContent>;
   status: "open" | "done" | "cancelled";
   mode: "ask" | "auto";
   limit: number;

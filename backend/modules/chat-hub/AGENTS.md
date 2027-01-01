@@ -15,6 +15,7 @@
 - Đoạn gửi AI có nhãn: `[KHO]` (giá/tồn, giờ dữ liệu đổi), `[ĐƠN HÀNG]` (trạng thái thật, không đệm câu trả lời), `[TÀI LIỆU: tên]`, `[LINK KHÁCH GỬI]`. Chữ từ link không nằm trong lời khách.
 - Khách không được trả lời đúng (AI lỗi, không báo được chủ, muốn huỷ đơn, không tạo được đơn) thì để ghi chú trong cuộc chat. Bot không tự huỷ đơn.
 - Hồ sơ shop ghi vào prompt chỉ qua `infrastructure/business-profile-text.ts`: có nhãn, không cắt mục "không được nói".
+- Hồ sơ đọc theo lĩnh vực đang chạy; bảng giá tour (`tourPriceBlock`, `tourPostProblem`) rỗng ngoài lĩnh vực mặc định. Bot luôn chạy ở mặc định; Page ngoài lĩnh vực mặc định (kể cả chưa gán) thì bot không trả lời và Kênh Chat không đăng (`blocked`).
 
 ## Nhắc tự động
 

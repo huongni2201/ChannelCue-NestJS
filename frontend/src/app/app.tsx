@@ -1,6 +1,7 @@
 import { api } from "@/dashboard/api";
 import { useEffect, useState } from "react";
 import { AppProvider, useApp } from "../dashboard/app-context";
+import { FieldProvider, useFields } from "../dashboard/field-context";
 import { InboxProvider } from "../dashboard/inbox-source";
 import { openComposer } from "../features/planner/open-composer";
 import { ErrorBoundary } from "../shared/ui/error-boundary";
@@ -16,6 +17,7 @@ import { currentPageKey, navigateTo, normalizeDashboardUrl } from "../dashboard/
 
 function Shell() {
   const { state, reload } = useApp();
+  const { current } = useFields();
   const care = useCare();
   const badges = useBadges(care.pending);
   const [activeKey, setActiveKey] = useState(currentPageKey);
@@ -52,7 +54,7 @@ function Shell() {
           onCompose={() => openComposer({})}
           onRefresh={() => { void reload(); refreshBadges(); }}
         />
-        <BadgeContext.Provider value={badges}><PageHost activeKey={activeKey} /></BadgeContext.Provider>
+        <BadgeContext.Provider value={badges}><PageHost key={current.id} activeKey={activeKey} /></BadgeContext.Provider>
       </main>
       <ErrorBoundary><AccountDialogsHost /></ErrorBoundary>
       <Toaster />
@@ -60,4 +62,4 @@ function Shell() {
   );
 }
 
-export const App = () => <AppProvider><InboxProvider><Shell /></InboxProvider></AppProvider>;
+export const App = () => <FieldProvider><AppProvider><InboxProvider><Shell /></InboxProvider></AppProvider></FieldProvider>;

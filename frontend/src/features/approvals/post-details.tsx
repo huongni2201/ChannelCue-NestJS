@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { api, apiUpload } from "@/dashboard/api";
+import { useFields } from "@/dashboard/field-context";
 import { AiImages } from "@/features/planner/ai-images";
 import { ConfirmButton } from "@/shared/ui/action-button";
 import { Alert } from "@/shared/ui/alert";
@@ -10,6 +11,7 @@ import { ChannelRow } from "./channel-row";
 import { FacebookRow, type FacebookState } from "./facebook-row";
 import { PhoneLink } from "./phone-link";
 import { CONTENT_TYPES, postFormat, type ContentType, type ManualPost } from "@shared/post-content";
+import { DEFAULT_FIELD_ID } from "@shared/fields";
 import { shortDateTime } from "@/shared/lib/time";
 
 interface PostFile { name: string; type: string; url: string }
@@ -19,11 +21,15 @@ export interface PostItem {
 }
 
 /** Phần riêng của bài viết trên thẻ duyệt: tệp bên trái, nội dung (`children`) và từng kênh bên phải. */
-export function PostDetails({ item, text, onReload, skip, children }: { item: PostItem; text: string; onReload: () => Promise<void>; skip?: ReactNode; children: ReactNode }) {
+export function PostDetails({ item, fieldId, text, onReload, skip, children }: { item: PostItem; fieldId?: string; text: string; onReload: () => Promise<void>; skip?: ReactNode; children: ReactNode }) {
   const [busy, setBusy] = useState(false);
   const url = `/api/posts/${encodeURIComponent(item.id.slice(3))}`;
   const media = item.media ?? [], manual = item.manual ?? [];
   const spec = item.contentType && CONTENT_TYPES[item.contentType];
+  // Đăng tay TikTok: nói rõ đăng bằng tài khoản nào của lĩnh vực.
+  const { fields } = useFields();
+  const handle = fields.length > 1 ? fields.find((f) => f.id === (fieldId ?? DEFAULT_FIELD_ID))?.tiktok.replace(/^@+/, "") : "";
+  const account = (channel: string) => (channel === "tiktok" && handle ? `· @${handle}` : undefined);
 
   const saveMedia = (next: PostFile[]) => api("PATCH", url, { media: next, format: postFormat(item.contentType!, next) });
   const change = async (run: () => Promise<unknown>) => {
@@ -96,9 +102,9 @@ export function PostDetails({ item, text, onReload, skip, children }: { item: Po
           <div className="divide-y divide-border rounded-lg border border-border">
             {item.facebook && <FacebookRow key={`${item.facebook.status}:${item.facebook.scheduledAt}`} fb={item.facebook} postUrl={url} names={item.targetNames ?? []} text={text} disabled={blocked} onReload={onReload} />}
             {manual.map((m) => m.doneAt
-              ? <ChannelRow key={m.channel} channel={m.channel} variant="ok" status={`Đã đăng ${shortDateTime(m.doneAt)}`} />
+              ? <ChannelRow key={m.channel} channel={m.channel} name={account(m.channel)} variant="ok" status={`Đã đăng ${shortDateTime(m.doneAt)}`} />
               : (
-                <ChannelRow key={m.channel} channel={m.channel} variant="warn" status="Chờ bạn đăng tay" note="App chưa tự đăng kênh này. Mở bài trên điện thoại hoặc tải tệp về để đăng, xong thì đánh dấu.">
+                <ChannelRow key={m.channel} channel={m.channel} name={account(m.channel)} variant="warn" status="Chờ bạn đăng tay" note="App chưa tự đăng kênh này. Mở bài trên điện thoại hoặc tải tệp về để đăng, xong thì đánh dấu.">
                   <PhoneLink getPostId={async () => item.id.slice(3)} text={text} disabled={blocked} onReload={onReload} />
                   <ConfirmButton size="sm" disabled={blocked} label="Đã đăng" armedLabel="Bấm lần nữa: đã đăng"
                     onConfirm={() => change(() => api("POST", `${url}/posted`, { channel: m.channel, content: text }))} />

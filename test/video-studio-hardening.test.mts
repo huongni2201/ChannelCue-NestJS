@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { after, test } from 'node:test';
 import { startStudioApp, offBridge } from './helpers/studio-app.mts';
+import { withTestDb } from './helpers/db.mts';
 import { fakeVieneu } from './helpers/vieneu.mts';
 
 const { enqueueEdit, stopAllAiEdits } = await import('../dist/backend/modules/video-studio/ai-edit.mjs');
@@ -71,13 +72,14 @@ test('tắt app dừng cả việc dựng đang chạy lẫn đang chờ', async
   for (const id of ['c', 'd']) assert.equal(jobs.get(id.repeat(32)).status, 'stopped');
 });
 
-test('việc đang chạy không rơi khỏi danh sách khi có hơn 20 việc mới hơn', async (t) => {
+test('việc đang chạy không rơi khỏi danh sách khi có hơn 20 việc mới hơn', withTestDb(async () => {
   const { base, close } = await startStudioApp();
-  t.after(close);
-  jobs.set('e'.repeat(32), { status: 'running', logs: [] });
-  for (let i = 0; i < 25; i++) jobs.set(i.toString(16).padStart(32, '0'), { status: 'completed', logs: [] });
-  const { recentJobs } = await (await fetch(`${base}/results`, { headers: { 'sec-fetch-site': 'same-origin' } })).json();
-  assert.ok(recentJobs.some((j: { id: string }) => j.id === 'e'.repeat(32)));
-  assert.equal(recentJobs.length, 21);
-  jobs.delete('e'.repeat(32));
-});
+  try {
+    jobs.set('e'.repeat(32), { status: 'running', logs: [] });
+    for (let i = 0; i < 25; i++) jobs.set(i.toString(16).padStart(32, '0'), { status: 'completed', logs: [] });
+    const { recentJobs } = await (await fetch(`${base}/results`, { headers: { 'sec-fetch-site': 'same-origin' } })).json();
+    assert.ok(recentJobs.some((j: { id: string }) => j.id === 'e'.repeat(32)));
+    assert.equal(recentJobs.length, 21);
+    jobs.delete('e'.repeat(32));
+  } finally { await close(); }
+}));

@@ -3,6 +3,9 @@ import { Icon } from "@/shared/ui/icons";
 import { get } from "@/dashboard/api";
 import { useRemote } from "@/shared/lib/use-remote";
 import { useApp } from "@/dashboard/app-context";
+import { useFields } from "@/dashboard/field-context";
+import { inField } from "@/shared/lib/field";
+import { DEFAULT_FIELD_ID } from "@shared/fields";
 import { useArmed } from "@/shared/ui/action-button";
 import { Button } from "@/shared/ui/button";
 import { Chip, Segmented } from "@/shared/ui/choice";
@@ -25,7 +28,7 @@ import {
 } from "../post-model";
 import { DestinationPicker } from "./destinations";
 import { Block, Body, Chips, ContentBox, MediaField } from "./fields";
-import { clearDraft, freshDraft, mediaKey, readDraft, writeDraft } from "./draft";
+import { clearDraft, draftKey, freshDraft, mediaKey, readDraft, writeDraft } from "./draft";
 import { OtherPlatformForm } from "./other-platforms";
 import { Preview } from "./preview";
 import { ScheduleBar } from "./schedule-bar";
@@ -66,6 +69,8 @@ export function FacebookPage() {
 function Composer({ request, existing, onReset }: { request: ComposerPreset; existing?: Post; onReset: () => void }) {
   const { state, reload } = useApp();
   const accounts = state?.accounts ?? [];
+  const { fields, current, pages } = useFields();
+  const fieldId = existing ? existing.fieldId ?? DEFAULT_FIELD_ID : current.id;
   const initialComment = (existing?.kind ?? request.kind) === "comment";
   const initial = useMemo(() => {
     const raw = (existing ? existing.targets : request.targets ?? []).map(normTarget);
@@ -74,7 +79,7 @@ function Composer({ request, existing, onReset }: { request: ComposerPreset; exi
     return { targets, firstAccount: targets[0]?.accountId || (accounts.find((a) => a.platform === "facebook") ?? accounts[0])?.id || "" };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const draftId = existing?.id ?? "new";
+  const [draftId] = useState(() => draftKey(existing?.id ?? "new"));
   // Nội dung chuyển sang từ nơi khác thắng nháp cũ (openComposer đã hỏi trước khi thay).
   const draft = useMemo(() => (!existing && isSeeded(request) ? undefined : freshDraft(readDraft(draftId), existing?.media)), []); // eslint-disable-line react-hooks/exhaustive-deps
   const saved = useRef(false); // đã lưu bài lên máy chủ thì không ghi nháp nữa
@@ -89,7 +94,11 @@ function Composer({ request, existing, onReset }: { request: ComposerPreset; exi
   const [media, setMedia] = useState<Media[]>(draft?.media ?? (existing ? [...existing.media] : [...(request.media ?? [])]));
   const [postUrl, setPostUrl] = useState(draft?.postUrl ?? (existing?.postUrl || request.postUrl || ""));
   const [at, setAt] = useState(() => { if (draft) return draft.at; const d = existing?.scheduledAt ? new Date(existing.scheduledAt) : request.scheduledAt; return d ? toLocalInput(d) : ""; });
-  const [picked, setPicked] = useState(() => new Map<string, Target>(draft?.picked ?? initial.targets.map((t) => [targetKey(t), t])));
+  const [picked, setPicked] = useState(() => {
+    const start = new Map<string, Target>(draft?.picked ?? initial.targets.map((t) => [targetKey(t), t]));
+    // Bản nháp mới: Page có thể đã chuyển lĩnh vực, hoặc nơi đăng được mang sang từ màn khác.
+    return existing ? start : new Map([...start].filter(([, t]) => inField(t, pages, fieldId, fields.length)));
+  });
   const [accountId, setAccountId] = useState(draft?.accountId || initial.firstAccount);
   const [armedDelete, setArmedDelete] = useArmed();
   const [busy, setBusy] = useState(false);
@@ -210,7 +219,7 @@ function Composer({ request, existing, onReset }: { request: ComposerPreset; exi
         form={
           <>
             <Block label={comment ? "Bình luận bằng" : "Đăng lên"} aside={pickedList.length ? `${pickedList.length} ${scope === "group" ? "nhóm" : "nơi"} đã chọn` : undefined}>
-              <DestinationPicker picked={picked} onToggle={toggleTarget} onPickMany={pickMany} accountId={accountId} setAccountId={setAccountId} scope={scope} />
+              <DestinationPicker picked={picked} onToggle={toggleTarget} onPickMany={pickMany} accountId={accountId} setAccountId={setAccountId} scope={scope} fieldId={fieldId} />
               {scope !== "group" && pickedList.length > 0 && (
                 <div className="mt-2 flex flex-wrap gap-1.5">
                   {pickedList.map((t) => (
@@ -241,14 +250,14 @@ function Composer({ request, existing, onReset }: { request: ComposerPreset; exi
 
             <Block
               label={comment ? "Nội dung bình luận" : "Nội dung"}
-              aside={!comment ? (
+              aside={!comment && fieldId === current.id ? (
                 <Button size="sm" variant="ghost" onClick={() => setAdaptOpen((v) => !v)}>
                   Viết cho từng nền tảng
                 </Button>
               ) : undefined}
             >
               <ContentBox value={content} onChange={setContent} placeholder={comment ? "Viết bình luận…" : "Bạn muốn chia sẻ điều gì?"} />
-              <AdaptPanel open={!comment && adaptOpen} content={content} setContent={setContent} />
+              <AdaptPanel open={!comment && fieldId === current.id && adaptOpen} content={content} setContent={setContent} />
             </Block>
             {scope === "group" && (
               <div className="rounded-lg border p-3">

@@ -4,6 +4,7 @@ import { startActivity } from "../../../infrastructure/activity.js";
 import { checkAccount, recordAction, noteFailure } from "../accounts/guard.js";
 import { registerHandler, type EnqueueInput } from "../queue/task-queue.js";
 import { createComment, isPostLink } from "./browser.js";
+import { fieldIdOf, runInField } from "../../../infrastructure/fields.js";
 
 const MIN_DELAY_SEC = 30;
 const MAX_DELAY_SEC = 600;
@@ -140,13 +141,14 @@ export async function runFirstComment(
   const activity = startActivity("publish", { ref: payload.postId, title: "Bình luận đầu", total: 1 });
   activity.step("Đang bình luận vào bài vừa đăng", 1);
   try {
-    await deps.comment(account, payload.url, {
+    // Việc này do hàng đợi gọi, không có request: lấy lĩnh vực từ bài để kiểm đúng Page.
+    await runInField(fieldIdOf(getDb().posts?.find((p: { id: string }) => p.id === payload.postId)), () => deps.comment(account, payload.url, {
       text: payload.text,
       actAs: payload.actAs || "",
       headless: d.settings?.browserHeadless !== false,
       // Mở trình duyệt mất hàng chục giây: hỏi lại ngay trước khi gõ.
       beforeSend: () => { if (!wanted()) throw new Error("bài đã xoá hoặc đã đổi nên không bình luận"); },
-    });
+    }));
   } catch (err: any) {
     noteFailure(payload.accountId, err, { url: payload.url, comment: true, kind: "comment" });   // bị chặn thì vẫn phải cho tài khoản nghỉ, kể cả khi bài đã xoá
     if (!wanted() && !err?.unsure) return { ok: true };

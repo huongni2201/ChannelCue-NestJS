@@ -1,5 +1,6 @@
 // Một bộ luật viết bài Facebook cho mọi nơi nhờ AI viết: viết content, lập lịch Page, làm lại bài đối thủ, hội đồng AI.
 import { NO_INVENT_RULE } from "../../../infrastructure/business-profile-text.js";
+import { inCurrentField } from "../../../infrastructure/fields.js";
 import { getDb } from "../../../infrastructure/store.js";
 import { dataBlock } from "../ai/webchat/prompt.js";
 
@@ -18,8 +19,8 @@ export const FACEBOOK_POST_RULES = [
 
 /** Bài chủ đánh dấu "đăng lại" là bài chủ ưng ý: dùng làm mẫu giọng văn. Chưa có thì trả chuỗi rỗng. */
 export function favoritePosts(): string {
-  const posts = ((getDb().posts || []) as { evergreen?: boolean; status?: string; kind?: string; recycledFrom?: string; content?: string }[])
-    .filter((p) => p.evergreen && p.status === "published" && p.kind !== "comment" && !p.recycledFrom && p.content?.trim())
+  const posts = ((getDb().posts || []) as { evergreen?: boolean; status?: string; kind?: string; recycledFrom?: string; content?: string; fieldId?: string }[])
+    .filter((p) => inCurrentField(p) && p.evergreen && p.status === "published" && p.kind !== "comment" && !p.recycledFrom && p.content?.trim())
     .slice(0, MAX_EXAMPLES)
     .map((p, i) => `Bài ${i + 1}:\n${p.content!.trim().slice(0, MAX_EXAMPLE_CHARS)}`);
   if (!posts.length) return "";

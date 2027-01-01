@@ -10,6 +10,7 @@ import { stopAiEdit } from '../ai-edit.mjs';
 import { defaultVoice, listVoices } from '../voices.mjs';
 import { startRemix } from '../remix.mjs';
 import { deleteProject, deleteVideo, listProjects, listVideos } from '../library.mjs';
+import { inCurrentField } from '../../../infrastructure/fields.js';
 
 async function remove({ res, cors, fromOwnPage }: VideoRequestContext, action: () => Promise<void>) {
   if (!fromOwnPage) return respond(res, 403, { error: 'Mở Video Studio trên máy để xoá' }, cors);
@@ -80,11 +81,11 @@ export class VideoCoreController {
 
   @Get("results")
   @VideoRoute()
-  results(ctx: VideoRequestContext) {
+  async results(ctx: VideoRequestContext) {
     const { req, res, cors, u } = ctx;
     if (req.method === 'GET' && u.pathname === '/results') {
       // Việc đang chờ hoặc đang chạy luôn có mặt để còn nút Dừng; việc đã xong chỉ giữ trong 20 mục mới nhất.
-      const recentJobs = [...jobs].reverse().filter(([, v], i) => i < 20 || v.status === 'pending' || v.status === 'running').map(([id, v]) => ({
+      const recentJobs = [...jobs].reverse().filter(([, v]) => inCurrentField(v)).filter(([, v], i) => i < 20 || v.status === 'pending' || v.status === 'running').map(([id, v]) => ({
         id,
         status: v.status,
         mode: v.mode || '',
@@ -93,7 +94,7 @@ export class VideoCoreController {
         file: v.file || '',
         description: v.description || '',
       }));
-      return respond(res, 200, { items: listVideos(), recentJobs }, cors);
+      return respond(res, 200, { items: await listVideos(), recentJobs }, cors);
     }
     return respond(res, 404, { error: 'Không có' }, cors);
   }

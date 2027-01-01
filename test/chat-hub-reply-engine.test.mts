@@ -2,6 +2,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 // Lưới an toàn cho các luồng nghiệp vụ không đi qua HTTP: ReplyEngine, báo cáo/lệnh việc của chủ.
+const { withTestDb } = await import('./helpers/db.mts');
+const { flushDb, getDb, initializeStore } = await import('../dist/backend/infrastructure/store.js');
+const { addField, runInField } = await import('../dist/backend/infrastructure/fields.js');
 const { http } = await import('../dist/backend/modules/chat-hub/lib/http.mjs');
 const { ReplyEngine } = await import('../dist/backend/modules/chat-hub/domain/reply-engine.mjs');
 const { buildReport, parseTaskCommand, remindDueSoon } = await import('../dist/backend/modules/chat-hub/domain/owner-report.mjs');
@@ -241,3 +244,32 @@ test('nhóm: hai người nhắn gần nhau thì email của người nào lưu 
   await Promise.all([say('A', 'alice@example.test'), say('B', 'hello')]);
   assert.deepEqual(memories.filter(([, m]) => JSON.stringify(m).includes('alice@')).map(([who]) => who), ['zalo:A']);
 });
+
+test('reply: Page lĩnh vực khác hoặc chưa gán thì lưu tin nhưng không trả lời; Page mặc định vẫn trả lời', withTestDb(async () => {
+  await initializeStore();
+  const fashion = addField('Thời trang').id;
+  getDb().pageFields = { p1: 'default', p2: fashion };
+  const f = mockFetch(() => ({ content: 'Dạ giá 100k ạ' }));
+  try {
+    const { engine, config, messages, sent } = makeEngine(
+      { askOwnerWhenUnsure: true, ownerChannel: { channel: 'telegram', contactId: '99' } },
+      { search: async () => [{ source: 'gia.txt', text: 'giá 100k', strong: true }], list: async () => [{ name: 'gia.txt', chars: 10 }] },
+    );
+    for (const contact of ['p2:khach1', 'p3:khach1']) {
+      const trace: { reason?: string } = {};
+      assert.equal(await engine.reply('fb', contact, 'giá bao nhiêu', { trace }), null, contact);
+      assert.equal(trace.reason, 'Page này thuộc lĩnh vực khác hoặc chưa gán lĩnh vực nên bot không trả lời.');
+    }
+    assert.equal(f.calls.length, 0);
+    assert.equal(sent.length, 0);
+    assert.deepEqual(messages.map((m) => [m.contactId, m.role]), [['p2:khach1', 'customer'], ['p3:khach1', 'customer']]);
+    // Ngoài giờ cũng không gửi câu ngoài giờ sang Page đó.
+    Object.assign(config, { activeHours: '00:00-00:00', afterHoursReply: 'Ngoài giờ ạ' });
+    assert.equal(await engine.replyBlocker('fb:p2:khach1'), 'silent');
+    Object.assign(config, { activeHours: '' });
+    // Lượt chạy thừa hưởng lĩnh vực của request khác vẫn theo Page, không theo lĩnh vực đang chọn.
+    assert.equal(await runInField(fashion, () => engine.reply('fb', 'p1:khach1', 'giá bao nhiêu')), 'Dạ giá 100k ạ');
+    assert.equal(await runInField(fashion, () => engine.reply('fb', 'p2:khach2', 'giá bao nhiêu')), null);
+    assert.equal(f.calls.length, 1);
+  } finally { f.restore(); getDb().fields = []; await flushDb(); }
+}));

@@ -10,6 +10,8 @@ import { rewritePost } from "./post-rewrite.js";
 import { postText } from "./post-text.js";
 import { firstCommentTask } from "./first-comment.js";
 import { assertImagesReady } from "./posts.js";
+import { fieldIdOf, runInField } from "../../../infrastructure/fields.js";
+import { targetsProblem } from "./page-fields.js";
 import type { QueueItem } from "../../../../shared/publish-queue.js";
 
 /** Phần chạm trình duyệt, tách ra để test thay bằng hàm giả (không bao giờ mở Facebook thật). */
@@ -72,6 +74,7 @@ type ScheduledPost = {
   publishedAt?: string;
   /** Dòng tổng kết đã ghi vào nhật ký lần trước. */
   loggedSummary?: string;
+  fieldId?: string;
 };
 
 function findPost(postId: string | null): ScheduledPost | undefined {
@@ -85,6 +88,9 @@ function headless() {
 }
 
 async function publishTarget(post: ScheduledPost, t: PostTarget): Promise<{pending?: boolean; url?: string}> {
+  // Chốt cuối: Page có thể đã chuyển lĩnh vực, hoặc bài được ghi bằng đường không qua `clean`.
+  const wrongPage = targetsProblem([t], fieldIdOf(post));
+  if (wrongPage) throw new Error(wrongPage);
   const account = getDb().accounts.find((a) => a.id === t.accountId);
   if (!account) throw new Error("tài khoản đã bị xoá");
   if (account.platform !== "facebook") throw new Error(`chưa hỗ trợ đăng lên ${account.platform}`);
@@ -166,6 +172,11 @@ function logSummary(post: ScheduledPost, keys: string[], label: string, started:
 export async function publishPost(postId: string, { onlyFailed = false } = {}) {
   const post = findPost(postId);
   if (!post) throw new Error("không tìm thấy bài viết");
+  // Hàng đợi có thể thừa hưởng lĩnh vực của request đã đánh thức nó: viết lại bằng AI phải theo lĩnh vực của bài.
+  return runInField(fieldIdOf(post), () => publishInField(post, onlyFailed));
+}
+
+async function publishInField(post: ScheduledPost, onlyFailed: boolean) {
   markInterrupted(post);
   const results = post.results ??= {};
   post.status = "publishing";

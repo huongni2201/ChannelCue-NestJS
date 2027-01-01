@@ -19,3 +19,4 @@ import "./jobs.js";
 import "./system.js";
 import "./analytics.js";
 import "./ideas.js";
+import "./fields.js";

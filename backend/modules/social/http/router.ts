@@ -2,6 +2,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { flushDb, saveDb } from "../../../infrastructure/store.js";
 import { asError } from "../../../infrastructure/errors.js";
 import { createLogger, errorMeta } from "../../../infrastructure/logger.js";
+import { FIELD_HEADER } from "../../../../shared/fields.js";
 
 const httpLog = createLogger("http");
 
@@ -49,7 +50,7 @@ export function cors(req: IncomingMessage, res: ServerResponse) {
   if (isAllowedOrigin(origin)) {
     res.setHeader("access-control-allow-origin", origin);
     res.setHeader("access-control-allow-methods", "GET,POST,PATCH,DELETE,OPTIONS");
-    res.setHeader("access-control-allow-headers", "content-type");
+    res.setHeader("access-control-allow-headers", `content-type, ${FIELD_HEADER}`);
     res.setHeader("access-control-max-age", "600");
   }
 }

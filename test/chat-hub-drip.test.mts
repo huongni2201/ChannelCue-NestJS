@@ -10,6 +10,8 @@ import {
   type DripRule,
 } from '../dist/backend/modules/chat-hub/domain/drip.mjs';
 
+const { flushDb, getDb, initializeStore } = await import('../dist/backend/infrastructure/store.js');
+const { addField } = await import('../dist/backend/infrastructure/fields.js');
 const { Inbox } = await import('../dist/backend/modules/chat-hub/domain/inbox.mjs');
 const { DEFAULT_CONFIG } = await import('../dist/backend/modules/chat-hub/config.mjs');
 
@@ -246,4 +248,17 @@ test('runDrip: cuộc đã giao nhân viên và bật "Bot im" thì không nhắ
   const cfg = () => ({ botSilentWhenAssigned: true, drip: [{ id: 'r1', tagId: 'hoi-gia', afterMinutes: 120, text: 'Nhắc', active: true }] });
   assert.deepEqual(await runDrip({ db, inbox, channels, getConfig: cfg, now, pause: async () => {} }), { sent: 0, failed: 0 });
   assert.deepEqual(sent, []);
+}));
+
+test('runDrip: không tự nhắc khách của Page lĩnh vực khác hoặc chưa gán', withDb(async (db, inbox) => {
+  await initializeStore();
+  getDb().pageFields = { p1: 'default', p2: addField('Thời trang').id };
+  const sent: string[] = [];
+  const channels = { require: () => ({ send: async (c: string) => { sent.push(c); } }) };
+  for (const page of ['p1', 'p2', 'p3']) await seedConversation(db, { key: `fb:${page}:khach`, tags: ['hoi-gia'], customerAgoMin: 200, outboundAgoMin: 150, now });
+  const cfg = () => ({ drip: [{ id: 'r1', tagId: 'hoi-gia', afterMinutes: 120, text: 'Nhắc', active: true }] });
+  try {
+    assert.deepEqual(await runDrip({ db, inbox, channels, getConfig: cfg, now, pause: async () => {} }), { sent: 1, failed: 0 });
+    assert.deepEqual(sent, ['p1:khach']);
+  } finally { getDb().fields = []; await flushDb(); }
 }));

@@ -1,5 +1,6 @@
 import { getDb, saveDb, log } from "../../../infrastructure/store.js";
 import { id, nowIso } from "../../../infrastructure/util.js";
+import { fieldStamp, inCurrentField } from "../../../infrastructure/fields.js";
 import { FACEBOOK_POST_RULES, facebookPostRules } from "./facebook-post-rules.js";
 import { formatBusinessProfile } from "../../../infrastructure/business-profile-text.js";
 import { readBusinessProfile, tourPriceBlock } from "../../chat-hub/public-api.mjs";
@@ -33,6 +34,8 @@ interface Competitor {
   posts: CompetitorPost[];
   lastScanAt: string | null;
   nextAt: string | null;
+  /** Đối thủ của lĩnh vực mặc định không ghi trường này. */
+  fieldId?: string;
 }
 
 export { parseCount } from "./parse-count.js";
@@ -80,11 +83,11 @@ function storeList(): Competitor[] {
 }
 
 export function listCompetitors(): Competitor[] {
-  return storeList();
+  return storeList().filter(inCurrentField);
 }
 
 export function addCompetitor(input: { url?: string; label?: string; accountId?: string }): Competitor {
-  const list = storeList();
+  const list = listCompetitors();
   if (list.length >= MAX_COMPETITORS) {
     throw new Error(`Tối đa theo dõi ${MAX_COMPETITORS} Page đối thủ`);
   }
@@ -111,8 +114,9 @@ export function addCompetitor(input: { url?: string; label?: string; accountId?:
     posts: [],
     lastScanAt: null,
     nextAt: nowIso(),
+    ...fieldStamp(),
   };
-  list.push(item);
+  storeList().push(item);
   saveDb();
   return item;
 }

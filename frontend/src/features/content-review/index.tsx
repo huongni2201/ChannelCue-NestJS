@@ -4,14 +4,16 @@ import { useRemote } from "@/shared/lib/use-remote";
 import { Alert } from "@/shared/ui/alert";
 import { Button } from "@/shared/ui/button";
 import { Card } from "@/shared/ui/card";
-import { readIdeas, readSelection, saveSelection, type Selection } from "./api";
+import { readIdeas, readSelection, saveSelection, selectionKey, type Selection } from "./api";
 import { Connections } from "./connections";
 import { OpenForm } from "./open-form";
 import { SessionView } from "./session";
 
 export function ContentReviewTab() {
   const [selection, setSelection] = useState(readSelection);
-  const select = (next: Selection) => { saveSelection(next); setSelection(next); };
+  // Khoá chốt lúc mở trang: phiên mở xong sau khi đổi lĩnh vực vẫn ghi vào lĩnh vực đã bấm.
+  const [key] = useState(selectionKey);
+  const select = (next: Selection) => { saveSelection(next, key); setSelection(next); };
   if (selection.sessionId) return <SessionView key={selection.sessionId} sessionId={selection.sessionId} onBack={() => select({})} />;
   if (selection.ideaId) return <OpenForm key={selection.ideaId} ideaId={selection.ideaId} onOpened={(sessionId) => select({ sessionId })} onBack={() => select({})} />;
   return <ReviewList onSelect={select} />;

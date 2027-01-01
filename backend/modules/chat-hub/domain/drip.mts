@@ -1,5 +1,5 @@
 // Phễu nhắc lại khách im lặng theo thẻ (drip follow-up).
-import { isWithinHours, silencedByConfig } from "./reply-rules.mjs";
+import { isWithinHours, otherFieldPage, silencedByConfig } from "./reply-rules.mjs";
 import type { Channel } from "../channels/channel.mjs";
 import { isTimeout } from "../lib/http.mjs";
 
@@ -163,7 +163,7 @@ export async function runDrip(o: {
   );
   const sentSet = new Set<string>(sentRows.map((r) => `${r.conversation_key}|${r.rule_id}`));
   const convs = await loadConvStates(o.db, now - LOOKBACK_MS);
-  const allowed = (c: ConvState) => !silencedByConfig(o.getConfig(), c.key, c.assignee);
+  const allowed = (c: ConvState) => !otherFieldPage(c.key) && !silencedByConfig(o.getConfig(), c.key, c.assignee);
   const due = dueFollowUps(convs.filter(allowed), rules, sentSet, now).slice(0, MAX_PER_ROUND);
 
   const pause = o.pause ?? defaultPause;

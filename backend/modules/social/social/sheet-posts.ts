@@ -1,6 +1,8 @@
 // Dòng Google Sheet ↔ bài trong Lịch đăng. Sheet là nguồn nội dung; app chỉ ghi kết quả về.
 import { getDb, saveDb, flushDb } from "../../../infrastructure/store.js";
 import { createPost, updatePost, type Post } from "./posts.js";
+import { pageFieldId, runInField } from "../../../infrastructure/fields.js";
+import { DEFAULT_FIELD_ID } from "../../../../shared/fields.js";
 import { checkSheetFile, sheetMediaName, sheetMediaProgress } from "./sheet-media.js";
 
 interface RowReply { id: string; result: string; keep?: true; full?: true; need?: { fileId: string; offset: number }[] }
@@ -154,8 +156,11 @@ function syncRow(row: Record<string, unknown>, targets: ReturnType<typeof sheetT
     status: "scheduled",
     source: "sheet",
   };
+  // Sheet không chọn lĩnh vực: bài theo Page đầu tiên trong dòng. Page khác lĩnh vực hoặc chưa gán thì báo lỗi ở dòng.
+  const page = picked.find((t) => t.type === "page");
+  const fieldId = (page && pageFieldId(page.targetId)) || DEFAULT_FIELD_ID;
   // Tạo bài và ghi bảng nối liền nhau, không await ở giữa, để một dòng không sinh hai bài.
-  const saved = link ? updatePost(link.postId, input) : createPost(input);
+  const saved = link ? updatePost(link.postId, input, fieldId) : runInField(fieldId, () => createPost(input));
   db.postSheet[id] = { postId: saved.id, applied, exact: true };
   saveDb();
   return { result: describe(saved as Post, status) };

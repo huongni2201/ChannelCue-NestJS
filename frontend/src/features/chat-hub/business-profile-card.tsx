@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { profileChanged } from "@/dashboard/badge-events";
 import { api } from "./api";
 import { useApp } from "./context";
 import { Button } from "@/shared/ui/button";
@@ -37,6 +38,7 @@ export function BusinessProfileCard() {
       } else {
         await api.businessProfile.save({ name, industry, searchKeywords, competitors: channels, ...brand });
       }
+      profileChanged();
       toast(remove ? "Đã xoá hồ sơ doanh nghiệp" : "Đã lưu hồ sơ doanh nghiệp");
       await reloadStatus(false).catch(() => setError("Đã ghi thay đổi. Hãy tải lại trang để xem trạng thái mới."));
     } catch (e) { setError((e as Error).message); }

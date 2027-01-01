@@ -1,5 +1,6 @@
 // Bài đang soạn dở: rời trang hay tải lại vẫn còn. Tệp mới chọn (dataUrl) chỉ giữ trong bộ nhớ vì quá lớn để lưu.
 import type { Media, PostFormat, Target } from "@/features/planner/post-model";
+import { fieldKey } from "../../../shared/lib/field.ts";
 
 interface ComposerDraft {
   content: string; link: string; postUrl: string; at: string; firstCommentText: string;
@@ -17,24 +18,26 @@ export function freshDraft(draft: ComposerDraft | undefined, server: Media[] | u
 }
 
 const memory = new Map<string, ComposerDraft>();
-const storageKey = (id: string) => `composer-draft:${id}`;
+/** Bài mới giữ nháp riêng từng lĩnh vực; bài đã lưu thuộc một lĩnh vực cố định nên chỉ có một nháp.
+ *  Form giữ khoá lấy lúc mở, để việc chạy xong muộn không đụng nháp lĩnh vực khác. */
+export const draftKey = (id: string) => (id === "new" ? fieldKey(`composer-draft:${id}`) : `composer-draft:${id}`);
 
-export function readDraft(id: string): ComposerDraft | undefined {
-  const held = memory.get(id);
+export function readDraft(key: string): ComposerDraft | undefined {
+  const held = memory.get(key);
   if (held) return held;
   try {
-    const saved = sessionStorage.getItem(storageKey(id));
+    const saved = sessionStorage.getItem(key);
     return saved ? (JSON.parse(saved) as ComposerDraft) : undefined;
   } catch { return undefined; }
 }
 
-export function writeDraft(id: string, draft: ComposerDraft) {
-  memory.set(id, draft);
-  try { sessionStorage.setItem(storageKey(id), JSON.stringify({ ...draft, media: draft.media?.filter((m) => m.url) })); }
+export function writeDraft(key: string, draft: ComposerDraft) {
+  memory.set(key, draft);
+  try { sessionStorage.setItem(key, JSON.stringify({ ...draft, media: draft.media?.filter((m) => m.url) })); }
   catch { /* đầy hoặc bị chặn: vẫn còn trong bộ nhớ */ }
 }
 
-export function clearDraft(id: string) {
-  memory.delete(id);
-  try { sessionStorage.removeItem(storageKey(id)); } catch { /* không có gì để xoá */ }
+export function clearDraft(key: string) {
+  memory.delete(key);
+  try { sessionStorage.removeItem(key); } catch { /* không có gì để xoá */ }
 }

@@ -64,6 +64,9 @@ export async function initializeStore() {
   healOrphans();
 }
 
+/** false chỉ khi một module chạy lẻ, chưa qua `initializeStore` (server.ts nạp kho trước mọi module). */
+export const storeReady = (): boolean => !!db;
+
 export function loadDb(): State {
   if (!db) throw new Error("SQLite chưa sẵn sàng.");
   return db;

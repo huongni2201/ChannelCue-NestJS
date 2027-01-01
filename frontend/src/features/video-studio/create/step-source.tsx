@@ -1,3 +1,4 @@
+import { ProfileReminder } from "@/dashboard/profile-reminder";
 import { Button, Card, SectionHeader, cn } from "../components/ui";
 import type { CreateDraft } from "../api";
 import { FORMATS } from "../storyboard";
@@ -14,6 +15,8 @@ export function StepSource({ c }: { c: CreateController }) {
     busyAction, productUrl, setProductUrl, productUrlError, angleScripts, fetchFromProductUrl, applyAngleScript,
   } = c;
   return (
+    <>
+    <ProfileReminder />
     <div className="createStep1Grid">
       <Card>
         <SectionHeader
@@ -169,5 +172,6 @@ export function StepSource({ c }: { c: CreateController }) {
 
       <SourceScript c={c} />
     </div>
+    </>
   );
 }

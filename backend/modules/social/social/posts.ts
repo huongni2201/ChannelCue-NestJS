@@ -3,9 +3,12 @@ import path from "node:path";
 import { getDb, saveDb, log } from "../../../infrastructure/store.js";
 import { MEDIA_DIR, storeDataUrl } from "../../../infrastructure/media.js";
 import { asError } from "../../../infrastructure/errors.js";
+import { currentFieldId, fieldIdOf } from "../../../infrastructure/fields.js";
 import { id, nowIso } from "../../../infrastructure/util.js";
 import { aiProblem } from "../ai/webchat/run.js";
 import { normalizeFirstComment } from "./first-comment.js";
+import { targetsProblem } from "./page-fields.js";
+import { DEFAULT_FIELD_ID } from "../../../../shared/fields.js";
 import { CHANNEL_LABELS, isContentType, mediaProblem, type ContentType, type ManualChannel, type ManualPost } from "../../../../shared/post-content.js";
 
 /**
@@ -41,6 +44,8 @@ export interface Post {
   recycledFrom?: string;
   lastRecycledAt?: string;
   results?: Record<string, any>;
+  /** Thiếu = lĩnh vực mặc định. */
+  fieldId?: string;
   rewrites?: Record<string, any>;
   createdAt?: string;
   updatedAt?: string;
@@ -98,7 +103,7 @@ function cleanManual(value: unknown): ManualPost[] {
   });
 }
 
-function clean(input: Record<string, any>, prev: Record<string, any> = {}) {
+function clean(input: Record<string, any>, prev: Record<string, any> = {}, moveTo?: string) {
   const kind = input.kind ?? prev.kind ?? "post";
   if (!KINDS.has(kind)) throw new Error("kind không hợp lệ");
   const content = String(input.content ?? prev.content ?? "").trim();
@@ -155,6 +160,14 @@ function clean(input: Record<string, any>, prev: Record<string, any> = {}) {
   if (!STATUSES.has(status)) throw new Error("status không hợp lệ");
   if (status === "scheduled" && !scheduledAt) throw new Error("chưa chọn giờ hẹn");
   if (status === "scheduled" && !targets.length) throw new Error("bài này chỉ đăng tay, app không tự đăng");
+  // Bài cũ giữ lĩnh vực của nó dù request đang ở lĩnh vực khác; `input.fieldId` không được nhận.
+  const fieldId = moveTo ?? (prev.id ? fieldIdOf(prev) : currentFieldId());
+  // Bài đã đăng vẫn lưu được (bật đăng lại…) kể cả khi Page đã chuyển lĩnh vực.
+  // Trình soạn lưu bài đã đăng bằng "draft"/"scheduled". Nơi đã lên đúng bản này thì không đăng thêm gì
+  // (và publisher vẫn kiểm Page trước khi đăng), nên Page chuyển lĩnh vực không chặn lần lưu đó.
+  const same = published({ kind, content, media, format: kind === "comment" ? "status" : format, link: format === "link" ? link : "", background: kind === "comment" ? 0 : background, postUrl: kind === "comment" ? postUrl : "" }) === published(prev);
+  const wrongPage = status === "published" ? "" : targetsProblem(targets.filter((t: { accountId: string; type: string; targetId: string }) => !(same && reached(prev.results?.[`${t.accountId}:${t.type}:${t.targetId}`]))), fieldId);
+  if (wrongPage) throw new Error(wrongPage);
 
   const category = String(input.category ?? prev.category ?? "").trim();
   const evergreen = kind === "post" && !!(input.evergreen ?? prev.evergreen);
@@ -184,6 +197,7 @@ function clean(input: Record<string, any>, prev: Record<string, any> = {}) {
     evergreen,
     ...(recycledFrom ? { recycledFrom } : {}),
     source: input.source ?? prev.source ?? "user",
+    ...(fieldId !== DEFAULT_FIELD_ID ? { fieldId } : {}),
   };
 }
 
@@ -219,19 +233,21 @@ const published = (p: Record<string, any>) => JSON.stringify([p.kind, p.content,
 
 type Result = { status?: string; unsure?: boolean };
 /** Có nơi nào đã (hoặc có thể đã) lên Facebook. */
-const sent = (results: Record<string, Result> | undefined) => Object.values(results ?? {}).some((r) => r.status === "ok" || r.status === "pending" || r.unsure);
+const reached = (r: Result | undefined) => r?.status === "ok" || r?.status === "pending" || !!r?.unsure;
+const sent = (results: Record<string, Result> | undefined) => Object.values(results ?? {}).some(reached);
 
 /** Bài chờ duyệt đang được AI vẽ ảnh thì chưa được vào lịch đăng. */
 export function assertImagesReady(post: { id: string; status?: string }) {
   if (post.status === "review" && imagesInProgress.has(post.id)) throw new Error("AI đang tạo ảnh cho bài này, đợi xong rồi duyệt");
 }
 
-export function updatePost(postId: string, patch: Record<string, any>) {
+/** `fieldId`: chuyển bài sang lĩnh vực khác, chỉ Google Sheet dùng khi dòng đổi Page. */
+export function updatePost(postId: string, patch: Record<string, any>, fieldId?: string) {
   const d = db();
   const post = d.posts.find((p: { id: string }) => p.id === postId);
   if (!post) throw new Error("không tìm thấy bài viết");
   if (post.status === "publishing") throw new Error("bài đang được đăng, đợi xong rồi sửa");
-  const next = clean(patch, post);
+  const next = clean(patch, post, fieldId);
   if (next.status === "scheduled") assertImagesReady(post);
   // `results` luôn thuộc về nội dung hiện tại. Đổi thứ đăng lên (kể cả khi chỉ lưu nháp) thì cất kết quả đã đăng riêng;
   // sửa về đúng bản đó khi chưa đăng gì khác thì lấy lại, để không đăng trùng. Đã đăng bản khác rồi thì là một lần đăng mới.
@@ -257,6 +273,7 @@ export function updatePost(postId: string, patch: Record<string, any>) {
     delete post.retryAfter;
   }
   const before = post.media;
+  if (!next.fieldId) delete post.fieldId; // mặc định không ghi fieldId
   Object.assign(post, next, { updatedAt: nowIso() });
   dropUnusedMedia(before);
   saveDb();

@@ -1,6 +1,7 @@
 // Điều phối hội đồng: ai được gọi, khi nào dừng, kết quả nào được đổi bản đang xét.
 import { startActivity } from "../../infrastructure/activity.js";
 import { withTrace } from "../../infrastructure/ai-trace/index.js";
+import { fieldIdOf, runInField } from "../../infrastructure/fields.js";
 import { id, nowIso } from "../../infrastructure/util.js";
 import { RateLimitError } from "../social/public-api.js";
 import { NotSentError } from "./connections.js";
@@ -323,6 +324,9 @@ async function round(run: Run): Promise<void> {
   await upgrade(run, since);
 }
 
+/** Hồ sơ, giá, lịch Page trong lời gửi và bài chốt theo lĩnh vực của phiên; việc chạy nền thừa hưởng. */
+const inSessionField = <T>(session: ReviewSession, work: () => T): T => runInField(fieldIdOf(session.snapshot), work);
+
 function assertIdle(sessionId: string) {
   if (rounds.has(sessionId)) throw new store.ReviewError("Hội đồng đang chạy. Chờ xong hoặc bấm Dừng.");
 }
@@ -358,7 +362,7 @@ export async function runRound(sessionId: string, deps: ReviewDeps): Promise<voi
   assertIdle(sessionId);
   const { session } = await load(sessionId);
   assertRunnable(session);
-  await exclusive(sessionId, session.revision, deps, round);
+  await inSessionField(session, () => exclusive(sessionId, session.revision, deps, round));
 }
 
 const later = async (deps: ReviewDeps, work: Promise<void>) => { if (deps.detach) deps.detach(work); else await work; };
@@ -590,5 +594,5 @@ export async function applyAction(sessionId: string, revision: number, action: R
   if (view.session.status === "cancelled") throw new store.ReviewError("Phiên đã hủy");
   if (action.type !== "stop" && view.session.revision !== revision) throw new store.ReviewError(STALE_SESSION);
   const handle = handlers[action.type] as (act: Act, action: ReviewAction) => Promise<unknown>;
-  await handle({ sessionId, revision, view, deps }, action);
+  await inSessionField(view.session, () => handle({ sessionId, revision, view, deps }, action));
 }

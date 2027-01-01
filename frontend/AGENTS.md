@@ -5,6 +5,7 @@
 - Đặt giao diện, hook, kiểu dữ liệu và HTTP theo nghiệp vụ ở `src/features/<nhóm>/`. Dùng thành phần chung trong `src/shared/ui/` khi phù hợp. Giới hạn CSS riêng trong khu vực tính năng để tránh ảnh hưởng trang khác.
 - Khi thêm tab, cập nhật khóa, nhãn và slug trong `shared/nav.ts` ở gốc repo, tiêu đề trong `TITLES` nếu cần và component trong `src/app/routing/registry.tsx`. Kiểm tra mở URL trực tiếp, tải lại, quay lại và trạng thái tab đang chọn.
 - Dùng HTTP client hiện có của tính năng. Tách trạng thái đã lưu, bản nháp và trạng thái yêu cầu. Hủy hoặc bỏ qua phản hồi cũ khi đổi tài khoản, hội thoại hay dự án. Khi lưu lỗi, giữ dữ liệu người dùng vừa nhập.
+- Lĩnh vực: đổi nút thì trang mount lại; bản nháp trong trình duyệt dùng khoá `fieldKey`; màn xem chung (Chờ duyệt, Lịch đăng) dùng `FieldTag` và `FieldFilter` (`dashboard/field-tag.tsx`). Một lĩnh vực thì giao diện như trước.
 - Với Chat Hub, đối chiếu `types.ts`, `draft.ts`, `api.ts` và form liên quan với controller. Ví dụ khi sửa luật nhắc, giữ ID ổn định qua thao tác sửa, kiểm tra bật/tắt, xóa luật cuối cùng, lưu và tải lại. Trường bí mật đã che cần được nhận diện khi lưu.
 - Với Video Studio, tách tính toán và thứ tự gọi dịch vụ khỏi hook React. Tham khảo workflow trong `src/features/video-studio/create/`. Kiểm tra đổi dự án giữa lúc AI đang tạo và thử lại sau lỗi.
 

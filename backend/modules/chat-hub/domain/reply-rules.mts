@@ -1,4 +1,6 @@
 import { stripDiacritics } from "../lib/text.mjs";
+import { pageFieldId } from "../../../infrastructure/fields.js";
+import { DEFAULT_FIELD_ID } from "../../../../shared/fields.js";
 // Nhờ model ghi thêm điều mới biết về khách: dòng [[NHO: Khoá=giá trị; ...]] — tách ra, không gửi khách.
 const MEMORY_NOTE = /\[\[NHO:([\s\S]*?)\]\]/;
 
@@ -91,6 +93,9 @@ export function stripThinking(text: string) {
   s = s.replace(/\*\*([^*]+)\*\*/g, "$1").replace(/__([^_]+)__/g, "$1").replace(/^#{1,6}\s+/gm, "").replace(/`([^`]+)`/g, "$1");
   return s.trim();
 }
+
+/** Bot chỉ phục vụ Page của lĩnh vực mặc định. Khoá cuộc Fanpage: "fb:<pageId>:<psid>". */
+export const otherFieldPage = (key: string) => key.startsWith("fb:") && pageFieldId(key.split(":")[1]) !== DEFAULT_FIELD_ID;
 
 /** Cuộc nằm trong danh sách bỏ qua, hoặc đã giao nhân viên khi bật "Bot im". Dùng chung cho trả lời và nhắc tự động. */
 export function silencedByConfig(config: Record<string, any> | undefined, key: string, assignee?: unknown) {

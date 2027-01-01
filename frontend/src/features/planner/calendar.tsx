@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Icon } from "@/shared/ui/icons";
 import { useApp } from "@/dashboard/app-context";
+import { useFields } from "@/dashboard/field-context";
+import { FieldFilter, FieldTag, matchesField } from "@/dashboard/field-tag";
+import { UnassignedPages } from "@/dashboard/unassigned-pages";
 import { useRemote } from "@/shared/lib/use-remote";
 import { api, get } from "@/dashboard/api";
 import { Button } from "@/shared/ui/button";
@@ -33,6 +36,7 @@ interface EvergreenSlot {
   hours: number[];
   category: string | null;
   active: boolean;
+  fieldId?: string;
 }
 
 function EvergreenPanel({ onClose }: { onClose: () => void }) {
@@ -46,6 +50,11 @@ function EvergreenPanel({ onClose }: { onClose: () => void }) {
   const [category, setCategory] = useState("");
   const [saving, setSaving] = useState(false);
   const { data: dests } = useDestinations(accountId);
+  // Khung đăng lại vào Page chọn bài theo lĩnh vực của Page, nên hiện mọi Page đã gán, không chỉ lĩnh vực đang chọn.
+  const { fields, pages: known } = useFields();
+  const owned = new Set(known.filter((p) => p.fieldId).map((p) => p.id));
+  const allPages = dests?.pages ?? [];
+  const assignedPages = fields.length > 1 ? allPages.filter((p) => owned.has(p.id)) : allPages;
 
   const readSlots = useCallback((signal: AbortSignal) => get<EvergreenSlot[]>("/api/evergreen/slots", signal), []);
   const { data: slots = [], error: slotsError, reload: loadSlots, replace } = useRemote(readSlots);
@@ -67,7 +76,7 @@ function EvergreenPanel({ onClose }: { onClose: () => void }) {
         label: `Trang cá nhân · ${dests?.profile?.name || acc.profileName || acc.label}`,
       },
     ];
-    for (const p of dests?.pages ?? []) {
+    for (const p of assignedPages) {
       list.push({ value: `page:${p.id}`, type: "page", targetId: p.id, targetName: p.name, label: `Trang · ${p.name}` });
     }
     for (const g of dests?.groups ?? []) {
@@ -127,6 +136,7 @@ function EvergreenPanel({ onClose }: { onClose: () => void }) {
         <div>
           <h3 className="m-0 text-sm font-semibold">Kho Evergreen · Khung giờ tự đăng lại</h3>
           <p className="m-0 text-xs text-muted-foreground">Khi trống lịch trong ±3 giờ, hệ thống chọn bài đã đăng ≥ 30 ngày trong kho Evergreen và viết lại bằng AI.</p>
+          {fields.length > 1 && <p className="m-0 text-xs text-muted-foreground">Nhóm và trang cá nhân chỉ đăng lại bài của lĩnh vực đang chọn lúc thêm khung.</p>}
         </div>
         <Button size="sm" variant="ghost" onClick={onClose}>Đóng</Button>
       </div>
@@ -144,11 +154,13 @@ function EvergreenPanel({ onClose }: { onClose: () => void }) {
         </Select>
         <Button size="sm" variant="default" disabled={saving || !fbAccounts.length} onClick={addSlot}>Thêm khung giờ</Button>
       </div>
+      <UnassignedPages count={allPages.length - assignedPages.length} />
       {slots.length > 0 ? (
         <div className="grid gap-1.5">
           {slots.map((s) => (
             <div key={s.id} className="flex flex-wrap items-center gap-2 rounded-lg border px-2.5 py-1.5 text-[13px]">
               <span className="font-semibold">{s.target.targetName || s.target.targetId || s.target.accountId}</span>
+              {s.target.type !== "page" && <FieldTag fieldId={s.fieldId} />}
               <span className="text-muted-foreground">{s.hours.map((h) => `${h}h`).join(" · ")}</span>
               <span className="rounded-full bg-muted px-2 py-0.5 text-xs">{s.category || "Tất cả chủ đề"}</span>
               <ConfirmButton size="sm" variant="ghost" className="ml-auto text-destructive" onConfirm={() => removeSlot(s.id)} />
@@ -164,7 +176,8 @@ function EvergreenPanel({ onClose }: { onClose: () => void }) {
 
 export function CalendarTab() {
   const { state } = useApp();
-  const posts = (state?.posts ?? []) as EvergreenPost[];
+  const [field, setField] = useState("all");
+  const posts = ((state?.posts ?? []) as EvergreenPost[]).filter((p) => matchesField(field, p));
   const [view, setView] = useState<"list" | "week" | "month">(() => window.innerWidth < 1024 ? "list" : "week");
   const [anchor, setAnchor] = useState(() => startOfDay(new Date()));
   const [showEvergreen, setShowEvergreen] = useState(false);
@@ -195,14 +208,15 @@ export function CalendarTab() {
   const pickSlot = (at: Date) => (at < new Date() ? toast("Khung giờ này đã qua") : openComposer({ scheduledAt: at }));
   const edit = (postId: string) => openComposer({ postId });
   const at = (d: Date, hour: number) => { const x = new Date(d); x.setHours(hour, 0, 0, 0); return x; };
-  const renderChip = (p: EvergreenPost) => (
+  // `compact`: ô lịch tuần, tháng.
+  const renderChip = (compact: boolean) => (p: EvergreenPost) => (
     <div key={p.id} className="flex min-w-0 items-center gap-1">
       {p.recycledFrom && (
         <span className="inline-flex flex-none items-center gap-0.5 rounded bg-primary-soft px-1 py-0.5 text-[10px] font-medium text-primary" title="Bài đăng lại từ kho Evergreen">
           <Icon name="refresh" size={10} />Đăng lại
         </span>
       )}
-      <div className="min-w-0 flex-1"><PostChip post={p} onOpen={edit} /></div>
+      <div className="min-w-0 flex-1"><PostChip post={p} onOpen={edit} compact={compact} /></div>
     </div>
   );
 
@@ -216,6 +230,7 @@ export function CalendarTab() {
           <Button size="sm" variant="ghost" aria-label="Sau" onClick={() => move(1)}>›</Button>
         </div>
         <h2 className="m-0 text-base font-semibold">{title}</h2>
+        <FieldFilter value={field} onChange={setField} />
         <Button size="sm" variant={showEvergreen ? "default" : "ghost"} className="ml-auto" onClick={() => setShowEvergreen((v) => !v)}>Kho Evergreen</Button>
         <Button size="sm" variant={showSheet ? "default" : "ghost"} onClick={() => setShowSheet((v) => !v)}>Google Sheet</Button>
         <span className="text-muted-foreground">{inRange.length} bài trong {isWeek ? "tuần" : "tháng"}</span>
@@ -237,7 +252,7 @@ export function CalendarTab() {
                       <h3 className="text-sm font-semibold">{sameDay(day, today) ? "Hôm nay" : DAYS[i]} · {day.getDate()}/{day.getMonth() + 1}</h3>
                       {sameDay(slot, day) && <Button size="sm" variant="ghost" onClick={() => pickSlot(slot)}>+ Hẹn giờ</Button>}
                     </div>
-                    {here.length ? here.map(renderChip) : <span className="text-xs text-muted-foreground">Chưa có bài</span>}
+                    {here.length ? here.map(renderChip(false)) : <span className="text-xs text-muted-foreground">Chưa có bài</span>}
                   </section>
                 );
               })}
@@ -255,7 +270,7 @@ export function CalendarTab() {
                     const past = new Date(day).setHours(h + 1) < Date.now();
                     return <div key={i} {...slotButton(() => pickSlot(at(day, h)), `Đặt bài ${day.getDate()}/${day.getMonth() + 1} lúc ${h} giờ`)} className={cn("grid cursor-pointer content-start gap-0.5 overflow-auto border-b border-l p-0.5 hover:bg-muted/50", past && "bg-muted/40")} style={{ height: HOUR_PX }}>
                       {here.length > 1 && <span className="pointer-events-none justify-self-end text-[10px] font-semibold text-primary">{here.length} bài</span>}
-                      {here.map(renderChip)}
+                      {here.map(renderChip(true))}
                     </div>;
                   })}
                 </div>
@@ -270,7 +285,7 @@ export function CalendarTab() {
                 return (
                   <div key={i} {...slotButton(() => pickSlot(at(day, 9)), `Đặt bài ngày ${day.getDate()}/${day.getMonth() + 1}`)} className={cn("grid min-h-24 cursor-pointer content-start gap-0.5 border-b border-l p-1 hover:bg-muted/50", day.getMonth() !== anchor.getMonth() && "bg-muted/40 text-muted-foreground", sameDay(day, today) && "bg-primary-soft")}>
                     <div className="text-xs font-semibold">{day.getDate()}</div>
-                    {here.slice(0, 3).map(renderChip)}
+                    {here.slice(0, 3).map(renderChip(true))}
                     {here.length > 3 && <button className="text-left text-xs text-primary" onClick={(e) => { e.stopPropagation(); setView("week"); setAnchor(day); }}>+{here.length - 3} bài nữa</button>}
                   </div>
                 );
@@ -280,7 +295,7 @@ export function CalendarTab() {
         </div>
         <aside className="grid content-start gap-1.5">
           <h3 className="m-0 text-sm font-semibold">Bản nháp <span className="font-normal text-muted-foreground">{drafts.length}</span></h3>
-          {drafts.length ? drafts.map(renderChip) : <p className="m-0 text-muted-foreground">Bài lưu nháp sẽ nằm ở đây cho tới khi bạn hẹn giờ.</p>}
+          {drafts.length ? drafts.map(renderChip(false)) : <p className="m-0 text-muted-foreground">Bài lưu nháp sẽ nằm ở đây cho tới khi bạn hẹn giờ.</p>}
           <Button size="sm" onClick={() => openComposer({})}>＋ Viết nháp</Button>
         </aside>
       </div>

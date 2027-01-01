@@ -6,6 +6,7 @@ import { PRODUCTS_DIR, respond, callAiJson, scriptSchema } from '../service.mjs'
 import { type ProductInfo } from '../product-url.mjs';
 import { ALL_ANGLES, ANGLES, angleSystemPrompt, angleUserPrompt, anglesSchema, type Angle } from '../angles.mjs';
 import { productSeconds, productStoryboardSpec, readJsonBody, referenceImages, shopProfile, shortEnough, wordLimit } from '../create-helpers.mjs';
+import { tourPriceBlock } from '../../chat-hub/public-api.mjs';
 import { NO_INVENT_RULE } from '../../../infrastructure/business-profile-text.js';
 import { shortVideoSeconds } from '../../../infrastructure/video-prompt.js';
 import { withPhotos } from '../photo-sheets.mjs';
@@ -129,6 +130,7 @@ export class VideoScriptController {
             : '',
         wordLimit(duration, lang),
         shopProfile(),
+        tourPriceBlock(),
         t.targetAudience ? `Khách hàng mục tiêu: ${String(t.targetAudience).slice(0, 600)}` : '',
         t.painPoints ? `Vấn đề khách hay nhắc: ${String(t.painPoints).slice(0, 1000)}` : '',
         t.contentAngle ? `Góc nội dung gợi ý: ${String(t.contentAngle).slice(0, 1200)}` : '',

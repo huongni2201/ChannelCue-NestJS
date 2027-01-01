@@ -7,6 +7,7 @@ import { closeStore } from './infrastructure/state-store.js';
 import { initDb, closeDb } from './infrastructure/db.js';
 import { runMigrations } from './infrastructure/migrate.js';
 import { cors, denyForwardedRequest } from './modules/social/app.js';
+import { fieldMiddleware } from './infrastructure/field-request.js';
 import { createLogger, errorMeta } from './infrastructure/logger.js';
 import { PORT } from './infrastructure/runtime.js';
 import { AppLifecycle } from './infrastructure/lifecycle.js';
@@ -73,6 +74,7 @@ try {
     cors(req, res);
     next();
   });
+  app.use(fieldMiddleware);
   await app.listen(PORT, '127.0.0.1');
   log.info(`HTTP server sẵn sàng tại http://127.0.0.1:${PORT}`);
   process.once('SIGTERM', () => void close('SIGTERM'));

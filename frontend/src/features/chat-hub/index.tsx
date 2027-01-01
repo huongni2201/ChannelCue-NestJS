@@ -4,6 +4,7 @@ import { BotTesterPage } from "./bot-tester";
 import { ConnectionsPage } from "./connections";
 import { ChatHubProvider } from "./context";
 import { DocumentsPage } from "./documents";
+import { FieldsCard } from "./fields-card";
 import { LearningPage } from "./learning";
 import { ReplySettingsPage } from "./reply-settings";
 import { CustomersPage } from "./customers";
@@ -13,7 +14,8 @@ import { TagsTemplatesPage } from "./tags-templates";
 
 const tab = (Page: ComponentType, poll = false) => () => <ChatHubProvider poll={poll}><Page /></ChatHubProvider>;
 
-export const BusinessProfileTab = tab(BusinessProfileCard);
+const ProfileCardTab = tab(BusinessProfileCard);
+export const BusinessProfileTab = () => <div className="grid gap-3.5"><FieldsCard /><ProfileCardTab /></div>;
 export const ChatHubInboxTab = tab(InboxPage, true);
 
 export const ChatHubConnectionsTab = tab(ConnectionsPage);

@@ -6,6 +6,7 @@ import { enqueue, registerHandler, type Task } from "../queue/task-queue.js";
 import { hideComment, privateReplyComment, replyToComment } from "./browser.js";
 import { listRules, matchRule, type CommentAction, type CommentItem } from "./comment-rules.js";
 import { ingestLeads } from "./leads.js";
+import { underOtherFieldPost } from "./customer-care.js";
 
 const LOG_KEEP_MS = 3 * 86400_000;
 const DELAY_MIN_MS = 20_000;
@@ -103,6 +104,8 @@ export async function runCommentAction(
     run: () => Promise<{ ok: boolean; dryRun?: boolean; shot?: string }>;
   };
 
+  // Luật chạy ở mặc định: dưới bài app đăng cho lĩnh vực khác thì chỉ ẩn, không trả lời hay nhắn riêng.
+  const otherField = underOtherFieldPost(item.postUrl || item.url || "");
   const plan: PlannedStep[] = [];
   if (payload.hide) {
     plan.push({
@@ -112,7 +115,7 @@ export async function runCommentAction(
       run: () => deps.hide(account, commentUrl, opts),
     });
   }
-  if (String(payload.reply || "").trim() && item.status !== "replied") {
+  if (!otherField && String(payload.reply || "").trim() && item.status !== "replied") {
     plan.push({
       step: "reply",
       checkOpts: { kind: "comment" },
@@ -126,7 +129,7 @@ export async function runCommentAction(
       },
     });
   }
-  if (String(payload.dm || "").trim()) {
+  if (!otherField && String(payload.dm || "").trim()) {
     plan.push({
       step: "dm",
       checkOpts: { kind: "dm" },

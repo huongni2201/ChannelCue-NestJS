@@ -2,28 +2,32 @@
 import { maskPhones } from "./leads.js";
 import { getDb, saveDb, log } from "../../../infrastructure/store.js";
 import { asError } from "../../../infrastructure/errors.js";
+import { currentFieldId, fieldSettings, hasField, listFields, runInField } from "../../../infrastructure/fields.js";
 import { askWebChat, resolveTextPurpose } from "../ai/webchat/run.js";
 import { context } from "../ai/javis.js";
 import { tourPriceBlock } from "../../chat-hub/public-api.mjs";
 import { bestTime, nextSlot } from "../analytics/best-time.js";
 import { registerTicker } from "../queue/tasks.js";
 import { createPost } from "./posts.js";
+import { targetsProblem } from "./page-fields.js";
 import { facebookPostRules } from "./facebook-post-rules.js";
 import { queuePostImages } from "./post-images.js";
 import { slotBusy } from "./evergreen.js";
 import { contentOf } from "../../../../shared/post-content.js";
+import { DEFAULT_FIELD_ID } from "../../../../shared/fields.js";
 import { listIdeas, updateIdea, CATEGORY_KEYS, type Idea, type IdeaCategory } from "./ideas.js";
 
 const DAYS = 7;
 const RATIO: Record<IdeaCategory, number> = { "huu-ich": 4, "cau-chuyen": 3, "tuong-tac": 2, "ban-hang": 1 };
-let busy = false;
+/** Lĩnh vực đang soạn lịch. */
+const busy = new Set<string>();
 
 interface PlanTarget { accountId: string; type: "page"; targetId: string; targetName: string }
 /** `images`: số ảnh AI mỗi bài. */
 interface PagePlan { enabled: boolean; target: PlanTarget | null; images: 0 | 1 | 4; lastError?: string }
 
 export function pagePlan(): PagePlan {
-  const plan = (getDb().settings.pagePlan ||= { enabled: false, target: null });
+  const plan: PagePlan = (fieldSettings().pagePlan ||= { enabled: false, target: null });
   plan.images ??= 1; // kế hoạch lưu trước khi có ảnh
   return plan;
 }
@@ -36,6 +40,9 @@ export function savePagePlan(input: { enabled?: unknown; target?: Partial<PlanTa
     : null;
   const enabled = input.enabled === undefined ? plan.enabled : input.enabled === true;
   if (enabled && !target) throw new Error("chọn Page trước khi bật");
+  // Tắt lịch mà không đổi Page thì luôn được.
+  const wrongPage = target && (enabled || input.target !== undefined) ? targetsProblem([target], currentFieldId()) : "";
+  if (wrongPage) throw new Error(wrongPage);
   const images = input.images ?? plan.images;
   if (images !== 0 && images !== 1 && images !== 4) throw new Error("số ảnh mỗi bài phải là 0, 1 hoặc 4");
   Object.assign(plan, { enabled, target, images, lastError: "" });
@@ -111,7 +118,8 @@ export function coveredUntil(now = new Date()): string | null {
 export async function fillCalendar(now = new Date(), deps: { ask: typeof askWebChat; queueImages?: typeof queuePostImages } = { ask: askWebChat }): Promise<{ created: number; missingIdeas: number }> {
   const plan = pagePlan();
   const t = plan.target;
-  if (busy || !plan.enabled || !t) return { created: 0, missingIdeas: 0 };
+  const field = currentFieldId();
+  if (busy.has(field) || !plan.enabled || !t) return { created: 0, missingIdeas: 0 };
   if (!targetExists(t)) {
     plan.enabled = false;
     plan.lastError = "Page hoặc tài khoản đích không còn, đã tắt lập lịch";
@@ -119,7 +127,7 @@ export async function fillCalendar(now = new Date(), deps: { ask: typeof askWebC
     log("error", plan.lastError);
     return { created: 0, missingIdeas: 0 };
   }
-  busy = true;
+  busy.add(field);
   try {
     const [hour] = (await bestTime("facebook", t.targetId)).hours;
     const days = emptyDays(t, now);
@@ -143,7 +151,7 @@ export async function fillCalendar(now = new Date(), deps: { ask: typeof askWebC
     }
     return { created, missingIdeas: days.length - created };
   } finally {
-    busy = false;
+    busy.delete(field);
   }
 }
 
@@ -157,10 +165,20 @@ export async function nextFreeSlot(post: { targets?: { accountId?: string; type?
   return slot.toISOString();
 }
 
+/** Lần lượt từng lĩnh vực; một lịch lỗi không chặn lịch khác. */
+export async function pagePlanTick(now = new Date(), deps?: Parameters<typeof fillCalendar>[1]): Promise<void> {
+  for (const { id, name } of listFields()) {
+    if (!hasField(id)) continue; // bị xoá giữa lượt chạy
+    await runInField(id, () => fillCalendar(now, deps).catch((caught) => {
+      const message = asError(caught).message;
+      log("error", `Lập lịch Page${id === DEFAULT_FIELD_ID ? "" : ` (${name})`}: ${message}`);
+      if (!hasField(id)) return;
+      pagePlan().lastError = message;
+      saveDb();
+    }));
+  }
+}
+
 export function startPagePlan(): void {
-  registerTicker("page-plan", 6 * 3_600_000, () => fillCalendar().catch((caught) => {
-    pagePlan().lastError = asError(caught).message;
-    saveDb();
-    log("error", `Lập lịch Page: ${asError(caught).message}`);
-  }));
+  registerTicker("page-plan", 6 * 3_600_000, () => pagePlanTick());
 }

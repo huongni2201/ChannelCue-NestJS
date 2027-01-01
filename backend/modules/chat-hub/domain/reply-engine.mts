@@ -10,7 +10,7 @@ import {
 import type { TraceOutcome } from "../../../../shared/ai-inspector.js";
 import { parseTaskCommand } from "./owner-report.mjs";
 import { expandLinks, imageDataUri } from "../lib/web-content.mjs";
-import { DEFAULT_HOLD_REPLY, GROUP_HOLD_REPLY, NO_OWNER_HOLD_REPLY, extractCustomerFacts, findQuickAnswer, isTruncatedAnswer, isWithinHours, silencedByConfig, splitMemoryNote } from "./reply-rules.mjs";
+import { DEFAULT_HOLD_REPLY, GROUP_HOLD_REPLY, NO_OWNER_HOLD_REPLY, extractCustomerFacts, findQuickAnswer, isTruncatedAnswer, isWithinHours, otherFieldPage, silencedByConfig, splitMemoryNote } from "./reply-rules.mjs";
 export { isTruncatedAnswer, stripThinking } from "./reply-rules.mjs";
 
 /** Chữ dùng để tìm tài liệu: câu cụt thì ghép tin khách nhắn trước đó. Xem trước Prompt dùng chung. */
@@ -190,7 +190,8 @@ export class ReplyEngine {
 
     const blocker = await this.replyBlocker(key);
     if (blocker === "silent") {
-      trace.reason = this.getConfig().enabled ? "Cuộc này đang do người phụ trách hoặc nằm trong danh sách bỏ qua." : "Bot đang tắt.";
+      trace.reason = otherFieldPage(key) ? "Page này thuộc lĩnh vực khác hoặc chưa gán lĩnh vực nên bot không trả lời."
+        : this.getConfig().enabled ? "Cuộc này đang do người phụ trách hoặc nằm trong danh sách bỏ qua." : "Bot đang tắt.";
       return null;
     }
     if (blocker === "after-hours") {
@@ -307,11 +308,12 @@ export class ReplyEngine {
     }
   }
 
-  // null = được trả lời; "silent" = bot im (tắt, nhân viên đang trả tay, đã giao người, nằm trong danh sách bỏ qua); "after-hours" = ngoài giờ làm việc.
+  // null = được trả lời; "silent" = bot im (tắt, Page lĩnh vực khác, nhân viên đang trả tay, đã giao người, nằm trong danh sách bỏ qua); "after-hours" = ngoài giờ làm việc.
   // Luôn đọc cấu hình hiện hành: lưu cấu hình tạo đối tượng mới, bản lấy từ đầu lượt đã cũ.
   async replyBlocker(key: string) {
     const config = this.getConfig();
     if (!config.enabled || (this.isPaused() && !key.startsWith("sandbox:"))) return "silent";   // "thu" = khung thử bot, không gửi cho ai
+    if (otherFieldPage(key)) return "silent";
     if (await this.inbox.isTakenOver(key)) return "silent";           // nhân viên đang trả lời tay
     const assignee = config.botSilentWhenAssigned ? (await this.inbox.getConversation(key))?.assignee : null;
     if (silencedByConfig(config, key, assignee)) return "silent";

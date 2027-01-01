@@ -5,6 +5,7 @@
 - Route mới đặt ở `http/routes/`, đăng ký qua `http/routes/index.ts`. Kiểm tra method, đường dẫn trùng, phản hồi lỗi và trường hợp route không tồn tại.
 - Tra manifest trong `backend/ops/` trước khi thêm thao tác nền tảng. Phân biệt thao tác có mô tả với thao tác thực sự chạy được. Test tham số bắt buộc, mã hóa và phản hồi thiếu trường bằng dữ liệu giả.
 - Dùng API công khai của Chat Hub cho Page đã nối. Giữ token trong backend. Khi đổi tài khoản hoặc ngắt kết nối, kiểm tra cache và tác vụ chờ có còn trỏ đến tài khoản cũ không.
+- Bản ghi theo lĩnh vực: tạo thì kèm `...fieldStamp()`, liệt kê, sửa và xoá thì lọc `inCurrentField`. Đường đăng mới phải kiểm Page cùng lĩnh vực (`social/page-fields.ts`); thao tác ghi mới dưới tên Page phải gọi `assertActingAs`. Loại dữ liệu mới theo lĩnh vực phải `registerFieldUse`.
 
 ## Quyền xử lý tác vụ
 
