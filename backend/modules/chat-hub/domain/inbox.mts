@@ -258,6 +258,13 @@ export class Inbox {
   async setTags(key: string, tagIds: string[]) { await this.db.exec("UPDATE conversations SET tags = $1 WHERE key = $2", [JSON.stringify(tagIds), key]); }
   // Danh sách khách (trang Khách hàng, xuất CSV): mỗi người một dòng — người có ghi nhớ (kể cả thành viên
   // nhóm Zalo) + cuộc 1-1 chưa có ghi nhớ. Không tính cuộc nhóm, không tính khung Thử bot.
+  /** Cùng điều kiện với `customers()`, chỉ tra một khách. */
+  async hasCustomer(key: string) {
+    if (key.startsWith("sandbox:")) return false;
+    return !!await this.db.get(`SELECT 1 FROM customer_memory WHERE person = $1
+      UNION ALL SELECT 1 FROM conversations WHERE key = $1 AND channel != 'sandbox' AND coalesce(kind, '') != 'group' LIMIT 1`, [key]);
+  }
+
   async customers() {
     const rows = await this.db.all("SELECT customer_key, stage, note, updated_at FROM crm_customer");
     const crm = new Map(rows.map(row => [row.customer_key, row]));

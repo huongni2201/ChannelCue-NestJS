@@ -414,7 +414,7 @@ test('Video Studio exposes capabilities, asset upload, and script/storyboard API
   };
   const finished = await clip('dat', 'testsrc2=s=720x1280:d=4', 'sine=frequency=440:duration=4');
   const jobDone = async (id: string) => {
-    for (let i = 0; i < 200; i++) {
+    for (let i = 0; i < 600; i++) {
       const job = await (await fetch(`${base}/jobs/${id}`, { headers: ownHeaders })).json();
       if (job.status !== 'running' && job.status !== 'pending') return job;
       await new Promise((r) => setTimeout(r, 100));

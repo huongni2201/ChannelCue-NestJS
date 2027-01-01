@@ -14,7 +14,7 @@ import { LoadFailed } from "@/shared/ui/load-failed";
 
 const DEFAULT_TEMPLATE = "Chào {ten}, hôm trước mình có hỏi về \"{tin_cu}\". Bên em vẫn giữ thông tin cho mình, mình cần tư vấn thêm thì nhắn em nhé!";
 const REFRESH_MS = 30_000;
-interface Customer { key: string; name: string; account: string; platform: string; kind: string; lastText: string; idleDays: number; lastRemarketAt?: string }
+interface Customer { key: string; name: string; account: string; platform: string; kind: string; lastText: string; idleDays: number; lastRemarketAt?: string; maybeSentAt?: string | null }
 interface Run { id: string; at: string; status: string; sent: number; total: number; failed: number; note?: string; pending?: string[]; template: string; useAi: boolean; log: { ok: boolean; name: string; error?: string }[] }
 
 // Selection survives switching tabs.
@@ -48,9 +48,12 @@ export function RemarketingTab() {
   const [busy, setBusy] = useState(false);
   const start = async (payload: { keys: string[]; template: string; useAi: boolean }) => {
     if (sending.current) return false;
+    const unsure = audience?.filter((c) => c.maybeSentAt && payload.keys.includes(c.key)) ?? [];
+    const names = unsure.slice(0, 3).map((c) => c.name).join(", ") + (unsure.length > 3 ? "…" : "");
+    if (unsure.length && !confirm(`${unsure.length} khách có thể đã nhận tin lượt trước (${names}). Đã kiểm tra đoạn chat và vẫn muốn gửi lại?`)) return false;
     sending.current = true; setBusy(true);
     try {
-      const ok = await attempt(() => api("POST", "/api/remarketing/runs", payload));
+      const ok = await attempt(() => api("POST", "/api/remarketing/runs", { ...payload, confirmed: unsure.length > 0 }));
       if (ok) { toast("Đã bắt đầu gửi"); await load(); }
       return !!ok;
     } finally { sending.current = false; setBusy(false); }
@@ -84,7 +87,7 @@ export function RemarketingTab() {
                 <Td><input type="checkbox" aria-label={`Chọn ${c.name || c.key}`} className="accent-primary" checked={selected.includes(c.key)} onChange={() => toggle(c.key)} /></Td>
                 <Td><b>{c.name}</b><div className="text-muted-foreground">{c.account}</div></Td>
                 <Td>{c.platform === "zalo" ? "Zalo" : "Facebook"} · {c.kind === "comment" ? "bình luận" : "tin nhắn"}</Td>
-                <Td>{c.lastText.slice(0, 90)}</Td><Td>{c.idleDays} ngày</Td><Td>{time(c.lastRemarketAt)}</Td>
+                <Td>{c.lastText.slice(0, 90)}</Td><Td>{c.idleDays} ngày</Td><Td>{c.maybeSentAt ? <span className="text-destructive">Có thể đã gửi, cần kiểm tra</span> : time(c.lastRemarketAt)}</Td>
               </tr>
             ))}
             {!audience.length && <tr><Td colSpan={6} className="py-6 text-center text-muted-foreground">Không có khách nào im lặng từ {applied.days} ngày. Giảm số ngày hoặc bấm Làm mới ở Hộp thư.</Td></tr>}

@@ -53,13 +53,12 @@ export class WebhooksController {
   async postWebhookWoocommerce(ctx: RequestContext) {
     const { db, config, reportError, erp } = this.svc;
 
-    const { req, res } = ctx;
+    const { res } = ctx;
     if (this.throttled(ctx)) { res.writeHead(429); return res.end(); }
     const body = await ctx.readBody();
     const expected = crypto.createHmac("sha256", config.get().woocommerce.secret).update(body).digest("base64");
-    const received = String(req.headers["x-wc-webhook-signature"] || "");
     if (!/^\{/.test(body.toString().trim())) { res.writeHead(200); return res.end("ok"); }   // Woo "ping" lúc tạo webhook (form, không ký JSON)
-    const signed = received.length === expected.length && crypto.timingSafeEqual(Buffer.from(received), Buffer.from(expected));
+    const signed = sameSecret(ctx.req.headers["x-wc-webhook-signature"], expected);
     await markWooWebhook(db, signed);
     if (!signed) { this.countFailure(ctx); res.writeHead(403); return res.end("sai chu ky"); }
     try { const order = await erp.receiveWooOrder(JSON.parse(body.toString())); res.writeHead(200); return res.end(order ? "ok " + order.count : "bo qua"); }

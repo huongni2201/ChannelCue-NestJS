@@ -112,6 +112,7 @@ test('trạng thái: webhook đúng và sai chữ ký cập nhật đúng hai m�
     let s = await status();
     assert.deepEqual([s.woo.receivedAt, s.woo.rejectedAt, s.webReceivedAt], [0, 0, 0]);
     assert.equal(await deliver('sai'), 403);
+    assert.equal(await deliver('é'.repeat(44)), 403);   // cùng số ký tự, khác số byte
     s = await status();
     assert.ok(s.woo.rejectedAt > 0);
     assert.equal(s.woo.receivedAt, 0);

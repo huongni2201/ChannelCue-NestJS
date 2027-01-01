@@ -21,7 +21,7 @@
 
 - Tách lựa chọn hội thoại trong `dueFollowUps` khỏi gửi tin trong `runDrip`. Loại cuộc đã đóng, đang do nhân viên tiếp quản, khách vừa trả lời, mất thẻ hoặc chưa đến hạn. Với Fanpage kiểm tra cửa sổ 24 giờ theo tin cuối của khách.
 - Sau mỗi khoảng chờ, đọc lại hội thoại, giờ hiện tại và luật đang bật. Đối chiếu cùng ID luật, dùng nội dung vừa xét lại. Bỏ qua nếu không còn đủ điều kiện.
-- Mỗi cặp `conversation_key` và `rule_id` chỉ gửi thành công một lần. Phân biệt lỗi kênh với lỗi lưu lịch sử. Giữ giới hạn ba lần thử và lưu tin nhắc với vai trò `bot`, nguồn `drip`.
+- Mỗi cặp `conversation_key` và `rule_id` chỉ gửi thành công một lần. Phân biệt lỗi kênh với lỗi lưu lịch sử. Giữ giới hạn ba lần thử. Lỗi mà `maybeSent` (`backend/infrastructure/errors.ts`) coi là có thể đã tới khách thì không tự gửi lại. Lưu tin nhắc với vai trò `bot`, nguồn `drip`.
 - Test bằng kênh giả và hàm `pause` điều khiển được. Trong lúc chờ lần lượt cho khách trả lời, nhân viên tiếp quản, tắt luật, sửa nội dung. Kiểm tra người nhận, nội dung, số lần gọi và dữ liệu lưu sau vòng kế tiếp.
 
 ## Dữ liệu và báo cáo

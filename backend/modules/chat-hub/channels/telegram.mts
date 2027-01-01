@@ -1,9 +1,12 @@
 import { http, jsonBody } from "../lib/http.mjs";
 import { imageDataUri, extractImages } from "../lib/web-content.mjs";
-import { reportSendFailure, sendImages } from "./shared.mjs";
+import { reportSendFailure, sendImages, sendText } from "./shared.mjs";
 import { sleep } from "./shared.mjs";
 import type { Channel } from "./channel.mjs";
 import { openIncoming, type Incoming } from "../domain/incoming.mjs";
+
+/** Số ký tự tối đa của một tin Telegram. */
+const MAX_TEXT = 4096;
 
 // ---------------- Telegram (long polling, không cần tên miền) ----------------
 // Token dạng "<id bot>:<bí mật>": đổi bí mật vẫn là một bot, đổi id là bot khác.
@@ -52,7 +55,7 @@ export class Telegram implements Channel {
       const j = jsonBody(r);
       if (!j.ok) throw new Error("Telegram: " + (j.description || r.status));
     };
-    if (text) await callTelegram("sendMessage", { text });
+    await sendText(text, MAX_TEXT, (part) => callTelegram("sendMessage", { text: part }));
     await sendImages(this.inbox, this.reportError, "telegram", contactId, images, !!text, (photo) => callTelegram("sendPhoto", { photo }));
   }
 

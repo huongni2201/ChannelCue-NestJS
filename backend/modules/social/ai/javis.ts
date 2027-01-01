@@ -28,6 +28,7 @@ function db() {
   d.brain.chatbot ||= { autoSuggest: false, persona: "" };
   d.brain.writes ||= [];
   d.remarketing ||= { runs: [], sentAt: {} };
+  d.remarketing.maybeSentAt ||= {};
   return d;
 }
 
@@ -167,7 +168,7 @@ export function audience({ days = 0 as number | string, platform = "" } = {}) {
   const now = Date.now();
   const acc = Object.fromEntries((d.accounts || []).map((a) => [a.id, a.label || a.id]));
   return [...map.values()]
-    .map((c) => ({ ...c, account: acc[c.accountId] || c.accountId, idleDays: Math.floor((now - Date.parse(c.lastAt)) / 86400000), lastRemarketAt: d.remarketing.sentAt[c.key] || null }))
+    .map((c) => ({ ...c, account: acc[c.accountId] || c.accountId, idleDays: Math.floor((now - Date.parse(c.lastAt)) / 86400000), lastRemarketAt: d.remarketing.sentAt[c.key] || null, maybeSentAt: d.remarketing.maybeSentAt[c.key] || null }))
     .filter((c) => c.idleDays >= Number(days || 0))
     .sort((a, b) => Date.parse(b.lastAt) - Date.parse(a.lastAt));
 }
@@ -197,13 +198,15 @@ async function personalize(c: Record<string, any>, template: string) {
 
 export function runs() { return db().remarketing.runs.slice(0, 20); }
 
-export function startRun({ keys, template, useAi, gapSec = 45 }: { keys: string[]; template: string; useAi?: boolean; gapSec?: number }, deps = { personalize, send: sendToItem }) {
+export function startRun({ keys, template, useAi, gapSec = 45, confirmed }: { keys: string[]; template: string; useAi?: boolean; gapSec?: number; confirmed?: boolean }, deps = { personalize, send: sendToItem }) {
   assertAutomation();
   if (db().remarketing.runs.some((r: { status: string }) => r.status === "running")) throw new Error("đang có một lượt nhắn lại đang gửi — dừng lượt đó hoặc đợi xong");
   template = String(template || "").trim();
   if (!template) throw new Error("nhập mẫu tin nhắn");
   const targets = audience().filter((c) => (keys || []).includes(c.key));
   if (!targets.length) throw new Error("chưa chọn khách nào");
+  const unsure = targets.filter((c) => c.maybeSentAt);
+  if (unsure.length && confirmed !== true) throw new Error(`${unsure.length} khách có thể đã nhận tin lượt trước (${unsure.slice(0, 3).map((c) => c.name).join(", ")}) — kiểm tra đoạn chat rồi xác nhận gửi lại`);
   if (targets.length > 50) throw new Error("tối đa 50 khách mỗi lượt để tránh bị khoá tài khoản");
   const run = { id: id("rm"), status: "running", total: targets.length, sent: 0, failed: 0, template, useAi: !!useAi, at: nowIso(), note: "", pending: [] as string[], log: [] as {name: string; ok: boolean; text?: string; error?: string}[] };
   const left = [...new Set(targets.map((c) => c.accountId))].reduce((sum, account) => sum + quota(account, { kind: "dm" }).left, 0);
@@ -230,11 +233,12 @@ export function startRun({ keys, template, useAi, gapSec = 45 }: { keys: string[
         const text = useAi ? await deps.personalize(c, template) : fill(template, c);
         await deps.send(it, text);
         db().remarketing.sentAt[c.key] = nowIso();
+        delete db().remarketing.maybeSentAt[c.key];
         run.sent++;
         run.log.push({ name: c.name, ok: true, text });
         import("./studio.js").then((m) => m.emit("remarketing.sent", { name: c.name, text })).catch(() => {});
       } catch (caught) {
-        const e = asError(caught) as Error & { limit?: boolean };
+        const e = asError(caught);
         if (/vượt giới hạn|vượt trần/.test(e.message)) {   // hạn mức chung trong ngày: dừng cả lượt
           run.pending.push(...targets.slice(index).map((t) => t.key));
           run.note = e.message;
@@ -242,7 +246,8 @@ export function startRun({ keys, template, useAi, gapSec = 45 }: { keys: string[
         }
         if (e.limit) { exhausted.add(c.accountId); run.pending.push(c.key); run.note = e.message; saveDb(); continue; }
         run.failed++;
-        run.log.push({ name: c.name, ok: false, error: e.message });
+        if (e.unsure) db().remarketing.maybeSentAt[c.key] = nowIso();
+        run.log.push({ name: c.name, ok: false, error: e.unsure ? `${e.message}. Tin có thể đã tới khách: kiểm tra đoạn chat trước khi gửi lại.` : e.message });
       } finally { release?.(); }
       saveDb();
       if (index < targets.length - 1) await new Promise((s) => setTimeout(s, (Number(gapSec) || 45) * 1000 * (0.8 + Math.random() * 0.4)));

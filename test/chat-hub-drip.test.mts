@@ -262,3 +262,18 @@ test('runDrip: không tự nhắc khách của Page lĩnh vực khác hoặc ch�
     assert.deepEqual(sent, ['p1:khach']);
   } finally { getDb().fields = []; await flushDb(); }
 }));
+
+for (const [name, error, sends] of [
+  ['mạng đứt sau khi gửi', Object.assign(new Error('socket hang up'), { code: 'ECONNRESET' }), 1],
+  ['kênh báo chưa rõ', Object.assign(new Error('mất mạng'), { unsure: true }), 1],
+  ['fetch đứt giữa chừng', new TypeError('fetch failed', { cause: { code: 'UND_ERR_SOCKET' } }), 1],
+  ['không tìm thấy máy chủ', Object.assign(new Error('getaddrinfo'), { code: 'ENOTFOUND' }), 3],
+  ['fetch không nối được máy chủ', new TypeError('fetch failed', { cause: { code: 'ECONNREFUSED' } }), 3],
+] as const) test(`nhắc khách, ${name}: gọi gửi ${sends} lần`, withDb(async (db, inbox) => {
+  let calls = 0;
+  const channels = { require: () => ({ send: async () => { calls++; throw error; } }) };
+  await seedConversation(db, { key: 'zalo:3', tags: ['hoi-gia'], customerAgoMin: 200, outboundAgoMin: 150, now });
+  const cfg = () => ({ drip: [{ id: 'r1', tagId: 'hoi-gia', afterMinutes: 120, text: 'Nhắc', active: true }] });
+  for (let i = 0; i < 5; i++) await runDrip({ db, inbox, channels, getConfig: cfg, now, pause: async () => {} });
+  assert.equal(calls, sends);
+}));

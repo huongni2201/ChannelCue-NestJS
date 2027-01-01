@@ -1,10 +1,14 @@
 import crypto from "node:crypto";
 import { imageDataUri, extractImages } from "../lib/web-content.mjs";
 import { SentTracker } from "./sent-tracker.mjs";
-import { staffReplied, reportSendFailure, sendImages } from "./shared.mjs";
+import { maybeSent } from "../../../infrastructure/errors.js";
+import { staffReplied, reportSendFailure, sendImages, sendText } from "./shared.mjs";
 import type { WebhookChannel } from "./channel.mjs";
 import { openIncoming, type Incoming } from "../domain/incoming.mjs";
 import { http, jsonBody, isTimeout } from "../lib/http.mjs";
+
+/** Số ký tự tối đa của một tin Zalo OA. */
+const MAX_TEXT = 2000;
 
 // Lỗi Zalo OA hay gặp, dịch ra việc chủ cần làm.
 const OA_ERRORS: Record<string, string> = {
@@ -118,7 +122,7 @@ export class ZaloOA implements WebhookChannel {
 
   async send(contactId: string, fullText: string) {
     const { text, images } = extractImages(fullText);
-    if (text) await this._sendRaw(contactId, { text: text.slice(0, 2000) }, text.slice(0, 2000));
+    await sendText(text, MAX_TEXT, (part) => this._sendRaw(contactId, { text: part }, part));
     // Ảnh: tin dạng template media, Zalo tự tải từ link công khai.
     await sendImages(this.inbox, this.reportError, "zalo-oa", contactId, images, !!text, (url) => this._sendRaw(contactId, { attachment: { type: "template", payload: { template_type: "media", elements: [{ media_type: "image", url }] } } }));
   }
@@ -129,7 +133,7 @@ export class ZaloOA implements WebhookChannel {
     const post = () => http.post("https://openapi.zalo.me/v3.0/oa/message/cs",
       { recipient: { user_id: contactId }, message },
       { headers: { access_token: this.getConfig().zaloOA?.accessToken || oa.accessToken } },
-    ).then((r) => (r.data && typeof r.data === "object" ? r.data : { error: -1, message: "phản hồi lạ", unsure: true }), (e) => { if (isTimeout(e)) throw e; return { error: -1, message: "mất mạng", unsure: true }; });
+    ).then((r) => (r.data && typeof r.data === "object" ? r.data : { error: -1, message: "phản hồi lạ", unsure: true }), (e) => { if (isTimeout(e)) throw e; return { error: -1, message: "mất mạng", unsure: maybeSent(e) }; });
     if (!this.getConfig().zaloOA?.accessToken) await this.refreshToken();
     if (!this.getConfig().zaloOA?.accessToken) throw new Error(this.tokenError || "Chưa có access token — dán Refresh token ở Kết nối kênh → Zalo OA.");
     let j = await post();

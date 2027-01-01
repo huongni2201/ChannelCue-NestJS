@@ -85,7 +85,7 @@ export class StaffController {
     const change = parseCrmChange(input);
     if (!change) return ctx.json(400, { error: "Giai đoạn hoặc ghi chú không hợp lệ." });
     const { inbox } = this.svc;
-    if (!(await inbox.customers()).some(customer => customer.key === change.key)) return ctx.json(404, { error: "Không tìm thấy khách." });
+    if (!await inbox.hasCustomer(change.key)) return ctx.json(404, { error: "Không tìm thấy khách." });
     await inbox.db.exec(`INSERT INTO crm_customer (customer_key, stage, note, updated_at) VALUES ($1, $2, $3, $4)
       ON CONFLICT(customer_key) DO UPDATE SET stage = excluded.stage, note = excluded.note, updated_at = excluded.updated_at`,
       [change.key, change.stage, change.note, Date.now()]);
